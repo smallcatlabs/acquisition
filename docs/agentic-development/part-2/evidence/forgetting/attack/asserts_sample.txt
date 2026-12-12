@@ -1,0 +1,87 @@
+ASSERT-LOSING (all, by net):
+771eb616 2026-10-31 -101 14 115 0 0 daemon tests: the rest of the families, the wire twins and the retirements (t5-r3)
+fd7fc5fb 2026-11-11 -71 0 71 0 0 frontends: back out the main account (#246)
+015ccce1 2026-10-31 -53 21 74 0 0 daemon tests: the door's additions and the token table (t5-r5a)
+9ca22041 2026-11-18 -24 5 24 14 19 network: C190 loses its closed-for-good state; a closed route's cooldown doubles to a cap and stays (#291)
+c140f64f 2026-11-20 -15 14 29 0 0 store, plan, cli: a stored shape older than the release is refused, never migrated (#293 cut 1)
+971d7642 2026-10-31 -14 22 36 0 0 daemon tests: the door's real-named mode, live sessions and the admission table (t5-r5b)
+6934d92c 2026-12-02 -14 7 21 0 0 mcp: the sizes `describe`'s text states are measured from one table of its phrases, and the answer section is 
+200d7a01 2026-11-20 -13 10 23 0 0 search: no order comes from the query (#293 cut 3)
+665e7203 2026-10-31 -10 27 37 0 0 daemon: the lifecycle's driver, the exit and every caller onto the clock (t5-r2.md, round 2 part 2)
+8e02bd58 2026-12-07 -9 9 18 0 0 values-1: the refusal of a typed number outside the rule is taken back out; the fault is #484's, a build of it
+92bd0816 2026-10-31 -7 33 40 0 0 daemon tests: the restored rows, the queue file and the restores through the door (t5-r5b)
+fbb7e433 2026-11-01 -7 3 9 0 1 tests: each round-3 wording held by one golden (review league-seat-round3-418885f6)
+fafa4969 2026-10-29 -6 0 0 0 6 test: six performance budgets print their time and assert none of it (C137)
+c27557ea 2026-11-02 -6 14 20 1 1 transport seam step 2, Do 5: the component fixtures and the spec in-process (roadmap/briefs/transport-seam-2.m
+f073c494 2026-11-07 -5 1 6 0 0 saved search, fix round 3: the deletion in place of the rename
+320f9e6a 2026-11-01 -4 15 19 0 0 daemon tests: the door serves a world, and the three fault-marker tests run through it (t5-r5c)
+ed5161eb 2026-11-26 -4 2 6 0 0 tests: the counted tasks' reader ends each row when every fact is spoken of
+64edb5d7 2026-10-27 -3 4 7 0 0 mcp: every text the server serves speaks its own words (#84, rule 1)
+bb10f0fd 2026-11-01 -3 48 51 0 0 daemon tests: the apply fan-out, the auth wait, route knowledge, malformed listings and the quote through the 
+5d639cb1 2026-11-05 -3 3 6 0 0 tests: but_for_the_clock retires; single ages compared exact at the one instant (roadmap/briefs/175-one-test-c
+a5daa7d1 2026-12-02 -3 18 21 0 0 verbs: an account that cannot be picked has one maker, the frontend's door, and a job meets it too (part of #3
+011e819b 2026-12-07 -3 0 0 0 3 values-2: a weighted group's weights are read once, first, by the weight's rule
+2ed42ddf 2026-10-31 -2 2 4 0 0 cli: the shells' test reads acq's own refusal, not an example (#146, Windows gate run 41203343155)
+fe331c45 2026-10-31 -2 63 65 0 0 daemon tests: the rails through the door (t5-r5b)
+74fb11ed 2026-11-03 -2 0 2 0 0 tests: three assertions Door::finish already holds, retired (151-component-waits, the review's second finding)
+60cb22e7 2026-11-04 -2 7 9 0 0 daemon: the login wait's broken-queue read is pinned through the login (roadmap/briefs/102-queue-leftovers.md,
+fff1881b 2026-11-21 -2 7 9 0 0 acq web: a search that asks a count lets go of the order and columns its page carried (#304)
+5c69a099 2026-12-07 -2 0 2 0 0 store: the facts' writer is its own type, and what a frontend holds cannot write them (#212)
+93cc52fd 2026-10-28 -1 7 9 1 0 mcp: the text block alone — the structured copy goes from every emitter, so the declared order reaches the mod
+5e05767c 2026-10-28 -1 0 1 0 0 tests: every workspace binary a test spawns takes the one isolation list
+371bb1bb 2026-10-28 -1 3 4 0 0 roadmap #103: fix round 3 — the test is the peer, so nothing is asserted about a task
+c520c88e 2026-10-30 -1 0 1 0 0 digest, docs-check, no_ids: back to their fc7a98f7 form
+6f20c616 2026-10-31 -1 1 2 0 0 cli: 5.1's script carries a byte-order mark; the shells' test names every miss (#146, run 41204655089)
+9eb3beac 2026-11-01 -1 3 4 0 0 daemon: the crate's one test clock, and the limiter's spec on it (roadmap/briefs/time-residue.md, Do 1; #131)
+b55c8359 2026-11-04 -1 1 2 0 0 answer facts: round 3's fix round, every branch populated and the plan snapshot's clock pinned (#164)
+f87e645d 2026-11-04 -1 3 4 0 0 answer facts: the seat round's review fixed, every printed line counted (seat fix round 2)
+91eaf498 2026-11-11 -1 6 7 0 0 search: the bound on a row's values held once, on the list a row carries (#38)
+a47b7550 2026-11-26 -1 0 1 0 0 tests: the stat pane's browser test reads nothing of the page it is leaving, and a wait that stands thirty sec
+741e0eaa 2026-12-01 -1 1 2 0 0 search: the unnamed sources stay in the explicit lines' block
+5b557143 2026-12-02 -1 1 2 0 0 cli: the index size `search --help` states is the measure to the nearest KB, read from the help (part of #382)
+7ad528ca 2026-12-03 -1 0 1 0 0 search: a location with no socketed item costs no pass to learn it, and the split times what it names
+6127ceb1 2026-12-07 -1 3 4 0 0 trade-rows: Quality's max of 0 is the maximum alone, an item with no quality meeting it (#309)
+7196902e 2026-12-07 -1 0 1 0 0 trade-rows: a lack is read at nothing, the band's enchant by its one spelling (#47, #309)
+0f499715 2026-12-07 -1 1 2 0 0 trade-rows: Quality's lack is read at a max of 0 alone; the requirement filters' lack is the owner's again (#3
+
+SAMPLE:
+771eb616
+8e02bd58
+fff1881b
+a5daa7d1
+fd7fc5fb
+015ccce1
+011e819b
+320f9e6a
+60cb22e7
+6934d92c
+5c69a099
+fafa4969
+
+GOLDEN BULK (all):
+0d8db46c 2026-10-30 18 2 words: the scope's oldest and newest fetch name their locations, in JSON and text (#11)
+21a8a28c 2026-11-03 19 50 search: the matches' fetch span on the total, the clause on the total line (#155, round 2)
+a6c2b121 2026-11-04 10 79 answer facts: what the store holds beyond the league an answer took (round 5, #157, #22)
+0c75c2ca 2026-11-04 21 5 answers: a fetch span's location names its realm (seat run 1, CLI fault 4)
+593879fe 2026-11-04 21 1 answer facts: the scope line's list age names the lists it is the oldest of (seat fix round 3, run 2 cli fault
+cf37c972 2026-11-04 10 12 store, tabs: a store's status and a league's tabs say how old their facts are (#172)
+59fa4a2e 2026-11-04 13 35 protocol, store, daemon, verbs: a job's record says when it was submitted, started and finished
+eff2a9f5 2026-11-07 14 7 web: the first sitting's wording and layout round (the page seat's probe)
+2fcd2cfc 2026-11-08 12 11 web: three of the blind page seat's faults (the item's account, the characters elsewhere, the query box's view
+85938487 2026-11-08 10 1 web: step 4's fix round under the cold review at 7c1ce05a
+7ff7e08c 2026-11-11 37 2 workspace: serde_json keeps a document's key order, and refuses a removal that breaks it (#200)
+1ab468eb 2026-11-11 11 44 search: values on rows, and a query's one value orders its rows unasked (#38)
+849ccbab 2026-11-11 17 6 search: the sort among a row's twelve values, and the order said on every answer (#38)
+200d7a01 2026-11-20 10 -13 search: no order comes from the query (#293 cut 3)
+86a63c9f 2026-11-23 11 54 web: the landing rule — every leaving request carries its page as `from` and leads back to it (4-full-1-form-l
+8ae1d597 2026-11-23 24 3 search: with no sort asked, a place's items stand as they lie in it, at every door (#296)
+17c76701 2026-11-25 12 0 tests: the pricing and search worlds are the seeded world, through both doors
+520bfd1c 2026-12-02 30 2 search: a basis's parts are one list, which the basis line and a refusal across a change read (part of #376)
+e5840789 2026-12-03 30 25 store: facts v10, a location's digest and the note as a column
+
+GOLDEN SAMPLE:
+593879fe
+86a63c9f
+520bfd1c
+cf37c972
+1ab468eb

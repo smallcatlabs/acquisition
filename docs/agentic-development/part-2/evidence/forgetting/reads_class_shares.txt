@@ -1,0 +1,16 @@
+class	calls	share_calls	share_chars  (a call naming several classes counts in each)
+product	1252	0.518	0.529
+tests	638	0.264	0.225
+tools	285	0.118	0.051
+brief_own	256	0.106	0.116
+other	241	0.100	0.103
+road	161	0.067	0.068
+review_own	136	0.056	0.020
+rulings	106	0.044	0.055
+entry	66	0.027	0.023
+userdocs	56	0.023	0.016
+brief_other	29	0.012	0.007
+audit	15	0.006	0.012
+review_other	11	0.005	0.004
+records	11	0.005	0.003
+total calls 2419 chars 7285498

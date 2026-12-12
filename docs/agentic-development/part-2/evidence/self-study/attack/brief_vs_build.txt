@@ -1,0 +1,4 @@
+before 11-27  brief series  57  mean rounds 2.25  >=2: 82%  >=3: 30%  dist {1: 10, 2: 30, 3: 13, 4: 4}
+before 11-27  build series 197  mean rounds 1.69  >=2: 52%  >=3: 14%  dist {1: 94, 2: 75, 3: 24, 4: 4}
+from 11-27    brief series  26  mean rounds 1.08  >=2: 8%  >=3: 0%  dist {1: 24, 2: 2}
+from 11-27    build series  61  mean rounds 1.69  >=2: 44%  >=3: 21%  dist {1: 34, 2: 14, 3: 11, 4: 2}

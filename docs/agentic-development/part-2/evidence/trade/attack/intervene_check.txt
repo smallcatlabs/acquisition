@@ -1,0 +1,4 @@
+case regex, whole corpus: before 27/1153 = 23.4/1000; after 37/937 = 39.5/1000; z = 2.12
+case regex, 41 days each side: before 26/1126 = 23.1/1000; after 34/905 = 37.6/1000; z = 1.92
+without 'governance', whole corpus: before 21/1153 = 18.2/1000; after 27/937 = 28.8/1000; z = 1.61
+without 'governance', 41 days each side: before 20/1126 = 17.8/1000; after 26/905 = 28.7/1000; z = 1.65

@@ -1,0 +1,12 @@
+production files not placed: none
+piece                                                                outside existing       ratio
+1 limiter, discovery, timing, projection                         1000-1550       1568   1.0-1.6  
+2 transport, classification, rails                                500-850        1847   2.2-3.7  
+3 OAuth, account index, keyring                                   750-1200       1222   1.0-1.6  
+4 durable jobs, admission, fan-out, recovery                     1300-2050       3891   1.9-3.0  
+6 worker lifecycle, socket, shared client (+ handlers of 7)       650-1100       6199   5.6-9.5  
+8 provider routes, production mock, assembly                      500-850        1096   1.3-2.2  
+protocol (supplied to it; it counted 838)                         838-838         838   1.0-1.0  
+like-for-like total, without piece 7                             5538-8438      16661   2.0-3.0  
+like-for-like total, with all of piece 7 on the outside side     5538-9488      16661   1.8-3.0  
+outside budget scaled to these pieces (+19%, its own uplift): 8141 (with all of piece 7: 9150); existing/budget 1.8-2.0

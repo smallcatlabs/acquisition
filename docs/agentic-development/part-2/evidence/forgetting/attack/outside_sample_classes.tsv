@@ -1,0 +1,17 @@
+hash	net_let_go	class	who_started	reason (one line)
+55d15697	16	move	session (t4)	byte-for-byte move; net is reindent noise
+51ced685	159	let go (text)	session named it (#65, a session-filed issue citing a Codex review, 10-23); done in an owner-ordered issue sweep (10-30T22:51) after his button "Closures, then A and B"	"Decisions as recorded" comment blocks cut, history and the owner's quoted words listed in a report
+ac501b2b	75	let go (text)	same	same, CLI and MCP
+17ab853c	88	let go (text)	same	same, search crate
+c27557ea	112	rewrite	session (transport seam 2)	test fixtures moved in-process
+c0d4f107	80	rewrite	session (#99)	duplicated golden span held once; lossless
+d94fbe04	52	rewrite	session (#108)	tests restore env through a guard; replacement test split by layer
+df890a41	11	let go	session alone, inside a step	nine gloss entries left with nothing to translate; holders named
+39a6d7b7	112	rewrite	session (#97)	entries renamed to the request's words
+5d639cb1	63	rewrite (tightening)	session, on a review finding	a helper that set the clock aside removed; comparisons now exact
+fff1881b	48	let go	owner chose between two options a session put ("The simpler rule")	tick boxes added in step 2's review round removed
+943576cd	143	rewrite	session	as in the other sample
+89369431	444	rewrite	owner (his sitting at the pages)	answer opens as the table; cards on request
+ea7e979d	64	rewrite	session (next-a1)	test seeds read the shared world
+17c76701	281	rewrite	session (next-a1)	two drifted copies of test worlds become one
+07eb17bf	248	let go (text)	owner-ordered cleanup sweep (12-02T04:59), cold readers named items	stale comments cut; a "Contract detail" section of decisions/trade.md removed

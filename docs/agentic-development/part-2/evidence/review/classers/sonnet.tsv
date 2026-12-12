@@ -1,0 +1,101 @@
+item	class	second_class	likely	reason
+001	BUILDER		UNLIKELY	sheet test search cannot tell partial fix from full
+002	GGG		UNLIKELY	rejected bearer resent after restart
+003	CONV	BUILDER	LIKELY	help example fails when copied; test also weak
+004	CONV		LIKELY	age shown without its clock
+005	CONV		UNLIKELY	retired toggle hides rows on page
+006	CONV		UNLIKELY	replayed offer omits routes
+007	CONV		UNLIKELY	malformed saved row shown as empty query
+008	CONV		UNLIKELY	snapshot race gives odd tab line
+009	DATA		UNLIKELY	exact-labelled translation misses socketless item
+010	BUILDER		LIKELY	sitting searches do not isolate the rule
+011	AGENT		LIKELY	MCP recovery text keeps CLI flags
+012	BUILDER		UNLIKELY	skill handoff leaves pruner rule unclear
+013	AGENT		UNLIKELY	failure kind misclassified in machine answer
+014	NOBODY		UNLIKELY	needs absurd upstream header; log echo
+015	CONV		LIKELY	install commands pick release without the window
+016	CONV		UNLIKELY	save conflict form not editable
+017	CONV		UNLIKELY	error lacks next step for corrupt file
+018	BUILDER		UNLIKELY	test temp dir cleanup after panic
+019	BUILDER		LIKELY	claimed pin has no test
+020	RECORD		UNLIKELY	brief wording over-claims
+021	CONV		UNLIKELY	race between two reads attributes failure to wrong account
+022	NOBODY		UNLIKELY	needs extreme timestamp in index file
+023	BUILDER		UNLIKELY	audit rig logs incomplete provenance
+024	BUILDER		LIKELY	test time bound flaky on slow runner
+025	BUILDER		UNLIKELY	build digest check misses added file
+026	BUILDER		UNLIKELY	check bypass needs contrived aliased crate
+027	BUILDER		UNLIKELY	check misses multiline declaration
+028	BUILDER		UNLIKELY	retired review weaker than replacement check
+029	BUILDER		LIKELY	time bound in test can fail on slow machine
+030	BUILDER		UNLIKELY	test does not isolate undecided output
+031	CONV		LIKELY	spike tree indent blocked; flat hierarchy (rig)
+032	CONV		LIKELY	fresh plan ages disagree by seconds
+033	CONV		UNLIKELY	read failure shown as missing retention
+034	BUILDER		UNLIKELY	tool binds to wrong repo via GH_REPO
+035	CONV		UNLIKELY	submit reported though stop races
+036	NOBODY		UNLIKELY	needs absurd weights; overflow
+037	CONV		UNLIKELY	account offers differ by flag spelling
+038	BUILDER		UNLIKELY	timer check misses a spelling
+039	CONV		LIKELY	printed command fails with two accounts
+040	CONV		UNLIKELY	command names renamed account
+041	CONV		UNLIKELY	sync read could stall requests
+042	BUILDER		UNLIKELY	test bypasses cargo invalidation
+043	BUILDER		UNLIKELY	doc comment omits a condition
+044	CONV		UNLIKELY	replay drops count-route evidence
+045	BUILDER		UNLIKELY	audit judge mixes phases
+046	CONV		UNLIKELY	long command clipped in narrow window
+047	DATA		UNLIKELY	startup deletes near-match persisted file name
+048	CONV		UNLIKELY	diagnose shows private journal directory
+049	BUILDER		LIKELY	test predicates match words not facts
+050	BUILDER		UNLIKELY	test fixture can panic before recording
+051	CONV		LIKELY	search lost on tabs form navigation
+052	AGENT		LIKELY	JSON field removed; breaks additive rule
+053	CONV		LIKELY	receipt counts omitted for non-pc character
+054	BUILDER		UNLIKELY	test kills client, hides regression
+055	BUILDER		UNLIKELY	tool fails without gh on PATH
+056	NOBODY		UNLIKELY	needs absurd values for exact comparison
+057	BUILDER		UNLIKELY	tests skip journal teardown
+058	DATA		UNLIKELY	unreadable price row lets tab price win
+059	CONV		UNLIKELY	pasted remedy hits wrong provider world
+060	BUILDER		UNLIKELY	checklist order; owner procedure (unsure vs RECORD)
+061	DATA		UNLIKELY	parent job succeeds without unreadable child
+062	RECORD		UNLIKELY	audit README marks fixes not yet made
+063	AGENT		UNLIKELY	plan returned that apply later refuses (unsure CONV)
+064	BUILDER		UNLIKELY	check misses aliased tokio
+065	BUILDER		UNLIKELY	test pin on wrong side of bound
+066	CONV		LIKELY	backup export errors on bare filename
+067	BUILDER		UNLIKELY	check ignores single-quoted entries
+068	BUILDER		UNLIKELY	mock inherits env divisor
+069	BUILDER		UNLIKELY	test helper weaker than user scroll
+070	BUILDER		UNLIKELY	registry checker weak
+071	CONV		LIKELY	refusal recommends wrong remedy
+072	BUILDER		UNLIKELY	test counter counts returned not built
+073	BUILDER		UNLIKELY	regression check not pinned
+074	DATA		UNLIKELY	search misses captured plural lines yet labelled exact
+075	CONV		LIKELY	failure lacks main-account attribution
+076	BUILDER		UNLIKELY	tracer script leaves selection stored (unsure DATA)
+077	BUILDER		UNLIKELY	test exempts newer captures
+078	BUILDER		UNLIKELY	doc contradicts restart text
+079	BUILDER		UNLIKELY	test leaves daemon running
+080	BUILDER		UNLIKELY	card comparison in audit weak
+081	BUILDER		UNLIKELY	assertion retired without holder
+082	CONV		LIKELY	main account taken without disclosure
+083	CONV		UNLIKELY	remedy command ambiguous for same-name accounts
+084	BUILDER		UNLIKELY	rehearsal does not prove overlap
+085	BUILDER		UNLIKELY	rig measure misses misplaced row
+086	BUILDER		UNLIKELY	audit wait accepts wrong page
+087	BUILDER		UNLIKELY	test bypasses cargo invalidation
+088	BUILDER		UNLIKELY	no regression tests for fixes
+089	BUILDER		UNLIKELY	skill exemption contradicts registry
+090	BUILDER		UNLIKELY	driver prints pass despite failed restore
+091	BUILDER		UNLIKELY	skill sequence contradictory
+092	CONV		LIKELY	dead-end message for second daemon
+093	BUILDER		UNLIKELY	sheet guard checks wrong links
+094	CONV		UNLIKELY	failed read shown as nothing held (unsure DATA)
+095	DATA		UNLIKELY	undo could write a different price
+096	CONV		UNLIKELY	failed fetch leaves block pending
+097	BUILDER		UNLIKELY	rig deadline cannot interrupt
+098	CONV		UNLIKELY	place reported not held though items match
+099	CONV		UNLIKELY	check can name wrong account on race (unsure DATA)
+100	CONV		UNLIKELY	suggested command writes in other store

@@ -1,0 +1,31 @@
+fid	review_path	key	round	reviews	priority	added_date	named_commit	cited_path_line	path_class
+seat-issues-b-fixes-a0bd4726#1	roadmap/reviews/seat-issues-b-fixes-a0bd4726.md	seat-issues-b	2	fixes	P2	2026-11-04	a0bd4726	crates/acquisition-plan/src/pricing.rs:941	product source
+sheet-zh-fixes-8fc69fa5#3	roadmap/reviews/sheet-zh-fixes-8fc69fa5.md	sheet-zh	2	fixes	P3	2026-12-02	8fc69fa5	tools/trade-sheet.py:3182	tool or script
+frontends-480-fixes-48ced9ae#2	roadmap/reviews/frontends-480-fixes-48ced9ae.md	frontends-480	2	fixes	P2	2026-12-07	48ced9ae	crates/acquisition-desktop/src/page/draw.js:545	product source
+next-a2-fixes-85c74395#1	roadmap/reviews/next-a2-fixes-85c74395.md	next-a2	2	fixes	P2	2026-11-26	85c74395	crates/acquisition-mcp/tests/counted_tasks.rs:1142	test
+values-1-fixes-8e02bd58#3	roadmap/reviews/values-1-fixes-8e02bd58.md	values-1	3	fixes	P3	2026-12-07	8e02bd58	crates/acquisition-search/tests/pseudo.rs:944	test
+4-full-1-saved-fixes-0ca39d50#2	roadmap/reviews/4-full-1-saved-fixes-0ca39d50.md	4-full-1-saved	3	fixes	P2	2026-11-07	0ca39d50	crates/acquisition-store/src/index.rs:220	product source
+273-fixes-270d3cb4#1	roadmap/reviews/273-fixes-270d3cb4.md	273	2	fixes	P3	2026-11-12	270d3cb4	crates/acquisition-search/src/json.rs:7	product source
+c135-fixes-9f222231#1	roadmap/reviews/c135-fixes-9f222231.md	c135	4	fixes	P3	2026-10-27	9f222231	crates/acquisition-cli/src/dash.rs:267	product source
+time-residue-fixes-2d855904#1	roadmap/reviews/time-residue-fixes-2d855904.md	time-residue	2	fixes	P2	2026-11-01	2d855904	crates/acquisition-daemon/src/mockggg.rs:1135	product source
+process-470-fixes-8b28220e#2	roadmap/reviews/process-470-fixes-8b28220e.md	process-470	2	fixes	P1	2026-12-06	8b28220e	tools/road.py:107	tool or script
+t5-r6-fixes-a11c604b#1	roadmap/reviews/t5-r6-fixes-a11c604b.md	t5-r6	2	fixes	P2	2026-11-01	a11c604b	tools/mutants-compare.py:75	tool or script
+2g-r4-fixes-ec4c8166#1	roadmap/reviews/2g-r4-fixes-ec4c8166.md	2g-r4	2	fixes	P2	2026-10-27	ec4c8166	crates/acquisition-cli/src/search_cmd.rs:371	product source
+4-0-life-fixes-d61997a9#1	roadmap/reviews/4-0-life-fixes-d61997a9.md	4-0-life	2	fixes	P2	2026-10-31	d61997a9	crates/acquisition-daemon/src/daemon/server.rs:862	product source
+t4-fixes-02935da8#1	roadmap/reviews/t4-fixes-02935da8.md	t4	3	fixes	P2	2026-10-30	02935da8	crates/acquisition-search/tests/build_name.rs:32	test
+desktop-window-w2-e352cc51#1	roadmap/reviews/desktop-window-w2-e352cc51.md	desktop-window-w2	3	build	P2	2026-11-29	e352cc51	crates/acquisition-desktop/src/launch.rs:62	product source
+r3-fixes-719c86e9#1	roadmap/reviews/r3-fixes-719c86e9.md	r3	2	fixes	P2	2026-10-27	719c86e9	crates/acquisition-daemon/src/daemon/queue.rs:275	product source
+next-a2-fixes-ed5161eb#2	roadmap/reviews/next-a2-fixes-ed5161eb.md	next-a2	3	fixes	P2	2026-11-26	ed5161eb	crates/acquisition-mcp/tests/counted_tasks.rs:641	test
+trade-150-fixes-23f225c1#1	roadmap/reviews/trade-150-fixes-23f225c1.md	trade-150	2	fixes	P2	2026-11-11	23f225c1	crates/acquisition-search/src/answer.rs:1362	product source
+values-1-fixes-bfa29c60#3	roadmap/reviews/values-1-fixes-bfa29c60.md	values-1	2	fixes	P2	2026-12-07	bfa29c60	eval.rs:1465	product source
+process-286-fixes-a387d438#1	roadmap/reviews/process-286-fixes-a387d438.md	process-286	3	fixes	P1	2026-11-18	a387d438	tools/tracer-rung.sh:170	tool or script
+desktop-window-w2b-fixes-23526a56#2	roadmap/reviews/desktop-window-w2b-fixes-23526a56.md	desktop-window-w2b	2	fixes	P2	2026-11-29	23526a56	tools/window-bar.py:1250	tool or script
+56-list-paging-fixes-d9be0d31#1	roadmap/reviews/56-list-paging-fixes-d9be0d31.md	56-list-paging	2	fixes	P2	2026-11-05	d9be0d31	crates/acquisition-daemon/src/daemon/queue.rs:793	product source
+desktop-window-w2b-fixes-cbfb30d8#1	roadmap/reviews/desktop-window-w2b-fixes-cbfb30d8.md	desktop-window-w2b	3	fixes	P2	2026-11-29	cbfb30d8	tools/window-bar.py:1253	tool or script
+tempdir-fixes-893677a3#1	roadmap/reviews/tempdir-fixes-893677a3.md	tempdir	2	fixes	P2	2026-10-26	893677a3	crates/acquisition-store/src/world.rs:1205	product source
+2g-r2-fixes-a01e748e#2	roadmap/reviews/2g-r2-fixes-a01e748e.md	2g-r2	2	fixes	P2	2026-10-27	a01e748e	crates/acquisition-cli/src/price_cmd.rs:250	product source
+next-a2-fixes-85c74395#3	roadmap/reviews/next-a2-fixes-85c74395.md	next-a2	2	fixes	P2	2026-11-26	85c74395	crates/acquisition-mcp/tests/counted_tasks.rs:1420	test
+seat-issues-b-fixes-a0bd4726#4	roadmap/reviews/seat-issues-b-fixes-a0bd4726.md	seat-issues-b	2	fixes	P3	2026-11-04	a0bd4726	crates/acquisition-plan/src/pricing.rs:39	product source
+frontends-300-ad9f1d92#2	roadmap/reviews/frontends-300-ad9f1d92.md	frontends-300	3	build	P3	2026-12-02	ad9f1d92	decisions/frontends.md:15	document
+process-286-fixes-aef881ea#3	roadmap/reviews/process-286-fixes-aef881ea.md	process-286	2	fixes	P3	2026-11-18	aef881ea	tools/tracer-rung.sh:179	tool or script
+search-276-fixes-32f55034#1	roadmap/reviews/search-276-fixes-32f55034.md	search-276	2	fixes	P3	2026-11-17	32f55034	crates/acquisition-search/src/totals.rs:76	product source

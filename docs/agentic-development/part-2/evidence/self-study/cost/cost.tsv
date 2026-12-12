@@ -1,0 +1,18 @@
+study	sessions	owner_clock_hours	owner_msgs_typed	owner_msgs_all_incl_queued	active_min_A	active_min_A_with_subagents	subagents_spawned	models	note
+STATE-2026-10-26	[withheld]	2	7	7	46.6	46.6	5	claude-fable-5-1:54	
+roadmap growth + sweep	[withheld]	9	25	25	188.3	195.4	1	claude-fable-5-1:244;claude-fable-5-1:3	sweep also wrote briefs
+TEST-SHAPE	[withheld]	2	8	11	53.4	53.4	5	claude-fable-5-1:62	
+time-seam retrospective	[withheld]	8	14	22	188.3	188.3	1	claude-fable-5-1:255	
+language retrospective	[withheld]	4	4	5	33.7	33.7	10	claude-fable-5-1:50	
+governance-2026-11	[withheld]	4	12	14	82.7	82.7	11	claude-fable-5-2:131;claude-fable-5-2:4	<session> also built governance tools
+assessment-6-5	[withheld]	8	17	19	103.5	103.5	0	claude-fable-5-2:6;claude-fable-5-2:72;claude-opus-5-5:182	<session> and <session> also did other work
+whole-project review	[withheld]	4	5	6	64.5	64.5	25	claude-fable-5-2:58;claude-fable-5-2:96	
+meta (method) review	[withheld]	6	9	11	94.4	94.4	16	claude-fable-5-2:112;claude-fable-5-2:84	<session> is the programme lead too
+reading audit	[withheld]	8	11	18	141.9	141.9	8	claude-fable-5-2:315	also built the trial changes
+retirement census	[withheld]	1	2	2	52.9	52.9	22	claude-fable-5-2:109	
+road cleanup	[withheld]	2	3	5	31.8	31.8	2	claude-fable-5-2:58	
+hindsight	[withheld]	15	32	45	453.0	718.0	30	claude-fable-5-2:62;claude-fable-5-2:986	<session> also built stages 0-2
+simpler-daemon-0	[withheld]	3	3	4	40.1	40.1	4	claude-fable-5-2:171	
+Faber / store as the door	[withheld]	5	6	7	20.6	31.7	5	claude-opus-5-5:52	
+governance-2026-12	[withheld]	4	17	19	104.3	117.0	10	claude-fable-5-2:206	also built process-470
+TOTAL		85 (distinct across studies 83)	175		1700.0	1995.9			

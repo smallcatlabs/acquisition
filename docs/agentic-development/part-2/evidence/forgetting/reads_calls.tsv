@@ -1,0 +1,2420 @@
+session	file	tool	classes	result_chars	archive_paths
+S14	top	Bash	brief_own	13794	roadmap/briefs/t4-compile-cost.md roadmap/briefs/TEMPLATE.md
+S14	top	Bash	other	8230	
+S14	top	Bash	tools	12808	
+S14	top	Bash	entry,tools	9472	
+S14	top	Bash	road	8285	
+S14	top	Bash	road	8552	
+S14	top	Bash	road	3013	
+S14	top	Bash	product,tools	2	
+S14	top	Bash	other	2768	
+S14	top	Bash	other,product	1347	
+S14	top	Bash	other,product	1279	
+S14	top	Bash	other	1557	
+S14	top	Bash	other	2301	
+S14	top	Bash	other,product	661	
+S14	top	Bash	other,tests	2241	
+S14	top	Bash	other,tests	3702	
+S14	top	Bash	tools	31	
+S14	top	Bash	tools	1233	
+S14	top	Bash	other,product	663	
+S14	top	Bash	product,tools	31	
+S14	top	Bash	product	1729	
+S14	top	Bash	other	1239	
+S14	top	Bash	product	2	
+S14	top	Bash	product	31	
+S14	top	Bash	tools	7879	
+S14	top	Bash	product	665	
+S14	top	Bash	product	918	
+S14	top	Bash	other	437	
+S14	top	Bash	other	253	
+S14	top	Bash	tests	4065	
+S14	top	Bash	tests	212	
+S14	top	Bash	other	194	
+S14	top	Bash	product	358	
+S14	top	Bash	other	70	
+S14	top	Bash	product	408	
+S14	top	Bash	product	428	
+S14	top	Bash	other	859	
+S14	top	Bash	tools	4147	
+S14	top	Bash	product,tools	1241	
+S14	top	Bash	other,tools	1208	
+S14	top	Bash	tools	1966	
+S14	top	Bash	tools	3103	
+S14	top	Bash	tools	2868	
+S14	top	Bash	product,review_other,tools	566	roadmap/reviews/zz-breaker.md roadmap/reviews/zz-breaker.md roadmap/reviews/zz-breaker.md roadmap/reviews/zz-breaker.md
+S14	top	Bash	tools	593	
+S14	top	Bash	other	1995	
+S14	top	Bash	other	75	
+S14	top	Bash	tests	2972	
+S14	top	Bash	other,tests	493	
+S14	top	Bash	product	2	
+S14	top	Bash	tests	706	
+S14	top	Bash	tests	1267	
+S14	top	Bash	tests	1185	
+S14	top	Bash	tests	72	
+S14	top	Bash	other,tests	58	
+S14	top	Bash	road	1550	
+S14	top	Bash	road	2406	
+S14	top	Bash	road	1226	
+S14	top	Bash	product,tools	143	
+S14	top	Bash	road	78	
+S14	top	Bash	brief_own,product,road,tools	669	roadmap/briefs/t4-compile-cost.md
+S14	top	Bash	brief_own	447	roadmap/briefs/REVIEW-PROMPT.md roadmap/briefs/REVIEW-PROMPT.md
+S14	top	Bash	brief_own,review_other,review_own,tools	991	roadmap/reviews/t4-905df78e.md roadmap/reviews/t4-905df78e.md roadmap/reviews/t2-8b02f38b.md roadmap/reviews/t4-905df78e.md roadmap/briefs/REVIEW-PROMPT.md
+S14	top	Bash	other,product	1292	
+S14	top	Bash	review_other,review_own	522	roadmap/reviews/t4-52fe428f.md roadmap/reviews/t4-905df78e.md
+S14	top	Bash	tools	6630	
+S14	top	Bash	other,tools	921	
+S14	top	Bash	product	82	
+S14	top	Bash	other,product,tests	1642	
+S14	top	Bash	other,tests,tools	301	
+S14	top	Bash	other,tests	1114	
+S14	top	Bash	tests	561	
+S14	top	Bash	other,tests	929	
+S14	top	Bash	tools	882	
+S14	top	Bash	tests	685	
+S14	top	Bash	tests	308	
+S14	top	Bash	other,review_own,tests	185	roadmap/reviews/t4-905df78e.md
+S14	top	Bash	tools	6437	
+S14	top	Bash	tools	15	
+S14	top	Bash	brief_own	447	roadmap/briefs/REVIEW-PROMPT.md
+S14	top	Bash	brief_own,review_own,tools	204	roadmap/reviews/t4-fixes-c520c88e.md roadmap/reviews/t4-fixes-c520c88e.md roadmap/reviews/t4-fixes-c520c88e.md roadmap/briefs/REVIEW-PROMPT.md
+S14	top	Bash	tools	2864	
+S14	top	Bash	tools	2827	
+S14	top	Bash	product,tools	298	
+S14	top	Bash	brief_own	425	roadmap/briefs/t4-compile-cost.md
+S14	top	Bash	brief_own	1675	roadmap/briefs/REVIEW-PROMPT.md
+S14	top	Bash	brief_own,review_own,tools	162	roadmap/reviews/t4-fixes-02935da8.md roadmap/reviews/t4-fixes-02935da8.md roadmap/briefs/REVIEW-PROMPT.md
+S14	top	Bash	road	9659	
+S14	top	Bash	road	11433	
+S14	top	Bash	brief_own,road	212	roadmap/briefs/TEMPLATE.md roadmap/briefs/TEMPLATE.md
+S14	top	Bash	brief_own	2737	roadmap/briefs/TEMPLATE.md
+S14	top	Bash	brief_own,entry,road	235	roadmap/briefs/TEMPLATE.md
+S14	top	Bash	road	399	
+S14	top	Bash	entry,tools	365	
+S12	top	Bash	brief_own	2217	roadmap/briefs/TEMPLATE.md roadmap/briefs/4-full-1-saved.md
+S12	top	Read	other	37622	
+S12	top	Bash	brief_own	2963	roadmap/briefs/4-full-1-design.md
+S12	top	Bash	brief_own	11060	roadmap/briefs/4-full-1-design.md roadmap/briefs/4-full-1-design.md roadmap/briefs/4-full-1-design.md
+S12	top	Bash	rulings	15187	
+S12	top	Bash	product,tests	2771	
+S12	top	Read	product	69117	
+S12	top	Read	tests	60140	
+S12	top	Read	tests	1536	
+S12	top	Bash	other,product	2220	
+S12	top	Read	other	33549	
+S12	top	Bash	product	24797	
+S12	top	Bash	product	24237	
+S12	top	Bash	tests	1272	
+S12	top	Bash	tests	6338	
+S12	top	Bash	tests	17475	
+S12	top	Bash	product	2415	
+S12	top	Bash	product	3556	
+S12	top	Bash	product	11741	
+S12	top	Bash	product	2224	
+S12	top	Read	other	33044	
+S12	top	Bash	product	4980	
+S12	top	Bash	product	9310	
+S12	top	Bash	product	2503	
+S12	top	Bash	product	28012	
+S12	top	Bash	product	155	
+S12	top	Bash	product	5012	
+S12	top	Bash	product	23	
+S12	top	Bash	product	6251	
+S12	top	Bash	product	1808	
+S12	top	Bash	product	3330	
+S12	top	Bash	other,product,tools	3495	
+S12	top	Bash	other,product,tests	7800	
+S12	top	Bash	tests	2064	
+S12	top	Bash	tests	16920	
+S12	top	Bash	product	1252	
+S12	top	Bash	product	1154	
+S12	top	Bash	product	4076	
+S12	top	Bash	product	197	
+S12	top	Bash	tests	198	
+S12	top	Bash	product,tests	611	
+S12	top	Bash	product,tests	2129	
+S12	top	Bash	tests	96	
+S12	top	Bash	product	683	
+S12	top	Bash	product	3285	
+S12	top	Bash	other,product	1202	
+S12	top	Bash	product	31	
+S12	top	Bash	product	4475	
+S12	top	Bash	product	2848	
+S12	top	Bash	product	31	
+S12	top	Bash	product	31	
+S12	top	Bash	entry,tools	4236	
+S12	top	Bash	tests	7410	
+S12	top	Bash	tests	5056	
+S12	top	Bash	tests	3393	
+S12	top	Bash	tests	28	
+S12	top	Bash	tests	1030	
+S12	top	Bash	product	94	
+S12	top	Bash	tests	1686	
+S12	top	Bash	tests	3229	
+S12	top	Bash	tests	931	
+S12	top	Bash	tests	5801	
+S12	top	Bash	tests	937	
+S12	top	Bash	tests	1027	
+S12	top	Bash	tests	221	
+S12	top	Bash	tests	1323	
+S12	top	Bash	tests	690	
+S12	top	Bash	tests	4397	
+S12	top	Bash	tests,userdocs	825	
+S12	top	Bash	tests,userdocs	4799	
+S12	top	Bash	userdocs	2272	
+S12	top	Bash	userdocs	660	
+S12	top	Bash	tests,userdocs	1661	
+S12	top	Bash	tests	2497	
+S12	top	Bash	userdocs	687	
+S12	top	Bash	entry	2553	
+S12	top	Bash	road	2572	
+S12	top	Bash	road	1592	
+S12	top	Bash	road	6850	
+S12	top	Bash	road	894	
+S12	top	Bash	road	1836	
+S12	top	Bash	product,road,rulings,tools	1294	
+S12	top	Bash	product	476	
+S12	top	Bash	tools	447	
+S12	top	Bash	tests	3553	
+S12	top	Bash	userdocs	181	
+S12	top	Bash	road,rulings,tools,userdocs	2248	
+S12	top	Bash	review_own	3258	roadmap/reviews/4-full-1-saved-39f3b7dc.md
+S12	top	Bash	product,tests	2358	
+S12	top	Bash	product,tests	118	
+S12	top	Bash	product,tests	690	
+S12	top	Bash	product,tests	2197	
+S12	top	Bash	product,tests	884	
+S12	top	Bash	product	116	
+S12	top	Bash	product	625	
+S12	top	Bash	tests	96	
+S12	top	Bash	product	549	
+S12	top	Bash	product	3807	
+S12	top	Bash	product	31	
+S12	top	Bash	tests	95	
+S12	top	Bash	product	31	
+S12	top	Bash	product,rulings,tests	95	
+S12	top	Bash	other,tests	1003	
+S12	top	Bash	tests	966	
+S12	top	Bash	tests	1435	
+S12	top	Bash	tests	618	
+S12	top	Bash	tools	451	
+S12	top	Bash	tools	447	
+S12	top	Bash	rulings	651	
+S12	top	Bash	product,review_own	6928	roadmap/reviews/4-full-1-saved-fixes-c0fb7673.md
+S12	top	Bash	product	3650	
+S12	top	Bash	product	14692	
+S12	top	Bash	product	2092	
+S12	top	Bash	product	6824	
+S12	top	Bash	other,product	3105	
+S12	top	Bash	product	1541	
+S12	top	Bash	other,product	4535	
+S12	top	Bash	product	10445	
+S12	top	Bash	product	5940	
+S12	top	Bash	product,tests	3771	
+S12	top	Bash	product	1119	
+S12	top	Bash	product	256	
+S12	top	Bash	other,product	138	
+S12	top	Bash	product	31	
+S12	top	Bash	product	739	
+S12	top	Bash	product	479	
+S12	top	Bash	product	742	
+S12	top	Bash	product	2349	
+S12	top	Bash	product,tests	495	
+S12	top	Bash	tests	1610	
+S12	top	Bash	tests	309	
+S12	top	Bash	tests	4241	
+S12	top	Bash	tests	4236	
+S12	top	Bash	product,tests	778	
+S12	top	Bash	product	1652	
+S12	top	Bash	tests	842	
+S12	top	Bash	product	815	
+S12	top	Bash	tests	1562	
+S12	top	Bash	tests	941	
+S12	top	Bash	tests	7773	
+S12	top	Bash	tests	488	
+S12	top	Bash	tests	6102	
+S12	top	Bash	tests	1054	
+S12	top	Bash	tests	1554	
+S12	top	Bash	tools	447	
+S12	top	Bash	product,tests	597	
+S12	top	Bash	product,review_own,tests	10618	roadmap/reviews/4-full-1-saved-fixes-0ca39d50.md
+S12	top	Bash	product	2664	
+S12	top	Bash	product	2406	
+S12	top	Bash	tests	6361	
+S12	top	Bash	tests	1818	
+S12	top	Bash	rulings	6849	
+S12	top	Bash	rulings,tools	478	
+S12	top	Bash	rulings,tools	356	
+S12	top	Bash	tools	447	
+S01	top	Bash	brief_own	8133	roadmap/briefs/4-full-1-step6-sort.md
+S01	top	Bash	brief_own,road	10361	roadmap/briefs/TEMPLATE.md
+S01	top	Bash	rulings	10994	
+S01	top	Bash	brief_own	11070	roadmap/briefs/4-full-1-step6-design.md roadmap/briefs/4-full-1-step6-design.md
+S01	top	Bash	brief_own	14152	roadmap/briefs/4-full-1-step6-table.md
+S01	top	Bash	rulings	5694	
+S01	top	Bash	product	12853	
+S01	top	Bash	product	6866	
+S01	top	Bash	product	3788	
+S01	top	Bash	product	10406	
+S01	top	Bash	product	3766	
+S01	top	Bash	product	18249	
+S01	top	Bash	product	14804	
+S01	top	Bash	product	1741	
+S01	top	Bash	product	12331	
+S01	top	Bash	product	7960	
+S01	top	Bash	product	20324	
+S01	top	Bash	product	5016	
+S01	top	Bash	product,userdocs	1871	
+S01	top	Bash	userdocs	13433	
+S01	top	Bash	product	3763	
+S01	top	Bash	product	9841	
+S01	top	Bash	other,product	11769	
+S01	top	Bash	other,product,tests	9929	
+S01	top	Bash	other,product,tests	1107	
+S01	top	Bash	other,product,tests	3700	
+S01	top	Bash	product	1052	
+S01	top	Bash	product	5883	
+S01	top	Bash	product	3204	
+S01	top	Bash	tests	1160	
+S01	top	Bash	product	222	
+S01	top	Bash	other,product	4312	
+S01	top	Bash	other,product	1681	
+S01	top	Bash	other,product	31	
+S01	top	Bash	other	564	
+S01	top	Bash	other	459	
+S01	top	Bash	other	3796	
+S01	top	Bash	product	10036	
+S01	top	Bash	product	2003	
+S01	top	Bash	product	3527	
+S01	top	Bash	other,product	646	
+S01	top	Bash	other,product	6493	
+S01	top	Bash	product	6531	
+S01	top	Bash	product	2313	
+S01	top	Bash	product	1772	
+S01	top	Bash	product	8605	
+S01	top	Bash	other,product	3103	
+S01	top	Bash	product	4959	
+S01	top	Bash	product	6121	
+S01	top	Bash	product,tests	4058	
+S01	top	Bash	product	2093	
+S01	top	Bash	product	1025	
+S01	top	Bash	tests	656	
+S01	top	Bash	product	2215	
+S01	top	Bash	product	365	
+S01	top	Bash	product	711	
+S01	top	Bash	product	513	
+S01	top	Bash	product	7855	
+S01	top	Bash	product	743	
+S01	top	Bash	product	77	
+S01	top	Bash	product	643	
+S01	top	Bash	product	706	
+S01	top	Bash	product	387	
+S01	top	Bash	product	1234	
+S01	top	Bash	product	403	
+S01	top	Bash	product	1190	
+S01	top	Bash	tests	4253	
+S01	top	Bash	tests	6357	
+S01	top	Bash	tests	4175	
+S01	top	Bash	tests	881	
+S01	top	Bash	tests	898	
+S01	top	Bash	tests	709	
+S01	top	Bash	tests	980	
+S01	top	Bash	tests	352	
+S01	top	Bash	tests	657	
+S01	top	Bash	tests	2957	
+S01	top	Bash	tests	198	
+S01	top	Bash	tests	2904	
+S01	top	Bash	tests	1334	
+S01	top	Bash	tests	321	
+S01	top	Bash	tests	199	
+S01	top	Bash	tests	15969	
+S01	top	Bash	product	251	
+S01	top	Bash	tools	13	
+S01	top	Bash	brief_own	672	roadmap/briefs/4-full-1-step6-sort.md
+S01	top	Bash	product	254	
+S01	top	Bash	product	4058	
+S01	top	Bash	product	942	
+S01	top	Bash	product	182	
+S01	top	Bash	product	113	
+S01	top	Bash	product	31	
+S01	top	Bash	product	1997	
+S01	top	Bash	product	5168	
+S01	top	Bash	tests	4029	
+S01	top	Bash	tests	4623	
+S01	top	Bash	product	31	
+S01	top	Bash	product	1153	
+S01	top	Bash	product	503	
+S01	top	Bash	product	31	
+S01	top	Bash	product	540	
+S01	top	Bash	product	297	
+S01	top	Bash	other,product	931	
+S01	top	Bash	product	1540	
+S01	top	Bash	product	31	
+S01	top	Bash	tests	1696	
+S01	top	Bash	tests	4181	
+S01	top	Bash	product,tests	2287	
+S01	top	Bash	product,tests	288	
+S01	top	Bash	product	718	
+S01	top	Bash	product	695	
+S01	top	Bash	tests	776	
+S01	top	Bash	tests	1061	
+S01	top	Bash	tests	560	
+S01	top	Bash	product,tests	873	
+S01	top	Bash	tests	560	
+S01	top	Bash	tests	61	
+S01	top	Bash	product	1292	
+S01	top	Bash	product	31	
+S01	top	Bash	product	31	
+S01	top	Bash	other,product	748	
+S01	top	Bash	product	430	
+S01	top	Bash	product	2633	
+S01	top	Bash	product	31	
+S01	top	Bash	product	226	
+S01	top	Bash	product	1594	
+S01	top	Bash	product	31	
+S01	top	Bash	product,tests	2396	
+S01	top	Bash	tests	2972	
+S01	top	Bash	tests	516	
+S01	top	Bash	tests	634	
+S01	top	Bash	tests	58	
+S01	top	Bash	other	1508	
+S01	top	Bash	other	264	
+S01	top	Bash	tests	2273	
+S01	top	Bash	product,tests	677	
+S01	top	Bash	product	60	
+S01	top	Bash	tests,userdocs	2852	
+S01	top	Bash	product,tests	3673	
+S01	top	Bash	entry	2969	
+S01	top	Bash	product,userdocs	293	
+S01	top	Bash	product,userdocs	3114	
+S01	top	Bash	userdocs	1483	
+S01	top	Bash	product	236	
+S01	top	Bash	userdocs	672	
+S01	top	Bash	tools	121	
+S01	top	Bash	product,tools	385	
+S01	top	Bash	tools	562	
+S01	top	Bash	road	177	
+S01	top	Bash	brief_own	447	roadmap/briefs/REVIEW-PROMPT.md
+S01	top	Bash	review_own	764	roadmap/reviews/4-full-1-step6-table-3675cc7b.md
+S01	top	Bash	brief_own,review_own	258	roadmap/reviews/4-full-1-step6-sort-4a1e21c3.md roadmap/reviews/4-full-1-step6-sort-4a1e21c3.md roadmap/reviews/4-full-1-step6-sort-4a1e21c3.md roadmap/reviews/4-full-1-step6-sort-4a1e21c3.md roadmap/briefs/4-full-1-step6-sort.md
+S01	top	Bash	product	4883	
+S01	top	Bash	other	2483	
+S01	top	Bash	product	4836	
+S01	top	Bash	other	2792	
+S01	top	Bash	other	792	
+S01	top	Bash	product	790	
+S01	top	Bash	product	2305	
+S01	top	Bash	other,product	949	
+S01	top	Bash	product	2147	
+S01	top	Bash	product	333	
+S01	top	Bash	product	353	
+S01	top	Bash	product	31	
+S01	top	Bash	product	31	
+S01	top	Bash	other,tests	686	
+S01	top	Bash	tests	1049	
+S01	top	Bash	tests	930	
+S01	top	Bash	tests	61	
+S01	top	Bash	product	5336	
+S01	top	Bash	product	7983	
+S01	top	Bash	product	230	
+S01	top	Bash	product,tools	245	
+S01	top	Bash	brief_own	447	roadmap/briefs/REVIEW-PROMPT.md
+S01	top	Bash	product	1722	
+S01	top	Bash	product	1945	
+S01	top	Bash	product,tests	130	
+S01	top	Bash	tests	1043	
+S01	top	Bash	tests	2649	
+S01	top	Bash	product	1559	
+S01	top	Bash	brief_own,review_own	97	roadmap/reviews/4-full-1-step6-sort-fixes-9fe51220.md roadmap/reviews/4-full-1-step6-sort-fixes-9fe51220.md roadmap/briefs/4-full-1-step6-sort.md
+S01	top	Bash	product	2939	
+S01	top	Bash	product	172	
+S01	top	Bash	product	2569	
+S01	top	Bash	product	571	
+S01	top	Bash	product	2909	
+S01	top	Bash	product	1589	
+S01	top	Bash	product	510	
+S01	top	Bash	tests	912	
+S01	top	Bash	product	666	
+S01	top	Bash	tests	323	
+S01	top	Bash	tests	559	
+S01	top	Bash	tools	33	
+S01	top	Bash	brief_own	447	roadmap/briefs/REVIEW-PROMPT.md
+S01	top	Bash	product	494	
+S01	top	Bash	product	795	
+S01	top	Bash	product	58	
+S01	top	Bash	product	259	
+S01	top	Bash	product,tools	501	
+S01	top	Bash	product,tools	166	
+S01	top	Bash	tools	330	
+S01	top	Bash	brief_own	243	roadmap/briefs/4-full-1-step6-sort.md
+S01	top	Bash	brief_own	447	roadmap/briefs/REVIEW-PROMPT.md
+S01	top	Bash	brief_own,review_own	138	roadmap/reviews/4-full-1-step6-sort-fixes-a11786a1.md roadmap/reviews/4-full-1-step6-sort-fixes-a11786a1.md roadmap/briefs/4-full-1-step6-sort.md
+S01	top	Bash	product	2841	
+S01	top	Bash	product	1682	
+S01	top	Bash	product	993	
+S01	top	Bash	product	1715	
+S01	top	Bash	product	1779	
+S01	top	Bash	product	399	
+S01	top	Bash	product	1698	
+S01	top	Bash	product	647	
+S01	top	Bash	product	5112	
+S01	top	Bash	product	656	
+S01	top	Bash	product	1703	
+S01	top	Bash	product	2169	
+S01	top	Bash	other,product	1172	
+S01	top	Bash	other,product	1058	
+S01	top	Bash	product	985	
+S01	top	Bash	product	343	
+S01	top	Bash	product	4007	
+S01	top	Bash	product	496	
+S01	top	Bash	product	948	
+S01	top	Bash	product	2442	
+S01	top	Bash	product,records,rulings	2064	
+S01	top	Bash	tools	240	
+S01	top	Bash	road	257	
+S01	top	Bash	brief_own	447	roadmap/briefs/REVIEW-PROMPT.md
+S01	top	Bash	brief_own,road	2995	roadmap/briefs/TEMPLATE.md
+S01	top	Bash	road	427	
+S01	top	Bash	review_own	273	roadmap/reviews/273-4d0f824e.md roadmap/reviews/273-4d0f824e.md roadmap/reviews/273-4d0f824e.md roadmap/reviews/273-4d0f824e.md
+S01	top	Bash	product	303	
+S01	top	Bash	tools	447	
+S01	top	Bash	rulings	1239	
+S01	top	Bash	product,tests,tools	134	
+S01	top	Bash	brief_own	447	roadmap/briefs/REVIEW-PROMPT.md
+S01	top	Bash	product,review_own	754	roadmap/reviews/273-fixes-270d3cb4.md roadmap/reviews/273-fixes-270d3cb4.md
+S01	top	Bash	tools	447	
+S01	top	Read	other	9676	
+S01	top	Bash	review_own	205	roadmap/reviews/4-full-1-step6-sort-fixes-a11786a1.md
+S02	top	Bash	brief_own	12727	roadmap/briefs/process-343.md roadmap/briefs/TEMPLATE.md
+S02	top	Bash	rulings	13665	
+S02	top	Bash	tools	14900	
+S02	top	Bash	rulings,tools	5837	
+S02	top	Bash	rulings	25247	
+S02	top	Bash	audit	1011	audits/retire-2026-11/README.md audits/retire-2026-11/reports/first audits/retire-2026-11/reports/second audits/retire-2026-11/reports/first/search-*.md audits/retire-2026-11/reports/first/trade.md
+S02	top	Bash	audit	2239	audits/retire-2026-11/README.md
+S02	top	Bash	rulings,tools	1156	
+S02	top	Bash	rulings,tools	195	
+S02	top	Bash	audit	601	audits/retire-2026-11/reports/first/*.md
+S02	top	Bash	audit	647	audits/retire-2026-11/reports/*/*.md
+S02	top	Bash	audit	7556	audits/retire-2026-11/reports/*/*.md
+S02	top	Bash	records,tests	1483	
+S02	top	Bash	product,tests	8128	
+S02	top	Bash	tests	957	
+S02	top	Bash	product	3350	
+S02	top	Bash	product	891	
+S02	top	Bash	product	992	
+S02	top	Bash	tests	344	
+S02	top	Bash	product	653	
+S02	top	Bash	product	773	
+S02	top	Bash	product	659	
+S02	top	Bash	brief_own,product,tests	79	roadmap/briefs/process-343.md
+S02	top	Bash	product,tests	3730	
+S02	top	Bash	tests	4528	
+S02	top	Bash	tests	4718	
+S02	top	Bash	product,tests	6866	
+S02	top	Bash	other	4203	
+S02	top	Bash	tests	255	
+S02	top	Bash	product	988	
+S02	top	Bash	product	613	
+S02	top	Bash	tests	960	
+S02	top	Bash	tests	7610	
+S02	top	Bash	tests	4801	
+S02	top	Bash	tests	1745	
+S02	top	Bash	product,tests	139	
+S02	top	Bash	product	1009	
+S02	top	Bash	product	3063	
+S02	top	Bash	product	2100	
+S02	top	Bash	product	3079	
+S02	top	Bash	product	1785	
+S02	top	Bash	product	2227	
+S02	top	Bash	product	1164	
+S02	top	Bash	product	2193	
+S02	top	Bash	tests	234	
+S02	top	Bash	product	556	
+S02	top	Bash	product,tests	1936	
+S02	top	Bash	tests	1171	
+S02	top	Bash	tests	804	
+S02	top	Bash	tests	1923	
+S02	top	Bash	tests	5030	
+S02	top	Bash	tests	2373	
+S02	top	Bash	tests	222	
+S02	top	Bash	tests	5817	
+S02	top	Bash	tests	537	
+S02	top	Bash	tests	1611	
+S02	top	Bash	tests	332	
+S02	top	Bash	product	745	
+S02	top	Bash	product	1401	
+S02	top	Bash	product	402	
+S02	top	Bash	tools	12576	
+S02	top	Bash	tools	313	
+S02	top	Bash	tools	484	
+S02	top	Bash	tools	315	
+S02	top	Bash	tests	2341	
+S02	top	Bash	tests	323	
+S02	top	Bash	tests	4429	
+S02	top	Bash	tests	3784	
+S02	top	Bash	tests	5094	
+S02	top	Bash	tests	5630	
+S02	top	Bash	other,tests,userdocs	2403	
+S02	top	Bash	product,tests	1606	
+S02	top	Bash	tests	4926	
+S02	top	Bash	tests	3540	
+S02	top	Bash	audit	2418	audits/retire-2026-11/README.md
+S02	top	Bash	audit	2271	audits/retire-2026-11/README.md audits/retire-2026-11/reports/ audits/retire-2026-11/*.md audits/retire-2026-11/
+S02	top	Bash	tests	2894	
+S02	top	Bash	product,tests	4921	
+S02	top	Bash	product	3013	
+S02	top	Bash	tests	4183	
+S02	top	Bash	tests	5382	
+S02	top	Bash	tests	3126	
+S02	top	Bash	tests	2138	
+S02	top	Bash	tests	2915	
+S02	top	Bash	tests	3310	
+S02	top	Bash	product,tests	2301	
+S02	top	Bash	tests	5319	
+S02	top	Bash	tests,tools	3303	
+S02	top	Bash	tests,tools	2189	
+S02	top	Bash	tests	4614	
+S02	top	Bash	tests	1457	
+S02	top	Bash	tests	1830	
+S02	top	Bash	brief_own,tests	312	roadmap/briefs/process-343.md
+S02	top	Bash	product	250	
+S02	top	Bash	tests	3714	
+S02	top	Bash	product,tests	7619	
+S02	top	Bash	tools	8246	
+S02	top	Bash	tests	1508	
+S02	top	Bash	tests	1312	
+S02	top	Bash	tests	2288	
+S02	top	Bash	tests	4885	
+S02	top	Bash	tests	974	
+S02	top	Bash	product	265	
+S02	top	Bash	tests	1220	
+S02	top	Bash	tests	2192	
+S02	top	Bash	tests	301	
+S02	top	Bash	tools	1982	
+S02	top	Bash	tools	1177	
+S02	top	Bash	other,product,rulings,tests,tools	1921	
+S02	top	Bash	rulings,tools	898	
+S02	top	Bash	rulings,tools	2177	
+S02	top	Bash	tools	289	
+S02	top	Bash	userdocs	2621	
+S02	top	Bash	product,tests	5000	
+S02	top	Bash	tests	1101	
+S02	top	Bash	tests	1933	
+S02	top	Bash	product,tests	92	
+S02	top	Bash	other,rulings,tools	1291	
+S02	top	Bash	rulings,tools	645	
+S02	top	Bash	other,rulings	805	
+S02	top	Bash	brief_own	740	roadmap/briefs/REVIEW-PROMPT.md
+S02	top	Bash	brief_own	3035	roadmap/briefs/REVIEW-PROMPT.md
+S02	top	Bash	tools	1289	
+S02	top	Bash	entry	4011	
+S02	top	Bash	entry,road	4185	
+S02	top	Bash	road	6008	
+S02	top	Bash	brief_own	447	roadmap/briefs/REVIEW-PROMPT.md roadmap/briefs/process-343.md.
+S02	top	Bash	product,review_other	1897	roadmap/reviews/process-340-c40c4569.md
+S02	top	Bash	brief_own,review_own	2758	roadmap/reviews/process-343-6f6b9d26.md roadmap/reviews/process-343-6f6b9d26.md roadmap/reviews/process-343-6f6b9d26.md roadmap/briefs/process-343.md
+S02	top	Bash	other,product,tools	455	
+S02	top	Bash	road,tools	532	
+S02	top	Bash	rulings,tools	341	
+S02	top	Bash	road,rulings	217	
+S15	top	Bash	brief_own,review_own	11992	roadmap/briefs/277-tables-and-bodies.md roadmap/reviews/277-tables-and-bodies-brief-56b37ff1.md
+S15	top	Bash	brief_own,rulings	16379	roadmap/briefs/TEMPLATE.md
+S15	top	Bash	road	5201	
+S15	top	Bash	entry,rulings	5424	
+S15	top	Bash	entry	14814	
+S15	top	Bash	other,product,tests	15522	
+S15	top	Bash	product	6587	
+S15	top	Bash	product	11524	
+S15	top	Bash	product	13069	
+S15	top	Bash	other,product	5443	
+S15	top	Bash	other,product	6050	
+S15	top	Bash	product,tests	2134	
+S15	top	Bash	product	4028	
+S15	top	Bash	product	8755	
+S15	top	Bash	product	5889	
+S15	top	Bash	product	3174	
+S15	top	Bash	product	5041	
+S15	top	Bash	product	4780	
+S15	top	Bash	product	249	
+S15	top	Bash	product	194	
+S15	top	Bash	product	9849	
+S15	top	Bash	tests	2038	
+S15	top	Bash	tests	5193	
+S15	top	Bash	product	2231	
+S15	top	Bash	product	147	
+S15	top	Bash	product	568	
+S15	top	Bash	product,tests	1048	
+S15	top	Bash	product	196	
+S15	top	Bash	other,product	1405	
+S15	top	Bash	product	1877	
+S15	top	Bash	product	2143	
+S15	top	Bash	product	3781	
+S15	top	Bash	product	295	
+S15	top	Bash	product	172	
+S15	top	Bash	product,tests	31	
+S15	top	Bash	tests	3063	
+S15	top	Bash	tests	2325	
+S15	top	Bash	tests,userdocs	1952	
+S15	top	Bash	other,tests,userdocs	4344	
+S15	top	Bash	userdocs	3500	
+S15	top	Bash	tests	488	
+S15	top	Bash	tests	412	
+S15	top	Bash	tests	2535	
+S15	top	Bash	tests	4407	
+S15	top	Bash	tests	4618	
+S15	top	Bash	tests	3134	
+S15	top	Bash	product,tests	1185	
+S15	top	Bash	tests	256	
+S15	top	Bash	product	255	
+S15	top	Bash	tests	5667	
+S15	top	Bash	tests	641	
+S15	top	Bash	tests	540	
+S15	top	Bash	tests	3830	
+S15	top	Bash	tests	3806	
+S15	top	Bash	tests	2011	
+S15	top	Bash	tests	2767	
+S15	top	Bash	tests	862	
+S15	top	Bash	tests	738	
+S15	top	Bash	tests	19299	
+S15	top	Bash	product	114	
+S15	top	Bash	product	605	
+S15	top	Bash	product	998	
+S15	top	Bash	tools	447	
+S15	top	Bash	road	67	
+S15	top	Bash	brief_own	447	roadmap/briefs/REVIEW-PROMPT.md
+S15	top	Bash	other,product,tools	744	
+S15	top	Bash	other	773	
+S15	top	Bash	review_own	192	roadmap/reviews/277-tables-and-bodies-f1e06eec.md roadmap/reviews/277-tables-and-bodies-f1e06eec.md
+S15	top	Bash	other,road,rulings	130	
+S15	top	Bash	rulings,tools	472	
+S06	top	Bash	brief_own,road	15404	roadmap/briefs/44-folder-once.md roadmap/briefs/TEMPLATE.md
+S06	top	Bash	other	2498	
+S06	top	Bash	other	880	
+S06	top	Bash	tools	527	
+S06	top	Bash	brief_own	6309	roadmap/briefs/102-queue-leftovers.md
+S06	top	Bash	entry,rulings	8197	
+S06	top	Bash	entry	5090	
+S06	top	Read	product	15401	
+S06	top	Read	product	3763	
+S06	top	Bash	product	343	
+S06	top	Bash	product	490	
+S06	top	Bash	product,tests	3200	
+S06	top	Bash	product	5406	
+S06	top	Bash	product,tests	209	
+S06	top	Bash	product	611	
+S06	top	Bash	product	251	
+S06	top	Bash	product	2791	
+S06	top	Bash	product	31	
+S06	top	Bash	product	48	
+S06	top	Bash	other,product	114	
+S06	top	Bash	product	657	
+S06	top	Bash	product	803	
+S06	top	Bash	product	829	
+S06	top	Bash	brief_own	191	roadmap/briefs/102-queue-leftovers.md
+S06	top	Bash	product	321	
+S06	top	Bash	other,product	2580	
+S06	top	Bash	product	2351	
+S06	top	Bash	product	3139	
+S06	top	Bash	product	198	
+S06	top	Bash	product	2046	
+S06	top	Bash	product	966	
+S06	top	Bash	product	687	
+S06	top	Bash	product	191	
+S06	top	Bash	product	905	
+S06	top	Bash	other,product	6732	
+S06	top	Read	product	3794	
+S06	top	Bash	product	2010	
+S06	top	Read	product	1182	
+S06	top	Bash	product	382	
+S06	top	Bash	product	1882	
+S06	top	Bash	product	5600	
+S06	top	Bash	product	4310	
+S06	top	Bash	product	4862	
+S06	top	Bash	product	7833	
+S06	top	Bash	product	3486	
+S06	top	Bash	product	2457	
+S06	top	Bash	product	905	
+S06	top	Bash	product	1476	
+S06	top	Bash	product	533	
+S06	top	Bash	product	672	
+S06	top	Bash	product	460	
+S06	top	Bash	product	358	
+S06	top	Read	other	224	
+S06	top	Bash	product	534	
+S06	top	Bash	product	338	
+S06	top	Bash	tools	342	
+S06	top	Bash	brief_own	5040	roadmap/briefs/56-frame-internals.md
+S06	top	Bash	product	10264	
+S06	top	Bash	tools	1294	
+S06	top	Bash	product	7129	
+S06	top	Bash	product	5718	
+S06	top	Bash	product	3000	
+S06	top	Bash	product	910	
+S06	top	Bash	product	1867	
+S06	top	Bash	product	31	
+S06	top	Bash	product	9	
+S06	top	Bash	product,tests	5058	
+S06	top	Bash	tests	31	
+S06	top	Bash	product	329	
+S06	top	Bash	product	1900	
+S06	top	Bash	product	877	
+S06	top	Bash	product	737	
+S06	top	Bash	product	1118	
+S06	top	Bash	product	2890	
+S06	top	Bash	product	139	
+S06	top	Bash	product,tests	31	
+S06	top	Bash	product	518	
+S06	top	Bash	product	277	
+S06	top	Bash	product	694	
+S06	top	Bash	product	201	
+S06	top	Bash	product	103	
+S06	top	Bash	tools	247	
+S16	top	Bash	brief_own	6879	roadmap/briefs/4-full-1-sitting-round.md
+S16	top	Bash	brief_own,road,rulings	23938	roadmap/briefs/TEMPLATE.md
+S16	top	Bash	audit	6987	audits/web-form/sitting/README.md
+S16	top	Bash	rulings	20126	
+S16	top	Bash	review_own	15852	roadmap/reviews/4-full-1-sitting-round-brief-da202f3a.md
+S16	top	Bash	entry,product,tests	9754	
+S16	top	Bash	other,product,tests	1596	
+S16	top	Bash	product	6104	
+S16	top	Bash	other	1351	
+S16	top	Bash	product	10232	
+S16	top	Bash	product	5410	
+S16	top	Bash	product	11784	
+S16	top	Bash	product	656	
+S16	top	Bash	product	8880	
+S16	top	Bash	product	2880	
+S16	top	Bash	product	6355	
+S16	top	Bash	other	2265	
+S16	top	Bash	product	9744	
+S16	top	Bash	product	7185	
+S16	top	Bash	product	6622	
+S16	top	Bash	product	2060	
+S16	top	Bash	product	16410	
+S16	top	Bash	product,tests	3359	
+S16	top	Bash	product,tests	1111	
+S16	top	Bash	product	2687	
+S16	top	Bash	product	4495	
+S16	top	Bash	product	67	
+S16	top	Bash	product	1832	
+S16	top	Bash	product	282	
+S16	top	Bash	product	998	
+S16	top	Bash	tests	1401	
+S16	top	Bash	tests	6886	
+S16	top	Bash	other,tests	1168	
+S16	top	Bash	tests	651	
+S16	top	Bash	tests	21518	
+S16	top	Bash	product	2251	
+S16	top	Bash	product	425	
+S16	top	Bash	product	73	
+S16	top	Bash	brief_own,other	399	roadmap/briefs/4-full-1-sitting-round.md
+S16	top	Bash	product	6383	
+S16	top	Bash	product	2882	
+S16	top	Bash	product	4301	
+S16	top	Bash	product	1463	
+S16	top	Bash	product	31	
+S16	top	Bash	product	2629	
+S16	top	Bash	product,tests	1041	
+S16	top	Bash	tests	3709	
+S16	top	Bash	other,tests	1473	
+S16	top	Bash	tests	204	
+S16	top	Bash	tests	204	
+S16	top	Bash	tests	5264	
+S16	top	Bash	tests	9366	
+S16	top	Bash	tests	471	
+S16	top	Bash	tests	14462	
+S16	top	Bash	product	441	
+S16	top	Bash	product	189	
+S16	top	Bash	product	11795	
+S16	top	Bash	tests	4203	
+S16	top	Bash	product	7357	
+S16	top	Bash	product	3618	
+S16	top	Bash	product	1271	
+S16	top	Bash	product	741	
+S16	top	Bash	product	2675	
+S16	top	Bash	product	263	
+S16	top	Bash	product	31	
+S16	top	Bash	product	438	
+S16	top	Bash	product	2	
+S16	top	Bash	tests	2395	
+S16	top	Bash	tests	31	
+S16	top	Bash	tests	1050	
+S16	top	Bash	product	169	
+S16	top	Bash	tests	1831	
+S16	top	Bash	tests	1160	
+S16	top	Bash	tests	387	
+S16	top	Bash	tests	2085	
+S16	top	Bash	tests	310	
+S16	top	Bash	product,userdocs	4952	
+S16	top	Bash	product	564	
+S16	top	Bash	product,userdocs	1122	
+S16	top	Bash	tests	5414	
+S16	top	Bash	tests	737	
+S16	top	Bash	tests	1175	
+S16	top	Bash	tests	2002	
+S16	top	Bash	tests	4655	
+S16	top	Bash	tests	1746	
+S16	top	Bash	tests	1909	
+S16	top	Bash	tests	1770	
+S16	top	Bash	tests	2886	
+S16	top	Bash	tests	2861	
+S16	top	Bash	tests	4027	
+S16	top	Bash	tests	735	
+S16	top	Bash	tests	1345	
+S16	top	Bash	tests	1480	
+S16	top	Bash	tests	1673	
+S16	top	Bash	tests	2423	
+S16	top	Bash	tests	3496	
+S16	top	Bash	tests	1065	
+S16	top	Bash	tests	1431	
+S16	top	Bash	tests	468	
+S16	top	Bash	tests	1173	
+S16	top	Bash	tests	1270	
+S16	top	Bash	tests	427	
+S16	top	Bash	tests	376	
+S16	top	Bash	tests	104	
+S16	top	Bash	tests	349	
+S16	top	Bash	tests	209	
+S16	top	Bash	tests	931	
+S16	top	Bash	tests	2153	
+S16	top	Bash	tests	61	
+S16	top	Bash	userdocs	2183	
+S16	top	Bash	product,tests	7234	
+S16	top	Bash	userdocs	455	
+S16	top	Bash	brief_own,other,userdocs	148	roadmap/briefs/4-full-1-sitting-round.md
+S16	top	Bash	product	705	
+S16	top	Bash	tests	310	
+S16	top	Bash	tests	663	
+S16	top	Bash	tests	2755	
+S16	top	Bash	brief_own,other	268	roadmap/briefs/4-full-1-sitting-round.md
+S16	top	Bash	product	10117	
+S16	top	Bash	product	1324	
+S16	top	Bash	product	4662	
+S16	top	Bash	product	2952	
+S16	top	Bash	product	918	
+S16	top	Bash	product	5969	
+S16	top	Bash	product	2492	
+S16	top	Bash	product	7870	
+S16	top	Bash	product	2084	
+S16	top	Bash	product	736	
+S16	top	Bash	product	2005	
+S16	top	Bash	product	2171	
+S16	top	Bash	product	1033	
+S16	top	Bash	product	67	
+S16	top	Bash	product	476	
+S16	top	Bash	product	31	
+S16	top	Bash	tests	1326	
+S16	top	Bash	tests	1113	
+S16	top	Bash	tests	878	
+S16	top	Bash	tests	2360	
+S16	top	Bash	tests	2910	
+S16	top	Bash	product	267	
+S16	top	Bash	brief_own,other	136	roadmap/briefs/4-full-1-sitting-round.md
+S16	top	Bash	product	953	
+S16	top	Bash	product	3981	
+S16	top	Bash	product	1781	
+S16	top	Bash	product	1782	
+S16	top	Bash	product	5548	
+S16	top	Bash	product	3327	
+S16	top	Bash	product	2982	
+S16	top	Bash	product	2110	
+S16	top	Bash	product	53	
+S16	top	Bash	other,tests	188	
+S16	top	Bash	tests	3597	
+S16	top	Bash	tests	499	
+S16	top	Bash	tests	652	
+S16	top	Bash	tests	1247	
+S16	top	Bash	tests	2187	
+S16	top	Bash	tests	134	
+S16	top	Bash	tests	61	
+S16	top	Bash	tests	12145	
+S16	top	Bash	brief_own,other,tests	154	roadmap/briefs/4-full-1-sitting-round.md
+S16	top	Bash	product	468	
+S16	top	Bash	product	3275	
+S16	top	Bash	tests	2626	
+S16	top	Bash	tests	640	
+S16	top	Bash	tests	201	
+S16	top	Bash	tests	158	
+S16	top	Bash	tests	441	
+S16	top	Bash	tests	75	
+S16	top	Bash	tests	543	
+S16	top	Bash	tests	255	
+S16	top	Bash	tests	428	
+S16	top	Bash	tests	5216	
+S16	top	Bash	product	124	
+S16	top	Bash	brief_own,other	383	roadmap/briefs/4-full-1-sitting-round.md
+S16	top	Bash	brief_own,entry	4044	roadmap/briefs/
+S16	top	Bash	entry	4680	
+S16	top	Bash	road,tools,userdocs	1738	
+S16	top	Bash	records,road	823	
+S16	top	Bash	road	982	
+S16	top	Bash	brief_own,road	447	roadmap/briefs/REVIEW-PROMPT.md roadmap/briefs/4-full-1-sitting-round.md.
+S16	top	Bash	review_own	2179	roadmap/reviews/4-full-1-sitting-round-49c70542.md roadmap/reviews/4-full-1-sitting-round-49c70542.md
+S16	top	Bash	product	7929	
+S16	top	Bash	product	281	
+S16	top	Bash	product	534	
+S16	top	Bash	product	1016	
+S16	top	Bash	product	591	
+S16	top	Bash	product	3351	
+S16	top	Bash	product	212	
+S16	top	Bash	product	67	
+S16	top	Bash	product	627	
+S16	top	Bash	product	196	
+S16	top	Bash	product	31	
+S16	top	Bash	product	31	
+S16	top	Bash	product,tests	677	
+S16	top	Bash	tests	297	
+S16	top	Bash	product	244	
+S16	top	Bash	product	135	
+S16	top	Bash	product	274	
+S16	top	Bash	tests	4	
+S16	top	Bash	tests	204	
+S16	top	Bash	tests	4601	
+S16	top	Bash	review_own,tools	489	roadmap/reviews/4-full-1-sitting-round-49c70542.md
+S16	top	Bash	brief_own	447	roadmap/briefs/REVIEW-PROMPT.md roadmap/briefs/4-full-1-sitting-round.md.
+S16	top	Bash	tools	18	
+S16	top	Bash	product,review_own,road	335	roadmap/reviews/4-full-1-sitting-round-fixes-a317c7ab.md
+S16	top	Bash	product	1144	
+S16	top	Bash	road	2669	
+S16	top	Bash	road	2148	
+S16	top	Bash	audit,road,tools	225	audits/web-form/sitting/README.md audits/web-form/sitting/README.md
+S16	top	Bash	tools	348	
+S05	top	Bash	road	12236	
+S05	top	Bash	brief_own,road	20542	roadmap/briefs/TEMPLATE.md roadmap/briefs/68-login-callback.md
+S05	top	Bash	other,product	1887	
+S05	top	Bash	brief_own,rulings	6937	roadmap/briefs/r4-diagnose.md
+S05	top	Bash	rulings	4384	
+S05	top	Bash	product	7121	
+S05	top	Bash	product	11438	
+S05	top	Bash	other,product	3175	
+S05	top	Bash	entry,other,product	1384	
+S05	top	Bash	product	8897	
+S05	top	Bash	product	9010	
+S05	top	Bash	product	5759	
+S05	top	Bash	entry	9097	
+S05	top	Bash	other	2995	
+S05	top	Bash	tests	2165	
+S05	top	Bash	product	2074	
+S05	top	Bash	tests	6032	
+S05	top	Bash	tests	5093	
+S05	top	Bash	product	1272	
+S05	top	Bash	product	5982	
+S05	top	Bash	product,tests,tools,userdocs	3156	
+S05	top	Bash	product	1431	
+S05	top	Bash	product	3386	
+S05	top	Bash	tests	3996	
+S05	top	Bash	product,tests,tools,userdocs	8489	
+S05	top	Bash	product,tests	3774	
+S05	top	Bash	product	2918	
+S05	top	Bash	product	923	
+S05	top	Bash	product,road	4087	
+S05	top	Bash	entry,product,rulings	1625	
+S05	top	Bash	product	5653	
+S05	top	Bash	product	3963	
+S05	top	Bash	tests	2976	
+S05	top	Bash	tests	3810	
+S05	top	Bash	product	3339	
+S05	top	Bash	entry,other,product,tests,tools,userdocs	3177	
+S05	top	Bash	product,road,tests	2274	
+S05	top	Bash	other,tests	4008	
+S05	top	Bash	other,product,tests,userdocs	3943	
+S05	top	Bash	product	2145	
+S05	top	Bash	other	2935	
+S05	top	Bash	rulings,tests	791	
+S05	top	Bash	road,tools	681	
+S05	top	Bash	brief_own,road	77	roadmap/briefs/103-observe-bound.md
+S05	top	Bash	product,tests	4062	
+S05	top	Bash	product,tests	2163	
+S05	top	Bash	tests	3696	
+S05	top	Bash	product	1521	
+S05	top	Bash	tests	2172	
+S05	top	Bash	tests	1563	
+S05	top	Bash	tests	4518	
+S05	top	Bash	tests	3402	
+S05	top	Bash	product	3390	
+S05	top	Bash	product	1991	
+S05	top	Bash	product	470	
+S05	top	Bash	product,tests	2307	
+S05	top	Bash	product,tests	2322	
+S05	top	Bash	product,tests,userdocs	10	
+S05	top	Bash	tests	543	
+S05	top	Bash	tests	4	
+S05	top	Bash	other,tests,tools	2666	
+S05	top	Bash	other,tests	659	
+S05	top	Bash	brief_own,other,product,tests,tools	1078	roadmap/briefs/103-observe-bound.md
+S05	top	Bash	tools	447	
+S05	top	Bash	brief_own,review_other,review_own,road	6050	roadmap/reviews/ roadmap/reviews/68-*.md roadmap/briefs/REVIEW-PROMPT.md
+S05	top	Bash	road,tools	150	
+S05	top	Bash	brief_own	447	roadmap/briefs/REVIEW-PROMPT.md
+S05	top	Bash	review_own,tools	1022	roadmap/reviews/103-4be1714d.md roadmap/reviews/103-4be1714d.md
+S05	top	Bash	tests	6392	
+S05	top	Bash	brief_own,product,userdocs	731	roadmap/briefs/103-observe-bound.md
+S05	top	Bash	brief_own,product	3772	roadmap/briefs/103-observe-bound.md roadmap/briefs/103-observe-bound.md
+S05	top	Bash	brief_own,product,tests,userdocs	1106	roadmap/briefs/103-observe-bound.md
+S05	top	Bash	tests	1462	
+S05	top	Bash	tools	447	
+S05	top	Bash	brief_own	447	roadmap/briefs/REVIEW-PROMPT.md
+S05	top	Bash	review_own,tools	221	roadmap/reviews/103-fixes-1812c6e5.md roadmap/reviews/103-fixes-1812c6e5.md
+S05	top	Bash	brief_own,tests	3129	roadmap/briefs/103-observe-bound.md roadmap/briefs/103-observe-bound.md
+S05	top	Bash	brief_own,tests,userdocs	397	roadmap/briefs/103-observe-bound.md
+S05	top	Bash	tools	447	
+S05	top	Bash	brief_own	447	roadmap/briefs/REVIEW-PROMPT.md
+S05	top	Bash	review_own,tools	717	roadmap/reviews/103-fixes-930084f8.md roadmap/reviews/103-fixes-930084f8.md
+S05	top	Bash	brief_own,tests	511	roadmap/briefs/103-observe-bound.md
+S05	top	Bash	tests	288	
+S05	top	Bash	tools	447	
+S05	top	Bash	tests	71	
+S05	top	Bash	tools	447	
+S05	top	Bash	brief_own	447	roadmap/briefs/REVIEW-PROMPT.md
+S05	top	Bash	road	5136	
+S05	top	Bash	brief_own,other,road	2866	roadmap/briefs/103-observe-bound.md
+S05	top	Bash	product,tests	368	
+S05	top	Bash	review_own,tools	72	roadmap/reviews/103-fixes-371bb1bb.md roadmap/reviews/103-fixes-371bb1bb.md
+S05	top	Bash	tests	411	
+S05	top	Bash	tests	217	
+S05	top	Bash	tools	447	
+S05	top	Bash	road,tools	625	
+S05	top	Bash	road	1024	
+S05	top	Bash	tools	108	
+S03	top	Bash	road	7390	
+S03	top	Bash	road,rulings	9727	
+S03	top	Bash	brief_own	2983	roadmap/briefs/
+S03	top	Bash	brief_other,road	19156	roadmap/briefs/clock-tests.md roadmap/briefs/map-before-seam.md
+S03	top	Bash	other	29876	
+S03	top	Bash	other,product	2512	
+S03	top	Bash	road	2718	
+S03	top	Bash	road	7767	
+S03	top	Bash	brief_own,product	9635	roadmap/briefs/TEMPLATE.md
+S03	top	Bash	entry,tests	4762	
+S03	top	Bash	entry	6038	
+S03	top	Bash	brief_other,road	9169	roadmap/briefs/4a-design.md roadmap/briefs/2a-design.md
+S03	top	Bash	entry,road,rulings	1637	
+S03	top	Bash	product,road,rulings	5231	
+S03	top	Bash	road	477	
+S03	top	Bash	tools	1475	
+S03	top	Bash	tools	1206	
+S03	top	Bash	brief_other,road	470	roadmap/briefs/2a-design.md roadmap/briefs/4a-design.md roadmap/briefs/*.md
+S03	top	Bash	brief_other	1240	roadmap/briefs/2a-design.md
+S03	top	Bash	brief_own,tools	235	roadmap/briefs/4-0-design.md roadmap/briefs/4-0-design.md
+S03	top	Bash	tools	143	
+S03	top	Bash	road,rulings	1582	
+S03	top	Bash	rulings,tools	447	
+S03	top	Bash	entry,other,product,rulings	4619	
+S03	top	Bash	tools	335	
+S03	top	Bash	brief_own,road,rulings	799	roadmap/briefs/4-0-design.md
+S03	top	Bash	brief_other,road	6384	roadmap/briefs/REVIEW-PROMPT.md
+S03	top	Bash	brief_other,entry,review_other,road	2822	roadmap/briefs/2g-design.md roadmap/briefs/2g-build.md roadmap/reviews/words-fd5f3d1f.md
+S03	top	Bash	review_other,road	4743	roadmap/reviews/2g-brief-dc075170-prompt.md roadmap/reviews/2g-brief-dc075170.md
+S03	top	Bash	review_own	447	roadmap/reviews/4-0-door-brief-e4e6b305-prompt.md
+S03	top	Bash	tests	3383	
+S03	top	Bash	product	2343	
+S03	top	Bash	review_own,tools	276	roadmap/reviews/4-0-door-brief-e4e6b305.md roadmap/reviews/4-0-door-brief-e4e6b305.md roadmap/reviews/4-0-door-brief-e4e6b305.md roadmap/reviews/4-0-door-brief-e4e6b305.md roadmap/reviews/4-0-door-brief-e4e6b305-prompt.md
+S03	top	Read	review_own	12221	roadmap/reviews/4-0-door-brief-e4e6b305.md
+S03	top	Bash	product	4006	
+S03	top	Bash	product	13165	
+S03	top	Bash	product	7690	
+S03	top	Bash	product	8770	
+S03	top	Bash	product	5498	
+S03	top	Bash	tests	4912	
+S03	top	Bash	brief_own,tests	4529	roadmap/briefs/TEMPLATE.md
+S03	top	Bash	tests	4517	
+S03	top	Bash	product,review_other	4664	roadmap/reviews/2g-brief-dc075170-prompt.md
+S03	top	Bash	review_own,road,tests	4252	roadmap/reviews/
+S03	top	Bash	product	3900	
+S03	top	Bash	tests	5214	
+S03	top	Bash	product	4431	
+S03	top	Bash	product,road,rulings	3293	
+S03	top	Bash	product	1233	
+S03	top	Bash	product	5573	
+S03	top	Bash	product	2842	
+S03	top	Bash	product,tests	1407	
+S03	top	Bash	tools	707	
+S03	top	Bash	product	910	
+S03	top	Bash	brief_own	138	roadmap/briefs/4-0-door.md
+S03	top	Bash	brief_own,review_own,tools	342	roadmap/briefs/4-0-door.md roadmap/briefs/4-0-door.md roadmap/briefs/4-0-door.md roadmap/reviews/4-0-door-brief-e4e6b305.md.
+S03	top	Bash	review_own	447	roadmap/reviews/4-0-door-brief-e8306c53-prompt.md
+S03	top	Bash	review_own,tools	328	roadmap/reviews/4-0-door-brief-e8306c53.md roadmap/reviews/4-0-door-brief-e8306c53.md roadmap/reviews/4-0-door-brief-e8306c53-prompt.md roadmap/reviews/4-0-door-brief-e8306c53.md
+S03	top	Bash	product	644	
+S03	top	Read	brief_own	1598	roadmap/briefs/4-0-door.md
+S03	top	Bash	product,tools	1065	
+S03	top	Bash	brief_own,entry,review_own,road,rulings,tools	218	roadmap/briefs/4-0-door.md roadmap/briefs/4-0-door.md roadmap/briefs/4-0-door.md roadmap/briefs/4-0-door.md roadmap/reviews/4-0-door-brief-e8306c53.md. roadmap/reviews/4-0-door-brief- roadmap/briefs/4-0-door.md roadmap/reviews/4-0-door-brief-e8306c53.md roadmap/briefs/4-0-design.md roadmap/briefs/TE
+S03	top	Bash	brief_own	148	roadmap/briefs/4-0-door.md
+S03	top	Bash	brief_own,review_own,tools	259	roadmap/reviews/4-0-door-brief-4f4301dc-prompt.md roadmap/briefs/4-0-door.md roadmap/briefs/4-0-door.md roadmap/briefs/4-0-door.md roadmap/briefs/4-0-door.md roadmap/reviews/4-0-door-brief-e8306c53.md.
+S03	top	Bash	brief_own,entry,review_own,road,rulings	447	roadmap/reviews/4-0-door-brief- roadmap/briefs/4-0-door.md roadmap/reviews/4-0-door-brief-e8306c53.md roadmap/briefs/4-0-design.md roadmap/briefs/TEMPLATE.md roadmap/reviews/4-0-door-brief-
+S03	top	Bash	brief_own,product,review_own,tests,tools	2751	roadmap/reviews/4-0-door-brief-19f771d4.md roadmap/reviews/4-0-door-brief-19f771d4.md roadmap/reviews/4-0-door-brief-19f771d4-prompt.md roadmap/reviews/4-0-door-brief-19f771d4.md roadmap/briefs/4-0-door.md roadmap/briefs/4-0-design.md
+S03	top	Bash	brief_own	1805	roadmap/briefs/4-0-design.md roadmap/briefs/4-0-design.md
+S03	top	Bash	brief_own	1509	roadmap/briefs/4-0-design.md roadmap/briefs/4-0-design.md
+S03	top	Bash	brief_own	1037	roadmap/briefs/4-0-door.md
+S03	top	Bash	brief_own,product,review_own,tools	257	roadmap/briefs/4-0-design.md roadmap/briefs/4-0-door.md roadmap/briefs/4-0-door.md roadmap/briefs/4-0-design.md roadmap/briefs/4-0-design.md roadmap/briefs/4-0-door.md roadmap/reviews/4-0-door-brief-19f771d4.md
+S03	top	Bash	brief_own,entry,review_own,rulings	447	roadmap/reviews/4-0-door-brief- roadmap/briefs/4-0-door.md roadmap/reviews/4-0-door-brief-19f771d4.md roadmap/briefs/4-0-design.md roadmap/briefs/TEMPLATE.md roadmap/reviews/4-0-door-brief-
+S03	top	Bash	brief_own,review_own	778	roadmap/reviews/4-0-door-brief-71b89153.md roadmap/reviews/4-0-door-brief-71b89153.md roadmap/reviews/4-0-door-brief-71b89153-prompt.md roadmap/reviews/4-0-door-brief-71b89153.md roadmap/briefs/4-0-door.md roadmap/briefs/4-0-design.md
+S03	top	Bash	brief_own,review_own,tools	831	roadmap/briefs/4-0-door.md roadmap/briefs/4-0-design.md roadmap/briefs/4-0-door.md roadmap/briefs/4-0-design.md roadmap/reviews/4-0-door-brief-71b89153.md
+S03	top	Bash	product,tests	1386	
+S03	top	Bash	tools	447	
+S03	top	Bash	review_other,road	1001	roadmap/reviews/2g-r1-08c1c571.md
+S03	top	Bash	product	1715	
+S03	top	Bash	brief_other,brief_own,entry,product,review_own,rulings	447	roadmap/briefs/REVIEW-PROMPT.md roadmap/briefs/4-0-door.md roadmap/reviews/4-0-door-brief-*.md roadmap/briefs/4-0-design.md.
+S03	top	Bash	product	11	
+S03	top	Bash	brief_other,review_own,tools	80	roadmap/reviews/4-0-door-a2f67417.md roadmap/reviews/4-0-door-a2f67417.md roadmap/reviews/4-0-door-a2f67417.md roadmap/briefs/REVIEW-PROMPT.md
+S03	top	Bash	records,road,rulings	6147	
+S03	top	Bash	road	4804	
+S03	top	Bash	records,road	6095	
+S03	top	Bash	brief_own,other,review_own,road,rulings,tools	205	roadmap/briefs/4-0-door.md roadmap/briefs/4-0-door.md roadmap/reviews/4-0-door-a2f67417.md
+S03	top	Bash	tools	921	
+S03	top	Bash	road,tools	357	
+S03	top	Bash	brief_own	2889	roadmap/briefs/4-0-design.md
+S03	top	Bash	brief_own	6393	roadmap/briefs/4-0-design.md roadmap/briefs/4-0-design.md
+S03	top	Bash	product,rulings,tests	2346	
+S03	top	Bash	brief_own,other,product	1458	roadmap/briefs/4-0-design.md
+S03	top	Bash	brief_own,entry	1317	roadmap/briefs/4-0-design.md
+S03	top	Bash	product	3717	
+S03	top	Bash	entry	2871	
+S03	top	Bash	product	3058	
+S03	top	Bash	product	4157	
+S03	top	Bash	product	5085	
+S03	top	Bash	other,tests	4060	
+S03	top	Bash	brief_own,product,tools	431	roadmap/briefs/4-0-life.md roadmap/briefs/4-0-life.md roadmap/briefs/4-0-design.md roadmap/briefs/4-0-life.md roadmap/briefs/4-0-design.md
+S03	top	Bash	brief_own,entry,product,review_own,road,rulings	447	roadmap/reviews/4-0-life-brief- roadmap/briefs/4-0-life.md roadmap/briefs/4-0-design.md roadmap/briefs/4-0-door.md roadmap/reviews/4-0-door-brief-*.md roadmap/briefs/TEMPLATE.md roadmap/reviews/4-0-life-brief-
+S03	top	Bash	review_own,tools	92	roadmap/reviews/4-0-life-brief-5a2c1725.md roadmap/reviews/4-0-life-brief-5a2c1725.md roadmap/reviews/4-0-life-brief-5a2c1725-prompt.md roadmap/reviews/4-0-life-brief-5a2c1725.md
+S03	top	Bash	other	1419	
+S03	top	Bash	brief_own,review_own,tools	261	roadmap/briefs/4-0-life.md roadmap/briefs/4-0-life.md roadmap/briefs/4-0-life.md roadmap/reviews/4-0-life-brief-5a2c1725.md.
+S03	top	Bash	brief_own	1065	roadmap/briefs/4-0-life.md roadmap/briefs/4-0-life.md
+S03	top	Bash	brief_own,review_own,tools	30	roadmap/briefs/4-0-life.md roadmap/briefs/4-0-life.md roadmap/briefs/4-0-life.md roadmap/reviews/4-0-life-brief-5a2c1725.md.
+S03	top	Bash	brief_own,entry,product,review_own,road	447	roadmap/reviews/4-0-life-brief- roadmap/briefs/4-0-life.md roadmap/reviews/4-0-life-brief-5a2c1725.md roadmap/briefs/4-0-design.md roadmap/briefs/TEMPLATE.md roadmap/reviews/4-0-life-brief-
+S03	top	Bash	review_own,tools	99	roadmap/reviews/4-0-life-brief-09a777e4.md roadmap/reviews/4-0-life-brief-09a777e4.md roadmap/reviews/4-0-life-brief-09a777e4-prompt.md roadmap/reviews/4-0-life-brief-09a777e4.md
+S03	top	Bash	brief_own,product	1395	roadmap/briefs/4-0-life.md roadmap/briefs/4-0-design.md
+S03	top	Bash	brief_own,review_own,tools	30	roadmap/briefs/4-0-life.md roadmap/briefs/4-0-design.md roadmap/briefs/4-0-life.md roadmap/briefs/4-0-design.md roadmap/briefs/4-0-life.md roadmap/reviews/4-0-life-brief-09a777e4.md roadmap/briefs/4-0-design.md
+S03	top	Bash	brief_own,entry,review_own	447	roadmap/reviews/4-0-life-brief- roadmap/briefs/4-0-life.md roadmap/reviews/4-0-life-brief-09a777e4.md roadmap/briefs/4-0-design.md. roadmap/briefs/TEMPLATE.md roadmap/reviews/4-0-life-brief-
+S03	top	Bash	review_own,tools	98	roadmap/reviews/4-0-life-brief-0d3c16dc.md roadmap/reviews/4-0-life-brief-0d3c16dc.md roadmap/reviews/4-0-life-brief-0d3c16dc-prompt.md roadmap/reviews/4-0-life-brief-0d3c16dc.md
+S03	top	Bash	brief_own	3192	roadmap/briefs/4-0-life.md roadmap/briefs/4-0-life.md
+S03	top	Bash	brief_own,product,review_own,tools	124	roadmap/briefs/4-0-life.md roadmap/briefs/4-0-life.md roadmap/briefs/4-0-life.md roadmap/reviews/4-0-life-brief-0d3c16dc.md
+S03	top	Bash	brief_own,review_own	447	roadmap/reviews/4-0-life-brief- roadmap/briefs/4-0-life.md roadmap/reviews/4-0-life-brief-0d3c16dc.md roadmap/reviews/4-0-life-brief-
+S03	top	Bash	brief_own,review_own,tools	143	roadmap/reviews/4-0-life-brief-10472714.md roadmap/reviews/4-0-life-brief-10472714.md roadmap/reviews/4-0-life-brief-10472714-prompt.md roadmap/reviews/4-0-life-brief-10472714.md roadmap/briefs/4-0-life.md roadmap/briefs/4-0-life.md roadmap/briefs/4-0-life.md roadmap/reviews/4-0-life-brief-10472714.
+S03	top	Bash	brief_own,review_own	447	roadmap/reviews/4-0-life-brief- roadmap/briefs/4-0-life.md roadmap/reviews/4-0-life-brief-10472714.md roadmap/reviews/4-0-life-brief-
+S03	top	Bash	brief_own,review_own,tools	142	roadmap/reviews/4-0-life-brief-dfaa2b3c.md roadmap/reviews/4-0-life-brief-dfaa2b3c.md roadmap/reviews/4-0-life-brief-dfaa2b3c-prompt.md roadmap/reviews/4-0-life-brief-dfaa2b3c.md roadmap/briefs/4-0-life.md roadmap/briefs/4-0-life.md roadmap/reviews/4-0-life-brief-dfaa2b3c.md
+S03	top	Bash	product,tests,userdocs	1766	
+S03	top	Bash	tools	447	
+S03	top	Bash	brief_other,brief_own,entry,product,review_own,rulings	447	roadmap/briefs/REVIEW-PROMPT.md roadmap/briefs/4-0-life.md roadmap/reviews/4-0-life-brief-*.md roadmap/briefs/4-0-design.md
+S03	top	Bash	brief_other,review_own,tools	84	roadmap/reviews/4-0-life-8b7b10f5.md roadmap/reviews/4-0-life-8b7b10f5.md roadmap/reviews/4-0-life-8b7b10f5.md roadmap/briefs/REVIEW-PROMPT.md
+S03	top	Bash	brief_other,brief_own,review_own	447	roadmap/briefs/REVIEW-PROMPT.md roadmap/reviews/4-0-life-8b7b10f5.md roadmap/briefs/4-0-life.md
+S03	top	Bash	tools	447	
+S03	top	Bash	product,review_own,tools	266	roadmap/reviews/4-0-life-fixes-d61997a9.md roadmap/reviews/4-0-life-fixes-d61997a9.md roadmap/reviews/4-0-life-fixes-d61997a9.md
+S03	top	Bash	product	19031	
+S03	top	Bash	tools	447	
+S03	top	Bash	product,road,rulings,tests	1697	
+S03	top	Bash	brief_own,review_own,road,rulings,tools,userdocs	123	roadmap/briefs/4-0-life.md roadmap/briefs/4-0-life.md roadmap/reviews/4-0-life-8b7b10f5.md
+S03	top	Bash	product	8718	
+S03	top	Bash	brief_own,product	2316	roadmap/briefs/4-0-design.md
+S03	top	Bash	brief_own,other,tools	1132	roadmap/briefs/4-0-spike.md roadmap/briefs/4-0-spike.md
+S03	top	Bash	brief_own,tools	129	roadmap/briefs/4-0-spike.md roadmap/briefs/4-0-spike.md roadmap/briefs/4-0-spike.md
+S03	top	Bash	brief_own	447	roadmap/briefs/4-0-spike.md
+S03	top	Bash	brief_own,road,tools	21	roadmap/briefs/4-0-design.md roadmap/briefs/4-0-design.md roadmap/briefs/4-0-spike.md
+S03	top	Bash	tools	2213	
+S03	top	Bash	records,road,tools	144	
+S03	top	Bash	tools	1527	
+S03	top	Bash	brief_own,records,road,tools	343	roadmap/briefs/4-0-spike.md roadmap/briefs/4-0-spike.md roadmap/briefs/4-0-spike.md roadmap/briefs/4-0-design.md roadmap/briefs/4-0-spike.md
+S03	top	Bash	road	1555	
+S03	top	Bash	product	8918	
+S03	top	Bash	road	4066	
+S03	top	Bash	product	15	
+S03	top	Bash	product,road	5224	
+S03	top	Bash	product	6027	
+S03	top	Bash	product	3833	
+S03	top	Bash	entry,road	476	
+S03	top	Bash	entry	2199	
+S03	top	Bash	product,tools	1776	
+S03	top	Bash	tools	14	
+S03	top	Bash	brief_other,brief_own,entry,review_own,road,rulings	447	roadmap/reviews/t5-design- roadmap/briefs/t5-design.md roadmap/briefs/4-0-spike.md roadmap/briefs/4-0-design.md roadmap/briefs/REVIEW-PROMPT.md roadmap/reviews/t5-design-
+S03	top	Bash	review_own,tools	190	roadmap/reviews/t5-design-6284d681.md roadmap/reviews/t5-design-6284d681.md roadmap/reviews/t5-design-6284d681-prompt.md roadmap/reviews/t5-design-6284d681.md
+S03	top	Bash	brief_own,other,product,review_own,tools	1975	roadmap/briefs/t5-design.md roadmap/briefs/t5-design.md roadmap/reviews/t5-design-6284d681.md.
+S03	top	Bash	brief_own,entry,review_own,road,rulings,tools	447	roadmap/reviews/t5-design- roadmap/briefs/t5-design.md roadmap/reviews/t5-design-6284d681.md roadmap/briefs/4-0-spike.md roadmap/briefs/4-0-design.md roadmap/reviews/t5-design-
+S03	top	Bash	brief_own,product,review_own,tools	736	roadmap/reviews/t5-design-189792f5.md roadmap/reviews/t5-design-189792f5.md roadmap/reviews/t5-design-189792f5-prompt.md roadmap/reviews/t5-design-189792f5.md roadmap/briefs/t5-design.md roadmap/briefs/t5-design.md roadmap/briefs/t5-design.md roadmap/reviews/t5-design-189792f5.md
+S03	top	Bash	brief_own,review_own,tools	447	roadmap/reviews/t5-design- roadmap/briefs/t5-design.md roadmap/reviews/t5-design-189792f5.md roadmap/reviews/t5-design-
+S03	top	Bash	brief_own,review_own,road,tools	372	roadmap/reviews/t5-design-75c7690e.md roadmap/reviews/t5-design-75c7690e.md roadmap/reviews/t5-design-75c7690e-prompt.md roadmap/reviews/t5-design-75c7690e.md roadmap/briefs/t5-design.md roadmap/briefs/t5-design.md roadmap/briefs/t5-design.md roadmap/reviews/t5-design-75c7690e.md
+S03	top	Bash	brief_own,review_own,road,tools	1027	roadmap/briefs/t5-design.md roadmap/briefs/t5-design.md roadmap/briefs/t5-design.md roadmap/briefs/t5-design.md roadmap/reviews/t5-design-75c7690e.md
+S03	top	Bash	brief_own,review_own,road,tools	44	roadmap/briefs/t5-design.md roadmap/briefs/t5-design.md roadmap/briefs/t5-design.md roadmap/briefs/t5-design.md roadmap/reviews/t5-design-75c7690e.md
+S03	top	Bash	brief_own	2163	roadmap/briefs/t5-design.md
+S03	top	Bash	road,rulings	1167	
+S03	top	Bash	road	609	
+S03	top	Bash	brief_own,road,rulings,tools	742	roadmap/briefs/t5-design.md roadmap/briefs/t5-design.md roadmap/briefs/t5-design.md
+S03	top	Bash	product	6039	
+S03	top	Bash	product,tools	3013	
+S03	top	Bash	product	4369	
+S03	top	Bash	product	4084	
+S03	top	Bash	product,rulings	6201	
+S03	top	Bash	product	383	
+S03	top	Bash	product,tools	447	
+S03	top	Bash	product,tests	3294	
+S03	top	Bash	tests	11	
+S03	top	Bash	product,tests	563	
+S03	top	Bash	product,tests	1928	
+S03	top	Bash	tests	13	
+S03	top	Bash	tools	447	
+S03	top	Bash	tools	381	
+S03	top	Bash	product,tools	3136	
+S03	top	Bash	brief_own,other,tools	2004	roadmap/briefs/t5-r1.md roadmap/briefs/t5-r1.md
+S03	top	Bash	other	2288	
+S03	top	Bash	brief_other,brief_own,entry,product,review_own,road,rulings,tools	447	roadmap/reviews/t5-r1-brief- roadmap/briefs/t5-r1.md roadmap/briefs/t5-design.md roadmap/reviews/t5-design-*.md roadmap/briefs/4-0-spike.md roadmap/briefs/TEMPLATE.md roadmap/briefs/REVIEW-PROMPT.md roadmap/reviews/t5-r1-brief-
+S03	top	Bash	brief_own,other,product,review_own,tools	2051	roadmap/reviews/t5-r1-brief-7fcf56be.md roadmap/reviews/t5-r1-brief-7fcf56be.md roadmap/reviews/t5-r1-brief-7fcf56be-prompt.md roadmap/reviews/t5-r1-brief-7fcf56be.md roadmap/briefs/t5-r1.md roadmap/briefs/t5-r1.md roadmap/briefs/t5-r1.md roadmap/reviews/t5-r1-brief-7fcf56be.md
+S03	top	Bash	brief_own,other,product,review_own,tools	31	roadmap/briefs/t5-r1.md roadmap/briefs/t5-r1.md roadmap/briefs/t5-r1.md roadmap/reviews/t5-r1-brief-7fcf56be.md
+S03	top	Bash	brief_own,review_own,rulings	447	roadmap/reviews/t5-r1-brief- roadmap/briefs/t5-r1.md roadmap/reviews/t5-r1-brief-7fcf56be.md roadmap/briefs/t5-design.md roadmap/reviews/t5-r1-brief-
+S03	top	Bash	tests	2185	
+S03	top	Bash	product,tests	1056	
+S03	top	Bash	product,tests	2180	
+S03	top	Bash	product,tests,tools	447	
+S03	top	Bash	brief_own,review_own	447	roadmap/reviews/t5-r1-brief- roadmap/briefs/t5-r1.md roadmap/reviews/t5-r1-brief-5154fd1d.md roadmap/reviews/t5-r1-brief-
+S03	top	Bash	review_own,tools	101	roadmap/reviews/t5-r1-brief-61052e5a.md roadmap/reviews/t5-r1-brief-61052e5a.md roadmap/reviews/t5-r1-brief-61052e5a-prompt.md roadmap/reviews/t5-r1-brief-61052e5a.md
+S03	top	Bash	other,product,tests,userdocs	1586	
+S03	top	Bash	tools	447	
+S03	top	Bash	brief_other,brief_own,entry,review_own,rulings	447	roadmap/briefs/REVIEW-PROMPT.md roadmap/briefs/t5-r1.md roadmap/reviews/t5-r1-brief-*.md roadmap/briefs/t5-design.md
+S03	top	Bash	brief_other,review_own,tools	84	roadmap/reviews/t5-r1-5c75e380.md roadmap/reviews/t5-r1-5c75e380.md roadmap/reviews/t5-r1-5c75e380.md roadmap/briefs/REVIEW-PROMPT.md
+S03	top	Bash	tools	447	
+S03	top	Bash	brief_other,brief_own,review_own	447	roadmap/briefs/REVIEW-PROMPT.md roadmap/reviews/t5-r1-5c75e380.md roadmap/briefs/t5-r1.md
+S03	top	Bash	review_own,tools	85	roadmap/reviews/t5-r1-fixes-a0a85406.md roadmap/reviews/t5-r1-fixes-a0a85406.md roadmap/reviews/t5-r1-fixes-a0a85406.md
+S03	top	Bash	product,tools	1675	
+S03	top	Bash	product,tools	447	
+S03	top	Bash	product,review_own,road,rulings	1050	roadmap/reviews/t5-r1-fixes-a0a85406.md
+S03	top	Bash	brief_own,review_own,road,rulings,tools,userdocs	107	roadmap/briefs/t5-r1.md roadmap/briefs/t5-r1.md roadmap/reviews/t5-r1-5c75e380.md
+S03	top	Bash	product	1629	
+S03	top	Bash	product	3007	
+S03	top	Bash	product	4381	
+S03	top	Bash	product	5419	
+S03	top	Bash	product	3261	
+S03	top	Bash	brief_own,tools	129	roadmap/briefs/t5-r2.md roadmap/briefs/t5-r2.md
+S03	top	Bash	brief_other,brief_own,entry,product,review_own,road,rulings	447	roadmap/reviews/t5-r2-brief- roadmap/briefs/t5-r2.md roadmap/briefs/t5-design.md roadmap/briefs/t5-r1.md roadmap/reviews/t5-r1-*.md roadmap/briefs/TEMPLATE.md roadmap/briefs/REVIEW-PROMPT.md roadmap/reviews/t5-r2-brief-
+S03	top	Bash	product,review_own,tools	522	roadmap/reviews/t5-r2-brief-8659ed6f.md roadmap/reviews/t5-r2-brief-8659ed6f.md roadmap/reviews/t5-r2-brief-8659ed6f-prompt.md roadmap/reviews/t5-r2-brief-8659ed6f.md
+S03	top	Bash	brief_own,other,review_own,tools	898	roadmap/briefs/t5-r2.md roadmap/briefs/t5-r2.md roadmap/reviews/t5-r2-brief-8659ed6f.md
+S03	top	Bash	brief_own,review_own,road,rulings	447	roadmap/reviews/t5-r2-brief- roadmap/briefs/t5-r2.md roadmap/reviews/t5-r2-brief-8659ed6f.md roadmap/briefs/t5-design.md roadmap/reviews/t5-r2-brief-
+S03	top	Bash	brief_own,product,review_own,tools	736	roadmap/reviews/t5-r2-brief-437fec6d.md roadmap/reviews/t5-r2-brief-437fec6d.md roadmap/reviews/t5-r2-brief-437fec6d-prompt.md roadmap/reviews/t5-r2-brief-437fec6d.md roadmap/briefs/t5-r2.md roadmap/briefs/t5-r2.md roadmap/briefs/t5-r2.md roadmap/reviews/t5-r2-brief-437fec6d.md
+S03	top	Bash	brief_own	427	roadmap/briefs/t5-r2.md
+S03	top	Bash	brief_own,product,review_own,tools	63	roadmap/briefs/t5-r2.md roadmap/briefs/t5-r2.md roadmap/briefs/t5-r2.md roadmap/reviews/t5-r2-brief-437fec6d.md roadmap/reviews/t5-r2-brief- roadmap/briefs/t5-r2.md roadmap/reviews/t5-r2-brief-437fec6d.md
+S03	top	Bash	review_own	447	roadmap/reviews/t5-r2-brief-f4e9d0ff-prompt.md
+S03	top	Bash	brief_own,review_own,tools	145	roadmap/reviews/t5-r2-brief-f4e9d0ff.md roadmap/reviews/t5-r2-brief-f4e9d0ff.md roadmap/reviews/t5-r2-brief-f4e9d0ff-prompt.md roadmap/reviews/t5-r2-brief-f4e9d0ff.md roadmap/briefs/t5-r2.md roadmap/briefs/t5-r2.md roadmap/reviews/t5-r2-brief-f4e9d0ff.md
+S03	top	Bash	tools	447	
+S03	top	Bash	brief_other,brief_own,entry,review_own,rulings	447	roadmap/briefs/REVIEW-PROMPT.md roadmap/briefs/t5-r2.md roadmap/reviews/t5-r2-brief-*.md roadmap/briefs/t5-design.md
+S03	top	Bash	brief_other,review_own,tools	84	roadmap/reviews/t5-r2-665e7203.md roadmap/reviews/t5-r2-665e7203.md roadmap/reviews/t5-r2-665e7203.md roadmap/briefs/REVIEW-PROMPT.md
+S03	top	Bash	tools	447	
+S03	top	Bash	brief_other,brief_own,review_own	447	roadmap/briefs/REVIEW-PROMPT.md roadmap/reviews/t5-r2-665e7203.md roadmap/briefs/t5-r2.md
+S03	top	Bash	brief_own,review_own,road,tools,userdocs	200	roadmap/reviews/t5-r2-fixes-4b5118f8.md roadmap/reviews/t5-r2-fixes-4b5118f8.md roadmap/reviews/t5-r2-fixes-4b5118f8.md roadmap/briefs/t5-r2.md roadmap/briefs/t5-r2.md roadmap/reviews/t5-r2-665e7203.md
+S03	top	Bash	road,tools	101	
+S03	top	Bash	product	1972	
+S03	top	Bash	product	1735	
+S03	top	Bash	product	2107	
+S03	top	Bash	product	1230	
+S03	top	Bash	product	168	
+S03	top	Bash	product	1437	
+S03	top	Bash	brief_own,other,product,tools	2117	roadmap/briefs/t5-r3.md roadmap/briefs/t5-r3.md
+S03	top	Bash	brief_other,brief_own,product,review_own,road,rulings	447	roadmap/reviews/t5-r3-brief- roadmap/briefs/t5-r3.md roadmap/briefs/t5-design.md roadmap/briefs/REVIEW-PROMPT.md roadmap/reviews/t5-r3-brief-
+S03	top	Bash	brief_own,product,review_own,tools	523	roadmap/reviews/t5-r3-brief-66086b68.md roadmap/reviews/t5-r3-brief-66086b68.md roadmap/reviews/t5-r3-brief-66086b68-prompt.md roadmap/reviews/t5-r3-brief-66086b68.md roadmap/briefs/t5-r3.md roadmap/briefs/t5-r3.md roadmap/briefs/t5-r3.md roadmap/reviews/t5-r3-brief-66086b68.md
+S03	top	Bash	brief_own	961	roadmap/briefs/t5-r3.md
+S03	top	Bash	brief_own,review_own,tools	50	roadmap/briefs/t5-r3.md roadmap/briefs/t5-r3.md roadmap/briefs/t5-r3.md roadmap/reviews/t5-r3-brief-66086b68.md roadmap/reviews/t5-r3-brief- roadmap/briefs/t5-r3.md roadmap/reviews/t5-r3-brief-66086b68.md roadmap/briefs/t5-design.md
+S03	top	Bash	review_own	447	roadmap/reviews/t5-r3-brief-582e9569-prompt.md
+S03	top	Bash	brief_own,product,review_own,tools	320	roadmap/reviews/t5-r3-brief-582e9569.md roadmap/reviews/t5-r3-brief-582e9569.md roadmap/reviews/t5-r3-brief-582e9569-prompt.md roadmap/reviews/t5-r3-brief-582e9569.md roadmap/briefs/t5-r3.md roadmap/briefs/t5-r3.md roadmap/briefs/t5-r3.md roadmap/reviews/t5-r3-brief-582e9569.md
+S03	top	Bash	brief_own,review_own	447	roadmap/reviews/t5-r3-brief- roadmap/briefs/t5-r3.md roadmap/reviews/t5-r3-brief-582e9569.md roadmap/reviews/t5-r3-brief-
+S03	top	Bash	review_own,tools	137	roadmap/reviews/t5-r3-brief-6e421f2c.md roadmap/reviews/t5-r3-brief-6e421f2c.md roadmap/reviews/t5-r3-brief-6e421f2c-prompt.md roadmap/reviews/t5-r3-brief-6e421f2c.md
+S03	top	Bash	tools	447	
+S03	top	Bash	brief_other,brief_own,entry,review_own,rulings,tools	447	roadmap/briefs/REVIEW-PROMPT.md roadmap/briefs/t5-r3.md roadmap/reviews/t5-r3-brief-*.md roadmap/briefs/t5-design.md
+S03	top	Bash	brief_other,review_own,tools	84	roadmap/reviews/t5-r3-771eb616.md roadmap/reviews/t5-r3-771eb616.md roadmap/reviews/t5-r3-771eb616.md roadmap/briefs/REVIEW-PROMPT.md
+S03	top	Bash	product,rulings	1531	
+S03	top	Bash	tools	447	
+S03	top	Bash	brief_other,brief_own,review_own	447	roadmap/briefs/REVIEW-PROMPT.md roadmap/reviews/t5-r3-771eb616.md roadmap/briefs/t5-r3.md
+S03	top	Bash	brief_own,review_own,road,rulings,tools,userdocs	947	roadmap/reviews/t5-r3-fixes-1dc6145a.md roadmap/reviews/t5-r3-fixes-1dc6145a.md roadmap/reviews/t5-r3-fixes-1dc6145a.md roadmap/reviews/t5-r3-fixes-1dc6145a.md roadmap/briefs/t5-r3.md roadmap/briefs/t5-r3.md roadmap/reviews/t5-r3-771eb616.md
+S03	sub	Bash	product,rulings	2236	
+S03	sub	Bash	product	2232	
+S03	sub	Read	other	49953	
+S03	sub	Bash	product	18913	
+S03	sub	Bash	product	21186	
+S03	sub	Bash	brief_own	8267	roadmap/briefs/4-0-design.md
+S03	sub	Bash	brief_own,product	7906	roadmap/briefs/t5-design.md
+S03	sub	Bash	brief_own,product	2505	roadmap/briefs/t5-design.md roadmap/briefs/t5-design.md
+S03	sub	Bash	product	4622	
+S03	sub	Bash	product	18281	
+S03	sub	Bash	product	3870	
+S03	sub	Bash	product	10811	
+S03	sub	Bash	brief_own	1792	roadmap/briefs/4-0-spike.md
+S03	sub	Bash	brief_own	162	roadmap/briefs/t5-r2.md roadmap/briefs/TEMPLATE.md roadmap/briefs/t5-design.md roadmap/briefs/t5-r1.md
+S03	sub	Bash	brief_own	25991	roadmap/briefs/t5-r2.md
+S03	sub	Bash	brief_own	2196	roadmap/briefs/TEMPLATE.md roadmap/briefs/t5-design.md
+S03	sub	Bash	road,rulings	9435	
+S03	sub	Bash	brief_own	4351	roadmap/briefs/TEMPLATE.md
+S03	sub	Bash	brief_own	26790	roadmap/briefs/t5-design.md
+S03	sub	Bash	product	2347	
+S03	sub	Bash	product	5702	
+S03	sub	Bash	product	6825	
+S03	sub	Bash	product	7126	
+S03	sub	Bash	product	23188	
+S03	sub	Bash	other,product	3097	
+S03	sub	Bash	product	8275	
+S03	sub	Bash	product	10638	
+S03	sub	Bash	product	23047	
+S03	sub	Bash	product	15802	
+S03	sub	Bash	product	9378	
+S03	sub	Bash	product	11970	
+S03	sub	Bash	product	6135	
+S03	sub	Bash	product	3604	
+S03	sub	Bash	product	1309	
+S03	sub	Bash	product	10233	
+S03	sub	Bash	product	3304	
+S03	sub	Bash	product	4345	
+S03	sub	Bash	product	7283	
+S03	sub	Bash	product	575	
+S03	sub	Bash	product	3203	
+S03	sub	Bash	product	5904	
+S03	sub	Bash	other	42	
+S03	sub	Bash	other	2564	
+S03	sub	Bash	product	1571	
+S03	sub	Bash	product	6593	
+S03	sub	Bash	product	4954	
+S03	sub	Bash	product	5894	
+S03	sub	Bash	product	210	
+S03	sub	Bash	product	85	
+S03	sub	Bash	product	175	
+S03	sub	Bash	product	31	
+S03	sub	Bash	tools	928	
+S03	sub	Bash	brief_own,product	140	roadmap/briefs/t5-r2.md
+S03	sub	Bash	product	31	
+S03	sub	Bash	product	519	
+S03	sub	Bash	other,product	3052	
+S03	sub	Bash	product	1111	
+S03	sub	Bash	product	2566	
+S03	sub	Bash	product	979	
+S03	sub	Bash	product	860	
+S03	sub	Bash	product	62	
+S03	sub	Bash	product	2	
+S03	sub	Bash	product	783	
+S03	sub	Bash	product	61	
+S03	sub	Bash	product	3228	
+S03	sub	Bash	product	985	
+S03	sub	Bash	product	1249	
+S03	sub	Bash	product	2788	
+S03	sub	Bash	product	9263	
+S03	sub	Bash	product	1693	
+S03	sub	Bash	product	5940	
+S03	sub	Bash	product	4099	
+S03	sub	Bash	product	1176	
+S03	sub	Bash	product	2135	
+S03	sub	Bash	product	665	
+S03	sub	Bash	product	3780	
+S03	sub	Bash	product	1444	
+S03	sub	Bash	product	2251	
+S03	sub	Bash	product	841	
+S03	sub	Bash	product	4723	
+S03	sub	Bash	product	431	
+S03	sub	Bash	product	1320	
+S03	sub	Bash	tools	871	
+S03	sub	Bash	product	1293	
+S03	sub	Bash	product	1617	
+S03	sub	Bash	brief_own	4	roadmap/briefs/t5-r2.md
+S03	sub	Bash	product	534	
+S03	sub	Bash	other	747	
+S03	sub	Bash	tools	698	
+S03	sub	Bash	review_own	3469	roadmap/reviews/t5-r2-665e7203.md
+S03	sub	Bash	product	8168	
+S03	sub	Bash	product	4853	
+S03	sub	Bash	product	322	
+S03	sub	Bash	product	1149	
+S03	sub	Bash	product	443	
+S03	sub	Bash	tools	451	
+S03	sub	Bash	brief_own,other,product,review_own	682	roadmap/reviews/t5-r2-665e7203.md roadmap/briefs/t5-r2.md
+S03	sub	Bash	brief_own	166	roadmap/briefs/t5-r1.md roadmap/briefs/t5-design.md roadmap/briefs/TEMPLATE.md roadmap/briefs/4-0-spike.md
+S03	sub	Bash	brief_own	17568	roadmap/briefs/t5-r1.md
+S03	sub	Bash	brief_own	7479	roadmap/briefs/TEMPLATE.md
+S03	sub	Bash	brief_own	26790	roadmap/briefs/t5-design.md
+S03	sub	Bash	brief_own	9839	roadmap/briefs/4-0-spike.md
+S03	sub	Bash	rulings	4783	
+S03	sub	Bash	entry	1032	
+S03	sub	Bash	product	273	
+S03	sub	Bash	product	8229	
+S03	sub	Bash	product	10697	
+S03	sub	Bash	product	9822	
+S03	sub	Bash	product	2020	
+S03	sub	Bash	tools	5645	
+S03	sub	Bash	product	941	
+S03	sub	Bash	product	573	
+S03	sub	Bash	product,tools	410	
+S03	sub	Bash	product,tools	867	
+S03	sub	Bash	other,product	1820	
+S03	sub	Bash	brief_own,other,product,tools	1577	roadmap/briefs/t5-r1.md
+S03	sub	Bash	product	504	
+S03	sub	Bash	other,tools	520	
+S03	sub	Bash	other,product	798	
+S03	sub	Bash	product,tests,userdocs	219	
+S03	sub	Bash	product,tools	390	
+S03	sub	Bash	brief_own,other,product,tools	1104	roadmap/briefs/t5-r1.md
+S03	sub	Bash	review_own	2757	roadmap/reviews/t5-r1-5c75e380.md
+S03	sub	Bash	product	1094	
+S03	sub	Bash	tools	590	
+S03	sub	Bash	brief_own,other,product,review_own,tools	390	roadmap/reviews/t5-r1-5c75e380.md roadmap/reviews/t5-r1-5c75e380.md roadmap/briefs/t5-r1.md.
+S03	sub	Bash	brief_own	388	roadmap/briefs/4-0-spike.md
+S03	sub	Bash	brief_own	8871	roadmap/briefs/4-0-spike.md
+S03	sub	Bash	brief_own	400	roadmap/briefs/4-0-design.md
+S03	sub	Bash	brief_own	11102	roadmap/briefs/4-0-design.md
+S03	sub	Bash	road	2048	
+S03	sub	Bash	road	3498	
+S03	sub	Bash	entry,rulings	3502	
+S03	sub	Bash	rulings	3941	
+S03	sub	Read	product	117	
+S03	sub	Read	product	1347	
+S03	sub	Read	product	432	
+S03	sub	Read	product	459	
+S03	sub	Read	product	3483	
+S03	sub	Read	product	1615	
+S03	sub	Read	product	437	
+S03	sub	Read	product	133	
+S03	sub	Read	product	1095	
+S03	sub	Read	product	1241	
+S03	sub	Bash	product	2376	
+S03	sub	Bash	product	345	
+S03	sub	Read	product	224	
+S03	sub	Bash	product	1521	
+S03	sub	Bash	product	494	
+S03	sub	Read	product	124	
+S03	sub	Bash	product	275	
+S03	sub	Read	product	2087	
+S03	sub	Read	product	1053	
+S03	sub	Read	product	1738	
+S03	sub	Bash	product	266	
+S03	sub	Read	product	3074	
+S03	sub	Bash	product	256	
+S03	sub	Bash	brief_own	1209	roadmap/briefs/4-0-spike.md
+S03	sub	Bash	brief_own	586	roadmap/briefs/4-0-spike.md
+S03	sub	Bash	tests	2187	
+S03	sub	Bash	tests	461	
+S03	sub	Bash	tests	1027	
+S03	sub	Read	brief_own	459	roadmap/briefs/4-0-spike.md
+S03	sub	Bash	brief_own	400	roadmap/briefs/4-0-spike.md
+S03	sub	Bash	brief_own	10048	roadmap/briefs/4-0-spike.md
+S03	sub	Bash	product,tests	1682	
+S03	sub	Bash	product	18311	
+S03	sub	Bash	product	17893	
+S03	sub	Bash	product	16870	
+S03	sub	Bash	product,tests	9681	
+S03	sub	Bash	product,tests	6606	
+S03	sub	Bash	product	4856	
+S03	sub	Bash	product	14030	
+S03	sub	Bash	other,product	4480	
+S03	sub	Bash	product	4432	
+S03	sub	Bash	product	3885	
+S03	sub	Bash	product	11563	
+S03	sub	Bash	product	2051	
+S03	sub	Bash	product	9526	
+S03	sub	Bash	other	2263	
+S03	sub	Bash	tests	612	
+S03	sub	Bash	tests	11528	
+S03	sub	Bash	other	4163	
+S03	sub	Bash	tests	5889	
+S03	sub	Bash	other,tests	4488	
+S03	sub	Bash	product,tests	2149	
+S03	sub	Bash	brief_own,rulings	5905	roadmap/briefs/4-0-design.md
+S03	sub	Bash	brief_own	4526	roadmap/briefs/4-0-design.md
+S03	sub	Bash	product	4421	
+S03	sub	Bash	tests	2203	
+S03	sub	Bash	tests	3121	
+S03	sub	Bash	product,tests	1046	
+S03	sub	Bash	other,product	546	
+S03	sub	Bash	other,product	2262	
+S03	sub	Bash	product,tests	3278	
+S03	sub	Bash	product	3634	
+S03	sub	Bash	product	4971	
+S03	sub	Bash	product	1469	
+S03	sub	Bash	other,product	1274	
+S03	sub	Bash	other,product	8690	
+S03	sub	Bash	product	3350	
+S03	sub	Bash	product	16403	
+S03	sub	Bash	product	1235	
+S03	sub	Bash	other	881	
+S03	sub	Bash	product	6103	
+S03	sub	Bash	product	8280	
+S03	sub	Bash	product	1623	
+S03	sub	Bash	product	1874	
+S03	sub	Bash	other,product	1321	
+S03	sub	Bash	product	4023	
+S03	sub	Bash	product	1009	
+S03	sub	Bash	product	198	
+S03	sub	Bash	product	4524	
+S03	sub	Bash	product	2185	
+S03	sub	Bash	product	386	
+S03	sub	Bash	product	4334	
+S03	sub	Bash	product,tests	3267	
+S03	sub	Bash	product,tests	1103	
+S03	sub	Bash	product,tests	3708	
+S03	sub	Bash	product	3543	
+S03	sub	Bash	product	3817	
+S03	sub	Bash	product	1542	
+S03	sub	Bash	product	2527	
+S03	sub	Bash	product	369	
+S03	sub	Bash	product,tests	23	
+S03	sub	Bash	product	5787	
+S03	sub	Bash	brief_own	296	roadmap/briefs/t5-design.md
+S03	sub	Bash	brief_own	5744	roadmap/briefs/t5-design.md
+S03	sub	Bash	product	12635	
+S03	sub	Bash	product	15939	
+S03	sub	Bash	product	17706	
+S03	sub	Bash	product	11489	
+S03	sub	Bash	product	3807	
+S03	sub	Bash	product	6634	
+S03	sub	Bash	product	1996	
+S03	sub	Bash	product	781	
+S03	sub	Bash	product	9029	
+S03	sub	Bash	product	1896	
+S03	sub	Bash	product	12196	
+S03	sub	Bash	product	5401	
+S03	sub	Bash	other	42	
+S03	sub	Bash	other	415	
+S03	sub	Bash	product	3921	
+S03	sub	Bash	product	1950	
+S03	sub	Bash	other,product	1561	
+S03	sub	Bash	product	4317	
+S03	sub	Bash	product	3718	
+S03	sub	Bash	product	5525	
+S03	sub	Bash	product	848	
+S03	sub	Bash	product	6633	
+S03	sub	Bash	product	518	
+S03	sub	Bash	product	8825	
+S03	sub	Bash	other	85	
+S03	sub	Bash	product	3278	
+S03	sub	Bash	product	979	
+S03	sub	Bash	product	1271	
+S03	sub	Bash	product	4189	
+S03	sub	Bash	other	1249	
+S03	sub	Bash	other	7615	
+S03	sub	Bash	other	1830	
+S03	sub	Bash	product	1914	
+S03	sub	Bash	product	1586	
+S03	sub	Bash	product	883	
+S03	sub	Bash	product	4584	
+S03	sub	Bash	product	2702	
+S03	sub	Bash	product	2296	
+S03	sub	Bash	product	1504	
+S03	sub	Bash	product	615	
+S03	sub	Bash	product	1331	
+S03	sub	Bash	product	658	
+S03	sub	Bash	other	477	
+S03	sub	Bash	product	2382	
+S03	sub	Bash	product	1943	
+S03	sub	Bash	road,rulings	3908	
+S03	sub	Bash	product,road	4073	
+S03	sub	Bash	product	2561	
+S03	sub	Bash	other	1593	
+S03	sub	Bash	other	6866	
+S03	sub	Bash	other,product	3456	
+S03	sub	Bash	other,tests	4749	
+S03	sub	Bash	product,tests	8101	
+S03	sub	Bash	other,tests	4368	
+S03	sub	Bash	product,tests	3920	
+S03	sub	Bash	tests	1683	
+S03	sub	Bash	road	545	
+S03	sub	Bash	other,product,road	2077	
+S03	sub	Bash	entry,product	1414	
+S03	sub	Bash	entry	3570	
+S03	sub	Bash	other,product	1634	
+S03	sub	Bash	other,product	18712	
+S03	sub	Bash	product	5232	
+S03	sub	Bash	other	3194	
+S03	sub	Bash	other	7307	
+S03	sub	Bash	other	5262	
+S03	sub	Bash	other	8596	
+S03	sub	Bash	other	3483	
+S03	sub	Bash	other	5014	
+S03	sub	Bash	other	1163	
+S03	sub	Bash	other	4539	
+S03	sub	Bash	other	3466	
+S03	sub	Bash	brief_own,other	2534	roadmap/briefs/4-0-design.md
+S03	sub	Bash	brief_own	13771	roadmap/briefs/4-0-design.md roadmap/briefs/4-0-design.md roadmap/briefs/4-0-design.md
+S03	sub	Bash	other	3106	
+S03	sub	Bash	road,tools	4323	
+S03	sub	Bash	other,tools	3942	
+S03	sub	Bash	other	1898	
+S03	sub	Bash	brief_own	18471	roadmap/briefs/t5-r3.md
+S03	sub	Bash	brief_own	26878	roadmap/briefs/t5-design.md roadmap/briefs/TEMPLATE.md roadmap/briefs/t5-design.md
+S03	sub	Bash	brief_own	22875	roadmap/briefs/TEMPLATE.md roadmap/briefs/t5-r1.md roadmap/briefs/t5-r2.md
+S03	sub	Bash	rulings	5146	
+S03	sub	Bash	records,rulings	3432	
+S03	sub	Bash	tools	5104	
+S03	sub	Bash	tools	63	
+S03	sub	Bash	product	8427	
+S03	sub	Bash	product	8522	
+S03	sub	Bash	other	6604	
+S03	sub	Bash	product	6231	
+S03	sub	Bash	product	22327	
+S03	sub	Bash	product	18810	
+S03	sub	Bash	product	16725	
+S03	sub	Bash	product	14606	
+S03	sub	Bash	product	29388	
+S03	sub	Bash	product	4451	
+S03	sub	Bash	product	9596	
+S03	sub	Bash	product	3889	
+S03	sub	Bash	product	9716	
+S03	sub	Bash	product	491	
+S03	sub	Bash	product	1418	
+S03	sub	Bash	product	4524	
+S03	sub	Bash	product	5766	
+S03	sub	Bash	product	5577	
+S03	sub	Bash	product	1051	
+S03	sub	Bash	tools	4818	
+S03	sub	Bash	product	1289	
+S03	sub	Bash	product	13059	
+S03	sub	Bash	product	6540	
+S03	sub	Bash	product	605	
+S03	sub	Bash	product	621	
+S03	sub	Bash	product	2669	
+S03	sub	Bash	product	3527	
+S03	sub	Bash	product	3751	
+S03	sub	Bash	product	5903	
+S03	sub	Bash	product	2932	
+S03	sub	Bash	product	5874	
+S03	sub	Bash	product	9298	
+S03	sub	Bash	product	4526	
+S03	sub	Bash	product	767	
+S03	sub	Bash	product	2463	
+S03	sub	Bash	product	4302	
+S03	sub	Bash	other,product	1339	
+S03	sub	Bash	product	31	
+S03	sub	Bash	product	2726	
+S03	sub	Bash	product	1114	
+S03	sub	Bash	product	2952	
+S03	sub	Bash	tools	2977	
+S03	sub	Bash	product	31	
+S03	sub	Bash	product	442	
+S03	sub	Bash	product	644	
+S03	sub	Bash	product	1031	
+S03	sub	Bash	product	178	
+S03	sub	Bash	product	993	
+S03	sub	Bash	product	1440	
+S03	sub	Bash	product	725	
+S03	sub	Bash	product	344	
+S03	sub	Bash	product	183	
+S03	sub	Bash	product	7071	
+S03	sub	Bash	tools	1434	
+S03	sub	Bash	brief_own,product	158	roadmap/briefs/t5-r3.md
+S03	sub	Bash	product	299	
+S03	sub	Bash	product	2743	
+S03	sub	Bash	product	31	
+S03	sub	Bash	product	469	
+S03	sub	Bash	product	1152	
+S03	sub	Bash	product	2997	
+S03	sub	Bash	product	7284	
+S03	sub	Bash	product	31	
+S03	sub	Bash	product	2043	
+S03	sub	Bash	product	1766	
+S03	sub	Bash	brief_own	2	roadmap/briefs/t5-r3.md
+S03	sub	Bash	entry	4	
+S03	sub	Bash	rulings	1269	
+S03	sub	Bash	product	1824	
+S03	sub	Bash	product	17	
+S03	sub	Bash	product,userdocs	713	
+S03	sub	Bash	review_own	2885	roadmap/reviews/t5-r3-771eb616.md
+S03	sub	Bash	product	789	
+S03	sub	Bash	product	150	
+S03	sub	Bash	product	343	
+S03	sub	Bash	product	169	
+S03	sub	Bash	review_own,rulings	2	roadmap/reviews/t5-r3-771eb616.md
+S03	sub	Bash	product	2616	
+S03	sub	Bash	product	165	
+S03	sub	Bash	brief_own	2202	roadmap/briefs/4-0-life.md
+S03	sub	Read	brief_own	36877	roadmap/briefs/4-0-life.md
+S03	sub	Bash	brief_own,product,road	1316	roadmap/briefs/4-0-design.md roadmap/briefs/TEMPLATE.md roadmap/briefs/4-0-design.md
+S03	sub	Bash	brief_own,road	16216	roadmap/briefs/4-0-design.md
+S03	sub	Bash	product	15670	
+S03	sub	Bash	product	27672	
+S03	sub	Bash	product,rulings	5920	
+S03	sub	Bash	product	5034	
+S03	sub	Bash	product	578	
+S03	sub	Bash	product	12570	
+S03	sub	Bash	product	16632	
+S03	sub	Bash	product	4808	
+S03	sub	Bash	product	3655	
+S03	sub	Bash	product	14133	
+S03	sub	Bash	product	8880	
+S03	sub	Bash	product	8305	
+S03	sub	Bash	product	2601	
+S03	sub	Bash	product	10732	
+S03	sub	Bash	product,tests	399	
+S03	sub	Bash	product	26965	
+S03	sub	Bash	product	4250	
+S03	sub	Bash	product	1667	
+S03	sub	Bash	tests	5155	
+S03	sub	Bash	tests	8018	
+S03	sub	Bash	tests	3552	
+S03	sub	Bash	tests	3348	
+S03	sub	Bash	product,tests	4174	
+S03	sub	Bash	brief_own	3370	roadmap/briefs/TEMPLATE.md
+S03	sub	Bash	product	4276	
+S03	sub	Bash	product	2737	
+S03	sub	Bash	other	438	
+S03	sub	Bash	product	311	
+S03	sub	Bash	product	617	
+S03	sub	Bash	product	80	
+S03	sub	Bash	product	419	
+S03	sub	Bash	product	31	
+S03	sub	Bash	product	277	
+S03	sub	Bash	product	328	
+S03	sub	Bash	product	1145	
+S03	sub	Bash	product	135	
+S03	sub	Bash	product	727	
+S03	sub	Bash	product	358	
+S03	sub	Bash	product	3538	
+S03	sub	Bash	product	358	
+S03	sub	Bash	product	447	
+S03	sub	Bash	tests	5715	
+S03	sub	Bash	tests	416	
+S03	sub	Bash	product	324	
+S03	sub	Bash	tests	364	
+S03	sub	Bash	product	3116	
+S03	sub	Bash	product	1729	
+S03	sub	Bash	product	835	
+S03	sub	Bash	entry,product	2623	
+S03	sub	Bash	product	237	
+S03	sub	Bash	product	3891	
+S03	sub	Bash	other,product	3977	
+S03	sub	Bash	product	308	
+S03	sub	Bash	product	972	
+S03	sub	Bash	tests,userdocs	1719	
+S03	sub	Bash	product	1152	
+S03	sub	Bash	product	2249	
+S03	sub	Bash	product	720	
+S03	sub	Bash	other,tests	1713	
+S03	sub	Bash	product	432	
+S03	sub	Bash	product	1980	
+S03	sub	Bash	product	1703	
+S03	sub	Bash	product	31	
+S03	sub	Bash	product	639	
+S03	sub	Bash	product	662	
+S03	sub	Bash	other,product	1204	
+S03	sub	Bash	other,tests,userdocs	1468	
+S03	sub	Bash	review_own	3009	roadmap/reviews/4-0-life-8b7b10f5.md
+S03	sub	Bash	product	2806	
+S03	sub	Bash	product	3520	
+S03	sub	Bash	product	31	
+S03	sub	Bash	product	263	
+S03	sub	Bash	product	1564	
+S03	sub	Bash	product	688	
+S03	sub	Bash	product	274	
+S03	sub	Bash	tools	594	
+S03	sub	Bash	other,product	614	
+S03	sub	Bash	product,review_own	3342	roadmap/reviews/4-0-life-fixes-d61997a9.md
+S03	sub	Bash	other	477	
+S03	sub	Bash	product	318	
+S03	sub	Bash	product	2682	
+S03	sub	Bash	product	1987	
+S03	sub	Bash	product	2299	
+S03	sub	Bash	product	1912	
+S03	sub	Bash	product	621	
+S03	sub	Bash	product	31	
+S03	sub	Bash	tools	1080	
+S03	sub	Bash	product	1465	
+S03	sub	Bash	product	1298	
+S03	sub	Bash	product	6	
+S03	sub	Bash	product	447	
+S03	sub	Bash	product	298	
+S03	sub	Bash	product	286	
+S03	sub	Bash	tools	540	
+S03	sub	Bash	other	144	
+S13	top	Bash	road	2675	
+S13	top	Bash	brief_own	6319	roadmap/briefs/TEMPLATE.md roadmap/briefs/155-subject-block.md
+S13	top	Bash	brief_own	24834	roadmap/briefs/155-subject-block.md
+S13	top	Bash	product	12017	
+S13	top	Bash	product,tests	15379	
+S13	top	Bash	product	6060	
+S13	top	Bash	other,product	7348	
+S13	top	Bash	product	4335	
+S13	top	Bash	product	7131	
+S13	top	Bash	product	6356	
+S13	top	Bash	product	2965	
+S13	top	Bash	tests	4130	
+S13	top	Bash	tests	1082	
+S13	top	Bash	tests	630	
+S13	top	Bash	tests	3559	
+S13	top	Bash	tests	4587	
+S13	top	Bash	product	2964	
+S13	top	Bash	product	154	
+S13	top	Bash	product,tests	1693	
+S13	top	Bash	other	30	
+S13	top	Bash	tests	96	
+S13	top	Bash	other,product	1918	
+S13	top	Bash	product	377	
+S13	top	Bash	other	1673	
+S13	top	Bash	product	699	
+S13	top	Bash	product	31	
+S13	top	Bash	product	2522	
+S13	top	Bash	tests	1217	
+S13	top	Bash	tests	1461	
+S13	top	Bash	tests	31	
+S13	top	Bash	tests	1679	
+S13	top	Bash	tests	3499	
+S13	top	Bash	tests	792	
+S13	top	Bash	product	508	
+S13	top	Bash	entry,userdocs	5739	
+S13	top	Bash	product	34	
+S13	top	Bash	tests	1401	
+S13	top	Bash	tests	463	
+S13	top	Bash	tests	121	
+S13	top	Bash	tests	341	
+S13	top	Bash	tests	230	
+S13	top	Bash	tests	122	
+S13	top	Bash	tests	1522	
+S13	top	Bash	tests	4071	
+S13	top	Bash	tests	1511	
+S13	top	Bash	product	836	
+S13	top	Bash	tests	638	
+S13	top	Bash	tests	10806	
+S13	top	Bash	tests	754	
+S13	top	Bash	tests	1804	
+S13	top	Bash	other,product	326	
+S13	top	Bash	product	2154	
+S13	top	Bash	tests	5739	
+S13	top	Bash	tests	6432	
+S13	top	Bash	tests	8750	
+S13	top	Bash	tests	5569	
+S13	top	Bash	product,tests	3111	
+S13	top	Bash	other,tests	374	
+S13	top	Bash	tests	2117	
+S13	top	Bash	tests	31	
+S13	top	Bash	other	231	
+S13	top	Bash	tests	689	
+S13	top	Bash	tests	642	
+S13	top	Bash	tests	2407	
+S13	top	Bash	tests	643	
+S13	top	Bash	tests	1613	
+S13	top	Bash	tests	31	
+S13	top	Bash	tests	31	
+S13	top	Bash	product,tests	197	
+S13	top	Bash	tests	602	
+S13	top	Bash	other	570	
+S13	top	Bash	product,tests	1133	
+S13	top	Bash	tests	3408	
+S13	top	Bash	tests	1127	
+S13	top	Bash	tests	1190	
+S13	top	Bash	tests	1527	
+S13	top	Bash	tests	1007	
+S13	top	Bash	tests	309	
+S13	top	Bash	tests	6928	
+S13	top	Bash	entry,records,rulings,userdocs	37	
+S13	top	Bash	product	1894	
+S13	top	Bash	road,tests	2376	
+S13	top	Bash	road	379	
+S13	top	Bash	road	2452	
+S13	top	Bash	road	2790	
+S13	top	Bash	road	1586	
+S13	top	Bash	road	105	
+S13	top	Bash	tests	370	
+S13	top	Bash	road	594	
+S13	top	Bash	review_own	2140	roadmap/reviews/155-subject-block-21a8a28c.md
+S13	top	Bash	tests	1655	
+S13	top	Bash	tests	311	
+S13	top	Bash	brief_own,product,road	1829	roadmap/briefs/155-subject-block.md roadmap/briefs/155-subject-block.md
+S13	top	Bash	brief_own,product	34	roadmap/briefs/155-subject-block.md
+S13	top	Bash	tests	322	
+S13	top	Bash	tools	399	
+S13	top	Bash	tests	2264	
+S13	top	Bash	tests	303	
+S13	top	Bash	tests	498	
+S13	top	Bash	tools	388	
+S13	top	Bash	brief_own,product,review_own,tests	706	roadmap/briefs/155-subject-block.md roadmap/briefs/155-subject-block.md roadmap/reviews/155-subject-block-21a8a28c.md
+S10	top	Bash	road	26282	
+S10	top	Bash	brief_own	14926	roadmap/briefs/r2-build.md roadmap/briefs/TEMPLATE.md
+S10	top	Bash	rulings	1712	
+S10	top	Bash	brief_own	22204	roadmap/briefs/r2-design.md
+S10	top	Read	product	31355	
+S10	top	Bash	other,product	2913	
+S10	top	Bash	product	169	
+S10	top	Bash	product	3668	
+S10	top	Read	product	1800	
+S10	top	Bash	product	3725	
+S10	top	Bash	tools	2343	
+S10	top	Bash	product	82	
+S10	top	Bash	product	1180	
+S10	top	Bash	product	1585	
+S10	top	Bash	product	71	
+S10	top	Bash	product	979	
+S10	top	Bash	product	740	
+S10	top	Bash	product	1749	
+S10	top	Bash	product	249	
+S10	top	Bash	product	678	
+S10	top	Bash	rulings,tools	244	
+S10	top	Bash	rulings	88	
+S10	top	Bash	product	6789	
+S10	top	Bash	product	863	
+S10	top	Bash	road,rulings,tools	580	
+S10	top	Bash	road,rulings	310	
+S10	top	Bash	brief_own	447	roadmap/briefs/REVIEW-PROMPT.md roadmap/briefs/REVIEW-PROMPT.md
+S10	top	Bash	review_other,review_own	1609	roadmap/reviews/ roadmap/reviews/r1-de6ad867.md roadmap/reviews/r1-de6ad867.md
+S10	top	Bash	review_own,tools	1054	roadmap/reviews/r2-19c8a759.md roadmap/reviews/r2-19c8a759.md
+S10	top	Bash	road,tools	142	
+S10	top	Bash	review_own,road	385	roadmap/reviews/r2-19c8a759.md
+S10	top	Bash	product	603	
+S10	top	Bash	product	1308	
+S10	top	Bash	product	606	
+S10	top	Bash	product	839	
+S10	top	Bash	tools	555	
+S10	top	Bash	tools	321	
+S10	top	Bash	product	138	
+S10	top	Bash	product	2544	
+S10	top	Bash	product	65	
+S10	top	Bash	product	218	
+S10	top	Bash	product	596	
+S10	top	Bash	product,tools	401	
+S10	top	Bash	product	893	
+S10	top	Bash	product,tools	752	
+S10	top	Bash	product	136	
+S10	top	Bash	product	334	
+S10	top	Bash	product	590	
+S10	top	Bash	tools	321	
+S10	top	Bash	product	205	
+S10	top	Bash	product,tools	321	
+S10	top	Bash	brief_own,review_own	447	roadmap/briefs/REVIEW-PROMPT.md roadmap/reviews/r2-19c8a759.md
+S10	top	Bash	review_own,road,tools	142	roadmap/reviews/r2-fixes-344da98f.md
+S10	top	Bash	review_own,road	72	roadmap/reviews/r2-fixes-344da98f.md
+S10	top	Bash	product	281	
+S10	top	Bash	entry,tools	321	
+S10	top	Bash	entry,product	150	
+S10	top	Bash	brief_own	319	roadmap/briefs/r2-design.md
+S10	top	Bash	brief_own	3127	roadmap/briefs/r2-design.md roadmap/briefs/r2-design.md
+S10	top	Bash	brief_own	110	roadmap/briefs/r2-design.md
+S10	top	Bash	product,rulings	2401	
+S10	top	Bash	road	1686	
+S10	top	Bash	brief_other,road,tools	360	roadmap/briefs/r3-idle-and-eviction.md
+S10	top	Bash	product	371	
+S10	top	Bash	brief_own,road	643	roadmap/briefs/r2-design.md
+S10	top	Bash	entry	760	
+S10	top	Bash	entry,tools	142	
+S10	top	Bash	entry	76	
+S09	top	Bash	road,rulings	17545	
+S09	top	Bash	brief_own	8002	roadmap/briefs/4-full-1-form-place.md
+S09	top	Bash	brief_own	7922	roadmap/briefs/TEMPLATE.md
+S09	top	Bash	brief_own	2097	roadmap/briefs/4-full-1-form-design.md
+S09	top	Bash	brief_own	10313	roadmap/briefs/4-full-1-form-design.md roadmap/briefs/4-full-1-form-design.md
+S09	top	Bash	other,tests	21506	
+S09	top	Bash	product	2938	
+S09	top	Bash	product	6649	
+S09	top	Bash	product	5849	
+S09	top	Bash	product	9169	
+S09	top	Bash	product	8574	
+S09	top	Bash	product	8692	
+S09	top	Bash	product	401	
+S09	top	Bash	product	3808	
+S09	top	Bash	product	10853	
+S09	top	Bash	product	254	
+S09	top	Bash	product	8773	
+S09	top	Bash	product	2494	
+S09	top	Bash	product	2856	
+S09	top	Bash	tests,userdocs	2779	
+S09	top	Bash	product	1981	
+S09	top	Bash	other,product	556	
+S09	top	Bash	tests	235	
+S09	top	Bash	product	145	
+S09	top	Bash	product	275	
+S09	top	Bash	other,product	1669	
+S09	top	Bash	tests	3267	
+S09	top	Bash	product	1029	
+S09	top	Bash	product	372	
+S09	top	Read	product	543	
+S09	top	Bash	product	3427	
+S09	top	Bash	product	180	
+S09	top	Bash	product	943	
+S09	top	Bash	product	1255	
+S09	top	Bash	product	1146	
+S09	top	Bash	product	815	
+S09	top	Bash	product	31	
+S09	top	Bash	tests	67	
+S09	top	Read	tests	345	
+S09	top	Bash	tests	807	
+S09	top	Bash	tests	999	
+S09	top	Bash	tests	735	
+S09	top	Bash	tests	197	
+S09	top	Bash	product,tests	415	
+S09	top	Bash	product	465	
+S09	top	Bash	product	162	
+S09	top	Bash	product	619	
+S09	top	Bash	product	2053	
+S09	top	Bash	product	31	
+S09	top	Bash	userdocs	198	
+S09	top	Bash	tests	4438	
+S09	top	Bash	tests	308	
+S09	top	Bash	tests	125	
+S09	top	Bash	tests	116	
+S09	top	Bash	other	2062	
+S09	top	Bash	other,tests	1170	
+S09	top	Bash	tests	61	
+S09	top	Bash	tests,userdocs	7868	
+S09	top	Bash	tests	911	
+S09	top	Bash	tests	286	
+S09	top	Bash	tests	3956	
+S09	top	Bash	other	1857	
+S09	top	Bash	tests	3477	
+S09	top	Bash	tools	1074	
+S09	top	Bash	tests	235	
+S09	top	Bash	userdocs	185	
+S09	top	Bash	tests	221	
+S09	top	Bash	product,tests	244	
+S09	top	Bash	product	1892	
+S09	top	Bash	product	565	
+S09	top	Bash	product	3354	
+S09	top	Bash	other	2836	
+S09	top	Bash	tests	4803	
+S09	top	Bash	tests	5475	
+S09	top	Bash	tests	4020	
+S09	top	Bash	tests	4920	
+S09	top	Bash	tests	683	
+S09	top	Bash	tests	3807	
+S09	top	Bash	tests	172	
+S09	top	Bash	product,tests	62	
+S09	top	Bash	product	1382	
+S09	top	Bash	tests	585	
+S09	top	Bash	tests	791	
+S09	top	Bash	tests	2539	
+S09	top	Bash	tests	221	
+S09	top	Bash	tests	777	
+S09	top	Bash	tests	2903	
+S09	top	Bash	tests	1333	
+S09	top	Bash	tests	218	
+S09	top	Bash	tests	407	
+S09	top	Bash	tests	975	
+S09	top	Bash	tests	420	
+S09	top	Bash	tests	940	
+S09	top	Bash	tests	1380	
+S09	top	Bash	tests	3878	
+S09	top	Bash	other,product	2560	
+S09	top	Bash	product	611	
+S09	top	Bash	product	597	
+S09	top	Bash	product	787	
+S09	top	Bash	product	31	
+S09	top	Bash	tests	457	
+S09	top	Bash	tests	801	
+S09	top	Bash	tests	111	
+S09	top	Bash	product	121	
+S09	top	Bash	tools	447	
+S09	top	Bash	entry	3947	
+S09	top	Bash	road	138	
+S09	top	Bash	brief_other	1194	roadmap/briefs/REVIEW-PROMPT.md
+S09	top	Bash	tools	163	
+S09	top	Bash	tools	1090	
+S09	top	Bash	product,tools	365	
+S09	top	Bash	tools	97	
+S09	top	Bash	brief_other	447	roadmap/briefs/REVIEW-PROMPT.md
+S09	top	Bash	review_own	292	roadmap/reviews/4-full-1-form-place-0e3a1dc0.md roadmap/reviews/4-full-1-form-place-0e3a1dc0.md roadmap/reviews/4-full-1-form-place-0e3a1dc0.md roadmap/reviews/4-full-1-form-place-0e3a1dc0.md
+S09	top	Bash	product	1981	
+S09	top	Bash	tests	1649	
+S09	top	Bash	tests	623	
+S09	top	Bash	product	113	
+S09	top	Bash	other,product	1937	
+S09	top	Bash	other,product,userdocs	31	
+S09	top	Bash	other,userdocs	1081	
+S09	top	Bash	product,userdocs	863	
+S09	top	Bash	product	778	
+S09	top	Bash	tools	447	
+S09	top	Bash	product	3010	
+S09	top	Bash	product	5690	
+S09	top	Bash	product	31	
+S09	top	Bash	tests	2458	
+S09	top	Bash	tests	660	
+S09	top	Bash	tests	236	
+S09	top	Bash	tests	297	
+S09	top	Bash	tests	2765	
+S09	top	Bash	product	656	
+S09	top	Bash	product	442	
+S09	top	Bash	product	1142	
+S09	top	Bash	product	357	
+S09	top	Bash	tools	392	
+S09	top	Bash	tests	2209	
+S09	top	Bash	tools	327	
+S09	top	Bash	brief_other	447	roadmap/briefs/REVIEW-PROMPT.md
+S09	top	Bash	review_own	885	roadmap/reviews/4-full-1-form-place-fixes-f209f717.md roadmap/reviews/4-full-1-form-place-fixes-f209f717.md
+S07	top	Bash	road	4300	
+S07	top	Bash	brief_own	9137	roadmap/briefs/4-full-1-form-values.md
+S07	top	Bash	rulings	12336	
+S07	top	Bash	brief_own	10674	roadmap/briefs/TEMPLATE.md
+S07	top	Bash	brief_own	491	roadmap/briefs/4-full-1-form-design.md
+S07	top	Bash	brief_own	8806	roadmap/briefs/4-full-1-form-design.md roadmap/briefs/4-full-1-form-design.md
+S07	top	Bash	audit,brief_own	1105	roadmap/briefs/4-full-1-form-rows.md audits/web-2026-11/sitting/README.md
+S07	top	Bash	audit	5739	audits/web-2026-11/sitting/README.md
+S07	top	Bash	other,product,tests	9179	
+S07	top	Bash	other	1727	
+S07	top	Bash	product	6279	
+S07	top	Bash	product	4608	
+S07	top	Bash	product	8669	
+S07	top	Bash	product	3628	
+S07	top	Bash	product	28196	
+S07	top	Bash	product	11477	
+S07	top	Bash	product	7425	
+S07	top	Bash	product	3760	
+S07	top	Bash	product	14226	
+S07	top	Bash	product	6695	
+S07	top	Bash	product	1043	
+S07	top	Bash	product	4012	
+S07	top	Bash	product	8598	
+S07	top	Bash	product	6096	
+S07	top	Bash	other,product	4302	
+S07	top	Bash	other,product,tests	2666	
+S07	top	Bash	other,product,tests	2881	
+S07	top	Bash	product	3544	
+S07	top	Bash	product	8921	
+S07	top	Bash	other,product	5021	
+S07	top	Bash	tests	2153	
+S07	top	Bash	tests	350	
+S07	top	Bash	product	1445	
+S07	top	Bash	product	31	
+S07	top	Bash	product	31	
+S07	top	Bash	tests	4906	
+S07	top	Bash	tests	2232	
+S07	top	Bash	tests	284	
+S07	top	Bash	tests	1098	
+S07	top	Bash	tests	4654	
+S07	top	Bash	product	2348	
+S07	top	Bash	tests	134	
+S07	top	Bash	product	2637	
+S07	top	Bash	product	2246	
+S07	top	Bash	product	31	
+S07	top	Bash	other,tests	323	
+S07	top	Bash	other,tests	354	
+S07	top	Bash	tests	1195	
+S07	top	Bash	tests	3217	
+S07	top	Bash	product	397	
+S07	top	Bash	product	891	
+S07	top	Bash	product	444	
+S07	top	Bash	other	149	
+S07	top	Bash	other	5	
+S07	top	Bash	product	2506	
+S07	top	Bash	product	2136	
+S07	top	Bash	product	1076	
+S07	top	Bash	product	2151	
+S07	top	Bash	product	192	
+S07	top	Bash	product	210	
+S07	top	Bash	product	834	
+S07	top	Bash	product	650	
+S07	top	Bash	product	393	
+S07	top	Bash	product	31	
+S07	top	Bash	product	31	
+S07	top	Bash	product	2	
+S07	top	Bash	product	114	
+S07	top	Bash	tests	2812	
+S07	top	Bash	tests	9825	
+S07	top	Bash	tests	2406	
+S07	top	Bash	tests	3023	
+S07	top	Bash	tests	5886	
+S07	top	Bash	tests	795	
+S07	top	Bash	tests	1033	
+S07	top	Bash	tests	3323	
+S07	top	Bash	tests	2419	
+S07	top	Bash	tests	352	
+S07	top	Bash	tests	49	
+S07	top	Bash	tests	9004	
+S07	top	Bash	tests	10008	
+S07	top	Bash	tests	1895	
+S07	top	Bash	tests	4950	
+S07	top	Bash	tests	11468	
+S07	top	Bash	product,tests	2562	
+S07	top	Bash	tests	7320	
+S07	top	Bash	tests	1495	
+S07	top	Bash	tests	279	
+S07	top	Bash	tests	13690	
+S07	top	Bash	tests	285	
+S07	top	Bash	tests	2837	
+S07	top	Bash	tests	932	
+S07	top	Bash	tests	404	
+S07	top	Bash	tests	2722	
+S07	top	Bash	product,tests	77	
+S07	top	Bash	tests,tools	848	
+S07	top	Bash	tools	447	
+S07	top	Bash	entry	3947	
+S07	top	Bash	tools	163	
+S07	top	Bash	tools	680	
+S07	top	Bash	product,tools	1555	
+S07	top	Bash	brief_own	447	roadmap/briefs/REVIEW-PROMPT.md
+S07	top	Bash	review_other,review_own	1098	roadmap/reviews/4-full-1-form-values-911ed6eb.md roadmap/reviews/4-full-1-form-values-911ed6eb.md roadmap/reviews/*form-rides- roadmap/reviews/4-full-1-form-landing-
+S07	top	Bash	product	2257	
+S07	top	Bash	product,tools	165	
+S07	top	Bash	other	194	
+S07	top	Bash	tools	343	
+S07	top	Bash	review_own	467	roadmap/reviews/4-full-1-form-values-911ed6eb.md
+S04	top	Bash	brief_own,entry,road,rulings	1066	roadmap/briefs/TEMPLATE.md roadmap/briefs/REVIEW-PROMPT.md
+S04	top	Bash	road	13199	
+S04	top	Bash	brief_own,road	9336	roadmap/briefs/TEMPLATE.md roadmap/briefs/REVIEW-PROMPT.md
+S04	top	Bash	entry,rulings	1951	
+S04	top	Bash	rulings	10713	
+S04	top	Bash	entry	4816	
+S04	top	Bash	brief_other,other,road,tests	4794	roadmap/briefs/96-tour-leak.md
+S04	top	Bash	tests	718	
+S04	top	Bash	tests	5055	
+S04	top	Bash	product	297	
+S04	top	Bash	entry,tools	1918	
+S04	top	Bash	entry	80	
+S04	top	Bash	product,tools	8571	
+S04	top	Bash	product,tools	12348	
+S04	top	Bash	brief_own,tools	673	roadmap/briefs/daemon-safety.md
+S04	top	Bash	brief_own,entry,road	281	roadmap/briefs/daemon-safety.md roadmap/briefs/daemon-safety.md roadmap/briefs/daemon-safety.md.
+S04	top	Bash	product,tests	755	
+S04	top	Bash	tests	1584	
+S04	top	Bash	product	941	
+S04	top	Bash	product	716	
+S04	top	Bash	product	2614	
+S04	top	Bash	other	385	
+S04	top	Bash	product	202	
+S04	top	Bash	product	573	
+S04	top	Bash	product	321	
+S04	top	Bash	entry,records,rulings,userdocs	37	
+S04	top	Bash	entry,other,userdocs	2460	
+S04	top	Bash	product	910	
+S04	top	Bash	product	10085	
+S04	top	Bash	brief_own	145	roadmap/briefs/daemon-safety.md roadmap/briefs/daemon-safety.md
+S04	top	Bash	road	697	
+S04	top	Bash	product	254	
+S04	top	Bash	tools	447	
+S04	top	Bash	brief_own,other,product,road	508	roadmap/briefs/daemon-safety.md roadmap/briefs/daemon-safety.md.
+S04	top	Bash	brief_own	447	roadmap/briefs/REVIEW-PROMPT.md
+S04	top	Bash	review_own,road	590	roadmap/reviews/daemon-safety-3b22e8d7.md roadmap/reviews/daemon-safety-3b22e8d7.md roadmap/reviews/daemon-safety-3b22e8d7.md
+S04	top	Bash	brief_own,review_own	63	roadmap/reviews/daemon-safety-3b22e8d7.md roadmap/briefs/daemon-safety.md.
+S04	top	Bash	other,road	2394	
+S04	top	Bash	product	610	
+S04	top	Bash	product	161	
+S04	top	Bash	product	468	
+S04	top	Bash	product	368	
+S04	top	Bash	other,product	3070	
+S04	top	Bash	product,tests	5085	
+S04	top	Bash	brief_own,road,tests	984	roadmap/briefs/TEMPLATE.md
+S04	top	Bash	brief_own,road	1059	roadmap/briefs/TEMPLATE.md
+S04	top	Bash	brief_own,road	61	roadmap/briefs/TEMPLATE.md
+S04	top	Bash	road	420	
+S04	top	Bash	road	989	
+S04	top	Bash	product	126	
+S04	top	Bash	tools	447	
+S04	top	Bash	tools	447	
+S04	top	Bash	product	587	
+S04	top	Bash	brief_own,product	192	roadmap/briefs/daemon-safety.md
+S04	top	Bash	brief_own	447	roadmap/briefs/REVIEW-PROMPT.md
+S04	top	Bash	product	31	
+S04	top	Bash	other,product	1890	
+S04	top	Bash	brief_own,review_own	203	roadmap/reviews/daemon-safety-fixes-f9bf220b.md roadmap/reviews/daemon-safety-fixes-f9bf220b.md roadmap/reviews/daemon-safety-fixes-f9bf220b.md roadmap/briefs/daemon-safety.md.
+S04	top	Bash	product,tests	3843	
+S04	top	Bash	product,records	693	
+S04	top	Bash	tests	72	
+S04	top	Bash	tests	332	
+S04	top	Bash	tests	781	
+S04	top	Bash	other	462	
+S04	top	Bash	tests	468	
+S04	top	Bash	tests	701	
+S04	top	Bash	product	1549	
+S04	top	Bash	brief_own	447	roadmap/briefs/REVIEW-PROMPT.md
+S04	top	Bash	product	628	
+S04	top	Bash	brief_own,review_own	228	roadmap/reviews/daemon-safety-fixes-ddf055ab.md roadmap/reviews/daemon-safety-fixes-ddf055ab.md roadmap/reviews/daemon-safety-fixes-ddf055ab.md roadmap/briefs/daemon-safety.md.
+S04	top	Bash	other	851	
+S04	top	Bash	other	2605	
+S04	top	Bash	other	668	
+S04	top	Bash	other	655	
+S04	top	Bash	product	114	
+S04	top	Bash	brief_own	447	roadmap/briefs/REVIEW-PROMPT.md
+S04	top	Bash	brief_own,review_own	230	roadmap/reviews/daemon-safety-fixes-b313662c.md roadmap/reviews/daemon-safety-fixes-b313662c.md roadmap/reviews/daemon-safety-fixes-b313662c.md roadmap/briefs/daemon-safety.md.
+S04	top	Bash	product	41	
+S04	top	Bash	product	1577	
+S04	top	Bash	product	125	
+S04	top	Bash	product	4	
+S04	top	Bash	brief_own	447	roadmap/briefs/REVIEW-PROMPT.md
+S04	top	Bash	road	3098	
+S04	top	Bash	brief_own,product,review_own	510	roadmap/reviews/daemon-safety-fixes-95997a95.md roadmap/reviews/daemon-safety-fixes-95997a95.md roadmap/reviews/daemon-safety-fixes-95997a95.md roadmap/briefs/daemon-safety.md.
+S04	top	Bash	product	640	
+S04	top	Bash	product	127	
+S04	top	Bash	road,tools	143	
+S04	top	Bash	product,road	1945	
+S11	top	Bash	brief_own	12050	roadmap/briefs/process-340.md roadmap/briefs/TEMPLATE.md
+S11	top	Bash	rulings	15618	
+S11	top	Bash	tools	4226	
+S11	top	Bash	tools	14539	
+S11	top	Bash	audit	893	audits/retire-2026-11/ audits/retire-2026-11/reports/* audits/retire-2026-11/reports/first/daemon-*.md audits/retire-2026-11/README.md
+S11	top	Bash	audit	25371	audits/retire-2026-11/reports/first/daemon-*.md
+S11	top	Bash	audit	14183	audits/retire-2026-11/reports/second/*.md audits/retire-2026-11/reports/rerun-*.md audits/retire-2026-11/README.md
+S11	top	Bash	audit	14689	audits/retire-2026-11/README.md audits/retire-2026-11/README.md audits/retire-2026-11/reports/rerun-*.md
+S11	top	Bash	rulings	28169	
+S11	top	Bash	rulings	3291	
+S11	top	Bash	product,tests	10279	
+S11	top	Bash	tests	7205	
+S11	top	Bash	product,tests	3056	
+S11	top	Bash	product	3233	
+S11	top	Bash	tests	2974	
+S11	top	Bash	product	1001	
+S11	top	Bash	tests	439	
+S11	top	Bash	product	424	
+S11	top	Bash	brief_own,tests	80	roadmap/briefs/process-340.md
+S11	top	Bash	product	5759	
+S11	top	Bash	product	7031	
+S11	top	Bash	product	2693	
+S11	top	Bash	product	117	
+S11	top	Bash	product	297	
+S11	top	Bash	product	321	
+S11	top	Bash	other,product	988	
+S11	top	Bash	other	869	
+S11	top	Bash	tests	948	
+S11	top	Bash	rulings,tests	398	
+S11	top	Bash	product	720	
+S11	top	Bash	brief_own,rulings,tests,tools	286	roadmap/briefs/process-340.md
+S11	top	Bash	product	6096	
+S11	top	Bash	other	972	
+S11	top	Bash	other,product	6326	
+S11	top	Bash	product	1282	
+S11	top	Bash	tests	5700	
+S11	top	Bash	product,tests	5868	
+S11	top	Bash	tools	5883	
+S11	top	Bash	tools	4153	
+S11	top	Bash	other,product	5579	
+S11	top	Bash	other,rulings,userdocs	3381	
+S11	top	Bash	product	4948	
+S11	top	Bash	tests	2887	
+S11	top	Bash	other,product	1359	
+S11	top	Bash	product	4530	
+S11	top	Bash	other,product	2952	
+S11	top	Bash	product	3549	
+S11	top	Bash	tests	5523	
+S11	top	Bash	other,product	4226	
+S11	top	Bash	tests	719	
+S11	top	Bash	tests	1013	
+S11	top	Bash	tests	1152	
+S11	top	Bash	tests	201	
+S11	top	Bash	tests,tools	4089	
+S11	top	Bash	product	914	
+S11	top	Bash	product	5124	
+S11	top	Bash	product,tests	4615	
+S11	top	Bash	tests	5590	
+S11	top	Bash	product,tools	2137	
+S11	top	Bash	product	7413	
+S11	top	Bash	tools	2284	
+S11	top	Bash	tests	4522	
+S11	top	Bash	tests	2778	
+S11	top	Bash	product	2417	
+S11	top	Bash	product	2443	
+S11	top	Bash	product	5175	
+S11	top	Bash	product,tests	3959	
+S11	top	Bash	tests	1444	
+S11	top	Bash	other,product,tests	6211	
+S11	top	Bash	product,tests,tools	1767	
+S11	top	Bash	tools	797	
+S11	top	Bash	product,tests	4373	
+S11	top	Bash	product	3427	
+S11	top	Bash	product,tests,tools	10	
+S11	top	Bash	product,rulings,tests,tools	3135	
+S11	top	Bash	rulings,tools	884	
+S11	top	Bash	tools	1417	
+S11	top	Bash	product	6160	
+S11	top	Bash	brief_own	3054	roadmap/briefs/REVIEW-PROMPT.md roadmap/briefs/REVIEW-PROMPT.md
+S11	top	Read	product	2444	
+S11	top	Bash	product	1966	
+S11	top	Bash	tools	607	
+S11	top	Bash	road	51	
+S11	top	Bash	brief_own	447	roadmap/briefs/REVIEW-PROMPT.md
+S11	top	Bash	road,tools	6377	
+S11	top	Bash	tools	589	
+S11	top	Bash	road	4	
+S11	top	Bash	brief_own,review_own	445	roadmap/reviews/process-340-c40c4569.md roadmap/reviews/process-340-c40c4569.md roadmap/reviews/process-340-c40c4569.md roadmap/reviews/process-340-c40c4569.md roadmap/briefs/process-340.md
+S11	top	Bash	product	341	
+S11	top	Bash	product	3149	
+S11	top	Bash	product	2733	
+S11	top	Bash	other,product	492	
+S11	top	Read	tests	1285	
+S11	top	Bash	tests	508	
+S11	top	Bash	product	361	
+S11	top	Bash	other,tests	1329	
+S11	top	Bash	product	418	
+S11	top	Bash	tests	22	
+S11	top	Bash	product,review_own,road,rulings,tools	7	roadmap/reviews/process-340-c40c4569.md
+S11	top	Bash	road,tools	297	

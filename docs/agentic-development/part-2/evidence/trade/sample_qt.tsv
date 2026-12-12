@@ -1,0 +1,9 @@
+week	pool	number	title	created_at	merged_at	additions	deletions	files	head
+2026-W46	67	326	ci: pin clang-format, format the tree once, check it on pull requests	2026-11-12T18:53:25Z	2026-11-12T19:24:42Z	187	142	34	ci/format
+2026-W46	67	314	CI: run CodeQL and the sanitizers on release tags, not on every merge	2026-11-12T17:08:47Z	2026-11-12T17:12:53Z	64	36	4	ci/scan-on-tags
+2026-W47	31	449	chore: set the version to 0.18.11-beta.1	2026-11-22T17:10:18Z	2026-11-22T17:47:12Z	2	2	1	chore/0.18.11-beta.1
+2026-W47	31	431	fix: the browser page after a login is true whatever its outcome	2026-11-21T16:43:48Z	2026-11-22T17:32:13Z	28	21	3	fix/409-callback-page
+2026-W48	75	466	refactor: OAuthManager sends its token requests and owns the login's state	2026-11-24T04:58:38Z	2026-11-24T06:49:50Z	2086	328	13	refactor/oauth-own-token-requests
+2026-W48	75	497	build: install the pinned clang-format with uv, into the clone	2026-11-27T23:19:37Z	2026-11-27T23:36:39Z	111	15	6	build/496-uv-clang-format
+2026-W49	53	582	fix: the zone table five minutes from UTC is gone; a reply's Date needs only GMT	2026-12-02T05:42:58Z	2026-12-02T13:21:26Z	31	62	10	fix/http-date-zone
+2026-W49	53	549	Copy for Path of Building writes the game's own item text, and the context menu has Copy for PoB	2026-12-01T04:29:25Z	2026-12-01T19:03:45Z	2356	653	45	feat/copy-item-in-game-format

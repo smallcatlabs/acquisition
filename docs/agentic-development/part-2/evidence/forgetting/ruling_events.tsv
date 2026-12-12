@@ -1,0 +1,12 @@
+hash	date	subject	left_live	to_retired	gone_or_other	new_live
+69602ff14f	2026-11-11	decisions: the main account backed out, ACQ_ACCOUNT declined, and a job names its account among several (#246)	1		C187	
+51f2e4f9b7	2026-11-26	process: the seven rulings a hook, a gate stage or a workflow holds retire to their holders (#337)	7	C184 C186 C196 C197 C198 C199 C200		
+c40c4569d8	2026-11-27	daemon: ten rulings retire to the tests that hold them (#340)	10	C5 C6 C23 C45 C49 C86 C152 C160 C165 C166		
+65fd28c8bf	2026-11-27	search: twelve rulings retire to the tests that hold them (#343)	12	C90 C91 C92 C93 C94 C95 C96 C104 C105 C109 C118 C125		
+459dbba461	2026-11-27	trade: three rulings retire to the tests that hold them (#343)	3	C119 C141 C142		
+69e509b7cf	2026-11-27	pricing: four rulings retire to the tests that hold them (#345)	4	C69 C70 C80 C81		
+be45385349	2026-11-27	plans: five rulings retire to the tests that hold them (#345)	5	C36 C37 C76 C77 C126		
+29a0131372	2026-11-27	store: eight rulings retire to the tests that hold them (#345)	8	C29 C54 C56 C57 C60 C62 C145 C188		
+6e839064d4	2026-11-27	frontends: C163 retires to the list its walk reads (#345)	1	C163		
+6e37a5e4a5	2026-11-27	network: C17 and C161 retire to the limiter's doc and the seam's tests (#345)	2	C17 C161		
+c38e66e273	2026-12-06	road: the road is written by a tool as an order of issues, and the cap, its check and the prune are gone (C180)	1	C214		

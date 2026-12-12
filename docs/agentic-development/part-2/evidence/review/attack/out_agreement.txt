@@ -1,0 +1,38 @@
+pairwise, on shared items
+  inv    vs brk    n= 40  exact 88% k=0.83   user/not 95% k=0.90
+  inv    vs sonnet n=100  exact 83% k=0.75   user/not 97% k=0.94
+  inv    vs codex  n=100  exact 79% k=0.71   user/not 95% k=0.90
+  brk    vs sonnet n= 40  exact 90% k=0.86   user/not 98% k=0.95
+  brk    vs codex  n= 40  exact 80% k=0.72   user/not 90% k=0.80
+  sonnet vs codex  n=100  exact 79% k=0.69   user/not 96% k=0.92
+
+on the breaker's 40 items: classes per reader
+  inv    {'AGENT': 6, 'BUILDER': 17, 'CONV': 9, 'DATA': 1, 'GGG': 1, 'NOBODY': 4, 'RECORD': 2}  USER 17
+  brk    {'AGENT': 5, 'BUILDER': 18, 'CONV': 11, 'GGG': 1, 'NOBODY': 4, 'RECORD': 1}  USER 17
+  sonnet {'AGENT': 3, 'BUILDER': 18, 'CONV': 12, 'DATA': 2, 'GGG': 1, 'NOBODY': 3, 'RECORD': 1}  USER 18
+  codex  {'AGENT': 8, 'BUILDER': 17, 'CONV': 8, 'DATA': 4, 'GGG': 1, 'NOBODY': 2}  USER 21
+
+P2 items: BUILDER and NOT-user per reader (all items the reader classed)
+  inv    P2 n= 90 BUILDER 42 (47%)  NOT-user 50 (56%)
+  brk    P2 n= 34 BUILDER 16 (47%)  NOT-user 19 (56%)
+  sonnet P2 n= 90 BUILDER 45 (50%)  NOT-user 49 (54%)
+  codex  P2 n= 90 BUILDER 46 (51%)  NOT-user 47 (52%)
+
+  on the breaker's P2 items (n=34):
+   inv    BUILDER 16  NOT 19
+   brk    BUILDER 16  NOT 19
+   sonnet BUILDER 16  NOT 18
+   codex  BUILDER 16  NOT 16
+
+items where the breaker's coarse split differs from the investigator's
+   031 brk CONV inv BUILDER sonnet CONV codex CONV | A spike's security policy flattens the tree being judged; skews a design judgement.
+   034 brk BUILDER inv NOBODY sonnet BUILDER codex BUILDER | GH_REPO pointed at a fork with the same issue number; nobody here has one.
+   091 brk BUILDER inv RECORD sonnet BUILDER codex BUILDER | A skill's two-commit sequence is inconsistent.
+   094 brk CONV inv AGENT sonnet CONV codex AGENT | A facts file from a newer version is reported as "holds nothing".
+   095 brk NOBODY inv DATA sonnet DATA codex DATA | Undo writes a reformatted price over a noncanonical prior; needs a hand-edited row.
+
+likely, user-class items, per reader on the breaker's 40
+  inv    USER&LIKELY 4
+  brk    USER&LIKELY 6
+  sonnet USER&LIKELY 6
+  codex  USER&LIKELY 8

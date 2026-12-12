@@ -1,0 +1,25 @@
+id	status at 10c40dc2	after part one	later evidence on whether it was right	reason (one line)
+001	practice	changed	against (in part)	AGENTS.md kept as the entry file, but its byte budget was refused for a count and it grew 15,241 to 22,691 bytes; "short" was not kept
+002	practice	kept	mixed	checks added; many rulings still carry "Pinned: nothing yet" (C174, C175, C177 among them)
+004	partly	half reversed	mixed	no-retry kept; pasting the gate into the message reversed on 11-09 (TEMPLATE: "never the gate's table"); at 10c40dc2 the gate went in the report
+006	practice	kept	for (weak)	seats continued, at pages, window and the instructions; none at CLI/MCP after 11-04
+010	practice	decided against, not done	none	C88 and C13 still stand at the freeze; owner's typed word of 12-04T04:19Z, issue #458 open; no evidence the door failed or was needed
+011	n/a	n/a	none	advice to a newcomer about where to start
+012	partly	partly adopted	for the diagnosis	C203 and C116 ask plain words; the owner says rules are often too technical for him (answer 5): the advice was right and the project still does not meet it
+018	practice	kept	none	unchanged; nothing in the range tests it
+021	practice	strengthened	for (project's own claim)	TEMPLATE at 10c40dc2 already said it; C174 adds the command beside the number
+022	practice	kept	none	TEMPLATE "Done when" unchanged in substance
+023	practice	kept	none	Report item 6 kept and widened; whether the reader answers each item not checked
+025	practice	kept	mixed	C175: reviewer never given the report; but the commit it reads carries a long message that is the author's account
+028	practice	kept	none	seat skill unchanged in shape
+032	practice	kept	mixed	8bd924bb quotes him; some "owner's words" in the record are buttons or pastes
+034	n/a	n/a	none	advice to a newcomer; the project did not get lighter (162 live rulings)
+035	practice	kept	for (weak)	agent-facing design is the session's (AGENTS.md); already retreated before part one, as part one says
+039	practice	changed	none	owner ordered series and no worktrees on 10-27; worktrees used later; no later collision checked
+042	partly	adopted in a form	for	C176 caps builds at three; no step after 11-09 over four
+043	practice	kept	for (weak)	part one's reason (next session reads them) measured: 1.3 to 2.2% of what building sessions read; 80% read over 1 kB
+044	n/a	n/a	none	advice to a startup; the project froze LEDGER.md but kept its other ledgers
+045	n/a	n/a	none	advice to a newcomer
+046	practice	kept	for (weak)	C177; 4 of 608 saved answers by a Claude-family reviewer
+048	practice	kept	none	C170 pointed to from AGENTS.md
+051	n/a	n/a	none	advice to a newcomer

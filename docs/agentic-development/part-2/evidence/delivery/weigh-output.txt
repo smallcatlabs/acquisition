@@ -1,0 +1,78 @@
+commits 2639; assignment by rule: {'ledger-range': 565, 'session': 812, 'ledger-hash': 236, 'none': 577, 'subject': 281, 'trailer': 150, 'subject-W': 18}
+UNITS: units before 11-09 (ledger rows) n=82
+  WIN                             8.0    9.8%
+  CLI                             6.0    7.3%
+  AGT                             5.0    6.1%
+  ANY                            14.0   17.1%
+  SAFE                            9.0   11.0%
+  NONE                           40.0   48.8%
+  of which changing what a person/agent meets (meets=Y or D): 
+  WIN                             8.0    9.8%
+  CLI                             6.0    7.3%
+  AGT                             5.0    6.1%
+  ANY                            14.0   17.1%
+  SAFE                            6.0    7.3%
+UNITS: steps from 11-09 n=150
+  WIN                            43.0   28.7%
+  CLI                            10.0    6.7%
+  AGT                             1.0    0.7%
+  ANY                            22.0   14.7%
+  SAFE                           12.0    8.0%
+  NONE                           62.0   41.3%
+  of which changing what a person/agent meets (meets=Y or D): 
+  WIN                            40.0   26.7%
+  CLI                            10.0    6.7%
+  AGT                             1.0    0.7%
+  ANY                            22.0   14.7%
+  SAFE                            8.0    5.3%
+  NONE                            2.0    1.3%
+UNITS: all units n=232
+  WIN                            51.0   22.0%
+  CLI                            16.0    6.9%
+  AGT                             6.0    2.6%
+  ANY                            36.0   15.5%
+  SAFE                           21.0    9.1%
+  NONE                          102.0   44.0%
+  of which changing what a person/agent meets (meets=Y or D): 
+  WIN                            48.0   20.7%
+  CLI                            16.0    6.9%
+  AGT                             6.0    2.6%
+  ANY                            36.0   15.5%
+  SAFE                           14.0    6.0%
+  NONE                            2.0    0.9%
+COMMITS by class of their unit, n=2639
+  WIN                           482.0   18.3%
+  CLI                           106.0    4.0%
+  AGT                            49.0    1.9%
+  ANY                           424.0   16.1%
+  SAFE                          189.0    7.2%
+  NONE                          812.0   30.8%
+  (unassigned-governance)       342.0   13.0%
+  (unassigned-other)            235.0    8.9%
+COMMITS from 11-09, n=1420
+  WIN                           406.0   28.6%
+  CLI                            52.0    3.7%
+  AGT                            12.0    0.8%
+  ANY                           186.0   13.1%
+  SAFE                           69.0    4.9%
+  NONE                          358.0   25.2%
+  (unassigned-governance)       179.0   12.6%
+  (unassigned-other)            158.0   11.1%
+OWNER CLOCK HOURS (Rust, from 10-27): 355 distinct hours
+  WIN                          73.2 h   20.6%
+  CLI                           6.8 h    1.9%
+  AGT                           2.4 h    0.7%
+  ANY                          24.4 h    6.9%
+  SAFE                         11.6 h    3.3%
+  NONE                         84.6 h   23.8%
+  (unassigned-governance)      73.9 h   20.8%
+  (unassigned-other)           19.4 h    5.5%
+  (no commit)                  58.5 h   16.5%
+BY ISO WEEK (hours):  WIN  CLI  AGT  ANY  SAFE  NONE  (unassigned-governance)  (unassigned-other)  (no commit)
+  W44 CLI=3.8  AGT=1.2  ANY=3.5  SAFE=1.0  NONE=30.3  (unass=13.5  (unass=5.5  (no co=19.3
+  W45 WIN=20.7  AGT=0.4  ANY=8.9  SAFE=4.3  NONE=11.5  (unass=10.1  (unass=5.2  (no co=3.0
+  W46 WIN=7.6  CLI=0.1  ANY=0.1  SAFE=0.0  NONE=8.6  (unass=8.2  (unass=0.0  (no co=12.4
+  W47 WIN=1.6  NONE=3.3  (unass=23.7  (unass=6.1  (no co=5.3
+  W48 WIN=25.7  AGT=0.8  ANY=1.6  SAFE=4.5  NONE=18.8  (unass=11.6  (unass=1.8  (no co=9.2
+  W49 WIN=16.4  CLI=3.0  ANY=7.4  SAFE=1.9  NONE=8.7  (unass=4.9  (unass=0.8  (no co=7.8
+  W50 WIN=1.3  ANY=3.0  NONE=3.4  (unass=1.8  (unass=0.0  (no co=1.5

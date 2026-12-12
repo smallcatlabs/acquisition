@@ -1,0 +1,11 @@
+tree gross / case denominator: before 23.0 B/line, after 12.9 B/line, change -44%
+tree net / case denominator: before 19.2 B/line, after 8.3 B/line, change -57%
+tree gross / move-robust: before 34.1 B/line, after 14.7 B/line, change -57%
+tree net / move-robust: before 28.5 B/line, after 9.5 B/line, change -67%
+commit messages / case denominator: before 10.4 B/line, after 13.5 B/line, change +30%
+commit messages / move-robust: before 15.4 B/line, after 15.3 B/line, change -0%
+issue bodies+comments / move-robust: before 1.7 B/line, after 4.3 B/line, change +147%
+all, tree gross / move-robust: before 51.2 B/line, after 34.3 B/line, change -33%
+all, tree net / move-robust: before 45.6 B/line, after 29.1 B/line, change -36%
+rulings+entry written / move-robust: before 1.1 B/line, after 2.1 B/line, change +88%
+the case's own all_prose.tsv, pooled: before 30.7, after 25.6, change -17%

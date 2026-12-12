@@ -1,0 +1,133 @@
+idx	id	class	remade_by_later_study	reason (evidence at freeze 2db7dc95)
+0	governance-2026-11/013	done		#226 closed completed 2026-11-10; bothy check enforces entry shape
+1	governance-2026-11/014	done		commit hook built (#226); C184 later retired to .githooks/commit-msg
+2	governance-2026-11/015	done		C179 in decisions/process.md; #221-#225 closed
+3	governance-2026-11/017	done		C174 present; roadmap/briefs/TEMPLATE.md exists
+4	governance-2026-12/027	too-recent		heuristic stated 2026-12-06; no rule or check carries it at freeze (one day later)
+5	governance-2026-12/028	too-recent		same heuristic, third question; not adopted as text at freeze
+6	governance-2026-12/043	trial-running		stance "removal first" adopted 2026-12-06; no end measured by freeze
+7	governance-2026-12/044	trial-running		judged after ten closes; #478 open
+8	retire-2026-11/012	done		no further retirement pass run after 2026-11-27 (git log --grep census finds none)
+9	process-460-review/002	done		step pushed with no fourth review (59b7a930 close)
+10	process-460-review/003	done		C214 retired the same day (Retired list in decisions/process.md)
+11	process-460-review/014	done		f0c7136b: the cap's fixture is fixed bytes (tools/docs-check-breakers.sh)
+12	process-460-review/015	done		REVIEW-PROMPT.md:66 "whether the brief's done-when holds"
+13	process-460-review/016	trial-running		count after ten closes; not yet ten closes under the rule at freeze
+14	process-460-review/017	done		C180 road as issue numbers; #470 closed 2026-12-07
+15	meta-2026-11/002	done		next-a1, next-a2, next-a3 closed 2026-11-26 (programme started)
+16	meta-2026-11/021	done-without-count		series rule written into C171; no recorded count of asks after the series found (git log --grep series/trial)
+17	meta-2026-11/025	done		REVIEW-PROMPT.md:70 asks what could be removed instead
+18	meta-2026-11/026	done		sealed test run; C176 amended to one brief review (7ecbd1b1, 2026-11-27); #467 owner kept at one
+19	meta-2026-11/029	done		C170 amended 2026-11-25 (owner: agents own the rulebook)
+20	meta-2026-11/034	done		next-a1 closed first
+21	meta-2026-11/035	done		decisions put in plain words; owner answered 2026-11-25
+22	reading-2026-11/007	done		no purge; census of fates instead (retire-2026-11)
+23	reading-2026-11/020	done		5ab5f9c6; AGENTS.md reading path
+24	reading-2026-11/021	done		649e80ca; brief template shapes line
+25	reading-2026-11/022	done		C182 "checklist takes no new row"; REVIEW-CHECKLIST "takes no new row" in AGENTS.md
+26	reading-2026-11/023	done		process.md opens with "Every session"
+27	reading-2026-11/024	done		#333 closed 2026-11-27 (pack --path takes several files)
+28	reading-2026-11/031	lapsed		trial's end (re-run the sitting) never run: last commit under audits/reading-2026-11 is 2026-11-26; the rule stands untested
+29	STATE-2026-10-19/006	done		crates/acquisition-verbs exists (keystone)
+30	STATE-2026-10-19/009	done		game tables updated for 3.30 (PoE 3.30 support session 2026-11-17)
+31	STATE-2026-10-19/010	done		loopback web UI built (acq web), C191/C207
+32	STATE-2026-10-26/010	done		#77, #55 closed; acq diagnose in CLI-REFERENCE.md
+33	STATE-2026-10-26/011	done		tools/gate.sh; p0 process round
+34	STATE-2026-10-26/012	done		readiness seat 2026-10-27 (SEAT-LEDGER)
+35	STATE-2026-10-26/013	done		three milestones created; alpha.2's date then passed (milestones.tsv)
+36	STATE-2026-10-26/014	done		.cargo/mutants.toml; weekly mutants
+37	whole-review-2026-11/022	done-inside-study		instruction to the review itself
+38	whole-review-2026-11/023	done-inside-study		phase 0 ground truth measured (findings/ground-truth.md)
+39	whole-review-2026-11/024	done-inside-study		instruction to the review itself
+40	whole-review-2026-11/025	done-inside-study		scope instruction to the review itself
+41	whole-review-2026-11/102	done		next-a3 closed #206 2026-11-26; limiter half still open in #66
+42	whole-review-2026-11/107	filed-open		B1 became #473 (open design note); 35 default-realm or default-league sites in src at freeze
+43	whole-review-2026-11/132	filed-open	yes	t6 = #142 open since 2026-10-30; TEST-SHAPE made it first
+44	whole-review-2026-11/153	counterfactual		"[words withheld]"; A2 counted tasks did build one (next-a2)
+45	whole-review-2026-11/154	counterfactual		"[words withheld]"; explorer search kept as a test (next-a3)
+46	whole-review-2026-11/155	counterfactual		"[words withheld]"
+47	whole-review-2026-11/156	counterfactual		"[words withheld]"
+48	whole-review-2026-11/157	counterfactual	yes	registry as owner's law made again by governance-2026-12 (three shelves)
+49	whole-review-2026-11/158	counterfactual		hindsight stage 4 used two blind designs 2026-12-03
+50	whole-review-2026-11/159	counterfactual	yes	made again by meta-2026-11 (plain questions, C203)
+51	whole-review-2026-11/167	done		programme A1-A3, B2, B3, B5, B6 closed
+52	whole-review-2026-11/168	done		next-a1 closed 2026-11-26; #142 (wider t6) still open
+53	whole-review-2026-11/170	done		next-a2 closed 2026-11-26; journey golden exists
+54	whole-review-2026-11/172	done		next-a3 closed #206
+55	whole-review-2026-11/174	done		next-a4-readme closed; drafted issues filed (#371)
+56	whole-review-2026-11/175	lapsed		reading-cut prediction never measured (reading audit's after-run not run)
+57	whole-review-2026-11/176	filed-open		#473 open (design note, ruling, resolver)
+58	whole-review-2026-11/178	done		next-b2 closed 2026-11-28
+59	whole-review-2026-11/181	done		next-b3 closed 2026-11-27; web imports from CLI command modules 93 -> 4 (git grep at freeze)
+60	whole-review-2026-11/183	lapsed		no step, no issue found; web goldens 797,270 bytes at freeze against 795 KB stated
+61	whole-review-2026-11/187	done		#212 closed 2026-12-07 (facts door)
+62	whole-review-2026-11/188	done		next-b6 closed 2026-11-28
+63	whole-review-2026-11/195	done-part		meta changed it to one lane first; a second-lane trial ran in the series; not standing practice
+64	whole-review-2026-11/198	n/a		standing practice statement
+65	whole-review-2026-11/200	trial-running		end condition "[words withheld]"; B1, B4 not done
+66	whole-review-2026-11/201	done-part		CLI-module imports retired with B3; default constants remain (B1 open)
+67	whole-review-2026-11/203	filed-open	yes	limiter missing hit: first in semantic-model 2026-11-09, again here; #66 open, PolicyMismatch arm unchanged
+68	assessment-6-5/002	done		cut-293-1 closed 2026-11-20
+69	assessment-6-5/003	done		cut-293-2 closed 2026-11-20
+70	assessment-6-5/004	done		cut-293-3 closed 2026-11-20; #294 closed not_planned
+71	assessment-6-5/005	done		cut-293-4 closed 2026-11-20
+72	assessment-6-5/006	done		cut-293-5 closed 2026-11-20
+73	assessment-6-5/026	filed-open	yes	job priority: set-priority still in CLI-REFERENCE; #397 (whole-review) open
+74	assessment-6-5/027	not-taken		persistence driver kept: tools/persist-check.sh exists; no decision found
+75	assessment-6-5/028	not-taken		recovery commands still printed by .githooks/pre-push
+76	semantic-model-2026-11/026	lapsed	yes	whole-review verification report: none of nine sampled refactors taken by 2026-11-25
+77	semantic-model-2026-11/027	done		#205 closed 2026-11-11
+78	semantic-model-2026-11/028	filed-open	yes	same as idx 67; #66 open
+79	semantic-model-2026-11/029	done	yes	#206 closed 2026-11-26, only after whole-review made it again and found it by search
+80	semantic-model-2026-11/030	done		#208 closed 2026-11-11
+81	language-retrospective-2026-11-09/027	n/a		observation, no action named
+82	language-retrospective-2026-11-09/030	filed-open	yes	#100 open; whole-review (stored-row) made the job-kind enum again
+83	language-retrospective-2026-11-09/031	filed-open		#196 open (spike #230 closed)
+84	language-retrospective-2026-11-09/032	filed-open		#197 open
+85	language-retrospective-2026-11-09/033	done		#200 closed 2026-11-11
+86	language-retrospective-2026-11-09/034	filed-open		#201 open
+87	language-retrospective-2026-11-09/035	filed-open		#202 open
+88	test-shape-2026-10-29/016	filed-open	yes	t6 #142 and t7 #143 open; whole-review made it again (page 7, A1)
+89	test-shape-2026-10-29/017	done-part		#138 closed; breakers-as-controls #139 closed not_planned
+90	test-shape-2026-10-29/018	done		C154 retirement rule exists
+91	test-shape-2026-10-29/020	done		#137, #138 closed 2026-10-30
+92	test-shape-2026-10-29/021	done		#141 closed 2026-11-01
+93	hindsight-programme/010	done		simpler-daemon-0 closed 1d784fc7
+94	hindsight-programme/024	n/a		stop rule, no count
+95	hindsight-programme/025	held		ask 50-67 ms at 44,000 items (stage 1 close)
+96	hindsight-4-design/006	declined		stage 4 not built (owner 2026-12-05); headless frontend not built
+97	simpler-daemon-2026-12/004	tested-in-study		P1 held but for one test
+98	simpler-daemon-2026-12/008	tested-in-study		P2 held
+99	simpler-daemon-2026-12/015	tested-in-study		P3 failed: 4.8% of production lines, 5.2% of test lines
+100	simpler-daemon-2026-12/019	tested-in-study		P4 held
+101	store-door-2026-12/006	tested-in-study		held
+102	store-door-2026-12/007	tested-in-study		first half failed, second held
+103	store-door-2026-12/008	tested-in-study		held
+104	store-door-2026-12/009	tested-in-study		held
+105	store-door-2026-12/010	tested-in-study		half held
+106	store-door-2026-12/020	n/a		reopen trigger, standing
+107	whole-review-2026-11/062	done	yes	registry law share made again by reading audit and census; 53 entries stand retired at the freeze, from 7 at the census (retire-2026-11)
+108	league-2026-11/011	done		#155 closed 2026-11-04
+109	whole-review-2026-11/040	done-part		ways on carried by documents (next-b2, verbs::ways); no Doc{body,says,ways} type
+110	whole-review-2026-11/518	done-part		#206 search kept as test; admission not a C157 value; #66 open
+111	whole-review-2026-11/058	lapsed		no seat at the CLI or MCP after 2026-11-04 (seats.tsv)
+112	gui-notes/012	n/a		design estimate, superseded by server-windowed table
+113	whole-review-2026-11/497	lapsed		no step or issue found for one snapshot plus events
+114	whole-review-2026-11/334	lapsed		tests/web.rs 8,353 lines and seat_faults.rs 4,435 at freeze (predicted ~3k and dissolved)
+115	whole-review-2026-11/323	declined		C1 at freeze: the store links no workspace crate
+116	whole-review-2026-11/322	lapsed		no typed intent read in the store at freeze; no issue by title
+117	STATE-2026-10-19/019	done		acq web built
+118	governance-2026-11/043	done		AGENTS.md "Where things live": a refusal's or an answer's words
+119	web-2026-11/006	tested-in-study		frame measurement taken in the spike
+120	whole-review-2026-11/446	done-part		demo removed (#441, aeaf6cac); set-priority stays; #397 open
+121	whole-review-2026-11/444	done		#396 closed 2026-12-02
+122	answer-facts-2026-11/011	done		#166 closed 2026-11-05
+123	whole-review-2026-11/324	lapsed		no step or issue found
+124	gui-notes/010	done		C212 derive once (hindsight stage 1)
+125	gui-notes/011	done		#32 closed 2026-12-03
+126	whole-review-2026-11/437	filed-open		#392 open
+127	answer-facts-2026-11/010	done		#165 closed 2026-11-05
+128	whole-review-2026-11/469	declined	yes	hindsight considered persisting limiter history: "[words withheld]"
+129	whole-review-2026-11/249	filed-open		scope default = #473 open
+130	governance-2026-11/041	done		.claude/skills/session-close/SKILL.md:60 step id
+131	whole-review-2026-11/502	done-inside-study		evidence standard for the review itself

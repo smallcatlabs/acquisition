@@ -1,0 +1,21 @@
+investigator vs sonnet: n=40 exact 39 (98%), NONE-line 40 (100%)
+   differs: hindsight-2 investigator=CLI sonnet=ANY
+investigator vs codex: n=40 exact 35 (88%), NONE-line 36 (90%)
+   crosses NONE line: 56-frame-internals investigator=NONE codex=ANY
+   crosses NONE line: hindsight-2 investigator=CLI codex=NONE
+   differs: 156-facts-blocks investigator=ANY codex=AGT
+   crosses NONE line: 175-one-test-clock investigator=NONE codex=ANY
+   crosses NONE line: 151-stuck-verdict investigator=NONE codex=ANY
+investigator vs breaker: n=20 exact 19 (95%), NONE-line 20 (100%)
+   differs: hindsight-2 investigator=CLI breaker=ANY
+sonnet vs codex: n=40 exact 35 (88%), NONE-line 36 (90%)
+   crosses NONE line: 56-frame-internals sonnet=NONE codex=ANY
+   crosses NONE line: hindsight-2 sonnet=ANY codex=NONE
+   differs: 156-facts-blocks sonnet=ANY codex=AGT
+   crosses NONE line: 175-one-test-clock sonnet=NONE codex=ANY
+   crosses NONE line: 151-stuck-verdict sonnet=NONE codex=ANY
+investigator NONE share on the 40: 21/40
+sonnet NONE share on the 40: 21/40
+codex NONE share on the 40: 19/40
+majority-of-three NONE on the 40: 21/40 (investigator 21/40)
+scaled to 232 by the ratio of NONE marks on the 40: investigator 102 (44%); codex 102*19/21 = about 92 (40%)

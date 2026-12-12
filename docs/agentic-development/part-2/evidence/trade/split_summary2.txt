@@ -1,0 +1,40 @@
+== before / build+design: 6 items, 319 agent minutes, median per item 52, per item [20, 32, 45, 60, 64, 99]
+   rules              3.0 min    0.9%
+   brief              3.1 min    1.0%
+   build             64.2 min   20.1%
+   checks           123.4 min   38.6%
+   review_wait       25.3 min    7.9%
+   answer_review     25.3 min    7.9%
+   records            9.9 min    3.1%
+   talk              64.6 min   20.2%
+   orchestrate        0.6 min    0.2%
+== before / orchestrator: 5 items, 100 agent minutes, median per item 13, per item [0, 6, 13, 26, 55]
+   rules              1.4 min    1.4%
+   brief              9.9 min    9.9%
+   build              7.4 min    7.4%
+   checks             8.8 min    8.8%
+   review_wait       30.3 min   30.3%
+   answer_review     16.0 min   16.0%
+   records            6.6 min    6.6%
+   talk              15.4 min   15.4%
+   orchestrate        4.3 min    4.3%
+== after / build+design: 9 items, 457 agent minutes, median per item 19, per item [9, 14, 17, 19, 19, 77, 87, 99, 117]
+   rules             18.8 min    4.1%
+   brief              6.1 min    1.3%
+   build             83.7 min   18.3%
+   checks           149.2 min   32.6%
+   review_wait       31.7 min    6.9%
+   answer_review     72.1 min   15.8%
+   records           32.0 min    7.0%
+   talk              55.9 min   12.2%
+   orchestrate        7.7 min    1.7%
+== cpp / build+design: 6 items, 233 agent minutes, median per item 28, per item [2, 8, 18, 37, 62, 105]
+   rules              0.3 min    0.1%
+   brief              0.0 min    0.0%
+   build             52.8 min   22.7%
+   checks            94.2 min   40.5%
+   review_wait       12.4 min    5.3%
+   answer_review     18.1 min    7.8%
+   records           28.2 min   12.1%
+   talk              21.1 min    9.1%
+   orchestrate        5.7 min    2.4%

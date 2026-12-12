@@ -1,0 +1,15 @@
+when_utc	session	who_raised	what	owner_response	effect_on_release
+2026-11-17		agent (unprompted, in a status)	"[words withheld]"	none	none
+2026-11-17		agent (status)	"[words withheld]"	button "[words withheld]" (an unrelated ask)	none
+2026-11-17		agent	"[words withheld]"	typed: asks to do the #33 sitting now	sitting chosen over release
+2026-11-18		agent, inside an answer to his own "[words withheld]"	"If alpha.1 has users this league, moving the release ahead ... is worth more than anything a sitting would add ... I don't know how many people run alpha.1, and that is what decides it." Buttons: Start step 6 / Talk alpha.2 first	typed: "there are currently no users yet, so we are free to move forward how we like" + asks how to run a refresh beside the GUI step	GUI step started; release stays fifth
+2026-11-20		agent (Opus), asked for next-work options	"[words withheld]" (false: the road of that hour says the tables stand at 3.30)	typed: reports trying the pages; lists wishes	release off the menu
+2026-11-21		agent	"[words withheld]"	rulings given on the listed issues	#256, #222, #212 placed before release (road 22 Nov)
+2026-11-29		agent: "[words withheld]"	typed: "the window will ship in alpha.2"	agent records: the window joins "[words withheld]"; files #409 on how much of the window	release now waits on window steps
+2026-11-30		owner sits at the window about a minute	typed: impressed, nothing misbehaves	road records his sitting as done	the sitting precondition met
+2026-12-02		agent recommends the slip step "before the release"	typed: "[words withheld]"	one more item before the release (closed the same night)
+2026-12-02		agent lists #409 among decisions waiting	typed: "[words withheld]"	agent: both already on file; before alpha.2 stand #410, #412, #408
+2026-12-03		agent table: #447 "before alpha.2"	typed: "Yes, do that"	#447 placed before release, with a design first
+2026-12-06	(cloud session, not in corpus)	agent placed #461 before the release	"ideally" (per #477's body; not found in the corpus)	#461 before release
+2026-12-07		agent, under the owner's grant of ownership of governance, rewrites the road as a list and opens #477	none	release 19th of 21 by list order; its own issue names 4 open blockers at the freeze (#256, #222, #447, #461)
+2026-12-07		agent places #480 before #471	under "[words withheld]" grant of [time]	window's first-run fault fixed; #471, #410, #408 close; two release-workflow runs green

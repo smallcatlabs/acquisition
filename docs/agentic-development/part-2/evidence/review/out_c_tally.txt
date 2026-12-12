@@ -1,0 +1,12 @@
+all {'BUILDER': 43, 'n': 100, 'user_likely': 14, 'data_or_ggg': 6, 'player/agent/GGG': 45, 'RECORD': 6, 'NOBODY': 6}
+round1 {'BUILDER': 32, 'n': 75, 'user_likely': 12, 'data_or_ggg': 5, 'player/agent/GGG': 34, 'RECORD': 5, 'NOBODY': 4}
+>=11-09 {'BUILDER': 25, 'n': 58, 'user_likely': 8, 'data_or_ggg': 3, 'player/agent/GGG': 24, 'RECORD': 5, 'NOBODY': 4}
+P2 {'BUILDER': 42, 'n': 90, 'user_likely': 13, 'data_or_ggg': 3, 'player/agent/GGG': 40, 'RECORD': 6, 'NOBODY': 2}
+tool or script {'BUILDER': 16, 'n': 18, 'user_likely': 0, 'data_or_ggg': 0, 'NOBODY': 1, 'RECORD': 1}
+<11-09 {'player/agent/GGG': 21, 'n': 42, 'user_likely': 6, 'data_or_ggg': 3, 'NOBODY': 2, 'BUILDER': 18, 'RECORD': 1}
+P1 {'player/agent/GGG': 5, 'n': 10, 'user_likely': 1, 'data_or_ggg': 3, 'NOBODY': 4, 'BUILDER': 1}
+product source {'player/agent/GGG': 42, 'n': 53, 'user_likely': 12, 'data_or_ggg': 4, 'NOBODY': 5, 'BUILDER': 6}
+later {'player/agent/GGG': 11, 'n': 25, 'user_likely': 2, 'data_or_ggg': 1, 'RECORD': 1, 'NOBODY': 2, 'BUILDER': 11}
+document {'RECORD': 5, 'n': 11, 'user_likely': 1, 'data_or_ggg': 0, 'player/agent/GGG': 1, 'BUILDER': 5}
+test {'BUILDER': 13, 'n': 15, 'user_likely': 1, 'data_or_ggg': 2, 'player/agent/GGG': 2}
+other {'BUILDER': 3, 'n': 3, 'user_likely': 0, 'data_or_ggg': 0}

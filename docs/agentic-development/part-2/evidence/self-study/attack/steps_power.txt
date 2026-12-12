@@ -1,0 +1,11 @@
+rounds         R-T: diff -0.38  95% [-0.93, +0.28]  (n 8 vs 36)
+rounds         R-O: diff -0.14  95% [-0.93, +0.68]  (n 8 vs 15)
+later_P1       R-T: diff +0.03  95% [-0.78, +1.17]  (n 8 vs 36)
+later_P1       R-O: diff -0.10  95% [-1.00, +1.10]  (n 8 vs 15)
+brief_reviews  R-T: diff -0.44  95% [-0.67, -0.25]  (n 8 vs 36)
+brief_reviews  R-O: diff -0.13  95% [-0.33, +0.00]  (n 8 vs 15)
+O rounds dist Counter({1: 7, 0: 4, 3: 2, 2: 1, 4: 1}) brief_reviews Counter({'0': 13, '1': 2})
+T rounds dist Counter({1: 18, 2: 9, 3: 6, 0: 3}) brief_reviews Counter({'0': 23, '1': 10, '2': 3})
+R rounds dist Counter({1: 6, 3: 1, 0: 1}) brief_reviews Counter({'0': 8})
+X rounds dist Counter({0: 2}) brief_reviews Counter({'0': 2})
+R steps: [('process-349', '1', '0'), ('frontends-394', '1', '0'), ('process-343', '1', '0'), ('process-470', '3', '0'), ('cut-293-5', '1', '0'), ('process-335', '1', '0'), ('process-231', '0', '0'), ('process-229', '1', '0')]
