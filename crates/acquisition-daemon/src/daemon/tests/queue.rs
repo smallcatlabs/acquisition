@@ -2402,6 +2402,65 @@ async fn the_queue_and_results_survive_a_daemon_restart() {
     }
 }
 
+/// C7: a job's params travel on `JobInfo` as submitted: the same JSON
+/// value with its object keys in the order they were sent, at every
+/// level, as `list` and `status` answer it and as the next lifetime
+/// restores it from the ledger. `sleep` reads only `seconds`, so the keys
+/// around it stand for keys the kind does not know. `Value`'s `==` ignores
+/// key order, so each side is also compared as its serialized text. This
+/// is also what fails if the workspace's `serde_json` drops
+/// `preserve_order`, which holds that order.
+#[tokio::test]
+async fn c7_params_read_back_from_list_status_and_the_restored_ledger_as_submitted() {
+    let db = test_db_path();
+    let sent = json!({
+        "zulu": { "yankee": [ { "x": 1, "b": null }, 3, [ { "q": true, "a": "s" } ] ], "alpha": 0.5 },
+        "seconds": 0.0,
+        "mike": "m",
+        "alpha": { "z": 1, "m": { "k": "v", "c": [] }, "a": 2 },
+    });
+    let as_text = |v: &Value| serde_json::to_string(v).unwrap();
+    let check = |what: &str, got: &Value| {
+        assert_eq!(got, &sent, "{what}: equal as JSON");
+        assert_eq!(as_text(got), as_text(&sent), "{what}: keys in order");
+    };
+
+    let (daemon, log1) = persisting_daemon(&db);
+    let id = submitted(
+        daemon
+            .handle_request(
+                submit_of("sleep", sent.clone(), 0, "client", None),
+                &mut None,
+            )
+            .await,
+        "a sleep with keys the kind does not know",
+    );
+    let listed = daemon.shared.lock().unwrap().list(&daemon);
+    check("list", &listed[0].params);
+    match daemon
+        .handle_request(Request::Status { id }, &mut None)
+        .await
+    {
+        Response::Status { job } => check("status", &job.params),
+        other => panic!("status answered {other:?}"),
+    }
+    drop(daemon);
+
+    let (daemon, log2) = persisting_daemon(&db);
+    let restored = daemon.shared.lock().unwrap().list(&daemon);
+    check("list after the restore", &restored[0].params);
+    match daemon
+        .handle_request(Request::Status { id }, &mut None)
+        .await
+    {
+        Response::Status { job } => check("status after the restore", &job.params),
+        other => panic!("status answered {other:?}"),
+    }
+    for p in [log1, log2] {
+        finish_harness(None, &p);
+    }
+}
+
 /// C225 with C223, the kill no restore can tell from a wait: a daemon
 /// killed while a job's route's HEAD was out leaves the row waiting, and
 /// the next lifetime sends it as any waiting job, its HEAD first. The
