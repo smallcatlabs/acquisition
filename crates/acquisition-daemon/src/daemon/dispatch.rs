@@ -14,6 +14,8 @@
 //!   any progress UI must expect the tree to widen.
 
 use super::*;
+use std::convert::Infallible;
+use std::ops::ControlFlow;
 
 /// What the pass gives a task to do for one job ([`Daemon::pass`]). A
 /// job has at most one, and while it has one its lane is passed over.
@@ -166,29 +168,21 @@ pub(super) fn wanted(entry: &Entry) -> bool {
 impl Daemon {
     // ---- dispatcher -----------------------------------------------------
 
-    /// C226 — the dispatcher: the one place a job's request starts. It
-    /// passes ([`Self::dispatch`]) and then waits on three things and no
-    /// more: work (a submit, a change of priority, a task's end, the
-    /// restore's landing), a lane freed (a report or a send's end, its
-    /// wake enabled before the pass), and the shortest wait a lane
-    /// answered, slept on the daemon's clock (C160). No task polls, and
-    /// a waiting job costs no wake.
+    /// C226 — the dispatcher: the one place a job's request starts. Its
+    /// passes ([`Self::dispatch`]) wait by the one wait at a start
+    /// ([`ChokePoint::wait_to_start`]: what can change a step's answer,
+    /// or the shortest wait a lane answered, on either face of the
+    /// daemon's clock, C160), and beside it on work (a submit, a change
+    /// of priority, a task's end, the restore's landing). No task polls,
+    /// and a waiting job costs no wake.
     pub(super) async fn dispatcher(self: Arc<Self>) {
         loop {
-            let freed = self.choke.freed();
-            let mut freed = std::pin::pin!(freed);
-            freed.as_mut().enable();
-            let wait = self.dispatch();
-            let timer = async {
-                match wait {
-                    Some(wait) => self.choke.sleep(wait).await,
-                    None => std::future::pending().await,
-                }
-            };
+            let passes = self
+                .choke
+                .wait_to_start(|| ControlFlow::<Infallible, _>::Continue(self.dispatch()));
             tokio::select! {
                 () = self.work.notified() => {}
-                () = &mut freed => {}
-                () = timer => {}
+                never = passes => match never {},
             }
         }
     }

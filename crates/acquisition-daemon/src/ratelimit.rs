@@ -92,6 +92,31 @@ pub(crate) trait Clock: Send + Sync {
         self.sleep(deadline.saturating_duration_since(self.now()))
     }
 
+    /// C226 — sleep until `duration` has passed on either face, whichever
+    /// is first: a wait at a start ([`ChokePoint::wait_to_start`]), whose
+    /// step reads a closure's end on the wall and a lane's on `now`, so
+    /// neither face holds a start past its time on the other. No other
+    /// timer takes it: a send's deadline stepped forward with the wall
+    /// would cut a send on the wire. The default sleeps on `now` in
+    /// [`TICK`]s and reads both faces at each, since no wall timer can be
+    /// armed; a tick takes no lock and asks no step. A wall set back is
+    /// read as no time passed on it. A clock that parks by deadline
+    /// overrides it (the tests' `ParkingClock`, C158).
+    fn sleep_either(&self, duration: Duration) -> Pin<Box<dyn Future<Output = ()> + Send + '_>> {
+        let (now, wall) = (self.now(), self.wall());
+        Box::pin(async move {
+            loop {
+                let on_now = self.now().saturating_duration_since(now);
+                let on_wall = self.wall().duration_since(wall).unwrap_or_default();
+                let left = duration.saturating_sub(on_now.max(on_wall));
+                if left.is_zero() {
+                    return;
+                }
+                self.sleep(left.min(TICK)).await;
+            }
+        })
+    }
+
     /// `"system"` or `"manual"`: written into the journal header so a
     /// fake-clock journal can never pass for live evidence.
     fn kind(&self) -> &'static str;
@@ -103,6 +128,11 @@ pub(crate) trait Clock: Send + Sync {
         None
     }
 }
+
+/// The longest a wait at a start sleeps on `now` before it reads the wall
+/// again ([`Clock::sleep_either`]): after the machine sleeps through a
+/// closure's end, its trial goes within this long of waking.
+const TICK: Duration = Duration::from_secs(1);
 
 pub(crate) struct SystemClock;
 

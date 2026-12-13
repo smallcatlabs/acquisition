@@ -142,6 +142,9 @@ impl Daemon {
         };
         // C158: `pending` set and the last result cleared.
         self.auth_changed.notify_one();
+        // C25, C226: a superseded flow's exchange waiting at its start
+        // leaves at once.
+        self.choke.tell_changed();
         Ok(generation)
     }
 

@@ -8,7 +8,8 @@
 //! ([`ChokePoint::record_completed`]). A job's step is taken by the
 //! dispatcher's pass, which reads the job's token under the same hold
 //! (C226); a refresh's and a login's by the loop over it
-//! ([`ChokePoint::start`]).
+//! ([`ChokePoint::start`]). Both wait at a start by one wait
+//! ([`ChokePoint::wait_to_start`]).
 //!
 //! Rulings: `decisions/network.md`; the cross-cutting ones are `AGENTS.md`'s.
 //!
@@ -49,8 +50,9 @@
 
 use super::session::{Destinations, SiteSession};
 use super::*;
-use crate::ladder::{ASK_AGAIN, Admit, Heard, Hold, Ladder, Ticket};
+use crate::ladder::{Admit, Heard, Hold, Ladder, Ticket};
 use crate::provider::Provider;
+use std::ops::ControlFlow;
 
 // The seam's types are this file's alone in a production build, and the one
 // production transport is built here (C161; `tools/arch-check.sh` check 15).
@@ -221,9 +223,10 @@ pub struct ChokePoint {
     /// ([`Lanes`]); the rails' and the ladder's are taken under it,
     /// never it under theirs.
     pub(super) limiter: Mutex<Limiter>,
-    /// C222: told after every report and every end, the two events that
-    /// free a lane, so a send its lane held tries its step again.
-    freed: tokio::sync::Notify,
+    /// C226: told whenever a step's answer may have changed but by time
+    /// passing ([`ChokePoint::tell_changed`]), so whoever waits at a
+    /// start asks its step again.
+    changed: tokio::sync::Notify,
     sends: Mutex<VecDeque<SentAt>>,
     clock: Arc<dyn Clock>,
     rails: Arc<Rails>,
@@ -316,7 +319,7 @@ impl Drop for Started {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .end(self.id, now, true);
-        self.choke.freed.notify_waiters();
+        self.choke.tell_changed();
     }
 }
 
@@ -462,7 +465,7 @@ impl ChokePoint {
         ChokePoint {
             transport,
             limiter: Mutex::new(Limiter::new()),
-            freed: tokio::sync::Notify::new(),
+            changed: tokio::sync::Notify::new(),
             sends: Mutex::new(VecDeque::new()),
             clock,
             rails,
@@ -600,7 +603,7 @@ impl ChokePoint {
         // A trial out says no time: the send asks again.
         let wait = wait.max(match self.ladder.hold(route) {
             Some(Hold::Until(left)) => left,
-            Some(Hold::Trial) => ASK_AGAIN,
+            Some(Hold::Trial) => crate::ladder::ASK_AGAIN,
             None => Duration::ZERO,
         });
         if wait.is_zero() { Ok(()) } else { Err(wait) }
@@ -628,12 +631,48 @@ impl ChokePoint {
         Some((now.checked_add(left).unwrap_or(now), left))
     }
 
-    /// C222: told after every report and every end, the two events that
-    /// free a lane, and where a trial's leave is given back unsent: who
-    /// waits for a lane enables this before its step, so no wake between
-    /// the step and the wait is lost.
-    pub(crate) fn freed(&self) -> tokio::sync::futures::Notified<'_> {
-        self.freed.notified()
+    /// C226 — tell whoever waits at a start that its step's answer may
+    /// have changed: a report and a send's end (each may free a lane), a
+    /// trial's leave given back unsent, the exit's beginning (a halt), a
+    /// job's cancel (which calls off its refresh) and a login superseded.
+    /// The ceiling is met only by a send's record, before its end tells
+    /// this. Time passing is the wait's own timer.
+    pub(crate) fn tell_changed(&self) {
+        self.changed.notify_waiters();
+    }
+
+    /// C226 — the one wait at a start: the dispatcher's and
+    /// [`Self::start`]'s. `step` is asked with the wake enabled first, so
+    /// nothing told between the step and the wait is lost; it ends the
+    /// wait with what it breaks with, or says how long to wait, `None`
+    /// where it found its lane busy. The wait ends when told
+    /// ([`Self::tell_changed`]) or when that long has passed on either
+    /// face of the clock ([`Clock::sleep_either`]), and the step is asked
+    /// again. A wait is a hint and the step the judge: a wake that comes
+    /// early costs one step and starts nothing early.
+    pub(crate) async fn wait_to_start<T>(
+        &self,
+        mut step: impl FnMut() -> ControlFlow<T, Option<Duration>>,
+    ) -> T {
+        loop {
+            let changed = self.changed.notified();
+            let mut changed = std::pin::pin!(changed);
+            changed.as_mut().enable();
+            let wait = match step() {
+                ControlFlow::Break(done) => return done,
+                ControlFlow::Continue(wait) => wait,
+            };
+            let timer = async {
+                match wait {
+                    Some(wait) => self.clock.sleep_either(wait).await,
+                    None => std::future::pending().await,
+                }
+            };
+            tokio::select! {
+                () = changed => {}
+                () = timer => {}
+            }
+        }
     }
 
     /// The limiter's lock, taken: the lanes and the step ([`Lanes`]).
@@ -652,11 +691,9 @@ impl ChokePoint {
     /// called off asks again as the owner of a fresh one), makes the
     /// request `prepare` makes, authorized with `bearer`'s token, and
     /// takes the step, where `begin` records the start of the send's own
-    /// request (a test's; a refresh and a login record none). A busy
-    /// lane waits for a report or an end, its
-    /// wake enabled before the step; a wait sleeps on the clock, at most
-    /// [`ASK_AGAIN`] at a time, so a halt that comes while it sleeps is
-    /// met within that long.
+    /// request (a test's; a refresh and a login record none), and waits
+    /// by the one wait ([`Self::wait_to_start`]): a halt, a cancel and a
+    /// login superseded each tell it, so it leaves at once.
     ///
     /// A bearer that is no header value fails here, before the step: no
     /// send, counted nowhere, its words the transport failure's (C161).
@@ -669,29 +706,27 @@ impl ChokePoint {
         prepare: &(impl Fn() -> Prepared + Sync),
         begin: &(impl Fn() -> bool + Sync),
     ) -> Result<Leaving, SendError> {
-        loop {
-            let freed = self.freed.notified();
-            let mut freed = std::pin::pin!(freed);
-            freed.as_mut().enable();
+        self.wait_to_start(|| {
             if !wanted() {
-                return Err(SendError::Cancelled);
+                return ControlFlow::Break(Err(SendError::Cancelled));
             }
             let mut request = prepare();
-            if let Some((_, token)) = bearer {
-                token
-                    .authorize(&mut request.headers)
-                    .map_err(SendError::Transport)?;
+            if let Some((_, token)) = bearer
+                && let Err(error) = token.authorize(&mut request.headers)
+            {
+                return ControlFlow::Break(Err(SendError::Transport(error)));
             }
-            let step = self
+            match self
                 .lanes()
-                .step(route, request, bearer.cloned(), since, begin);
-            match step {
-                Step::Go(leaving) => return Ok(*leaving),
-                Step::Halted(cause) => return Err(SendError::Halted(cause)),
-                Step::Busy => freed.await,
-                Step::Wait(wait) => self.sleep(wait.min(ASK_AGAIN)).await,
+                .step(route, request, bearer.cloned(), since, begin)
+            {
+                Step::Go(leaving) => ControlFlow::Break(Ok(*leaving)),
+                Step::Halted(cause) => ControlFlow::Break(Err(SendError::Halted(cause))),
+                Step::Busy => ControlFlow::Continue(None),
+                Step::Wait(wait) => ControlFlow::Continue(Some(wait)),
             }
-        }
+        })
+        .await
     }
 
     pub fn policy_statuses(&self) -> Vec<PolicyStatus> {
@@ -754,7 +789,7 @@ impl ChokePoint {
             answer.status.as_u16(),
             self.now(),
         );
-        self.freed.notify_waiters();
+        self.tell_changed();
         observation
     }
 
@@ -1070,7 +1105,7 @@ impl ChokePoint {
         }
         let opens = !keeps_unopened_by(status, verdict);
         self.limiter.lock().unwrap().end(started.id, ended, opens);
-        self.freed.notify_waiters();
+        self.tell_changed();
         closed
     }
 
@@ -1244,7 +1279,7 @@ impl Lanes<'_> {
                         request.method = http::Method::HEAD;
                     } else if !begin() {
                         drop(ticket);
-                        choke.freed.notify_waiters();
+                        choke.tell_changed();
                         return Step::Halted(UNRECORDED.to_string());
                     }
                     let at = choke.now();

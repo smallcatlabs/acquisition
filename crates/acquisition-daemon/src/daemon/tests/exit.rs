@@ -1832,6 +1832,13 @@ impl Clock for FaultyClock {
         self.clock.sleep(duration)
     }
 
+    fn sleep_either(
+        &self,
+        duration: Duration,
+    ) -> std::pin::Pin<Box<dyn Future<Output = ()> + Send + '_>> {
+        self.clock.sleep_either(duration)
+    }
+
     fn kind(&self) -> &'static str {
         self.clock.kind()
     }

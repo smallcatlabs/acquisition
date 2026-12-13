@@ -1331,6 +1331,9 @@ impl Daemon {
                 }
             }
         }
+        // C25, C226: a refresh this tree's jobs own is called off at its
+        // next step, asked at once.
+        self.choke.tell_changed();
         // A cancelled child may have been the last thing its parent was
         // holding for; without this the parent would wait forever.
         let parents: HashSet<JobId> = emits

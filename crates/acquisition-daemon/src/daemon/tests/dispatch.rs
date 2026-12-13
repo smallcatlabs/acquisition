@@ -1272,6 +1272,65 @@ X-Rate-Limit-Account: 100:1:60\r\nX-Rate-Limit-Account-State: 0:1:0\r\n",
         });
 }
 
+/// C226 with C216 (a closure ends by the wall clock): a wait at a start
+/// ends on either face. A block's closure stands on file for two minutes
+/// and a job waits on it, the dispatcher parked. The lid closes past the
+/// closure's end, the monotonic face unmoved and the clock held, and the
+/// trial (the route's opening HEAD) goes with no other wake. Breaker:
+/// sleep the dispatcher's wait on the monotonic face alone, and nothing
+/// is sent until the clock moves.
+#[test]
+fn c226_a_lid_closed_past_a_closures_end_lets_its_trial_go_on_waking() {
+    let dir = TestPath::dir();
+    let path = dir.join("closures.json");
+    let clock = Arc::new(ParkingClock::new());
+    let now = clock
+        .wall()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    std::fs::write(
+        &path,
+        format!(
+            r#"{{"closures":[{{"kind":"block","since":{now},"secs":120,"until":{},"trial_out":false}}]}}"#,
+            now + 120
+        ),
+    )
+    .unwrap();
+    let script = vec![
+        ScriptedResponse::full("HEAD", "204 No Content", None, ""),
+        ScriptedResponse::full("GET", "200 OK", None, r#"{"items":["after"]}"#),
+    ];
+    let parking = clock.clone();
+    Door::open(
+        Server::Script(script),
+        clock,
+        Arc::new(RecordingCredentialStore::default()),
+    )
+    .closures(path.to_path_buf())
+    .run(|mut door| async move {
+        let clock = parking;
+        let id = door.submit("fetch", None).await;
+        door.settle().await;
+        let hold = door.hold_clock();
+        assert_eq!(clock.sleepers(), 1, "the dispatcher's park");
+        let at = clock.now();
+        door.laptop_sleep(Duration::from_secs(121));
+        door.quiet().await;
+        assert_eq!(clock.now(), at, "the monotonic face never moved");
+        let methods: Vec<_> = door
+            .journal()
+            .iter()
+            .map(|line| line["method"].clone())
+            .collect();
+        assert_eq!(methods, [json!("HEAD")], "the trial went on waking");
+        drop(hold);
+        let (job, outcome) = door.await_terminal(id).await;
+        assert_eq!(job.state, JobState::Done, "{outcome:?}");
+        door.finish().await;
+    });
+}
+
 /// C226 with invariant 1: a send reaches the transport inside the
 /// dispatcher's pass that hands it off, at the instant the limiter read
 /// as its start, so the spacing is between two requests' reaching the
@@ -1458,6 +1517,84 @@ fn a_cancel_reaches_a_job_waiting_on_the_token_route() {
         assert_eq!(door.journal_methods(), wire_methods_of(&expected));
         door.finish().await;
     });
+}
+
+/// C25 and C226: a refresh waiting at its start on the token endpoint's
+/// rate limit leaves as soon as what it waits on changes, the clock not
+/// moved: called off when its job is cancelled, halted when the exit
+/// begins. A component test (C158): the refresh is called as a job's task
+/// calls it, on a clock nothing moves, so only a wake can end its wait;
+/// the first refresh's answer spends the endpoint's window of one.
+/// Breaker: leave the cancel or the exit untold, or sleep out the step's
+/// wait, and the refresh is still waiting at the hang ceiling.
+#[tokio::test]
+async fn c226_a_refresh_waiting_at_its_start_leaves_at_a_cancel_or_the_exit() {
+    for exit in [false, true] {
+        let clock = Arc::new(ParkingClock::new());
+        let transport = InProcess::new(&Hold::new(), |_: mockggg::HttpRequest| async {
+            reply(
+                "200 OK",
+                "X-Rate-Limit-Policy: c226-token\r\nX-Rate-Limit-Rules: Ip\r\n\
+X-Rate-Limit-Ip: 1:60:60\r\nX-Rate-Limit-Ip-State: 1:60:0\r\n",
+                &token_body("at-new", "rt-rotated", "test-user"),
+            )
+        });
+        let (daemon, log_path) = test_daemon_at(
+            Boundary::Clock,
+            Provider::mock(BASE),
+            transport,
+            clock.clone(),
+            RailsConfig::default(),
+            test_log_path(),
+            logged_in_sessions(),
+        );
+        daemon
+            .valid_access_token(None, true, None)
+            .await
+            .expect("the first refresh lands");
+        let id = daemon
+            .submit(
+                "profile".into(),
+                json!({}),
+                0,
+                "test".into(),
+                Some(TEST_ID.into()),
+            )
+            .unwrap();
+        let refresh = tokio::spawn({
+            let daemon = daemon.clone();
+            async move { daemon.valid_access_token(None, true, Some(id)).await }
+        });
+        tokio::time::timeout(HANG, async {
+            while clock.sleepers() == 0 {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .expect("the refresh waits at its start");
+        let at = clock.now();
+        if exit {
+            assert!(daemon.begin_exit("test: exit"));
+        } else {
+            daemon.cancel(id).unwrap();
+        }
+        let refusal = tokio::time::timeout(HANG, refresh)
+            .await
+            .expect("the refresh left its wait")
+            .unwrap()
+            .expect_err("nothing was sent for it");
+        match exit {
+            true => assert!(refusal.halted, "{}", refusal.message),
+            false => assert!(refusal.cancelled, "{}", refusal.message),
+        }
+        assert_eq!(clock.now(), at, "the clock never moved");
+        let posts = read_journal(&journal_of(&log_path))
+            .iter()
+            .filter(|line| line["method"] == "POST")
+            .count();
+        assert_eq!(posts, 1, "nothing sent for the refresh that waited");
+        finish_harness(None, &log_path);
+    }
 }
 
 /// C25: a cancel reaches a job before its own send. The job is cancelled

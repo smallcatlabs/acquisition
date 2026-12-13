@@ -602,13 +602,14 @@ impl Daemon {
 
     /// C133: the lifetime's halt is set in the rails: the choke point
     /// admits nothing more, and a job before its send is waiting as it
-    /// was (C25), with no task to turn away (C226). The dispatcher is
-    /// woken so its pass sees it, and from here a submit is refused as stopping; `hello` is
-    /// still answered.
+    /// was (C25), with no task to turn away (C226). Whoever waits at a
+    /// start, the dispatcher too, is told, so each step sees it at once,
+    /// and from here a submit is refused as stopping; `hello` is still
+    /// answered.
     fn stop_admitting(&self, why: &str) {
         self.rails().begin_stopping();
         self.log(why);
-        self.work.notify_one();
+        self.choke.tell_changed();
     }
 
     /// C133, the last of the exit. The daemon leaves by `process::exit`,

@@ -58,9 +58,12 @@ pub(crate) const FLOOR: Duration = Duration::from_secs(60);
 /// C216: the longest closure. A trial answered the same after it closes
 /// for as long again: one trial an hour.
 pub(crate) const CAP: Duration = Duration::from_secs(3600);
-/// How long a send waits before it asks again after its own trial's
-/// write failed, and the slice an estimate takes while another's trial
-/// is out.
+/// How long a send waits before it asks again where a timer is the only
+/// thing there is (C226: every other wait at a start ends when told):
+/// after its own trial's write failed, which nothing tells, and in a
+/// window full of sends not yet answered (`window_at`), whose answers
+/// come when they come. A test's reading of a lane (`ChokePoint::check`)
+/// says it too while another's trial is out.
 pub(crate) const ASK_AGAIN: Duration = Duration::from_secs(1);
 
 /// C190: what a run's closure leaves to do once its routes reopen.

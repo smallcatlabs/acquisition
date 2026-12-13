@@ -1386,10 +1386,12 @@ impl Door {
         self.clock.advance(duration);
     }
 
-    /// The lid closes: the wall clock moves, the monotonic clock does not,
-    /// and nothing parked wakes. What a scenario crosses this way is an
-    /// expiry on the wall (an access token's), which nothing parks on;
-    /// a deadline parked on the monotonic face (a hold) stays ahead.
+    /// The lid closes: the wall clock moves, the monotonic clock does not.
+    /// What a scenario crosses this way is an expiry on the wall (an
+    /// access token's, a closure's): a wait at a start, which ends on
+    /// either face, wakes if it is due on the wall
+    /// ([`ParkingClock::laptop_sleep`]); a deadline parked on the
+    /// monotonic face alone (a hold, a send's) stays ahead.
     pub(super) fn laptop_sleep(&self, duration: Duration) {
         self.clock.laptop_sleep(duration);
     }

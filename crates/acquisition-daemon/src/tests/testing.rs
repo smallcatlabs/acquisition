@@ -6,7 +6,7 @@
 //! Rulings: `decisions/daemon.md`; the cross-cutting ones are `AGENTS.md`'s.
 
 use crate::ratelimit::Clock;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Mutex;
@@ -21,7 +21,9 @@ pub(crate) const MANUAL_WALL_ORIGIN: Duration = Duration::from_secs(946_684_800)
 /// moved by the door's park hook in a scenario and by the test's own hand
 /// in a component test; nothing moves it by itself. `sleep`
 /// and `sleep_until` park in a map ordered by deadline (then by arrival,
-/// so equal deadlines wake first-come); `advance_to(t)` wakes
+/// so equal deadlines wake first-come), and a sleep that ends on either
+/// face (`sleep_either`) on its wall deadline as well, which a lid close
+/// brings its place forward to; `advance_to(t)` wakes
 /// every sleeper due by `t`, in deadline order; `advance_to_next()` moves
 /// to the earliest parked deadline and wakes the sleepers due there, so
 /// each sleeper wakes at its own deadline, never a summed overshoot;
@@ -37,7 +39,12 @@ struct Parked {
     now: Instant,
     wall: SystemTime,
     next_id: u64,
-    parked: std::collections::BTreeMap<(Instant, u64), std::task::Waker>,
+    /// Each parked sleep by when it is due on `now`, with its wall
+    /// deadline if it ends on either face.
+    parked: std::collections::BTreeMap<(Instant, u64), (std::task::Waker, Option<SystemTime>)>,
+    /// Each parked sleep's key in `parked`: its deadline, or the earlier
+    /// instant its wall deadline falls due since a lid close.
+    keys: HashMap<u64, Instant>,
     woken: HashSet<u64>,
     /// Each lid close: the wall when it closed, and for how long.
     lids: Vec<(SystemTime, Duration)>,
@@ -51,6 +58,7 @@ impl ParkingClock {
                 wall: SystemTime::UNIX_EPOCH + MANUAL_WALL_ORIGIN,
                 next_id: 0,
                 parked: Default::default(),
+                keys: HashMap::new(),
                 woken: HashSet::new(),
                 lids: Vec::new(),
             }),
@@ -84,7 +92,8 @@ impl ParkingClock {
                 if entry.key().0 > now {
                     break;
                 }
-                let ((_, id), waker) = entry.remove_entry();
+                let ((_, id), (waker, _)) = entry.remove_entry();
+                p.keys.remove(&id);
                 p.woken.insert(id);
                 wakers.push(waker);
             }
@@ -128,13 +137,43 @@ impl ParkingClock {
         self.inner.lock().unwrap().parked.keys().next().map(|k| k.0)
     }
 
-    /// The lid closes: the wall clock moves, the monotonic clock does not,
-    /// and no sleeper wakes (nothing parked is due on the wall).
+    /// The lid closes: the wall clock moves, the monotonic clock does not.
+    /// A sleep that ends on either face wakes if its wall deadline has
+    /// passed, and is otherwise due on `now` when the wall left to it is;
+    /// every other sleeper stays parked.
     pub(crate) fn laptop_sleep(&self, duration: Duration) {
-        let mut p = self.inner.lock().unwrap();
-        let closed = p.wall;
-        p.lids.push((closed, duration));
-        p.wall += duration;
+        let wakers = {
+            let mut p = self.inner.lock().unwrap();
+            let closed = p.wall;
+            p.lids.push((closed, duration));
+            p.wall += duration;
+            let (now, wall) = (p.now, p.wall);
+            let either: Vec<_> = p
+                .parked
+                .iter()
+                .filter_map(|(&key, &(_, by))| by.map(|by| (key, by)))
+                .collect();
+            let mut wakers = Vec::new();
+            for ((at, id), by) in either {
+                let (waker, _) = p.parked.remove(&(at, id)).expect("listed above");
+                match by.duration_since(wall) {
+                    Ok(left) if !left.is_zero() => {
+                        let at = at.min(now + left);
+                        p.keys.insert(id, at);
+                        p.parked.insert((at, id), (waker, Some(by)));
+                    }
+                    _ => {
+                        p.keys.remove(&id);
+                        p.woken.insert(id);
+                        wakers.push(waker);
+                    }
+                }
+            }
+            wakers
+        };
+        for waker in wakers {
+            waker.wake();
+        }
     }
 
     /// Every lid close so far ([`Self::laptop_sleep`]), in order: the wall
@@ -144,10 +183,17 @@ impl ParkingClock {
         self.inner.lock().unwrap().lids.clone()
     }
 
-    fn park(&self, deadline: Instant) -> Pin<Box<dyn Future<Output = ()> + Send + '_>> {
+    /// A sleep due at `deadline` on `now`, or at `wall` on the wall if it
+    /// ends on either face.
+    fn park(
+        &self,
+        deadline: Instant,
+        wall: Option<SystemTime>,
+    ) -> Pin<Box<dyn Future<Output = ()> + Send + '_>> {
         Box::pin(ParkedSleep {
             clock: self,
             deadline,
+            wall,
             id: None,
         })
     }
@@ -158,6 +204,7 @@ impl ParkingClock {
 struct ParkedSleep<'a> {
     clock: &'a ParkingClock,
     deadline: Instant,
+    wall: Option<SystemTime>,
     id: Option<u64>,
 }
 
@@ -173,7 +220,8 @@ impl Future for ParkedSleep<'_> {
                     self.id = None;
                     return std::task::Poll::Ready(());
                 }
-                p.parked.insert((self.deadline, id), cx.waker().clone());
+                let at = p.keys[&id];
+                p.parked.insert((at, id), (cx.waker().clone(), self.wall));
                 std::task::Poll::Pending
             }
             None => {
@@ -182,7 +230,9 @@ impl Future for ParkedSleep<'_> {
                 }
                 let id = p.next_id;
                 p.next_id += 1;
-                p.parked.insert((self.deadline, id), cx.waker().clone());
+                p.keys.insert(id, self.deadline);
+                p.parked
+                    .insert((self.deadline, id), (cx.waker().clone(), self.wall));
                 drop(p);
                 self.id = Some(id);
                 std::task::Poll::Pending
@@ -195,7 +245,9 @@ impl Drop for ParkedSleep<'_> {
     fn drop(&mut self) {
         if let Some(id) = self.id {
             let mut p = self.clock.inner.lock().unwrap();
-            p.parked.remove(&(self.deadline, id));
+            if let Some(at) = p.keys.remove(&id) {
+                p.parked.remove(&(at, id));
+            }
             p.woken.remove(&id);
         }
     }
@@ -223,11 +275,22 @@ impl Clock for ParkingClock {
             .now()
             .checked_add(duration)
             .expect("bounded test deadline");
-        self.park(deadline)
+        self.park(deadline, None)
     }
 
     fn sleep_until(&self, deadline: Instant) -> Pin<Box<dyn Future<Output = ()> + Send + '_>> {
-        self.park(deadline)
+        self.park(deadline, None)
+    }
+
+    /// Parked on both deadlines: `advance_to` wakes it on `now`, a lid
+    /// close on the wall ([`Self::laptop_sleep`]).
+    fn sleep_either(&self, duration: Duration) -> Pin<Box<dyn Future<Output = ()> + Send + '_>> {
+        let (now, wall) = {
+            let p = self.inner.lock().unwrap();
+            (p.now, p.wall)
+        };
+        let deadline = now.checked_add(duration).expect("bounded test deadline");
+        self.park(deadline, Some(wall + duration))
     }
 }
 
