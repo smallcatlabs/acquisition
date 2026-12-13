@@ -1,0 +1,25 @@
+1a mod templates, stat_translations.json, whole (multi-line kept as one)	15260	795325	poe1/data/stat_translations.json
+1b   same, split at newlines (one string per displayed line)	15579	787912	poe1/data/stat_translations.json
+1c   of 1a, templates whose placeholder is a word (item class, passive, gem)	26	1427	index_handlers
+1d mod templates, all 48 stat translation files (adds skill/gem/atlas texts)	24610	1335406	poe1/data/stat_translations{.json,/*.json}
+1e   same, split at newlines	25252	1312727	
+1x census cross-check: observed templates covered 5167/6928	5167	0	search/item-facts/data/mod-templates.csv
+1z   of the misses, texts the PoE1 trade site lists	446	0	census-misses.txt
+1y trade site stat texts (cross-check, not added)	10921	592420	acquisition-search/reference/trade-stats-v1.toml
+2  base item names (all release states)	4511	80348	poe1/data/base_items.json
+2a   released only	4438	79238	base_items.json release_state
+2b base descriptions and directions (currency, etc.)	1236	88183	base_items.json properties
+2c gem descriptions	743	145742	poe1/data/gems.json
+3  unique names	1393	21018	poe1/data/uniques.json
+3x   PathOfBuilding Data/Uniques first lines (cross-check, not added)	1327	19910	PathOfBuilding/src/Data/Uniques/*.lua
+3a flavour texts (unique and other)	2935	285171	poe1/data/flavour.json
+4  affix names, item-domain prefix/suffix (magic item names)	1713	18680	poe1/data/mods.json
+5  property names in the property table	32	408	acquisition-search/reference/properties-v1.toml
+5a gem tags	47	276	poe1/data/gem_tags.json
+5b gem/skill display names	928	17645	poe1/data/gems.json
+5c passive skill names (Default tree)	1543	29744	poe1/data/passive_skill_trees/Default.json
+5d cluster jewel small-passive names and texts	422	7464	poe1/data/cluster_jewels.json, cluster_jewel_notables.json
+6  item class names	90	1060	poe1/data/item_classes.json
+7  distinct art paths (bases + uniques)	4661	208923	base_items.json, uniques.json visual_identity
+TOTAL closed vocabulary (rows not marked cross-check/split)	39331	2016460	
+handlers	negate:3269, divide_by_one_hundred:167, milliseconds_to_seconds:153, per_minute_to_per_second:150, locations_to_metres:86, divide_by_ten_1dp_if_required:68, double:35, negate_and_double:35, milliseconds_to_seconds_2dp_if_required:29, per_minute_to_per_second_2dp_if_required:17, passive_hash:17, old_leech_percent:14, alternate_tree_version_name:11, alternate_tree_version_keystone:11, old_leech_permyriad:11, affliction_reward_type:11, milliseconds_to_seconds_2dp:10, canonical_stat:9, divide_by_one_hundred_2dp_if_required:6, milliseconds_to_seconds_0dp:6, per_minute_to_per_second_2dp:6, divide_by_two_0dp:6, divide_by_one_thousand:5, per_minute_to_per_second_1dp:4, milliseconds_to_seconds_1dp:4, divide_by_ten_0dp:4, pelagic_pearl_slot:4, display_indexable_non_active_support:4, divide_by_five:4, deciseconds_to_seconds:3, per_minute_to_per_second_0dp:3, display_indexable_support:2, 30%_of_value:2, display_indexable_skill:2, divide_by_twelve:2, 60%_of_value:2, times_twenty:2, divide_by_one_hundred_2dp:2, divide_by_ten_1dp:2, permyriad_per_minute_to_%_per_second:2, passive_jewel_radius:1, shaper_apparition_ability:1, times_one_point_five:1, divide_by_six:1, mod_value_to_item_class:1, fishing_lure_type:1, fishing_hook_type:1, multiplicative_damage_modifier:1, plus_two_hundred:1, divide_by_one_hundred_and_negate:1, tree_expansion_jewel_passive:1, atlas_exile_citadel_index:1, elder_guardian_index:1, minion_doubling_type:1, divide_by_fifteen_0dp:1, divide_by_three:1, divide_by_twenty_then_double_0dp:1, divide_by_twenty:1, weapon_tree_unique_base_type_name:1, divide_by_four:1

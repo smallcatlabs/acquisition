@@ -1,0 +1,16 @@
+`tools/ask-times.py` at `2821b3760`, 10 cores, 3 runs an ask; times in ms, memory in MB.
+
+| Items | Tabs | Ingest, s | Facts file | First ask | Warm medians | Peak memory | A holder's load | One landed tab |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1,000,000 | 10,000 | 138.8 | 1873 | 17,575 | 1,148–1,561 | 6,243 | 1,128 | 114 |
+
+| Items | Ask | `acq --json search --realm pc --limit 10` and | Matched | Median | Range | Peak memory | Answer |
+| ---: | --- | --- | ---: | ---: | ---: | ---: | --- |
+| 1,000,000 | the empty query |  | 1,000,000 | 1,289 | 1,279–1,299 | 6,243 | `ac3002d1008f` |
+| 1,000,000 | a line's number | `'"# to maximum Life">=90'` | 30,063 | 1,189 | 1,188–1,191 | 6,208 | `9f7ea11724c3` |
+| 1,000,000 | a computed total | `'pseudo.total_ele_res>=80'` | 16,078 | 1,384 | 1,383–1,386 | 6,212 | `1922b602f22b` |
+| 1,000,000 | facts alone | `'rarity=rare ilvl>=84'` | 61,955 | 1,155 | 1,153–1,157 | 6,209 | `74a66136d44e` |
+| 1,000,000 | a pattern over all text | `'text~"explo(de\|sion)s?"'` | 23,472 | 1,320 | 1,312–1,328 | 6,210 | `45572d272825` |
+| 1,000,000 | counted by class | `--count class` | 1,000,000 | 1,561 | 1,561–1,562 | 6,233 | `a20b79cf8c78` |
+| 1,000,000 | priced | `has:priced` | 125,000 | 1,148 | 1,146–1,149 | 6,216 | `f77557885346` |
+| 1,000,000 | sorted by a line's number | `'"# to maximum Life">=90' --sort 'line("# to maximum Life").arg1' --desc` | 30,063 | 1,209 | 1,209–1,210 | 6,212 | `21e48af8f2ab` |

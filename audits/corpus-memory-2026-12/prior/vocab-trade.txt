@@ -1,0 +1,37 @@
+items 8028; checkpoints [500, 1000, 2000, 4000, 8028]; mean mod lines/item 4.18
+role                     occ     bytes distinct   dbytes repeat%  distinct@checkpoints
+mod line text          33560   1016430     8179   298385    75.6  [1436, 2353, 3677, 5560, 8179]
+mod line template      33560    991962     2178    98118    93.5  [569, 827, 1217, 1658, 2178]
+name rare(2)            4551     61603     3618    49688    20.5  [283, 565, 1063, 2002, 3618]
+name unique(3)          1617     23125      326     4678    79.8  [72, 110, 168, 244, 326]
+name other                 3        34        3       34     0.0  [1, 1, 1, 1, 3]
+typeLine                8028    122404     1481    27019    81.6  [371, 581, 865, 1150, 1481]
+baseType                8028    116280     1194    17884    85.1  [358, 549, 804, 1003, 1194]
+icon                       0         0        0        0     0.0  [0, 0, 0, 0, 0]
+property names         29915    275942      186     3770    99.4  [98, 114, 137, 157, 186]
+property values        29486    152808     2549    14380    91.4  [578, 832, 1218, 1786, 2549]
+id                         0         0        0        0     0.0  [0, 0, 0, 0, 0]
+fit mod line text        K=30.61 beta=0.625 seen-once=4359 (53.3% of distinct)
+fit mod line template    K=28.51 beta=0.487 seen-once=809 (37.1% of distinct)  <-- templates
+fit name rare(2)         K=0.98 beta=0.917 seen-once=2983 (82.4% of distinct)
+fit name unique(3)       K=2.45 beta=0.550 seen-once=128 (39.3% of distinct)
+fit name other           K=0.11 beta=0.317 seen-once=3 (100.0% of distinct)
+fit typeLine             K=18.13 beta=0.497 seen-once=596 (40.2% of distinct)
+fit baseType             K=26.46 beta=0.434 seen-once=322 (27.0% of distinct)
+fit property names       K=23.33 beta=0.231 seen-once=53 (28.5% of distinct)
+fit property values      K=20.40 beta=0.538 seen-once=1260 (49.4% of distinct)
+mean string bytes/item 344
+  share of bytes mod line text         36.8%  (127 B/item)
+  share of bytes mod line template     35.9%  (124 B/item)
+  share of bytes name rare(2)           2.2%  (8 B/item)
+  share of bytes name unique(3)         0.8%  (3 B/item)
+  share of bytes name other             0.0%  (0 B/item)
+  share of bytes typeLine               4.4%  (15 B/item)
+  share of bytes baseType               4.2%  (14 B/item)
+  share of bytes icon                   0.0%  (0 B/item)
+  share of bytes property names        10.0%  (34 B/item)
+  share of bytes property values        5.5%  (19 B/item)
+  share of bytes id                     0.0%  (0 B/item)
+note: mod text and template bytes overlap (same lines); share is of the sum of all roles
+raw bodies with id: 0 ; with icon: 0
+distinct whole bodies: 6477
