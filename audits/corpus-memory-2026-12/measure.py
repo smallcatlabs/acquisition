@@ -1,0 +1,600 @@
+#!/usr/bin/env python3
+"""The driver of the corpus-bytes measurement (`roadmap/briefs/corpus-bytes.md`):
+it makes the worlds, runs `crates/acquisition-search/examples/corpus-bytes.rs`
+one mode a process, reads each process from outside at the example's
+checkpoints, takes whole-process peaks from `wait4` as `tools/ask-times.py`
+does, drives `acq-mcp` over stdio as M8 (`search/MEASUREMENTS.md`) did, and
+writes what it read under the directory `--out` names, outside the tree.
+Standard library alone; it joins no gate stage. Take it alone on the
+machine (C185, a measurement runs alone): no build, gate or other run
+beside it.
+
+    python3 -I audits/corpus-memory-2026-12/measure.py STEP WORLD --out DIR [--asks A,B] [--runs N]
+
+  STEP is one of:
+    world     writes the world WORLD under DIR/worlds: a number of items,
+              or `onepass` (the trade bodies once each, decision 3), made
+              by `tools/ask-times.py`'s own generator and ingested by
+              `responses-world`, as ask-times.py makes its worlds
+    owner     copies the owner-shaped store at $HINDSIGHT_DIR/owner/store
+              to DIR/worlds/owner (WORLD is `owner`); the copy is the
+              driver's to write a kept file into and remove it from
+    phases    decision 1: the checkpoints read where the load derives and
+              where it reads what was kept, then the peaks: open alone,
+              load (derived, kept), and load and one ask, each ask on one
+              worker and on every core (derived, kept)
+    walk      decision 2: the walk, with the zones read at open and at the
+              corpus held, and the residual
+    vocab     decision 3, over real items alone: `owner`, `onepass`, or a
+              path; never a world of the bodies' repeats
+    savings   decision 4
+    warm      decision 6
+    sweep     decision 7, and the least scope an ask's workers pay at
+    reload    decision 8: a holder's 40 loads, then (where the world holds
+              the responses it was written from) 200 landings of one tab,
+              each checkpoint read
+    mcp       decision 8: `acq-mcp` over stdio, 40 searches alternating
+              membership, the process read after each
+    all       phases, walk, savings, warm, sweep, reload, mcp, and vocab
+              where the world allows it
+
+  `phases` leaves the world's kept file written, so a walk, the savings,
+  the warm asks and the sweep after it hold the corpus a kept read makes,
+  as a resident program's next load does; each load's line says whether
+  it derived (`locations_derived`).
+
+  WORLD names DIR/worlds/<WORLD>, a number naming `w<number>`; an
+  absolute path names a store directory this driver did not make, which
+  every step but world, owner, phases and reload's landings reads (each
+  load may write its kept file there, as any search's does). --asks
+  narrows the phases' asks (default all eight); --runs is the warm asks'
+  and the sweep's runs (default 11). It exits 1 where a build, a world or
+  a run fails.
+
+What it builds, into $HINDSIGHT_DIR/target (default
+~/.cache/acq-investigation/target, CARGO_TARGET_DIR) and never into the
+tree's target: the release line of `tools/ask-times.py` (for `acq-mcp`, and
+`acq`, which `warm` holds the example's eight asks to, by their matches),
+then the examples `corpus-bytes` and `responses-world`.
+
+What it writes, under DIR:
+  worlds/<WORLD>/   each world it made, with the `corpus-bytes` file that
+                    marks it its own: it removes or rewrites a world, or
+                    its `mock/derived` kept file, only where that file is
+  readings/<WORLD>/<STEP>.jsonl   every line the example printed, each
+                    checkpoint's with its `reading`; a run's own line
+                    `{"run": …}` with its command, its exit and its peak;
+                    a step run again rewrites its own file
+  raw/<WORLD>/      each `vmmap --summary` as printed and each `footprint`
+                    as its JSON
+  logs/             ACQ_LOG_DIR
+
+A reading, on macOS, is `vmmap --summary <pid>` (the physical footprint
+and its peak, the malloc zones' resident and dirty bytes, their
+allocation count and bytes allocated, and the malloc regions, the empty
+ones among them) and `footprint --format bytes <pid>` (the physical
+footprint and its peak, in bytes). A peak is the child's `ru_maxrss` at
+its exit, in bytes. On another system there is no vmmap and no
+footprint: each checkpoint is recorded with `"reading": null` and the
+peaks alone are read; it has not been run there.
+
+Every program it starts is in a mock world and reaches no daemon:
+`ACQ_PROVIDER=mock`, `ACQ_NO_SPAWN=1`, `ACQ_NO_KEYRING=1`, its store under
+DIR and its log under DIR, no other `ACQ_*` of the caller's, nor any
+`MIMALLOC_*`. The example prints no id, name or note of an item, so the
+readings of the owner-shaped copy hold counts and bytes alone.
+"""
+import importlib.util
+import json
+import os
+import re
+import shutil
+import statistics
+import subprocess
+import sys
+import time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+OWNED = "corpus-bytes"
+STEPS = ("world", "owner", "phases", "walk", "vocab", "savings", "warm", "sweep", "reload", "mcp", "all")
+# the release line ask-times.py builds `acq` by, so `acq-mcp` is the one a user runs
+ASK_TIMES = os.path.join(ROOT, "tools", "ask-times.py")
+MCP_LOADS = 40
+
+
+def fail(message):
+    sys.exit(f"measure: {message}")
+
+
+def ask_times():
+    """`tools/ask-times.py` as a module: its generator, its bodies' blob
+    and its release line, never a copy of them."""
+    spec = importlib.util.spec_from_file_location("ask_times", ASK_TIMES)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+# ---- the process read from outside ---------------------------------------------------------------
+
+UNITS = {"": 1, "B": 1, "K": 1024, "M": 1024 ** 2, "G": 1024 ** 3, "T": 1024 ** 4}
+
+
+def size(text):
+    """A vmmap size, `72.9M` or `2352`, in bytes."""
+    m = re.fullmatch(r"([\d.]+)([BKMGT]?)", text)
+    if not m:
+        raise ValueError(text)
+    return round(float(m.group(1)) * UNITS[m.group(2)])
+
+
+def vmmap(pid, raw):
+    """What `vmmap --summary` says of the process, its text kept at `raw`."""
+    done = subprocess.run(["vmmap", "--summary", str(pid)], capture_output=True, text=True)
+    with open(raw, "w", encoding="utf-8") as f:
+        f.write(done.stdout + done.stderr)
+    if done.returncode != 0:
+        fail(f"vmmap --summary {pid} exited {done.returncode}: {done.stderr.strip()[-500:]}")
+    read = {"regions": {}, "zones": {}}
+    zone_table = False
+    for line in done.stdout.splitlines():
+        m = re.match(r"Physical footprint( \(peak\))?:\s+(\S+)", line)
+        if m:
+            read["footprint_peak" if m.group(1) else "footprint"] = size(m.group(2))
+            continue
+        if line.startswith("MALLOC ZONE"):
+            zone_table = True
+            continue
+        words = line.split()
+        if zone_table and len(words) >= 10 and not line.startswith("="):
+            name, fields = " ".join(words[:-9]), words[-9:]
+            try:
+                read["zones"][name] = {
+                    "virtual": size(fields[0]), "resident": size(fields[1]), "dirty": size(fields[2]),
+                    "swapped": size(fields[3]), "allocations": int(fields[4]), "allocated": size(fields[5]),
+                    "frag": size(fields[6]),
+                }
+            except ValueError:
+                pass
+            continue
+        m = re.match(r"((?:Malloc|TOTAL)[^\d]*?)\s{2,}(\S+)\s+(\S+)\s+(\S+)\s+(\S+)", line)
+        if m and not zone_table:
+            try:
+                read["regions"][m.group(1).strip()] = {
+                    "virtual": size(m.group(2)), "resident": size(m.group(3)), "dirty": size(m.group(4)),
+                    "swapped": size(m.group(5)),
+                }
+            except ValueError:
+                pass
+    if "TOTAL" not in read["zones"]:
+        fail(f"vmmap --summary {pid} printed no malloc zones' total: see {raw}")
+    return read
+
+
+def footprint(pid, raw):
+    """`footprint`'s physical footprint and its peak, in bytes, its JSON
+    kept at `raw`."""
+    done = subprocess.run(["footprint", "--format", "bytes", "-j", raw, str(pid)], capture_output=True, text=True)
+    if done.returncode != 0:
+        fail(f"footprint {pid} exited {done.returncode}: {done.stderr.strip()[-500:]}")
+    with open(raw, encoding="utf-8") as f:
+        process = json.load(f)["processes"][0]
+    return {"footprint": process["footprint"], "footprint_peak": process["auxiliary"]["phys_footprint_peak"]}
+
+
+def reading(pid, raw_stem):
+    """The process read now, or None where the system has no instrument."""
+    if sys.platform != "darwin":
+        return None
+    return {"vmmap": vmmap(pid, raw_stem + ".vmmap.txt"), "footprint": footprint(pid, raw_stem + ".footprint.json")}
+
+
+# ---- the runs ------------------------------------------------------------------------------------
+
+class Measure:
+    def __init__(self, out, world):
+        home = os.path.abspath(os.environ.get("HINDSIGHT_DIR") or os.path.expanduser("~/.cache/acq-investigation"))
+        self.out = os.path.abspath(out)
+        for path, what in ((home, "HINDSIGHT_DIR"), (self.out, "--out")):
+            if os.path.commonpath([path, ROOT]) == ROOT:
+                fail(f"{what} is {path}, inside the tree: name a folder outside it")
+        self.home = home
+        # a path names a world another made, which only the steps that
+        # remove nothing of it read
+        self.world = world if os.path.isabs(world) else os.path.join(self.out, "worlds", world)
+        self.world_name = os.path.basename(os.path.normpath(world))
+        self.readings = os.path.join(self.out, "readings", world)
+        self.raw = os.path.join(self.out, "raw", world)
+        self.logs = os.path.join(self.out, "logs")
+        for d in (self.readings, self.raw, self.logs):
+            os.makedirs(d, exist_ok=True)
+        self.cores = os.cpu_count() or 1
+        self.counter = 0
+        self.programs = {}
+
+    def env(self):
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("ACQ_", "MIMALLOC_"))}
+        env.update(ACQ_PROVIDER="mock", ACQ_NO_SPAWN="1", ACQ_NO_KEYRING="1",
+                   ACQ_STORE_DIR=self.world, ACQ_LOG_DIR=self.logs)
+        return env
+
+    def build(self):
+        """The programs, built into $HINDSIGHT_DIR/target, each by the path
+        its build reports."""
+        cargo = dict(os.environ, CARGO_TARGET_DIR=os.path.join(self.home, "target"))
+
+        def built(name, build):
+            line = ["cargo", "build", "--release", "--locked", "--message-format=json-render-diagnostics", *build]
+            done = subprocess.run(line, cwd=ROOT, env=cargo, stdout=subprocess.PIPE, text=True)
+            if done.returncode != 0:
+                fail(f"{' '.join(line)} failed")
+            for message in done.stdout.splitlines():
+                message = json.loads(message) if message.startswith("{") else {}
+                if message.get("reason") == "compiler-artifact" and message.get("executable") \
+                        and message["target"]["name"] == name:
+                    return message["executable"]
+            fail(f"{' '.join(line)} reported no program named {name}")
+        self.programs = {
+            "acq": built("acq", ask_times().PROGRAMS),
+            "acq-mcp": built("acq-mcp", ask_times().PROGRAMS),
+            "corpus-bytes": built("corpus-bytes", ["-p", "acquisition-search", "--example", "corpus-bytes"]),
+            "responses-world": built("responses-world", ["-p", "acquisition-store", "--example", "responses-world"]),
+        }
+        git = ["git", "-C", ROOT]
+        self.commit = subprocess.run([*git, "rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip()
+        if subprocess.run([*git, "status", "--porcelain", "--untracked-files=no"], capture_output=True, text=True).stdout:
+            self.commit += ", with uncommitted changes"
+
+    def own(self):
+        if not os.path.isfile(os.path.join(self.world, OWNED)):
+            fail(f"{self.world} holds no `{OWNED}` file, so this driver did not make it: make it with `world` or `owner`")
+
+    def forget_kept(self):
+        """The world's kept file removed, so the next load derives."""
+        self.own()
+        derived = os.path.join(self.world, "mock", "derived")
+        if os.path.isdir(derived):
+            shutil.rmtree(derived)
+
+    def kept_bytes(self):
+        derived = os.path.join(self.world, "mock", "derived")
+        return sum(os.path.getsize(os.path.join(derived, f)) for f in os.listdir(derived)) if os.path.isdir(derived) else 0
+
+    def run(self, step, mode, *words, hold=False, state=None):
+        """One example process to its exit, every line it prints kept in
+        the step's readings, each checkpoint read before it is answered
+        under `hold`: its lines and its peak in bytes."""
+        self.counter += 1
+        n = self.counter
+        command = [self.programs["corpus-bytes"], mode, self.world, *words, *(["--hold"] if hold else [])]
+        return self.drive(step, n, command, hold, state)
+
+    def drive(self, step, n, command, hold, state):
+        lines = []
+        with open(os.path.join(self.raw, f"{n:03}-{step}.err"), "wb") as err:
+            started = time.perf_counter()
+            child = subprocess.Popen(command, env=self.env(), stdin=subprocess.PIPE if hold else subprocess.DEVNULL,
+                                     stdout=subprocess.PIPE, stderr=err)
+            for raw_line in child.stdout:
+                line = json.loads(raw_line)
+                if "checkpoint" in line and hold:
+                    stem = os.path.join(self.raw, f"{n:03}-{step}-{len(lines):03}-{line['checkpoint'].replace(':', '-')}")
+                    line["reading"] = reading(child.pid, stem)
+                    child.stdin.write(b"\n")
+                    child.stdin.flush()
+                lines.append(line)
+            if hold:
+                child.stdin.close()
+            _, status, usage = os.wait4(child.pid, 0)
+            ms = (time.perf_counter() - started) * 1000
+        code = os.waitstatus_to_exitcode(status)
+        # ru_maxrss is bytes on macOS and kibibytes elsewhere
+        peak = usage.ru_maxrss * (1 if sys.platform == "darwin" else 1024)
+        record = {"run": n, "command": [os.path.basename(command[0]), *command[1:]], "state": state,
+                  "exit": code, "ms": ms, "peak": peak, "commit": self.commit}
+        self.write(step, [*lines, record])
+        if code != 0:
+            with open(os.path.join(self.raw, f"{n:03}-{step}.err"), encoding="utf-8", errors="replace") as f:
+                fail(f"{' '.join(command)} exited {code}: {f.read().strip()[-2000:]}")
+        return lines, peak
+
+    def fresh(self, step):
+        """The step's readings and raw files of an earlier run removed, so
+        each file holds one run of its step."""
+        path = os.path.join(self.readings, f"{step}.jsonl")
+        if os.path.exists(path):
+            os.remove(path)
+        for name in os.listdir(self.raw):
+            if re.match(rf"\d{{3}}-{step}([-.])", name):
+                os.remove(os.path.join(self.raw, name))
+
+    def write(self, step, lines):
+        with open(os.path.join(self.readings, f"{step}.jsonl"), "a", encoding="utf-8") as f:
+            for line in lines:
+                f.write(json.dumps(line, separators=(",", ":")) + "\n")
+
+    def say(self, text):
+        print(text)
+
+
+# ---- the steps -----------------------------------------------------------------------------------
+
+def world(m):
+    if os.path.isabs(m.world) and not m.world.startswith(os.path.join(m.out, "worlds") + os.sep):
+        fail("a world this driver makes is named by a number or `onepass`, never by a path")
+    module = ask_times()
+    blob = subprocess.run(["git", "-C", ROOT, "cat-file", "blob", module.BODIES_BLOB], capture_output=True)
+    if blob.returncode != 0:
+        fail(f"this clone does not hold the blob {module.BODIES_BLOB} the worlds are made from")
+    bodies = [item for search in json.loads(blob.stdout)["searches"].values() for item in search]
+    if m.world_name == "onepass":
+        n = len(bodies)
+    elif re.fullmatch(r"w\d+", m.world_name):
+        n = int(m.world_name[1:])
+    else:
+        fail(f"a world is a number of items or `onepass`, not {m.world_name}")
+    if os.path.lexists(m.world):
+        m.own()
+        shutil.rmtree(m.world)
+    os.makedirs(m.world)
+    with open(os.path.join(m.world, OWNED), "w", encoding="utf-8") as f:
+        f.write("a world audits/corpus-memory-2026-12/measure.py wrote, and removes when it is made again\n")
+    responses = os.path.join(m.world, "responses.jsonl")
+    tabs = module.responses(bodies, n, responses)
+    done = subprocess.run([m.programs["responses-world"], m.world, responses], env=m.env(), capture_output=True, text=True)
+    if done.returncode != 0:
+        fail(f"responses-world exited {done.returncode}: {done.stderr.strip()[-2000:]}")
+    m.write("world", [{"world": m.world_name, "items": n, "tabs": tabs, "commit": m.commit}])
+    m.say(f"{m.world_name}: {n} items in {tabs} tabs at {m.world}")
+
+
+def owner(m):
+    if m.world != os.path.join(m.out, "worlds", "owner"):
+        fail("the owner-shaped copy is the world `owner`")
+    source = os.path.join(m.home, "owner", "store", "mock")
+    if not os.path.isdir(source):
+        fail(f"{source} is not there: the owner-shaped copy is made by the session that holds it")
+    if os.path.lexists(m.world):
+        m.own()
+        shutil.rmtree(m.world)
+    os.makedirs(m.world)
+    with open(os.path.join(m.world, OWNED), "w", encoding="utf-8") as f:
+        f.write("a copy audits/corpus-memory-2026-12/measure.py made of the owner-shaped store\n")
+    shutil.copytree(source, os.path.join(m.world, "mock"))
+    m.say(f"owner: copied to {m.world}")
+
+
+def ask_names(m):
+    return m.asks or ["empty", "line", "total", "facts", "pattern", "counted", "priced", "sorted"]
+
+
+def phases(m):
+    m.fresh("phases")
+    m.own()
+    for state in ("derived", "kept"):
+        if state == "derived":
+            m.forget_kept()
+        lines, _ = m.run("phases", "ask", "--ask", "all", hold=True, state=state)
+        load = next(l for l in lines if l.get("checkpoint") == "load")
+        m.say(f"{state}: {load['items']} items, {load['locations_derived']} locations derived, "
+              f"load {load['load_ms']:.0f} ms; checkpoints read: {sum('reading' in l for l in lines)}")
+    m.write("phases", [{"kept_file_bytes": m.kept_bytes()}])
+    _, open_peak = m.run("phases", "open", state="open")
+    peaks = {"open": open_peak}
+    for state in ("derived", "kept"):
+        if state == "derived":
+            m.forget_kept()
+        _, peaks[f"load {state}"] = m.run("phases", "load", state=state)
+    for state in ("derived", "kept"):
+        for name in ask_names(m):
+            for workers in sorted({1, m.cores}):
+                if state == "derived":
+                    m.forget_kept()
+                _, peaks[f"ask {name} {workers} {state}"] = m.run(
+                    "phases", "ask", "--ask", name, "--workers", str(workers), state=state)
+    m.write("phases", [{"peaks": peaks}])
+    for name, peak in peaks.items():
+        m.say(f"peak {name}: {peak / 1e6:,.1f} MB")
+
+
+def zones(line):
+    return line["reading"]["vmmap"]["zones"]["TOTAL"] if line.get("reading") else None
+
+
+def walk(m):
+    m.fresh("walk")
+    lines, _ = m.run("walk", "walk", hold=True, state="as found")
+    opened = next(l for l in lines if l.get("checkpoint") == "open")
+    held = next(l for l in lines if l.get("checkpoint") == "load")
+    total = next(l for l in lines if l.get("walk") == "total")
+    before, after = zones(opened), zones(held)
+    if before and after:
+        allocated = after["allocated"] - before["allocated"]
+        counted = after["allocations"] - before["allocations"]
+        summary = {"walk_residual": {
+            "zones_allocated_over_open": allocated, "zones_allocations_over_open": counted,
+            "walk_bytes": total["bytes"]["bytes"], "walk_rounded": total["bytes"]["rounded"],
+            "walk_allocations": total["bytes"]["allocations"],
+            "residual": allocated - total["bytes"]["bytes"],
+            "residual_past_rounding": allocated - total["bytes"]["rounded"],
+            "residual_allocations": counted - total["bytes"]["allocations"]}}
+        m.write("walk", [summary])
+        s = summary["walk_residual"]
+        m.say(f"walk: {total['items']} items, {s['walk_bytes'] / 1e6:,.1f} MB asked ({s['walk_rounded'] / 1e6:,.1f} "
+              f"rounded) in {s['walk_allocations']:,} allocations; the zones hold {allocated / 1e6:,.1f} MB in "
+              f"{counted:,} more than at open; residual {s['residual'] / 1e6:,.1f} MB "
+              f"({s['residual_past_rounding'] / 1e6:,.1f} past the rounding's model), "
+              f"{s['residual_allocations']:,} allocations")
+
+
+def vocab(m):
+    m.fresh("vocab")
+    if re.fullmatch(r"w\d+", m.world_name):
+        fail("the vocabulary is measured on real items only, never on a world's repeats: the world `owner`, "
+             "`onepass`, or a path to a store of real items (decision 3)")
+    lines, _ = m.run("vocab", "vocab")
+    for line in lines:
+        if line.get("vocab") == "group":
+            m.say(f"vocab {line['group']}: {line['of']['distinct']:,} distinct of {line['of']['occurrences']:,}, "
+                  f"at {line['distinct_at']}")
+
+
+def savings(m):
+    m.fresh("savings")
+    lines, _ = m.run("savings", "savings")
+    m.write("savings", [{"kept_file_bytes": m.kept_bytes()}])
+    for line in lines:
+        if "saved" in line:
+            m.say(f"savings {line['savings']} {line.get('group', '')}: {line['saved'] / 1e6:,.1f} MB")
+
+
+def warm(m):
+    m.fresh("warm")
+    lines, _ = m.run("warm", "warm", "--runs", str(m.runs))
+    asked = [line for line in lines if "warm" in line and line["warm"] != "check"]
+    # the example writes ask-times.py's eight asks as requests: each is
+    # held to what `acq` matches for its words, so the two lists stay one
+    asks = ask_times().ASKS
+    if len(asks) != len(asked):
+        fail(f"ask-times.py names {len(asks)} asks and the example {len(asked)}")
+    for (name, words), line in zip(asks, asked):
+        done = subprocess.run([m.programs["acq"], "--json", "search", "--realm", "pc", "--limit", "10", *words],
+                              env=m.env(), stdin=subprocess.DEVNULL, capture_output=True)
+        if done.returncode != 0:
+            fail(f"acq search for {name} exited {done.returncode}: {done.stderr.decode(errors='replace')[-500:]}")
+        matched = json.loads(done.stdout)["total"]["matched"]
+        if matched != line["matched"]:
+            fail(f"the example's ask {line['warm']} matched {line['matched']} where `acq` matches {matched} for "
+                 f"ask-times.py's {name}: the two are not one ask")
+    for line in lines:
+        if "warm" in line:
+            m.say(f"warm {line['warm']}: {line['ms']['median']:.2f} ms ({line['ms']['min']:.2f}–{line['ms']['max']:.2f})")
+
+
+def sweep(m):
+    m.fresh("sweep")
+    lines, _ = m.run("sweep", "sweep", "--runs", str(m.runs))
+    cells = [l for l in lines if "sweep" in l]
+    least = {}
+    for one in (c for c in cells if c["workers"] == 1):
+        for more in (c for c in cells if c["sweep"] == one["sweep"] and c["scope"] == one["scope"] and c["workers"] > 1):
+            # more workers pay where the median falls by over a tenth and the ranges do not meet
+            if more["ms"]["median"] < 0.9 * one["ms"]["median"] and more["ms"]["max"] < one["ms"]["min"]:
+                best = least.get(one["sweep"])
+                if best is None or (one["items"], more["workers"]) < (best["items"], best["workers"]):
+                    least[one["sweep"]] = {"items": one["items"], "workers": more["workers"]}
+    names = sorted({c["sweep"] for c in cells})
+    m.write("sweep", [{"least_paying": {name: least.get(name) for name in names}}])
+    for name in names:
+        found = least.get(name)
+        m.say(f"sweep {name}: " + (f"more workers pay from {found['items']:,} items ({found['workers']} workers)"
+                                   if found else "no scope measured where more workers pay"))
+
+
+def reload(m):
+    m.fresh("reload")
+    lines, _ = m.run("reload", "reload", hold=True)
+    m.say(f"reload: {sum(1 for l in lines if l.get('checkpoint') == 'reload')} loads read")
+    responses = os.path.join(m.world, "responses.jsonl")
+    if not os.path.isfile(os.path.join(m.world, OWNED)):
+        m.say("landing: the world is not this driver's, and a landing writes to it, so no tab is landed")
+    elif os.path.isfile(responses):
+        lines, _ = m.run("reload", "landing", "--responses", responses, hold=True)
+        m.say(f"landing: {sum(1 for l in lines if l.get('checkpoint') == 'landing')} landings read")
+    else:
+        m.say("landing: the world holds no responses it was written from, so no tab is landed")
+
+
+def mcp(m):
+    """M8's way: one `acq-mcp`, `initialize`, then `tools/call` lines, each
+    timed from its write to its answer and the process read after it."""
+    m.fresh("mcp")
+    m.counter += 1
+    n = m.counter
+    err = open(os.path.join(m.raw, f"{n:03}-mcp.err"), "wb")
+    started = time.perf_counter()
+    child = subprocess.Popen([m.programs["acq-mcp"]], env=m.env(), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                             stderr=err)
+
+    def exchange(id_, method, params):
+        child.stdin.write((json.dumps({"jsonrpc": "2.0", "id": id_, "method": method, "params": params}) + "\n").encode())
+        child.stdin.flush()
+        while True:
+            line = child.stdout.readline()
+            if not line:
+                fail(f"acq-mcp closed its stdout before answering {method}: see {err.name}")
+            msg = json.loads(line)
+            if msg.get("id") == id_:
+                return msg
+
+    lines = []
+    init = exchange(0, "initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
+                                      "clientInfo": {"name": "corpus-bytes", "version": "0"}})
+    if "result" not in init:
+        fail(f"acq-mcp refused initialize: {init}")
+    child.stdin.write(b'{"jsonrpc":"2.0","method":"notifications/initialized"}\n')
+    child.stdin.flush()
+    lines.append({"checkpoint": "initialize", "reading": reading(child.pid, os.path.join(m.raw, f"{n:03}-mcp-init"))})
+    for call in range(MCP_LOADS):
+        membership = "live" if call % 2 == 0 else "all"
+        args = {"scope": {"realm": "pc", "membership": membership}, "view": {"rows": {"limit": 0}}}
+        t = time.perf_counter()
+        msg = exchange(call + 1, "tools/call", {"name": "search", "arguments": args})
+        ms = (time.perf_counter() - t) * 1000
+        result = msg.get("result") or {}
+        if result.get("isError") or "result" not in msg:
+            fail(f"acq-mcp's search {call + 1} answered an error: {json.dumps(msg)[:500]}")
+        total = json.loads(result["content"][0]["text"])["total"]["matched"]
+        lines.append({"checkpoint": "search", "call": call + 1, "membership": membership, "matched": total, "ms": ms,
+                      "reading": reading(child.pid, os.path.join(m.raw, f"{n:03}-mcp-{call + 1:03}"))})
+    child.stdin.close()
+    _, status, usage = os.wait4(child.pid, 0)
+    err.close()
+    peak = usage.ru_maxrss * (1 if sys.platform == "darwin" else 1024)
+    code = os.waitstatus_to_exitcode(status)
+    m.write("mcp", [*lines, {"run": n, "command": ["acq-mcp"], "exit": code,
+                             "ms": (time.perf_counter() - started) * 1000, "peak": peak, "commit": m.commit}])
+    if code != 0:
+        fail(f"acq-mcp exited {code}: see {err.name}")
+    m.say(f"mcp: {MCP_LOADS} searches, peak {peak / 1e6:,.1f} MB")
+
+
+def main():
+    args = sys.argv[1:]
+    out, asks, runs, words = None, None, 11, []
+    while args:
+        word = args.pop(0)
+        if word == "--out" and args:
+            out = args.pop(0)
+        elif word == "--asks" and args:
+            asks = args.pop(0).split(",")
+        elif word == "--runs" and args and args[0].isdigit() and int(args[0]) >= 1:
+            runs = int(args.pop(0))
+        else:
+            words.append(word)
+    if len(words) != 2 or words[0] not in STEPS or not out:
+        sys.exit(__doc__)
+    step, name = words
+    if name.isdigit():
+        name = f"w{name}"
+    if not hasattr(os, "wait4"):
+        fail("this platform has no wait4, which each run's peak is read from")
+    m = Measure(out, name)
+    m.asks, m.runs = asks, runs
+    m.build()
+    if step == "world":
+        world(m)
+    elif step == "owner":
+        owner(m)
+    elif step == "all":
+        for each in (phases, walk, savings, warm, sweep, reload, mcp):
+            each(m)
+        if not re.fullmatch(r"w\d+", m.world_name):
+            vocab(m)
+    else:
+        {"phases": phases, "walk": walk, "vocab": vocab, "savings": savings, "warm": warm, "sweep": sweep,
+         "reload": reload, "mcp": mcp}[step](m)
+
+
+if __name__ == "__main__":
+    main()
