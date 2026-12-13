@@ -43,7 +43,9 @@
 //!   1000000; a count past the corpus is left out, and the corpus whole
 //!   is always one), each ask on 1, 2, 4, 8 and every core through
 //!   `answer::answer_on`, `--runs` times after one untimed: its median
-//!   and range.
+//!   and range. A tab is taken whole, so a scope's line carries the
+//!   count asked (`asked`) and the items its places hold as the answer
+//!   counts them (`items`).
 //! - `reload`: a holder loads `--loads` times (default 40), membership
 //!   `live` and `all` by turns, a checkpoint after each.
 //! - `landing`: writes. A holder loads, then the first tab of the
@@ -187,17 +189,26 @@
 //!
 //! # What a layout would save
 //!
-//! Computed from the walk and the vocabulary, never built. Interned:
-//! each text group's heap bytes against its distinct texts once and four
-//! bytes for each occurrence in place of a string's 24-byte header, per
-//! group and over one pool of every text. Restating text dropped: the
-//! group's bytes, and the share of lines whose `text` is exactly its
-//! template with its numbers put back in order (a whole number written
-//! without a point). A location's fields once a location: the location
-//! group's bytes and its fields' inline headers today, against each
-//! location's once and a pointer an item. A closed word as a byte: its
-//! heap bytes and 23 of each occurrence's 24-byte header. Beside them the
-//! kept form's bytes an item (`kept::encode` of `Kept::of` each item).
+//! Computed, never built, from one ledger of the walk's own visit: each
+//! owned string with its own allocation, each other allocation, each
+//! static word. The ledger is refused unless each group's bytes in it are
+//! the walk's for that group, no field is both a string and another
+//! allocation, and its strings and other allocations add up to the walk's
+//! whole (its `reconciled` line). Each saving's line carries its
+//! baseline: the allocations of the very strings it replaces and their
+//! 24-byte headers, how many, and what replaces them. Interned: each
+//! group's owned strings, and one pool of every one, against their
+//! distinct texts once and four bytes an occurrence; the static words a
+//! category points at are interned already and are none of it. Restating
+//! text dropped: the group's strings, beside the share of lines whose
+//! `text` is exactly its template with its numbers put back in order (a
+//! whole number written without a point). A location's fields once a
+//! location: each location field of a location that every item there
+//! holds alike is kept once, and any other stays with each item, so the
+//! estimate loses nothing; and a pointer an item. A closed word as a
+//! byte: its strings and the category's pointers to static words, against
+//! a byte each. Beside them the kept form's bytes an item (`kept::encode`
+//! of `Kept::of` each item).
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::{BufRead, Write};
@@ -303,23 +314,26 @@ fn rounded(bytes: usize) -> usize {
 
 // ---- the visit ----------------------------------------------------------------------------------
 
-/// What a visit of a held item tells: each allocation by its field, and
-/// each text and number by its field.
+/// What a visit of a held item tells, each by its field: each allocation
+/// that is no string's, each owned string with its allocation, each
+/// static word a buffer points at, and each number.
 trait Sink {
     fn heap(&mut self, field: &'static str, bytes: usize);
-    fn text(&mut self, _field: &'static str, _text: &str) {}
+    /// An owned string: its text, and its allocation where its capacity
+    /// is above none.
+    fn string(&mut self, field: &'static str, _text: &str, capacity: usize) {
+        if capacity > 0 {
+            self.heap(field, capacity);
+        }
+    }
+    /// A static word: no allocation of its own, the buffer that points at
+    /// it being the field's [`Sink::heap`].
+    fn word(&mut self, _field: &'static str, _word: &'static str) {}
     fn number(&mut self, _field: &'static str, _value: f64) {}
 }
 
-fn string(sink: &mut impl Sink, field: &'static str, s: &str, capacity: usize) {
-    if capacity > 0 {
-        sink.heap(field, capacity);
-    }
-    sink.text(field, s);
-}
-
 fn owned(sink: &mut impl Sink, field: &'static str, s: &String) {
-    string(sink, field, s, s.capacity());
+    sink.string(field, s, s.capacity());
 }
 
 fn maybe(sink: &mut impl Sink, field: &'static str, s: &Option<String>) {
@@ -393,7 +407,7 @@ fn property(sink: &mut impl Sink, p: &Property) {
     owned(sink, "Property.name", name);
     buffer(sink, "Property.values", values);
     for v in values {
-        string(sink, "Property.values[]", v, v.capacity());
+        owned(sink, "Property.values[]", v);
     }
     owned(sink, "Property.text", text);
     buffer(sink, "Property.pieces", pieces);
@@ -629,7 +643,7 @@ fn category(sink: &mut impl Sink, c: &Category) {
         sink.heap("Category.listed", size_of_val(listed));
     }
     for word in listed {
-        sink.text("Category.listed", word);
+        sink.word("Category.listed", word);
     }
 }
 
@@ -696,7 +710,7 @@ fn held(sink: &mut impl Sink, h: &Held) {
     }
     // the raw note beside the item, which the crate keeps to itself (the doc)
     if let Some(note) = &i.note {
-        sink.heap("Held.note", note.len());
+        sink.string("Held.note", note, note.len());
     }
 }
 
@@ -918,15 +932,6 @@ impl Census {
         })
     }
 
-    fn of<'a>(
-        table: &[(&'static str, Group)],
-        items: impl Iterator<Item = &'a Arc<Held>>,
-    ) -> Result<Census, Failed> {
-        let mut census = Census::new(table);
-        items.for_each(|h| held(&mut census, h));
-        census.taken()
-    }
-
     fn taken(self) -> Result<Census, Failed> {
         match self.unknown {
             Some(field) => {
@@ -937,14 +942,24 @@ impl Census {
     }
 }
 
-impl Sink for Census {
-    fn heap(&mut self, _field: &'static str, _bytes: usize) {}
-
+impl Census {
     fn text(&mut self, field: &'static str, text: &str) {
         let group = self.group(field);
         self.fields.entry(field).or_default().text(text);
         self.by_group.entry(group).or_default().text(text);
         self.pool.text(text);
+    }
+}
+
+impl Sink for Census {
+    fn heap(&mut self, _field: &'static str, _bytes: usize) {}
+
+    fn string(&mut self, field: &'static str, text: &str, _capacity: usize) {
+        self.text(field, text);
+    }
+
+    fn word(&mut self, field: &'static str, word: &'static str) {
+        self.text(field, word);
     }
 
     fn number(&mut self, field: &'static str, value: f64) {
@@ -1027,116 +1042,281 @@ fn restated(l: &Line) -> bool {
     numbers.next().is_none() && made == l.text
 }
 
-fn savings_lines(corpus: &Corpus, table: &[(&'static str, Group)]) -> Result<(), Failed> {
-    let items = corpus.items();
-    let walk = walked(corpus, table)?;
-    let census = Census::of(table, items.iter())?;
-    let heap_of = |group: Group| -> u64 {
-        table
+/// One set of owned strings: how many, their allocations, and the
+/// distinct texts.
+#[derive(Default)]
+struct Strings {
+    occurrences: u64,
+    heap: u64,
+    texts: HashSet<Box<str>>,
+}
+
+impl Strings {
+    fn add(&mut self, text: &str, capacity: usize) {
+        self.occurrences += 1;
+        self.heap += capacity as u64;
+        if !self.texts.contains(text) {
+            self.texts.insert(text.into());
+        }
+    }
+
+    fn distinct_bytes(&self) -> u64 {
+        self.texts.iter().map(|t| t.len() as u64).sum()
+    }
+}
+
+/// One location field over one location's items: its first text, and
+/// whether every item of the location holds that text.
+struct Located {
+    first: Box<str>,
+    first_capacity: u64,
+    same: bool,
+    occurrences: u64,
+    heap: u64,
+}
+
+/// What the savings are computed from: the very occurrences and bytes the
+/// walk counts, from the same visit, each string with its own allocation.
+struct Ledger {
+    groups: HashMap<&'static str, Group>,
+    /// Every byte the visit counts, by field: a string's allocation and
+    /// every other's apart.
+    string_heap: HashMap<&'static str, u64>,
+    other_heap: HashMap<&'static str, u64>,
+    by_group: BTreeMap<Group, Strings>,
+    pool: Strings,
+    words: u64,
+    /// The location the item being visited lies at, and each location's
+    /// items.
+    location: usize,
+    items_at: Vec<u64>,
+    located: HashMap<(usize, &'static str), Located>,
+    unknown: Option<&'static str>,
+}
+
+impl Ledger {
+    fn group(&mut self, field: &'static str) -> Group {
+        self.groups.get(field).copied().unwrap_or_else(|| {
+            self.unknown.get_or_insert(field);
+            Group::Inline
+        })
+    }
+}
+
+impl Sink for Ledger {
+    fn heap(&mut self, field: &'static str, bytes: usize) {
+        self.group(field);
+        *self.other_heap.entry(field).or_default() += bytes as u64;
+    }
+
+    fn string(&mut self, field: &'static str, text: &str, capacity: usize) {
+        let group = self.group(field);
+        *self.string_heap.entry(field).or_default() += capacity as u64;
+        self.by_group.entry(group).or_default().add(text, capacity);
+        self.pool.add(text, capacity);
+        if group == Group::Location {
+            match self.located.entry((self.location, field)) {
+                std::collections::hash_map::Entry::Vacant(e) => {
+                    e.insert(Located {
+                        first: text.into(),
+                        first_capacity: capacity as u64,
+                        same: true,
+                        occurrences: 1,
+                        heap: capacity as u64,
+                    });
+                }
+                std::collections::hash_map::Entry::Occupied(mut e) => {
+                    let l = e.get_mut();
+                    l.same &= *l.first == *text;
+                    l.occurrences += 1;
+                    l.heap += capacity as u64;
+                }
+            }
+        }
+    }
+
+    fn word(&mut self, field: &'static str, _word: &'static str) {
+        self.group(field);
+        self.words += 1;
+    }
+}
+
+/// The ledger of every item, held to the walk: refused where a field is
+/// both a string and another allocation, where a group's bytes are not
+/// the walk's, or where the whole is not the walk's.
+fn ledger(corpus: &Corpus, walk: &Walk, table: &[(&'static str, Group)]) -> Result<Ledger, Failed> {
+    let mut l = Ledger {
+        groups: table.iter().copied().collect(),
+        string_heap: HashMap::new(),
+        other_heap: HashMap::new(),
+        by_group: BTreeMap::new(),
+        pool: Strings::default(),
+        words: 0,
+        location: 0,
+        items_at: Vec::new(),
+        located: HashMap::new(),
+        unknown: None,
+    };
+    let mut locations: HashMap<(&str, &str, Option<&str>), usize> = HashMap::new();
+    for h in corpus.items() {
+        let p = &h.place;
+        let next = locations.len();
+        l.location = *locations
+            .entry((&p.kind, &p.id, p.league.as_deref()))
+            .or_insert(next);
+        if l.location == l.items_at.len() {
+            l.items_at.push(0);
+        }
+        l.items_at[l.location] += 1;
+        held(&mut l, h);
+    }
+    l.heap("Corpus.items", size_of_val(corpus.items()));
+    if let Some(field) = l.unknown {
+        return Err(format!("the ledger met {field}, which the doc's table has no row for").into());
+    }
+    if let Some(field) = l.string_heap.keys().find(|f| l.other_heap.contains_key(*f)) {
+        return Err(format!(
+            "{field} is both a string and another allocation, so no saving can take it whole"
+        )
+        .into());
+    }
+    for group in Group::ALL {
+        let walked: u64 = table
             .iter()
             .filter(|(_, g)| *g == group)
             .filter_map(|(f, _)| walk.fields.get(f))
             .map(|b| b.bytes)
-            .sum()
-    };
-    let header = size_of::<String>() as u64;
-    out(json!({ "savings": "items", "items": items.len() }));
-
-    // interned: each text group, and one pool
-    let mut text_heap = 0;
-    for group in Group::ALL {
-        let Some(v) = census.by_group.get(&group) else {
-            continue;
-        };
-        let texts = v.text_occurrences;
-        if v.texts.is_empty() || group == Group::Values {
-            continue;
+            .sum();
+        let ledgered: u64 = table
+            .iter()
+            .filter(|(_, g)| *g == group)
+            .map(|(f, _)| l.string_heap.get(f).unwrap_or(&0) + l.other_heap.get(f).unwrap_or(&0))
+            .sum();
+        if walked != ledgered {
+            return Err(format!(
+                "the savings' baseline of {} is {ledgered} bytes where the walk counts {walked}",
+                group.word()
+            )
+            .into());
         }
-        let heap = heap_of(group);
-        text_heap += heap;
-        let interned = v.distinct_bytes() + 4 * texts;
-        out(
-            json!({ "savings": "interned", "group": group.word(), "heap": heap, "texts": texts,
-                    "distinct": v.texts.len(), "distinct_bytes": v.distinct_bytes(),
-                    "saved": (heap + header * texts) as i64 - interned as i64 }),
+    }
+    Ok(l)
+}
+
+fn savings_lines(corpus: &Corpus, table: &[(&'static str, Group)]) -> Result<(), Failed> {
+    let items = corpus.items();
+    let n = items.len() as u64;
+    let walk = walked(corpus, table)?;
+    let l = ledger(corpus, &walk, table)?;
+    let header = size_of::<String>() as u64;
+    let walk_bytes: u64 = walk.fields.values().map(|b| b.bytes).sum();
+    let strings_heap: u64 = l.string_heap.values().sum();
+    let other_heap: u64 = l.other_heap.values().sum();
+    if l.pool.heap != strings_heap || strings_heap + other_heap != walk_bytes {
+        return Err(
+            "the savings' strings and other allocations do not add up to the walk's bytes".into(),
         );
     }
-    let pool = &census.pool;
     out(
-        json!({ "savings": "interned", "group": "pool", "heap": text_heap, "texts": pool.occurrences,
-                "distinct": pool.texts.len(), "distinct_bytes": pool.distinct_bytes(),
-                "saved": (text_heap + header * pool.occurrences) as i64
-                    - (pool.distinct_bytes() + 4 * pool.occurrences) as i64 }),
+        json!({ "savings": "reconciled", "items": n, "walk_bytes": walk_bytes,
+                "strings_heap": strings_heap, "other_heap": other_heap,
+                "string_occurrences": l.pool.occurrences, "static_words": l.words }),
+    );
+    // each saving: what it replaces, from the walk's own occurrences and
+    // bytes (each string's allocation and its 24-byte header), and what
+    // replaces it
+    let saving = |name: &str, group: &str, heap: u64, occurrences: u64, after: u64, more: Value| {
+        let baseline = heap + header * occurrences;
+        let mut line = json!({ "savings": name, "group": group,
+                               "baseline": { "heap": heap, "headers": header * occurrences,
+                                             "occurrences": occurrences, "bytes": baseline },
+                               "after": after, "saved": baseline as i64 - after as i64 });
+        if let (Value::Object(line), Value::Object(more)) = (&mut line, more) {
+            line.extend(more);
+        }
+        out(line);
+    };
+
+    // interned: each group's owned strings, and one pool of them all; the
+    // static words a category points at are interned already
+    for (group, v) in &l.by_group {
+        saving(
+            "interned",
+            group.word(),
+            v.heap,
+            v.occurrences,
+            v.distinct_bytes() + 4 * v.occurrences,
+            json!({ "distinct": v.texts.len(), "distinct_bytes": v.distinct_bytes() }),
+        );
+    }
+    let pool = &l.pool;
+    saving(
+        "interned",
+        "pool",
+        pool.heap,
+        pool.occurrences,
+        pool.distinct_bytes() + 4 * pool.occurrences,
+        json!({ "distinct": pool.texts.len(), "distinct_bytes": pool.distinct_bytes() }),
     );
 
-    // restating text dropped
+    // restating text dropped, and the lines whose text is exactly their
+    // template with their numbers put back
     let (mut lines, mut exact, mut exact_bytes) = (0u64, 0u64, 0u64);
     for h in items {
-        for l in &h.item.lines {
+        for line in &h.item.lines {
             lines += 1;
-            if restated(l) {
+            if restated(line) {
                 exact += 1;
-                exact_bytes += l.text.capacity() as u64;
+                exact_bytes += line.text.capacity() as u64;
             }
         }
     }
-    out(
-        json!({ "savings": "restating", "heap": heap_of(Group::Restates), "lines": lines,
-                "lines_restated_exactly": exact, "their_text_heap": exact_bytes,
-                "share": exact as f64 / lines.max(1) as f64 }),
+    let restates = l.by_group.get(&Group::Restates);
+    saving(
+        "dropped",
+        "restates",
+        restates.map_or(0, |v| v.heap),
+        restates.map_or(0, |v| v.occurrences),
+        0,
+        json!({ "lines": lines, "lines_restated_exactly": exact, "their_text_heap": exact_bytes,
+                   "share": exact as f64 / lines.max(1) as f64 }),
     );
 
-    // a location's fields once a location
-    struct Heap(u64);
-    impl Sink for Heap {
-        fn heap(&mut self, _field: &'static str, bytes: usize) {
-            self.0 += bytes as u64;
+    // a location's fields once a location: only a field every item of the
+    // location holds alike is kept once; any other stays with each item
+    let (mut once, mut varying, mut constant_fields, mut varying_fields) = (0u64, 0u64, 0u64, 0u64);
+    for ((location, _), field) in &l.located {
+        if field.same && field.occurrences == l.items_at[*location] {
+            once += field.first_capacity + header;
+            constant_fields += 1;
+        } else {
+            varying += field.heap + header * field.occurrences;
+            varying_fields += 1;
         }
     }
-    let mut once: HashMap<(&str, &str, Option<&str>), u64> = HashMap::new();
-    for h in items {
-        let p = &h.place;
-        once.entry((&p.kind, &p.id, p.league.as_deref()))
-            .or_insert_with(|| {
-                let mut heap = Heap(0);
-                place(&mut heap, p);
-                let f = &h.item.facts;
-                for s in [
-                    Some(&f.realm),
-                    f.league.as_ref(),
-                    Some(&f.location_kind),
-                    Some(&f.location_id),
-                    f.container.as_ref(),
-                ]
-                .into_iter()
-                .flatten()
-                {
-                    heap.0 += s.capacity() as u64;
-                }
-                heap.0
-            });
-    }
-    let n = items.len() as u64;
-    // each item's Place inline, and the six location fields' headers of its facts
-    let inline_today = n * (size_of::<Place>() as u64 + 6 * header);
-    let today = heap_of(Group::Location) + inline_today;
-    let once_bytes: u64 =
-        once.values().sum::<u64>() + once.len() as u64 * size_of::<Place>() as u64;
-    out(
-        json!({ "savings": "location", "heap": heap_of(Group::Location), "inline": inline_today,
-                "locations": once.len(), "once": once_bytes, "pointers": 8 * n,
-                "saved": today as i64 - (once_bytes + 8 * n) as i64 }),
+    let location = l.by_group.get(&Group::Location);
+    saving(
+        "once a location",
+        "location",
+        location.map_or(0, |v| v.heap),
+        location.map_or(0, |v| v.occurrences),
+        once + varying + 8 * n,
+        json!({ "locations": l.items_at.len(), "once": once, "varying": varying, "pointers": 8 * n,
+                   "fields_alike": constant_fields, "fields_varying": varying_fields }),
     );
 
-    // a closed word as a byte
-    let closed = census.by_group.get(&Group::Closed);
-    let words = closed.map_or(0, |v| v.occurrences);
-    let listed: u64 = items.iter().map(|h| h.category.listed().len() as u64).sum();
-    let string_words = words - listed;
-    out(
-        json!({ "savings": "closed", "heap": heap_of(Group::Closed), "words": string_words,
-                "listed_words": listed,
-                "saved": heap_of(Group::Closed) - 16 * listed + (header - 1) * string_words }),
+    // a closed word as a byte: its strings and the category's pointers to
+    // static words
+    let closed = l.by_group.get(&Group::Closed);
+    let pointers = l.other_heap.get("Category.listed").copied().unwrap_or(0);
+    let (heap, occurrences) = closed.map_or((0, 0), |v| (v.heap, v.occurrences));
+    saving(
+        "a byte",
+        "closed",
+        heap + pointers,
+        occurrences,
+        occurrences + l.words,
+        json!({ "static_words": l.words, "their_pointers": pointers }),
     );
 
     // the kept form
@@ -1263,21 +1443,19 @@ fn timed(
     Ok((spread(times), matched))
 }
 
-/// The places of a scope that holds about `size` items: the first
-/// locations in the corpus's order whose items reach it, each as a scope
-/// names one; none where the size is the corpus whole.
-fn scope_of(corpus: &Corpus, size: usize) -> (Option<Vec<Value>>, usize) {
+/// The places of a scope of at least `size` items: the first locations
+/// in the corpus's order until their items reach it, each as a scope
+/// names one; none where the size is the corpus whole. Beside them the
+/// items the scope holds, as the answer counts them, never the count
+/// asked for: a location is taken whole.
+fn scope_of(corpus: &Corpus, size: usize) -> Result<(Option<Vec<Value>>, usize), Failed> {
     let items = corpus.items();
     if size >= items.len() {
-        return (None, items.len());
+        return Ok((None, items.len()));
     }
     let mut places: Vec<Value> = Vec::new();
     let mut seen: HashSet<(&str, &str, Option<&str>)> = HashSet::new();
-    let mut held = 0;
-    for h in items {
-        if held >= size {
-            break;
-        }
+    for h in items.iter().take(size) {
         let p = &h.place;
         if seen.insert((&p.kind, &p.id, p.league.as_deref())) {
             let mut place = json!({ "kind": p.kind, "id": p.id });
@@ -1288,9 +1466,14 @@ fn scope_of(corpus: &Corpus, size: usize) -> (Option<Vec<Value>>, usize) {
             }
             places.push(place);
         }
-        held += 1;
     }
-    (Some(places), held)
+    let every = request(
+        &json!({ "view": { "rows": { "limit": 0 } } }),
+        Some(&places),
+        Membership::Live,
+    )?;
+    let held = acquisition_search::answer(corpus, &every)?.total.matched;
+    Ok((Some(places), held))
 }
 
 // ---- opening and the checkpoints ----------------------------------------------------------------
@@ -1497,7 +1680,7 @@ fn sweep(corpus: &Corpus, o: &Options) -> Result<(), Failed> {
     let mut sizes: Vec<usize> = o.scopes.iter().copied().filter(|&s| s < total).collect();
     sizes.push(total);
     for size in sizes {
-        let (places, held) = scope_of(corpus, size);
+        let (places, held) = scope_of(corpus, size)?;
         for (name, ask) in asks() {
             let r = request(&ask, places.as_deref(), Membership::Live)?;
             let mut matched = None;
@@ -1509,7 +1692,7 @@ fn sweep(corpus: &Corpus, o: &Options) -> Result<(), Failed> {
                     )
                     .into());
                 }
-                out(json!({ "sweep": name, "scope": size, "items": held,
+                out(json!({ "sweep": name, "asked": size, "items": held,
                             "places": places.as_ref().map_or(0, Vec::len),
                             "workers": w, "matched": m, "ms": times }));
             }
