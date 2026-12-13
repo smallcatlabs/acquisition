@@ -225,26 +225,26 @@ pub fn of(
     }
     by_league.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(b.0)));
     never_fetched_by_type.sort_by(|a, b| b.never.cmp(&a.never).then_with(|| a.kind.cmp(&b.kind)));
-    let mut leagues: Vec<String> = locations
+    let mut leagues: Vec<&str> = locations
         .iter()
-        .filter_map(|(l, _)| l.league.clone())
+        .filter_map(|(l, _)| l.league.as_deref())
         .collect();
-    leagues.sort();
+    leagues.sort_unstable();
     leagues.dedup();
     Coverage {
         items,
         removed: None,
         realms_held: realms_held.to_vec(),
-        leagues,
+        leagues: leagues.into_iter().map(str::to_string).collect(),
         fetched: fetches().count(),
         never_fetched: holds_items.len() - fetches().count(),
         never_fetched_by_type,
         never_fetched_leagues: by_league.into_iter().map(|(l, _)| l.to_string()).collect(),
         folders: locations.len() - holds_items.len(),
-        span: span(
+        span: span_of(
             &holds_items
                 .iter()
-                .filter_map(|(l, _)| Some((l.fetched_at?, FetchedLocation::of(l))))
+                .filter_map(|(l, _)| Some((l.fetched_at?, *l)))
                 .collect::<Vec<_>>(),
             &listings
                 .iter()
@@ -254,6 +254,7 @@ pub fn of(
                 })
                 .cloned()
                 .collect::<Vec<_>>(),
+            |l| FetchedLocation::of(l),
         ),
     }
 }
@@ -265,6 +266,17 @@ pub fn of(
 /// observations are its caller's to name); `list_seen` is the oldest of
 /// them. Unaged: [`FetchSpan::aged`] says it at the answer's time.
 pub fn span(fetched: &[(i64, FetchedLocation)], listings: &[ListingSeen]) -> FetchSpan {
+    span_of(fetched, listings, FetchedLocation::clone)
+}
+
+/// [`span`] of places each said as `L`, of which only the oldest and the
+/// newest are made a [`FetchedLocation`], by `located`: a set of many
+/// places makes two.
+pub fn span_of<L>(
+    fetched: &[(i64, L)],
+    listings: &[ListingSeen],
+    located: impl Fn(&L) -> FetchedLocation,
+) -> FetchSpan {
     // the first on a tie, both ways: `min_by_key` keeps the first,
     // `max_by_key` the last, so the newest reads the reversed order
     let oldest = fetched.iter().min_by_key(|(at, _)| *at);
@@ -272,10 +284,10 @@ pub fn span(fetched: &[(i64, FetchedLocation)], listings: &[ListingSeen]) -> Fet
     FetchSpan {
         oldest_fetch: oldest.map(|(at, _)| *at),
         oldest_fetch_age: None,
-        oldest_fetch_location: oldest.map(|(_, l)| l.clone()),
+        oldest_fetch_location: oldest.map(|(_, l)| located(l)),
         newest_fetch: newest.map(|(at, _)| *at),
         newest_fetch_age: None,
-        newest_fetch_location: newest.map(|(_, l)| l.clone()),
+        newest_fetch_location: newest.map(|(_, l)| located(l)),
         list_seen: listings.iter().map(|l| l.fetched_at).min(),
         list_seen_age: None,
     }
