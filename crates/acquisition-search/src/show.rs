@@ -1043,4 +1043,34 @@ mod tests {
             );
         }
     }
+
+    /// A crafted or a fractured line is an explicit line with that flag
+    /// (GGG's body sends it among `explicitMods`), so its value is the
+    /// explicit stat's, as a plain explicit line's is (`category_of`).
+    #[test]
+    fn a_crafted_or_fractured_line_is_valued_as_the_explicit_stat() {
+        let facts: Facts = serde_json::from_value(serde_json::json!({
+            "id": "i", "realm": "pc", "location_kind": "stash", "location_id": "t",
+            "first_seen": 0, "last_seen": 0,
+        }))
+        .unwrap();
+        let body = serde_json::json!({ "explicitMods": [
+            "+50 to maximum Life",
+            { "description": "+50 to maximum Life", "flags": { "crafted": true } },
+            { "description": "+50 to maximum Life", "flags": { "fractured": true } },
+        ] });
+        let item = derive(facts, &body.to_string());
+        let values: Vec<_> = item
+            .lines
+            .iter()
+            .map(|l| (&l.source, trade_value(l)))
+            .collect();
+        let flags: Vec<_> = item.lines.iter().map(|l| l.flags.join(",")).collect();
+        assert_eq!(flags, ["", "crafted", "fractured"]);
+        for (source, value) in &values {
+            assert_eq!(source.as_str(), "explicit");
+            assert!(value.is_some());
+            assert_eq!(value, &values[0].1);
+        }
+    }
 }
