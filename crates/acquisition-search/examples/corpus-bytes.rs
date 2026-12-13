@@ -12,19 +12,31 @@
 //! ```sh
 //! corpus-bytes <mode> <store-dir> [--hold] [--decode N] [--workers N] [--ask NAME|all]
 //!              [--scopes N,N,…] [--runs N] [--loads N] [--landings N] [--responses FILE]
+//!              [--answering]
 //! ```
 //!
 //! Every mode prints a line `{"checkpoint": …, "pid": …}` where it
 //! passes one, and under `--hold` then waits for a line on stdin (or its
 //! end) before it goes on: the store and the intent open, the corpus
-//! held, each ask answered, each reload. The modes:
+//! held, its index of ids made, each ask answered, each reload. The
+//! modes:
 //!
 //! - `open`: the store and the intent opened, and the exit.
 //! - `load`: then the pc corpus loaded, live, the kept file's decode on
 //!   `--decode` workers where it is given; whether the load derived or
-//!   read what was kept is its line's `locations_derived`.
+//!   read what was kept is its line's `locations_derived`. Every mode
+//!   that loads so passes three checkpoints before its own work: `load`,
+//!   the corpus held, and `ids`, after one `Corpus::held` of its first
+//!   item, which makes the corpus's index of ids where the load did not
+//!   (a live load makes it only where an item is socketed in another
+//!   location's item; the line's `ms`, the call's time, says which), so
+//!   the index is the difference of the two readings; then `shown`,
+//!   after one `Corpus::shown` of that item, which adds what showing a
+//!   first item makes beside the index. Then a line `gone`: the ids a live read leaves out, as the
+//!   store's rows give them (`CorpusHeader::gone`), by kind, with their
+//!   bytes, which the corpus keeps in its map of what left.
 //! - `ask`: then the ask `--ask` names (default `empty`; `all` is the
-//!   eight in turn), each once, on `--workers` workers through
+//!   nine in turn), each once, on `--workers` workers through
 //!   `answer::answer_on` where it is given and by the crate's own rule
 //!   where not.
 //! - `walk`: then the walk (below): bytes by field, by group and by kind.
@@ -34,7 +46,7 @@
 //!   counts and bytes alone, never a text.
 //! - `savings`: what a layout would save, computed from the walk and the
 //!   vocabulary, never built, beside the kept form's bytes an item.
-//! - `warm`: a holder (`Holder::corpus`) loads, then each of the eight
+//! - `warm`: a holder (`Holder::corpus`) loads, then each of the nine
 //!   asks `--runs` times (default 11) after one untimed, and the holder's
 //!   check over the corpus it holds, as `keystroke-cost.rs` times it:
 //!   each one's median and range in milliseconds.
@@ -52,12 +64,22 @@
 //!   responses file `--responses` names is recorded again `--landings`
 //!   times (default 200), one item short and whole by turns, as
 //!   `landed-tab.rs` records it, each landing checked and a checkpoint
-//!   after it. The world is left holding what it held.
+//!   after it. The first tab is the file's first `stash` line with an
+//!   item, at the coordinate its `params` name (pc Standard where it
+//!   names none, as `responses-world` reads it). Under `--answering`, an
+//!   ask (`empty`) answers over the corpus held before each landing, again
+//!   and again, from before the tab is recorded until after the
+//!   checkpoint, which so reads the next corpus made with an ask still
+//!   answering over the last (the design's decision 11). The world is
+//!   left holding what it held.
 //!
-//! The eight asks are `tools/ask-times.py`'s (`ASKS`), each written here
-//! as the request `acq --json search --realm pc --limit 10` sends for its
-//! words: `empty`, `line`, `total`, `facts`, `pattern`, `counted`,
-//! `priced`, `sorted`.
+//! The first eight asks are `tools/ask-times.py`'s (`ASKS`), each written
+//! here as the request `acq --json search --realm pc --limit 10` sends
+//! for its words: `empty`, `line`, `total`, `facts`, `pattern`,
+//! `counted`, `priced`, `sorted`. The ninth, `named`, is every item
+//! ordered by name (`--sort name`): the one order over every match the
+//! eight do not hold, kept out of `ask-times.py` so its block of eight
+//! stays comparable.
 //!
 //! # The walk
 //!
@@ -222,7 +244,9 @@ use acquisition_search::derive::{Facts, Item, Line, Part, Piece, Property, Row, 
 use acquisition_search::kept::{self, Kept};
 use acquisition_search::price::Sited;
 use acquisition_search::{Category, Classed, Corpus, Holder, PriceOf, Priced, Realm, Request};
-use acquisition_store::{Annotations, Endpoint, FactsWriter, Index, Store, annotations_path};
+use acquisition_store::{
+    Annotations, Endpoint, FactsWriter, Index, RealmScope, Store, annotations_path,
+};
 use serde_json::{Value, json};
 
 type Failed = Box<dyn std::error::Error>;
@@ -1344,7 +1368,8 @@ fn savings_lines(corpus: &Corpus, table: &[(&'static str, Group)]) -> Result<(),
 // ---- the asks -----------------------------------------------------------------------------------
 
 /// `tools/ask-times.py`'s eight asks, as the request `acq --json search
-/// --realm pc --limit 10` sends for each one's words.
+/// --realm pc --limit 10` sends for each one's words, then `named`, the
+/// module doc's ninth.
 fn asks() -> Vec<(&'static str, Value)> {
     let rows =
         |text: &str| json!({ "query": { "text": text }, "view": { "rows": { "limit": 10 } } });
@@ -1363,6 +1388,10 @@ fn asks() -> Vec<(&'static str, Value)> {
             "sorted",
             json!({ "query": { "text": format!("{LIFE}>=90") },
                     "view": { "rows": { "limit": 10, "sort": format!("line({LIFE}).arg1"), "desc": true } } }),
+        ),
+        (
+            "named",
+            json!({ "query": { "text": "" }, "view": { "rows": { "limit": 10, "sort": "name" } } }),
         ),
     ]
 }
@@ -1511,6 +1540,56 @@ fn opened(dir: &str) -> Result<(std::path::PathBuf, Annotations), Failed> {
     Ok((account.facts_path(&mock), intent))
 }
 
+/// The `ids` checkpoint, after one `Corpus::held` of the corpus's first
+/// item, which makes its index of ids where the load did not; then the
+/// `shown` checkpoint, after one `Corpus::shown` of it, which adds what
+/// showing an item first makes (the category tables), so neither is
+/// counted as the other.
+fn indexed(corpus: &Corpus, hold: bool) -> Result<(), Failed> {
+    let first = corpus.items().first().map(|h| h.item.facts.id.clone());
+    let t = Instant::now();
+    let found = first.as_deref().is_some_and(|id| corpus.held(id).is_some());
+    let items = corpus.items().len();
+    checkpoint(
+        hold,
+        "ids",
+        json!({ "ms": ms_since(t), "found": found, "items": items }),
+    );
+    let t = Instant::now();
+    let shown = match first.as_deref() {
+        Some(id) => corpus.shown(id, acquisition_store::now())?.is_some(),
+        None => false,
+    };
+    checkpoint(
+        hold,
+        "shown",
+        json!({ "ms": ms_since(t), "found": shown, "items": items }),
+    );
+    Ok(())
+}
+
+/// The ids a live read of pc leaves out, as the store's rows give them:
+/// what the corpus keeps in its map of what left, counted by kind with
+/// their bytes. Read after the checkpoints, so it is in none.
+fn gone(store: &Store) -> Result<Value, Failed> {
+    let mut kinds: BTreeMap<String, (usize, usize)> = BTreeMap::new();
+    let mut distinct: HashSet<String> = HashSet::new();
+    store.read_corpus(RealmScope::One("pc"), |header, _| {
+        for g in &header.gone {
+            let kind = kinds.entry(g.kind.clone()).or_default();
+            kind.0 += 1;
+            kind.1 += g.id.len();
+            distinct.insert(g.id.clone());
+        }
+        Ok(())
+    })?;
+    let by_kind: BTreeMap<_, _> = kinds
+        .into_iter()
+        .map(|(k, (n, bytes))| (k, json!({ "ids": n, "id_bytes": bytes })))
+        .collect();
+    Ok(json!({ "gone": by_kind, "distinct": distinct.len() }))
+}
+
 fn loaded(
     store: &Store,
     intent: &Annotations,
@@ -1541,6 +1620,7 @@ struct Options {
     loads: usize,
     landings: usize,
     responses: Option<String>,
+    answering: bool,
 }
 
 fn options(mut args: impl Iterator<Item = String>) -> Result<Options, Failed> {
@@ -1554,6 +1634,7 @@ fn options(mut args: impl Iterator<Item = String>) -> Result<Options, Failed> {
         loads: 40,
         landings: 200,
         responses: None,
+        answering: false,
     };
     let count = |v: Option<String>, flag: &str| -> Result<usize, Failed> {
         v.and_then(|v| v.parse().ok())
@@ -1563,6 +1644,7 @@ fn options(mut args: impl Iterator<Item = String>) -> Result<Options, Failed> {
     while let Some(flag) = args.next() {
         match flag.as_str() {
             "--hold" => o.hold = true,
+            "--answering" => o.answering = true,
             "--decode" => o.decode = Some(count(args.next(), "--decode")?),
             "--workers" => o.workers = Some(count(args.next(), "--workers")?),
             "--runs" => o.runs = count(args.next(), "--runs")?,
@@ -1606,6 +1688,8 @@ fn main() -> Result<(), Failed> {
         "load" | "ask" | "walk" | "vocab" | "savings" | "sweep" => {
             let (corpus, line) = loaded(&store, &intent, o.decode)?;
             checkpoint(o.hold, "load", line);
+            indexed(&corpus, o.hold)?;
+            out(gone(&store)?);
             match mode.as_str() {
                 "ask" => {
                     for (name, ask) in chosen(&o.ask)? {
@@ -1719,18 +1803,30 @@ fn reload(store: &Store, intent: &Annotations, o: &Options) -> Result<(), Failed
     Ok(())
 }
 
-/// The first tab of the responses: its id and its body, as
-/// `landed-tab.rs` reads it.
-fn first_tab(responses: &str) -> Result<(String, Value), Failed> {
+/// The first tab of the responses that holds an item: where it is
+/// recorded, the params it was written with, and its body, as
+/// `responses-world` reads a line.
+fn first_tab(responses: &str) -> Result<(Endpoint, Value, Value), Failed> {
     for line in std::io::BufReader::new(std::fs::File::open(responses)?).lines() {
         let mut response: Value = serde_json::from_str(&line?)?;
-        if response["kind"] == "stash"
-            && let Some(id) = response["id"].as_str()
-        {
-            return Ok((id.to_string(), response["body"].take()));
+        let holds = response["body"]["stash"]["items"]
+            .as_array()
+            .is_some_and(|items| !items.is_empty());
+        if response["kind"] != "stash" || !holds {
+            continue;
         }
+        let params = match response.get("params") {
+            Some(params) => params.clone(),
+            None => {
+                let id = response["id"].as_str().ok_or("a stash line names no tab")?;
+                json!({ "realm": "pc", "league": "Standard", "id": id })
+            }
+        };
+        let endpoint =
+            Endpoint::from_job("stash", &params).ok_or("a stash line's params name no tab")?;
+        return Ok((endpoint, params, response["body"].take()));
     }
-    Err("the responses hold no tab".into())
+    Err("the responses hold no tab with an item".into())
 }
 
 fn ids(body: &Value) -> Result<HashSet<&str>, Failed> {
@@ -1753,7 +1849,14 @@ fn landing(o: &Options, path: &std::path::Path, intent: &Annotations) -> Result<
         .ok_or("landing takes --responses, the file the world was written from")?;
     let mut store = FactsWriter::open(path)?;
     checkpoint(o.hold, "open", json!({}));
-    let (id, whole) = first_tab(responses)?;
+    let (endpoint, params, whole) = first_tab(responses)?;
+    let Endpoint::Stash {
+        league, id, sub, ..
+    } = &endpoint
+    else {
+        return Err("the first tab is no stash".into());
+    };
+    let (league, location) = (league.clone(), sub.clone().unwrap_or_else(|| id.clone()));
     let mut short = whole.clone();
     let items = short["stash"]["items"]
         .as_array_mut()
@@ -1761,21 +1864,19 @@ fn landing(o: &Options, path: &std::path::Path, intent: &Annotations) -> Result<
     if items.pop().is_none() {
         return Err("the tab holds no item to take away".into());
     }
-    let endpoint = Endpoint::Stash {
-        realm: "pc".into(),
-        league: "Standard".into(),
-        id: id.clone(),
-        sub: None,
-    };
-    let params = json!({ "realm": "pc", "league": "Standard" });
     let holder = Holder::new();
     let live = live()?;
+    let answering = request(&asks()[0].1, None, Membership::Live)?;
     let t = Instant::now();
-    let held = holder.corpus(&live, &store, intent)?.items().len();
+    let first = holder.corpus(&live, &store, intent)?;
+    let held = first.items().len();
+    // the corpus an ask answers over through the next landing: none
+    // without `--answering`, so a landing alone holds one corpus
+    let mut prior = o.answering.then_some(first);
     checkpoint(
         o.hold,
         "load",
-        json!({ "items": held, "load_ms": ms_since(t) }),
+        json!({ "items": held, "load_ms": ms_since(t), "answering": o.answering }),
     );
     // an even count, so the last landing is the tab whole
     for n in 0..o.landings.div_ceil(2) * 2 {
@@ -1784,28 +1885,64 @@ fn landing(o: &Options, path: &std::path::Path, intent: &Annotations) -> Result<
         } else {
             (&whole, held)
         };
-        store.record(&endpoint, &params, 200, body, acquisition_store::now())?;
-        let t = Instant::now();
-        let corpus = holder.corpus(&live, &store, intent)?;
-        let ms = ms_since(t);
-        let in_tab: HashSet<&str> = corpus
-            .items()
-            .iter()
-            .filter(|h| h.item.facts.location_id == id)
-            .map(|h| h.item.facts.id.as_str())
-            .collect();
-        if in_tab != ids(body)? || corpus.items().len() != expected {
-            return Err(format!(
-                "landing {n} gave a corpus that does not hold the tab as recorded"
-            )
-            .into());
+        let stop = std::sync::atomic::AtomicBool::new(false);
+        let landed = std::thread::scope(|scope| -> Result<Option<(Arc<Corpus>, usize)>, Failed> {
+            // an ask over the corpus held before the landing, begun before
+            // the tab is recorded and answering again until the reading
+            let asking = prior.as_deref().map(|prior| {
+                let (began, begun) = std::sync::mpsc::channel();
+                let (stop, answering) = (&stop, &answering);
+                let asker = scope.spawn(move || -> Result<usize, String> {
+                    let mut answered = 0;
+                    let _ = began.send(());
+                    while !stop.load(std::sync::atomic::Ordering::Relaxed) {
+                        acquisition_search::answer(prior, answering).map_err(|e| e.to_string())?;
+                        answered += 1;
+                    }
+                    Ok(answered)
+                });
+                let _ = begun.recv();
+                asker
+            });
+            store.record(&endpoint, &params, 200, body, acquisition_store::now())?;
+            let t = Instant::now();
+            let corpus = holder.corpus(&live, &store, intent)?;
+            let ms = ms_since(t);
+            let in_tab: HashSet<&str> = corpus
+                .items()
+                .iter()
+                .filter(|h| {
+                    h.item.facts.location_id == location
+                        && h.item.facts.league.as_deref() == Some(league.as_str())
+                })
+                .map(|h| h.item.facts.id.as_str())
+                .collect();
+            if in_tab != ids(body)? || corpus.items().len() != expected {
+                return Err(format!(
+                    "landing {n} gave a corpus that does not hold the tab as recorded"
+                )
+                .into());
+            }
+            let line = json!({ "landing": n + 1, "items": expected, "ms": ms,
+                               "answering": asking.is_some() });
+            let Some(asking) = asking else {
+                drop(corpus);
+                checkpoint(o.hold, "landing", line);
+                return Ok(None);
+            };
+            checkpoint(o.hold, "landing", line);
+            stop.store(true, std::sync::atomic::Ordering::Relaxed);
+            let answered = match asking.join() {
+                Ok(Ok(answered)) => answered,
+                Ok(Err(e)) => return Err(e.into()),
+                Err(_) => return Err("the ask beside the landing panicked".into()),
+            };
+            Ok(Some((corpus, answered)))
+        })?;
+        if let Some((corpus, answered)) = landed {
+            out(json!({ "landing": n + 1, "answered_beside": answered }));
+            prior = Some(corpus);
         }
-        drop(corpus);
-        checkpoint(
-            o.hold,
-            "landing",
-            json!({ "landing": n + 1, "items": expected, "ms": ms }),
-        );
     }
     Ok(())
 }
