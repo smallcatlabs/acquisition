@@ -2842,57 +2842,99 @@ thread_local! {
     pub(crate) static EVALUATIONS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
-/// [`Matching`] of `query` over the items at `at`, on `workers` workers,
-/// or on as many as [`workers_for`] gives where none is named: `at` cut
-/// into as many runs of consecutive items, none empty ([`runs`]), each
-/// evaluated as one pass evaluates it ([`evaluated`]) and the runs joined
-/// in their order ([`Matching::join`]), which gives what one pass over
-/// `at` gives, field by field. A scope of no item is one run of nothing,
-/// so what comes back has the query's shape. Counted once a call on the
-/// caller's thread (`EVALUATIONS`).
-///
-/// - **One run** is the caller's thread, which spawns nothing.
-/// - **More**: the first run is the caller's, and each other run a thread
-///   of a scope that ends with this call. A run whose thread the system
-///   refuses is no panic: it is evaluated on the caller's thread, after
-///   the first. A worker's panic is the caller's, at the join.
-///
-/// Each run is evaluated of its own items alone and the runs are joined
-/// in their order, so what comes back is the same however the threads
-/// were scheduled.
+/// [`Matching`] of `query` over the items at `at`, each run of
+/// [`on_runs`] evaluated as one pass evaluates it ([`evaluated`]) and the
+/// runs joined in their order ([`Matching::join`]), which gives what one
+/// pass over `at` gives, field by field. A scope of no item is one run of
+/// nothing, so what comes back has the query's shape. Counted once a call
+/// on the caller's thread (`EVALUATIONS`).
 fn matching(corpus: &Corpus, query: &Query, at: &[usize], workers: Option<usize>) -> Matching {
     #[cfg(test)]
     EVALUATIONS.with(|n| n.set(n.get() + 1));
-    let workers = workers.unwrap_or_else(|| workers_for(at.len()));
-    let runs = runs(at, workers);
-    let Some((first, later)) = runs.split_first() else {
-        return evaluated(corpus, query, at);
-    };
-    if later.is_empty() {
-        return evaluated(corpus, query, first);
+    let mut runs = on_runs(at, workers, |_, run| evaluated(corpus, query, run)).into_iter();
+    match runs.next() {
+        Some(mut joined) => {
+            runs.for_each(|run| joined.join(run));
+            joined
+        }
+        None => evaluated(corpus, query, at),
     }
-    std::thread::scope(|scope| {
-        let spawned: Vec<Result<_, &[usize]>> = later
-            .iter()
-            .map(|&run| {
+}
+
+/// `each` of the runs of consecutive items `at` is cut into, with where
+/// the run starts in `at`, in the runs' order: on `workers` workers, or
+/// on as many as [`workers_for`] gives where none is named, `at` cut into
+/// [`RUNS_A_WORKER`] runs a worker, none empty ([`runs`]). A scope of no
+/// item is one run of nothing.
+///
+/// - **One worker** is the caller's thread, one run, which spawns nothing.
+/// - **More**: the caller and a thread for each other worker, of a scope
+///   that ends with this call, each take the next run of the queue until
+///   none is left, so a slow core holds up the whole by one short run,
+///   never by a share of it. A worker whose thread the system refuses is
+///   no panic: the others take its runs. A worker's panic is the
+///   caller's, at the join.
+///
+/// Each run is given its own items alone and handed back in its place,
+/// so what comes back is the same however the threads were scheduled.
+pub(crate) fn on_runs<T: Send>(
+    at: &[usize],
+    workers: Option<usize>,
+    each: impl Fn(usize, &[usize]) -> T + Sync,
+) -> Vec<T> {
+    let workers = workers
+        .unwrap_or_else(|| workers_for(at.len()))
+        .clamp(1, at.len().max(1));
+    if workers == 1 {
+        return vec![each(0, at)];
+    }
+    let runs: Vec<(usize, &[usize])> = runs(at, workers * RUNS_A_WORKER)
+        .into_iter()
+        .scan(0, |start, run| {
+            let at = *start;
+            *start += run.len();
+            Some((at, run))
+        })
+        .collect();
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    // the runs a worker took, each by its place in the queue
+    let take = || {
+        let mut taken: Vec<(usize, T)> = Vec::new();
+        loop {
+            let n = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            let Some(&(start, run)) = runs.get(n) else {
+                return taken;
+            };
+            taken.push((n, each(start, run)));
+        }
+    };
+    let mut taken = std::thread::scope(|scope| {
+        let spawned: Vec<_> = (1..workers)
+            .filter_map(|_| {
                 std::thread::Builder::new()
                     .name("evaluate".into())
-                    .spawn_scoped(scope, move || evaluated(corpus, query, run))
-                    .map_err(|_| run)
+                    .spawn_scoped(scope, take)
+                    .ok()
             })
             .collect();
-        let mut joined = evaluated(corpus, query, first);
+        let mut taken = take();
         for worker in spawned {
-            joined.join(match worker {
-                Ok(worker) => worker
+            taken.extend(
+                worker
                     .join()
                     .unwrap_or_else(|panicked| std::panic::resume_unwind(panicked)),
-                Err(refused) => evaluated(corpus, query, refused),
-            });
+            );
         }
-        joined
-    })
+        taken
+    });
+    taken.sort_unstable_by_key(|(n, _)| *n);
+    taken.into_iter().map(|(_, run)| run).collect()
 }
+
+/// How many runs a worker of [`on_runs`] takes from the queue, the
+/// scope over: enough that the last run a slow core takes is short
+/// beside the whole.
+const RUNS_A_WORKER: usize = 8;
 
 /// The fewest items a run is given by [`workers_for`]: a scope of fewer
 /// than twice as many is one pass.
@@ -2909,15 +2951,15 @@ fn workers_for(items: usize) -> usize {
         .max(1)
 }
 
-/// `at` cut into `workers` runs of consecutive items, clamped to one run
+/// `at` cut into `runs` runs of consecutive items, clamped to one run
 /// an item and to one run at least: the first runs one item longer than
 /// the rest where the items do not divide evenly, none empty but the one
 /// run of a scope of no item.
-fn runs(at: &[usize], workers: usize) -> Vec<&[usize]> {
-    let workers = workers.clamp(1, at.len().max(1));
-    let (each, longer) = (at.len() / workers, at.len() % workers);
+fn runs(at: &[usize], runs: usize) -> Vec<&[usize]> {
+    let runs = runs.clamp(1, at.len().max(1));
+    let (each, longer) = (at.len() / runs, at.len() % runs);
     let mut rest = at;
-    (0..workers)
+    (0..runs)
         .map(|n| {
             let (run, after) = rest.split_at(each + usize::from(n < longer));
             rest = after;
