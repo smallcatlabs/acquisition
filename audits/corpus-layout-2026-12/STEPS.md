@@ -20,6 +20,9 @@ decimal (1 MB = 10^6 B).
 | 2 (base) | `5173f765c` | owner | 44,103 | 7,378 / 6,435 | 52 / 140 | 553 (0.03 MB of ids) | 13.3 (12.8–13.9) | 4.03 (3.89–4.35) | 15.4 (14.8–16.8) | 3.15 (3.12–3.24) | 9.34 (7.68–11.9) | 26.8 (26.0–27.4) | 0.40 (0.39–0.44) | 4.31 (4.06–4.55) | 24.6 (23.9–25.1) | 12.2 (12.0–13.8) | 0.50 (0.49–0.50) | 90.1 / 855 | 763 / 101 (100–101) | 328 / 694 (93 Large empty) | none: the world holds no responses it was written from |
 | 2 (base) | `5173f765c` | owner-1000000 | 1,000,002 | 6,655 / 6,120 | 107 / 215 | 0 (0.00 MB of ids) | 489 (482–495) | 83.7 (80.6–88.9) | 322 (300–336) | 98.3 (97.1–101) | 249 (219–270) | 850 (844–855) | 13.1 (12.9–14.0) | 88.7 (87.7–93.7) | 893 (890–898) | 4,335 (4,322–4,356) | 12.9 (12.6–14.3) | 2,177 / 19,058 | 17,437 / 2,515 (2,488–2,549) | 6,765 / 13,207 (2,577 Large empty, 5,583 swapped) | 8,375 (40 landings) |
 | 2 (base) | `5173f765c` | w1000000 | 1,000,000 | 6,333 / 6,013 | 107 / 107 | 0 (0.00 MB of ids) | 214 (211–221) | 120 (106–133) | 331 (321–341) | 64.3 (63.7–65.7) | 319 (282–362) | 579 (574–588) | 49.3 (48.2–50.1) | 139 (124–143) | 600 (593–603) | 139 (138–140) | 1.35 (1.34–1.36) | 1,063 / 17,058 | 14,706 / 1,222 (1,196–1,272) | 6,335 / 13,100 (2,040 Large empty, 4,724 swapped) | 7,731 (40 landings) |
+| 2 | `67ef71d2a` | owner | 44,103 | 7,362 / 6,402 | 52 / 140 | 553 (0.03 MB of ids) | 0.43 (0.39–0.50) | 3.31 (3.23–3.60) | 13.2 (13.0–13.6) | 1.63 (1.58–1.66) | 8.51 (7.20–9.79) | 1.34 (1.28–1.42) | 0.27 (0.26–0.31) | 3.53 (3.35–3.66) | 12.4 (12.0–12.6) | 1.05 (1.01–1.39) | 0.00 (0.00–0.01) | 88.4 / 855 | 752 / 87.5 (87.1–89.1) | 327 / 643 (93 Large empty) | none: the world holds no responses it was written from |
+| 2 | `67ef71d2a` | owner-1000000 | 1,000,002 | 6,870 / 6,120 | 0 / 215 | 0 (0.00 MB of ids) | 16.5 (16.4–16.9) | 73.0 (67.9–73.9) | 305 (294–313) | 38.1 (37.8–38.4) | 225 (187–272) | 39.4 (38.9–40.5) | 9.01 (8.78–9.09) | 78.0 (75.0–80.2) | 424 (416–435) | 37.3 (37.0–37.7) | 0.01 (0.00–0.01) | 2,165 / 19,172 | 17,522 / 2,063 (2,053–2,079) | 6,657 / 12,992 (2,362 Large empty, 3,114 swapped) | 9,019 (40 landings) |
+| 2 | `67ef71d2a` | w1000000 | 1,000,000 | 6,440 / 6,013 | 107 / 107 | 0 (0.00 MB of ids) | 7.73 (7.41–7.86) | 96.1 (91.4–99.7) | 326 (315–337) | 36.9 (36.5–37.3) | 268 (219–305) | 28.8 (28.3–29.1) | 11.8 (11.7–12.0) | 114 (107–116) | 401 (397–405) | 15.4 (15.1–15.6) | 0.01 (0.01–0.01) | 1,068 / 16,981 | 14,620 / 1,024 (1,019–1,038) | 6,335 / 13,314 (2,040 Large empty, 3,221 swapped) | 8,375 (40 landings) |
 
 What each cell is, and the step of `measure.py` that read it:
 
@@ -113,6 +116,30 @@ $M row 1000000 --out $OUT --worlds $W --step "2 (base)"
 Every step exited 0. As at row 0, `phases` removed each world's kept
 file before each load it times as derived, and the loads after read
 what it kept.
+
+## Row 2
+
+`layout-2`'s row: its last code commit, taken on 2026-12-13 over row
+0's worlds into an output directory of its own, each world alone and in
+this order, nothing else running, with
+`W=~/.cache/acq-investigation/steps/worlds` and
+`OUT=~/.cache/acq-investigation/layout-2/final`. The load average was
+6.3 before the first, decaying from the step's own builds and tests,
+and 2.9 after the last; each step's wall time:
+
+```sh
+$M yardstick owner --out $OUT --worlds $W            #  118 s
+$M yardstick owner-1000000 --out $OUT --worlds $W    # 1260 s
+$M yardstick 1000000 --out $OUT --worlds $W          # 1022 s
+$M row owner --out $OUT --worlds $W --step 2
+$M row owner-1000000 --out $OUT --worlds $W --step 2
+$M row 1000000 --out $OUT --worlds $W --step 2
+```
+
+Every step exited 0. At `owner-1000000` every reading of `empty`,
+`priced`, `facts`, `counted` and `scoped` is under 100 ms and `one`'s
+median under 1 ms; at `owner`, `scoped` is 0.78 ms over `priced`,
+median against median.
 
 ## The worlds
 
