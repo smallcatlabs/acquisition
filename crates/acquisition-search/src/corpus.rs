@@ -449,23 +449,23 @@ pub struct Named {
 /// says of it, what the category ids answer of it, and what the listing
 /// state prices it at.
 #[derive(Debug, Clone, PartialEq)]
-pub struct Held {
-    pub item: Item,
-    pub place: Place,
-    pub class: Classed,
-    pub category: Category,
-    pub price: Priced,
+pub(crate) struct Held {
+    item: Item,
+    place: Place,
+    class: Classed,
+    category: Category,
+    price: Priced,
     /// What the seller's item search on the trade site shows of it, as
     /// the plan's rule answered over the listing state's reading of its
     /// place and its own facts (C117, `price.rs`): the field `site`.
-    pub site: price::Sited,
+    site: price::Sited,
     /// The body's raw note as the store's read handed it over (C108):
     /// what the listing state reads the price from (`price.rs`), kept
     /// beside the item and out of every answer, which says the note
     /// through its derived field.
-    pub(crate) note: Option<String>,
+    note: Option<String>,
     /// The body carries a `note` that is no string.
-    pub(crate) note_unread: bool,
+    note_unread: bool,
 }
 
 impl Held {

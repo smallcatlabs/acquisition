@@ -7,7 +7,8 @@
 //!   classes and keeps, and all a load has. [`BodyRef::of`] is the
 //!   crate's own.
 //! - An [`ItemRef`] is an item in a corpus, made by the corpus alone
-//!   ([`Corpus::held`](super::Corpus::held), and by position): its body,
+//!   ([`Corpus::held`](super::Corpus::held) and
+//!   [`Corpus::items`](super::Corpus::items)): its body,
 //!   and what the corpus adds of it at each load, its place, class,
 //!   category, price and what the site shows.
 //! - A [`LineRef`] is one displayed occurrence of a line, and a
@@ -34,7 +35,7 @@ use std::borrow::Cow;
 use super::{Held, Place};
 use crate::category::Category;
 use crate::class::Classed;
-use crate::derive::{Item, Line, Numbers, Property, Shown, Slot, Socket, Unread};
+use crate::derive::{Item, Line, Numbers, Property, Shown, Socket, Unread};
 use crate::price::{Priced, Sited};
 
 /// An item as its body says it (the module doc).
@@ -119,11 +120,6 @@ impl<'a> BodyRef<'a> {
     }
 
     #[inline]
-    pub fn removed_at(self) -> Option<i64> {
-        self.item.facts.removed_at
-    }
-
-    #[inline]
     pub fn name(self) -> Option<&'a str> {
         self.item.name.as_deref()
     }
@@ -151,16 +147,6 @@ impl<'a> BodyRef<'a> {
     #[inline]
     pub fn note(self) -> Option<&'a str> {
         self.item.note.as_deref()
-    }
-
-    #[inline]
-    pub fn descr(self) -> Option<&'a str> {
-        self.item.descr.as_deref()
-    }
-
-    #[inline]
-    pub fn icon(self) -> Option<&'a str> {
-        self.item.icon.as_deref()
     }
 
     #[inline]
@@ -194,14 +180,6 @@ impl<'a> BodyRef<'a> {
         self.item.properties.iter().map(PropRef::of)
     }
 
-    /// Each requirement on its own, in order.
-    #[inline]
-    pub fn requirements(
-        self,
-    ) -> impl ExactSizeIterator<Item = PropRef<'a>> + DoubleEndedIterator + Clone + 'a {
-        self.item.requirements.iter().map(PropRef::of)
-    }
-
     /// The properties the deriver keeps for `array`: the requirements, or
     /// the displayed properties, of every other array among them.
     #[inline]
@@ -223,12 +201,6 @@ impl<'a> BodyRef<'a> {
         self,
     ) -> impl ExactSizeIterator<Item = LineRef<'a>> + DoubleEndedIterator + Clone + 'a {
         self.item.lines.iter().map(LineRef::of)
-    }
-
-    /// The occurrence at `at` in [`BodyRef::lines`].
-    #[inline]
-    pub fn line(self, at: usize) -> Option<LineRef<'a>> {
-        self.item.lines.get(at).map(LineRef::of)
     }
 
     /// Whether the body carries a socket collection (`[]` among them).
@@ -466,12 +438,6 @@ impl<'a> LineRef<'a> {
         self.line.whole()
     }
 
-    /// The number a slot word names of the mod whole ([`Line::slot`]).
-    #[inline]
-    pub fn slot(self, word: &str) -> Slot {
-        self.line.slot(word)
-    }
-
     /// Whether the mod is displayed over several rows.
     #[inline]
     pub fn has_rows(self) -> bool {
@@ -494,12 +460,6 @@ impl<'a> LineRef<'a> {
     #[inline]
     pub fn is(self, other: LineRef<'_>) -> bool {
         std::ptr::eq(self.line, other.line)
-    }
-
-    /// The occurrence as a document: the printing's door.
-    #[inline]
-    pub fn document(self) -> Cow<'a, Line> {
-        Cow::Borrowed(self.line)
     }
 }
 
@@ -542,11 +502,5 @@ impl<'a> PropRef<'a> {
     #[inline]
     pub fn is(self, other: PropRef<'_>) -> bool {
         std::ptr::eq(self.property, other.property)
-    }
-
-    /// The element as a document: the printing's door.
-    #[inline]
-    pub fn document(self) -> Cow<'a, Property> {
-        Cow::Borrowed(self.property)
     }
 }
