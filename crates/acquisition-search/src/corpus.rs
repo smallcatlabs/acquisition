@@ -174,6 +174,7 @@ use crate::properties::{self, PROPERTY_TABLE_VERSION};
 use crate::show::ShownItem;
 use crate::totals::{self, TOTALS_TABLE_VERSION, TotalsTable};
 
+mod form;
 mod handle;
 pub use handle::{BodyRef, ItemRef, LineRef, PropRef, SocketRead, Sockets, Where};
 
