@@ -34,7 +34,10 @@
 //!   after one `Corpus::shown` of that item, which adds what showing a
 //!   first item makes beside the index. Then a line `gone`: the ids a live read leaves out, as the
 //!   store's rows give them (`CorpusHeader::gone`), by kind, with their
-//!   bytes, which the corpus keeps in its map of what left.
+//!   bytes, which the corpus keeps in its map of what left. Then a line
+//!   `bytes`: what the corpus holds by bytes, each table and column by
+//!   name, from their lengths (`Corpus::bytes`, the corpus layout's
+//!   decision 9), and their total.
 //! - `ask`: then the ask `--ask` names (default `empty`; `all` is the
 //!   nine in turn), each once, on `--workers` workers through
 //!   `answer::answer_on` where it is given and by the crate's own rule
@@ -334,6 +337,19 @@ fn gone(store: &Store) -> Result<Value, Failed> {
     Ok(json!({ "gone": by_kind, "distinct": distinct.len() }))
 }
 
+/// What the corpus holds by bytes, each table and column by name, from
+/// their lengths (`Corpus::bytes`, the corpus layout's decision 9), with
+/// their sum: read after the checkpoints, so it is in none.
+fn bytes(corpus: &Corpus) -> Value {
+    let parts = corpus.bytes();
+    let total: usize = parts.iter().map(|(_, n)| n).sum();
+    let parts: serde_json::Map<String, Value> = parts
+        .into_iter()
+        .map(|(name, n)| (name.to_string(), json!(n)))
+        .collect();
+    json!({ "bytes": parts, "total": total, "items": corpus.len() })
+}
+
 fn loaded(
     store: &Store,
     intent: &Annotations,
@@ -434,6 +450,7 @@ fn main() -> Result<(), Failed> {
             checkpoint(o.hold, "load", line);
             indexed(&corpus, o.hold)?;
             out(gone(&store)?);
+            out(bytes(&corpus));
             match mode.as_str() {
                 "ask" => {
                     for (name, ask) in chosen(&o.ask)? {

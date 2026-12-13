@@ -287,6 +287,57 @@ fn a_gem_is_named_from_a_holder_in_another_tab() {
     expect(&load_with(&s, &intent, Some("pc")));
 }
 
+/// An item's id is held as its 64 lowercase hex digits' bytes, and any
+/// other id as its text (the corpus layout's decision 4): both kinds in
+/// one corpus read back, are found by their id and print as their text,
+/// a gem socketed in a packed id's holder named from it, derived and
+/// from what was kept.
+#[test]
+fn an_id_of_hex_digits_and_any_other_id_are_held_alike() {
+    let packed = ["ff".repeat(32), "1b".repeat(32), "0a".repeat(32)];
+    // upper case, one digit short, and a word: each held as text
+    let text = ["AB".repeat(32), "a".repeat(63), "z".to_string()];
+    let mut s = store();
+    list_tabs(&mut s, "pc", "Standard", json!([tab("t1", "One")]), 10);
+    let gem = item(
+        "g",
+        "",
+        "Fireball",
+        "Gem",
+        json!({ "socket": 0, "frameTypeId": "Gem" }),
+    );
+    let mut items = vec![ring(
+        &packed[0],
+        "Rare",
+        json!({ "sockets": [{ "group": 0, "sColour": "R" }], "socketedItems": [gem] }),
+    )];
+    for (x, id) in packed[1..].iter().chain(&text).enumerate() {
+        items.push(ring(id, "Rare", json!({ "x": x + 1 })));
+    }
+    fetch_tab(&mut s, "pc", "Standard", "t1", "One", items, 20);
+    let intent = intent(&s);
+    for _ in ["derived", "kept"] {
+        let corpus = load_with(&s, &intent, Some("pc"));
+        for id in packed.iter().chain(&text) {
+            let found = corpus
+                .held(id)
+                .unwrap_or_else(|| panic!("{id} is not found"));
+            assert_eq!(found.id().to_string(), *id);
+            let matched =
+                as_json(&ask(&corpus, &format!("id:{id}")).unwrap())["total"]["matched"].clone();
+            assert_eq!(matched, 1, "{id}");
+        }
+        assert!(corpus.held(&"FF".repeat(32)).is_none());
+        assert_eq!(
+            placed_of(&corpus, "g").2,
+            Some((
+                packed[0].clone(),
+                Some(format!("Ring {} Two-Stone Ring", packed[0]))
+            ))
+        );
+    }
+}
+
 // ---- a holder over a moving store ---------------------------------------------------------
 
 /// The live pc corpus `holder` holds over `s`, held to the reference.
@@ -766,6 +817,61 @@ fn priced(intent: &mut Annotations, target: &str, amount: &str) {
         currency: "chaos".into(),
     });
     set_buyout(intent, &target, &price, None, &Provenance::via("test")).unwrap();
+}
+
+/// A tab landing again and again with texts no earlier landing had: each
+/// advance carries the other tabs, until the corpus's tables hold twice
+/// what its lineage's last whole load made them hold; the next corpus is
+/// then a whole load, every location asked of the kept file and none
+/// carried, and the advance after it carries again (the corpus layout's
+/// decision 2). Every corpus is the reference's.
+#[test]
+fn tables_grown_to_twice_a_whole_loads_make_the_next_corpus_whole() {
+    let mut s = landing_world(store());
+    let intent = intent(&s);
+    let pc = Realm::parse("pc").unwrap();
+    let mut now = load_with(&s, &intent, Some("pc"));
+    let mut whole_at = None;
+    for n in 0..60 {
+        let text = format!("landing {n} {}", "x".repeat(400));
+        fetch_tab(
+            &mut s,
+            "pc",
+            "Standard",
+            "t1",
+            "One",
+            vec![
+                ring("a", "Rare", json!({ "x": 0, "descrText": text })),
+                ring("b", "Rare", json!({ "x": 1 })),
+            ],
+            40 + n,
+        );
+        let mut split = Split::default();
+        now = held_to_fresh(
+            now.advance_split(&s, &intent, &mut split).unwrap(),
+            &s,
+            &intent,
+        );
+        let (_, derived, asked, carried, _) = counted(&split);
+        assert_eq!(derived, 1, "landing {n}: {split:?}");
+        match whole_at {
+            None if carried == 0 => {
+                // every tab asked of the kept file, the landed one missing
+                assert_eq!(asked, 4, "landing {n}: {split:?}");
+                assert!(n > 0, "the first landing made a whole load");
+                whole_at = Some(n);
+            }
+            // the landed tab asked and missed, the other three carried
+            None => assert_eq!((asked, carried), (1, 3), "landing {n}: {split:?}"),
+            Some(_) => {
+                assert_eq!((asked, carried), (1, 3), "landing {n}: {split:?}");
+                break;
+            }
+        }
+    }
+    assert!(whole_at.is_some(), "no landing made a whole load");
+    let fresh = Corpus::derived_fresh(&s, &intent, Some(&pc), Membership::Live).unwrap();
+    assert!(now == fresh);
 }
 
 /// One tab lands, the kept file emptied first so that a location asked

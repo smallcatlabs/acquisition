@@ -655,6 +655,18 @@ impl Ord for Id<'_> {
     }
 }
 
+impl Id<'_> {
+    /// How this orders against the text `other`, as its own text would
+    /// ([`Ord`]), making no text of either where both are packed.
+    pub(crate) fn cmp_text(&self, other: &str) -> std::cmp::Ordering {
+        match (self, Packed::hex(other)) {
+            (Id::Packed(a), Some(b)) => (**a).cmp(&b),
+            (Id::Text(a), _) => (*a).cmp(other),
+            (Id::Packed(_), None) => (*self.text()).cmp(other),
+        }
+    }
+}
+
 impl PartialOrd for Id<'_> {
     fn partial_cmp(&self, other: &Id<'_>) -> Option<std::cmp::Ordering> {
         Some(self.cmp(other))

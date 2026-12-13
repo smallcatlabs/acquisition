@@ -560,7 +560,7 @@ pub struct Corpus {
     /// locations alone. Each with what it was and when it left; never an id that is
     /// also a live location's, and the latest time where two rows share
     /// one. What an `id:` that matches nothing is looked up in.
-    pub(crate) gone: HashMap<String, Left>,
+    pub(crate) gone: Gone,
     /// Its items in the normal form (`form.rs`), their prices joined,
     /// and shared from then on: a corpus hands its items out through the
     /// handles and changes none of them.
@@ -574,12 +574,12 @@ pub struct Corpus {
     /// The location table: a row for each location the header lists,
     /// by its number ([`Table`]).
     pub(crate) table: Table,
-    /// Where each item lies in `items`, by its id: the first in the
-    /// order where an id is held twice ([`Corpus::shown`]). A function of
-    /// `items`, made at its first use (a live load makes it only where a
-    /// location had an item socketed in another location's), and so no
-    /// part of a corpus's equality.
-    ids: OnceLock<HashMap<String, usize>>,
+    /// Where each item lies in the corpus's order, sorted by its id and
+    /// then by where it lies, so the first of an id held twice is the
+    /// first found ([`Corpus::held`]; the corpus layout's decision 7). A
+    /// function of the items, made at its first use, and so no part of a
+    /// corpus's equality.
+    ids: OnceLock<Box<[u32]>>,
     /// The scope's live locations, each with its live items, in the
     /// store's order: what the coverage of a set of places is derived
     /// from (C162), as the scope's is.
@@ -756,6 +756,24 @@ impl PartialEq for Corpus {
 impl PartialEq<Reference> for Corpus {
     fn eq(&self, other: &Reference) -> bool {
         other.unlike(self).is_none()
+    }
+}
+
+/// The ids the scope held and no item answers to, each with what it was
+/// and when it left (`Corpus::gone`): rows sorted by id, read by a
+/// binary search (the corpus layout's decision 7).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub(crate) struct Gone(Box<[(Box<str>, Left)]>);
+
+impl Gone {
+    /// What `id` was and when it left, none where it is no id that left.
+    pub(crate) fn get(&self, id: &str) -> Option<&Left> {
+        let at = self.0.binary_search_by(|(have, _)| (**have).cmp(id)).ok()?;
+        Some(&self.0[at].1)
+    }
+
+    pub(crate) fn contains_key(&self, id: &str) -> bool {
+        self.get(id).is_some()
     }
 }
 
@@ -1241,25 +1259,26 @@ pub struct Split {
     /// The pricing's resolution: each item's listing state, read as a
     /// price.
     pub pricing_resolve: Duration,
-    /// The prices put on the items: in place on one the read made, on a
-    /// clone of one an earlier corpus shares.
+    /// Each location's placement: a carried one's own where its prices
+    /// stand, else one made of the header's reading, the names of its
+    /// items socketed elsewhere and its column of prices.
     pub pricing_put: Duration,
     /// The kept file's read: the store's call from its start to its
     /// return, less the time inside each hit it handed over, at any
     /// number of workers.
     pub kept_read: Duration,
-    /// The decode as the caller's thread pays for it, a location's block
-    /// made with it (each item placed as it is read, and the sockets
-    /// within the location named), and a derived location's written as
-    /// bytes and read back into its block. On the caller's thread that is
-    /// each hit decoded and placed. On workers it is each hit's copy and
-    /// its hand-over, a wait for a worker to take one included, the
-    /// workers' making, and from the store's return to the last worker's
-    /// end, whether or not any had bytes left: what they decoded and
-    /// placed beside the read is on no bucket, since it took none of the
-    /// caller's time.
+    /// The decode as the caller's thread pays for it, a location's body
+    /// made of it in the normal form (the sockets within the location
+    /// named), and a derived location's written as bytes and read back
+    /// into its body. On the caller's thread that is each hit decoded and
+    /// made. On workers it is each hit's copy and its hand-over, a wait
+    /// for a worker to take one included, each body made of what a worker
+    /// handed back, and from the store's return to the last worker's end,
+    /// whether or not any had bytes left: what the workers decoded beside
+    /// the read is on no bucket, since it took none of the caller's
+    /// time.
     pub kept_decode: Duration,
-    /// What is left of placing on the caller's thread once each block is
+    /// What is left of placing on the caller's thread once each body is
     /// made where it is decoded: each location's header read once, and
     /// whether an earlier corpus's items stand for it; the locations
     /// ordered, their ranges, and the items socketed in another
@@ -1335,7 +1354,7 @@ struct Gathered {
     /// Where each location's items lie in the corpus's order.
     ranges: HashMap<Coordinate, std::ops::Range<usize>>,
     /// Where each item lies by its id, where the read made it.
-    ids: OnceLock<HashMap<String, usize>>,
+    ids: OnceLock<Box<[u32]>>,
     /// How many of the items are removed, and the leagues those sit in.
     removed: usize,
     removed_leagues: Vec<String>,
@@ -1503,7 +1522,7 @@ fn assemble(
         .filter(|l| live(l))
         .cloned()
         .collect();
-    let mut gone: HashMap<String, Left> = HashMap::new();
+    let mut gone: HashMap<&str, Left> = HashMap::new();
     // one lookup per gone id: a store's removed items grow
     // with its age, and a scan of every live location for
     // each made the age a multiplier of the ask (0a)
@@ -1520,10 +1539,12 @@ fn assemble(
         );
     for (of, kind, id, removed_at) in left {
         let live = live_ids.contains(id.as_str());
-        let later = gone.get(id).is_some_and(|l| l.removed_at >= removed_at);
+        let later = gone
+            .get(id.as_str())
+            .is_some_and(|l| l.removed_at >= removed_at);
         if in_realm(of) && !live && !later {
             gone.insert(
-                id.clone(),
+                id.as_str(),
                 Left {
                     kind: kind.clone(),
                     removed_at,
@@ -1590,7 +1611,14 @@ fn assemble(
                 .collect(),
             realm,
             membership,
-            gone,
+            gone: {
+                let mut rows: Vec<(Box<str>, Left)> = gone
+                    .into_iter()
+                    .map(|(id, left)| (Box::from(id), left))
+                    .collect();
+                rows.sort_unstable_by(|a, b| a.0.cmp(&b.0));
+                Gone(rows.into_boxed_slice())
+            },
             // handed over once priced (`Corpus::read`)
             form: form::Form::default(),
             table,
@@ -2601,11 +2629,15 @@ impl Corpus {
     /// never what the allocator gave them.
     pub fn bytes(&self) -> Vec<(&'static str, usize)> {
         let mut bytes = self.form.bytes();
-        let ids = self.ids.get().map_or(0, |ids| {
-            ids.capacity() * (std::mem::size_of::<(String, usize)>() + 1)
-                + ids.keys().map(String::capacity).sum::<usize>()
-        });
+        let ids = self
+            .ids
+            .get()
+            .map_or(0, |ids| std::mem::size_of_val(&**ids));
         bytes.push(("index of ids", ids));
+        let gone = self.gone.0.iter().map(|(id, left)| {
+            std::mem::size_of::<(Box<str>, Left)>() + id.len() + left.kind.capacity()
+        });
+        bytes.push(("what left", gone.sum()));
         bytes
     }
 
@@ -2638,7 +2670,9 @@ impl Corpus {
     /// items, and no lookup after it scans them.
     pub fn held(&self, id: &str) -> Option<ItemRef<'_>> {
         let ids = self.ids.get_or_init(|| ids_of(self.items()));
-        ids.get(id).map(|&at| self.item(at))
+        let first = ids.partition_point(|&at| self.item(at as usize).id().cmp_text(id).is_lt());
+        let at = *ids.get(first)? as usize;
+        (self.item(at).id() == id).then(|| self.item(at))
     }
 
     /// The item at `at` in the corpus's order: what an answer's
@@ -2906,14 +2940,15 @@ fn ranges_of(items: &[Held]) -> HashMap<Coordinate, std::ops::Range<usize>> {
     ranges
 }
 
-/// Each item's place among `items` by its id, the first where an id is
-/// held twice.
-fn ids_of<'a>(items: impl ExactSizeIterator<Item = ItemRef<'a>>) -> HashMap<String, usize> {
-    let mut ids: HashMap<String, usize> = HashMap::with_capacity(items.len());
-    for (at, held) in items.enumerate() {
-        ids.entry(held.id().to_string()).or_insert(at);
-    }
-    ids
+/// Each item's place among `items`, sorted by its id and then by its
+/// place, so the first of an id held twice comes first.
+fn ids_of<'a>(items: impl ExactSizeIterator<Item = ItemRef<'a>>) -> Box<[u32]> {
+    let mut ids: Vec<(Id<'a>, u32)> = items
+        .enumerate()
+        .map(|(at, held)| (held.id(), at as u32))
+        .collect();
+    ids.sort_unstable();
+    ids.into_iter().map(|(_, at)| at).collect()
 }
 
 fn as_they_lie(items: &mut [Held]) {
