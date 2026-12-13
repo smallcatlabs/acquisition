@@ -1898,7 +1898,8 @@ impl Corpus {
                     Err(refused) => return Ok(Err(refused)),
                 };
                 let index = locations(header);
-                let mut items = Vec::new();
+                // room made once for every row the read hands over
+                let mut items = Vec::with_capacity(rows.total());
                 // under `removed`, the live items the read hands over:
                 // counted for the scope block and never derived
                 let mut passed_over = 0usize;
@@ -2435,7 +2436,7 @@ fn pages_of(header: &CorpusHeader, index: &Locations<'_>) -> HashMap<Coordinate,
     pages
 }
 
-fn as_they_lie(items: &mut Vec<Held>) {
+fn as_they_lie(items: &mut [Held]) {
     // a location's index: where its first row stands in the read, the
     // location by its full coordinate (C54), so a tab's id in two leagues
     // is two locations
@@ -2455,26 +2456,50 @@ fn as_they_lie(items: &mut Vec<Held>) {
                 .or_insert(seen)
         })
         .collect();
-    let mut keyed: Vec<(usize, Held)> = ranks.into_iter().zip(items.drain(..)).collect();
-    keyed.sort_by(|(a_rank, a), (b_rank, b)| {
+    // the order sorted as indices and the items moved into it in place, so
+    // no second corpus-sized copy of them is made
+    let mut order: Vec<usize> = (0..items.len()).collect();
+    order.sort_by(|&a, &b| {
         // no cell sorts after every cell
         let cell = |held: &Held| match held.place.cell {
             Some(cell) => (false, cell.y, cell.x),
             None => (true, 0, 0),
         };
-        (a_rank, cell(a), &a.item.facts.id).cmp(&(b_rank, cell(b), &b.item.facts.id))
+        let (a_held, b_held) = (&items[a], &items[b]);
+        (ranks[a], cell(a_held), &a_held.item.facts.id).cmp(&(
+            ranks[b],
+            cell(b_held),
+            &b_held.item.facts.id,
+        ))
     });
-    items.extend(keyed.into_iter().map(|(_, held)| held));
+    // each cycle of the order walked once: the place `at` takes the item
+    // that stood at `order[at]`
+    for start in 0..order.len() {
+        let mut at = start;
+        while order[at] != start {
+            let from = order[at];
+            items.swap(at, from);
+            order[at] = at;
+            at = from;
+        }
+        order[at] = at;
+    }
 }
 
 /// What an item is socketed in, by the name it is found under: the
 /// name of the item of that id that is itself socketed in none.
 fn name_sockets(items: &mut [Held]) {
-    let names: HashMap<String, Option<String>> = items
+    let holders = items
         .iter()
         .filter(|h| h.place.socketed_in.is_none())
-        .map(|h| (h.item.facts.id.clone(), holder_name(&h.item)))
-        .collect();
+        .count();
+    let mut names: HashMap<String, Option<String>> = HashMap::with_capacity(holders);
+    names.extend(
+        items
+            .iter()
+            .filter(|h| h.place.socketed_in.is_none())
+            .map(|h| (h.item.facts.id.clone(), holder_name(&h.item))),
+    );
     for held in items {
         if let Some(parent) = &mut held.place.socketed_in {
             parent.name = names.get(&parent.id).cloned().flatten();
@@ -2536,11 +2561,13 @@ fn laid(mut items: Vec<Held>, passed_over: usize, items_at: HashMap<Coordinate, 
         .iter()
         .filter(|h| h.item.facts.removed_at.is_some())
         .count();
-    let removed_leagues = items
-        .iter()
-        .filter(|h| h.item.facts.removed_at.is_some())
-        .filter_map(|h| h.place.league.clone())
-        .collect();
+    let mut removed_leagues = Vec::with_capacity(removed);
+    removed_leagues.extend(
+        items
+            .iter()
+            .filter(|h| h.item.facts.removed_at.is_some())
+            .filter_map(|h| h.place.league.clone()),
+    );
     Gathered {
         items: items.into_iter().map(Arc::new).collect(),
         passed_over,

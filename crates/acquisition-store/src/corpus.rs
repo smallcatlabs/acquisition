@@ -310,6 +310,15 @@ pub struct CorpusItem {
 /// The items of one [`Store::read_corpus`], one row at a time.
 pub struct CorpusItems<'a> {
     rows: rusqlite::Rows<'a>,
+    count: usize,
+}
+
+impl CorpusItems<'_> {
+    /// How many rows the read hands over, counted under its snapshot
+    /// before the first, so a reader makes room for them once.
+    pub fn total(&self) -> usize {
+        self.count
+    }
 }
 
 impl Iterator for CorpusItems<'_> {
@@ -450,7 +459,7 @@ impl Located<'_> {
                 .character
                 .query(rusqlite::params![self.realm, at.realm, at.id])?,
         };
-        CorpusItems { rows }.collect()
+        CorpusItems { rows, count: 0 }.collect()
     }
 }
 
@@ -804,9 +813,15 @@ impl Store {
         let tx = self.conn.unchecked_transaction()?;
         let header = self.header(&tx, realm, membership)?;
         let out = {
-            let mut stmt = tx.prepare(&items_sql(membership))?;
+            let sql = items_sql(membership);
+            let count: i64 =
+                tx.query_row(&format!("SELECT count(*) FROM ({sql})"), [realm], |r| {
+                    r.get(0)
+                })?;
+            let mut stmt = tx.prepare(&sql)?;
             let mut items = CorpusItems {
                 rows: stmt.query([realm])?,
+                count: usize::try_from(count).unwrap_or(0),
             };
             read(&header, &mut items)?
         };
