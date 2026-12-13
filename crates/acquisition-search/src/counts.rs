@@ -142,7 +142,7 @@ use serde_json::Value as Json;
 use crate::answer::{self, Count, Router};
 use crate::bind::{self, Atom, FieldDef, Key, LINE_FLAGS, SOURCES, SortKey, Thing};
 use crate::class::Classed;
-use crate::corpus::{Corpus, Fx, Held, Realm};
+use crate::corpus::{Corpus, Fx, ItemRef, Realm};
 use crate::error::{ErrorKind, LanguageError};
 use crate::eval::{self, Outcome, Scalar};
 use crate::exact::Exact;
@@ -465,7 +465,7 @@ fn tallied(tally: BTreeMap<String, usize>) -> Vec<Tallied> {
 
 /// The folds more than one spelling shares, of the values `of` reads over
 /// the items in scope (the module doc).
-fn twins<'a>(matches: &Matches<'a>, of: impl Fn(&'a Held) -> Vec<&'a str>) -> HashSet<String> {
+fn twins<'a>(matches: &Matches<'a>, of: impl Fn(ItemRef<'a>) -> Vec<&'a str>) -> HashSet<String> {
     twins_of(spellings(matches, of))
 }
 
@@ -481,13 +481,13 @@ fn twins_of(spellings: HashMap<String, Vec<&str>>) -> HashSet<String> {
 /// in scope (C204: the places a scope names, or every item).
 fn spellings<'a>(
     matches: &Matches<'a>,
-    of: impl Fn(&'a Held) -> Vec<&'a str>,
+    of: impl Fn(ItemRef<'a>) -> Vec<&'a str>,
 ) -> HashMap<String, Vec<&'a str>> {
     let corpus: &'a Corpus = matches.corpus;
     let spelled: HashSet<&str> = matches
         .scope
         .iter()
-        .map(|at| &*corpus.items[*at])
+        .map(|at| corpus.item(*at))
         .flat_map(of)
         .collect();
     folded(spelled)
@@ -562,13 +562,13 @@ fn is_place(thing: Thing) -> bool {
 /// — one for each.
 fn buckets_of<'a>(
     def: &'static FieldDef,
-    held: &'a Held,
+    held: ItemRef<'a>,
     tabs: &mut Tabs<'a>,
     by_realm: bool,
     mut each: impl FnMut(Of<'a>),
 ) {
     if def.thing == Thing::Class
-        && let Classed::All(names) = &held.class
+        && let Classed::All(names) = held.class()
         && names.len() > 1
     {
         return names.iter().for_each(|n| each(Of::Text(n)));
@@ -581,7 +581,7 @@ fn buckets_of<'a>(
             Outcome::Undecided => each(Of::Undecided),
             Outcome::Failed | Outcome::Lacked => each(Of::None),
             Outcome::Matched => held
-                .category
+                .category()
                 .listed()
                 .iter()
                 .for_each(|id| each(Of::Text(id))),
@@ -596,7 +596,7 @@ fn buckets_of<'a>(
 /// unread (`sockets.rs`), `undecided(<key>)`, the bucket's own route.
 fn bucket_of<'a>(
     def: &'static FieldDef,
-    held: &'a Held,
+    held: ItemRef<'a>,
     tabs: &mut Tabs<'a>,
     by_realm: bool,
 ) -> Of<'a> {
@@ -604,7 +604,7 @@ fn bucket_of<'a>(
         eval::Bucketed::Lacked | eval::Bucketed::Bare => return Of::None,
         eval::Bucketed::Open => return Of::Undecided,
         eval::Bucketed::Number(_) | eval::Bucketed::Text(_) if def.thing == Thing::Tab => {
-            let place = &held.place;
+            let place = held.place();
             let (id, name) = match &place.parent {
                 Some(tab) => (&tab.id, &tab.name),
                 None => (&place.id, &place.name),
@@ -623,7 +623,7 @@ fn bucket_of<'a>(
     match def.kind {
         bind::Kind::Closed(_) => Of::Spelled(value),
         _ if by_realm && is_place(def.thing) => Of::Placed {
-            realm: &held.place.realm,
+            realm: &held.place().realm,
             value,
         },
         _ => Of::Text(value),
@@ -826,7 +826,7 @@ fn league_twins(matches: &Matches<'_>) -> HashSet<String> {
         };
         spelled.extend(
             read.iter()
-                .filter_map(|&at| corpus.items[at].place.league.as_deref()),
+                .filter_map(|&at| corpus.item(at).place().league.as_deref()),
         );
     }
     twins_of(folded(spelled))
@@ -870,8 +870,8 @@ pub(crate) struct Matches<'a> {
 }
 
 impl Matches<'_> {
-    fn held(&self) -> impl Iterator<Item = &Held> {
-        self.at.iter().map(|at| &*self.corpus.items[*at])
+    fn held(&self) -> impl Iterator<Item = ItemRef<'_>> {
+        self.at.iter().map(|at| self.corpus.item(*at))
     }
 
     fn scalars(&self, sum: &Option<(String, SortKey)>) -> Option<Vec<Scalar>> {
@@ -931,7 +931,7 @@ fn field_table(
         let mut tabs = Tabs::new();
         let mut tally: BTreeMap<String, usize> = BTreeMap::new();
         for (m, at) in (start..).zip(run) {
-            let held = &*corpus.items[*at];
+            let held = corpus.item(*at);
             buckets_of(def, held, &mut tabs, by_realm, |of| {
                 if of == Of::Undecided {
                     for kind in eval::unread_kinds(&Atom::Has(def.thing), held) {
@@ -1207,11 +1207,7 @@ fn vocabulary(
     // once is routed by `=`, which names a mod by a row too, and one
     // spelled twice by a pattern, which does not
     let spelled = spellings(matches, |held| {
-        held.item
-            .lines
-            .iter()
-            .map(|l| l.template.as_str())
-            .collect()
+        held.body().lines().map(|l| l.template()).collect()
     });
     let twins: HashSet<&String> = spelled
         .iter()
@@ -1236,23 +1232,22 @@ fn vocabulary(
         // an item is counted once under a template however many
         // occurrences of it it carries
         let mut seen: HashSet<(&str, Option<(bool, String)>)> = HashSet::new();
-        for line in &held.item.lines {
+        for line in held.body().lines() {
             // under its whole text where the narrowing selects it, and
             // under each template spelled once that names it by a row
-            let whole =
-                group
-                    .selector
-                    .holds(crate::corpus::LineRef::of(line))
-                    .then_some((line.template.as_str(), line.whole(), true));
-            let by_a_row = line.rows.iter().filter_map(|row| {
-                match spelled.get(&bind::folded(&row.template))?.as_slice() {
-                    [once] => Some((*once, row.read(), false)),
+            let whole = group
+                .selector
+                .holds(line)
+                .then_some((line.template(), line.whole(), true));
+            let by_a_row = line.rows().filter_map(|row| {
+                match spelled.get(&bind::folded(row.template()))?.as_slice() {
+                    [once] => Some((*once, row, false)),
                     _ => None,
                 }
             });
             for (template, numbers, selected) in whole.into_iter().chain(by_a_row) {
                 let row = rows
-                    .entry((held.place.realm.clone(), template.to_string()))
+                    .entry((held.place().realm.clone(), template.to_string()))
                     .or_default();
                 row.listed |= selected;
                 if seen.insert((template, None)) {
@@ -1263,11 +1258,11 @@ fn vocabulary(
                 let spelled = |list: &'static [&'static str], word: &str| {
                     bind::legal(list, word).map_or_else(|| word.to_string(), str::to_string)
                 };
-                let source = spelled(SOURCES, &line.source);
+                let source = spelled(SOURCES, line.source());
                 if seen.insert((template, Some((true, source.clone())))) {
                     *row.sources.entry(source).or_default() += 1;
                 }
-                for flag in &line.flags {
+                for flag in line.flags() {
                     let flag = spelled(LINE_FLAGS, flag);
                     if seen.insert((template, Some((false, flag.clone())))) {
                         *row.flags.entry(flag).or_default() += 1;

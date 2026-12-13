@@ -152,9 +152,8 @@ use serde::Serialize;
 
 use crate::bind::{Atom, BProbe, Bound, NumTest, SortKey, Term, Thing, WeighedKey};
 use crate::category::Holds;
-use crate::corpus::Held;
-use crate::corpus::LineRef;
-use crate::derive::{Line, NumberAt, Part, Shown, Slot, Unread};
+use crate::corpus::{ItemRef, LineRef, Where};
+use crate::derive::{NumberAt, Part, Slot, Unread};
 use crate::exact::{self, Exact};
 pub(crate) use crate::group::Truth;
 use crate::group::{Asked, Group};
@@ -296,8 +295,8 @@ fn is_socket_thing(thing: Thing) -> bool {
 
 /// A socket count as far as it was read: absent where the item has no
 /// such count.
-fn counted(held: &Held, thing: Thing) -> Counted {
-    let Some(groups) = sockets::groups(&held.item) else {
+fn counted(held: ItemRef<'_>, thing: Thing) -> Counted {
+    let Some(groups) = sockets::groups_of(held.body()) else {
         return Counted::Absent;
     };
     match thing {
@@ -308,12 +307,12 @@ fn counted(held: &Held, thing: Thing) -> Counted {
     }
 }
 
-fn unread_for(held: &Held, thing: Thing) -> Vec<Cow<'_, Unread>> {
+fn unread_for(held: ItemRef<'_>, thing: Thing) -> Vec<Cow<'_, Unread>> {
     // a property field's reasons are its reader's, made where it reads
     // (`properties.rs`): one of them may be its own, the property shown
     // as other than its row reads
     if let Thing::Property(field) = thing {
-        return match crate::properties::read(field, &held.item) {
+        return match crate::properties::read(field, held.body()) {
             crate::properties::FieldRead::Unread(unread) => unread,
             crate::properties::FieldRead::Value { .. } | crate::properties::FieldRead::Lacked => {
                 Vec::new()
@@ -324,9 +323,7 @@ fn unread_for(held: &Held, thing: Thing) -> Vec<Cow<'_, Unread>> {
         // a phrase may sit in any displayed string: what holds one leaves
         // it open, and a flag or a stack size holds none
         (Thing::Text, _) => held
-            .item
-            .unread
-            .iter()
+            .unread()
             .filter(|u| match &u.part {
                 Part::Body | Part::Properties(_) | Part::Lines(_) => true,
                 Part::Field(key) => {
@@ -354,27 +351,23 @@ fn unread_for(held: &Held, thing: Thing) -> Vec<Cow<'_, Unread>> {
         // open; the table's own reason is the class's; the frame's unread
         // is the class's where the frame decides (an invitation's, V2):
         // one maker, `class::unread`
-        (Thing::Class, _) => crate::class::unread(&held.item, &held.class).collect(),
+        (Thing::Class, _) => crate::class::unread(held.body(), held.class()).collect(),
         // what leaves an id open is the class's reason or the colour's
         // (`category.rs`)
         (Thing::Category, _) => {
-            crate::category::unread(&held.item, &held.class, &held.category, None)
+            crate::category::unread(held.body(), held.class(), held.category(), None)
         }
         // the store's read gave a stash tab no type: unread, said where the
         // place was read (`corpus::tab_type_unread`)
         (Thing::TabType, _) => held
-            .item
-            .unread
-            .iter()
+            .unread()
             .filter(|u| matches!(u.part, Part::TabType))
             .collect(),
         // the collection, or an element that may be any socket, leaves
         // every count open; a socket's colour only the colour counts, its
         // group only what places sockets in groups (rule 8 of the crate)
         (Thing::Sockets | Thing::Links | Thing::SocketColour(_), _) => held
-            .item
-            .unread
-            .iter()
+            .unread()
             .filter(|u| match &u.part {
                 Part::Body | Part::Sockets => true,
                 Part::SocketColour => matches!(thing, Thing::SocketColour(_)),
@@ -386,37 +379,35 @@ fn unread_for(held: &Held, thing: Thing) -> Vec<Cow<'_, Unread>> {
         // open is its own reason, made once there (`price.rs`); a number of
         // it past the search's rule leaves that part open alone
         (Thing::Price | Thing::PriceCurrency | Thing::PriceSide, _) => {
-            held.price.unread().into_iter().collect()
+            held.price().unread().into_iter().collect()
         }
         // a stash item's tab is public or not as the listing state reads
         // it, joined with the price: where no listing state lists the
         // item its price says why, and that is this field's reason too
         // (C117); a character's item lacks it
-        (Thing::TabPublic, _) if held.place.kind == "stash" && held.place.public.is_none() => {
-            held.price.unread().into_iter().collect()
+        (Thing::TabPublic, _) if held.place().kind == "stash" && held.place().public.is_none() => {
+            held.price().unread().into_iter().collect()
         }
         // what the item search shows is the plan's rule's, joined with the
         // price: what left it open is its own reason, made once there
         // (`price.rs`)
-        (Thing::Site, _) => held.site.unread().into_iter().collect(),
+        (Thing::Site, _) => held.site().unread().into_iter().collect(),
         (Thing::PriceAmount, _) => held
-            .price
+            .price()
             .unread()
             .into_iter()
-            .chain(held.price.price().and_then(|p| p.amount_unread.as_ref()))
+            .chain(held.price().price().and_then(|p| p.amount_unread.as_ref()))
             .collect(),
         (Thing::PriceLot, _) => held
-            .price
+            .price()
             .unread()
             .into_iter()
-            .chain(held.price.price().and_then(|p| p.lot_unread.as_ref()))
+            .chain(held.price().price().and_then(|p| p.lot_unread.as_ref()))
             .collect(),
         // the deriver says under `reqlevel` when the Level row may have
         // been lost, so a sibling that could not be read leaves it closed
         (Thing::ReqLevel, _) => held
-            .item
-            .unread
-            .iter()
+            .unread()
             .filter(|u| match &u.part {
                 Part::Body => true,
                 Part::Field(key) => key == "reqlevel",
@@ -424,9 +415,7 @@ fn unread_for(held: &Held, thing: Thing) -> Vec<Cow<'_, Unread>> {
             })
             .collect(),
         (_, Some(key)) => held
-            .item
-            .unread
-            .iter()
+            .unread()
             .filter(|u| match &u.part {
                 Part::Body => true,
                 Part::Field(field) => field == key,
@@ -440,40 +429,40 @@ fn unread_for(held: &Held, thing: Thing) -> Vec<Cow<'_, Unread>> {
 
 /// The text values a thing has on this item: none when it lacks it, two
 /// for an item in a substash (the substash's name and its tab's).
-pub(crate) fn texts(held: &Held, thing: Thing) -> Vec<&str> {
-    let item = &held.item;
-    let place = &held.place;
-    fn one(value: &Option<String>) -> Vec<&str> {
-        value.as_deref().into_iter().collect()
+pub(crate) fn texts(held: ItemRef<'_>, thing: Thing) -> Vec<&str> {
+    let item = held.body();
+    let place = held.place();
+    fn one(value: Option<&str>) -> Vec<&str> {
+        value.into_iter().collect()
     }
     match thing {
-        Thing::Name => one(&item.name),
-        Thing::Typeline => one(&item.typeline),
-        Thing::Base => one(&item.base),
-        Thing::Note => one(&item.note),
-        Thing::Rarity => one(&item.rarity),
-        Thing::Frame => one(&item.frame),
-        Thing::Class => held.class.names(),
+        Thing::Name => one(item.name()),
+        Thing::Typeline => one(item.typeline()),
+        Thing::Base => one(item.base()),
+        Thing::Note => one(item.note()),
+        Thing::Rarity => one(item.rarity()),
+        Thing::Frame => one(item.frame()),
+        Thing::Class => held.class().names(),
         // the ids a count lists the item under (`category.rs`)
-        Thing::Category => held.category.listed().to_vec(),
-        Thing::League => one(&place.league),
-        Thing::Container => one(&place.container),
+        Thing::Category => held.category().listed().to_vec(),
+        Thing::League => one(place.league.as_deref()),
+        Thing::Container => one(place.container.as_deref()),
         Thing::Tab if place.kind == "stash" => place
             .name
             .as_deref()
             .into_iter()
             .chain(place.parent.as_ref().and_then(|p| p.name.as_deref()))
             .collect(),
-        Thing::TabType if place.kind == "stash" => one(&place.tab_type),
+        Thing::TabType if place.kind == "stash" => one(place.tab_type.as_deref()),
         // GGG's yes or no, as the closed set spells it (C117)
         Thing::TabPublic => place.public.map(yes_no).into_iter().collect(),
         Thing::TabRemoveOnly => place.remove_only.map(yes_no).into_iter().collect(),
         // the plan's rule's word (C117); a removed item lacks it
-        Thing::Site => held.site.word().into_iter().collect(),
-        Thing::PriceSide => held.price.price().map(|p| p.side).into_iter().collect(),
-        Thing::Character if place.kind == "character" => one(&place.name),
+        Thing::Site => held.site().word().into_iter().collect(),
+        Thing::PriceSide => held.price().price().map(|p| p.side).into_iter().collect(),
+        Thing::Character if place.kind == "character" => one(place.name.as_deref()),
         Thing::PriceCurrency => held
-            .price
+            .price()
             .price()
             .map(|p| p.currency.as_str())
             .into_iter()
@@ -503,17 +492,17 @@ fn yes_no(fact: bool) -> &'static str {
 
 /// A thing's number, where it is established: a socket count's is its
 /// interval's one value (`sockets.rs`).
-pub(crate) fn number(held: &Held, thing: Thing) -> Option<f64> {
+pub(crate) fn number(held: ItemRef<'_>, thing: Thing) -> Option<f64> {
     match thing {
-        Thing::Ilvl => held.item.ilvl.map(|n| n as f64),
-        Thing::ReqLevel => held.item.reqlevel.map(|n| n as f64),
-        Thing::Stack => held.item.stack.map(|n| n as f64),
+        Thing::Ilvl => held.body().ilvl().map(|n| n as f64),
+        Thing::ReqLevel => held.body().reqlevel().map(|n| n as f64),
+        Thing::Stack => held.body().stack().map(|n| n as f64),
         Thing::Sockets | Thing::Links | Thing::SocketColour(_) => {
             counted(held, thing).value().map(|n| n as f64)
         }
-        Thing::PriceAmount => held.price.price().and_then(|p| p.amount),
-        Thing::PriceLot => held.price.price().and_then(|p| p.lot).map(|n| n as f64),
-        Thing::Property(field) => crate::properties::read(field, &held.item)
+        Thing::PriceAmount => held.price().price().and_then(|p| p.amount),
+        Thing::PriceLot => held.price().price().and_then(|p| p.lot).map(|n| n as f64),
+        Thing::Property(field) => crate::properties::read(field, held.body())
             .value()
             .map(Exact::as_f64),
         _ => None,
@@ -523,11 +512,11 @@ pub(crate) fn number(held: &Held, thing: Thing) -> Option<f64> {
 /// Whether the item has the thing (C93): a socket count is had while the
 /// collection is — a count of zero is a count — and `links` while a link
 /// group is known.
-fn present(held: &Held, thing: Thing) -> bool {
+fn present(held: ItemRef<'_>, thing: Thing) -> bool {
     match thing {
-        Thing::Sockets | Thing::SocketColour(_) => held.item.sockets.is_some(),
-        Thing::Links => sockets::groups(&held.item).is_some_and(|g| g.has_group()),
-        Thing::Price => held.price.price().is_some(),
+        Thing::Sockets | Thing::SocketColour(_) => held.body().has_sockets(),
+        Thing::Links => sockets::groups_of(held.body()).is_some_and(|g| g.has_group()),
+        Thing::Price => held.price().price().is_some(),
         _ => number(held, thing).is_some() || !texts(held, thing).is_empty(),
     }
 }
@@ -536,7 +525,7 @@ fn present(held: &Held, thing: Thing) -> bool {
 /// `undecided( … )` asks and the sort marks incomplete: evidence it needs
 /// unread — for a socket count, exactly when its interval is more than
 /// one number or its collection could not be read (`sockets.rs`).
-fn open(held: &Held, thing: Thing) -> bool {
+fn open(held: ItemRef<'_>, thing: Thing) -> bool {
     if is_socket_thing(thing) {
         // a socket whose group is unread need not leave `links` open: alone
         // it is a group of one (`sockets.rs`)
@@ -549,7 +538,7 @@ fn open(held: &Held, thing: Thing) -> bool {
     // item listed under an id has one, whatever stays open beside it
     // (`category.rs`; J15, J21)
     if thing == Thing::Category {
-        return held.category.undecided();
+        return held.category().undecided();
     }
     !unread_for(held, thing).is_empty()
 }
@@ -570,9 +559,9 @@ pub(crate) enum Bucketed<'a> {
 /// [`Bucketed`] of `thing` on the item, in one evaluation: the outcome of
 /// `has:` of it, and where it is had, whether `undecided( … )` of it
 /// holds, as the two terms answer each ([`outcome`]).
-pub(crate) fn bucketed(held: &Held, thing: Thing) -> Bucketed<'_> {
+pub(crate) fn bucketed(held: ItemRef<'_>, thing: Thing) -> Bucketed<'_> {
     let number = number(held, thing);
-    let text = match (number, thing, &held.class) {
+    let text = match (number, thing, held.class()) {
         (Some(_), ..) => None,
         // the class read where it lies, not listed
         (None, Thing::Class, crate::class::Classed::Is(name)) => Some(name.as_str()),
@@ -605,10 +594,8 @@ pub(crate) fn bucketed(held: &Held, thing: Thing) -> Bucketed<'_> {
 
 /// What leaves a `linked( … )` open: the collection, a socket's group,
 /// and a socket's colour where the group asks a colour.
-fn unread_links<'a>(held: &'a Held, linked: &crate::group::Linked) -> Vec<&'a Unread> {
-    held.item
-        .unread
-        .iter()
+fn unread_links<'a>(held: ItemRef<'a>, linked: &crate::group::Linked) -> Vec<&'a Unread> {
+    held.unread()
         .filter(|u| match &u.part {
             Part::Body | Part::Sockets | Part::SocketGroup => true,
             Part::SocketColour => linked.asks_colour(),
@@ -617,15 +604,15 @@ fn unread_links<'a>(held: &'a Held, linked: &crate::group::Linked) -> Vec<&'a Un
         .collect()
 }
 
-fn shown_part(shown: Shown<'_>) -> String {
+fn shown_part(shown: Where<'_>) -> String {
     match shown {
-        Shown::Name => "name".to_string(),
-        Shown::Typeline => "typeline".to_string(),
-        Shown::Base => "base".to_string(),
-        Shown::Property(p) => p.array.clone(),
-        Shown::ItemLevel => "item level".to_string(),
-        Shown::Requires => "requirements".to_string(),
-        Shown::Line(line) => format!("{} line", line.source),
+        Where::Name => "name".to_string(),
+        Where::Typeline => "typeline".to_string(),
+        Where::Base => "base".to_string(),
+        Where::Property(p) => p.array().to_string(),
+        Where::ItemLevel => "item level".to_string(),
+        Where::Requires => "requirements".to_string(),
+        Where::Line(line) => format!("{} line", line.source()),
     }
 }
 
@@ -634,10 +621,8 @@ fn shown_part(shown: Shown<'_>) -> String {
 /// What stops this group claiming an absence on this item: the body, a
 /// source of lines the group admits, and `hybrid` — a vaal gem's base
 /// skill, whose lines are the source `hybrid` — when it admits that.
-fn unread_lines<'a>(held: &'a Held, group: &Group) -> Vec<&'a Unread> {
-    held.item
-        .unread
-        .iter()
+fn unread_lines<'a>(held: ItemRef<'a>, group: &Group) -> Vec<&'a Unread> {
+    held.unread()
         .filter(|u| match &u.part {
             Part::Body => true,
             Part::Lines(source) => group.admits(source),
@@ -662,17 +647,14 @@ fn unread_lines<'a>(held: &'a Held, group: &Group) -> Vec<&'a Unread> {
         .collect()
 }
 
-fn satisfying<'a>(held: &'a Held, asked: &'a Asked) -> impl Iterator<Item = &'a Line> {
-    held.item.lines.iter().filter(move |l| asked.holds(LineRef::of(l)))
+fn satisfying<'a>(held: ItemRef<'a>, asked: &'a Asked) -> impl Iterator<Item = LineRef<'a>> {
+    held.body().lines().filter(move |l| asked.holds(*l))
 }
 
 /// Whether some occurrence leaves what is asked open: its flags are unread
 /// and the group asks about one.
-fn open_on_a_line(held: &Held, asked: &Asked) -> bool {
-    held.item
-        .lines
-        .iter()
-        .any(|l| asked.of(LineRef::of(l)) == Truth::Undecided)
+fn open_on_a_line(held: ItemRef<'_>, asked: &Asked) -> bool {
+    held.body().lines().any(|l| asked.of(l) == Truth::Undecided)
 }
 
 /// What a slot is on the occurrences weighed, under what is asked
@@ -694,8 +676,8 @@ struct Read {
 }
 
 impl Read {
-    fn of(&mut self, asked: &Asked, slot: &str, line: &Line) {
-        let parts = asked.parts(LineRef::of(line));
+    fn of(&mut self, asked: &Asked, slot: &str, line: LineRef<'_>) {
+        let parts = asked.parts(line);
         // what each part reads, where it names the slot: the number, and
         // its place where it has one — a number that is either of two
         // rows' has none, and is known to be no number read elsewhere
@@ -727,27 +709,27 @@ impl Read {
         }
     }
 
-    fn line(asked: &Asked, slot: &str, line: &Line) -> Read {
+    fn line(asked: &Asked, slot: &str, line: LineRef<'_>) -> Read {
         let mut read = Read::default();
         read.of(asked, slot, line);
         read
     }
 
-    fn item(held: &Held, asked: &Asked, slot: &str) -> Read {
+    fn item(held: ItemRef<'_>, asked: &Asked, slot: &str) -> Read {
         let mut read = Read::default();
-        for line in &held.item.lines {
+        for line in held.body().lines() {
             read.of(asked, slot, line);
         }
         read
     }
 }
 
-fn leaves_the_slot_open(asked: &Asked, slot: &str, line: &Line) -> bool {
+fn leaves_the_slot_open(asked: &Asked, slot: &str, line: LineRef<'_>) -> bool {
     !Read::line(asked, slot, line).open.is_empty()
 }
 
 /// A sum, in units, and whether every possible contributor was readable.
-pub(crate) fn sum(held: &Held, group: &Group, slot: &str) -> (Exact, bool) {
+pub(crate) fn sum(held: ItemRef<'_>, group: &Group, slot: &str) -> (Exact, bool) {
     let read = Read::item(held, &group.whole, slot);
     let total = Exact::sum(read.added.into_iter().map(Exact::of));
     let complete = unread_lines(held, group).is_empty() && read.open.is_empty();
@@ -758,7 +740,7 @@ pub(crate) fn sum(held: &Held, group: &Group, slot: &str) -> (Exact, bool) {
 /// no slot (`totals.rs`, C94) — and whether every possible one was
 /// readable: a source the group admits unread, or an occurrence its flag
 /// leaves open, leaves the count open.
-pub(crate) fn count(held: &Held, group: &Group) -> (Exact, bool) {
+pub(crate) fn count(held: ItemRef<'_>, group: &Group) -> (Exact, bool) {
     let n = satisfying(held, &group.whole).count();
     let complete = unread_lines(held, group).is_empty() && !open_on_a_line(held, &group.whole);
     (Exact::of(n as f64), complete)
@@ -767,7 +749,7 @@ pub(crate) fn count(held: &Held, group: &Group) -> (Exact, bool) {
 /// C92's together count, asked of an item the group failed on: no
 /// occurrence meets the lower bound and the sum of the selected ones does.
 /// An occurrence that may or may not be selected establishes nothing.
-pub(crate) fn together(held: &Held, group: &Group) -> bool {
+pub(crate) fn together(held: ItemRef<'_>, group: &Group) -> bool {
     let Some(lower) = &group.together else {
         return false;
     };
@@ -784,7 +766,10 @@ pub(crate) fn together(held: &Held, group: &Group) -> bool {
 
 /// The occurrences a group's selector picks on this item: what the
 /// selector resolved to here, whatever its comparisons then made of them.
-pub(crate) fn selected<'a>(held: &'a Held, group: &'a Group) -> impl Iterator<Item = &'a Line> {
+pub(crate) fn selected<'a>(
+    held: ItemRef<'a>,
+    group: &'a Group,
+) -> impl Iterator<Item = LineRef<'a>> {
     satisfying(held, &group.selector)
 }
 
@@ -802,14 +787,14 @@ fn decided(hit: bool, has: bool, unread: bool) -> Outcome {
 /// One term asked of one item. `earlier` holds the outcomes of the terms
 /// bound before this one, which is every term an `undecided( … )` asks
 /// about.
-pub(crate) fn outcome(atom: &Atom, held: &Held, earlier: &[Outcome]) -> Outcome {
+pub(crate) fn outcome(atom: &Atom, held: ItemRef<'_>, earlier: &[Outcome]) -> Outcome {
     match atom {
         Atom::Const(value) => decided(*value, true, false),
         Atom::Text {
             thing: Thing::Text,
             test,
         } => decided(
-            held.item.displayed().any(|(_, row)| test.holds(row)),
+            held.body().displayed().any(|(_, row)| test.holds(row)),
             true,
             !unread_for(held, Thing::Text).is_empty(),
         ),
@@ -827,10 +812,10 @@ pub(crate) fn outcome(atom: &Atom, held: &Held, earlier: &[Outcome]) -> Outcome 
             // open where none does and one is open, and fails otherwise —
             // lacked where the item has no category at all
             if *thing == Thing::Category {
-                return match held.category.asked(*ids) {
+                return match held.category().asked(*ids) {
                     Holds::Yes => Outcome::Matched,
                     Holds::Open => Outcome::Undecided,
-                    Holds::No if held.category.bucket() == "none" => Outcome::Lacked,
+                    Holds::No if held.category().bucket() == "none" => Outcome::Lacked,
                     Holds::No => Outcome::Failed,
                 };
             }
@@ -838,7 +823,7 @@ pub(crate) fn outcome(atom: &Atom, held: &Held, earlier: &[Outcome]) -> Outcome 
             // whether the table, an unread frame or an unread bestiary
             // line left it there: the term is open only where one of them
             // satisfies it
-            let candidates = held.class.candidates();
+            let candidates = held.class().candidates();
             if *thing == Thing::Class && !candidates.is_empty() {
                 let possible = candidates
                     .iter()
@@ -877,7 +862,7 @@ pub(crate) fn outcome(atom: &Atom, held: &Held, earlier: &[Outcome]) -> Outcome 
             )
         }
         Atom::Links(linked) => {
-            let Some(groups) = sockets::groups(&held.item) else {
+            let Some(groups) = sockets::groups_of(held.body()) else {
                 return decided(false, false, !unread_links(held, linked).is_empty());
             };
             // a group GGG numbered is a witness where it holds whatever its
@@ -908,8 +893,8 @@ pub(crate) fn outcome(atom: &Atom, held: &Held, earlier: &[Outcome]) -> Outcome 
             }
         }
         Atom::Id(id) => {
-            let place = &held.place;
-            let hit = held.item.facts.id == *id
+            let place = held.place();
+            let hit = held.id() == *id
                 || place.id == *id
                 || place.parent.as_ref().is_some_and(|p| p.id == *id);
             decided(hit, true, false)
@@ -922,7 +907,7 @@ pub(crate) fn outcome(atom: &Atom, held: &Held, earlier: &[Outcome]) -> Outcome 
         Atom::HasComputed(named) => pseudo::present(*named, held),
         Atom::Is(flag) => decided(
             // GGG's spelling in any case, as the word was bound (B2)
-            held.item.flags.iter().any(|f| f.eq_ignore_ascii_case(flag)),
+            held.body().flags().any(|f| f.eq_ignore_ascii_case(flag)),
             true,
             !unread_flag(held, flag).is_empty(),
         ),
@@ -931,10 +916,9 @@ pub(crate) fn outcome(atom: &Atom, held: &Held, earlier: &[Outcome]) -> Outcome 
             // an occurrence that may be selected is no known absence
             !group.selects_only
                 && held
-                    .item
-                    .lines
-                    .iter()
-                    .any(|l| group.selector.of(LineRef::of(l)) != Truth::False),
+                    .body()
+                    .lines()
+                    .any(|l| group.selector.of(l) != Truth::False),
             !unread_lines(held, group).is_empty() || open_on_a_line(held, &group.whole),
         ),
         Atom::Sum { group, slot, test } => match sum(held, group, slot) {
@@ -966,7 +950,7 @@ pub(crate) fn outcome(atom: &Atom, held: &Held, earlier: &[Outcome]) -> Outcome 
 /// Every term asked of one item, in the order they were bound: the one
 /// way an item's outcomes are made, for an answer's counts and for `show
 /// --against` alike.
-pub(crate) fn asked(terms: &[Term], held: &Held, outcomes: &mut Vec<Outcome>) {
+pub(crate) fn asked(terms: &[Term], held: ItemRef<'_>, outcomes: &mut Vec<Outcome>) {
     outcomes.clear();
     for term in terms {
         let outcome = outcome(&term.atom, held, outcomes);
@@ -986,10 +970,8 @@ pub(crate) fn parts(bound: &Bound) -> Vec<&Bound> {
 /// What stops an item's flag being a no: its own key, and for the flags
 /// that live in `influences`, that object or the flag's own key in it —
 /// never a sibling's, and never `influences` for `corrupted`.
-fn unread_flag<'a>(held: &'a Held, flag: &str) -> Vec<&'a Unread> {
-    held.item
-        .unread
-        .iter()
+fn unread_flag<'a>(held: ItemRef<'a>, flag: &str) -> Vec<&'a Unread> {
+    held.unread()
         .filter(|u| match &u.part {
             Part::Body => true,
             Part::Field(key) => {
@@ -1087,11 +1069,11 @@ pub(crate) fn touched(bound: &Bound, outcomes: &[Outcome], positive: bool, out: 
 
 // ---- what an answer prints of one item --------------------------------------------------
 
-pub(crate) fn line_evidence(line: &Line) -> Evidence {
+pub(crate) fn line_evidence(line: LineRef<'_>) -> Evidence {
     Evidence::Line {
-        source: line.source.clone(),
-        flags: line.flags.clone(),
-        text: line.text.clone(),
+        source: line.source().to_string(),
+        flags: line.flags().map(str::to_string).collect(),
+        text: line.text().to_string(),
     }
 }
 
@@ -1107,7 +1089,7 @@ pub(crate) fn line_evidence(line: &Line) -> Evidence {
 pub(crate) fn evidence(
     terms: &[Term],
     term: &Term,
-    held: &Held,
+    held: ItemRef<'_>,
     outcomes: &[Outcome],
 ) -> (Vec<Evidence>, usize) {
     let blamed = match &term.atom {
@@ -1151,7 +1133,7 @@ pub(crate) fn evidence(
 pub(crate) fn against(
     terms: &[Term],
     at: usize,
-    held: &Held,
+    held: ItemRef<'_>,
     outcomes: &[Outcome],
 ) -> (Vec<Evidence>, usize) {
     let Some(term) = terms.get(at) else {
@@ -1202,7 +1184,7 @@ const SHOWN: usize = 6;
 pub(crate) fn why<'a>(
     terms: &'a [Term],
     blamed: &[usize],
-    held: &Held,
+    held: ItemRef<'_>,
 ) -> (Vec<(&'a Term, Reason)>, usize) {
     let pairs = ordered(terms, blamed, held);
     let mut parts: Vec<usize> = pairs.iter().map(|(part, _, _)| *part).collect();
@@ -1222,7 +1204,7 @@ pub(crate) fn why<'a>(
 /// first part met of each kind carrying its problem, in the order [`why`]
 /// gives: what the answer's undecided block is made of (V8; `answer.rs`).
 /// No term is named: a reason is the item's, however many terms met it.
-pub(crate) fn distinct_reasons(terms: &[Term], blamed: &[usize], held: &Held) -> Vec<Reason> {
+pub(crate) fn distinct_reasons(terms: &[Term], blamed: &[usize], held: ItemRef<'_>) -> Vec<Reason> {
     let mut out: Vec<Reason> = Vec::new();
     for (_, _, unread) in ordered(terms, blamed, held) {
         let reason = reason(&unread);
@@ -1239,7 +1221,7 @@ pub(crate) fn distinct_reasons(terms: &[Term], blamed: &[usize], held: &Held) ->
 fn ordered<'a, 'h>(
     terms: &'a [Term],
     blamed: &[usize],
-    held: &'h Held,
+    held: ItemRef<'h>,
 ) -> Vec<(usize, &'a Term, Cow<'h, Unread>)> {
     let met: Vec<(usize, Cow<'h, Unread>)> = blamed
         .iter()
@@ -1250,12 +1232,7 @@ fn ordered<'a, 'h>(
                 .map(move |unread| (i, unread))
         })
         .collect();
-    let own = |unread: &Unread| {
-        held.item
-            .unread
-            .iter()
-            .position(|u| std::ptr::eq(u, unread))
-    };
+    let own = |unread: &Unread| held.unread().position(|u| std::ptr::eq(u, unread));
     let key = |unread: &Unread| {
         (
             serde_json::to_string(&unread.part).unwrap_or_default(),
@@ -1269,9 +1246,10 @@ fn ordered<'a, 'h>(
         .collect();
     beyond.sort();
     beyond.dedup();
+    let parts = held.unread().count();
     let at = |unread: &Unread| match own(unread) {
         Some(i) => i,
-        None => held.item.unread.len() + beyond.binary_search(&key(unread)).unwrap_or(beyond.len()),
+        None => parts + beyond.binary_search(&key(unread)).unwrap_or(beyond.len()),
     };
     let mut pairs: Vec<(usize, usize, Cow<'h, Unread>)> = met
         .into_iter()
@@ -1284,13 +1262,13 @@ fn ordered<'a, 'h>(
         .collect()
 }
 
-fn everything(term: &Term, held: &Held) -> Vec<Evidence> {
+fn everything(term: &Term, held: ItemRef<'_>) -> Vec<Evidence> {
     match &term.atom {
         Atom::Text {
             thing: Thing::Text,
             test,
         } => held
-            .item
+            .body()
             .displayed()
             .filter(|(_, row)| test.holds(row))
             .map(|(shown, row)| Evidence::Shown {
@@ -1331,10 +1309,14 @@ fn everything(term: &Term, held: &Held) -> Vec<Evidence> {
             value
                 .map(|value| Evidence::Value { name, value })
                 .into_iter()
-                .chain(sockets::layout(&held.item).map(|text| Evidence::Shown {
-                    part: "sockets".to_string(),
-                    text,
-                }))
+                .chain(
+                    sockets::groups_of(held.body())
+                        .map(|g| g.layout())
+                        .map(|text| Evidence::Shown {
+                            part: "sockets".to_string(),
+                            text,
+                        }),
+                )
                 .collect()
         }
         // a property field shows its value, then what it read: the
@@ -1342,7 +1324,7 @@ fn everything(term: &Term, held: &Held) -> Vec<Evidence> {
         Atom::Number {
             thing: Thing::Property(field),
             ..
-        } => match crate::properties::read(field, &held.item) {
+        } => match crate::properties::read(field, held.body()) {
             crate::properties::FieldRead::Value {
                 value,
                 shown,
@@ -1355,8 +1337,8 @@ fn everything(term: &Term, held: &Held) -> Vec<Evidence> {
                 value: number_json(value.as_f64()),
             })
             .chain(shown.into_iter().map(|p| Evidence::Shown {
-                part: p.array.clone(),
-                text: p.text.clone(),
+                part: p.array().to_string(),
+                text: p.text().to_string(),
             }))
             .chain(lines.into_iter().map(line_evidence))
             .collect(),
@@ -1375,7 +1357,7 @@ fn everything(term: &Term, held: &Held) -> Vec<Evidence> {
             .into_iter()
             .collect(),
         // the link groups that hold, as the game shows each
-        Atom::Links(linked) => match sockets::groups(&held.item) {
+        Atom::Links(linked) => match sockets::groups_of(held.body()) {
             Some(groups) => groups
                 .each()
                 .iter()
@@ -1454,7 +1436,7 @@ fn everything(term: &Term, held: &Held) -> Vec<Evidence> {
 /// One piece of what a row shows: an occurrence of the item, kept as the
 /// occurrence it is until it is shown, or any other evidence.
 pub(crate) enum Piece<'a> {
-    Line(&'a Line),
+    Line(LineRef<'a>),
     Other(Evidence),
 }
 
@@ -1473,11 +1455,11 @@ impl Piece<'_> {
 /// occurrences it selects, a computed value its inputs, a sum inside it
 /// its own terms. An occurrence an earlier term showed is shown once; two
 /// identical occurrences one term reads are two.
-fn weighed_shown(text: &str, terms: &[WeighedKey], held: &Held) -> Vec<Evidence> {
+fn weighed_shown(text: &str, terms: &[WeighedKey], held: ItemRef<'_>) -> Vec<Evidence> {
     fn each<'a>(
         terms: &[WeighedKey],
-        held: &'a Held,
-        shown: &mut Vec<&'a Line>,
+        held: ItemRef<'a>,
+        shown: &mut Vec<LineRef<'a>>,
         out: &mut Vec<Evidence>,
     ) {
         // every term of every level is visited: a term's value is
@@ -1491,10 +1473,9 @@ fn weighed_shown(text: &str, terms: &[WeighedKey], held: &Held) -> Vec<Evidence>
             }
             let pieces: Vec<Piece<'a>> = match &term.key {
                 SortKey::Sum { group, .. } => held
-                    .item
-                    .lines
-                    .iter()
-                    .filter(|line| group.whole.holds(LineRef::of(line)))
+                    .body()
+                    .lines()
+                    .filter(|line| group.whole.holds(*line))
                     .map(Piece::Line)
                     .collect(),
                 SortKey::Pseudo { named, .. } => pseudo::pieces(*named, held),
@@ -1510,8 +1491,7 @@ fn weighed_shown(text: &str, terms: &[WeighedKey], held: &Held) -> Vec<Evidence>
             let before = shown.len();
             for piece in pieces {
                 match piece {
-                    Piece::Line(line)
-                        if shown[..before].iter().any(|met| std::ptr::eq(*met, line)) => {}
+                    Piece::Line(line) if shown[..before].iter().any(|met| met.is(line)) => {}
                     Piece::Line(line) => {
                         shown.push(line);
                         out.push(line_evidence(line));
@@ -1538,23 +1518,22 @@ fn weighed_shown(text: &str, terms: &[WeighedKey], held: &Held) -> Vec<Evidence>
 /// where a flag is asked, its numbers where a number is (`slot`), or
 /// where the group is more than a selector.
 pub(crate) fn unread_of_sum<'a>(
-    held: &'a Held,
+    held: ItemRef<'a>,
     group: &Group,
     slot: Option<&str>,
 ) -> Vec<&'a Unread> {
     let mut unread = unread_lines(held, group);
     let open: Vec<usize> = held
-        .item
-        .lines
-        .iter()
+        .body()
+        .lines()
         .enumerate()
         .filter(|(_, l)| match slot {
-            Some(slot) => leaves_the_slot_open(&group.whole, slot, l),
-            None => group.whole.of(LineRef::of(l)) == Truth::Undecided,
+            Some(slot) => leaves_the_slot_open(&group.whole, slot, *l),
+            None => group.whole.of(*l) == Truth::Undecided,
         })
         .map(|(at, _)| at)
         .collect();
-    unread.extend(held.item.unread.iter().filter(|u| {
+    unread.extend(held.unread().filter(|u| {
         let asked = match &u.part {
             Part::Flags(_) => group.asks_a_flag,
             Part::Numbers(_) => slot.is_some() || !group.selects_only,
@@ -1569,7 +1548,7 @@ pub(crate) fn unread_of_sum<'a>(
 /// and a reason made where the evidence is read — a total with no
 /// definition for the realm, a property displayed as no number
 /// (`pseudo.rs`).
-fn unread_of<'a>(atom: &Atom, held: &'a Held) -> Vec<Cow<'a, Unread>> {
+fn unread_of<'a>(atom: &Atom, held: ItemRef<'a>) -> Vec<Cow<'a, Unread>> {
     let borrowed = |unread: Vec<&'a Unread>| unread.into_iter().map(Cow::Borrowed).collect();
     match atom {
         // a category term rests on what left the ids it picked open, and
@@ -1579,9 +1558,9 @@ fn unread_of<'a>(atom: &Atom, held: &'a Held) -> Vec<Cow<'a, Unread>> {
             ids,
             ..
         } => borrowed(crate::category::unread(
-            &held.item,
-            &held.class,
-            &held.category,
+            held.body(),
+            held.class(),
+            held.category(),
             Some(*ids),
         )),
         Atom::Text { thing, .. }
@@ -1603,7 +1582,7 @@ fn unread_of<'a>(atom: &Atom, held: &'a Held) -> Vec<Cow<'a, Unread>> {
 /// What left a value open on an item, as `--sort` takes it: of a sum of
 /// several (C215), what each term left open that is open, and each
 /// product the units could not hold, a reason of its own.
-fn unread_of_key<'a>(key: &SortKey, held: &'a Held) -> Vec<Cow<'a, Unread>> {
+fn unread_of_key<'a>(key: &SortKey, held: ItemRef<'a>) -> Vec<Cow<'a, Unread>> {
     match key {
         SortKey::Projection { group, slot } | SortKey::Sum { group, slot } => {
             unread_of_sum(held, group, Some(slot.as_str()))
@@ -1661,7 +1640,7 @@ struct WeighedRead {
 /// the units cannot hold, or a product or a sum past ten whole digits,
 /// leaves the item open with a reason that says so — never a rounded
 /// number, and never one a float compares past what it tells apart.
-fn weighed(text: &str, terms: &[WeighedKey], held: &Held) -> WeighedRead {
+fn weighed(text: &str, terms: &[WeighedKey], held: ItemRef<'_>) -> WeighedRead {
     let mut read = WeighedRead {
         total: Exact::default(),
         read: false,
@@ -1740,7 +1719,7 @@ fn unheld(problem: String) -> Unread {
 /// What left a term open on an item, by what was unread: the kinds the
 /// counts view tallies beneath an `undecided` bucket (C105). The reasons
 /// themselves stay on the item.
-pub(crate) fn unread_kinds(atom: &Atom, held: &Held) -> Vec<String> {
+pub(crate) fn unread_kinds(atom: &Atom, held: ItemRef<'_>) -> Vec<String> {
     let mut kinds: Vec<String> = unread_of(atom, held)
         .into_iter()
         .map(|unread| reason(&unread).unread)
@@ -1789,7 +1768,7 @@ fn reason(unread: &Unread) -> Reason {
 /// number, the occurrence whose slot is the largest — the first of them
 /// where several tie — a sum's contributors, a computed value's inputs;
 /// bounded as a term's evidence is, the rest counted.
-pub(crate) fn sorted_by(key: &SortKey, held: &Held) -> (Vec<Evidence>, usize) {
+pub(crate) fn sorted_by(key: &SortKey, held: ItemRef<'_>) -> (Vec<Evidence>, usize) {
     let mut all = sorted_whole(key, held);
     let left_out = all.len().saturating_sub(SHOWN);
     all.truncate(SHOWN);
@@ -1798,7 +1777,7 @@ pub(crate) fn sorted_by(key: &SortKey, held: &Held) -> (Vec<Evidence>, usize) {
 
 /// What [`sorted_by`] shows before its bound: what a comparison on the
 /// value cuts by its own.
-fn sorted_whole(key: &SortKey, held: &Held) -> Vec<Evidence> {
+fn sorted_whole(key: &SortKey, held: ItemRef<'_>) -> Vec<Evidence> {
     match key {
         SortKey::Number(thing) => number(held, *thing)
             .map(|n| Evidence::Value {
@@ -1812,12 +1791,11 @@ fn sorted_whole(key: &SortKey, held: &Held) -> Vec<Evidence> {
                 .added
                 .into_iter()
                 .reduce(f64::max);
-            held.item
-                .lines
-                .iter()
+            held.body()
+                .lines()
                 .filter(|line| {
                     largest.is_some_and(|most| {
-                        Read::line(&group.whole, slot, line).added.contains(&most)
+                        Read::line(&group.whole, slot, *line).added.contains(&most)
                     })
                 })
                 .take(1)
@@ -1846,7 +1824,7 @@ pub(crate) enum Scalar {
     Incomplete(Option<Exact>),
 }
 
-pub(crate) fn scalar(key: &SortKey, held: &Held) -> Scalar {
+pub(crate) fn scalar(key: &SortKey, held: ItemRef<'_>) -> Scalar {
     match key {
         SortKey::Number(thing) if is_socket_thing(*thing) => match counted(held, *thing) {
             Counted::Absent if open(held, *thing) => Scalar::Incomplete(None),
@@ -1891,7 +1869,7 @@ pub(crate) fn scalar(key: &SortKey, held: &Held) -> Scalar {
 }
 
 /// A sum of several values' scalar (C215; [`weighed`]).
-fn scalar_of_weighed(text: &str, terms: &[WeighedKey], held: &Held) -> Scalar {
+fn scalar_of_weighed(text: &str, terms: &[WeighedKey], held: ItemRef<'_>) -> Scalar {
     match weighed(text, terms, held) {
         WeighedRead { lacked: true, .. } => Scalar::None,
         WeighedRead {

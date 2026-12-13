@@ -105,6 +105,7 @@ use std::sync::LazyLock;
 
 use serde::{Deserialize, Serialize};
 
+use crate::corpus::BodyRef;
 use crate::corpus::REALMS;
 use crate::derive::{Item, Part, Unread};
 
@@ -179,7 +180,10 @@ pub fn captured(item: &Item) -> Captured {
 /// bestiary line, and that unread base leaves no class open. One maker
 /// (rule 10 of the crate): a class term's reasons, `undecided(class)` and a
 /// count's bucket read this.
-pub(crate) fn unread<'a>(item: &'a Item, class: &'a Classed) -> impl Iterator<Item = &'a Unread> {
+pub(crate) fn unread<'a>(
+    item: BodyRef<'a>,
+    class: &'a Classed,
+) -> impl Iterator<Item = &'a Unread> {
     let open = match class {
         Classed::Is(_) => false,
         Classed::All(names) => names.is_empty(),
@@ -194,10 +198,12 @@ pub(crate) fn unread<'a>(item: &'a Item, class: &'a Classed) -> impl Iterator<It
 /// category's reasons are these too (`category.rs`), where an id is open
 /// while the class is established — a beast's colour by its unread name,
 /// `currency` on a stack of orbs whose bestiary line could not be read.
-pub(crate) fn rests_on<'a>(item: &'a Item, class: &'a Classed) -> impl Iterator<Item = &'a Unread> {
+pub(crate) fn rests_on<'a>(
+    item: BodyRef<'a>,
+    class: &'a Classed,
+) -> impl Iterator<Item = &'a Unread> {
     let frame_decides = class.frame_unread();
-    item.unread
-        .iter()
+    item.unread()
         .filter(move |u| match &u.part {
             Part::Body => true,
             Part::Field(key) => {

@@ -277,7 +277,6 @@ pub fn held_to_fresh<C: std::borrow::Borrow<Corpus>>(
     if *held != reference {
         let first = held
             .items()
-            .iter()
             .zip(reference.items())
             .find(|(held, fresh)| held != fresh)
             .map(|(held, fresh)| format!("{held:#?}\nwhere the reference holds\n{fresh:#?}"))
@@ -286,7 +285,7 @@ pub fn held_to_fresh<C: std::borrow::Borrow<Corpus>>(
     }
     // and the kept form holds every item of it: what is kept of each
     // comes back from its bytes as it was (`kept.rs`)
-    let kept: Vec<Kept> = held.items().iter().map(|held| Kept::of(held)).collect();
+    let kept: Vec<Kept> = held.items().map(|held| Kept::of(held)).collect();
     assert!(
         kept::decode(&kept::encode(&kept)).as_ref() == Some(&kept),
         "the corpus's items do not come back from the bytes kept of them"
@@ -296,9 +295,9 @@ pub fn held_to_fresh<C: std::borrow::Borrow<Corpus>>(
     // is no part of a corpus's equality, being made at its first use
     let by_id = |corpus: &Corpus, which: &str| {
         for fresh in reference.items() {
-            let id = &fresh.item.facts.id;
+            let id = fresh.id();
             assert!(
-                corpus.held(id) == Some(&**fresh),
+                corpus.held(id) == Some(fresh),
                 "the {which} load does not hand over {id} by its id as the reference holds it"
             );
         }

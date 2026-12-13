@@ -36,8 +36,8 @@ use std::sync::{Arc, Mutex, PoisonError, mpsc};
 
 use crate::category::Category;
 use crate::class::Classed;
-use crate::corpus::Held;
-use crate::derive::{Item, Part};
+use crate::corpus::ItemRef;
+use crate::derive::Item;
 use acquisition_store::corpus::Holding;
 
 /// What is kept of one held item: what was derived from its row and its
@@ -66,16 +66,8 @@ keep_struct!(Kept {
 impl Kept {
     /// What a held item holds of these: the item without the reason its
     /// place added.
-    pub fn of(held: &Held) -> Kept {
-        let mut item = held.item.clone();
-        item.unread.retain(|unread| unread.part != Part::TabType);
-        Kept {
-            item,
-            class: held.class.clone(),
-            category: held.category.clone(),
-            note: held.note.clone(),
-            note_unread: held.note_unread,
-        }
+    pub fn of(held: ItemRef<'_>) -> Kept {
+        held.kept()
     }
 }
 

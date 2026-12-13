@@ -43,8 +43,10 @@ pub struct BodyRef<'a> {
     item: &'a Item,
 }
 
-/// An item in a corpus (the module doc).
-#[derive(Debug, Clone, Copy)]
+/// An item in a corpus (the module doc). Two are equal where the items
+/// they stand for are, whatever corpus holds each: what a reference
+/// corpus is compared by.
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ItemRef<'a> {
     held: &'a Held,
 }
@@ -178,7 +180,9 @@ impl<'a> BodyRef<'a> {
 
     /// Every yes the body says, as GGG spells them, sorted.
     #[inline]
-    pub fn flags(self) -> impl ExactSizeIterator<Item = &'a str> + DoubleEndedIterator + Clone + 'a {
+    pub fn flags(
+        self,
+    ) -> impl ExactSizeIterator<Item = &'a str> + DoubleEndedIterator + Clone + 'a {
         self.item.flags.iter().map(String::as_str)
     }
 
@@ -196,6 +200,21 @@ impl<'a> BodyRef<'a> {
         self,
     ) -> impl ExactSizeIterator<Item = PropRef<'a>> + DoubleEndedIterator + Clone + 'a {
         self.item.requirements.iter().map(PropRef::of)
+    }
+
+    /// The properties the deriver keeps for `array`: the requirements, or
+    /// the displayed properties, of every other array among them.
+    #[inline]
+    pub fn properties_in(
+        self,
+        array: &str,
+    ) -> impl ExactSizeIterator<Item = PropRef<'a>> + DoubleEndedIterator + Clone + 'a {
+        let held = if array == "requirements" {
+            &self.item.requirements
+        } else {
+            &self.item.properties
+        };
+        held.iter().map(PropRef::of)
     }
 
     /// The displayed occurrences of lines, in order.
@@ -222,7 +241,10 @@ impl<'a> BodyRef<'a> {
     /// carries no `sockets`.
     #[inline]
     pub fn sockets(self) -> Option<Sockets<'a>> {
-        self.item.sockets.as_deref().map(|sockets| Sockets { sockets })
+        self.item
+            .sockets
+            .as_deref()
+            .map(|sockets| Sockets { sockets })
     }
 
     /// What the deriver met and could not read of the body.
@@ -242,10 +264,15 @@ impl<'a> BodyRef<'a> {
         ]
         .into_iter()
         .filter_map(|(shown, text)| text.map(|text| (shown, text)));
-        let properties = self
-            .properties()
-            .flat_map(|p| p.text().split('\n').map(move |row| (Where::Property(p), row)));
-        let item_level = item.item_level.as_deref().map(|row| (Where::ItemLevel, row));
+        let properties = self.properties().flat_map(|p| {
+            p.text()
+                .split('\n')
+                .map(move |row| (Where::Property(p), row))
+        });
+        let item_level = item
+            .item_level
+            .as_deref()
+            .map(|row| (Where::ItemLevel, row));
         let requires = item.requires.as_deref().map(|row| (Where::Requires, row));
         let lines = self
             .lines()
@@ -313,7 +340,7 @@ impl<'a> Where<'a> {
 impl<'a> ItemRef<'a> {
     /// The handle of a held item: the corpus's alone.
     #[inline]
-    pub(super) fn of(held: &'a Held) -> ItemRef<'a> {
+    pub(crate) fn of(held: &'a Held) -> ItemRef<'a> {
         ItemRef { held }
     }
 
@@ -365,6 +392,12 @@ impl<'a> ItemRef<'a> {
     #[inline]
     pub fn site(self) -> &'a Sited {
         &self.held.site
+    }
+
+    /// What is kept of the item (`kept.rs`).
+    #[inline]
+    pub(crate) fn kept(self) -> crate::kept::Kept {
+        self.held.kept()
     }
 
     /// Whether this is the very item `other` is, of one corpus.
@@ -517,4 +550,3 @@ impl<'a> PropRef<'a> {
         Cow::Borrowed(self.property)
     }
 }
-

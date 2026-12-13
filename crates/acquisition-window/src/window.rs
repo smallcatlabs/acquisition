@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use acquisition_search::SearchError;
 use acquisition_search::answer::{Request, Scope};
-use acquisition_search::corpus::{Basis, Corpus, Held, Holder, REALMS, Realm, reread};
+use acquisition_search::corpus::{Basis, Corpus, Holder, ItemRef, REALMS, Realm, reread};
 use acquisition_search::places::{Kind, Reading};
 use acquisition_store::{Annotations, Store};
 
@@ -350,8 +350,8 @@ impl Listed<'_> {
             return Ok(None);
         };
         let lies = [
-            Some(&held.place.id),
-            held.place.parent.as_ref().map(|p| &p.id),
+            Some(&held.place().id),
+            held.place().parent.as_ref().map(|p| &p.id),
         ];
         for segment in outline.segments() {
             let Segment::Items(items) = segment else {
@@ -364,7 +364,7 @@ impl Listed<'_> {
             {
                 continue;
             }
-            if let Some(nth) = outline::nth_of(self.under(search), items, &held.item.facts.id)? {
+            if let Some(nth) = outline::nth_of(self.under(search), items, held.id())? {
                 return Ok(outline.row_of(items, nth));
             }
         }
@@ -372,13 +372,13 @@ impl Listed<'_> {
     }
 
     /// The picked item, where it lies in the league shown.
-    fn picked(&self, search: &Search) -> Option<&Held> {
+    fn picked(&self, search: &Search) -> Option<ItemRef<'_>> {
         search
             .pick()
             .and_then(|id| self.corpus.held(id))
             .filter(|held| {
-                held.place.realm == self.league.realm
-                    && held.place.league.as_deref() == Some(self.league.name.as_str())
+                held.place().realm == self.league.realm
+                    && held.place().league.as_deref() == Some(self.league.name.as_str())
             })
     }
 
@@ -490,7 +490,7 @@ impl Listed<'_> {
                 drawn,
                 reveal,
             },
-            pick: picked.map(|held| held.item.facts.id.clone()),
+            pick: picked.map(|held| held.id().to_string()),
             card: picked.map(card),
         })
     }
@@ -516,18 +516,18 @@ impl Listed<'_> {
     }
 }
 
-/// The picked item's card: its panel, of the corpus's row whole
-/// (`held.item`), so no shown item is asked of the corpus; its name, its
-/// frame and its art; and where it lies.
-fn card(held: &Held) -> Card {
-    let item = &held.item;
+/// The picked item's card: its panel, of the corpus's item as a
+/// document (`ItemRef::document`), so no shown item is asked of the
+/// corpus; its name, its frame and its art; and where it lies.
+fn card(held: ItemRef<'_>) -> Card {
+    let item = held.document();
     Card {
         id: item.facts.id.clone(),
         name: columns::names(&item.name, &item.typeline),
         frame: item.frame.clone(),
         icon: item.icon.clone(),
-        blocks: acquisition_search::panel::panel(item),
-        lies: lies(&held.place),
+        blocks: acquisition_search::panel::panel(&item),
+        lies: lies(held.place()),
     }
 }
 

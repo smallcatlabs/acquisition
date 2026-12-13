@@ -64,11 +64,11 @@ use serde::Serialize;
 use crate::answer::{QueryInput, QueryOut};
 use crate::bind::{Bound, Query};
 use crate::class::Classed;
-use crate::corpus::Held;
 use crate::corpus::{
     Basis, Place, category_tables, celled, class_table, currency_table, locations, moved, placed,
     reread, still_at, tab_type_unread,
 };
+use crate::corpus::{BodyRef, Held, ItemRef};
 use crate::derive::{Facts, Item, Line, derive};
 use crate::error::SearchError;
 use crate::eval::number_json;
@@ -280,21 +280,17 @@ impl ShownItem {
     /// The one maker: what `show` carries of a held item — its lines taken
     /// out of it, each with its slots and its limit; its class; its
     /// category as `show` says it, made from the ids the corpus holds; its
-    /// price. It takes the item whole, so a caller that borrows its
-    /// `Held` from a corpus clones it first; the place stays the caller's
-    /// (`show` gives a socketed item's parent by id, a corpus by name).
-    pub(crate) fn of(held: Held, categories: &crate::category::Tables) -> ShownItem {
-        let Held {
-            mut item,
-            class,
-            category,
-            price,
-            place: _,
-            // a row says it, once (`answer::Row`): `show` takes the item
-            site: _,
-            note: _,
-            note_unread: _,
-        } = held;
+    /// price. It takes the item whole through the document door; the
+    /// place stays the caller's (`show` gives a socketed item's parent by
+    /// id, a corpus by name), and what the site shows a row says, once
+    /// (`answer::Row`).
+    pub(crate) fn of(held: ItemRef<'_>, categories: &crate::category::Tables) -> ShownItem {
+        let mut item = held.document().into_owned();
+        let (class, category, price) = (
+            held.class().clone(),
+            held.category().clone(),
+            held.price().clone(),
+        );
         let lines = std::mem::take(&mut item.lines)
             .into_iter()
             .map(|line| ShownLine {
@@ -502,22 +498,22 @@ fn number_fields(item: &Item) -> Vec<(Displayed, String, f64)> {
                 value,
                 shown,
                 lines,
-            } = crate::properties::read(field, item)
+            } = crate::properties::read(field, BodyRef::of(item))
             else {
                 continue;
             };
             let ([property], []) = (shown.as_slice(), lines.as_slice()) else {
                 continue;
             };
-            let at = |list: &[crate::derive::Property]| {
-                list.iter().position(|p| std::ptr::eq(p, *property))
+            let at = |mut list: std::slice::Iter<'_, crate::derive::Property>| {
+                list.position(|p| property.is(crate::corpus::PropRef::of(p)))
             };
             let side = match field.reads() {
                 Reads::Numerator => Side::Numerator,
                 Reads::Denominator => Side::Denominator,
                 _ => Side::Whole,
             };
-            let place = match (at(&item.properties), at(&item.requirements)) {
+            let place = match (at(item.properties.iter()), at(item.requirements.iter())) {
                 (Some(i), _) => Displayed::Property(i, field.value_at(), side),
                 (None, Some(i)) => Displayed::Requirement(i, field.value_at()),
                 (None, None) => continue,
@@ -585,7 +581,7 @@ fn truth_word(truth: Truth) -> &'static str {
     }
 }
 
-fn against_held(query: &Query, held: &Held) -> Against {
+fn against_held(query: &Query, held: ItemRef<'_>) -> Against {
     let mut outcomes = Vec::with_capacity(query.terms.len());
     eval::asked(&query.terms, held, &mut outcomes);
     let nodes = crate::tree::nodes(&query.root)
@@ -781,31 +777,33 @@ fn read_one(
     } = joined.pop().unwrap_or_else(price::Joined::uncovered);
     let place = Place { public, ..place };
     // the item held as a corpus holds each of its items
-    let held = Held {
-        category: categories.of(&item, &class),
-        class,
+    let category = categories.of(&item, &class);
+    let held = Held::new(
         item,
         place,
-        price: priced,
+        class,
+        category,
+        priced,
         site,
         note,
         note_unread,
-    };
+    );
+    let held = ItemRef::of(&held);
     // the query read in the item's realm, its scope: a site search whose
     // URL names another is refused as a search in that realm would never
     // hold the item; then the held item asked by the one evaluator
     let against = against
         .map(|input| -> Result<Against, SearchError> {
-            let realm = crate::corpus::Realm::One(held.place.realm.clone());
+            let realm = crate::corpus::Realm::One(held.place().realm.clone());
             let read = input.read(Some(&realm))?;
-            let mut against = against_held(&read.query, &held);
+            let mut against = against_held(&read.query, held);
             against.query.trade = read
                 .translation
                 .map(|t| crate::answer::TradeOut::of(t, &realm));
             Ok(against)
         })
         .transpose()?;
-    let place = held.place.clone();
+    let place = held.place().clone();
     let ShownItem {
         item,
         class,

@@ -391,16 +391,15 @@ impl Groups<'_> {
             letters
         };
         let counts = |members: &[usize], others: usize| {
-            let of: Vec<SocketRead<'_>> =
-                members.iter().filter_map(|i| self.sockets.get(*i)).collect();
+            let of: Vec<SocketRead<'_>> = members
+                .iter()
+                .filter_map(|i| self.sockets.get(*i))
+                .collect();
             let unread = of.iter().filter(|s| s.colour_unread).count();
             let colours = letters(&of)
                 .into_iter()
                 .map(|letter| {
-                    let known = of
-                        .iter()
-                        .filter(|s| s.colour == Some(&*letter))
-                        .count();
+                    let known = of.iter().filter(|s| s.colour == Some(&*letter)).count();
                     let high = known + unread + self.unplaced_of(&letter, members) + self.junk;
                     (letter, Counted::Range { low: known, high })
                 })

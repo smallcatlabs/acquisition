@@ -986,13 +986,9 @@ fn review_a_stash_tabs_type_the_store_could_not_read_is_unread() {
     // type moves no item row, and the bytes kept of the item are the same
     let kept_of_odd = |s: &Store| {
         let corpus = load(s, Some("pc"));
-        let odd = corpus
-            .items()
-            .iter()
-            .find(|held| held.item.facts.id == "odd")
-            .unwrap();
+        let odd = corpus.items().find(|held| held.id() == "odd").unwrap();
         (
-            odd.item.unread.len(),
+            odd.unread().count(),
             acquisition_search::kept::encode(&[acquisition_search::kept::Kept::of(odd)]),
         )
     };

@@ -360,7 +360,7 @@ use serde_json::Value as Json;
 
 use crate::bind::{self, Atom, Query, Term, Thing};
 use crate::corpus::{
-    Basis, Corpus, Coverage, FetchSpan, FetchedLocation, Fx, Held, Place, Realm, Within,
+    Basis, Corpus, Coverage, FetchSpan, FetchedLocation, Fx, ItemRef, Place, Realm, Within,
 };
 use crate::counts;
 use crate::error::{LanguageError, SearchError};
@@ -1373,8 +1373,8 @@ impl OrderWord {
     /// Whether `held` stands last under it because what it compares of
     /// the item was not read (C93): an unread price, as a sort by a value
     /// says an unread number. An item that lacks it stands last unsaid.
-    fn unread(&self, held: &Held) -> bool {
-        self.by == By::Price && matches!(held.price.rank(), crate::price::PriceRank::Unread)
+    fn unread(&self, held: ItemRef<'_>) -> bool {
+        self.by == By::Price && matches!(held.price().rank(), crate::price::PriceRank::Unread)
     }
 }
 
@@ -2437,7 +2437,7 @@ pub struct Valued {
 }
 
 impl Valued {
-    fn of(key: &bind::SortKey, held: &crate::corpus::Held) -> Valued {
+    fn of(key: &bind::SortKey, held: ItemRef<'_>) -> Valued {
         let (shows, left_out) = eval::sorted_by(key, held);
         let (value, status) = match eval::scalar(key, held) {
             Scalar::Value(n) => (Some(eval::number_json(n.as_f64())), None),
@@ -2516,7 +2516,7 @@ pub struct Suggestion {
 /// term over the item, then the tree at its root. The places document
 /// tries a place's own terms by it against a match whose id is the
 /// place's (`places.rs`); a query is evaluated by [`matched_at`].
-pub(crate) fn is_true(query: &Query, held: &Held) -> bool {
+pub(crate) fn is_true(query: &Query, held: ItemRef<'_>) -> bool {
     let mut outcomes = Vec::with_capacity(query.terms.len());
     eval::asked(&query.terms, held, &mut outcomes);
     eval::truth(&query.bound, &outcomes) == Truth::True
@@ -2601,7 +2601,7 @@ fn subject(corpus: &Corpus, at: &[usize]) -> (usize, Option<FetchSpan>) {
     }
     let places: Vec<&Place> = marked
         .iter()
-        .map(|&(_, first)| &corpus.items[first].place)
+        .map(|&(_, first)| corpus.item(first).place())
         .collect();
     let fetched: Vec<(i64, &Place)> = places
         .iter()
@@ -2647,7 +2647,7 @@ fn ordered(
     desc: bool,
 ) -> Vec<usize> {
     let mut order: Vec<usize> = (0..matches.len()).collect();
-    let held = |m: &(usize, Vec<Outcome>)| &corpus.items[m.0];
+    let held = |m: &(usize, Vec<Outcome>)| corpus.item(m.0);
     let text = Written::of;
     match sort {
         None => {}
@@ -2669,7 +2669,7 @@ fn ordered(
             By::Base => {
                 let bases: Vec<_> = matches
                     .iter()
-                    .map(|m| held(m).item.base.clone().map(text))
+                    .map(|m| held(m).body().base().map(|base| text(base.to_string())))
                     .collect();
                 lacking_last(&mut order, &bases, desc);
             }
@@ -2680,7 +2680,7 @@ fn ordered(
                 let places: Vec<(bool, Vec<Written>)> = matches
                     .iter()
                     .map(|m| {
-                        let place = &held(m).place;
+                        let place = held(m).place();
                         let parts = place
                             .league
                             .iter()
@@ -2701,12 +2701,13 @@ fn ordered(
             }
             By::Fetched => {
                 let fetched: Vec<Option<i64>> =
-                    matches.iter().map(|m| held(m).place.fetched_at).collect();
+                    matches.iter().map(|m| held(m).place().fetched_at).collect();
                 lacking_last(&mut order, &fetched, desc);
             }
             By::Price => {
                 use crate::price::PriceRank;
-                let prices: Vec<PriceRank> = matches.iter().map(|m| held(m).price.rank()).collect();
+                let prices: Vec<PriceRank> =
+                    matches.iter().map(|m| held(m).price().rank()).collect();
                 // the currencies in the table's order either way, an
                 // unpriced and an unread price after them all
                 let currency = |rank: &PriceRank| match rank {
@@ -2807,7 +2808,7 @@ pub fn indices(
     let order = ordered(corpus, &matches, sort.as_ref().map(|(_, key)| key), *desc);
     let mut at: HashMap<&str, usize> = HashMap::with_capacity(ids.len());
     for (n, m) in order.iter().enumerate() {
-        let id = corpus.items[matches[*m].0].item.facts.id.as_str();
+        let id = corpus.item(matches[*m].0).id();
         if ids.contains(&id) {
             at.insert(id, n);
         }
@@ -3054,7 +3055,7 @@ fn evaluated(corpus: &Corpus, query: &Query, at: &[usize]) -> Matching {
     let parts = eval::parts(&query.bound);
     let mut part_matched = vec![0usize; parts.len()];
     for &at in at {
-        let held = &corpus.items[at];
+        let held = corpus.item(at);
         eval::asked(&query.terms, held, &mut outcomes);
         if matches.is_empty() {
             for (n, part) in parts.iter().enumerate() {
@@ -3097,7 +3098,7 @@ fn evaluated(corpus: &Corpus, query: &Query, at: &[usize]) -> Matching {
                         reasons.push(UndecidedReason {
                             reason,
                             example: Example {
-                                id: held.item.facts.id.clone(),
+                                id: held.id().to_string(),
                                 name: label(held),
                             },
                         });
@@ -3384,7 +3385,7 @@ fn matched_on(
     let view = view.stacked(|key| {
         matches
             .iter()
-            .any(|(at, _)| matches!(eval::scalar(key, &corpus.items[*at]), Scalar::Value(_)))
+            .any(|(at, _)| matches!(eval::scalar(key, corpus.item(*at)), Scalar::Value(_)))
     })?;
 
     let terms: Vec<TermOut> = query
@@ -3529,21 +3530,23 @@ fn matched_on(
         .take(limit)
         .map(|&m| {
             let (at, outcomes) = &matches[m];
-            let held = &corpus.items[*at];
+            let held = corpus.item(*at);
+            // a row is printed: the item as a document
+            let item = held.document();
             let mut touched = Vec::new();
             eval::touched(&query.bound, outcomes, true, &mut touched);
             Row {
-                id: held.item.facts.id.clone(),
-                name: held.item.name.clone(),
-                typeline: held.item.typeline.clone(),
-                base: held.item.base.clone(),
-                rarity: held.item.rarity.clone(),
-                icon: icon.then(|| held.item.icon.clone()),
-                place: held.place.clone(),
-                removed_at: held.item.facts.removed_at,
+                id: item.facts.id.clone(),
+                name: item.name.clone(),
+                typeline: item.typeline.clone(),
+                base: item.base.clone(),
+                rarity: item.rarity.clone(),
+                icon: icon.then(|| item.icon.clone()),
+                place: held.place().clone(),
+                removed_at: item.facts.removed_at,
                 removed_at_age: None,
-                site: held.site.word(),
-                site_undecided: held.site.unread().map(|u| u.problem.clone()),
+                site: held.site().word(),
+                site_undecided: held.site().unread().map(|u| u.problem.clone()),
                 matched: touched
                     .into_iter()
                     .map(|i| {
@@ -3565,8 +3568,7 @@ fn matched_on(
                     Some((_, Order::Word(word))) if word.unread(held) => Some(INCOMPLETE),
                     _ => None,
                 },
-                shown: categories
-                    .map(|tables| crate::show::ShownItem::of(Held::clone(held), tables)),
+                shown: categories.map(|tables| crate::show::ShownItem::of(held, tables)),
             }
         })
         .collect();
@@ -3819,7 +3821,7 @@ fn stake(
     let other = bind::bind(&replaced(root, &reading.path, vec![reading.node.clone()]))?;
     let (mut adds, mut drops) = (0usize, 0usize);
     let mut outcomes = Vec::with_capacity(other.terms.len());
-    for (held, truth) in scope.iter().map(|at| &corpus.items[*at]).zip(truths) {
+    for (held, truth) in scope.iter().map(|at| corpus.item(*at)).zip(truths) {
         eval::asked(&other.terms, held, &mut outcomes);
         match (eval::truth(&other.bound, &outcomes), truth) {
             (Truth::True, Truth::False) => adds += 1,
@@ -4014,10 +4016,10 @@ fn account_is(corpus: &Corpus, account: &str) -> bool {
 }
 
 /// What an item is called where a whole row is too much.
-fn label(held: &Held) -> Option<String> {
-    match (&held.item.name, &held.item.typeline) {
+fn label(held: ItemRef<'_>) -> Option<String> {
+    match (held.body().name(), held.body().typeline()) {
         (Some(name), Some(typeline)) => Some(format!("{name} {typeline}")),
-        (name, typeline) => name.clone().or_else(|| typeline.clone()),
+        (name, typeline) => name.or(typeline).map(str::to_string),
     }
 }
 
@@ -4362,10 +4364,10 @@ fn rest_of(term: &Term) -> Option<(Node, String)> {
 /// to, and its value failed — by its whole text, or by the name a quoted
 /// template found it by, a row's among them (`Group::resolved`). A
 /// field's is the value that matched.
-fn resolved_values(term: &Term, held: &Held, outcome: Outcome) -> Vec<String> {
+fn resolved_values(term: &Term, held: ItemRef<'_>, outcome: Outcome) -> Vec<String> {
     let mut values: Vec<String> = match &term.atom {
         Atom::Lines(group) | Atom::Sum { group, .. } => eval::selected(held, group)
-            .flat_map(|l| group.resolved(crate::corpus::LineRef::of(l)))
+            .flat_map(|l| group.resolved(l))
             .map(str::to_string)
             .collect(),
         Atom::Text { thing, test } if outcome == Outcome::Matched => eval::texts(held, *thing)
@@ -4379,7 +4381,7 @@ fn resolved_values(term: &Term, held: &Held, outcome: Outcome) -> Vec<String> {
             ids,
             ..
         } if outcome == Outcome::Matched => crate::category::tables()
-            .map(|tables| tables.holding(&held.category, *ids))
+            .map(|tables| tables.holding(held.category(), *ids))
             .unwrap_or_default()
             .into_iter()
             .map(str::to_string)
@@ -4425,7 +4427,7 @@ fn nothing(
     picked: bool,
     matched: usize,
 ) -> Option<Nothing> {
-    let in_scope = || scope.iter().map(|at| &corpus.items[*at]);
+    let in_scope = || scope.iter().map(|at| corpus.item(*at));
     // what the selector ranges over; the words a suggestion is scored
     // against, which a pattern has none of and is listed all the same; and
     // the field its values are read from, a group's being its templates
@@ -4475,13 +4477,17 @@ fn nothing(
             }
             _ => return None,
         };
-    let values_of = |held: &'_ Held| -> Vec<String> {
+    let values_of = |held: ItemRef<'_>| -> Vec<String> {
         let mut values: Vec<String> = match thing {
             Some(thing) => eval::texts(held, thing)
                 .into_iter()
                 .map(str::to_string)
                 .collect(),
-            None => held.item.lines.iter().map(|l| l.template.clone()).collect(),
+            None => held
+                .body()
+                .lines()
+                .map(|l| l.template().to_string())
+                .collect(),
         };
         values.sort_unstable();
         values.dedup();
@@ -4530,18 +4536,17 @@ fn nothing(
                 continue;
             };
             // a template's term names a mod by a row too (C90)
-            let carries = |held: &Held| match thing {
+            let carries = |held: ItemRef<'_>| match thing {
                 Some(_) => values_of(held).iter().any(|v| test.holds(v)),
                 None => held
-                    .item
-                    .lines
-                    .iter()
+                    .body()
+                    .lines()
                     .any(|l| l.names().any(|name| test.holds(name))),
             };
             suggestions.push(Suggestion {
                 term: print::print(&exactly(&of, &candidate.value)),
                 value: candidate.value,
-                items: in_scope().filter(|held| carries(held)).count(),
+                items: in_scope().filter(|held| carries(*held)).count(),
             });
             offered.push(test);
         }
@@ -5186,10 +5191,7 @@ mod tests {
         .bind()
         .unwrap();
         let at: Vec<usize> = (0..corpus.items.len()).collect();
-        let ids: Vec<&str> = at
-            .iter()
-            .map(|n| corpus.items[*n].item.facts.id.as_str())
-            .collect();
+        let ids: Vec<&str> = at.iter().map(|n| corpus.item(*n).id()).collect();
         assert_eq!(ids, ["r0", "r1", "r2", "r3", "r4", "r5", "r6", "r7", "r8"]);
         let one = matching(&corpus, &query, &at, Some(1));
         assert_eq!(one.matches.len(), 1);

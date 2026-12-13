@@ -96,7 +96,7 @@ use serde::Serialize;
 
 use crate::answer::{Context, Membership, QueryInput, Request, Rows, Scope, Shape, Total, View};
 use crate::bind::Query;
-use crate::corpus::{Basis, Corpus, Held, Holder, Realm, moved, reread};
+use crate::corpus::{Basis, Corpus, Holder, ItemRef, Realm, moved, reread};
 use crate::error::SearchError;
 use crate::tabs::TabCounts;
 use crate::tree::Node;
@@ -520,11 +520,8 @@ impl Places {
     ) -> Result<Places, SearchError> {
         if let Some(asked) = asked {
             let answered = asked.answer.clone().aged(now);
-            let matches: Vec<&Held> = asked
-                .at
-                .iter()
-                .map(|at| &*asked.corpus.items[*at])
-                .collect();
+            let matches: Vec<ItemRef<'_>> =
+                asked.at.iter().map(|at| asked.corpus.item(*at)).collect();
             let matched = tallied(&matches, &mut self.places, terms)?;
             let kind = match self.counts {
                 Counted::Tabs(_) => "stash",
@@ -844,11 +841,11 @@ impl<'a> Asked<'a> {
 /// each place's kind and league: the league's other kind first, then
 /// each other league in name order, the characters with no league last;
 /// within a league, stash before character.
-fn elsewhere(matches: &[&Held], kind: &str, league: &str) -> Vec<Elsewhere> {
+fn elsewhere(matches: &[ItemRef<'_>], kind: &str, league: &str) -> Vec<Elsewhere> {
     let mut by: std::collections::BTreeMap<(bool, bool, Option<String>, String), usize> =
         std::collections::BTreeMap::new();
     for held in matches {
-        let place = &held.place;
+        let place = held.place();
         let here = place.league.as_deref() == Some(league);
         if here && place.kind == kind {
             continue;
@@ -878,7 +875,7 @@ fn elsewhere(matches: &[&Held], kind: &str, league: &str) -> Vec<Elsewhere> {
 /// match whose id is a place's is tried against that place's own terms,
 /// where it lies elsewhere. The matches the top level holds.
 fn tallied(
-    matches: &[&Held],
+    matches: &[ItemRef<'_>],
     places: &mut [Place],
     terms: &dyn Fn(&Row) -> Vec<Node>,
 ) -> Result<usize, SearchError> {
@@ -886,9 +883,9 @@ fn tallied(
     type At<'a> = (&'a str, &'a str, Option<&'a str>);
     let mut lying: HashMap<At, usize> = HashMap::new();
     let mut paged: HashMap<At, usize> = HashMap::new();
-    let mut named: HashMap<&str, Vec<&Held>> = HashMap::new();
+    let mut named: HashMap<&str, Vec<ItemRef<'_>>> = HashMap::new();
     for held in matches {
-        let place = &held.place;
+        let place = held.place();
         let league = (place.kind == "stash").then_some(place.league.as_deref().unwrap_or(""));
         *lying
             .entry((place.kind.as_str(), place.id.as_str(), league))
@@ -898,16 +895,13 @@ fn tallied(
                 .entry((place.kind.as_str(), tab.id.as_str(), league))
                 .or_default() += 1;
         }
-        named
-            .entry(held.item.facts.id.as_str())
-            .or_default()
-            .push(held);
+        named.entry(held.id()).or_default().push(*held);
     }
     fn walk(
         places: &mut [Place],
         lying: &HashMap<At, usize>,
         paged: &HashMap<At, usize>,
-        named: &HashMap<&str, Vec<&Held>>,
+        named: &HashMap<&str, Vec<ItemRef<'_>>>,
         terms: &dyn Fn(&Row) -> Vec<Node>,
     ) -> Result<usize, SearchError> {
         let mut sum = 0;
@@ -930,10 +924,10 @@ fn tallied(
                         by_id = items
                             .iter()
                             .filter(|held| {
-                                held.place.id != id
-                                    && held.place.parent.as_ref().is_none_or(|p| p.id != id)
+                                held.place().id != id
+                                    && held.place().parent.as_ref().is_none_or(|p| p.id != id)
                             })
-                            .filter(|held| crate::answer::is_true(&bound, held))
+                            .filter(|held| crate::answer::is_true(&bound, **held))
                             .count();
                     }
                     if place.place == Kind::Tab && place.holds.is_some() {

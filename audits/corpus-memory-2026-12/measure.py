@@ -33,11 +33,6 @@ beside it.
               where it reads what was kept, then the peaks: open alone,
               load (derived, kept), and load and one ask, each ask on one
               worker and on every core (derived, kept)
-    walk      decision 2: the walk, with the zones read at open and at the
-              corpus held, and the residual
-    vocab     decision 3, over real items alone: `owner`, `onepass`, or a
-              path; never a world of the bodies' repeats
-    savings   decision 4
     warm      decision 6
     sweep     decision 7, and the least scope an ask's workers pay at
     reload    decision 8: a holder's 40 loads, then (where the world holds
@@ -47,8 +42,7 @@ beside it.
               membership, the process read after each
     oneshot   the release `acq` asks the empty query once with no kept
               file, then --runs times: each from start to exit
-    all       phases, walk, savings, warm, sweep, reload, mcp, oneshot,
-              and vocab where the world allows it
+    all       phases, warm, sweep, reload, mcp and oneshot
     yardstick phases, warm, oneshot and reload: what a row of
               `audits/corpus-layout-2026-12/STEPS.md` is cut from
     row       prints that table's row for the world, the layout step
@@ -64,9 +58,9 @@ beside it.
   one that names the first item's location (`one`). `reload`'s landings are 40, each
   read with an ask answering over the corpus before it.
 
-  `phases` leaves the world's kept file written, so a walk, the savings,
-  the warm asks and the sweep after it hold the corpus a kept read makes,
-  as a resident program's next load does; each load's line says whether
+  `phases` leaves the world's kept file written, so the warm asks and
+  the sweep after it hold the corpus a kept read makes, as a resident
+  program's next load does; each load's line says whether
   it derived (`locations_derived`).
 
   WORLD names W/<WORLD>, W being --worlds where it is given and
@@ -134,7 +128,7 @@ import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 OWNED = "corpus-bytes"
-STEPS = ("world", "owner", "phases", "walk", "vocab", "savings", "warm", "sweep", "reload", "mcp", "oneshot", "all",
+STEPS = ("world", "owner", "phases", "warm", "sweep", "reload", "mcp", "oneshot", "all",
          "yardstick", "row")
 # the loads of `reload`, and its landings, each read with an ask answering over the corpus before it
 RELOADS = 40
@@ -666,57 +660,6 @@ def phases(m):
         m.say(f"peak {name}: {peak / 1e6:,.1f} MB")
 
 
-def zones(line):
-    return line["reading"]["vmmap"]["zones"]["TOTAL"] if line.get("reading") else None
-
-
-def walk(m):
-    m.fresh("walk")
-    lines, _ = m.run("walk", "walk", hold=True, state="as found")
-    opened = next(l for l in lines if l.get("checkpoint") == "open")
-    held = next(l for l in lines if l.get("checkpoint") == "load")
-    total = next(l for l in lines if l.get("walk") == "total")
-    before, after = zones(opened), zones(held)
-    if before and after:
-        allocated = after["allocated"] - before["allocated"]
-        counted = after["allocations"] - before["allocations"]
-        summary = {"walk_residual": {
-            "zones_allocated_over_open": allocated, "zones_allocations_over_open": counted,
-            "walk_bytes": total["bytes"]["bytes"], "walk_rounded": total["bytes"]["rounded"],
-            "walk_allocations": total["bytes"]["allocations"],
-            "residual": allocated - total["bytes"]["bytes"],
-            "residual_past_rounding": allocated - total["bytes"]["rounded"],
-            "residual_allocations": counted - total["bytes"]["allocations"]}}
-        m.write("walk", [summary])
-        s = summary["walk_residual"]
-        m.say(f"walk: {total['items']} items, {s['walk_bytes'] / 1e6:,.1f} MB asked ({s['walk_rounded'] / 1e6:,.1f} "
-              f"rounded) in {s['walk_allocations']:,} allocations; the zones hold {allocated / 1e6:,.1f} MB in "
-              f"{counted:,} more than at open; residual {s['residual'] / 1e6:,.1f} MB "
-              f"({s['residual_past_rounding'] / 1e6:,.1f} past the rounding's model), "
-              f"{s['residual_allocations']:,} allocations")
-
-
-def vocab(m):
-    m.fresh("vocab")
-    if re.fullmatch(r"w\d+", m.world_name):
-        fail("the vocabulary is measured on real items only, never on a world's repeats: the world `owner`, "
-             "`onepass`, or a path to a store of real items (decision 3)")
-    lines, _ = m.run("vocab", "vocab")
-    for line in lines:
-        if line.get("vocab") == "group":
-            m.say(f"vocab {line['group']}: {line['of']['distinct']:,} distinct of {line['of']['occurrences']:,}, "
-                  f"at {line['distinct_at']}")
-
-
-def savings(m):
-    m.fresh("savings")
-    lines, _ = m.run("savings", "savings")
-    m.write("savings", [{"kept_file_bytes": m.kept_bytes()}])
-    for line in lines:
-        if "saved" in line:
-            m.say(f"savings {line['savings']} {line.get('group', '')}: {line['saved'] / 1e6:,.1f} MB")
-
-
 def warm(m):
     m.fresh("warm")
     lines, _ = m.run("warm", "warm", "--runs", str(m.runs))
@@ -1018,15 +961,13 @@ def main():
     elif step == "owner":
         owner(m)
     elif step == "all":
-        for each in (phases, walk, savings, warm, sweep, reload, mcp, oneshot):
+        for each in (phases, warm, sweep, reload, mcp, oneshot):
             each(m)
-        if not re.fullmatch(r"w\d+", m.world_name):
-            vocab(m)
     elif step == "yardstick":
         for each in (phases, warm, oneshot, reload):
             each(m)
     else:
-        {"phases": phases, "walk": walk, "vocab": vocab, "savings": savings, "warm": warm, "sweep": sweep,
+        {"phases": phases, "warm": warm, "sweep": sweep,
          "reload": reload, "mcp": mcp, "oneshot": oneshot}[step](m)
 
 

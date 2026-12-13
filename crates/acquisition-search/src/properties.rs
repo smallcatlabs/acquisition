@@ -64,7 +64,8 @@ use std::sync::LazyLock;
 use serde::Deserialize;
 
 use crate::bind::{FieldDef, Kind, Thing};
-use crate::derive::{Item, Line, Part, Property, Unread};
+use crate::corpus::{BodyRef, LineRef, PropRef};
+use crate::derive::{Part, Unread};
 use crate::exact::{self, Exact, Ratio};
 
 /// The table this build ships, verbatim (the reviewed file).
@@ -662,9 +663,9 @@ pub(crate) enum FieldRead<'a> {
     Value {
         value: Exact,
         /// The properties read, in the item's order.
-        shown: Vec<&'a Property>,
+        shown: Vec<PropRef<'a>>,
         /// The enchant a q20 field found, which made the display its value.
-        lines: Vec<&'a Line>,
+        lines: Vec<LineRef<'a>>,
     },
     Lacked,
     Unread(Vec<Cow<'a, Unread>>),
@@ -681,7 +682,7 @@ impl FieldRead<'_> {
 }
 
 /// The one reading of a field on an item (the module doc).
-pub(crate) fn read<'a>(field: &Field, item: &'a Item) -> FieldRead<'a> {
+pub(crate) fn read<'a>(field: &Field, item: BodyRef<'a>) -> FieldRead<'a> {
     match field.reads {
         Reads::Tier => tier(item),
         Reads::Q20 => q20(field, item),
@@ -751,7 +752,7 @@ pub(crate) fn read<'a>(field: &Field, item: &'a Item) -> FieldRead<'a> {
 
 /// A row the search's own values read by name (`READ_BY_NAME`), on an
 /// item.
-fn by_name<'a>(row: &str, item: &'a Item) -> FieldRead<'a> {
+fn by_name<'a>(row: &str, item: BodyRef<'a>) -> FieldRead<'a> {
     match table().ok().and_then(|t| t.field(row)) {
         Some(field) => read(field, item),
         // the loader refuses a table without it, and no corpus is loaded
@@ -763,7 +764,7 @@ fn by_name<'a>(row: &str, item: &'a Item) -> FieldRead<'a> {
 /// The property showing the item's gem at its maximum level — the `level`
 /// row's, its value beside one of that row's marks (`20 (Max)`) — or none,
 /// or what left it open.
-fn maxed(item: &Item) -> Result<Option<&Property>, Vec<Cow<'_, Unread>>> {
+fn maxed(item: BodyRef<'_>) -> Result<Option<PropRef<'_>>, Vec<Cow<'_, Unread>>> {
     let Some(level) = table().ok().and_then(|t| t.field(LEVEL)) else {
         return Ok(None);
     };
@@ -782,14 +783,16 @@ fn maxed(item: &Item) -> Result<Option<&Property>, Vec<Cow<'_, Unread>>> {
 
 /// The item's attack speed as the `attacks_per_second` row reads it:
 /// what the damage fields (`pseudo.rs`) multiply by.
-pub(crate) fn attacks_per_second(item: &Item) -> FieldRead<'_> {
+pub(crate) fn attacks_per_second(item: BodyRef<'_>) -> FieldRead<'_> {
     by_name(ATTACKS_PER_SECOND, item)
 }
 
 /// The item's quality as the `quality` row reads it, a whole percent and
 /// the property it was read from, none where it displays none: what the
 /// q20 rows and the base defence percentile (`pseudo.rs`) take it as.
-pub(crate) fn quality(item: &Item) -> Result<Option<(i128, &Property)>, Vec<Cow<'_, Unread>>> {
+pub(crate) fn quality(
+    item: BodyRef<'_>,
+) -> Result<Option<(i128, PropRef<'_>)>, Vec<Cow<'_, Unread>>> {
     match by_name(QUALITY, item) {
         FieldRead::Unread(unread) => Err(unread),
         FieldRead::Lacked => Ok(None),
@@ -798,7 +801,7 @@ pub(crate) fn quality(item: &Item) -> Result<Option<(i128, &Property)>, Vec<Cow<
             // the `quality` row reads whole numbers of one property alone,
             // so neither arm below is met; each still says what it is
             (None, Some(property)) => {
-                Err(vec![problem(property, "no whole number the search reads")])
+                Err(vec![problem(*property, "no whole number the search reads")])
             }
             (_, None) => Ok(None),
         },
@@ -811,13 +814,12 @@ pub(crate) fn quality(item: &Item) -> Result<Option<(i128, &Property)>, Vec<Cow<
 /// reader of a property asks it first (rule 8), so a property is lacked
 /// only where nothing that could display it was unread.
 pub(crate) fn unread_under<'a>(
-    item: &'a Item,
+    item: BodyRef<'a>,
     array: &str,
     names: &dyn Fn(&str) -> bool,
 ) -> Vec<Cow<'a, Unread>> {
     let part = Part::Properties(array.to_string());
-    item.unread
-        .iter()
+    item.unread()
         .filter(|u| u.part == Part::Body || (u.part == part && u.name.as_deref().is_none_or(names)))
         .map(Cow::Borrowed)
         .collect()
@@ -828,8 +830,8 @@ pub(crate) fn unread_under<'a>(
 /// reader of a property takes it by this rule (rule 10), so no two can
 /// take different ones.
 fn the_one<'a>(
-    mut displayed: impl Iterator<Item = &'a Property>,
-) -> Result<Option<&'a Property>, Cow<'a, Unread>> {
+    mut displayed: impl Iterator<Item = PropRef<'a>>,
+) -> Result<Option<PropRef<'a>>, Cow<'a, Unread>> {
     match (displayed.next(), displayed.next()) {
         (None, _) => Ok(None),
         (Some(one), None) => Ok(Some(one)),
@@ -841,30 +843,23 @@ fn the_one<'a>(
 /// [`the_one`]'s rule: what a computed value of several properties reads
 /// each by (`pseudo.rs`), after asking [`unread_under`] of them all.
 pub(crate) fn one<'a>(
-    item: &'a Item,
+    item: BodyRef<'a>,
     array: &str,
     name: &str,
-) -> Result<Option<&'a Property>, Cow<'a, Unread>> {
+) -> Result<Option<PropRef<'a>>, Cow<'a, Unread>> {
     the_one(
-        held(item, array)
-            .iter()
-            .filter(|p| p.array == array && p.name.eq_ignore_ascii_case(name)),
+        item.properties_in(array)
+            .filter(|p| p.array() == array && p.name().eq_ignore_ascii_case(name)),
     )
-}
-
-/// The properties the deriver keeps for an array.
-fn held<'a>(item: &'a Item, array: &str) -> &'a [Property] {
-    if array == "requirements" {
-        &item.requirements
-    } else {
-        &item.properties
-    }
 }
 
 /// The one property of the item the row reads, none, or what left that
 /// open: what was unread that may be it, a property of the row's shape
 /// that does not say whose it is, or it displayed more than once.
-fn found<'a>(field: &Field, item: &'a Item) -> Result<Option<&'a Property>, Vec<Cow<'a, Unread>>> {
+fn found<'a>(
+    field: &Field,
+    item: BodyRef<'a>,
+) -> Result<Option<PropRef<'a>>, Vec<Cow<'a, Unread>>> {
     let places = field.places();
     let mut unread: Vec<Cow<'a, Unread>> = Vec::new();
     for (array, names) in &places {
@@ -880,15 +875,15 @@ fn found<'a>(field: &Field, item: &'a Item) -> Result<Option<&'a Property>, Vec<
     if !unread.is_empty() {
         return Err(unread);
     }
-    let mut its: Vec<&'a Property> = Vec::new();
+    let mut its: Vec<PropRef<'a>> = Vec::new();
     for property in places.iter().flat_map(|(array, names)| {
-        held(item, array).iter().filter(move |p| {
-            p.array == *array && names.iter().any(|n| n.eq_ignore_ascii_case(&p.name))
+        item.properties_in(array).filter(move |p| {
+            p.array() == *array && names.iter().any(|n| n.eq_ignore_ascii_case(p.name()))
         })
     }) {
         match &field.select {
             None => its.push(property),
-            Some((at, word)) => match property.values.get(*at) {
+            Some((at, word)) => match property.value(*at) {
                 Some(value) if value.eq_ignore_ascii_case(word) => its.push(property),
                 Some(_) => {}
                 // a property of the shape that does not say whose it is may
@@ -904,21 +899,21 @@ fn found<'a>(field: &Field, item: &'a Item) -> Result<Option<&'a Property>, Vec<
 
 /// A property displayed as the reader does not read it, said under its
 /// array: the one wording every reader of a property gives.
-pub(crate) fn problem<'a>(property: &Property, what: &str) -> Cow<'a, Unread> {
+pub(crate) fn problem<'a>(property: PropRef<'_>, what: &str) -> Cow<'a, Unread> {
     Cow::Owned(Unread {
-        part: Part::Properties(property.array.clone()),
+        part: Part::Properties(property.array().to_string()),
         problem: format!(
             "`{}` is `{}`: {what}",
-            property.name,
-            property.values.join(", ")
+            property.name(),
+            property.values().collect::<Vec<_>>().join(", ")
         ),
         line: None,
-        name: Some(property.name.clone()),
+        name: Some(property.name().to_string()),
         socket: None,
     })
 }
 
-fn unread<'a>(property: &Property, what: &str) -> FieldRead<'a> {
+fn unread<'a>(property: PropRef<'_>, what: &str) -> FieldRead<'a> {
     FieldRead::Unread(vec![problem(property, what)])
 }
 
@@ -956,17 +951,18 @@ fn number(field: &Field, text: &str) -> Option<Exact> {
 /// The value a row reads: the one it names, or the one value of a
 /// property that displays one — every row reads its value so, a q20 row
 /// too, so no row names a value its reading ignores.
-fn value_of<'b>(at: Option<usize>, property: &Property) -> Result<&str, Cow<'b, Unread>> {
+fn value_of<'a, 'b>(at: Option<usize>, property: PropRef<'a>) -> Result<&'a str, Cow<'b, Unread>> {
     match at {
         Some(at) => property
-            .values
-            .get(at)
-            .map(String::as_str)
+            .value(at)
             .ok_or_else(|| problem(property, "no such value")),
-        None => match property.values.as_slice() {
-            [one] => Ok(one.as_str()),
-            _ => Err(problem(property, "not one value")),
-        },
+        None => {
+            let mut values = property.values();
+            match (values.next(), values.next()) {
+                (Some(one), None) => Ok(one),
+                _ => Err(problem(property, "not one value")),
+            }
+        }
     }
 }
 
@@ -995,7 +991,7 @@ pub(crate) fn split_pair(text: &str) -> Option<(&str, &str)> {
 /// the display with the quality taken out and 20 % put in. Both facts are
 /// read before either decides, and one not established leaves the field
 /// open only where the other does not settle it (rule 8).
-fn q20<'a>(field: &Field, item: &'a Item) -> FieldRead<'a> {
+fn q20<'a>(field: &Field, item: BodyRef<'a>) -> FieldRead<'a> {
     let (display, property) = match found(field, item) {
         Err(unread) => return FieldRead::Unread(unread),
         Ok(None) => return FieldRead::Lacked,
@@ -1012,8 +1008,8 @@ fn q20<'a>(field: &Field, item: &'a Item) -> FieldRead<'a> {
     if let Ok((_, Some(of))) = quality {
         shown.push(of);
     }
-    shown.sort_by_key(|p| item.properties.iter().position(|q| std::ptr::eq(q, *p)));
-    let value = |n: Option<i128>, lines: Vec<&'a Line>| match n.and_then(Exact::whole) {
+    shown.sort_by_key(|p| item.properties().position(|q| q.is(*p)));
+    let value = |n: Option<i128>, lines: Vec<LineRef<'a>>| match n.and_then(Exact::whole) {
         Some(value) => FieldRead::Value {
             value,
             shown: shown.clone(),
@@ -1043,7 +1039,7 @@ fn q20<'a>(field: &Field, item: &'a Item) -> FieldRead<'a> {
 /// The lines of the enchant that drops quality (J6), none, or — none read
 /// and an array of lines unread, which may hold it wherever it sits —
 /// what was unread.
-fn enchant(item: &Item) -> Result<Vec<&Line>, Vec<Cow<'_, Unread>>> {
+fn enchant(item: BodyRef<'_>) -> Result<Vec<LineRef<'_>>, Vec<Cow<'_, Unread>>> {
     lines_named(item, &crate::defences::drops_quality)
 }
 
@@ -1052,20 +1048,18 @@ fn enchant(item: &Item) -> Result<Vec<&Line>, Vec<Cow<'_, Unread>>> {
 /// — what was unread: one reading of an enchant that settles a value, the
 /// defences' (J6) and the physical damage's (`pseudo.rs`).
 pub(crate) fn lines_named<'a>(
-    item: &'a Item,
+    item: BodyRef<'a>,
     names: &dyn Fn(&str) -> bool,
-) -> Result<Vec<&'a Line>, Vec<Cow<'a, Unread>>> {
-    let enchant: Vec<&Line> = item
-        .lines
-        .iter()
-        .filter(|line| names(&line.template) || line.rows.iter().any(|row| names(&row.template)))
+) -> Result<Vec<LineRef<'a>>, Vec<Cow<'a, Unread>>> {
+    let enchant: Vec<LineRef<'a>> = item
+        .lines()
+        .filter(|line| names(line.template()) || line.rows().any(|row| names(row.template())))
         .collect();
     if !enchant.is_empty() {
         return Ok(enchant);
     }
     let open: Vec<Cow<'_, Unread>> = item
-        .unread
-        .iter()
+        .unread()
         .filter(|u| match &u.part {
             Part::Lines(_) => true,
             Part::Field(key) => key == "hybrid",
@@ -1084,7 +1078,10 @@ pub(crate) fn lines_named<'a>(
 /// (`value_of`), digits alone — or why it is not: what the q20 fields and
 /// the base defence percentile (`pseudo.rs`) both read of `Armour` and its
 /// kin, one reading.
-pub(crate) fn defence<'a>(property: &Property, at: Option<usize>) -> Result<i128, Cow<'a, Unread>> {
+pub(crate) fn defence<'a>(
+    property: PropRef<'_>,
+    at: Option<usize>,
+) -> Result<i128, Cow<'a, Unread>> {
     let text = value_of(at, property)?;
     whole(text).ok_or_else(|| problem(property, "no whole number the search reads"))
 }
@@ -1107,11 +1104,10 @@ pub(crate) fn tier_of(base: &str) -> Option<i128> {
         .and_then(|(_, n)| whole(n))
 }
 
-fn tier(item: &Item) -> FieldRead<'_> {
-    let Some(base) = item.base.as_deref() else {
+fn tier(item: BodyRef<'_>) -> FieldRead<'_> {
+    let Some(base) = item.base() else {
         let unread: Vec<Cow<'_, Unread>> = item
-            .unread
-            .iter()
+            .unread()
             .filter(|u| {
                 u.part == Part::Body || matches!(&u.part, Part::Field(key) if key == "baseType")
             })
@@ -1169,7 +1165,7 @@ mod tests {
             );
             let table = PropertyTable::parse(&text).unwrap();
             let field = table.field("probe").unwrap();
-            match read(field, &item) {
+            match read(field, crate::corpus::BodyRef::of(&item)) {
                 FieldRead::Value { value, .. } => Ok(value),
                 FieldRead::Unread(unread) => Err(unread[0].problem.clone()),
                 FieldRead::Lacked => Err("lacked".to_string()),

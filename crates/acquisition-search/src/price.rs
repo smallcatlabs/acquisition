@@ -1077,12 +1077,12 @@ pub(crate) fn currency_table() -> Result<(), String> {
 /// that decided it and — where the statement sits above the item, on its
 /// tab, substash or character — where; the item's own note or row is the
 /// row's, which its id already names.
-pub(crate) fn evidence(held: &crate::corpus::Held) -> Vec<crate::eval::Evidence> {
+pub(crate) fn evidence(held: crate::corpus::ItemRef<'_>) -> Vec<crate::eval::Evidence> {
     use crate::eval::Evidence;
-    let Some(price) = held.price.price() else {
+    let Some(price) = held.price().price() else {
         return Vec::new();
     };
-    let own = format!("item/{}", held.item.facts.id);
+    let own = format!("item/{}", held.id());
     let value = |name: &str, value: serde_json::Value| Evidence::Value {
         name: name.to_string(),
         value,

@@ -98,7 +98,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut by_location: BTreeMap<(String, String, Option<String>, String), Vec<Kept>> =
         BTreeMap::new();
     for held in corpus.items() {
-        let facts = &held.item.facts;
+        let item = held.document();
+        let facts = &item.facts;
         by_location
             .entry((
                 facts.realm.clone(),

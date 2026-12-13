@@ -469,6 +469,45 @@ pub struct Held {
 }
 
 impl Held {
+    /// A held item of its parts, as a corpus holds each of its items: the
+    /// one maker outside the corpus's own loads (`show`'s item).
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn new(
+        item: Item,
+        place: Place,
+        class: Classed,
+        category: Category,
+        price: Priced,
+        site: price::Sited,
+        note: Option<String>,
+        note_unread: bool,
+    ) -> Held {
+        Held {
+            item,
+            place,
+            class,
+            category,
+            price,
+            site,
+            note,
+            note_unread,
+        }
+    }
+
+    /// What is kept of it (`kept.rs`): the item without the reason its
+    /// place added, its class, its category and its raw note.
+    pub(crate) fn kept(&self) -> Kept {
+        let mut item = self.item.clone();
+        item.unread.retain(|unread| unread.part != Part::TabType);
+        Kept {
+            item,
+            class: self.class.clone(),
+            category: self.category.clone(),
+            note: self.note.clone(),
+            note_unread: self.note_unread,
+        }
+    }
+
     /// What the join made of the item set in place: its price, its tab's
     /// `public` and what the item search shows of it.
     pub(crate) fn joined(&mut self, joined: price::Joined) {
@@ -2308,8 +2347,11 @@ impl Corpus {
         still_at(store, intent, &self.basis)
     }
 
-    pub fn items(&self) -> &[Arc<Held>] {
-        &self.items
+    /// Each item, in the corpus's order (`corpus.rs`, "The order").
+    pub fn items(
+        &self,
+    ) -> impl ExactSizeIterator<Item = ItemRef<'_>> + DoubleEndedIterator + Clone + '_ {
+        self.items.iter().map(|held| ItemRef::of(held))
     }
 
     /// The item `id` as `show` carries it (`show::ShownItem::of`, the one
@@ -2322,7 +2364,7 @@ impl Corpus {
         let Some(held) = self.held(id) else {
             return Ok(None);
         };
-        let mut shown = ShownItem::of(held.clone(), category_tables()?);
+        let mut shown = ShownItem::of(held, category_tables()?);
         shown.aged(now);
         Ok(Some(shown))
     }
@@ -2333,9 +2375,16 @@ impl Corpus {
     /// it here and is handed the corpus's own, never a clone. The index is
     /// made at the first lookup a corpus answers, by one pass over its
     /// items, and no lookup after it scans them.
-    pub fn held(&self, id: &str) -> Option<&Held> {
+    pub fn held(&self, id: &str) -> Option<ItemRef<'_>> {
         let ids = self.ids.get_or_init(|| ids_of(&self.items));
-        ids.get(id).map(|&at| &*self.items[at])
+        ids.get(id).map(|&at| self.item(at))
+    }
+
+    /// The item at `at` in the corpus's order: what an answer's
+    /// bookkeeping, which keeps items by their place in it, reads.
+    #[inline]
+    pub(crate) fn item(&self, at: usize) -> ItemRef<'_> {
+        ItemRef::of(&self.items[at])
     }
 
     /// What `places` hold of this corpus ([`Within`]), each place by its

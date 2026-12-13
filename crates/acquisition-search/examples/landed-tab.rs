@@ -106,9 +106,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         landings.push(started.elapsed().as_secs_f64() * 1000.0);
         let in_tab: BTreeSet<&str> = corpus
             .items()
-            .iter()
-            .filter(|held| held.item.facts.location_id == id)
-            .map(|held| held.item.facts.id.as_str())
+            .filter(|held| held.document().facts.location_id == id)
+            .map(|held| held.id())
             .collect();
         if in_tab != ids(body)? || corpus.items().len() != expected {
             return Err(format!(

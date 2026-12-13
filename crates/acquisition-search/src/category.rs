@@ -134,6 +134,7 @@ use std::sync::LazyLock;
 use serde::{Deserialize, Serialize};
 
 use crate::class::{self, Captured, Classed};
+use crate::corpus::BodyRef;
 use crate::corpus::REALMS;
 use crate::derive::{Item, Part, Unread};
 use crate::tree::{Node, Op, Probe, Value};
@@ -1252,7 +1253,7 @@ impl Category {
 /// (rule 10 of the crate): a term's reasons, a count's tally and `show`
 /// read this.
 pub(crate) fn unread<'a>(
-    item: &'a Item,
+    item: BodyRef<'a>,
     class: &'a Classed,
     category: &'a Category,
     picked: Option<Ids>,
@@ -1292,7 +1293,7 @@ impl Tables {
     pub fn shown(&self, item: &Item, class: &Classed, category: &Category) -> Shown {
         let mut open: Vec<Open> = Vec::new();
         if !category.open_by_class.is_empty() {
-            open.extend(class::rests_on(item, class).map(|why| Open {
+            open.extend(class::rests_on(BodyRef::of(item), class).map(|why| Open {
                 ids: self.names_of(category.open_by_class),
                 why: why.clone(),
             }));

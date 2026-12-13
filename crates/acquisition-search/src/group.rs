@@ -665,8 +665,7 @@ fn truth(member: &BMember, line: LineRef<'_>, numbers: Numbers<'_>) -> Truth {
         // and the two must be one compare
         BMember::Is(flag) if line.flags().any(|f| f.eq_ignore_ascii_case(flag)) => Truth::True,
         BMember::Is(flag) => {
-            if line.flags_unread() || line.flags_unknown().any(|f| f.eq_ignore_ascii_case(flag))
-            {
+            if line.flags_unread() || line.flags_unknown().any(|f| f.eq_ignore_ascii_case(flag)) {
                 Truth::Undecided
             } else {
                 Truth::False

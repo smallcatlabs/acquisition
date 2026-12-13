@@ -126,13 +126,9 @@ fn a_load_reads_the_rows_of_the_locations_whose_key_moved_and_of_no_other() {
     );
     assert_eq!(read(&other, &intent), (0, 0));
     let corpus = load_with(&other, &intent, Some("pc"));
-    let a = corpus
-        .items()
-        .iter()
-        .find(|h| h.item.facts.id == "a")
-        .unwrap();
+    let a = corpus.items().find(|h| h.id() == "a").unwrap();
     assert_eq!(
-        (a.place.name.as_deref(), a.place.tab_type.as_deref()),
+        (a.place().name.as_deref(), a.place().tab_type.as_deref()),
         (Some("Renamed"), Some("QuadStash"))
     );
 
@@ -190,12 +186,8 @@ fn a_character_listed_into_another_league_is_derived_again() {
     );
     assert_eq!(read(&s, &intent), (1, 1));
     let corpus = load_with(&s, &intent, Some("pc"));
-    let worn = corpus
-        .items()
-        .iter()
-        .find(|h| h.item.facts.id == "worn")
-        .unwrap();
-    assert_eq!(worn.item.facts.league.as_deref(), Some("Hardcore"));
+    let worn = corpus.items().find(|h| h.id() == "worn").unwrap();
+    assert_eq!(worn.document().facts.league.as_deref(), Some("Hardcore"));
     assert_eq!(read(&s, &intent), (0, 0));
 }
 
@@ -212,15 +204,14 @@ type Placed = (
 fn placed_of(corpus: &Corpus, id: &str) -> Placed {
     let held = corpus
         .items()
-        .iter()
-        .find(|h| h.item.facts.id == id)
+        .find(|h| h.id() == id)
         .unwrap_or_else(|| panic!("no item {id}"));
     let named = |n: &acquisition_search::corpus::Named| (n.id.clone(), n.name.clone());
     (
-        held.place.id.clone(),
-        held.place.parent.as_ref().map(named),
-        held.place.socketed_in.as_ref().map(named),
-        held.place.fetched_at,
+        held.place().id.clone(),
+        held.place().parent.as_ref().map(named),
+        held.place().socketed_in.as_ref().map(named),
+        held.place().fetched_at,
     )
 }
 
@@ -309,33 +300,34 @@ fn held(
 }
 
 /// Each item a corpus holds, by its id, whole.
-fn by_id(corpus: &Corpus) -> std::collections::BTreeMap<String, acquisition_search::corpus::Held> {
-    corpus
-        .items()
-        .iter()
-        .map(|h| (h.item.facts.id.clone(), (**h).clone()))
-        .collect()
+fn by_id(
+    corpus: &Corpus,
+) -> std::collections::BTreeMap<String, acquisition_search::corpus::ItemRef<'_>> {
+    corpus.items().map(|h| (h.id().to_string(), h)).collect()
 }
 
 /// The items of `corpus` at the tab `tab`, whole, by id.
-fn at_tab(
-    corpus: &Corpus,
+fn at_tab<'a>(
+    corpus: &'a Corpus,
     tab: &str,
-) -> std::collections::BTreeMap<String, acquisition_search::corpus::Held> {
+) -> std::collections::BTreeMap<String, acquisition_search::corpus::ItemRef<'a>> {
     by_id(corpus)
         .into_iter()
-        .filter(|(_, h)| h.place.id == tab)
+        .filter(|(_, h)| h.place().id == tab)
         .collect()
 }
 
 /// An item's price as the answer prints it, or none where it has none.
 fn price_text(corpus: &Corpus, id: &str) -> Option<String> {
-    by_id(corpus)[id].price.price().map(|p| p.text.clone())
+    by_id(corpus)[id].price().price().map(|p| p.text.clone())
 }
 
 /// Where its price came from, where it has one.
 fn price_from(corpus: &Corpus, id: &str) -> Option<String> {
-    by_id(corpus)[id].price.price().and_then(|p| p.from.clone())
+    by_id(corpus)[id]
+        .price()
+        .price()
+        .and_then(|p| p.from.clone())
 }
 
 /// Three public tabs and a folder in pc Standard, the third tab in the
@@ -417,8 +409,8 @@ fn a_tab_renamed_names_its_items_anew_and_leaves_the_others() {
     );
     let after = held(&holder, &s, &intent);
     for id in ["a", "b"] {
-        assert_eq!(by_id(&before)[id].place.name.as_deref(), Some("One"));
-        assert_eq!(by_id(&after)[id].place.name.as_deref(), Some("Renamed"));
+        assert_eq!(by_id(&before)[id].place().name.as_deref(), Some("One"));
+        assert_eq!(by_id(&after)[id].place().name.as_deref(), Some("Renamed"));
     }
     assert_eq!(price_text(&after, "a").as_deref(), Some("5 chaos"));
     for tab in ["t2", "t3"] {
@@ -434,7 +426,7 @@ fn a_tab_whose_public_flips_prices_its_items_anew_and_leaves_the_others() {
     let intent = intent(&s);
     let holder = acquisition_search::Holder::new();
     let before = held(&holder, &s, &intent);
-    assert_eq!(by_id(&before)["c"].place.public, Some(true));
+    assert_eq!(by_id(&before)["c"].place().public, Some(true));
     assert_eq!(price_text(&before, "c").as_deref(), Some("3 chaos"));
     list_tabs(
         &mut s,
@@ -444,7 +436,7 @@ fn a_tab_whose_public_flips_prices_its_items_anew_and_leaves_the_others() {
         40,
     );
     let private = held(&holder, &s, &intent);
-    assert_eq!(by_id(&private)["c"].place.public, Some(false));
+    assert_eq!(by_id(&private)["c"].place().public, Some(false));
     assert_eq!(price_text(&private, "c"), None);
     for tab in ["t1", "t3"] {
         assert_eq!(at_tab(&private, tab), at_tab(&before, tab), "{tab}");
@@ -737,15 +729,11 @@ fn land(s: &mut FactsWriter) {
 /// Whether each item of `now` at the tab `tab` is `then`'s own, by id.
 fn shared(then: &Corpus, now: &Corpus, tab: &str) -> Vec<(String, bool)> {
     now.items()
-        .iter()
-        .filter(|held| held.place.id == tab)
+        .filter(|held| held.place().id == tab)
         .map(|held| {
-            let id = &held.item.facts.id;
-            let own = then
-                .items()
-                .iter()
-                .any(|earlier| std::sync::Arc::ptr_eq(earlier, held));
-            (id.clone(), own)
+            let id = held.id().to_string();
+            let own = then.items().any(|earlier| earlier.is(held));
+            (id, own)
         })
         .collect()
 }
@@ -816,7 +804,7 @@ fn a_landed_tab_is_read_alone_and_every_other_location_is_carried() {
             shared(&before, now, "t1"),
             [("a".to_string(), false), ("b".to_string(), false)]
         );
-        assert_eq!(by_id(now)["a"].item.rarity.as_deref(), Some("Magic"));
+        assert_eq!(by_id(now)["a"].body().rarity(), Some("Magic"));
     }
 
     // a load keeps what was carried again, so a load after it reads none
@@ -966,12 +954,8 @@ fn a_location_whose_digest_is_not_settled_is_derived_at_every_load_and_never_kep
         assert_eq!(kept_rows(&s), before, "an unsettled location was kept");
     }
     let corpus = load_with(&s, &intent, Some("pc"));
-    let a = corpus
-        .items()
-        .iter()
-        .find(|h| h.item.facts.id == "a")
-        .unwrap();
-    assert_eq!(a.item.note.as_deref(), Some("~price 5 chaos"));
+    let a = corpus.items().find(|h| h.id() == "a").unwrap();
+    assert_eq!(a.body().note(), Some("~price 5 chaos"));
     // the body edited again, its digest still not settled: a corpus made
     // from the last reads the second body, two absent keys being no key
     let older = rusqlite::Connection::open(s.path()).unwrap();
@@ -985,12 +969,8 @@ fn a_location_whose_digest_is_not_settled_is_derived_at_every_load_and_never_kep
     drop(older);
     assert!(unsettled(&s));
     let advanced = held_to_fresh(corpus.advance(&s, &intent).unwrap(), &s, &intent);
-    let a = advanced
-        .items()
-        .iter()
-        .find(|h| h.item.facts.id == "a")
-        .unwrap();
-    assert_eq!(a.item.note.as_deref(), Some("~price 6 chaos"));
+    let a = advanced.items().find(|h| h.id() == "a").unwrap();
+    assert_eq!(a.body().note(), Some("~price 6 chaos"));
     // an ingest settles every digest in its transaction
     list_characters(
         &mut s,

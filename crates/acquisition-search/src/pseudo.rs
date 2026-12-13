@@ -295,9 +295,9 @@ use std::sync::LazyLock;
 
 use crate::bind::NumTest;
 use crate::category;
-use crate::corpus::Held;
+use crate::corpus::{BodyRef, ItemRef, LineRef, PropRef};
 use crate::defences::{self, Base, Defence, Does, PercentileGap};
-use crate::derive::{Item, Line, Part, Property, Unread};
+use crate::derive::{Part, Unread};
 use crate::describe::Named as Entry;
 use crate::error::{ErrorKind, LanguageError};
 use crate::eval::{self, Evidence, Outcome, Truth};
@@ -514,14 +514,14 @@ pub(crate) enum Valued {
     Lacked,
 }
 
-pub(crate) fn value(named: Named, slot: Option<&str>, held: &Held) -> Valued {
+pub(crate) fn value(named: Named, slot: Option<&str>, held: ItemRef<'_>) -> Valued {
     read(named, slot, held).0
 }
 
 /// A computed value on one item, and the interval a count lies in where
 /// it is had and not established: at least one total shown, and more
 /// that may be.
-fn read(named: Named, slot: Option<&str>, held: &Held) -> (Valued, Option<(usize, usize)>) {
+fn read(named: Named, slot: Option<&str>, held: ItemRef<'_>) -> (Valued, Option<(usize, usize)>) {
     match named {
         Named::Total { table, total } => (total_of(table, total, slot, held), None),
         Named::Reading { table, reading } => match reading.kind {
@@ -535,7 +535,12 @@ fn read(named: Named, slot: Option<&str>, held: &Held) -> (Valued, Option<(usize
 /// A comparison on a computed value (the module doc): decided on a value,
 /// undecided on one left open — but a count, decided where the whole of
 /// its interval agrees — and lacked where the item lacks it.
-pub(crate) fn compared(named: Named, slot: Option<&str>, test: &NumTest, held: &Held) -> Outcome {
+pub(crate) fn compared(
+    named: Named,
+    slot: Option<&str>,
+    test: &NumTest,
+    held: ItemRef<'_>,
+) -> Outcome {
     match read(named, slot, held) {
         (_, Some((low, high))) => match (Counted::Range { low, high }).truth(test) {
             Truth::True => Outcome::Matched,
@@ -553,7 +558,7 @@ pub(crate) fn compared(named: Named, slot: Option<&str>, test: &NumTest, held: &
 /// value established — a derived field's inputs read and displayed as
 /// numbers (T2), a total's lines summing to something (C94) — or a count
 /// one of whose totals is; what is unread leaves it open.
-pub(crate) fn present(named: Named, held: &Held) -> Outcome {
+pub(crate) fn present(named: Named, held: ItemRef<'_>) -> Outcome {
     match read(named, named.ranged().then_some("avg"), held) {
         (Valued::Value(_), _) | (_, Some(_)) => Outcome::Matched,
         (Valued::Incomplete(_), _) => Outcome::Undecided,
@@ -564,7 +569,7 @@ pub(crate) fn present(named: Named, held: &Held) -> Outcome {
 /// A computed value as a row prints it beside its name: the number, what
 /// was readable of one left open — a count's interval, `2..3` — or
 /// nothing.
-pub(crate) fn printed(named: Named, slot: Option<&str>, held: &Held) -> serde_json::Value {
+pub(crate) fn printed(named: Named, slot: Option<&str>, held: ItemRef<'_>) -> serde_json::Value {
     match read(named, slot, held) {
         (_, Some((low, high))) => serde_json::Value::from(format!("{low}..{high}")),
         (Valued::Value(n) | Valued::Incomplete(Some(n)), _) => eval::number_json(n.as_f64()),
@@ -574,10 +579,10 @@ pub(crate) fn printed(named: Named, slot: Option<&str>, held: &Held) -> serde_js
 
 /// What leaves a computed value open on this item, each contributor's own
 /// reason (rule 8 of the crate).
-pub(crate) fn unread_of(named: Named, held: &Held) -> Vec<Cow<'_, Unread>> {
+pub(crate) fn unread_of(named: Named, held: ItemRef<'_>) -> Vec<Cow<'_, Unread>> {
     match named {
         Named::Total { table, total } => {
-            if let Some(reason) = table.unavailable(&held.item.facts.realm) {
+            if let Some(reason) = table.unavailable(held.body().realm()) {
                 return vec![Cow::Borrowed(reason)];
             }
             let mut unread: Vec<&Unread> = Vec::new();
@@ -587,7 +592,7 @@ pub(crate) fn unread_of(named: Named, held: &Held) -> Vec<Cow<'_, Unread>> {
         // what leaves its totals open, and nothing where it is decided
         // all the same: a least one of whose totals is nothing
         Named::Reading { table, reading } => {
-            if let Some(reason) = table.unavailable(&held.item.facts.realm) {
+            if let Some(reason) = table.unavailable(held.body().realm()) {
                 return vec![Cow::Borrowed(reason)];
             }
             if !matches!(value(named, None, held), Valued::Incomplete(_)) {
@@ -618,17 +623,17 @@ pub(crate) fn unread_of(named: Named, held: &Held) -> Vec<Cow<'_, Unread>> {
 /// those alone: such a row is not summed, so a number or an array it
 /// would have read is no second reason for the one contribution lost
 /// (rule 8). A row that does not count on the item reads nothing of it.
-fn unread_of_total<'a>(total: &Total, held: &'a Held, unread: &mut Vec<&'a Unread>) {
+fn unread_of_total<'a>(total: &Total, held: ItemRef<'a>, unread: &mut Vec<&'a Unread>) {
     let mut push = |u: &'a Unread| {
         if !unread.iter().any(|seen| std::ptr::eq(*seen, u)) {
             unread.push(u);
         }
     };
     for row in &total.rows {
-        match row.counts_on(&held.category) {
+        match row.counts_on(held.category()) {
             Truth::False => continue,
             Truth::Undecided if names_a_line(row, held) => {
-                category::unread(&held.item, &held.class, &held.category, row.asks())
+                category::unread(held.body(), held.class(), held.category(), row.asks())
                     .into_iter()
                     .for_each(&mut push);
                 // said once (rule 8): the row was not summed
@@ -653,14 +658,14 @@ fn unread_of_total<'a>(total: &Total, held: &'a Held, unread: &mut Vec<&'a Unrea
 /// Whether the row's selector picks a line of the item: what a row that
 /// reads the item's category leaves unread where the category cannot say
 /// whether the row counts it.
-fn names_a_line(row: &totals::Row, held: &Held) -> bool {
+fn names_a_line(row: &totals::Row, held: ItemRef<'_>) -> bool {
     eval::selected(held, &row.group).next().is_some()
 }
 
 /// What a row shows of a computed value that matched: the lines the
 /// total's rows named on the item, the totals a reading read that the
 /// item shows, or the properties the derived field read.
-pub(crate) fn evidence(named: Named, held: &Held) -> Vec<Evidence> {
+pub(crate) fn evidence(named: Named, held: ItemRef<'_>) -> Vec<Evidence> {
     pieces(named, held)
         .into_iter()
         .map(eval::Piece::evidence)
@@ -669,25 +674,25 @@ pub(crate) fn evidence(named: Named, held: &Held) -> Vec<Evidence> {
 
 /// What [`evidence`] gives, each line as the occurrence it is, so that a
 /// sum of several values shows an occurrence two terms read once (C215).
-pub(crate) fn pieces(named: Named, held: &Held) -> Vec<eval::Piece<'_>> {
+pub(crate) fn pieces(named: Named, held: ItemRef<'_>) -> Vec<eval::Piece<'_>> {
     use eval::Piece;
     match named {
         Named::Total { total, .. } => {
-            let mut lines: Vec<&crate::derive::Line> = Vec::new();
+            let mut lines: Vec<LineRef<'_>> = Vec::new();
             // the lines of the rows that count on the item: a weapon's
             // own line is no line of a row that means the other twin
             for row in total
                 .rows
                 .iter()
-                .filter(|row| row.counts_on(&held.category) == Truth::True)
+                .filter(|row| row.counts_on(held.category()) == Truth::True)
             {
                 for line in eval::selected(held, &row.group) {
-                    if !lines.iter().any(|seen| std::ptr::eq(*seen, line)) {
+                    if !lines.iter().any(|seen| seen.is(line)) {
                         lines.push(line);
                     }
                 }
             }
-            lines.sort_by_key(|line| held.item.lines.iter().position(|l| std::ptr::eq(l, *line)));
+            lines.sort_by_key(|line| held.body().lines().position(|l| l.is(*line)));
             lines.into_iter().map(Piece::Line).collect()
         }
         Named::Reading { table, reading } => table
@@ -721,10 +726,10 @@ pub(crate) fn pieces(named: Named, held: &Held) -> Vec<eval::Piece<'_>> {
     }
 }
 
-fn shown_evidence(property: &Property) -> Evidence {
+fn shown_evidence(property: PropRef<'_>) -> Evidence {
     Evidence::Shown {
-        part: property.array.clone(),
-        text: property.text.clone(),
+        part: property.array().to_string(),
+        text: property.text().to_string(),
     }
 }
 
@@ -733,7 +738,7 @@ fn shown_evidence(property: &Property) -> Evidence {
 /// value, as a field is, since what it read is named values too and the
 /// first of a sort's is taken for the sort's own. One that has nothing
 /// to print shows nothing.
-pub(crate) fn sorted_by(named: Named, slot: Option<&str>, held: &Held) -> Vec<Evidence> {
+pub(crate) fn sorted_by(named: Named, slot: Option<&str>, held: ItemRef<'_>) -> Vec<Evidence> {
     let Named::Reading { reading, .. } = named else {
         return evidence(named, held);
     };
@@ -750,8 +755,8 @@ pub(crate) fn sorted_by(named: Named, slot: Option<&str>, held: &Held) -> Vec<Ev
 
 // ---- totals ---------------------------------------------------------------------------------------
 
-fn total_of(table: &TotalsTable, total: &Total, slot: Option<&str>, held: &Held) -> Valued {
-    if table.unavailable(&held.item.facts.realm).is_some() {
+fn total_of(table: &TotalsTable, total: &Total, slot: Option<&str>, held: ItemRef<'_>) -> Valued {
+    if table.unavailable(held.body().realm()).is_some() {
         return Valued::Incomplete(None);
     }
     let mut complete = true;
@@ -761,7 +766,7 @@ fn total_of(table: &TotalsTable, total: &Total, slot: Option<&str>, held: &Held)
         // holds the row counts nothing and reads nothing of the item;
         // where the category cannot say, a line the row names is a
         // contribution unread — and with no such line there is none
-        match row.counts_on(&held.category) {
+        match row.counts_on(held.category()) {
             Truth::False => return nothing,
             Truth::Undecided if names_a_line(row, held) => {
                 complete = false;
@@ -811,9 +816,9 @@ fn total_of(table: &TotalsTable, total: &Total, slot: Option<&str>, held: &Held)
 fn count_of(
     table: &TotalsTable,
     reading: &Reading,
-    held: &Held,
+    held: ItemRef<'_>,
 ) -> (Valued, Option<(usize, usize)>) {
-    if table.unavailable(&held.item.facts.realm).is_some() {
+    if table.unavailable(held.body().realm()).is_some() {
         return (Valued::Incomplete(None), None);
     }
     let (mut low, mut high) = (0, 0);
@@ -841,8 +846,8 @@ fn count_of(
 /// A least (the module doc): the smallest of its totals where the item
 /// shows every one. A total of nothing decides it, so the reading stops
 /// there.
-fn least_of(table: &TotalsTable, reading: &Reading, held: &Held) -> Valued {
-    if table.unavailable(&held.item.facts.realm).is_some() {
+fn least_of(table: &TotalsTable, reading: &Reading, held: ItemRef<'_>) -> Valued {
+    if table.unavailable(held.body().realm()).is_some() {
         return Valued::Incomplete(None);
     }
     let mut least: Option<Exact> = None;
@@ -878,7 +883,7 @@ const CHAOS: &str = "Chaos Damage";
 struct Read<'a> {
     value: Exact,
     /// The properties read, in the item's order.
-    shown: Vec<&'a Property>,
+    shown: Vec<PropRef<'a>>,
 }
 
 /// Why a derived field has no value.
@@ -887,7 +892,7 @@ enum Inputs<'a> {
     Unread(Vec<Cow<'a, Unread>>),
 }
 
-fn derived_of(derived: Derived, held: &Held) -> Valued {
+fn derived_of(derived: Derived, held: ItemRef<'_>) -> Valued {
     let read = match derived {
         Derived::DefencePct => percentile(held).map(|read| read.value),
         Derived::Dps
@@ -923,8 +928,8 @@ fn damage(derived: Derived) -> &'static [&'static str] {
 /// field's own reading, so the field and this cannot disagree (rule 10).
 /// A property displayed more than once, as no number and no range, or
 /// whose product the units cannot hold, is unread under `properties`.
-fn inputs(derived: Derived, held: &Held) -> Result<Read<'_>, Inputs<'_>> {
-    let item = &held.item;
+fn inputs(derived: Derived, held: ItemRef<'_>) -> Result<Read<'_>, Inputs<'_>> {
+    let item = held.body();
     let names = damage(derived);
     let unread = properties::unread_under(item, "properties", &|name| {
         name.eq_ignore_ascii_case(ATTACKS_PER_SECOND)
@@ -934,7 +939,7 @@ fn inputs(derived: Derived, held: &Held) -> Result<Read<'_>, Inputs<'_>> {
         return Err(Inputs::Unread(unread));
     }
     let mut problems: Vec<Cow<'_, Unread>> = Vec::new();
-    let mut damage: Vec<&Property> = Vec::new();
+    let mut damage: Vec<PropRef<'_>> = Vec::new();
     for name in names {
         match properties::one(item, "properties", name) {
             Ok(None) => {}
@@ -957,9 +962,9 @@ fn inputs(derived: Derived, held: &Held) -> Result<Read<'_>, Inputs<'_>> {
     // at 20 % quality, the physical range alone: the item's quality as
     // the `quality` row reads it (rule 10), none displayed none
     let q20 = matches!(derived, Derived::DpsQ20 | Derived::PdpsQ20);
-    let physical = |p: &Property| p.name.eq_ignore_ascii_case(PHYSICAL);
-    let mut quality_shown: Option<&Property> = None;
-    let quality: Option<i128> = if q20 && damage.iter().any(|p| physical(p)) {
+    let physical = |p: PropRef<'_>| p.name().eq_ignore_ascii_case(PHYSICAL);
+    let mut quality_shown: Option<PropRef<'_>> = None;
+    let quality: Option<i128> = if q20 && damage.iter().any(|p| physical(*p)) {
         // the quality and the enchant read before either decides, as the
         // q20 defences read theirs (`properties::q20`): one unread leaves
         // the value open only where the other does not settle it
@@ -984,9 +989,9 @@ fn inputs(derived: Derived, held: &Held) -> Result<Read<'_>, Inputs<'_>> {
         None
     };
     // the mean of a damage property: the sum of its ranges' means
-    let mean_of = |p: &Property, problems: &mut Vec<Cow<'_, Unread>>| -> Option<Exact> {
-        let mut means = Vec::with_capacity(p.values.len());
-        for value in &p.values {
+    let mean_of = |p: PropRef<'_>, problems: &mut Vec<Cow<'_, Unread>>| -> Option<Exact> {
+        let mut means = Vec::with_capacity(p.values().len());
+        for value in p.values() {
             match range(value) {
                 Some((low, high)) if q20 && physical(p) => {
                     match quality.map(|q| (at_twenty(low, q), at_twenty(high, q))) {
@@ -1018,7 +1023,7 @@ fn inputs(derived: Derived, held: &Held) -> Result<Read<'_>, Inputs<'_>> {
         }
         Some(Exact::sum(means))
     };
-    let means: Vec<Option<Exact>> = damage.iter().map(|p| mean_of(p, &mut problems)).collect();
+    let means: Vec<Option<Exact>> = damage.iter().map(|p| mean_of(*p, &mut problems)).collect();
     let product = match (speed, means.into_iter().collect::<Option<Vec<Exact>>>()) {
         (Some(speed), Some(means)) => {
             let mean = Exact::sum(means);
@@ -1042,8 +1047,8 @@ fn inputs(derived: Derived, held: &Held) -> Result<Read<'_>, Inputs<'_>> {
     let Some(value) = product else {
         return Err(Inputs::Unread(Vec::new()));
     };
-    let mut shown: Vec<&Property> = aps.into_iter().chain(damage).chain(quality_shown).collect();
-    shown.sort_by_key(|p| item.properties.iter().position(|q| std::ptr::eq(q, *p)));
+    let mut shown: Vec<PropRef<'_>> = aps.into_iter().chain(damage).chain(quality_shown).collect();
+    shown.sort_by_key(|p| item.properties().position(|q| q.is(*p)));
     Ok(Read { value, shown })
 }
 
@@ -1071,10 +1076,10 @@ const SYNTHESISED: &str = "synthesised";
 struct Percentile<'a> {
     value: Exact,
     /// The properties read, in the item's order.
-    shown: Vec<&'a Property>,
+    shown: Vec<PropRef<'a>>,
     /// The lines taken as the item's own, the enchant among them, in the
     /// item's order.
-    lines: Vec<&'a Line>,
+    lines: Vec<LineRef<'a>>,
 }
 
 /// What J8 reads of the item: which kind of item it is.
@@ -1087,16 +1092,15 @@ enum Mark<'a> {
     Unread(Vec<&'a Unread>),
 }
 
-fn mark_of(item: &Item) -> Mark<'_> {
+fn mark_of(item: BodyRef<'_>) -> Mark<'_> {
     // a mark is three-valued: a yes where the deriver holds the flag,
     // unknown where its own key is no yes or no, a no otherwise; and an
     // item is eldritch by either of its two marks. Only a mark still
     // needed and unknown leaves the item's kind open (rule 8).
-    let has = |mark: &str| item.flags.iter().any(|flag| flag == mark);
+    let has = |mark: &str| item.flags().any(|flag| flag == mark);
     let (eldritch, synthesised) = (ELDRITCH.into_iter().any(has), has(SYNTHESISED));
     let unread: Vec<&Unread> = item
-        .unread
-        .iter()
+        .unread()
         .filter(|u| {
             matches!(&u.part, Part::Field(key)
                 if (!eldritch && ELDRITCH.contains(&key.as_str()))
@@ -1153,15 +1157,15 @@ fn gap(gap: PercentileGap, problem: String) -> Cow<'static, Unread> {
 /// reason is of the first thing that could not be established: the
 /// realm's table, the properties, the base, the arrays, the side of each
 /// line and the quality where the enchant does not drop it, the rolls.
-fn percentile(held: &Held) -> Result<Percentile<'_>, Inputs<'_>> {
-    let item = &held.item;
+fn percentile(held: ItemRef<'_>) -> Result<Percentile<'_>, Inputs<'_>> {
+    let item = held.body();
     let table = match defences::table() {
         Ok(table) => table,
         // no corpus is loaded over a table that does not load (`corpus.rs`)
         Err(e) => return open(vec![gap(PercentileGap::NoTableForRealm, e.to_string())]),
     };
     // J35: a realm with no table, on every item of it
-    if let Some(reason) = table.unavailable(&item.facts.realm) {
+    if let Some(reason) = table.unavailable(item.realm()) {
         return open(vec![Cow::Borrowed(reason)]);
     }
 
@@ -1175,7 +1179,7 @@ fn percentile(held: &Held) -> Result<Percentile<'_>, Inputs<'_>> {
     // each defence the one so named, and read as the q20 fields read it
     // (`properties.rs`): one reading of a displayed defence
     let mut reasons = properties::unread_under(item, "properties", &is_defence);
-    let mut displayed: Vec<(Defence, i128, &Property)> = Vec::new();
+    let mut displayed: Vec<(Defence, i128, PropRef<'_>)> = Vec::new();
     for defence in Defence::ALL {
         match properties::one(item, "properties", defence.property()) {
             Ok(None) => {}
@@ -1201,10 +1205,9 @@ fn percentile(held: &Held) -> Result<Percentile<'_>, Inputs<'_>> {
 
     // the base: the one row of the table all of whose defences the item
     // displays
-    let Some(name) = item.base.as_deref() else {
+    let Some(name) = item.base() else {
         let unread: Vec<Cow<'_, Unread>> = item
-            .unread
-            .iter()
+            .unread()
             .filter(|u| matches!(&u.part, Part::Field(key) if key == "baseType"))
             .map(Cow::Borrowed)
             .collect();
@@ -1270,8 +1273,7 @@ fn percentile(held: &Held) -> Result<Percentile<'_>, Inputs<'_>> {
     // may hold a line the field reads (rule 8) — a crucible node's too,
     // J29 being the totals' rule and not this field's
     let reasons: Vec<Cow<'_, Unread>> = item
-        .unread
-        .iter()
+        .unread()
         .filter(|u| match &u.part {
             Part::Lines(_) => true,
             Part::Field(key) => key == "hybrid",
@@ -1288,19 +1290,19 @@ fn percentile(held: &Held) -> Result<Percentile<'_>, Inputs<'_>> {
     let mut own: Vec<Local> = Vec::new();
     // a line whose side is not established: its reason, and the line as
     // it would count were it the item's own
-    let mut sides: Vec<(Option<PercentileGap>, &Line, Option<Local>)> = Vec::new();
+    let mut sides: Vec<(Option<PercentileGap>, LineRef<'_>, Option<Local>)> = Vec::new();
     let mut reasons: Vec<Cow<'_, Unread>> = Vec::new();
-    let mut taken: Vec<&Line> = Vec::new();
+    let mut taken: Vec<LineRef<'_>> = Vec::new();
     let mut quality_dropped = false;
-    for (at, line) in item.lines.iter().enumerate() {
+    for (at, line) in item.lines().enumerate() {
         // a mod displayed over several rows is read row by row
-        let names: Vec<(&str, &[Option<f64>])> = if line.rows.is_empty() {
-            vec![(line.template.as_str(), line.numbers.as_slice())]
-        } else {
-            line.rows
-                .iter()
-                .map(|row| (row.template.as_str(), row.numbers.as_slice()))
+        let names: Vec<(&str, &[Option<f64>])> = if line.has_rows() {
+            line.rows()
+                .map(|row| (row.template(), row.read()))
                 .collect()
+        } else {
+            let whole = line.whole();
+            vec![(whole.template(), whole.read())]
         };
         for (template, numbers) in names {
             let Some(row) = table.line(template) else {
@@ -1326,7 +1328,7 @@ fn percentile(held: &Held) -> Result<Percentile<'_>, Inputs<'_>> {
                 continue;
             }
             // whose the line is; `None` where it is the global stat's
-            let side: Option<Result<(), Option<PercentileGap>>> = match line.source.as_str() {
+            let side: Option<Result<(), Option<PercentileGap>>> = match line.source() {
                 // a crucible node's line is the item's own, as the site
                 // reads it (t54; J33's "until the site is asked", asked)
                 "crucible" => Some(Ok(())),
@@ -1366,15 +1368,17 @@ fn percentile(held: &Held) -> Result<Percentile<'_>, Inputs<'_>> {
                 (Ok(()), None) => {
                     let before = reasons.len();
                     reasons.extend(
-                        item.unread
-                            .iter()
+                        item.unread()
                             .filter(|u| u.line == Some(at) && matches!(u.part, Part::Numbers(_)))
                             .map(Cow::Borrowed),
                     );
                     if reasons.len() == before {
                         reasons.push(Cow::Owned(Unread {
-                            part: Part::Numbers(line.source.clone()),
-                            problem: format!("`{}`: a number the search does not read", line.text),
+                            part: Part::Numbers(line.source().to_string()),
+                            problem: format!(
+                                "`{}`: a number the search does not read",
+                                line.text()
+                            ),
                             line: Some(at),
                             name: None,
                             socket: None,
@@ -1423,13 +1427,13 @@ fn percentile(held: &Held) -> Result<Percentile<'_>, Inputs<'_>> {
             String::new()
         };
         for (why, line, _) in &sides {
-            let text = line.text.replace('\n', " / ");
+            let text = line.text().replace('\n', " / ");
             match why {
                 Some(PercentileGap::TwinInAnotherArray) => reasons.push(gap(
                     PercentileGap::TwinInAnotherArray,
                     format!(
                         "`{text}` is a text a local stat and a global one both display, among the item's {} lines, where no ruling says which it is{readings}",
-                        line.source
+                        line.source()
                     ),
                 )),
                 Some(PercentileGap::TwinOfBothMarks) => reasons.push(gap(
@@ -1476,16 +1480,16 @@ fn percentile(held: &Held) -> Result<Percentile<'_>, Inputs<'_>> {
     let Some(value) = Exact::whole(value) else {
         return open(vec![too_large(&properties)]);
     };
-    let mut shown: Vec<&Property> = displayed
+    let mut shown: Vec<PropRef<'_>> = displayed
         .iter()
         .filter(|(defence, _, _)| base.ranged(*defence))
         .map(|(_, _, property)| *property)
         .chain(quality.ok().flatten().map(|(_, property)| property))
         .collect();
-    shown.sort_by_key(|p| item.properties.iter().position(|q| std::ptr::eq(q, *p)));
-    let mut lines: Vec<&Line> = Vec::new();
+    shown.sort_by_key(|p| item.properties().position(|q| q.is(*p)));
+    let mut lines: Vec<LineRef<'_>> = Vec::new();
     for line in taken {
-        if !lines.iter().any(|seen| std::ptr::eq(*seen, line)) {
+        if !lines.iter().any(|seen| seen.is(line)) {
             lines.push(line);
         }
     }
@@ -1636,7 +1640,7 @@ pub(crate) fn matching(
 }
 
 /// Whether the item carries the computed value, as `has:` of it asks.
-pub(crate) fn carried(named: Named, held: &Held) -> bool {
+pub(crate) fn carried(named: Named, held: ItemRef<'_>) -> bool {
     present(named, held) == Outcome::Matched
 }
 
@@ -1773,7 +1777,7 @@ pub(crate) fn provenance() -> String {
 mod tests {
     use super::{Derived, Named, Valued, value};
     use crate::class::Classed;
-    use crate::corpus::{Held, Place};
+    use crate::corpus::{Held, ItemRef, Place};
     use crate::derive::{Facts, derive};
     use crate::totals::TotalsTable;
 
@@ -1793,14 +1797,9 @@ mod tests {
             removed_at: None,
             removed_at_age: None,
         };
-        Held {
-            item: derive(facts, body),
-            price: crate::price::Priced::None {
-                kind: "none".to_string(),
-                why: String::new(),
-            },
-            site: crate::price::Sited::uncovered(),
-            place: Place {
+        Held::new(
+            derive(facts, body),
+            Place {
                 realm: realm.to_string(),
                 league: Some("Standard".to_string()),
                 kind: "stash".to_string(),
@@ -1816,11 +1815,16 @@ mod tests {
                 public: None,
                 remove_only: None,
             },
-            class: Classed::BaseUnread,
-            category: crate::category::Category::none(),
-            note: None,
-            note_unread: false,
-        }
+            Classed::BaseUnread,
+            crate::category::Category::none(),
+            crate::price::Priced::None {
+                kind: "none".to_string(),
+                why: String::new(),
+            },
+            crate::price::Sited::uncovered(),
+            None,
+            false,
+        )
     }
 
     fn table(totals: &str) -> &'static TotalsTable {
@@ -1857,28 +1861,31 @@ mod tests {
             r#"{"explicitMods": ["+9 to Strength", "+90 to maximum Life"]}"#,
         );
         assert_eq!(
-            value(named(t, "total_life"), None, &plate),
+            value(named(t, "total_life"), None, ItemRef::of(&plate)),
             Valued::Value(crate::exact::Exact::of(94.5))
         );
         // a total of nothing is lacked, no line a row names or lines that
         // cancel; a realm the table does not cover has no total, never zero
         let bare = held("pc", r#"{"explicitMods": ["+20 to maximum Mana"]}"#);
-        assert_eq!(value(named(t, "total_life"), None, &bare), Valued::Lacked);
+        assert_eq!(
+            value(named(t, "total_life"), None, ItemRef::of(&bare)),
+            Valued::Lacked
+        );
         let cancels = held(
             "pc",
             r#"{"implicitMods": ["+30 to maximum Life"], "explicitMods": ["-30 to maximum Life"]}"#,
         );
         assert_eq!(
-            value(named(t, "total_life"), None, &cancels),
+            value(named(t, "total_life"), None, ItemRef::of(&cancels)),
             Valued::Lacked
         );
         let poe2 = held("poe2", r#"{"explicitMods": ["+90 to maximum Life"]}"#);
         assert_eq!(
-            value(named(t, "total_life"), None, &poe2),
+            value(named(t, "total_life"), None, ItemRef::of(&poe2)),
             Valued::Incomplete(None)
         );
         assert_eq!(
-            super::unread_of(named(t, "total_life"), &poe2)[0].problem,
+            super::unread_of(named(t, "total_life"), ItemRef::of(&poe2))[0].problem,
             "no totals table for realm poe2 (totals v6 covers pc)"
         );
         // a contributor unread: a subtotal, marked incomplete
@@ -1887,11 +1894,11 @@ mod tests {
             r#"{"implicitMods": "no", "explicitMods": ["+90 to maximum Life"]}"#,
         );
         assert_eq!(
-            value(named(t, "total_life"), None, &open),
+            value(named(t, "total_life"), None, ItemRef::of(&open)),
             Valued::Incomplete(Some(crate::exact::Exact::of(90.0)))
         );
         assert_eq!(
-            super::unread_of(named(t, "total_life"), &open)[0].problem,
+            super::unread_of(named(t, "total_life"), ItemRef::of(&open))[0].problem,
             "`implicitMods` is a string, not an array"
         );
     }
@@ -1914,27 +1921,36 @@ mod tests {
             "pc",
             r#"{"explicitMods": ["+10000000000% to Fire Resistance"]}"#,
         );
-        assert_eq!(value(reading("both"), None, &open), Valued::Lacked);
-        assert!(super::unread_of(reading("both"), &open).is_empty());
         assert_eq!(
-            value(reading("either"), None, &open),
+            value(reading("both"), None, ItemRef::of(&open)),
+            Valued::Lacked
+        );
+        assert!(super::unread_of(reading("both"), ItemRef::of(&open)).is_empty());
+        assert_eq!(
+            value(reading("either"), None, ItemRef::of(&open)),
             Valued::Incomplete(None)
         );
-        let why = super::unread_of(reading("either"), &open);
+        let why = super::unread_of(reading("either"), ItemRef::of(&open));
         assert_eq!(why.len(), 1);
         assert!(why[0].problem.contains("a number with more digits"));
         // both open by one unread array: one reason, not one a total
         let unread = held("pc", r#"{"explicitMods": "no"}"#);
         assert_eq!(
-            value(reading("both"), None, &unread),
+            value(reading("both"), None, ItemRef::of(&unread)),
             Valued::Incomplete(None)
         );
-        assert_eq!(super::unread_of(reading("both"), &unread).len(), 1);
+        assert_eq!(
+            super::unread_of(reading("both"), ItemRef::of(&unread)).len(),
+            1
+        );
         let poe2 = held("poe2", r#"{"explicitMods": ["+9% to Fire Resistance"]}"#);
         for name in ["both", "either"] {
-            assert_eq!(value(reading(name), None, &poe2), Valued::Incomplete(None));
             assert_eq!(
-                super::unread_of(reading(name), &poe2)[0].problem,
+                value(reading(name), None, ItemRef::of(&poe2)),
+                Valued::Incomplete(None)
+            );
+            assert_eq!(
+                super::unread_of(reading(name), ItemRef::of(&poe2))[0].problem,
                 "no totals table for realm poe2 (totals v6 covers pc)"
             );
         }
@@ -1952,10 +1968,22 @@ mod tests {
             r#"{"implicitMods": ["Adds 1 to 4 Cold Damage"], "explicitMods": ["Adds 10 to 20 Cold Damage to Attacks", "Has 2 Abyssal Sockets", "+90 to maximum Life", "+5 to maximum Life"]}"#,
         );
         let cold = named(t, "cold");
-        assert_eq!(f64_of(value(cold, Some("low"), &item)), Some(21.0));
-        assert_eq!(f64_of(value(cold, Some("high"), &item)), Some(44.0));
-        assert_eq!(f64_of(value(cold, Some("avg"), &item)), Some(32.5));
-        assert_eq!(f64_of(value(named(t, "sockets"), None, &item)), Some(7.0));
+        assert_eq!(
+            f64_of(value(cold, Some("low"), ItemRef::of(&item))),
+            Some(21.0)
+        );
+        assert_eq!(
+            f64_of(value(cold, Some("high"), ItemRef::of(&item))),
+            Some(44.0)
+        );
+        assert_eq!(
+            f64_of(value(cold, Some("avg"), ItemRef::of(&item))),
+            Some(32.5)
+        );
+        assert_eq!(
+            f64_of(value(named(t, "sockets"), None, ItemRef::of(&item))),
+            Some(7.0)
+        );
     }
 
     /// C101: dps and pdps as the properties display them; an item lacking
@@ -1974,14 +2002,22 @@ mod tests {
         );
         // 73.5 × 1.25; (73.5 + 54.5 + 82.5 + 15) × 1.25
         assert_eq!(
-            f64_of(value(Named::Derived(Derived::Pdps), None, &sword)),
+            f64_of(value(
+                Named::Derived(Derived::Pdps),
+                None,
+                ItemRef::of(&sword)
+            )),
             Some(91.875)
         );
         assert_eq!(
-            f64_of(value(Named::Derived(Derived::Dps), None, &sword)),
+            f64_of(value(
+                Named::Derived(Derived::Dps),
+                None,
+                ItemRef::of(&sword)
+            )),
             Some(281.875)
         );
-        let shown: Vec<String> = super::evidence(Named::Derived(Derived::Dps), &sword)
+        let shown: Vec<String> = super::evidence(Named::Derived(Derived::Dps), ItemRef::of(&sword))
             .into_iter()
             .map(|e| match e {
                 crate::eval::Evidence::Shown { text, .. } => text,
@@ -1999,7 +2035,7 @@ mod tests {
         );
         let ring = held("pc", r#"{"explicitMods": ["+90 to maximum Life"]}"#);
         assert_eq!(
-            value(Named::Derived(Derived::Dps), None, &ring),
+            value(Named::Derived(Derived::Dps), None, ItemRef::of(&ring)),
             Valued::Lacked
         );
         let wand = held(
@@ -2009,11 +2045,15 @@ mod tests {
                 {"name": "Elemental Damage", "values": [["38-71", 4]], "displayMode": 0}]}"#,
         );
         assert_eq!(
-            value(Named::Derived(Derived::Pdps), None, &wand),
+            value(Named::Derived(Derived::Pdps), None, ItemRef::of(&wand)),
             Valued::Lacked
         );
         assert_eq!(
-            f64_of(value(Named::Derived(Derived::Dps), None, &wand)),
+            f64_of(value(
+                Named::Derived(Derived::Dps),
+                None,
+                ItemRef::of(&wand)
+            )),
             Some(76.3)
         );
         // a number the game never displays, and a product the units cannot
@@ -2040,11 +2080,11 @@ mod tests {
                 ),
             );
             assert_eq!(
-                value(Named::Derived(Derived::Pdps), None, &odd),
+                value(Named::Derived(Derived::Pdps), None, ItemRef::of(&odd)),
                 Valued::Incomplete(None)
             );
             assert_eq!(
-                super::unread_of(Named::Derived(Derived::Pdps), &odd)[0].problem,
+                super::unread_of(Named::Derived(Derived::Pdps), ItemRef::of(&odd))[0].problem,
                 problem
             );
         }
@@ -2059,11 +2099,15 @@ mod tests {
                 {"name": "Physical Damage", "values": [["10-20", 1]], "displayMode": 0}]}"#,
         );
         assert_eq!(
-            f64_of(value(Named::Derived(Derived::Pdps), None, &quality)),
+            f64_of(value(
+                Named::Derived(Derived::Pdps),
+                None,
+                ItemRef::of(&quality)
+            )),
             Some(30.0)
         );
         assert_eq!(
-            value(Named::Derived(Derived::Dps), None, &quality),
+            value(Named::Derived(Derived::Dps), None, ItemRef::of(&quality)),
             Valued::Incomplete(None)
         );
         let nameless = held(
@@ -2073,7 +2117,7 @@ mod tests {
                 {"name": "Physical Damage", "values": [["10-20", 1]], "displayMode": 0}]}"#,
         );
         assert_eq!(
-            value(Named::Derived(Derived::Pdps), None, &nameless),
+            value(Named::Derived(Derived::Pdps), None, ItemRef::of(&nameless)),
             Valued::Incomplete(None)
         );
         let odd = held(
@@ -2083,20 +2127,20 @@ mod tests {
                 {"name": "Physical Damage", "values": [["59-88", 1]], "displayMode": 0}]}"#,
         );
         assert_eq!(
-            value(Named::Derived(Derived::Pdps), None, &odd),
+            value(Named::Derived(Derived::Pdps), None, ItemRef::of(&odd)),
             Valued::Incomplete(None)
         );
         assert_eq!(
-            super::unread_of(Named::Derived(Derived::Pdps), &odd)[0].problem,
+            super::unread_of(Named::Derived(Derived::Pdps), ItemRef::of(&odd))[0].problem,
             "`Attacks per Second` is `fast`: no number the search reads"
         );
         let unread = held("pc", r#"{"properties": 7}"#);
         assert_eq!(
-            value(Named::Derived(Derived::Dps), None, &unread),
+            value(Named::Derived(Derived::Dps), None, ItemRef::of(&unread)),
             Valued::Incomplete(None)
         );
         assert_eq!(
-            super::unread_of(Named::Derived(Derived::Dps), &unread)[0].problem,
+            super::unread_of(Named::Derived(Derived::Dps), ItemRef::of(&unread))[0].problem,
             "`properties` is a number, not an array"
         );
     }

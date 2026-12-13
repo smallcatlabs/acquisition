@@ -1410,11 +1410,7 @@ fn a_held_corpus_shows_an_item_by_id_as_show_does_with_no_store() {
         &intent,
     );
     let now = acquisition_store::now();
-    let ids: Vec<String> = corpus
-        .items()
-        .iter()
-        .map(|held| held.item.facts.id.clone())
-        .collect();
+    let ids: Vec<String> = corpus.items().map(|held| held.id().to_string()).collect();
     let shown: Vec<Value> = ids
         .iter()
         .map(|id| {
@@ -1435,15 +1431,11 @@ fn a_held_corpus_shows_an_item_by_id_as_show_does_with_no_store() {
         // the held item by id is the item at its place, as the corpus
         // lists it
         let at = corpus.held(id).unwrap();
-        let listed = corpus
-            .items()
-            .iter()
-            .find(|held| held.item.facts.id == *id)
-            .unwrap();
-        assert!(std::ptr::eq(at, &**listed), "{id}");
+        let listed = corpus.items().find(|held| held.id() == *id).unwrap();
+        assert!(at.is(listed), "{id}");
         assert_eq!(
-            serde_json::to_value(&at.place).unwrap(),
-            serde_json::to_value(&listed.place).unwrap()
+            serde_json::to_value(at.place()).unwrap(),
+            serde_json::to_value(listed.place()).unwrap()
         );
         let held = serde_json::to_value(corpus.shown(id, now).unwrap().unwrap()).unwrap();
         for key in [

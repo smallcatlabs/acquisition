@@ -939,12 +939,12 @@ fn a_tab_id_in_two_leagues_prices_each_item_by_its_own_league() {
     let corpus = load_with(&s, &intent, Some("pc"));
     let of = |id: &str| {
         let held = corpus.held(id).unwrap();
-        let price = held.price.price().unwrap();
+        let price = held.price().price().unwrap();
         (
-            held.place.league.clone().unwrap(),
+            held.place().league.clone().unwrap(),
             price.text.clone(),
             price.side,
-            held.place.public,
+            held.place().public,
         )
     };
     assert_eq!(
