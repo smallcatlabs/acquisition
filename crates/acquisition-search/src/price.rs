@@ -104,7 +104,7 @@ use crate::derive::{Facts, Item, Part, Unread};
 use crate::error::SearchError;
 
 /// C93's closed list of reasons: the kind a count tallies.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PriceGap {
     /// A row that cannot be read sits where it could decide (C81).
@@ -152,7 +152,7 @@ impl PriceGap {
 /// Why what the item search shows of an item is not established (C117,
 /// C93's closed list): the plan's rule's reasons, and an item no listing
 /// state covers.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SiteGap {
     Realm,
@@ -601,6 +601,17 @@ pub(crate) struct Joined {
     pub(crate) price: Priced,
     pub(crate) public: Option<bool>,
     pub(crate) site: Sited,
+}
+
+/// Whether two joins say the same, bit for bit: equal, and their price's
+/// amount the same bits, which `==` on a number is not where it is
+/// `-0.0` or a NaN. Where a location holds each distinct join once.
+pub(crate) fn exactly(a: &Joined, b: &Joined) -> bool {
+    let amount = |joined: &Joined| match &joined.price {
+        Priced::Is(price) => price.amount.map(f64::to_bits),
+        _ => None,
+    };
+    a == b && amount(a) == amount(b)
 }
 
 impl Joined {

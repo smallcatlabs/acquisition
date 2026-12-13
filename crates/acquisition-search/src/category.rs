@@ -240,7 +240,7 @@ struct BeastRow {
 // ---- the tables ---------------------------------------------------------------------------------
 
 /// A set of the table's ids, by their place in the site's order.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub struct Ids(u128);
 
 impl Ids {
@@ -1166,7 +1166,7 @@ pub struct Described {
 // ---- an item's category -------------------------------------------------------------------------
 
 /// What the ids answer of one item (the module doc).
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Category {
     yes: Ids,
     /// The ids the class — or the bestiary line — leaves open.

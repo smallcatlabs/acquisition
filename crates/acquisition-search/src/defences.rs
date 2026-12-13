@@ -294,7 +294,7 @@ pub(crate) fn quality_droppers() -> Vec<&'static str> {
 /// part of C93's closed list of reasons: the kind a count tallies. One
 /// for each thing that can fail beyond what the deriver says unread (J33:
 /// "the reason saying which part failed").
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PercentileGap {
     /// The item's realm has no table (J35).

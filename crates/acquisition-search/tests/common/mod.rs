@@ -280,6 +280,9 @@ pub fn held_to_fresh<C: std::borrow::Borrow<Corpus>>(
     if let Some(unlike) = reference.unlike(held) {
         panic!("the corpus is not the reference's: {unlike}");
     }
+    if let Some(lost) = reference.form_unlike() {
+        panic!("the normal form loses: {lost}");
+    }
     // and the kept form holds every item of it: what is kept of each
     // comes back from its bytes as it was (`kept.rs`)
     let kept: Vec<Kept> = held.items().map(|held| Kept::of(held)).collect();

@@ -458,7 +458,7 @@ pub const TOTAL_HINT: &str = crate::class::CLASS_HINT;
 
 /// Why a total could not be established on an item, this table's part of
 /// C93's closed list of reasons: the kind a count tallies.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TotalGap {
     /// The item's realm has no definition in the table.

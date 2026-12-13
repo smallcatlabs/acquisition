@@ -676,6 +676,52 @@ impl Reference {
         self.items.iter().map(|held| held.item.facts.id.as_str())
     }
 
+    /// What the normal form of its items loses, the first item named: its
+    /// items made into bodies a location at a time, over one segment, and
+    /// read back. Held beside the structs until the corpus holds the form.
+    pub fn form_unlike(&self) -> Option<String> {
+        let mut making = form::Making::over(&form::Tables::default());
+        let mut bodies = Vec::new();
+        let mut at = 0;
+        while at < self.items.len() {
+            let here = &self.items[at].item.facts;
+            let len = self.items[at..]
+                .iter()
+                .take_while(|held| {
+                    let f = &held.item.facts;
+                    (&f.location_kind, &f.location_id, &f.realm, &f.league)
+                        == (
+                            &here.location_kind,
+                            &here.location_id,
+                            &here.realm,
+                            &here.league,
+                        )
+                })
+                .count();
+            let kept: Vec<Kept> = self.items[at..at + len].iter().map(Held::kept).collect();
+            bodies.push((at, making.body(&kept)));
+            at += len;
+        }
+        let Some(tables) = making.tables() else {
+            return Some("its tables hold more than a number names".to_string());
+        };
+        for (start, body) in &bodies {
+            for (row, fixed) in body.fixed.iter().enumerate() {
+                let held = &self.items[start + row];
+                let back = form::kept(&tables, fixed, &body.run);
+                let want = held.kept();
+                let bits = |kept: Kept| kept::encode(&[kept]);
+                if back != want || bits(back.clone()) != bits(want.clone()) {
+                    return Some(format!(
+                        "its item at {} reads back as {back:?} where it holds {want:?}",
+                        start + row
+                    ));
+                }
+            }
+        }
+        None
+    }
+
     /// Whether `item` reads back as the item at `at` says.
     pub fn holds(&self, at: usize, item: ItemRef<'_>) -> bool {
         self.items
@@ -2052,7 +2098,7 @@ impl Corpus {
         // made by this read alone, so each is its own
         let items = std::mem::take(&mut corpus.items)
             .into_iter()
-            .map(|held| Arc::unwrap_or_clone(held))
+            .map(Arc::unwrap_or_clone)
             .collect();
         Ok(Reference { corpus, items })
     }

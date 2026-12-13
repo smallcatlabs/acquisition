@@ -462,7 +462,7 @@ pub struct Numbers<'a> {
 pub struct NumberAt(usize, Option<usize>);
 
 /// Something the deriver met and could not read.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize)]
 pub struct Unread {
     #[serde(flatten)]
     pub part: Part,
@@ -487,7 +487,7 @@ pub struct Unread {
 
 /// The collection a reading belongs to: what C93's "everything that could
 /// hold the thing was readable" is asked of.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize)]
 #[serde(tag = "part", content = "of", rename_all = "snake_case")]
 pub enum Part {
     /// The body is not a JSON object: nothing it displays was read.

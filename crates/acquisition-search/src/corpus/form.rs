@@ -46,15 +46,18 @@
 
 #![allow(dead_code)]
 
+use std::collections::HashMap;
+use std::hash::{BuildHasher, BuildHasherDefault, Hash, Hasher};
 use std::num::NonZeroU32;
 use std::sync::Arc;
 
 use crate::category::Category;
 use crate::class::Classed;
-use crate::derive::Unread;
+use crate::derive::{Cell, Facts, Item, Line, Piece, Property, Row, Socket, Unread};
+use crate::kept::Kept;
 use crate::price::Joined;
 
-use super::LocationPlace;
+use super::{Fx, LocationPlace};
 
 // The roles a string is held in, each its own table: what a term reads
 // is the strings of one role, never every string.
@@ -79,41 +82,86 @@ pub(crate) const ID: usize = 5;
 /// How many roles there are.
 pub(crate) const ROLES: usize = 6;
 
+/// A number of one kind (the module doc): a value's place among the
+/// lineage's values of that kind, from 0, held as one more so that none
+/// is zero.
+pub(crate) trait Number: Copy {
+    fn of(at: u32) -> Self;
+    fn at(self) -> u32;
+}
+
+macro_rules! numbers {
+    ($($(#[$doc:meta])* $name:ident;)+) => {
+        $(
+            $(#[$doc])*
+            #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+            pub(crate) struct $name(NonZeroU32);
+
+            impl Number for $name {
+                #[inline]
+                fn of(at: u32) -> Self {
+                    $name(NonZeroU32::MIN.saturating_add(at))
+                }
+                #[inline]
+                fn at(self) -> u32 {
+                    self.0.get() - 1
+                }
+            }
+        )+
+    };
+}
+
+numbers! {
+    /// A whole line's number.
+    LineN;
+    /// A whole property's number.
+    PropN;
+    /// A small list's number: a run of numbers of one kind, each list's
+    /// reader knowing which.
+    ListN;
+    /// A socket's number.
+    SocketN;
+    /// A class's number.
+    ClassN;
+    /// A category's number.
+    CategoryN;
+    /// An unread reason's number.
+    UnreadN;
+}
+
 /// A string's number in the table of its role `R`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) struct Str<const R: usize>(NonZeroU32);
 
-/// A whole line's number.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub(crate) struct LineN(NonZeroU32);
+impl<const R: usize> Number for Str<R> {
+    #[inline]
+    fn of(at: u32) -> Self {
+        Str(NonZeroU32::MIN.saturating_add(at))
+    }
+    #[inline]
+    fn at(self) -> u32 {
+        self.0.get() - 1
+    }
+}
 
-/// A whole property's number.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub(crate) struct PropN(NonZeroU32);
+/// A number as a list's word, and back: a word is never zero.
+fn word<N: Number>(n: N) -> u32 {
+    n.at() + 1
+}
 
-/// A small list's number: a run of numbers of one kind, each list's
-/// reader knowing which.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub(crate) struct ListN(NonZeroU32);
+/// A word of a list as the number it holds, none where it is zero.
+fn number<N: Number>(word: u32) -> Option<N> {
+    word.checked_sub(1).map(N::of)
+}
 
-/// A socket's number.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub(crate) struct SocketN(NonZeroU32);
-
-/// A class's number.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub(crate) struct ClassN(NonZeroU32);
-
-/// A category's number.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub(crate) struct CategoryN(NonZeroU32);
-
-/// An unread reason's number.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub(crate) struct UnreadN(NonZeroU32);
+/// An optional number as a word: zero where there is none.
+fn word_of<N: Number>(n: Option<N>) -> u32 {
+    n.map_or(0, word)
+}
 
 /// Where each of a segment's tables begins among the lineage's numbers
-/// of its kind: the sum of the tables before it.
+/// of its kind: the sum of the tables before it. Read as counts, what a
+/// segment's tables hold.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct Starts {
     pub(crate) strings: [u32; ROLES],
@@ -126,6 +174,26 @@ pub(crate) struct Starts {
     pub(crate) unreads: u32,
 }
 
+impl Starts {
+    /// Where the tables after these begin, these holding `counts`.
+    fn after(self, counts: Starts) -> Starts {
+        let mut strings = self.strings;
+        for (at, n) in strings.iter_mut().zip(counts.strings) {
+            *at += n;
+        }
+        Starts {
+            strings,
+            lines: self.lines + counts.lines,
+            properties: self.properties + counts.properties,
+            lists: self.lists + counts.lists,
+            sockets: self.sockets + counts.sockets,
+            classes: self.classes + counts.classes,
+            categories: self.categories + counts.categories,
+            unreads: self.unreads + counts.unreads,
+        }
+    }
+}
+
 /// The strings of one role: one text, and where each ends in it.
 #[derive(Debug, Default)]
 pub(crate) struct Strings {
@@ -133,11 +201,43 @@ pub(crate) struct Strings {
     ends: Box<[u32]>,
 }
 
+impl Strings {
+    #[inline]
+    fn get(&self, at: usize) -> &str {
+        let start = at.checked_sub(1).map_or(0, |before| self.ends[before]) as usize;
+        &self.text[start..self.ends[at] as usize]
+    }
+
+    fn len(&self) -> usize {
+        self.ends.len()
+    }
+
+    fn bytes(&self) -> usize {
+        self.text.len() + std::mem::size_of_val(&*self.ends)
+    }
+}
+
 /// The small lists: one run of numbers, and where each list ends in it.
 #[derive(Debug, Default)]
 pub(crate) struct Lists {
     words: Box<[u32]>,
     ends: Box<[u32]>,
+}
+
+impl Lists {
+    #[inline]
+    fn get(&self, at: usize) -> &[u32] {
+        let start = at.checked_sub(1).map_or(0, |before| self.ends[before]) as usize;
+        &self.words[start..self.ends[at] as usize]
+    }
+
+    fn len(&self) -> usize {
+        self.ends.len()
+    }
+
+    fn bytes(&self) -> usize {
+        std::mem::size_of_val(&*self.words) + std::mem::size_of_val(&*self.ends)
+    }
 }
 
 /// A whole line (`derive::Line`), its numbers and rows among the
@@ -202,6 +302,13 @@ pub(crate) struct Span {
     pub(crate) len: u32,
 }
 
+impl Span {
+    #[inline]
+    fn range(self) -> std::ops::Range<usize> {
+        self.start as usize..(self.start + self.len) as usize
+    }
+}
+
 /// Frozen tables of distinct values (the module doc).
 #[derive(Debug, Default)]
 pub(crate) struct Segment {
@@ -220,6 +327,86 @@ pub(crate) struct Segment {
     pub(crate) unreads: Box<[Unread]>,
 }
 
+impl Segment {
+    /// What its tables hold, each counted.
+    fn counts(&self) -> Starts {
+        let n = |len: usize| len as u32;
+        Starts {
+            strings: std::array::from_fn(|role| n(self.strings[role].len())),
+            lines: n(self.lines.len()),
+            properties: n(self.properties.len()),
+            lists: n(self.lists.len()),
+            sockets: n(self.sockets.len()),
+            classes: n(self.classes.len()),
+            categories: n(self.categories.len()),
+            unreads: n(self.unreads.len()),
+        }
+    }
+
+    /// A line's numbers, or a row's.
+    #[inline]
+    pub(crate) fn numbers(&self, span: Span) -> &[Option<f64>] {
+        &self.numbers[span.range()]
+    }
+
+    /// A line's rows.
+    #[inline]
+    pub(crate) fn rows(&self, span: Span) -> &[RowRec] {
+        &self.rows[span.range()]
+    }
+
+    /// A property's pieces.
+    #[inline]
+    pub(crate) fn pieces(&self, span: Span) -> &[PieceRec] {
+        &self.pieces[span.range()]
+    }
+
+    /// Each table's bytes, from its length, by name (the corpus layout's
+    /// decision 9): what its values hold, not what the allocator gave
+    /// them.
+    pub(crate) fn bytes(&self) -> Vec<(&'static str, usize)> {
+        const ROLE: [&str; ROLES] = [
+            "strings, words",
+            "strings, headers",
+            "strings, templates",
+            "strings, shown",
+            "strings, texts",
+            "strings, ids",
+        ];
+        let size = |slice: usize, of: usize| slice * of;
+        let mut bytes: Vec<(&'static str, usize)> = ROLE
+            .iter()
+            .zip(&self.strings)
+            .map(|(name, strings)| (*name, strings.bytes()))
+            .collect();
+        bytes.extend([
+            (
+                "lines",
+                size(self.lines.len(), std::mem::size_of::<LineRec>())
+                    + size(self.rows.len(), std::mem::size_of::<RowRec>())
+                    + size(self.numbers.len(), std::mem::size_of::<Option<f64>>()),
+            ),
+            (
+                "properties",
+                size(self.properties.len(), std::mem::size_of::<PropRec>())
+                    + size(self.pieces.len(), std::mem::size_of::<PieceRec>()),
+            ),
+            ("lists", self.lists.bytes()),
+            (
+                "sockets",
+                size(self.sockets.len(), std::mem::size_of::<SocketRec>()),
+            ),
+            (
+                "classes, categories and unread",
+                size(self.classes.len(), std::mem::size_of::<Classed>())
+                    + size(self.categories.len(), std::mem::size_of::<Category>())
+                    + size(self.unreads.len(), std::mem::size_of::<Unread>()),
+            ),
+        ]);
+        bytes
+    }
+}
+
 /// A corpus's segments, in order (the module doc), and the bytes they
 /// held at the lineage's last whole load: when they hold twice that, the
 /// next corpus is a whole load.
@@ -229,6 +416,110 @@ pub(crate) struct Tables {
     pub(crate) whole: usize,
 }
 
+impl Tables {
+    /// The segment a number of the kind `start` reads lies in, and its
+    /// place there: the first segment's where it holds it, the fast way,
+    /// and the last whose tables begin at or before it otherwise.
+    #[inline]
+    fn find(&self, at: u32, start: impl Fn(&Starts) -> u32) -> (&Segment, usize) {
+        let segments = &self.segments;
+        let s = match segments.get(1) {
+            Some(second) if at >= start(&second.starts) => {
+                segments.partition_point(|seg| start(&seg.starts) <= at) - 1
+            }
+            _ => 0,
+        };
+        let seg = &segments[s];
+        (seg, (at - start(&seg.starts)) as usize)
+    }
+
+    #[inline]
+    pub(crate) fn str<const R: usize>(&self, s: Str<R>) -> &str {
+        let (seg, at) = self.find(s.at(), |starts| starts.strings[R]);
+        seg.strings[R].get(at)
+    }
+
+    #[inline]
+    pub(crate) fn opt<const R: usize>(&self, s: Option<Str<R>>) -> Option<&str> {
+        s.map(|s| self.str(s))
+    }
+
+    #[inline]
+    pub(crate) fn line(&self, n: LineN) -> (&Segment, &LineRec) {
+        let (seg, at) = self.find(n.at(), |starts| starts.lines);
+        (seg, &seg.lines[at])
+    }
+
+    #[inline]
+    pub(crate) fn property(&self, n: PropN) -> (&Segment, &PropRec) {
+        let (seg, at) = self.find(n.at(), |starts| starts.properties);
+        (seg, &seg.properties[at])
+    }
+
+    #[inline]
+    pub(crate) fn list(&self, n: ListN) -> &[u32] {
+        let (seg, at) = self.find(n.at(), |starts| starts.lists);
+        seg.lists.get(at)
+    }
+
+    /// A list, or none where there is none.
+    #[inline]
+    pub(crate) fn list_or_none(&self, n: Option<ListN>) -> &[u32] {
+        n.map_or(&[], |n| self.list(n))
+    }
+
+    #[inline]
+    pub(crate) fn socket(&self, n: SocketN) -> &SocketRec {
+        let (seg, at) = self.find(n.at(), |starts| starts.sockets);
+        &seg.sockets[at]
+    }
+
+    #[inline]
+    pub(crate) fn class(&self, n: ClassN) -> &Classed {
+        let (seg, at) = self.find(n.at(), |starts| starts.classes);
+        &seg.classes[at]
+    }
+
+    #[inline]
+    pub(crate) fn category(&self, n: CategoryN) -> &Category {
+        let (seg, at) = self.find(n.at(), |starts| starts.categories);
+        &seg.categories[at]
+    }
+
+    #[inline]
+    pub(crate) fn unread(&self, n: UnreadN) -> &Unread {
+        let (seg, at) = self.find(n.at(), |starts| starts.unreads);
+        &seg.unreads[at]
+    }
+
+    /// Each string of a list of strings of the role `R`.
+    pub(crate) fn strs<const R: usize>(
+        &self,
+        list: Option<ListN>,
+    ) -> impl ExactSizeIterator<Item = &str> + DoubleEndedIterator + Clone + '_ {
+        self.list_or_none(list)
+            .iter()
+            .map(|&w| number::<Str<R>>(w).map_or("", |s| self.str(s)))
+    }
+
+    /// What every segment's tables hold, by bytes.
+    pub(crate) fn bytes(&self) -> usize {
+        self.segments
+            .iter()
+            .flat_map(|seg| seg.bytes())
+            .map(|(_, n)| n)
+            .sum()
+    }
+
+    /// Whether the tables hold twice what they held at the lineage's last
+    /// whole load, so that the next corpus is one (decision 2).
+    pub(crate) fn doubled(&self) -> bool {
+        self.bytes() >= self.whole.saturating_mul(2)
+    }
+}
+
+// ---- an item's id ---------------------------------------------------------------------------
+
 /// An item's id as its body holds it: 64 lowercase hex digits as their
 /// 32 bytes, any other as a string's number in the first four.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -236,6 +527,151 @@ pub(crate) struct Packed {
     bytes: [u8; 32],
     text: bool,
 }
+
+const HEX: &[u8; 16] = b"0123456789abcdef";
+
+impl Packed {
+    /// The 32 bytes of 64 lowercase hex digits, none of any other text.
+    fn hex(id: &str) -> Option<[u8; 32]> {
+        let digits = id.as_bytes();
+        if digits.len() != 64 {
+            return None;
+        }
+        let nibble = |d: u8| match d {
+            b'0'..=b'9' => Some(d - b'0'),
+            b'a'..=b'f' => Some(d - b'a' + 10),
+            _ => None,
+        };
+        let mut bytes = [0u8; 32];
+        for (byte, [high, low]) in bytes.iter_mut().zip(digits.as_chunks::<2>().0) {
+            *byte = nibble(*high)? << 4 | nibble(*low)?;
+        }
+        Some(bytes)
+    }
+
+    /// The id as its text says it ([`Id`]).
+    #[inline]
+    pub(crate) fn read<'a>(&'a self, tables: &'a Tables) -> Id<'a> {
+        if self.text {
+            let [a, b, c, d, ..] = self.bytes;
+            Id::Text(tables.str(Str::<ID>::of(u32::from_le_bytes([a, b, c, d]))))
+        } else {
+            Id::Packed(&self.bytes)
+        }
+    }
+}
+
+/// An item's id (decision 4): as its body holds it, and equal, hashed,
+/// ordered and printed as its text is, a packed id against a text one
+/// included. Its text is made where it is printed ([`Id::text`]).
+#[derive(Debug, Clone, Copy)]
+pub enum Id<'a> {
+    /// 64 lowercase hex digits, as their 32 bytes.
+    Packed(&'a [u8; 32]),
+    Text(&'a str),
+}
+
+/// An id's text, made where it is read ([`Id::text`]).
+#[derive(Debug, Clone, Copy)]
+pub enum IdText<'a> {
+    Packed([u8; 64]),
+    Text(&'a str),
+}
+
+impl std::ops::Deref for IdText<'_> {
+    type Target = str;
+    fn deref(&self) -> &str {
+        match self {
+            // hex digits are ASCII, so this is the text whole
+            IdText::Packed(digits) => std::str::from_utf8(digits).unwrap_or_default(),
+            IdText::Text(text) => text,
+        }
+    }
+}
+
+impl<'a> Id<'a> {
+    /// The id's text.
+    #[inline]
+    pub fn text(self) -> IdText<'a> {
+        match self {
+            Id::Packed(bytes) => {
+                let mut digits = [0u8; 64];
+                for ([high, low], byte) in digits.as_chunks_mut::<2>().0.iter_mut().zip(bytes) {
+                    *high = HEX[usize::from(byte >> 4)];
+                    *low = HEX[usize::from(byte & 0xf)];
+                }
+                IdText::Packed(digits)
+            }
+            Id::Text(text) => IdText::Text(text),
+        }
+    }
+}
+
+impl std::fmt::Display for Id<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.text())
+    }
+}
+
+impl PartialEq for Id<'_> {
+    fn eq(&self, other: &Id<'_>) -> bool {
+        match (self, other) {
+            (Id::Packed(a), Id::Packed(b)) => a == b,
+            (Id::Text(a), Id::Text(b)) => a == b,
+            _ => *self.text() == *other.text(),
+        }
+    }
+}
+
+impl Eq for Id<'_> {}
+
+impl PartialEq<str> for Id<'_> {
+    fn eq(&self, other: &str) -> bool {
+        match self {
+            Id::Packed(bytes) => Packed::hex(other).is_some_and(|other| other == **bytes),
+            Id::Text(text) => *text == other,
+        }
+    }
+}
+
+impl PartialEq<&str> for Id<'_> {
+    fn eq(&self, other: &&str) -> bool {
+        *self == **other
+    }
+}
+
+impl PartialEq<String> for Id<'_> {
+    fn eq(&self, other: &String) -> bool {
+        *self == **other
+    }
+}
+
+impl Ord for Id<'_> {
+    fn cmp(&self, other: &Id<'_>) -> std::cmp::Ordering {
+        match (self, other) {
+            // lowercase hex orders as its bytes do
+            (Id::Packed(a), Id::Packed(b)) => a.cmp(b),
+            (Id::Text(a), Id::Text(b)) => a.cmp(b),
+            _ => (*self.text()).cmp(&*other.text()),
+        }
+    }
+}
+
+impl PartialOrd for Id<'_> {
+    fn partial_cmp(&self, other: &Id<'_>) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+/// As its text hashes, as `str` writes itself to a hasher.
+impl Hash for Id<'_> {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        state.write(self.text().as_bytes());
+        state.write_u8(0xff);
+    }
+}
+
+// ---- a body ---------------------------------------------------------------------------------
 
 /// An item's small numbers, each an `i32` where it is one and not
 /// [`Small::NONE`]: its item level, stack, level requirement,
@@ -252,6 +688,20 @@ pub(crate) enum Small {
 impl Small {
     /// An absent number among the narrow.
     pub(crate) const NONE: i32 = i32::MIN;
+}
+
+/// The six small numbers of an item, as [`Small`] orders them.
+type Six = [Option<i64>; 6];
+
+fn six(item: &Item) -> Six {
+    [
+        item.ilvl,
+        item.stack,
+        item.reqlevel,
+        item.unidentified_tier,
+        item.cell.map(|c| c.x),
+        item.cell.map(|c| c.y),
+    ]
 }
 
 /// One item of a body (the module doc): its id, its facts, its header,
@@ -288,8 +738,8 @@ pub(crate) struct Fixed {
     pub(crate) small: Small,
     /// Of [`Str`]s of [`WORD`]; none where it says no yes.
     pub(crate) flags: Option<ListN>,
-    /// Key and value by turns, of [`WORD`] and [`TEXT`];
-    /// none where it has none.
+    /// Key and value by turns, of [`WORD`] and [`TEXT`]; none where it
+    /// has none.
     pub(crate) texts: Option<ListN>,
     /// Of [`SocketN`]s; none where the body carries no `sockets`.
     pub(crate) sockets: Option<ListN>,
@@ -303,13 +753,49 @@ pub(crate) struct Fixed {
     /// Its lines, properties and requirements, in that order, from
     /// `run` in the body's run.
     pub(crate) run: u32,
-    pub(crate) lines: u16,
-    pub(crate) properties: u16,
-    pub(crate) requirements: u16,
+    pub(crate) lines: u32,
+    pub(crate) properties: u32,
+    pub(crate) requirements: u32,
     /// Where the item it is socketed in lies in the same body, the last
     /// of that id: none where it is socketed in none, or in an item of
     /// another location.
     pub(crate) holder: Option<u32>,
+}
+
+impl Fixed {
+    /// The six small numbers.
+    pub(crate) fn six(&self, tables: &Tables) -> Six {
+        match self.small {
+            Small::Narrow(narrow) => narrow.map(|n| (n != Small::NONE).then_some(i64::from(n))),
+            Small::Wide(list) => {
+                let words = tables.list(list);
+                std::array::from_fn(|at| {
+                    let w = &words[at * 3..at * 3 + 3];
+                    (w[0] == 1).then(|| (u64::from(w[1]) | u64::from(w[2]) << 32) as i64)
+                })
+            }
+        }
+    }
+
+    /// Where its lines lie in the body's run, then its properties, then
+    /// its requirements.
+    #[inline]
+    pub(crate) fn lines_at(&self) -> std::ops::Range<usize> {
+        let start = self.run as usize;
+        start..start + self.lines as usize
+    }
+
+    #[inline]
+    pub(crate) fn properties_at(&self) -> std::ops::Range<usize> {
+        let start = (self.run + self.lines) as usize;
+        start..start + self.properties as usize
+    }
+
+    #[inline]
+    pub(crate) fn requirements_at(&self) -> std::ops::Range<usize> {
+        let start = (self.run + self.lines + self.properties) as usize;
+        start..start + self.requirements as usize
+    }
 }
 
 /// One location's items (the module doc).
@@ -319,6 +805,16 @@ pub(crate) struct Body {
     /// Each item's line, property and requirement numbers
     /// ([`LineN`], [`PropN`]), as [`Fixed::run`] places them.
     pub(crate) run: Box<[NonZeroU32]>,
+}
+
+impl Body {
+    /// What it holds, by bytes, from its lengths.
+    pub(crate) fn bytes(&self) -> (usize, usize) {
+        (
+            std::mem::size_of_val(&*self.fixed),
+            std::mem::size_of_val(&*self.run),
+        )
+    }
 }
 
 /// What a corpus adds to a body at a load (the module doc).
@@ -338,6 +834,65 @@ pub(crate) struct Placement {
     pub(crate) joined_of: Box<[u32]>,
 }
 
+impl Placement {
+    /// A placement of a location the header reads as `place`, its items
+    /// joined as `joined` says, in order: each distinct one held once, a
+    /// price that `==` takes for another only where it is the same bit
+    /// for bit.
+    pub(crate) fn of(
+        place: LocationPlace,
+        elsewhere: Box<[(u32, Option<String>)]>,
+        joined: impl ExactSizeIterator<Item = Joined>,
+    ) -> Placement {
+        let tab_unread = super::tab_type_unread(&place.place(None, None));
+        let mut distinct: Vec<Joined> = Vec::new();
+        let mut of = Vec::with_capacity(joined.len());
+        for one in joined {
+            let at = match distinct.iter().position(|d| crate::price::exactly(d, &one)) {
+                Some(at) => at,
+                None => {
+                    distinct.push(one);
+                    distinct.len() - 1
+                }
+            };
+            of.push(at as u32);
+        }
+        Placement {
+            place,
+            tab_unread,
+            elsewhere,
+            joined: distinct.into_boxed_slice(),
+            joined_of: of.into_boxed_slice(),
+        }
+    }
+
+    /// The name an item socketed in another location's item takes: none
+    /// where it is no such item.
+    pub(crate) fn elsewhere(&self, row: u32) -> Option<Option<&str>> {
+        self.elsewhere
+            .binary_search_by_key(&row, |(at, _)| *at)
+            .ok()
+            .map(|at| self.elsewhere[at].1.as_deref())
+    }
+
+    /// The item's price, `public` and what the site shows.
+    #[inline]
+    pub(crate) fn joined(&self, row: u32) -> &Joined {
+        &self.joined[self.joined_of[row as usize] as usize]
+    }
+
+    /// What it holds, by bytes, from its lengths: the columns, and the
+    /// rest beside them.
+    pub(crate) fn bytes(&self) -> (usize, usize) {
+        (
+            std::mem::size_of_val(&*self.joined_of),
+            std::mem::size_of::<Placement>()
+                + std::mem::size_of_val(&*self.joined)
+                + std::mem::size_of_val(&*self.elsewhere),
+        )
+    }
+}
+
 /// A body with its placement, and where its first item lies in the
 /// corpus's order (the module doc).
 #[derive(Debug, Clone)]
@@ -345,4 +900,1183 @@ pub(crate) struct Holding {
     pub(crate) body: Arc<Body>,
     pub(crate) placement: Arc<Placement>,
     pub(crate) start: u32,
+}
+
+// ---- making a segment -----------------------------------------------------------------------
+
+/// The bytes a table being made grows by: a chunk at a time, each made
+/// once at its size, so no table is grown by a doubling whose freed
+/// blocks the system allocator keeps (`audits/corpus-layout-2026-12/
+/// reports/alloc.md`).
+const CHUNK: usize = 1 << 18;
+
+/// A table being made, a chunk at a time ([`CHUNK`]).
+#[derive(Debug)]
+struct Grow<T> {
+    chunks: Vec<Vec<T>>,
+    len: usize,
+}
+
+impl<T> Default for Grow<T> {
+    fn default() -> Grow<T> {
+        Grow {
+            chunks: Vec::new(),
+            len: 0,
+        }
+    }
+}
+
+impl<T> Grow<T> {
+    const EACH: usize = if std::mem::size_of::<T>() == 0 {
+        CHUNK
+    } else if std::mem::size_of::<T>() >= CHUNK {
+        1
+    } else {
+        CHUNK / std::mem::size_of::<T>()
+    };
+
+    fn push(&mut self, value: T) {
+        match self.chunks.last_mut() {
+            Some(chunk) if chunk.len() < Self::EACH => chunk.push(value),
+            _ => {
+                let mut chunk = Vec::with_capacity(Self::EACH);
+                chunk.push(value);
+                self.chunks.push(chunk);
+            }
+        }
+        self.len += 1;
+    }
+
+    #[inline]
+    fn get(&self, at: usize) -> &T {
+        &self.chunks[at / Self::EACH][at % Self::EACH]
+    }
+
+    /// The table whole, made once at its size.
+    fn freeze(self) -> Box<[T]> {
+        let mut whole = Vec::with_capacity(self.len);
+        for chunk in self.chunks {
+            whole.extend(chunk);
+        }
+        whole.into_boxed_slice()
+    }
+}
+
+/// Runs being made, each within one chunk ([`CHUNK`]), and where each
+/// lies: strings of one role, or the small lists.
+#[derive(Debug, Default)]
+struct Runs<T> {
+    chunks: Vec<Vec<T>>,
+    /// Each run's chunk, start and length.
+    at: Grow<(u32, u32, u32)>,
+    total: usize,
+}
+
+impl<T: Clone> Runs<T> {
+    fn push(&mut self, run: &[T]) {
+        let each = (CHUNK / std::mem::size_of::<T>().max(1)).max(run.len());
+        let room = self
+            .chunks
+            .last()
+            .is_some_and(|chunk| chunk.capacity() - chunk.len() >= run.len());
+        if !room {
+            self.chunks.push(Vec::with_capacity(each));
+        }
+        let c = self.chunks.len() - 1;
+        let chunk = &mut self.chunks[c];
+        let start = chunk.len();
+        chunk.extend_from_slice(run);
+        self.at.push((c as u32, start as u32, run.len() as u32));
+        self.total += run.len();
+    }
+
+    #[inline]
+    fn get(&self, at: usize) -> &[T] {
+        let (c, start, len) = *self.at.get(at);
+        &self.chunks[c as usize][start as usize..(start + len) as usize]
+    }
+
+    fn len(&self) -> usize {
+        self.at.len
+    }
+
+    /// The runs whole, one after another, and where each ends.
+    fn freeze(self) -> (Vec<T>, Box<[u32]>) {
+        let mut whole = Vec::with_capacity(self.total);
+        let mut ends = Vec::with_capacity(self.at.len);
+        for at in 0..self.at.len {
+            let (c, start, len) = *self.at.get(at);
+            whole.extend_from_slice(
+                &self.chunks[c as usize][start as usize..(start + len) as usize],
+            );
+            ends.push(whole.len() as u32);
+        }
+        (whole, ends.into_boxed_slice())
+    }
+}
+
+/// A segment being made: its tables, growing.
+#[derive(Debug, Default)]
+struct Building {
+    strings: [Runs<u8>; ROLES],
+    lines: Grow<LineRec>,
+    rows: Grow<RowRec>,
+    numbers: Grow<Option<f64>>,
+    properties: Grow<PropRec>,
+    pieces: Grow<PieceRec>,
+    lists: Runs<u32>,
+    sockets: Grow<SocketRec>,
+    classes: Grow<Classed>,
+    categories: Grow<Category>,
+    unreads: Grow<Unread>,
+}
+
+impl Building {
+    fn counts(&self) -> Starts {
+        let n = |len: usize| len as u32;
+        Starts {
+            strings: std::array::from_fn(|role| n(self.strings[role].len())),
+            lines: n(self.lines.len),
+            properties: n(self.properties.len),
+            lists: n(self.lists.len()),
+            sockets: n(self.sockets.len),
+            classes: n(self.classes.len),
+            categories: n(self.categories.len),
+            unreads: n(self.unreads.len),
+        }
+    }
+
+    fn freeze(self, starts: Starts) -> Segment {
+        let strings = self.strings.map(|runs| {
+            let (text, ends) = runs.freeze();
+            Strings {
+                // each run was a whole `str`, so they are one
+                text: String::from_utf8(text).unwrap_or_default().into_boxed_str(),
+                ends,
+            }
+        });
+        let (words, ends) = self.lists.freeze();
+        Segment {
+            starts,
+            strings,
+            lines: self.lines.freeze(),
+            rows: self.rows.freeze(),
+            numbers: self.numbers.freeze(),
+            properties: self.properties.freeze(),
+            pieces: self.pieces.freeze(),
+            lists: Lists {
+                words: words.into_boxed_slice(),
+                ends,
+            },
+            sockets: self.sockets.freeze(),
+            classes: self.classes.freeze(),
+            categories: self.categories.freeze(),
+            unreads: self.unreads.freeze(),
+        }
+    }
+}
+
+/// A segment's own tables, frozen or being made: what an index compares a
+/// value with.
+trait Local {
+    fn string(&self, role: usize, at: usize) -> &str;
+    fn line(&self, at: usize) -> &LineRec;
+    fn row(&self, at: usize) -> &RowRec;
+    fn number(&self, at: usize) -> Option<f64>;
+    fn property(&self, at: usize) -> &PropRec;
+    fn piece(&self, at: usize) -> &PieceRec;
+    fn list(&self, at: usize) -> &[u32];
+    fn socket(&self, at: usize) -> &SocketRec;
+    fn class(&self, at: usize) -> &Classed;
+    fn category(&self, at: usize) -> &Category;
+    fn unread(&self, at: usize) -> &Unread;
+}
+
+impl Local for Segment {
+    fn string(&self, role: usize, at: usize) -> &str {
+        self.strings[role].get(at)
+    }
+    fn line(&self, at: usize) -> &LineRec {
+        &self.lines[at]
+    }
+    fn row(&self, at: usize) -> &RowRec {
+        &self.rows[at]
+    }
+    fn number(&self, at: usize) -> Option<f64> {
+        self.numbers[at]
+    }
+    fn property(&self, at: usize) -> &PropRec {
+        &self.properties[at]
+    }
+    fn piece(&self, at: usize) -> &PieceRec {
+        &self.pieces[at]
+    }
+    fn list(&self, at: usize) -> &[u32] {
+        self.lists.get(at)
+    }
+    fn socket(&self, at: usize) -> &SocketRec {
+        &self.sockets[at]
+    }
+    fn class(&self, at: usize) -> &Classed {
+        &self.classes[at]
+    }
+    fn category(&self, at: usize) -> &Category {
+        &self.categories[at]
+    }
+    fn unread(&self, at: usize) -> &Unread {
+        &self.unreads[at]
+    }
+}
+
+impl Local for Building {
+    fn string(&self, role: usize, at: usize) -> &str {
+        // each run was a whole `str`
+        std::str::from_utf8(self.strings[role].get(at)).unwrap_or_default()
+    }
+    fn line(&self, at: usize) -> &LineRec {
+        self.lines.get(at)
+    }
+    fn row(&self, at: usize) -> &RowRec {
+        self.rows.get(at)
+    }
+    fn number(&self, at: usize) -> Option<f64> {
+        *self.numbers.get(at)
+    }
+    fn property(&self, at: usize) -> &PropRec {
+        self.properties.get(at)
+    }
+    fn piece(&self, at: usize) -> &PieceRec {
+        self.pieces.get(at)
+    }
+    fn list(&self, at: usize) -> &[u32] {
+        self.lists.get(at)
+    }
+    fn socket(&self, at: usize) -> &SocketRec {
+        self.sockets.get(at)
+    }
+    fn class(&self, at: usize) -> &Classed {
+        self.classes.get(at)
+    }
+    fn category(&self, at: usize) -> &Category {
+        self.categories.get(at)
+    }
+    fn unread(&self, at: usize) -> &Unread {
+        self.unreads.get(at)
+    }
+}
+
+/// A number as three words: whether it is, then its bits' halves, so
+/// that two are one only where they are bit for bit.
+fn number_words(n: Option<f64>, out: &mut Vec<u32>) {
+    let bits = n.map_or(0, f64::to_bits);
+    out.extend([u32::from(n.is_some()), bits as u32, (bits >> 32) as u32]);
+}
+
+/// A line's words: the one form an index hashes and compares, of a line
+/// made or held alike.
+fn line_words(local: &dyn Local, rec: &LineRec, out: &mut Vec<u32>) {
+    out.extend([
+        word(rec.source),
+        word(rec.template),
+        word(rec.text),
+        word_of(rec.flags),
+        word_of(rec.flags_unknown),
+        u32::from(rec.flags_unread),
+        rec.numbers.len,
+    ]);
+    for at in rec.numbers.range() {
+        number_words(local.number(at), out);
+    }
+    out.push(rec.rows.len);
+    for at in rec.rows.range() {
+        let row = local.row(at);
+        out.extend([
+            word(row.template),
+            row.first.map_or(0, |f| f + 1),
+            row.numbers.len,
+        ]);
+        for n in row.numbers.range() {
+            number_words(local.number(n), out);
+        }
+    }
+}
+
+/// A property's words, as [`line_words`] is a line's.
+fn property_words(local: &dyn Local, rec: &PropRec, out: &mut Vec<u32>) {
+    out.extend([
+        word(rec.array),
+        word(rec.name),
+        word_of(rec.values),
+        word(rec.text),
+        u32::from(rec.divided),
+        rec.pieces.len,
+    ]);
+    for at in rec.pieces.range() {
+        let piece = local.piece(at);
+        out.extend([word(piece.text), piece.value.map_or(0, |v| v + 1)]);
+    }
+}
+
+/// A socket's words.
+fn socket_words(rec: &SocketRec, out: &mut Vec<u32>) {
+    let group = rec.group.map_or(0, |g| g as u64);
+    out.extend([
+        u32::from(rec.group.is_some()),
+        group as u32,
+        (group >> 32) as u32,
+        word_of(rec.colour),
+        u32::from(rec.colour_unread),
+        word_of(rec.kind),
+    ]);
+}
+
+/// The hash of words or bytes, its bits mixed so that every one of them
+/// may pick a shard and a bucket.
+fn hash_of(value: impl Hash) -> u64 {
+    let x = Fx::default().hash_one(value);
+    (x ^ (x >> 29)).wrapping_mul(0xbf58_476d_1ce4_e5b9) ^ (x >> 32)
+}
+
+/// A hasher that passes on the hash it is given ([`hash_of`]'s).
+#[derive(Default)]
+struct Passed(u64);
+
+impl Hasher for Passed {
+    fn finish(&self) -> u64 {
+        self.0
+    }
+    fn write(&mut self, bytes: &[u8]) {
+        for b in bytes {
+            self.0 = self.0.rotate_left(8) ^ u64::from(*b);
+        }
+    }
+    fn write_u64(&mut self, n: u64) {
+        self.0 = n;
+    }
+}
+
+/// How many maps an index's numbers are spread over, by their hash: each
+/// stays small, so none grows by a doubling of large blocks ([`CHUNK`]).
+const SHARDS: usize = 64;
+
+/// What finds a value's number by its hash (decision 3): the numbers by
+/// hash, a map to each shard, and beside them the numbers whose hash an
+/// earlier value's already stood at. Made for a load and dropped with
+/// it: no ask reads it.
+#[derive(Debug)]
+struct Index {
+    shards: Vec<HashMap<u64, u32, BuildHasherDefault<Passed>>>,
+    collided: Vec<(u64, u32)>,
+}
+
+impl Default for Index {
+    fn default() -> Index {
+        Index {
+            shards: (0..SHARDS).map(|_| HashMap::default()).collect(),
+            collided: Vec::new(),
+        }
+    }
+}
+
+impl Index {
+    fn find(&self, hash: u64, mut is: impl FnMut(u32) -> bool) -> Option<u32> {
+        let shard = &self.shards[(hash >> 58) as usize % SHARDS];
+        shard.get(&hash).copied().filter(|&n| is(n)).or_else(|| {
+            self.collided
+                .iter()
+                .find(|(h, n)| *h == hash && is(*n))
+                .map(|(_, n)| *n)
+        })
+    }
+
+    fn insert(&mut self, hash: u64, n: u32) {
+        let shard = &mut self.shards[(hash >> 58) as usize % SHARDS];
+        match shard.entry(hash) {
+            std::collections::hash_map::Entry::Vacant(at) => {
+                at.insert(n);
+            }
+            std::collections::hash_map::Entry::Occupied(_) => self.collided.push((hash, n)),
+        }
+    }
+}
+
+/// An index for each table of a segment.
+#[derive(Debug, Default)]
+struct Indexes {
+    strings: [Index; ROLES],
+    lines: Index,
+    properties: Index,
+    lists: Index,
+    sockets: Index,
+    classes: Index,
+    categories: Index,
+    unreads: Index,
+}
+
+/// A load's making of the normal form (the module doc): the segments it
+/// carries, frozen, the one it adds, growing, and the index of every
+/// value of both. A body is made over all of them; once the load is
+/// done, the new segment is frozen and the index dropped.
+#[derive(Debug)]
+pub(crate) struct Making {
+    earlier: Vec<Arc<Segment>>,
+    starts: Starts,
+    new: Building,
+    index: Indexes,
+    /// Two lists of words lent to each value's making, so that none
+    /// makes its own.
+    words: Vec<u32>,
+    held: Vec<u32>,
+    whole: usize,
+}
+
+impl Making {
+    /// A making over `tables`, carried: its index made anew from their
+    /// segments. None carried is a whole load.
+    pub(crate) fn over(tables: &Tables) -> Making {
+        let mut making = Making {
+            earlier: tables.segments.clone(),
+            starts: Starts::default(),
+            new: Building::default(),
+            index: Indexes::default(),
+            words: Vec::new(),
+            held: Vec::new(),
+            whole: tables.whole,
+        };
+        let earlier = std::mem::take(&mut making.earlier);
+        for seg in &earlier {
+            making.index_segment(seg);
+            making.starts = seg.starts.after(seg.counts());
+        }
+        making.earlier = earlier;
+        making
+    }
+
+    /// Every value of a carried segment entered in the index.
+    fn index_segment(&mut self, seg: &Segment) {
+        let starts = seg.starts;
+        let mut words = std::mem::take(&mut self.words);
+        for role in 0..ROLES {
+            for at in 0..seg.strings[role].len() {
+                let hash = hash_of(seg.strings[role].get(at));
+                self.index.strings[role].insert(hash, starts.strings[role] + at as u32);
+            }
+        }
+        for at in 0..seg.lines.len() {
+            words.clear();
+            line_words(seg, &seg.lines[at], &mut words);
+            self.index
+                .lines
+                .insert(hash_of(&words), starts.lines + at as u32);
+        }
+        for at in 0..seg.properties.len() {
+            words.clear();
+            property_words(seg, &seg.properties[at], &mut words);
+            self.index
+                .properties
+                .insert(hash_of(&words), starts.properties + at as u32);
+        }
+        for at in 0..seg.lists.len() {
+            self.index
+                .lists
+                .insert(hash_of(seg.lists.get(at)), starts.lists + at as u32);
+        }
+        for at in 0..seg.sockets.len() {
+            words.clear();
+            socket_words(&seg.sockets[at], &mut words);
+            self.index
+                .sockets
+                .insert(hash_of(&words), starts.sockets + at as u32);
+        }
+        for at in 0..seg.classes.len() {
+            self.index
+                .classes
+                .insert(hash_of(&seg.classes[at]), starts.classes + at as u32);
+        }
+        for at in 0..seg.categories.len() {
+            self.index
+                .categories
+                .insert(hash_of(&seg.categories[at]), starts.categories + at as u32);
+        }
+        for at in 0..seg.unreads.len() {
+            self.index
+                .unreads
+                .insert(hash_of(&seg.unreads[at]), starts.unreads + at as u32);
+        }
+        self.words = words;
+    }
+
+    /// The segment a number of the kind `start` reads lies in, carried or
+    /// new, and its place there.
+    fn local(&self, at: u32, start: impl Fn(&Starts) -> u32) -> (&dyn Local, usize) {
+        if at >= start(&self.starts) {
+            return (&self.new, (at - start(&self.starts)) as usize);
+        }
+        let s = self.earlier.partition_point(|seg| start(&seg.starts) <= at) - 1;
+        let seg = &self.earlier[s];
+        (&**seg, (at - start(&seg.starts)) as usize)
+    }
+
+    fn string_at(&self, role: usize, at: u32) -> &str {
+        let (local, at) = self.local(at, |s| s.strings[role]);
+        local.string(role, at)
+    }
+
+    /// The number of `text` in the table of the role `R`, entered where
+    /// it is not.
+    pub(crate) fn string<const R: usize>(&mut self, text: &str) -> Str<R> {
+        let hash = hash_of(text);
+        if let Some(n) = self.index.strings[R].find(hash, |n| self.string_at(R, n) == text) {
+            return Str::of(n);
+        }
+        let n = self.starts.strings[R] + self.new.strings[R].len() as u32;
+        self.new.strings[R].push(text.as_bytes());
+        self.index.strings[R].insert(hash, n);
+        Str::of(n)
+    }
+
+    fn opt<const R: usize>(&mut self, text: Option<&str>) -> Option<Str<R>> {
+        text.map(|text| self.string(text))
+    }
+
+    /// The number of the list `words`, entered where it is not.
+    fn list(&mut self, words: &[u32]) -> ListN {
+        let hash = hash_of(words);
+        let found = self.index.lists.find(hash, |n| {
+            let (local, at) = self.local(n, |s| s.lists);
+            local.list(at) == words
+        });
+        if let Some(n) = found {
+            return ListN::of(n);
+        }
+        let n = self.starts.lists + self.new.lists.len() as u32;
+        self.new.lists.push(words);
+        self.index.lists.insert(hash, n);
+        ListN::of(n)
+    }
+
+    /// A list of strings of the role `R`, none where there are none.
+    fn strings<'s, const R: usize>(
+        &mut self,
+        texts: impl IntoIterator<Item = &'s str>,
+    ) -> Option<ListN> {
+        let words: Vec<u32> = texts
+            .into_iter()
+            .map(|text| word(self.string::<R>(text)))
+            .collect();
+        (!words.is_empty()).then(|| self.list(&words))
+    }
+
+    /// The number of the line, entered where it is not.
+    fn line(&mut self, line: &Line) -> LineN {
+        let source = self.string::<WORD>(&line.source);
+        let template = self.string::<TEMPLATE>(&line.template);
+        let text = self.string::<SHOWN>(&line.text);
+        let flags = self.strings::<WORD>(line.flags.iter().map(String::as_str));
+        let flags_unknown = self.strings::<WORD>(line.flags_unknown.iter().map(String::as_str));
+        let rows: Vec<Str<TEMPLATE>> = line
+            .rows
+            .iter()
+            .map(|row| self.string::<TEMPLATE>(&row.template))
+            .collect();
+        let mut words = std::mem::take(&mut self.words);
+        words.clear();
+        words.extend([
+            word(source),
+            word(template),
+            word(text),
+            word_of(flags),
+            word_of(flags_unknown),
+            u32::from(line.flags_unread),
+            line.numbers.len() as u32,
+        ]);
+        for n in &line.numbers {
+            number_words(*n, &mut words);
+        }
+        words.push(line.rows.len() as u32);
+        for (row, template) in line.rows.iter().zip(&rows) {
+            words.extend([
+                word(*template),
+                row.first.map_or(0, |f| f as u32 + 1),
+                row.numbers.len() as u32,
+            ]);
+            for n in &row.numbers {
+                number_words(*n, &mut words);
+            }
+        }
+        let hash = hash_of(&words);
+        let mut held = std::mem::take(&mut self.held);
+        let found = self.index.lines.find(hash, |n| {
+            let (local, at) = self.local(n, |s| s.lines);
+            held.clear();
+            line_words(local, local.line(at), &mut held);
+            held == words
+        });
+        self.words = words;
+        self.held = held;
+        if let Some(n) = found {
+            return LineN::of(n);
+        }
+        let numbers = self.numbers(&line.numbers);
+        let first_row = self.new.rows.len;
+        for (row, template) in line.rows.iter().zip(rows) {
+            let numbers = self.numbers(&row.numbers);
+            self.new.rows.push(RowRec {
+                template,
+                numbers,
+                first: row.first.map(|f| f as u32),
+            });
+        }
+        let n = self.starts.lines + self.new.lines.len as u32;
+        self.new.lines.push(LineRec {
+            source,
+            template,
+            text,
+            flags,
+            flags_unknown,
+            flags_unread: line.flags_unread,
+            numbers,
+            rows: Span {
+                start: first_row as u32,
+                len: line.rows.len() as u32,
+            },
+        });
+        self.index.lines.insert(hash, n);
+        LineN::of(n)
+    }
+
+    /// Numbers put among the new segment's.
+    fn numbers(&mut self, numbers: &[Option<f64>]) -> Span {
+        let start = self.new.numbers.len as u32;
+        for n in numbers {
+            self.new.numbers.push(*n);
+        }
+        Span {
+            start,
+            len: numbers.len() as u32,
+        }
+    }
+
+    /// The number of the property, entered where it is not.
+    fn property(&mut self, property: &Property) -> PropN {
+        let array = self.string::<WORD>(&property.array);
+        let name = self.string::<SHOWN>(&property.name);
+        let values = self.strings::<SHOWN>(property.values.iter().map(String::as_str));
+        let text = self.string::<SHOWN>(&property.text);
+        let pieces: Vec<PieceRec> = property
+            .pieces
+            .iter()
+            .map(|piece| PieceRec {
+                text: self.string::<SHOWN>(&piece.text),
+                value: piece.value.map(|v| v as u32),
+            })
+            .collect();
+        let mut words = std::mem::take(&mut self.words);
+        words.clear();
+        words.extend([
+            word(array),
+            word(name),
+            word_of(values),
+            word(text),
+            u32::from(property.divided),
+            pieces.len() as u32,
+        ]);
+        for piece in &pieces {
+            words.extend([word(piece.text), piece.value.map_or(0, |v| v + 1)]);
+        }
+        let hash = hash_of(&words);
+        let mut held = std::mem::take(&mut self.held);
+        let found = self.index.properties.find(hash, |n| {
+            let (local, at) = self.local(n, |s| s.properties);
+            held.clear();
+            property_words(local, local.property(at), &mut held);
+            held == words
+        });
+        self.words = words;
+        self.held = held;
+        if let Some(n) = found {
+            return PropN::of(n);
+        }
+        let start = self.new.pieces.len as u32;
+        let len = pieces.len() as u32;
+        for piece in pieces {
+            self.new.pieces.push(piece);
+        }
+        let n = self.starts.properties + self.new.properties.len as u32;
+        self.new.properties.push(PropRec {
+            array,
+            name,
+            values,
+            text,
+            pieces: Span { start, len },
+            divided: property.divided,
+        });
+        self.index.properties.insert(hash, n);
+        PropN::of(n)
+    }
+
+    /// The number of the socket, entered where it is not.
+    fn socket(&mut self, socket: &Socket) -> SocketN {
+        let rec = SocketRec {
+            group: socket.group,
+            colour: self.opt::<WORD>(socket.colour.as_deref()),
+            colour_unread: socket.colour_unread,
+            kind: self.opt::<WORD>(socket.kind.as_deref()),
+        };
+        let hash = hash_of(rec);
+        let found = self.index.sockets.find(hash, |n| {
+            let (local, at) = self.local(n, |s| s.sockets);
+            *local.socket(at) == rec
+        });
+        if let Some(n) = found {
+            return SocketN::of(n);
+        }
+        let n = self.starts.sockets + self.new.sockets.len as u32;
+        self.new.sockets.push(rec);
+        self.index.sockets.insert(hash, n);
+        SocketN::of(n)
+    }
+
+    /// The number of a class, entered where it is not. A class, a
+    /// category and an unread reason hold no number, so `==` compares
+    /// them exactly.
+    fn class(&mut self, class: &Classed) -> ClassN {
+        let hash = hash_of(class);
+        let found = self.index.classes.find(hash, |n| {
+            let (local, at) = self.local(n, |s| s.classes);
+            local.class(at) == class
+        });
+        if let Some(n) = found {
+            return ClassN::of(n);
+        }
+        let n = self.starts.classes + self.new.classes.len as u32;
+        self.new.classes.push(class.clone());
+        self.index.classes.insert(hash, n);
+        ClassN::of(n)
+    }
+
+    /// The number of a category, as [`Making::class`].
+    fn category(&mut self, category: &Category) -> CategoryN {
+        let hash = hash_of(category);
+        let found = self.index.categories.find(hash, |n| {
+            let (local, at) = self.local(n, |s| s.categories);
+            local.category(at) == category
+        });
+        if let Some(n) = found {
+            return CategoryN::of(n);
+        }
+        let n = self.starts.categories + self.new.categories.len as u32;
+        self.new.categories.push(category.clone());
+        self.index.categories.insert(hash, n);
+        CategoryN::of(n)
+    }
+
+    /// The number of an unread reason, as [`Making::class`].
+    fn unread(&mut self, unread: &Unread) -> UnreadN {
+        let hash = hash_of(unread);
+        let found = self.index.unreads.find(hash, |n| {
+            let (local, at) = self.local(n, |s| s.unreads);
+            local.unread(at) == unread
+        });
+        if let Some(n) = found {
+            return UnreadN::of(n);
+        }
+        let n = self.starts.unreads + self.new.unreads.len as u32;
+        self.new.unreads.push(unread.clone());
+        self.index.unreads.insert(hash, n);
+        UnreadN::of(n)
+    }
+
+    /// A location's items as a body (the module doc), each made once at
+    /// its size; what they hold that no segment does is entered in the
+    /// new one. `items` lie as the location's items do.
+    pub(crate) fn body(&mut self, items: &[Kept]) -> Body {
+        let run_len: usize = items
+            .iter()
+            .map(|k| k.item.lines.len() + k.item.properties.len() + k.item.requirements.len())
+            .sum();
+        let mut run: Vec<NonZeroU32> = Vec::with_capacity(run_len);
+        let mut fixed: Vec<Fixed> = Vec::with_capacity(items.len());
+        for kept in items {
+            let row = self.fixed(kept, &mut run);
+            fixed.push(row);
+        }
+        // what each socketed item is socketed in, among the body's own:
+        // the last of that id, as a location's names are read
+        if items.iter().any(|k| k.item.facts.socketed_in.is_some()) {
+            let mut by_id: HashMap<&str, u32> = HashMap::with_capacity(items.len());
+            for (at, kept) in items.iter().enumerate() {
+                by_id.insert(&kept.item.facts.id, at as u32);
+            }
+            for (row, kept) in fixed.iter_mut().zip(items) {
+                row.holder = kept
+                    .item
+                    .facts
+                    .socketed_in
+                    .as_deref()
+                    .and_then(|holder| by_id.get(holder).copied());
+            }
+        }
+        Body {
+            fixed: fixed.into_boxed_slice(),
+            run: run.into_boxed_slice(),
+        }
+    }
+
+    /// One item's fixed row, its lines and properties put on `run`.
+    fn fixed(&mut self, kept: &Kept, run: &mut Vec<NonZeroU32>) -> Fixed {
+        let Kept {
+            item,
+            class,
+            category,
+            note,
+            note_unread,
+        } = kept;
+        let Facts {
+            id,
+            realm,
+            league,
+            location_kind,
+            location_id,
+            container,
+            socketed_in,
+            first_seen,
+            first_seen_age,
+            last_seen,
+            last_seen_age,
+            removed_at,
+            removed_at_age,
+        } = &item.facts;
+        let packed = match Packed::hex(id) {
+            Some(bytes) => Packed { bytes, text: false },
+            None => {
+                let mut bytes = [0u8; 32];
+                bytes[..4].copy_from_slice(&self.string::<ID>(id).at().to_le_bytes());
+                Packed { bytes, text: true }
+            }
+        };
+        let ages = [first_seen_age, last_seen_age, removed_at_age];
+        let ages = ages.iter().any(|age| age.is_some()).then(|| {
+            let words = ages.map(|age| word_of(self.opt::<TEXT>(age.as_deref())));
+            self.list(&words)
+        });
+        let small = six(item);
+        let narrow = |n: Option<i64>| match n {
+            None => Some(Small::NONE),
+            Some(n) => i32::try_from(n).ok().filter(|n| *n != Small::NONE),
+        };
+        let small = match small.map(narrow) {
+            [Some(a), Some(b), Some(c), Some(d), Some(e), Some(f)] => {
+                Small::Narrow([a, b, c, d, e, f])
+            }
+            _ => {
+                let mut words = Vec::with_capacity(18);
+                for n in small {
+                    let bits = n.map_or(0, |n| n as u64);
+                    words.extend([u32::from(n.is_some()), bits as u32, (bits >> 32) as u32]);
+                }
+                Small::Wide(self.list(&words))
+            }
+        };
+        let texts: Vec<u32> = item
+            .texts
+            .iter()
+            .flat_map(|(key, value)| [(WORD, key), (TEXT, value)])
+            .map(|(role, text)| match role {
+                WORD => word(self.string::<WORD>(text)),
+                _ => word(self.string::<TEXT>(text)),
+            })
+            .collect();
+        let texts = (!texts.is_empty()).then(|| self.list(&texts));
+        let sockets = item.sockets.as_ref().map(|sockets| {
+            let words: Vec<u32> = sockets.iter().map(|s| word(self.socket(s))).collect();
+            self.list(&words)
+        });
+        let unread: Vec<u32> = item.unread.iter().map(|u| word(self.unread(u))).collect();
+        let unread = (!unread.is_empty()).then(|| self.list(&unread));
+        let at = run.len() as u32;
+        for line in &item.lines {
+            run.push(self.line(line).0);
+        }
+        for property in &item.properties {
+            run.push(self.property(property).0);
+        }
+        for requirement in &item.requirements {
+            run.push(self.property(requirement).0);
+        }
+        Fixed {
+            id: packed,
+            realm: self.string(realm),
+            league: self.opt(league.as_deref()),
+            location_kind: self.string(location_kind),
+            location_id: self.string(location_id),
+            container: self.opt(container.as_deref()),
+            socketed_in: self.opt(socketed_in.as_deref()),
+            first_seen: *first_seen,
+            last_seen: *last_seen,
+            removed_at: *removed_at,
+            ages,
+            name: self.opt(item.name.as_deref()),
+            typeline: self.opt(item.typeline.as_deref()),
+            base: self.opt(item.base.as_deref()),
+            rarity: self.opt(item.rarity.as_deref()),
+            frame: self.opt(item.frame.as_deref()),
+            item_level: self.opt(item.item_level.as_deref()),
+            requires: self.opt(item.requires.as_deref()),
+            monster_level: self.opt(item.monster_level.as_deref()),
+            note: self.opt(item.note.as_deref()),
+            descr: self.opt(item.descr.as_deref()),
+            icon: self.opt(item.icon.as_deref()),
+            small,
+            flags: self.strings::<WORD>(item.flags.iter().map(String::as_str)),
+            texts,
+            sockets,
+            unread,
+            class: self.class(class),
+            category: self.category(category),
+            raw_note: self.opt(note.as_deref()),
+            note_unread: *note_unread,
+            run: at,
+            lines: item.lines.len() as u32,
+            properties: item.properties.len() as u32,
+            requirements: item.requirements.len() as u32,
+            holder: None,
+        }
+    }
+
+    /// The tables a corpus made by this holds: the segments carried and
+    /// the new one, frozen, where it holds anything; and none where a
+    /// table would hold more values than a number can name, which no
+    /// load near this machine's memory reaches.
+    pub(crate) fn tables(self) -> Option<Tables> {
+        let Making {
+            mut earlier,
+            starts,
+            new,
+            whole,
+            ..
+        } = self;
+        let counts = new.counts();
+        let after = starts.after(counts);
+        let most = u64::from(u32::MAX - 1);
+        let fits = |n: u32, plus: u32| u64::from(n) + u64::from(plus) < most;
+        let all_fit = (0..ROLES).all(|r| fits(starts.strings[r], counts.strings[r]))
+            && fits(starts.lines, counts.lines)
+            && fits(starts.properties, counts.properties)
+            && fits(starts.lists, counts.lists)
+            && fits(starts.sockets, counts.sockets)
+            && fits(starts.classes, counts.classes)
+            && fits(starts.categories, counts.categories)
+            && fits(starts.unreads, counts.unreads)
+            && new.strings.iter().all(|s| (s.total as u64) < most)
+            && (new.lists.total as u64) < most;
+        if !all_fit {
+            return None;
+        }
+        if after != starts {
+            earlier.push(Arc::new(new.freeze(starts)));
+        }
+        let mut tables = Tables {
+            segments: earlier,
+            whole,
+        };
+        // a whole load is the lineage's measure from here on
+        if tables.whole == 0 {
+            tables.whole = tables.bytes();
+        }
+        Some(tables)
+    }
+}
+
+// ---- reading a body back ---------------------------------------------------------------------
+
+/// The item a fixed row and its run say, as deriving gave it: the
+/// document a row is printed from, made where it is asked for.
+pub(crate) fn item(tables: &Tables, fixed: &Fixed, run: &[NonZeroU32]) -> Item {
+    let text = |s: Option<Str<TEXT>>| tables.opt(s).map(str::to_string);
+    let ages: [Option<String>; 3] = match fixed.ages {
+        None => [None, None, None],
+        Some(list) => {
+            let words = tables.list(list);
+            std::array::from_fn(|at| text(number(words[at])))
+        }
+    };
+    let [first_seen_age, last_seen_age, removed_at_age] = ages;
+    let [ilvl, stack, reqlevel, unidentified_tier, x, y] = fixed.six(tables);
+    let owned = |s: Option<&str>| s.map(str::to_string);
+    let texts = tables
+        .list_or_none(fixed.texts)
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|[key, value]| {
+            let key = number::<Str<WORD>>(*key).map_or("", |s| tables.str(s));
+            let value = number::<Str<TEXT>>(*value).map_or("", |s| tables.str(s));
+            (key.to_string(), value.to_string())
+        })
+        .collect();
+    let lines = run[fixed.lines_at()]
+        .iter()
+        .map(|n| line(tables, LineN(*n)))
+        .collect();
+    let property = |n: &NonZeroU32| property(tables, PropN(*n));
+    Item {
+        facts: Facts {
+            id: fixed.id.read(tables).to_string(),
+            realm: tables.str(fixed.realm).to_string(),
+            league: owned(tables.opt(fixed.league)),
+            location_kind: tables.str(fixed.location_kind).to_string(),
+            location_id: tables.str(fixed.location_id).to_string(),
+            container: owned(tables.opt(fixed.container)),
+            socketed_in: owned(tables.opt(fixed.socketed_in)),
+            first_seen: fixed.first_seen,
+            first_seen_age,
+            last_seen: fixed.last_seen,
+            last_seen_age,
+            removed_at: fixed.removed_at,
+            removed_at_age,
+        },
+        name: owned(tables.opt(fixed.name)),
+        typeline: owned(tables.opt(fixed.typeline)),
+        base: owned(tables.opt(fixed.base)),
+        rarity: owned(tables.opt(fixed.rarity)),
+        frame: owned(tables.opt(fixed.frame)),
+        ilvl,
+        item_level: owned(tables.opt(fixed.item_level)),
+        stack,
+        reqlevel,
+        note: text(fixed.note),
+        descr: text(fixed.descr),
+        texts,
+        monster_level: owned(tables.opt(fixed.monster_level)),
+        unidentified_tier,
+        icon: text(fixed.icon),
+        flags: tables
+            .strs::<WORD>(fixed.flags)
+            .map(str::to_string)
+            .collect(),
+        properties: run[fixed.properties_at()].iter().map(property).collect(),
+        requirements: run[fixed.requirements_at()].iter().map(property).collect(),
+        requires: owned(tables.opt(fixed.requires)),
+        lines,
+        sockets: fixed.sockets.map(|list| {
+            tables
+                .list(list)
+                .iter()
+                .filter_map(|&w| number::<SocketN>(w))
+                .map(|n| {
+                    let rec = tables.socket(n);
+                    Socket {
+                        group: rec.group,
+                        colour: owned(tables.opt(rec.colour)),
+                        colour_unread: rec.colour_unread,
+                        kind: owned(tables.opt(rec.kind)),
+                    }
+                })
+                .collect()
+        }),
+        cell: match (x, y) {
+            (Some(x), Some(y)) => Some(Cell { x, y }),
+            _ => None,
+        },
+        unread: unread(tables, fixed).cloned().collect(),
+    }
+}
+
+/// An item's unread reasons, as its body holds them.
+pub(crate) fn unread<'a>(
+    tables: &'a Tables,
+    fixed: &Fixed,
+) -> impl Iterator<Item = &'a Unread> + Clone + 'a {
+    tables
+        .list_or_none(fixed.unread)
+        .iter()
+        .filter_map(move |&w| number::<UnreadN>(w).map(|n| tables.unread(n)))
+}
+
+/// The line a number names, whole.
+pub(crate) fn line(tables: &Tables, n: LineN) -> Line {
+    let (seg, rec) = tables.line(n);
+    Line {
+        source: tables.str(rec.source).to_string(),
+        flags: tables.strs::<WORD>(rec.flags).map(str::to_string).collect(),
+        flags_unread: rec.flags_unread,
+        flags_unknown: tables
+            .strs::<WORD>(rec.flags_unknown)
+            .map(str::to_string)
+            .collect(),
+        template: tables.str(rec.template).to_string(),
+        numbers: seg.numbers(rec.numbers).to_vec(),
+        text: tables.str(rec.text).to_string(),
+        rows: seg
+            .rows(rec.rows)
+            .iter()
+            .map(|row| Row {
+                template: tables.str(row.template).to_string(),
+                numbers: seg.numbers(row.numbers).to_vec(),
+                first: row.first.map(|f| f as usize),
+            })
+            .collect(),
+    }
+}
+
+/// The property a number names, whole.
+pub(crate) fn property(tables: &Tables, n: PropN) -> Property {
+    let (seg, rec) = tables.property(n);
+    Property {
+        array: tables.str(rec.array).to_string(),
+        name: tables.str(rec.name).to_string(),
+        values: tables
+            .strs::<SHOWN>(rec.values)
+            .map(str::to_string)
+            .collect(),
+        text: tables.str(rec.text).to_string(),
+        pieces: seg
+            .pieces(rec.pieces)
+            .iter()
+            .map(|piece| Piece {
+                text: tables.str(piece.text).to_string(),
+                value: piece.value.map(|v| v as usize),
+            })
+            .collect(),
+        divided: rec.divided,
+    }
+}
+
+impl LineN {
+    /// The number a run's word holds.
+    #[inline]
+    pub(crate) fn from_run(word: NonZeroU32) -> LineN {
+        LineN(word)
+    }
+}
+
+impl PropN {
+    /// The number a run's word holds.
+    #[inline]
+    pub(crate) fn from_run(word: NonZeroU32) -> PropN {
+        PropN(word)
+    }
+}
+
+/// A socket list's numbers.
+pub(crate) fn socket_numbers(words: &[u32]) -> impl Iterator<Item = SocketN> + Clone + '_ {
+    words.iter().filter_map(|&w| number::<SocketN>(w))
+}
+
+/// A number a list's word holds.
+pub(crate) fn listed<N: Number>(word: u32) -> Option<N> {
+    number(word)
+}
+
+/// What a body holds of an item, as the kept file holds it: the item as
+/// deriving gave it, with its class, category and raw note.
+pub(crate) fn kept(tables: &Tables, fixed: &Fixed, run: &[NonZeroU32]) -> Kept {
+    Kept {
+        item: item(tables, fixed, run),
+        class: tables.class(fixed.class).clone(),
+        category: tables.category(fixed.category).clone(),
+        note: tables.opt(fixed.raw_note).map(str::to_string),
+        note_unread: fixed.note_unread,
+    }
 }

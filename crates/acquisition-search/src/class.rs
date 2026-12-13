@@ -604,7 +604,7 @@ impl ClassTable {
 }
 
 /// What the class table says of one item.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Classed {
     /// The class of the item's base, as the game names it.
@@ -690,7 +690,7 @@ impl Classed {
 
 /// Why the class table could not class an item (C93's closed list of
 /// reasons, this table's part of it): the kind a count tallies.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ClassGap {
     /// The base is not in the table.
