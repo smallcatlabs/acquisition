@@ -440,6 +440,22 @@ fn category_of(source: &str) -> Option<&'static str> {
     }
 }
 
+/// The site stats a line displays as, each `<category>.<id>`, in the stat
+/// table's order: none where its source is filed under no category
+/// (`category_of`) or its template is no stat's there
+/// (`translate::displayed_as`). The first is the one `show` values the
+/// line by; a line with none is what the search could not translate,
+/// which `examples/derive-census.rs` counts over a store (#463).
+pub fn site_stats(line: &Line) -> Vec<String> {
+    let Some(category) = category_of(&line.source) else {
+        return Vec::new();
+    };
+    crate::trade::translate::displayed_as(category, &line.template)
+        .into_iter()
+        .map(|id| format!("{category}.{id}"))
+        .collect()
+}
+
 /// The value the translation compares for a filter on the first site stat
 /// a line displays as (`translate::displayed_as`): the entry's value
 /// ([`value_of`]), kept only where it reads the stat's lines' slots
@@ -448,11 +464,7 @@ fn category_of(source: &str) -> Option<&'static str> {
 ///
 /// [`value_of`]: crate::trade::vocabulary::value_of
 fn trade_value(line: &Line) -> Option<crate::tree::ValueRef> {
-    let category = category_of(&line.source)?;
-    let stat = format!(
-        "{category}.{}",
-        crate::trade::translate::displayed_as(category, &line.template).first()?
-    );
+    let stat = site_stats(line).into_iter().next()?;
     let one = crate::trade::vocabulary::compared_of(crate::trade::vocabulary::Valued::Stat(&stat))?;
     slots_summed(&one.value)?;
     Some(one.value)
