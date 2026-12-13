@@ -757,31 +757,9 @@ impl Item {
     /// level, the requirements' row, each row of each line. Never the flavour text,
     /// the description or the note.
     pub fn displayed(&self) -> impl Iterator<Item = (Shown<'_>, &str)> {
-        let header = [
-            (Shown::Name, self.name.as_deref()),
-            (Shown::Typeline, self.typeline.as_deref()),
-            (Shown::Base, self.base.as_deref()),
-        ]
-        .into_iter()
-        .filter_map(|(shown, text)| text.map(|text| (shown, text)));
-        let properties = self
-            .properties
-            .iter()
-            .flat_map(|p| p.text.split('\n').map(move |row| (Shown::Property(p), row)));
-        let item_level = self
-            .item_level
-            .as_deref()
-            .map(|row| (Shown::ItemLevel, row));
-        let requires = self.requires.as_deref().map(|row| (Shown::Requires, row));
-        let lines = self
-            .lines
-            .iter()
-            .flat_map(|l| l.shown_rows().map(move |row| (Shown::Line(l), row)));
-        header
-            .chain(properties)
-            .chain(item_level)
-            .chain(requires)
-            .chain(lines)
+        crate::corpus::BodyRef::of(self)
+            .displayed()
+            .map(|(at, row)| (at.shown(), row))
     }
 
     fn unread(&mut self, part: Part, problem: impl Into<String>) {
