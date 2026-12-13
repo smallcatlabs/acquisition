@@ -75,6 +75,19 @@
 //!   checkpoint, which so reads the next corpus made with an ask still
 //!   answering over the last (the design's decision 11). The world is
 //!   left holding what it held.
+//! - `doubling`: writes; the worst made to happen (the corpus layout's decision
+//!   10). A holder loads, then the first tab is recorded again and again,
+//!   each time with a text on each of its items that no earlier landing
+//!   carried (its `descrText`, a word of the landing's own and a filler
+//!   sized so the tables double in about `--landings` landings), an ask (`empty`) answering over the corpus before it from
+//!   before the tab is recorded until after the checkpoint, as
+//!   `landing --answering` reads. It stops after the landing whose corpus
+//!   is a whole load (`Corpus::tables_bytes`), so that landing is read
+//!   with the doubled corpus still answering, and refuses where none
+//!   comes in four times `--landings`. Each landing's line carries the
+//!   tables' bytes and what they held at the last whole load. The tab is
+//!   then recorded whole once more, unread, so the world is left holding
+//!   what it held.
 //!
 //! The first eight asks are `tools/ask-times.py`'s (`ASKS`), each written
 //! here as the request `acq --json search --realm pc --limit 10` sends
@@ -430,8 +443,7 @@ fn options(mut args: impl Iterator<Item = String>) -> Result<Options, Failed> {
 // ---- the modes ----------------------------------------------------------------------------------
 
 fn main() -> Result<(), Failed> {
-    let usage =
-        "usage: corpus-bytes <open|load|ask|warm|sweep|reload|landing> <store-dir> [options]";
+    let usage = "usage: corpus-bytes <open|load|ask|warm|sweep|reload|landing|doubling> <store-dir> [options]";
     let mut args = std::env::args().skip(1);
     let (Some(mode), Some(dir)) = (args.next(), args.next()) else {
         return Err(usage.into());
@@ -440,6 +452,9 @@ fn main() -> Result<(), Failed> {
     let (path, intent) = opened(&dir)?;
     if mode == "landing" {
         return landing(&o, &path, &intent);
+    }
+    if mode == "doubling" {
+        return doubling(&o, &path, &intent);
     }
     let store = Store::open_read_only(&path)?;
     checkpoint(o.hold, "open", json!({}));
@@ -745,4 +760,109 @@ fn landing(o: &Options, path: &std::path::Path, intent: &Annotations) -> Result<
         }
     }
     Ok(())
+}
+
+/// `body` with a text no earlier landing carried on each of its items:
+/// its `descrText`, the landing's own word (letters, so no template
+/// makes two landings' texts one) and `filler` bytes.
+fn with_new_texts(body: &Value, n: usize, filler: usize) -> Result<Value, Failed> {
+    let mut word = String::new();
+    let mut k = n + 1;
+    while k > 0 {
+        word.push(char::from(b'a' + (k % 26) as u8));
+        k /= 26;
+    }
+    let mut body = body.clone();
+    let items = body["stash"]["items"]
+        .as_array_mut()
+        .ok_or("the tab's body lists no items")?;
+    for item in items {
+        item["descrText"] = json!(format!("landing {word} {}", "x".repeat(filler)));
+    }
+    Ok(body)
+}
+
+fn doubling(o: &Options, path: &std::path::Path, intent: &Annotations) -> Result<(), Failed> {
+    let responses = o
+        .responses
+        .as_deref()
+        .ok_or("doubling takes --responses, the file the world was written from")?;
+    let mut store = FactsWriter::open(path)?;
+    checkpoint(o.hold, "open", json!({}));
+    let (endpoint, params, whole) = first_tab(responses)?;
+    let tab = whole["stash"]["items"].as_array().map_or(0, Vec::len);
+    let holder = Holder::new();
+    let live = live()?;
+    let answering = request(&asks()[0].1, None, Membership::Live)?;
+    let t = Instant::now();
+    let mut prior = holder.corpus(&live, &store, intent)?;
+    let items = prior.items().len();
+    let (tables, at_whole) = prior.tables_bytes();
+    // the tables double where the landings add what they hold
+    let landings = o.landings.max(1);
+    let filler = (tables / landings / tab.max(1)).max(1);
+    checkpoint(
+        o.hold,
+        "load",
+        json!({ "items": items, "load_ms": ms_since(t), "tables": tables, "whole": at_whole,
+                "filler": filler }),
+    );
+    let mut whole_at = None;
+    for n in 0..landings * 4 {
+        let body = with_new_texts(&whole, n, filler)?;
+        let stop = std::sync::atomic::AtomicBool::new(false);
+        let (corpus, answered) =
+            std::thread::scope(|scope| -> Result<(Arc<Corpus>, usize), Failed> {
+                let stopping = StopOnDrop(&stop);
+                let (began, begun) = std::sync::mpsc::channel();
+                let (stop, answering, before) = (&stop, &answering, &*prior);
+                let asker = scope.spawn(move || -> Result<usize, String> {
+                    let mut answered = 0;
+                    let _ = began.send(());
+                    while !stop.load(std::sync::atomic::Ordering::Relaxed) {
+                        acquisition_search::answer(before, answering).map_err(|e| e.to_string())?;
+                        answered += 1;
+                    }
+                    Ok(answered)
+                });
+                let _ = begun.recv();
+                store.record(&endpoint, &params, 200, &body, acquisition_store::now())?;
+                let t = Instant::now();
+                let corpus = holder.corpus(&live, &store, intent)?;
+                let ms = ms_since(t);
+                if corpus.items().len() != items {
+                    return Err(format!("landing {n} gave a corpus of another count").into());
+                }
+                let (tables, at_whole) = corpus.tables_bytes();
+                let line = json!({ "doubling": n + 1, "items": items, "ms": ms, "tables": tables,
+                               "whole": at_whole, "answering": true });
+                checkpoint(o.hold, "doubling", line);
+                drop(stopping);
+                let answered = match asker.join() {
+                    Ok(Ok(answered)) => answered,
+                    Ok(Err(e)) => return Err(e.into()),
+                    Err(_) => return Err("the ask beside the landing panicked".into()),
+                };
+                Ok((corpus, answered))
+            })?;
+        // a whole load's tables are what its lineage measures from
+        let (tables, at_whole) = corpus.tables_bytes();
+        let made_whole = tables == at_whole;
+        out(json!({ "doubling": n + 1, "answered_beside": answered, "whole_load": made_whole }));
+        prior = corpus;
+        if made_whole {
+            whole_at = Some(n + 1);
+            break;
+        }
+    }
+    drop(prior);
+    store.record(&endpoint, &params, 200, &whole, acquisition_store::now())?;
+    holder.corpus(&live, &store, intent)?;
+    match whole_at {
+        Some(n) => {
+            out(json!({ "doubled_at": n }));
+            Ok(())
+        }
+        None => Err(format!("no landing of {} made a whole load", landings * 4).into()),
+    }
 }

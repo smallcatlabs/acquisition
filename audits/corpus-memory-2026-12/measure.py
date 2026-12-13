@@ -37,7 +37,9 @@ beside it.
     sweep     decision 7, and the least scope an ask's workers pay at
     reload    decision 8: a holder's 40 loads, then (where the world holds
               the responses it was written from) 40 landings of one tab,
-              each checkpoint read
+              then the worst made to happen (`layout-4`'s decision 10:
+              the example's `doubling`, its texts sized to double the
+              tables in about 32 landings), each checkpoint read
     mcp       decision 8: `acq-mcp` over stdio, 40 searches alternating
               membership, the process read after each
     oneshot   the release `acq` asks the empty query once with no kept
@@ -101,7 +103,9 @@ allocated, and the malloc regions, the empty ones among them) and
 `footprint --format bytes <pid>` (the physical footprint and its peak,
 in bytes). Of these a row reads three numbers: vmmap's total dirty
 bytes, the zones' allocated bytes and footprint, with "Malloc Large
-(empty)" beside a reload; footprint leaves out pages that hold live data
+(empty)" beside a reload, and beside the reloads, the landings and the
+worst, the most of dirty with swapped and of footprint's peak, which
+counts what a load held between two readings; footprint leaves out pages that hold live data
 (`audits/corpus-layout-2026-12/reports/alloc.md`), so a bar is read from
 dirty. A peak is the child's `ru_maxrss` at
 its exit, in bytes. On another system there is no vmmap and no
@@ -133,6 +137,8 @@ STEPS = ("world", "owner", "phases", "warm", "sweep", "reload", "mcp", "oneshot"
 # the loads of `reload`, and its landings, each read with an ask answering over the corpus before it
 RELOADS = 40
 LANDINGS = 40
+# the landings the worst's texts are sized to double the tables in
+DOUBLING = 32
 # the one reason a row's landing cell may be empty
 NO_RESPONSES = "the world holds no responses it was written from"
 # the release line ask-times.py builds `acq` by, so `acq-mcp` is the one a user runs
@@ -715,6 +721,10 @@ def reload(m):
         lines, _ = m.run("reload", "landing", "--responses", responses, "--landings", str(LANDINGS), "--answering",
                          hold=True)
         m.say(f"landing: {sum(1 for l in lines if l.get('checkpoint') == 'landing')} landings read")
+        lines, _ = m.run("reload", "doubling", "--responses", responses, "--landings", str(DOUBLING), hold=True)
+        at = next(l["doubled_at"] for l in lines if "doubled_at" in l)
+        m.say(f"doubling: {sum(1 for l in lines if l.get('checkpoint') == 'doubling')} landings read, "
+              f"the whole load at {at}")
         return
     else:
         m.say(f"landing: {NO_RESPONSES}, so no tab is landed")
@@ -830,6 +840,7 @@ def dirty(line):
     regions = read["vmmap"]["regions"]
     return {"dirty": regions["TOTAL"]["dirty"], "swapped": regions["TOTAL"]["swapped"],
             "zones": read["vmmap"]["zones"]["TOTAL"]["allocated"], "footprint": read["footprint"]["footprint"],
+            "peak": read["footprint"]["footprint_peak"],
             "large_empty": regions.get("Malloc Large (empty)", {}).get("dirty", 0)}
 
 
@@ -882,6 +893,8 @@ def row(m, step):
     reload_runs = runs_of(os.path.join(m.readings, "reload.jsonl"))
     reloads = [dirty(l) for g in reload_runs for l in g if l.get("checkpoint") == "reload"]
     landings = [dirty(l) for g in reload_runs for l in g if l.get("checkpoint") == "landing" and l.get("answering")]
+    doublings = [dirty(l) for g in reload_runs for l in g if l.get("checkpoint") == "doubling"]
+    doubled_at = next((l["doubled_at"] for g in reload_runs for l in g if "doubled_at" in l), None)
     no_landing = next((l["why"] for g in reload_runs for l in g if l.get("landing", 0) is None), None)
     commits |= {g[-1]["commit"] for g in reload_runs if "commit" in g[-1]}
     if len(commits) != 1:
@@ -899,17 +912,29 @@ def row(m, step):
     if not (len(landings) == LANDINGS or (not landings and no_landing == NO_RESPONSES)):
         fail(f"the readings hold {len(landings)} landings beside an ask where a row reads {LANDINGS}"
              + (f" ({no_landing})" if no_landing else "") + ": run `yardstick` again")
+    if landings and (doubled_at is None or len(doublings) != doubled_at):
+        fail(f"the readings hold {len(doublings)} doubling landings and no whole load read after them: "
+             "run `yardstick` again")
+
+    def worst(readings):
+        """The most of dirty with what was swapped, and the most peak
+        footprint, of a process's readings, in MB."""
+        return (f"{mb(max(r['dirty'] + r['swapped'] for r in readings))} with swapped, "
+                f"peak {mb(max(r['peak'] for r in readings))}")
 
     most = max(reloads, key=lambda r: r["dirty"])
     reloaded = f"{mb(reloads[0]['dirty'])} / {mb(most['dirty'])} ({mb(most['large_empty'])} Large empty"
     swapped = max(r["swapped"] for r in reloads)
-    reloaded += f", {mb(swapped)} swapped)" if swapped else ")"
+    reloaded += f", {mb(swapped)} swapped; {worst(reloads)})" if swapped else f"; {worst(reloads)})"
     if landings:
         most = max(landings, key=lambda r: r["dirty"])
         landed = f"{mb(most['dirty'])} ({len(landings)} landings" + \
-            (f", {mb(most['swapped'])} swapped)" if most["swapped"] else ")")
+            (f", {mb(most['swapped'])} swapped" if most["swapped"] else "") + f"; {worst(landings)})"
+        most = max(doublings, key=lambda r: r["dirty"])
+        doubled = f"{mb(most['dirty'])} ({len(doublings)} landings, the last a whole load" + \
+            (f", {mb(most['swapped'])} swapped" if most["swapped"] else "") + f"; {worst(doublings)})"
     else:
-        landed = f"none: {no_landing}"
+        landed = doubled = f"none: {no_landing}"
     first, warm_shots = shots[0], [s["ms"] for s in shots[1:]]
     gone_cell = f"{gone['distinct']:,} ({sum(k['id_bytes'] for k in gone['gone'].values()) / 1e6:,.2f} MB of ids)"
     cells = [
@@ -922,7 +947,7 @@ def row(m, step):
         f"{shown(statistics.median(loads['kept']))} / {shown(statistics.median(loads['derived']))}",
         f"{shown(first['ms'])} / {shown(statistics.median(warm_shots))} "
         f"({shown(min(warm_shots))}–{shown(max(warm_shots))})",
-        reloaded, landed,
+        reloaded, landed, doubled,
     ]
     print("| " + " | ".join(str(c) for c in cells) + " |")
 

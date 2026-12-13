@@ -2623,6 +2623,14 @@ impl Corpus {
         self.form.len()
     }
 
+    /// The bytes its tables hold, and what they held at its lineage's
+    /// last whole load: where the two are equal it is a whole load, and
+    /// where the first is twice the second the next is one (the corpus
+    /// layout's decision 2). What the measurement reads.
+    pub fn tables_bytes(&self) -> (usize, usize) {
+        (self.form.tables.bytes(), self.form.tables.whole)
+    }
+
     /// What it holds of its items by bytes, each table and column by
     /// name, from their lengths, and the index of ids where it was made
     /// (the corpus layout's decision 9): what the measurement reads,
