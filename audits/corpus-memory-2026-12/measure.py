@@ -220,6 +220,18 @@ class Measure:
         self.logs = self.inside("logs")
         for d in (self.readings, self.raw, self.logs):
             os.makedirs(d, exist_ok=True)
+        # a label is one world's: two folders of one name would write, and
+        # remove, each other's readings
+        owner = os.path.join(self.readings, "world")
+        if os.path.exists(owner):
+            with open(owner, encoding="utf-8") as f:
+                other = f.read().strip()
+            if other != self.world:
+                fail(f"the readings under {self.readings} are of the world {other}, not {self.world}: "
+                     "name another --out, or rename one of the two folders")
+        else:
+            with open(owner, "w", encoding="utf-8") as f:
+                f.write(self.world + "\n")
         self.cores = os.cpu_count() or 1
         self.counter = 0
         self.programs = {}
