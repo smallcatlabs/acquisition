@@ -1,0 +1,132 @@
+--- a/crates/acquisition-store/src/corpus.rs
++++ b/crates/acquisition-store/src/corpus.rs
+@@ -310,6 +310,15 @@
+ /// The items of one [`Store::read_corpus`], one row at a time.
+ pub struct CorpusItems<'a> {
+     rows: rusqlite::Rows<'a>,
++    count: usize,
++}
++
++impl CorpusItems<'_> {
++    /// How many rows the read hands over, counted under its snapshot
++    /// before the first, so a reader makes room for them once.
++    pub fn total(&self) -> usize {
++        self.count
++    }
+ }
+ 
+ impl Iterator for CorpusItems<'_> {
+@@ -450,7 +459,7 @@
+                 .character
+                 .query(rusqlite::params![self.realm, at.realm, at.id])?,
+         };
+-        CorpusItems { rows }.collect()
++        CorpusItems { rows, count: 0 }.collect()
+     }
+ }
+ 
+@@ -804,9 +813,14 @@
+         let tx = self.conn.unchecked_transaction()?;
+         let header = self.header(&tx, realm, membership)?;
+         let out = {
+-            let mut stmt = tx.prepare(&items_sql(membership))?;
++            let sql = items_sql(membership);
++            let count: i64 = tx.query_row(&format!("SELECT count(*) FROM ({sql})"), [realm], |r| {
++                r.get(0)
++            })?;
++            let mut stmt = tx.prepare(&sql)?;
+             let mut items = CorpusItems {
+                 rows: stmt.query([realm])?,
++                count: usize::try_from(count).unwrap_or(0),
+             };
+             read(&header, &mut items)?
+         };
+--- a/crates/acquisition-search/src/corpus.rs
++++ b/crates/acquisition-search/src/corpus.rs
+@@ -1898,7 +1898,8 @@
+                     Err(refused) => return Ok(Err(refused)),
+                 };
+                 let index = locations(header);
+-                let mut items = Vec::new();
++                // room made once for every row the read hands over
++                let mut items = Vec::with_capacity(rows.total());
+                 // under `removed`, the live items the read hands over:
+                 // counted for the scope block and never derived
+                 let mut passed_over = 0usize;
+@@ -2455,26 +2456,50 @@
+                 .or_insert(seen)
+         })
+         .collect();
+-    let mut keyed: Vec<(usize, Held)> = ranks.into_iter().zip(items.drain(..)).collect();
+-    keyed.sort_by(|(a_rank, a), (b_rank, b)| {
++    // the order sorted as indices and the items moved into it in place, so
++    // no second corpus-sized copy of them is made
++    let mut order: Vec<usize> = (0..items.len()).collect();
++    order.sort_by(|&a, &b| {
+         // no cell sorts after every cell
+         let cell = |held: &Held| match held.place.cell {
+             Some(cell) => (false, cell.y, cell.x),
+             None => (true, 0, 0),
+         };
+-        (a_rank, cell(a), &a.item.facts.id).cmp(&(b_rank, cell(b), &b.item.facts.id))
++        let (a_held, b_held) = (&items[a], &items[b]);
++        (ranks[a], cell(a_held), &a_held.item.facts.id).cmp(&(
++            ranks[b],
++            cell(b_held),
++            &b_held.item.facts.id,
++        ))
+     });
+-    items.extend(keyed.into_iter().map(|(_, held)| held));
++    // each cycle of the order walked once: the place `at` takes the item
++    // that stood at `order[at]`
++    for start in 0..order.len() {
++        let mut at = start;
++        while order[at] != start {
++            let from = order[at];
++            items.swap(at, from);
++            order[at] = at;
++            at = from;
++        }
++        order[at] = at;
++    }
+ }
+ 
+ /// What an item is socketed in, by the name it is found under: the
+ /// name of the item of that id that is itself socketed in none.
+ fn name_sockets(items: &mut [Held]) {
+-    let names: HashMap<String, Option<String>> = items
++    let holders = items
+         .iter()
+         .filter(|h| h.place.socketed_in.is_none())
+-        .map(|h| (h.item.facts.id.clone(), holder_name(&h.item)))
+-        .collect();
++        .count();
++    let mut names: HashMap<String, Option<String>> = HashMap::with_capacity(holders);
++    names.extend(
++        items
++            .iter()
++            .filter(|h| h.place.socketed_in.is_none())
++            .map(|h| (h.item.facts.id.clone(), holder_name(&h.item))),
++    );
+     for held in items {
+         if let Some(parent) = &mut held.place.socketed_in {
+             parent.name = names.get(&parent.id).cloned().flatten();
+@@ -2536,11 +2561,13 @@
+         .iter()
+         .filter(|h| h.item.facts.removed_at.is_some())
+         .count();
+-    let removed_leagues = items
+-        .iter()
+-        .filter(|h| h.item.facts.removed_at.is_some())
+-        .filter_map(|h| h.place.league.clone())
+-        .collect();
++    let mut removed_leagues = Vec::with_capacity(removed);
++    removed_leagues.extend(
++        items
++            .iter()
++            .filter(|h| h.item.facts.removed_at.is_some())
++            .filter_map(|h| h.place.league.clone()),
++    );
+     Gathered {
+         items: items.into_iter().map(Arc::new).collect(),
+         passed_over,
