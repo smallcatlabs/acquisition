@@ -228,14 +228,15 @@ pub(super) fn json_len(value: &impl serde::Serialize) -> usize {
     count.0
 }
 
-/// C47: where a loaded row's parents lead, by the raw `parent` fields of
-/// the rows the restore loaded: to the root of its tree, or into a chain
-/// that returns to itself (a row its own parent, or a longer loop). The
-/// daemon writes a parent before its child, so only a hand-edited or
-/// corrupted table holds a loop; it is read, never walked forever, as a
-/// start that never finishes is what no row may cause.
+/// C47: where a stored row's parents lead, by their raw `parent` fields:
+/// to the root of its tree, or into a chain that returns to itself (a row
+/// its own parent, or a longer loop). The daemon writes a parent before
+/// its child, so only a hand-edited or corrupted table holds a loop; it
+/// is read, never walked forever, as a start or a lookup that never
+/// finishes is what no row may cause.
 enum Chain {
-    /// The chain ends at this row: no parent, or one not loaded.
+    /// The chain ends at this row: no parent, or one the walk was not
+    /// given.
     Root(JobId),
     /// The chain enters a loop, named by its least id (the same for every
     /// row that leads into it); `on_it` where the row is on the loop
@@ -244,37 +245,141 @@ enum Chain {
 }
 
 impl Chain {
-    /// Job `id`'s chain. Each walk takes at most as many steps as there
-    /// are rows: a chain that has not ended by then has entered its loop,
-    /// which is then gone round once.
-    fn of(parent_of: &HashMap<JobId, Option<JobId>>, id: JobId) -> Chain {
-        let up = |id: JobId| {
-            parent_of
-                .get(&id)
-                .copied()
-                .flatten()
-                .filter(|parent| parent_of.contains_key(parent))
-        };
+    /// Job `id`'s chain, `up` giving a row's parent (`None` at a root).
+    /// The walk is bounded by the rows it has seen: it ends at a root or
+    /// at the first row it meets twice, which closes the loop.
+    fn of<E>(id: JobId, mut up: impl FnMut(JobId) -> Result<Option<JobId>, E>) -> Result<Chain, E> {
+        let mut seen = vec![id];
         let mut at = id;
-        for _ in 0..parent_of.len() {
-            match up(at) {
-                Some(parent) => at = parent,
-                None => return Chain::Root(at),
+        while let Some(parent) = up(at)? {
+            if let Some(start) = seen.iter().position(|&row| row == parent) {
+                let least = seen[start..].iter().copied().min().unwrap_or(parent);
+                return Ok(Chain::Loop {
+                    least,
+                    on_it: start == 0,
+                });
             }
+            seen.push(parent);
+            at = parent;
         }
-        let (mut least, mut on_it, mut next) = (at, at == id, up(at));
-        for _ in 0..parent_of.len() {
-            match next {
-                Some(row) if row != at => {
-                    least = least.min(row);
-                    on_it |= row == id;
-                    next = up(row);
-                }
-                _ => break,
-            }
-        }
-        Chain::Loop { least, on_it }
+        Ok(Chain::Root(at))
     }
+}
+
+/// C47 — why this daemon cannot read a stored row: never an entry, left
+/// on disk as written, and refused by a lookup by id. The restore's log
+/// and a lookup's refusal both render from it, so their words agree.
+#[derive(Debug, Clone)]
+pub(super) enum Unreadable {
+    /// Its stored parents lead back to it ([`Chain`]).
+    Loop,
+    /// Its state word is none this daemon knows.
+    State(String),
+    /// It is open and its kind is no row of [`KINDS`], as an earlier
+    /// build's may be: it cannot be run. A finished row's kind is a label,
+    /// and reads.
+    Kind(String),
+    /// It has ended and its written outcome does not read as this build's.
+    Outcome,
+}
+
+impl Unreadable {
+    /// C47 — the one judgement of whether this daemon can read stored row
+    /// `id`, which the restore and every lookup by id call: `None` where
+    /// it can. `outcome` is the row's written outcome, where the caller
+    /// read it (`status` reads none, so it answers a row whose outcome
+    /// does not read, as the list does). `up` gives a row's parent: the
+    /// restore's from the rows it loaded, a lookup's from the table. The
+    /// loop is judged first.
+    pub(super) fn of<E>(
+        id: JobId,
+        state: &str,
+        kind: &str,
+        outcome: Option<&Value>,
+        up: impl FnMut(JobId) -> Result<Option<JobId>, E>,
+    ) -> Result<Option<Unreadable>, E> {
+        if let Chain::Loop { on_it: true, .. } = Chain::of(id, up)? {
+            return Ok(Some(Unreadable::Loop));
+        }
+        Ok(match job_state(state) {
+            None => Some(Unreadable::State(state.to_string())),
+            Some(state) if !state.is_terminal() && !known_kind(kind) => {
+                Some(Unreadable::Kind(kind.to_string()))
+            }
+            Some(state)
+                if state.is_terminal()
+                    && outcome.is_some_and(|value| {
+                        <Outcome as serde::Deserialize>::deserialize(value).is_err()
+                    }) =>
+            {
+                Some(Unreadable::Outcome)
+            }
+            Some(_) => None,
+        })
+    }
+
+    /// What is wrong with the row, as the restore's log says it.
+    pub(super) fn why(&self) -> String {
+        match self {
+            Unreadable::Loop => "its stored parents lead back to it".to_string(),
+            Unreadable::State(word) => {
+                format!("its stored state {word:?} is not one this daemon knows")
+            }
+            Unreadable::Kind(kind) => format!(
+                "its stored kind {} is not one this daemon knows",
+                describe_str(kind)
+            ),
+            Unreadable::Outcome => "its stored outcome cannot be read by this daemon".to_string(),
+        }
+    }
+
+    /// A lookup's refusal of row `id`. The job exists, so never
+    /// `unknown_job`; the queue's read of it failed, so `queue_failed`, as
+    /// an unreadable table is. No build wrote a loop, so none is named as
+    /// one that reads it; the job is submitted again instead.
+    pub(super) fn refusal(&self, id: JobId) -> Refusal {
+        let why = self.why();
+        let wrote = "the build that wrote it can read it";
+        Refusal::new(
+            ErrorKind::QueueFailed,
+            match self {
+                Unreadable::Outcome => format!("job {id} ended, but {why}; {wrote}"),
+                Unreadable::Loop => format!(
+                    "job {id} is on disk, but {why}, so it cannot be read here; submit the job \
+                     again if it is still wanted"
+                ),
+                Unreadable::State(_) | Unreadable::Kind(_) => {
+                    format!("job {id} is on disk, but {why}, so it cannot be read here; {wrote}")
+                }
+            },
+        )
+    }
+}
+
+/// A lookup's judgement of stored row `id` ([`Unreadable::of`]), its
+/// parents read from the table: `Err` refuses a row this daemon cannot
+/// read, or a table that cannot be read.
+fn judge_stored(
+    db: &JobDb,
+    id: JobId,
+    state: &str,
+    kind: &str,
+    outcome: Option<&Value>,
+) -> Result<(), Refusal> {
+    let up = |at: JobId| Ok(db.listed(at)?.and_then(|row| row.parent));
+    match Unreadable::of(id, state, kind, outcome, up) {
+        Ok(None) => Ok(()),
+        Ok(Some(why)) => Err(why.refusal(id)),
+        Err(e) => Err(unread_queue(&e)),
+    }
+}
+
+/// A table that cannot be read: an error, never "no job".
+fn unread_queue(e: &anyhow::Error) -> Refusal {
+    Refusal::new(
+        ErrorKind::QueueFailed,
+        format!("could not read the persisted queue: {e:#}"),
+    )
 }
 
 impl Daemon {
@@ -421,24 +526,30 @@ impl Daemon {
             .as_deref()
             .and_then(|path| self.read_fault_marker(path))
             .flatten();
-        // C47: a row this daemon cannot read (a state word it does
-        // not know, a kind that is no row of `KINDS`, as an earlier
-        // build's may be, a finished row whose outcome no longer reads,
-        // or a row whose parents lead back to it) is judged wherever
-        // `load_open` found it, a finished child of an open parent too, and
-        // said, each and then their count, never dropped in silence. It is
-        // never an entry: its row stays on disk as written, and a request
-        // for it is refused as unreadable. Loaded only as a child of an
-        // open parent (`load_open`), it taints its tree, found by the raw
-        // `parent` fields, which still read: every readable open row of
-        // that tree fails below, as the fault marker's and a lost login's
-        // jobs fail where they stand, and nothing of the tree is sent. A
-        // loop's tree is the one its least id names ([`Chain`]).
+        // C47: a row this daemon cannot read ([`Unreadable`]) is judged
+        // wherever `load_open` found it, a finished child of an open
+        // parent too, and said, each and then their count, never dropped
+        // in silence. It is never an entry: its row stays on disk as
+        // written, and a request for it is refused as unreadable. It
+        // taints its tree, found by the raw `parent` fields of the rows
+        // loaded, which still read: every readable open row of that tree
+        // fails below, as the fault marker's and a lost login's jobs fail
+        // where they stand, and nothing of the tree is sent. A loop's
+        // tree is the one its least id names ([`Chain`]).
         let parent_of: HashMap<JobId, Option<JobId>> =
             rows.iter().map(|row| (row.id, row.parent)).collect();
-        let root_of = |id: JobId| match Chain::of(&parent_of, id) {
-            Chain::Root(root) => root,
-            Chain::Loop { least, .. } => least,
+        let up = |id: JobId| {
+            Ok::<_, std::convert::Infallible>(
+                parent_of
+                    .get(&id)
+                    .copied()
+                    .flatten()
+                    .filter(|parent| parent_of.contains_key(parent)),
+            )
+        };
+        let root_of = |id: JobId| match Chain::of(id, up) {
+            Ok(Chain::Root(root)) => root,
+            Ok(Chain::Loop { least, .. }) => least,
         };
         let mut entries: Vec<Entry> = Vec::with_capacity(rows.len());
         let mut unread = 0;
@@ -451,37 +562,19 @@ impl Daemon {
         let mut unreadable_children: HashMap<JobId, Vec<JobId>> = HashMap::new();
         let loaded_parents: HashSet<JobId> = parent_of.values().flatten().copied().collect();
         for row in rows {
-            let (id, word, parent) = (row.id, row.state.clone(), row.parent);
-            let written = row.outcome.is_some();
-            let on_a_loop = matches!(Chain::of(&parent_of, id), Chain::Loop { on_it: true, .. });
-            let unknown_kind = (!known_kind(&row.kind)).then(|| {
-                format!(
-                    "its stored kind {} is not one this daemon knows",
-                    describe_str(&row.kind)
-                )
-            });
-            let why = match Entry::from_row(row) {
-                _ if on_a_loop => "its stored parents lead back to it".to_string(),
-                _ if unknown_kind.is_some() => unknown_kind.unwrap_or_default(),
-                Some((entry, outcome))
-                    if written && entry.info().state.is_terminal() && outcome.is_none() =>
-                {
-                    "its stored outcome cannot be read by this daemon".to_string()
-                }
-                Some((entry, outcome)) => {
-                    // A finished child loaded with its open parent, its
-                    // outcome judged readable, keeps none in memory: it is
-                    // on disk, where it was read from, and the table
-                    // answers for it (`Daemon::result_of`).
-                    drop(outcome);
-                    entries.push(entry);
-                    continue;
-                }
-                None => format!("its stored state {word:?} is not one this daemon knows"),
+            let (id, parent) = (row.id, row.parent);
+            let Ok(judged) = Unreadable::of(id, &row.state, &row.kind, row.outcome.as_ref(), up);
+            let Some(why) = judged else {
+                // A finished child loaded with its open parent keeps no
+                // outcome in memory: it is on disk, where it was read
+                // from, and the table answers for it (`Daemon::result_of`).
+                entries.extend(Entry::from_row(row).map(|(entry, _)| entry));
+                continue;
             };
             unread += 1;
             self.log(&format!(
-                "JOBS: job {id} not restored: {why}; its row is left on disk"
+                "JOBS: job {id} not restored: {}; its row is left on disk",
+                why.why()
             ));
             tainted.entry(root_of(id)).or_insert(id);
             if let Some(parent) = parent {
@@ -751,57 +844,33 @@ impl Daemon {
     /// memory, an earlier lifetime's, or one whose outcome `Daemon::end`
     /// let go. `Ok(None)` is no row, or a row with no
     /// outcome; a queue that cannot be read is an error, never mistaken
-    /// for "no job". A row this daemon cannot read is refused, never "no
-    /// job" (C47): a state word it does not know, or a terminal row whose
-    /// outcome no longer reads as this build's (`Status` answers that
-    /// row, so the two agree the job exists).
+    /// for "no job". A row this daemon cannot read ([`Unreadable`]) is
+    /// refused, never "no job" (C47).
     pub(super) fn stored_result(&self, id: JobId) -> Result<Option<(Outcome, JobTimes)>, Refusal> {
-        let row = match self.jobs_db.lock().unwrap().get(id) {
-            Ok(Some(row)) => row,
-            Ok(None) => return Ok(None),
-            Err(e) => {
-                return Err(Refusal::new(
-                    ErrorKind::QueueFailed,
-                    format!("could not read the persisted queue: {e:#}"),
-                ));
-            }
+        let row = {
+            let db = self.jobs_db.lock().unwrap();
+            let Some(row) = db.get(id).map_err(|e| unread_queue(&e))? else {
+                return Ok(None);
+            };
+            judge_stored(&db, id, &row.state, &row.kind, row.outcome.as_ref())?;
+            row
         };
-        let written = row.outcome.is_some();
-        let Some((entry, outcome)) = Entry::from_row_read(row)? else {
-            return Ok(None);
-        };
-        match outcome {
-            Some(outcome) => Ok(Some((outcome, entry.info().times.clone()))),
-            None if written && entry.info().state.is_terminal() => {
-                Err(Refusal::unreadable_outcome(id))
-            }
-            None => Ok(None),
-        }
+        Ok(Entry::from_row(row)
+            .and_then(|(entry, outcome)| Some((outcome?, entry.info().times.clone()))))
     }
 
     /// C6: a job this daemon does not hold in memory, as the table
     /// records it — a tree concluded and evicted, or an earlier daemon's
     /// job. `Ok(None)` is genuinely no such job; a queue that cannot be
-    /// read is an error, never "no job". A row this daemon cannot read is
-    /// refused (C47): a state word it does not know, or an open row of a
-    /// kind that is no row of [`KINDS`], which the restore left on disk; a
-    /// finished row of such a kind is answered as it stands.
+    /// read is an error, never "no job". A row this daemon cannot read
+    /// ([`Unreadable`]) is refused (C47); its outcome is not read here.
     pub(super) fn stored_job(&self, id: JobId) -> Result<Option<JobInfo>, Refusal> {
-        let read = self.jobs_db.lock().unwrap().listed(id);
-        match read {
-            Ok(None) => Ok(None),
-            Ok(Some(row)) => match job_state(&row.state) {
-                Some(state) if !state.is_terminal() && !known_kind(&row.kind) => {
-                    Err(Refusal::unknown_kind(id, &row.kind))
-                }
-                Some(_) => Ok(listed_info(row)),
-                None => Err(Refusal::unknown_state(id, &row.state)),
-            },
-            Err(e) => Err(Refusal::new(
-                ErrorKind::QueueFailed,
-                format!("could not read the persisted queue: {e:#}"),
-            )),
-        }
+        let db = self.jobs_db.lock().unwrap();
+        let Some(row) = db.listed(id).map_err(|e| unread_queue(&e))? else {
+            return Ok(None);
+        };
+        judge_stored(&db, id, &row.state, &row.kind, None)?;
+        Ok(listed_info(row))
     }
 
     /// The job list (C6): every job memory holds, the waiting ones with
@@ -1364,12 +1433,11 @@ impl Daemon {
     /// the table after `shared` is released. A job not in memory is read
     /// and never acted on: a terminal row is its end, for the caller's
     /// `wrong_state` refusal; a row still open on disk that memory does
-    /// not hold (one the restore could not read, as a loop of parents, or
-    /// one written behind this daemon) is `queue_failed`, in words that
-    /// say this daemon does not hold it and the next start restores it or
-    /// says why it cannot; an open row of a kind this daemon does not know
-    /// is refused as unreadable by [`Self::stored_job`]; no row at all is
-    /// no job; a table that cannot be read is an error.
+    /// not hold (one written behind this daemon) is `queue_failed`, in
+    /// words that say this daemon does not hold it and the next start
+    /// restores it or says why it cannot; a row this daemon cannot read is
+    /// refused as unreadable by [`Self::stored_job`]; no row at all is no
+    /// job; a table that cannot be read is an error.
     fn ended_elsewhere(&self, id: JobId) -> Result<JobState, Refusal> {
         match self.stored_job(id)? {
             Some(job) if job.state.is_terminal() => Ok(job.state),
@@ -1562,10 +1630,9 @@ pub(super) const KINDS: &[KindRow] = &[
 ];
 
 /// C47: whether `kind` is a row of [`KINDS`], the kinds this daemon runs.
-/// A stored row of any other kind, as an earlier build's may be, is one
-/// this daemon cannot read: never an entry, and refused by a lookup while
-/// open.
-pub(super) fn known_kind(kind: &str) -> bool {
+/// An open stored row of any other kind is one this daemon cannot read
+/// ([`Unreadable::Kind`]).
+fn known_kind(kind: &str) -> bool {
     KINDS.iter().any(|row| row.kind == kind)
 }
 

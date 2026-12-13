@@ -11,7 +11,7 @@
 use super::door::*;
 use super::harness::*;
 use crate::daemon::queue::{
-    APPLY_MAX_ACTIONS, KINDS, PARAMS_MAX_BYTES, SEGMENT_MAX_BYTES, SUBMITTER_MAX_BYTES,
+    APPLY_MAX_ACTIONS, KINDS, PARAMS_MAX_BYTES, SEGMENT_MAX_BYTES, SUBMITTER_MAX_BYTES, Unreadable,
 };
 use crate::daemon::*;
 use crate::transport::reply;
@@ -3330,95 +3330,124 @@ fn c6_the_queue_file_failing_through_the_door() {
     }
 }
 
-/// C47: a row this daemon cannot read is never "no job" and never an
-/// entry. `Status` and `result` for it are refused under `queue_failed`,
-/// saying the build that wrote it can read it, and a tree that holds one
-/// (the restore loads the open rows and their children) fails, whole, and
-/// none of it is run: every readable open leaf ends at the restore naming
-/// the unreadable row, and every open parent holds that failure and is
-/// ended by `maybe_finish_parent`, its result tallying its children
-/// (C23): the readable ones as they ended, the unreadable ones, never
-/// entries, counted failed. The unreadable rows stay on disk as written,
-/// through the trees' end and a second restart, and the list's rows agree
-/// with its counts. The trees: a parent holding a success over a child in
-/// "paused" and a waiting sibling (and a running one asked to cancel);
-/// the same nested, the "paused" child itself a parent over a waiting
-/// grandchild; a parent over a done child whose outcome no longer reads
-/// and a waiting sibling; a parent whose only child is unreadable; and a
-/// readable intermediate parent over a "paused" child and a waiting one,
-/// under a root with a waiting child of its own. And one standalone row
-/// in "paused", which no restore loads.
+/// C47: a row this daemon cannot read ([`Unreadable`]) is never "no job"
+/// and never an entry. The table below holds each, with its class and
+/// what `status`, `cancel` and `result` answer for it: refused under
+/// `queue_failed` in the words the restore's log gives it, but for a
+/// finished row whose outcome no longer reads, which `status` answers and
+/// `cancel` refuses as done, as the list lists it. Each class's words are
+/// pinned once, by a row of it. The rows stay on disk as written, through
+/// the trees' end and a second restart.
 ///
-/// So is a row whose kind is no row of the kind table, as an earlier
-/// build's `probe` row is: a waiting `probe` and a waiting row of a
-/// made-up kind, each standing alone, logged with its kind, absent from
-/// the list and refused by `status`, `cancel` and `result` as a row this
-/// daemon cannot read; and a parent over a waiting `probe`, a finished one
-/// and a waiting `sleep`, which fails as a tainted tree does, the finished
-/// child judged as the open one is. A finished `probe` row standing alone,
-/// dated now so retention keeps it, is no row the restore loads: it stays
-/// as written and answers by id what it holds, and the next id is the
-/// sequence's, past it. The three open rows of kinds it does not know,
-/// still open, are said again at the second start.
+/// A tree that holds one (the restore loads the open rows and their
+/// children) fails whole and none of it is run: every readable open leaf
+/// ends at the restore naming the unreadable row, and every open parent
+/// holds that failure and is ended by `maybe_finish_parent`, its result
+/// tallying its children (C23): the readable ones as they ended, the
+/// unreadable ones, never entries, counted failed. The trees: a parent
+/// holding a success over a child in "paused" and a waiting sibling (and
+/// a running one asked to cancel); the same nested, the "paused" child
+/// itself a parent over a waiting grandchild; a parent over a done child
+/// whose outcome no longer reads and a waiting sibling; a parent whose
+/// only child is unreadable; a readable intermediate parent over a
+/// "paused" child and a waiting one, under a root with a waiting child of
+/// its own; a parent over a waiting `probe`, a kind this build does not
+/// run, and a waiting `sleep`; and the loops, a waiting row its own
+/// parent, and two waiting rows each the other's parent with a waiting
+/// row under one of them. So is a held result its row gives that cannot
+/// be used: a parent holding a success whose payload is no object, and a
+/// parent holding a failure whose own tally counts as many done as a
+/// count can hold, each over one done child, fails as holding a row this
+/// daemon cannot read, naming itself, with the tally memory built.
 ///
-/// So is a held result whose row gives it one that cannot be used: a
-/// parent holding a success whose payload is no object, which has no
-/// place for its tally, and a parent holding a failure whose own tally
-/// counts as many done as a count can hold, each over one done child.
-/// Each fails as holding a row this daemon cannot read, naming itself,
-/// with the tally memory built, and the daemon answers on.
-///
-/// So is a row whose parents lead back to it, which only a hand-edited or
-/// corrupted table holds: a waiting row its own parent, and two waiting
-/// rows each the other's parent, with a waiting row under one of them. The
-/// rows of each loop are not restored, and the row under the loop fails
-/// as any row of a tree holding an unreadable one does; beside them a
-/// healthy tree, a parent holding a success over a waiting child,
-/// restores and runs. Both starts run under a liveness guard
-/// ([`finished_within`]), so a walk up a loop that never ends fails the
-/// test by its guard, never hangs it; and the loops' rows, still open on
-/// disk, are said again at the second start, as written.
+/// A finished row of a kind this build does not run is a record, and
+/// reads: standing alone, dated now so retention keeps it, it answers by
+/// id what it holds, and the next id is the sequence's, past it; as the
+/// child of a parent holding a success beside a waiting `sleep`, its tree
+/// restores and runs, the parent's tally counting it done. Both starts
+/// run under a liveness guard ([`finished_within`]), so a walk up a loop
+/// that never ends fails the test, never hangs it; the open rows the
+/// table holds are said again at the second start.
 #[test]
 fn c47_a_tree_holding_a_row_this_daemon_cannot_read_fails_at_the_restore_whole() {
+    /// What a lookup by id answers a row of the table.
+    #[derive(Clone, Copy, Debug)]
+    enum Answer {
+        /// Refused under `queue_failed`, in the words the restore's log
+        /// gives the row.
+        Refused,
+        /// Read as the finished row it is: `status` answers it done,
+        /// `cancel` refuses it as done.
+        Done,
+    }
+    use Answer::{Done, Refused};
+
     let dir = TestPath::dir();
     let held = |id, parent| {
         let mut row = disk_row(id, "apply", "running", parent);
         row.deferred = Some(json!({ "outcome": "success", "payload": {} }));
         row
     };
-    // recent, so retention's prune at the second restart keeps it
-    let mut exploded = JobRow {
-        updated_at: MANUAL_WALL_ORIGIN.as_secs() as i64,
-        ..disk_row(22, "sleep", "done", Some(21))
-    };
-    exploded.outcome = Some(json!({ "outcome": "exploded" }));
-    let unreadable = [
-        disk_row(7, "sleep", "paused", None),
-        disk_row(12, "sleep", "paused", Some(11)),
-        exploded,
-        JobRow {
-            state: "paused".into(),
-            ..held(32, Some(31))
-        },
-        disk_row(42, "sleep", "paused", Some(41)),
-        disk_row(53, "sleep", "paused", Some(52)),
-        disk_row(81, "sleep", "waiting", Some(81)),
-        disk_row(91, "sleep", "waiting", Some(92)),
-        disk_row(92, "sleep", "waiting", Some(91)),
-        disk_row(111, "probe", "waiting", None),
-        disk_row(112, "no-such-kind", "waiting", None),
-        disk_row(122, "probe", "waiting", Some(121)),
-        // recent, so retention's prune keeps it once its parent has ended
-        JobRow {
-            updated_at: MANUAL_WALL_ORIGIN.as_secs() as i64,
-            ..disk_row(124, "probe", "done", Some(121))
-        },
-    ];
     // recent, so retention's prune keeps it at both starts
-    let finished_probe = JobRow {
+    let recent = |row: JobRow| JobRow {
         updated_at: MANUAL_WALL_ORIGIN.as_secs() as i64,
-        ..disk_row(131, "probe", "done", None)
+        ..row
     };
+    let exploded = JobRow {
+        outcome: Some(json!({ "outcome": "exploded" })),
+        ..recent(disk_row(22, "sleep", "done", Some(21)))
+    };
+    let paused = || Unreadable::State("paused".into());
+    let probe = || Unreadable::Kind("probe".into());
+    let refused = [Refused; 3];
+    // each row this daemon cannot read: the row, its class, and what
+    // `status`, `cancel` and `result` answer for it
+    let unreadable: [(JobRow, Unreadable, [Answer; 3]); 12] = [
+        (disk_row(7, "sleep", "paused", None), paused(), refused),
+        (disk_row(12, "sleep", "paused", Some(11)), paused(), refused),
+        (exploded, Unreadable::Outcome, [Done, Done, Refused]),
+        (
+            JobRow {
+                state: "paused".into(),
+                ..held(32, Some(31))
+            },
+            paused(),
+            refused,
+        ),
+        (disk_row(42, "sleep", "paused", Some(41)), paused(), refused),
+        (disk_row(53, "sleep", "paused", Some(52)), paused(), refused),
+        (
+            disk_row(81, "sleep", "waiting", Some(81)),
+            Unreadable::Loop,
+            refused,
+        ),
+        (
+            disk_row(91, "sleep", "waiting", Some(92)),
+            Unreadable::Loop,
+            refused,
+        ),
+        (
+            disk_row(92, "sleep", "waiting", Some(91)),
+            Unreadable::Loop,
+            refused,
+        ),
+        (disk_row(111, "probe", "waiting", None), probe(), refused),
+        (
+            disk_row(112, "no-such-kind", "waiting", None),
+            Unreadable::Kind("no-such-kind".into()),
+            refused,
+        ),
+        (
+            disk_row(122, "probe", "waiting", Some(121)),
+            probe(),
+            refused,
+        ),
+    ];
+    // finished rows of a kind this build does not run, which read
+    let finished_probes = [
+        recent(disk_row(103, "probe", "done", Some(101))),
+        recent(disk_row(131, "probe", "done", None)),
+    ];
     {
         let other = JobDb::open(&daemon_db_path(&dir)).unwrap();
         for row in [
@@ -3455,7 +3484,6 @@ fn c47_a_tree_holding_a_row_this_daemon_cannot_read_fails_at_the_restore_whole()
             disk_row(93, "sleep", "waiting", Some(92)),
             held(121, None),
             disk_row(123, "sleep", "waiting", Some(121)),
-            finished_probe.clone(),
             held(101, None),
             JobRow {
                 params: json!({ "seconds": 0 }),
@@ -3463,7 +3491,8 @@ fn c47_a_tree_holding_a_row_this_daemon_cannot_read_fails_at_the_restore_whole()
             },
         ]
         .iter()
-        .chain(&unreadable)
+        .chain(unreadable.iter().map(|(row, ..)| row))
+        .chain(&finished_probes)
         {
             other.upsert(row).unwrap();
         }
@@ -3473,70 +3502,88 @@ fn c47_a_tree_holding_a_row_this_daemon_cannot_read_fails_at_the_restore_whole()
             .unwrap()
             .get(id)
             .unwrap()
-            .expect("the unreadable row stays")
+            .expect("the row stays")
     };
-    let unreadable_ids = [7, 12, 22, 32, 42, 53, 81, 91, 92, 111, 112, 122, 124, 131];
-    let before: Vec<JobRow> = unreadable_ids.map(as_written).into();
+    let kept: Vec<JobId> = unreadable
+        .iter()
+        .map(|(row, ..)| row.id)
+        .chain(finished_probes.iter().map(|row| row.id))
+        .collect();
+    let before: Vec<JobRow> = kept.iter().copied().map(as_written).collect();
     let path = dir.to_path_buf();
+    let table = unreadable.clone();
     finished_within("the first start", move || {
         queue_door(&path)
         .restore_jobs(Retention::default())
         .run(|mut door| async move {
-            for id in [7, 12, 32] {
-                for (request, what) in [
-                    (Request::Status { id }, "status"),
-                    (Request::Result { id }, "result"),
+            for (row, class, [status, cancel, result]) in &table {
+                let id = row.id;
+                for (request, answer) in [
+                    (Request::Status { id }, status),
+                    (Request::Cancel { id }, cancel),
+                    (Request::Result { id }, result),
                 ] {
-                    let (kind, message) = refusal_of(door.request(request).await, what);
-                    assert_eq!(kind, ErrorKind::QueueFailed, "{what} {id}: {message}");
-                    assert_eq!(
-                        message,
-                        format!(
-                            "job {id} is on disk, but its stored state \"paused\" is not one \
-                             this daemon knows, so it cannot be read here; the build that wrote \
-                             it can read it"
+                    let what = format!("{request:?}");
+                    match (answer, door.request(request).await) {
+                        (Refused, answered) => assert_eq!(
+                            refusal_of(answered, &what),
+                            (ErrorKind::QueueFailed, class.refusal(id).message),
+                            "{what}"
                         ),
-                        "{what} {id}"
-                    );
-                }
-            }
-            let (kind, message) =
-                refusal_of(door.request(Request::Result { id: 22 }).await, "result 22");
-            assert_eq!(kind, ErrorKind::QueueFailed, "{message}");
-            assert!(message.starts_with("job 22 ended, but its stored outcome"), "{message}");
-            for (id, stored) in [(111, "probe"), (112, "no-such-kind")] {
-                for (request, what) in [
-                    (Request::Status { id }, "status"),
-                    (Request::Cancel { id }, "cancel"),
-                    (Request::Result { id }, "result"),
-                ] {
-                    let (kind, message) = refusal_of(door.request(request).await, what);
-                    assert_eq!(kind, ErrorKind::QueueFailed, "{what} {id}: {message}");
-                    assert_eq!(
-                        message,
-                        format!(
-                            "job {id} is on disk, but its stored kind \"{stored}\" is not one \
-                             this daemon knows, so it cannot be read here; the build that wrote \
-                             it can read it"
+                        (Done, Response::Status { job }) => {
+                            assert_eq!(job.state, JobState::Done, "{what}")
+                        }
+                        (Done, answered) => assert_eq!(
+                            refusal_of(answered, &what),
+                            (ErrorKind::WrongState, format!("job {id} already done")),
+                            "{what}"
                         ),
-                        "{what} {id}"
-                    );
+                    }
                 }
             }
-            // the finished `probe` row answers by id what it holds, its
-            // kind by name
-            match door.request(Request::Status { id: 131 }).await {
-                Response::Status { job } => {
-                    assert_eq!((job.kind.as_str(), job.state), ("probe", JobState::Done))
-                }
-                other => panic!("the finished probe row's status answered {other:?}"),
+            // each class's words, as a person reads them
+            for (request, words) in [
+                (
+                    Request::Status { id: 7 },
+                    "job 7 is on disk, but its stored state \"paused\" is not one this daemon \
+                     knows, so it cannot be read here; the build that wrote it can read it",
+                ),
+                (
+                    Request::Cancel { id: 112 },
+                    "job 112 is on disk, but its stored kind \"no-such-kind\" is not one this \
+                     daemon knows, so it cannot be read here; the build that wrote it can read it",
+                ),
+                (
+                    Request::Result { id: 22 },
+                    "job 22 ended, but its stored outcome cannot be read by this daemon; the \
+                     build that wrote it can read it",
+                ),
+                (
+                    Request::Result { id: 81 },
+                    "job 81 is on disk, but its stored parents lead back to it, so it cannot be \
+                     read here; submit the job again if it is still wanted",
+                ),
+            ] {
+                let what = format!("{request:?}");
+                let (_, message) = refusal_of(door.request(request).await, &what);
+                assert_eq!(message, words, "{what}");
             }
-            match door.request(Request::Result { id: 131 }).await {
-                Response::Result {
-                    outcome: Outcome::Success { payload },
-                    ..
-                } => assert_eq!(payload, json!({})),
-                other => panic!("the finished probe row's result answered {other:?}"),
+            // a finished `probe` row answers by id what it holds, its kind
+            // by name, standing alone or as a restored tree's child
+            for id in [103, 131] {
+                match door.request(Request::Status { id }).await {
+                    Response::Status { job } => {
+                        assert_eq!((job.kind.as_str(), job.state), ("probe", JobState::Done))
+                    }
+                    other => panic!("the finished probe row {id}'s status answered {other:?}"),
+                }
+                match door.request(Request::Result { id }).await {
+                    Response::Result {
+                        outcome: Outcome::Success { payload },
+                        ..
+                    } => assert_eq!(payload, json!({})),
+                    other => panic!("the finished probe row {id}'s result answered {other:?}"),
+                }
             }
 
             for (job, row) in [
@@ -3585,7 +3632,7 @@ fn c47_a_tree_holding_a_row_this_daemon_cannot_read_fails_at_the_restore_whole()
                 (41, 1, 0, vec![42]),
                 (52, 2, 0, vec![53, 54]),
                 (51, 2, 0, vec![52, 55]),
-                (121, 3, 0, vec![122, 123, 124]),
+                (121, 2, 0, vec![122, 123]),
             ] {
                 let (_, outcome) = door.await_terminal(parent).await;
                 let Outcome::Failure {
@@ -3620,7 +3667,8 @@ fn c47_a_tree_holding_a_row_this_daemon_cannot_read_fails_at_the_restore_whole()
                     "parent {parent}"
                 );
             }
-            // the healthy tree beside the loops restores and runs
+            // the tree whose one odd row is a finished `probe` child
+            // restores and runs, its tally counting that child done
             let (child, outcome) = door.await_terminal(102).await;
             assert_eq!(child.state, JobState::Done, "{outcome:?}");
             let (parent, outcome) = door.await_terminal(101).await;
@@ -3628,7 +3676,7 @@ fn c47_a_tree_holding_a_row_this_daemon_cannot_read_fails_at_the_restore_whole()
             let Outcome::Success { payload } = &outcome else {
                 panic!("{outcome:?}")
             };
-            assert_eq!(payload["children"]["done"], json!(1), "{payload}");
+            assert_eq!(payload["children"]["done"], json!(2), "{payload}");
             // A leaf is never picked; a parent holding its failure is
             // restored running, and its event says so, as every held
             // parent's does, and is never picked either: none has a
@@ -3638,25 +3686,20 @@ fn c47_a_tree_holding_a_row_this_daemon_cannot_read_fails_at_the_restore_whole()
                 assert!(!log.contains(&format!("job {id} -> running")), "{log}");
             }
             assert!(door.journal().is_empty(), "nothing is sent");
-            for line in [
-                "job 12 not restored: its stored state \"paused\" is not one this daemon knows; \
-                 its row is left on disk",
-                "job 22 not restored: its stored outcome cannot be read by this daemon; its row is \
-                 left on disk",
-                "job 81 not restored: its stored parents lead back to it; its row is left on disk",
-                "job 91 not restored: its stored parents lead back to it; its row is left on disk",
-                "job 92 not restored: its stored parents lead back to it; its row is left on disk",
-                "job 111 not restored: its stored kind \"probe\" is not one this daemon knows; \
-                 its row is left on disk",
-                "job 112 not restored: its stored kind \"no-such-kind\" is not one this daemon \
-                 knows; its row is left on disk",
-                "job 122 not restored: its stored kind \"probe\"",
-                "job 124 not restored: its stored kind \"probe\"",
-                "12 rows not restored: this daemon cannot read them, and the open jobs of their \
-                 trees fail",
-            ] {
-                assert!(log.contains(line), "{line}\n{log}");
+            // each row the restore loaded and cannot read is said in its
+            // class's words (7 stands alone, and no restore loads it),
+            // and then their count
+            for (row, class, _) in table.iter().filter(|(row, ..)| row.id != 7) {
+                let line = format!(
+                    "job {} not restored: {}; its row is left on disk",
+                    row.id,
+                    class.why()
+                );
+                assert!(log.contains(&line), "{line}\n{log}");
             }
+            let count = "11 rows not restored: this daemon cannot read them, and the open jobs \
+                         of their trees fail";
+            assert!(log.contains(count), "{log}");
 
             // the list's rows and its counts agree, the unreadable rows in
             // neither
@@ -3676,11 +3719,11 @@ fn c47_a_tree_holding_a_row_this_daemon_cannot_read_fails_at_the_restore_whole()
                 ids,
                 [
                     11, 14, 15, 21, 23, 31, 33, 34, 41, 51, 52, 54, 55, 61, 62, 71, 72, 93, 101,
-                    102, 121, 123
+                    102, 103, 121, 123
                 ],
                 "{jobs:?}"
             );
-            assert_eq!(counts.total, 22, "{counts:?}");
+            assert_eq!(counts.total, 23, "{counts:?}");
             assert_eq!(counts.failed, 17, "{counts:?}");
             assert_eq!(counts.cancelled, 1, "{counts:?}");
             // the next id is the sequence's, past every row on disk
@@ -3689,8 +3732,8 @@ fn c47_a_tree_holding_a_row_this_daemon_cannot_read_fails_at_the_restore_whole()
             door.finish().await;
         });
     });
-    let after_the_tree: Vec<JobRow> = unreadable_ids.map(as_written).into();
-    assert_eq!(after_the_tree, before, "the unreadable rows, as written");
+    let after_the_tree: Vec<JobRow> = kept.iter().copied().map(as_written).collect();
+    assert_eq!(after_the_tree, before, "the rows, as written");
 
     // A second restart loads none of these trees (none is open) but the
     // loops' rows and the three open rows of kinds it does not know, the
@@ -3721,8 +3764,8 @@ fn c47_a_tree_holding_a_row_this_daemon_cannot_read_fails_at_the_restore_whole()
                 door.finish().await;
             });
     });
-    let after_a_restart: Vec<JobRow> = unreadable_ids.map(as_written).into();
-    assert_eq!(after_a_restart, before, "the unreadable rows, as written");
+    let after_a_restart: Vec<JobRow> = kept.iter().copied().map(as_written).collect();
+    assert_eq!(after_a_restart, before, "the rows, as written");
 }
 
 /// `run`, on a thread of its own, finished within [`ANSWERED_WITHIN`]:

@@ -189,7 +189,7 @@ use kinds::{ApiError, admit_work_count, validate_apply};
 use queue::{
     APPLY_MAX_ACTIONS, DAEMON_SUBMITTER, Evicted, admit_client, admit_client_submitter,
     admit_realm, admit_segments, bounded_message, check_sleep, describe, describe_str,
-    judge_listed, known_kind,
+    judge_listed,
 };
 use refresh::AccessTokenResult;
 use routes::why_no_url;
@@ -432,44 +432,6 @@ impl Refusal {
 
     fn no_job(id: JobId) -> Self {
         Refusal::new(ErrorKind::UnknownJob, format!("no job {id}"))
-    }
-
-    /// C47: a row the table holds whose state word this daemon does
-    /// not know. The job exists, so never `unknown_job`; the queue's read
-    /// of it failed, so `queue_failed`, as an unreadable table is.
-    fn unknown_state(id: JobId, word: &str) -> Self {
-        Refusal::new(
-            ErrorKind::QueueFailed,
-            format!(
-                "job {id} is on disk, but its stored state {word:?} is not one this daemon knows, so it cannot be read here; the build that wrote it can read it"
-            ),
-        )
-    }
-
-    /// C47: an open row the table holds whose kind is no row of the kind
-    /// table (`queue::KINDS`), as an earlier build's may be: the restore
-    /// left it on disk and holds no entry for it. The job exists, so never
-    /// `unknown_job`; the queue's read of it failed, so `queue_failed`, as
-    /// a state word this daemon does not know is.
-    fn unknown_kind(id: JobId, kind: &str) -> Self {
-        Refusal::new(
-            ErrorKind::QueueFailed,
-            format!(
-                "job {id} is on disk, but its stored kind {} is not one this daemon knows, so it cannot be read here; the build that wrote it can read it",
-                describe_str(kind)
-            ),
-        )
-    }
-
-    /// C47: a terminal row whose stored outcome no longer reads as
-    /// this build's. `Status` answers the row; `result` says it ended.
-    fn unreadable_outcome(id: JobId) -> Self {
-        Refusal::new(
-            ErrorKind::QueueFailed,
-            format!(
-                "job {id} ended, but its stored outcome cannot be read by this daemon; the build that wrote it can read it"
-            ),
-        )
     }
 
     /// C47: a job memory knows has ended whose row gives no outcome: no

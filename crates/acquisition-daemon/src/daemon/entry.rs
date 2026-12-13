@@ -280,19 +280,6 @@ impl Entry {
         serde_json::to_value(outcome)
     }
 
-    /// [`Entry::from_row`], a state word this daemon does not know, or an
-    /// open row of a kind it does not know (`known_kind`), refused rather
-    /// than read as no row (C47).
-    pub(super) fn from_row_read(row: JobRow) -> Result<Option<(Entry, Option<Outcome>)>, Refusal> {
-        match job_state(&row.state) {
-            Some(state) if !state.is_terminal() && !known_kind(&row.kind) => {
-                Err(Refusal::unknown_kind(row.id, &row.kind))
-            }
-            Some(_) => Ok(Entry::from_row(row)),
-            None => Err(Refusal::unknown_state(row.id, &row.state)),
-        }
-    }
-
     /// A row as an entry, and beside it the row's outcome as this build
     /// reads it: `None` where the row holds none or one that no longer
     /// reads. What a restart does with `running` (re-queue), with a kind
