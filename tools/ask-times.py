@@ -32,7 +32,9 @@ A world is one account's pc Standard: the 8,028 item bodies of
 listings) as git holds the file at one blob, never as the tree has it,
 since each sitting at the trade site adds bodies to it; repeated until
 there are n, a hundred to a quad tab. Each copy
-has an id of its own and, after the first pass over the bodies, numbers
+has an id of its own, an icon drawn from its base (a unique's from its
+name and base), so icons repeat as a stash's do, and, after the first
+pass over the bodies, numbers
 moved by up to a fifth, so copies differ; the mods are put in the stash
 API's plain strings; every fourth item carries a price note and every
 second tab is public, so an eighth of the items are priced. The generator
@@ -156,7 +158,11 @@ def responses(bodies, n_items, out):
         o["id"] = uid
         o["x"], o["y"] = slot % 24, slot // 24
         o["inventoryId"] = f"Stash{tab_n}"
-        o["icon"] = f"https://web.poecdn.com/gen/image/{uid[:40]}/item.png"
+        # the art is the base's, and a unique's its own (#557): a world's
+        # icons repeat as a stash's do, never one an item
+        unique = o.get("rarity") == "Unique" or o.get("frameType") == 3
+        art = f"{o.get('name', '')}|{o.get('baseType', '')}" if unique else o.get("baseType", "")
+        o["icon"] = f"https://web.poecdn.com/gen/image/{hashlib.sha256(art.encode()).hexdigest()[:40]}/item.png"
         if made % 4 == 0:
             o["note"] = f"~price {1 + made % 40} chaos"
         return o
