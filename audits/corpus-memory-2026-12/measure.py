@@ -9,7 +9,7 @@ Standard library alone; it joins no gate stage. Take it alone on the
 machine (C185, a measurement runs alone): no build, gate or other run
 beside it.
 
-    python3 -I audits/corpus-memory-2026-12/measure.py STEP WORLD --out DIR [--asks A,B] [--runs N]
+    python3 -I audits/corpus-memory-2026-12/measure.py STEP WORLD --out DIR [--asks A,B] [--runs N] [--step S]
 
   STEP is one of:
     world     writes the world WORLD under DIR/worlds: a number of items,
@@ -45,8 +45,19 @@ beside it.
               each checkpoint read
     mcp       decision 8: `acq-mcp` over stdio, 40 searches alternating
               membership, the process read after each
-    all       phases, walk, savings, warm, sweep, reload, mcp, and vocab
-              where the world allows it
+    oneshot   the release `acq` asks the empty query once with no kept
+              file, then --runs times: each from start to exit
+    all       phases, walk, savings, warm, sweep, reload, mcp, oneshot,
+              and vocab where the world allows it
+    yardstick phases, warm, oneshot and reload: what a row of
+              `audits/corpus-layout-2026-12/STEPS.md` is cut from
+    row       prints that table's row for the world, the layout step
+              --step names, from the readings `yardstick` left; it builds
+              and runs nothing, and refuses readings of two commits
+
+  The asks are the example's nine: `tools/ask-times.py`'s eight and
+  `named`, every item ordered by name. `reload`'s landings are 40, each
+  read with an ask answering over the corpus before it.
 
   `phases` leaves the world's kept file written, so a walk, the savings,
   the warm asks and the sweep after it hold the corpus a kept read makes,
@@ -82,10 +93,15 @@ What it writes, under DIR:
   logs/             ACQ_LOG_DIR
 
 A reading, on macOS, is `vmmap --summary <pid>` (the physical footprint
-and its peak, the malloc zones' resident and dirty bytes, their
-allocation count and bytes allocated, and the malloc regions, the empty
-ones among them) and `footprint --format bytes <pid>` (the physical
-footprint and its peak, in bytes). A peak is the child's `ru_maxrss` at
+and its peak, the process's total dirty and swapped bytes, the malloc
+zones' resident and dirty bytes, their allocation count and bytes
+allocated, and the malloc regions, the empty ones among them) and
+`footprint --format bytes <pid>` (the physical footprint and its peak,
+in bytes). Of these a row reads three numbers: vmmap's total dirty
+bytes, the zones' allocated bytes and footprint, with "Malloc Large
+(empty)" beside a reload; footprint leaves out pages that hold live data
+(`audits/corpus-layout-2026-12/reports/alloc.md`), so a bar is read from
+dirty. A peak is the child's `ru_maxrss` at
 its exit, in bytes. On another system there is no vmmap and no
 footprint: each checkpoint is recorded with `"reading": null` and the
 peaks alone are read; it has not been run there.
@@ -110,7 +126,10 @@ import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 OWNED = "corpus-bytes"
-STEPS = ("world", "owner", "phases", "walk", "vocab", "savings", "warm", "sweep", "reload", "mcp", "all")
+STEPS = ("world", "owner", "phases", "walk", "vocab", "savings", "warm", "sweep", "reload", "mcp", "oneshot", "all",
+         "yardstick", "row")
+# the landings of `reload`, each read with an ask answering over the corpus before it
+LANDINGS = 40
 # the release line ask-times.py builds `acq` by, so `acq-mcp` is the one a user runs
 ASK_TIMES = os.path.join(ROOT, "tools", "ask-times.py")
 MCP_LOADS = 40
@@ -595,8 +614,13 @@ def owner(m):
     m.say(f"owner: copied to {m.world}")
 
 
+ASK_NAMES = ["empty", "line", "total", "facts", "pattern", "counted", "priced", "sorted", "named"]
+# the example's ninth ask, which ask-times.py does not ask, as `acq` words
+NAMED = ("every item ordered by name", ["--sort", "name"])
+
+
 def ask_names(m):
-    return m.asks or ["empty", "line", "total", "facts", "pattern", "counted", "priced", "sorted"]
+    return m.asks or ASK_NAMES
 
 
 def phases(m):
@@ -683,9 +707,10 @@ def warm(m):
     m.fresh("warm")
     lines, _ = m.run("warm", "warm", "--runs", str(m.runs))
     asked = [line for line in lines if "warm" in line and line["warm"] != "check"]
-    # the example writes ask-times.py's eight asks as requests: each is
-    # held to what `acq` matches for its words, so the two lists stay one
-    asks = ask_times().ASKS
+    # the example writes ask-times.py's eight asks as requests, then the
+    # ninth: each is held to what `acq` matches for its words, so the two
+    # lists stay one
+    asks = [*ask_times().ASKS, NAMED]
     if len(asks) != len(asked):
         fail(f"ask-times.py names {len(asks)} asks and the example {len(asked)}")
     for (name, words), line in zip(asks, asked):
@@ -730,10 +755,14 @@ def reload(m):
     if not os.path.isfile(os.path.join(m.world, OWNED)):
         m.say("landing: the world is not this driver's, and a landing writes to it, so no tab is landed")
     elif os.path.isfile(responses):
-        lines, _ = m.run("reload", "landing", "--responses", responses, hold=True)
+        lines, _ = m.run("reload", "landing", "--responses", responses, "--landings", str(LANDINGS), "--answering",
+                         hold=True)
         m.say(f"landing: {sum(1 for l in lines if l.get('checkpoint') == 'landing')} landings read")
+        return
     else:
         m.say("landing: the world holds no responses it was written from, so no tab is landed")
+    m.write("reload", [{"landing": None, "why": "the world holds no responses it was written from"
+                        if os.path.isfile(os.path.join(m.world, OWNED)) else "the world is not this driver's"}])
 
 
 def mcp(m):
@@ -790,9 +819,143 @@ def mcp(m):
     m.say(f"mcp: {MCP_LOADS} searches, peak {peak / 1e6:,.1f} MB")
 
 
+def oneshot(m):
+    """A one-shot ask as a person at a shell meets it: the release `acq`
+    asks the empty query, first with no kept file, so it derives, then
+    --runs times more, each from start to exit, with its peak."""
+    m.fresh("oneshot")
+    m.forget_kept()
+    command = [m.programs["acq"], "--json", "search", "--realm", "pc", "--limit", "10"]
+    for i in range(m.runs + 1):
+        m.counter += 1
+        err = os.path.join(m.raw, f"{m.counter:03}-oneshot.err")
+        with open(err, "wb") as stderr:
+            started = time.perf_counter()
+            child = subprocess.Popen(command, env=m.env(), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                     stderr=stderr)
+            stdout = child.stdout.read()
+            _, status, usage = os.wait4(child.pid, 0)
+            ms = (time.perf_counter() - started) * 1000
+        if os.waitstatus_to_exitcode(status) != 0:
+            fail(f"{' '.join(command)} exited {os.waitstatus_to_exitcode(status)}: see {err}")
+        matched = json.loads(stdout)["total"]["matched"]
+        peak = usage.ru_maxrss * (1 if sys.platform == "darwin" else 1024)
+        m.write("oneshot", [{"oneshot": "first" if i == 0 else "warm", "ms": ms, "peak": peak, "matched": matched,
+                             "commit": m.commit}])
+        m.say(f"oneshot {'first' if i == 0 else 'warm'}: {ms:,.0f} ms, peak {peak / 1e6:,.1f} MB, {matched:,} matched")
+
+
+# ---- the row ------------------------------------------------------------------------------------
+
+def runs_of(path):
+    """A readings file's runs: each run's lines, ending with its own
+    `{"run": …}` line, and the lines no run printed, as one list each."""
+    groups, lines = [], []
+    if not os.path.isfile(path):
+        return groups
+    with open(path, encoding="utf-8") as f:
+        for text in f:
+            line = json.loads(text)
+            lines.append(line)
+            if "run" in line:
+                groups.append(lines)
+                lines = []
+    if lines:
+        groups.append(lines)
+    return groups
+
+
+def dirty(line):
+    """A reading's three numbers: vmmap's total dirty bytes, the zones'
+    allocated bytes, and footprint; with what vmmap says was swapped (on
+    this Mac, compressed) beside them, and "Malloc Large (empty)"."""
+    read = line["reading"]
+    regions = read["vmmap"]["regions"]
+    return {"dirty": regions["TOTAL"]["dirty"], "swapped": regions["TOTAL"]["swapped"],
+            "zones": read["vmmap"]["zones"]["TOTAL"]["allocated"], "footprint": read["footprint"]["footprint"],
+            "large_empty": regions.get("Malloc Large (empty)", {}).get("dirty", 0)}
+
+
+def row(m, step):
+    """STEPS.md's row for a world, cut from the readings `yardstick` left
+    (`audits/corpus-layout-2026-12/STEPS.md` says what each cell is), and
+    printed as one line of that table."""
+    if step is None:
+        fail("row takes --step, the layout step the row is (0 to 5)")
+
+    def shown(ms):
+        return f"{ms:.2f}" if ms < 10 else f"{ms:.1f}" if ms < 100 else f"{ms:,.0f}"
+
+    def spread(ms):
+        return f"{shown(ms['median'])} ({shown(ms['min'])}–{shown(ms['max'])})"
+
+    def mb(n):
+        return f"{n / 1e6:,.0f}"
+
+    phases_runs = runs_of(os.path.join(m.readings, "phases.jsonl"))
+    held = next((g for g in phases_runs if g[-1].get("state") == "kept" and "--hold" in g[-1].get("command", [])), None)
+    if held is None:
+        fail(f"{m.readings} holds no held kept run of `phases`: run `yardstick` first")
+    at = {l["checkpoint"]: dirty(l) for l in held if l.get("checkpoint") in ("open", "load", "ids")}
+    items = next(l["items"] for l in held if l.get("checkpoint") == "load")
+    gone = next((l for l in held if "gone" in l), {"gone": {}, "distinct": 0})
+    commits = {g[-1]["commit"] for g in phases_runs if "commit" in g[-1]}
+    loads = {"kept": [], "derived": []}
+    for g in phases_runs:
+        state = g[-1].get("state")
+        for l in g:
+            if l.get("checkpoint") == "load" and state in loads:
+                loads[state].append(l["load_ms"])
+
+    def a_item(a, b, key):
+        return round((at[b][key] - at[a][key]) / items)
+    warm_lines = [l for g in runs_of(os.path.join(m.readings, "warm.jsonl")) for l in g if "warm" in l]
+    warm_by = {l["warm"]: l for l in warm_lines}
+    commits |= {g[-1]["commit"] for g in runs_of(os.path.join(m.readings, "warm.jsonl")) if "commit" in g[-1]}
+    shots = [l for g in runs_of(os.path.join(m.readings, "oneshot.jsonl")) for l in g if "oneshot" in l]
+    commits |= {l["commit"] for l in shots}
+    reload_runs = runs_of(os.path.join(m.readings, "reload.jsonl"))
+    reloads = [dirty(l) for g in reload_runs for l in g if l.get("checkpoint") == "reload"]
+    landings = [dirty(l) for g in reload_runs for l in g if l.get("checkpoint") == "landing" and l.get("answering")]
+    no_landing = next((l["why"] for g in reload_runs for l in g if l.get("landing", 0) is None), None)
+    commits |= {g[-1]["commit"] for g in reload_runs if "commit" in g[-1]}
+    if len(commits) != 1:
+        fail(f"the readings are of {len(commits)} commits, {sorted(commits)}: run `yardstick` again")
+    missing = [a for a in ASK_NAMES if a not in warm_by] + (["oneshot"] if len(shots) < 2 else []) + \
+        (["reload"] if not reloads else [])
+    if missing:
+        fail(f"the readings lack {', '.join(missing)}: run `yardstick` first")
+
+    if reloads:
+        most = max(reloads, key=lambda r: r["dirty"])
+        reloaded = f"{mb(reloads[0]['dirty'])} / {mb(most['dirty'])} ({mb(most['large_empty'])} Large empty"
+        swapped = max(r["swapped"] for r in reloads)
+        reloaded += f", {mb(swapped)} swapped)" if swapped else ")"
+    if landings:
+        most = max(landings, key=lambda r: r["dirty"])
+        landed = f"{mb(most['dirty'])} ({len(landings)} landings" + \
+            (f", {mb(most['swapped'])} swapped)" if most["swapped"] else ")")
+    else:
+        landed = f"none: {no_landing or 'no landing was read'}"
+    first, warm_shots = shots[0], [s["ms"] for s in shots[1:]]
+    gone_cell = f"{gone['distinct']:,} ({sum(k['id_bytes'] for k in gone['gone'].values()) / 1e6:,.2f} MB of ids)"
+    cells = [
+        step, f"`{commits.pop()}`", m.world_name, f"{items:,}",
+        f"{a_item('open', 'load', 'dirty'):,} / {a_item('open', 'load', 'zones'):,}",
+        f"{a_item('load', 'ids', 'dirty'):,} / {a_item('load', 'ids', 'zones'):,}",
+        gone_cell,
+        *(spread(warm_by[a]["ms"]) for a in ASK_NAMES),
+        f"{shown(statistics.median(loads['kept']))} / {shown(statistics.median(loads['derived']))}",
+        f"{shown(first['ms'])} / {shown(statistics.median(warm_shots))} "
+        f"({shown(min(warm_shots))}–{shown(max(warm_shots))})",
+        reloaded, landed,
+    ]
+    print("| " + " | ".join(str(c) for c in cells) + " |")
+
+
 def main():
     args = sys.argv[1:]
-    out, asks, runs, words = None, None, 11, []
+    out, asks, runs, row_step, words = None, None, 11, None, []
     while args:
         word = args.pop(0)
         if word == "--out" and args:
@@ -801,6 +964,8 @@ def main():
             asks = args.pop(0).split(",")
         elif word == "--runs" and args and args[0].isdigit() and int(args[0]) >= 1:
             runs = int(args.pop(0))
+        elif word == "--step" and args:
+            row_step = args.pop(0)
         else:
             words.append(word)
     if len(words) != 2 or words[0] not in STEPS or not out:
@@ -812,19 +977,24 @@ def main():
         fail("this platform has no wait4, which each run's peak is read from")
     m = Measure(out, name)
     m.asks, m.runs = asks, runs
+    if step == "row":
+        return row(m, row_step)
     m.build()
     if step == "world":
         world(m)
     elif step == "owner":
         owner(m)
     elif step == "all":
-        for each in (phases, walk, savings, warm, sweep, reload, mcp):
+        for each in (phases, walk, savings, warm, sweep, reload, mcp, oneshot):
             each(m)
         if not re.fullmatch(r"w\d+", m.world_name):
             vocab(m)
+    elif step == "yardstick":
+        for each in (phases, warm, oneshot, reload):
+            each(m)
     else:
         {"phases": phases, "walk": walk, "vocab": vocab, "savings": savings, "warm": warm, "sweep": sweep,
-         "reload": reload, "mcp": mcp}[step](m)
+         "reload": reload, "mcp": mcp, "oneshot": oneshot}[step](m)
 
 
 if __name__ == "__main__":
