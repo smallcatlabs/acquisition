@@ -310,14 +310,32 @@ pub struct CorpusItem {
 /// The items of one [`Store::read_corpus`], one row at a time.
 pub struct CorpusItems<'a> {
     rows: rusqlite::Rows<'a>,
-    count: usize,
+    /// What counts the rows, where the read is a whole one.
+    counted: Option<Counted<'a>>,
+}
+
+/// The whole read's rows, countable under its snapshot: the connection
+/// its transaction is on, the items' SQL and the realm it is bound to.
+struct Counted<'a> {
+    conn: &'a rusqlite::Connection,
+    sql: String,
+    realm: Option<&'a str>,
 }
 
 impl CorpusItems<'_> {
-    /// How many rows the read hands over, counted under its snapshot
-    /// before the first, so a reader makes room for them once.
-    pub fn total(&self) -> usize {
-        self.count
+    /// How many rows the read hands over in all, counted now under the
+    /// read's own snapshot, so a reader that will hold every row makes
+    /// room for them once. A reader that stops early, or refuses before
+    /// its first row, never asks and pays no count. Not named `count`:
+    /// on a reader of rows that is `Iterator::count`, which consumes them.
+    pub fn total(&self) -> Result<usize> {
+        let Some(Counted { conn, sql, realm }) = &self.counted else {
+            return Ok(0);
+        };
+        let rows: i64 = conn.query_row(&format!("SELECT count(*) FROM ({sql})"), [realm], |r| {
+            r.get(0)
+        })?;
+        Ok(usize::try_from(rows).unwrap_or(0))
     }
 }
 
@@ -459,7 +477,11 @@ impl Located<'_> {
                 .character
                 .query(rusqlite::params![self.realm, at.realm, at.id])?,
         };
-        CorpusItems { rows, count: 0 }.collect()
+        CorpusItems {
+            rows,
+            counted: None,
+        }
+        .collect()
     }
 }
 
@@ -814,14 +836,14 @@ impl Store {
         let header = self.header(&tx, realm, membership)?;
         let out = {
             let sql = items_sql(membership);
-            let count: i64 =
-                tx.query_row(&format!("SELECT count(*) FROM ({sql})"), [realm], |r| {
-                    r.get(0)
-                })?;
             let mut stmt = tx.prepare(&sql)?;
             let mut items = CorpusItems {
                 rows: stmt.query([realm])?,
-                count: usize::try_from(count).unwrap_or(0),
+                counted: Some(Counted {
+                    conn: &tx,
+                    sql: sql.clone(),
+                    realm,
+                }),
             };
             read(&header, &mut items)?
         };

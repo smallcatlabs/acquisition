@@ -1899,7 +1899,7 @@ impl Corpus {
                 };
                 let index = locations(header);
                 // room made once for every row the read hands over
-                let mut items = Vec::with_capacity(rows.total());
+                let mut items = Vec::with_capacity(rows.total()?);
                 // under `removed`, the live items the read hands over:
                 // counted for the scope block and never derived
                 let mut passed_over = 0usize;
