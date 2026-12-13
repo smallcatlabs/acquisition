@@ -101,8 +101,9 @@
 //!   in the order they lie in, sorted once when they are derived, and
 //!   orders the locations alone at every load (`gather_kept`); the
 //!   reference sorts every item after its read (`as_they_lie`). So a
-//!   location's items lie together, and the corpus keeps each location's
-//!   range of them and each tab's pages: a scope that names places
+//!   location's items lie together, and the corpus keeps a table of its
+//!   locations by number (`Table`), each with its range of them and a
+//!   tab with its pages: a scope that names places
 //!   (C204, `answer.rs`) reads those ranges alone, in this order, and its
 //!   coverage is the one derivation over their live locations
 //!   (`Corpus::coverage_of`).
@@ -145,6 +146,7 @@
 
 use std::borrow::Borrow;
 use std::collections::{HashMap, HashSet};
+use std::hash::BuildHasher;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -509,17 +511,9 @@ pub struct Corpus {
     /// C188: per realm in scope, the game its live characters state
     /// ([`acquisition_store::GameSeen`]), as the store read it.
     pub(crate) games: Vec<GameSeen>,
-    /// Each location's place in the store's order of locations, by its
-    /// coordinate: an answer's span breaks a tie by it, as the scope's
-    /// does, so where both blocks hold the tied locations they name one.
-    pub(crate) order: HashMap<Coordinate, usize>,
-    /// Where each location's items lie in `items`, by its coordinate: the
-    /// order lays a location's items together, so a place named is read
-    /// as a range (C204).
-    pub(crate) ranges: HashMap<Coordinate, std::ops::Range<usize>>,
-    /// Each tab's pages, by the tab's coordinate: the stash locations
-    /// whose parent it is, as an item's place names its tab.
-    pub(crate) pages: HashMap<Coordinate, Vec<Coordinate>>,
+    /// The location table: a row for each location the header lists,
+    /// by its number ([`Table`]).
+    pub(crate) table: Table,
     /// Where each item lies in `items`, by its id: the first in the
     /// order where an id is held twice ([`Corpus::shown`]). A function of
     /// `items`, made at its first use (a live load makes it only where a
@@ -563,15 +557,16 @@ struct MadeHolding {
 /// one source of everything an answer says of its scope: the items lying
 /// in them — each place's own and a tab's pages' — as indexes into the
 /// corpus's items in its order, each once; the live locations they are,
-/// in the store's order, whose coverage and listing age the scope block
-/// is ([`Corpus::coverage_of`]); and whether each place is held: the
-/// corpus holds an item at, or a live location of, the place or one of
-/// its pages, whatever the membership (a tab its listing retired is held
+/// in the store's order, each by its place in [`Corpus::locations`],
+/// whose coverage and listing age the scope block is
+/// ([`Corpus::coverage_of`]); and whether each place is held: the corpus
+/// holds an item at, or a live location of, the place or one of its
+/// pages, whatever the membership (a tab its listing retired is held
 /// where its pages' items answer).
 #[derive(Debug, Default)]
 pub(crate) struct Within {
     pub at: Vec<usize>,
-    pub locations: Vec<(LocationRow, i64)>,
+    pub locations: Vec<usize>,
     pub held: Vec<bool>,
 }
 
@@ -608,9 +603,7 @@ impl PartialEq for Corpus {
             items,
             listings,
             games,
-            order,
-            ranges,
-            pages,
+            table,
             ids: _,
             locations,
             made: _,
@@ -624,9 +617,7 @@ impl PartialEq for Corpus {
             && *items == other.items
             && *listings == other.listings
             && *games == other.games
-            && *order == other.order
-            && *ranges == other.ranges
-            && *pages == other.pages
+            && *table == other.table
             && *locations == other.locations
     }
 }
@@ -645,6 +636,214 @@ pub(crate) fn coordinate(realm: &str, kind: &str, id: &str, league: Option<&str>
     // a tab's coordinate carries its league; a character's is its realm's
     let league = (kind == "stash").then(|| league.unwrap_or_default().to_string());
     (realm.to_string(), kind.to_string(), id.to_string(), league)
+}
+
+/// One row of the location table: a location the header lists, said
+/// once, with what the corpus holds of it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Location {
+    pub coordinate: Coordinate,
+    /// Where its items lie in the corpus's items: empty where it holds
+    /// none. The order lays a location's items together (the module doc,
+    /// "The order"), so a place named is read as a range (C204).
+    pub range: std::ops::Range<usize>,
+    /// A tab's pages, by number: the stash locations whose parent it is,
+    /// as an item's place names its tab.
+    pub pages: Vec<usize>,
+    /// Its place among the scope's live locations
+    /// ([`Corpus::locations`]): none where it is retired or of another
+    /// realm.
+    pub live: Option<usize>,
+}
+
+/// The location table: a row for each location the header lists, in the header's order, so a location's number is its
+/// place in the store's order of locations, by which an answer's span
+/// breaks a tie, as the scope's does. Beside the rows, the one map that
+/// finds a number by coordinate, and the locations that hold items by
+/// where their items start: the items do not lie in the header's order,
+/// so where an item lies is found by a search of those, never stored on
+/// it. A row whose items lie at a coordinate the header does not list,
+/// which a read cannot hand over, follows the header's, by where its
+/// items start.
+#[derive(Debug, Default)]
+pub(crate) struct Table {
+    pub rows: Vec<Location>,
+    /// Each row's number by the hash of its coordinate, and beside it the
+    /// rows whose hash an earlier row's already stood at.
+    by_coordinate: HashMap<u64, usize, Fx>,
+    collided: Vec<usize>,
+    /// The numbers of the rows that hold items, ordered by where their
+    /// items start.
+    lying: Vec<usize>,
+}
+
+/// Two tables are equal where their rows are: the rest is a function of
+/// them.
+impl PartialEq for Table {
+    fn eq(&self, other: &Table) -> bool {
+        self.rows == other.rows
+    }
+}
+
+/// The hasher of the keys an answer looks up by the thousand, a scope's
+/// places and their numbers: the multiply and rotate of rustc's FxHash,
+/// several times cheaper than the default's SipHash on a short text. The
+/// keys are the store's and the request's own, so no hash is chosen
+/// against it.
+pub(crate) type Fx = std::hash::BuildHasherDefault<FxHasher>;
+
+#[derive(Default)]
+pub(crate) struct FxHasher(u64);
+
+impl std::hash::Hasher for FxHasher {
+    fn finish(&self) -> u64 {
+        self.0
+    }
+
+    fn write(&mut self, bytes: &[u8]) {
+        for chunk in bytes.chunks(8) {
+            let mut word = [0u8; 8];
+            word[..chunk.len()].copy_from_slice(chunk);
+            self.0 = (self.0.rotate_left(5) ^ u64::from_le_bytes(word))
+                .wrapping_mul(0x517c_c1b7_2722_0a95);
+        }
+    }
+}
+
+fn coordinate_key(c: &Coordinate) -> (&str, &str, &str, Option<&str>) {
+    (&c.0, &c.1, &c.2, c.3.as_deref())
+}
+
+impl Table {
+    /// The table of a read: the header's locations in its order, each
+    /// with the range `ranges` gives it, and its place among the scope's
+    /// live locations where `live` holds of it.
+    fn of(
+        header: &CorpusHeader,
+        mut ranges: HashMap<Coordinate, std::ops::Range<usize>>,
+        live: impl Fn(&LocationRow) -> bool,
+    ) -> Table {
+        let mut lives = 0..;
+        let mut rows: Vec<Location> = header
+            .locations
+            .iter()
+            .map(|l| {
+                let coordinate = coordinate(&l.realm, &l.kind, &l.id, l.league.as_deref());
+                Location {
+                    range: ranges.remove(&coordinate).unwrap_or(0..0),
+                    coordinate,
+                    pages: Vec::new(),
+                    live: live(l).then(|| lives.next()).flatten(),
+                }
+            })
+            .collect();
+        let mut unlisted: Vec<(Coordinate, std::ops::Range<usize>)> = ranges.into_iter().collect();
+        unlisted.sort_by_key(|(_, range)| range.start);
+        rows.extend(unlisted.into_iter().map(|(coordinate, range)| Location {
+            coordinate,
+            range,
+            pages: Vec::new(),
+            live: None,
+        }));
+        let mut by_coordinate: HashMap<u64, usize, Fx> =
+            HashMap::with_capacity_and_hasher(rows.len(), Fx::default());
+        let mut collided: Vec<usize> = Vec::new();
+        for (number, row) in rows.iter().enumerate() {
+            let hash = Fx::default().hash_one(coordinate_key(&row.coordinate));
+            match by_coordinate.entry(hash) {
+                std::collections::hash_map::Entry::Vacant(at) => {
+                    at.insert(number);
+                }
+                std::collections::hash_map::Entry::Occupied(_) => collided.push(number),
+            }
+        }
+        let mut lying: Vec<usize> = (0..rows.len())
+            .filter(|&n| !rows[n].range.is_empty())
+            .collect();
+        lying.sort_by_key(|&n| rows[n].range.start);
+        let mut table = Table {
+            rows,
+            by_coordinate,
+            collided,
+            lying,
+        };
+        // each tab's pages: a stash location whose parent is a stash
+        // location of its league that is no folder, as `placed` names an
+        // item's tab, from the header's locations, live and retired
+        for (page, l) in header.locations.iter().enumerate() {
+            let Some(parent) = l.parent.as_deref().filter(|p| *p != l.id) else {
+                continue;
+            };
+            if l.kind != "stash" {
+                continue;
+            }
+            let tab = table.number(&l.realm, "stash", parent, l.league.as_deref());
+            let listed = |tab: &usize| header.locations.get(*tab).is_some_and(|t| !is_folder(t));
+            if let Some(tab) = tab.filter(listed) {
+                let pages = &mut table.rows[tab].pages;
+                if !pages.contains(&page) {
+                    pages.push(page);
+                }
+            }
+        }
+        table
+    }
+
+    /// The number of the location `kind` `id` of `realm` and `league`
+    /// (a character's league is no part of its coordinate), none where
+    /// the table has no row of it.
+    pub(crate) fn number(
+        &self,
+        realm: &str,
+        kind: &str,
+        id: &str,
+        league: Option<&str>,
+    ) -> Option<usize> {
+        let sought = (
+            realm,
+            kind,
+            id,
+            (kind == "stash").then(|| league.unwrap_or_default()),
+        );
+        let at = |n: &usize| coordinate_key(&self.rows[*n].coordinate) == sought;
+        self.by_coordinate
+            .get(&Fx::default().hash_one(sought))
+            .filter(|n| at(n))
+            .or_else(|| self.collided.iter().find(|n| at(n)))
+            .copied()
+    }
+
+    fn number_at(&self, at: &Coordinate) -> Option<usize> {
+        self.number(&at.0, &at.1, &at.2, at.3.as_deref())
+    }
+
+    /// The number of the location the item at `at` lies in: every item
+    /// lies in one row's range.
+    fn lying_in(&self, at: usize) -> usize {
+        self.lying[self
+            .lying
+            .partition_point(|&n| self.rows[n].range.end <= at)]
+    }
+
+    /// `at`, indexes into the corpus's items, cut into its runs of
+    /// consecutive indexes lying in one location, each with that
+    /// location's number. Indexes in the corpus's order, as a scope's and
+    /// its matches are, give each location one run.
+    pub(crate) fn by_location<'a>(
+        &'a self,
+        at: &'a [usize],
+    ) -> impl Iterator<Item = (usize, &'a [usize])> + 'a {
+        let mut rest = at;
+        std::iter::from_fn(move || {
+            let &first = rest.first()?;
+            let number = self.lying_in(first);
+            let range = &self.rows[number].range;
+            let run = rest.iter().take_while(|at| range.contains(at)).count();
+            let (run, after) = rest.split_at(run);
+            rest = after;
+            Some((number, run))
+        })
+    }
 }
 
 pub(crate) type Locations<'a> = HashMap<Coordinate, &'a LocationRow>;
@@ -1191,7 +1390,6 @@ struct Unpriced {
 fn assemble(
     store: &Store,
     header: &CorpusHeader,
-    index: &Locations<'_>,
     realm: Realm,
     membership: Membership,
     intent_revision: i64,
@@ -1208,35 +1406,21 @@ fn assemble(
         removed_leagues,
         placed,
     } = gathered;
-    let order: HashMap<Coordinate, usize> = header
-        .locations
-        .iter()
-        .enumerate()
-        .map(|(at, l)| {
-            (
-                coordinate(&l.realm, &l.kind, &l.id, l.league.as_deref()),
-                at,
-            )
-        })
-        .collect();
     let after_rows = started(split);
-    let pages = pages_of(header, index);
-    // coverage and the listing states are the live locations':
-    // a retired one is in the header only to name what left
-    let locations: Vec<LocationRow> = header
-        .locations
-        .iter()
-        .filter(|l| l.removed_at.is_none())
-        .filter(|l| match &realm {
-            Realm::One(only) => l.realm == *only,
-            Realm::All => true,
-        })
-        .cloned()
-        .collect();
     let in_realm = |of: &str| match &realm {
         Realm::One(only) => of == only,
         Realm::All => true,
     };
+    // coverage and the listing states are the live locations':
+    // a retired one is in the header only to name what left
+    let live = |l: &LocationRow| l.removed_at.is_none() && in_realm(&l.realm);
+    let table = Table::of(header, ranges, live);
+    let locations: Vec<LocationRow> = header
+        .locations
+        .iter()
+        .filter(|l| live(l))
+        .cloned()
+        .collect();
     let mut gone: HashMap<String, Left> = HashMap::new();
     // one lookup per gone id: a store's removed items grow
     // with its age, and a scan of every live location for
@@ -1328,10 +1512,8 @@ fn assemble(
             gone,
             // handed over once priced (`Corpus::read`)
             items: Vec::new(),
-            order,
-            ranges,
+            table,
             ids,
-            pages,
             locations: located,
             // recorded once the prices are joined (`Corpus::read`)
             made: None,
@@ -1416,9 +1598,11 @@ fn gather_kept(
                 return (None, None);
             }
             let items = earlier
-                .ranges
-                .get(&coordinates[n])
-                .map_or_else(Vec::new, |range| earlier.items[range.clone()].to_vec());
+                .table
+                .number_at(&coordinates[n])
+                .map_or_else(Vec::new, |at| {
+                    earlier.items[earlier.table.rows[at].range.clone()].to_vec()
+                });
             (Some(items), Some(then.priced.clone()))
         })
         .unzip();
@@ -1882,7 +2066,6 @@ impl Corpus {
                 Ok(Ok(assemble(
                     store,
                     header,
-                    &index,
                     realm,
                     membership,
                     intent_revision,
@@ -1962,7 +2145,6 @@ impl Corpus {
                 Ok(Ok(assemble(
                     store,
                     header,
-                    &index,
                     realm,
                     membership,
                     intent_revision,
@@ -2155,42 +2337,37 @@ impl Corpus {
     }
 
     /// What `places` hold of this corpus ([`Within`]), each place by its
-    /// coordinate.
-    pub(crate) fn within(&self, places: &[Coordinate]) -> Within {
-        let live: HashSet<Coordinate> = self
-            .locations
-            .iter()
-            .map(|(l, _)| coordinate(&l.realm, &l.kind, &l.id, l.league.as_deref()))
-            .collect();
-        let mut named: HashSet<Coordinate> = HashSet::new();
+    /// number in the location table, none where the table has no row of
+    /// it.
+    pub(crate) fn within(&self, places: impl IntoIterator<Item = Option<usize>>) -> Within {
+        let rows = &self.table.rows;
+        let mut named: Vec<usize> = Vec::new();
         let held = places
-            .iter()
+            .into_iter()
             .map(|place| {
-                let covers: Vec<Coordinate> = std::iter::once(place.clone())
-                    .chain(self.pages.get(place).into_iter().flatten().cloned())
-                    .collect();
-                let held = covers
-                    .iter()
-                    .any(|at| self.ranges.contains_key(at) || live.contains(at));
+                let Some(place) = place else {
+                    return false;
+                };
+                let covers = std::iter::once(place).chain(rows[place].pages.iter().copied());
+                let before = named.len();
                 named.extend(covers);
-                held
+                named[before..]
+                    .iter()
+                    .any(|&at| !rows[at].range.is_empty() || rows[at].live.is_some())
             })
             .collect();
+        // in the store's order, each once
+        named.sort_unstable();
+        named.dedup();
         let mut ranges: Vec<std::ops::Range<usize>> = named
             .iter()
-            .filter_map(|at| self.ranges.get(at).cloned())
+            .map(|&at| rows[at].range.clone())
+            .filter(|range| !range.is_empty())
             .collect();
-        ranges.sort_by_key(|r| r.start);
+        ranges.sort_unstable_by_key(|r| r.start);
         Within {
             at: ranges.into_iter().flatten().collect(),
-            locations: self
-                .locations
-                .iter()
-                .filter(|(l, _)| {
-                    named.contains(&coordinate(&l.realm, &l.kind, &l.id, l.league.as_deref()))
-                })
-                .cloned()
-                .collect(),
+            locations: named.iter().filter_map(|&at| rows[at].live).collect(),
             held,
         }
     }
@@ -2200,13 +2377,19 @@ impl Corpus {
     /// and, under a membership beside the live, the removed among `at`,
     /// the places' items; the realms held are the store's.
     pub(crate) fn coverage_of(&self, within: &Within) -> Coverage {
-        let located: Vec<(&LocationRow, i64)> =
-            within.locations.iter().map(|(l, n)| (l, *n)).collect();
+        let located: Vec<(&LocationRow, i64)> = within
+            .locations
+            .iter()
+            .map(|&at| {
+                let (l, n) = &self.locations[at];
+                (l, *n)
+            })
+            .collect();
         let listings: Vec<ListingSeen> = self
             .listings
             .iter()
             .filter(|seen| {
-                within.locations.iter().any(|(l, _)| {
+                located.iter().any(|(l, _)| {
                     l.realm == seen.realm
                         && l.kind == seen.kind
                         && (l.kind != "stash" || l.league == seen.league)
@@ -2214,13 +2397,17 @@ impl Corpus {
             })
             .cloned()
             .collect();
-        let removed: Vec<&Held> = within
-            .at
-            .iter()
-            .map(|at| &*self.items[*at])
-            .filter(|h| h.item.facts.removed_at.is_some())
-            .collect();
-        let live: i64 = within.locations.iter().map(|(_, n)| *n).sum();
+        // a live corpus holds no removed item
+        let removed: Vec<&Held> = match self.membership {
+            Membership::Live => Vec::new(),
+            Membership::All | Membership::Removed => within
+                .at
+                .iter()
+                .map(|at| &*self.items[*at])
+                .filter(|h| h.item.facts.removed_at.is_some())
+                .collect(),
+        };
+        let live: i64 = located.iter().map(|(_, n)| *n).sum();
         let mut coverage = acquisition_store::coverage::of(
             match &self.realm {
                 Realm::One(only) => RealmScope::One(only),
@@ -2413,27 +2600,6 @@ fn ids_of<H: Borrow<Held>>(items: &[H]) -> HashMap<String, usize> {
         ids.entry(held.borrow().item.facts.id.clone()).or_insert(at);
     }
     ids
-}
-
-/// Each tab's pages, from the header's locations, live and retired: a
-/// stash location whose parent is a stash location of its league that
-/// is no folder, as [`placed`] names an item's tab.
-fn pages_of(header: &CorpusHeader, index: &Locations<'_>) -> HashMap<Coordinate, Vec<Coordinate>> {
-    let mut pages: HashMap<Coordinate, Vec<Coordinate>> = HashMap::new();
-    for l in header.locations.iter().filter(|l| l.kind == "stash") {
-        let Some(parent) = l.parent.as_deref().filter(|p| *p != l.id) else {
-            continue;
-        };
-        let tab = coordinate(&l.realm, "stash", parent, l.league.as_deref());
-        if index.get(&tab).is_some_and(|t| !is_folder(t)) {
-            let page = coordinate(&l.realm, &l.kind, &l.id, l.league.as_deref());
-            let of = pages.entry(tab).or_default();
-            if !of.contains(&page) {
-                of.push(page);
-            }
-        }
-    }
-    pages
 }
 
 fn as_they_lie(items: &mut [Held]) {

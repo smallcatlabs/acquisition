@@ -2169,6 +2169,10 @@ fn c204_what_a_scoped_answer_hands_on_keeps_its_places() {
     let mut first = scoped("pc", &places, "ilvl>=76", Some(("ilvl", true)));
     let every = as_json(&answer(&pc, &first).unwrap());
     assert_eq!(in_order(&every), ["o1", "map3", "map2", "map1"], "{every}");
+    // a place named again is the place named once, its first kept
+    let again = [places[0].clone(), places[1].clone(), places[0].clone()];
+    let twice = scoped("pc", &again, "ilvl>=76", Some(("ilvl", true)));
+    assert_eq!(as_json(&answer(&pc, &twice).unwrap()), every);
     check(&as_json(&answer(&pc, &with_routes(first.clone())).unwrap()));
     if let acquisition_search::answer::Shape::Rows(rows) = &mut first.view.shape {
         rows.limit = Some(2);

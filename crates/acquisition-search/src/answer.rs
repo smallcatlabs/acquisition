@@ -360,8 +360,7 @@ use serde_json::Value as Json;
 
 use crate::bind::{self, Atom, Query, Term, Thing};
 use crate::corpus::{
-    Basis, Coordinate, Corpus, Coverage, FetchSpan, FetchedLocation, Held, Place, Realm, Within,
-    coordinate,
+    Basis, Corpus, Coverage, FetchSpan, FetchedLocation, Fx, Held, Place, Realm, Within,
 };
 use crate::counts;
 use crate::error::{LanguageError, SearchError};
@@ -572,36 +571,35 @@ impl PlaceKind {
 }
 
 impl ScopePlace {
-    /// The place's coordinate in `realm`, the realm it is searched in.
-    pub(crate) fn coordinate(&self, realm: &str) -> Coordinate {
-        coordinate(realm, self.kind.as_str(), &self.id, self.league.as_deref())
-    }
-
     /// What is wrong with the place in a scope of `realm` — a word of
     /// its coordinate missing or one it cannot have — or none.
     fn fault(&self, realm: Option<&Realm>) -> Option<String> {
-        let named = format!("the place `{}`", self.id);
+        let named = || format!("the place `{}`", self.id);
         if self.id.trim().is_empty() {
             return Some("a place names its id".to_string());
         }
         if (self.kind, &self.league) == (PlaceKind::Stash, &None) {
             return Some(format!(
-                "{named} is a stash location and names no league: a tab's id is its listing's within a league, so a stash place names its league"
+                "{} is a stash location and names no league: a tab's id is its listing's within a league, so a stash place names its league",
+                named()
             ));
         }
         match (realm, &self.realm) {
             (Some(Realm::All), None) => Some(format!(
-                "{named} names no realm, and the search is of all realms: under all realms each place names its own"
+                "{} names no realm, and the search is of all realms: under all realms each place names its own",
+                named()
             )),
             (_, Some(word)) => match Realm::parse(word) {
                 Ok(Realm::One(of)) => match realm {
                     Some(Realm::One(asked)) if *asked != of => Some(format!(
-                        "{named} is of `{of}`, and the search is of `{asked}`: a place is searched in its own realm — ask in `{of}`, or of all realms"
+                        "{} is of `{of}`, and the search is of `{asked}`: a place is searched in its own realm — ask in `{of}`, or of all realms",
+                        named()
                     )),
                     _ => None,
                 },
                 _ => Some(format!(
-                    "{named} names the realm `{word}`: a place names one of {}",
+                    "{} names the realm `{word}`: a place names one of {}",
+                    named(),
                     crate::corpus::REALMS.join(", ")
                 )),
             },
@@ -2587,39 +2585,27 @@ pub fn snapshot_age(basis: &Basis, now: i64) -> String {
 /// counted by their places, each once and the first kept, and their fetch
 /// span over those places and the listing bases that name them, none
 /// where nothing matched.
-fn subject(corpus: &Corpus, at: impl Iterator<Item = usize>) -> (usize, Option<FetchSpan>) {
-    let mut seen: HashSet<Coordinate> = HashSet::new();
-    let places: Vec<&Place> = at
-        .map(|at| &corpus.items[at].place)
-        .filter(|p| seen.insert(coordinate(&p.realm, &p.kind, &p.id, p.league.as_deref())))
+fn subject(corpus: &Corpus, at: &[usize]) -> (usize, Option<FetchSpan>) {
+    // each matched location by its number, with the first match lying in
+    // it, in the store's order of locations, so a tie names the location
+    // the scope's span names
+    let mut marked: Vec<(usize, usize)> = corpus
+        .table
+        .by_location(at)
+        .map(|(number, run)| (number, run[0]))
         .collect();
-    if places.is_empty() {
+    marked.sort_by_key(|&(number, _)| number);
+    marked.dedup_by_key(|&mut (number, _)| number);
+    if marked.is_empty() {
         return (0, None);
     }
-    // in the store's order of locations, so a tie names the location the
-    // scope's span names
-    let mut places = places;
-    places.sort_by_key(|p| {
-        corpus
-            .order
-            .get(&coordinate(&p.realm, &p.kind, &p.id, p.league.as_deref()))
-            .copied()
-            .unwrap_or(usize::MAX)
-    });
-    let fetched: Vec<(i64, FetchedLocation)> = places
+    let places: Vec<&Place> = marked
         .iter()
-        .filter_map(|p| {
-            Some((
-                p.fetched_at?,
-                FetchedLocation {
-                    kind: p.kind.clone(),
-                    id: p.id.clone(),
-                    name: p.name.clone(),
-                    realm: p.realm.clone(),
-                    league: p.league.clone(),
-                },
-            ))
-        })
+        .map(|&(_, first)| &corpus.items[first].place)
+        .collect();
+    let fetched: Vec<(i64, &Place)> = places
+        .iter()
+        .filter_map(|p| Some((p.fetched_at?, *p)))
         .collect();
     // the lists that name a place in the set: a tab's, by its realm and
     // league; the character list of a realm one of its characters is from
@@ -2635,7 +2621,17 @@ fn subject(corpus: &Corpus, at: impl Iterator<Item = usize>) -> (usize, Option<F
         })
         .cloned()
         .collect();
-    (places.len(), Some(coverage::span(&fetched, &bases)))
+    let located = |p: &&Place| FetchedLocation {
+        kind: p.kind.clone(),
+        id: p.id.clone(),
+        name: p.name.clone(),
+        realm: p.realm.clone(),
+        league: p.league.clone(),
+    };
+    (
+        places.len(),
+        Some(coverage::span_of(&fetched, &bases, located)),
+    )
 }
 
 /// The matches' order, each an index into `matches`: by `sort`'s value,
@@ -3169,15 +3165,14 @@ fn prepare(corpus: &Corpus, request: &Request) -> Result<Prepared, SearchError> 
         places: placed(corpus, request)?,
     };
     let within = (!resolved.places.is_empty()).then(|| {
-        corpus.within(
-            &resolved
-                .places
-                .iter()
-                .map(|place| {
-                    place.coordinate(place.realm.as_deref().unwrap_or(corpus.realm.as_str()))
-                })
-                .collect::<Vec<_>>(),
-        )
+        corpus.within(resolved.places.iter().map(|place| {
+            corpus.table.number(
+                place.realm.as_deref().unwrap_or(corpus.realm.as_str()),
+                place.kind.as_str(),
+                &place.id,
+                place.league.as_deref(),
+            )
+        }))
     });
     // a continuation is a place in one basis's order: across a change it
     // is refused, both named, and the way on is the request from its start
@@ -3261,10 +3256,16 @@ fn placed(corpus: &Corpus, request: &Request) -> Result<Vec<ScopePlace>, SearchE
             realm,
             ..place.clone()
         };
-        if !out.contains(&place) {
-            out.push(place);
-        }
+        out.push(place);
     }
+    // each once, the first kept
+    let first: Vec<bool> = {
+        let mut seen: HashSet<&ScopePlace, Fx> =
+            HashSet::with_capacity_and_hasher(out.len(), Fx::default());
+        out.iter().map(|place| seen.insert(place)).collect()
+    };
+    let mut first = first.into_iter();
+    out.retain(|_| first.next().unwrap_or(false));
     Ok(out)
 }
 
@@ -3322,7 +3323,7 @@ fn matched_on(
     } = prepared;
 
     let router = Router {
-        scope: resolved.clone(),
+        scope: &resolved,
         root: &query.root,
     };
     let count = |n: usize, node: Option<&Node>| router.count(n, node);
@@ -3424,7 +3425,8 @@ fn matched_on(
     let root_undecided = (!is_empty(&query.root))
         .then(|| Node::Undecided(Probe::Term(Box::new(query.root.clone()))));
     let (reasons, reasons_left_out) = bounded(reasons, None, false);
-    let (places, span) = subject(corpus, matches.iter().map(|(at, _)| *at));
+    let at: Vec<usize> = matches.iter().map(|(at, _)| *at).collect();
+    let (places, span) = subject(corpus, &at);
     let total = Total {
         matched: matches.len(),
         places,
@@ -3436,7 +3438,6 @@ fn matched_on(
 
     // the view: counts of the matches, or the rows — the order, then the
     // limit
-    let at: Vec<usize> = matches.iter().map(|(at, _)| *at).collect();
     let counted = counts::Matches {
         corpus,
         at: &at,
@@ -3719,7 +3720,7 @@ fn matched_on(
                 .filter(|(_, held)| !**held)
                 .map(|(place, _)| place.clone())
                 .collect(),
-            places: resolved.places.clone(),
+            places: resolved.places,
             tables_game: tables.game().to_string(),
             store_games: corpus
                 .games
@@ -3982,7 +3983,7 @@ fn label(held: &Held) -> Option<String> {
 /// The one maker of a route (invariant 4): a request over the answer's
 /// scope. The basis it was counted at is the answer's, stated once.
 pub(crate) struct Router<'a> {
-    scope: Scope,
+    scope: &'a Scope,
     /// The query answered: what a bucket's route is a request under.
     root: &'a Node,
 }
