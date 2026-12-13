@@ -444,9 +444,9 @@ fn category_of(source: &str) -> Option<&'static str> {
 /// table's order: none where its source is filed under no category
 /// (`category_of`) or its template is no stat's there
 /// (`translate::displayed_as`). The first is the one `show` values the
-/// line by; a line with none is what the search could not translate,
-/// which `examples/derive-census.rs` counts over a store (#463).
-pub fn site_stats(line: &Line) -> Vec<String> {
+/// line by. The ids stay in the crate (C99, the stat id lives at the
+/// trade boundary): [`translated`] is what leaves it.
+fn site_stats(line: &Line) -> Vec<String> {
     let Some(category) = category_of(&line.source) else {
         return Vec::new();
     };
@@ -454,6 +454,14 @@ pub fn site_stats(line: &Line) -> Vec<String> {
         .into_iter()
         .map(|id| format!("{category}.{id}"))
         .collect()
+}
+
+/// Whether a line displays as a site stat, by the lookup `show` values
+/// it with (`site_stats`). A line that does not is what the search could
+/// not translate, which `examples/derive-census.rs` counts over a store
+/// (#463).
+pub fn translated(line: &Line) -> bool {
+    !site_stats(line).is_empty()
 }
 
 /// The value the translation compares for a filter on the first site stat

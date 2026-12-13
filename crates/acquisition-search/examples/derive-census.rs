@@ -3,8 +3,10 @@
 //! tables do not read (#463).
 //!
 //! ```sh
-//! derive-census < items.jsonl          # the M2 differential's input
-//! derive-census --store <copy.db>      # a store copy's live pc items, by league
+//! # the M2 differential's input
+//! cargo run -p acquisition-search --example derive-census < items.jsonl
+//! # a store copy's live pc items, by league
+//! cargo run -p acquisition-search --example derive-census -- --store copy.db
 //! ```
 //!
 //! Items come in as JSON lines on stdin — `{"facts": {…}, "body": "…"}`,
@@ -19,7 +21,7 @@
 //! store, one such census per league and one over them all.
 //!
 //! An untranslated line displays as no site stat by `show`'s own lookup
-//! (`show::site_stats`): a source the site files under no stat category
+//! (`show::translated`): a source the site files under no stat category
 //! is untranslated whatever its text. A crafted or fractured line is an
 //! explicit line with that flag, looked up under `explicit`; `by_kind`
 //! splits it out as `crafted` or `fractured` (crafted first where both).
@@ -32,7 +34,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::{self, BufRead, Write};
 use std::time::{Duration, Instant};
 
-use acquisition_search::show::site_stats;
+use acquisition_search::show::translated;
 use acquisition_search::{Facts, Item, Line, derive};
 use acquisition_store::{RealmScope, Store};
 use serde::Deserialize;
@@ -110,7 +112,7 @@ impl Census {
         let mut untranslated_kinds = BTreeSet::new();
         for line in &item.lines {
             let key = (line.source.clone(), line.template.clone());
-            let untranslated = site_stats(line).is_empty();
+            let untranslated = !translated(line);
             let tally = self.rows.entry(key.clone()).or_default();
             tally.lines += 1;
             tally.numbers += line.numbers.len() as u64;
