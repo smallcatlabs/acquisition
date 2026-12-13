@@ -1,0 +1,126 @@
+# The corpus layout's steps, measured: a row a step
+
+The yardstick `roadmap/briefs/corpus-layout-design.md` (decisions 10
+and 11) judges each step of the layout by: one table, a row a step and
+a line a world in it, each line cut by
+`audits/corpus-memory-2026-12/measure.py`'s `row` step from the
+readings its `yardstick` step left at the row's commit, never typed.
+`layout-0` (`roadmap/briefs/layout-0.md`) wrote row 0, today's layout
+on a truer ruler. One machine: the owner's MacBook Air, Apple M4 (four
+performance and six efficiency cores), 32 GB, macOS 27.2.1. Bytes are
+decimal (1 MB = 10^6 B).
+
+## The table
+
+| Step | Commit | World | Items | Held, dirty / zones, B an item | Id index, dirty / zones, B an item | Gone | empty | line | total | facts | pattern | counted | priced | sorted | named | Load, kept / derived, ms | One-shot `acq`, first / warm, ms | Reloads' dirty, first / most, MB | A landing beside an ask, dirty most, MB |
+| ---: | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 | `9d1d63dfe` | owner | 44,103 | 7,445 / 6,435 | 43 / 140 | 553 (0.03 MB of ids) | 13.3 (11.9–13.7) | 4.16 (3.86–4.50) | 16.0 (15.1–16.8) | 3.24 (3.17–3.38) | 10.1 (8.05–11.2) | 26.9 (25.5–28.9) | 0.34 (0.33–0.39) | 4.39 (4.25–4.82) | 24.5 (24.1–25.3) | 90.4 / 857 | 771 / 104 (102–106) | 326 / 679 (93 Large empty) | none: the world holds no responses it was written from |
+| 0 | `9d1d63dfe` | owner-1000000 | 1,000,002 | 6,870 / 6,120 | 107 / 215 | 0 (0.00 MB of ids) | 487 (484–492) | 85.7 (82.9–92.1) | 320 (304–333) | 102 (101–106) | 243 (178–280) | 892 (882–904) | 13.3 (13.1–13.6) | 92.1 (88.8–97.3) | 910 (904–931) | 2,252 / 19,563 | 17,493 / 2,578 (2,551–2,625) | 6,872 / 12,885 (2,577 Large empty, 4,080 swapped) | 8,483 (40 landings) |
+| 0 | `9d1d63dfe` | w1000000 | 1,000,000 | 6,226 / 6,013 | 107 / 107 | 0 (0.00 MB of ids) | 214 (211–222) | 122 (104–124) | 329 (317–344) | 65.6 (64.2–66.3) | 296 (249–318) | 600 (598–606) | 48.9 (48.3–49.6) | 138 (133–145) | 600 (596–614) | 1,092 / 17,021 | 14,758 / 1,236 (1,211–1,242) | 6,442 / 13,744 (2,040 Large empty, 3,436 swapped) | 7,838 (40 landings) |
+
+What each cell is, and the step of `measure.py` that read it:
+
+- **Items**: the pc items held, live.
+- **Held** (`phases`, its held run over the kept file): bytes an item
+  of the corpus held over the opened store, by vmmap's total dirty
+  bytes and by the malloc zones' allocated bytes.
+- **Id index**: the same, from the corpus held to its index of ids made
+  (`Corpus::held` of one item: the `ids` checkpoint). It is no part of
+  "Held".
+- **Gone**: the ids a live read leaves out, from the store's rows
+  (`CorpusHeader::gone`), which the corpus keeps in its map of what
+  left, and their ids' bytes; the map's own bytes are in no reading.
+- **The nine asks** (`warm`): one holder, each ask 11 times after one
+  untimed, its median and its range in ms, on the crate's own choice of
+  workers: `tools/ask-times.py`'s eight (`empty`, `line`, `total`,
+  `facts`, `pattern`, `counted`, `priced`, `sorted`), then `named`,
+  every item ordered by name. A bar is met where the whole range is
+  under it.
+- **Load, kept / derived** (`phases`): the median of the loads of each
+  kind in the phases' processes (20 each), in ms.
+- **One-shot `acq`** (`oneshot`): the release `acq --json search
+  --realm pc --limit 10` with no words, from start to exit: first with
+  no kept file, so it derives, then the median and range of 11 more.
+- **Reloads' dirty** (`reload`): one holder loading 40 times, `live`
+  and `all` by turns: vmmap's total dirty bytes at the first load and
+  at their most, in MB, with "Malloc Large (empty)" at that most, and
+  what vmmap says was swapped (compressed) where any was.
+- **A landing beside an ask** (`reload`): 40 landings of one tab, each
+  read after the next corpus is made while an ask (`empty`) still
+  answers over the one before it: the dirty bytes at their most, in MB
+  (the design's decision 11). A world that holds no responses it was
+  written from lands none, and the cell says why.
+
+The design's bars (decision 11) are read from dirty: footprint leaves
+out pages that hold live data (`reports/alloc.md`), so it is read
+(`raw/` beside the readings) but no cell carries it.
+
+## Row 0
+
+Taken on 2026-12-13 at `9d1d63dfe`, after the fix for #95
+(`a04585624`: no list the size of a corpus grown by push), so the
+reloads are measured with it. From the repository's root, each step
+alone and in this order, nothing else running (the load average 2.4
+before the first and 3.4 after the last), with
+`M="python3 -I audits/corpus-memory-2026-12/measure.py"` and
+`OUT=~/.cache/acq-investigation/steps`; each step's wall time:
+
+```sh
+$M owner owner --out $OUT                  #    0 s
+$M yardstick owner --out $OUT              #   77 s
+$M world owner-1000000 --out $OUT          #  739 s
+$M yardstick owner-1000000 --out $OUT      # 1318 s
+$M world 1000000 --out $OUT                #  151 s
+$M yardstick 1000000 --out $OUT            # 1030 s
+$M row owner --out $OUT --step 0           # each line of the table
+$M row owner-1000000 --out $OUT --step 0
+$M row 1000000 --out $OUT --step 0
+```
+
+Every step exited 0. Each of the 40 landings had the ask answering
+beside it (the readings' `answered_beside`, never 0), and each `ids`
+checkpoint took 89 to 114 ms at the millions, so the index was made
+there and the load had not made it.
+
+## The worlds
+
+- **owner**: the owner's copy at `~/.cache/acq-investigation/owner`,
+  refreshed since the first record (`audits/corpus-memory-2026-12/`):
+  44,103 live pc items in 3,362 locations, its intent with them. No
+  responses are kept with it, so it lands no tab.
+- **owner-1000000**: the copy's live pc items repeated 23 times, the
+  last copy cut at a location: 1,000,002 items in 75,332 locations with
+  items (79,347 fetched), made through the store's own ingest
+  (`measure.py world owner-<n>`). Every copy after the first has ids of
+  its own and the copy's vocabulary: its tables are a floor, and its
+  shape is fair for everything else. It carries no intent, so it has no
+  manual price (over one copy, `priced` matched 490 where the copy
+  matches 554, the 64 its intent prices), and no removed item, so its
+  "Gone" is 0.
+- **w1000000**: `tools/ask-times.py`'s generator at a million: 1,447
+  distinct icons for 1,194 distinct bases (#557), counted from its
+  `responses.jsonl`. Its prices stay as the generator makes them, and
+  the layout must not pay for them: every fourth item carries a price
+  note, and the eighth of the items whose tab is public each hold a
+  price of their own, because a price names the statement it came from
+  (`PriceOf::from`, `crates/acquisition-search/src/price.rs`), and a
+  note's statement is `item/<id>`, the item's own; a price from a tab's
+  name is `tab/pc/<id>`, one for the tab's items. That is read from
+  the code; the distinct prices were not counted here.
+
+## What row 0 does not say
+
+- Not run: `walk`, `savings`, `vocab`, `sweep` and `mcp` (the first
+  record holds them, and no step is judged by them; `layout-0`'s "Not
+  in scope"); a timed run on Linux or Windows (the design's decision
+  11 reads them once, at step 5).
+- At the millions' reloads vmmap counted 4,080 and 3,436 MB swapped
+  (compressed) at the reading where dirty was at its most: dirty leaves
+  those pages out, so it under-reads there, and the cell says so.
+- "Held" and "Id index" are one process's readings; a load and an ask
+  are medians with their ranges, and a difference smaller than a range
+  is none.
+- The id index's zones (140 to 215 B an item) and its dirty (43 to 107)
+  differ: dirty counts pages, and an index can land on pages already
+  dirty. The first `Corpus::shown` after it, which makes the category
+  tables, is read at its own checkpoint (`shown`) and is in no cell.
