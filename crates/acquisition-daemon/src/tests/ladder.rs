@@ -147,6 +147,70 @@ fn secs(n: u64) -> Duration {
     Duration::from_secs(n)
 }
 
+/// C226: the sleep the real clock takes at a start, `Clock::sleep_either`
+/// as the trait gives it, which `SetBack` leaves alone. It parks a tick
+/// at a time and ends once its time has passed on either face: on the
+/// wall after a lid close, by its next tick; on `now` otherwise, a wall
+/// set back counting as no time passed.
+#[test]
+fn c226_the_default_sleep_at_a_start_ends_by_whichever_face_passes_first() {
+    use std::task::{Context, Waker};
+    let inner = Arc::new(ParkingClock::new());
+    let clock = SetBack::over(&inner);
+    let mut cx = Context::from_waker(Waker::noop());
+    let tick = |inner: &ParkingClock| {
+        assert_eq!(
+            inner.next_deadline(),
+            Some(Clock::now(inner) + secs(1)),
+            "parked a tick, never its whole wait"
+        );
+        inner.advance_to_next();
+    };
+
+    let mut sleep = clock.sleep_either(secs(60));
+    assert!(sleep.as_mut().poll(&mut cx).is_pending());
+    inner.laptop_sleep(secs(60));
+    assert!(
+        sleep.as_mut().poll(&mut cx).is_pending(),
+        "a lid close wakes no tick"
+    );
+    tick(&inner);
+    assert!(
+        sleep.as_mut().poll(&mut cx).is_ready(),
+        "its time passed on the wall: done at the next tick, 59 s early on now"
+    );
+
+    let mut sleep = clock.sleep_either(secs(3));
+    for _ in 0..3 {
+        assert!(sleep.as_mut().poll(&mut cx).is_pending());
+        tick(&inner);
+    }
+    assert!(
+        sleep.as_mut().poll(&mut cx).is_ready(),
+        "three ticks on now"
+    );
+
+    let mut sleep = clock.sleep_either(secs(2));
+    assert!(sleep.as_mut().poll(&mut cx).is_pending());
+    clock.now();
+    for _ in 0..2 {
+        assert!(sleep.as_mut().poll(&mut cx).is_pending());
+        tick(&inner);
+    }
+    assert!(
+        sleep.as_mut().poll(&mut cx).is_ready(),
+        "a wall set back a day holds it no longer than its time on now"
+    );
+
+    // The parking clock's own, first polled with its wall time passed.
+    let mut sleep = inner.sleep_either(secs(60));
+    inner.laptop_sleep(secs(61));
+    assert!(
+        sleep.as_mut().poll(&mut cx).is_ready(),
+        "due on the wall before it first parked"
+    );
+}
+
 #[test]
 fn an_answer_is_heard_as_a_block_gggs_own_limited_a_2xx_failed_or_nothing() {
     // (heard, block, own, limited, ok, failed, nothing)

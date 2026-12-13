@@ -156,17 +156,14 @@ impl ParkingClock {
             let mut wakers = Vec::new();
             for ((at, id), by) in either {
                 let (waker, _) = p.parked.remove(&(at, id)).expect("listed above");
-                match by.duration_since(wall) {
-                    Ok(left) if !left.is_zero() => {
-                        let at = at.min(now + left);
-                        p.keys.insert(id, at);
-                        p.parked.insert((at, id), (waker, Some(by)));
-                    }
-                    _ => {
-                        p.keys.remove(&id);
-                        p.woken.insert(id);
-                        wakers.push(waker);
-                    }
+                let at = due(at, Some(by), now, wall);
+                if at > now {
+                    p.keys.insert(id, at);
+                    p.parked.insert((at, id), (waker, Some(by)));
+                } else {
+                    p.keys.remove(&id);
+                    p.woken.insert(id);
+                    wakers.push(waker);
                 }
             }
             wakers
@@ -199,6 +196,16 @@ impl ParkingClock {
     }
 }
 
+/// When a sleep is due on `now`: at its deadline, or sooner where it ends
+/// on either face and the wall has less left to `by`. The one rule, read
+/// when a sleep first parks and at each lid close.
+fn due(deadline: Instant, by: Option<SystemTime>, now: Instant, wall: SystemTime) -> Instant {
+    match by {
+        Some(by) => deadline.min(now + by.duration_since(wall).unwrap_or_default()),
+        None => deadline,
+    }
+}
+
 /// One parked sleep: registered on its first poll, ready once woken,
 /// unregistered when dropped (a cancelled sleep is never counted).
 struct ParkedSleep<'a> {
@@ -225,14 +232,14 @@ impl Future for ParkedSleep<'_> {
                 std::task::Poll::Pending
             }
             None => {
-                if self.deadline <= p.now {
+                let at = due(self.deadline, self.wall, p.now, p.wall);
+                if at <= p.now {
                     return std::task::Poll::Ready(());
                 }
                 let id = p.next_id;
                 p.next_id += 1;
-                p.keys.insert(id, self.deadline);
-                p.parked
-                    .insert((self.deadline, id), (cx.waker().clone(), self.wall));
+                p.keys.insert(id, at);
+                p.parked.insert((at, id), (cx.waker().clone(), self.wall));
                 drop(p);
                 self.id = Some(id);
                 std::task::Poll::Pending
