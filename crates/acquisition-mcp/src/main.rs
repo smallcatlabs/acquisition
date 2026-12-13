@@ -78,11 +78,9 @@
 //!   account's store and intent per call and asks the search
 //!   crate's `Holder` — the one `acq web` holds — for the corpus, which
 //!   is reused while its scope is the request's and `is_current` says the
-//!   basis still holds. The first call after a refresh or a price or
-//!   policy write makes the next corpus from the one held, reading the
-//!   locations that moved; a call of another account, realm or
-//!   membership pays the load; every other pays the evaluation alone. `show` reads one item
-//!   and holds nothing.
+//!   basis still holds. What a call pays where it does not is the
+//!   `Holder`'s to say (`Holder::corpus`), and no account of it is kept
+//!   here. `show` reads one item and holds nothing.
 //!
 //! **Every text the server serves speaks its own words** (C143, the
 //! shared words first and an adapter's way on after them): every text
