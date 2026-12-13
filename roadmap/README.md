@@ -32,4 +32,3 @@ agent-friendly and agent-forward.
 - #538
 - #539
 - #540
-- #545
