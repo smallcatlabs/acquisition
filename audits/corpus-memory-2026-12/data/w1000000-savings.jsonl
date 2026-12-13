@@ -1,0 +1,23 @@
+{"savings":"reconciled","items":1000000,"walk_bytes":5056712489,"strings_heap":956626833,"other_heap":4100085656,"string_occurrences":66954477,"static_words":1000000}
+{"savings":"interned","group":"closed","baseline":{"heap":107544981,"headers":336829344,"occurrences":14034556,"bytes":444374325},"after":56138663,"saved":388235662,"distinct":60,"distinct_bytes":439}
+{"savings":"interned","group":"game","baseline":{"heap":286439110,"headers":292843776,"occurrences":12201824,"bytes":579282886},"after":130945101,"saved":448337785,"distinct":1004373,"distinct_bytes":82137805}
+{"savings":"interned","group":"own","baseline":{"heap":79031847,"headers":49617072,"occurrences":2067378,"bytes":128648919},"after":72319347,"saved":56329572,"distinct":1003628,"distinct_bytes":64049835}
+{"savings":"interned","group":"restates","baseline":{"heap":303699544,"headers":520057752,"occurrences":21669073,"bytes":823757296},"after":100063431,"saved":723693865,"distinct":229771,"distinct_bytes":13387139}
+{"savings":"interned","group":"values","baseline":{"heap":19108424,"headers":88426464,"occurrences":3684436,"bytes":107534888},"after":14752239,"saved":92782649,"distinct":2566,"distinct_bytes":14495}
+{"savings":"interned","group":"unqueried","baseline":{"heap":83913527,"headers":31133040,"occurrences":1297210,"bytes":115046567},"after":5238407,"saved":109808160,"distinct":479,"distinct_bytes":49567}
+{"savings":"interned","group":"location","baseline":{"heap":76889400,"headers":288000000,"occurrences":12000000,"bytes":364889400},"after":48178923,"saved":316710477,"distinct":20005,"distinct_bytes":178923}
+{"savings":"interned","group":"pool","baseline":{"heap":956626833,"headers":1606907448,"occurrences":66954477,"bytes":2563534281},"after":427601679,"saved":2135932602,"distinct":2257610,"distinct_bytes":159783771}
+{"savings":"dropped","group":"restates","baseline":{"heap":303699544,"headers":520057752,"occurrences":21669073,"bytes":823757296},"after":0,"saved":823757296,"lines":4179120,"lines_restated_exactly":3089600,"their_text_heap":98900300,"share":0.7392943969065258}
+{"savings":"once a location","group":"location","baseline":{"heap":76889400,"headers":288000000,"occurrences":12000000,"bytes":364889400},"after":11648894,"saved":353240506,"locations":10000,"once":3648894,"varying":0,"pointers":8000000,"fields_alike":120000,"fields_varying":0}
+{"savings":"a byte","group":"closed","baseline":{"heap":123544981,"headers":336829344,"occurrences":14034556,"bytes":460374325},"after":15034556,"saved":445339769,"static_words":1000000,"their_pointers":16000000}
+{"savings":"kept","bytes":1110589447,"per_item":1110.589447}
+{"savings":"kept","kind":"Currency/QuadStash","items":34740,"bytes":27790050,"per_item":799.9438687392055}
+{"savings":"kept","kind":"DivinationCard/QuadStash","items":1240,"bytes":756624,"per_item":610.1806451612903}
+{"savings":"kept","kind":"Foil/QuadStash","items":248,"bytes":303466,"per_item":1223.6532258064517}
+{"savings":"kept","kind":"Gem/QuadStash","items":12400,"bytes":24789996,"per_item":1999.1932258064517}
+{"savings":"kept","kind":"Magic/QuadStash","items":33751,"bytes":44583230,"per_item":1320.9454534680453}
+{"savings":"kept","kind":"Normal/QuadStash","items":49936,"bytes":51369435,"per_item":1028.7054429669977}
+{"savings":"kept","kind":"Rare/QuadStash","items":579682,"bytes":617046523,"per_item":1064.4569315590272}
+{"savings":"kept","kind":"SupporterFoil/QuadStash","items":992,"bytes":750312,"per_item":756.3629032258065}
+{"savings":"kept","kind":"Unique/QuadStash","items":280811,"bytes":339063653,"per_item":1207.444341567816}
+{"savings":"kept","kind":"Viscera/QuadStash","items":6200,"bytes":4136158,"per_item":667.1222580645161}
