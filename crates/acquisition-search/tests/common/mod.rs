@@ -274,14 +274,11 @@ pub fn held_to_fresh<C: std::borrow::Borrow<Corpus>>(
 ) -> C {
     let held: &Corpus = corpus.borrow();
     let reference = Corpus::derived_fresh(s, intent, Some(&held.realm), held.membership).unwrap();
-    if *held != reference {
-        let first = held
-            .items()
-            .zip(reference.items())
-            .find(|(held, fresh)| held != fresh)
-            .map(|(held, fresh)| format!("{held:#?}\nwhere the reference holds\n{fresh:#?}"))
-            .unwrap_or_else(|| "beside its items, which are the reference's".to_string());
-        panic!("the corpus is not the reference's: {first}");
+    // the reference keeps each item as deriving gave it, and the corpus
+    // is held to it through what it reads back (the corpus layout's
+    // decision 1)
+    if let Some(unlike) = reference.unlike(held) {
+        panic!("the corpus is not the reference's: {unlike}");
     }
     // and the kept form holds every item of it: what is kept of each
     // comes back from its bytes as it was (`kept.rs`)
@@ -294,10 +291,11 @@ pub fn held_to_fresh<C: std::borrow::Borrow<Corpus>>(
     // id the reference holds, and none for an id nobody holds: the index
     // is no part of a corpus's equality, being made at its first use
     let by_id = |corpus: &Corpus, which: &str| {
-        for fresh in reference.items() {
-            let id = fresh.id();
+        for (at, id) in reference.ids().enumerate() {
             assert!(
-                corpus.held(id) == Some(fresh),
+                corpus
+                    .held(id)
+                    .is_some_and(|item| reference.holds(at, item)),
                 "the {which} load does not hand over {id} by its id as the reference holds it"
             );
         }
@@ -324,10 +322,9 @@ pub fn held_to_fresh<C: std::borrow::Borrow<Corpus>>(
             None => Corpus::load_split(s, intent, realm, held.membership, &mut split),
         }
         .unwrap();
-        assert!(
-            again == reference,
-            "a {which} load is not the reference's ({split:?})"
-        );
+        if let Some(unlike) = reference.unlike(&again) {
+            panic!("a {which} load is not the reference's ({split:?}): {unlike}");
+        }
         by_id(&again, which);
         (split, again)
     };
@@ -352,10 +349,9 @@ pub fn held_to_fresh<C: std::borrow::Borrow<Corpus>>(
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         if let Some(earlier) = last.get(&scope) {
             let advanced = earlier.advance(s, intent).unwrap();
-            assert!(
-                advanced == reference,
-                "a corpus advanced from the last one is not the reference's"
-            );
+            if let Some(unlike) = reference.unlike(&advanced) {
+                panic!("a corpus advanced from the last one is not the reference's: {unlike}");
+            }
             by_id(&advanced, "advanced");
             last.insert(scope, advanced);
         } else {

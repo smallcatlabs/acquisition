@@ -45,9 +45,8 @@ pub struct BodyRef<'a> {
 }
 
 /// An item in a corpus (the module doc). Two are equal where the items
-/// they stand for are, whatever corpus holds each: what a reference
-/// corpus is compared by.
-#[derive(Debug, Clone, Copy, PartialEq)]
+/// they stand for are, whatever corpus holds each.
+#[derive(Debug, Clone, Copy)]
 pub struct ItemRef<'a> {
     held: &'a Held,
 }
@@ -376,6 +375,21 @@ impl<'a> ItemRef<'a> {
     #[inline]
     pub fn is(self, other: ItemRef<'_>) -> bool {
         std::ptr::eq(self.held, other.held)
+    }
+
+    /// The item read back as a held item: its document, its place made,
+    /// and what the corpus holds beside them. What a corpus is compared
+    /// by (`Corpus::unlike`), and nothing that answers.
+    pub(crate) fn held(self) -> Held {
+        self.held.clone()
+    }
+}
+
+/// Two are equal where each reads back as the other says
+/// ([`Held::same`]), whatever corpus holds each.
+impl PartialEq for ItemRef<'_> {
+    fn eq(&self, other: &ItemRef<'_>) -> bool {
+        self.held().same(&other.held())
     }
 }
 

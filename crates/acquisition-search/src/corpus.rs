@@ -144,7 +144,7 @@
 //!   live items the read found there; the removed and the leagues the
 //!   scope's items sit in are the membership's, set here over its result.
 
-use std::borrow::Borrow;
+use std::borrow::{Borrow, Cow};
 use std::collections::{HashMap, HashSet};
 use std::hash::BuildHasher;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
@@ -509,6 +509,28 @@ impl Held {
         }
     }
 
+    /// Whether two held items say the same, bit for bit: equal, and their
+    /// kept bytes and their price's amount equal, which `==` on a number
+    /// is not where it is `-0.0` or a NaN. What a reference is compared by
+    /// ([`Corpus::unlike`]).
+    pub(crate) fn same(&self, other: &Held) -> bool {
+        let bits = |held: &Held| {
+            let amount = match &held.price {
+                Priced::Is(price) => price.amount.map(f64::to_bits),
+                _ => None,
+            };
+            let kept = Kept {
+                item: held.item.clone(),
+                class: held.class.clone(),
+                category: held.category.clone(),
+                note: held.note.clone(),
+                note_unread: held.note_unread,
+            };
+            (kept::encode(&[kept]), amount)
+        };
+        self == other && bits(self) == bits(other)
+    }
+
     /// What the join made of the item set in place: its price, its tab's
     /// `public` and what the item search shows of it.
     pub(crate) fn joined(&mut self, joined: price::Joined) {
@@ -630,12 +652,52 @@ impl Corpus {
     }
 }
 
-/// Two corpora are equal where everything they hold is, the index of ids
-/// aside: a function of the items, made or not as each was asked. Every
-/// field is named, so one added is compared or set aside here before it
-/// compiles.
-impl PartialEq for Corpus {
-    fn eq(&self, other: &Corpus) -> bool {
+/// The reference every corpus the tests are handed is held to
+/// ([`Corpus::derived_fresh`]; the corpus layout's decision 1): a corpus
+/// but its items, and each item as the structs deriving gave it, its
+/// place, class, category, price and what the site shows beside it. It
+/// holds no table, so a corpus whose tables lose anything is unequal to
+/// it.
+#[derive(Debug)]
+pub struct Reference {
+    corpus: Corpus,
+    items: Vec<Held>,
+}
+
+impl Reference {
+    /// What differs between `corpus` and this, the first thing named:
+    /// none where they are equal.
+    pub fn unlike(&self, corpus: &Corpus) -> Option<String> {
+        corpus.unlike(&self.corpus, self.items.iter().map(Cow::Borrowed))
+    }
+
+    /// Each item's id, in the order it holds them.
+    pub fn ids(&self) -> impl ExactSizeIterator<Item = &str> + '_ {
+        self.items.iter().map(|held| held.item.facts.id.as_str())
+    }
+
+    /// Whether `item` reads back as the item at `at` says.
+    pub fn holds(&self, at: usize, item: ItemRef<'_>) -> bool {
+        self.items
+            .get(at)
+            .is_some_and(|held| held.same(&item.held()))
+    }
+}
+
+impl Corpus {
+    /// What differs between this corpus and `other`, its items given apart
+    /// as held items, the first thing named: none where they are equal.
+    /// Beside the items every field is compared, the index of ids, a
+    /// function of the items, and how it was made aside; every field is
+    /// named, so one added is compared or set aside here before it
+    /// compiles. The items are equal where each reads back as the other
+    /// says, in order ([`Held::same`]), whatever tables hold them (the
+    /// corpus layout's decision 8).
+    fn unlike<'h>(
+        &self,
+        other: &Corpus,
+        items: impl ExactSizeIterator<Item = Cow<'h, Held>>,
+    ) -> Option<String> {
         let Corpus {
             basis,
             account_name,
@@ -643,7 +705,7 @@ impl PartialEq for Corpus {
             coverage,
             membership,
             gone,
-            items,
+            items: _,
             listings,
             games,
             table,
@@ -651,17 +713,54 @@ impl PartialEq for Corpus {
             locations,
             made: _,
         } = self;
-        *basis == other.basis
-            && *account_name == other.account_name
-            && *realm == other.realm
-            && *coverage == other.coverage
-            && *membership == other.membership
-            && *gone == other.gone
-            && *items == other.items
-            && *listings == other.listings
-            && *games == other.games
-            && *table == other.table
-            && *locations == other.locations
+        let beside = [
+            ("basis", *basis == other.basis),
+            ("account name", *account_name == other.account_name),
+            ("realm", *realm == other.realm),
+            ("coverage", *coverage == other.coverage),
+            ("membership", *membership == other.membership),
+            ("what left", *gone == other.gone),
+            ("listings", *listings == other.listings),
+            ("games", *games == other.games),
+            ("location table", *table == other.table),
+            ("locations", *locations == other.locations),
+        ];
+        if let Some((name, _)) = beside.iter().find(|(_, same)| !same) {
+            return Some(format!("its {name} differs"));
+        }
+        if self.items().len() != items.len() {
+            return Some(format!(
+                "it holds {} items where the other holds {}",
+                self.items().len(),
+                items.len()
+            ));
+        }
+        self.items()
+            .zip(items)
+            .enumerate()
+            .find_map(|(at, (item, other))| {
+                let read = item.held();
+                (!read.same(&other)).then(|| {
+                    format!("its item at {at} reads back as\n{read:#?}\nwhere the other holds\n{other:#?}")
+                })
+            })
+    }
+}
+
+/// Two corpora are equal where everything they hold is, each item read
+/// back (`Corpus::unlike`).
+impl PartialEq for Corpus {
+    fn eq(&self, other: &Corpus) -> bool {
+        self.unlike(other, other.items().map(|item| Cow::Owned(item.held())))
+            .is_none()
+    }
+}
+
+/// A corpus is its reference's where it holds what that says
+/// (`Corpus::unlike`).
+impl PartialEq<Reference> for Corpus {
+    fn eq(&self, other: &Reference) -> bool {
+        other.unlike(self).is_none()
     }
 }
 
@@ -1936,8 +2035,8 @@ impl Corpus {
         intent: &Annotations,
         realm: Option<&Realm>,
         membership: Membership,
-    ) -> Result<Corpus, SearchError> {
-        reread(|| {
+    ) -> Result<Reference, SearchError> {
+        let mut corpus = reread(|| {
             Self::read(
                 store,
                 intent,
@@ -1949,7 +2048,13 @@ impl Corpus {
                 None,
             )?
             .ok_or_else(moved)
-        })
+        })?;
+        // made by this read alone, so each is its own
+        let items = std::mem::take(&mut corpus.items)
+            .into_iter()
+            .map(|held| Arc::unwrap_or_clone(held))
+            .collect();
+        Ok(Reference { corpus, items })
     }
 
     /// [`Corpus::load_of`], its time added to `split` by where it went.
@@ -2800,7 +2905,69 @@ fn laid(mut items: Vec<Held>, passed_over: usize, items_at: HashMap<Coordinate, 
 
 #[cfg(test)]
 mod tests {
-    use super::{Basis, Revision, utc};
+    use super::{Basis, Held, Place, Revision, utc};
+    use crate::derive::{Facts, derive};
+
+    /// A held item of `body`, at a tab with nothing else said of it.
+    pub(crate) fn held_of(body: &str) -> Held {
+        let facts = Facts {
+            id: "i".to_string(),
+            realm: "pc".to_string(),
+            league: Some("Standard".to_string()),
+            location_kind: "stash".to_string(),
+            location_id: "t".to_string(),
+            container: None,
+            socketed_in: None,
+            first_seen: 0,
+            first_seen_age: None,
+            last_seen: 0,
+            last_seen_age: None,
+            removed_at: None,
+            removed_at_age: None,
+        };
+        Held::new(
+            derive(facts, body),
+            Place {
+                realm: "pc".to_string(),
+                league: Some("Standard".to_string()),
+                kind: "stash".to_string(),
+                id: "t".to_string(),
+                name: None,
+                tab_type: None,
+                parent: None,
+                container: None,
+                socketed_in: None,
+                cell: None,
+                fetched_at: None,
+                fetched_at_age: None,
+                public: None,
+                remove_only: None,
+            },
+            crate::class::Classed::BaseUnread,
+            crate::category::Category::none(),
+            crate::price::Priced::uncovered(),
+            crate::price::Sited::uncovered(),
+            None,
+            false,
+        )
+    }
+
+    /// The oracle holds a corpus to its reference bit for bit: a number
+    /// that `==` takes for another (`-0.0` for `0.0`) is unlike it, so a
+    /// table that loses the difference fails every test that holds it.
+    #[test]
+    fn a_held_item_is_the_same_only_bit_for_bit() {
+        let held = held_of(r#"{"explicitMods": ["+1 to Strength"]}"#);
+        let with = |n: f64| {
+            let mut held = held.clone();
+            held.item.lines[0].numbers[0] = Some(n);
+            held
+        };
+        let (zero, negative) = (with(0.0), with(-0.0));
+        assert!(zero == negative, "`==` takes the two zeros for one");
+        assert!(!zero.same(&negative), "the oracle took them for one");
+        assert!(zero.same(&zero.clone()));
+    }
 
     /// Each key the basis serializes to is one part's, once, and each
     /// part says its own key's value, so a field added to the struct and
