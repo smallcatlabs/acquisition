@@ -106,8 +106,9 @@ brief of its own with its decisions and done-when: `layout-0` to
 
 11. **The memory bar is a resident process's, at its worst.** One
     holder over the owner-shaped million, read as `vmmap`'s dirty
-    bytes (`footprint` leaves out pages that hold live data,
-    `reports/alloc.md`): after 40 loads by turns of membership, and
+    bytes with what it says was swapped (`footprint` leaves out pages
+    that hold live data, `reports/alloc.md`, and dirty leaves out what
+    the system compressed, `STEPS.md`, row 0): after 40 loads by turns of membership, and
     while a landed tab's next corpus is made with an ask still
     answering over the last, under 1 GB. So one corpus held is about
     500 B an item, all-in. The owner-shaped world repeats the copy's
