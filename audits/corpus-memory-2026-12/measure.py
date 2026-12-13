@@ -9,7 +9,7 @@ Standard library alone; it joins no gate stage. Take it alone on the
 machine (C185, a measurement runs alone): no build, gate or other run
 beside it.
 
-    python3 -I audits/corpus-memory-2026-12/measure.py STEP WORLD --out DIR [--asks A,B] [--runs N] [--step S]
+    python3 -I audits/corpus-memory-2026-12/measure.py STEP WORLD --out DIR [--worlds W] [--asks A,B] [--runs N] [--step S]
 
   STEP is one of:
     world     writes the world WORLD under DIR/worlds: a number of items,
@@ -59,7 +59,9 @@ beside it.
               responses it was written from)
 
   The asks are the example's nine: `tools/ask-times.py`'s eight and
-  `named`, every item ordered by name. `reload`'s landings are 40, each
+  `named`, every item ordered by name; `warm` asks `priced` again over a
+  scope that names every location holding an item (`scoped`) and over
+  one that names the first item's location (`one`). `reload`'s landings are 40, each
   read with an ask answering over the corpus before it.
 
   `phases` leaves the world's kept file written, so a walk, the savings,
@@ -67,7 +69,9 @@ beside it.
   as a resident program's next load does; each load's line says whether
   it derived (`locations_derived`).
 
-  WORLD names DIR/worlds/<WORLD>, a number naming `w<number>`; an
+  WORLD names W/<WORLD>, W being --worlds where it is given and
+  DIR/worlds where not, so one step's readings can go to an --out of
+  their own over the worlds another made; a number names `w<number>`; an
   absolute path names a store directory this driver did not make, which
   every step but world, owner, phases and reload's landings reads (each
   load may write its kept file there, as any search's does), its
@@ -84,7 +88,8 @@ tree's target: the release line of `tools/ask-times.py` (for `acq-mcp`, and
 then the examples `corpus-bytes` and `responses-world`.
 
 What it writes, under DIR:
-  worlds/<WORLD>/   each world it made, with the `corpus-bytes` file that
+  worlds/<WORLD>/   each world it made (under --worlds where it is
+                    given), with the `corpus-bytes` file that
                     marks it its own: it removes or rewrites a world, or
                     its `mock/derived` kept file, only where that file is
   readings/<WORLD>/<STEP>.jsonl   every line the example printed, each
@@ -231,10 +236,11 @@ def reading(pid, raw_stem):
 # ---- the runs ------------------------------------------------------------------------------------
 
 class Measure:
-    def __init__(self, out, world):
+    def __init__(self, out, world, worlds=None):
         home = os.path.abspath(os.environ.get("HINDSIGHT_DIR") or os.path.expanduser("~/.cache/acq-investigation"))
         self.out = os.path.abspath(out)
-        for path, what in ((home, "HINDSIGHT_DIR"), (self.out, "--out")):
+        self.worlds = os.path.abspath(worlds) if worlds else os.path.join(self.out, "worlds")
+        for path, what in ((home, "HINDSIGHT_DIR"), (self.out, "--out"), (self.worlds, "--worlds")):
             if os.path.commonpath([path, ROOT]) == ROOT:
                 fail(f"{what} is {path}, inside the tree: name a folder outside it")
         self.home = home
@@ -246,7 +252,7 @@ class Measure:
             self.world_name = os.path.basename(self.world)
             label = f"at-{self.world_name}"
         elif re.fullmatch(r"[A-Za-z0-9_-]+", world):
-            self.world = self.inside("worlds", world)
+            self.world = os.path.join(self.worlds, world)
             self.world_name = label = world
         else:
             fail(f"a world is a name of letters, digits, `-` and `_`, or an absolute path, not {world}")
@@ -389,11 +395,11 @@ class Measure:
 # ---- the steps -----------------------------------------------------------------------------------
 
 def world(m):
-    if os.path.isabs(m.world) and not m.world.startswith(os.path.join(m.out, "worlds") + os.sep):
+    if not m.world.startswith(m.worlds + os.sep):
         fail("a world this driver makes is named by a number, `onepass` or `owner-<n>`, never by a path")
     shaped = re.fullmatch(r"owner-(\d+)", m.world_name)
     if shaped:
-        source = facts_of(os.path.join(m.out, "worlds", "owner"))
+        source = facts_of(os.path.join(m.worlds, "owner"))
     else:
         module = ask_times()
         blob = subprocess.run(["git", "-C", ROOT, "cat-file", "blob", module.BODIES_BLOB], capture_output=True)
@@ -605,7 +611,7 @@ def copied(item, k, new_id):
 
 
 def owner(m):
-    if m.world != os.path.join(m.out, "worlds", "owner"):
+    if m.world != os.path.join(m.worlds, "owner"):
         fail("the owner-shaped copy is the world `owner`")
     source = os.path.join(m.home, "owner", "store", "mock")
     if not os.path.isdir(source):
@@ -621,6 +627,8 @@ def owner(m):
 
 
 ASK_NAMES = ["empty", "line", "total", "facts", "pattern", "counted", "priced", "sorted", "named"]
+# `priced` again, over a scope naming every location that holds an item, then one location
+SCOPED_NAMES = ["scoped", "one"]
 # the example's ninth ask, which ask-times.py does not ask, as `acq` words
 NAMED = ("every item ordered by name", ["--sort", "name"])
 
@@ -712,7 +720,7 @@ def savings(m):
 def warm(m):
     m.fresh("warm")
     lines, _ = m.run("warm", "warm", "--runs", str(m.runs))
-    asked = [line for line in lines if "warm" in line and line["warm"] != "check"]
+    asked = [line for line in lines if line.get("warm") in ASK_NAMES]
     # the example writes ask-times.py's eight asks as requests, then the
     # ninth: each is held to what `acq` matches for its words, so the two
     # lists stay one
@@ -935,7 +943,11 @@ def row(m, step):
     commits |= {g[-1]["commit"] for g in reload_runs if "commit" in g[-1]}
     if len(commits) != 1:
         fail(f"the readings are of {len(commits)} commits, {sorted(commits)}: run `yardstick` again")
-    missing = [a for a in ASK_NAMES if a not in warm_by] + (["oneshot"] if len(shots) < 2 else []) + \
+    # readings taken before the scoped cells were asked hold neither, and
+    # their cells say so; one without the other is no complete reading
+    scoped = [a for a in SCOPED_NAMES if a in warm_by]
+    missing = [a for a in ASK_NAMES + (SCOPED_NAMES if scoped else []) if a not in warm_by] + \
+        (["oneshot"] if len(shots) < 2 else []) + \
         (["reload"] if not reloads else [])
     if missing:
         fail(f"the readings lack {', '.join(missing)}: run `yardstick` first")
@@ -963,6 +975,7 @@ def row(m, step):
         f"{a_item('load', 'ids', 'dirty'):,} / {a_item('load', 'ids', 'zones'):,}",
         gone_cell,
         *(spread(warm_by[a]["ms"]) for a in ASK_NAMES),
+        *(spread(warm_by[a]["ms"]) if scoped else "–" for a in SCOPED_NAMES),
         f"{shown(statistics.median(loads['kept']))} / {shown(statistics.median(loads['derived']))}",
         f"{shown(first['ms'])} / {shown(statistics.median(warm_shots))} "
         f"({shown(min(warm_shots))}–{shown(max(warm_shots))})",
@@ -973,11 +986,13 @@ def row(m, step):
 
 def main():
     args = sys.argv[1:]
-    out, asks, runs, row_step, words = None, None, 11, None, []
+    out, worlds, asks, runs, row_step, words = None, None, None, 11, None, []
     while args:
         word = args.pop(0)
         if word == "--out" and args:
             out = args.pop(0)
+        elif word == "--worlds" and args:
+            worlds = args.pop(0)
         elif word == "--asks" and args:
             asks = args.pop(0).split(",")
         elif word == "--runs" and args and args[0].isdigit() and int(args[0]) >= 1:
@@ -993,7 +1008,7 @@ def main():
         name = f"w{name}"
     if not hasattr(os, "wait4"):
         fail("this platform has no wait4, which each run's peak is read from")
-    m = Measure(out, name)
+    m = Measure(out, name, worlds)
     m.asks, m.runs = asks, runs
     if step == "row":
         return row(m, row_step)

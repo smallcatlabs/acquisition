@@ -12,11 +12,11 @@ decimal (1 MB = 10^6 B).
 
 ## The table
 
-| Step | Commit | World | Items | Held, dirty / zones, B an item | Id index, dirty / zones, B an item | Gone | empty | line | total | facts | pattern | counted | priced | sorted | named | Load, kept / derived, ms | One-shot `acq`, first / warm, ms | Reloads' dirty, first / most, MB | A landing beside an ask, dirty most, MB |
-| ---: | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 0 | `9d1d63dfe` | owner | 44,103 | 7,445 / 6,435 | 43 / 140 | 553 (0.03 MB of ids) | 13.3 (11.9–13.7) | 4.16 (3.86–4.50) | 16.0 (15.1–16.8) | 3.24 (3.17–3.38) | 10.1 (8.05–11.2) | 26.9 (25.5–28.9) | 0.34 (0.33–0.39) | 4.39 (4.25–4.82) | 24.5 (24.1–25.3) | 90.4 / 857 | 771 / 104 (102–106) | 326 / 679 (93 Large empty) | none: the world holds no responses it was written from |
-| 0 | `9d1d63dfe` | owner-1000000 | 1,000,002 | 6,870 / 6,120 | 107 / 215 | 0 (0.00 MB of ids) | 487 (484–492) | 85.7 (82.9–92.1) | 320 (304–333) | 102 (101–106) | 243 (178–280) | 892 (882–904) | 13.3 (13.1–13.6) | 92.1 (88.8–97.3) | 910 (904–931) | 2,252 / 19,563 | 17,493 / 2,578 (2,551–2,625) | 6,872 / 12,885 (2,577 Large empty, 4,080 swapped) | 8,483 (40 landings) |
-| 0 | `9d1d63dfe` | w1000000 | 1,000,000 | 6,226 / 6,013 | 107 / 107 | 0 (0.00 MB of ids) | 214 (211–222) | 122 (104–124) | 329 (317–344) | 65.6 (64.2–66.3) | 296 (249–318) | 600 (598–606) | 48.9 (48.3–49.6) | 138 (133–145) | 600 (596–614) | 1,092 / 17,021 | 14,758 / 1,236 (1,211–1,242) | 6,442 / 13,744 (2,040 Large empty, 3,436 swapped) | 7,838 (40 landings) |
+| Step | Commit | World | Items | Held, dirty / zones, B an item | Id index, dirty / zones, B an item | Gone | empty | line | total | facts | pattern | counted | priced | sorted | named | scoped | one | Load, kept / derived, ms | One-shot `acq`, first / warm, ms | Reloads' dirty, first / most, MB | A landing beside an ask, dirty most, MB |
+| ---: | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 | `9d1d63dfe` | owner | 44,103 | 7,445 / 6,435 | 43 / 140 | 553 (0.03 MB of ids) | 13.3 (11.9–13.7) | 4.16 (3.86–4.50) | 16.0 (15.1–16.8) | 3.24 (3.17–3.38) | 10.1 (8.05–11.2) | 26.9 (25.5–28.9) | 0.34 (0.33–0.39) | 4.39 (4.25–4.82) | 24.5 (24.1–25.3) | – | – | 90.4 / 857 | 771 / 104 (102–106) | 326 / 679 (93 Large empty) | none: the world holds no responses it was written from |
+| 0 | `9d1d63dfe` | owner-1000000 | 1,000,002 | 6,870 / 6,120 | 107 / 215 | 0 (0.00 MB of ids) | 487 (484–492) | 85.7 (82.9–92.1) | 320 (304–333) | 102 (101–106) | 243 (178–280) | 892 (882–904) | 13.3 (13.1–13.6) | 92.1 (88.8–97.3) | 910 (904–931) | – | – | 2,252 / 19,563 | 17,493 / 2,578 (2,551–2,625) | 6,872 / 12,885 (2,577 Large empty, 4,080 swapped) | 8,483 (40 landings) |
+| 0 | `9d1d63dfe` | w1000000 | 1,000,000 | 6,226 / 6,013 | 107 / 107 | 0 (0.00 MB of ids) | 214 (211–222) | 122 (104–124) | 329 (317–344) | 65.6 (64.2–66.3) | 296 (249–318) | 600 (598–606) | 48.9 (48.3–49.6) | 138 (133–145) | 600 (596–614) | – | – | 1,092 / 17,021 | 14,758 / 1,236 (1,211–1,242) | 6,442 / 13,744 (2,040 Large empty, 3,436 swapped) | 7,838 (40 landings) |
 
 What each cell is, and the step of `measure.py` that read it:
 
@@ -36,6 +36,11 @@ What each cell is, and the step of `measure.py` that read it:
   `facts`, `pattern`, `counted`, `priced`, `sorted`), then `named`,
   every item ordered by name. A bar is met where the whole range is
   under it.
+- **scoped** and **one** (`warm`, as the nine are asked): `priced` over
+  a scope that names places (C204), every location that holds an item,
+  whose matches are the unscoped ask's, and the corpus's first item's
+  location alone. Readings taken before `layout-2` asked them hold
+  neither, and their cells are `–`.
 - **Load, kept / derived** (`phases`): the median of the loads of each
   kind in the phases' processes (20 each), in ms.
 - **One-shot `acq`** (`oneshot`): the release `acq --json search

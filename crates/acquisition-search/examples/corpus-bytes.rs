@@ -47,7 +47,10 @@
 //! - `savings`: what a layout would save, computed from the walk and the
 //!   vocabulary, never built, beside the kept form's bytes an item.
 //! - `warm`: a holder (`Holder::corpus`) loads, then each of the nine
-//!   asks `--runs` times (default 11) after one untimed, and the holder's
+//!   asks `--runs` times (default 11) after one untimed, then `priced`
+//!   so again over a scope that names places (C204): `scoped`, every
+//!   location that holds an item, whose matches are the unscoped ask's,
+//!   and `one`, the corpus's first item's location; then the holder's
 //!   check over the corpus it holds, as `keystroke-cost.rs` times it:
 //!   each one's median and range in milliseconds.
 //! - `sweep`: over scopes of the first tabs in the corpus's order that
@@ -1486,9 +1489,22 @@ fn scope_of(corpus: &Corpus, size: usize) -> Result<(Option<Vec<Value>>, usize),
     if size >= items.len() {
         return Ok((None, items.len()));
     }
+    let places = places_holding(items.iter().take(size));
+    let every = request(
+        &json!({ "view": { "rows": { "limit": 0 } } }),
+        Some(&places),
+        Membership::Live,
+    )?;
+    let held = acquisition_search::answer(corpus, &every)?.total.matched;
+    Ok((Some(places), held))
+}
+
+/// The location of each of `items`, each once in the order first met, as
+/// a scope names it.
+fn places_holding<'a>(items: impl IntoIterator<Item = &'a Arc<Held>>) -> Vec<Value> {
     let mut places: Vec<Value> = Vec::new();
     let mut seen: HashSet<(&str, &str, Option<&str>)> = HashSet::new();
-    for h in items.iter().take(size) {
+    for h in items {
         let p = &h.place;
         if seen.insert((&p.kind, &p.id, p.league.as_deref())) {
             let mut place = json!({ "kind": p.kind, "id": p.id });
@@ -1500,13 +1516,7 @@ fn scope_of(corpus: &Corpus, size: usize) -> Result<(Option<Vec<Value>>, usize),
             places.push(place);
         }
     }
-    let every = request(
-        &json!({ "view": { "rows": { "limit": 0 } } }),
-        Some(&places),
-        Membership::Live,
-    )?;
-    let held = acquisition_search::answer(corpus, &every)?.total.matched;
-    Ok((Some(places), held))
+    places
 }
 
 // ---- opening and the checkpoints ----------------------------------------------------------------
@@ -1740,10 +1750,31 @@ fn warm(store: &Store, intent: &Annotations, o: &Options) -> Result<(), Failed> 
         "load",
         json!({ "items": corpus.items().len(), "load_ms": ms_since(t) }),
     );
+    let mut priced = None;
     for (name, ask) in asks() {
         let r = request(&ask, None, Membership::Live)?;
         let (times, matched) = timed(&corpus, &r, None, o.runs)?;
         out(json!({ "warm": name, "matched": matched, "ms": times }));
+        if name == "priced" {
+            priced = Some((ask, matched));
+        }
+    }
+    let (priced, unscoped) = priced.ok_or("the nine asks hold no `priced`")?;
+    // a scope that names places (C204): every location that holds an
+    // item, whose answer is the unscoped one's, then the first item's
+    // location alone
+    let every = places_holding(corpus.items());
+    let one = places_holding(corpus.items().first());
+    for (name, places) in [("scoped", every), ("one", one)] {
+        let r = request(&priced, Some(&places), Membership::Live)?;
+        let (times, matched) = timed(&corpus, &r, None, o.runs)?;
+        if name == "scoped" && matched != unscoped {
+            return Err(format!(
+                "`priced` over every location that holds an item matched {matched}, and over the corpus {unscoped}"
+            )
+            .into());
+        }
+        out(json!({ "warm": name, "matched": matched, "places": places.len(), "ms": times }));
     }
     let mut times = Vec::with_capacity(o.runs);
     holder.corpus(&live, store, intent)?;
