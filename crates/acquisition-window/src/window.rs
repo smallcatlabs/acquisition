@@ -350,8 +350,8 @@ impl Listed<'_> {
             return Ok(None);
         };
         let lies = [
-            Some(&held.place().id),
-            held.place().parent.as_ref().map(|p| &p.id),
+            Some(held.place().id()),
+            held.place().parent().map(|p| p.id.as_str()),
         ];
         for segment in outline.segments() {
             let Segment::Items(items) = segment else {
@@ -360,11 +360,11 @@ impl Listed<'_> {
             if !items
                 .scope
                 .iter()
-                .any(|place| lies.contains(&Some(&place.id)))
+                .any(|place| lies.contains(&Some(place.id.as_str())))
             {
                 continue;
             }
-            if let Some(nth) = outline::nth_of(self.under(search), items, held.id())? {
+            if let Some(nth) = outline::nth_of(self.under(search), items, &held.id().text())? {
                 return Ok(outline.row_of(items, nth));
             }
         }
@@ -377,8 +377,8 @@ impl Listed<'_> {
             .pick()
             .and_then(|id| self.corpus.held(id))
             .filter(|held| {
-                held.place().realm == self.league.realm
-                    && held.place().league.as_deref() == Some(self.league.name.as_str())
+                held.place().realm() == self.league.realm
+                    && held.place().league() == Some(self.league.name.as_str())
             })
     }
 
@@ -527,7 +527,7 @@ fn card(held: ItemRef<'_>) -> Card {
         frame: item.frame.clone(),
         icon: item.icon.clone(),
         blocks: acquisition_search::panel::panel(&item),
-        lies: lies(held.place()),
+        lies: lies(&held.place().made()),
     }
 }
 

@@ -107,19 +107,19 @@
 //!   (C204, `answer.rs`) reads those ranges alone, in this order, and its
 //!   coverage is the one derivation over their live locations
 //!   (`Corpus::coverage_of`).
-//! - **A live corpus is made a location at a time.** Each location's
-//!   header is read once into its place (`LocationPlace`); its items
-//!   name what they are socketed in from its own items, and one whose
-//!   holder lies at another location from the whole corpus, through the
-//!   index of ids, which is made then or at its first use; its range and
-//!   its count are its block's length. Each item is made once, by the
-//!   one placement (`Placing`), into the `Arc<Held>` the corpus holds it
-//!   in, on the thread that reads its location's bytes: placed, and its
-//!   sockets named within its location, whole but its price. What is set
-//!   after — a socket named from another location, the price and
-//!   `public` — is set through `Arc::make_mut`: in place while the item
-//!   is the read's alone, on a clone where an earlier corpus shares it.
-//!   Nothing is changed through an `Arc` a corpus has handed out.
+//! - **A corpus holds its items in the normal form, a location at a
+//!   time** (`form.rs`; the corpus layout's decisions 1 to 7). Each
+//!   location's items are derived, or decoded from what is kept of them,
+//!   into the structs, made into a body over the corpus's tables of
+//!   distinct values on the thread that reads them, and dropped: no load
+//!   holds the structs of more than the locations in hand. A body's items
+//!   name what they are socketed in from its own items; one whose holder
+//!   lies at another location takes its name from the whole read, on the
+//!   location's placement. Each location's header is read once into its
+//!   place (`LocationPlace`), and its placement holds that, the reason an
+//!   unreadable tab type adds, those names and its items' prices: made
+//!   once the prices are joined, and changed by nothing after. Every item
+//!   is read through the handles (`handle.rs`).
 //! - **The next corpus is made from the last** ([`Corpus::advance`], what
 //!   a [`Holder`] does when its corpus is no longer current). A live
 //!   corpus records how it made each holding, one of no items too: the
@@ -129,13 +129,17 @@
 //!   its container (`listing::Container`) — with the rows each frame was
 //!   read with. The next read takes a holding as a candidate where both
 //!   keys are present and equal, the header reads it alike and its sockets
-//!   were named within: its items are the earlier corpus's own, and it is
+//!   were named within: its body is the earlier corpus's own, and it is
 //!   asked of neither the kept file nor the rows. Once the frames are
 //!   read, a candidate the same frame takes, its container read alike and
-//!   that frame's rows equal as values, is carried whole; any other is
-//!   priced again from clones of its items (`price::join_blocks`). Under
-//!   `all` or `removed`, or where the store's name or account moved, the
-//!   next is a load; the reference records nothing.
+//!   that frame's rows equal as values, is carried whole, its placement
+//!   too; any other is priced again on a placement of its own, its body
+//!   untouched (`price::join_blocks`). The new bodies are made over the
+//!   earlier corpus's tables and add at most one segment to them; where
+//!   those tables hold twice what the lineage's last whole load made them
+//!   hold, the next is a whole load (decision 2). Under `all` or
+//!   `removed`, or where the store's name or account moved, the next is a
+//!   load; the reference records nothing.
 //! - **Coverage is stated from the header**: a folder is a row no fetch
 //!   fills and is counted apart; a location never fetched is one no item
 //!   predicate supports a claim about (invariant 6 of the surface). The
@@ -144,7 +148,7 @@
 //!   live items the read found there; the removed and the leagues the
 //!   scope's items sit in are the membership's, set here over its result.
 
-use std::borrow::{Borrow, Cow};
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::hash::BuildHasher;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
@@ -176,7 +180,10 @@ use crate::totals::{self, TOTALS_TABLE_VERSION, TotalsTable};
 
 mod form;
 mod handle;
-pub use handle::{BodyRef, ItemRef, LineRef, PropRef, SocketRead, Sockets, Where};
+pub(crate) use handle::Lone;
+pub use handle::{
+    BodyRef, Id, IdText, ItemRef, LineRef, PlaceRef, PropRef, SocketRead, Sockets, Where,
+};
 
 /// The version of [`derive()`]'s reading of a body: it moves when the same
 /// body would derive to another item.
@@ -446,9 +453,11 @@ pub struct Named {
     pub name: Option<String>,
 }
 
-/// One held item: what the body says, where it is, what the class table
-/// says of it, what the category ids answer of it, and what the listing
-/// state prices it at.
+/// One item as the structs say it: what the body says, where it is,
+/// what the class table says of it, what the category ids answer of it,
+/// and what the listing state prices it at. What the reference holds
+/// each item as, and what a corpus's item is read back to and compared
+/// by ([`ItemRef`]'s `held`); no corpus holds one.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Held {
     item: Item,
@@ -470,8 +479,7 @@ pub(crate) struct Held {
 }
 
 impl Held {
-    /// A held item of its parts, as a corpus holds each of its items: the
-    /// one maker outside the corpus's own loads (`show`'s item).
+    /// A held item of its parts: what an item reads back as.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn new(
         item: Item,
@@ -492,20 +500,6 @@ impl Held {
             site,
             note,
             note_unread,
-        }
-    }
-
-    /// What is kept of it (`kept.rs`): the item without the reason its
-    /// place added, its class, its category and its raw note.
-    pub(crate) fn kept(&self) -> Kept {
-        let mut item = self.item.clone();
-        item.unread.retain(|unread| unread.part != Part::TabType);
-        Kept {
-            item,
-            class: self.class.clone(),
-            category: self.category.clone(),
-            note: self.note.clone(),
-            note_unread: self.note_unread,
         }
     }
 
@@ -567,9 +561,10 @@ pub struct Corpus {
     /// also a live location's, and the latest time where two rows share
     /// one. What an `id:` that matches nothing is looked up in.
     pub(crate) gone: HashMap<String, Left>,
-    /// Each item whole, its price joined, and shared from then on: a
-    /// corpus hands its items out and changes none of them.
-    pub(crate) items: Vec<Arc<Held>>,
+    /// Its items in the normal form (`form.rs`), their prices joined,
+    /// and shared from then on: a corpus hands its items out through the
+    /// handles and changes none of them.
+    pub(crate) form: form::Form,
     /// The realm's location lists, each with its realm, its league
     /// (`None`: the character list) and when it was last seen.
     pub(crate) listings: Vec<ListingSeen>,
@@ -676,52 +671,6 @@ impl Reference {
         self.items.iter().map(|held| held.item.facts.id.as_str())
     }
 
-    /// What the normal form of its items loses, the first item named: its
-    /// items made into bodies a location at a time, over one segment, and
-    /// read back. Held beside the structs until the corpus holds the form.
-    pub fn form_unlike(&self) -> Option<String> {
-        let mut making = form::Making::over(&form::Tables::default());
-        let mut bodies = Vec::new();
-        let mut at = 0;
-        while at < self.items.len() {
-            let here = &self.items[at].item.facts;
-            let len = self.items[at..]
-                .iter()
-                .take_while(|held| {
-                    let f = &held.item.facts;
-                    (&f.location_kind, &f.location_id, &f.realm, &f.league)
-                        == (
-                            &here.location_kind,
-                            &here.location_id,
-                            &here.realm,
-                            &here.league,
-                        )
-                })
-                .count();
-            let kept: Vec<Kept> = self.items[at..at + len].iter().map(Held::kept).collect();
-            bodies.push((at, making.body(&kept)));
-            at += len;
-        }
-        let Some(tables) = making.tables() else {
-            return Some("its tables hold more than a number names".to_string());
-        };
-        for (start, body) in &bodies {
-            for (row, fixed) in body.fixed.iter().enumerate() {
-                let held = &self.items[start + row];
-                let back = form::kept(&tables, fixed, &body.run);
-                let want = held.kept();
-                let bits = |kept: Kept| kept::encode(&[kept]);
-                if back != want || bits(back.clone()) != bits(want.clone()) {
-                    return Some(format!(
-                        "its item at {} reads back as {back:?} where it holds {want:?}",
-                        start + row
-                    ));
-                }
-            }
-        }
-        None
-    }
-
     /// Whether `item` reads back as the item at `at` says.
     pub fn holds(&self, at: usize, item: ItemRef<'_>) -> bool {
         self.items
@@ -751,7 +700,7 @@ impl Corpus {
             coverage,
             membership,
             gone,
-            items: _,
+            form: _,
             listings,
             games,
             table,
@@ -1049,10 +998,23 @@ pub(crate) fn locations(header: &CorpusHeader) -> Locations<'_> {
 /// in the order they lie in before any header is read (`gather_kept`).
 pub(crate) fn cell_of(item: &crate::derive::Item) -> Option<crate::derive::Cell> {
     let facts = &item.facts;
-    item.cell.filter(|_| {
-        facts.socketed_in.is_none()
-            && (facts.location_kind == "stash" || facts.container.as_deref() == Some("inventory"))
-    })
+    cell_at(
+        item.cell,
+        facts.socketed_in.is_some(),
+        &facts.location_kind,
+        facts.container.as_deref(),
+    )
+}
+
+/// [`cell_of`] of an item's parts: the cell its body names, whether it
+/// is socketed, its location's kind and its container. The one rule.
+pub(crate) fn cell_at(
+    cell: Option<crate::derive::Cell>,
+    socketed: bool,
+    kind: &str,
+    container: Option<&str>,
+) -> Option<crate::derive::Cell> {
+    cell.filter(|_| !socketed && (kind == "stash" || container == Some("inventory")))
 }
 
 /// The place with its item's cell ([`cell_of`]).
@@ -1357,173 +1319,118 @@ pub(crate) fn timed<T>(
     out
 }
 
-/// What a read made of the store's rows: the items in the corpus's
-/// order, each whole but for its price, and what the corpus says of them
-/// beside the header. A live load makes it a location at a time
-/// (`gather_kept`); the reference by its passes over every item
-/// ([`laid`]). [`assemble`] reads none of the items.
+/// What a read made of the store's rows beside its items: what the
+/// corpus says of them beside the header. A read through the normal form
+/// makes it with the form ([`Laid`]); the reference by its passes over
+/// every item ([`laid`]). [`assemble`] reads none of the items.
 struct Gathered {
-    /// The items in the corpus's order (the module doc, "The order"),
-    /// what each is socketed in named: each whole but its price, made by
-    /// this read or carried from an earlier corpus that shares it.
-    items: Vec<Arc<Held>>,
+    /// How many items the read holds.
+    count: usize,
     /// Under `removed`, the live items the read handed over: counted for
     /// the scope block and never derived.
     passed_over: usize,
     /// The live items at each location, for the scope's never fetched by
     /// type (C118), whatever the membership.
     items_at: HashMap<Coordinate, i64>,
-    /// Where each location's items lie in `items`.
+    /// Where each location's items lie in the corpus's order.
     ranges: HashMap<Coordinate, std::ops::Range<usize>>,
-    /// Where each item lies in `items` by its id, where it was made.
+    /// Where each item lies by its id, where the read made it.
     ids: OnceLock<HashMap<String, usize>>,
-    /// How many of `items` are removed, and the leagues those sit in.
+    /// How many of the items are removed, and the leagues those sit in.
     removed: usize,
     removed_leagues: Vec<String>,
-    /// Under a live read through the kept form, each holding as it was
-    /// placed; none on the reference's passes.
+}
+
+/// A read's items in the normal form, before their prices (`form.rs`):
+/// the tables, and each location that holds items in the corpus's order
+/// ([`Lying`]); under a live read, each holding as it was placed.
+struct Laid {
+    tables: form::Tables,
+    lying: Vec<Lying>,
     placed: Option<Vec<Placed>>,
 }
 
-/// An item as the join asks it: its facts, its raw note and whether the
-/// store could read it.
-fn asked_of(held: &Arc<Held>) -> price::Asked<'_> {
-    (
-        &held.item.facts,
-        held.note.as_deref(),
-        held.note_unread,
-        price::stack_of(&held.item, &held.class),
-    )
+/// One location that holds items, as a read lays it: its body, made by
+/// this read or carried with its placement from an earlier corpus that
+/// shares it; what the header reads of it; and the names its items
+/// socketed in another location's item take, by where they lie.
+struct Lying {
+    body: Arc<form::Body>,
+    carried: Option<Arc<form::Placement>>,
+    place: LocationPlace,
+    elsewhere: Box<[(u32, Option<String>)]>,
 }
 
-/// The one placement of a live read: a location's items, fed one at a
-/// time as they are read, each made into the `Arc<Held>` the corpus will
-/// hold — its place from the location's header reading, its cell, and
-/// the reason the tab's type adds to its unread — on the thread that
-/// reads them; and, once the block is whole ([`Placing::whole`]), what
-/// each is socketed in named from the block's own items.
-struct Placing<'a> {
-    location: &'a LocationPlace,
-    unread: Option<Unread>,
-    items: Vec<Arc<Held>>,
-    /// Where among `items` lie those socketed in another item.
-    socketed: Vec<usize>,
-}
-
-impl<'a> Placing<'a> {
-    /// The placement of a location the header reads as `location`, room
-    /// made for `reserve` items.
-    fn new(location: &'a LocationPlace, reserve: usize) -> Placing<'a> {
-        Placing {
-            location,
-            unread: tab_type_unread(&location.place(None, None)),
-            items: Vec::with_capacity(reserve),
-            socketed: Vec::new(),
-        }
-    }
-
-    /// The next of the location's items, in the order they lie in, made
-    /// whole but its price and what it is socketed in by name.
-    fn place(&mut self, kept: Kept) {
-        let Kept {
-            mut item,
-            class,
-            category,
-            note,
-            note_unread,
-        } = kept;
-        let mut place = self
-            .location
-            .place(item.facts.container.clone(), item.facts.socketed_in.clone());
-        place.cell = cell_of(&item);
-        if place.socketed_in.is_some() {
-            self.socketed.push(self.items.len());
-        }
-        item.unread.extend(self.unread.clone());
-        self.items.push(Arc::new(Held {
-            category,
-            class,
-            item,
-            place,
-            // joined once the read is done
-            price: Priced::open(price::PriceGap::Uncovered, "not joined yet"),
-            site: price::Sited::uncovered(),
-            note,
-            note_unread,
-        }));
-    }
-
-    /// The block, each item socketed in one of its own named by it, and
-    /// where lie those whose holder it does not hold, for the whole
-    /// corpus to name.
-    fn whole(self) -> Block {
-        let Placing {
-            mut items,
-            socketed,
-            ..
-        } = self;
-        let mut elsewhere = Vec::new();
-        if !socketed.is_empty() {
-            let holders = holders_in(&items);
-            for at in socketed {
-                // made here and shared with nothing yet: set in place
-                let Some(parent) = &mut Arc::make_mut(&mut items[at]).place.socketed_in else {
-                    continue;
-                };
-                match holders.get(parent.id.as_str()) {
-                    Some(name) => parent.name.clone_from(name),
-                    None => elsewhere.push(at),
+impl Laid {
+    /// Each item socketed in an item of another location named from the
+    /// whole read: its holder is the first item of that id in the
+    /// corpus's order, under a live read, or the last that is socketed in
+    /// none, under `all` and `removed` (where every socketed item asks),
+    /// as the reference names them ([`name_sockets`]). An item a holder
+    /// is socketed in itself, or none found, names none.
+    fn name_elsewhere(&mut self, last_unsocketed: bool) {
+        let tables = &self.tables;
+        let mut wanted: HashMap<String, Option<(usize, u32)>> = HashMap::new();
+        for lying in &self.lying {
+            for (row, fixed) in lying.body.fixed.iter().enumerate() {
+                if fixed.holder.is_none()
+                    && let Some(id) = handle::socketed_in(tables, &lying.body, row as u32)
+                {
+                    wanted.insert(id.to_string(), None);
                 }
             }
         }
-        Block { items, elsewhere }
-    }
-}
-
-/// A location's items as a live read lays them, in the order they lie
-/// in, each whole but its price: made by this read ([`Placing`]), with
-/// where among them lie those socketed in an item of another location;
-/// or carried from an earlier corpus, which named every socket within.
-struct Block {
-    items: Vec<Arc<Held>>,
-    elsewhere: Vec<usize>,
-}
-
-impl Block {
-    /// The block a location's kept bytes make under the header's reading
-    /// of it, read as a sequence (`kept::read_each`), each item placed
-    /// before the next is read: none, a miss, where the bytes do not read
-    /// whole, and what was placed of them is dropped.
-    fn read(location: &LocationPlace, bytes: &[u8]) -> Option<Block> {
-        kept::read_each(bytes, |count| Placing::new(location, count), Placing::place)
-            .map(Placing::whole)
-    }
-
-    /// The block derived items make under the header's reading of their
-    /// location, where the bytes they were written as do not read back.
-    fn of(location: &LocationPlace, items: Vec<Kept>) -> Block {
-        let mut placing = Placing::new(location, items.len());
-        for kept in items {
-            placing.place(kept);
+        if wanted.is_empty() {
+            return;
         }
-        placing.whole()
-    }
-
-    /// The least item id, which orders a tab's id in two leagues.
-    fn least(&self) -> Option<&str> {
-        self.items
+        for (n, lying) in self.lying.iter().enumerate() {
+            for row in 0..lying.body.fixed.len() as u32 {
+                let body = handle::BodyRef::bare(tables, &lying.body, row);
+                if last_unsocketed && body.is_socketed() {
+                    continue;
+                }
+                if let Some(found) = wanted.get_mut(&*body.id().text())
+                    && (last_unsocketed || found.is_none())
+                {
+                    *found = Some((n, row));
+                }
+            }
+        }
+        let names: Vec<Vec<(u32, Option<String>)>> = self
+            .lying
             .iter()
-            .map(|held| held.item.facts.id.as_str())
-            .min()
+            .map(|lying| {
+                (0..lying.body.fixed.len() as u32)
+                    .filter(|&row| lying.body.fixed[row as usize].holder.is_none())
+                    .filter_map(|row| {
+                        let id = handle::socketed_in(tables, &lying.body, row)?;
+                        let name = wanted
+                            .get(id)
+                            .copied()
+                            .flatten()
+                            .map(|(n, at)| handle::BodyRef::bare(tables, &self.lying[n].body, at))
+                            .filter(|holder| !holder.is_socketed())
+                            .and_then(handle::BodyRef::holder_name);
+                        Some((row, name))
+                    })
+                    .collect()
+            })
+            .collect();
+        for (lying, names) in self.lying.iter_mut().zip(names) {
+            if !names.is_empty() {
+                lying.elsewhere = names.into_boxed_slice();
+            }
+        }
     }
 }
 
 /// One holding of a live read as it was placed: the holding, by its
 /// coordinate too; the key its items were read under; its header's
 /// reading; whether every item socketed in it was named from its own
-/// items; where its items lie, an empty range where it holds none; and,
-/// where an earlier corpus's items stand for it (a candidate), what their
-/// prices rested on there.
+/// items; where its items lie, an empty range where it holds none, and
+/// where among the read's lying locations; and, where an earlier
+/// corpus's items stand for it (a candidate), what their prices rested on
+/// there.
 struct Placed {
     at: Holding,
     coordinate: Coordinate,
@@ -1531,6 +1438,7 @@ struct Placed {
     place: LocationPlace,
     within: bool,
     range: std::ops::Range<usize>,
+    lying: Option<usize>,
     was: Option<Option<price::Rested>>,
 }
 
@@ -1555,24 +1463,12 @@ fn scoped(named: Option<Realm>, header: &CorpusHeader) -> Result<Realm, SearchEr
     })
 }
 
-/// What a read hands out of the store's callback: the corpus but its
-/// items; the items it is to hold, each whole but its price, those it
-/// made shared with nothing and those it carried as the earlier corpus
-/// shares them; the leagues their prices are read for; and, under a
-/// live read, each holding as it was placed. Outside the read the prices
-/// are joined, the basis checked, and only then are the prices put and
-/// the items handed to the corpus (`Corpus::read`).
-struct Unpriced {
-    corpus: Corpus,
-    items: Vec<Arc<Held>>,
-    leagues: price::Leagues,
-    placed: Option<Vec<Placed>>,
-}
-
-/// The corpus of what a read gathered, its items apart ([`Unpriced`]):
-/// everything made from the header the rows were read under, and so made
-/// again at every read, the kept form's included (`kept.rs`). It reads
-/// none of the items: what is said of them the read gathered.
+/// The corpus of what a read gathered, its items apart: everything made
+/// from the header the rows were read under, and so made again at every
+/// read, the kept form's included (`kept.rs`), and the leagues its
+/// prices are read for. It reads none of the items: what is said of
+/// them the read gathered. The items are handed to it once priced
+/// (`Corpus::read`).
 #[allow(clippy::too_many_arguments)]
 fn assemble(
     store: &Store,
@@ -1582,16 +1478,15 @@ fn assemble(
     intent_revision: i64,
     gathered: Gathered,
     split: &mut Option<&mut Split>,
-) -> Unpriced {
+) -> (Corpus, price::Leagues) {
     let Gathered {
-        items,
+        count,
         passed_over,
         items_at,
         ranges,
         ids,
         removed,
         removed_leagues,
-        placed,
     } = gathered;
     let after_rows = started(split);
     let in_realm = |of: &str| match &realm {
@@ -1657,9 +1552,8 @@ fn assemble(
             (l.clone(), items_at.get(&at).copied().unwrap_or(0))
         })
         .collect();
-    let count = items.len();
-    let read = Unpriced {
-        corpus: Corpus {
+    let read = (
+        Corpus {
             basis: Basis::of(store, header, intent_revision),
             account_name: header.account_name.clone(),
             coverage: Coverage {
@@ -1698,41 +1592,42 @@ fn assemble(
             membership,
             gone,
             // handed over once priced (`Corpus::read`)
-            items: Vec::new(),
+            form: form::Form::default(),
             table,
             ids,
             locations: located,
             // recorded once the prices are joined (`Corpus::read`)
             made: None,
         },
-        items,
         leagues,
-        placed,
-    };
+    );
     stopped(split, |s| &mut s.after_rows, after_rows);
     read
 }
 
-/// The live items of the scope, each location's from what is kept of it
-/// where its key stands and derived from its rows where none does
-/// (`kept.rs`): the store is asked for the rows of the locations that
-/// missed and of no other. What was derived is encoded and read back
-/// from its bytes, so the first read and the next hold what the same
-/// bytes say, and is pushed onto `keep` under its key, where it has one,
-/// for the caller to keep once the facts read has ended. Each location's
-/// items are made where its bytes are read, on the thread that reads
-/// them, by the one placement ([`Placing`]), each into the `Arc<Held>`
-/// the corpus will hold; what is left here is the order of locations,
-/// their ranges, and the names of the items socketed in another
-/// location's.
+/// The live items of the scope in the normal form (`form.rs`), each
+/// location's made from what is kept of it where its key stands and
+/// derived from its rows where none does (`kept.rs`): the store is asked
+/// for the rows of the locations that missed and of no other. What was
+/// derived is encoded and read back from its bytes, so the first read and
+/// the next hold what the same bytes say, and is pushed onto `keep` under
+/// its key, where it has one, for the caller to keep once the facts read
+/// has ended. Each location's items are decoded on the workers and made
+/// into a body on the caller's thread as each is handed back, and the
+/// structs are dropped there (`kept::decode_each`): no load holds the
+/// structs of more than the locations in hand. What is left here is the
+/// order of locations, their ranges, and the names of the items socketed
+/// in another location's.
 ///
 /// Where `earlier` is a live corpus of this scope, store and account, a
 /// location is a candidate where it records one at the same coordinate,
 /// both keys are present and equal, the header reads it alike
 /// ([`LocationPlace`]) and every item socketed in it was named from its
-/// own items: its items are the earlier corpus's own, and it is asked of
-/// neither the kept file nor the rows. Whether their prices stand too is
-/// the join's to say, once the frames are read (`Corpus::read`).
+/// own items: its body and placement are the earlier corpus's own, and it
+/// is asked of neither the kept file nor the rows. Whether its prices
+/// stand too is the join's to say, once the frames are read
+/// (`Corpus::read`). The new bodies are made over the earlier corpus's
+/// tables, and add at most one segment to them.
 #[allow(clippy::too_many_arguments)]
 fn gather_kept(
     store: &Store,
@@ -1746,7 +1641,7 @@ fn gather_kept(
     workers: Option<usize>,
     split: &mut Option<&mut Split>,
     keep: &mut Vec<acquisition_store::derived::Kept>,
-) -> anyhow::Result<Gathered> {
+) -> anyhow::Result<(Gathered, Laid)> {
     // no realm named over a store holding one reads every realm, which is
     // that one: the filter then drops nothing
     let holdings: Vec<&Holding> = holdings
@@ -1758,7 +1653,7 @@ fn gather_kept(
         .collect();
     let keys: Vec<Option<Vec<u8>>> = holdings.iter().map(|at| kept::key(at)).collect();
     // each location's coordinate and its header's reading, made once, and
-    // the earlier corpus's items where they stand for it
+    // the earlier corpus's body and placement where they stand for it
     let from = started(split);
     let coordinates: Vec<Coordinate> = holdings
         .iter()
@@ -1769,7 +1664,8 @@ fn gather_kept(
         .map(|at| LocationPlace::of(index, &at.realm, at.league.as_deref(), &at.kind, &at.id))
         .collect();
     let made = earlier.and_then(|earlier| Some((earlier, earlier.made.as_ref()?)));
-    type Carried = Option<Vec<Arc<Held>>>;
+    // carried: the earlier holding, none where it held no items
+    type Carried = Option<Option<form::Holding>>;
     type Was = Option<Option<price::Rested>>;
     let (mut carried, mut was): (Vec<Carried>, Vec<Was>) = (0..holdings.len())
         .map(|n| {
@@ -1784,17 +1680,19 @@ fn gather_kept(
             if !(keyed && then.place == places[n] && then.within) {
                 return (None, None);
             }
-            let items = earlier
+            let holding = earlier
                 .table
                 .number_at(&coordinates[n])
-                .map_or_else(Vec::new, |at| {
-                    earlier.items[earlier.table.rows[at].range.clone()].to_vec()
-                });
-            (Some(items), Some(then.priced.clone()))
+                .map(|at| earlier.table.rows[at].range.clone())
+                .filter(|range| !range.is_empty())
+                .map(|range| earlier.form.at(range.start).0.clone());
+            (Some(holding), Some(then.priced.clone()))
         })
         .unzip();
+    let none = form::Tables::default();
+    let mut making = form::Making::over(made.map_or(&none, |(earlier, _)| &earlier.form.tables));
     stopped(split, |s| &mut s.placing, from);
-    let mut found: Vec<Option<Block>> = holdings.iter().map(|_| None).collect();
+    let mut found: Vec<Option<Arc<form::Body>>> = holdings.iter().map(|_| None).collect();
     {
         // each location that has a key and no carried items is asked for
         // by its slot and that key: the store hands over the bytes kept
@@ -1814,23 +1712,34 @@ fn gather_kept(
         let workers = workers.unwrap_or_else(|| kept::workers_for(slots.len()));
         let from = started(split);
         // the store's call by its own ends, and the time inside each hit:
-        // the decode and the placing on the caller's thread, the copy and
+        // the decode and the making on the caller's thread, the copy and
         // the hand-over on workers
         let mut handing = Duration::ZERO;
         let mut reading = Duration::ZERO;
-        // a hit is placed under the header's reading of the holding its
-        // slot was asked for: where a holding before it is carried, the
-        // hit's place among the slots is not that holding's
-        let make = |asked: usize, bytes: &[u8]| Block::read(&places[slots[asked].0], bytes);
-        let (decoded, workers) = kept::decode_asked(slots.len(), workers, make, |hit| {
-            let read_from = from.map(|_| Instant::now());
-            store.kept(kept::KIND, asked, |asked, value| {
-                let from = from.map(|_| Instant::now());
-                hit(asked, value);
-                handing += from.map_or(Duration::ZERO, |from| from.elapsed());
-            });
-            reading = read_from.map_or(Duration::ZERO, |from| from.elapsed());
-        });
+        let decode = |_: usize, bytes: &[u8]| -> Option<Vec<Kept>> { read_kept(bytes) };
+        // a hit is made a body of the holding its slot was asked for:
+        // where a holding before it is carried, the hit's place among the
+        // slots is not that holding's
+        let took = |asked: usize, kept: Option<Vec<Kept>>| {
+            if let Some(kept) = kept {
+                found[slots[asked].0] = Some(Arc::new(making.body(&kept)));
+            }
+        };
+        let workers = kept::decode_each(
+            slots.len(),
+            workers,
+            decode,
+            |hit| {
+                let read_from = from.map(|_| Instant::now());
+                store.kept(kept::KIND, asked, |asked, value| {
+                    let from = from.map(|_| Instant::now());
+                    hit(asked, value);
+                    handing += from.map_or(Duration::ZERO, |from| from.elapsed());
+                });
+                reading = read_from.map_or(Duration::ZERO, |from| from.elapsed());
+            },
+            took,
+        );
         if let (Some(split), Some(from)) = (split.as_deref_mut(), from) {
             split.workers = split.workers.max(workers);
             // one rule at any number of workers, so a spawn the system
@@ -1838,9 +1747,6 @@ fn gather_kept(
             let read = reading.saturating_sub(handing);
             split.kept_read += read;
             split.kept_decode += from.elapsed().saturating_sub(read);
-        }
-        for ((n, _), block) in slots.iter().zip(decoded) {
-            found[*n] = block;
         }
     }
     for (n, at) in holdings.iter().enumerate() {
@@ -1877,97 +1783,87 @@ fn gather_kept(
         timed(split, |s| &mut s.derive, || lie_in_place(&mut derived));
         let from = started(split);
         let bytes = kept::encode(&derived);
-        // read back through the one sequence into the one placement, so
-        // the first read and the next hold what the same bytes say
-        found[n] = Some(match (Block::read(&places[n], &bytes), &keys[n]) {
-            (Some(block), Some(key)) => {
+        // read back through the one sequence, so the first read and the
+        // next hold what the same bytes say
+        let body = match (read_kept(&bytes), &keys[n]) {
+            (Some(kept), Some(key)) => {
+                let body = making.body(&kept);
                 keep.push(acquisition_store::derived::Kept {
                     slot: kept::slot(at),
                     key: key.clone(),
                     value: bytes,
                 });
-                block
+                body
             }
             // a location whose digest is not settled has no key, and
             // nothing of it is kept
-            (Some(block), None) => block,
+            (Some(kept), None) => making.body(&kept),
             // bytes this build cannot read back are kept by nobody, and
-            // the derived items themselves are placed
-            (None, _) => Block::of(&places[n], derived),
-        });
+            // the derived items themselves are made
+            (None, _) => making.body(&derived),
+        };
+        found[n] = Some(Arc::new(body));
         stopped(split, |s| &mut s.kept_decode, from);
     }
+    let from = started(split);
+    let tables = making.tables().ok_or_else(|| {
+        anyhow::anyhow!("the corpus holds more distinct values than it can number")
+    })?;
     // the whole read's order: by location and realm, and where one id is
     // a tab in two leagues, the one whose least item id is the lesser,
     // which is read only there
-    let from = started(split);
-    let mut lying: Vec<(usize, Block)> = (0..holdings.len())
-        .filter_map(|n| {
-            let block = match (carried[n].take(), found[n].take()) {
-                // carried whole: placed, ordered and named by the read
-                // that made them, under a header that reads it alike
-                (Some(items), _) => Block {
-                    items,
-                    elsewhere: Vec::new(),
-                },
-                (None, Some(block)) => block,
-                // each location is carried, found or derived
-                (None, None) => return None,
-            };
-            (!block.items.is_empty()).then_some((n, block))
+    let mut lying: Vec<(usize, Arc<form::Body>, Option<Arc<form::Placement>>)> = (0..holdings
+        .len())
+        .filter_map(|n| match (carried[n].take(), found[n].take()) {
+            // carried whole: made, ordered and named by the read that
+            // made it, under a header that reads it alike
+            (Some(holding), _) => holding.map(|holding| (n, holding.body, Some(holding.placement))),
+            (None, Some(body)) => (!body.fixed.is_empty()).then_some((n, body, None)),
+            // each location is carried, found or derived
+            (None, None) => None,
         })
         .collect();
-    lying.sort_by(|(a, a_block), (b, b_block)| {
+    fn least<'t>(tables: &'t form::Tables, body: &'t form::Body) -> Option<handle::Id<'t>> {
+        body.fixed.iter().map(|f| f.id.read(tables)).min()
+    }
+    lying.sort_by(|(a, a_body, _), (b, b_body, _)| {
         let (a, b) = (holdings[*a], holdings[*b]);
         (&a.kind, &a.id, &a.realm)
             .cmp(&(&b.kind, &b.id, &b.realm))
-            .then_with(|| a_block.least().cmp(&b_block.least()))
+            .then_with(|| least(&tables, a_body).cmp(&least(&tables, b_body)))
     });
     let mut items_at: HashMap<Coordinate, i64> = HashMap::with_capacity(lying.len());
     let mut ranges: HashMap<Coordinate, std::ops::Range<usize>> =
         HashMap::with_capacity(lying.len());
-    let mut items: Vec<Arc<Held>> =
-        Vec::with_capacity(lying.iter().map(|(_, block)| block.items.len()).sum());
     // where each holding's items lie, and whether each named its own
     // socketed items from within; a holding of none, as it stands
     let mut range_of: Vec<std::ops::Range<usize>> = vec![0..0; holdings.len()];
+    let mut lying_of: Vec<Option<usize>> = vec![None; holdings.len()];
     let mut within: Vec<bool> = vec![true; holdings.len()];
-    // the items socketed in an item of another location, by where they lie
-    let mut elsewhere: Vec<usize> = Vec::new();
-    for (n, block) in lying {
-        let first = items.len();
-        let Block {
-            items: block,
-            elsewhere: outside,
-        } = block;
-        items_at.insert(coordinates[n].clone(), block.len() as i64);
-        range_of[n] = first..first + block.len();
-        ranges.insert(coordinates[n].clone(), range_of[n].clone());
-        within[n] = outside.is_empty();
-        elsewhere.extend(outside.into_iter().map(|at| first + at));
-        items.extend(block);
-    }
-    // an item whose holder lies at another location is named from the
-    // whole corpus, through the index of ids, made here for it and kept
-    let ids = OnceLock::new();
-    if !elsewhere.is_empty() {
-        let by_id = ids.get_or_init(|| ids_of(&items));
-        for at in elsewhere {
-            let name = items[at]
-                .place
-                .socketed_in
-                .as_ref()
-                .and_then(|parent| by_id.get(&parent.id))
-                .map(|&holder| &items[holder])
-                .filter(|holder| holder.place.socketed_in.is_none())
-                .and_then(|holder| holder_name(&holder.item));
-            // this read's own item, never a carried one: a carried
-            // location named every socket within
-            if let Some(parent) = &mut Arc::make_mut(&mut items[at]).place.socketed_in {
-                parent.name = name;
+    let mut count = 0;
+    let lying: Vec<Lying> = lying
+        .into_iter()
+        .enumerate()
+        .map(|(at, (n, body, carried))| {
+            let first = count;
+            count += body.fixed.len();
+            items_at.insert(coordinates[n].clone(), body.fixed.len() as i64);
+            range_of[n] = first..count;
+            lying_of[n] = Some(at);
+            ranges.insert(coordinates[n].clone(), range_of[n].clone());
+            within[n] = carried.is_some()
+                || (0..body.fixed.len() as u32).all(|row| {
+                    body.fixed[row as usize].holder.is_some()
+                        || handle::socketed_in(&tables, &body, row).is_none()
+                });
+            Lying {
+                body,
+                carried,
+                place: places[n].clone(),
+                elsewhere: Box::new([]),
             }
-        }
-    }
+        })
+        .collect();
     let placed = holdings
         .iter()
         .zip(coordinates)
@@ -1981,32 +1877,212 @@ fn gather_kept(
             place,
             within: within[n],
             range: range_of[n].clone(),
+            lying: lying_of[n],
             was: was[n].take(),
         })
         .collect();
-    stopped(split, |s| &mut s.placing, from);
-    Ok(Gathered {
-        items,
-        passed_over: 0,
-        items_at,
-        ranges,
-        ids,
-        // a live read holds no removed item
-        removed: 0,
-        removed_leagues: Vec::new(),
+    let mut laid = Laid {
+        tables,
+        lying,
         placed: Some(placed),
-    })
+    };
+    // an item whose holder lies at another location is named from the
+    // whole corpus: a carried location named every socket within
+    laid.name_elsewhere(false);
+    stopped(split, |s| &mut s.placing, from);
+    Ok((
+        Gathered {
+            count,
+            passed_over: 0,
+            items_at,
+            ranges,
+            ids: OnceLock::new(),
+            // a live read holds no removed item
+            removed: 0,
+            removed_leagues: Vec::new(),
+        },
+        laid,
+    ))
 }
 
-/// How a read is made. `Kept`: the live items through what is kept of
-/// them (`kept.rs`), and every price through the plan's maker over the
-/// store's frames (`price.rs`). `Reference`: every row derived from its
-/// body and priced by whole snapshots, as every read was before either,
-/// which the tests hold the other to ([`Corpus::derived_fresh`]).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Way {
-    Kept,
-    Reference,
+/// A location's kept bytes read as its items, in order: none, a miss,
+/// where they do not read whole (`kept::read_each`).
+fn read_kept(bytes: &[u8]) -> Option<Vec<Kept>> {
+    kept::read_each(bytes, Vec::with_capacity, |items, kept| items.push(kept))
+}
+
+/// The items of the scope under `all` or `removed` in the normal form,
+/// derived from the store's rows as they are read (`form.rs`): the rows
+/// come in the store's order, a location's together, so each location's
+/// items are made into a body and dropped once the read moves past it,
+/// and no read holds the structs of more than one run of rows of a
+/// location's id. A location's items lie as the reference lays them
+/// ([`as_they_lie`]): the locations in the order the read first hands
+/// each over, each one's items by cell then id.
+#[allow(clippy::too_many_arguments)]
+fn gather_rows(
+    index: &Locations<'_>,
+    rows: &mut acquisition_store::corpus::CorpusItems<'_>,
+    realm: &Realm,
+    membership: Membership,
+    table: &ClassTable,
+    categories: &category::Tables,
+    split: &mut Option<&mut Split>,
+) -> anyhow::Result<(Gathered, Laid)> {
+    // the locations of one run of the store's order: its kind, its id and
+    // its realm, a tab's id in two leagues being two locations
+    type Run = Vec<(Coordinate, LocationPlace, Vec<Kept>)>;
+    let mut making = form::Making::over(&form::Tables::default());
+    let mut lying: Vec<(Coordinate, LocationPlace, form::Body)> = Vec::new();
+    let mut run: Run = Vec::new();
+    let mut flush = |run: &mut Run, making: &mut form::Making| {
+        for (coordinate, place, mut kept) in run.drain(..) {
+            lie_in_place(&mut kept);
+            // every socketed item is named from the whole read, as the
+            // reference names it
+            let body = making.body_named(&kept, false);
+            lying.push((coordinate, place, body));
+        }
+    };
+    // under `removed`, the live items the read hands over: counted for
+    // the scope block and never derived
+    let mut passed_over = 0usize;
+    // the live items at each location, for the scope's never fetched by
+    // type (C118), whatever the membership
+    let mut items_at: HashMap<Coordinate, i64> = HashMap::new();
+    while let Some(row) = timed(split, |s| &mut s.rows, || rows.next()) {
+        let mut row = row?;
+        // no realm named over a store holding one reads every realm,
+        // which is that one: the filter then drops nothing
+        if let Realm::One(only) = realm
+            && row.realm != *only
+        {
+            continue;
+        }
+        let at = coordinate(
+            &row.realm,
+            &row.location_kind,
+            &row.location_id,
+            row.league.as_deref(),
+        );
+        if row.removed_at.is_none() {
+            *items_at.entry(at.clone()).or_default() += 1;
+        }
+        if membership == Membership::Removed && row.removed_at.is_none() {
+            passed_over += 1;
+            continue;
+        }
+        let same_run = run
+            .first()
+            .is_some_and(|(first, _, _)| (&first.0, &first.1, &first.2) == (&at.0, &at.1, &at.2));
+        if !same_run {
+            flush(&mut run, &mut making);
+        }
+        let from = started(split);
+        let body = std::mem::take(&mut row.body);
+        let note = std::mem::take(&mut row.note);
+        let note_unread = row.note_unread;
+        let facts = facts_of(row);
+        let item = derive(facts, &body);
+        stopped(split, |s| &mut s.derive, from);
+        let from = started(split);
+        let class = table.classify(&item);
+        let category = categories.of(&item, &class);
+        stopped(split, |s| &mut s.class, from);
+        let kept = Kept {
+            item,
+            class,
+            category,
+            note,
+            note_unread,
+        };
+        match run.iter_mut().find(|(c, _, _)| *c == at) {
+            Some((_, _, items)) => items.push(kept),
+            None => {
+                let facts = &kept.item.facts;
+                let place = LocationPlace::of(
+                    index,
+                    &facts.realm,
+                    facts.league.as_deref(),
+                    &facts.location_kind,
+                    &facts.location_id,
+                );
+                run.push((at, place, vec![kept]));
+            }
+        }
+    }
+    flush(&mut run, &mut making);
+    let from = started(split);
+    let tables = making.tables().ok_or_else(|| {
+        anyhow::anyhow!("the corpus holds more distinct values than it can number")
+    })?;
+    let mut ranges: HashMap<Coordinate, std::ops::Range<usize>> =
+        HashMap::with_capacity(lying.len());
+    let mut count = 0;
+    let mut removed = 0;
+    let mut removed_leagues = Vec::new();
+    let lying: Vec<Lying> = lying
+        .into_iter()
+        .map(|(coordinate, place, body)| {
+            let first = count;
+            count += body.fixed.len();
+            ranges.insert(coordinate, first..count);
+            for row in 0..body.fixed.len() as u32 {
+                let item = handle::BodyRef::bare(&tables, &body, row);
+                if item.removed() {
+                    removed += 1;
+                    removed_leagues.extend(handle::league(&tables, &body, row).map(str::to_string));
+                }
+            }
+            Lying {
+                body: Arc::new(body),
+                carried: None,
+                place,
+                elsewhere: Box::new([]),
+            }
+        })
+        .collect();
+    let mut laid = Laid {
+        tables,
+        lying,
+        placed: None,
+    };
+    laid.name_elsewhere(true);
+    stopped(split, |s| &mut s.after_rows, from);
+    Ok((
+        Gathered {
+            count,
+            passed_over,
+            items_at,
+            ranges,
+            ids: OnceLock::new(),
+            removed,
+            removed_leagues,
+        },
+        laid,
+    ))
+}
+
+/// The scope a read asks the store of, and the realm it names: one, or
+/// none, which the store's own realms resolve ([`scoped`]).
+fn scope_of(realm: Option<&Realm>) -> (RealmScope<'_>, Option<Realm>) {
+    let scope = match realm {
+        Some(Realm::One(realm)) => RealmScope::One(realm),
+        _ => RealmScope::All,
+    };
+    (scope, realm.cloned())
+}
+
+/// The class table and the category tables a read classes its items by,
+/// each table a corpus is asked through checked to load first.
+fn tables() -> Result<(&'static ClassTable, &'static category::Tables), SearchError> {
+    let table = class_table()?;
+    let categories = category_tables()?;
+    totals_table()?;
+    defence_table()?;
+    property_table()?;
+    currency_table()?;
+    Ok((table, categories))
 }
 
 /// How many times a corpus is read again when the facts or the intent
@@ -2057,17 +2133,7 @@ impl Corpus {
         membership: Membership,
     ) -> Result<Corpus, SearchError> {
         reread(|| {
-            Self::read(
-                store,
-                intent,
-                realm,
-                membership,
-                &mut None,
-                Way::Kept,
-                None,
-                None,
-            )?
-            .ok_or_else(moved)
+            Self::read(store, intent, realm, membership, &mut None, None, None)?.ok_or_else(moved)
         })
     }
 
@@ -2082,25 +2148,7 @@ impl Corpus {
         realm: Option<&Realm>,
         membership: Membership,
     ) -> Result<Reference, SearchError> {
-        let mut corpus = reread(|| {
-            Self::read(
-                store,
-                intent,
-                realm,
-                membership,
-                &mut None,
-                Way::Reference,
-                None,
-                None,
-            )?
-            .ok_or_else(moved)
-        })?;
-        // made by this read alone, so each is its own
-        let items = std::mem::take(&mut corpus.items)
-            .into_iter()
-            .map(Arc::unwrap_or_clone)
-            .collect();
-        Ok(Reference { corpus, items })
+        reread(|| Self::read_reference(store, intent, realm, membership)?.ok_or_else(moved))
     }
 
     /// [`Corpus::load_of`], its time added to `split` by where it went.
@@ -2115,7 +2163,7 @@ impl Corpus {
     }
 
     /// [`Corpus::load_split`], what it asks of the kept file decoded by
-    /// as many as `workers` workers (`kept::decode_asked`), where every
+    /// as many as `workers` workers (`kept::decode_each`), where every
     /// other load is given the count `kept::workers_for` makes of the
     /// machine and the locations asked. What it holds is the same at
     /// every count: the count is for the tests and the measurement
@@ -2141,17 +2189,8 @@ impl Corpus {
     ) -> Result<Corpus, SearchError> {
         let mut split = Some(split);
         reread(|| {
-            Self::read(
-                store,
-                intent,
-                realm,
-                membership,
-                &mut split,
-                Way::Kept,
-                None,
-                workers,
-            )?
-            .ok_or_else(moved)
+            Self::read(store, intent, realm, membership, &mut split, None, workers)?
+                .ok_or_else(moved)
         })
     }
 
@@ -2188,22 +2227,17 @@ impl Corpus {
         realm: Option<&Realm>,
         split: &mut Option<&mut Split>,
     ) -> Result<Corpus, SearchError> {
+        // tables that hold twice what the lineage's last whole load made
+        // them hold are not carried: the next corpus is a whole load
+        // (the corpus layout's decision 2)
         let earlier = (self.membership == Membership::Live
             && self.made.is_some()
-            && store_name(store) == self.basis.store)
-            .then_some(self);
+            && store_name(store) == self.basis.store
+            && !self.form.tables.doubled())
+        .then_some(self);
         reread(|| {
-            Self::read(
-                store,
-                intent,
-                realm,
-                self.membership,
-                split,
-                Way::Kept,
-                earlier,
-                None,
-            )?
-            .ok_or_else(moved)
+            Self::read(store, intent, realm, self.membership, split, earlier, None)?
+                .ok_or_else(moved)
         })
     }
 
@@ -2211,35 +2245,20 @@ impl Corpus {
     /// before its prices were joined. Made from `earlier` where it is a
     /// live corpus of the store's account and of the realm this read
     /// resolves ([`gather_kept`]).
-    #[allow(clippy::too_many_arguments)]
     fn read(
         store: &Store,
         intent: &Annotations,
         realm: Option<&Realm>,
         membership: Membership,
         split: &mut Option<&mut Split>,
-        way: Way,
         earlier: Option<&Corpus>,
         workers: Option<usize>,
     ) -> Result<Option<Corpus>, SearchError> {
-        let wanted = match realm {
-            Some(Realm::One(realm)) => Some(realm.clone()),
-            _ => None,
-        };
-        let scope = match &wanted {
-            Some(realm) => RealmScope::One(realm),
-            None => RealmScope::All,
-        };
-        let named = realm.cloned();
-        let table = class_table()?;
-        let categories = category_tables()?;
-        totals_table()?;
-        defence_table()?;
-        property_table()?;
-        currency_table()?;
+        let (scope, named) = scope_of(realm);
+        let (table, categories) = tables()?;
         let intent_revision = price::intent_revision(intent)?;
         let mut keep = Vec::new();
-        let read = if way == Way::Kept && membership == Membership::Live {
+        let read = if membership == Membership::Live {
             store.read_corpus_located(scope, |header, holdings, located| {
                 let realm = match scoped(named, header) {
                     Ok(realm) => realm,
@@ -2252,11 +2271,11 @@ impl Corpus {
                 let earlier = earlier
                     .filter(|earlier| earlier.basis.account == header.account_uuid)
                     .filter(|earlier| earlier.realm == realm);
-                let gathered = gather_kept(
+                let (gathered, laid) = gather_kept(
                     store, &index, holdings, located, &realm, table, categories, earlier, workers,
                     split, &mut keep,
                 )?;
-                Ok(Ok(assemble(
+                let (corpus, leagues) = assemble(
                     store,
                     header,
                     realm,
@@ -2264,7 +2283,8 @@ impl Corpus {
                     intent_revision,
                     gathered,
                     split,
-                )))
+                );
+                Ok(Ok((corpus, leagues, laid)))
             })
         } else {
             store.read_corpus_of(scope, membership.read(), |header, rows| {
@@ -2274,68 +2294,9 @@ impl Corpus {
                     Err(refused) => return Ok(Err(refused)),
                 };
                 let index = locations(header);
-                // room made once for every row the read hands over
-                let mut items = Vec::with_capacity(rows.total()?);
-                // under `removed`, the live items the read hands over:
-                // counted for the scope block and never derived
-                let mut passed_over = 0usize;
-                // the live items at each location, for the scope's
-                // never fetched by type (C118), whatever the membership
-                let mut items_at: HashMap<Coordinate, i64> = HashMap::new();
-                while let Some(row) = timed(split, |s| &mut s.rows, || rows.next()) {
-                    let mut row = row?;
-                    // no realm named over a store holding one reads every
-                    // realm, which is that one: the filter then drops nothing
-                    if let Realm::One(only) = &realm
-                        && row.realm != *only
-                    {
-                        continue;
-                    }
-                    if row.removed_at.is_none() {
-                        *items_at
-                            .entry(coordinate(
-                                &row.realm,
-                                &row.location_kind,
-                                &row.location_id,
-                                row.league.as_deref(),
-                            ))
-                            .or_default() += 1;
-                    }
-                    if membership == Membership::Removed && row.removed_at.is_none() {
-                        passed_over += 1;
-                        continue;
-                    }
-                    let from = started(split);
-                    let body = std::mem::take(&mut row.body);
-                    let note = std::mem::take(&mut row.note);
-                    let note_unread = row.note_unread;
-                    let (facts, place) = placed(&index, row);
-                    let mut item = derive(facts, &body);
-                    let place = celled(place, &item);
-                    item.unread.extend(tab_type_unread(&place));
-                    stopped(split, |s| &mut s.derive, from);
-                    let from = started(split);
-                    let class = table.classify(&item);
-                    let category = categories.of(&item, &class);
-                    stopped(split, |s| &mut s.class, from);
-                    items.push(Held {
-                        category,
-                        class,
-                        item,
-                        place,
-                        // joined below, once the read is done
-                        price: Priced::open(price::PriceGap::Uncovered, "not joined yet"),
-                        site: price::Sited::uncovered(),
-                        note,
-                        note_unread,
-                    });
-                }
-                let gathered = timed(
-                    split,
-                    |s| &mut s.after_rows,
-                    || laid(items, passed_over, items_at),
-                );
-                Ok(Ok(assemble(
+                let (gathered, laid) =
+                    gather_rows(&index, rows, &realm, membership, table, categories, split)?;
+                let (corpus, leagues) = assemble(
                     store,
                     header,
                     realm,
@@ -2343,7 +2304,8 @@ impl Corpus {
                     intent_revision,
                     gathered,
                     split,
-                )))
+                );
+                Ok(Ok((corpus, leagues, laid)))
             })
         };
         // after the facts read has ended, whatever became of it: each was
@@ -2353,55 +2315,30 @@ impl Corpus {
             |s| &mut s.kept_write,
             || store.keep(kept::KIND, &keep),
         );
-        let Unpriced {
-            mut corpus,
-            mut items,
-            leagues,
+        let (mut corpus, leagues, laid) = read.map_err(SearchError::store)??;
+        let Laid {
+            tables,
+            lying,
             placed,
-        } = read.map_err(SearchError::store)??;
-        if way == Way::Reference {
-            let mut prices = price::join_by_snapshots(store, intent, &leagues)?;
-            if !still_at(store, intent, &corpus.basis)? {
-                return Ok(None);
-            }
-            for held in &mut items {
-                // made by this read alone: set in place
-                let held = Arc::make_mut(held);
-                let joined = match held.item.facts.removed_at {
-                    // an item not in the stash has no listing state
-                    Some(_) => price::Joined::removed(),
-                    None => price::of_item(
-                        &mut prices,
-                        &held.item.facts,
-                        price::stack_of(&held.item, &held.class),
-                    ),
-                };
-                held.joined(joined);
-            }
-            corpus.items = items;
-            return Ok(Some(corpus));
+        } = laid;
+        // each lying location's first item, and the location each item
+        // lies in, by its place in the corpus's order
+        let count = lying.iter().map(|l| l.body.fixed.len()).sum();
+        let mut starts = Vec::with_capacity(lying.len());
+        let mut of_item: Vec<u32> = Vec::with_capacity(count);
+        for (n, l) in lying.iter().enumerate() {
+            starts.push(of_item.len());
+            of_item.extend(std::iter::repeat_n(n as u32, l.body.fixed.len()));
         }
-        let Some(placed) = placed else {
-            // under `all` or `removed`: each item priced
-            let prices = price::join(store, intent, &leagues, &items, asked_of, split)?;
-            if !still_at(store, intent, &corpus.basis)? {
-                return Ok(None);
-            }
-            timed(
-                split,
-                |s| &mut s.pricing_put,
-                || {
-                    for (held, joined) in items.iter_mut().zip(prices) {
-                        // made by this read alone: set in place
-                        Arc::make_mut(held).joined(joined);
-                    }
-                    corpus.items = items;
-                },
-            );
-            return Ok(Some(corpus));
+        let asked = |at: usize| {
+            let n = of_item[at] as usize;
+            handle::asked(&tables, &lying[n].body, (at - starts[n]) as u32)
         };
-        let joining = {
-            let blocks: Vec<price::Block<'_>> = placed
+        // a block a location: under a live read each holding the store
+        // lists, a holding of none among them, whose prices are recorded
+        // for the next corpus; else each location that holds items
+        let blocks: Vec<price::Block<'_>> = match &placed {
+            Some(placed) => placed
                 .iter()
                 .map(|placed| price::Block {
                     realm: &placed.at.realm,
@@ -2411,18 +2348,47 @@ impl Corpus {
                     range: placed.range.clone(),
                     was: placed.was.as_ref(),
                 })
-                .collect();
-            let frames = earlier
-                .and_then(|earlier| earlier.made.as_ref())
-                .map(|made| &made.frames);
-            price::join_blocks(
-                store, intent, &leagues, &items, &blocks, frames, asked_of, split,
-            )?
+                .collect(),
+            None => lying
+                .iter()
+                .enumerate()
+                .map(|(n, l)| price::Block {
+                    realm: &l.place.realm,
+                    kind: &l.place.kind,
+                    id: &l.place.id,
+                    league: l.place.league.as_deref(),
+                    range: starts[n]..starts[n] + l.body.fixed.len(),
+                    was: None,
+                })
+                .collect(),
         };
+        let mut columns: Vec<Option<price::Column>> = lying.iter().map(|_| None).collect();
+        let frames = earlier
+            .and_then(|earlier| earlier.made.as_ref())
+            .map(|made| &made.frames);
+        let joining = price::join_blocks(
+            store,
+            intent,
+            &leagues,
+            &blocks,
+            frames,
+            asked,
+            |b, column| {
+                let at = match &placed {
+                    Some(placed) => placed[b].lying,
+                    None => Some(b),
+                };
+                if let Some(at) = at {
+                    columns[at] = column;
+                }
+            },
+            split,
+        )?;
+        drop(blocks);
         if !still_at(store, intent, &corpus.basis)? {
             return Ok(None);
         }
-        if let Some(split) = split.as_deref_mut() {
+        if let (Some(split), Some(placed)) = (split.as_deref_mut(), &placed) {
             for (placed, carried) in placed.iter().zip(&joining.carried) {
                 match (&placed.was, carried) {
                     (None, _) => {}
@@ -2432,28 +2398,47 @@ impl Corpus {
             }
         }
         let price::Joining {
-            joined,
             rested,
             carried: _,
             frames,
         } = joining;
-        // each item whole from here on: a carried one as the earlier
-        // corpus shares it; one this read made, priced in place; one the
-        // earlier corpus shares and whose price is joined again, priced on
-        // a clone, so that corpus says what it said
+        // each location's placement: a carried one's own, where its
+        // prices stand; else made of the header's reading, the names of
+        // its items socketed elsewhere and its prices, a carried body's
+        // repriced on a placement of its own, so the earlier corpus says
+        // what it said
         timed(
             split,
             |s| &mut s.pricing_put,
             || {
-                for (held, joined) in items.iter_mut().zip(joined) {
-                    if let Some(joined) = joined {
-                        Arc::make_mut(held).joined(joined);
-                    }
-                }
-                corpus.items = items;
+                let holdings = lying
+                    .into_iter()
+                    .zip(columns)
+                    .map(|(lying, column)| {
+                        let placement = match (column, lying.carried) {
+                            (None, Some(placement)) => placement,
+                            (column, _) => {
+                                let len = lying.body.fixed.len();
+                                let prices = column.unwrap_or_else(|| {
+                                    price::Column::of(
+                                        std::iter::repeat_n((), len)
+                                            .map(|()| price::Joined::uncovered()),
+                                    )
+                                });
+                                Arc::new(form::Placement::of(lying.place, lying.elsewhere, prices))
+                            }
+                        };
+                        form::Holding {
+                            body: lying.body,
+                            placement,
+                            start: 0,
+                        }
+                    })
+                    .collect();
+                corpus.form = form::Form::of(tables, holdings);
             },
         );
-        corpus.made = Some(Made {
+        corpus.made = placed.map(|placed| Made {
             holdings: placed
                 .into_iter()
                 .zip(rested)
@@ -2481,6 +2466,104 @@ impl Corpus {
         Ok(Some(corpus))
     }
 
+    /// The reference's one read ([`Corpus::derived_fresh`]): every row
+    /// derived from its body into the structs, laid by the reference's
+    /// passes ([`laid`]), and priced by whole snapshots, joined by item
+    /// id; or nothing where the facts or the intent moved before its
+    /// prices were joined.
+    fn read_reference(
+        store: &Store,
+        intent: &Annotations,
+        realm: Option<&Realm>,
+        membership: Membership,
+    ) -> Result<Option<Reference>, SearchError> {
+        let (scope, named) = scope_of(realm);
+        let (table, categories) = tables()?;
+        let intent_revision = price::intent_revision(intent)?;
+        let read = store.read_corpus_of(scope, membership.read(), |header, rows| {
+            let realm = match scoped(named, header) {
+                Ok(realm) => realm,
+                // no row has been stepped to: the error costs no read
+                Err(refused) => return Ok(Err(refused)),
+            };
+            let index = locations(header);
+            let mut items = Vec::with_capacity(rows.total()?);
+            let mut passed_over = 0usize;
+            let mut items_at: HashMap<Coordinate, i64> = HashMap::new();
+            for row in rows {
+                let mut row = row?;
+                if let Realm::One(only) = &realm
+                    && row.realm != *only
+                {
+                    continue;
+                }
+                if row.removed_at.is_none() {
+                    *items_at
+                        .entry(coordinate(
+                            &row.realm,
+                            &row.location_kind,
+                            &row.location_id,
+                            row.league.as_deref(),
+                        ))
+                        .or_default() += 1;
+                }
+                if membership == Membership::Removed && row.removed_at.is_none() {
+                    passed_over += 1;
+                    continue;
+                }
+                let body = std::mem::take(&mut row.body);
+                let note = std::mem::take(&mut row.note);
+                let note_unread = row.note_unread;
+                let (facts, place) = placed(&index, row);
+                let mut item = derive(facts, &body);
+                let place = celled(place, &item);
+                item.unread.extend(tab_type_unread(&place));
+                let class = table.classify(&item);
+                let category = categories.of(&item, &class);
+                items.push(Held {
+                    category,
+                    class,
+                    item,
+                    place,
+                    // joined below, once the read is done
+                    price: Priced::open(price::PriceGap::Uncovered, "not joined yet"),
+                    site: price::Sited::uncovered(),
+                    note,
+                    note_unread,
+                });
+            }
+            let (gathered, items) = laid(items, passed_over, items_at);
+            let (corpus, leagues) = assemble(
+                store,
+                header,
+                realm,
+                membership,
+                intent_revision,
+                gathered,
+                &mut None,
+            );
+            Ok(Ok((corpus, leagues, items)))
+        });
+        let (corpus, leagues, mut items) = read.map_err(SearchError::store)??;
+        let mut prices = price::join_by_snapshots(store, intent, &leagues)?;
+        if !still_at(store, intent, &corpus.basis)? {
+            return Ok(None);
+        }
+        for held in &mut items {
+            let joined = match held.item.facts.removed_at {
+                // an item not in the stash has no listing state
+                Some(_) => price::Joined::removed(),
+                None => price::of_item(
+                    &mut prices,
+                    &held.item.facts,
+                    price::stack_of(held.item.unread.iter(), held.item.stack, &held.class),
+                ),
+            };
+            held.joined(joined);
+        }
+        Ok(Some(Reference { corpus, items }))
+    }
+
     /// C98's check before every answer: whether this is the store the
     /// corpus was read from, its facts still stand at that revision, and
     /// the intent file at its.
@@ -2503,7 +2586,33 @@ impl Corpus {
     pub fn items(
         &self,
     ) -> impl ExactSizeIterator<Item = ItemRef<'_>> + DoubleEndedIterator + Clone + '_ {
-        self.items.iter().map(|held| ItemRef::of(held))
+        (0..self.form.len()).map(|at| self.item(at))
+    }
+
+    /// How many items it holds.
+    #[inline]
+    pub fn len(&self) -> usize {
+        self.form.len()
+    }
+
+    /// What it holds of its items by bytes, each table and column by
+    /// name, from their lengths, and the index of ids where it was made
+    /// (the corpus layout's decision 9): what the measurement reads,
+    /// never what the allocator gave them.
+    pub fn bytes(&self) -> Vec<(&'static str, usize)> {
+        let mut bytes = self.form.bytes();
+        let ids = self.ids.get().map_or(0, |ids| {
+            ids.capacity() * (std::mem::size_of::<(String, usize)>() + 1)
+                + ids.keys().map(String::capacity).sum::<usize>()
+        });
+        bytes.push(("index of ids", ids));
+        bytes
+    }
+
+    /// Whether it holds no item.
+    #[inline]
+    pub fn is_empty(&self) -> bool {
+        self.form.len() == 0
     }
 
     /// The item `id` as `show` carries it (`show::ShownItem::of`, the one
@@ -2528,7 +2637,7 @@ impl Corpus {
     /// made at the first lookup a corpus answers, by one pass over its
     /// items, and no lookup after it scans them.
     pub fn held(&self, id: &str) -> Option<ItemRef<'_>> {
-        let ids = self.ids.get_or_init(|| ids_of(&self.items));
+        let ids = self.ids.get_or_init(|| ids_of(self.items()));
         ids.get(id).map(|&at| self.item(at))
     }
 
@@ -2536,7 +2645,7 @@ impl Corpus {
     /// bookkeeping, which keeps items by their place in it, reads.
     #[inline]
     pub(crate) fn item(&self, at: usize) -> ItemRef<'_> {
-        ItemRef::of(&self.items[at])
+        ItemRef::at(&self.form, at)
     }
 
     /// What `places` hold of this corpus ([`Within`]), each place by its
@@ -2601,13 +2710,13 @@ impl Corpus {
             .cloned()
             .collect();
         // a live corpus holds no removed item
-        let removed: Vec<&Held> = match self.membership {
+        let removed: Vec<ItemRef<'_>> = match self.membership {
             Membership::Live => Vec::new(),
             Membership::All | Membership::Removed => within
                 .at
                 .iter()
-                .map(|at| &*self.items[*at])
-                .filter(|h| h.item.facts.removed_at.is_some())
+                .map(|at| self.item(*at))
+                .filter(|h| h.body().removed())
                 .collect(),
         };
         let live: i64 = located.iter().map(|(_, n)| *n).sum();
@@ -2622,9 +2731,11 @@ impl Corpus {
             usize::try_from(live).unwrap_or_default(),
         );
         coverage.removed = (self.membership != Membership::Live).then_some(removed.len());
-        coverage
-            .leagues
-            .extend(removed.iter().filter_map(|h| h.place.league.clone()));
+        coverage.leagues.extend(
+            removed
+                .iter()
+                .filter_map(|h| h.place().league().map(str::to_string)),
+        );
         coverage.leagues.sort();
         coverage.leagues.dedup();
         coverage
@@ -2795,12 +2906,12 @@ fn ranges_of(items: &[Held]) -> HashMap<Coordinate, std::ops::Range<usize>> {
     ranges
 }
 
-/// Each item's place in `items` by its id, the first where an id is
+/// Each item's place among `items` by its id, the first where an id is
 /// held twice.
-fn ids_of<H: Borrow<Held>>(items: &[H]) -> HashMap<String, usize> {
+fn ids_of<'a>(items: impl ExactSizeIterator<Item = ItemRef<'a>>) -> HashMap<String, usize> {
     let mut ids: HashMap<String, usize> = HashMap::with_capacity(items.len());
-    for (at, held) in items.iter().enumerate() {
-        ids.entry(held.borrow().item.facts.id.clone()).or_insert(at);
+    for (at, held) in items.enumerate() {
+        ids.entry(held.id().to_string()).or_insert(at);
     }
     ids
 }
@@ -2879,27 +2990,15 @@ fn name_sockets(items: &mut [Held]) {
 /// The name an item socketed in `holder` names it by: its name and its
 /// type line, or whichever it has.
 fn holder_name(holder: &Item) -> Option<String> {
-    match (&holder.name, &holder.typeline) {
-        (Some(name), Some(typeline)) => Some(format!("{name} {typeline}")),
-        (name, typeline) => name.clone().or_else(|| typeline.clone()),
-    }
+    holder_named(holder.name.as_deref(), holder.typeline.as_deref())
 }
 
-/// A location's items, each by its id, with the name an item socketed in
-/// it names it by, as [`name_sockets`] names: none where it is socketed
-/// itself. Made only for a location that holds a socketed item.
-fn holders_in<H: Borrow<Held>>(block: &[H]) -> HashMap<String, Option<String>> {
-    block
-        .iter()
-        .map(|held| {
-            let held = held.borrow();
-            let name = match held.place.socketed_in {
-                Some(_) => None,
-                None => holder_name(&held.item),
-            };
-            (held.item.facts.id.clone(), name)
-        })
-        .collect()
+/// [`holder_name`] of a holder's name and type line: the one rule.
+pub(crate) fn holder_named(name: Option<&str>, typeline: Option<&str>) -> Option<String> {
+    match (name, typeline) {
+        (Some(name), Some(typeline)) => Some(format!("{name} {typeline}")),
+        (name, typeline) => name.or(typeline).map(str::to_string),
+    }
 }
 
 /// A location's items in the order they lie in (the module doc, "The
@@ -2921,11 +3020,14 @@ fn lie_in_place(block: &mut [Kept]) {
 /// each socketed item's holder named, the corpus's order made by one
 /// sort, each location's range and each id's place read from it, and the
 /// removed counted with the leagues they sit in.
-fn laid(mut items: Vec<Held>, passed_over: usize, items_at: HashMap<Coordinate, i64>) -> Gathered {
+fn laid(
+    mut items: Vec<Held>,
+    passed_over: usize,
+    items_at: HashMap<Coordinate, i64>,
+) -> (Gathered, Vec<Held>) {
     name_sockets(&mut items);
     as_they_lie(&mut items);
     let ranges = ranges_of(&items);
-    let ids = OnceLock::from(ids_of(&items));
     let removed = items
         .iter()
         .filter(|h| h.item.facts.removed_at.is_some())
@@ -2937,22 +3039,60 @@ fn laid(mut items: Vec<Held>, passed_over: usize, items_at: HashMap<Coordinate, 
             .filter(|h| h.item.facts.removed_at.is_some())
             .filter_map(|h| h.place.league.clone()),
     );
-    Gathered {
-        items: items.into_iter().map(Arc::new).collect(),
-        passed_over,
-        items_at,
-        ranges,
-        ids,
-        removed,
-        removed_leagues,
-        placed: None,
-    }
+    (
+        Gathered {
+            count: items.len(),
+            passed_over,
+            items_at,
+            ranges,
+            ids: OnceLock::new(),
+            removed,
+            removed_leagues,
+        },
+        items,
+    )
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{Basis, Held, Place, Revision, utc};
+pub(crate) mod tests {
+    use super::{
+        Basis, Classed, Held, Item, Kept, LocationPlace, Lone, Place, Priced, Revision, utc,
+    };
     use crate::derive::{Facts, derive};
+
+    /// An item of `item`, classed as `class` and priced at `price`, held
+    /// as a corpus holds one, at a tab of a known type with nothing else
+    /// said of it.
+    pub(crate) fn lone_of(item: Item, class: Classed, price: Priced) -> Lone {
+        let facts = &item.facts;
+        let place = LocationPlace {
+            realm: facts.realm.clone(),
+            league: facts.league.clone(),
+            kind: facts.location_kind.clone(),
+            id: facts.location_id.clone(),
+            name: None,
+            tab_type: Some("NormalStash".to_string()),
+            parent: None,
+            fetched_at: None,
+            remove_only: None,
+        };
+        let kept = Kept {
+            item,
+            class,
+            category: crate::category::Category::none(),
+            note: None,
+            note_unread: false,
+        };
+        Lone::of(
+            kept,
+            place,
+            crate::price::Joined {
+                price,
+                public: None,
+                site: crate::price::Sited::uncovered(),
+            },
+        )
+    }
 
     /// A held item of `body`, at a tab with nothing else said of it.
     pub(crate) fn held_of(body: &str) -> Held {

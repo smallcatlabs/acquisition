@@ -104,11 +104,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let started = Instant::now();
         let corpus = holder.corpus(&live, &store, &intent)?;
         landings.push(started.elapsed().as_secs_f64() * 1000.0);
-        let in_tab: BTreeSet<&str> = corpus
+        let in_tab: BTreeSet<String> = corpus
             .items()
-            .filter(|held| held.document().facts.location_id == id)
-            .map(|held| held.id())
+            .filter(|held| held.place().id() == id)
+            .map(|held| held.id().to_string())
             .collect();
+        let in_tab: BTreeSet<&str> = in_tab.iter().map(String::as_str).collect();
         if in_tab != ids(body)? || corpus.items().len() != expected {
             return Err(format!(
                 "landing {round} gave a corpus of {} items, {} of them in the tab, where the tab as recorded holds {} and makes {expected}",

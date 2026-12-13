@@ -96,7 +96,7 @@ use serde::Serialize;
 
 use crate::answer::{Context, Membership, QueryInput, Request, Rows, Scope, Shape, Total, View};
 use crate::bind::Query;
-use crate::corpus::{Basis, Corpus, Holder, ItemRef, Realm, moved, reread};
+use crate::corpus::{Basis, Corpus, Holder, Id, ItemRef, Realm, moved, reread};
 use crate::error::SearchError;
 use crate::tabs::TabCounts;
 use crate::tree::Node;
@@ -846,15 +846,15 @@ fn elsewhere(matches: &[ItemRef<'_>], kind: &str, league: &str) -> Vec<Elsewhere
         std::collections::BTreeMap::new();
     for held in matches {
         let place = held.place();
-        let here = place.league.as_deref() == Some(league);
-        if here && place.kind == kind {
+        let here = place.league() == Some(league);
+        if here && place.kind() == kind {
             continue;
         }
         *by.entry((
             !here,
-            place.league.is_none(),
-            place.league.clone(),
-            place.kind.clone(),
+            place.league().is_none(),
+            place.league().map(str::to_string),
+            place.kind().to_string(),
         ))
         .or_default() += 1;
     }
@@ -883,16 +883,14 @@ fn tallied(
     type At<'a> = (&'a str, &'a str, Option<&'a str>);
     let mut lying: HashMap<At, usize> = HashMap::new();
     let mut paged: HashMap<At, usize> = HashMap::new();
-    let mut named: HashMap<&str, Vec<ItemRef<'_>>> = HashMap::new();
+    let mut named: HashMap<Id<'_>, Vec<ItemRef<'_>>> = HashMap::new();
     for held in matches {
         let place = held.place();
-        let league = (place.kind == "stash").then_some(place.league.as_deref().unwrap_or(""));
-        *lying
-            .entry((place.kind.as_str(), place.id.as_str(), league))
-            .or_default() += 1;
-        if let Some(tab) = &place.parent {
+        let league = (place.kind() == "stash").then_some(place.league().unwrap_or(""));
+        *lying.entry((place.kind(), place.id(), league)).or_default() += 1;
+        if let Some(tab) = place.parent() {
             *paged
-                .entry((place.kind.as_str(), tab.id.as_str(), league))
+                .entry((place.kind(), tab.id.as_str(), league))
                 .or_default() += 1;
         }
         named.entry(held.id()).or_default().push(*held);
@@ -901,7 +899,7 @@ fn tallied(
         places: &mut [Place],
         lying: &HashMap<At, usize>,
         paged: &HashMap<At, usize>,
-        named: &HashMap<&str, Vec<ItemRef<'_>>>,
+        named: &HashMap<Id<'_>, Vec<ItemRef<'_>>>,
         terms: &dyn Fn(&Row) -> Vec<Node>,
     ) -> Result<usize, SearchError> {
         let mut sum = 0;
@@ -919,13 +917,13 @@ fn tallied(
                     let below = paged.get(&at).copied().unwrap_or(0);
                     // an item whose own id is the place's, lying elsewhere
                     let mut by_id = 0;
-                    if let Some(items) = named.get(id) {
+                    if let Some(items) = named.get(&Id::Text(id)) {
                         let bound = crate::bind::bind(&node(terms(&place.row)))?;
                         by_id = items
                             .iter()
                             .filter(|held| {
-                                held.place().id != id
-                                    && held.place().parent.as_ref().is_none_or(|p| p.id != id)
+                                held.place().id() != id
+                                    && held.place().parent().is_none_or(|p| p.id != id)
                             })
                             .filter(|held| crate::answer::is_true(&bound, **held))
                             .count();

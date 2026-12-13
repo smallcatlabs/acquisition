@@ -941,10 +941,10 @@ fn a_tab_id_in_two_leagues_prices_each_item_by_its_own_league() {
         let held = corpus.held(id).unwrap();
         let price = held.price().price().unwrap();
         (
-            held.place().league.clone().unwrap(),
+            held.place().made().league.clone().unwrap(),
             price.text.clone(),
             price.side,
-            held.place().public,
+            held.place().made().public,
         )
     };
     assert_eq!(

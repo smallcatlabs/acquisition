@@ -154,14 +154,15 @@ pub(crate) fn read_each<T>(
 }
 
 /// What a load asked of the kept file, each place's bytes made into what
-/// `make` makes of them: `read` is handed a hit to call for each place
-/// among the `places` asked that the kept file holds bytes for, a place
-/// at most once, with bytes it lends for that call alone (`Store::kept`'s
+/// `make` makes of them and handed to `took` on the caller's thread as
+/// it is made: `read` is handed a hit to call for each place among the
+/// `places` asked that the kept file holds bytes for, a place at most
+/// once, with bytes it lends for that call alone (`Store::kept`'s
 /// callback), and `make` is handed the place and its bytes, on whichever
-/// thread decodes them, and gives `None` where they do not read. For
-/// every place asked, in order: what was made, where a hit was handed and
-/// its bytes read, a hit of no items included; and a miss, `None`, where
-/// no hit was handed or `make` gave none. Beside them, the workers that
+/// thread decodes them, and gives `None` where they do not read. `took`
+/// is handed each hit's place and what was made of it, `None` where
+/// `make` gave none, in the order they were made; a place no hit was
+/// handed for is never handed to it. What is given is the workers that
 /// decoded: none where nothing was asked, which reads nothing.
 ///
 /// - **One worker** is the caller's thread: each hit is made as it is
@@ -172,8 +173,10 @@ pub(crate) fn read_each<T>(
 ///   worker is free while `read` goes on, through a queue of
 ///   `HELD_PER_WORKER` copies a worker, so that a read faster than the
 ///   decode waits rather than holds every location's bytes at once; a
-///   copy is freed once decoded. `read` stays on the caller's thread,
-///   and with it the store's connection.
+///   copy is freed once decoded. What a worker made is handed back and
+///   taken before the next hit is handed over, so no more than the
+///   queue and the workers hold is made and not taken. `read` and `took`
+///   stay on the caller's thread, and with them the store's connection.
 /// - **A thread the system refuses** is no panic: the decode goes on
 ///   with the workers already spawned, and on the caller's thread where
 ///   there is none. A hit handed once every worker is gone, which a
@@ -183,8 +186,77 @@ pub(crate) fn read_each<T>(
 ///
 /// Each place's is made by `make` of its own place and its own bytes
 /// alone, so what is made, place by place, is the same whatever the
-/// workers and however they were scheduled. The count of workers given
-/// beside it is how many were spawned, which a refused spawn lowers.
+/// workers and however they were scheduled; the order `took` is handed
+/// them in is not. The count of workers is how many were spawned, which
+/// a refused spawn lowers.
+pub(crate) fn decode_each<T: Send>(
+    places: usize,
+    workers: usize,
+    make: impl Fn(usize, &[u8]) -> Option<T> + Sync,
+    read: impl FnOnce(&mut dyn FnMut(usize, &[u8])),
+    mut took: impl FnMut(usize, Option<T>),
+) -> usize {
+    if places == 0 {
+        return 0;
+    }
+    let workers = workers.clamp(1, places);
+    if workers == 1 {
+        read(&mut |place, bytes| took(place, make(place, bytes)));
+        return 1;
+    }
+    let make = &make;
+    std::thread::scope(|scope| {
+        let (hand, handed) = mpsc::sync_channel::<(usize, Vec<u8>)>(workers * HELD_PER_WORKER);
+        let (give, given) = mpsc::channel::<(usize, Option<T>)>();
+        // each worker holds the receiving end, so that once every one is
+        // gone a hand-over fails at once and never waits on a full queue
+        let handed = Arc::new(Mutex::new(handed));
+        let spawned: Vec<_> = (0..workers)
+            .map_while(|_| {
+                let handed = Arc::clone(&handed);
+                let give = give.clone();
+                std::thread::Builder::new()
+                    .name("kept-decode".into())
+                    .spawn_scoped(scope, move || decode_handed(&handed, make, &give))
+                    .ok()
+            })
+            .collect();
+        drop(handed);
+        // the workers' ends alone: once every one is gone, nothing more
+        // is given
+        drop(give);
+        if spawned.is_empty() {
+            read(&mut |place, bytes| took(place, make(place, bytes)));
+            return 1;
+        }
+        read(&mut |place, bytes| {
+            while let Ok((place, made)) = given.try_recv() {
+                took(place, made);
+            }
+            if let Err(mpsc::SendError((place, bytes))) = hand.send((place, bytes.to_vec())) {
+                took(place, make(place, &bytes));
+            }
+        });
+        // the queue's end: each worker's next take finds it empty and done
+        drop(hand);
+        while let Ok((place, made)) = given.recv() {
+            took(place, made);
+        }
+        let used = spawned.len();
+        for worker in spawned {
+            if let Err(panicked) = worker.join() {
+                std::panic::resume_unwind(panicked);
+            }
+        }
+        used
+    })
+}
+
+/// [`decode_each`], what was made gathered: for every place asked, in
+/// order, what was made, where a hit was handed and its bytes read, a
+/// hit of no items included; and a miss, `None`, where no hit was handed
+/// or `make` gave none. Beside them, the workers that decoded.
+#[cfg(test)]
 pub(crate) fn decode_asked<T: Send>(
     places: usize,
     workers: usize,
@@ -192,53 +264,8 @@ pub(crate) fn decode_asked<T: Send>(
     read: impl FnOnce(&mut dyn FnMut(usize, &[u8])),
 ) -> (Vec<Option<T>>, usize) {
     let mut found: Vec<Option<T>> = (0..places).map(|_| None).collect();
-    if places == 0 {
-        return (found, 0);
-    }
-    let workers = workers.clamp(1, places);
-    if workers == 1 {
-        read(&mut |place, bytes| found[place] = make(place, bytes));
-        return (found, 1);
-    }
-    let make = &make;
-    let used = std::thread::scope(|scope| {
-        let (hand, handed) = mpsc::sync_channel::<(usize, Vec<u8>)>(workers * HELD_PER_WORKER);
-        // each worker holds the receiving end, so that once every one is
-        // gone a hand-over fails at once and never waits on a full queue
-        let handed = Arc::new(Mutex::new(handed));
-        let spawned: Vec<_> = (0..workers)
-            .map_while(|_| {
-                let handed = Arc::clone(&handed);
-                std::thread::Builder::new()
-                    .name("kept-decode".into())
-                    .spawn_scoped(scope, move || decode_handed(&handed, make))
-                    .ok()
-            })
-            .collect();
-        drop(handed);
-        if spawned.is_empty() {
-            read(&mut |place, bytes| found[place] = make(place, bytes));
-            return 1;
-        }
-        read(&mut |place, bytes| {
-            if let Err(mpsc::SendError((place, bytes))) = hand.send((place, bytes.to_vec())) {
-                found[place] = make(place, &bytes);
-            }
-        });
-        // the queue's end: each worker's next take finds it empty and done
-        drop(hand);
-        let used = spawned.len();
-        for worker in spawned {
-            match worker.join() {
-                Ok(decoded) => {
-                    for (place, items) in decoded {
-                        found[place] = items;
-                    }
-                }
-                Err(panicked) => std::panic::resume_unwind(panicked),
-            }
-        }
-        used
+    let used = decode_each(places, workers, make, read, |place, made| {
+        found[place] = made;
     });
     (found, used)
 }
@@ -252,7 +279,7 @@ const MOST_WORKERS: usize = 8;
 const HELD_PER_WORKER: usize = 2;
 
 /// How many workers decode `places` places asked of the kept file
-/// ([`decode_asked`]): the lesser of the threads this machine runs at
+/// ([`decode_each`]): the lesser of the threads this machine runs at
 /// once, [`MOST_WORKERS`] and the places, one where the machine's count
 /// cannot be read, and none where nothing is asked. Every load takes
 /// this but one a test or the measurement gives its own count
@@ -264,21 +291,25 @@ pub(crate) fn workers_for(places: usize) -> usize {
         .min(places)
 }
 
-/// A worker's part of [`decode_asked`]: each copy it takes from the
-/// hand-over, made, at its place, until the queue is ended and empty.
+/// A worker's part of [`decode_each`]: each copy it takes from the
+/// hand-over, made and given back with its place, until the queue is
+/// ended and empty.
 fn decode_handed<T>(
     handed: &Mutex<mpsc::Receiver<(usize, Vec<u8>)>>,
     make: &impl Fn(usize, &[u8]) -> Option<T>,
-) -> Vec<(usize, Option<T>)> {
-    let mut decoded = Vec::new();
+    give: &mpsc::Sender<(usize, Option<T>)>,
+) {
     loop {
         // the lock is held for the take alone, never the decode; a lock
         // another worker's panic left is still the queue
         let next = handed.lock().unwrap_or_else(PoisonError::into_inner).recv();
         let Ok((place, bytes)) = next else {
-            return decoded;
+            return;
         };
-        decoded.push((place, make(place, &bytes)));
+        // the caller gone, there is no one to give it to
+        if give.send((place, make(place, &bytes))).is_err() {
+            return;
+        }
     }
 }
 

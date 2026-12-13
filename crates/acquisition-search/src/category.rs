@@ -1290,10 +1290,10 @@ pub struct Open {
 
 impl Tables {
     /// What `show` says of an item's category.
-    pub fn shown(&self, item: &Item, class: &Classed, category: &Category) -> Shown {
+    pub fn shown(&self, item: BodyRef<'_>, class: &Classed, category: &Category) -> Shown {
         let mut open: Vec<Open> = Vec::new();
         if !category.open_by_class.is_empty() {
-            open.extend(class::rests_on(BodyRef::of(item), class).map(|why| Open {
+            open.extend(class::rests_on(item, class).map(|why| Open {
                 ids: self.names_of(category.open_by_class),
                 why: why.clone(),
             }));

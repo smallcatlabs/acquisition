@@ -128,7 +128,10 @@ fn a_load_reads_the_rows_of_the_locations_whose_key_moved_and_of_no_other() {
     let corpus = load_with(&other, &intent, Some("pc"));
     let a = corpus.items().find(|h| h.id() == "a").unwrap();
     assert_eq!(
-        (a.place().name.as_deref(), a.place().tab_type.as_deref()),
+        (
+            a.place().made().name.as_deref(),
+            a.place().made().tab_type.as_deref()
+        ),
         (Some("Renamed"), Some("QuadStash"))
     );
 
@@ -208,10 +211,10 @@ fn placed_of(corpus: &Corpus, id: &str) -> Placed {
         .unwrap_or_else(|| panic!("no item {id}"));
     let named = |n: &acquisition_search::corpus::Named| (n.id.clone(), n.name.clone());
     (
-        held.place().id.clone(),
-        held.place().parent.as_ref().map(named),
-        held.place().socketed_in.as_ref().map(named),
-        held.place().fetched_at,
+        held.place().made().id.clone(),
+        held.place().made().parent.as_ref().map(named),
+        held.place().made().socketed_in.as_ref().map(named),
+        held.place().made().fetched_at,
     )
 }
 
@@ -313,7 +316,7 @@ fn at_tab<'a>(
 ) -> std::collections::BTreeMap<String, acquisition_search::corpus::ItemRef<'a>> {
     by_id(corpus)
         .into_iter()
-        .filter(|(_, h)| h.place().id == tab)
+        .filter(|(_, h)| h.place().made().id == tab)
         .collect()
 }
 
@@ -409,8 +412,14 @@ fn a_tab_renamed_names_its_items_anew_and_leaves_the_others() {
     );
     let after = held(&holder, &s, &intent);
     for id in ["a", "b"] {
-        assert_eq!(by_id(&before)[id].place().name.as_deref(), Some("One"));
-        assert_eq!(by_id(&after)[id].place().name.as_deref(), Some("Renamed"));
+        assert_eq!(
+            by_id(&before)[id].place().made().name.as_deref(),
+            Some("One")
+        );
+        assert_eq!(
+            by_id(&after)[id].place().made().name.as_deref(),
+            Some("Renamed")
+        );
     }
     assert_eq!(price_text(&after, "a").as_deref(), Some("5 chaos"));
     for tab in ["t2", "t3"] {
@@ -426,7 +435,7 @@ fn a_tab_whose_public_flips_prices_its_items_anew_and_leaves_the_others() {
     let intent = intent(&s);
     let holder = acquisition_search::Holder::new();
     let before = held(&holder, &s, &intent);
-    assert_eq!(by_id(&before)["c"].place().public, Some(true));
+    assert_eq!(by_id(&before)["c"].place().made().public, Some(true));
     assert_eq!(price_text(&before, "c").as_deref(), Some("3 chaos"));
     list_tabs(
         &mut s,
@@ -436,7 +445,7 @@ fn a_tab_whose_public_flips_prices_its_items_anew_and_leaves_the_others() {
         40,
     );
     let private = held(&holder, &s, &intent);
-    assert_eq!(by_id(&private)["c"].place().public, Some(false));
+    assert_eq!(by_id(&private)["c"].place().made().public, Some(false));
     assert_eq!(price_text(&private, "c"), None);
     for tab in ["t1", "t3"] {
         assert_eq!(at_tab(&private, tab), at_tab(&before, tab), "{tab}");
@@ -729,7 +738,7 @@ fn land(s: &mut FactsWriter) {
 /// Whether each item of `now` at the tab `tab` is `then`'s own, by id.
 fn shared(then: &Corpus, now: &Corpus, tab: &str) -> Vec<(String, bool)> {
     now.items()
-        .filter(|held| held.place().id == tab)
+        .filter(|held| held.place().made().id == tab)
         .map(|held| {
             let id = held.id().to_string();
             let own = then.items().any(|earlier| earlier.is(held));

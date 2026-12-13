@@ -44,8 +44,6 @@
 //! - **A holding** ([`Holding`]) is a body with its placement, as a
 //!   corpus holds a location that holds items, in the corpus's order.
 
-#![allow(dead_code)]
-
 use std::collections::HashMap;
 use std::hash::{BuildHasher, BuildHasherDefault, Hash, Hasher};
 use std::num::NonZeroU32;
@@ -55,7 +53,7 @@ use crate::category::Category;
 use crate::class::Classed;
 use crate::derive::{Cell, Facts, Item, Line, Piece, Property, Row, Socket, Unread};
 use crate::kept::Kept;
-use crate::price::Joined;
+use crate::price::{Column, Joined};
 
 use super::{Fx, LocationPlace};
 
@@ -827,42 +825,24 @@ pub(crate) struct Placement {
     /// The items socketed in an item of another location, each by where
     /// it lies in the body, with the name it takes: in that order.
     pub(crate) elsewhere: Box<[(u32, Option<String>)]>,
-    /// The location's distinct prices, each with its `public` and what
-    /// the site shows.
-    pub(crate) joined: Box<[Joined]>,
-    /// Each item's, by where it lies in the body.
-    pub(crate) joined_of: Box<[u32]>,
+    /// Each item's price, `public` and what the site shows, by where it
+    /// lies in the body.
+    pub(crate) prices: Column,
 }
 
 impl Placement {
-    /// A placement of a location the header reads as `place`, its items
-    /// joined as `joined` says, in order: each distinct one held once, a
-    /// price that `==` takes for another only where it is the same bit
-    /// for bit.
+    /// A placement of a location the header reads as `place`.
     pub(crate) fn of(
         place: LocationPlace,
         elsewhere: Box<[(u32, Option<String>)]>,
-        joined: impl ExactSizeIterator<Item = Joined>,
+        prices: Column,
     ) -> Placement {
         let tab_unread = super::tab_type_unread(&place.place(None, None));
-        let mut distinct: Vec<Joined> = Vec::new();
-        let mut of = Vec::with_capacity(joined.len());
-        for one in joined {
-            let at = match distinct.iter().position(|d| crate::price::exactly(d, &one)) {
-                Some(at) => at,
-                None => {
-                    distinct.push(one);
-                    distinct.len() - 1
-                }
-            };
-            of.push(at as u32);
-        }
         Placement {
             place,
             tab_unread,
             elsewhere,
-            joined: distinct.into_boxed_slice(),
-            joined_of: of.into_boxed_slice(),
+            prices,
         }
     }
 
@@ -878,16 +858,16 @@ impl Placement {
     /// The item's price, `public` and what the site shows.
     #[inline]
     pub(crate) fn joined(&self, row: u32) -> &Joined {
-        &self.joined[self.joined_of[row as usize] as usize]
+        self.prices.get(row)
     }
 
-    /// What it holds, by bytes, from its lengths: the columns, and the
-    /// rest beside them.
+    /// What it holds, by bytes, from its lengths: the price column, and
+    /// the rest beside it.
     pub(crate) fn bytes(&self) -> (usize, usize) {
         (
-            std::mem::size_of_val(&*self.joined_of),
+            std::mem::size_of_val(&*self.prices.of),
             std::mem::size_of::<Placement>()
-                + std::mem::size_of_val(&*self.joined)
+                + self.prices.distinct.len() * std::mem::size_of::<Joined>()
                 + std::mem::size_of_val(&*self.elsewhere),
         )
     }
@@ -900,6 +880,82 @@ pub(crate) struct Holding {
     pub(crate) body: Arc<Body>,
     pub(crate) placement: Arc<Placement>,
     pub(crate) start: u32,
+}
+
+/// What a corpus holds of its items (the module doc): its tables, its
+/// holdings in its order, and the holding each item lies in, by its
+/// place in that order.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Form {
+    pub(crate) tables: Tables,
+    pub(crate) holdings: Vec<Holding>,
+    pub(crate) of_item: Box<[u32]>,
+}
+
+impl Form {
+    /// The form of `holdings`, laid in that order from the first item:
+    /// each one's start set where it lies.
+    pub(crate) fn of(tables: Tables, mut holdings: Vec<Holding>) -> Form {
+        let count: usize = holdings.iter().map(|h| h.body.fixed.len()).sum();
+        let mut of_item = Vec::with_capacity(count);
+        for (n, holding) in holdings.iter_mut().enumerate() {
+            holding.start = of_item.len() as u32;
+            of_item.extend(std::iter::repeat_n(n as u32, holding.body.fixed.len()));
+        }
+        Form {
+            tables,
+            holdings,
+            of_item: of_item.into_boxed_slice(),
+        }
+    }
+
+    /// How many items it holds.
+    #[inline]
+    pub(crate) fn len(&self) -> usize {
+        self.of_item.len()
+    }
+
+    /// What it holds by bytes, each table and column by name, from their
+    /// lengths (the corpus layout's decision 9): each segment's tables
+    /// summed by table, the bodies' fixed rows and runs, the placements'
+    /// price columns and the rest of them, and the holdings with the
+    /// column of where each item lies. A body or a placement two corpora
+    /// share is counted in each.
+    pub(crate) fn bytes(&self) -> Vec<(&'static str, usize)> {
+        let mut bytes: Vec<(&'static str, usize)> = Vec::new();
+        for seg in &self.tables.segments {
+            for (name, n) in seg.bytes() {
+                match bytes.iter_mut().find(|(have, _)| *have == name) {
+                    Some((_, sum)) => *sum += n,
+                    None => bytes.push((name, n)),
+                }
+            }
+        }
+        let (mut fixed, mut run, mut prices, mut placements) = (0, 0, 0, 0);
+        for holding in &self.holdings {
+            let (f, r) = holding.body.bytes();
+            let (p, rest) = holding.placement.bytes();
+            (fixed, run, prices, placements) = (fixed + f, run + r, prices + p, placements + rest);
+        }
+        bytes.extend([
+            ("bodies, fixed rows", fixed),
+            ("bodies, runs", run),
+            ("placements, price columns", prices),
+            ("placements, the rest", placements),
+            (
+                "holdings and where each item lies",
+                std::mem::size_of_val(&*self.holdings) + std::mem::size_of_val(&*self.of_item),
+            ),
+        ]);
+        bytes
+    }
+
+    /// The holding the item at `at` lies in, and its row there.
+    #[inline]
+    pub(crate) fn at(&self, at: usize) -> (&Holding, u32) {
+        let holding = &self.holdings[self.of_item[at] as usize];
+        (holding, at as u32 - holding.start)
+    }
 }
 
 // ---- making a segment -----------------------------------------------------------------------
@@ -1328,28 +1384,43 @@ pub(crate) struct Making {
     words: Vec<u32>,
     held: Vec<u32>,
     whole: usize,
+    /// Whether the index holds the carried segments' values yet: made at
+    /// the first value a load asks of it, so a load that makes no body
+    /// makes no index.
+    indexed: bool,
 }
 
 impl Making {
     /// A making over `tables`, carried: its index made anew from their
     /// segments. None carried is a whole load.
     pub(crate) fn over(tables: &Tables) -> Making {
-        let mut making = Making {
+        let starts = tables
+            .segments
+            .last()
+            .map_or(Starts::default(), |seg| seg.starts.after(seg.counts()));
+        Making {
             earlier: tables.segments.clone(),
-            starts: Starts::default(),
+            starts,
             new: Building::default(),
             index: Indexes::default(),
             words: Vec::new(),
             held: Vec::new(),
             whole: tables.whole,
-        };
-        let earlier = std::mem::take(&mut making.earlier);
-        for seg in &earlier {
-            making.index_segment(seg);
-            making.starts = seg.starts.after(seg.counts());
+            indexed: false,
         }
-        making.earlier = earlier;
-        making
+    }
+
+    /// The carried segments' values entered in the index, once.
+    fn index(&mut self) {
+        if self.indexed {
+            return;
+        }
+        self.indexed = true;
+        let earlier = std::mem::take(&mut self.earlier);
+        for seg in &earlier {
+            self.index_segment(seg);
+        }
+        self.earlier = earlier;
     }
 
     /// Every value of a carried segment entered in the index.
@@ -1691,6 +1762,14 @@ impl Making {
     /// its size; what they hold that no segment does is entered in the
     /// new one. `items` lie as the location's items do.
     pub(crate) fn body(&mut self, items: &[Kept]) -> Body {
+        self.body_named(items, true)
+    }
+
+    /// [`Making::body`], what each socketed item is socketed in found
+    /// among the body's own items where `within` says so, and left to the
+    /// whole corpus where it does not.
+    pub(crate) fn body_named(&mut self, items: &[Kept], within: bool) -> Body {
+        self.index();
         let run_len: usize = items
             .iter()
             .map(|k| k.item.lines.len() + k.item.properties.len() + k.item.requirements.len())
@@ -1703,7 +1782,7 @@ impl Making {
         }
         // what each socketed item is socketed in, among the body's own:
         // the last of that id, as a location's names are read
-        if items.iter().any(|k| k.item.facts.socketed_in.is_some()) {
+        if within && items.iter().any(|k| k.item.facts.socketed_in.is_some()) {
             let mut by_id: HashMap<&str, u32> = HashMap::with_capacity(items.len());
             for (at, kept) in items.iter().enumerate() {
                 by_id.insert(&kept.item.facts.id, at as u32);
@@ -2057,11 +2136,6 @@ impl PropN {
     pub(crate) fn from_run(word: NonZeroU32) -> PropN {
         PropN(word)
     }
-}
-
-/// A socket list's numbers.
-pub(crate) fn socket_numbers(words: &[u32]) -> impl Iterator<Item = SocketN> + Clone + '_ {
-    words.iter().filter_map(|&w| number::<SocketN>(w))
 }
 
 /// A number a list's word holds.

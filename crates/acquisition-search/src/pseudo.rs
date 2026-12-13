@@ -1777,11 +1777,11 @@ pub(crate) fn provenance() -> String {
 mod tests {
     use super::{Derived, Named, Valued, value};
     use crate::class::Classed;
-    use crate::corpus::{Held, ItemRef, Place};
+    use crate::corpus::Lone;
     use crate::derive::{Facts, derive};
     use crate::totals::TotalsTable;
 
-    fn held(realm: &str, body: &str) -> Held {
+    fn held(realm: &str, body: &str) -> Lone {
         let facts = Facts {
             id: "i".to_string(),
             realm: realm.to_string(),
@@ -1797,33 +1797,13 @@ mod tests {
             removed_at: None,
             removed_at_age: None,
         };
-        Held::new(
+        crate::corpus::tests::lone_of(
             derive(facts, body),
-            Place {
-                realm: realm.to_string(),
-                league: Some("Standard".to_string()),
-                kind: "stash".to_string(),
-                id: "t".to_string(),
-                name: None,
-                tab_type: None,
-                parent: None,
-                container: None,
-                socketed_in: None,
-                cell: None,
-                fetched_at: None,
-                fetched_at_age: None,
-                public: None,
-                remove_only: None,
-            },
             Classed::BaseUnread,
-            crate::category::Category::none(),
             crate::price::Priced::None {
                 kind: "none".to_string(),
                 why: String::new(),
             },
-            crate::price::Sited::uncovered(),
-            None,
-            false,
         )
     }
 
@@ -1861,14 +1841,14 @@ mod tests {
             r#"{"explicitMods": ["+9 to Strength", "+90 to maximum Life"]}"#,
         );
         assert_eq!(
-            value(named(t, "total_life"), None, ItemRef::of(&plate)),
+            value(named(t, "total_life"), None, plate.item()),
             Valued::Value(crate::exact::Exact::of(94.5))
         );
         // a total of nothing is lacked, no line a row names or lines that
         // cancel; a realm the table does not cover has no total, never zero
         let bare = held("pc", r#"{"explicitMods": ["+20 to maximum Mana"]}"#);
         assert_eq!(
-            value(named(t, "total_life"), None, ItemRef::of(&bare)),
+            value(named(t, "total_life"), None, bare.item()),
             Valued::Lacked
         );
         let cancels = held(
@@ -1876,16 +1856,16 @@ mod tests {
             r#"{"implicitMods": ["+30 to maximum Life"], "explicitMods": ["-30 to maximum Life"]}"#,
         );
         assert_eq!(
-            value(named(t, "total_life"), None, ItemRef::of(&cancels)),
+            value(named(t, "total_life"), None, cancels.item()),
             Valued::Lacked
         );
         let poe2 = held("poe2", r#"{"explicitMods": ["+90 to maximum Life"]}"#);
         assert_eq!(
-            value(named(t, "total_life"), None, ItemRef::of(&poe2)),
+            value(named(t, "total_life"), None, poe2.item()),
             Valued::Incomplete(None)
         );
         assert_eq!(
-            super::unread_of(named(t, "total_life"), ItemRef::of(&poe2))[0].problem,
+            super::unread_of(named(t, "total_life"), poe2.item())[0].problem,
             "no totals table for realm poe2 (totals v6 covers pc)"
         );
         // a contributor unread: a subtotal, marked incomplete
@@ -1894,11 +1874,11 @@ mod tests {
             r#"{"implicitMods": "no", "explicitMods": ["+90 to maximum Life"]}"#,
         );
         assert_eq!(
-            value(named(t, "total_life"), None, ItemRef::of(&open)),
+            value(named(t, "total_life"), None, open.item()),
             Valued::Incomplete(Some(crate::exact::Exact::of(90.0)))
         );
         assert_eq!(
-            super::unread_of(named(t, "total_life"), ItemRef::of(&open))[0].problem,
+            super::unread_of(named(t, "total_life"), open.item())[0].problem,
             "`implicitMods` is a string, not an array"
         );
     }
@@ -1921,36 +1901,30 @@ mod tests {
             "pc",
             r#"{"explicitMods": ["+10000000000% to Fire Resistance"]}"#,
         );
+        assert_eq!(value(reading("both"), None, open.item()), Valued::Lacked);
+        assert!(super::unread_of(reading("both"), open.item()).is_empty());
         assert_eq!(
-            value(reading("both"), None, ItemRef::of(&open)),
-            Valued::Lacked
-        );
-        assert!(super::unread_of(reading("both"), ItemRef::of(&open)).is_empty());
-        assert_eq!(
-            value(reading("either"), None, ItemRef::of(&open)),
+            value(reading("either"), None, open.item()),
             Valued::Incomplete(None)
         );
-        let why = super::unread_of(reading("either"), ItemRef::of(&open));
+        let why = super::unread_of(reading("either"), open.item());
         assert_eq!(why.len(), 1);
         assert!(why[0].problem.contains("a number with more digits"));
         // both open by one unread array: one reason, not one a total
         let unread = held("pc", r#"{"explicitMods": "no"}"#);
         assert_eq!(
-            value(reading("both"), None, ItemRef::of(&unread)),
+            value(reading("both"), None, unread.item()),
             Valued::Incomplete(None)
         );
-        assert_eq!(
-            super::unread_of(reading("both"), ItemRef::of(&unread)).len(),
-            1
-        );
+        assert_eq!(super::unread_of(reading("both"), unread.item()).len(), 1);
         let poe2 = held("poe2", r#"{"explicitMods": ["+9% to Fire Resistance"]}"#);
         for name in ["both", "either"] {
             assert_eq!(
-                value(reading(name), None, ItemRef::of(&poe2)),
+                value(reading(name), None, poe2.item()),
                 Valued::Incomplete(None)
             );
             assert_eq!(
-                super::unread_of(reading(name), ItemRef::of(&poe2))[0].problem,
+                super::unread_of(reading(name), poe2.item())[0].problem,
                 "no totals table for realm poe2 (totals v6 covers pc)"
             );
         }
@@ -1968,20 +1942,11 @@ mod tests {
             r#"{"implicitMods": ["Adds 1 to 4 Cold Damage"], "explicitMods": ["Adds 10 to 20 Cold Damage to Attacks", "Has 2 Abyssal Sockets", "+90 to maximum Life", "+5 to maximum Life"]}"#,
         );
         let cold = named(t, "cold");
+        assert_eq!(f64_of(value(cold, Some("low"), item.item())), Some(21.0));
+        assert_eq!(f64_of(value(cold, Some("high"), item.item())), Some(44.0));
+        assert_eq!(f64_of(value(cold, Some("avg"), item.item())), Some(32.5));
         assert_eq!(
-            f64_of(value(cold, Some("low"), ItemRef::of(&item))),
-            Some(21.0)
-        );
-        assert_eq!(
-            f64_of(value(cold, Some("high"), ItemRef::of(&item))),
-            Some(44.0)
-        );
-        assert_eq!(
-            f64_of(value(cold, Some("avg"), ItemRef::of(&item))),
-            Some(32.5)
-        );
-        assert_eq!(
-            f64_of(value(named(t, "sockets"), None, ItemRef::of(&item))),
+            f64_of(value(named(t, "sockets"), None, item.item())),
             Some(7.0)
         );
     }
@@ -2002,22 +1967,14 @@ mod tests {
         );
         // 73.5 × 1.25; (73.5 + 54.5 + 82.5 + 15) × 1.25
         assert_eq!(
-            f64_of(value(
-                Named::Derived(Derived::Pdps),
-                None,
-                ItemRef::of(&sword)
-            )),
+            f64_of(value(Named::Derived(Derived::Pdps), None, sword.item())),
             Some(91.875)
         );
         assert_eq!(
-            f64_of(value(
-                Named::Derived(Derived::Dps),
-                None,
-                ItemRef::of(&sword)
-            )),
+            f64_of(value(Named::Derived(Derived::Dps), None, sword.item())),
             Some(281.875)
         );
-        let shown: Vec<String> = super::evidence(Named::Derived(Derived::Dps), ItemRef::of(&sword))
+        let shown: Vec<String> = super::evidence(Named::Derived(Derived::Dps), sword.item())
             .into_iter()
             .map(|e| match e {
                 crate::eval::Evidence::Shown { text, .. } => text,
@@ -2035,7 +1992,7 @@ mod tests {
         );
         let ring = held("pc", r#"{"explicitMods": ["+90 to maximum Life"]}"#);
         assert_eq!(
-            value(Named::Derived(Derived::Dps), None, ItemRef::of(&ring)),
+            value(Named::Derived(Derived::Dps), None, ring.item()),
             Valued::Lacked
         );
         let wand = held(
@@ -2045,15 +2002,11 @@ mod tests {
                 {"name": "Elemental Damage", "values": [["38-71", 4]], "displayMode": 0}]}"#,
         );
         assert_eq!(
-            value(Named::Derived(Derived::Pdps), None, ItemRef::of(&wand)),
+            value(Named::Derived(Derived::Pdps), None, wand.item()),
             Valued::Lacked
         );
         assert_eq!(
-            f64_of(value(
-                Named::Derived(Derived::Dps),
-                None,
-                ItemRef::of(&wand)
-            )),
+            f64_of(value(Named::Derived(Derived::Dps), None, wand.item())),
             Some(76.3)
         );
         // a number the game never displays, and a product the units cannot
@@ -2080,11 +2033,11 @@ mod tests {
                 ),
             );
             assert_eq!(
-                value(Named::Derived(Derived::Pdps), None, ItemRef::of(&odd)),
+                value(Named::Derived(Derived::Pdps), None, odd.item()),
                 Valued::Incomplete(None)
             );
             assert_eq!(
-                super::unread_of(Named::Derived(Derived::Pdps), ItemRef::of(&odd))[0].problem,
+                super::unread_of(Named::Derived(Derived::Pdps), odd.item())[0].problem,
                 problem
             );
         }
@@ -2099,15 +2052,11 @@ mod tests {
                 {"name": "Physical Damage", "values": [["10-20", 1]], "displayMode": 0}]}"#,
         );
         assert_eq!(
-            f64_of(value(
-                Named::Derived(Derived::Pdps),
-                None,
-                ItemRef::of(&quality)
-            )),
+            f64_of(value(Named::Derived(Derived::Pdps), None, quality.item())),
             Some(30.0)
         );
         assert_eq!(
-            value(Named::Derived(Derived::Dps), None, ItemRef::of(&quality)),
+            value(Named::Derived(Derived::Dps), None, quality.item()),
             Valued::Incomplete(None)
         );
         let nameless = held(
@@ -2117,7 +2066,7 @@ mod tests {
                 {"name": "Physical Damage", "values": [["10-20", 1]], "displayMode": 0}]}"#,
         );
         assert_eq!(
-            value(Named::Derived(Derived::Pdps), None, ItemRef::of(&nameless)),
+            value(Named::Derived(Derived::Pdps), None, nameless.item()),
             Valued::Incomplete(None)
         );
         let odd = held(
@@ -2127,20 +2076,20 @@ mod tests {
                 {"name": "Physical Damage", "values": [["59-88", 1]], "displayMode": 0}]}"#,
         );
         assert_eq!(
-            value(Named::Derived(Derived::Pdps), None, ItemRef::of(&odd)),
+            value(Named::Derived(Derived::Pdps), None, odd.item()),
             Valued::Incomplete(None)
         );
         assert_eq!(
-            super::unread_of(Named::Derived(Derived::Pdps), ItemRef::of(&odd))[0].problem,
+            super::unread_of(Named::Derived(Derived::Pdps), odd.item())[0].problem,
             "`Attacks per Second` is `fast`: no number the search reads"
         );
         let unread = held("pc", r#"{"properties": 7}"#);
         assert_eq!(
-            value(Named::Derived(Derived::Dps), None, ItemRef::of(&unread)),
+            value(Named::Derived(Derived::Dps), None, unread.item()),
             Valued::Incomplete(None)
         );
         assert_eq!(
-            super::unread_of(Named::Derived(Derived::Dps), ItemRef::of(&unread))[0].problem,
+            super::unread_of(Named::Derived(Derived::Dps), unread.item())[0].problem,
             "`properties` is a number, not an array"
         );
     }

@@ -1165,7 +1165,12 @@ mod tests {
             );
             let table = PropertyTable::parse(&text).unwrap();
             let field = table.field("probe").unwrap();
-            match read(field, crate::corpus::BodyRef::of(&item)) {
+            let lone = crate::corpus::tests::lone_of(
+                item.clone(),
+                crate::class::Classed::BaseUnread,
+                crate::price::Priced::uncovered(),
+            );
+            match read(field, lone.item().body()) {
                 FieldRead::Value { value, .. } => Ok(value),
                 FieldRead::Unread(unread) => Err(unread[0].problem.clone()),
                 FieldRead::Lacked => Err("lacked".to_string()),

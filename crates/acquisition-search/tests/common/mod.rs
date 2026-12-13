@@ -280,8 +280,18 @@ pub fn held_to_fresh<C: std::borrow::Borrow<Corpus>>(
     if let Some(unlike) = reference.unlike(held) {
         panic!("the corpus is not the reference's: {unlike}");
     }
-    if let Some(lost) = reference.form_unlike() {
-        panic!("the normal form loses: {lost}");
+    // and what a phrase is tested against is one reading whether it is
+    // read through the handles or off the document a row prints
+    for item in held.items() {
+        let document = item.document();
+        let rows =
+            |shown: &mut dyn Iterator<Item = &str>| shown.map(str::to_string).collect::<Vec<_>>();
+        assert_eq!(
+            rows(&mut item.body().displayed().map(|(_, row)| row)),
+            rows(&mut document.displayed().map(|(_, row)| row)),
+            "{} is displayed otherwise through its handle than as its document",
+            item.id()
+        );
     }
     // and the kept form holds every item of it: what is kept of each
     // comes back from its bytes as it was (`kept.rs`)

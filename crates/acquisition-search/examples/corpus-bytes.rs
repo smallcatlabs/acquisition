@@ -236,10 +236,10 @@ fn places_holding<'a>(items: impl IntoIterator<Item = ItemRef<'a>>) -> Vec<Value
     let mut seen: HashSet<(&str, &str, Option<&str>)> = HashSet::new();
     for h in items {
         let p = h.place();
-        if seen.insert((&p.kind, &p.id, p.league.as_deref())) {
-            let mut place = json!({ "kind": p.kind, "id": p.id });
-            if let Some(league) = &p.league
-                && p.kind == "stash"
+        if seen.insert((p.kind(), p.id(), p.league())) {
+            let mut place = json!({ "kind": p.kind(), "id": p.id() });
+            if let Some(league) = p.league()
+                && p.kind() == "stash"
             {
                 place["league"] = json!(league);
             }
@@ -652,8 +652,8 @@ fn landing(o: &Options, path: &std::path::Path, intent: &Annotations) -> Result<
     let first = holder.corpus(&live, &store, intent)?;
     let held = first.items().len();
     let in_the_tab = |h: ItemRef<'_>| {
-        let item = h.document();
-        item.facts.location_id == location && item.facts.league.as_deref() == Some(league.as_str())
+        let place = h.place();
+        place.id() == location && place.league() == Some(league.as_str())
     };
     // what no landing touches, which each corpus after one holds beside the tab
     let outside = first.items().filter(|h| !in_the_tab(*h)).count();
@@ -694,11 +694,12 @@ fn landing(o: &Options, path: &std::path::Path, intent: &Annotations) -> Result<
             let t = Instant::now();
             let corpus = holder.corpus(&live, &store, intent)?;
             let ms = ms_since(t);
-            let in_tab: HashSet<&str> = corpus
+            let in_tab: HashSet<String> = corpus
                 .items()
                 .filter(|h| in_the_tab(*h))
-                .map(|h| h.id())
+                .map(|h| h.id().to_string())
                 .collect();
+            let in_tab: HashSet<&str> = in_tab.iter().map(String::as_str).collect();
             if in_tab != tab || corpus.items().len() != expected {
                 return Err(format!(
                     "landing {n} gave a corpus that does not hold the tab as recorded"

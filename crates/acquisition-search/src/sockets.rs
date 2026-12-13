@@ -271,13 +271,25 @@ impl GroupCounts {
 /// `sockets` — the array itself being unread is the same absence, and
 /// what says so is the deriver's unread part.
 pub fn groups(item: &Item) -> Option<Groups<'_>> {
-    groups_of(BodyRef::of(item))
+    let sockets = Sockets::plain(item.sockets.as_deref()?);
+    let junk = item
+        .unread
+        .iter()
+        .filter(|u| u.part == Part::Sockets)
+        .count();
+    Some(grouped(sockets, junk))
 }
 
-/// [`groups`] of a body: the one implementation.
+/// [`groups`] of a body.
 pub(crate) fn groups_of(body: BodyRef<'_>) -> Option<Groups<'_>> {
     let sockets = body.sockets()?;
     let junk = body.unread().filter(|u| u.part == Part::Sockets).count();
+    Some(grouped(sockets, junk))
+}
+
+/// The groups of `sockets`, `junk` elements beside them that were no
+/// socket: the one implementation.
+fn grouped(sockets: Sockets<'_>, junk: usize) -> Groups<'_> {
     let mut groups: Vec<(i64, Vec<usize>)> = Vec::new();
     let mut unplaced = 0;
     for (i, socket) in sockets.iter().enumerate() {
@@ -290,12 +302,12 @@ pub(crate) fn groups_of(body: BodyRef<'_>) -> Option<Groups<'_>> {
         }
     }
     groups.sort_by_key(|(group, _)| *group);
-    Some(Groups {
+    Groups {
         sockets,
         junk,
         unplaced,
         groups,
-    })
+    }
 }
 
 impl Groups<'_> {

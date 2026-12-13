@@ -1434,8 +1434,8 @@ fn a_held_corpus_shows_an_item_by_id_as_show_does_with_no_store() {
         let listed = corpus.items().find(|held| held.id() == *id).unwrap();
         assert!(at.is(listed), "{id}");
         assert_eq!(
-            serde_json::to_value(at.place()).unwrap(),
-            serde_json::to_value(listed.place()).unwrap()
+            serde_json::to_value(at.place().made()).unwrap(),
+            serde_json::to_value(listed.place().made()).unwrap()
         );
         let held = serde_json::to_value(corpus.shown(id, now).unwrap().unwrap()).unwrap();
         for key in [

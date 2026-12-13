@@ -385,7 +385,9 @@ fn unread_for(held: ItemRef<'_>, thing: Thing) -> Vec<Cow<'_, Unread>> {
         // it, joined with the price: where no listing state lists the
         // item its price says why, and that is this field's reason too
         // (C117); a character's item lacks it
-        (Thing::TabPublic, _) if held.place().kind == "stash" && held.place().public.is_none() => {
+        (Thing::TabPublic, _)
+            if held.place().kind() == "stash" && held.place().public().is_none() =>
+        {
             held.price().unread().into_iter().collect()
         }
         // what the item search shows is the plan's rule's, joined with the
@@ -445,22 +447,21 @@ pub(crate) fn texts(held: ItemRef<'_>, thing: Thing) -> Vec<&str> {
         Thing::Class => held.class().names(),
         // the ids a count lists the item under (`category.rs`)
         Thing::Category => held.category().listed().to_vec(),
-        Thing::League => one(place.league.as_deref()),
-        Thing::Container => one(place.container.as_deref()),
-        Thing::Tab if place.kind == "stash" => place
-            .name
-            .as_deref()
+        Thing::League => one(place.league()),
+        Thing::Container => one(place.container()),
+        Thing::Tab if place.kind() == "stash" => place
+            .name()
             .into_iter()
-            .chain(place.parent.as_ref().and_then(|p| p.name.as_deref()))
+            .chain(place.parent().and_then(|p| p.name.as_deref()))
             .collect(),
-        Thing::TabType if place.kind == "stash" => one(place.tab_type.as_deref()),
+        Thing::TabType if place.kind() == "stash" => one(place.tab_type()),
         // GGG's yes or no, as the closed set spells it (C117)
-        Thing::TabPublic => place.public.map(yes_no).into_iter().collect(),
-        Thing::TabRemoveOnly => place.remove_only.map(yes_no).into_iter().collect(),
+        Thing::TabPublic => place.public().map(yes_no).into_iter().collect(),
+        Thing::TabRemoveOnly => place.remove_only().map(yes_no).into_iter().collect(),
         // the plan's rule's word (C117); a removed item lacks it
         Thing::Site => held.site().word().into_iter().collect(),
         Thing::PriceSide => held.price().price().map(|p| p.side).into_iter().collect(),
-        Thing::Character if place.kind == "character" => one(place.name.as_deref()),
+        Thing::Character if place.kind() == "character" => one(place.name()),
         Thing::PriceCurrency => held
             .price()
             .price()
@@ -895,8 +896,8 @@ pub(crate) fn outcome(atom: &Atom, held: ItemRef<'_>, earlier: &[Outcome]) -> Ou
         Atom::Id(id) => {
             let place = held.place();
             let hit = held.id() == *id
-                || place.id == *id
-                || place.parent.as_ref().is_some_and(|p| p.id == *id);
+                || place.id() == *id
+                || place.parent().is_some_and(|p| p.id == *id);
             decided(hit, true, false)
         }
         Atom::Has(thing) => decided(

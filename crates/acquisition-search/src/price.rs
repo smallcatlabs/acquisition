@@ -100,7 +100,7 @@ pub use acquisition_plan::game_side::NOTE_PARSER_VERSION;
 
 use crate::class::Classed;
 use crate::corpus::{Split, timed};
-use crate::derive::{Facts, Item, Part, Unread};
+use crate::derive::{Facts, Part, Unread};
 use crate::error::SearchError;
 
 /// C93's closed list of reasons: the kind a count tallies.
@@ -288,12 +288,16 @@ impl Sited {
 /// no stack size, unread where the size could not be read; and else a
 /// stack of the classes the table gives it, or, where the class is not
 /// established for any cause, of no class, the causes never told apart.
-pub(crate) fn stack_of<'a>(item: &'a Item, class: &'a Classed) -> Stack<'a> {
-    let size = Part::Field("stackSize".to_string());
-    if item.unread_in(&size).next().is_some() {
+pub(crate) fn stack_of<'a>(
+    mut unread: impl Iterator<Item = &'a Unread>,
+    stack: Option<i64>,
+    class: &'a Classed,
+) -> Stack<'a> {
+    let stack_size = |part: &Part| matches!(part, Part::Field(field) if field == "stackSize");
+    if unread.any(|u| u.part == Part::Body || stack_size(&u.part)) {
         return Stack::Unread;
     }
-    if item.stack.is_none() {
+    if stack.is_none() {
         return Stack::No;
     }
     // the class's own names: an empty list, which no table answer gives,
@@ -634,55 +638,87 @@ impl Joined {
     }
 }
 
-/// One item as the join asks it: its facts, its raw note and whether the
-/// store could read it, and its stack as the plan's rule reads it
+/// One item as the join asks it: its id, whether it is removed and
+/// whether it is socketed in an item, its raw note and whether the store
+/// could read it, and its stack as the plan's rule reads it
 /// ([`stack_of`]).
-pub(crate) type Asked<'a> = (&'a Facts, Option<&'a str>, bool, Stack<'a>);
+#[derive(Debug, Clone)]
+pub(crate) struct Asked<'a> {
+    pub(crate) id: crate::corpus::IdText<'a>,
+    pub(crate) removed: bool,
+    pub(crate) socketed: bool,
+    pub(crate) note: Option<&'a str>,
+    pub(crate) note_unread: bool,
+    pub(crate) stack: Stack<'a>,
+}
 
-/// The price and tab `public` of each of `items`, in their order, each
-/// asked of through `asked` (the module doc): [`join_blocks`] with none
-/// carried, a block each run of items that follow one another at one
-/// location, so a container is read once for a run and never for an item.
-pub(crate) fn join<T>(
+/// The price, tab `public` and what the site shows of one item at the
+/// location `block` names (its range that item alone), asked as `asked`
+/// says: [`join_blocks`] over the one block, none carried.
+pub(crate) fn join_one(
     store: &Store,
     intent: &Annotations,
     leagues: &Leagues,
-    items: &[T],
-    asked: impl Fn(&T) -> Asked<'_>,
-    split: &mut Option<&mut Split>,
-) -> Result<Vec<Joined>, SearchError> {
-    let mut blocks: Vec<Block<'_>> = Vec::new();
-    for (at, item) in items.iter().enumerate() {
-        let (facts, _, _, _) = asked(item);
-        match blocks.last_mut() {
-            Some(run)
-                if (run.realm, run.kind, run.id, run.league)
-                    == (
-                        facts.realm.as_str(),
-                        facts.location_kind.as_str(),
-                        facts.location_id.as_str(),
-                        facts.league.as_deref(),
-                    ) =>
-            {
-                run.range.end = at + 1;
-            }
-            _ => blocks.push(Block {
-                realm: &facts.realm,
-                kind: &facts.location_kind,
-                id: &facts.location_id,
-                league: facts.league.as_deref(),
-                range: at..at + 1,
-                was: None,
-            }),
+    block: Block<'_>,
+    asked: Asked<'_>,
+) -> Result<Joined, SearchError> {
+    let mut joined = None;
+    join_blocks(
+        store,
+        intent,
+        leagues,
+        std::slice::from_ref(&block),
+        None,
+        |_| asked.clone(),
+        |_, column| joined = column.and_then(|c| c.distinct.into_iter().next()),
+        &mut None,
+    )?;
+    // a block that was no candidate is never carried
+    Ok(joined.unwrap_or_else(Joined::uncovered))
+}
+
+/// One location's prices, as its placement holds them: each distinct
+/// join once, and each item's by its place there.
+#[derive(Debug, Default)]
+pub(crate) struct Column {
+    pub(crate) distinct: Vec<Joined>,
+    pub(crate) of: Box<[u32]>,
+}
+
+impl Column {
+    /// How many of the last distinct joins a join is compared with
+    /// before it is held as another: a location's items share few prices,
+    /// and one held twice is the same answer.
+    const LOOKED_BACK: usize = 8;
+
+    /// The column of `joined`, in order: a join that is the same, bit for
+    /// bit ([`exactly`]), as one of the last few held is that one.
+    pub(crate) fn of(joined: impl ExactSizeIterator<Item = Joined>) -> Column {
+        let mut distinct: Vec<Joined> = Vec::new();
+        let mut of = Vec::with_capacity(joined.len());
+        for one in joined {
+            let from = distinct.len().saturating_sub(Self::LOOKED_BACK);
+            let at = match distinct[from..].iter().rposition(|d| exactly(d, &one)) {
+                Some(at) => from + at,
+                None => {
+                    distinct.push(one);
+                    distinct.len() - 1
+                }
+            };
+            of.push(at as u32);
+        }
+        distinct.shrink_to_fit();
+        Column {
+            distinct,
+            of: of.into_boxed_slice(),
         }
     }
-    let joining = join_blocks(store, intent, leagues, items, &blocks, None, &asked, split)?;
-    Ok(joining
-        .joined
-        .into_iter()
-        // a block that was no candidate is never carried
-        .map(|joined| joined.unwrap_or_else(Joined::uncovered))
-        .collect())
+
+    /// The join of the item at `at`.
+    #[inline]
+    pub(crate) fn get(&self, at: u32) -> &Joined {
+        &self.distinct[self.of[at as usize] as usize]
+    }
 }
 
 /// What a location's prices rested on (`corpus.rs`, how each holding was
@@ -721,18 +757,19 @@ pub(crate) struct Block<'a> {
     pub(crate) was: Option<&'a Option<Rested>>,
 }
 
-/// What a join made: each item's price and tab `public`, none where its
-/// block was carried; what each block's prices rest on now, none where
-/// no frame takes it; and the rows each frame was read with.
+/// What a join made beside the prices it put: what each block's prices
+/// rest on now, none where no frame takes it; whether each was carried;
+/// and the rows each frame was read with.
 pub(crate) struct Joining {
-    pub(crate) joined: Vec<Option<Joined>>,
     pub(crate) rested: Vec<Option<Rested>>,
     pub(crate) carried: Vec<bool>,
     pub(crate) frames: Frames,
 }
 
-/// The price and tab `public` of each of `items`, a block at a time
-/// (the module doc). The store's pricing frame of every pair of `leagues`
+/// The price and tab `public` of each item of `blocks`, a block at a
+/// time (the module doc), each asked of through `asked` by its place
+/// among the blocks' ranges, and each block's put through `put` as the
+/// column its placement holds: none where it was carried. The store's pricing frame of every pair of `leagues`
 /// is read in its order, each one made into the plan's maker — so a frame
 /// that cannot be read or made refuses the join as the whole snapshot of
 /// its league would, whatever is left to price — asked of the blocks no
@@ -749,18 +786,17 @@ pub(crate) struct Joining {
 /// one is held as `pricing_read`, every price made and every reading
 /// compared as `pricing_resolve`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn join_blocks<T>(
+pub(crate) fn join_blocks<'a>(
     store: &Store,
     intent: &Annotations,
     leagues: &Leagues,
-    items: &[T],
     blocks: &[Block<'_>],
     earlier: Option<&Frames>,
-    asked: impl Fn(&T) -> Asked<'_>,
+    asked: impl Fn(usize) -> Asked<'a>,
+    mut put: impl FnMut(usize, Option<Column>),
     split: &mut Option<&mut Split>,
 ) -> Result<Joining, SearchError> {
     let mut joining = Joining {
-        joined: (0..items.len()).map(|_| None).collect(),
         rested: (0..blocks.len()).map(|_| None).collect(),
         carried: vec![false; blocks.len()],
         frames: Frames::new(),
@@ -801,18 +837,20 @@ pub(crate) fn join_blocks<T>(
                     };
                     joining.carried[b] =
                         matches!(block.was, Some(Some(was)) if *was == now) && stand();
-                    if !joining.carried[b] {
-                        for at in block.range.clone() {
-                            let (facts, note, note_unread, stack) = asked(&items[at]);
-                            joining.joined[at] = Some(match facts.removed_at {
+                    put(
+                        b,
+                        (!joining.carried[b]).then(|| {
+                            Column::of(block.range.clone().map(|at| {
+                                let asked = asked(at);
                                 // an item not in the stash has no listing state
-                                Some(_) => Joined::removed(),
-                                None => {
-                                    taker.price(facts, &now.container, note, note_unread, stack)
+                                if asked.removed {
+                                    Joined::removed()
+                                } else {
+                                    taker.price(asked, &now.container)
                                 }
-                            });
-                        }
-                    }
+                            }))
+                        }),
+                    );
                     joining.rested[b] = Some(now);
                     false
                 });
@@ -841,15 +879,19 @@ pub(crate) fn join_blocks<T>(
                 // uncovered before, and uncovered now
                 joining.carried[b] = matches!(block.was, Some(None));
                 if joining.carried[b] {
+                    put(b, None);
                     continue;
                 }
-                for at in block.range.clone() {
-                    let (facts, _, _, _) = asked(&items[at]);
-                    joining.joined[at] = Some(match facts.removed_at {
-                        Some(_) => Joined::removed(),
-                        None => Joined::uncovered(),
-                    });
-                }
+                put(
+                    b,
+                    Some(Column::of(block.range.clone().map(|at| {
+                        if asked(at).removed {
+                            Joined::removed()
+                        } else {
+                            Joined::uncovered()
+                        }
+                    }))),
+                );
             }
         },
     );
@@ -891,19 +933,13 @@ impl<'a> Taker<'a> {
     /// A live item's price, its tab's `public` and what the item search
     /// shows of it, asked of its id, its container's reading, its raw note
     /// and its stack.
-    fn price(
-        &self,
-        facts: &Facts,
-        container: &Container,
-        note: Option<&str>,
-        note_unread: bool,
-        stack: Stack<'_>,
-    ) -> Joined {
-        let listed = self.maker.item_in(&facts.id, container, note, note_unread);
+    fn price(&self, asked: Asked<'_>, container: &Container) -> Joined {
+        let id: &str = &asked.id;
+        let listed = self
+            .maker
+            .item_in(id, container, asked.note, asked.note_unread);
         let judged = &listed.judged;
-        let own = PriceTarget::Item {
-            id: facts.id.clone(),
-        };
+        let own = PriceTarget::Item { id: id.to_string() };
         Joined {
             price: Priced::read(
                 &own,
@@ -918,8 +954,8 @@ impl<'a> Taker<'a> {
                 container.parent_type.as_deref(),
                 &judged.game,
                 self.maker.table(),
-                facts.socketed_in.is_some(),
-                stack,
+                asked.socketed,
+                asked.stack,
             )),
         }
     }
@@ -1001,7 +1037,7 @@ pub(crate) fn of_item(
     facts: &Facts,
     stack: Stack<'_>,
 ) -> Joined {
-    let Some(listed) = prices.remove(&facts.id) else {
+    let Some(listed) = prices.remove(facts.id.as_str()) else {
         return Joined::uncovered();
     };
     let site = Sited::of(listed.location.as_ref().and_then(|location| {

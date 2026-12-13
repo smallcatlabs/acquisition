@@ -605,16 +605,16 @@ fn bucket_of<'a>(
         eval::Bucketed::Open => return Of::Undecided,
         eval::Bucketed::Number(_) | eval::Bucketed::Text(_) if def.thing == Thing::Tab => {
             let place = held.place();
-            let (id, name) = match &place.parent {
-                Some(tab) => (&tab.id, &tab.name),
-                None => (&place.id, &place.name),
+            let (id, name) = match place.parent() {
+                Some(tab) => (tab.id.as_str(), tab.name.as_deref()),
+                None => (place.id(), place.name()),
             };
             let at = TabAt {
-                realm: &place.realm,
-                league: place.league.as_deref(),
+                realm: place.realm(),
+                league: place.league(),
                 id,
             };
-            tabs.entry(at).or_insert_with(|| name.as_deref());
+            tabs.entry(at).or_insert_with(|| name);
             return Of::Tab(at);
         }
         eval::Bucketed::Number(n) => return Of::Number(Exact::of(n)),
@@ -623,7 +623,7 @@ fn bucket_of<'a>(
     match def.kind {
         bind::Kind::Closed(_) => Of::Spelled(value),
         _ if by_realm && is_place(def.thing) => Of::Placed {
-            realm: &held.place().realm,
+            realm: held.place().realm(),
             value,
         },
         _ => Of::Text(value),
@@ -826,7 +826,7 @@ fn league_twins(matches: &Matches<'_>) -> HashSet<String> {
         };
         spelled.extend(
             read.iter()
-                .filter_map(|&at| corpus.item(at).place().league.as_deref()),
+                .filter_map(|&at| corpus.item(at).place().league()),
         );
     }
     twins_of(folded(spelled))
@@ -1247,7 +1247,7 @@ fn vocabulary(
             });
             for (template, numbers, selected) in whole.into_iter().chain(by_a_row) {
                 let row = rows
-                    .entry((held.place().realm.clone(), template.to_string()))
+                    .entry((held.place().realm().to_string(), template.to_string()))
                     .or_default();
                 row.listed |= selected;
                 if seen.insert((template, None)) {

@@ -2599,13 +2599,13 @@ fn subject(corpus: &Corpus, at: &[usize]) -> (usize, Option<FetchSpan>) {
     if marked.is_empty() {
         return (0, None);
     }
-    let places: Vec<&Place> = marked
+    let places: Vec<crate::corpus::PlaceRef<'_>> = marked
         .iter()
         .map(|&(_, first)| corpus.item(first).place())
         .collect();
-    let fetched: Vec<(i64, &Place)> = places
+    let fetched: Vec<(i64, crate::corpus::PlaceRef<'_>)> = places
         .iter()
-        .filter_map(|p| Some((p.fetched_at?, *p)))
+        .filter_map(|p| Some((p.fetched_at()?, *p)))
         .collect();
     // the lists that name a place in the set: a tab's, by its realm and
     // league; the character list of a realm one of its characters is from
@@ -2614,19 +2614,19 @@ fn subject(corpus: &Corpus, at: &[usize]) -> (usize, Option<FetchSpan>) {
         .iter()
         .filter(|l| {
             places.iter().any(|p| {
-                p.realm == l.realm
-                    && p.kind == l.kind
-                    && (p.kind != "stash" || p.league == l.league)
+                p.realm() == l.realm
+                    && p.kind() == l.kind
+                    && (p.kind() != "stash" || p.league() == l.league.as_deref())
             })
         })
         .cloned()
         .collect();
-    let located = |p: &&Place| FetchedLocation {
-        kind: p.kind.clone(),
-        id: p.id.clone(),
-        name: p.name.clone(),
-        realm: p.realm.clone(),
-        league: p.league.clone(),
+    let located = |p: &crate::corpus::PlaceRef<'_>| FetchedLocation {
+        kind: p.kind().to_string(),
+        id: p.id().to_string(),
+        name: p.name().map(str::to_string),
+        realm: p.realm().to_string(),
+        league: p.league().map(str::to_string),
     };
     (
         places.len(),
@@ -2682,13 +2682,17 @@ fn ordered(
                     .map(|m| {
                         let place = held(m).place();
                         let parts = place
-                            .league
-                            .iter()
-                            .cloned()
-                            .chain(crate::words::place_parts(place))
+                            .league()
+                            .map(str::to_string)
+                            .into_iter()
+                            .chain(crate::words::parts_of(
+                                place.parent(),
+                                place.name(),
+                                place.id(),
+                            ))
                             .map(text)
                             .collect();
-                        (place.league.is_none(), parts)
+                        (place.league().is_none(), parts)
                     })
                     .collect();
                 directed(
@@ -2700,8 +2704,10 @@ fn ordered(
                 );
             }
             By::Fetched => {
-                let fetched: Vec<Option<i64>> =
-                    matches.iter().map(|m| held(m).place().fetched_at).collect();
+                let fetched: Vec<Option<i64>> = matches
+                    .iter()
+                    .map(|m| held(m).place().fetched_at())
+                    .collect();
                 lacking_last(&mut order, &fetched, desc);
             }
             By::Price => {
@@ -2809,8 +2815,8 @@ pub fn indices(
     let mut at: HashMap<&str, usize> = HashMap::with_capacity(ids.len());
     for (n, m) in order.iter().enumerate() {
         let id = corpus.item(matches[*m].0).id();
-        if ids.contains(&id) {
-            at.insert(id, n);
+        if let Some(asked) = ids.iter().find(|asked| id == **asked) {
+            at.insert(asked, n);
         }
     }
     Ok(ids.iter().map(|id| at.get(id).copied()).collect())
@@ -3142,7 +3148,7 @@ impl Prepared {
     fn at(&self, corpus: &Corpus) -> Vec<usize> {
         match &self.within {
             Some(within) => within.at.clone(),
-            None => (0..corpus.items.len()).collect(),
+            None => (0..corpus.len()).collect(),
         }
     }
 }
@@ -3542,7 +3548,7 @@ fn matched_on(
                 base: item.base.clone(),
                 rarity: item.rarity.clone(),
                 icon: icon.then(|| item.icon.clone()),
-                place: held.place().clone(),
+                place: held.place().made(),
                 removed_at: item.facts.removed_at,
                 removed_at_age: None,
                 site: held.site().word(),
@@ -5190,8 +5196,11 @@ mod tests {
         }
         .bind()
         .unwrap();
-        let at: Vec<usize> = (0..corpus.items.len()).collect();
-        let ids: Vec<&str> = at.iter().map(|n| corpus.item(*n).id()).collect();
+        let at: Vec<usize> = (0..corpus.len()).collect();
+        let ids: Vec<String> = at
+            .iter()
+            .map(|n| corpus.item(*n).id().to_string())
+            .collect();
         assert_eq!(ids, ["r0", "r1", "r2", "r3", "r4", "r5", "r6", "r7", "r8"]);
         let one = matching(&corpus, &query, &at, Some(1));
         assert_eq!(one.matches.len(), 1);

@@ -65,14 +65,15 @@ use crate::answer::{QueryInput, QueryOut};
 use crate::bind::{Bound, Query};
 use crate::class::Classed;
 use crate::corpus::{
-    Basis, Place, category_tables, celled, class_table, currency_table, locations, moved, placed,
-    reread, still_at, tab_type_unread,
+    Basis, LocationPlace, Place, category_tables, class_table, currency_table, facts_of, locations,
+    moved, reread, still_at,
 };
-use crate::corpus::{BodyRef, Held, ItemRef};
+use crate::corpus::{BodyRef, ItemRef, Lone};
 use crate::derive::{Facts, Item, Line, derive};
 use crate::error::SearchError;
 use crate::eval::number_json;
 use crate::eval::{self, Evidence, Outcome, Truth};
+use crate::kept::Kept;
 use crate::price::{self, Priced};
 
 fn without_lines<S: serde::Serializer>(item: &Item, to: S) -> Result<S::Ok, S::Error> {
@@ -304,9 +305,9 @@ impl ShownItem {
                 line,
             })
             .collect();
-        let displayed = number_fields(&item);
+        let displayed = number_fields(held.body(), &item);
         ShownItem {
-            category: categories.shown(&item, &class, &category),
+            category: categories.shown(held.body(), &class, &category),
             class,
             price,
             number_fields: displayed
@@ -481,7 +482,7 @@ fn trade_value(line: &Line) -> Option<crate::tree::ValueRef> {
 /// each where it read one property, its value the one the row names; the
 /// item level; the level required. A displayed number two rows read is
 /// the first's; an `a/b`'s two sides are two numbers.
-fn number_fields(item: &Item) -> Vec<(Displayed, String, f64)> {
+fn number_fields(body: BodyRef<'_>, item: &Item) -> Vec<(Displayed, String, f64)> {
     use crate::properties::{FieldRead, Reads};
     use crate::tree::ValueRef;
     let text = |name: &str| crate::print::print_value(&ValueRef::Field(name.to_string()));
@@ -498,22 +499,26 @@ fn number_fields(item: &Item) -> Vec<(Displayed, String, f64)> {
                 value,
                 shown,
                 lines,
-            } = crate::properties::read(field, BodyRef::of(item))
+            } = crate::properties::read(field, body)
             else {
                 continue;
             };
             let ([property], []) = (shown.as_slice(), lines.as_slice()) else {
                 continue;
             };
-            let at = |mut list: std::slice::Iter<'_, crate::derive::Property>| {
-                list.position(|p| property.is(crate::corpus::PropRef::of(p)))
-            };
             let side = match field.reads() {
                 Reads::Numerator => Side::Numerator,
                 Reads::Denominator => Side::Denominator,
                 _ => Side::Whole,
             };
-            let place = match (at(item.properties.iter()), at(item.requirements.iter())) {
+            let (properties, requirements) = (
+                body.properties_in("properties"),
+                body.properties_in("requirements"),
+            );
+            let place = match (
+                properties.clone().position(|p| property.is(p)),
+                requirements.clone().position(|p| property.is(p)),
+            ) {
                 (Some(i), _) => Displayed::Property(i, field.value_at(), side),
                 (None, Some(i)) => Displayed::Requirement(i, field.value_at()),
                 (None, None) => continue,
@@ -714,7 +719,14 @@ fn read_one(
                 if row.id == id {
                     let stored = std::mem::take(&mut row.body);
                     let note = (std::mem::take(&mut row.note), row.note_unread);
-                    let (facts, place) = placed(&locations(header), row);
+                    let facts = facts_of(row);
+                    let place = LocationPlace::of(
+                        &locations(header),
+                        &facts.realm,
+                        facts.league.as_deref(),
+                        &facts.location_kind,
+                        &facts.location_id,
+                    );
                     // the listing state of the item's league, or of every
                     // league of its realm where it has none
                     let leagues = price::leagues(
@@ -723,8 +735,8 @@ fn read_one(
                             .iter()
                             .filter(|l| {
                                 l.removed_at.is_none()
-                                    && l.realm == place.realm
-                                    && place
+                                    && l.realm == facts.realm
+                                    && facts
                                         .league
                                         .as_ref()
                                         .is_none_or(|league| l.league.as_ref() == Some(league))
@@ -732,9 +744,7 @@ fn read_one(
                             .cloned()
                             .collect::<Vec<LocationRow>>(),
                     );
-                    let mut item = derive(facts, &stored);
-                    let place = celled(place, &item);
-                    item.unread.extend(tab_type_unread(&place));
+                    let item = derive(facts, &stored);
                     return Ok(Ok((basis, place, item, stored, leagues, note)));
                 }
             }
@@ -758,43 +768,46 @@ fn read_one(
         }
     };
     let class = table.classify(&item);
-    // priced as a corpus prices each of its items (`price.rs`)
-    let asked = [(
-        &item.facts,
-        note.as_deref(),
+    let category = categories.of(&item, &class);
+    // the item held as a corpus holds each of its items, priced as a
+    // corpus prices each of them (`price.rs`)
+    let kept = Kept {
+        item,
+        class,
+        category,
+        note,
         note_unread,
-        price::stack_of(&item, &class),
-    )];
-    let mut joined = price::join(store, intent, &leagues, &asked, |a| a.clone(), &mut None)?;
+    };
+    let unpriced = Lone::of(kept, place, price::Joined::uncovered());
+    let joined = {
+        let item = unpriced.item();
+        let at = item.place();
+        price::join_one(
+            store,
+            intent,
+            &leagues,
+            price::Block {
+                realm: at.realm(),
+                kind: at.kind(),
+                id: at.id(),
+                league: at.league(),
+                range: 0..1,
+                was: None,
+            },
+            item.asked(),
+        )?
+    };
     if !still_at(store, intent, &basis)? {
         return Ok(None);
     }
-    // the join answers each item it is asked of: one here
-    let price::Joined {
-        price: priced,
-        public,
-        site,
-    } = joined.pop().unwrap_or_else(price::Joined::uncovered);
-    let place = Place { public, ..place };
-    // the item held as a corpus holds each of its items
-    let category = categories.of(&item, &class);
-    let held = Held::new(
-        item,
-        place,
-        class,
-        category,
-        priced,
-        site,
-        note,
-        note_unread,
-    );
-    let held = ItemRef::of(&held);
+    let lone = unpriced.priced(joined);
+    let held = lone.item();
     // the query read in the item's realm, its scope: a site search whose
     // URL names another is refused as a search in that realm would never
     // hold the item; then the held item asked by the one evaluator
     let against = against
         .map(|input| -> Result<Against, SearchError> {
-            let realm = crate::corpus::Realm::One(held.place().realm.clone());
+            let realm = crate::corpus::Realm::One(held.place().realm().to_string());
             let read = input.read(Some(&realm))?;
             let mut against = against_held(&read.query, held);
             against.query.trade = read
@@ -803,7 +816,7 @@ fn read_one(
             Ok(against)
         })
         .transpose()?;
-    let place = held.place().clone();
+    let place = held.place().made();
     let ShownItem {
         item,
         class,
