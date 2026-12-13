@@ -91,6 +91,17 @@ stay as they are; the kept form is the step after this.
     reloads', is the process's peak footprint as well as the readings,
     since a reading is taken after a load and the peak is during one.
     `yardstick` runs it and `row` cuts its cell.
+11. **A location's books are the table's.** What a corpus keeps a
+    location (`Made`'s holdings, the ranges, the items at a place, the
+    placement's place) is a row or a column by location number, and
+    its place is said once, in the location table. No map keyed by a
+    coordinate's strings and no allocation a location beyond its body
+    and its placement's columns. A fixed row holds nothing its
+    location says for all its items, and nothing only a removed item
+    has.
+12. **What a load frees it gives back.** A load's own transients are
+    sized once or reused across locations, so the corpus at rest is
+    dirty by little more than the zones hold.
 
 ## Find first
 - `git grep -n 'make_mut' -- crates/acquisition-search/src`.
@@ -105,13 +116,20 @@ stay as they are; the kept form is the step after this.
 ## Done when
 - At `owner-1000000` and `w1000000`, row 4 of `STEPS.md`: Held and the
   id index together are under 500 B an item by dirty bytes; the
-  reloads', the landing's and decision 10's dirty bytes with what was
-  swapped, at their most, are under 1,000 MB, and so is the peak
-  footprint of each of those processes.
+  reloads' dirty bytes with what was swapped, at their most, are
+  under 1,000 MB, and so is that process's peak footprint.
+- The landing's and decision 10's readings and peaks are in the row,
+  each cut twice, with the ask answering and with it holding the
+  corpus idle. The idle ones are under 1,000 MB. The answering ones
+  have no bar here: what an ask allocates while it answers is the
+  answer's, measured before this step at more than the corpus it
+  reads, and it is `layout-4t`'s to bound.
 - The same row against its baseline (row `3`, and at `owner-1000000`
   the settled take, `3 (again)`): no ask's median is over 1.25 times
   the baseline's; an ask whose whole range is under 100 ms there
-  stays so; a load from the kept file is no more than twice it.
+  stays so. A load from the kept file is recorded with no bar: it
+  decodes today's structs and then makes the form, and `layout-4k`
+  holds the load's bar.
 - The ceiling: with each table's bytes counted once for every copy of
   the owner's items the world holds (its items over the copy's, both
   in the row), Held is still under 500 B an item, computed from
@@ -121,7 +139,9 @@ stay as they are; the kept form is the step after this.
 - `tools/gate.sh` exits 0 on the step's tree.
 
 ## Not in scope
-- The kept form and the kept file: `layout-4k`, the next brief.
+- The kept form and the kept file: `layout-4k`.
+- What an ask allocates while it answers: `layout-4t`, written from
+  this step's row.
 - A term resolved against the tables: step 5. An ask made faster on
   the way is reported.
 - An allocator; `unsafe`; a table of the process; membership `all`
