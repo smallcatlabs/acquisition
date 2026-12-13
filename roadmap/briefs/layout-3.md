@@ -101,16 +101,22 @@ moves.
 - `STEPS.md` holds row 3 for its three worlds, and against row 2: each
   ask's median is no more than 5% over row 2's or lies inside row 2's
   range; Held by the zones is within 1%; each load and one-shot time
-  is no more than 10% over; the reloads' and the landing's dirty bytes
-  at their most are no more than 5% over.
+  is no more than 10% over; and at every reload the zones hold within
+  1% of what row 2's held. The reloads' and the landing's dirty bytes
+  at their most are read and recorded with no bar: one build's two
+  takes differ by 5% there, and a rebuild that changes no code by as
+  much (`STEPS.md`, "Row 3").
 - `tools/gate.sh` exits 0 on the step's tree.
 
 ## Not in scope
 - Any change to what is held, to the kept form, or a table of values:
   step 4.
 - A faster ask. One found on the way is reported, not built.
-- Any change to an answer but its basis's build, or to a public type
-  but `Held`'s fields and `Corpus::held`'s return.
+- Any change to an answer but its basis's build, or to the crate's
+  public face but these: `Held` leaves it, `Corpus::held` and
+  `Corpus::items` give `ItemRef`s, `Kept::of` takes what the corpus
+  holds, and the handles join it. The workspace is the crate's only
+  consumer (`publish = false`).
 
 ## Rules
 `TEMPLATE.md`. Besides: commits of one concern, a module or a kind of
