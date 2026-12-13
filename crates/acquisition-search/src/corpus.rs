@@ -825,10 +825,9 @@ impl Table {
             .partition_point(|&n| self.rows[n].range.end <= at)]
     }
 
-    /// `at`, indexes into the corpus's items, cut into its runs of
-    /// consecutive indexes lying in one location, each with that
-    /// location's number. Indexes in the corpus's order, as a scope's and
-    /// its matches are, give each location one run.
+    /// `at`, indexes into the corpus's items in ascending order, as a
+    /// scope's and its matches are, cut into a run for each location they
+    /// lie in, each with that location's number.
     pub(crate) fn by_location<'a>(
         &'a self,
         at: &'a [usize],
@@ -838,7 +837,7 @@ impl Table {
             let &first = rest.first()?;
             let number = self.lying_in(first);
             let range = &self.rows[number].range;
-            let run = rest.iter().take_while(|at| range.contains(at)).count();
+            let run = rest.partition_point(|at| *at < range.end);
             let (run, after) = rest.split_at(run);
             rest = after;
             Some((number, run))

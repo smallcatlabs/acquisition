@@ -139,10 +139,10 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use serde::Serialize;
 use serde_json::Value as Json;
 
-use crate::answer::{Count, Router};
+use crate::answer::{self, Count, Router};
 use crate::bind::{self, Atom, FieldDef, Key, LINE_FLAGS, SOURCES, SortKey, Thing};
 use crate::class::Classed;
-use crate::corpus::{Corpus, Held, Realm};
+use crate::corpus::{Corpus, Fx, Held, Realm};
 use crate::error::{ErrorKind, LanguageError};
 use crate::eval::{self, Outcome, Scalar};
 use crate::exact::Exact;
@@ -865,6 +865,8 @@ pub(crate) struct Matches<'a> {
     /// are read over.
     pub scope: &'a [usize],
     pub router: &'a Router<'a>,
+    /// The workers the matches were found on: a count's are the same.
+    pub workers: Option<usize>,
 }
 
 impl Matches<'_> {
@@ -920,37 +922,53 @@ fn field_table(
     matches: &Matches<'_>,
     scalars: &Option<Vec<Scalar>>,
 ) -> Table {
-    let mut piles: HashMap<Of, Pile> = HashMap::new();
+    let corpus = matches.corpus;
+    let by_realm = corpus.realm == Realm::All;
+    // each run's piles, its tabs' names and its unread, on the matches'
+    // workers (`answer::on_runs`)
+    let runs = answer::on_runs(matches.at, matches.workers, |start, run| {
+        let mut piles: HashMap<Of, Pile, Fx> = HashMap::default();
+        let mut tabs = Tabs::new();
+        let mut tally: BTreeMap<String, usize> = BTreeMap::new();
+        for (m, at) in (start..).zip(run) {
+            let held = &*corpus.items[*at];
+            buckets_of(def, held, &mut tabs, by_realm, |of| {
+                if of == Of::Undecided {
+                    for kind in eval::unread_kinds(&Atom::Has(def.thing), held) {
+                        *tally.entry(kind).or_default() += 1;
+                    }
+                }
+                piles
+                    .entry(of)
+                    .or_default()
+                    .add(scalars.as_ref().map(|s| s[m]));
+            });
+        }
+        (piles, tabs, tally)
+    });
+    // joined in the runs' order, so a tab is named by the first item met
+    // in it; a closed list's spellings read once a bucket, the piles of
+    // one legal spelling made one
+    let mut piles: HashMap<Of<'_>, Pile> = HashMap::new();
     let mut tabs = Tabs::new();
     let mut tally: BTreeMap<String, usize> = BTreeMap::new();
-    let by_realm = matches.corpus.realm == Realm::All;
-    for (m, held) in matches.held().enumerate() {
-        buckets_of(def, held, &mut tabs, by_realm, |of| {
-            if of == Of::Undecided {
-                for kind in eval::unread_kinds(&Atom::Has(def.thing), held) {
-                    *tally.entry(kind).or_default() += 1;
-                }
-            }
-            piles
-                .entry(of)
-                .or_default()
-                .add(scalars.as_ref().map(|s| s[m]));
-        });
+    for (run_piles, run_tabs, run_tally) in runs {
+        for (of, pile) in run_piles {
+            piles.entry(settled(def, of)).or_default().with(pile);
+        }
+        for (at, name) in run_tabs {
+            tabs.entry(at).or_insert(name);
+        }
+        for (kind, items) in run_tally {
+            *tally.entry(kind).or_default() += items;
+        }
     }
-    // a closed list's spellings read once a bucket, the piles of one
-    // legal spelling made one
-    let mut piles: HashMap<Of<'_>, Pile> =
-        piles
-            .into_iter()
-            .fold(HashMap::new(), |mut settled_piles, (of, pile)| {
-                settled_piles
-                    .entry(settled(def, of))
-                    .or_default()
-                    .with(pile);
-                settled_piles
-            });
     let twins = field_twins(matches, def);
-    let leagues = league_twins(matches);
+    // what a tab's route tests its league by, asked of a tab's buckets
+    let leagues = match def.thing {
+        Thing::Tab => league_twins(matches),
+        _ => HashSet::new(),
+    };
     let bucket = |of: &Of, pile: &Pile, tally: Vec<Tallied>| {
         let (label, selects) = label_of(def, of, &twins, &leagues, &tabs);
         Bucket {
@@ -1003,7 +1021,7 @@ pub(crate) fn crossed(bound: &BoundCounts, matches: &Matches<'_>) -> CrossOut {
         })
         .collect();
     let scalars = matches.scalars(&bound.sum);
-    let mut cells: HashMap<Vec<Of>, Pile> = HashMap::new();
+    let mut cells: HashMap<Vec<Of>, Pile, Fx> = HashMap::default();
     let mut tabs = Tabs::new();
     let mut tally: BTreeMap<String, usize> = BTreeMap::new();
     let mut margins: Vec<[usize; 2]> = vec![[0, 0]; defs.len()];
@@ -1057,7 +1075,10 @@ pub(crate) fn crossed(bound: &BoundCounts, matches: &Matches<'_>) -> CrossOut {
         }
     }
     let twins: Vec<HashSet<String>> = defs.iter().map(|def| field_twins(matches, def)).collect();
-    let leagues = league_twins(matches);
+    let leagues = match defs.iter().any(|def| def.thing == Thing::Tab) {
+        true => league_twins(matches),
+        false => HashSet::new(),
+    };
     let mut ranked_cells: Vec<(Vec<Of>, Pile)> = cells.into_iter().collect();
     // most carried first, then each key's value in turn
     ranked_cells.sort_by_cached_key(|(of, pile)| {

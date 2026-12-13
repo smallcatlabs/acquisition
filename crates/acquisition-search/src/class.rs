@@ -180,7 +180,11 @@ pub fn captured(item: &Item) -> Captured {
 /// (rule 10 of the crate): a class term's reasons, `undecided(class)` and a
 /// count's bucket read this.
 pub(crate) fn unread<'a>(item: &'a Item, class: &'a Classed) -> impl Iterator<Item = &'a Unread> {
-    let open = class.names().is_empty();
+    let open = match class {
+        Classed::Is(_) => false,
+        Classed::All(names) => names.is_empty(),
+        _ => true,
+    };
     rests_on(item, class).filter(move |_| open)
 }
 

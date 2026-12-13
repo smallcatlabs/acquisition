@@ -3485,6 +3485,7 @@ fn matched_on(
         at: &at,
         scope: &scope,
         router: &router,
+        workers,
     };
     let (sort, desc, limit, asked, fields, values) = match &view {
         BoundView::Rows {

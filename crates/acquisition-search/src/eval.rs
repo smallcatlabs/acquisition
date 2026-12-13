@@ -571,9 +571,14 @@ pub(crate) enum Bucketed<'a> {
 /// holds, as the two terms answer each ([`outcome`]).
 pub(crate) fn bucketed(held: &Held, thing: Thing) -> Bucketed<'_> {
     let number = number(held, thing);
-    let text = match number {
-        Some(_) => None,
-        None => texts(held, thing).first().copied(),
+    let text = match (number, thing, &held.class) {
+        (Some(_), ..) => None,
+        // the class read where it lies, not listed
+        (None, Thing::Class, crate::class::Classed::Is(name)) => Some(name.as_str()),
+        (None, Thing::Class, crate::class::Classed::All(names)) => {
+            names.first().map(String::as_str)
+        }
+        (None, ..) => texts(held, thing).first().copied(),
     };
     let had = match thing {
         Thing::Sockets | Thing::SocketColour(_) | Thing::Links | Thing::Price => {

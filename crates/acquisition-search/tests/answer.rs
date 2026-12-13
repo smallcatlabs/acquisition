@@ -2549,6 +2549,48 @@ fn an_answer_on_several_workers_is_the_one_pass_over_any_scope() {
         assert_eq!(in_order(&a), ["r1", "r2", "r4"]);
         assert_eq!(counts(&a["terms"][0]), [3, 1, 0, 0]);
     }
+
+    // a count's buckets and their sums, of every item and of the two
+    // places; and of rings each of its own level, one of a base no table
+    // holds, so a bucket's sum and its unread are joined across runs
+    let counted = |places: Value, keys: Value| -> Request {
+        serde_json::from_value(json!({
+            "scope": { "realm": "pc", "places": places },
+            "query": { "text": "" },
+            "view": { "counts": { "keys": keys, "sum": "ilvl" } },
+        }))
+        .unwrap()
+    };
+    let keys = json!(["rarity", "class", "tab", "league"]);
+    for places in [
+        json!([]),
+        serde_json::to_value(&between.scope.places).unwrap(),
+    ] {
+        let a = on_workers(&corpus, &counted(places, keys.clone()), &[2, 3, 4, 8]).unwrap();
+        let tables = a["view"]["counts"]["tables"].as_array().unwrap();
+        assert_eq!(tables.len(), 4, "{a}");
+    }
+    let levelled = one_tab(
+        (60..70)
+            .map(|level| {
+                let id = format!("l{level}");
+                match level {
+                    63 => item(
+                        &id,
+                        "Ring",
+                        "Mystery Ring",
+                        "Rare",
+                        json!({ "ilvl": level }),
+                    ),
+                    _ => ring(&id, "Rare", json!({ "ilvl": level })),
+                }
+            })
+            .collect(),
+    );
+    let a = on_workers(&levelled, &counted(json!([]), keys), &[2, 3, 4, 8]).unwrap();
+    let class = &a["view"]["counts"]["tables"][1]["buckets"];
+    assert_eq!(class[0]["sum"]["value"], 582, "{a}");
+    assert_eq!(class[1]["tally"][0]["items"], 1, "{a}");
 }
 
 /// Two kinds of reason an item is undecided, met on four rings at two
