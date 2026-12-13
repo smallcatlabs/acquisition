@@ -3353,8 +3353,10 @@ fn c6_the_queue_file_failing_through_the_door() {
 /// "paused" child and a waiting one, under a root with a waiting child of
 /// its own; a parent over a waiting `probe`, a kind this build does not
 /// run, and a waiting `sleep`; and the loops, a waiting row its own
-/// parent, and two waiting rows each the other's parent with a waiting
-/// row under one of them. So is a held result its row gives that cannot
+/// parent, two waiting rows each the other's parent with a waiting row
+/// under one of them, and a waiting row whose loop runs through a
+/// finished row no restore loads, which the restore reads from the table
+/// as a lookup does. So is a held result its row gives that cannot
 /// be used: a parent holding a success whose payload is no object, and a
 /// parent holding a failure whose own tally counts as many done as a
 /// count can hold, each over one done child, fails as holding a row this
@@ -3402,7 +3404,7 @@ fn c47_a_tree_holding_a_row_this_daemon_cannot_read_fails_at_the_restore_whole()
     let refused = [Refused; 3];
     // each row this daemon cannot read: the row, its class, and what
     // `status`, `cancel` and `result` answer for it
-    let unreadable: [(JobRow, Unreadable, [Answer; 3]); 12] = [
+    let unreadable: [(JobRow, Unreadable, [Answer; 3]); 15] = [
         (disk_row(7, "sleep", "paused", None), paused(), refused),
         (disk_row(12, "sleep", "paused", Some(11)), paused(), refused),
         (exploded, Unreadable::Outcome, [Done, Done, Refused]),
@@ -3440,6 +3442,24 @@ fn c47_a_tree_holding_a_row_this_daemon_cannot_read_fails_at_the_restore_whole()
         (
             disk_row(122, "probe", "waiting", Some(121)),
             probe(),
+            refused,
+        ),
+        // a loop through a finished row no restore loads (127, whose
+        // parent is finished): the restore reads it from the table, as a
+        // lookup does
+        (
+            disk_row(126, "sleep", "waiting", Some(127)),
+            Unreadable::Loop,
+            refused,
+        ),
+        (
+            recent(disk_row(127, "sleep", "done", Some(128))),
+            Unreadable::Loop,
+            refused,
+        ),
+        (
+            recent(disk_row(128, "sleep", "done", Some(126))),
+            Unreadable::Loop,
             refused,
         ),
     ];
@@ -3554,11 +3574,6 @@ fn c47_a_tree_holding_a_row_this_daemon_cannot_read_fails_at_the_restore_whole()
                      daemon knows, so it cannot be read here; the build that wrote it can read it",
                 ),
                 (
-                    Request::Result { id: 22 },
-                    "job 22 ended, but its stored outcome cannot be read by this daemon; the \
-                     build that wrote it can read it",
-                ),
-                (
                     Request::Result { id: 81 },
                     "job 81 is on disk, but its stored parents lead back to it, so it cannot be \
                      read here; submit the job again if it is still wanted",
@@ -3609,7 +3624,12 @@ fn c47_a_tree_holding_a_row_this_daemon_cannot_read_fails_at_the_restore_whole()
                     matches!(&outcome, Outcome::Failure { error, kind: Some(FailureKind::Internal), .. }
                         if error == &format!(
                             "not run: its tree holds job {row}, whose stored row this daemon \
-                             cannot read; the build that wrote it can read it"
+                             cannot read; {}",
+                            if row == 91 {
+                                "submit the job again if it is still wanted"
+                            } else {
+                                "the build that wrote it can read it"
+                            }
                         )),
                     "job {job}: {outcome:?}"
                 );
@@ -3687,9 +3707,12 @@ fn c47_a_tree_holding_a_row_this_daemon_cannot_read_fails_at_the_restore_whole()
             }
             assert!(door.journal().is_empty(), "nothing is sent");
             // each row the restore loaded and cannot read is said in its
-            // class's words (7 stands alone, and no restore loads it),
-            // and then their count
-            for (row, class, _) in table.iter().filter(|(row, ..)| row.id != 7) {
+            // class's words (7 stands alone and 127's parent has ended, so
+            // no restore loads either), and then their count
+            for (row, class, _) in table
+                .iter()
+                .filter(|(row, ..)| ![7, 127].contains(&row.id))
+            {
                 let line = format!(
                     "job {} not restored: {}; its row is left on disk",
                     row.id,
@@ -3697,7 +3720,7 @@ fn c47_a_tree_holding_a_row_this_daemon_cannot_read_fails_at_the_restore_whole()
                 );
                 assert!(log.contains(&line), "{line}\n{log}");
             }
-            let count = "11 rows not restored: this daemon cannot read them, and the open jobs \
+            let count = "13 rows not restored: this daemon cannot read them, and the open jobs \
                          of their trees fail";
             assert!(log.contains(count), "{log}");
 
@@ -3749,7 +3772,7 @@ fn c47_a_tree_holding_a_row_this_daemon_cannot_read_fails_at_the_restore_whole()
                     .lines()
                     .filter(|line| line.contains("not restored"))
                     .collect();
-                assert_eq!(unread.len(), 7, "{log}");
+                assert_eq!(unread.len(), 9, "{log}");
                 for line in [
                     "job 81 not restored",
                     "job 91 not restored",
@@ -3757,7 +3780,9 @@ fn c47_a_tree_holding_a_row_this_daemon_cannot_read_fails_at_the_restore_whole()
                     "job 111 not restored",
                     "job 112 not restored",
                     "job 122 not restored",
-                    "6 rows not restored",
+                    "job 126 not restored",
+                    "job 128 not restored",
+                    "8 rows not restored",
                 ] {
                     assert!(log.contains(line), "{line}\n{log}");
                 }

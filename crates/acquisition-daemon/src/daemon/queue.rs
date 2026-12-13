@@ -335,24 +335,30 @@ impl Unreadable {
 
     /// A lookup's refusal of row `id`. The job exists, so never
     /// `unknown_job`; the queue's read of it failed, so `queue_failed`, as
-    /// an unreadable table is. No build wrote a loop, so none is named as
-    /// one that reads it; the job is submitted again instead.
+    /// an unreadable table is.
     pub(super) fn refusal(&self, id: JobId) -> Refusal {
-        let why = self.why();
-        let wrote = "the build that wrote it can read it";
+        let (why, remedy) = (self.why(), self.remedy());
         Refusal::new(
             ErrorKind::QueueFailed,
             match self {
-                Unreadable::Outcome => format!("job {id} ended, but {why}; {wrote}"),
-                Unreadable::Loop => format!(
-                    "job {id} is on disk, but {why}, so it cannot be read here; submit the job \
-                     again if it is still wanted"
-                ),
-                Unreadable::State(_) | Unreadable::Kind(_) => {
-                    format!("job {id} is on disk, but {why}, so it cannot be read here; {wrote}")
+                Unreadable::Outcome => format!("job {id} ended, but {why}; {remedy}"),
+                Unreadable::Loop | Unreadable::State(_) | Unreadable::Kind(_) => {
+                    format!("job {id} is on disk, but {why}, so it cannot be read here; {remedy}")
                 }
             },
         )
+    }
+
+    /// What to do about the row, for a lookup's refusal and for the
+    /// failure of its tree's open jobs. No build wrote a loop, so none is
+    /// named as one that reads it.
+    pub(super) fn remedy(&self) -> &'static str {
+        match self {
+            Unreadable::Loop => "submit the job again if it is still wanted",
+            Unreadable::State(_) | Unreadable::Kind(_) | Unreadable::Outcome => {
+                "the build that wrote it can read it"
+            }
+        }
     }
 }
 
@@ -536,8 +542,31 @@ impl Daemon {
         // fails below, as the fault marker's and a lost login's jobs fail
         // where they stand, and nothing of the tree is sent. A loop's
         // tree is the one its least id names ([`Chain`]).
-        let parent_of: HashMap<JobId, Option<JobId>> =
+        let mut parent_of: HashMap<JobId, Option<JobId>> =
             rows.iter().map(|row| (row.id, row.parent)).collect();
+        // Every loaded row's parent, readable or not, so "has a child" is
+        // read as the tree is found, from the raw `parent` fields.
+        let loaded_parents: HashSet<JobId> = parent_of.values().flatten().copied().collect();
+        // The parents of every ancestor the load left out (a finished row
+        // above an open one, which only a hand-made table holds), read
+        // from the table, so the walk here is the walk a lookup makes and
+        // the two judge a loop alike.
+        {
+            let db = db.lock().unwrap();
+            let mut above: Vec<JobId> = loaded_parents.iter().copied().collect();
+            while let Some(id) = above.pop() {
+                if parent_of.contains_key(&id) {
+                    continue;
+                }
+                let row = db.listed(id).map_err(|e| {
+                    anyhow::anyhow!("could not read {}: {e:#}", db.path().display())
+                })?;
+                if let Some(row) = row {
+                    parent_of.insert(id, row.parent);
+                    above.extend(row.parent);
+                }
+            }
+        }
         let up = |id: JobId| {
             Ok::<_, std::convert::Infallible>(
                 parent_of
@@ -554,13 +583,11 @@ impl Daemon {
         let mut entries: Vec<Entry> = Vec::with_capacity(rows.len());
         let mut unread = 0;
         // each tainted tree's root, with the first unreadable row in it
-        let mut tainted: HashMap<JobId, JobId> = HashMap::new();
+        // and what to do about that row
+        let mut tainted: HashMap<JobId, (JobId, &'static str)> = HashMap::new();
         // Each parent's unreadable direct children,
-        // for the tally the parent holds (C23); and every loaded row's
-        // parent, readable or not, so "has a child" is read as the tree
-        // is found, from the raw `parent` fields.
+        // for the tally the parent holds (C23).
         let mut unreadable_children: HashMap<JobId, Vec<JobId>> = HashMap::new();
-        let loaded_parents: HashSet<JobId> = parent_of.values().flatten().copied().collect();
         for row in rows {
             let (id, parent) = (row.id, row.parent);
             let Ok(judged) = Unreadable::of(id, &row.state, &row.kind, row.outcome.as_ref(), up);
@@ -576,7 +603,7 @@ impl Daemon {
                 "JOBS: job {id} not restored: {}; its row is left on disk",
                 why.why()
             ));
-            tainted.entry(root_of(id)).or_insert(id);
+            tainted.entry(root_of(id)).or_insert((id, why.remedy()));
             if let Some(parent) = parent {
                 unreadable_children.entry(parent).or_default().push(id);
             }
@@ -653,10 +680,12 @@ impl Daemon {
                 // direct children, which are never entries, counted
                 // failed, and `maybe_finish_parent` ends it after the
                 // lock, adding the tally it builds from memory (C23).
-                let ending = if let Some(unreadable) = tainted.get(&root_of(id)).filter(|_| open) {
+                let ending = if let Some((unreadable, remedy)) =
+                    tainted.get(&root_of(id)).filter(|_| open)
+                {
                     unreadable_tree += 1;
                     let error = format!(
-                        "not run: its tree holds job {unreadable}, whose stored row this daemon cannot read; the build that wrote it can read it"
+                        "not run: its tree holds job {unreadable}, whose stored row this daemon cannot read; {remedy}"
                     );
                     if loaded_parents.contains(&id) {
                         let mut failed_ids =
