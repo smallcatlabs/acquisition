@@ -62,11 +62,15 @@
 //!   `live` and `all` by turns, a checkpoint after each.
 //! - `landing`: writes. A holder loads, then the first tab of the
 //!   responses file `--responses` names is recorded again `--landings`
-//!   times (default 200), one item short and whole by turns, as
+//!   times (default 200), short of its last item and whole by turns, as
 //!   `landed-tab.rs` records it, each landing checked and a checkpoint
-//!   after it. The first tab is the file's first `stash` line with an
-//!   item, at the coordinate its `params` name (pc Standard where it
-//!   names none, as `responses-world` reads it). Under `--answering`, an
+//!   after it. A landing is checked by the ids the body's item tree
+//!   carries, each item and each gem socketed in it as the store's ingest
+//!   lifts them: the corpus holds exactly those in the tab and, beside
+//!   them, what it held outside the tab at the first load. The first
+//!   tab is the file's first `stash` line with an item, at the
+//!   coordinate its `params` name (pc Standard where it names none, as
+//!   `responses-world` reads it). Under `--answering`, an
 //!   ask (`empty`) answers over the corpus held before each landing, again
 //!   and again, from before the tab is recorded until after the
 //!   checkpoint, which so reads the next corpus made with an ask still
@@ -1829,17 +1833,36 @@ fn first_tab(responses: &str) -> Result<(Endpoint, Value, Value), Failed> {
     Err("the responses hold no tab with an item".into())
 }
 
+/// The ids a tab's body puts in the corpus: each item and each gem
+/// socketed in it, at any depth, as the store's ingest lifts them. A
+/// granted skill is id-less and its host's, so it adds none; any other
+/// id-less item the ingest refuses before a corpus is made.
 fn ids(body: &Value) -> Result<HashSet<&str>, Failed> {
-    body["stash"]["items"]
+    fn tree<'a>(items: &'a [Value], ids: &mut HashSet<&'a str>) {
+        for item in items {
+            ids.extend(item["id"].as_str());
+            if let Some(gems) = item["socketedItems"].as_array() {
+                tree(gems, ids);
+            }
+        }
+    }
+    let items = body["stash"]["items"]
         .as_array()
-        .ok_or("the tab's body lists no items")?
-        .iter()
-        .map(|item| {
-            item["id"]
-                .as_str()
-                .ok_or_else(|| "an item has no id".into())
-        })
-        .collect()
+        .ok_or("the tab's body lists no items")?;
+    let mut ids = HashSet::new();
+    tree(items, &mut ids);
+    Ok(ids)
+}
+
+/// Tells the ask beside a landing to stop when dropped, so every way out
+/// of the landing (its end, an error, a panic) ends the ask, and the
+/// scope that joins it returns.
+struct StopOnDrop<'a>(&'a std::sync::atomic::AtomicBool);
+
+impl Drop for StopOnDrop<'_> {
+    fn drop(&mut self) {
+        self.0.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
 }
 
 fn landing(o: &Options, path: &std::path::Path, intent: &Annotations) -> Result<(), Failed> {
@@ -1870,6 +1893,12 @@ fn landing(o: &Options, path: &std::path::Path, intent: &Annotations) -> Result<
     let t = Instant::now();
     let first = holder.corpus(&live, &store, intent)?;
     let held = first.items().len();
+    let in_the_tab = |h: &Held| {
+        h.item.facts.location_id == location
+            && h.item.facts.league.as_deref() == Some(league.as_str())
+    };
+    // what no landing touches, which each corpus after one holds beside the tab
+    let outside = first.items().iter().filter(|h| !in_the_tab(h)).count();
     // the corpus an ask answers over through the next landing: none
     // without `--answering`, so a landing alone holds one corpus
     let mut prior = o.answering.then_some(first);
@@ -1880,13 +1909,12 @@ fn landing(o: &Options, path: &std::path::Path, intent: &Annotations) -> Result<
     );
     // an even count, so the last landing is the tab whole
     for n in 0..o.landings.div_ceil(2) * 2 {
-        let (body, expected) = if n % 2 == 0 {
-            (&short, held - 1)
-        } else {
-            (&whole, held)
-        };
+        let body = if n % 2 == 0 { &short } else { &whole };
+        let tab = ids(body)?;
+        let expected = outside + tab.len();
         let stop = std::sync::atomic::AtomicBool::new(false);
         let landed = std::thread::scope(|scope| -> Result<Option<(Arc<Corpus>, usize)>, Failed> {
+            let stopping = StopOnDrop(&stop);
             // an ask over the corpus held before the landing, begun before
             // the tab is recorded and answering again until the reading
             let asking = prior.as_deref().map(|prior| {
@@ -1911,13 +1939,10 @@ fn landing(o: &Options, path: &std::path::Path, intent: &Annotations) -> Result<
             let in_tab: HashSet<&str> = corpus
                 .items()
                 .iter()
-                .filter(|h| {
-                    h.item.facts.location_id == location
-                        && h.item.facts.league.as_deref() == Some(league.as_str())
-                })
+                .filter(|h| in_the_tab(h))
                 .map(|h| h.item.facts.id.as_str())
                 .collect();
-            if in_tab != ids(body)? || corpus.items().len() != expected {
+            if in_tab != tab || corpus.items().len() != expected {
                 return Err(format!(
                     "landing {n} gave a corpus that does not hold the tab as recorded"
                 )
@@ -1931,7 +1956,7 @@ fn landing(o: &Options, path: &std::path::Path, intent: &Annotations) -> Result<
                 return Ok(None);
             };
             checkpoint(o.hold, "landing", line);
-            stop.store(true, std::sync::atomic::Ordering::Relaxed);
+            drop(stopping);
             let answered = match asking.join() {
                 Ok(Ok(answered)) => answered,
                 Ok(Err(e)) => return Err(e.into()),

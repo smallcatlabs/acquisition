@@ -41,7 +41,7 @@ beside it.
     warm      decision 6
     sweep     decision 7, and the least scope an ask's workers pay at
     reload    decision 8: a holder's 40 loads, then (where the world holds
-              the responses it was written from) 200 landings of one tab,
+              the responses it was written from) 40 landings of one tab,
               each checkpoint read
     mcp       decision 8: `acq-mcp` over stdio, 40 searches alternating
               membership, the process read after each
@@ -53,7 +53,10 @@ beside it.
               `audits/corpus-layout-2026-12/STEPS.md` is cut from
     row       prints that table's row for the world, the layout step
               --step names, from the readings `yardstick` left; it builds
-              and runs nothing, and refuses readings of two commits
+              and runs nothing, and refuses readings of two commits, of a
+              process that exited other than 0, or short of the 40 reloads
+              or the 40 landings (none only where the world holds no
+              responses it was written from)
 
   The asks are the example's nine: `tools/ask-times.py`'s eight and
   `named`, every item ordered by name. `reload`'s landings are 40, each
@@ -128,8 +131,11 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 OWNED = "corpus-bytes"
 STEPS = ("world", "owner", "phases", "walk", "vocab", "savings", "warm", "sweep", "reload", "mcp", "oneshot", "all",
          "yardstick", "row")
-# the landings of `reload`, each read with an ask answering over the corpus before it
+# the loads of `reload`, and its landings, each read with an ask answering over the corpus before it
+RELOADS = 40
 LANDINGS = 40
+# the one reason a row's landing cell may be empty
+NO_RESPONSES = "the world holds no responses it was written from"
 # the release line ask-times.py builds `acq` by, so `acq-mcp` is the one a user runs
 ASK_TIMES = os.path.join(ROOT, "tools", "ask-times.py")
 MCP_LOADS = 40
@@ -749,7 +755,7 @@ def sweep(m):
 
 def reload(m):
     m.fresh("reload")
-    lines, _ = m.run("reload", "reload", hold=True)
+    lines, _ = m.run("reload", "reload", "--loads", str(RELOADS), hold=True)
     m.say(f"reload: {sum(1 for l in lines if l.get('checkpoint') == 'reload')} loads read")
     responses = os.path.join(m.world, "responses.jsonl")
     if not os.path.isfile(os.path.join(m.world, OWNED)):
@@ -760,8 +766,8 @@ def reload(m):
         m.say(f"landing: {sum(1 for l in lines if l.get('checkpoint') == 'landing')} landings read")
         return
     else:
-        m.say("landing: the world holds no responses it was written from, so no tab is landed")
-    m.write("reload", [{"landing": None, "why": "the world holds no responses it was written from"
+        m.say(f"landing: {NO_RESPONSES}, so no tab is landed")
+    m.write("reload", [{"landing": None, "why": NO_RESPONSES
                         if os.path.isfile(os.path.join(m.world, OWNED)) else "the world is not this driver's"}])
 
 
@@ -879,9 +885,17 @@ def dirty(line):
 def row(m, step):
     """STEPS.md's row for a world, cut from the readings `yardstick` left
     (`audits/corpus-layout-2026-12/STEPS.md` says what each cell is), and
-    printed as one line of that table."""
+    printed as one line of that table. It cuts only from complete
+    readings: every process exited 0, the reloads are RELOADS and the
+    landings LANDINGS, or none where the world holds no responses it was
+    written from; anything else is refused, never a row."""
     if step is None:
         fail("row takes --step, the layout step the row is (0 to 5)")
+    for name in ("phases", "warm", "reload"):
+        for g in runs_of(os.path.join(m.readings, f"{name}.jsonl")):
+            if "run" in g[-1] and g[-1].get("exit") != 0:
+                fail(f"the readings' run {g[-1]['run']} of `{name}` exited {g[-1].get('exit')}: "
+                     "run `yardstick` again")
 
     def shown(ms):
         return f"{ms:.2f}" if ms < 10 else f"{ms:.1f}" if ms < 100 else f"{ms:,.0f}"
@@ -925,18 +939,22 @@ def row(m, step):
         (["reload"] if not reloads else [])
     if missing:
         fail(f"the readings lack {', '.join(missing)}: run `yardstick` first")
+    if len(reloads) != RELOADS:
+        fail(f"the readings hold {len(reloads)} reloads where a row reads {RELOADS}: run `yardstick` again")
+    if not (len(landings) == LANDINGS or (not landings and no_landing == NO_RESPONSES)):
+        fail(f"the readings hold {len(landings)} landings beside an ask where a row reads {LANDINGS}"
+             + (f" ({no_landing})" if no_landing else "") + ": run `yardstick` again")
 
-    if reloads:
-        most = max(reloads, key=lambda r: r["dirty"])
-        reloaded = f"{mb(reloads[0]['dirty'])} / {mb(most['dirty'])} ({mb(most['large_empty'])} Large empty"
-        swapped = max(r["swapped"] for r in reloads)
-        reloaded += f", {mb(swapped)} swapped)" if swapped else ")"
+    most = max(reloads, key=lambda r: r["dirty"])
+    reloaded = f"{mb(reloads[0]['dirty'])} / {mb(most['dirty'])} ({mb(most['large_empty'])} Large empty"
+    swapped = max(r["swapped"] for r in reloads)
+    reloaded += f", {mb(swapped)} swapped)" if swapped else ")"
     if landings:
         most = max(landings, key=lambda r: r["dirty"])
         landed = f"{mb(most['dirty'])} ({len(landings)} landings" + \
             (f", {mb(most['swapped'])} swapped)" if most["swapped"] else ")")
     else:
-        landed = f"none: {no_landing or 'no landing was read'}"
+        landed = f"none: {no_landing}"
     first, warm_shots = shots[0], [s["ms"] for s in shots[1:]]
     gone_cell = f"{gone['distinct']:,} ({sum(k['id_bytes'] for k in gone['gone'].values()) / 1e6:,.2f} MB of ids)"
     cells = [
