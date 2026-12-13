@@ -1,0 +1,8 @@
+- `fa9b7f54ed3336091b56b59bd11acebc7d7a8770` — the brief’s source requirements hold by inspection; full done-when remains unconfirmed.
+- Findings: none.
+- Cases the brief accepts: ETA simulation remains route-specific because closures can give routes on one lane different starting instants.
+- Cases the brief accepts: quotes reserve nothing and may differ from a later execution schedule.
+- Cases the brief accepts: dispatcher sleep and refresh re-asking remain outside this step.
+- Not verified: gate exit status, test results, and the regression test failing on the parent; execution was prohibited.
+- Nitpicks for unlikely cases: none.
+- Brief, plan or prompt obstacles: none.
