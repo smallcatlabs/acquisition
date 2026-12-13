@@ -1242,7 +1242,7 @@ fn vocabulary(
             let whole =
                 group
                     .selector
-                    .holds(line)
+                    .holds(crate::corpus::LineRef::of(line))
                     .then_some((line.template.as_str(), line.whole(), true));
             let by_a_row = line.rows.iter().filter_map(|row| {
                 match spelled.get(&bind::folded(&row.template))?.as_slice() {

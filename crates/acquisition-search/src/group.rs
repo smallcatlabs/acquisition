@@ -111,7 +111,8 @@
 use std::collections::BTreeSet;
 
 use crate::bind::{self, LINE_FLAGS, NumTest, SOURCES, TextTest};
-use crate::derive::{ITEM_FLAGS, Line, Numbers, Slot};
+use crate::corpus::LineRef;
+use crate::derive::{ITEM_FLAGS, Numbers, Slot};
 use crate::error::{ErrorKind, LanguageError};
 use crate::sockets::{self, GroupCounts};
 use crate::tree::{self, Collection, Member, Node, Number, Op, Probe, Value, ValueRef};
@@ -221,9 +222,9 @@ impl Named {
         }
     }
 
-    fn numbers(self, line: &Line) -> Numbers<'_> {
-        match self.row().and_then(|row| line.rows.get(row)) {
-            Some(row) => row.read(),
+    fn numbers(self, line: LineRef<'_>) -> Numbers<'_> {
+        match self.row().and_then(|row| line.row(row)) {
+            Some(row) => row,
             None => line.whole(),
         }
     }
@@ -239,7 +240,7 @@ fn most(a: Truth, b: Truth) -> Truth {
 
 /// A mod of several rows, and what an alternative may have named of it.
 struct Mod<'a> {
-    line: &'a Line,
+    line: LineRef<'a>,
     named: Vec<Named>,
 }
 
@@ -335,13 +336,12 @@ impl Mod<'_> {
                 })
             }
             BMember::Named(test) => {
-                let named = if test.holds(&self.line.template) {
+                let named = if test.holds(self.line.template()) {
                     Some(Named::Whole)
                 } else {
                     self.line
-                        .rows
-                        .iter()
-                        .position(|row| test.holds(&row.template))
+                        .rows()
+                        .position(|row| test.holds(row.template()))
                         .map(Named::Row)
                 };
                 each(&|_, _| {
@@ -572,26 +572,26 @@ impl Asked {
     }
 
     /// Three-valued (the module doc, "The whole").
-    pub fn of(&self, line: &Line) -> Truth {
-        if line.rows.is_empty() {
+    pub fn of(&self, line: LineRef<'_>) -> Truth {
+        if !line.has_rows() {
             return truth(&self.member, line, line.whole());
         }
         let of = self.several(line);
         of.holds(&of.reached(&self.member), Named::Nothing)
     }
 
-    pub fn holds(&self, line: &Line) -> bool {
+    pub fn holds(&self, line: LineRef<'_>) -> bool {
         self.of(line) == Truth::True
     }
 
     /// A mod of several rows, with what may be named of it: nothing,
     /// its whole text, two rows, and each row a quoted template names,
     /// once — rows displaying one template are one name.
-    fn several<'a>(&self, line: &'a Line) -> Mod<'a> {
+    fn several<'a>(&self, line: LineRef<'a>) -> Mod<'a> {
         let mut rows: Vec<usize> = self
             .quoted
             .iter()
-            .filter_map(|test| line.rows.iter().position(|row| test.holds(&row.template)))
+            .filter_map(|test| line.rows().position(|row| test.holds(row.template())))
             .collect();
         rows.sort_unstable();
         rows.dedup();
@@ -608,8 +608,8 @@ impl Asked {
     /// of (the module doc): each with the truth of the alternatives that
     /// read it, and none of which every one is a no. A mod of one row is
     /// one part.
-    pub fn parts<'a>(&self, line: &'a Line) -> Vec<(Truth, Numbers<'a>)> {
-        if line.rows.is_empty() {
+    pub fn parts<'a>(&self, line: LineRef<'a>) -> Vec<(Truth, Numbers<'a>)> {
+        if !line.has_rows() {
             return match truth(&self.member, line, line.whole()) {
                 Truth::False => Vec::new(),
                 held => vec![(held, line.whole())],
@@ -634,8 +634,8 @@ impl Asked {
             .into_iter()
             .filter(|(_, held)| *held != Truth::False)
             .map(|(row, held)| {
-                let numbers = match row {
-                    Some(row) => line.rows[row].read(),
+                let numbers = match row.and_then(|row| line.row(row)) {
+                    Some(row) => row,
                     None => line.whole(),
                 };
                 (held, numbers)
@@ -644,15 +644,15 @@ impl Asked {
     }
 }
 
-fn truth(member: &BMember, line: &Line, numbers: Numbers<'_>) -> Truth {
+fn truth(member: &BMember, line: LineRef<'_>, numbers: Numbers<'_>) -> Truth {
     match member {
         BMember::All(children) => all_of(children.iter().map(|c| truth(c, line, numbers))),
         BMember::Any(children) => any_of(children.iter().map(|c| truth(c, line, numbers))),
         BMember::Not(inner) => negated(truth(inner, line, numbers)),
         BMember::Const(value) => sure(*value),
-        BMember::Template(test) => sure(test.holds(&line.template)),
+        BMember::Template(test) => sure(test.holds(line.template())),
         BMember::Named(test) => sure(line.names().any(|name| test.holds(name))),
-        BMember::Source(sources) => sure(sources.contains(&line.source.as_str())),
+        BMember::Source(sources) => sure(sources.contains(&line.source())),
         // a number that could not be read is unknown, as a flag is: never
         // a no, which a not would turn into a witness
         BMember::Slot { word, test } => match numbers.slot(word) {
@@ -663,13 +663,9 @@ fn truth(member: &BMember, line: &Line, numbers: Numbers<'_>) -> Truth {
         // GGG's spelling in any case, as the word was bound (B2): the
         // vocabulary counts a flag by its legal spelling and routes by it,
         // and the two must be one compare
-        BMember::Is(flag) if line.flags.iter().any(|f| f.eq_ignore_ascii_case(flag)) => Truth::True,
+        BMember::Is(flag) if line.flags().any(|f| f.eq_ignore_ascii_case(flag)) => Truth::True,
         BMember::Is(flag) => {
-            if line.flags_unread
-                || line
-                    .flags_unknown
-                    .iter()
-                    .any(|f| f.eq_ignore_ascii_case(flag))
+            if line.flags_unread() || line.flags_unknown().any(|f| f.eq_ignore_ascii_case(flag))
             {
                 Truth::Undecided
             } else {
@@ -790,7 +786,7 @@ impl Group {
     /// names its quoted templates found — the whole text's spelling, or a
     /// row's — where every template test is quoted; otherwise the whole
     /// text, which `template:` and `template~` test.
-    pub fn resolved<'a>(&self, line: &'a Line) -> Vec<&'a str> {
+    pub fn resolved<'a>(&self, line: LineRef<'a>) -> Vec<&'a str> {
         if self.quoted_only() {
             let quoted = &self.selector.quoted;
             let found: Vec<&str> = line
@@ -801,7 +797,7 @@ impl Group {
                 return found;
             }
         }
-        vec![line.template.as_str()]
+        vec![line.template()]
     }
 
     /// The one template test the selector is, when it is nothing else:

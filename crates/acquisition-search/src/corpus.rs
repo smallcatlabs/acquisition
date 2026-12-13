@@ -175,7 +175,7 @@ use crate::show::ShownItem;
 use crate::totals::{self, TOTALS_TABLE_VERSION, TotalsTable};
 
 mod handle;
-pub use handle::{BodyRef, ItemRef, LineRef, PropRef, SocketRead, Where};
+pub use handle::{BodyRef, ItemRef, LineRef, PropRef, SocketRead, Sockets, Where};
 
 /// The version of [`derive()`]'s reading of a body: it moves when the same
 /// body would derive to another item.

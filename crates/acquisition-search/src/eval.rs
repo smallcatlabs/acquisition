@@ -153,6 +153,7 @@ use serde::Serialize;
 use crate::bind::{Atom, BProbe, Bound, NumTest, SortKey, Term, Thing, WeighedKey};
 use crate::category::Holds;
 use crate::corpus::Held;
+use crate::corpus::LineRef;
 use crate::derive::{Line, NumberAt, Part, Shown, Slot, Unread};
 use crate::exact::{self, Exact};
 pub(crate) use crate::group::Truth;
@@ -662,7 +663,7 @@ fn unread_lines<'a>(held: &'a Held, group: &Group) -> Vec<&'a Unread> {
 }
 
 fn satisfying<'a>(held: &'a Held, asked: &'a Asked) -> impl Iterator<Item = &'a Line> {
-    held.item.lines.iter().filter(move |l| asked.holds(l))
+    held.item.lines.iter().filter(move |l| asked.holds(LineRef::of(l)))
 }
 
 /// Whether some occurrence leaves what is asked open: its flags are unread
@@ -671,7 +672,7 @@ fn open_on_a_line(held: &Held, asked: &Asked) -> bool {
     held.item
         .lines
         .iter()
-        .any(|l| asked.of(l) == Truth::Undecided)
+        .any(|l| asked.of(LineRef::of(l)) == Truth::Undecided)
 }
 
 /// What a slot is on the occurrences weighed, under what is asked
@@ -694,7 +695,7 @@ struct Read {
 
 impl Read {
     fn of(&mut self, asked: &Asked, slot: &str, line: &Line) {
-        let parts = asked.parts(line);
+        let parts = asked.parts(LineRef::of(line));
         // what each part reads, where it names the slot: the number, and
         // its place where it has one — a number that is either of two
         // rows' has none, and is known to be no number read elsewhere
@@ -933,7 +934,7 @@ pub(crate) fn outcome(atom: &Atom, held: &Held, earlier: &[Outcome]) -> Outcome 
                     .item
                     .lines
                     .iter()
-                    .any(|l| group.selector.of(l) != Truth::False),
+                    .any(|l| group.selector.of(LineRef::of(l)) != Truth::False),
             !unread_lines(held, group).is_empty() || open_on_a_line(held, &group.whole),
         ),
         Atom::Sum { group, slot, test } => match sum(held, group, slot) {
@@ -1493,7 +1494,7 @@ fn weighed_shown(text: &str, terms: &[WeighedKey], held: &Held) -> Vec<Evidence>
                     .item
                     .lines
                     .iter()
-                    .filter(|line| group.whole.holds(line))
+                    .filter(|line| group.whole.holds(LineRef::of(line)))
                     .map(Piece::Line)
                     .collect(),
                 SortKey::Pseudo { named, .. } => pseudo::pieces(*named, held),
@@ -1549,7 +1550,7 @@ pub(crate) fn unread_of_sum<'a>(
         .enumerate()
         .filter(|(_, l)| match slot {
             Some(slot) => leaves_the_slot_open(&group.whole, slot, l),
-            None => group.whole.of(l) == Truth::Undecided,
+            None => group.whole.of(LineRef::of(l)) == Truth::Undecided,
         })
         .map(|(at, _)| at)
         .collect();

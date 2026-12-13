@@ -4365,7 +4365,7 @@ fn rest_of(term: &Term) -> Option<(Node, String)> {
 fn resolved_values(term: &Term, held: &Held, outcome: Outcome) -> Vec<String> {
     let mut values: Vec<String> = match &term.atom {
         Atom::Lines(group) | Atom::Sum { group, .. } => eval::selected(held, group)
-            .flat_map(|l| group.resolved(l))
+            .flat_map(|l| group.resolved(crate::corpus::LineRef::of(l)))
             .map(str::to_string)
             .collect(),
         Atom::Text { thing, test } if outcome == Outcome::Matched => eval::texts(held, *thing)

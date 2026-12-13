@@ -1257,6 +1257,11 @@ impl Line {
 }
 
 impl<'a> Numbers<'a> {
+    /// The template the numbers are of: the mod's, or the row's.
+    pub(crate) fn template(&self) -> &'a str {
+        self.template
+    }
+
     /// The numbers themselves, in order; `None` where one is unread.
     pub fn read(&self) -> &'a [Option<f64>] {
         self.numbers

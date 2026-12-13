@@ -34,7 +34,7 @@ use std::borrow::Cow;
 use super::{Held, Place};
 use crate::category::Category;
 use crate::class::Classed;
-use crate::derive::{Item, Line, Numbers, Property, Shown, Slot, Unread};
+use crate::derive::{Item, Line, Numbers, Property, Shown, Slot, Socket, Unread};
 use crate::price::{Priced, Sited};
 
 /// An item as its body says it (the module doc).
@@ -69,6 +69,13 @@ pub struct SocketRead<'a> {
     pub colour: Option<&'a str>,
     pub colour_unread: bool,
     pub kind: Option<&'a str>,
+}
+
+/// An item's socket collection, in the body's order
+/// ([`BodyRef::sockets`]).
+#[derive(Debug, Clone, Copy)]
+pub struct Sockets<'a> {
+    sockets: &'a [Socket],
 }
 
 /// Where a displayed string sits on its item ([`BodyRef::displayed`]):
@@ -214,17 +221,8 @@ impl<'a> BodyRef<'a> {
     /// The socket collection, in the body's order; none where the body
     /// carries no `sockets`.
     #[inline]
-    pub fn sockets(
-        self,
-    ) -> Option<impl ExactSizeIterator<Item = SocketRead<'a>> + DoubleEndedIterator + Clone + 'a> {
-        self.item.sockets.as_deref().map(|sockets| {
-            sockets.iter().map(|s| SocketRead {
-                group: s.group,
-                colour: s.colour.as_deref(),
-                colour_unread: s.colour_unread,
-                kind: s.kind.as_deref(),
-            })
-        })
+    pub fn sockets(self) -> Option<Sockets<'a>> {
+        self.item.sockets.as_deref().map(|sockets| Sockets { sockets })
     }
 
     /// What the deriver met and could not read of the body.
@@ -257,6 +255,42 @@ impl<'a> BodyRef<'a> {
             .chain(item_level)
             .chain(requires)
             .chain(lines)
+    }
+}
+
+impl<'a> Sockets<'a> {
+    #[inline]
+    pub fn len(self) -> usize {
+        self.sockets.len()
+    }
+
+    #[inline]
+    pub fn is_empty(self) -> bool {
+        self.sockets.is_empty()
+    }
+
+    /// The socket at `at`.
+    #[inline]
+    pub fn get(self, at: usize) -> Option<SocketRead<'a>> {
+        self.sockets.get(at).map(SocketRead::of)
+    }
+
+    /// Each socket, in order.
+    #[inline]
+    pub fn iter(self) -> impl ExactSizeIterator<Item = SocketRead<'a>> + Clone + 'a {
+        self.sockets.iter().map(SocketRead::of)
+    }
+}
+
+impl<'a> SocketRead<'a> {
+    #[inline]
+    fn of(socket: &'a Socket) -> SocketRead<'a> {
+        SocketRead {
+            group: socket.group,
+            colour: socket.colour.as_deref(),
+            colour_unread: socket.colour_unread,
+            kind: socket.kind.as_deref(),
+        }
     }
 }
 

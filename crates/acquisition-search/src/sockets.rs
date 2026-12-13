@@ -67,7 +67,8 @@
 use std::sync::LazyLock;
 
 use crate::bind::{FieldDef, Kind, NumTest, Thing};
-use crate::derive::{Item, Part, Socket};
+use crate::corpus::{BodyRef, SocketRead, Sockets};
+use crate::derive::{Item, Part};
 use crate::group::Truth;
 use crate::tree::Op;
 
@@ -230,7 +231,7 @@ impl Counted {
 /// The sockets of one item, read for counting: the collection, how many
 /// elements were no socket, and the sockets by group.
 pub struct Groups<'a> {
-    sockets: &'a [Socket],
+    sockets: Sockets<'a>,
     /// Elements that were no socket: each may be a socket of any colour
     /// in any group.
     junk: usize,
@@ -270,12 +271,13 @@ impl GroupCounts {
 /// `sockets` — the array itself being unread is the same absence, and
 /// what says so is the deriver's unread part.
 pub fn groups(item: &Item) -> Option<Groups<'_>> {
-    let sockets = item.sockets.as_deref()?;
-    let junk = item
-        .unread
-        .iter()
-        .filter(|u| u.part == Part::Sockets)
-        .count();
+    groups_of(BodyRef::of(item))
+}
+
+/// [`groups`] of a body: the one implementation.
+pub(crate) fn groups_of(body: BodyRef<'_>) -> Option<Groups<'_>> {
+    let sockets = body.sockets()?;
+    let junk = body.unread().filter(|u| u.part == Part::Sockets).count();
     let mut groups: Vec<(i64, Vec<usize>)> = Vec::new();
     let mut unplaced = 0;
     for (i, socket) in sockets.iter().enumerate() {
@@ -310,7 +312,7 @@ impl Groups<'_> {
         let known = self
             .sockets
             .iter()
-            .filter(|s| s.colour.as_deref() == Some(letter))
+            .filter(|s| s.colour == Some(letter))
             .count();
         let unread = self.sockets.iter().filter(|s| s.colour_unread).count();
         Counted::Range {
@@ -342,7 +344,7 @@ impl Groups<'_> {
             .filter(|(i, s)| {
                 s.group.is_none()
                     && !members.contains(i)
-                    && (s.colour.as_deref() == Some(letter) || s.colour_unread)
+                    && (s.colour == Some(letter) || s.colour_unread)
             })
             .count()
     }
@@ -376,27 +378,28 @@ impl Groups<'_> {
     /// not exist.
     pub(crate) fn each(&self) -> Vec<GroupCounts> {
         let may_join = self.unplaced + self.junk;
-        let letters = |of: &[&Socket]| {
+        let letters = |of: &[SocketRead<'_>]| {
             let mut letters: Vec<String> =
                 SOCKET_WORDS.iter().map(|s| s.letter.to_string()).collect();
             for socket in of {
-                if let Some(colour) = &socket.colour
-                    && !letters.contains(colour)
+                if let Some(colour) = socket.colour
+                    && !letters.iter().any(|l| l == colour)
                 {
-                    letters.push(colour.clone());
+                    letters.push(colour.to_string());
                 }
             }
             letters
         };
         let counts = |members: &[usize], others: usize| {
-            let of: Vec<&Socket> = members.iter().map(|i| &self.sockets[*i]).collect();
+            let of: Vec<SocketRead<'_>> =
+                members.iter().filter_map(|i| self.sockets.get(*i)).collect();
             let unread = of.iter().filter(|s| s.colour_unread).count();
             let colours = letters(&of)
                 .into_iter()
                 .map(|letter| {
                     let known = of
                         .iter()
-                        .filter(|s| s.colour.as_deref() == Some(&*letter))
+                        .filter(|s| s.colour == Some(&*letter))
                         .count();
                     let high = known + unread + self.unplaced_of(&letter, members) + self.junk;
                     (letter, Counted::Range { low: known, high })
@@ -447,7 +450,8 @@ impl Groups<'_> {
     pub fn group_text(&self, members: &[usize]) -> String {
         members
             .iter()
-            .map(|i| socket_text(&self.sockets[*i]))
+            .filter_map(|i| self.sockets.get(*i))
+            .map(socket_text)
             .collect::<Vec<_>>()
             .join("-")
     }
@@ -483,11 +487,11 @@ impl Groups<'_> {
     }
 }
 
-fn socket_text(socket: &Socket) -> String {
-    match (&socket.colour, socket.colour_unread, &socket.kind) {
-        (Some(colour), _, _) => colour.clone(),
+fn socket_text(socket: SocketRead<'_>) -> String {
+    match (socket.colour, socket.colour_unread, socket.kind) {
+        (Some(colour), _, _) => colour.to_string(),
         (None, true, _) => "?".to_string(),
-        (None, false, Some(kind)) => kind.clone(),
+        (None, false, Some(kind)) => kind.to_string(),
         (None, false, None) => "?".to_string(),
     }
 }
