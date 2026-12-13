@@ -46,7 +46,9 @@ beside it.
   WORLD names DIR/worlds/<WORLD>, a number naming `w<number>`; an
   absolute path names a store directory this driver did not make, which
   every step but world, owner, phases and reload's landings reads (each
-  load may write its kept file there, as any search's does). --asks
+  load may write its kept file there, as any search's does), its
+  readings under the label `at-<its folder's name>`. Every file the
+  driver writes or removes, but in a world it made, is beneath DIR. --asks
   narrows the phases' asks (default all eight); --runs is the warm asks'
   and the sweep's runs (default 11). It exits 1 where a build, a world or
   a run fails.
@@ -200,17 +202,35 @@ class Measure:
                 fail(f"{what} is {path}, inside the tree: name a folder outside it")
         self.home = home
         # a path names a world another made, which only the steps that
-        # remove nothing of it read
-        self.world = world if os.path.isabs(world) else os.path.join(self.out, "worlds", world)
-        self.world_name = os.path.basename(os.path.normpath(world))
-        self.readings = os.path.join(self.out, "readings", world)
-        self.raw = os.path.join(self.out, "raw", world)
-        self.logs = os.path.join(self.out, "logs")
+        # remove nothing of it read; its readings go under a label of
+        # their own, as every output goes, beneath --out
+        if os.path.isabs(world):
+            self.world = os.path.normpath(world)
+            self.world_name = os.path.basename(self.world)
+            label = f"at-{self.world_name}"
+        elif re.fullmatch(r"[A-Za-z0-9_-]+", world):
+            self.world = self.inside("worlds", world)
+            self.world_name = label = world
+        else:
+            fail(f"a world is a name of letters, digits, `-` and `_`, or an absolute path, not {world}")
+        if not re.fullmatch(r"[A-Za-z0-9_.-]+", label):
+            fail(f"the world's folder name {self.world_name} does not make a label: rename it or copy it")
+        self.readings = self.inside("readings", label)
+        self.raw = self.inside("raw", label)
+        self.logs = self.inside("logs")
         for d in (self.readings, self.raw, self.logs):
             os.makedirs(d, exist_ok=True)
         self.cores = os.cpu_count() or 1
         self.counter = 0
         self.programs = {}
+
+    def inside(self, *parts):
+        """A path beneath --out: every file this driver writes or removes
+        but a world it made is one."""
+        path = os.path.normpath(os.path.join(self.out, *parts))
+        if os.path.commonpath([path, self.out]) != self.out or path == self.out:
+            fail(f"{path} is not beneath --out {self.out}")
+        return path
 
     def env(self):
         env = {k: v for k, v in os.environ.items() if not k.startswith(("ACQ_", "MIMALLOC_"))}
@@ -301,12 +321,12 @@ class Measure:
     def fresh(self, step):
         """The step's readings and raw files of an earlier run removed, so
         each file holds one run of its step."""
-        path = os.path.join(self.readings, f"{step}.jsonl")
+        path = self.inside(self.readings, f"{step}.jsonl")
         if os.path.exists(path):
             os.remove(path)
         for name in os.listdir(self.raw):
             if re.match(rf"\d{{3}}-{step}([-.])", name):
-                os.remove(os.path.join(self.raw, name))
+                os.remove(self.inside(self.raw, name))
 
     def write(self, step, lines):
         with open(os.path.join(self.readings, f"{step}.jsonl"), "a", encoding="utf-8") as f:
@@ -477,7 +497,7 @@ def sweep(m):
     cells = [l for l in lines if "sweep" in l]
     least = {}
     for one in (c for c in cells if c["workers"] == 1):
-        for more in (c for c in cells if c["sweep"] == one["sweep"] and c["scope"] == one["scope"] and c["workers"] > 1):
+        for more in (c for c in cells if c["sweep"] == one["sweep"] and c["asked"] == one["asked"] and c["workers"] > 1):
             # more workers pay where the median falls by over a tenth and the ranges do not meet
             if more["ms"]["median"] < 0.9 * one["ms"]["median"] and more["ms"]["max"] < one["ms"]["min"]:
                 best = least.get(one["sweep"])
