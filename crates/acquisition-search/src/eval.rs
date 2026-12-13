@@ -553,6 +553,50 @@ fn open(held: &Held, thing: Thing) -> bool {
     !unread_for(held, thing).is_empty()
 }
 
+/// What a count's bucket reads of a thing on an item: lacked, open, or
+/// had, with its number or its first text where it has one.
+pub(crate) enum Bucketed<'a> {
+    Lacked,
+    /// `has:` of it is undecided, or it is had and `undecided( … )` of it
+    /// holds: its value is not established.
+    Open,
+    Number(f64),
+    Text(&'a str),
+    /// Had, with no number and no text: a price's own presence.
+    Bare,
+}
+
+/// [`Bucketed`] of `thing` on the item, in one evaluation: the outcome of
+/// `has:` of it, and where it is had, whether `undecided( … )` of it
+/// holds, as the two terms answer each ([`outcome`]).
+pub(crate) fn bucketed(held: &Held, thing: Thing) -> Bucketed<'_> {
+    let number = number(held, thing);
+    let text = match number {
+        Some(_) => None,
+        None => texts(held, thing).first().copied(),
+    };
+    let had = match thing {
+        Thing::Sockets | Thing::SocketColour(_) | Thing::Links | Thing::Price => {
+            present(held, thing)
+        }
+        _ => number.is_some() || text.is_some(),
+    };
+    if !had {
+        return match unread_for(held, thing).is_empty() {
+            true => Bucketed::Lacked,
+            false => Bucketed::Open,
+        };
+    }
+    if open(held, thing) {
+        return Bucketed::Open;
+    }
+    match (number, text) {
+        (Some(n), _) => Bucketed::Number(n),
+        (None, Some(text)) => Bucketed::Text(text),
+        (None, None) => Bucketed::Bare,
+    }
+}
+
 /// What leaves a `linked( … )` open: the collection, a socket's group,
 /// and a socket's colour where the group asks a colour.
 fn unread_links<'a>(held: &'a Held, linked: &crate::group::Linked) -> Vec<&'a Unread> {
