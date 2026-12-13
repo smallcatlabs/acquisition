@@ -15,7 +15,17 @@ beside it.
     world     writes the world WORLD under DIR/worlds: a number of items,
               or `onepass` (the trade bodies once each, decision 3), made
               by `tools/ask-times.py`'s own generator and ingested by
-              `responses-world`, as ask-times.py makes its worlds
+              `responses-world`, as ask-times.py makes its worlds; or
+              `owner-<n>`, the owner-shaped world of about n items
+              (`roadmap/briefs/layout-0.md`, decision 2): the live pc
+              items of the copy `owner` made, each location as its last
+              fetch carried it, written as the responses that carried it
+              and repeated, every copy after the first with ids of its own
+              for its items, tabs and characters, the last cut at a
+              location; ingested by `responses-world` through the store's
+              own `record`, so every column the store derives is what an
+              ingest writes. The copy's intent is not carried: its world
+              holds none, so no price is manual
     owner     copies the owner-shaped store at $HINDSIGHT_DIR/owner/store
               to DIR/worlds/owner (WORLD is `owner`); the copy is the
               driver's to write a kept file into and remove it from
@@ -86,11 +96,13 @@ DIR and its log under DIR, no other `ACQ_*` of the caller's, nor any
 `MIMALLOC_*`. The example prints no id, name or note of an item, so the
 readings of the owner-shaped copy hold counts and bytes alone.
 """
+import hashlib
 import importlib.util
 import json
 import os
 import re
 import shutil
+import sqlite3
 import statistics
 import subprocess
 import sys
@@ -353,18 +365,23 @@ class Measure:
 
 def world(m):
     if os.path.isabs(m.world) and not m.world.startswith(os.path.join(m.out, "worlds") + os.sep):
-        fail("a world this driver makes is named by a number or `onepass`, never by a path")
-    module = ask_times()
-    blob = subprocess.run(["git", "-C", ROOT, "cat-file", "blob", module.BODIES_BLOB], capture_output=True)
-    if blob.returncode != 0:
-        fail(f"this clone does not hold the blob {module.BODIES_BLOB} the worlds are made from")
-    bodies = [item for search in json.loads(blob.stdout)["searches"].values() for item in search]
-    if m.world_name == "onepass":
-        n = len(bodies)
-    elif re.fullmatch(r"w\d+", m.world_name):
-        n = int(m.world_name[1:])
+        fail("a world this driver makes is named by a number, `onepass` or `owner-<n>`, never by a path")
+    shaped = re.fullmatch(r"owner-(\d+)", m.world_name)
+    if shaped:
+        source = facts_of(os.path.join(m.out, "worlds", "owner"))
     else:
-        fail(f"a world is a number of items or `onepass`, not {m.world_name}")
+        module = ask_times()
+        blob = subprocess.run(["git", "-C", ROOT, "cat-file", "blob", module.BODIES_BLOB], capture_output=True)
+        if blob.returncode != 0:
+            fail(f"this clone does not hold the blob {module.BODIES_BLOB} the worlds are made from")
+        bodies = [item for search in json.loads(blob.stdout)["searches"].values() for item in search]
+        if m.world_name == "onepass":
+            n = len(bodies)
+        elif re.fullmatch(r"w\d+", m.world_name):
+            n = int(m.world_name[1:])
+        else:
+            fail(f"a world is a number of items, `onepass` or `owner-<n>`, not {m.world_name}")
+    m.fresh("world")
     if os.path.lexists(m.world):
         m.own()
         shutil.rmtree(m.world)
@@ -372,12 +389,194 @@ def world(m):
     with open(os.path.join(m.world, OWNED), "w", encoding="utf-8") as f:
         f.write("a world audits/corpus-memory-2026-12/measure.py wrote, and removes when it is made again\n")
     responses = os.path.join(m.world, "responses.jsonl")
-    tabs = module.responses(bodies, n, responses)
+    if shaped:
+        made = owner_shaped(source, int(shaped.group(1)), responses)
+        n, tabs = made["items"], made["locations"]
+    else:
+        tabs = module.responses(bodies, n, responses)
+        made = {"items": n, "tabs": tabs}
     done = subprocess.run([m.programs["responses-world"], m.world, responses], env=m.env(), capture_output=True, text=True)
     if done.returncode != 0:
         fail(f"responses-world exited {done.returncode}: {done.stderr.strip()[-2000:]}")
-    m.write("world", [{"world": m.world_name, "items": n, "tabs": tabs, "commit": m.commit}])
-    m.say(f"{m.world_name}: {n} items in {tabs} tabs at {m.world}")
+    m.write("world", [{"world": m.world_name, **made, "commit": m.commit}])
+    m.say(f"{m.world_name}: {n} items in {tabs} locations at {m.world}")
+
+
+def facts_of(world):
+    """The facts file of the one account a world made by `owner` holds."""
+    mock = os.path.join(world, "mock")
+    if not os.path.isfile(os.path.join(world, OWNED)) or not os.path.isdir(mock):
+        fail(f"{world} is not the owner-shaped copy this driver made: make it with `owner owner` first")
+    facts = [f for f in os.listdir(mock) if f.endswith(".db") and not f.endswith(".annotations.db")
+             and f not in ("user.db", "daemon.db")]
+    if len(facts) != 1:
+        fail(f"{mock} holds {len(facts)} facts files, not one")
+    return os.path.join(mock, facts[0])
+
+
+def owner_shaped(source, n, out):
+    """Write to `out` the responses of the owner-shaped world of about `n`
+    items: the live pc items of the copy whose facts file is `source`,
+    each location as its last fetch carried it, repeated until `n` is
+    reached, every copy after the first with ids of its own for its
+    items, its tabs and its characters (and a name of its own for each
+    character), and the last copy cut at a location. One listing a league
+    and one of the characters carry every copy, since a listing retires
+    what it does not name. What it made: items, locations, copies."""
+    db = sqlite3.connect(f"file:{source}?mode=ro", uri=True)
+    q = lambda sql: db.execute(sql).fetchall()
+    leagues = q("SELECT envelope FROM responses WHERE endpoint = 'leagues' ORDER BY id DESC LIMIT 1")
+    tabs = q("""SELECT t.league, t.id, t.parent, t.idx, t.json, t.listed_json, r.endpoint, t.fetched_at
+                FROM tabs t JOIN responses r ON r.id = t.listed_response
+                WHERE t.realm = 'pc' AND t.removed_at IS NULL ORDER BY t.league, t.idx, t.rowid""")
+    characters = q("""SELECT id, name, json, listed_json, fetched_at FROM characters
+                      WHERE realm = 'pc' AND removed_at IS NULL ORDER BY rowid""")
+    rows = q("""SELECT id, location_kind, location_id, socketed_in, container, json, league FROM items
+                WHERE realm = 'pc' AND removed_at IS NULL ORDER BY rowid""")
+    db.close()
+    # each location's items as its fetch carries them: a socketed item
+    # inside its holder, which counts it among its location's
+    live = {r[0]: r for r in rows}
+    sockets = {}
+    for r in rows:
+        if r[3] in live:
+            sockets.setdefault(r[3], []).append(r)
+    held = {}  # (kind, league or None, location id) -> container -> [(text, [ids])]
+    for r in rows:
+        if r[3] in live:
+            continue
+        gems = sockets.get(r[0], [])
+        text = r[5]
+        if gems:
+            text = text[:-1] + ',"socketedItems":[' + ",".join(g[5] for g in gems) + "]}"
+        held.setdefault((r[1], r[6] if r[1] == "stash" else None, r[2]), {}).setdefault(r[4] or "items", []).append((text, [r[0], *(g[0] for g in gems)]))
+    count = {loc: sum(len(ids) for c in arrays.values() for _, ids in c) for loc, arrays in held.items()}
+    per_copy = sum(count.values())
+    if per_copy == 0:
+        fail(f"{source} holds no live pc item")
+
+    def plain(text):
+        return {k: v for k, v in json.loads(text).items() if not k.startswith("_")}
+    tab_ids = {t[1] for t in tabs}
+    by_id = {(t[0], t[1]): t for t in tabs}  # a tab id can stand in two leagues
+    listed = [t for t in tabs if t[6] == "stashes"]
+    span = {}
+    for t in listed:
+        span[t[0]] = max(span.get(t[0], 0), (json.loads(t[5]).get("index") or 0) + 1)
+    fetched = [t for t in tabs if t[7] is not None]
+    # parents before the substashes their fetch lists
+    fetched.sort(key=lambda t: t[6] != "stashes")
+    locations = [("stash", t[0], t[1]) for t in fetched] + [("character", None, c[0]) for c in characters
+                                                            if c[4] is not None]
+
+    def new_id(k, old, length=None):
+        return old if k == 0 else hashlib.sha256(f"{k}/{old}".encode()).hexdigest()[:length or len(old)]
+
+    def moved(value, k):
+        """A tab's JSON with every tab id in it the copy's own."""
+        if isinstance(value, dict):
+            return {key: moved(v, k) for key, v in value.items()}
+        if isinstance(value, list):
+            return [moved(v, k) for v in value]
+        return new_id(k, value) if isinstance(value, str) and value in tab_ids else value
+
+    copies, total = [], 0
+    while total < n:
+        k = len(copies)
+        if total + per_copy <= n:
+            keep = None  # the copy whole
+            total += per_copy
+        else:
+            keep = set()
+            for loc in locations:
+                if total >= n:
+                    break
+                keep.add(loc)
+                total += count.get(loc, 0)
+                # a tab is reached through its parent, or the folder it sits in
+                parent = by_id[loc[1:]][2] if loc[0] == "stash" else None
+                while (loc[1], parent) in by_id:
+                    keep.add(("stash", loc[1], parent))
+                    parent = by_id[(loc[1], parent)][2]
+        copies.append((k, keep))
+    kept = lambda keep, *loc: keep is None or loc in keep
+
+    with open(out, "w", encoding="utf-8") as f:
+        def put(kind, params, body):
+            f.write(json.dumps({"kind": kind, "params": params, "body": body}, separators=(",", ":")) + "\n")
+        if leagues:
+            put("leagues", {}, json.loads(leagues[0][0]))
+        entries = []
+        for k, keep in copies:
+            for c in characters:
+                if kept(keep, "character", None, c[0]):
+                    entry = json.loads(c[3])
+                    entry["id"], entry["name"] = new_id(k, c[0]), c[1] if k == 0 else f"{c[1]}_{k}"
+                    entries.append(entry)
+        put("characters", {"realm": "pc"}, {"characters": entries})
+        for league in sorted({t[0] for t in tabs}):
+            entries = []
+            for k, keep in copies:
+                top, folders = [], {}
+                for t in listed:
+                    if t[0] != league or not kept(keep, "stash", league, t[1]):
+                        continue
+                    entry = moved(json.loads(t[5]), k)
+                    entry["index"] = (entry.get("index") or 0) + k * span[league]
+                    # a tab in a folder is listed among the folder's children
+                    if (league, t[2]) in by_id and by_id[(league, t[2])][6] == "stashes":
+                        folders.setdefault(t[2], []).append(entry)
+                    else:
+                        top.append((t[1], entry))
+                for id_, entry in top:
+                    if id_ in folders:
+                        entry["children"] = folders.pop(id_)
+                if folders:
+                    fail(f"{sum(map(len, folders.values()))} tabs of {league} sit in a folder no listing names")
+                entries.extend(entry for _, entry in top)
+            put("stashes", {"realm": "pc", "league": league}, {"stashes": entries})
+        for k, keep in copies:
+            for t in fetched:
+                if not kept(keep, "stash", t[0], t[1]):
+                    continue
+                body = moved(plain(t[4]), k)
+                if t[6] == "stashes":
+                    body["index"] = (body.get("index") or 0) + k * span[t[0]]
+                    params = {"realm": "pc", "league": t[0], "id": new_id(k, t[1])}
+                    children = [moved(json.loads(s[5]), k) for s in tabs
+                                if s[0] == t[0] and s[2] == t[1] and s[6] == "stash"
+                                and kept(keep, "stash", s[0], s[1])]
+                    if children:
+                        body["children"] = children
+                else:
+                    params = {"realm": "pc", "league": t[0], "id": new_id(k, t[2]), "sub": new_id(k, t[1])}
+                items = held.get(("stash", t[0], t[1]), {}).get("items", [])
+                text = json.dumps({"stash": body}, separators=(",", ":"))
+                text = text[:-2] + ',"items":[' + ",".join(copied(item, k, new_id) for item in items) + "]}}"
+                f.write('{"kind":"stash","params":' + json.dumps(params, separators=(",", ":")) + ',"body":' + text + "}\n")
+            for c in characters:
+                if c[4] is None or not kept(keep, "character", None, c[0]):
+                    continue
+                body = plain(c[2])
+                name = c[1] if k == 0 else f"{c[1]}_{k}"
+                body["id"], body["name"] = new_id(k, c[0]), name
+                for container, items in held.get(("character", None, c[0]), {}).items():
+                    body[container] = [json.loads(copied(item, k, new_id)) for item in items]
+                put("character", {"realm": "pc", "name": name}, {"character": body})
+    # counted from what was written: a cut copy also carries the parents
+    # and folders its tabs are reached through, and their items
+    places = [loc for k, keep in copies for loc in locations if kept(keep, *loc)]
+    return {"items": sum(count.get(loc, 0) for loc in places), "locations": sum(1 for loc in places if count.get(loc)),
+            "fetched": len(places), "copies": len(copies), "items_a_copy": per_copy,
+            "locations_a_copy": sum(1 for loc in locations if count.get(loc))}
+
+
+def copied(item, k, new_id):
+    """An item's text, and its socketed items', with the copy's own ids."""
+    text, ids = item
+    for old in ids:
+        text = text.replace(old, new_id(k, old))
+    return text
 
 
 def owner(m):

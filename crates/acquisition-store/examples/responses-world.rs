@@ -1,10 +1,15 @@
 //! Write a one-account mock world from a file of responses, through the
 //! store's own ingest, and print the provider directory it wrote: the
-//! world `tools/ask-times.py` times its asks over. Each line of the file
-//! is one response as GGG would give it, `{"kind": "stashes", "body":
-//! {…}}` for the league's list of tabs and `{"kind": "stash", "id": "…",
-//! "body": {…}}` for one tab, all of pc Standard and all recorded at one
-//! time, so a world is what its file says and nothing else. For reads:
+//! world `tools/ask-times.py` times its asks over, and the owner-shaped
+//! worlds `audits/corpus-memory-2026-12/measure.py` makes. Each line of
+//! the file is one response as GGG would give it, recorded in the file's
+//! order and all at one time, so a world is what its file says and
+//! nothing else: `{"kind": …, "params": {…}, "body": {…}}`, its kind and
+//! params a job's (`Endpoint::from_job`: `leagues`, `characters`,
+//! `character` with its `name`, `stashes`, `stash` with its `id` and a
+//! substash's `sub`). A line with no `params` is pc Standard's:
+//! `{"kind": "stashes", "body": {…}}` for the league's list of tabs and
+//! `{"kind": "stash", "id": "…", "body": {…}}` for one tab. For reads:
 //! run `acq` over it with `ACQ_PROVIDER=mock`, `ACQ_STORE_DIR=<dir>` and
 //! `ACQ_NO_SPAWN=1` (the mock-session skill). Never in the gate.
 //!
@@ -54,29 +59,25 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         &json!({ "leagues": [{ "id": "Standard", "realm": "pc" }] }),
         at,
     )?;
-    let (realm, league) = ("pc".to_string(), "Standard".to_string());
-    let params = json!({ "realm": realm, "league": league });
     let started = Instant::now();
     let mut recorded = 0u32;
     for line in std::io::BufReader::new(std::fs::File::open(&responses)?).lines() {
         let response: Value = serde_json::from_str(&line?)?;
-        let endpoint = match (response["kind"].as_str(), response["id"].as_str()) {
-            (Some("stashes"), _) => Endpoint::Stashes {
-                realm: realm.clone(),
-                league: league.clone(),
-            },
-            (Some("stash"), Some(id)) => Endpoint::Stash {
-                realm: realm.clone(),
-                league: league.clone(),
-                id: id.to_string(),
-                sub: None,
-            },
-            (kind, _) => {
-                return Err(format!(
-                    "a line is neither a stashes nor a stash with an id: {kind:?}"
-                )
-                .into());
+        let kind = response["kind"].as_str().unwrap_or_default();
+        let params = match response.get("params") {
+            Some(params) => params.clone(),
+            None => {
+                let mut params = json!({ "realm": "pc", "league": "Standard" });
+                if let Some(id) = response["id"].as_str() {
+                    params["id"] = json!(id);
+                }
+                params
             }
+        };
+        let Some(endpoint) = Endpoint::from_job(kind, &params) else {
+            return Err(
+                format!("a line names no response a job records: {kind:?} {params}").into(),
+            );
         };
         store.record(&endpoint, &params, 200, &response["body"], at)?;
         recorded += 1;
