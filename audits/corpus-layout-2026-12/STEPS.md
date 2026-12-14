@@ -64,16 +64,19 @@ What each cell is, and the step of `measure.py` that read it:
 - **A landing beside an ask** (`reload`): 40 landings of one tab, each
   read after the next corpus is made while an ask (`empty`) still
   answers over the one before it: the dirty bytes at their most, in MB
-  (the design's decision 11). A world that holds no responses it was
-  written from lands none, and the cell says why.
+  (the design's decision 11). From row 4 the cell is cut twice: so,
+  then after `idle`, the same 40 landings with the corpus before each
+  held and no ask answering over it. A world that holds no responses
+  it was written from lands none, and the cell says why.
 - **The worst made to happen** (`reload`, `layout-4`'s decision 10): the
   example's `doubling`, the first tab landed again and again with a
   text on each item no landing carried before, sized so the tables
   double in about 32 landings, each read while an ask (`empty`) answers
   over the corpus before it, until the corpus after one is a whole
   load: the dirty bytes at their most, how many landings, and what was
-  swapped. Readings taken before `layout-4` hold none, and their cells
-  are `–`.
+  swapped; then after `idle`, the same with the corpus before each
+  landing held idle. Readings taken before `layout-4` hold none, and
+  their cells are `–`.
 - **With swapped, peak** (from row 4, beside the reloads, the landings
   and the worst): of each process, the most of dirty with what was
   swapped beside it, and the most of `footprint`'s peak, which counts

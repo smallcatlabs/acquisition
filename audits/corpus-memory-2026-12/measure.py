@@ -934,8 +934,8 @@ def row(m, step):
     if landings and len(idle_landings) != LANDINGS:
         fail(f"the readings hold {len(idle_landings)} landings beside an idle corpus where a row reads "
              f"{LANDINGS}: run `yardstick` again")
-    for read, at in ((doublings, doubled_at), (idle_doublings, idle_doubled_at)):
-        if landings and (at is None or len(read) != at):
+    for read, whole in ((doublings, doubled_at), (idle_doublings, idle_doubled_at)):
+        if landings and (whole is None or len(read) != whole):
             fail(f"the readings hold {len(read)} doubling landings and no whole load read after them: "
                  "run `yardstick` again")
 
