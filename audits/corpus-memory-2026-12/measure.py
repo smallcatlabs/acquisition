@@ -33,7 +33,8 @@ beside it.
               where it reads what was kept, then the peaks: open alone,
               load (derived, kept), and load and one ask, each ask on one
               worker and on every core (derived, kept)
-    warm      decision 6
+    warm      decision 6: the asks on the crate's own choice of workers,
+              then again on one (`roadmap/briefs/layout-5.md`, decision 7)
     sweep     decision 7, and the least scope an ask's workers pay at
     reload    decision 8: a holder's 40 loads, then (where the world holds
               the responses it was written from) 40 landings of one tab,
@@ -51,7 +52,8 @@ beside it.
     yardstick phases, warm, oneshot and reload: what a row of
               `audits/corpus-layout-2026-12/STEPS.md` is cut from
     row       prints that table's row for the world, the layout step
-              --step names, from the readings `yardstick` left; it builds
+              --step names, from the readings `yardstick` left, and
+              beneath it the warm asks on one worker; it builds
               and runs nothing, and refuses readings of two commits, of a
               process that exited other than 0, or short of the 40 reloads
               or the 40 landings (none only where the world holds no
@@ -692,9 +694,14 @@ def warm(m):
         if matched != line["matched"]:
             fail(f"the example's ask {line['warm']} matched {line['matched']} where `acq` matches {matched} for "
                  f"ask-times.py's {name}: the two are not one ask")
-    for line in lines:
+    # the same asks on one worker, beside the crate's own choice
+    # (`roadmap/briefs/layout-5.md`, decision 7): a row's section reads them
+    one, _ = m.run("warm", "warm", "--runs", str(m.runs), "--workers", "1")
+    for line in [*lines, *one]:
         if "warm" in line:
-            m.say(f"warm {line['warm']}: {line['ms']['median']:.2f} ms ({line['ms']['min']:.2f}–{line['ms']['max']:.2f})")
+            on = " on one worker" if line.get("workers") == 1 else ""
+            m.say(f"warm {line['warm']}{on}: {line['ms']['median']:.2f} ms "
+                  f"({line['ms']['min']:.2f}–{line['ms']['max']:.2f})")
 
 
 def sweep(m):
@@ -899,7 +906,9 @@ def row(m, step):
     def a_item(a, b, key):
         return round((at[b][key] - at[a][key]) / items)
     warm_lines = [l for g in runs_of(os.path.join(m.readings, "warm.jsonl")) for l in g if "warm" in l]
-    warm_by = {l["warm"]: l for l in warm_lines}
+    # the crate's own choice of workers is the row's; one worker is its section's
+    warm_by = {l["warm"]: l for l in warm_lines if l.get("workers") is None}
+    warm_one = {l["warm"]: l for l in warm_lines if l.get("workers") == 1}
     commits |= {g[-1]["commit"] for g in runs_of(os.path.join(m.readings, "warm.jsonl")) if "commit" in g[-1]}
     shots = [l for g in runs_of(os.path.join(m.readings, "oneshot.jsonl")) for l in g if "oneshot" in l]
     commits |= {l["commit"] for l in shots}
@@ -986,6 +995,12 @@ def row(m, step):
         reloaded, landed, doubled,
     ]
     print("| " + " | ".join(str(c) for c in cells) + " |")
+    print()
+    asked_one = [a for a in ASK_NAMES + SCOPED_NAMES if a in warm_one]
+    if asked_one:
+        print("On one worker: " + "; ".join(f"`{a}` {spread(warm_one[a]['ms'])}" for a in asked_one) + ".")
+    else:
+        print("On one worker: none, the readings were taken before `warm` asked so.")
     print()
     where(m, held, items, a_item("open", "ids", "dirty"), a_item("open", "ids", "zones"))
 

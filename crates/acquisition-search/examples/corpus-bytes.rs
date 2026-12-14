@@ -46,9 +46,11 @@
 //!   asks `--runs` times (default 11) after one untimed, then `priced`
 //!   so again over a scope that names places (C204): `scoped`, every
 //!   location that holds an item, whose matches are the unscoped ask's,
-//!   and `one`, the corpus's first item's location; then the holder's
-//!   check over the corpus it holds, as `keystroke-cost.rs` times it:
-//!   each one's median and range in milliseconds.
+//!   and `one`, the corpus's first item's location, each on `--workers`
+//!   workers through `answer::answer_on` where it is given and by the
+//!   crate's own rule where not, its line naming the count given; then
+//!   the holder's check over the corpus it holds, as `keystroke-cost.rs`
+//!   times it: each one's median and range in milliseconds.
 //! - `sweep`: over scopes of the first tabs in the corpus's order that
 //!   hold each count of `--scopes` (default 4000,8000,22000,44000,113000,
 //!   1000000; a count past the corpus is left out, and the corpus whole
@@ -531,8 +533,8 @@ fn warm(store: &Store, intent: &Annotations, o: &Options) -> Result<(), Failed> 
     let mut priced = None;
     for (name, ask) in asks() {
         let r = request(&ask, None, Membership::Live)?;
-        let (times, matched) = timed(&corpus, &r, None, o.runs)?;
-        out(json!({ "warm": name, "matched": matched, "ms": times }));
+        let (times, matched) = timed(&corpus, &r, o.workers, o.runs)?;
+        out(json!({ "warm": name, "matched": matched, "workers": o.workers, "ms": times }));
         if name == "priced" {
             priced = Some((ask, matched));
         }
@@ -545,14 +547,17 @@ fn warm(store: &Store, intent: &Annotations, o: &Options) -> Result<(), Failed> 
     let one = places_holding(corpus.items().take(1));
     for (name, places) in [("scoped", every), ("one", one)] {
         let r = request(&priced, Some(&places), Membership::Live)?;
-        let (times, matched) = timed(&corpus, &r, None, o.runs)?;
+        let (times, matched) = timed(&corpus, &r, o.workers, o.runs)?;
         if name == "scoped" && matched != unscoped {
             return Err(format!(
                 "`priced` over every location that holds an item matched {matched}, and over the corpus {unscoped}"
             )
             .into());
         }
-        out(json!({ "warm": name, "matched": matched, "places": places.len(), "ms": times }));
+        out(
+            json!({ "warm": name, "matched": matched, "places": places.len(),
+                    "workers": o.workers, "ms": times }),
+        );
     }
     let mut times = Vec::with_capacity(o.runs);
     holder.corpus(&live, store, intent)?;
