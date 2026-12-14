@@ -1992,17 +1992,15 @@ fn gather_kept(
         // the hand-over on workers
         let mut handing = Duration::ZERO;
         let mut reading = Duration::ZERO;
-        let decode = |_: usize, bytes: &[u8]| -> Option<form::Block> {
-            let mut block = form::Block::default();
-            form::block::decode(bytes, &mut block)?;
-            Some(block)
+        let decode = |_: usize, bytes: &[u8], block: &mut form::Block| {
+            form::block::decode(bytes, block).is_some()
         };
         // a hit is made a body of the holding its slot was asked for:
         // where a holding before it is carried, the hit's place among the
         // slots is not that holding's
-        let took = |asked: usize, block: Option<form::Block>| {
+        let took = |asked: usize, block: Option<&form::Block>| {
             if let Some(block) = block {
-                found[slots[asked].0] = Some(making.body_of(&block).map(Arc::new));
+                found[slots[asked].0] = Some(making.body_of(block).map(Arc::new));
             }
         };
         let workers = kept::decode_each(
