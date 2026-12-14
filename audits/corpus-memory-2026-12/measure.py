@@ -40,9 +40,9 @@ beside it.
               then the worst made to happen (`layout-4`'s decision 10:
               the example's `doubling`, its texts sized to double the
               tables in about 32 landings), each checkpoint read; the
-              landings and the worst are each run twice, an ask
-              answering over the corpus before each landing, then that
-              corpus held idle
+              landings and the worst are each run three times, an
+              ask answering over the corpus before each landing (`empty`,
+              then WORST_ASK), then that corpus held idle
     mcp       decision 8: `acq-mcp` over stdio, 40 searches alternating
               membership, the process read after each
     oneshot   the release `acq` asks the empty query once with no kept
@@ -143,6 +143,9 @@ RELOADS = 40
 LANDINGS = 40
 # the landings the worst's texts are sized to double the tables in
 DOUBLING = 32
+# the ask answering beside a landing that `transients.md` (audits/corpus-layout-2026-12/reports)
+# shows holds most at once, beside `empty`
+WORST_ASK = "named"
 # the one reason a row's landing cell may be empty
 NO_RESPONSES = "the world holds no responses it was written from"
 # the release line ask-times.py builds `acq` by, so `acq-mcp` is the one a user runs
@@ -722,15 +725,17 @@ def reload(m):
     if not os.path.isfile(os.path.join(m.world, OWNED)):
         m.say("landing: the world is not this driver's, and a landing writes to it, so no tab is landed")
     elif os.path.isfile(responses):
-        for beside in ("--answering", "--idle"):
-            lines, _ = m.run("reload", "landing", "--responses", responses, "--landings", str(LANDINGS), beside,
+        besides = (("--answering", "--ask", "empty"), ("--answering", "--ask", WORST_ASK), ("--idle",))
+        for beside in besides:
+            lines, _ = m.run("reload", "landing", "--responses", responses, "--landings", str(LANDINGS), *beside,
                              hold=True)
-            m.say(f"landing {beside}: {sum(1 for l in lines if l.get('checkpoint') == 'landing')} landings read")
-        for beside in ((), ("--idle",)):
+            m.say(f"landing {' '.join(beside)}: "
+                  f"{sum(1 for l in lines if l.get('checkpoint') == 'landing')} landings read")
+        for beside in (("--ask", "empty"), ("--ask", WORST_ASK), ("--idle",)):
             lines, _ = m.run("reload", "doubling", "--responses", responses, "--landings", str(DOUBLING), *beside,
                              hold=True)
             at = next(l["doubled_at"] for l in lines if "doubled_at" in l)
-            m.say(f"doubling{' ' + beside[0] if beside else ''}: "
+            m.say(f"doubling {' '.join(beside)}: "
                   f"{sum(1 for l in lines if l.get('checkpoint') == 'doubling')} landings read, "
                   f"the whole load at {at}")
         return
@@ -900,13 +905,14 @@ def row(m, step):
     commits |= {l["commit"] for l in shots}
     reload_runs = runs_of(os.path.join(m.readings, "reload.jsonl"))
     reloads = [dirty(l) for g in reload_runs for l in g if l.get("checkpoint") == "reload"]
-    def beside(name, idle):
-        """A landing run's readings, each with an ask answering over the
-        corpus before it, or with that corpus held idle; and the landing
-        the run's tables doubled at, where it says one."""
+    def beside(name, idle, ask="empty"):
+        """A landing run's readings, each with the ask `ask` answering over
+        the corpus before it (`empty` where a line names none), or with
+        that corpus held idle; and the landing the run's tables doubled
+        at, where it says one."""
         runs = [g for g in reload_runs
                 if any(l.get("checkpoint") == name and bool(l.get("idle")) == idle
-                       and (idle or l.get("answering")) for l in g)]
+                       and (idle or (l.get("answering") and (l.get("ask") or "empty") == ask)) for l in g)]
         read = [dirty(l) for g in runs for l in g if l.get("checkpoint") == name]
         at = next((l["doubled_at"] for g in runs for l in g if "doubled_at" in l), None)
         return read, at
@@ -914,6 +920,8 @@ def row(m, step):
     idle_landings, _ = beside("landing", True)
     doublings, doubled_at = beside("doubling", False)
     idle_doublings, idle_doubled_at = beside("doubling", True)
+    worst_landings, _ = beside("landing", False, WORST_ASK)
+    worst_doublings, worst_doubled_at = beside("doubling", False, WORST_ASK)
     no_landing = next((l["why"] for g in reload_runs for l in g if l.get("landing", 0) is None), None)
     commits |= {g[-1]["commit"] for g in reload_runs if "commit" in g[-1]}
     if len(commits) != 1:
@@ -931,10 +939,12 @@ def row(m, step):
     if not (len(landings) == LANDINGS or (not landings and no_landing == NO_RESPONSES)):
         fail(f"the readings hold {len(landings)} landings beside an ask where a row reads {LANDINGS}"
              + (f" ({no_landing})" if no_landing else "") + ": run `yardstick` again")
-    if landings and len(idle_landings) != LANDINGS:
-        fail(f"the readings hold {len(idle_landings)} landings beside an idle corpus where a row reads "
-             f"{LANDINGS}: run `yardstick` again")
-    for read, whole in ((doublings, doubled_at), (idle_doublings, idle_doubled_at)):
+    for read, what in ((idle_landings, "an idle corpus"), (worst_landings, f"`{WORST_ASK}`")):
+        if landings and len(read) != LANDINGS:
+            fail(f"the readings hold {len(read)} landings beside {what} where a row reads "
+                 f"{LANDINGS}: run `yardstick` again")
+    for read, whole in ((doublings, doubled_at), (idle_doublings, idle_doubled_at),
+                        (worst_doublings, worst_doubled_at)):
         if landings and (whole is None or len(read) != whole):
             fail(f"the readings hold {len(read)} doubling landings and no whole load read after them: "
                  "run `yardstick` again")
@@ -954,9 +964,11 @@ def row(m, step):
         return f"{mb(most['dirty'])} ({len(readings)} {what}" + \
             (f", {mb(most['swapped'])} swapped" if most["swapped"] else "") + f"; {worst(readings)})"
     if landings:
-        landed = f"{cut(landings, 'landings')}; idle {cut(idle_landings, 'landings')}"
-        doubled = f"{cut(doublings, 'landings, the last a whole load')}; " \
-            f"idle {cut(idle_doublings, 'landings, the last a whole load')}"
+        landed = f"{cut(landings, 'landings')}; {WORST_ASK} {cut(worst_landings, 'landings')}; " \
+            f"idle {cut(idle_landings, 'landings')}"
+        whole = 'landings, the last a whole load'
+        doubled = f"{cut(doublings, whole)}; {WORST_ASK} {cut(worst_doublings, whole)}; " \
+            f"idle {cut(idle_doublings, whole)}"
     else:
         landed = doubled = f"none: {no_landing}"
     first, warm_shots = shots[0], [s["ms"] for s in shots[1:]]
@@ -974,6 +986,61 @@ def row(m, step):
         reloaded, landed, doubled,
     ]
     print("| " + " | ".join(str(c) for c in cells) + " |")
+    print()
+    where(m, held, items, a_item("open", "ids", "dirty"), a_item("open", "ids", "zones"))
+
+
+# the `bytes` reading's tables but the ids' strings: what a world `owner-<n>`
+# holds once, where the owner-shaped copies it repeats would each hold their own
+TABLES_BUT_IDS = ("strings, words", "strings, headers", "strings, templates", "strings, shown", "strings, texts",
+                  "lines", "properties", "lists", "sockets", "classes, categories and unread")
+WHERE = (("The tables, but the ids", TABLES_BUT_IDS),
+         ("The strings that are ids", ("strings, ids",)),
+         ("Bodies, fixed rows", ("bodies, fixed rows",)),
+         ("Bodies, runs", ("bodies, runs",)),
+         ("Bodies, what a location and some items say", ("bodies, what their location and some items say",)),
+         ("Placements, price columns", ("placements, price columns",)),
+         ("Placements, the rest", ("placements, the rest",)),
+         ("Holdings", ("holdings and where each item lies",)),
+         ("Index of ids", ("index of ids",)))
+
+
+def where(m, held, items, dirty_an_item, zones_an_item):
+    """Where the bytes are, by the tables' and the columns' lengths (the
+    example's `bytes` reading of the held kept run of `phases`), in MB;
+    and, for a world `owner-<n>`, the ceiling: what is held an item, the
+    index of ids with it, with
+    the tables counted once a copy of the owner-shaped copy, by the
+    lengths, the zones and dirty, the copies read as the world's items
+    over `owner`'s under the same --out. The ids' strings are each copy's
+    own, so they are counted as they are, never multiplied."""
+    read = next((l["bytes"] for l in held if "bytes" in l), None)
+    if read is None:
+        fail(f"{m.readings}'s held kept run of `phases` holds no `bytes` reading: run `yardstick` again")
+    known = {k for _, keys in WHERE for k in keys} | {"what left"}
+    if set(read) - known:
+        fail(f"the `bytes` reading names {sorted(set(read) - known)}, which this table does not place")
+    print("| | MB |")
+    print("| --- | ---: |")
+    for name, keys in WHERE:
+        print(f"| {name} | {sum(read.get(k, 0) for k in keys) / 1e6:,.2f} |")
+    total = sum(v for k, v in read.items() if k != "what left")
+    print(f"| **All, B an item** | **{total / items:,.0f}** |")
+    if not re.fullmatch(r"owner-\d+", m.world_name):
+        return
+    owner = os.path.join(m.out, "readings", "owner", "phases.jsonl")
+    counted = [l["items"] for g in runs_of(owner) for l in g if l.get("checkpoint") == "load" and "items" in l] \
+        if os.path.isfile(owner) else []
+    if not counted:
+        print(f"\nThe ceiling: no readings of `owner` under {m.out} say how many items a copy holds.")
+        return
+    copies = items / counted[0]
+    tables = sum(read.get(k, 0) for k in TABLES_BUT_IDS)
+    more = tables * (copies - 1) / items
+    print(f"\nThe ceiling: {copies:,.1f} copies of {counted[0]:,} items; the tables but the ids, "
+          f"{tables / 1e6:,.2f} MB, counted once a copy are {tables * copies / 1e6:,.0f} MB, {more:,.0f} B an item "
+          f"more: {total / items + more:,.0f} by the lengths, {zones_an_item + more:,.0f} by the zones, "
+          f"{dirty_an_item + more:,.0f} by dirty.")
 
 
 def main():

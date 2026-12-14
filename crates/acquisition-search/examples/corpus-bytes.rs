@@ -69,9 +69,9 @@
 //!   them, what it held outside the tab at the first load. The first
 //!   tab is the file's first `stash` line with an item, at the
 //!   coordinate its `params` name (pc Standard where it names none, as
-//!   `responses-world` reads it). Under `--answering`, an
-//!   ask (`empty`) answers over the corpus held before each landing, again
-//!   and again, from before the tab is recorded until after the
+//!   `responses-world` reads it). Under `--answering`, an ask (the one
+//!   `--ask` names, `empty` where none) answers over the corpus held
+//!   before each landing, again and again, from before the tab is recorded until after the
 //!   checkpoint, which so reads the next corpus made with an ask still
 //!   answering over the last (the design's decision 11). Under `--idle`
 //!   the corpus before each landing is held as under `--answering`, and
@@ -82,7 +82,7 @@
 //!   each time with a text on each of its items that no earlier landing
 //!   and no other item carried (its `descrText`, a word of the landing's
 //!   own and the item's and a filler sized so the tables double in about
-//!   `--landings` landings), an ask (`empty`) answering over the corpus before it from
+//!   `--landings` landings), an ask (as under `landing`) answering over the corpus before it from
 //!   before the tab is recorded until after the checkpoint, as
 //!   `landing --answering` reads, or held idle as `landing --idle` holds
 //!   it under `--idle`. It stops after the landing whose corpus
@@ -164,6 +164,15 @@ fn request(
         r["scope"]["places"] = json!(places);
     }
     Ok(serde_json::from_value(r)?)
+}
+
+/// The one ask a landing's answering names (`--ask`, `empty` where it
+/// names none): `all` is no one ask.
+fn answered(name: &str) -> Result<Value, Failed> {
+    match name {
+        "all" => Err("a landing answers one ask: name it".into()),
+        name => Ok(chosen(name)?.remove(0).1),
+    }
 }
 
 fn chosen(name: &str) -> Result<Vec<(&'static str, Value)>, Failed> {
@@ -689,7 +698,7 @@ fn landing(o: &Options, path: &std::path::Path, intent: &Annotations) -> Result<
     }
     let holder = Holder::new();
     let live = live()?;
-    let answering = request(&asks()[0].1, None, Membership::Live)?;
+    let answering = request(&answered(&o.ask)?, None, Membership::Live)?;
     let t = Instant::now();
     let first = holder.corpus(&live, &store, intent)?;
     let held = first.items().len();
@@ -751,7 +760,7 @@ fn landing(o: &Options, path: &std::path::Path, intent: &Annotations) -> Result<
                 .into());
             }
             let line = json!({ "landing": n + 1, "items": expected, "ms": ms,
-                               "answering": asking.is_some(),
+                               "answering": asking.is_some(), "ask": asking.is_some().then_some(o.ask.as_str()),
                                "idle": prior.is_some() && asking.is_none() });
             if prior.is_none() {
                 drop(corpus);
@@ -817,7 +826,7 @@ fn doubling(o: &Options, path: &std::path::Path, intent: &Annotations) -> Result
     let tab = whole["stash"]["items"].as_array().map_or(0, Vec::len);
     let holder = Holder::new();
     let live = live()?;
-    let answering = request(&asks()[0].1, None, Membership::Live)?;
+    let answering = request(&answered(&o.ask)?, None, Membership::Live)?;
     let t = Instant::now();
     let mut prior = holder.corpus(&live, &store, intent)?;
     let items = prior.items().len();
@@ -866,6 +875,7 @@ fn doubling(o: &Options, path: &std::path::Path, intent: &Annotations) -> Result
                 let (tables, at_whole) = corpus.tables_bytes();
                 let line = json!({ "doubling": n + 1, "items": items, "ms": ms, "tables": tables,
                                "whole": at_whole, "answering": asker.is_some(),
+                               "ask": asker.is_some().then_some(o.ask.as_str()),
                                "idle": asker.is_none() });
                 checkpoint(o.hold, "doubling", line);
                 drop(stopping);
