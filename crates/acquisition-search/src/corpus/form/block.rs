@@ -36,9 +36,11 @@
 //!   ([`Rare`](super::Rare)), each by its row, rows in order.
 //! - **Every fault is a miss** (C47, malformed input is no panic; C212,
 //!   kept bytes are best effort): a count the bytes left cannot hold, a
-//!   local number past its table, a word of no table, a list of another
-//!   kind than its reader's or shorter than its kind's, a text that is
-//!   not UTF-8, a row out of order, bytes left over. What decodes is
+//!   local number past its table, a word of no table, a tag or a yes or
+//!   no outside its values, a list of another kind than its reader's or
+//!   shorter than its kind's, a text that is not UTF-8, a row out of
+//!   order, a row that spills a word or a time and carries none of it or
+//!   carries some and spills none, bytes left over. What decodes is
 //!   safe for every reader of a body: each assumption a reader makes of
 //!   one is checked here, and the property test reads every block that
 //!   decodes through the handles and the document.
@@ -68,8 +70,8 @@ use std::num::NonZeroU32;
 
 use super::{
     At, Body, CategoryN, ClassN, Fixed, HAS_RARE, HEADER, Holder, ID, LineN, ListN, Making, Number,
-    Packed, PropN, ROLES, Rare, SHOWN, SPILLED_WORD, Small, SocketRec, Str, TEMPLATE, TEXT, Values,
-    WORD, hash_of, line_words, number, property_words, word, word_of,
+    Packed, PropN, ROLES, Rare, SHOWN, SPILLED, SPILLED_WORD, Small, SocketRec, Str, TEMPLATE,
+    TEXT, Values, WORD, hash_of, line_words, number, property_words, word, word_of,
 };
 use crate::category::Category;
 use crate::class::Classed;
@@ -131,6 +133,7 @@ impl ListKind {
             ListKind::Sockets => Elem::Socket,
             ListKind::Unreads => Elem::Unread,
             ListKind::Spilled if at < 3 => Elem::Str(WORD),
+            ListKind::Wide if at.is_multiple_of(3) => Elem::Bool,
             ListKind::Spilled | ListKind::Wide => Elem::Raw,
         }
     }
@@ -154,6 +157,8 @@ enum Elem {
     Str(usize),
     Socket,
     Unread,
+    /// Yes or no: whether a number is.
+    Bool,
     /// A word as it is.
     Raw,
 }
@@ -456,7 +461,7 @@ impl Gather<'_, '_> {
                 Elem::Str(role) => self.string(role, w),
                 Elem::Socket => self.socket(w),
                 Elem::Unread => self.unread(w),
-                Elem::Raw => w,
+                Elem::Bool | Elem::Raw => w,
             });
         }
         self.block.lists.push(&words);
@@ -915,6 +920,7 @@ pub(crate) fn decode(bytes: &[u8], block: &mut Block) -> Option<()> {
                 Elem::Str(role) => strings[role],
                 Elem::Socket => sockets,
                 Elem::Unread => unreads,
+                Elem::Bool => 1,
                 Elem::Raw => usize::MAX,
             };
             block.lists.words.push(may(len, w)?);
@@ -1113,11 +1119,19 @@ pub(crate) fn decode(bytes: &[u8], block: &mut Block) -> Option<()> {
             },
         ));
     }
-    // an item has what few items have where its row says it does
-    let mut rare = block.rare.iter().map(|(row, _)| *row).peekable();
+    // an item has what few items have where its row says it does, and
+    // the words and times it spills where, and only where, its row spills
+    // one
+    let mut rare = block.rare.iter().peekable();
     for (row, f) in block.fixed.iter().enumerate() {
-        let has = rare.next_if_eq(&(row as u32)).is_some();
-        if has != (f.container & HAS_RARE != 0) {
+        let has = rare.next_if(|(at, _)| *at == row as u32).map(|(_, r)| r);
+        if has.is_some() != (f.container & HAS_RARE != 0) {
+            return None;
+        }
+        let spills = [f.container & !HAS_RARE, f.rarity, f.frame].contains(&SPILLED_WORD)
+            || f.first_seen == SPILLED
+            || f.last_seen == SPILLED;
+        if spills != has.is_some_and(|r| r.spilled.is_some()) {
             return None;
         }
     }
@@ -1218,7 +1232,7 @@ impl Making {
                     Elem::Str(role) => mapped(&maps.strings[role], w),
                     Elem::Socket => mapped(&maps.sockets, w),
                     Elem::Unread => mapped(&maps.unreads, w),
-                    Elem::Raw => w,
+                    Elem::Bool | Elem::Raw => w,
                 });
             }
             maps.lists.push(self.list(&maps.words).at());

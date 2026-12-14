@@ -194,6 +194,37 @@ fn each_fault_is_a_miss() {
             Box::new(|b| b.removed.swap(0, 1)),
         ),
         (
+            "a wide number's tag that is neither yes nor no",
+            Box::new(move |b| {
+                let at = list_of(b, ListKind::Wide) as usize;
+                let start = at.checked_sub(1).map_or(0, |before| b.lists.ends[before]);
+                b.lists.words[start as usize] = 2;
+            }),
+        ),
+        (
+            "a row that spills a time, and carries no spilled words",
+            Box::new(|b| {
+                let (_, rare) = b
+                    .rare
+                    .iter_mut()
+                    .find(|(_, r)| r.spilled.is_some())
+                    .unwrap();
+                rare.spilled = None;
+            }),
+        ),
+        (
+            "a row that spills nothing, and carries spilled words",
+            Box::new(|b| {
+                let spilled = b.rare.iter().find_map(|(_, r)| r.spilled);
+                let (_, rare) = b
+                    .rare
+                    .iter_mut()
+                    .find(|(_, r)| r.spilled.is_none())
+                    .unwrap();
+                rare.spilled = spilled;
+            }),
+        ),
+        (
             "a row that says it has what few items have, and has none",
             Box::new(|b| {
                 let last = b.fixed.len() - 1;
