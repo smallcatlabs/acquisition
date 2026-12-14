@@ -901,15 +901,22 @@ fn characters_where(
         Option<String>,
         Option<String>,
     );
+    // one character is found by its key: an `OR` on the id is a scan of
+    // every character, which a frame narrowed a character at a time paid
+    // once each
+    let only = if id.is_some() {
+        "c.id = ?3"
+    } else {
+        "?3 IS NULL"
+    };
     let rows: Vec<RawCharacter> = {
-        let mut stmt = tx.prepare(
+        let mut stmt = tx.prepare_cached(&format!(
             "SELECT c.id, c.name, c.league, c.listed_at, c.listed_response, c.fetched_at, c.listed_json,
                     CASE WHEN c.fetched_at IS NULL THEN NULL ELSE c.json END
                FROM characters c
-              WHERE c.realm = ?1 AND c.removed_at IS NULL AND (c.league = ?2 OR c.league IS NULL)
-                AND (?3 IS NULL OR c.id = ?3)
-              ORDER BY c.league, c.level DESC, c.name",
-        )?;
+              WHERE {only} AND c.realm = ?1 AND c.removed_at IS NULL AND (c.league = ?2 OR c.league IS NULL)
+              ORDER BY c.league, c.level DESC, c.name"
+        ))?;
         let rows = stmt.query_map(rusqlite::params![realm, league, id], |r| {
             Ok((
                 r.get(0)?,
