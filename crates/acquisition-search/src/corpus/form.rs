@@ -1333,19 +1333,6 @@ fn property_words(local: &dyn Local, rec: &PropRec, out: &mut Vec<u32>) {
     }
 }
 
-/// A socket's words.
-fn socket_words(rec: &SocketRec, out: &mut Vec<u32>) {
-    let group = rec.group.map_or(0, |g| g as u64);
-    out.extend([
-        u32::from(rec.group.is_some()),
-        group as u32,
-        (group >> 32) as u32,
-        word_of(rec.colour),
-        u32::from(rec.colour_unread),
-        word_of(rec.kind),
-    ]);
-}
-
 /// The hash of words or bytes, its bits mixed so that every one of them
 /// may pick a shard and a bucket.
 fn hash_of(value: impl Hash) -> u64 {
@@ -1512,12 +1499,11 @@ impl Making {
                 .lists
                 .insert(hash_of(seg.lists.get(at)), starts.lists + at as u32);
         }
+        // a socket is hashed as itself, as a new one is looked up
         for at in 0..seg.sockets.len() {
-            words.clear();
-            socket_words(&seg.sockets[at], &mut words);
             self.index
                 .sockets
-                .insert(hash_of(&words), starts.sockets + at as u32);
+                .insert(hash_of(seg.sockets[at]), starts.sockets + at as u32);
         }
         for at in 0..seg.classes.len() {
             self.index
@@ -2232,5 +2218,120 @@ pub(crate) fn kept(tables: &Tables, body: &Body, row: u32) -> Kept {
         category: tables.category(fixed.category).clone(),
         note: tables.opt(fixed.raw_note).map(str::to_string),
         note_unread: fixed.note_unread,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Kept, Making, Starts, TEXT, Tables};
+    use crate::class::Classed;
+    use crate::derive::{Facts, Part, Unread, derive};
+
+    /// An item of every kind of value a segment holds: strings of each
+    /// role, lines over rows, properties with pieces and values,
+    /// requirements, sockets, flags, an unread reason, a class holding
+    /// strings and one, and a category; its description `descr`.
+    fn kept(id: &str, descr: &str) -> Kept {
+        let facts = Facts {
+            id: id.to_string(),
+            realm: "pc".to_string(),
+            league: Some("Standard".to_string()),
+            location_kind: "stash".to_string(),
+            location_id: "t".to_string(),
+            container: Some("Stash1".to_string()),
+            socketed_in: None,
+            first_seen: 0,
+            first_seen_age: None,
+            last_seen: 0,
+            last_seen_age: None,
+            removed_at: None,
+            removed_at_age: None,
+        };
+        let body = serde_json::json!({
+            "name": "Grim Bane", "typeLine": "Rusted Sword", "baseType": "Rusted Sword",
+            "rarity": "Rare", "frameType": 2, "ilvl": 70, "identified": true,
+            "descrText": descr, "icon": "https://example/icon.png", "x": 0, "y": 0,
+            "properties": [{ "name": "Physical Damage", "values": [["6-14", 1]],
+                             "displayMode": 0 }],
+            "requirements": [{ "name": "Level", "values": [["40", 0]], "displayMode": 0 }],
+            "explicitMods": ["+12 to Strength", "Adds 3 to 7 Physical Damage\n10% increased Attack Speed"],
+            "implicitMods": ["40% increased Global Accuracy Rating"],
+            "sockets": [{ "group": 0, "attr": "S", "sColour": "R" },
+                        { "group": 0, "attr": "D", "sColour": "G" }],
+        });
+        let mut item = derive(facts, &body.to_string());
+        item.unread.push(Unread {
+            part: Part::Field("x".to_string()),
+            problem: "a test's".to_string(),
+            line: None,
+            name: Some("a name".to_string()),
+            socket: None,
+        });
+        Kept {
+            item,
+            class: Classed::Among {
+                candidates: vec!["One Hand Swords".to_string(), "Thrusting".to_string()],
+                why: Unread {
+                    part: Part::Field("baseType".to_string()),
+                    problem: "several".to_string(),
+                    line: None,
+                    name: None,
+                    socket: None,
+                },
+            },
+            category: crate::category::Category::none(),
+            note: Some("~price 1 chaos".to_string()),
+            note_unread: false,
+        }
+    }
+
+    /// What making a body of `items` over `tables` adds to them, each
+    /// table counted, and the tables it leaves.
+    fn added(tables: &Tables, items: &[Kept]) -> (Tables, Starts) {
+        let mut making = Making::over(tables);
+        assert!(making.body(items).is_some());
+        let after = making.tables().expect("the tables number what they hold");
+        let added = match after.segments.len() > tables.segments.len() {
+            true => after
+                .segments
+                .last()
+                .map(|seg| seg.counts())
+                .unwrap_or_default(),
+            false => Starts::default(),
+        };
+        (after, added)
+    }
+
+    /// Advancing after a tab changes adds to the tables only what is new,
+    /// in every table: the same body made again over the tables that hold
+    /// it adds nothing, and a body that differs in one item's description
+    /// adds that text and the list of the item's texts that holds it. So a value carried in a segment is found by
+    /// the index the way a new one is looked up, table by table.
+    #[test]
+    fn a_body_made_again_over_its_tables_adds_only_what_is_new() {
+        let items = [kept("a", "one"), kept("b", "one")];
+        let (tables, first) = added(&Tables::default(), &items);
+        assert!(
+            first.strings.iter().all(|n| *n > 0)
+                && [
+                    first.lines,
+                    first.properties,
+                    first.lists,
+                    first.sockets,
+                    first.classes,
+                    first.categories,
+                    first.unreads,
+                ]
+                .iter()
+                .all(|n| *n > 0),
+            "every table holds a value, so each is held to it: {first:?}"
+        );
+        let (tables, again) = added(&tables, &items);
+        assert_eq!(again, Starts::default(), "the same body added values");
+        let (_, changed) = added(&tables, &[kept("a", "one"), kept("b", "two")]);
+        let mut one_text = Starts::default();
+        one_text.strings[TEXT] = 1;
+        one_text.lists = 1;
+        assert_eq!(changed, one_text, "a body changed in one text");
     }
 }
