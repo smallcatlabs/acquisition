@@ -128,7 +128,26 @@ pub fn encode(items: &[Kept]) -> Vec<u8> {
 /// for themselves. Collected from `read_each`, the one reading of a
 /// location's bytes.
 pub fn decode(bytes: &[u8]) -> Option<Vec<Kept>> {
-    read_each(bytes, Vec::with_capacity, Vec::push)
+    let (full, last) = read_each(
+        bytes,
+        |n| (Vec::new(), Vec::with_capacity(n)),
+        |(full, last): &mut (Vec<Vec<Kept>>, Vec<Kept>), kept| {
+            if last.len() == last.capacity() {
+                full.push(std::mem::replace(last, Vec::with_capacity(MOST_RESERVED)));
+            }
+            last.push(kept);
+        },
+    )?;
+    if full.is_empty() {
+        return Some(last);
+    }
+    // a place of more items than are reserved before one is read: read in
+    // runs of that many, then moved into one vector of their count, never
+    // grown by pushing (`transients.md`, L12)
+    let mut all = Vec::with_capacity(full.iter().map(Vec::len).sum::<usize>() + last.len());
+    full.into_iter().for_each(|run| all.extend(run));
+    all.extend(last);
+    Some(all)
 }
 
 /// A location's bytes read as a sequence of items: `start` is handed how
@@ -207,7 +226,7 @@ pub(crate) fn decode_each<T: Send>(
     let make = &make;
     std::thread::scope(|scope| {
         let (hand, handed) = mpsc::sync_channel::<(usize, Vec<u8>)>(workers * HELD_PER_WORKER);
-        let (give, given) = mpsc::channel::<(usize, Option<T>)>();
+        let (give, given) = mpsc::channel::<(usize, Option<T>, Vec<u8>)>();
         // each worker holds the receiving end, so that once every one is
         // gone a hand-over fails at once and never waits on a full queue
         let handed = Arc::new(Mutex::new(handed));
@@ -229,17 +248,25 @@ pub(crate) fn decode_each<T: Send>(
             read(&mut |place, bytes| took(place, make(place, bytes)));
             return 1;
         }
+        // the copies' buffers, each given back once decoded and filled
+        // again: a load frees no copy until its end, so the allocator is
+        // left no block of each location's size (`transients.md`, L11)
+        let mut spare: Vec<Vec<u8>> = Vec::with_capacity(workers * (HELD_PER_WORKER + 1));
         read(&mut |place, bytes| {
-            while let Ok((place, made)) = given.try_recv() {
+            while let Ok((place, made, buffer)) = given.try_recv() {
                 took(place, made);
+                spare.push(buffer);
             }
-            if let Err(mpsc::SendError((place, bytes))) = hand.send((place, bytes.to_vec())) {
+            let mut copy = spare.pop().unwrap_or_default();
+            copy.clear();
+            copy.extend_from_slice(bytes);
+            if let Err(mpsc::SendError((place, bytes))) = hand.send((place, copy)) {
                 took(place, make(place, &bytes));
             }
         });
         // the queue's end: each worker's next take finds it empty and done
         drop(hand);
-        while let Ok((place, made)) = given.recv() {
+        while let Ok((place, made, _)) = given.recv() {
             took(place, made);
         }
         let used = spawned.len();
@@ -297,7 +324,7 @@ pub(crate) fn workers_for(places: usize) -> usize {
 fn decode_handed<T>(
     handed: &Mutex<mpsc::Receiver<(usize, Vec<u8>)>>,
     make: &impl Fn(usize, &[u8]) -> Option<T>,
-    give: &mpsc::Sender<(usize, Option<T>)>,
+    give: &mpsc::Sender<(usize, Option<T>, Vec<u8>)>,
 ) {
     loop {
         // the lock is held for the take alone, never the decode; a lock
@@ -307,7 +334,8 @@ fn decode_handed<T>(
             return;
         };
         // the caller gone, there is no one to give it to
-        if give.send((place, make(place, &bytes))).is_err() {
+        let made = make(place, &bytes);
+        if give.send((place, made, bytes)).is_err() {
             return;
         }
     }

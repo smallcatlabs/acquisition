@@ -1991,7 +1991,7 @@ fn gather_kept(
         // the hand-over on workers
         let mut handing = Duration::ZERO;
         let mut reading = Duration::ZERO;
-        let decode = |_: usize, bytes: &[u8]| -> Option<Vec<Kept>> { read_kept(bytes) };
+        let decode = |_: usize, bytes: &[u8]| -> Option<Vec<Kept>> { kept::decode(bytes) };
         // a hit is made a body of the holding its slot was asked for:
         // where a holding before it is carried, the hit's place among the
         // slots is not that holding's
@@ -2060,7 +2060,7 @@ fn gather_kept(
         let bytes = kept::encode(&derived);
         // read back through the one sequence, so the first read and the
         // next hold what the same bytes say
-        let body = match (read_kept(&bytes), &keys[n]) {
+        let body = match (kept::decode(&bytes), &keys[n]) {
             (Some(kept), Some(key)) => {
                 let body = making.body(&kept);
                 keep.push(acquisition_store::derived::Kept {
@@ -2179,12 +2179,6 @@ fn gather_kept(
         },
         laid,
     ))
-}
-
-/// A location's kept bytes read as its items, in order: none, a miss,
-/// where they do not read whole (`kept::read_each`).
-fn read_kept(bytes: &[u8]) -> Option<Vec<Kept>> {
-    kept::read_each(bytes, Vec::with_capacity, |items, kept| items.push(kept))
 }
 
 /// The items of the scope under `all` or `removed` in the normal form,
