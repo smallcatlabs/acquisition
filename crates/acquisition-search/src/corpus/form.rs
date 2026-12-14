@@ -59,6 +59,8 @@ use crate::price::{Column, Joined, PriceOf, Priced, Sited};
 
 use super::Fx;
 
+mod block;
+
 // The roles a string is held in, each its own table: what a term reads
 // is the strings of one role, never every string.
 
