@@ -1116,7 +1116,7 @@ impl Table {
 
     /// The number of the location the item at `at` lies in: every item
     /// lies in one row's range.
-    fn lying_in(&self, at: usize) -> usize {
+    pub(crate) fn lying_in(&self, at: usize) -> usize {
         self.lying[self
             .lying
             .partition_point(|&n| self.rows[n].range.end <= at)]

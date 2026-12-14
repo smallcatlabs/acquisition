@@ -2634,26 +2634,21 @@ fn subject(corpus: &Corpus, at: &[usize]) -> (usize, Option<FetchSpan>) {
     )
 }
 
-/// The matches' order, each an index into `matches`: by `sort`'s value,
-/// largest first where `desc`, or by an order word ([`ORDER_WORDS`]),
-/// turned round where `desc`; an item lacking the value, or what the word
-/// compares, after every item that has it either way, ties in the
-/// corpus's order; with none, the corpus's order, as items lie in their
-/// places (`corpus.rs`, "The order").
-fn ordered(
-    corpus: &Corpus,
-    matches: &[(usize, Vec<Outcome>)],
-    sort: Option<&Order>,
-    desc: bool,
-) -> Vec<usize> {
+/// The matches' order, each an index into `matches`, each a place in the
+/// corpus: by `sort`'s value, largest first where `desc`, or by an order
+/// word ([`ORDER_WORDS`]), turned round where `desc`; an item lacking the
+/// value, or what the word compares, after every item that has it either
+/// way, ties in the corpus's order; with none, the corpus's order, as
+/// items lie in their places (`corpus.rs`, "The order"). A text word
+/// ranks its distinct texts and sorts the matches by their ranks
+/// ([`ranked`]).
+fn ordered(corpus: &Corpus, matches: &[usize], sort: Option<&Order>, desc: bool) -> Vec<usize> {
     let mut order: Vec<usize> = (0..matches.len()).collect();
-    let held = |m: &(usize, Vec<Outcome>)| corpus.item(m.0);
-    let text = Written::of;
+    let held = |m: usize| corpus.item(matches[m]);
     match sort {
         None => {}
         Some(Order::Value(key)) => {
-            let scalars: Vec<Option<crate::exact::Exact>> = matches
-                .iter()
+            let scalars: Vec<Option<crate::exact::Exact>> = (0..matches.len())
                 .map(|m| match eval::scalar(key, held(m)) {
                     Scalar::Value(x) => Some(x),
                     Scalar::None | Scalar::Incomplete(_) => None,
@@ -2663,25 +2658,41 @@ fn ordered(
         }
         Some(Order::Word(word)) => match word.by {
             By::Name => {
-                let names: Vec<_> = matches.iter().map(|m| label(held(m)).map(text)).collect();
+                let names = ranked(
+                    matches.len(),
+                    |m| {
+                        let body = held(m).body();
+                        let key = (body.name(), body.typeline());
+                        (key != (None, None)).then_some(key)
+                    },
+                    |(name, typeline)| match (name, typeline) {
+                        (Some(name), Some(typeline)) => Written::of(format!("{name} {typeline}")),
+                        (name, typeline) => {
+                            Written::of(name.or(typeline).unwrap_or("").to_string())
+                        }
+                    },
+                );
                 lacking_last(&mut order, &names, desc);
             }
             By::Base => {
-                let bases: Vec<_> = matches
-                    .iter()
-                    .map(|m| held(m).body().base().map(|base| text(base.to_string())))
-                    .collect();
+                let bases = ranked(
+                    matches.len(),
+                    |m| held(m).body().base(),
+                    |base| Written::of(base.to_string()),
+                );
                 lacking_last(&mut order, &bases, desc);
             }
             By::Place => {
                 // whether it has no league, then the league and the parts a
                 // row prints after it (`words::place_parts`), part by part,
-                // each settled before the next is looked at
-                let places: Vec<(bool, Vec<Written>)> = matches
-                    .iter()
-                    .map(|m| {
-                        let place = held(m).place();
-                        let parts = place
+                // each settled before the next is looked at: one place's
+                // items alike, so a place is ranked by its location
+                let places = ranked(
+                    matches.len(),
+                    |m| Some(corpus.table.lying_in(matches[m])),
+                    |location| {
+                        let place = corpus.item(corpus.table.rows[location].range.start).place();
+                        let parts: Vec<Written> = place
                             .league()
                             .map(str::to_string)
                             .into_iter()
@@ -2690,22 +2701,24 @@ fn ordered(
                                 place.name(),
                                 place.id(),
                             ))
-                            .map(text)
+                            .map(Written::of)
                             .collect();
                         (place.league().is_none(), parts)
-                    })
+                    },
+                );
+                let keys: Vec<(bool, Option<u32>)> = (0..matches.len())
+                    .map(|m| (held(m).place().league().is_none(), places[m]))
                     .collect();
                 directed(
                     &mut order,
-                    &places,
+                    &keys,
                     |(x, _), (y, _)| x.cmp(y),
                     |(_, x), (_, y)| x.cmp(y),
                     desc,
                 );
             }
             By::Fetched => {
-                let fetched: Vec<Option<i64>> = matches
-                    .iter()
+                let fetched: Vec<Option<i64>> = (0..matches.len())
                     .map(|m| held(m).place().fetched_at())
                     .collect();
                 lacking_last(&mut order, &fetched, desc);
@@ -2713,7 +2726,7 @@ fn ordered(
             By::Price => {
                 use crate::price::PriceRank;
                 let prices: Vec<PriceRank> =
-                    matches.iter().map(|m| held(m).price().rank()).collect();
+                    (0..matches.len()).map(|m| held(m).price().rank()).collect();
                 // the currencies in the table's order either way, an
                 // unpriced and an unread price after them all
                 let currency = |rank: &PriceRank| match rank {
@@ -2734,6 +2747,48 @@ fn ordered(
         },
     }
     order
+}
+
+/// Each of `n` matches' rank by `written` of its key, none where it has
+/// none: each distinct key's text made once, not a match's
+/// (`transients.md`, A3). Keys are told apart by `key`'s own order and
+/// ranked by their texts', so two keys written alike rank alike, and a
+/// match's rank orders it as its text would.
+fn ranked<K: Ord + Copy, W: Ord>(
+    n: usize,
+    key: impl Fn(usize) -> Option<K>,
+    written: impl Fn(K) -> W,
+) -> Vec<Option<u32>> {
+    // the matches with a key, by it: each distinct key once, in its order
+    let mut by: Vec<u32> = (0..n as u32)
+        .filter(|&m| key(m as usize).is_some())
+        .collect();
+    by.sort_unstable_by_key(|&m| key(m as usize));
+    let mut distinct: Vec<K> = Vec::new();
+    let mut ranks: Vec<Option<u32>> = vec![None; n];
+    for m in by {
+        let Some(k) = key(m as usize) else { continue };
+        if distinct.last() != Some(&k) {
+            distinct.push(k);
+        }
+        ranks[m as usize] = Some(distinct.len() as u32 - 1);
+    }
+    // each distinct key's text, and its rank among them: alike, alike
+    let texts: Vec<W> = distinct.into_iter().map(written).collect();
+    let mut sorted: Vec<u32> = (0..texts.len() as u32).collect();
+    sorted.sort_by(|a, b| texts[*a as usize].cmp(&texts[*b as usize]));
+    let mut rank_of: Vec<u32> = vec![0; texts.len()];
+    let mut rank = 0u32;
+    for (n, pair) in sorted.iter().enumerate() {
+        if n > 0 && texts[sorted[n - 1] as usize] != texts[*pair as usize] {
+            rank = n as u32;
+        }
+        rank_of[*pair as usize] = rank;
+    }
+    for r in ranks.iter_mut().flatten() {
+        *r = rank_of[*r as usize];
+    }
+    ranks
 }
 
 /// A text as every text order compares it ([`ORDER_WORDS`]): case aside,
@@ -2811,15 +2866,60 @@ pub fn indices(
         return Ok(vec![None; ids.len()]);
     };
     let Matching { matches, .. } = matching(corpus, &query, &scope, None);
-    let order = ordered(corpus, &matches, sort.as_ref().map(|(_, key)| key), *desc);
+    let order = ordered(
+        corpus,
+        &matches.at,
+        sort.as_ref().map(|(_, key)| key),
+        *desc,
+    );
     let mut at: HashMap<&str, usize> = HashMap::with_capacity(ids.len());
     for (n, m) in order.iter().enumerate() {
-        let id = corpus.item(matches[*m].0).id();
+        let id = corpus.item(matches.at[*m]).id();
         if let Some(asked) = ids.iter().find(|asked| id == **asked) {
             at.insert(asked, n);
         }
     }
     Ok(ids.iter().map(|id| at.get(id).copied()).collect())
+}
+
+/// The matches of a [`Matching`], in the corpus's order: each one's place
+/// in the corpus, and its terms' outcomes, `terms` a match, in one column
+/// (`transients.md`, A1): a match is a number and a run of outcomes, never
+/// a vector of its own.
+struct Matches {
+    at: Vec<usize>,
+    outcomes: Vec<Outcome>,
+    terms: usize,
+}
+
+impl Matches {
+    /// Room for every item of a run of `items` to match, `terms` terms
+    /// each: a run's columns are sized once.
+    fn of(items: usize, terms: usize) -> Matches {
+        Matches {
+            at: Vec::with_capacity(items),
+            outcomes: Vec::with_capacity(items * terms),
+            terms,
+        }
+    }
+
+    fn push(&mut self, at: usize, outcomes: &[Outcome]) {
+        self.at.push(at);
+        self.outcomes.extend_from_slice(outcomes);
+    }
+
+    fn len(&self) -> usize {
+        self.at.len()
+    }
+
+    fn is_empty(&self) -> bool {
+        self.at.is_empty()
+    }
+
+    /// The `m`th match's terms' outcomes.
+    fn outcomes(&self, m: usize) -> &[Outcome] {
+        &self.outcomes[m * self.terms..(m + 1) * self.terms]
+    }
 }
 
 /// Every term of `query` over every item of `corpus` in scope — `at`, its
@@ -2830,7 +2930,7 @@ pub fn indices(
 /// [`indices`] share it, so an index is a place in the order an answer
 /// lists.
 struct Matching {
-    matches: Vec<(usize, Vec<Outcome>)>,
+    matches: Matches,
     tallies: Vec<[usize; 4]>,
     together: Vec<usize>,
     picked: Vec<bool>,
@@ -2858,14 +2958,23 @@ thread_local! {
 fn matching(corpus: &Corpus, query: &Query, at: &[usize], workers: Option<usize>) -> Matching {
     #[cfg(test)]
     EVALUATIONS.with(|n| n.set(n.get() + 1));
-    let mut runs = on_runs(at, workers, |_, run| evaluated(corpus, query, run)).into_iter();
-    match runs.next() {
-        Some(mut joined) => {
-            runs.for_each(|run| joined.join(run));
-            joined
-        }
-        None => evaluated(corpus, query, at),
+    let mut runs = on_runs(at, workers, |_, run| evaluated(corpus, query, run));
+    if runs.len() < 2 {
+        return runs.pop().unwrap_or_else(|| evaluated(corpus, query, at));
     }
+    // the joined columns made once, of the runs' sum (`transients.md`, A1)
+    let matched = runs.iter().map(|run| run.matches.len()).sum();
+    let mut joined = Matching {
+        matches: Matches {
+            at: Vec::with_capacity(matched),
+            outcomes: Vec::with_capacity(matched * query.terms.len()),
+            terms: query.terms.len(),
+        },
+        truths: Vec::with_capacity(at.len()),
+        ..evaluated(corpus, query, &[])
+    };
+    runs.into_iter().for_each(|run| joined.join(run));
+    joined
 }
 
 /// `each` of the runs of consecutive items `at` is cut into, with where
@@ -3028,7 +3137,8 @@ impl Matching {
             }
         }
         self.n_undecided += n_undecided;
-        self.matches.extend(matches);
+        self.matches.at.extend(matches.at);
+        self.matches.outcomes.extend(matches.outcomes);
         self.truths.extend(truths);
     }
 }
@@ -3048,7 +3158,7 @@ fn evaluated(corpus: &Corpus, query: &Query, at: &[usize]) -> Matching {
         .iter()
         .map(|t| resolves(t).map(|_| HashMap::new()))
         .collect();
-    let mut matches: Vec<(usize, Vec<Outcome>)> = Vec::new();
+    let mut matches = Matches::of(at.len(), n_terms);
     let mut reasons: Vec<UndecidedReason> = Vec::new();
     let mut n_undecided = 0usize;
     let mut outcomes: Vec<Outcome> = Vec::with_capacity(n_terms);
@@ -3092,7 +3202,7 @@ fn evaluated(corpus: &Corpus, query: &Query, at: &[usize]) -> Matching {
         let truth = eval::truth(&query.bound, &outcomes);
         truths.push(truth);
         match truth {
-            Truth::True => matches.push((at, outcomes.clone())),
+            Truth::True => matches.push(at, &outcomes),
             Truth::Undecided => {
                 n_undecided += 1;
                 // one entry per kind of reason, the first item met its
@@ -3390,8 +3500,9 @@ fn matched_on(
     } = matching(corpus, &query, &scope, workers);
     let view = view.stacked(|key| {
         matches
+            .at
             .iter()
-            .any(|(at, _)| matches!(eval::scalar(key, corpus.item(*at)), Scalar::Value(_)))
+            .any(|at| matches!(eval::scalar(key, corpus.item(*at)), Scalar::Value(_)))
     })?;
 
     let terms: Vec<TermOut> = query
@@ -3474,8 +3585,8 @@ fn matched_on(
     let root_undecided = (!is_empty(&query.root))
         .then(|| Node::Undecided(Probe::Term(Box::new(query.root.clone()))));
     let (reasons, reasons_left_out) = bounded(reasons, None, false);
-    let at: Vec<usize> = matches.iter().map(|(at, _)| *at).collect();
-    let (places, span) = subject(corpus, &at);
+    let at = &matches.at;
+    let (places, span) = subject(corpus, at);
     let total = Total {
         matched: matches.len(),
         places,
@@ -3489,7 +3600,7 @@ fn matched_on(
     // limit
     let counted = counts::Matches {
         corpus,
-        at: &at,
+        at,
         scope: &scope,
         router: &router,
         workers,
@@ -3526,7 +3637,7 @@ fn matched_on(
     // ask with a limit of nothing
     let order = ordered(
         corpus,
-        &matches,
+        &matches.at,
         sort.filter(|_| limit > 0).map(|(_, key)| key),
         desc,
     );
@@ -3535,8 +3646,8 @@ fn matched_on(
         .skip(after)
         .take(limit)
         .map(|&m| {
-            let (at, outcomes) = &matches[m];
-            let held = corpus.item(*at);
+            let outcomes = matches.outcomes(m);
+            let held = corpus.item(matches.at[m]);
             // a row is printed: the item as a document
             let item = held.document();
             let mut touched = Vec::new();
@@ -3796,7 +3907,7 @@ fn matched_on(
     if !request.view.routes {
         answer.shed_routes();
     }
-    Ok((answer, at))
+    Ok((answer, matches.at))
 }
 
 /// What an ambiguous clause's other reading would change (C119): the
