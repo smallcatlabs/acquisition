@@ -51,9 +51,9 @@ use std::sync::Arc;
 
 use crate::category::Category;
 use crate::class::Classed;
-use crate::derive::{Cell, Facts, Item, Line, Piece, Property, Row, Socket, Unread};
+use crate::derive::{Cell, Facts, Item, Line, Part, Piece, Property, Row, Socket, Unread};
 use crate::kept::Kept;
-use crate::price::{Column, Joined};
+use crate::price::{Column, Joined, PriceOf, Priced, Sited};
 
 use super::Fx;
 
@@ -238,6 +238,169 @@ impl Lists {
     }
 }
 
+/// What a value owns beyond its own size: the lengths of the strings
+/// and lists it holds, each with what its items own (the corpus layout's
+/// decision 9). A table or a column says its values' sizes and this, so
+/// a reading counts a class's candidates as its bytes, not its pointers.
+/// Each type's fields are named whole, so a field added is a field
+/// counted.
+pub(crate) trait Owns {
+    fn owned(&self) -> usize;
+}
+
+impl Owns for String {
+    fn owned(&self) -> usize {
+        self.len()
+    }
+}
+
+/// A word the program holds, which no value owns.
+impl Owns for &'static str {
+    fn owned(&self) -> usize {
+        0
+    }
+}
+
+impl<T: Owns> Owns for Option<T> {
+    fn owned(&self) -> usize {
+        self.as_ref().map_or(0, Owns::owned)
+    }
+}
+
+impl<T: Owns> Owns for Box<T> {
+    fn owned(&self) -> usize {
+        std::mem::size_of::<T>() + (**self).owned()
+    }
+}
+
+impl<T: Owns> Owns for [T] {
+    fn owned(&self) -> usize {
+        std::mem::size_of_val(self) + self.iter().map(Owns::owned).sum::<usize>()
+    }
+}
+
+impl<T: Owns> Owns for Vec<T> {
+    fn owned(&self) -> usize {
+        self.as_slice().owned()
+    }
+}
+
+impl Owns for Part {
+    fn owned(&self) -> usize {
+        match self {
+            Part::Field(s)
+            | Part::Properties(s)
+            | Part::Lines(s)
+            | Part::Flags(s)
+            | Part::Numbers(s) => s.owned(),
+            Part::Body
+            | Part::Sockets
+            | Part::SocketGroup
+            | Part::SocketColour
+            | Part::Class(_)
+            | Part::Total(_)
+            | Part::Price(_)
+            | Part::Site(_)
+            | Part::TabType
+            | Part::Colour
+            | Part::Percentile(_)
+            | Part::Weight => 0,
+        }
+    }
+}
+
+impl Owns for Unread {
+    fn owned(&self) -> usize {
+        let Unread {
+            part,
+            problem,
+            line: _,
+            name,
+            socket: _,
+        } = self;
+        part.owned() + problem.owned() + name.owned()
+    }
+}
+
+impl Owns for Classed {
+    fn owned(&self) -> usize {
+        match self {
+            Classed::Is(name) => name.owned(),
+            Classed::All(names) => names.owned(),
+            Classed::Among { candidates, why } => candidates.owned() + why.owned(),
+            Classed::Open(why) => why.owned(),
+            Classed::BaseUnread => 0,
+            Classed::FrameUnread { candidates } => candidates.owned(),
+            Classed::BestiaryUnread {
+                candidates,
+                otherwise,
+            } => candidates.owned() + otherwise.owned(),
+        }
+    }
+}
+
+impl Owns for PriceOf {
+    fn owned(&self) -> usize {
+        let PriceOf {
+            kind,
+            amount: _,
+            amount_unread,
+            lot: _,
+            lot_unread,
+            currency,
+            text,
+            side,
+            from,
+            why,
+            order: _,
+        } = self;
+        kind.owned()
+            + amount_unread.owned()
+            + lot_unread.owned()
+            + currency.owned()
+            + text.owned()
+            + side.owned()
+            + from.owned()
+            + why.owned()
+    }
+}
+
+impl Owns for Priced {
+    fn owned(&self) -> usize {
+        match self {
+            Priced::Is(price) => price.owned(),
+            Priced::None { kind, why } => kind.owned() + why.owned(),
+            Priced::Open(why) => why.owned(),
+        }
+    }
+}
+
+impl Owns for Sited {
+    fn owned(&self) -> usize {
+        match self {
+            Sited::Open(why) => why.owned(),
+            Sited::Search | Sited::None | Sited::Removed => 0,
+        }
+    }
+}
+
+impl Owns for Joined {
+    fn owned(&self) -> usize {
+        let Joined {
+            price,
+            public: _,
+            site,
+        } = self;
+        price.owned() + site.owned()
+    }
+}
+
+impl Owns for (u32, Option<String>) {
+    fn owned(&self) -> usize {
+        self.1.owned()
+    }
+}
+
 /// A whole line (`derive::Line`), its numbers and rows among the
 /// segment's own.
 #[derive(Debug, Clone, Copy)]
@@ -396,9 +559,7 @@ impl Segment {
             ),
             (
                 "classes, categories and unread",
-                size(self.classes.len(), std::mem::size_of::<Classed>())
-                    + size(self.categories.len(), std::mem::size_of::<Category>())
-                    + size(self.unreads.len(), std::mem::size_of::<Unread>()),
+                self.classes.owned() + self.categories.owned() + self.unreads.owned(),
             ),
         ]);
         bytes
@@ -918,13 +1079,14 @@ impl Placement {
     }
 
     /// What it holds, by bytes, from its lengths: the price column, and
-    /// the rest beside it.
+    /// the rest beside it, each distinct price and each name with what it
+    /// owns.
     pub(crate) fn bytes(&self) -> (usize, usize) {
         (
             std::mem::size_of_val(&*self.prices.of),
             std::mem::size_of::<Placement>()
-                + self.prices.distinct.len() * std::mem::size_of::<Joined>()
-                + std::mem::size_of_val(&*self.elsewhere),
+                + self.prices.distinct.owned()
+                + self.elsewhere.owned(),
         )
     }
 }
@@ -2223,9 +2385,13 @@ pub(crate) fn kept(tables: &Tables, body: &Body, row: u32) -> Kept {
 
 #[cfg(test)]
 mod tests {
-    use super::{Kept, Making, Starts, TEXT, Tables};
+    use std::mem::size_of;
+
+    use super::{Kept, Making, Placement, Starts, TEXT, Tables};
+    use crate::category::Category;
     use crate::class::Classed;
     use crate::derive::{Facts, Part, Unread, derive};
+    use crate::price::{Column, Joined, Priced, Sited};
 
     /// An item of every kind of value a segment holds: strings of each
     /// role, lines over rows, properties with pieces and values,
@@ -2333,5 +2499,58 @@ mod tests {
         one_text.strings[TEXT] = 1;
         one_text.lists = 1;
         assert_eq!(changed, one_text, "a body changed in one text");
+    }
+
+    /// The bytes a table and a placement say count what each value owns
+    /// beside its own size, once a stored value (the corpus layout's
+    /// decision 9): a class's candidates and reason, an unread reason's
+    /// field, problem and name, a price's words, and the name an item
+    /// socketed elsewhere takes.
+    #[test]
+    fn the_bytes_count_what_each_value_owns() {
+        let (tables, _) = added(&Tables::default(), &[kept("a", "one")]);
+        let seg = &tables.segments[0];
+        assert_eq!((seg.classes.len(), seg.categories.len()), (1, 1));
+        assert_eq!(seg.unreads.len(), 1, "{:?}", seg.unreads);
+        let named = |name: &str| {
+            seg.bytes()
+                .into_iter()
+                .find(|(n, _)| *n == name)
+                .map(|(_, n)| n)
+        };
+        let string = size_of::<String>();
+        let class = size_of::<Classed>()
+            + 2 * string
+            + "One Hand Swords".len()
+            + "Thrusting".len()
+            + "baseType".len()
+            + "several".len();
+        let unread = size_of::<Unread>() + "x".len() + "a test's".len() + "a name".len();
+        assert_eq!(
+            named("classes, categories and unread"),
+            Some(class + size_of::<Category>() + unread)
+        );
+
+        let joined = || Joined {
+            price: Priced::None {
+                kind: "none".to_string(),
+                why: "a note".to_string(),
+            },
+            public: None,
+            site: Sited::Search,
+        };
+        let elsewhere: Box<[(u32, Option<String>)]> =
+            Box::new([(0, Some("Holder".to_string())), (1, None)]);
+        let placement = Placement::of(elsewhere, Column::of([joined(), joined()].into_iter()));
+        let (_, rest) = placement.bytes();
+        assert_eq!(
+            rest,
+            size_of::<Placement>()
+                + size_of::<Joined>()
+                + "none".len()
+                + "a note".len()
+                + 2 * size_of::<(u32, Option<String>)>()
+                + "Holder".len()
+        );
     }
 }

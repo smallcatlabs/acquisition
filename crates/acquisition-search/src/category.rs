@@ -1191,6 +1191,21 @@ pub(crate) enum Holds {
     No,
 }
 
+/// What a category owns beyond its size: its colour's reason and the
+/// list of the ids a count lists it under, whose words the program holds.
+impl crate::corpus::form::Owns for Category {
+    fn owned(&self) -> usize {
+        let Category {
+            yes: _,
+            open_by_class: _,
+            open_by_colour: _,
+            colour,
+            listed,
+        } = self;
+        colour.owned() + listed.owned()
+    }
+}
+
 impl Category {
     /// A category that says nothing: what a test builds an item with
     /// where no table is asked.

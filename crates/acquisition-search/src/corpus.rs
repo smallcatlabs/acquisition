@@ -180,7 +180,7 @@ use crate::properties::{self, PROPERTY_TABLE_VERSION};
 use crate::show::ShownItem;
 use crate::totals::{self, TOTALS_TABLE_VERSION, TotalsTable};
 
-mod form;
+pub(crate) mod form;
 mod handle;
 pub(crate) use handle::Lone;
 pub use handle::{
