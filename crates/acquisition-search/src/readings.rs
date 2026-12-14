@@ -23,6 +23,7 @@ use std::collections::HashMap;
 
 use crate::bind::TextTest;
 use crate::corpus::{Fx, LineRef, Shown};
+use crate::group::{Asked, Truth};
 use crate::pseudo::RowRead;
 use crate::totals::Total;
 
@@ -46,6 +47,9 @@ pub(crate) struct Readings {
     /// Whether a pattern holds on a displayed string, by the pattern and
     /// the string (`corpus::Shown`).
     patterns: Found<bool>,
+    /// What a group's whole or selector makes of a line, by the one and
+    /// the line (`group::Asked::of`).
+    lines: Found<Truth>,
 }
 
 /// One kind of reading, found: by who reads (the module doc, [`who`]) and
@@ -58,6 +62,7 @@ impl Readings {
             reading,
             totals: HashMap::default(),
             patterns: HashMap::default(),
+            lines: HashMap::default(),
         }
     }
 
@@ -81,6 +86,16 @@ impl Readings {
             &mut self.totals,
             (who(total), u64::from(line.number())),
             read,
+        )
+    }
+
+    /// What `asked` makes of `line`, found once.
+    pub(crate) fn line(&mut self, asked: &Asked, line: LineRef<'_>) -> Truth {
+        *found(
+            self.reading,
+            &mut self.lines,
+            (who(asked), u64::from(line.number())),
+            || asked.of(line),
         )
     }
 

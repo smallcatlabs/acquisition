@@ -653,12 +653,6 @@ fn satisfying<'a>(held: ItemRef<'a>, asked: &'a Asked) -> impl Iterator<Item = L
     held.body().lines().filter(move |l| asked.holds(*l))
 }
 
-/// Whether some occurrence leaves what is asked open: its flags are unread
-/// and the group asks about one.
-fn open_on_a_line(held: ItemRef<'_>, asked: &Asked) -> bool {
-    held.body().lines().any(|l| asked.of(l) == Truth::Undecided)
-}
-
 /// What a slot is on the occurrences weighed, under what is asked
 /// (`group::Asked::parts`), each occurrence weighed once.
 #[derive(Default)]
@@ -979,16 +973,26 @@ pub(crate) fn outcome(
             true,
             !unread_flag(held, flag).is_empty(),
         ),
-        Atom::Lines(group) => decided(
-            satisfying(held, &group.whole).next().is_some(),
+        Atom::Lines(group) => {
+            // what the whole makes of each line: one that holds is a hit,
+            // and one left open (its flags unread, and the group asks
+            // about one) leaves the item open
+            let (mut hit, mut open) = (false, false);
+            for line in held.body().lines() {
+                match readings.line(&group.whole, line) {
+                    Truth::True => hit = true,
+                    Truth::Undecided => open = true,
+                    Truth::False => {}
+                }
+            }
             // an occurrence that may be selected is no known absence
-            !group.selects_only
+            let may = !group.selects_only
                 && held
                     .body()
                     .lines()
-                    .any(|l| group.selector.of(l) != Truth::False),
-            !unread_lines(held, group).is_empty() || open_on_a_line(held, &group.whole),
-        ),
+                    .any(|l| readings.line(&group.selector, l) != Truth::False);
+            decided(hit, may, open || !unread_lines(held, group).is_empty())
+        }
         Atom::Sum { group, slot, test } => match sum(held, group, slot) {
             (total, true) => decided(test.holds(total.as_f64()), true, false),
             (_, false) => Outcome::Undecided,
