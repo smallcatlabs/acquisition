@@ -921,12 +921,14 @@ pub(crate) fn join_blocks<'a>(
         let mut parent: Vec<Option<Box<str>>> = vec![None; mine.len()];
         let mut others: HashMap<Box<str>, [u8; 32]> = HashMap::new();
         {
-            let at: HashMap<&str, usize> = mine
-                .iter()
-                .enumerate()
-                .filter(|(_, b)| blocks[**b].kind == "stash")
-                .map(|(n, b)| (blocks[*b].id, n))
-                .collect();
+            // sized once, never grown by its inserts (`transients.md`)
+            let mut at: HashMap<&str, usize> = HashMap::with_capacity(mine.len());
+            at.extend(
+                mine.iter()
+                    .enumerate()
+                    .filter(|(_, b)| blocks[**b].kind == "stash")
+                    .map(|(n, b)| (blocks[*b].id, n)),
+            );
             timed(
                 split,
                 |s| &mut s.pricing_read,

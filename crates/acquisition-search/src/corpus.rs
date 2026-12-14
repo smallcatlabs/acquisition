@@ -1107,9 +1107,8 @@ impl Table {
         for (number, range) in ranges {
             self.rows[number].range = range;
         }
-        let mut lying: Vec<usize> = (0..self.rows.len())
-            .filter(|&n| !self.rows[n].range.is_empty())
-            .collect();
+        let mut lying: Vec<usize> = Vec::with_capacity(self.rows.len());
+        lying.extend((0..self.rows.len()).filter(|&n| !self.rows[n].range.is_empty()));
         lying.sort_by_key(|&n| self.rows[n].range.start);
         self.lying = lying;
     }
@@ -1752,9 +1751,8 @@ fn assemble(
         removed_leagues,
     } = gathered;
     let after_rows = started(split);
-    let locations: Vec<usize> = (0..table.rows.len())
-        .filter(|&n| table.rows[n].live.is_some())
-        .collect();
+    let mut locations: Vec<usize> = Vec::with_capacity(table.rows.len());
+    locations.extend((0..table.rows.len()).filter(|&n| table.rows[n].live.is_some()));
     let live_rows = || locations.iter().map(|&n| &table.rows[n].row);
     let mut gone: HashMap<&str, Left> = HashMap::new();
     // one lookup per gone id: a store's removed items grow
@@ -1788,17 +1786,18 @@ fn assemble(
     }
     // the leagues the scope's items sit in: under `all`, a
     // league whose every location is retired among them
-    let mut sat_in: Vec<String> = header
+    let sat_in: Vec<String> = header
         .locations
         .iter()
         .filter(|l| in_realm(&realm, &l.realm))
-        .filter_map(|l| l.league.clone())
+        .filter_map(|l| l.league.as_deref())
         // a removed character item sits in the league it left in,
         // which its character may have left since
-        .chain(removed_leagues)
+        .chain(removed_leagues.iter().map(String::as_str))
+        .collect::<std::collections::BTreeSet<&str>>()
+        .into_iter()
+        .map(str::to_string)
         .collect();
-    sat_in.sort();
-    sat_in.dedup();
     let leagues = price::leagues(live_rows());
     let coverage = acquisition_store::coverage::of(
         match &realm {
@@ -1900,10 +1899,9 @@ fn gather_kept(
 ) -> anyhow::Result<(Gathered, Laid)> {
     // no realm named over a store holding one reads every realm, which is
     // that one: the filter then drops nothing
-    let holdings: Vec<&Holding> = holdings
-        .iter()
-        .filter(|at| in_realm(realm, &at.realm))
-        .collect();
+    let mut kept_holdings: Vec<&Holding> = Vec::with_capacity(holdings.len());
+    kept_holdings.extend(holdings.iter().filter(|at| in_realm(realm, &at.realm)));
+    let holdings = kept_holdings;
     // each location's number, and the earlier corpus's body and placement
     // where they stand for it
     let from = started(split);
@@ -1972,12 +1970,14 @@ fn gather_kept(
         // each location that has a key and no carried items is asked for
         // by its slot and that key: the store hands over the bytes kept
         // under both, and reads no other location's
-        let slots: Vec<(usize, String)> = keys
-            .iter()
-            .enumerate()
-            .filter(|(_, key)| key.is_some())
-            .map(|(n, _)| (n, kept::slot(holdings[n])))
-            .collect();
+        let mut slots: Vec<(usize, String)> =
+            Vec::with_capacity(keys.iter().filter(|key| key.is_some()).count());
+        slots.extend(
+            keys.iter()
+                .enumerate()
+                .filter(|(_, key)| key.is_some())
+                .map(|(n, _)| (n, kept::slot(holdings[n]))),
+        );
         if let Some(split) = split.as_deref_mut() {
             split.holdings_asked += slots.len();
         }
@@ -2088,17 +2088,18 @@ fn gather_kept(
     // the whole read's order: by location and realm, and where one id is
     // a tab in two leagues, the one whose least item id is the lesser,
     // which is read only there
-    let mut lying: Vec<(usize, Arc<form::Body>, Option<Arc<form::Placement>>)> = (0..holdings
-        .len())
-        .filter_map(|n| match (carried[n].take(), found[n].take()) {
+    let mut lying: Vec<(usize, Arc<form::Body>, Option<Arc<form::Placement>>)> =
+        Vec::with_capacity(holdings.len());
+    lying.extend(
+        (0..holdings.len()).filter_map(|n| match (carried[n].take(), found[n].take()) {
             // a carried body: made, ordered and named by the read that
             // made it, with its placement where the header reads it alike
             (Some(holding), _) => holding.map(|(body, placement)| (n, body, placement)),
             (None, Some(body)) => body.map(|body| (n, body, None)),
             // each location is carried, found or derived
             (None, None) => None,
-        })
-        .collect();
+        }),
+    );
     drop(found);
     drop(carried);
     fn least<'t>(tables: &'t form::Tables, body: &'t form::Body) -> Option<handle::Id<'t>> {
@@ -2147,18 +2148,17 @@ fn gather_kept(
         })
         .collect();
     table.lay(ranges);
-    let placed = (0..holdings.len())
-        .filter_map(|n| {
-            Some(Placed {
-                location: numbers[n]?,
-                digest: digests[n],
-                within: within[n],
-                range: range_of[n].clone(),
-                lying: lying_of[n],
-                was: was[n].take(),
-            })
+    let mut placed = Vec::with_capacity(holdings.len());
+    placed.extend((0..holdings.len()).filter_map(|n| {
+        Some(Placed {
+            location: numbers[n]?,
+            digest: digests[n],
+            within: within[n],
+            range: range_of[n].clone(),
+            lying: lying_of[n],
+            was: was[n].take(),
         })
-        .collect();
+    }));
     let mut laid = Laid {
         tables,
         lying,
