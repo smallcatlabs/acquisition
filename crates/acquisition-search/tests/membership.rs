@@ -582,6 +582,44 @@ fn a_removed_character_item_is_in_the_league_it_was_last_seen_in() {
     assert_eq!(shown["place"]["league"], "Settlers");
 }
 
+/// By place, a removed character item stands in the league it left, not
+/// in its character's: `c` left `z` in Hardcore and wears `a` in
+/// Standard today, so under `all` the first by place is `z` and the last
+/// is `a`, though one character holds both (the review of `d4b4315a5`,
+/// P1).
+#[test]
+fn by_place_a_removed_character_item_stands_in_the_league_it_left() {
+    let mut s = store();
+    let in_league = |league: &str, equipment: Vec<Value>| json!({ "id": "c", "name": "c", "league": league, "equipment": equipment });
+    let listed = |league: &str| json!([{ "id": "c", "name": "c", "league": league }]);
+    list_characters(&mut s, "pc", listed("Hardcore"), 10);
+    let both = vec![ring("a", "Rare", 90), ring("z", "Rare", 80)];
+    fetch_character(&mut s, "pc", in_league("Hardcore", both), 20);
+    fetch_character(
+        &mut s,
+        "pc",
+        in_league("Hardcore", vec![ring("a", "Rare", 90)]),
+        30,
+    );
+    list_characters(&mut s, "pc", listed("Standard"), 40);
+    fetch_character(
+        &mut s,
+        "pc",
+        in_league("Standard", vec![ring("a", "Rare", 90)]),
+        50,
+    );
+    let everything = all(&s);
+    for (desc, first) in [(false, "z"), (true, "a")] {
+        let a = asked(
+            &everything,
+            json!({ "scope": { "membership": "all" },
+                    "view": { "rows": { "sort": "place", "desc": desc, "limit": 1 } } }),
+        )
+        .unwrap();
+        assert_eq!(in_order(&a), [first], "desc {desc}");
+    }
+}
+
 // ---- `removed` alone (`search/LEDGER.md`, "Holes ruled", 11c) ---------------------------------
 
 /// The corpus a request under `removed` is asked of, as an adapter

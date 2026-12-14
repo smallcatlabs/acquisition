@@ -607,6 +607,24 @@ impl<'a> PlaceRef<'a> {
         self.item.tables.str(self.item.holding.body.at.realm)
     }
 
+    /// Its location's number and its league's as one number: equal where
+    /// every text a place order reads is, since the tab a page is of, the
+    /// name and the id are its location's and a table holds each league
+    /// once. The league is the item's own, so a removed character item,
+    /// in the league it was last seen in, is told apart from its
+    /// character's live ones. What a place order groups items by before
+    /// it reads any text (`answer::ranked`).
+    pub(crate) fn order_key(self) -> u64 {
+        use super::form::Number as _;
+        let league = self
+            .item
+            .holding
+            .body
+            .league(self.item.row)
+            .map_or(0, |s| u64::from(s.at()) + 1);
+        (self.location() as u64) << 32 | league
+    }
+
     #[inline]
     pub fn league(self) -> Option<&'a str> {
         self.item

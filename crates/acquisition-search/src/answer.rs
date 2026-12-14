@@ -2682,10 +2682,12 @@ fn ordered(corpus: &Corpus, matches: &[usize], sort: Option<&Order>, desc: bool)
             By::Place => {
                 // whether it has no league, then the league and the parts a
                 // row prints after it (`words::place_parts`), part by part,
-                // each settled before the next is looked at: one place's
-                // items alike, so a place is ranked by its location
+                // each settled before the next is looked at: the items of
+                // one location and one league alike, so a place is ranked
+                // by the two (a removed character item keeps the league it
+                // left in)
                 let keys: Vec<Option<u64>> = (0..matches.len())
-                    .map(|m| Some(corpus.table.lying_in(matches[m]) as u64))
+                    .map(|m| Some(held(m).place().order_key()))
                     .collect();
                 let places = ranked(&keys, |m| {
                     let place = held(m).place();
@@ -2743,6 +2745,68 @@ fn ordered(corpus: &Corpus, matches: &[usize], sort: Option<&Order>, desc: bool)
         },
     }
     order
+}
+
+/// The ids a rows request lists, in [`ordered`]'s order made plainly:
+/// each match's whole key, compared match by match, no group and no
+/// rank, as the order was before it ranked groups. The reference a
+/// grouped order is held to (`tests`, `every_order_is_its_plain_comparison`).
+#[cfg(test)]
+fn ordered_plainly(corpus: &Corpus, request: &Request) -> Vec<String> {
+    let prepared = prepare(corpus, request).expect("a rows request the corpus answers");
+    let scope = prepared.at(corpus);
+    let BoundView::Rows { sort, desc, .. } = &prepared.view else {
+        panic!("a rows request");
+    };
+    let Matching { matches, .. } = matching(corpus, &prepared.asking.query, &scope, None);
+    let held = |m: usize| corpus.item(matches.at[m]);
+    let n = matches.len();
+    let mut order: Vec<usize> = (0..n).collect();
+    match sort.as_ref().map(|(_, key)| key) {
+        Some(Order::Word(word)) if matches!(word.by, By::Name | By::Base | By::Place) => {
+            match word.by {
+                By::Name => {
+                    let names: Vec<_> = (0..n).map(|m| label(held(m)).map(Written::of)).collect();
+                    lacking_last(&mut order, &names, *desc);
+                }
+                By::Base => {
+                    let bases: Vec<_> = (0..n)
+                        .map(|m| held(m).body().base().map(|b| Written::of(b.to_string())))
+                        .collect();
+                    lacking_last(&mut order, &bases, *desc);
+                }
+                _ => {
+                    let places: Vec<(bool, Vec<Written>)> = (0..n)
+                        .map(|m| {
+                            let place = held(m).place();
+                            let parts = place
+                                .league()
+                                .map(str::to_string)
+                                .into_iter()
+                                .chain(crate::words::parts_of(
+                                    place.parent(),
+                                    place.name(),
+                                    place.id(),
+                                ))
+                                .map(Written::of)
+                                .collect();
+                            (place.league().is_none(), parts)
+                        })
+                        .collect();
+                    directed(
+                        &mut order,
+                        &places,
+                        |(x, _), (y, _)| x.cmp(y),
+                        |(_, x), (_, y)| x.cmp(y),
+                        *desc,
+                    );
+                }
+            }
+        }
+        // no order groups these: the order itself is the plain one
+        sort => order = ordered(corpus, &matches.at, sort, *desc),
+    }
+    order.iter().map(|&m| held(m).id().to_string()).collect()
 }
 
 /// Each match's rank by its text, none where `keys` gives it none: the
@@ -5311,5 +5375,236 @@ mod tests {
         // the rare r0 and r4; the item level r3 and r4
         assert_eq!(one.part_matched, [2, 2]);
         assert_eq!(matching(&corpus, &query, &at, Some(3)).part_matched, [2, 2]);
+    }
+
+    /// The items of [`many_orders`], each `(id, name, type line, base,
+    /// note)` as GGG gives them, an empty base none, an empty note none,
+    /// a note `5` a number.
+    type Spec = (
+        &'static str,
+        &'static str,
+        &'static str,
+        &'static str,
+        &'static str,
+    );
+
+    fn bodies(items: &[Spec]) -> Vec<Value> {
+        items
+            .iter()
+            .map(|&(id, name, typeline, base, note)| {
+                let mut body = json!({ "id": id, "name": name, "typeLine": typeline,
+                    "rarity": "Rare", "frameTypeId": "Rare", "identified": true,
+                    "ilvl": 84, "x": 0, "y": 0 });
+                if !base.is_empty() {
+                    body["baseType"] = json!(base);
+                }
+                match note {
+                    "" => {}
+                    "5" => body["note"] = json!(5),
+                    note => body["note"] = json!(note),
+                }
+                body
+            })
+            .collect()
+    }
+
+    /// A world every order word has something to tell apart in: two
+    /// leagues, tabs whose names differ in case alone, a retired tab, items
+    /// that left a tab, a character whose removed items stay in the league
+    /// it left while its live ones are in the league it is in today, a
+    /// second character, names, bases and prices alike and unlike, some
+    /// lacking, and places fetched at different times.
+    fn many_orders() -> FactsWriter {
+        let t1: [Spec; 6] = [
+            (
+                "a1",
+                "Doom Loop",
+                "Iron Ring",
+                "Iron Ring",
+                "~price 2 chaos",
+            ),
+            (
+                "a2",
+                "doom loop",
+                "Iron Ring",
+                "Iron Ring",
+                "~price 3/2 chaos",
+            ),
+            ("a3", "", "Coral Ring", "Coral Ring", "~price 1.5 chaos"),
+            ("a4", "Doom Loop", "Iron Ring", "", "~b/o 1 divine"),
+            ("a5", "Zeal Band", "Gold Ring", "gold ring", ""),
+            ("a6", "", "", "", "5"),
+        ];
+        let apex = |id| (id, "Apex", "Amber Amulet", "Amber Amulet", "");
+        let looped = |id| (id, "Doom Loop", "Iron Ring", "Iron Ring", "");
+        let tab = |league: &str, id: &str, name: &str, items: &[Spec]| {
+            let stash =
+                json!({ "id": id, "name": name, "type": "PremiumStash", "items": bodies(items) });
+            (
+                Endpoint::Stash {
+                    realm: "pc".into(),
+                    league: league.into(),
+                    id: id.into(),
+                    sub: None,
+                },
+                json!({ "realm": "pc", "league": league, "id": id }),
+                json!({ "stash": stash }),
+            )
+        };
+        let tabs = |league: &str, tabs: &[(&str, &str)]| {
+            let tabs: Vec<Value> = tabs
+                .iter()
+                .map(|(id, name)| json!({ "id": id, "name": name, "type": "PremiumStash" }))
+                .collect();
+            (
+                Endpoint::Stashes {
+                    realm: "pc".into(),
+                    league: league.into(),
+                },
+                json!({ "realm": "pc", "league": league }),
+                json!({ "stashes": tabs }),
+            )
+        };
+        let character = |name: &str, league: &str, items: &[Spec]| {
+            let character =
+                json!({ "id": name, "name": name, "league": league, "equipment": bodies(items) });
+            (
+                Endpoint::Character {
+                    realm: "pc".into(),
+                    name: name.into(),
+                },
+                json!({ "realm": "pc", "name": name }),
+                json!({ "character": character }),
+            )
+        };
+        let characters = |mover: &str| {
+            let entries = json!([{ "id": "Mover", "name": "Mover", "league": mover },
+                                 { "id": "alpha", "name": "alpha", "league": "Standard" }]);
+            (
+                Endpoint::Characters { realm: "pc".into() },
+                json!({ "realm": "pc" }),
+                json!({ "characters": entries }),
+            )
+        };
+        let steps = [
+            (
+                Endpoint::Profile,
+                json!({}),
+                json!({ "uuid": "u-1", "name": "A" }),
+            ),
+            tabs(
+                "Standard",
+                &[("t1", "Rings"), ("t2", "rings"), ("t3", "Gone")],
+            ),
+            tabs("Hardcore", &[("h1", "Rings")]),
+            characters("Hardcore"),
+            tab("Standard", "t1", "Rings", &t1),
+            tab(
+                "Standard",
+                "t2",
+                "rings",
+                &[
+                    (
+                        "b1",
+                        "Doom Loop",
+                        "Iron Ring",
+                        "Iron Ring",
+                        "~price 2 chaos",
+                    ),
+                    apex("b2"),
+                ],
+            ),
+            tab(
+                "Standard",
+                "t3",
+                "Gone",
+                &[
+                    (
+                        "g1",
+                        "Apex",
+                        "Amber Amulet",
+                        "Amber Amulet",
+                        "~price 9 chaos",
+                    ),
+                    ("g2", "zeal band", "Gold Ring", "Gold Ring", ""),
+                ],
+            ),
+            tab(
+                "Hardcore",
+                "h1",
+                "Rings",
+                &[
+                    (
+                        "h1a",
+                        "Doom Loop",
+                        "Iron Ring",
+                        "Iron Ring",
+                        "~price 2 chaos",
+                    ),
+                    ("h1b", "Mire Coil", "Iron Ring", "Iron Ring", ""),
+                ],
+            ),
+            // the character in Hardcore: three items, then two of them leave
+            character(
+                "Mover",
+                "Hardcore",
+                &[
+                    looped("m1"),
+                    ("m2", "Zeal Band", "Gold Ring", "Gold Ring", ""),
+                    ("m3", "", "Coral Ring", "Coral Ring", ""),
+                ],
+            ),
+            character("Mover", "Hardcore", &[looped("m1")]),
+            // it moves to Standard, where it is fetched with one more
+            characters("Standard"),
+            character("Mover", "Standard", &[looped("m1"), apex("m4")]),
+            character(
+                "alpha",
+                "Standard",
+                &[looped("c1"), ("c2", "", "Coral Ring", "", "")],
+            ),
+            // two leave the first tab, and the third tab is retired
+            tab("Standard", "t1", "Rings", &t1[..4]),
+            tabs("Standard", &[("t1", "Rings"), ("t2", "rings")]),
+        ];
+        let mut s = FactsWriter::open_memory().unwrap();
+        for (at, (endpoint, request, body)) in steps.into_iter().enumerate() {
+            s.record(&endpoint, &request, 200, &body, at as i64 + 1)
+                .unwrap();
+        }
+        s
+    }
+
+    /// Every order word, either way, under `live` and `all`, lists the
+    /// items as comparing each one's whole key with every other's would:
+    /// an order that groups items before it compares them groups none
+    /// that the comparison tells apart (the review of `d4b4315a5`, P1: a
+    /// removed character item's league).
+    #[test]
+    fn every_order_is_its_plain_comparison() {
+        use super::{Membership, ORDER_WORDS, answer, ordered_plainly};
+        let s = many_orders();
+        let intent = Annotations::open_memory_for("u-1").unwrap();
+        for (membership, word) in [(Membership::Live, "live"), (Membership::All, "all")] {
+            let corpus = Corpus::load_of(&s, &intent, None, membership).unwrap();
+            for order in ORDER_WORDS.iter().map(|o| o.word) {
+                for desc in [false, true] {
+                    let request: Request = serde_json::from_value(json!({
+                        "scope": { "membership": word },
+                        "view": { "rows": { "sort": order, "desc": desc, "limit": 100 } },
+                    }))
+                    .unwrap();
+                    let listed: Vec<String> = answer(&corpus, &request)
+                        .unwrap()
+                        .rows
+                        .iter()
+                        .map(|r| r.id.clone())
+                        .collect();
+                    let plain = ordered_plainly(&corpus, &request);
+                    assert_eq!(plain.len(), corpus.len(), "{word} {order}");
+                    assert_eq!(listed, plain, "{word}, by {order}, desc {desc}");
+                }
+            }
+        }
     }
 }
