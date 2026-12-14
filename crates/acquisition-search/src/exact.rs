@@ -347,12 +347,6 @@ fn read_back(units: i128) -> f64 {
         .unwrap_or(f64::NAN)
 }
 
-/// The sum of displayed numbers, as a float to compare: nothing sums to
-/// zero. A total kept for adding again is [`Exact::sum`].
-pub(crate) fn sum(values: impl IntoIterator<Item = f64>) -> f64 {
-    Exact::sum(values.into_iter().map(Exact::of)).as_f64()
-}
-
 /// The mean of a ranged pair.
 pub(crate) fn mean(low: f64, high: f64) -> f64 {
     // each is a whole count of tens of units, so the half is whole
@@ -361,8 +355,14 @@ pub(crate) fn mean(low: f64, high: f64) -> f64 {
 
 #[cfg(test)]
 mod tests {
-    use super::{Exact, Ratio, mean, read_number, reads, sum};
+    use super::{Exact, Ratio, mean, read_number, reads};
     use crate::tree::Number;
+
+    /// The sum of displayed numbers, as a float to compare: each's units
+    /// added (`eval::Added`).
+    fn sum(values: impl IntoIterator<Item = f64>) -> f64 {
+        Exact::sum(values.into_iter().map(Exact::of)).as_f64()
+    }
 
     #[test]
     fn a_sum_is_the_decimal_sum_in_any_order() {

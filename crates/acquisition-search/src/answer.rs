@@ -3269,17 +3269,17 @@ fn evaluated(corpus: &Corpus, query: &Query, at: &[usize], readings: &mut Readin
             let outcome = outcomes[i];
             tallies[i][outcome as usize] += 1;
             if let (Atom::Lines(group), Outcome::Failed) = (&term.atom, outcome)
-                && eval::together(held, group)
+                && eval::together(held, group, readings)
             {
                 together[i] += 1;
             }
             if !picked[i]
                 && let Atom::Lines(group) | Atom::Sum { group, .. } = &term.atom
             {
-                picked[i] = eval::selected(held, group).next().is_some();
+                picked[i] = eval::selected_in(held, group, readings).next().is_some();
             }
             if let Some(carried) = &mut carried[i] {
-                for value in resolved_values(term, held, outcome) {
+                for value in resolved_values(term, held, outcome, readings) {
                     *carried.entry(value).or_default() += 1;
                 }
             }
@@ -4578,9 +4578,14 @@ fn rest_of(term: &Term) -> Option<(Node, String)> {
 /// to, and its value failed — by its whole text, or by the name a quoted
 /// template found it by, a row's among them (`Group::resolved`). A
 /// field's is the value that matched.
-fn resolved_values(term: &Term, held: ItemRef<'_>, outcome: Outcome) -> Vec<String> {
+fn resolved_values(
+    term: &Term,
+    held: ItemRef<'_>,
+    outcome: Outcome,
+    readings: &mut Readings,
+) -> Vec<String> {
     let mut values: Vec<String> = match &term.atom {
-        Atom::Lines(group) | Atom::Sum { group, .. } => eval::selected(held, group)
+        Atom::Lines(group) | Atom::Sum { group, .. } => eval::selected_in(held, group, readings)
             .flat_map(|l| group.resolved(l))
             .map(str::to_string)
             .collect(),

@@ -154,7 +154,7 @@ use crate::bind::{Atom, BProbe, Bound, NumTest, SortKey, Term, Thing, WeighedKey
 use crate::category::Holds;
 use crate::corpus::{ItemRef, LineRef, Where};
 use crate::derive::{NumberAt, Part, Slot, Unread};
-use crate::exact::{self, Exact};
+use crate::exact::Exact;
 pub(crate) use crate::group::Truth;
 use crate::group::{Asked, Group};
 use crate::pseudo::{self, Valued};
@@ -749,6 +749,9 @@ pub(crate) fn sources_read(held: ItemRef<'_>, group: &Group) -> bool {
 pub(crate) struct Added {
     units: Exact,
     open: bool,
+    /// Whether an occurrence added a number: a sum of none reaches no
+    /// bound ([`together`]).
+    read: bool,
 }
 
 impl Added {
@@ -758,30 +761,37 @@ impl Added {
     /// leaves it open leaves open.
     pub(crate) fn of_line(group: &Group, slot: Option<&str>, line: LineRef<'_>) -> Added {
         match slot {
-            Some(slot) => {
-                let read = Read::line(&group.whole, slot, line);
-                Added {
-                    units: Exact::sum(read.added.into_iter().map(Exact::of)),
-                    open: !read.open.is_empty(),
-                }
-            }
+            Some(slot) => Added::read(&group.whole, slot, line),
             None => match group.whole.of(line) {
                 Truth::True => Added {
                     units: Exact::of(1.0),
                     open: false,
+                    read: true,
                 },
                 Truth::Undecided => Added {
-                    units: Exact::default(),
                     open: true,
+                    ..Added::default()
                 },
                 Truth::False => Added::default(),
             },
         }
     }
 
+    /// What `line` adds to the sum of `slot` over the occurrences
+    /// `asked` holds on (`Read::of`).
+    pub(crate) fn read(asked: &Asked, slot: &str, line: LineRef<'_>) -> Added {
+        let read = Read::line(asked, slot, line);
+        Added {
+            read: !read.added.is_empty(),
+            units: Exact::sum(read.added.into_iter().map(Exact::of)),
+            open: !read.open.is_empty(),
+        }
+    }
+
     pub(crate) fn and(&mut self, other: Added) {
         self.units = Exact::sum([self.units, other.units]);
         self.open |= other.open;
+        self.read |= other.read;
     }
 
     fn with(mut self, other: Added) -> Added {
@@ -804,19 +814,25 @@ impl Added {
 /// C92's together count, asked of an item the group failed on: no
 /// occurrence meets the lower bound and the sum of the selected ones does.
 /// An occurrence that may or may not be selected establishes nothing.
-pub(crate) fn together(held: ItemRef<'_>, group: &Group) -> bool {
+pub(crate) fn together(held: ItemRef<'_>, group: &Group, readings: &mut Readings) -> bool {
     let Some(lower) = &group.together else {
         return false;
     };
-    let read = Read::item(held, &group.selector, &lower.slot);
-    if !read.open.is_empty() {
-        return false;
-    }
+    let read = held
+        .body()
+        .lines()
+        .map(|line| {
+            readings.together(lower, line, || {
+                Added::read(&group.selector, &lower.slot, line)
+            })
+        })
+        .fold(Added::default(), Added::with);
     // a sum of no occurrence is zero, which is at least any bound of zero
     // or less — and is nothing reaching it: only occurrences that count
     // reach a bound together
-    let counted = read.added;
-    !counted.is_empty() && NumTest::Cmp(lower.op, lower.bound.as_f64()).holds(exact::sum(counted))
+    !read.open
+        && read.read
+        && NumTest::Cmp(lower.op, lower.bound.as_f64()).holds(read.units.as_f64())
 }
 
 /// The occurrences a group's selector picks on this item: what the
@@ -826,6 +842,18 @@ pub(crate) fn selected<'a>(
     group: &'a Group,
 ) -> impl Iterator<Item = LineRef<'a>> {
     satisfying(held, &group.selector)
+}
+
+/// [`selected`], what the selector makes of each line read from
+/// `readings`.
+pub(crate) fn selected_in<'a, 'r>(
+    held: ItemRef<'a>,
+    group: &'r Group,
+    readings: &'r mut Readings,
+) -> impl Iterator<Item = LineRef<'a>> + use<'a, 'r> {
+    held.body()
+        .lines()
+        .filter(move |l| readings.line(&group.selector, *l) == Truth::True)
 }
 
 // ---- outcomes ---------------------------------------------------------------------------------

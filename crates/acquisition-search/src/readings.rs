@@ -23,7 +23,8 @@ use std::collections::HashMap;
 
 use crate::bind::TextTest;
 use crate::corpus::{Fx, LineRef, Shown};
-use crate::group::{Asked, Truth};
+use crate::eval::Added;
+use crate::group::{Asked, LowerBound, Truth};
 use crate::pseudo::RowRead;
 use crate::totals::Total;
 
@@ -50,6 +51,9 @@ pub(crate) struct Readings {
     /// What a group's whole or selector makes of a line, by the one and
     /// the line (`group::Asked::of`).
     lines: Found<Truth>,
+    /// What a line adds to a group's lower bound on its selector's slot,
+    /// by the bound and the line (`eval::together`).
+    together: Found<Added>,
 }
 
 /// One kind of reading, found: by who reads (the module doc, [`who`]) and
@@ -63,6 +67,7 @@ impl Readings {
             totals: HashMap::default(),
             patterns: HashMap::default(),
             lines: HashMap::default(),
+            together: HashMap::default(),
         }
     }
 
@@ -96,6 +101,21 @@ impl Readings {
             &mut self.lines,
             (who(asked), u64::from(line.number())),
             || asked.of(line),
+        )
+    }
+
+    /// What `line` adds toward `lower`, found by `read` once.
+    pub(crate) fn together(
+        &mut self,
+        lower: &LowerBound,
+        line: LineRef<'_>,
+        read: impl FnOnce() -> Added,
+    ) -> Added {
+        *found(
+            self.reading,
+            &mut self.together,
+            (who(lower), u64::from(line.number())),
+            read,
         )
     }
 
