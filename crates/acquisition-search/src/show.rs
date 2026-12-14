@@ -588,7 +588,12 @@ fn truth_word(truth: Truth) -> &'static str {
 
 fn against_held(query: &Query, held: ItemRef<'_>) -> Against {
     let mut outcomes = Vec::with_capacity(query.terms.len());
-    eval::asked(&query.terms, held, &mut outcomes);
+    eval::asked(
+        &query.terms,
+        held,
+        &mut crate::readings::Readings::afresh(),
+        &mut outcomes,
+    );
     let nodes = crate::tree::nodes(&query.root)
         .into_iter()
         .filter(|node| !node.inside)

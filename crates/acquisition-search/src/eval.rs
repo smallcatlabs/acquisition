@@ -158,6 +158,7 @@ use crate::exact::{self, Exact};
 pub(crate) use crate::group::Truth;
 use crate::group::{Asked, Group};
 use crate::pseudo::{self, Valued};
+use crate::readings::Readings;
 use crate::sockets::{self, Counted};
 use crate::tree::Number;
 
@@ -731,20 +732,79 @@ fn leaves_the_slot_open(asked: &Asked, slot: &str, line: LineRef<'_>) -> bool {
 
 /// A sum, in units, and whether every possible contributor was readable.
 pub(crate) fn sum(held: ItemRef<'_>, group: &Group, slot: &str) -> (Exact, bool) {
-    let read = Read::item(held, &group.whole, slot);
-    let total = Exact::sum(read.added.into_iter().map(Exact::of));
-    let complete = unread_lines(held, group).is_empty() && read.open.is_empty();
-    (total, complete)
+    held.body()
+        .lines()
+        .map(|line| Added::of_line(group, Some(slot), line))
+        .fold(Added::default(), Added::with)
+        .of(sources_read(held, group))
 }
 
-/// How many occurrences satisfy the group, in units — a total's row with
-/// no slot (`totals.rs`, C94) — and whether every possible one was
-/// readable: a source the group admits unread, or an occurrence its flag
-/// leaves open, leaves the count open.
-pub(crate) fn count(held: ItemRef<'_>, group: &Group) -> (Exact, bool) {
-    let n = satisfying(held, &group.whole).count();
-    let complete = unread_lines(held, group).is_empty() && !open_on_a_line(held, &group.whole);
-    (Exact::of(n as f64), complete)
+/// Whether every source of lines the group admits was read on the item:
+/// what a sum and a count of it are complete beside.
+pub(crate) fn sources_read(held: ItemRef<'_>, group: &Group) -> bool {
+    unread_lines(held, group).is_empty()
+}
+
+/// What occurrences add to a sum of a group's slot, or to its count: the
+/// sum in units — a count's a unit for each occurrence that satisfies the
+/// group — and whether one leaves it open. What one line adds is the
+/// line's alone, so a sum over an item is its lines' added, in any order
+/// (`exact.rs`), and a total finds each line's once an ask
+/// (`pseudo::line_in_total`).
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct Added {
+    units: Exact,
+    open: bool,
+}
+
+impl Added {
+    /// What `line` adds to the sum of `slot` over the occurrences that
+    /// satisfy the group, or with no slot to their count — a total's row
+    /// with no slot (`totals.rs`, C94), which an occurrence whose flag
+    /// leaves it open leaves open.
+    pub(crate) fn of_line(group: &Group, slot: Option<&str>, line: LineRef<'_>) -> Added {
+        match slot {
+            Some(slot) => {
+                let read = Read::line(&group.whole, slot, line);
+                Added {
+                    units: Exact::sum(read.added.into_iter().map(Exact::of)),
+                    open: !read.open.is_empty(),
+                }
+            }
+            None => match group.whole.of(line) {
+                Truth::True => Added {
+                    units: Exact::of(1.0),
+                    open: false,
+                },
+                Truth::Undecided => Added {
+                    units: Exact::default(),
+                    open: true,
+                },
+                Truth::False => Added::default(),
+            },
+        }
+    }
+
+    pub(crate) fn and(&mut self, other: Added) {
+        self.units = Exact::sum([self.units, other.units]);
+        self.open |= other.open;
+    }
+
+    fn with(mut self, other: Added) -> Added {
+        self.and(other);
+        self
+    }
+
+    /// Adds nothing and leaves nothing open.
+    pub(crate) fn is_nothing(self) -> bool {
+        self.units == Exact::default() && !self.open
+    }
+
+    /// The sum, and whether it is complete: nothing left open by an
+    /// occurrence, and every source read (`sources_read`).
+    pub(crate) fn of(self, sources_read: bool) -> (Exact, bool) {
+        (self.units, sources_read && !self.open)
+    }
 }
 
 /// C92's together count, asked of an item the group failed on: no
@@ -788,7 +848,12 @@ fn decided(hit: bool, has: bool, unread: bool) -> Outcome {
 /// One term asked of one item. `earlier` holds the outcomes of the terms
 /// bound before this one, which is every term an `undecided( … )` asks
 /// about.
-pub(crate) fn outcome(atom: &Atom, held: ItemRef<'_>, earlier: &[Outcome]) -> Outcome {
+pub(crate) fn outcome(
+    atom: &Atom,
+    held: ItemRef<'_>,
+    earlier: &[Outcome],
+    readings: &mut Readings,
+) -> Outcome {
     match atom {
         Atom::Const(value) => decided(*value, true, false),
         Atom::Text {
@@ -905,7 +970,7 @@ pub(crate) fn outcome(atom: &Atom, held: ItemRef<'_>, earlier: &[Outcome]) -> Ou
             false,
             !unread_for(held, *thing).is_empty(),
         ),
-        Atom::HasComputed(named) => pseudo::present(*named, held),
+        Atom::HasComputed(named) => pseudo::present(*named, held, readings),
         Atom::Is(flag) => decided(
             // GGG's spelling in any case, as the word was bound (B2)
             held.body().flags().any(|f| f.eq_ignore_ascii_case(flag)),
@@ -928,9 +993,9 @@ pub(crate) fn outcome(atom: &Atom, held: ItemRef<'_>, earlier: &[Outcome]) -> Ou
         },
         Atom::Pseudo {
             named, slot, test, ..
-        } => pseudo::compared(*named, slot.as_deref(), test, held),
+        } => pseudo::compared(*named, slot.as_deref(), test, held, readings),
         // one judgement with the sort's
-        Atom::Scalar { key, test, .. } => match scalar(key, held) {
+        Atom::Scalar { key, test, .. } => match scalar(key, held, readings) {
             Scalar::Value(n) => decided(test.holds(n.as_f64()), true, false),
             Scalar::None => Outcome::Lacked,
             Scalar::Incomplete(_) => Outcome::Undecided,
@@ -940,7 +1005,7 @@ pub(crate) fn outcome(atom: &Atom, held: ItemRef<'_>, earlier: &[Outcome]) -> Ou
                 BProbe::Field(thing) => open(held, *thing),
                 // one judgement with the sort's: a value is open exactly
                 // when it would sort as incomplete
-                BProbe::Value(key) => matches!(scalar(key, held), Scalar::Incomplete(_)),
+                BProbe::Value(key) => matches!(scalar(key, held, readings), Scalar::Incomplete(_)),
                 BProbe::Term(inner) => truth(inner, earlier) == Truth::Undecided,
             };
             decided(open, true, false)
@@ -951,10 +1016,15 @@ pub(crate) fn outcome(atom: &Atom, held: ItemRef<'_>, earlier: &[Outcome]) -> Ou
 /// Every term asked of one item, in the order they were bound: the one
 /// way an item's outcomes are made, for an answer's counts and for `show
 /// --against` alike.
-pub(crate) fn asked(terms: &[Term], held: ItemRef<'_>, outcomes: &mut Vec<Outcome>) {
+pub(crate) fn asked(
+    terms: &[Term],
+    held: ItemRef<'_>,
+    readings: &mut Readings,
+    outcomes: &mut Vec<Outcome>,
+) {
     outcomes.clear();
     for term in terms {
-        let outcome = outcome(&term.atom, held, outcomes);
+        let outcome = outcome(&term.atom, held, outcomes, readings);
         outcomes.push(outcome);
     }
 }
@@ -1466,7 +1536,9 @@ fn weighed_shown(text: &str, terms: &[WeighedKey], held: ItemRef<'_>) -> Vec<Evi
         // every term of every level is visited: a term's value is
         // printed where it has one, and its pieces shown whether or not
         for term in terms {
-            if let Scalar::Value(n) | Scalar::Incomplete(Some(n)) = scalar(&term.key, held) {
+            if let Scalar::Value(n) | Scalar::Incomplete(Some(n)) =
+                scalar(&term.key, held, &mut Readings::afresh())
+            {
                 out.push(Evidence::Value {
                     name: term.text.clone(),
                     value: number_json(n.as_f64()),
@@ -1502,7 +1574,7 @@ fn weighed_shown(text: &str, terms: &[WeighedKey], held: ItemRef<'_>) -> Vec<Evi
             }
         }
     }
-    let mut out = match scalar_of_weighed(text, terms, held) {
+    let mut out = match scalar_of_weighed(text, terms, held, &mut Readings::afresh()) {
         Scalar::Value(n) | Scalar::Incomplete(Some(n)) => vec![Evidence::Value {
             name: text.to_string(),
             value: number_json(n.as_f64()),
@@ -1596,7 +1668,10 @@ fn unread_of_key<'a>(key: &SortKey, held: ItemRef<'a>) -> Vec<Cow<'a, Unread>> {
         SortKey::WeighedSum { text, terms } => {
             let mut out: Vec<Cow<'a, Unread>> = Vec::new();
             for term in terms {
-                if !matches!(scalar(&term.key, held), Scalar::Incomplete(_)) {
+                if !matches!(
+                    scalar(&term.key, held, &mut Readings::afresh()),
+                    Scalar::Incomplete(_)
+                ) {
                     continue;
                 }
                 for unread in unread_of_key(&term.key, held) {
@@ -1610,7 +1685,7 @@ fn unread_of_key<'a>(key: &SortKey, held: ItemRef<'a>) -> Vec<Cow<'a, Unread>> {
                 }
             }
             out.extend(
-                weighed(text, terms, held)
+                weighed(text, terms, held, &mut Readings::afresh())
                     .unheld
                     .into_iter()
                     .map(Cow::Owned),
@@ -1641,7 +1716,12 @@ struct WeighedRead {
 /// the units cannot hold, or a product or a sum past ten whole digits,
 /// leaves the item open with a reason that says so — never a rounded
 /// number, and never one a float compares past what it tells apart.
-fn weighed(text: &str, terms: &[WeighedKey], held: ItemRef<'_>) -> WeighedRead {
+fn weighed(
+    text: &str,
+    terms: &[WeighedKey],
+    held: ItemRef<'_>,
+    readings: &mut Readings,
+) -> WeighedRead {
     let mut read = WeighedRead {
         total: Exact::default(),
         read: false,
@@ -1650,7 +1730,7 @@ fn weighed(text: &str, terms: &[WeighedKey], held: ItemRef<'_>) -> WeighedRead {
         unheld: Vec::new(),
     };
     for term in terms {
-        let value = match scalar(&term.key, held) {
+        let value = match scalar(&term.key, held, readings) {
             Scalar::None => continue,
             Scalar::Value(n) => Some(n),
             Scalar::Incomplete(n) => {
@@ -1825,7 +1905,7 @@ pub(crate) enum Scalar {
     Incomplete(Option<Exact>),
 }
 
-pub(crate) fn scalar(key: &SortKey, held: ItemRef<'_>) -> Scalar {
+pub(crate) fn scalar(key: &SortKey, held: ItemRef<'_>, readings: &mut Readings) -> Scalar {
     match key {
         SortKey::Number(thing) if is_socket_thing(*thing) => match counted(held, *thing) {
             Counted::Absent if open(held, *thing) => Scalar::Incomplete(None),
@@ -1859,19 +1939,26 @@ pub(crate) fn scalar(key: &SortKey, held: ItemRef<'_>) -> Scalar {
             (total, true) => Scalar::Value(total),
             (subtotal, false) => Scalar::Incomplete(Some(subtotal)),
         },
-        SortKey::Pseudo { named, slot, .. } => match pseudo::value(*named, slot.as_deref(), held) {
-            Valued::Value(n) => Scalar::Value(n),
-            Valued::Incomplete(n) => Scalar::Incomplete(n),
-            Valued::Lacked => Scalar::None,
-        },
+        SortKey::Pseudo { named, slot, .. } => {
+            match pseudo::value(*named, slot.as_deref(), held, readings) {
+                Valued::Value(n) => Scalar::Value(n),
+                Valued::Incomplete(n) => Scalar::Incomplete(n),
+                Valued::Lacked => Scalar::None,
+            }
+        }
         // each term's own scalar, an inner sum's first (`weighed`)
-        SortKey::WeighedSum { text, terms } => scalar_of_weighed(text, terms, held),
+        SortKey::WeighedSum { text, terms } => scalar_of_weighed(text, terms, held, readings),
     }
 }
 
 /// A sum of several values' scalar (C215; [`weighed`]).
-fn scalar_of_weighed(text: &str, terms: &[WeighedKey], held: ItemRef<'_>) -> Scalar {
-    match weighed(text, terms, held) {
+fn scalar_of_weighed(
+    text: &str,
+    terms: &[WeighedKey],
+    held: ItemRef<'_>,
+    readings: &mut Readings,
+) -> Scalar {
+    match weighed(text, terms, held, readings) {
         WeighedRead { lacked: true, .. } => Scalar::None,
         WeighedRead {
             open: true,

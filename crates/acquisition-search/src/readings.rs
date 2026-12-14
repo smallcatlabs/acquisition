@@ -18,6 +18,13 @@
 //!   the tests hold the crate's own to, whole (`answer::answer_afresh`,
 //!   for the tests and the measurement alone).
 
+use std::borrow::{Borrow, Cow};
+use std::collections::HashMap;
+
+use crate::corpus::{Fx, LineRef};
+use crate::pseudo::RowRead;
+use crate::totals::Total;
+
 /// How an ask reads what a term makes of a value (the module doc).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Reading {
@@ -26,4 +33,70 @@ pub(crate) enum Reading {
     Once,
     /// Asked again wherever an item has the value.
     Afresh,
+}
+
+/// What one worker of an ask has found (the module doc), each reading by
+/// who reads it and the value's number.
+pub(crate) struct Readings {
+    reading: Reading,
+    /// What a line adds to a total, by the total and the line
+    /// (`pseudo::line_in_total`).
+    totals: Found<[(usize, RowRead)]>,
+}
+
+/// One kind of reading, found: by who reads (the module doc, [`who`]) and
+/// the value's number.
+type Found<V> = HashMap<(usize, u32), <V as ToOwned>::Owned, Fx>;
+
+impl Readings {
+    pub(crate) fn new(reading: Reading) -> Readings {
+        Readings {
+            reading,
+            totals: HashMap::default(),
+        }
+    }
+
+    /// For a reader outside an answer's scan (what a row shows, why an
+    /// item is undecided, a count's bucket), which asks of an item or a
+    /// few: each value read afresh, and nothing held.
+    pub(crate) fn afresh() -> Readings {
+        Readings::new(Reading::Afresh)
+    }
+
+    /// What `line` adds to `total`, each row's part (`pseudo.rs`), found
+    /// by `read` once.
+    pub(crate) fn total_line(
+        &mut self,
+        total: &Total,
+        line: LineRef<'_>,
+        read: impl FnOnce() -> Vec<(usize, RowRead)>,
+    ) -> Cow<'_, [(usize, RowRead)]> {
+        found(
+            self.reading,
+            &mut self.totals,
+            (who(total), line.number()),
+            read,
+        )
+    }
+}
+
+/// Who reads a value: a part of the ask's bound query, or of a shipped
+/// table it names, by its address. Each outlives the ask and the readings
+/// die with it, so while they live an address is one reader.
+fn who<T>(reader: &T) -> usize {
+    std::ptr::from_ref(reader).addr()
+}
+
+/// The reading of `key` in `found`, made by `read` the first time it is
+/// asked; made again each time, and kept nowhere, read afresh.
+fn found<'f, V: ?Sized + ToOwned>(
+    reading: Reading,
+    found: &'f mut Found<V>,
+    key: (usize, u32),
+    read: impl FnOnce() -> V::Owned,
+) -> Cow<'f, V> {
+    match reading {
+        Reading::Once => Cow::Borrowed(Borrow::borrow(&*found.entry(key).or_insert_with(read))),
+        Reading::Afresh => Cow::Owned(read()),
+    }
 }

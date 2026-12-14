@@ -858,6 +858,15 @@ impl<'a> LineRef<'a> {
     pub fn is(self, other: LineRef<'_>) -> bool {
         std::ptr::eq(self.slot, other.slot)
     }
+
+    /// The line's number among its corpus's lines: one for every
+    /// occurrence of one line, whatever item has it. What an ask finds
+    /// what it makes of a line by (`readings.rs`).
+    #[inline]
+    pub(crate) fn number(self) -> u32 {
+        use super::form::Number as _;
+        LineN::from_run(*self.slot).at()
+    }
 }
 
 impl<'a> PropRef<'a> {

@@ -367,7 +367,7 @@ use crate::error::{LanguageError, SearchError};
 use crate::eval::{self, Outcome, Scalar, Truth};
 pub use crate::eval::{Evidence, Reason};
 use crate::group;
-use crate::readings;
+use crate::readings::{self, Readings};
 use crate::trade::translate::{Clause, Fidelity, Reading, Status, Translation};
 use crate::trade::{self, Decoded, Source};
 use crate::tree::{Collection, Node, Op, Probe, Value, ValueRef};
@@ -2440,7 +2440,7 @@ pub struct Valued {
 impl Valued {
     fn of(key: &bind::SortKey, held: ItemRef<'_>) -> Valued {
         let (shows, left_out) = eval::sorted_by(key, held);
-        let (value, status) = match eval::scalar(key, held) {
+        let (value, status) = match eval::scalar(key, held, &mut Readings::afresh()) {
             Scalar::Value(n) => (Some(eval::number_json(n.as_f64())), None),
             Scalar::None => (None, Some("no satisfying occurrence")),
             Scalar::Incomplete(n) => (n.map(|n| eval::number_json(n.as_f64())), Some(INCOMPLETE)),
@@ -2519,7 +2519,7 @@ pub struct Suggestion {
 /// place's (`places.rs`); a query is evaluated by [`matched_at`].
 pub(crate) fn is_true(query: &Query, held: ItemRef<'_>) -> bool {
     let mut outcomes = Vec::with_capacity(query.terms.len());
-    eval::asked(&query.terms, held, &mut outcomes);
+    eval::asked(&query.terms, held, &mut Readings::afresh(), &mut outcomes);
     eval::truth(&query.bound, &outcomes) == Truth::True
 }
 
@@ -2650,10 +2650,12 @@ fn ordered(corpus: &Corpus, matches: &[usize], sort: Option<&Order>, desc: bool)
         None => {}
         Some(Order::Value(key)) => {
             let scalars: Vec<Option<crate::exact::Exact>> = (0..matches.len())
-                .map(|m| match eval::scalar(key, held(m)) {
-                    Scalar::Value(x) => Some(x),
-                    Scalar::None | Scalar::Incomplete(_) => None,
-                })
+                .map(
+                    |m| match eval::scalar(key, held(m), &mut Readings::afresh()) {
+                        Scalar::Value(x) => Some(x),
+                        Scalar::None | Scalar::Incomplete(_) => None,
+                    },
+                )
                 .collect();
             lacking_last(&mut order, &scalars, desc);
         }
@@ -3025,13 +3027,22 @@ fn matching(
     query: &Query,
     at: &[usize],
     workers: Option<usize>,
-    _reading: readings::Reading,
+    reading: readings::Reading,
 ) -> Matching {
     #[cfg(test)]
     EVALUATIONS.with(|n| n.set(n.get() + 1));
-    let mut runs = on_runs(at, workers, |_, run| evaluated(corpus, query, run));
+    // each worker's readings its own, held over the runs it takes
+    // (`readings.rs`)
+    let mut runs = on_runs(
+        at,
+        workers,
+        || Readings::new(reading),
+        |readings, _, run| evaluated(corpus, query, run, readings),
+    );
     if runs.len() < 2 {
-        return runs.pop().unwrap_or_else(|| evaluated(corpus, query, at));
+        return runs
+            .pop()
+            .unwrap_or_else(|| evaluated(corpus, query, at, &mut Readings::new(reading)));
     }
     // the joined columns made once, of the runs' sum (`transients.md`, A1)
     let matched = runs.iter().map(|run| run.matches.len()).sum();
@@ -3042,14 +3053,15 @@ fn matching(
             terms: query.terms.len(),
         },
         truths: Vec::with_capacity(at.len()),
-        ..evaluated(corpus, query, &[])
+        ..evaluated(corpus, query, &[], &mut Readings::new(reading))
     };
     runs.into_iter().for_each(|run| joined.join(run));
     joined
 }
 
 /// `each` of the runs of consecutive items `at` is cut into, with where
-/// the run starts in `at`, in the runs' order: on `workers` workers, or
+/// the run starts in `at` and the state its worker made by `state` for
+/// the runs it takes, in the runs' order: on `workers` workers, or
 /// on as many as [`workers_for`] gives where none is named, `at` cut into
 /// [`RUNS_A_WORKER`] runs a worker, none empty ([`runs`]). A scope of no
 /// item is one run of nothing.
@@ -3064,16 +3076,17 @@ fn matching(
 ///
 /// Each run is given its own items alone and handed back in its place,
 /// so what comes back is the same however the threads were scheduled.
-pub(crate) fn on_runs<T: Send>(
+pub(crate) fn on_runs<S, T: Send>(
     at: &[usize],
     workers: Option<usize>,
-    each: impl Fn(usize, &[usize]) -> T + Sync,
+    state: impl Fn() -> S + Sync,
+    each: impl Fn(&mut S, usize, &[usize]) -> T + Sync,
 ) -> Vec<T> {
     let workers = workers
         .unwrap_or_else(|| workers_for(at.len()))
         .clamp(1, at.len().max(1));
     if workers == 1 {
-        return vec![each(0, at)];
+        return vec![each(&mut state(), 0, at)];
     }
     let runs: Vec<(usize, &[usize])> = runs(at, workers * RUNS_A_WORKER)
         .into_iter()
@@ -3087,12 +3100,13 @@ pub(crate) fn on_runs<T: Send>(
     // the runs a worker took, each by its place in the queue
     let take = || {
         let mut taken: Vec<(usize, T)> = Vec::new();
+        let mut own = state();
         loop {
             let n = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             let Some(&(start, run)) = runs.get(n) else {
                 return taken;
             };
-            taken.push((n, each(start, run)));
+            taken.push((n, each(&mut own, start, run)));
         }
     };
     let mut taken = std::thread::scope(|scope| {
@@ -3216,7 +3230,7 @@ impl Matching {
 
 /// One pass of [`matching`] over a run of `at`: every term of `query`
 /// over every item, in the query's order, then the tree.
-fn evaluated(corpus: &Corpus, query: &Query, at: &[usize]) -> Matching {
+fn evaluated(corpus: &Corpus, query: &Query, at: &[usize], readings: &mut Readings) -> Matching {
     // every term over every item, then the tree
     let n_terms = query.terms.len();
     let mut tallies = vec![[0usize; 4]; n_terms];
@@ -3243,7 +3257,7 @@ fn evaluated(corpus: &Corpus, query: &Query, at: &[usize]) -> Matching {
     let mut part_matched = vec![0usize; parts.len()];
     for &at in at {
         let held = corpus.item(at);
-        eval::asked(&query.terms, held, &mut outcomes);
+        eval::asked(&query.terms, held, readings, &mut outcomes);
         if matches.is_empty() {
             for (n, part) in parts.iter().enumerate() {
                 if eval::truth(part, &outcomes) == Truth::True {
@@ -3580,10 +3594,12 @@ fn matched_on(
         part_matched,
     } = matching(corpus, &query, &scope, workers, reading);
     let view = view.stacked(|key| {
-        matches
-            .at
-            .iter()
-            .any(|at| matches!(eval::scalar(key, corpus.item(*at)), Scalar::Value(_)))
+        matches.at.iter().any(|at| {
+            matches!(
+                eval::scalar(key, corpus.item(*at), &mut Readings::afresh()),
+                Scalar::Value(_)
+            )
+        })
     })?;
 
     let terms: Vec<TermOut> = query
@@ -4020,7 +4036,7 @@ fn stake(
     let (mut adds, mut drops) = (0usize, 0usize);
     let mut outcomes = Vec::with_capacity(other.terms.len());
     for (held, truth) in scope.iter().map(|at| corpus.item(*at)).zip(truths) {
-        eval::asked(&other.terms, held, &mut outcomes);
+        eval::asked(&other.terms, held, &mut Readings::afresh(), &mut outcomes);
         match (eval::truth(&other.bound, &outcomes), truth) {
             (Truth::True, Truth::False) => adds += 1,
             (Truth::False, Truth::True) => drops += 1,

@@ -201,11 +201,13 @@
 //!   reads cannot disagree. It costs the rows of every total it reads —
 //!   a least stops at the first that is nothing — which a totals batch
 //!   would lower (`decisions/search.md`, "Not doing").
-//! - **A total's arithmetic is the evaluator's sum** (`eval::sum`, and
-//!   `eval::count` for a row without a slot), weighted in halves
+//! - **A total's arithmetic is the evaluator's sum** (`eval::Added`, what
+//!   a line adds to a sum, or to a count for a row without a slot, which
+//!   `eval::sum` adds over an item's lines too), weighted in halves
 //!   (`exact::Exact::halved`), so a total and a `sum( … )` over the same
 //!   lines cannot disagree (rule 10 of the crate); a ranged total's `avg` is
-//!   the mean of its two totals, exact.
+//!   the mean of its two totals, exact. What a line adds to a total is the
+//!   line's alone, so an ask finds it once a line ([`line_in_total`]).
 //! - **What a row shows** of a computed value: its value, then the lines
 //!   the total's rows named on the item, the totals a reading read, each
 //!   by its name with its value, or the properties the derived field
@@ -303,6 +305,7 @@ use crate::error::{ErrorKind, LanguageError};
 use crate::eval::{self, Evidence, Outcome, Truth};
 use crate::exact::{self, Exact, Ratio};
 use crate::properties::{self, FieldRead};
+use crate::readings::Readings;
 use crate::sockets::Counted;
 use crate::totals::{self, Reading, ReadingKind, Total, TotalsTable};
 use crate::tree::{Node, Op, Value};
@@ -514,19 +517,29 @@ pub(crate) enum Valued {
     Lacked,
 }
 
-pub(crate) fn value(named: Named, slot: Option<&str>, held: ItemRef<'_>) -> Valued {
-    read(named, slot, held).0
+pub(crate) fn value(
+    named: Named,
+    slot: Option<&str>,
+    held: ItemRef<'_>,
+    readings: &mut Readings,
+) -> Valued {
+    read(named, slot, held, readings).0
 }
 
 /// A computed value on one item, and the interval a count lies in where
 /// it is had and not established: at least one total shown, and more
 /// that may be.
-fn read(named: Named, slot: Option<&str>, held: ItemRef<'_>) -> (Valued, Option<(usize, usize)>) {
+fn read(
+    named: Named,
+    slot: Option<&str>,
+    held: ItemRef<'_>,
+    readings: &mut Readings,
+) -> (Valued, Option<(usize, usize)>) {
     match named {
-        Named::Total { table, total } => (total_of(table, total, slot, held), None),
+        Named::Total { table, total } => (total_of(table, total, slot, held, readings), None),
         Named::Reading { table, reading } => match reading.kind {
-            ReadingKind::Count => count_of(table, reading, held),
-            ReadingKind::Least => (least_of(table, reading, held), None),
+            ReadingKind::Count => count_of(table, reading, held, readings),
+            ReadingKind::Least => (least_of(table, reading, held, readings), None),
         },
         Named::Derived(derived) => (derived_of(derived, held), None),
     }
@@ -540,8 +553,9 @@ pub(crate) fn compared(
     slot: Option<&str>,
     test: &NumTest,
     held: ItemRef<'_>,
+    readings: &mut Readings,
 ) -> Outcome {
-    match read(named, slot, held) {
+    match read(named, slot, held, readings) {
         (_, Some((low, high))) => match (Counted::Range { low, high }).truth(test) {
             Truth::True => Outcome::Matched,
             Truth::False => Outcome::Failed,
@@ -558,8 +572,8 @@ pub(crate) fn compared(
 /// value established — a derived field's inputs read and displayed as
 /// numbers (T2), a total's lines summing to something (C94) — or a count
 /// one of whose totals is; what is unread leaves it open.
-pub(crate) fn present(named: Named, held: ItemRef<'_>) -> Outcome {
-    match read(named, named.ranged().then_some("avg"), held) {
+pub(crate) fn present(named: Named, held: ItemRef<'_>, readings: &mut Readings) -> Outcome {
+    match read(named, named.ranged().then_some("avg"), held, readings) {
         (Valued::Value(_), _) | (_, Some(_)) => Outcome::Matched,
         (Valued::Incomplete(_), _) => Outcome::Undecided,
         (Valued::Lacked, _) => Outcome::Lacked,
@@ -570,7 +584,7 @@ pub(crate) fn present(named: Named, held: ItemRef<'_>) -> Outcome {
 /// was readable of one left open — a count's interval, `2..3` — or
 /// nothing.
 pub(crate) fn printed(named: Named, slot: Option<&str>, held: ItemRef<'_>) -> serde_json::Value {
-    match read(named, slot, held) {
+    match read(named, slot, held, &mut Readings::afresh()) {
         (_, Some((low, high))) => serde_json::Value::from(format!("{low}..{high}")),
         (Valued::Value(n) | Valued::Incomplete(Some(n)), _) => eval::number_json(n.as_f64()),
         (Valued::Incomplete(None) | Valued::Lacked, _) => serde_json::Value::Null,
@@ -595,7 +609,10 @@ pub(crate) fn unread_of(named: Named, held: ItemRef<'_>) -> Vec<Cow<'_, Unread>>
             if let Some(reason) = table.unavailable(held.body().realm()) {
                 return vec![Cow::Borrowed(reason)];
             }
-            if !matches!(value(named, None, held), Valued::Incomplete(_)) {
+            if !matches!(
+                value(named, None, held, &mut Readings::afresh()),
+                Valued::Incomplete(_)
+            ) {
                 return Vec::new();
             }
             let mut unread: Vec<&Unread> = Vec::new();
@@ -697,13 +714,15 @@ pub(crate) fn pieces(named: Named, held: ItemRef<'_>) -> Vec<eval::Piece<'_>> {
         }
         Named::Reading { table, reading } => table
             .read_by(reading)
-            .filter_map(|total| match total_of(table, total, None, held) {
-                Valued::Value(n) => Some(Piece::Other(Evidence::Value {
-                    name: format!("pseudo.{}", total.name),
-                    value: eval::number_json(n.as_f64()),
-                })),
-                Valued::Incomplete(_) | Valued::Lacked => None,
-            })
+            .filter_map(
+                |total| match total_of(table, total, None, held, &mut Readings::afresh()) {
+                    Valued::Value(n) => Some(Piece::Other(Evidence::Value {
+                        name: format!("pseudo.{}", total.name),
+                        value: eval::number_json(n.as_f64()),
+                    })),
+                    Valued::Incomplete(_) | Valued::Lacked => None,
+                },
+            )
             .collect(),
         // the properties read, then the lines taken as the item's own
         Named::Derived(Derived::DefencePct) => match percentile(held) {
@@ -755,35 +774,71 @@ pub(crate) fn sorted_by(named: Named, slot: Option<&str>, held: ItemRef<'_>) -> 
 
 // ---- totals ---------------------------------------------------------------------------------------
 
-fn total_of(table: &TotalsTable, total: &Total, slot: Option<&str>, held: ItemRef<'_>) -> Valued {
+fn total_of(
+    table: &TotalsTable,
+    total: &Total,
+    slot: Option<&str>,
+    held: ItemRef<'_>,
+    readings: &mut Readings,
+) -> Valued {
     if table.unavailable(held.body().realm()).is_some() {
         return Valued::Incomplete(None);
     }
+    // what each row reads of the item's lines, each line's part found
+    // once an ask (`readings.rs`); nothing where no line is any row's
+    let mut read: Vec<RowRead> = Vec::new();
+    for line in held.body().lines() {
+        for (at, part) in readings
+            .total_line(total, line, || line_in_total(total, line))
+            .iter()
+        {
+            if read.is_empty() {
+                read = vec![RowRead::default(); total.rows.len()];
+            }
+            read[*at].and(part);
+        }
+    }
     let mut complete = true;
     let nothing = Exact::default();
-    let mut row_sum = |slot: Option<&str>, row: &totals::Row| -> Exact {
+    let none = RowRead::default();
+    // the item's, asked once for every row: its category, and whether it
+    // left anything unread, which no row's sources are where it left none
+    let category = held.category();
+    let all_read = held.unread().next().is_none();
+    let mut row_sum = |part: usize, at: usize, row: &totals::Row| -> Exact {
+        let read = read.get(at).unwrap_or(&none);
         // a row that reads what the item is (`totals.rs`): where its id
         // holds the row counts nothing and reads nothing of the item;
         // where the category cannot say, a line the row names is a
         // contribution unread — and with no such line there is none
-        match row.counts_on(held.category()) {
+        match row.counts_on(category) {
             Truth::False => return nothing,
-            Truth::Undecided if names_a_line(row, held) => {
+            Truth::Undecided if read.picked => {
                 complete = false;
                 return nothing;
             }
             Truth::Undecided | Truth::True => {}
         }
-        let (value, whole) = match slot {
-            Some(slot) => eval::sum(held, &row.group, slot),
-            None => eval::count(held, &row.group),
-        };
+        let sources_read = all_read || eval::sources_read(held, &row.group);
+        let (value, whole) = read.parts[part].of(sources_read);
         complete &= whole;
         value.halved(row.halves)
     };
     let (value, is_nothing) = if total.ranged {
-        let low = Exact::sum(total.rows.iter().map(|row| row_sum(Some("low"), row)));
-        let high = Exact::sum(total.rows.iter().map(|row| row_sum(Some("high"), row)));
+        let low = Exact::sum(
+            total
+                .rows
+                .iter()
+                .enumerate()
+                .map(|(at, row)| row_sum(0, at, row)),
+        );
+        let high = Exact::sum(
+            total
+                .rows
+                .iter()
+                .enumerate()
+                .map(|(at, row)| row_sum(1, at, row)),
+        );
         let value = match slot {
             Some("low") => low,
             Some("high") => high,
@@ -795,7 +850,8 @@ fn total_of(table: &TotalsTable, total: &Total, slot: Option<&str>, held: ItemRe
             total
                 .rows
                 .iter()
-                .map(|row| row_sum(row.slot.as_deref(), row)),
+                .enumerate()
+                .map(|(at, row)| row_sum(0, at, row)),
         );
         (value, value == nothing)
     };
@@ -809,6 +865,51 @@ fn total_of(table: &TotalsTable, total: &Total, slot: Option<&str>, held: ItemRe
     }
 }
 
+/// What one row of a total reads of the lines of an item: whether its
+/// selector picks one ([`names_a_line`]), and what each slot the total
+/// sums adds of them — a ranged total's `low`, then its `high`; another
+/// total's row's slot, or for a row with no slot its count
+/// (`eval::Added`).
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct RowRead {
+    picked: bool,
+    parts: [eval::Added; 2],
+}
+
+impl RowRead {
+    fn and(&mut self, other: &RowRead) {
+        self.picked |= other.picked;
+        for (mine, theirs) in self.parts.iter_mut().zip(&other.parts) {
+            mine.and(*theirs);
+        }
+    }
+}
+
+/// What one line adds to a total: each row that reads anything of it, by
+/// its place among the total's rows, with what it reads. A function of
+/// the total and the line alone, so an ask finds it once a line
+/// (`readings.rs`).
+fn line_in_total(total: &Total, line: LineRef<'_>) -> Vec<(usize, RowRead)> {
+    total
+        .rows
+        .iter()
+        .enumerate()
+        .filter_map(|(at, row)| {
+            let part = |slot: Option<&str>| eval::Added::of_line(&row.group, slot, line);
+            let parts = if total.ranged {
+                [part(Some("low")), part(Some("high"))]
+            } else {
+                [part(row.slot.as_deref()), eval::Added::default()]
+            };
+            let read = RowRead {
+                picked: row.group.selector.holds(line),
+                parts,
+            };
+            (read.picked || read.parts.iter().any(|p| !p.is_nothing())).then_some((at, read))
+        })
+        .collect()
+}
+
 // ---- readings of other totals -------------------------------------------------------------------------
 
 /// A count (the module doc): how many of its totals the item shows, and
@@ -817,13 +918,14 @@ fn count_of(
     table: &TotalsTable,
     reading: &Reading,
     held: ItemRef<'_>,
+    readings: &mut Readings,
 ) -> (Valued, Option<(usize, usize)>) {
     if table.unavailable(held.body().realm()).is_some() {
         return (Valued::Incomplete(None), None);
     }
     let (mut low, mut high) = (0, 0);
     for total in table.read_by(reading) {
-        match total_of(table, total, None, held) {
+        match total_of(table, total, None, held, readings) {
             Valued::Value(_) => {
                 low += 1;
                 high += 1;
@@ -846,14 +948,19 @@ fn count_of(
 /// A least (the module doc): the smallest of its totals where the item
 /// shows every one. A total of nothing decides it, so the reading stops
 /// there.
-fn least_of(table: &TotalsTable, reading: &Reading, held: ItemRef<'_>) -> Valued {
+fn least_of(
+    table: &TotalsTable,
+    reading: &Reading,
+    held: ItemRef<'_>,
+    readings: &mut Readings,
+) -> Valued {
     if table.unavailable(held.body().realm()).is_some() {
         return Valued::Incomplete(None);
     }
     let mut least: Option<Exact> = None;
     let mut complete = true;
     for total in table.read_by(reading) {
-        match total_of(table, total, None, held) {
+        match total_of(table, total, None, held, readings) {
             Valued::Value(n) => least = Some(least.map_or(n, |least| least.min(n))),
             Valued::Incomplete(_) => complete = false,
             Valued::Lacked => return Valued::Lacked,
@@ -1641,7 +1748,7 @@ pub(crate) fn matching(
 
 /// Whether the item carries the computed value, as `has:` of it asks.
 pub(crate) fn carried(named: Named, held: ItemRef<'_>) -> bool {
-    present(named, held) == Outcome::Matched
+    present(named, held, &mut Readings::afresh()) == Outcome::Matched
 }
 
 /// A displayed number the search reads, or none.
@@ -1775,11 +1882,17 @@ pub(crate) fn provenance() -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{Derived, Named, Valued, value};
+    use super::{Derived, Named, Valued};
     use crate::class::Classed;
     use crate::corpus::Lone;
     use crate::derive::{Facts, derive};
+    use crate::readings::Readings;
     use crate::totals::TotalsTable;
+
+    /// The value, each line read afresh.
+    fn value(named: Named, slot: Option<&str>, held: crate::corpus::ItemRef<'_>) -> Valued {
+        super::value(named, slot, held, &mut Readings::afresh())
+    }
 
     fn held(realm: &str, body: &str) -> Lone {
         let facts = Facts {

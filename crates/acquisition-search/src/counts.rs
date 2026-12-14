@@ -147,6 +147,7 @@ use crate::error::{ErrorKind, LanguageError};
 use crate::eval::{self, Outcome, Scalar};
 use crate::exact::Exact;
 use crate::group::{self, Group, LineKind};
+use crate::readings::Readings;
 use crate::tree::{Node, Number, Op, Probe, Value, ValueRef};
 use crate::{parse, print};
 
@@ -577,7 +578,7 @@ fn buckets_of<'a>(
     // that hold, J11; two leaves not nested, J16), or `none`, or
     // `undecided`, as `has:category` answers
     if def.thing == Thing::Category {
-        return match eval::outcome(&Atom::Has(def.thing), held, &[]) {
+        return match eval::outcome(&Atom::Has(def.thing), held, &[], &mut Readings::afresh()) {
             Outcome::Undecided => each(Of::Undecided),
             Outcome::Failed | Outcome::Lacked => each(Of::None),
             Outcome::Matched => held
@@ -875,8 +876,11 @@ impl Matches<'_> {
     }
 
     fn scalars(&self, sum: &Option<(String, SortKey)>) -> Option<Vec<Scalar>> {
-        sum.as_ref()
-            .map(|(_, key)| self.held().map(|held| eval::scalar(key, held)).collect())
+        sum.as_ref().map(|(_, key)| {
+            self.held()
+                .map(|held| eval::scalar(key, held, &mut Readings::afresh()))
+                .collect()
+        })
     }
 
     fn sum_of(
@@ -926,26 +930,31 @@ fn field_table(
     let by_realm = corpus.realm == Realm::All;
     // each run's piles, its tabs' names and its unread, on the matches'
     // workers (`answer::on_runs`)
-    let runs = answer::on_runs(matches.at, matches.workers, |start, run| {
-        let mut piles: HashMap<Of, Pile, Fx> = HashMap::default();
-        let mut tabs = Tabs::new();
-        let mut tally: BTreeMap<String, usize> = BTreeMap::new();
-        for (m, at) in (start..).zip(run) {
-            let held = corpus.item(*at);
-            buckets_of(def, held, &mut tabs, by_realm, |of| {
-                if of == Of::Undecided {
-                    for kind in eval::unread_kinds(&Atom::Has(def.thing), held) {
-                        *tally.entry(kind).or_default() += 1;
+    let runs = answer::on_runs(
+        matches.at,
+        matches.workers,
+        || (),
+        |(), start, run| {
+            let mut piles: HashMap<Of, Pile, Fx> = HashMap::default();
+            let mut tabs = Tabs::new();
+            let mut tally: BTreeMap<String, usize> = BTreeMap::new();
+            for (m, at) in (start..).zip(run) {
+                let held = corpus.item(*at);
+                buckets_of(def, held, &mut tabs, by_realm, |of| {
+                    if of == Of::Undecided {
+                        for kind in eval::unread_kinds(&Atom::Has(def.thing), held) {
+                            *tally.entry(kind).or_default() += 1;
+                        }
                     }
-                }
-                piles
-                    .entry(of)
-                    .or_default()
-                    .add(scalars.as_ref().map(|s| s[m]));
-            });
-        }
-        (piles, tabs, tally)
-    });
+                    piles
+                        .entry(of)
+                        .or_default()
+                        .add(scalars.as_ref().map(|s| s[m]));
+                });
+            }
+            (piles, tabs, tally)
+        },
+    );
     // joined in the runs' order, so a tab is named by the first item met
     // in it; a closed list's spellings read once a bucket, the piles of
     // one legal spelling made one
@@ -1219,7 +1228,7 @@ fn vocabulary(
     let mut tally: BTreeMap<String, usize> = BTreeMap::new();
     for (m, held) in matches.held().enumerate() {
         let scalar = scalars.as_ref().map(|s| s[m]);
-        match eval::outcome(atom, held, &[]) {
+        match eval::outcome(atom, held, &[], &mut Readings::afresh()) {
             Outcome::Undecided => {
                 for kind in eval::unread_kinds(atom, held) {
                     *tally.entry(kind).or_default() += 1;
