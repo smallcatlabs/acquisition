@@ -767,7 +767,23 @@ pub(crate) struct Fixed {
     /// Where the item it is socketed in lies in the same body, the last
     /// of that id: none where it is socketed in none, or in an item of
     /// another location.
-    pub(crate) holder: Option<u32>,
+    pub(crate) holder: Option<Holder>,
+}
+
+/// Where an item's holder lies in its body: its row, held one above it,
+/// so that none takes no byte of its own and the fixed row is 184 bytes,
+/// not 192.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Holder(NonZeroU32);
+
+impl Holder {
+    fn of(row: u32) -> Holder {
+        Holder(NonZeroU32::MIN.saturating_add(row))
+    }
+
+    pub(crate) fn row(self) -> u32 {
+        self.0.get() - 1
+    }
 }
 
 impl Fixed {
@@ -1858,7 +1874,8 @@ impl Making {
                     .facts
                     .socketed_in
                     .as_deref()
-                    .and_then(|holder| by_id.get(holder).copied());
+                    .and_then(|holder| by_id.get(holder).copied())
+                    .map(Holder::of);
             }
         }
         Some(Body {

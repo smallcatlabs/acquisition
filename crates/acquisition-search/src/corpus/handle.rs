@@ -640,7 +640,12 @@ impl<'a> PlaceRef<'a> {
         let fixed = self.item.fixed();
         fixed.socketed_in?;
         if let Some(holder) = fixed.holder {
-            let holder = BodyRef::of(self.item.tables, self.item.table, self.item.holding, holder);
+            let holder = BodyRef::of(
+                self.item.tables,
+                self.item.table,
+                self.item.holding,
+                holder.row(),
+            );
             return (!holder.is_socketed())
                 .then(|| holder.holder_name())
                 .flatten();
