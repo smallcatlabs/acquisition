@@ -1,14 +1,12 @@
 # layout-5 — An ask reads each distinct value once
 
 ## Goal
-Every ask the yardstick times answers a million items within 100 ms.
-Three do not yet (`STEPS.md`, row 4k: `total`, `pattern`, and `line`
-and `sorted` at their edge on the synthetic world), and each spends
-its time reading the same value again for every item that has it: a
-pattern is run over a line's text a million times where the corpus
-holds some tens of thousands of distinct lines. Since `layout-4` a
-value is a number, so what a term makes of a value can be found once
-and read by number after.
+Every ask the yardstick times answers a million items within 100 ms
+(C229; `STEPS.md`, row 4k, says which do not yet). An ask reads the
+same value again for every item that has it, where the corpus holds
+each distinct value once (`reports/census.md` counts them). Since
+`layout-4` a value is a number, so what a term makes of a value can be
+found once and read by number after.
 
 ## Inputs
 - `roadmap/briefs/corpus-layout-design.md`, decisions 8 and 9.
@@ -42,9 +40,10 @@ and read by number after.
    with something unread is evaluated as every item is: the reading
    is the value's, and what is unread is the item's, decided above it.
    Ruled out: a fast evaluator beside a general one, chosen by the
-   shape of the query. Two paths must be kept equal for ever, and the
-   one fault of this series that changed an answer was a fast path
-   that dropped part of what the slow one compared.
+   shape of the query, which the design's decision 8 allowed. Two
+   paths must be kept equal for ever, and a fast path has already
+   answered wrongly in this series
+   (`roadmap/reviews/layout-4t-d4b4315a5.md`, its first finding).
 2. **Measured before it is changed.** The step's first commit is a
    record, `audits/corpus-layout-2026-12/reports/evaluation.md`: for
    `total`, `pattern`, `line`, `sorted` and `facts` at a million, where
@@ -64,28 +63,54 @@ and read by number after.
    of readings a worker fills for itself is the simple shape; one
    shared between workers is taken only if the times need it, and
    then without `unsafe`.
-6. **The oracle answers twice.** In the tests' one door every ask a
-   test makes is answered with the readings found once and with each
-   read afresh, and the two answers are equal whole: rows, counts,
-   terms, reasons and order. A switch for it exists in tests alone.
+6. **The oracle answers twice.** `tests/common/mod.rs::answer`, which
+   every `ask` of the crate's tests passes, answers its request as it
+   is (every route asked, as today) with the readings found once and
+   with each read afresh, both at one time given to both, and holds
+   the two equal whole as JSON, as `on_workers` holds the counts of
+   workers equal; what it returns is what it returned. The entry that
+   reads afresh stands beside `answer::answer_on`, for the tests and
+   the measurement, and no frontend names it. A test that answers
+   past that door (the last "Find first" command lists them) either
+   comes through it or is named in the report with why it pins
+   something evaluation does not decide.
+7. **The yardstick reads one worker too.** `corpus-bytes.rs`'s `warm`
+   honours `--workers`, and `measure.py` takes the eleven asks on one
+   worker beside the crate's own choice, into the row's section. No
+   other change to what a row reads.
+8. **Linux and Windows are read at the series' close, not here.** The
+   design's decision 11 put that reading at this step; #565 since
+   found that the yardstick reads an example where the bar is a
+   resident program's, so the platforms are read once, with the
+   programs themselves, in the step that closes the series.
 
 ## Find first
 - `git grep -nE 'fn (outcome|asked|sum|count|satisfying|scalar|texts)[[:space:]]*[(<]' -- crates/acquisition-search/src/eval.rs`:
   the evaluation's entries.
-- `git grep -nE 'Regex|is_match|TextTest' -- crates/acquisition-search/src`:
-  where a pattern meets a text.
-- `git grep -n 'fn asks' -A30 -- crates/acquisition-search/examples/corpus-bytes.rs`:
+- `git grep -nE '\.holds\(|TextTest' -- crates/acquisition-search/src`:
+  where a test meets a value; tell a text's from a number's and a
+  group's.
+- `git grep -n -A30 'fn asks' -- crates/acquisition-search/examples/corpus-bytes.rs`:
   the asks the yardstick times.
-- `STEPS.md`, "Row 4k": the commands that cut a row.
+- `grep -n '^| 4k ' audits/corpus-layout-2026-12/STEPS.md`: each ask's
+  time now; "Row 4k" below it: the commands that cut a row.
+- `git grep -nE '\.answer(_on)?\(' -- crates/acquisition-search/tests`:
+  every answer a test asks for, the door's and those past it.
 
 ## Done when
 - Row 5 of `STEPS.md` at `owner-1000000` and `w1000000`: every ask's
-  whole range is under 100 ms, on the crate's own choice of workers.
-  The same asks on one worker are in the row's section, with no bar.
+  whole range is under 100 ms on the crate's own choice of workers,
+  which is what a resident program runs (C229), and on one worker,
+  which is the design's bar for this step (its decision 10). A miss
+  on one worker alone, after the simple shape, is reported with its
+  figure and judged at the series' end with the owner, as the brief's
+  Rules say of any near miss.
 - No ask's median is over row 4k's, at any of the three worlds, by
-  more than a tenth; `one` stays under 1 ms.
-- Every memory reading row 4k met is met, and the worst beside `named`
-  and beside `total` are in the row's section.
+  more than a tenth, a median that is over taken once more alone
+  before it is called a miss; `one` stays under 1 ms.
+- Every memory reading row 4k met is met, and `reports/evaluation.md`
+  says how many bytes the readings of the heaviest ask hold at a
+  million.
 - `reports/evaluation.md` holds its before and its after.
 - Decision 6's oracle runs in the tests' one door; no golden and no
   expectation changes.
