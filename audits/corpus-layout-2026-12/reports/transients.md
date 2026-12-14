@@ -191,4 +191,72 @@ item with a stack or a tier is wide, as one outside `i32` is now.
 
 ### After
 
-Written at the step's last code commit.
+At `91347612d`, the step's last code commit, read as "Before" was, over
+the same world.
+
+| Phase | Before: peak over start / allocated / in blocks of 256 KB or more, MB (count) | After |
+| --- | --- | --- |
+| One landing (idle, the second) | 54.5 / 217.0 / 100.5 (66) | 18.6 / 81.8 / 48.1 (42) |
+| A whole load from the kept file | 143.7 / 2,282 / 287.9 (512) | 128.7 / 2,024 / 222.8 (483) |
+| `empty` (with the example's `gone` line) | 14.9 / 65.4 / 43.4 (22) | 14.3 / 33.0 / 21.0 (13) |
+| `line` | 2.0 / 30.7 / 2.3 (2) | 4.2 / 32.3 / 2.3 (2) |
+| `total` | 5.2 / 461.8 / 14.7 (40) | 7.3 / 463.6 / 14.7 (40) |
+| `facts` | 4.1 / 15.4 / 4.3 (5) | 5.4 / 13.6 / 2.3 (2) |
+| `pattern` | 2.0 / 46.8 / 3.3 (5) | 4.2 / 43.4 / 3.3 (5) |
+| `counted` | 16.4 / 49.6 / 30.5 (17) | 6.4 / 14.5 / 10.3 (11) |
+| `priced` | 2.0 / 3.7 / 2.3 (2) | 4.2 / 5.2 / 2.3 (2) |
+| `sorted` | 2.0 / 31.5 / 2.3 (2) | 5.2 / 36.1 / 2.3 (2) |
+| `named` | 44.1 / 77.9 / 40.8 (19) | 14.1 / 26.8 / 21.5 (18) |
+
+An ask's peak of about 4 MB is now the subject's own columns, which the
+tracer's 1 MB grain shows where before it fell under it; no ask holds
+more than 15 MB at once.
+
+What each change removed:
+
+- **Decision 2** (`138e923ee`, `91347612d`): L1, L3, L4 and L8, the
+  frame of the whole league, are gone from a landing; the frame is that
+  of the holdings priced again, in batches (`Taker::price`,
+  `Frame::item_in` now allocate 58 and 45 MB over a whole load and
+  nothing that stays). L2 and L6 are made at their size; L5's columns,
+  the location table's (L7) and the join's map by location are sized
+  once by their count. L9 is one column. What is left of a landing is
+  the header, the location table and the read's columns by location:
+  one block of each size a landing, the same sizes each time.
+- **Decision 3** (`203dc80ee`, `151edc034`): A1 and A2 are columns of
+  numbers sized by their run, joined once; A3 is a rank by key numbers,
+  the key a name's and a type line's places in the corpus's strings, so
+  `named` reads no text to order (315 ms at the million before, 68
+  after).
+- **Decision 4** (`1264fe77f`): L12 is gone (a location's items are read
+  into a vector of their count); L11's copies are buffers the workers
+  hand back. L10, the decode, still allocates 847 MB in small blocks over
+  the load and holds 2.6 MB.
+- **Decision 5** (`7bf1f545e`): the fixed row is 128 B, not 184: 56 MB
+  less at the million, held.
+
+**What is left at the million.** At `owner-1000000` the worst made to
+happen beside `named` reads 1,074 MB dirty (`STEPS.md`, row 4t): the
+zones hold 663 MB, which is the corpus before, the whole load after it
+and the ask; "Malloc Large (empty)" holds 281 MB. The allocator keeps the
+large blocks a landing and an ask free, as row 4 found, now of a few
+sizes rather than every size. Decision 8's readings, the same `reload`
+step at the same commit over a world made as `owner-1000000` (MB, dirty
+at the most, with `footprint`'s peak beside it):
+
+| Run | System allocator | `MallocLargeCache=0` | mimalloc, no collect |
+| --- | ---: | ---: | ---: |
+| reloads | 564 (410) | 324 (322) | 381 at the last (a first load derives, 2,313 peak) |
+| a landing beside `empty` | 722 (675) | 404 (395) | 596 (596) |
+| a landing beside `named` | 791 (701) | 434 (424) | 612 (612) |
+| a landing, idle | 579 (495) | 377 (372) | 479 (479) |
+| the worst beside `empty` | 988 (847) | 646 (541) | 795 (1,028) |
+| the worst beside `named` | 1,074 (953) | 682 (569) | 811 (1,032) |
+| the worst, idle | 830 (677) | 627 (517) | 700 (760) |
+
+With the system allocator's large cache off, dirty is the zones plus
+about 25 MB everywhere and every bar is met with room; mimalloc alone
+meets dirty but its footprint's peak passes 1,000 at the worst. The
+mimalloc build is a scratch copy of the tree whose example declares it
+(`~/.cache/acq-investigation/layout-4t/spike-mi`); the tree ships
+neither.
