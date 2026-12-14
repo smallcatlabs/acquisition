@@ -55,7 +55,7 @@ use crate::derive::{Cell, Facts, Item, Line, Piece, Property, Row, Socket, Unrea
 use crate::kept::Kept;
 use crate::price::{Column, Joined};
 
-use super::{Fx, LocationPlace};
+use super::Fx;
 
 // The roles a string is held in, each its own table: what a term reads
 // is the strings of one role, never every string.
@@ -530,7 +530,7 @@ const HEX: &[u8; 16] = b"0123456789abcdef";
 
 impl Packed {
     /// The 32 bytes of 64 lowercase hex digits, none of any other text.
-    fn hex(id: &str) -> Option<[u8; 32]> {
+    pub(crate) fn hex(id: &str) -> Option<[u8; 32]> {
         let digits = id.as_bytes();
         if digits.len() != 64 {
             return None;
@@ -714,22 +714,20 @@ fn six(item: &Item) -> Six {
     ]
 }
 
-/// One item of a body (the module doc): its id, its facts, its header,
-/// its small numbers and lists, its class and category, and where its
-/// lines and properties lie in the body's run.
+/// One item of a body (the module doc): its id, its facts but those its
+/// location says for every item ([`At`]) and those only a removed item
+/// has ([`Body::removed`]), its header, its small numbers and lists, its
+/// class and category, and where its lines and properties lie in the
+/// body's run.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Fixed {
     pub(crate) id: Packed,
-    // the facts (`derive::Facts`)
-    pub(crate) realm: Str<WORD>,
-    pub(crate) league: Option<Str<WORD>>,
-    pub(crate) location_kind: Str<WORD>,
-    pub(crate) location_id: Str<ID>,
+    // the facts (`derive::Facts`) but what its location says ([`At`])
+    // and what only a removed item has ([`Body::removed`])
     pub(crate) container: Option<Str<WORD>>,
     pub(crate) socketed_in: Option<Str<ID>>,
     pub(crate) first_seen: i64,
     pub(crate) last_seen: i64,
-    pub(crate) removed_at: Option<i64>,
     /// The three ages, where any is said: a list of three, each a
     /// [`Str`] of [`TEXT`] or none.
     pub(crate) ages: Option<ListN>,
@@ -808,32 +806,72 @@ impl Fixed {
     }
 }
 
-/// One location's items (the module doc).
+/// What a location says of every item it holds (the corpus layout's
+/// decision 11): their realm, its kind and id, and the league of each
+/// but those its body names apart ([`Body::leagues`]). Said once, on its
+/// body.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct At {
+    pub(crate) realm: Str<WORD>,
+    pub(crate) league: Option<Str<WORD>>,
+    pub(crate) kind: Str<WORD>,
+    pub(crate) id: Str<ID>,
+}
+
+/// One location's items (the module doc), one at least.
 #[derive(Debug)]
 pub(crate) struct Body {
+    /// What its location says of them all: its first item's.
+    pub(crate) at: At,
     pub(crate) fixed: Box<[Fixed]>,
     /// Each item's line, property and requirement numbers
     /// ([`LineN`], [`PropN`]), as [`Fixed::run`] places them.
     pub(crate) run: Box<[NonZeroU32]>,
+    /// Each removed item by where it lies, with when it left, in that
+    /// order: what only a removed item has. Empty under a live read.
+    pub(crate) removed: Box<[(u32, i64)]>,
+    /// Each item whose league is not [`At::league`] by where it lies,
+    /// with its own, in that order: a removed character item, which keeps
+    /// the league it left in.
+    pub(crate) leagues: Box<[(u32, Option<Str<WORD>>)]>,
 }
 
 impl Body {
-    /// What it holds, by bytes, from its lengths.
-    pub(crate) fn bytes(&self) -> (usize, usize) {
+    /// What it holds, by bytes, from its lengths: its fixed rows, its
+    /// run, and what some items have apart.
+    pub(crate) fn bytes(&self) -> (usize, usize, usize) {
         (
             std::mem::size_of_val(&*self.fixed),
             std::mem::size_of_val(&*self.run),
+            std::mem::size_of::<At>()
+                + std::mem::size_of_val(&*self.removed)
+                + std::mem::size_of_val(&*self.leagues),
         )
+    }
+
+    /// When the item at `row` left, none where it is not removed.
+    #[inline]
+    pub(crate) fn removed_at(&self, row: u32) -> Option<i64> {
+        self.removed
+            .binary_search_by_key(&row, |(at, _)| *at)
+            .ok()
+            .map(|at| self.removed[at].1)
+    }
+
+    /// The league of the item at `row`.
+    #[inline]
+    pub(crate) fn league(&self, row: u32) -> Option<Str<WORD>> {
+        match self.leagues.binary_search_by_key(&row, |(at, _)| *at) {
+            Ok(at) => self.leagues[at].1,
+            Err(_) => self.at.league,
+        }
     }
 }
 
-/// What a corpus adds to a body at a load (the module doc).
+/// What a corpus adds to a body at a load (the module doc). Its place
+/// is no part of it: the location table says it ([`Holding::location`]).
 #[derive(Debug)]
 pub(crate) struct Placement {
-    /// What the header reads of the location.
-    pub(crate) place: LocationPlace,
-    /// The reason an unread tab type adds to each item's unread.
-    pub(crate) tab_unread: Option<Unread>,
     /// The items socketed in an item of another location, each by where
     /// it lies in the body, with the name it takes: in that order.
     pub(crate) elsewhere: Box<[(u32, Option<String>)]>,
@@ -843,19 +881,9 @@ pub(crate) struct Placement {
 }
 
 impl Placement {
-    /// A placement of a location the header reads as `place`.
-    pub(crate) fn of(
-        place: LocationPlace,
-        elsewhere: Box<[(u32, Option<String>)]>,
-        prices: Column,
-    ) -> Placement {
-        let tab_unread = super::tab_type_unread(&place.place(None, None));
-        Placement {
-            place,
-            tab_unread,
-            elsewhere,
-            prices,
-        }
+    /// A placement of the names `elsewhere` and the prices `prices`.
+    pub(crate) fn of(elsewhere: Box<[(u32, Option<String>)]>, prices: Column) -> Placement {
+        Placement { elsewhere, prices }
     }
 
     /// The name an item socketed in another location's item takes: none
@@ -885,13 +913,15 @@ impl Placement {
     }
 }
 
-/// A body with its placement, and where its first item lies in the
-/// corpus's order (the module doc).
+/// A body with its placement, where its first item lies in the corpus's
+/// order, and its location's number in the corpus's location table,
+/// which says its place (the module doc).
 #[derive(Debug, Clone)]
 pub(crate) struct Holding {
     pub(crate) body: Arc<Body>,
     pub(crate) placement: Arc<Placement>,
     pub(crate) start: u32,
+    pub(crate) location: u32,
 }
 
 /// What a corpus holds of its items (the module doc): its tables, its
@@ -943,15 +973,17 @@ impl Form {
                 }
             }
         }
-        let (mut fixed, mut run, mut prices, mut placements) = (0, 0, 0, 0);
+        let (mut fixed, mut run, mut apart, mut prices, mut placements) = (0, 0, 0, 0, 0);
         for holding in &self.holdings {
-            let (f, r) = holding.body.bytes();
+            let (f, r, a) = holding.body.bytes();
             let (p, rest) = holding.placement.bytes();
-            (fixed, run, prices, placements) = (fixed + f, run + r, prices + p, placements + rest);
+            (fixed, run, apart) = (fixed + f, run + r, apart + a);
+            (prices, placements) = (prices + p, placements + rest);
         }
         bytes.extend([
             ("bodies, fixed rows", fixed),
             ("bodies, runs", run),
+            ("bodies, what their location and some items say", apart),
             ("placements, price columns", prices),
             ("placements, the rest", placements),
             (
@@ -1772,25 +1804,46 @@ impl Making {
 
     /// A location's items as a body (the module doc), each made once at
     /// its size; what they hold that no segment does is entered in the
-    /// new one. `items` lie as the location's items do.
-    pub(crate) fn body(&mut self, items: &[Kept]) -> Body {
+    /// new one. `items` lie as the location's items do; none where there
+    /// are none.
+    pub(crate) fn body(&mut self, items: &[Kept]) -> Option<Body> {
         self.body_named(items, true)
     }
 
     /// [`Making::body`], what each socketed item is socketed in found
     /// among the body's own items where `within` says so, and left to the
     /// whole corpus where it does not.
-    pub(crate) fn body_named(&mut self, items: &[Kept], within: bool) -> Body {
+    pub(crate) fn body_named(&mut self, items: &[Kept], within: bool) -> Option<Body> {
+        let first = &items.first()?.item.facts;
         self.index();
+        let at = At {
+            realm: self.string(&first.realm),
+            league: self.opt(first.league.as_deref()),
+            kind: self.string(&first.location_kind),
+            id: self.string(&first.location_id),
+        };
         let run_len: usize = items
             .iter()
             .map(|k| k.item.lines.len() + k.item.properties.len() + k.item.requirements.len())
             .sum();
         let mut run: Vec<NonZeroU32> = Vec::with_capacity(run_len);
         let mut fixed: Vec<Fixed> = Vec::with_capacity(items.len());
-        for kept in items {
-            let row = self.fixed(kept, &mut run);
-            fixed.push(row);
+        let removed = items
+            .iter()
+            .filter(|k| k.item.facts.removed_at.is_some())
+            .count();
+        let mut removed: Vec<(u32, i64)> = Vec::with_capacity(removed);
+        let mut leagues: Vec<(u32, Option<Str<WORD>>)> = Vec::new();
+        for (row, kept) in items.iter().enumerate() {
+            let facts = &kept.item.facts;
+            fixed.push(self.fixed(kept, &mut run));
+            if let Some(left) = facts.removed_at {
+                removed.push((row as u32, left));
+            }
+            let league = self.opt(facts.league.as_deref());
+            if league != at.league {
+                leagues.push((row as u32, league));
+            }
         }
         // what each socketed item is socketed in, among the body's own:
         // the last of that id, as a location's names are read
@@ -1808,10 +1861,13 @@ impl Making {
                     .and_then(|holder| by_id.get(holder).copied());
             }
         }
-        Body {
+        Some(Body {
+            at,
             fixed: fixed.into_boxed_slice(),
             run: run.into_boxed_slice(),
-        }
+            removed: removed.into_boxed_slice(),
+            leagues: leagues.into_boxed_slice(),
+        })
     }
 
     /// One item's fixed row, its lines and properties put on `run`.
@@ -1823,20 +1879,18 @@ impl Making {
             note,
             note_unread,
         } = kept;
+        // the realm, the league, the location and when it left are the
+        // body's ([`At`], [`Body::removed`])
         let Facts {
             id,
-            realm,
-            league,
-            location_kind,
-            location_id,
             container,
             socketed_in,
             first_seen,
             first_seen_age,
             last_seen,
             last_seen_age,
-            removed_at,
             removed_at_age,
+            ..
         } = &item.facts;
         let packed = match Packed::hex(id) {
             Some(bytes) => Packed { bytes, text: false },
@@ -1897,15 +1951,10 @@ impl Making {
         }
         Fixed {
             id: packed,
-            realm: self.string(realm),
-            league: self.opt(league.as_deref()),
-            location_kind: self.string(location_kind),
-            location_id: self.string(location_id),
             container: self.opt(container.as_deref()),
             socketed_in: self.opt(socketed_in.as_deref()),
             first_seen: *first_seen,
             last_seen: *last_seen,
-            removed_at: *removed_at,
             ages,
             name: self.opt(item.name.as_deref()),
             typeline: self.opt(item.typeline.as_deref()),
@@ -1981,9 +2030,10 @@ impl Making {
 
 // ---- reading a body back ---------------------------------------------------------------------
 
-/// The item a fixed row and its run say, as deriving gave it: the
-/// document a row is printed from, made where it is asked for.
-pub(crate) fn item(tables: &Tables, fixed: &Fixed, run: &[NonZeroU32]) -> Item {
+/// The item at `row` of a body, as deriving gave it: the document a row
+/// is printed from, made where it is asked for.
+pub(crate) fn item(tables: &Tables, body: &Body, row: u32) -> Item {
+    let (fixed, run) = (&body.fixed[row as usize], &*body.run);
     let text = |s: Option<Str<TEXT>>| tables.opt(s).map(str::to_string);
     let ages: [Option<String>; 3] = match fixed.ages {
         None => [None, None, None],
@@ -2014,17 +2064,17 @@ pub(crate) fn item(tables: &Tables, fixed: &Fixed, run: &[NonZeroU32]) -> Item {
     Item {
         facts: Facts {
             id: fixed.id.read(tables).to_string(),
-            realm: tables.str(fixed.realm).to_string(),
-            league: owned(tables.opt(fixed.league)),
-            location_kind: tables.str(fixed.location_kind).to_string(),
-            location_id: tables.str(fixed.location_id).to_string(),
+            realm: tables.str(body.at.realm).to_string(),
+            league: owned(tables.opt(body.league(row))),
+            location_kind: tables.str(body.at.kind).to_string(),
+            location_id: tables.str(body.at.id).to_string(),
             container: owned(tables.opt(fixed.container)),
             socketed_in: owned(tables.opt(fixed.socketed_in)),
             first_seen: fixed.first_seen,
             first_seen_age,
             last_seen: fixed.last_seen,
             last_seen_age,
-            removed_at: fixed.removed_at,
+            removed_at: body.removed_at(row),
             removed_at_age,
         },
         name: owned(tables.opt(fixed.name)),
@@ -2157,9 +2207,10 @@ pub(crate) fn listed<N: Number>(word: u32) -> Option<N> {
 
 /// What a body holds of an item, as the kept file holds it: the item as
 /// deriving gave it, with its class, category and raw note.
-pub(crate) fn kept(tables: &Tables, fixed: &Fixed, run: &[NonZeroU32]) -> Kept {
+pub(crate) fn kept(tables: &Tables, body: &Body, row: u32) -> Kept {
+    let fixed = &body.fixed[row as usize];
     Kept {
-        item: item(tables, fixed, run),
+        item: item(tables, body, row),
         class: tables.class(fixed.class).clone(),
         category: tables.category(fixed.category).clone(),
         note: tables.opt(fixed.raw_note).map(str::to_string),

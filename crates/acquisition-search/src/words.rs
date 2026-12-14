@@ -157,19 +157,23 @@ pub fn place_words(place: &crate::corpus::Place) -> String {
 /// order `place` compares these (`answer.rs`), so it orders by what a row
 /// prints.
 pub(crate) fn place_parts(place: &crate::corpus::Place) -> Vec<String> {
-    parts_of(place.parent.as_ref(), place.name.as_deref(), &place.id)
+    let parent = place.parent.as_ref().map(|p| crate::corpus::TabRef {
+        id: &p.id,
+        name: p.name.as_deref(),
+    });
+    parts_of(parent, place.name.as_deref(), &place.id)
 }
 
 /// [`place_parts`] of a place by its parts: its tab, its name and its
 /// id.
 pub(crate) fn parts_of(
-    parent: Option<&crate::corpus::Named>,
+    parent: Option<crate::corpus::TabRef<'_>>,
     name: Option<&str>,
     id: &str,
 ) -> Vec<String> {
     let mut parts = Vec::with_capacity(2);
     if let Some(parent) = parent {
-        parts.push(parent.name.as_deref().unwrap_or(&parent.id).to_string());
+        parts.push(parent.name.unwrap_or(parent.id).to_string());
     }
     // a tab's page with no name of its own is the tab's page, by its id
     parts.push(match (name, parent) {

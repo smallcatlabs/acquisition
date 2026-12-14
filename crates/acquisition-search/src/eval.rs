@@ -452,7 +452,7 @@ pub(crate) fn texts(held: ItemRef<'_>, thing: Thing) -> Vec<&str> {
         Thing::Tab if place.kind() == "stash" => place
             .name()
             .into_iter()
-            .chain(place.parent().and_then(|p| p.name.as_deref()))
+            .chain(place.parent().and_then(|p| p.name))
             .collect(),
         Thing::TabType if place.kind() == "stash" => one(place.tab_type()),
         // GGG's yes or no, as the closed set spells it (C117)

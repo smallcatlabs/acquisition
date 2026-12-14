@@ -606,7 +606,7 @@ fn bucket_of<'a>(
         eval::Bucketed::Number(_) | eval::Bucketed::Text(_) if def.thing == Thing::Tab => {
             let place = held.place();
             let (id, name) = match place.parent() {
-                Some(tab) => (tab.id.as_str(), tab.name.as_deref()),
+                Some(tab) => (tab.id, tab.name),
                 None => (place.id(), place.name()),
             };
             let at = TabAt {
@@ -820,7 +820,7 @@ fn league_twins(matches: &Matches<'_>) -> HashSet<String> {
     // coordinate; a character's each of its own, a removed one of the
     // league it left in
     for (number, run) in corpus.table.by_location(matches.scope) {
-        let read = match corpus.table.rows[number].coordinate.1.as_str() {
+        let read = match corpus.table.rows[number].row.kind.as_str() {
             "stash" => &run[..1],
             _ => run,
         };

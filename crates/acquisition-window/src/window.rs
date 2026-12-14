@@ -349,10 +349,7 @@ impl Listed<'_> {
         let Some(held) = self.picked(search) else {
             return Ok(None);
         };
-        let lies = [
-            Some(held.place().id()),
-            held.place().parent().map(|p| p.id.as_str()),
-        ];
+        let lies = [Some(held.place().id()), held.place().parent().map(|p| p.id)];
         for segment in outline.segments() {
             let Segment::Items(items) = segment else {
                 continue;

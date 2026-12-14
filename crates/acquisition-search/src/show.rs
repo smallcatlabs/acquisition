@@ -65,8 +65,8 @@ use crate::answer::{QueryInput, QueryOut};
 use crate::bind::{Bound, Query};
 use crate::class::Classed;
 use crate::corpus::{
-    Basis, LocationPlace, Place, category_tables, class_table, currency_table, facts_of, locations,
-    moved, reread, still_at,
+    Basis, Place, Table, category_tables, class_table, currency_table, facts_of, moved, reread,
+    still_at,
 };
 use crate::corpus::{BodyRef, ItemRef, Lone};
 use crate::derive::{Facts, Item, Line, derive};
@@ -720,8 +720,8 @@ fn read_one(
                     let stored = std::mem::take(&mut row.body);
                     let note = (std::mem::take(&mut row.note), row.note_unread);
                     let facts = facts_of(row);
-                    let place = LocationPlace::of(
-                        &locations(header),
+                    let place = Table::around(
+                        header,
                         &facts.realm,
                         facts.league.as_deref(),
                         &facts.location_kind,
@@ -729,21 +729,14 @@ fn read_one(
                     );
                     // the listing state of the item's league, or of every
                     // league of its realm where it has none
-                    let leagues = price::leagues(
-                        &header
-                            .locations
-                            .iter()
-                            .filter(|l| {
-                                l.removed_at.is_none()
-                                    && l.realm == facts.realm
-                                    && facts
-                                        .league
-                                        .as_ref()
-                                        .is_none_or(|league| l.league.as_ref() == Some(league))
-                            })
-                            .cloned()
-                            .collect::<Vec<LocationRow>>(),
-                    );
+                    let leagues = price::leagues(header.locations.iter().filter(|l| {
+                        l.removed_at.is_none()
+                            && l.realm == facts.realm
+                            && facts
+                                .league
+                                .as_ref()
+                                .is_none_or(|league| l.league.as_ref() == Some(league))
+                    }));
                     let item = derive(facts, &stored);
                     return Ok(Ok((basis, place, item, stored, leagues, note)));
                 }
@@ -778,7 +771,8 @@ fn read_one(
         note,
         note_unread,
     };
-    let unpriced = Lone::of(kept, place, price::Joined::uncovered());
+    let (table, location) = place;
+    let unpriced = Lone::of(kept, table, location, price::Joined::uncovered());
     let joined = {
         let item = unpriced.item();
         let at = item.place();

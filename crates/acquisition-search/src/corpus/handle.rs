@@ -34,7 +34,7 @@ use std::num::NonZeroU32;
 use std::sync::Arc;
 
 use super::form::{self, Fixed, Form, Holding, LineN, LineRec, PropN, PropRec, Segment, Tables};
-use super::{Held, LocationPlace, Named, Place};
+use super::{Held, Named, Place, TabRef, Table};
 use crate::category::Category;
 use crate::class::Classed;
 use crate::derive::{Cell, Item, Numbers, Socket, Unread};
@@ -49,6 +49,7 @@ pub struct BodyRef<'a> {
     tables: &'a Tables,
     body: &'a form::Body,
     fixed: &'a Fixed,
+    row: u32,
     /// The reason its place adds to its unread.
     tab: Option<&'a Unread>,
 }
@@ -58,6 +59,8 @@ pub struct BodyRef<'a> {
 #[derive(Debug, Clone, Copy)]
 pub struct ItemRef<'a> {
     tables: &'a Tables,
+    /// The location table, which says its place.
+    table: &'a Table,
     holding: &'a Holding,
     row: u32,
 }
@@ -133,17 +136,19 @@ impl<'a> BodyRef<'a> {
             tables,
             body,
             fixed: &body.fixed[row as usize],
+            row,
             tab: None,
         }
     }
 
     #[inline]
-    fn of(tables: &'a Tables, holding: &'a Holding, row: u32) -> BodyRef<'a> {
+    fn of(tables: &'a Tables, table: &'a Table, holding: &'a Holding, row: u32) -> BodyRef<'a> {
         BodyRef {
             tables,
             body: &holding.body,
             fixed: &holding.body.fixed[row as usize],
-            tab: holding.placement.tab_unread.as_ref(),
+            row,
+            tab: table.unread(holding.location as usize),
         }
     }
 
@@ -151,7 +156,7 @@ impl<'a> BodyRef<'a> {
     /// print it: the printing's door, and no other reader's. Made from
     /// the normal form, with what its place adds to its unread.
     pub fn document(self) -> Cow<'a, Item> {
-        let mut item = form::item(self.tables, self.fixed, &self.body.run);
+        let mut item = form::item(self.tables, self.body, self.row);
         item.unread.extend(self.tab.cloned());
         Cow::Owned(item)
     }
@@ -159,7 +164,7 @@ impl<'a> BodyRef<'a> {
     /// What is kept of it (`kept.rs`): its document without what its
     /// place adds, its class, its category and its raw note.
     pub(crate) fn kept(self) -> Kept {
-        form::kept(self.tables, self.fixed, &self.body.run)
+        form::kept(self.tables, self.body, self.row)
     }
 
     #[inline]
@@ -169,7 +174,7 @@ impl<'a> BodyRef<'a> {
 
     #[inline]
     pub fn realm(self) -> &'a str {
-        self.tables.str(self.fixed.realm)
+        self.tables.str(self.body.at.realm)
     }
 
     #[inline]
@@ -237,7 +242,7 @@ impl<'a> BodyRef<'a> {
         super::cell_at(
             cell,
             self.fixed.socketed_in.is_some(),
-            self.tables.str(self.fixed.location_kind),
+            self.tables.str(self.body.at.kind),
             self.tables.opt(self.fixed.container),
         )
     }
@@ -363,7 +368,7 @@ impl<'a> BodyRef<'a> {
     /// Whether it is removed.
     #[inline]
     pub(crate) fn removed(self) -> bool {
-        self.fixed.removed_at.is_some()
+        self.body.removed_at(self.row).is_some()
     }
 }
 
@@ -440,10 +445,11 @@ impl<'a> SocketRead<'a> {
 impl<'a> ItemRef<'a> {
     /// The item at `at` of a corpus's form: the corpus's alone.
     #[inline]
-    pub(super) fn at(form: &'a Form, at: usize) -> ItemRef<'a> {
+    pub(super) fn at(form: &'a Form, table: &'a Table, at: usize) -> ItemRef<'a> {
         let (holding, row) = form.at(at);
         ItemRef {
             tables: &form.tables,
+            table,
             holding,
             row,
         }
@@ -462,7 +468,7 @@ impl<'a> ItemRef<'a> {
     /// What the body says.
     #[inline]
     pub fn body(self) -> BodyRef<'a> {
-        BodyRef::of(self.tables, self.holding, self.row)
+        BodyRef::of(self.tables, self.table, self.holding, self.row)
     }
 
     /// The item as a document ([`BodyRef::document`]): with what its place
@@ -570,48 +576,51 @@ impl PartialEq for ItemRef<'_> {
 }
 
 impl<'a> PlaceRef<'a> {
+    /// Its location's number in the location table.
     #[inline]
-    fn location(self) -> &'a LocationPlace {
-        &self.item.holding.placement.place
+    fn location(self) -> usize {
+        self.item.holding.location as usize
     }
 
     #[inline]
     pub fn realm(self) -> &'a str {
-        self.item.tables.str(self.item.fixed().realm)
+        self.item.tables.str(self.item.holding.body.at.realm)
     }
 
     #[inline]
     pub fn league(self) -> Option<&'a str> {
-        self.item.tables.opt(self.item.fixed().league)
+        self.item
+            .tables
+            .opt(self.item.holding.body.league(self.item.row))
     }
 
     /// `stash` or `character`.
     #[inline]
     pub fn kind(self) -> &'a str {
-        self.item.tables.str(self.item.fixed().location_kind)
+        self.item.tables.str(self.item.holding.body.at.kind)
     }
 
     #[inline]
     pub fn id(self) -> &'a str {
-        self.item.tables.str(self.item.fixed().location_id)
+        self.item.tables.str(self.item.holding.body.at.id)
     }
 
     /// The location's name as GGG gives it ([`Place::name`]).
     #[inline]
     pub fn name(self) -> Option<&'a str> {
-        self.location().name.as_deref()
+        self.item.table.name(self.location())
     }
 
     /// GGG's `type` of the tab ([`Place::tab_type`]).
     #[inline]
     pub fn tab_type(self) -> Option<&'a str> {
-        self.location().tab_type.as_deref()
+        self.item.table.tab_type(self.location())
     }
 
     /// A substash's tab.
     #[inline]
-    pub fn parent(self) -> Option<&'a Named> {
-        self.location().parent.as_ref()
+    pub fn parent(self) -> Option<TabRef<'a>> {
+        self.item.table.parent(self.location())
     }
 
     #[inline]
@@ -631,7 +640,7 @@ impl<'a> PlaceRef<'a> {
         let fixed = self.item.fixed();
         fixed.socketed_in?;
         if let Some(holder) = fixed.holder {
-            let holder = BodyRef::of(self.item.tables, self.item.holding, holder);
+            let holder = BodyRef::of(self.item.tables, self.item.table, self.item.holding, holder);
             return (!holder.is_socketed())
                 .then(|| holder.holder_name())
                 .flatten();
@@ -654,7 +663,7 @@ impl<'a> PlaceRef<'a> {
     /// When the location was last fetched ([`Place::fetched_at`]).
     #[inline]
     pub fn fetched_at(self) -> Option<i64> {
-        self.location().fetched_at
+        self.item.table.fetched_at(self.location())
     }
 
     /// Whether the tab is public ([`Place::public`]).
@@ -667,30 +676,32 @@ impl<'a> PlaceRef<'a> {
     /// ([`Place::remove_only`]).
     #[inline]
     pub fn remove_only(self) -> Option<bool> {
-        self.location().remove_only
+        self.item.table.remove_only(self.location())
     }
 
     /// The place as a row prints it.
     pub fn made(self) -> Place {
-        let location = self.location();
         Place {
             realm: self.realm().to_string(),
             league: self.league().map(str::to_string),
             kind: self.kind().to_string(),
             id: self.id().to_string(),
-            name: location.name.clone(),
-            tab_type: location.tab_type.clone(),
-            parent: location.parent.clone(),
+            name: self.name().map(str::to_string),
+            tab_type: self.tab_type().map(str::to_string),
+            parent: self.parent().map(|tab| Named {
+                id: tab.id.to_string(),
+                name: tab.name.map(str::to_string),
+            }),
             container: self.container().map(str::to_string),
             socketed_in: self.socketed_in().map(|id| Named {
                 id: id.to_string(),
                 name: self.holder_name(),
             }),
             cell: self.cell(),
-            fetched_at: location.fetched_at,
+            fetched_at: self.fetched_at(),
             fetched_at_age: None,
             public: self.public(),
-            remove_only: location.remove_only,
+            remove_only: self.remove_only(),
         }
     }
 }
@@ -845,34 +856,40 @@ impl<'a> PropRef<'a> {
 }
 
 /// One item held as a corpus holds each of its items, outside any
-/// corpus: `show`'s item, and a test's. Its own tables, body and
-/// placement, read through the one set of handles.
+/// corpus: `show`'s item, and a test's. Its own tables, body, placement
+/// and location table, read through the one set of handles.
 #[derive(Debug)]
 pub(crate) struct Lone {
     form: Form,
+    table: Table,
 }
 
 impl Lone {
-    /// The item `kept` lies as at `place`, with `joined` its price.
-    pub(crate) fn of(kept: Kept, place: LocationPlace, joined: Joined) -> Lone {
+    /// The item `kept` lies as at the location `location` of `table`,
+    /// with `joined` its price.
+    pub(crate) fn of(kept: Kept, table: Table, location: usize, joined: Joined) -> Lone {
         let mut making = form::Making::over(&Tables::default());
         let body = making.body(std::slice::from_ref(&kept));
         let tables = making.tables().unwrap_or_default();
-        let placement =
-            form::Placement::of(place, Box::new([]), Column::of(std::iter::once(joined)));
-        let holding = Holding {
-            body: Arc::new(body),
-            placement: Arc::new(placement),
-            start: 0,
-        };
+        let placement = form::Placement::of(Box::new([]), Column::of(std::iter::once(joined)));
+        let holdings = body
+            .map(|body| Holding {
+                body: Arc::new(body),
+                placement: Arc::new(placement),
+                start: 0,
+                location: location as u32,
+            })
+            .into_iter()
+            .collect();
         Lone {
-            form: Form::of(tables, vec![holding]),
+            form: Form::of(tables, holdings),
+            table,
         }
     }
 
     /// The item.
     pub(crate) fn item(&self) -> ItemRef<'_> {
-        ItemRef::at(&self.form, 0)
+        ItemRef::at(&self.form, &self.table, 0)
     }
 
     /// The item priced at `joined`, its body as it was.
@@ -883,15 +900,14 @@ impl Lone {
             ..
         } = self.form;
         for holding in &mut holdings {
-            let place = holding.placement.place.clone();
             holding.placement = Arc::new(form::Placement::of(
-                place,
                 Box::new([]),
                 Column::of(std::iter::once(joined.clone())),
             ));
         }
         Lone {
             form: Form::of(tables, holdings),
+            table: self.table,
         }
     }
 }
@@ -907,7 +923,7 @@ pub(super) fn socketed_in<'a>(
 
 /// The league the item at `row` of `body` sits in.
 pub(super) fn league<'a>(tables: &'a Tables, body: &'a form::Body, row: u32) -> Option<&'a str> {
-    tables.opt(body.fixed[row as usize].league)
+    tables.opt(body.league(row))
 }
 
 /// The item at `row` of `body` as the price's join asks it
@@ -917,7 +933,7 @@ pub(super) fn asked<'a>(tables: &'a Tables, body: &'a form::Body, row: u32) -> A
     let fixed = item.fixed;
     Asked {
         id: item.id().text(),
-        removed: fixed.removed_at.is_some(),
+        removed: item.removed(),
         socketed: fixed.socketed_in.is_some(),
         note: tables.opt(fixed.raw_note),
         note_unread: fixed.note_unread,

@@ -580,13 +580,14 @@ impl Priced {
 /// characters and nothing else (the module doc).
 pub(crate) type Leagues = BTreeSet<(String, String)>;
 
-pub(crate) fn leagues(locations: &[LocationRow]) -> Leagues {
+pub(crate) fn leagues<'a>(locations: impl IntoIterator<Item = &'a LocationRow> + Clone) -> Leagues {
     let mut leagues: Leagues = locations
-        .iter()
+        .clone()
+        .into_iter()
         .filter_map(|l| l.league.clone().map(|league| (l.realm.clone(), league)))
         .collect();
     for l in locations
-        .iter()
+        .into_iter()
         .filter(|l| l.kind == "character" && l.league.is_none())
     {
         if !leagues.iter().any(|(realm, _)| *realm == l.realm) {
@@ -726,10 +727,29 @@ impl Column {
 /// reading of it there ([`Container`]). An item's price is a function of
 /// its id, its note, this and the frame's rows alone
 /// (`Frame::item_in`), so where this and the rows stand its prices do.
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) struct Rested {
-    pub(crate) frame: (String, String),
-    pub(crate) container: Container,
+/// Held as the SHA-256 of the three as `Debug` writes them, so a corpus
+/// keeps 32 bytes a location of it and no allocation (the corpus
+/// layout's decision 11): two that differ are told apart but where the
+/// digest collides.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Rested([u8; 32]);
+
+impl Rested {
+    fn of(realm: &str, league: &str, container: &Container) -> Rested {
+        use sha2::Digest as _;
+        use std::fmt::Write as _;
+        struct Fed(sha2::Sha256);
+        impl std::fmt::Write for Fed {
+            fn write_str(&mut self, s: &str) -> std::fmt::Result {
+                self.0.update(s.as_bytes());
+                Ok(())
+            }
+        }
+        let mut fed = Fed(sha2::Sha256::new());
+        // each part quoted or braced by `Debug`, so no two run together
+        let _ = write!(fed, "{realm:?}{league:?}{container:?}");
+        Rested(fed.0.finalize().into())
+    }
 }
 
 /// The rows one frame was read with, as values: the intent's, which a
@@ -754,7 +774,7 @@ pub(crate) struct Block<'a> {
     pub(crate) id: &'a str,
     pub(crate) league: Option<&'a str>,
     pub(crate) range: std::ops::Range<usize>,
-    pub(crate) was: Option<&'a Option<Rested>>,
+    pub(crate) was: Option<Option<Rested>>,
 }
 
 /// What a join made beside the prices it put: what each block's prices
@@ -831,12 +851,9 @@ pub(crate) fn join_blocks<'a>(
                     if !taker.takes_at(block.realm, block.kind, block.league, block.id) {
                         return true;
                     }
-                    let now = Rested {
-                        frame: (realm.clone(), league.clone()),
-                        container: taker.maker.container(block.kind, block.id),
-                    };
-                    joining.carried[b] =
-                        matches!(block.was, Some(Some(was)) if *was == now) && stand();
+                    let container = taker.maker.container(block.kind, block.id);
+                    let now = Rested::of(realm, league, &container);
+                    joining.carried[b] = block.was == Some(Some(now)) && stand();
                     put(
                         b,
                         (!joining.carried[b]).then(|| {
@@ -846,7 +863,7 @@ pub(crate) fn join_blocks<'a>(
                                 if asked.removed {
                                     Joined::removed()
                                 } else {
-                                    taker.price(asked, &now.container)
+                                    taker.price(asked, &container)
                                 }
                             }))
                         }),

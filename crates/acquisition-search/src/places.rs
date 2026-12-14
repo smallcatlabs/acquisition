@@ -889,9 +889,7 @@ fn tallied(
         let league = (place.kind() == "stash").then_some(place.league().unwrap_or(""));
         *lying.entry((place.kind(), place.id(), league)).or_default() += 1;
         if let Some(tab) = place.parent() {
-            *paged
-                .entry((place.kind(), tab.id.as_str(), league))
-                .or_default() += 1;
+            *paged.entry((place.kind(), tab.id, league)).or_default() += 1;
         }
         named.entry(held.id()).or_default().push(*held);
     }

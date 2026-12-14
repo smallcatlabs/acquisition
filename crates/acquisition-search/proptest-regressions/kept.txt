@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 548a9b29d84a274e0c5a0758243484e7f11f8813daac8b4da7068539c7ccdb0a # shrinks to ops = [(FetchTab { league: 1, tab: 1, items: [], subs: [0] }, false), (ListTabs { league: 1, tabs: [] }, false)], every = false
