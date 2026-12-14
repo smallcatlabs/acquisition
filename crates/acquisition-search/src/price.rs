@@ -66,8 +66,8 @@
 //!   (`Store::narrow_pricing_frame`), a batch of locations a frame, the
 //!   rest of the frame read once a league (`Store::pricing_frame_head`),
 //!   so a landing reads the frame of what it prices again, a load reads
-//!   each row of the league once, and a load holds a batch's frame beside
-//!   the corpus, never the league's.
+//!   a league's head once, and a load holds a batch's frame beside the
+//!   corpus, never the league's.
 //! - **`price.amount` is the number the price states**: a decimal price's
 //!   decimal, a bulk ratio's `wanted` (C67); `price.lot` is the ratio's
 //!   lot, and a decimal price lacks it — what the owner or the game wrote,

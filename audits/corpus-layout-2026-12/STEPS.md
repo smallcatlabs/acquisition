@@ -444,7 +444,10 @@ Against the brief's done-when:
 - **No ask's median over 1.1 times row 4t's:** **missed by `empty` at
   `owner-1000000`**, 13.9 against 12.3 (1.13; its range 12.2 to 14.8),
   where the first take read 12.4 over the same ask's code: the fix
-  round changed nothing an ask runs. Every other ask is met at both:
+  round changed nothing an ask runs. The `warm` step taken once more
+  at the same commit (`layout-4k/warm-again`) read it 12.0 (11.7 to
+  12.5): the 13.9 was the take, not the code. Every other ask is met
+  at both:
   the largest are `named` at `owner-1000000`, 72.7 against 67.8 (1.07),
   and `facts` at `w1000000`, 19.1 against 17.8 (1.07).
 - **The decoder's property test reads the new form,** and **the oracle
