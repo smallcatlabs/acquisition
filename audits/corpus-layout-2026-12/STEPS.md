@@ -370,11 +370,24 @@ tables once, 6.02 MB; counted once a copy they are 137 MB, 130 B an item
 more: 341 by the lengths, 432 by the zones (298, 4 and 130), 549 by
 dirty.
 
-What the row says beyond the bars: the one miss, and the ceiling's by
-dirty, are the large blocks the system allocator keeps, not what is
-live. With `MallocLargeCache=0` in the process's environment the same
-worst reads 682 dirty, the zones plus about 25 MB; decision 8's readings
-are in `transients.md`'s "After". Held fell 99 B an item at the owner's
+A second take of the memory cells at `owner-1000000`, at `0ec329767`
+(the row's code and the place order's fix), from a clone of the world
+and a scratch driver (`reports/transients.md`, "The allocator, six
+ways", arrangement 1): the reloads 578 (peak 407); a landing beside
+`named` 814 (756); the worst beside `empty` 736 (867) and beside
+`named` **811 dirty, peak 1,006**. So the worst beside `named` reads
+1,074 and 934 in one take and 811 and 1,006 in the other: at the bar,
+over it by one reading or the other each time, and not under it with
+room.
+
+What the row says beyond the bars: what is live at the worst is well
+under the bar, and what is over it is large blocks a whole load frees
+and the system's allocator keeps. With that cache off the same worst
+reads 683 dirty and peaks at 556. No allocator the tree could ship
+gives that: six arrangements were read, and mimalloc peaks higher than
+the system's (`transients.md`). So C213 stands as it is, and the miss
+is carried to `layout-4k`, which makes the whole load anew and so
+decides what blocks it frees. Held fell 99 B an item at the owner's
 shape, 56 of them the fixed row, the rest the load's freed blocks no
 longer kept at rest.
 

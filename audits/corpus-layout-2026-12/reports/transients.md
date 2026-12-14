@@ -260,3 +260,48 @@ meets dirty but its footprint's peak passes 1,000 at the worst. The
 mimalloc build is a scratch copy of the tree whose example declares it
 (`~/.cache/acq-investigation/layout-4t/spike-mi`); the tree ships
 neither.
+
+### The allocator, six ways
+
+The owner ruled the allocator in play (#202, 2026-12-13), so it was
+measured before it was changed. At `owner-1000000`, one scratch clone at
+`0ec329767` and clones of the worlds under
+`~/.cache/acq-investigation/layout-4t-alloc/`, each arrangement one run
+alone on a settled machine under `caffeinate`, one take each;
+`sum.py <arrangement> [world]` there reprints each figure. Cells are MB,
+dirty bytes at the most and the process's peak footprint; nothing was
+swapped. The asks are warm medians in ms.
+
+| Arrangement | Reloads | A landing beside `named` | The worst beside `empty` | The worst beside `named` | `empty` · `counted` · `scoped` · `named` · `pattern` | A kept load |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1. The system's allocator, as shipped | 578 / 407 | 814 / 756 | 736 / 867 | 811 / **1,006** | 12.0 · 22.9 · 31.4 · 70.0 · 198 | 6,427 ms, peak 550 |
+| 2. The system's, `MallocLargeCache=0` in the environment | 323 / 329 | 435 / 421 | 655 / 530 | 683 / 556 | 15.4 · 26.4 · 36.1 · 76.4 · 193 | 6,472 ms, peak 507 |
+| 3. The system's, `malloc_zone_pressure_relief(NULL, 0)` after a corpus replaces another | 619 / 404 | 795 / 745 | 736 / 860 | 812 / 969 | not run | not run |
+| 4. mimalloc, the workspace's | 393 / 828 | 605 / 611 | 798 / **1,037** | 802 / **1,022** | 11.6 · 22.3 · 27.2 · 70.0 · 194 | 5,991 ms, peak 536 |
+| 5. mimalloc, `mi_collect(true)` at the same point | 354 / 782 | 591 / 591 | 783 / **1,038** | 818 / **1,028** | not run | not run |
+| 6. mimalloc, its purge delay 0 | 354 / 695 | 454 / 539 | 693 / **1,019** | 682 / 982 | 13.2 · 23.9 · 30.0 · 71.5 · 180 | 6,067 ms, peak 541 |
+
+- **Only the second meets every bar,** at `w1000000` too (reloads 388 /
+  373; the worst beside `named` 825 / 792). A program cannot set that
+  variable for itself before it starts: it would start itself again
+  with it set, or a launcher would. It does nothing off macOS, and the
+  small asks cost 10 to 30% more under it.
+- **The pressure relief frees nothing:** 0 bytes on each of 73 calls.
+- **mimalloc does not hold the bar.** Its dirty bytes are lower and its
+  peak is higher than the system's in every reading, a collect lowers
+  no peak, and a purge delay of 0 leaves the worst inside the noise of
+  one take. Its heap is not in malloc's zones: `vmmap` shows it as
+  "IOAccelerator", the name of the VM tag mimalloc gives its memory.
+- **`acq web` allocates through mimalloc (C213),** so the fourth row is
+  nearer what that program does than the yardstick's, which reads an
+  example on the system's allocator. No row of `STEPS.md` reads `acq
+  web`, `acq-mcp` or the desktop window themselves.
+- **One take each.** The control's worst beside `named` read 811 /
+  1,006 here and 1,074 / 934 in row 4t: the worst dirty and the worst
+  peak trade places between takes. `ru_maxrss` reads higher than
+  `footprint`'s peak: 835 against 556 at the second arrangement's
+  worst.
+
+What it decides: no allocator is changed. What is over the bar is what
+a whole load frees in large blocks, and the next step makes that load
+anew.
