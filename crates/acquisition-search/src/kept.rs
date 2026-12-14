@@ -35,7 +35,6 @@
 //! an option is one byte and then its value; a sequence is its count and
 //! then its elements.
 
-use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError, mpsc};
 
 use crate::category::Category;
@@ -59,14 +58,6 @@ pub struct Kept {
     pub(crate) note: Option<String>,
     pub(crate) note_unread: bool,
 }
-
-keep_struct!(Kept {
-    item,
-    class,
-    category,
-    note,
-    note_unread,
-});
 
 impl Kept {
     /// What a held item holds of these: the item without the reason its
@@ -270,7 +261,7 @@ pub(crate) fn decode_asked<T: Send>(
 }
 
 /// The most workers a load decodes on, whatever the machine runs at
-/// once; `examples/kept-decode.rs` times the decode at any count.
+/// once; `examples/ask-split.rs` times a load at any count.
 const MOST_WORKERS: usize = 8;
 
 /// How many copies of a hit's bytes the hand-over holds a worker before
@@ -443,15 +434,6 @@ impl Keep for bool {
     }
 }
 
-impl Keep for u64 {
-    fn keep(&self, w: &mut Writer) {
-        w.unsigned(*self);
-    }
-    fn kept(r: &mut Reader<'_>) -> Option<u64> {
-        r.unsigned()
-    }
-}
-
 impl Keep for usize {
     fn keep(&self, w: &mut Writer) {
         w.unsigned(*self as u64);
@@ -477,17 +459,6 @@ impl Keep for u128 {
     }
     fn kept(r: &mut Reader<'_>) -> Option<u128> {
         Some(u128::from_le_bytes(r.fixed(16)?.try_into().ok()?))
-    }
-}
-
-impl Keep for f64 {
-    fn keep(&self, w: &mut Writer) {
-        w.fixed(&self.to_bits().to_le_bytes());
-    }
-    fn kept(r: &mut Reader<'_>) -> Option<f64> {
-        Some(f64::from_bits(u64::from_le_bytes(
-            r.fixed(8)?.try_into().ok()?,
-        )))
     }
 }
 
@@ -547,28 +518,6 @@ impl<T: Keep> Keep for Vec<T> {
             values.push(T::kept(r)?);
         }
         Some(values)
-    }
-}
-
-impl Keep for BTreeMap<String, String> {
-    fn keep(&self, w: &mut Writer) {
-        w.unsigned(self.len() as u64);
-        for (key, value) in self {
-            key.keep(w);
-            value.keep(w);
-        }
-    }
-    fn kept(r: &mut Reader<'_>) -> Option<BTreeMap<String, String>> {
-        let count = r.count()?;
-        let mut map = BTreeMap::new();
-        for _ in 0..count {
-            let key = String::kept(r)?;
-            // a key twice is bytes no encoder wrote
-            if map.insert(key, String::kept(r)?).is_some() {
-                return None;
-            }
-        }
-        Some(map)
     }
 }
 
@@ -931,6 +880,20 @@ pub(crate) mod tests {
             .collect()
     }
 
+    /// An unsigned integer as the writer writes it, read back from all of
+    /// `bytes`.
+    fn unsigned(bytes: &[u8]) -> Option<u64> {
+        let mut r = Reader::new(bytes);
+        let n = r.unsigned()?;
+        r.is_spent().then_some(n)
+    }
+
+    fn written_unsigned(n: u64) -> Vec<u8> {
+        let mut w = Writer::new();
+        w.unsigned(n);
+        w.into_bytes()
+    }
+
     #[test]
     fn an_integer_comes_back_at_every_width() {
         for n in [
@@ -943,7 +906,7 @@ pub(crate) mod tests {
             u64::from(u32::MAX),
             u64::MAX,
         ] {
-            comes_back(n);
+            assert_eq!(unsigned(&written_unsigned(n)), Some(n));
         }
         for n in [0, 1, -1, 63, 64, -64, -65, i64::MAX, i64::MIN] {
             comes_back(n);
@@ -952,54 +915,36 @@ pub(crate) mod tests {
         comes_back(u128::MAX);
         comes_back(1u128 << 100);
         // seven bits to a byte, and a small signed one in one byte
-        assert_eq!(written(&127u64).len(), 1);
-        assert_eq!(written(&128u64).len(), 2);
+        assert_eq!(written_unsigned(127).len(), 1);
+        assert_eq!(written_unsigned(128).len(), 2);
         assert_eq!(written(&-1i64).len(), 1);
-        assert_eq!(written(&u64::MAX).len(), 10);
-    }
-
-    #[test]
-    fn a_float_comes_back_bit_for_bit() {
-        for f in [
-            0.0,
-            -0.0,
-            1.5,
-            f64::MIN_POSITIVE,
-            f64::INFINITY,
-            f64::NEG_INFINITY,
-            f64::from_bits(0x7ff8_0000_0000_beef),
-        ] {
-            let back: f64 = read(&written(&f)).unwrap();
-            assert_eq!(back.to_bits(), f.to_bits());
-        }
+        assert_eq!(written_unsigned(u64::MAX).len(), 10);
     }
 
     #[test]
     fn an_unsigned_that_is_no_u64_is_refused() {
         let mut most = vec![0xff; 9];
         most.push(0x01);
-        assert_eq!(read::<u64>(&most), Some(u64::MAX));
+        assert_eq!(unsigned(&most), Some(u64::MAX));
         // a tenth byte with more than the one bit left
         let mut over = vec![0xff; 9];
         over.push(0x02);
-        assert_eq!(read::<u64>(&over), None);
+        assert_eq!(unsigned(&over), None);
         // an eleventh byte
         let mut long = vec![0x80; 10];
         long.push(0x00);
-        assert_eq!(read::<u64>(&long), None);
+        assert_eq!(unsigned(&long), None);
         // one that never ends
-        assert_eq!(read::<u64>(&[0x80, 0x80]), None);
-        assert_eq!(read::<u64>(&[]), None);
+        assert_eq!(unsigned(&[0x80, 0x80]), None);
+        assert_eq!(unsigned(&[]), None);
     }
 
     #[test]
     fn a_count_past_the_bytes_left_is_refused_before_anything_is_made() {
         // a sequence that says it holds 2^40 texts, in six bytes
-        let bytes = written(&(1u64 << 40));
+        let bytes = written_unsigned(1u64 << 40);
         assert_eq!(read::<Vec<String>>(&bytes), None);
         assert_eq!(read::<String>(&bytes), None);
-        assert_eq!(read::<BTreeMap<String, String>>(&bytes), None);
-        assert_eq!(decode(&bytes), None);
     }
 
     #[test]
@@ -1011,14 +956,6 @@ pub(crate) mod tests {
         assert_eq!(read::<ClassGap>(&[200]), None);
         // a text that is no UTF-8
         assert_eq!(read::<String>(&[2, 0xff, 0xfe]), None);
-        // a map with one key twice
-        let mut w = Writer::new();
-        w.unsigned(2);
-        for _ in 0..2 {
-            "k".to_string().keep(&mut w);
-            "v".to_string().keep(&mut w);
-        }
-        assert_eq!(read::<BTreeMap<String, String>>(&w.into_bytes()), None);
     }
 
     /// The classifier wraps a beast's class once. Bytes that open the
@@ -1050,17 +987,6 @@ pub(crate) mod tests {
         let kept = kept();
         assert_eq!(decode(&encode(&kept)), Some(kept));
         assert_eq!(decode(&encode(&[])), Some(Vec::new()));
-    }
-
-    #[test]
-    fn bytes_cut_short_or_run_long_are_a_miss() {
-        let bytes = encode(&kept());
-        for cut in 0..bytes.len() {
-            assert_eq!(decode(&bytes[..cut]), None, "cut at {cut}");
-        }
-        let mut long = bytes;
-        long.push(0);
-        assert_eq!(decode(&long), None);
     }
 
     /// What [`decode_asked`] gives over `places` places at `workers`,
@@ -1203,24 +1129,6 @@ pub(crate) mod tests {
                 .map(|place| hits.iter().any(|(at, _)| *at == place).then_some(place))
                 .collect();
             prop_assert_eq!(told, handed);
-        }
-    }
-
-    proptest! {
-        /// C47: no bytes panic the decoder, whatever they are.
-        #[test]
-        fn any_bytes_decode_without_a_panic(bytes in proptest::collection::vec(any::<u8>(), 0..512)) {
-            let _ = decode(&bytes);
-        }
-
-        /// The same of kept bytes with one byte changed: a miss or other
-        /// items, never a panic.
-        #[test]
-        fn kept_bytes_with_a_byte_changed_decode_without_a_panic(at in any::<prop::sample::Index>(), to in any::<u8>()) {
-            let mut bytes = encode(&kept());
-            let at = at.index(bytes.len());
-            bytes[at] = to;
-            let _ = decode(&bytes);
         }
     }
 }

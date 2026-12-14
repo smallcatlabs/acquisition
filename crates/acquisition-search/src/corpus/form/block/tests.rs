@@ -98,6 +98,35 @@ fn a_body_comes_back_from_its_block_as_deriving_gave_it() {
     assert_eq!(block.write(), bytes);
 }
 
+/// A line's numbers and its rows' come back bit for bit: a negative
+/// zero, the infinities and a NaN with its payload, which `==` on a
+/// number does not compare.
+#[test]
+fn a_number_comes_back_bit_for_bit() {
+    let numbers = [
+        0.0,
+        -0.0,
+        1.5,
+        f64::MIN_POSITIVE,
+        f64::INFINITY,
+        f64::NEG_INFINITY,
+        f64::from_bits(0x7ff8_0000_0000_beef),
+    ];
+    let mut items = items();
+    items.truncate(1);
+    let line = &mut items[0].item.lines[0];
+    line.numbers = numbers.iter().copied().map(Some).collect();
+    line.rows[0].numbers = numbers.iter().rev().copied().map(Some).collect();
+    let (tables, body) = loaded(&Tables::default(), &bytes_of(&items)).unwrap();
+    let line = &kept(&tables, body.as_ref())[0].item.lines[0];
+    let bits = |numbers: &[Option<f64>]| -> Vec<Option<u64>> {
+        numbers.iter().map(|n| n.map(f64::to_bits)).collect()
+    };
+    let held = &items[0].item.lines[0];
+    assert_eq!(bits(&line.numbers), bits(&held.numbers));
+    assert_eq!(bits(&line.rows[0].numbers), bits(&held.rows[0].numbers));
+}
+
 #[test]
 fn bytes_cut_short_or_run_long_are_a_miss() {
     let bytes = bytes_of(&items());
