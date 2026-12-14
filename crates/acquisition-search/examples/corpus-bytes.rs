@@ -80,8 +80,9 @@
 //! - `doubling`: writes; the worst made to happen (the corpus layout's decision
 //!   10). A holder loads, then the first tab is recorded again and again,
 //!   each time with a text on each of its items that no earlier landing
-//!   carried (its `descrText`, a word of the landing's own and a filler
-//!   sized so the tables double in about `--landings` landings), an ask (`empty`) answering over the corpus before it from
+//!   and no other item carried (its `descrText`, a word of the landing's
+//!   own and the item's and a filler sized so the tables double in about
+//!   `--landings` landings), an ask (`empty`) answering over the corpus before it from
 //!   before the tab is recorded until after the checkpoint, as
 //!   `landing --answering` reads, or held idle as `landing --idle` holds
 //!   it under `--idle`. It stops after the landing whose corpus
@@ -775,22 +776,32 @@ fn landing(o: &Options, path: &std::path::Path, intent: &Annotations) -> Result<
     Ok(())
 }
 
-/// `body` with a text no earlier landing carried on each of its items:
-/// its `descrText`, the landing's own word (letters, so no template
-/// makes two landings' texts one) and `filler` bytes.
+/// `body` with a text of its own on each of its items, which no earlier
+/// landing and no other item carried: its `descrText`, the landing's own
+/// word and the item's (letters, so no template makes two texts one) and
+/// `filler` bytes. Each item's is its own, so the tables hold every one
+/// and grow by the tab's items' fillers, not one.
 fn with_new_texts(body: &Value, n: usize, filler: usize) -> Result<Value, Failed> {
-    let mut word = String::new();
-    let mut k = n + 1;
-    while k > 0 {
-        word.push(char::from(b'a' + (k % 26) as u8));
-        k /= 26;
+    fn letters(mut k: usize) -> String {
+        let mut word = String::new();
+        k += 1;
+        while k > 0 {
+            word.push(char::from(b'a' + (k % 26) as u8));
+            k /= 26;
+        }
+        word
     }
+    let landing = letters(n);
     let mut body = body.clone();
     let items = body["stash"]["items"]
         .as_array_mut()
         .ok_or("the tab's body lists no items")?;
-    for item in items {
-        item["descrText"] = json!(format!("landing {word} {}", "x".repeat(filler)));
+    for (at, item) in items.iter_mut().enumerate() {
+        item["descrText"] = json!(format!(
+            "landing {landing} item {} {}",
+            letters(at),
+            "x".repeat(filler)
+        ));
     }
     Ok(body)
 }
