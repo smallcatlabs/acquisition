@@ -28,6 +28,9 @@ decimal (1 MB = 10^6 B).
 | 3 | `157a572ea` | w1000000 | 1,000,000 | 6,333 / 6,013 | 107 / 107 | 0 (0.00 MB of ids) | 8.04 (7.44–8.39) | 94.1 (89.4–96.4) | 322 (304–327) | 36.7 (36.3–37.0) | 247 (206–316) | 28.1 (27.9–28.4) | 12.1 (11.9–12.3) | 111 (106–116) | 397 (392–399) | 15.4 (15.2–15.6) | 0.01 (0.01–0.01) | 1,055 / 16,733 | 14,372 / 1,046 (1,023–1,074) | 6,335 / 13,314 (2,040 Large empty, 4,188 swapped) | 8,375 (40 landings) | – |
 | 3 (again) | `157a572ea` | owner | 44,103 | 7,352 / 6,402 | 55 / 140 | 553 (0.03 MB of ids) | 0.43 (0.40–0.48) | 3.40 (3.25–3.55) | 13.4 (13.0–13.8) | 1.62 (1.58–1.65) | 8.45 (7.22–9.68) | 1.28 (1.22–1.43) | 0.28 (0.27–0.31) | 3.54 (3.45–3.69) | 12.4 (12.3–12.8) | 1.05 (1.02–1.17) | 0.00 (0.00–0.01) | 87.6 / 842 | 745 / 87.0 (86.4–87.3) | 329 / 689 (100 Large empty) | none: the world holds no responses it was written from | – |
 | 3 (again) | `157a572ea` | owner-1000000 | 1,000,002 | 6,655 / 6,120 | 107 / 215 | 0 (0.00 MB of ids) | 16.2 (16.1–16.9) | 71.9 (69.7–73.9) | 304 (294–312) | 37.4 (37.0–37.8) | 212 (191–251) | 38.5 (38.3–38.8) | 8.99 (8.93–9.21) | 79.0 (76.7–80.0) | 416 (414–423) | 37.8 (37.2–38.4) | 0.00 (0.00–0.01) | 2,083 / 18,745 | 16,625 / 1,994 (1,987–2,009) | 6,657 / 14,066 (2,577 Large empty, 5,369 swapped) | 8,912 (40 landings) | – |
+| 4 | `d7f8ce705` | owner | 44,103 | 1,557 / 648 | 2 / 5 | 553 (0.03 MB of ids) | 0.45 (0.43–0.50) | 3.04 (2.84–3.18) | 16.4 (15.9–17.5) | 0.93 (0.91–0.95) | 7.36 (5.79–9.07) | 0.96 (0.93–0.98) | 0.26 (0.25–0.27) | 3.32 (3.11–3.43) | 8.88 (8.59–9.69) | 1.03 (1.01–1.06) | 0.00 (0.00–0.01) | 202 / 944 | 821 / 185 (183–196) | 68 / 77 (0 Large empty; 77 with swapped, peak 68) | none: the world holds no responses it was written from | none: the world holds no responses it was written from |
+| 4 | `0a6d933ae` | owner-1000000 | 1,000,002 | 490 / 356 | 6 / 4 | 0 (0.00 MB of ids) | 16.0 (15.9–16.2) | 63.5 (59.8–64.0) | 367 (354–379) | 23.0 (22.5–26.1) | 193 (159–244) | 25.7 (25.5–26.1) | 3.73 (3.58–3.88) | 70.6 (68.2–71.5) | 315 (314–319) | 30.9 (30.6–31.6) | 0.00 (0.00–0.01) | 4,656 / 20,931 | 18,286 / 4,216 (4,192–4,253) | 490 / 818 (234 Large empty; 818 with swapped, peak 580) | 2,470 (40 landings; 2,470 with swapped, peak 2,551); idle 1,611 (40 landings; 1,611 with swapped, peak 1,412) | 2,792 (33 landings, the last a whole load; 2,792 with swapped, peak 2,722); idle 1,611 (33 landings, the last a whole load; 1,611 with swapped, peak 1,411) |
+| 4 | `0a6d933ae` | w1000000 | 1,000,000 | 489 / 400 | 24 / 4 | 0 (0.00 MB of ids) | 8.71 (8.56–8.92) | 81.7 (76.7–87.4) | 398 (383–407) | 17.1 (15.7–17.8) | 243 (202–268) | 16.5 (15.4–17.0) | 6.13 (6.04–6.22) | 99.8 (93.5–104) | 275 (270–280) | 9.42 (9.37–9.59) | 0.03 (0.03–0.03) | 3,674 / 19,192 | 16,258 / 3,267 (3,255–3,287) | 438 / 497 (14 Large empty; 497 with swapped, peak 485) | 2,470 (40 landings; 2,470 with swapped, peak 2,505); idle 501 (40 landings; 501 with swapped, peak 490) | 2,899 (33 landings, the last a whole load; 2,899 with swapped, peak 2,952); idle 921 (33 landings, the last a whole load; 921 with swapped, peak 912) |
 
 What each cell is, and the step of `measure.py` that read it:
 
@@ -205,6 +208,85 @@ and cut as `3 (again)`:
   over), where the first read 13,422 (3.3% over): one build's two takes
   differ by 644 MB, with Malloc Large empty at 2,577 MB against 2,362
   and 5,369 MB swapped against 3,329.
+
+## Row 4
+
+`layout-4`'s row (`roadmap/briefs/layout-4.md`): the corpus holds an
+item's normal form, taken on 2026-12-13 over row 0's worlds into an
+output directory of its own, each world alone and in this order,
+nothing else running, each begun with the load average's first figure
+under 2 (1.96, 1.87, 1.80), with
+`W=~/.cache/acq-investigation/steps/worlds` and
+`OUT=~/.cache/acq-investigation/layout-4/final2`:
+
+```sh
+$M yardstick owner --out $OUT --worlds $W            #  119 s
+$M yardstick owner-1000000 --out $OUT --worlds $W    # 1377 s
+$M yardstick 1000000 --out $OUT --worlds $W          # 1087 s
+$M row owner --out $OUT --worlds $W --step 4
+$M row owner-1000000 --out $OUT --worlds $W --step 4
+$M row 1000000 --out $OUT --worlds $W --step 4
+```
+
+Every step exited 0. `owner` names `d7f8ce705`, the step's last code
+commit, and the millions `0a6d933ae`, which adds a review's file to it
+and no code: the commit landed while `owner` ran. A first take at
+`cfff5c4b3`, before the review's fix round, is in `layout-4/final`:
+at `owner-1000000` it read 492 / 356 held and 874 MB at the reloads'
+most, and its `doubling` failed at `w1000000`, the fault the round
+fixed.
+
+Against the brief's done-when:
+
+- **Held and the id index, under 500 B an item by dirty:** 496 at
+  `owner-1000000`, met; 513 at `w1000000`, missed by 13 (404 by the
+  zones).
+- **The reloads with what was swapped, and that process's peak, under
+  1,000 MB:** 818 and 580 at `owner-1000000`, 497 and 485 at
+  `w1000000`. Met.
+- **A landing and the worst, the ask idle, under 1,000 MB:** 501 and
+  921 at `w1000000`, met; 1,611 and 1,611 at `owner-1000000`, missed.
+  A landing of one tab costs 1.1 GB there over the corpus at rest,
+  with nothing answering.
+- **Beside an answering ask** (no bar here): 2,470 and 2,792, 2,470
+  and 2,899.
+- **No ask's median over 1.25 times its baseline's:** the largest is
+  `total`, 367 against 304 at `owner-1000000` (1.21) and 398 against
+  322 at `w1000000` (1.24). Met. Every ask whose whole range was
+  under 100 ms is still.
+- **The load from the kept file** (no bar here): 4,656 ms against
+  2,083 and 3,674 against 1,055; a one-shot `acq`, 4,216 against
+  1,994.
+
+Where the bytes are, by the tables' and the columns' lengths
+(`corpus-bytes`'s `bytes` reading at the `load` checkpoint of
+`phases`), in MB:
+
+| | owner | owner-1000000 | w1000000 |
+| --- | ---: | ---: | ---: |
+| The tables, but the ids | 5.91 | 5.91 | 14.2 |
+| The strings that are ids | 0.08 | 1.87 | 0.14 |
+| Bodies, fixed rows (184 B an item) | 8.11 | 184 | 184 |
+| Bodies, runs | 1.17 | 26.8 | 31.7 |
+| Bodies, what a location says | 0.05 | 1.21 | 0.16 |
+| Placements, price columns | 0.18 | 4.00 | 4.00 |
+| Placements, the rest | 1.11 | 24.6 | 105 |
+| Holdings | 0.26 | 5.81 | 4.24 |
+| Index of ids | 0.18 | 4.00 | 4.00 |
+| **All, B an item** | **386** | **258** | **348** |
+
+The ceiling: `owner-1000000` holds the copy's items 22.7 times
+(1,000,002 over 44,103) and its tables once, 5.91 MB. Counted once a
+copy they are 134 MB, 128 B an item more: 386 by the lengths, 484 by
+the zones (356 and 128), 618 by dirty. Under 500 by the first two and
+over by dirty: missed as the brief reads the bar.
+
+What the row says beyond the bars: seven tenths of what is held is the
+fixed row; the synthetic world's placements are 105 B an item, each
+priced item holding a price of its own (see "The worlds"); and dirty
+runs 134 B an item over the zones at rest, the load's freed memory
+that the allocator keeps (the second builder's reading, in
+`6ff29dc68`'s message).
 
 ## The worlds
 
