@@ -59,6 +59,10 @@ use crate::price::{Column, Joined, PriceOf, Priced, Sited};
 
 use super::Fx;
 
+#[cfg_attr(
+    not(test),
+    allow(dead_code, reason = "read by its tests until a load reads blocks")
+)]
 mod block;
 
 // The roles a string is held in, each its own table: what a term reads
@@ -1490,10 +1494,48 @@ impl Building {
     }
 }
 
+/// Every value a body may name, by its number: a corpus's tables, or a
+/// making's, carried and new. What a kept block is written from
+/// (`block.rs`).
+#[cfg_attr(
+    not(test),
+    allow(
+        dead_code,
+        reason = "read by a block's tests until a load reads blocks"
+    )
+)]
+pub(crate) trait Values {
+    /// The segment a number of the kind `start` reads lies in, and its
+    /// place there.
+    fn value(&self, at: u32, start: &dyn Fn(&Starts) -> u32) -> (&dyn Local, usize);
+}
+
+impl Values for Tables {
+    fn value(&self, at: u32, start: &dyn Fn(&Starts) -> u32) -> (&dyn Local, usize) {
+        let (seg, at) = self.find(at, start);
+        (seg, at)
+    }
+}
+
+impl Values for Making {
+    fn value(&self, at: u32, start: &dyn Fn(&Starts) -> u32) -> (&dyn Local, usize) {
+        self.local(at, start)
+    }
+}
+
 /// A segment's own tables, frozen or being made: what an index compares a
 /// value with.
-trait Local {
+pub(crate) trait Local {
+    #[cfg_attr(
+        not(test),
+        allow(
+            dead_code,
+            reason = "read by a block's tests until a load reads blocks"
+        )
+    )]
     fn string(&self, role: usize, at: usize) -> &str;
+    /// A string's bytes, as [`Local::string`] reads them.
+    fn string_bytes(&self, role: usize, at: usize) -> &[u8];
     fn line(&self, at: usize) -> &LineRec;
     fn row(&self, at: usize) -> &RowRec;
     fn number(&self, at: usize) -> Option<f64>;
@@ -1509,6 +1551,9 @@ trait Local {
 impl Local for Segment {
     fn string(&self, role: usize, at: usize) -> &str {
         self.strings[role].get(at)
+    }
+    fn string_bytes(&self, role: usize, at: usize) -> &[u8] {
+        self.strings[role].get(at).as_bytes()
     }
     fn line(&self, at: usize) -> &LineRec {
         &self.lines[at]
@@ -1546,6 +1591,9 @@ impl Local for Building {
     fn string(&self, role: usize, at: usize) -> &str {
         // each run was a whole `str`
         std::str::from_utf8(self.strings[role].get(at)).unwrap_or_default()
+    }
+    fn string_bytes(&self, role: usize, at: usize) -> &[u8] {
+        self.strings[role].get(at)
     }
     fn line(&self, at: usize) -> &LineRec {
         self.lines.get(at)
@@ -1628,6 +1676,25 @@ fn property_words(local: &dyn Local, rec: &PropRec, out: &mut Vec<u32>) {
     for at in rec.pieces.range() {
         let piece = local.piece(at);
         out.extend([word(piece.text), piece.value.map_or(0, |v| v + 1)]);
+    }
+}
+
+/// Words being read back, as [`line_words`] or [`property_words`] wrote
+/// them: a word past their end reads as none.
+struct Words<'w> {
+    words: &'w [u32],
+    at: usize,
+}
+
+impl Words<'_> {
+    fn next(&mut self) -> u32 {
+        let word = self.words.get(self.at).copied().unwrap_or_default();
+        self.at += 1;
+        word
+    }
+
+    fn next_n<const N: usize>(&mut self) -> [u32; N] {
+        std::array::from_fn(|_| self.next())
     }
 }
 
@@ -1733,6 +1800,16 @@ pub(crate) struct Making {
     /// the first value a load asks of it, so a load that makes no body
     /// makes no index.
     indexed: bool,
+    /// What a kept block's local numbers are among these tables, lent to
+    /// each block made a body (`block.rs`).
+    #[cfg_attr(
+        not(test),
+        allow(
+            dead_code,
+            reason = "read by a block's tests until a load reads blocks"
+        )
+    )]
+    maps: block::Maps,
 }
 
 impl Making {
@@ -1752,6 +1829,7 @@ impl Making {
             held: Vec::new(),
             whole: tables.whole,
             indexed: false,
+            maps: block::Maps::default(),
         }
     }
 
@@ -1832,22 +1910,29 @@ impl Making {
         (&**seg, (at - start(&seg.starts)) as usize)
     }
 
-    fn string_at(&self, role: usize, at: u32) -> &str {
+    fn string_at(&self, role: usize, at: u32) -> &[u8] {
         let (local, at) = self.local(at, |s| s.strings[role]);
-        local.string(role, at)
+        local.string_bytes(role, at)
     }
 
     /// The number of `text` in the table of the role `R`, entered where
     /// it is not.
     pub(crate) fn string<const R: usize>(&mut self, text: &str) -> Str<R> {
-        let hash = hash_of(text);
-        if let Some(n) = self.index.strings[R].find(hash, |n| self.string_at(R, n) == text) {
-            return Str::of(n);
+        Str::of(self.string_hashed(R, text.as_bytes(), hash_of(text)))
+    }
+
+    /// The number of the text `bytes` hashes to `hash` in the table of
+    /// `role`, entered where it is not: what [`Making::string`] does once
+    /// it has hashed a text, and a kept block's string, whose hash is
+    /// trusted (`block.rs`), does as it stands. `bytes` are UTF-8.
+    fn string_hashed(&mut self, role: usize, bytes: &[u8], hash: u64) -> u32 {
+        if let Some(n) = self.index.strings[role].find(hash, |n| self.string_at(role, n) == bytes) {
+            return n;
         }
-        let n = self.starts.strings[R] + self.new.strings[R].len() as u32;
-        self.new.strings[R].push(text.as_bytes());
-        self.index.strings[R].insert(hash, n);
-        Str::of(n)
+        let n = self.starts.strings[role] + self.new.strings[role].len() as u32;
+        self.new.strings[role].push(bytes);
+        self.index.strings[role].insert(hash, n);
+        n
     }
 
     fn opt<const R: usize>(&mut self, text: Option<&str>) -> Option<Str<R>> {
@@ -1919,7 +2004,16 @@ impl Making {
                 number_words(*n, &mut words);
             }
         }
-        let hash = hash_of(&words);
+        let n = self.line_of_words(&words);
+        self.words = words;
+        n
+    }
+
+    /// The number of the line whose words ([`line_words`]) are `words`,
+    /// entered where it is not: a line made from deriving's struct and
+    /// one a kept block holds are found and made by this alone.
+    fn line_of_words(&mut self, words: &[u32]) -> LineN {
+        let hash = hash_of(words);
         let mut held = std::mem::take(&mut self.held);
         let found = self.index.lines.find(hash, |n| {
             let (local, at) = self.local(n, |s| s.lines);
@@ -1927,49 +2021,56 @@ impl Making {
             line_words(local, local.line(at), &mut held);
             held == words
         });
-        self.words = words;
         self.held = held;
         if let Some(n) = found {
             return LineN::of(n);
         }
-        let numbers = self.numbers(&line.numbers);
+        // the words read back: each was made by `line_words`' rule
+        let mut read = Words { words, at: 0 };
+        let [source, template, text, flags, flags_unknown, flags_unread] = read.next_n();
+        let numbers = self.numbers_read(&mut read);
+        let rows = read.next();
         let first_row = self.new.rows.len;
-        for (row, template) in line.rows.iter().zip(rows) {
-            let numbers = self.numbers(&row.numbers);
+        for _ in 0..rows {
+            let [template, first] = read.next_n();
+            let numbers = self.numbers_read(&mut read);
             self.new.rows.push(RowRec {
-                template,
+                template: Str::of(template.saturating_sub(1)),
                 numbers,
-                first: row.first.map(|f| f as u32),
+                first: first.checked_sub(1),
             });
         }
         let n = self.starts.lines + self.new.lines.len as u32;
         self.new.lines.push(LineRec {
-            source,
-            template,
-            text,
-            flags,
-            flags_unknown,
-            flags_unread: line.flags_unread,
+            source: Str::of(source.saturating_sub(1)),
+            template: Str::of(template.saturating_sub(1)),
+            text: Str::of(text.saturating_sub(1)),
+            flags: number(flags),
+            flags_unknown: number(flags_unknown),
+            flags_unread: flags_unread != 0,
             numbers,
             rows: Span {
                 start: first_row as u32,
-                len: line.rows.len() as u32,
+                len: rows,
             },
         });
         self.index.lines.insert(hash, n);
         LineN::of(n)
     }
 
-    /// Numbers put among the new segment's.
-    fn numbers(&mut self, numbers: &[Option<f64>]) -> Span {
+    /// The numbers [`number_words`] wrote at `read`, their count first,
+    /// put among the new segment's.
+    fn numbers_read(&mut self, read: &mut Words<'_>) -> Span {
         let start = self.new.numbers.len as u32;
-        for n in numbers {
-            self.new.numbers.push(*n);
+        let len = read.next();
+        for _ in 0..len {
+            let [is, low, high] = read.next_n();
+            let bits = u64::from(low) | u64::from(high) << 32;
+            self.new
+                .numbers
+                .push((is != 0).then(|| f64::from_bits(bits)));
         }
-        Span {
-            start,
-            len: numbers.len() as u32,
-        }
+        Span { start, len }
     }
 
     /// The number of the property, entered where it is not.
@@ -1999,7 +2100,15 @@ impl Making {
         for piece in &pieces {
             words.extend([word(piece.text), piece.value.map_or(0, |v| v + 1)]);
         }
-        let hash = hash_of(&words);
+        let n = self.property_of_words(&words);
+        self.words = words;
+        n
+    }
+
+    /// The number of the property whose words ([`property_words`]) are
+    /// `words`, entered where it is not, as [`Making::line_of_words`].
+    fn property_of_words(&mut self, words: &[u32]) -> PropN {
+        let hash = hash_of(words);
         let mut held = std::mem::take(&mut self.held);
         let found = self.index.properties.find(hash, |n| {
             let (local, at) = self.local(n, |s| s.properties);
@@ -2007,24 +2116,28 @@ impl Making {
             property_words(local, local.property(at), &mut held);
             held == words
         });
-        self.words = words;
         self.held = held;
         if let Some(n) = found {
             return PropN::of(n);
         }
+        let mut read = Words { words, at: 0 };
+        let [array, name, values, text, divided, len] = read.next_n();
         let start = self.new.pieces.len as u32;
-        let len = pieces.len() as u32;
-        for piece in pieces {
-            self.new.pieces.push(piece);
+        for _ in 0..len {
+            let [text, value] = read.next_n();
+            self.new.pieces.push(PieceRec {
+                text: Str::of(text.saturating_sub(1)),
+                value: value.checked_sub(1),
+            });
         }
         let n = self.starts.properties + self.new.properties.len as u32;
         self.new.properties.push(PropRec {
-            array,
-            name,
-            values,
-            text,
+            array: Str::of(array.saturating_sub(1)),
+            name: Str::of(name.saturating_sub(1)),
+            values: number(values),
+            text: Str::of(text.saturating_sub(1)),
             pieces: Span { start, len },
-            divided: property.divided,
+            divided: divided != 0,
         });
         self.index.properties.insert(hash, n);
         PropN::of(n)
@@ -2038,6 +2151,12 @@ impl Making {
             colour_unread: socket.colour_unread,
             kind: self.opt::<WORD>(socket.kind.as_deref()),
         };
+        self.socket_rec(rec)
+    }
+
+    /// The number of a socket whose strings are numbered, entered where
+    /// it is not.
+    fn socket_rec(&mut self, rec: SocketRec) -> SocketN {
         let hash = hash_of(rec);
         let found = self.index.sockets.find(hash, |n| {
             let (local, at) = self.local(n, |s| s.sockets);
@@ -2056,7 +2175,12 @@ impl Making {
     /// category and an unread reason hold no number, so `==` compares
     /// them exactly.
     fn class(&mut self, class: &Classed) -> ClassN {
-        let hash = hash_of(class);
+        self.class_hashed(class, hash_of(class))
+    }
+
+    /// [`Making::class`] of a value whose hash is `hash`: a kept block's,
+    /// which is trusted (`block.rs`).
+    fn class_hashed(&mut self, class: &Classed, hash: u64) -> ClassN {
         let found = self.index.classes.find(hash, |n| {
             let (local, at) = self.local(n, |s| s.classes);
             local.class(at) == class
@@ -2072,7 +2196,12 @@ impl Making {
 
     /// The number of a category, as [`Making::class`].
     fn category(&mut self, category: &Category) -> CategoryN {
-        let hash = hash_of(category);
+        self.category_hashed(category, hash_of(category))
+    }
+
+    /// [`Making::category`] of a value whose hash is `hash`: a kept block's,
+    /// which is trusted (`block.rs`).
+    fn category_hashed(&mut self, category: &Category, hash: u64) -> CategoryN {
         let found = self.index.categories.find(hash, |n| {
             let (local, at) = self.local(n, |s| s.categories);
             local.category(at) == category
@@ -2088,7 +2217,12 @@ impl Making {
 
     /// The number of an unread reason, as [`Making::class`].
     fn unread(&mut self, unread: &Unread) -> UnreadN {
-        let hash = hash_of(unread);
+        self.unread_hashed(unread, hash_of(unread))
+    }
+
+    /// [`Making::unread`] of a value whose hash is `hash`: a kept block's,
+    /// which is trusted (`block.rs`).
+    fn unread_hashed(&mut self, unread: &Unread, hash: u64) -> UnreadN {
         let found = self.index.unreads.find(hash, |n| {
             let (local, at) = self.local(n, |s| s.unreads);
             local.unread(at) == unread

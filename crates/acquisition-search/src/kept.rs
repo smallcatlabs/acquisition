@@ -391,6 +391,11 @@ impl<'a> Reader<'a> {
         Reader { rest: bytes }
     }
 
+    /// How many bytes are left.
+    pub(crate) fn rest(&self) -> usize {
+        self.rest.len()
+    }
+
     /// Whether every byte was read: a decode that leaves some is a miss.
     pub(crate) fn is_spent(&self) -> bool {
         self.rest.is_empty()
@@ -638,7 +643,7 @@ macro_rules! keep_enum {
 pub(crate) use keep_enum;
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::collections::BTreeMap;
 
     use proptest::prelude::*;
@@ -938,7 +943,9 @@ mod tests {
         }
     }
 
-    fn kept() -> Vec<Kept> {
+    /// Items of every class, each with something in every field and
+    /// every part unread.
+    pub(crate) fn kept() -> Vec<Kept> {
         classes()
             .into_iter()
             .enumerate()
