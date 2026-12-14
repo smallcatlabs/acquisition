@@ -24,7 +24,7 @@ use std::collections::HashMap;
 use crate::bind::TextTest;
 use crate::corpus::{Fx, LineRef, Shown};
 use crate::eval::Added;
-use crate::group::{Asked, LowerBound, Truth};
+use crate::group::{Group, LowerBound, Truth};
 use crate::pseudo::RowRead;
 use crate::totals::Total;
 
@@ -48,9 +48,9 @@ pub(crate) struct Readings {
     /// Whether a pattern holds on a displayed string, by the pattern and
     /// the string (`corpus::Shown`).
     patterns: Found<bool>,
-    /// What a group's whole or selector makes of a line, by the one and
-    /// the line (`group::Asked::of`).
-    lines: Found<Truth>,
+    /// What a group's whole and its selector make of a line, by the group
+    /// and the line (`group::Asked::of`).
+    lines: Found<OnLine>,
     /// What a line adds to a group's lower bound on its selector's slot,
     /// by the bound and the line (`eval::together`).
     together: Found<Added>,
@@ -94,13 +94,16 @@ impl Readings {
         )
     }
 
-    /// What `asked` makes of `line`, found once.
-    pub(crate) fn line(&mut self, asked: &Asked, line: LineRef<'_>) -> Truth {
+    /// What `group` makes of `line`, found once.
+    pub(crate) fn line(&mut self, group: &Group, line: LineRef<'_>) -> OnLine {
         *found(
             self.reading,
             &mut self.lines,
-            (who(asked), u64::from(line.number())),
-            || asked.of(line),
+            (who(group), u64::from(line.number())),
+            || OnLine {
+                whole: group.whole.of(line),
+                selector: group.selector.of(line),
+            },
         )
     }
 
@@ -128,6 +131,13 @@ impl Readings {
             || shown.rows().any(|row| test.holds(row)),
         )
     }
+}
+
+/// What a group makes of a line: its whole, and its selector.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct OnLine {
+    pub(crate) whole: Truth,
+    pub(crate) selector: Truth,
 }
 
 /// Who reads a value: a part of the ask's bound query, or of a shipped

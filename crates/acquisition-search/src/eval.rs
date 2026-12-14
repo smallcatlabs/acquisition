@@ -625,28 +625,33 @@ fn shown_part(shown: Where<'_>) -> String {
 /// skill, whose lines are the source `hybrid` — when it admits that.
 fn unread_lines<'a>(held: ItemRef<'a>, group: &Group) -> Vec<&'a Unread> {
     held.unread()
-        .filter(|u| match &u.part {
-            Part::Body => true,
-            Part::Lines(source) => group.admits(source),
-            Part::Field(key) => key == "hybrid" && group.admits("hybrid"),
-            // a line's flags and numbers: the occurrence itself says so
-            // (`Asked::of`)
-            Part::Flags(_)
-            | Part::Numbers(_)
-            | Part::Properties(_)
-            | Part::Sockets
-            | Part::SocketGroup
-            | Part::SocketColour
-            | Part::Class(_)
-            | Part::Total(_)
-            | Part::Price(_)
-            | Part::Site(_)
-            | Part::TabType
-            | Part::Colour
-            | Part::Percentile(_)
-            | Part::Weight => false,
-        })
+        .filter(|u| leaves_lines_unread(u, group))
         .collect()
+}
+
+/// Whether `unread` is one [`unread_lines`] lists.
+fn leaves_lines_unread(unread: &Unread, group: &Group) -> bool {
+    match &unread.part {
+        Part::Body => true,
+        Part::Lines(source) => group.admits(source),
+        Part::Field(key) => key == "hybrid" && group.admits("hybrid"),
+        // a line's flags and numbers: the occurrence itself says so
+        // (`Asked::of`)
+        Part::Flags(_)
+        | Part::Numbers(_)
+        | Part::Properties(_)
+        | Part::Sockets
+        | Part::SocketGroup
+        | Part::SocketColour
+        | Part::Class(_)
+        | Part::Total(_)
+        | Part::Price(_)
+        | Part::Site(_)
+        | Part::TabType
+        | Part::Colour
+        | Part::Percentile(_)
+        | Part::Weight => false,
+    }
 }
 
 fn satisfying<'a>(held: ItemRef<'a>, asked: &'a Asked) -> impl Iterator<Item = LineRef<'a>> {
@@ -736,7 +741,7 @@ pub(crate) fn sum(held: ItemRef<'_>, group: &Group, slot: &str) -> (Exact, bool)
 /// Whether every source of lines the group admits was read on the item:
 /// what a sum and a count of it are complete beside.
 pub(crate) fn sources_read(held: ItemRef<'_>, group: &Group) -> bool {
-    unread_lines(held, group).is_empty()
+    !held.unread().any(|u| leaves_lines_unread(u, group))
 }
 
 /// What occurrences add to a sum of a group's slot, or to its count: the
@@ -853,7 +858,7 @@ pub(crate) fn selected_in<'a, 'r>(
 ) -> impl Iterator<Item = LineRef<'a>> + use<'a, 'r> {
     held.body()
         .lines()
-        .filter(move |l| readings.line(&group.selector, *l) == Truth::True)
+        .filter(move |l| readings.line(group, *l).selector == Truth::True)
 }
 
 // ---- outcomes ---------------------------------------------------------------------------------
@@ -1004,22 +1009,23 @@ pub(crate) fn outcome(
         Atom::Lines(group) => {
             // what the whole makes of each line: one that holds is a hit,
             // and one left open (its flags unread, and the group asks
-            // about one) leaves the item open
-            let (mut hit, mut open) = (false, false);
+            // about one) leaves the item open; one its selector may pick
+            // is no known absence
+            let (mut hit, mut open, mut may) = (false, false, false);
             for line in held.body().lines() {
-                match readings.line(&group.whole, line) {
+                let read = readings.line(group, line);
+                match read.whole {
                     Truth::True => hit = true,
                     Truth::Undecided => open = true,
                     Truth::False => {}
                 }
+                may |= read.selector != Truth::False;
             }
-            // an occurrence that may be selected is no known absence
-            let may = !group.selects_only
-                && held
-                    .body()
-                    .lines()
-                    .any(|l| readings.line(&group.selector, l) != Truth::False);
-            decided(hit, may, open || !unread_lines(held, group).is_empty())
+            decided(
+                hit,
+                may && !group.selects_only,
+                open || !sources_read(held, group),
+            )
         }
         Atom::Sum { group, slot, test } => match sum(held, group, slot) {
             (total, true) => decided(test.holds(total.as_f64()), true, false),
