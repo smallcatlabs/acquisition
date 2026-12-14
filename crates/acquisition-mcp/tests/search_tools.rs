@@ -629,9 +629,12 @@ fn arguments_a_tool_does_not_take_are_refused_as_a_document() {
         assert!(e["error"].is_string(), "{tool} {args}: {e}");
     }
     // no arguments at all is every tool's empty object
-    let result = seat.mcp.result("describe", Value::Null);
-    assert!(result["isError"] != json!(true), "{result}");
-    assert!(harness::document(&result)["fields"].is_array(), "{result}");
+    let (reply, _) = seat
+        .mcp
+        .exchange("tools/call", json!({ "name": "describe" }));
+    let result = &reply["result"];
+    assert!(result["isError"] != json!(true), "{reply}");
+    assert!(harness::document(result)["fields"].is_array(), "{reply}");
 }
 
 /// `describe`'s text says how large the whole language is and which
