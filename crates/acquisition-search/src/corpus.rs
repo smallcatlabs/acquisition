@@ -1619,9 +1619,9 @@ impl Laid {
         let tables = &self.tables;
         let mut wanted: HashMap<String, Option<(usize, u32)>> = HashMap::new();
         for lying in &self.lying {
-            for (row, fixed) in lying.body.fixed.iter().enumerate() {
-                if fixed.holder.is_none()
-                    && let Some(id) = handle::socketed_in(tables, &lying.body, row as u32)
+            for row in 0..lying.body.fixed.len() as u32 {
+                if lying.body.rare(row).holder.is_none()
+                    && let Some(id) = handle::socketed_in(tables, &lying.body, row)
                 {
                     wanted.insert(id.to_string(), None);
                 }
@@ -1648,7 +1648,7 @@ impl Laid {
             .iter()
             .map(|lying| {
                 (0..lying.body.fixed.len() as u32)
-                    .filter(|&row| lying.body.fixed[row as usize].holder.is_none())
+                    .filter(|&row| lying.body.rare(row).holder.is_none())
                     .filter_map(|row| {
                         let id = handle::socketed_in(tables, &lying.body, row)?;
                         let name = wanted
@@ -2127,7 +2127,7 @@ fn gather_kept(
             lying_of[n] = Some(at);
             within[n] = carried.is_some()
                 || (0..body.fixed.len() as u32).all(|row| {
-                    body.fixed[row as usize].holder.is_some()
+                    body.rare(row).holder.is_some()
                         || handle::socketed_in(&tables, &body, row).is_none()
                 });
             let h = holdings[n];

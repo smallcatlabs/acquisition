@@ -30,9 +30,11 @@
 //!   hold that no segment does. What finds a value's number (the index)
 //!   is no part of them, and no ask reads it.
 //! - **A body** ([`Body`]) is one location's items as deriving gave them
-//!   and nothing else: a fixed row an item ([`Fixed`]) and one run of
-//!   line and property numbers, each allocated once at its size, and
-//!   never changed. An id of 64 lowercase hex digits is its 32 bytes, any
+//!   and nothing else: a fixed row an item ([`Fixed`]) of what most
+//!   items have, its container, rarity and frame a byte that places them
+//!   among the body's words; what few items have beside it, by the item
+//!   ([`Rare`]); and one run of line and property numbers, each allocated
+//!   once at its size, and never changed. An id of 64 lowercase hex digits is its 32 bytes, any
 //!   other a string's number ([`Packed`]). The next corpus carries a body
 //!   whose key stands, by pointer.
 //! - **A placement** ([`Placement`]) is what a corpus adds to a body at
@@ -850,7 +852,9 @@ impl Hash for Id<'_> {
 /// [`Small::Wide`], all of them in a list.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Small {
-    Narrow([i32; 6]),
+    /// The item level, the level required and the cell, where it has no
+    /// stack and no tier: what most items have ([`Small::NARROW`]).
+    Narrow([i32; 4]),
     /// Of six numbers, each as three words: a tag, then its low and high
     /// halves.
     Wide(ListN),
@@ -859,6 +863,10 @@ pub(crate) enum Small {
 impl Small {
     /// An absent number among the narrow.
     pub(crate) const NONE: i32 = i32::MIN;
+
+    /// Where each of the six lies among the narrow four: none where a
+    /// narrow item has none (the stack and the tier).
+    pub(crate) const NARROW: [Option<usize>; 6] = [Some(0), None, Some(1), None, Some(2), Some(3)];
 }
 
 /// The six small numbers of an item, as [`Small`] orders them.
@@ -883,25 +891,23 @@ fn six(item: &Item) -> Six {
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Fixed {
     pub(crate) id: Packed,
-    // the facts (`derive::Facts`) but what its location says ([`At`])
-    // and what only a removed item has ([`Body::removed`])
-    pub(crate) container: Option<Str<WORD>>,
-    pub(crate) socketed_in: Option<Str<ID>>,
-    pub(crate) first_seen: i64,
-    pub(crate) last_seen: i64,
-    /// The three ages, where any is said: a list of three, each a
-    /// [`Str`] of [`TEXT`] or none.
-    pub(crate) ages: Option<ListN>,
+    // the facts (`derive::Facts`) but what its location says ([`At`]),
+    // what only a removed item has ([`Body::removed`]) and what few
+    // items have ([`Rare`]): a word its place in the body's words
+    // ([`Body::words`]), a time in 32 bits, each [`SPILLED`] where it is
+    // not, and then in [`Rare::spilled`]
+    pub(crate) container: u8,
+    pub(crate) first_seen: u32,
+    pub(crate) last_seen: u32,
     // the header and the fields (`derive::Item`)
     pub(crate) name: Option<Str<HEADER>>,
     pub(crate) typeline: Option<Str<HEADER>>,
     pub(crate) base: Option<Str<HEADER>>,
-    pub(crate) rarity: Option<Str<WORD>>,
-    pub(crate) frame: Option<Str<WORD>>,
+    pub(crate) rarity: u8,
+    pub(crate) frame: u8,
     pub(crate) item_level: Option<Str<SHOWN>>,
     pub(crate) requires: Option<Str<SHOWN>>,
     pub(crate) monster_level: Option<Str<SHOWN>>,
-    pub(crate) note: Option<Str<TEXT>>,
     pub(crate) descr: Option<Str<TEXT>>,
     pub(crate) icon: Option<Str<TEXT>>,
     pub(crate) small: Small,
@@ -910,30 +916,67 @@ pub(crate) struct Fixed {
     /// Key and value by turns, of [`WORD`] and [`TEXT`]; none where it
     /// has none.
     pub(crate) texts: Option<ListN>,
-    /// Of [`SocketN`]s; none where the body carries no `sockets`.
-    pub(crate) sockets: Option<ListN>,
-    /// Of [`UnreadN`]s; none where nothing is unread.
-    pub(crate) unread: Option<ListN>,
     // what is kept beside it (`kept::Kept`)
     pub(crate) class: ClassN,
     pub(crate) category: CategoryN,
-    pub(crate) raw_note: Option<Str<TEXT>>,
-    pub(crate) note_unread: bool,
     /// Its lines, properties and requirements, in that order, from
     /// `run` in the body's run.
     pub(crate) run: u32,
     pub(crate) lines: u32,
     pub(crate) properties: u32,
     pub(crate) requirements: u32,
+}
+
+/// A word's place or a time that [`Fixed`] does not hold itself: the
+/// value is in the item's [`Rare::spilled`].
+pub(crate) const SPILLED_WORD: u8 = u8::MAX;
+pub(crate) const SPILLED: u32 = u32::MAX;
+
+/// What few items have, held beside the fixed row by the item's row
+/// ([`Body::rare`]): counted over the owner's copy, each field is on a
+/// sixth of the items or fewer (`transients.md`, "What the fixed row
+/// holds"), so a row of its own for each would be paid by every item
+/// (`roadmap/briefs/layout-4t.md`, decision 5).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Rare {
+    pub(crate) socketed_in: Option<Str<ID>>,
     /// Where the item it is socketed in lies in the same body, the last
     /// of that id: none where it is socketed in none, or in an item of
     /// another location.
     pub(crate) holder: Option<Holder>,
+    pub(crate) note: Option<Str<TEXT>>,
+    pub(crate) raw_note: Option<Str<TEXT>>,
+    pub(crate) note_unread: bool,
+    /// The three ages, where any is said: a list of three, each a
+    /// [`Str`] of [`TEXT`] or none.
+    pub(crate) ages: Option<ListN>,
+    /// Of [`SocketN`]s; none where the body carries no `sockets`.
+    pub(crate) sockets: Option<ListN>,
+    /// Of [`UnreadN`]s; none where nothing is unread.
+    pub(crate) unread: Option<ListN>,
+    /// Where any of the fixed row's words or times is [`SPILLED`]: seven
+    /// words, the container, the rarity and the frame each a [`Str`] of
+    /// [`WORD`] or none, then the two times, each low half then high.
+    pub(crate) spilled: Option<ListN>,
+}
+
+impl Rare {
+    /// What an item that has none of it has.
+    pub(crate) const NONE: Rare = Rare {
+        socketed_in: None,
+        holder: None,
+        note: None,
+        raw_note: None,
+        note_unread: false,
+        ages: None,
+        sockets: None,
+        unread: None,
+        spilled: None,
+    };
 }
 
 /// Where an item's holder lies in its body: its row, held one above it,
-/// so that none takes no byte of its own and the fixed row is 184 bytes,
-/// not 192.
+/// so that none takes no byte of its own.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Holder(NonZeroU32);
 
@@ -951,7 +994,11 @@ impl Fixed {
     /// The six small numbers.
     pub(crate) fn six(&self, tables: &Tables) -> Six {
         match self.small {
-            Small::Narrow(narrow) => narrow.map(|n| (n != Small::NONE).then_some(i64::from(n))),
+            Small::Narrow(narrow) => Small::NARROW.map(|at| {
+                at.map(|at| narrow[at])
+                    .filter(|n| *n != Small::NONE)
+                    .map(i64::from)
+            }),
             Small::Wide(list) => {
                 let words = tables.list(list);
                 std::array::from_fn(|at| {
@@ -1011,6 +1058,12 @@ pub(crate) struct Body {
     /// with its own, in that order: a removed character item, which keeps
     /// the league it left in.
     pub(crate) leagues: Box<[(u32, Option<Str<WORD>>)]>,
+    /// The words its items' containers, rarities and frames are, each
+    /// once: what [`Fixed::container`], [`Fixed::rarity`] and
+    /// [`Fixed::frame`] name by their place.
+    pub(crate) words: Box<[Option<Str<WORD>>]>,
+    /// Each item that has any of [`Rare`] by where it lies, in that order.
+    pub(crate) rare: Box<[(u32, Rare)]>,
 }
 
 impl Body {
@@ -1022,8 +1075,62 @@ impl Body {
             std::mem::size_of_val(&*self.run),
             std::mem::size_of::<At>()
                 + std::mem::size_of_val(&*self.removed)
-                + std::mem::size_of_val(&*self.leagues),
+                + std::mem::size_of_val(&*self.leagues)
+                + std::mem::size_of_val(&*self.words)
+                + std::mem::size_of_val(&*self.rare),
         )
+    }
+
+    /// What few items have of the item at `row` ([`Rare`]).
+    #[inline]
+    pub(crate) fn rare(&self, row: u32) -> &Rare {
+        match self.rare.binary_search_by_key(&row, |(at, _)| *at) {
+            Ok(at) => &self.rare[at].1,
+            Err(_) => &Rare::NONE,
+        }
+    }
+
+    /// The word a fixed row names by `n`, the `at`th of its spilled.
+    fn word(&self, tables: &Tables, row: u32, n: u8, at: usize) -> Option<Str<WORD>> {
+        match n {
+            SPILLED_WORD => self
+                .rare(row)
+                .spilled
+                .and_then(|list| number(tables.list(list)[at])),
+            n => self.words[usize::from(n)],
+        }
+    }
+
+    /// The container of the item at `row`.
+    #[inline]
+    pub(crate) fn container(&self, tables: &Tables, row: u32) -> Option<Str<WORD>> {
+        self.word(tables, row, self.fixed[row as usize].container, 0)
+    }
+
+    /// The rarity of the item at `row`.
+    #[inline]
+    pub(crate) fn rarity(&self, tables: &Tables, row: u32) -> Option<Str<WORD>> {
+        self.word(tables, row, self.fixed[row as usize].rarity, 1)
+    }
+
+    /// The frame of the item at `row`.
+    #[inline]
+    pub(crate) fn frame(&self, tables: &Tables, row: u32) -> Option<Str<WORD>> {
+        self.word(tables, row, self.fixed[row as usize].frame, 2)
+    }
+
+    /// When the item at `row` was first seen and last seen.
+    pub(crate) fn seen(&self, tables: &Tables, row: u32) -> (i64, i64) {
+        let fixed = &self.fixed[row as usize];
+        if fixed.first_seen != SPILLED && fixed.last_seen != SPILLED {
+            return (i64::from(fixed.first_seen), i64::from(fixed.last_seen));
+        }
+        let words = self
+            .rare(row)
+            .spilled
+            .map_or(&[0u32; 7][..], |list| tables.list(list));
+        let time = |at: usize| (u64::from(words[at]) | u64::from(words[at + 1]) << 32) as i64;
+        (time(3), time(5))
     }
 
     /// When the item at `row` left, none where it is not removed.
@@ -2012,9 +2119,15 @@ impl Making {
             .count();
         let mut removed: Vec<(u32, i64)> = Vec::with_capacity(removed);
         let mut leagues: Vec<(u32, Option<Str<WORD>>)> = Vec::new();
+        let mut words: Vec<Option<Str<WORD>>> = Vec::new();
+        let mut rare: Vec<(u32, Rare)> = Vec::new();
         for (row, kept) in items.iter().enumerate() {
             let facts = &kept.item.facts;
-            fixed.push(self.fixed(kept, &mut run));
+            let (made, made_rare) = self.fixed(kept, &mut run, &mut words);
+            fixed.push(made);
+            if made_rare != Rare::NONE {
+                rare.push((row as u32, made_rare));
+            }
             if let Some(left) = facts.removed_at {
                 removed.push((row as u32, left));
             }
@@ -2030,8 +2143,8 @@ impl Making {
             for (at, kept) in items.iter().enumerate() {
                 by_id.insert(&kept.item.facts.id, at as u32);
             }
-            for (row, kept) in fixed.iter_mut().zip(items) {
-                row.holder = kept
+            for (row, rare) in &mut rare {
+                rare.holder = items[*row as usize]
                     .item
                     .facts
                     .socketed_in
@@ -2046,11 +2159,19 @@ impl Making {
             run: run.into_boxed_slice(),
             removed: removed.into_boxed_slice(),
             leagues: leagues.into_boxed_slice(),
+            words: words.into_boxed_slice(),
+            rare: rare.into_boxed_slice(),
         })
     }
 
-    /// One item's fixed row, its lines and properties put on `run`.
-    fn fixed(&mut self, kept: &Kept, run: &mut Vec<NonZeroU32>) -> Fixed {
+    /// One item's fixed row and what few items have, its lines and
+    /// properties put on `run` and its words on its body's `words`.
+    fn fixed(
+        &mut self,
+        kept: &Kept,
+        run: &mut Vec<NonZeroU32>,
+        words: &mut Vec<Option<Str<WORD>>>,
+    ) -> (Fixed, Rare) {
         let Kept {
             item,
             class,
@@ -2090,9 +2211,14 @@ impl Making {
             Some(n) => i32::try_from(n).ok().filter(|n| *n != Small::NONE),
         };
         let small = match small.map(narrow) {
-            [Some(a), Some(b), Some(c), Some(d), Some(e), Some(f)] => {
-                Small::Narrow([a, b, c, d, e, f])
-            }
+            [
+                Some(a),
+                Some(Small::NONE),
+                Some(c),
+                Some(Small::NONE),
+                Some(e),
+                Some(f),
+            ] => Small::Narrow([a, c, e, f]),
             _ => {
                 let mut words = Vec::with_capacity(18);
                 for n in small {
@@ -2128,39 +2254,82 @@ impl Making {
         for requirement in &item.requirements {
             run.push(self.property(requirement).0);
         }
-        Fixed {
+        // a word by its place among the body's, a time in 32 bits; the
+        // seven spilled where any is not
+        let spelled: [Option<Str<WORD>>; 3] = [
+            self.opt(container.as_deref()),
+            self.opt(item.rarity.as_deref()),
+            self.opt(item.frame.as_deref()),
+        ];
+        let placed = spelled.map(|word| {
+            match words.iter().position(|w| *w == word) {
+                Some(at) => u8::try_from(at).ok().filter(|at| *at != SPILLED_WORD),
+                None if words.len() < usize::from(SPILLED_WORD) => {
+                    words.push(word);
+                    u8::try_from(words.len() - 1).ok()
+                }
+                None => None,
+            }
+            .unwrap_or(SPILLED_WORD)
+        });
+        let time = |t: i64| {
+            u32::try_from(t)
+                .ok()
+                .filter(|t| *t != SPILLED)
+                .unwrap_or(SPILLED)
+        };
+        let (first, last) = (time(*first_seen), time(*last_seen));
+        let spilled =
+            (placed.contains(&SPILLED_WORD) || first == SPILLED || last == SPILLED).then(|| {
+                let [a, b, c] = spelled.map(word_of);
+                let (f, l) = (*first_seen as u64, *last_seen as u64);
+                self.list(&[
+                    a,
+                    b,
+                    c,
+                    f as u32,
+                    (f >> 32) as u32,
+                    l as u32,
+                    (l >> 32) as u32,
+                ])
+            });
+        let fixed = Fixed {
             id: packed,
-            container: self.opt(container.as_deref()),
-            socketed_in: self.opt(socketed_in.as_deref()),
-            first_seen: *first_seen,
-            last_seen: *last_seen,
-            ages,
+            container: placed[0],
+            first_seen: first,
+            last_seen: last,
             name: self.opt(item.name.as_deref()),
             typeline: self.opt(item.typeline.as_deref()),
             base: self.opt(item.base.as_deref()),
-            rarity: self.opt(item.rarity.as_deref()),
-            frame: self.opt(item.frame.as_deref()),
+            rarity: placed[1],
+            frame: placed[2],
             item_level: self.opt(item.item_level.as_deref()),
             requires: self.opt(item.requires.as_deref()),
             monster_level: self.opt(item.monster_level.as_deref()),
-            note: self.opt(item.note.as_deref()),
             descr: self.opt(item.descr.as_deref()),
             icon: self.opt(item.icon.as_deref()),
             small,
             flags: self.strings::<WORD>(item.flags.iter().map(String::as_str)),
             texts,
-            sockets,
-            unread,
             class: self.class(class),
             category: self.category(category),
-            raw_note: self.opt(note.as_deref()),
-            note_unread: *note_unread,
             run: at,
             lines: item.lines.len() as u32,
             properties: item.properties.len() as u32,
             requirements: item.requirements.len() as u32,
+        };
+        let rare = Rare {
+            socketed_in: self.opt(socketed_in.as_deref()),
             holder: None,
-        }
+            note: self.opt(item.note.as_deref()),
+            raw_note: self.opt(note.as_deref()),
+            note_unread: *note_unread,
+            ages,
+            sockets,
+            unread,
+            spilled,
+        };
+        (fixed, rare)
     }
 
     /// The tables a corpus made by this holds: the segments carried and
@@ -2213,8 +2382,10 @@ impl Making {
 /// is printed from, made where it is asked for.
 pub(crate) fn item(tables: &Tables, body: &Body, row: u32) -> Item {
     let (fixed, run) = (&body.fixed[row as usize], &*body.run);
+    let rare = body.rare(row);
+    let (first_seen, last_seen) = body.seen(tables, row);
     let text = |s: Option<Str<TEXT>>| tables.opt(s).map(str::to_string);
-    let ages: [Option<String>; 3] = match fixed.ages {
+    let ages: [Option<String>; 3] = match rare.ages {
         None => [None, None, None],
         Some(list) => {
             let words = tables.list(list);
@@ -2247,11 +2418,11 @@ pub(crate) fn item(tables: &Tables, body: &Body, row: u32) -> Item {
             league: owned(tables.opt(body.league(row))),
             location_kind: tables.str(body.at.kind).to_string(),
             location_id: tables.str(body.at.id).to_string(),
-            container: owned(tables.opt(fixed.container)),
-            socketed_in: owned(tables.opt(fixed.socketed_in)),
-            first_seen: fixed.first_seen,
+            container: owned(tables.opt(body.container(tables, row))),
+            socketed_in: owned(tables.opt(rare.socketed_in)),
+            first_seen,
             first_seen_age,
-            last_seen: fixed.last_seen,
+            last_seen,
             last_seen_age,
             removed_at: body.removed_at(row),
             removed_at_age,
@@ -2259,13 +2430,13 @@ pub(crate) fn item(tables: &Tables, body: &Body, row: u32) -> Item {
         name: owned(tables.opt(fixed.name)),
         typeline: owned(tables.opt(fixed.typeline)),
         base: owned(tables.opt(fixed.base)),
-        rarity: owned(tables.opt(fixed.rarity)),
-        frame: owned(tables.opt(fixed.frame)),
+        rarity: owned(tables.opt(body.rarity(tables, row))),
+        frame: owned(tables.opt(body.frame(tables, row))),
         ilvl,
         item_level: owned(tables.opt(fixed.item_level)),
         stack,
         reqlevel,
-        note: text(fixed.note),
+        note: text(rare.note),
         descr: text(fixed.descr),
         texts,
         monster_level: owned(tables.opt(fixed.monster_level)),
@@ -2279,7 +2450,7 @@ pub(crate) fn item(tables: &Tables, body: &Body, row: u32) -> Item {
         requirements: run[fixed.requirements_at()].iter().map(property).collect(),
         requires: owned(tables.opt(fixed.requires)),
         lines,
-        sockets: fixed.sockets.map(|list| {
+        sockets: rare.sockets.map(|list| {
             tables
                 .list(list)
                 .iter()
@@ -2299,17 +2470,17 @@ pub(crate) fn item(tables: &Tables, body: &Body, row: u32) -> Item {
             (Some(x), Some(y)) => Some(Cell { x, y }),
             _ => None,
         },
-        unread: unread(tables, fixed).cloned().collect(),
+        unread: unread(tables, rare).cloned().collect(),
     }
 }
 
 /// An item's unread reasons, as its body holds them.
 pub(crate) fn unread<'a>(
     tables: &'a Tables,
-    fixed: &Fixed,
+    rare: &Rare,
 ) -> impl Iterator<Item = &'a Unread> + Clone + 'a {
     tables
-        .list_or_none(fixed.unread)
+        .list_or_none(rare.unread)
         .iter()
         .filter_map(move |&w| number::<UnreadN>(w).map(|n| tables.unread(n)))
 }
@@ -2387,13 +2558,13 @@ pub(crate) fn listed<N: Number>(word: u32) -> Option<N> {
 /// What a body holds of an item, as the kept file holds it: the item as
 /// deriving gave it, with its class, category and raw note.
 pub(crate) fn kept(tables: &Tables, body: &Body, row: u32) -> Kept {
-    let fixed = &body.fixed[row as usize];
+    let (fixed, rare) = (&body.fixed[row as usize], body.rare(row));
     Kept {
         item: item(tables, body, row),
         class: tables.class(fixed.class).clone(),
         category: tables.category(fixed.category).clone(),
-        note: tables.opt(fixed.raw_note).map(str::to_string),
-        note_unread: fixed.note_unread,
+        note: tables.opt(rare.raw_note).map(str::to_string),
+        note_unread: rare.note_unread,
     }
 }
 
@@ -2513,6 +2684,49 @@ mod tests {
         one_text.strings[TEXT] = 1;
         one_text.lists = 1;
         assert_eq!(changed, one_text, "a body changed in one text");
+    }
+
+    /// What the fixed row holds narrowed reads back as it was given where
+    /// it does not fit the narrow: a time past 32 bits, a body of more
+    /// containers, rarities and frames than a byte places, a stack and a
+    /// tier, and the fields few items have, on some items and not others
+    /// (`roadmap/briefs/layout-4t.md`, decision 5).
+    #[test]
+    fn a_body_reads_back_what_its_fixed_row_does_not_hold_itself() {
+        let items: Vec<Kept> = (0..300)
+            .map(|n| {
+                let mut kept = kept(&format!("i{n}"), "one");
+                kept.item.facts.container = Some(format!("box {n}"));
+                kept.item.facts.first_seen = if n % 2 == 0 { 7 } else { 1 << 40 };
+                kept.item.facts.last_seen = if n % 3 == 0 { -1 } else { 9 };
+                if n % 5 == 0 {
+                    kept.item.stack = Some(n);
+                    kept.item.unidentified_tier = Some(3);
+                }
+                if n % 7 != 0 {
+                    kept.item.sockets = None;
+                    kept.item.unread.clear();
+                    kept.note = None;
+                }
+                kept
+            })
+            .collect();
+        let mut making = Making::over(&Tables::default());
+        let body = making.body(&items).expect("a body of items");
+        let tables = making.tables().expect("the tables number what they hold");
+        assert!(body.words.len() < 256 && body.rare.len() < items.len());
+        for (row, given) in items.iter().enumerate() {
+            assert_eq!(
+                super::kept(&tables, &body, row as u32),
+                *given,
+                "item {row}"
+            );
+        }
+        assert!(
+            size_of::<super::Fixed>() <= 128,
+            "{}",
+            size_of::<super::Fixed>()
+        );
     }
 
     /// The bytes a table and a placement say count what each value owns

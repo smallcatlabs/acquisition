@@ -194,17 +194,17 @@ impl<'a> BodyRef<'a> {
 
     #[inline]
     pub fn rarity(self) -> Option<&'a str> {
-        self.tables.opt(self.fixed.rarity)
+        self.tables.opt(self.body.rarity(self.tables, self.row))
     }
 
     #[inline]
     pub fn frame(self) -> Option<&'a str> {
-        self.tables.opt(self.fixed.frame)
+        self.tables.opt(self.body.frame(self.tables, self.row))
     }
 
     #[inline]
     pub fn note(self) -> Option<&'a str> {
-        self.tables.opt(self.fixed.note)
+        self.tables.opt(self.body.rare(self.row).note)
     }
 
     #[inline]
@@ -225,9 +225,10 @@ impl<'a> BodyRef<'a> {
     #[inline]
     fn small(self, at: usize) -> Option<i64> {
         match self.fixed.small {
-            form::Small::Narrow(narrow) => {
-                (narrow[at] != form::Small::NONE).then_some(i64::from(narrow[at]))
-            }
+            form::Small::Narrow(narrow) => form::Small::NARROW[at]
+                .map(|at| narrow[at])
+                .filter(|n| *n != form::Small::NONE)
+                .map(i64::from),
             form::Small::Wide(_) => self.fixed.six(self.tables)[at],
         }
     }
@@ -241,9 +242,9 @@ impl<'a> BodyRef<'a> {
         };
         super::cell_at(
             cell,
-            self.fixed.socketed_in.is_some(),
+            self.is_socketed(),
             self.tables.str(self.body.at.kind),
-            self.tables.opt(self.fixed.container),
+            self.tables.opt(self.body.container(self.tables, self.row)),
         )
     }
 
@@ -298,14 +299,14 @@ impl<'a> BodyRef<'a> {
     /// Whether the body carries a socket collection (`[]` among them).
     #[inline]
     pub fn has_sockets(self) -> bool {
-        self.fixed.sockets.is_some()
+        self.body.rare(self.row).sockets.is_some()
     }
 
     /// The socket collection, in the body's order; none where the body
     /// carries no `sockets`.
     #[inline]
     pub fn sockets(self) -> Option<Sockets<'a>> {
-        self.fixed.sockets.map(|list| Sockets {
+        self.body.rare(self.row).sockets.map(|list| Sockets {
             of: SocketsOf::Form {
                 tables: self.tables,
                 list: self.tables.list(list),
@@ -317,7 +318,7 @@ impl<'a> BodyRef<'a> {
     /// reason its place adds (`corpus::tab_type_unread`).
     #[inline]
     pub fn unread(self) -> impl Iterator<Item = &'a Unread> + Clone + 'a {
-        form::unread(self.tables, self.fixed).chain(self.tab)
+        form::unread(self.tables, self.body.rare(self.row)).chain(self.tab)
     }
 
     /// Every displayed string a phrase is tested against, row by row
@@ -362,7 +363,7 @@ impl<'a> BodyRef<'a> {
     /// Whether it is socketed in an item.
     #[inline]
     pub(crate) fn is_socketed(self) -> bool {
-        self.fixed.socketed_in.is_some()
+        self.body.rare(self.row).socketed_in.is_some()
     }
 
     /// Whether it is removed.
@@ -461,6 +462,11 @@ impl<'a> ItemRef<'a> {
     }
 
     #[inline]
+    fn rare(self) -> &'a form::Rare {
+        self.holding.body.rare(self.row)
+    }
+
+    #[inline]
     fn joined(self) -> &'a Joined {
         self.holding.placement.joined(self.row)
     }
@@ -518,13 +524,13 @@ impl<'a> ItemRef<'a> {
     /// The body's raw note, which the listing state prices from.
     #[inline]
     pub(crate) fn raw_note(self) -> Option<&'a str> {
-        self.tables.opt(self.fixed().raw_note)
+        self.tables.opt(self.rare().raw_note)
     }
 
     /// The body carries a `note` that is no string.
     #[inline]
     pub(crate) fn note_unread(self) -> bool {
-        self.fixed().note_unread
+        self.rare().note_unread
     }
 
     /// The item as the price's join asks it (`price::Asked`).
@@ -625,21 +631,26 @@ impl<'a> PlaceRef<'a> {
 
     #[inline]
     pub fn container(self) -> Option<&'a str> {
-        self.item.tables.opt(self.item.fixed().container)
+        self.item.tables.opt(
+            self.item
+                .holding
+                .body
+                .container(self.item.tables, self.item.row),
+        )
     }
 
     /// The id of the item this one is socketed in.
     #[inline]
     pub fn socketed_in(self) -> Option<&'a str> {
-        self.item.tables.opt(self.item.fixed().socketed_in)
+        self.item.tables.opt(self.item.rare().socketed_in)
     }
 
     /// The name of the item this one is socketed in, as the corpus found
     /// it: none where it is socketed in none, or found none.
     pub fn holder_name(self) -> Option<String> {
-        let fixed = self.item.fixed();
-        fixed.socketed_in?;
-        if let Some(holder) = fixed.holder {
+        let rare = self.item.rare();
+        rare.socketed_in?;
+        if let Some(holder) = rare.holder {
             let holder = BodyRef::of(
                 self.item.tables,
                 self.item.table,
@@ -923,7 +934,7 @@ pub(super) fn socketed_in<'a>(
     body: &'a form::Body,
     row: u32,
 ) -> Option<&'a str> {
-    tables.opt(body.fixed[row as usize].socketed_in)
+    tables.opt(body.rare(row).socketed_in)
 }
 
 /// The league the item at `row` of `body` sits in.
@@ -935,13 +946,13 @@ pub(super) fn league<'a>(tables: &'a Tables, body: &'a form::Body, row: u32) -> 
 /// (`price::Asked`).
 pub(super) fn asked<'a>(tables: &'a Tables, body: &'a form::Body, row: u32) -> Asked<'a> {
     let item = BodyRef::bare(tables, body, row);
-    let fixed = item.fixed;
+    let (fixed, rare) = (item.fixed, body.rare(row));
     Asked {
         id: item.id().text(),
         removed: item.removed(),
-        socketed: fixed.socketed_in.is_some(),
-        note: tables.opt(fixed.raw_note),
-        note_unread: fixed.note_unread,
+        socketed: rare.socketed_in.is_some(),
+        note: tables.opt(rare.raw_note),
+        note_unread: rare.note_unread,
         stack: crate::price::stack_of(item.unread(), item.stack(), tables.class(fixed.class)),
     }
 }
