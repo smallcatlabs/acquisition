@@ -5,3 +5,4 @@
 # It is recommended to check this file in to source control so that
 # everyone who runs the test benefits from these saved cases.
 cc 548a9b29d84a274e0c5a0758243484e7f11f8813daac8b4da7068539c7ccdb0a # shrinks to ops = [(FetchTab { league: 1, tab: 1, items: [], subs: [0] }, false), (ListTabs { league: 1, tabs: [] }, false)], every = false
+cc 2a829101def3849d1c4c4e3b57a9af54d0dc93045a1057120b03b1a6966edc80 # shrinks to ops = [(FetchCharacter { realm: 0, character: 0, items: [(0, 0)] }, false), (ListCharacters { realm: 0, characters: [(0, None)] }, false)], every = false

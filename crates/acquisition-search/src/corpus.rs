@@ -127,11 +127,13 @@
 //!   every item socketed in it was named from its own items, and what its
 //!   prices rested on — the frame that took it and the plan's reading of
 //!   its container (`listing::Container`) — with the rows each frame was
-//!   read with. The next read takes a holding as a candidate where both
-//!   keys are present and equal, the header reads it alike and its sockets
-//!   were named within: its body is the earlier corpus's own, and it is
-//!   asked of neither the kept file nor the rows. Once the frames are
-//!   read, a candidate the same frame takes, its container read alike and
+//!   read with. The next read carries a holding's body where both keys
+//!   are present and equal and its sockets were named within: its body is
+//!   the earlier corpus's own, and it is asked of neither the kept file
+//!   nor the rows. Its placement is a candidate where the header reads it
+//!   alike too, and a body carried under a header read otherwise is
+//!   placed and priced again. Once the frames are read, a candidate the
+//!   same frame takes, its container read alike and
 //!   that frame's rows equal as values, is carried whole, its placement
 //!   too; any other is priced again on a placement of its own, its body
 //!   untouched (`price::join_blocks`). The new bodies are made over the
@@ -1214,6 +1216,15 @@ impl Table {
         }
     }
 
+    /// Whether the location at `number` here and at `then` of `earlier`
+    /// is under one kept key but for its digest: its coordinate and its
+    /// league, which a character's rows are joined to and do not hold
+    /// (`kept::key`).
+    fn keyed_alike(&self, number: usize, earlier: &Table, then: usize) -> bool {
+        let (now, then) = (&self.rows[number], &earlier.rows[then]);
+        now.key() == then.key() && now.row.league == then.row.league
+    }
+
     /// Whether an item reads alike placed at `number` here and at `then`
     /// of `earlier`.
     fn places_alike(&self, number: usize, earlier: &Table, then: usize) -> bool {
@@ -1863,13 +1874,15 @@ fn assemble(
 /// the names of the items socketed in another location's.
 ///
 /// Where `earlier` is a live corpus of this scope, store and account, a
-/// location is a candidate where it records one at the same coordinate,
-/// both digests are present and equal, the table reads its place alike
-/// in both ([`Table::places_alike`]) and every item socketed in it was
-/// named from its own items: its body and placement are the earlier
-/// corpus's own, and it is asked of neither the kept file nor the rows.
-/// Whether its prices stand too is the join's to say, once the frames
-/// are read (`Corpus::read`). The new bodies are made over the earlier
+/// location's body is carried where it records one at the same
+/// coordinate and league, both digests are present and equal (its kept
+/// key stands, [`Table::keyed_alike`]) and every item socketed in it was named from its own items: the body
+/// is the earlier corpus's own, and it is asked of neither the kept file
+/// nor the rows. Its placement is a candidate too where the table reads
+/// its place alike in both ([`Table::places_alike`]); whether its prices
+/// stand is the join's to say, once the frames are read
+/// (`Corpus::read`). A body carried under a place read otherwise is
+/// placed and priced again. The new bodies are made over the earlier
 /// corpus's tables, and add at most one segment to them.
 #[allow(clippy::too_many_arguments)]
 fn gather_kept(
@@ -1906,8 +1919,9 @@ fn gather_kept(
         .map(|at| at.items_digest.as_deref().and_then(form::Packed::hex))
         .collect();
     let made = earlier.and_then(|earlier| Some((earlier, earlier.made.as_ref()?)));
-    // carried: the earlier holding, none where it held no items
-    type Carried = Option<Option<form::Holding>>;
+    // carried: the earlier body, with its placement where the place reads
+    // alike; none where it held no items
+    type Carried = Option<Option<(Arc<form::Body>, Option<Arc<form::Placement>>)>>;
     type Was = Option<Option<price::Rested>>;
     let (mut carried, mut was): (Vec<Carried>, Vec<Was>) = (0..holdings.len())
         .map(|n| {
@@ -1926,13 +1940,20 @@ fn gather_kept(
                 return (None, None);
             };
             // two holdings whose digest is not settled are never equal
-            let keyed = then.digest.is_some() && then.digest == digests[n];
-            if !(keyed && then.within && table.places_alike(number, &earlier.table, then_at)) {
+            let keyed = then.digest.is_some()
+                && then.digest == digests[n]
+                && table.keyed_alike(number, &earlier.table, then_at);
+            if !(keyed && then.within) {
                 return (None, None);
             }
+            let alike = table.places_alike(number, &earlier.table, then_at);
             let range = earlier.table.rows[then_at].range.clone();
-            let holding = (!range.is_empty()).then(|| earlier.form.at(range.start).0.clone());
-            (Some(holding), Some(then.priced))
+            let holding = (!range.is_empty()).then(|| {
+                let holding = earlier.form.at(range.start).0;
+                let placement = alike.then(|| holding.placement.clone());
+                (holding.body.clone(), placement)
+            });
+            (Some(holding), alike.then_some(then.priced))
         })
         .unzip();
     // each location carried has no key: it is asked of nothing
@@ -2070,9 +2091,9 @@ fn gather_kept(
     let mut lying: Vec<(usize, Arc<form::Body>, Option<Arc<form::Placement>>)> = (0..holdings
         .len())
         .filter_map(|n| match (carried[n].take(), found[n].take()) {
-            // carried whole: made, ordered and named by the read that
-            // made it, under a header that reads it alike
-            (Some(holding), _) => holding.map(|holding| (n, holding.body, Some(holding.placement))),
+            // a carried body: made, ordered and named by the read that
+            // made it, with its placement where the header reads it alike
+            (Some(holding), _) => holding.map(|(body, placement)| (n, body, placement)),
             (None, Some(body)) => body.map(|body| (n, body, None)),
             // each location is carried, found or derived
             (None, None) => None,

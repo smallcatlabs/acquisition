@@ -175,12 +175,14 @@ fn a_load_reads_the_rows_of_the_locations_whose_key_moved_and_of_no_other() {
 
 /// A character's items carry the league its listing gives it today,
 /// which no item row holds: a listing that moves the character moves the
-/// key, and the items are derived again in the league it is in.
+/// key, and the items are derived again in the league it is in. A corpus
+/// advanced from one made before the move carries no body of the old key.
 #[test]
 fn a_character_listed_into_another_league_is_derived_again() {
     let mut s = world(store());
     let intent = intent(&s);
     assert_eq!(read(&s, &intent), (4, 3));
+    let before = load_with(&s, &intent, Some("pc"));
     list_characters(
         &mut s,
         "pc",
@@ -189,8 +191,11 @@ fn a_character_listed_into_another_league_is_derived_again() {
     );
     assert_eq!(read(&s, &intent), (1, 1));
     let corpus = load_with(&s, &intent, Some("pc"));
-    let worn = corpus.items().find(|h| h.id() == "worn").unwrap();
-    assert_eq!(worn.document().facts.league.as_deref(), Some("Hardcore"));
+    let advanced = held_to_fresh(before.advance(&s, &intent).unwrap(), &s, &intent);
+    for corpus in [&corpus, &advanced] {
+        let worn = corpus.items().find(|h| h.id() == "worn").unwrap();
+        assert_eq!(worn.document().facts.league.as_deref(), Some("Hardcore"));
+    }
     assert_eq!(read(&s, &intent), (0, 0));
 }
 
@@ -386,7 +391,7 @@ fn price_from(corpus: &Corpus, id: &str) -> Option<String> {
 
 /// Three public tabs and a folder in pc Standard, the third tab in the
 /// folder: `One` (t1) holds `a`, noted `~price 5 chaos`, and `b`, with
-/// none; `Two` (t2) holds `c`, noted `~price 3 chaos`, and `e`, with
+/// none and a line; `Two` (t2) holds `c`, noted `~price 3 chaos`, and `e`, with
 /// none; `Three` (t3) holds `d`, with none.
 fn priced_world() -> FactsWriter {
     let mut s = store();
@@ -406,7 +411,11 @@ fn priced_world() -> FactsWriter {
         "One",
         vec![
             noted("a", "~price 5 chaos"),
-            ring("b", "Rare", json!({ "x": 1 })),
+            ring(
+                "b",
+                "Rare",
+                json!({ "x": 1, "explicitMods": ["+10 to Strength"] }),
+            ),
         ],
         20,
     );
@@ -447,7 +456,11 @@ fn priced_tabs(one: &str, public: bool, two: &str) -> Value {
 }
 
 /// A listing that renames a tab gives its items the new name, and the
-/// other tabs' items are what they were.
+/// other tabs' items are what they were. The renamed tab's items are
+/// unchanged, so the advance carries its body by pointer, asking it of
+/// neither the kept file nor the rows and adding nothing to the tables,
+/// and gives it a placement of its own, which the answer reads under the
+/// new name (the corpus layout's decisions 4 and 5).
 #[test]
 fn a_tab_renamed_names_its_items_anew_and_leaves_the_others() {
     let mut s = priced_world();
@@ -461,6 +474,24 @@ fn a_tab_renamed_names_its_items_anew_and_leaves_the_others() {
         priced_tabs("Renamed", true, "Two"),
         40,
     );
+    let mut split = Split::default();
+    let advanced = held_to_fresh(
+        before.advance_split(&s, &intent, &mut split).unwrap(),
+        &s,
+        &intent,
+    );
+    let (read, derived, asked, _, _) = counted(&split);
+    assert_eq!((read, derived, asked), (0, 0, 0), "{split:?}");
+    assert_eq!(advanced.tables_bytes(), before.tables_bytes());
+    let (then, now) = (by_id(&before)["b"], by_id(&advanced)["b"]);
+    let (then, now) = (then.body().lines(), now.body().lines());
+    assert_eq!(now.len(), 1);
+    assert!(
+        now.zip(then).all(|(now, then)| now.is(then)),
+        "the body was made again"
+    );
+    let answered = as_json(&ask(&advanced, "rarity=rare").unwrap()).to_string();
+    assert!(answered.contains("Renamed"), "{answered}");
     let after = held(&holder, &s, &intent);
     for id in ["a", "b"] {
         assert_eq!(
