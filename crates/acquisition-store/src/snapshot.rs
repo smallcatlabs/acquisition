@@ -461,28 +461,56 @@ impl Store {
         })
     }
 
-    /// [`Store::pricing_frame`] of the tabs `tabs` names, each with its
-    /// parent tab, and of the characters `characters` names, where each
-    /// is live in that frame; what no name asks for is not read, and the
-    /// intent's rows are the caller's: `buyouts` and `unreadable_buyouts`
-    /// are empty, though the pairing is checked. A tab's reading in the
-    /// plan's maker is a function of its row and its parent's alone
-    /// (`acquisition_plan::listing::Frame::container`), so a tab reads in
-    /// this frame as in the whole one: what a caller that prices some of
-    /// a frame's locations reads (the search's `price.rs`).
-    pub fn pricing_frame_at(
+    /// [`Store::pricing_frame`] with no tab and no character: what a frame
+    /// is but the locations it holds, read once for every batch a caller
+    /// narrows it to ([`Store::narrow_pricing_frame`]), bound to one
+    /// account the same way. The intent's rows are the caller's:
+    /// `buyouts` and `unreadable_buyouts` are empty, though the pairing is
+    /// checked.
+    pub fn pricing_frame_head(
         &self,
         realm: &str,
         league: &str,
         annotations: &Annotations,
-        tabs: &[&str],
-        characters: &[&str],
     ) -> Result<PricingFrame> {
         let tx = self.conn.unchecked_transaction()?;
         let (account_uuid, account_name) = self.account_identity(&tx)?;
         check_pairing(annotations, &account_uuid)?;
         let stash_listing = stash_basis(&tx, realm, league)?;
         let character_listing = character_basis(&tx, realm)?;
+        tx.finish()?;
+        Ok(PricingFrame {
+            account_uuid,
+            account_name,
+            realm: realm.into(),
+            league: league.into(),
+            taken_at: crate::now(),
+            stash_listing,
+            tabs: Vec::new(),
+            character_listing,
+            characters: Vec::new(),
+            buyouts: Vec::new(),
+            unreadable_buyouts: Vec::new(),
+        })
+    }
+
+    /// `frame`'s tabs become the tabs `tabs` names, each with its parent
+    /// tab, and its characters the characters `characters` names, where
+    /// each is live in the frame's realm and league; what no name asks for
+    /// is not read, and the rest of the frame stands as it was read. A
+    /// tab's reading in the plan's maker is a function of its row and its
+    /// parent's alone (`acquisition_plan::listing::Frame::container`), so a
+    /// tab reads in this frame as in the whole one: what a caller that
+    /// prices some of a frame's locations reads, a batch at a time (the
+    /// search's `price.rs`).
+    pub fn narrow_pricing_frame(
+        &self,
+        frame: &mut PricingFrame,
+        tabs: &[&str],
+        characters: &[&str],
+    ) -> Result<()> {
+        let (realm, league) = (frame.realm.as_str(), frame.league.as_str());
+        let tx = self.conn.unchecked_transaction()?;
         let mut read: Vec<PricingTab> = Vec::with_capacity(tabs.len() * 2);
         let mut held = std::collections::HashSet::with_capacity(tabs.len() * 2);
         for &id in tabs {
@@ -506,19 +534,9 @@ impl Store {
             people.extend(characters_where(&tx, realm, league, Some(id))?);
         }
         tx.finish()?;
-        Ok(PricingFrame {
-            account_uuid,
-            account_name,
-            realm: realm.into(),
-            league: league.into(),
-            taken_at: crate::now(),
-            stash_listing,
-            tabs: read,
-            character_listing,
-            characters: people,
-            buyouts: Vec::new(),
-            unreadable_buyouts: Vec::new(),
-        })
+        frame.tabs = read;
+        frame.characters = people;
+        Ok(())
     }
 
     /// Each live tab of a (realm, league), as the pricing frame reads it

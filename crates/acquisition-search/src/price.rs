@@ -63,9 +63,11 @@
 //!   price is a function of its id, its note, the reading and the rows
 //!   alone (the plan's property, `Frame::item_in`). Every other location
 //!   is priced from the frame narrowed to it and its parent tab
-//!   (`Store::pricing_frame_at`), a batch of locations a frame, so a
-//!   landing reads the frame of what it prices again, and a load holds a
-//!   batch's frame beside the corpus, never the league's.
+//!   (`Store::narrow_pricing_frame`), a batch of locations a frame, the
+//!   rest of the frame read once a league (`Store::pricing_frame_head`),
+//!   so a landing reads the frame of what it prices again, a load reads
+//!   each row of the league once, and a load holds a batch's frame beside
+//!   the corpus, never the league's.
 //! - **`price.amount` is the number the price states**: a decimal price's
 //!   decimal, a bulk ratio's `wanted` (C67); `price.lot` is the ratio's
 //!   lot, and a decimal price lacks it — what the owner or the game wrote,
@@ -829,10 +831,12 @@ const BATCH: usize = 1024;
 /// candidate block whose earlier prices rested on the same, the rows
 /// equal to `earlier`, is carried and none of its items asked; every
 /// other taken block is priced, its live items each asked of a frame
-/// narrowed to it (`Store::pricing_frame_at`), [`BATCH`] blocks a frame,
-/// made into the plan's maker and released before the next: so a frame is
-/// read for what is priced again (`roadmap/briefs/layout-4t.md`, decision
-/// 2). Every league is read once at least, so a frame that cannot be read
+/// narrowed to it (`Store::narrow_pricing_frame`), [`BATCH`] blocks a
+/// frame, made into the plan's maker and released before the next: so a
+/// frame is read for what is priced again (`roadmap/briefs/layout-4t.md`,
+/// decision 2). What a frame is but its locations, the listings' bases,
+/// is read once a league (`Store::pricing_frame_head`), never once a
+/// batch. Every league is read once at least, so a frame that cannot be read
 /// or made refuses the join as the whole snapshot of its league would; a
 /// damaged tab row refuses at its digest. A block no frame takes is
 /// uncovered, and carried where it was so before. A removed item's price
@@ -988,6 +992,15 @@ pub(crate) fn join_blocks<'a>(
         } else {
             wanted.chunks(BATCH).collect()
         };
+        // what the frame is but its locations, read once a league
+        let mut frame = timed(
+            split,
+            |s| &mut s.pricing_read,
+            || store.pricing_frame_head(realm, league, intent),
+        )
+        .map_err(SearchError::store)?;
+        frame.buyouts = std::mem::take(&mut joining.rows.buyouts);
+        frame.unreadable_buyouts = std::mem::take(&mut joining.rows.unreadable);
         for batch in batches {
             let (tabs, characters): (Vec<&str>, Vec<&str>) = {
                 let mut tabs = Vec::with_capacity(batch.len());
@@ -1000,15 +1013,13 @@ pub(crate) fn join_blocks<'a>(
                 }
                 (tabs, characters)
             };
-            let mut frame = timed(
+            timed(
                 split,
                 |s| &mut s.pricing_read,
-                || store.pricing_frame_at(realm, league, intent, &tabs, &characters),
+                || store.narrow_pricing_frame(&mut frame, &tabs, &characters),
             )
             .map_err(SearchError::store)?;
-            frame.buyouts = std::mem::take(&mut joining.rows.buyouts);
-            frame.unreadable_buyouts = std::mem::take(&mut joining.rows.unreadable);
-            let priced = timed(
+            timed(
                 split,
                 |s| &mut s.pricing_resolve,
                 || -> Result<(), SearchError> {
@@ -1036,11 +1047,10 @@ pub(crate) fn join_blocks<'a>(
                     }
                     Ok(())
                 },
-            );
-            joining.rows.buyouts = std::mem::take(&mut frame.buyouts);
-            joining.rows.unreadable = std::mem::take(&mut frame.unreadable_buyouts);
-            priced?;
+            )?;
         }
+        joining.rows.buyouts = std::mem::take(&mut frame.buyouts);
+        joining.rows.unreadable = std::mem::take(&mut frame.unreadable_buyouts);
     }
     timed(
         split,
