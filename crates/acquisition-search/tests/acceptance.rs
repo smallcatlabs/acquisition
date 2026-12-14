@@ -687,7 +687,7 @@ fn aq3_a_row_names_what_matched_and_a_zero_answer_names_the_scope() {
     assert_eq!(offers["explain"][0]["path"], "0");
     let follow = |request: &Value| -> Value {
         let request: Request = serde_json::from_value(request.clone()).unwrap();
-        as_json(&acquisition_search::answer(&load(&s, Some("pc")), &request).unwrap())
+        as_json(&answered(&load(&s, Some("pc")), &request).unwrap())
     };
     let explained = follow(&offers["explain"][0]["request"]);
     // the one term forced true is every item in scope
@@ -816,7 +816,7 @@ fn aq5_life_at_ninety_or_more_counted_and_sorted_across_every_mod_array() {
         "view": { "rows": { "sort": "line(\"+# to maximum Life\").arg1", "desc": true, "limit": 10 } },
     }))
     .unwrap();
-    let a = as_json(&acquisition_search::answer(&load(&s, Some("pc")), &request).unwrap());
+    let a = as_json(&answered(&load(&s, Some("pc")), &request).unwrap());
     assert_eq!(a["total"]["matched"], 3);
     let rows: Vec<(&str, &Value, &str)> = a["rows"]
         .as_array()
@@ -1073,7 +1073,7 @@ fn oq5_leveling_gear_from_the_owners_words_wearable_low_level_with_the_lines() {
         "view": { "counts": { "keys": ["tab"] } },
     }))
     .unwrap();
-    let c = as_json(&acquisition_search::answer(&load(&s, Some("pc")), &counted).unwrap());
+    let c = as_json(&answered(&load(&s, Some("pc")), &counted).unwrap());
     let table = &c["view"]["counts"]["tables"][0];
     let by_tab: Vec<(&str, u64)> = table["buckets"]
         .as_array()
@@ -1090,7 +1090,7 @@ fn oq5_leveling_gear_from_the_owners_words_wearable_low_level_with_the_lines() {
         "view": { "rows": { "sort": "reqlevel", "desc": true } },
     }))
     .unwrap();
-    let sorted = as_json(&acquisition_search::answer(&load(&s, Some("pc")), &sorted).unwrap());
+    let sorted = as_json(&answered(&load(&s, Some("pc")), &sorted).unwrap());
     let order: Vec<&str> = sorted["rows"]
         .as_array()
         .unwrap()
@@ -1166,7 +1166,7 @@ fn oq5_by_category_answers_as_the_class_spelling_does() {
         "view": { "counts": { "keys": ["category"] } },
     }))
     .unwrap();
-    let c = as_json(&acquisition_search::answer(&load(&s, Some("pc")), &counted).unwrap());
+    let c = as_json(&answered(&load(&s, Some("pc")), &counted).unwrap());
     let by: Vec<(&str, u64)> = c["view"]["counts"]["tables"][0]["buckets"]
         .as_array()
         .unwrap()

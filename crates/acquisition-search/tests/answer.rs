@@ -882,7 +882,7 @@ fn c115_a_computed_bucket_sheds_its_route_as_a_value_does() {
         "view": { "counts": { "keys": ["line:resist"] } }
     }))
     .unwrap();
-    let a = as_json(&acquisition_search::answer(&corpus, &request).unwrap());
+    let a = as_json(&answered(&corpus, &request).unwrap());
     let buckets = a["view"]["counts"]["tables"][0]["buckets"]
         .as_array()
         .unwrap();
@@ -910,7 +910,7 @@ fn c115_an_answer_unasked_carries_only_the_routes_a_next_step_hangs_on() {
     let asked = |text: &str, view: Value| -> Value {
         let request =
             serde_json::from_value(json!({ "query": { "text": text }, "view": view })).unwrap();
-        as_json(&acquisition_search::answer(&corpus, &request).unwrap())
+        as_json(&answered(&corpus, &request).unwrap())
     };
     let routed = |count: &Value| count.get("request").is_some();
     let a = asked(WORKED, json!({ "rows": {} }));
@@ -1066,7 +1066,7 @@ fn a_league_count_names_the_scopes_leagues_no_match_is_in() {
     let counted = |corpus: &Corpus, text: &str, view: Value| -> Value {
         let request =
             serde_json::from_value(json!({ "query": { "text": text }, "view": view })).unwrap();
-        as_json(&acquisition_search::answer(corpus, &request).unwrap())
+        as_json(&answered(corpus, &request).unwrap())
     };
     let league = json!({ "counts": { "keys": ["league", "rarity"] } });
     let cross = json!({ "cross": { "keys": ["rarity", "league"] } });
@@ -1151,7 +1151,7 @@ fn a_touched_term_on_a_row_is_its_path_its_lines_and_what_it_left_out() {
         "view": { "rows": { "limit": 1, "sort": "line(\"# to maximum Life\").arg1", "desc": true } },
     }))
     .unwrap();
-    let a = as_json(&acquisition_search::answer(&corpus, &request).unwrap());
+    let a = as_json(&answered(&corpus, &request).unwrap());
     assert_eq!(a["rows"][0]["id"], "r3", "{a}");
     let touched = a["rows"][0]["matched"].as_array().unwrap();
     assert!(!touched.is_empty(), "{a}");

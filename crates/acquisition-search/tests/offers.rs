@@ -48,7 +48,7 @@ fn a_changed_basis_offers_the_request_from_its_start() {
             "view": { "rows": { "limit": 3 } },
         })
     );
-    let again = as_json(&acquisition_search::answer(&later, &offers[0]).unwrap());
+    let again = as_json(&answered(&later, &offers[0]).unwrap());
     assert_eq!(again["rows"], first["rows"]);
 }
 
@@ -66,7 +66,7 @@ fn an_id_that_is_a_tab_offers_the_search_of_it() {
     assert_eq!(offers[0].query.text.as_deref(), Some("id:t1"));
     let intent = intent(&s);
     let corpus = held_to_fresh(offers[0].corpus(&s, &intent).unwrap(), &s, &intent);
-    let listed = as_json(&acquisition_search::answer(&corpus, &offers[0]).unwrap());
+    let listed = as_json(&answered(&corpus, &offers[0]).unwrap());
     assert!(listed["total"]["matched"].as_u64().unwrap() > 0, "{listed}");
     assert!(
         listed["rows"]
@@ -135,7 +135,7 @@ fn a_realm_needed_offers_the_request_in_each_realm() {
         assert_eq!(serde_json::to_value(offer).unwrap(), sent);
         let intent = intent(&s);
         let corpus = held_to_fresh(offer.corpus(&s, &intent).unwrap(), &s, &intent);
-        let a = as_json(&acquisition_search::answer(&corpus, offer).unwrap());
+        let a = as_json(&answered(&corpus, offer).unwrap());
         assert_eq!(a["scope"]["realm"], realm);
     }
     // an account the request named is kept as it was written
@@ -189,7 +189,7 @@ fn a_realm_needed_offers_the_request_in_each_realm() {
             offer.check().unwrap();
             let intent = intent(&s);
             let corpus = held_to_fresh(offer.corpus(&s, &intent).unwrap(), &s, &intent);
-            acquisition_search::answer(&corpus, offer).unwrap();
+            answered(&corpus, offer).unwrap();
         }
         let words = e["error"].as_str().unwrap();
         assert!(words.contains("which its places allow"), "{words}");

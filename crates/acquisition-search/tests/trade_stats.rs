@@ -527,7 +527,7 @@ fn the_value_listing_is_every_entry_with_a_value_and_each_one_orders() {
             "query": { "text": "" }, "view": { "rows": { "sort": entry.value } }
         }))
         .unwrap();
-        if let Err(e) = acquisition_search::answer(&corpus, &request) {
+        if let Err(e) = crate::common::answered(&corpus, &request) {
             panic!("{} orders by `{}`: {}", entry.id, entry.value, e.to_json());
         }
     }

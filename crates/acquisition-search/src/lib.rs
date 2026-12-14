@@ -147,6 +147,8 @@
 //! - `eval` — a term asked of an item: matched, failed, lacked or
 //!   undecided, witnesses, sums, the sort scalar, the together count
 //!   (C92, C93).
+//! - `readings` — what an ask makes of a value, found once and read by
+//!   the value's number after, held by one worker of one evaluation.
 //! - [`mod@answer`] — the request and the answer (C100, C96): scope, basis,
 //!   every term's counts with a route each, the total, the rows, the zero
 //!   block and its offers, a node explained, the corpus context; and the
@@ -263,6 +265,7 @@ pub mod price;
 pub mod print;
 pub mod properties;
 mod pseudo;
+mod readings;
 pub mod show;
 pub mod sockets;
 pub mod tabs;

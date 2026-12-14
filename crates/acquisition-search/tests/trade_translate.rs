@@ -627,7 +627,7 @@ fn c119_an_ambiguous_clause_says_what_its_other_reading_adds_and_drops() {
         }))
         .unwrap();
         // unasked: a stake's route is one a next step hangs on (C115)
-        let a = as_json(&acquisition_search::answer(&corpus, &request).unwrap());
+        let a = as_json(&answered(&corpus, &request).unwrap());
         for (at, other) in &case.others {
             let clause = a["query"]["trade"]["clauses"]
                 .as_array()
@@ -1166,7 +1166,7 @@ fn a_trade_reports_exact_clause_is_where_it_stands_and_its_term_alone() {
             json!({ "scope": { "realm": "pc" }, "query": { "trade": query }, "view": { "rows": { "limit": 0 } } }),
         )
         .unwrap();
-        as_json(&acquisition_search::answer(&corpus, &request).unwrap())
+        as_json(&answered(&corpus, &request).unwrap())
     };
     let a = asked(json!(format!(
         "https://www.pathofexile.com/trade/search/Standard/{TRADE_ID}"
@@ -1372,7 +1372,7 @@ fn c195_a_site_searchs_report_carries_its_link_or_says_why_none() {
             "view": { "rows": { "limit": 0 } },
         }))
         .unwrap();
-        as_json(&acquisition_search::answer(corpus, &request).unwrap())["query"]["trade"].clone()
+        as_json(&answered(corpus, &request).unwrap())["query"]["trade"].clone()
     };
     let back = |link: &Value| decode(link["url"].as_str().unwrap()).unwrap();
 
@@ -1415,7 +1415,7 @@ fn c195_a_site_searchs_report_carries_its_link_or_says_why_none() {
         "view": { "rows": { "limit": 0 } },
     }))
     .unwrap();
-    let a = as_json(&acquisition_search::answer(&pc, &request).unwrap());
+    let a = as_json(&answered(&pc, &request).unwrap());
     assert_eq!(back(&a["set_aside"]["trade"]["link"]).query, query, "{a}");
 
     // what stands beside the query is named, and a remainder of an

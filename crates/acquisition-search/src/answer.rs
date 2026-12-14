@@ -367,6 +367,7 @@ use crate::error::{LanguageError, SearchError};
 use crate::eval::{self, Outcome, Scalar, Truth};
 pub use crate::eval::{Evidence, Reason};
 use crate::group;
+use crate::readings;
 use crate::trade::translate::{Clause, Fidelity, Reading, Status, Translation};
 use crate::trade::{self, Decoded, Source};
 use crate::tree::{Collection, Node, Op, Probe, Value, ValueRef};
@@ -2758,7 +2759,13 @@ fn ordered_plainly(corpus: &Corpus, request: &Request) -> Vec<String> {
     let BoundView::Rows { sort, desc, .. } = &prepared.view else {
         panic!("a rows request");
     };
-    let Matching { matches, .. } = matching(corpus, &prepared.asking.query, &scope, None);
+    let Matching { matches, .. } = matching(
+        corpus,
+        &prepared.asking.query,
+        &scope,
+        None,
+        readings::Reading::Once,
+    );
     let held = |m: usize| corpus.item(matches.at[m]);
     let n = matches.len();
     let mut order: Vec<usize> = (0..n).collect();
@@ -2922,7 +2929,7 @@ pub fn indices(
     let BoundView::Rows { sort, desc, .. } = &view else {
         return Ok(vec![None; ids.len()]);
     };
-    let Matching { matches, .. } = matching(corpus, &query, &scope, None);
+    let Matching { matches, .. } = matching(corpus, &query, &scope, None, readings::Reading::Once);
     let order = ordered(
         corpus,
         &matches.at,
@@ -3010,9 +3017,16 @@ thread_local! {
 /// [`on_runs`] evaluated as one pass evaluates it ([`evaluated`]) and the
 /// runs joined in their order ([`Matching::join`]), which gives what one
 /// pass over `at` gives, field by field. A scope of no item is one run of
-/// nothing, so what comes back has the query's shape. Counted once a call
-/// on the caller's thread (`EVALUATIONS`).
-fn matching(corpus: &Corpus, query: &Query, at: &[usize], workers: Option<usize>) -> Matching {
+/// nothing, so what comes back has the query's shape. Each value is read
+/// as `reading` says (`readings.rs`). Counted once a call on the caller's
+/// thread (`EVALUATIONS`).
+fn matching(
+    corpus: &Corpus,
+    query: &Query,
+    at: &[usize],
+    workers: Option<usize>,
+    _reading: readings::Reading,
+) -> Matching {
     #[cfg(test)]
     EVALUATIONS.with(|n| n.set(n.get() + 1));
     let mut runs = on_runs(at, workers, |_, run| evaluated(corpus, query, run));
@@ -3497,7 +3511,7 @@ pub(crate) fn matched_at(
     corpus: &Corpus,
     request: &Request,
 ) -> Result<(Answer, Vec<usize>), SearchError> {
-    matched_on(corpus, request, None)
+    matched_on(corpus, request, None, readings::Reading::Once)
 }
 
 /// The answer to `request` evaluated on `workers` workers, honoured down
@@ -3511,15 +3525,25 @@ pub fn answer_on(
     workers: usize,
     now: i64,
 ) -> Result<Answer, SearchError> {
-    matched_on(corpus, request, Some(workers)).map(|(answer, _)| answer.aged(now))
+    matched_on(corpus, request, Some(workers), readings::Reading::Once)
+        .map(|(answer, _)| answer.aged(now))
+}
+
+/// The answer to `request` with every value read afresh wherever an item
+/// has it (`readings.rs`), on the crate's own count of workers, its ages
+/// said at `now`: what the crate's answer is held to, whole. For the tests
+/// and the measurement alone; every other caller is [`answer`].
+pub fn answer_afresh(corpus: &Corpus, request: &Request, now: i64) -> Result<Answer, SearchError> {
+    matched_on(corpus, request, None, readings::Reading::Afresh).map(|(answer, _)| answer.aged(now))
 }
 
 /// [`matched_at`] on `workers` workers, the rule's where none is named
-/// ([`matching`]).
+/// ([`matching`]), each value read as `reading` says.
 fn matched_on(
     corpus: &Corpus,
     request: &Request,
     workers: Option<usize>,
+    reading: readings::Reading,
 ) -> Result<(Answer, Vec<usize>), SearchError> {
     let prepared = prepare(corpus, request)?;
     let scope = prepared.at(corpus);
@@ -3554,7 +3578,7 @@ fn matched_on(
         n_undecided,
         truths,
         part_matched,
-    } = matching(corpus, &query, &scope, workers);
+    } = matching(corpus, &query, &scope, workers, reading);
     let view = view.stacked(|key| {
         matches
             .at
@@ -5370,11 +5394,27 @@ mod tests {
             .map(|n| corpus.item(*n).id().to_string())
             .collect();
         assert_eq!(ids, ["r0", "r1", "r2", "r3", "r4", "r5", "r6", "r7", "r8"]);
-        let one = matching(&corpus, &query, &at, Some(1));
+        let one = matching(
+            &corpus,
+            &query,
+            &at,
+            Some(1),
+            crate::readings::Reading::Once,
+        );
         assert_eq!(one.matches.len(), 1);
         // the rare r0 and r4; the item level r3 and r4
         assert_eq!(one.part_matched, [2, 2]);
-        assert_eq!(matching(&corpus, &query, &at, Some(3)).part_matched, [2, 2]);
+        assert_eq!(
+            matching(
+                &corpus,
+                &query,
+                &at,
+                Some(3),
+                crate::readings::Reading::Once
+            )
+            .part_matched,
+            [2, 2]
+        );
     }
 
     /// The items of [`many_orders`], each `(id, name, type line, base,

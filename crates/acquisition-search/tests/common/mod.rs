@@ -174,11 +174,34 @@ pub fn request(text: &str) -> Request {
 /// a count's route returns, and an answer carried every route before it
 /// carried only those a next step hangs on: asked so, each assertion
 /// means what it meant. The unasked answer is pinned where it is said
-/// (`tests/answer.rs`, `c115_…`).
+/// (`tests/answer.rs`, `c115_…`). Held to the same request read afresh
+/// ([`answered`]).
 pub fn answer(corpus: &Corpus, request: &Request) -> Result<Answer, SearchError> {
     let mut request = request.clone();
     request.view.routes = true;
-    acquisition_search::answer(corpus, &request)
+    answered(corpus, &request)
+}
+
+/// The crate's answer to `request` as it is asked, held whole as JSON to
+/// the answer with every value read afresh wherever an item has it
+/// (`answer::answer_afresh`), both said at [`WORKERS_NOW`]; a refusal is
+/// held as its JSON. What is returned is the crate's answer, said at its
+/// own time.
+pub fn answered(corpus: &Corpus, request: &Request) -> Result<Answer, SearchError> {
+    let once = acquisition_search::answer(corpus, request);
+    let afresh = acquisition_search::answer::answer_afresh(corpus, request, WORKERS_NOW);
+    let said = |answered: &Result<Answer, SearchError>| -> Value {
+        match answered {
+            Ok(answer) => as_json(&answer.clone().aged(WORKERS_NOW)),
+            Err(e) => json!({ "refused": e.to_json() }),
+        }
+    };
+    let (found, fresh) = (said(&once), said(&afresh));
+    assert!(
+        found == fresh,
+        "the answer read once differs from the answer read afresh:\n{found}\n  against\n{fresh}"
+    );
+    once
 }
 
 /// The time an answer compared across counts of workers is aged at.
