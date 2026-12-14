@@ -5578,8 +5578,8 @@ mod tests {
     /// Every order word, either way, under `live` and `all`, lists the
     /// items as comparing each one's whole key with every other's would:
     /// an order that groups items before it compares them groups none
-    /// that the comparison tells apart (the review of `d4b4315a5`, P1: a
-    /// removed character item's league).
+    /// that the comparison tells apart, a removed character item's
+    /// league among them.
     #[test]
     fn every_order_is_its_plain_comparison() {
         use super::{Membership, ORDER_WORDS, answer, ordered_plainly};

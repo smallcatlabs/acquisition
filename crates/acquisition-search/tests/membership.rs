@@ -585,8 +585,7 @@ fn a_removed_character_item_is_in_the_league_it_was_last_seen_in() {
 /// By place, a removed character item stands in the league it left, not
 /// in its character's: `c` left `z` in Hardcore and wears `a` in
 /// Standard today, so under `all` the first by place is `z` and the last
-/// is `a`, though one character holds both (the review of `d4b4315a5`,
-/// P1).
+/// is `a`, though one character holds both.
 #[test]
 fn by_place_a_removed_character_item_stands_in_the_league_it_left() {
     let mut s = store();

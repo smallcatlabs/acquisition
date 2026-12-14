@@ -226,8 +226,8 @@ What each change removed:
 - **Decision 3** (`203dc80ee`, `151edc034`): A1 and A2 are columns of
   numbers sized by their run, joined once; A3 is a rank by key numbers,
   the key a name's and a type line's places in the corpus's strings, so
-  `named` groups the matches by number and makes and compares a group's
-  text once, never a match's (315 ms at the million before, 68 after).
+  `named` groups the matches by number, makes a group's text once and
+  compares groups to rank them, never a match's text (315 ms at the million before, 68 after).
 - **Decision 4** (`1264fe77f`): L12 is gone (a location's items are read
   into a vector of their count); L11's copies are buffers the workers
   hand back. L10, the decode, still allocates 847 MB in small blocks over
