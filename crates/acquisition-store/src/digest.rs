@@ -132,7 +132,7 @@ END;";
 /// One field into the stream: its type tag, its length as eight bytes
 /// little-endian, then its bytes. A null is tag 0 and no bytes; an
 /// integer and a real their eight bytes little-endian.
-fn field(hasher: &mut Sha256, value: ValueRef<'_>) {
+pub(crate) fn field(hasher: &mut Sha256, value: ValueRef<'_>) {
     let (tag, bytes): (u8, std::borrow::Cow<'_, [u8]>) = match value {
         ValueRef::Null => (0, (&[][..]).into()),
         ValueRef::Integer(i) => (1, i.to_le_bytes().to_vec().into()),

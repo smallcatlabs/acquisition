@@ -37,10 +37,12 @@
 //!   first frame whose pricing read would have listed it — its realm the
 //!   frame's, and a stash item's league the frame's and its tab among the
 //!   frame's tabs, or a character item's character among the frame's — and
-//!   an item no frame takes is uncovered. Every frame is read and made
-//!   into the maker, so one that cannot be refuses as the whole snapshot
-//!   of its league would, then asked of the items no earlier one took and
-//!   released before the next is read. A league-less character is
+//!   an item no frame takes is uncovered. A reference read reads each
+//!   frame whole and makes it into the maker, so one that cannot be
+//!   refuses as the whole snapshot of its league would, then asks it of
+//!   the items no earlier one took and releases it before the next is
+//!   read; a live read reads it narrowed to what it prices (below). A
+//!   league-less character is
 //!   carried by the frame of every league of its realm, each answering
 //!   alike; where its realm names no league at all, one frame under the
 //!   empty league name — which no tab has — carries it, so its rows decide
@@ -54,11 +56,16 @@
 //! - **A live corpus is priced a location at a time** (`join_blocks`): a
 //!   location's items are taken by one frame, read there as one container
 //!   (`listing::Container`), and each priced through it. What a location's
-//!   prices rested on — the frame and that reading — is handed back with
-//!   the rows each frame was read with, and a location the next corpus
+//!   prices rested on — the frame and what that reading is a function of,
+//!   its tab's row and its parent's, read as digests without the frame —
+//!   is handed back with the intent's rows, and a location the next corpus
 //!   would carry keeps its prices where all three stand, since an item's
 //!   price is a function of its id, its note, the reading and the rows
-//!   alone (the plan's property, `Frame::item_in`).
+//!   alone (the plan's property, `Frame::item_in`). Every other location
+//!   is priced from the frame narrowed to it and its parent tab
+//!   (`Store::pricing_frame_at`), a batch of locations a frame, so a
+//!   landing reads the frame of what it prices again, and a load holds a
+//!   batch's frame beside the corpus, never the league's.
 //! - **`price.amount` is the number the price states**: a decimal price's
 //!   decimal, a bulk ratio's `wanted` (C67); `price.lot` is the ratio's
 //!   lot, and a decimal price lacks it — what the owner or the game wrote,
@@ -723,46 +730,62 @@ impl Column {
 }
 
 /// What a location's prices rested on (`corpus.rs`, how each holding was
-/// made): the frame that took it, by its realm and league, and the plan's
-/// reading of it there ([`Container`]). An item's price is a function of
-/// its id, its note, this and the frame's rows alone
-/// (`Frame::item_in`), so where this and the rows stand its prices do.
-/// Held as the SHA-256 of the three as `Debug` writes them, so a corpus
-/// keeps 32 bytes a location of it and no allocation (the corpus
-/// layout's decision 11): two that differ are told apart but where the
-/// digest collides.
+/// made): the frame that took it, by its realm and league, and what the
+/// plan's reading of its container there is a function of
+/// (`Frame::container`): a tab's row and its parent tab's, every column
+/// the frame reads of each, as the store digests them
+/// (`Store::pricing_tabs_digested`); a character's id and whether it has
+/// a league. An item's price is a function of its id, its note, its
+/// container's reading and the frame's rows alone (`Frame::item_in`), so
+/// where this and the rows stand its prices do, and no frame is read to
+/// say so (`roadmap/briefs/layout-4t.md`, decision 2). Held as the
+/// SHA-256 of its parts, so a corpus keeps 32 bytes a location of it and
+/// no allocation (the corpus layout's decision 11): two that differ are
+/// told apart but where the digest collides.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Rested([u8; 32]);
 
 impl Rested {
-    fn of(realm: &str, league: &str, container: &Container) -> Rested {
+    fn of(realm: &str, league: &str, parts: &[&[u8]]) -> Rested {
         use sha2::Digest as _;
-        use std::fmt::Write as _;
-        struct Fed(sha2::Sha256);
-        impl std::fmt::Write for Fed {
-            fn write_str(&mut self, s: &str) -> std::fmt::Result {
-                self.0.update(s.as_bytes());
-                Ok(())
-            }
+        let mut hasher = sha2::Sha256::new();
+        // each part by its length, so no two run together
+        for part in [realm.as_bytes(), league.as_bytes()].iter().chain(parts) {
+            hasher.update((part.len() as u64).to_le_bytes());
+            hasher.update(part);
         }
-        let mut fed = Fed(sha2::Sha256::new());
-        // each part quoted or braced by `Debug`, so no two run together
-        let _ = write!(fed, "{realm:?}{league:?}{container:?}");
-        Rested(fed.0.finalize().into())
+        Rested(hasher.finalize().into())
+    }
+
+    /// A tab's, of its row's digest and its parent's, none where it has
+    /// no parent tab live in the frame.
+    fn tab(realm: &str, league: &str, row: &[u8; 32], parent: Option<&[u8; 32]>) -> Rested {
+        Rested::of(
+            realm,
+            league,
+            &[b"stash", row, parent.map_or(&b""[..], |p| &p[..])],
+        )
+    }
+
+    /// A character's, of its id and whether its listing gave a league.
+    fn character(realm: &str, league: &str, id: &str, leagueless: bool) -> Rested {
+        Rested::of(
+            realm,
+            league,
+            &[b"character", id.as_bytes(), &[u8::from(leagueless)]],
+        )
     }
 }
 
-/// The rows one frame was read with, as values: the intent's, which a
-/// frame reads whole (`PricingFrame`). Its revision is no evidence that
-/// they stand, since two intent files can share one.
-#[derive(Debug, Clone, PartialEq)]
+/// The intent's rows a join priced with, as values: every buyout the
+/// account holds, which every frame reads whole (`PricingFrame`), read
+/// once a join. Its revision is no evidence that they stand, since two
+/// intent files can share one.
+#[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct FrameRows {
     buyouts: Vec<AnnotationRow>,
     unreadable: Vec<UnreadableRow>,
 }
-
-/// The rows each frame of a join was read with, by its realm and league.
-pub(crate) type Frames = HashMap<(String, String), FrameRows>;
 
 /// One location's items as a join is asked of them: the location by its
 /// coordinate, its items' place in the join's items, and, where an
@@ -779,85 +802,226 @@ pub(crate) struct Block<'a> {
 
 /// What a join made beside the prices it put: what each block's prices
 /// rest on now, none where no frame takes it; whether each was carried;
-/// and the rows each frame was read with.
+/// and the intent's rows it priced with.
 pub(crate) struct Joining {
     pub(crate) rested: Vec<Option<Rested>>,
     pub(crate) carried: Vec<bool>,
-    pub(crate) frames: Frames,
+    pub(crate) rows: FrameRows,
 }
+
+/// How many blocks one narrowed frame is read for: a frame of so many
+/// tabs, with their parents, is a batch beside the corpus, never the
+/// league (`roadmap/briefs/layout-4t.md`, decision 4).
+const BATCH: usize = 1024;
 
 /// The price and tab `public` of each item of `blocks`, a block at a
 /// time (the module doc), each asked of through `asked` by its place
 /// among the blocks' ranges, and each block's put through `put` as the
-/// column its placement holds: none where it was carried. The store's pricing frame of every pair of `leagues`
-/// is read in its order, each one made into the plan's maker — so a frame
-/// that cannot be read or made refuses the join as the whole snapshot of
-/// its league would, whatever is left to price — asked of the blocks no
-/// earlier frame took, and released before the next is read: one frame's
-/// tabs, characters and index of rows are held at a time. Its rows
-/// themselves are kept, every frame's, for the corpus's record of what
-/// its prices rested on ([`Frames`]). A block a frame takes is
-/// read as its container there ([`Rested`]); a candidate block whose
-/// earlier prices rested on the same frame and reading, that frame's rows
-/// equal to the ones `earlier` records for it, is carried and none of its
-/// items asked; any other block's live items are each priced. A block no
-/// frame takes is uncovered, and carried where it was so before. A removed
-/// item's price is removed. The frames' reads are added to `split` where
-/// one is held as `pricing_read`, every price made and every reading
-/// compared as `pricing_resolve`.
+/// column its placement holds: none where it was carried.
+///
+/// A block is taken by one frame of `leagues`, the one the store's
+/// pricing read would list it in: a tab by its realm and league, where it
+/// is a live tab there; a character by its realm and league, or by the
+/// first league of its realm where it has none, where it is live. The
+/// intent's buyout rows are read once. Each tab of a league a block is
+/// taken in is read as its digest (`Store::pricing_tabs_digested`), and
+/// what a block's prices rest on is made from it ([`Rested`]). A
+/// candidate block whose earlier prices rested on the same, the rows
+/// equal to `earlier`, is carried and none of its items asked; every
+/// other taken block is priced, its live items each asked of a frame
+/// narrowed to it (`Store::pricing_frame_at`), [`BATCH`] blocks a frame,
+/// made into the plan's maker and released before the next: so a frame is
+/// read for what is priced again (`roadmap/briefs/layout-4t.md`, decision
+/// 2). Every league is read once at least, so a frame that cannot be read
+/// or made refuses the join as the whole snapshot of its league would; a
+/// damaged tab row refuses at its digest. A block no frame takes is
+/// uncovered, and carried where it was so before. A removed item's price
+/// is removed. The reads are added to `split` where one is held as
+/// `pricing_read`, every price made and every reading compared as
+/// `pricing_resolve`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn join_blocks<'a>(
     store: &Store,
     intent: &Annotations,
     leagues: &Leagues,
     blocks: &[Block<'_>],
-    earlier: Option<&Frames>,
+    earlier: Option<&FrameRows>,
     asked: impl Fn(usize) -> Asked<'a>,
     mut put: impl FnMut(usize, Option<Column>),
     split: &mut Option<&mut Split>,
 ) -> Result<Joining, SearchError> {
+    let leagues: Vec<&(String, String)> = leagues.iter().collect();
     let mut joining = Joining {
-        rested: (0..blocks.len()).map(|_| None).collect(),
+        rested: vec![None; blocks.len()],
         carried: vec![false; blocks.len()],
-        frames: Frames::new(),
+        rows: FrameRows::default(),
     };
-    let mut open: Vec<usize> = (0..blocks.len()).collect();
-    for (realm, league) in leagues {
-        let frame = timed(
+    let list = timed(
+        split,
+        |s| &mut s.pricing_read,
+        || intent.list(None, Some(acquisition_store::BUYOUT_KIND)),
+    )
+    .map_err(|e| SearchError::store(e.into()))?;
+    joining.rows = FrameRows {
+        buyouts: list.rows,
+        unreadable: list.unreadable,
+    };
+    let stand = earlier.is_some_and(|rows| *rows == joining.rows);
+    // each live character's league as the store holds it, which says the
+    // frames that list it: its league's, or every one of its realm's
+    let mut realms: Vec<&str> = blocks
+        .iter()
+        .filter(|b| b.kind == "character")
+        .map(|b| b.realm)
+        .collect();
+    realms.sort_unstable();
+    realms.dedup();
+    let mut characters: HashMap<(String, String), Option<String>> = HashMap::new();
+    for realm in realms {
+        let rows = timed(
             split,
             |s| &mut s.pricing_read,
-            || store.pricing_frame(realm, league, intent),
+            || store.characters(Some(realm), None),
         )
         .map_err(SearchError::store)?;
-        timed(
-            split,
-            |s| &mut s.pricing_resolve,
-            || -> Result<(), SearchError> {
-                let taker = Taker::of(&frame)?;
-                // read once, and only where a candidate asks
-                let mut rows_stand: Option<bool> = None;
-                let mut stand = || {
-                    *rows_stand.get_or_insert_with(|| {
-                        earlier
-                            .and_then(|frames| frames.get(&(realm.clone(), league.clone())))
-                            .is_some_and(|rows| {
-                                rows.buyouts == frame.buyouts
-                                    && rows.unreadable == frame.unreadable_buyouts
-                            })
+        characters.extend(rows.into_iter().map(|c| ((c.realm, c.id), c.league)));
+    }
+    // the frame each block is taken by, by its place in `leagues`: the
+    // first that lists it
+    let taken_in = |block: &Block<'_>| -> Option<usize> {
+        leagues.iter().position(|(realm, league)| {
+            *realm == block.realm
+                && match block.kind {
+                    "stash" => block.league == Some(league.as_str()),
+                    "character" => characters
+                        .get(&(block.realm.to_owned(), block.id.to_owned()))
+                        .is_some_and(|of| of.as_ref().is_none_or(|of| of == league)),
+                    _ => false,
+                }
+        })
+    };
+    let leagueless = |block: &Block<'_>| {
+        characters
+            .get(&(block.realm.to_owned(), block.id.to_owned()))
+            .is_some_and(Option::is_none)
+    };
+    let mut by_league: Vec<Vec<usize>> = vec![Vec::new(); leagues.len()];
+    let mut open: Vec<usize> = Vec::new();
+    for (b, block) in blocks.iter().enumerate() {
+        match taken_in(block) {
+            Some(l) => by_league[l].push(b),
+            None => open.push(b),
+        }
+    }
+    for (l, (realm, league)) in leagues.iter().enumerate() {
+        let mine = std::mem::take(&mut by_league[l]);
+        // each tab block's row digest and its parent's id, and the
+        // digests of the live tabs no block is, which a parent may be
+        let mut row: Vec<Option<[u8; 32]>> = vec![None; mine.len()];
+        let mut parent: Vec<Option<Box<str>>> = vec![None; mine.len()];
+        let mut others: HashMap<Box<str>, [u8; 32]> = HashMap::new();
+        {
+            let at: HashMap<&str, usize> = mine
+                .iter()
+                .enumerate()
+                .filter(|(_, b)| blocks[**b].kind == "stash")
+                .map(|(n, b)| (blocks[*b].id, n))
+                .collect();
+            timed(
+                split,
+                |s| &mut s.pricing_read,
+                || {
+                    store.pricing_tabs_digested(realm, league, |id, of, digest| match at.get(id) {
+                        Some(&n) => {
+                            row[n] = Some(digest);
+                            parent[n] = of.map(Box::from);
+                        }
+                        None => {
+                            others.insert(Box::from(id), digest);
+                        }
                     })
+                },
+            )
+            .map_err(SearchError::store)?;
+            // what each taken block's prices rest on now
+            for (n, &b) in mine.iter().enumerate() {
+                let block = &blocks[b];
+                joining.rested[b] = match block.kind {
+                    "stash" => row[n].map(|digest| {
+                        let parent = parent[n].as_deref().and_then(|p| {
+                            at.get(p)
+                                .and_then(|&m| row[m].as_ref())
+                                .or_else(|| others.get(p))
+                        });
+                        Rested::tab(realm, league, &digest, parent)
+                    }),
+                    _ => Some(Rested::character(
+                        realm,
+                        league,
+                        block.id,
+                        leagueless(block),
+                    )),
                 };
-                open.retain(|&b| {
-                    let block = &blocks[b];
-                    if !taker.takes_at(block.realm, block.kind, block.league, block.id) {
-                        return true;
+            }
+        }
+        drop((row, parent, others));
+        // a block no frame takes is uncovered; a candidate whose prices
+        // rest on what they rested on, under rows that stand, is carried
+        let mut wanted: Vec<usize> = Vec::new();
+        for b in mine {
+            let block = &blocks[b];
+            match joining.rested[b] {
+                None => open.push(b),
+                Some(now) if stand && block.was == Some(Some(now)) => {
+                    joining.carried[b] = true;
+                    put(b, None);
+                }
+                Some(_) => wanted.push(b),
+            }
+        }
+        // every league is read once at least, so one that cannot be read
+        // or made refuses the join
+        let batches: Vec<&[usize]> = if wanted.is_empty() {
+            vec![&[]]
+        } else {
+            wanted.chunks(BATCH).collect()
+        };
+        for batch in batches {
+            let (tabs, characters): (Vec<&str>, Vec<&str>) = {
+                let mut tabs = Vec::with_capacity(batch.len());
+                let mut characters = Vec::new();
+                for &b in batch {
+                    match blocks[b].kind {
+                        "stash" => tabs.push(blocks[b].id),
+                        _ => characters.push(blocks[b].id),
                     }
-                    let container = taker.maker.container(block.kind, block.id);
-                    let now = Rested::of(realm, league, &container);
-                    joining.carried[b] = block.was == Some(Some(now)) && stand();
-                    put(
-                        b,
-                        (!joining.carried[b]).then(|| {
-                            Column::of(block.range.clone().map(|at| {
+                }
+                (tabs, characters)
+            };
+            let mut frame = timed(
+                split,
+                |s| &mut s.pricing_read,
+                || store.pricing_frame_at(realm, league, intent, &tabs, &characters),
+            )
+            .map_err(SearchError::store)?;
+            frame.buyouts = std::mem::take(&mut joining.rows.buyouts);
+            frame.unreadable_buyouts = std::mem::take(&mut joining.rows.unreadable);
+            let priced = timed(
+                split,
+                |s| &mut s.pricing_resolve,
+                || -> Result<(), SearchError> {
+                    let taker = Taker::of(&frame)?;
+                    for &b in batch {
+                        let block = &blocks[b];
+                        if !taker.takes_at(block.realm, block.kind, block.league, block.id) {
+                            joining.rested[b] = None;
+                            open.push(b);
+                            continue;
+                        }
+                        let container = taker.maker.container(block.kind, block.id);
+                        put(
+                            b,
+                            Some(Column::of(block.range.clone().map(|at| {
                                 let asked = asked(at);
                                 // an item not in the stash has no listing state
                                 if asked.removed {
@@ -865,27 +1029,16 @@ pub(crate) fn join_blocks<'a>(
                                 } else {
                                     taker.price(asked, &container)
                                 }
-                            }))
-                        }),
-                    );
-                    joining.rested[b] = Some(now);
-                    false
-                });
-                Ok(())
-            },
-        )?;
-        let PricingFrame {
-            buyouts,
-            unreadable_buyouts,
-            ..
-        } = frame;
-        joining.frames.insert(
-            (realm.clone(), league.clone()),
-            FrameRows {
-                buyouts,
-                unreadable: unreadable_buyouts,
-            },
-        );
+                            }))),
+                        );
+                    }
+                    Ok(())
+                },
+            );
+            joining.rows.buyouts = std::mem::take(&mut frame.buyouts);
+            joining.rows.unreadable = std::mem::take(&mut frame.unreadable_buyouts);
+            priced?;
+        }
     }
     timed(
         split,

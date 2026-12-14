@@ -461,6 +461,108 @@ impl Store {
         })
     }
 
+    /// [`Store::pricing_frame`] of the tabs `tabs` names, each with its
+    /// parent tab, and of the characters `characters` names, where each
+    /// is live in that frame; what no name asks for is not read, and the
+    /// intent's rows are the caller's: `buyouts` and `unreadable_buyouts`
+    /// are empty, though the pairing is checked. A tab's reading in the
+    /// plan's maker is a function of its row and its parent's alone
+    /// (`acquisition_plan::listing::Frame::container`), so a tab reads in
+    /// this frame as in the whole one: what a caller that prices some of
+    /// a frame's locations reads (the search's `price.rs`).
+    pub fn pricing_frame_at(
+        &self,
+        realm: &str,
+        league: &str,
+        annotations: &Annotations,
+        tabs: &[&str],
+        characters: &[&str],
+    ) -> Result<PricingFrame> {
+        let tx = self.conn.unchecked_transaction()?;
+        let (account_uuid, account_name) = self.account_identity(&tx)?;
+        check_pairing(annotations, &account_uuid)?;
+        let stash_listing = stash_basis(&tx, realm, league)?;
+        let character_listing = character_basis(&tx, realm)?;
+        let mut read: Vec<PricingTab> = Vec::with_capacity(tabs.len() * 2);
+        let mut held = std::collections::HashSet::with_capacity(tabs.len() * 2);
+        for &id in tabs {
+            let Some(tab) = pricing_tab_of(&tx, realm, league, id)? else {
+                continue;
+            };
+            let parent = tab.parent.clone();
+            if held.insert(tab.id.clone()) {
+                read.push(tab);
+            }
+            if let Some(parent) = parent
+                && !held.contains(&parent)
+                && let Some(tab) = pricing_tab_of(&tx, realm, league, &parent)?
+            {
+                held.insert(tab.id.clone());
+                read.push(tab);
+            }
+        }
+        let mut people = Vec::with_capacity(characters.len());
+        for &id in characters {
+            people.extend(characters_where(&tx, realm, league, Some(id))?);
+        }
+        tx.finish()?;
+        Ok(PricingFrame {
+            account_uuid,
+            account_name,
+            realm: realm.into(),
+            league: league.into(),
+            taken_at: crate::now(),
+            stash_listing,
+            tabs: read,
+            character_listing,
+            characters: people,
+            buyouts: Vec::new(),
+            unreadable_buyouts: Vec::new(),
+        })
+    }
+
+    /// Each live tab of a (realm, league), as the pricing frame reads it
+    /// and held by nobody: handed to `each` with its parent's id and the
+    /// SHA-256 of every column the frame reads of it (`TAB_COLUMNS`), so
+    /// two reads of a tab whose digests are equal make it the same
+    /// [`PricingTab`]. Each listing entry is checked to parse as the frame
+    /// parses it, so a damaged row refuses here as the frame would.
+    pub fn pricing_tabs_digested(
+        &self,
+        realm: &str,
+        league: &str,
+        mut each: impl FnMut(&str, Option<&str>, [u8; 32]),
+    ) -> Result<()> {
+        use sha2::Digest as _;
+        let tx = self.conn.unchecked_transaction()?;
+        {
+            let mut stmt = tx.prepare(&format!(
+                "SELECT {TAB_COLUMNS}
+                   FROM tabs t WHERE t.realm = ?1 AND t.league = ?2 AND t.removed_at IS NULL"
+            ))?;
+            let mut rows = stmt.query([realm, league])?;
+            while let Some(row) = rows.next()? {
+                let mut hasher = sha2::Sha256::new();
+                for i in 0..9 {
+                    crate::digest::field(&mut hasher, row.get_ref(i)?);
+                }
+                let id = row.get_ref(0)?.as_str()?;
+                if let Some(raw) = row.get_ref(8)?.as_str_or_null()? {
+                    serde_json::from_str::<serde::de::IgnoredAny>(raw).with_context(|| {
+                        format!("tab {realm}/{league}/{id}: malformed listing entry in store")
+                    })?;
+                }
+                each(
+                    id,
+                    row.get_ref(1)?.as_str_or_null()?,
+                    hasher.finalize().into(),
+                );
+            }
+        }
+        tx.finish()?;
+        Ok(())
+    }
+
     /// The one account identity the facts file records (`/profile` lands
     /// at every login) — the uuid intent is paired under.
     pub(crate) fn account_identity(
@@ -624,10 +726,45 @@ fn tabs_with<T>(
         "SELECT {TAB_COLUMNS}{also}
            FROM tabs t WHERE t.realm = ?1 AND t.league = ?2 AND t.removed_at IS NULL ORDER BY {TAB_ORDER_KEYS}"
     ))?;
-    let rows: Vec<(RawTab, T)> = stmt
-        .query_map([realm, league], |r| {
-            Ok((
-                (
+    let rows = stmt.query_map([realm, league], |r| {
+        Ok((
+            (
+                r.get(0)?,
+                r.get(1)?,
+                r.get(2)?,
+                r.get(3)?,
+                r.get(4)?,
+                r.get(5)?,
+                r.get(6)?,
+                r.get(7)?,
+                r.get(8)?,
+            ),
+            after(r)?,
+        ))
+    })?;
+    let rows: Vec<(RawTab, T)> = crate::corpus::sized(rows)?;
+    rows.into_iter()
+        .map(|(raw, also)| Ok((pricing_tab(raw, realm, league)?, also)))
+        .collect()
+}
+
+/// The live tab `id` of a (realm, league), as [`tabs_with`] reads each,
+/// none where no live tab has that id.
+fn pricing_tab_of(
+    tx: &rusqlite::Transaction,
+    realm: &str,
+    league: &str,
+    id: &str,
+) -> Result<Option<PricingTab>> {
+    let raw: Option<RawTab> = tx
+        .prepare_cached(&format!(
+            "SELECT {TAB_COLUMNS}
+               FROM tabs t WHERE t.realm = ?1 AND t.league = ?2 AND t.id = ?3 AND t.removed_at IS NULL"
+        ))?
+        .query_row(
+            [realm, league, id],
+            |r| {
+                Ok((
                     r.get(0)?,
                     r.get(1)?,
                     r.get(2)?,
@@ -637,14 +774,11 @@ fn tabs_with<T>(
                     r.get(6)?,
                     r.get(7)?,
                     r.get(8)?,
-                ),
-                after(r)?,
-            ))
-        })?
-        .collect::<Result<_, _>>()?;
-    rows.into_iter()
-        .map(|(raw, also)| Ok((pricing_tab(raw, realm, league)?, also)))
-        .collect()
+                ))
+            },
+        )
+        .optional()?;
+    raw.map(|raw| pricing_tab(raw, realm, league)).transpose()
 }
 
 /// A tab's [`TAB_COLUMNS`], as the statement hands them over.
@@ -747,6 +881,16 @@ fn read_characters(
     realm: &str,
     league: &str,
 ) -> Result<Vec<CharacterSnapshot>> {
+    characters_where(tx, realm, league, None)
+}
+
+/// [`read_characters`], or the one of them `id` names.
+fn characters_where(
+    tx: &rusqlite::Transaction,
+    realm: &str,
+    league: &str,
+    id: Option<&str>,
+) -> Result<Vec<CharacterSnapshot>> {
     type RawCharacter = (
         String,
         String,
@@ -763,9 +907,10 @@ fn read_characters(
                     CASE WHEN c.fetched_at IS NULL THEN NULL ELSE c.json END
                FROM characters c
               WHERE c.realm = ?1 AND c.removed_at IS NULL AND (c.league = ?2 OR c.league IS NULL)
+                AND (?3 IS NULL OR c.id = ?3)
               ORDER BY c.league, c.level DESC, c.name",
         )?;
-        let rows = stmt.query_map([realm, league], |r| {
+        let rows = stmt.query_map(rusqlite::params![realm, league, id], |r| {
             Ok((
                 r.get(0)?,
                 r.get(1)?,
@@ -777,7 +922,7 @@ fn read_characters(
                 r.get(7)?,
             ))
         })?;
-        rows.collect::<Result<_, _>>()?
+        crate::corpus::sized(rows)?
     };
     rows.into_iter()
         .map(

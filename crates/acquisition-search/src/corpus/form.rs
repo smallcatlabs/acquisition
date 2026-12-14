@@ -1129,6 +1129,20 @@ impl Form {
         }
     }
 
+    /// The form of `holdings` whose starts are set and of `of_item`, the
+    /// holding each item lies in, made by the read that laid them
+    /// ([`Form::of`]'s column, made once: `transients.md`, L9).
+    pub(crate) fn laid(tables: Tables, holdings: Vec<Holding>, of_item: Box<[u32]>) -> Form {
+        debug_assert!(holdings.iter().enumerate().all(|(n, h)| {
+            h.body.fixed.is_empty() || of_item.get(h.start as usize) == Some(&(n as u32))
+        }));
+        Form {
+            tables,
+            holdings,
+            of_item,
+        }
+    }
+
     /// How many items it holds.
     #[inline]
     pub(crate) fn len(&self) -> usize {

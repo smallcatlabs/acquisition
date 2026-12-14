@@ -125,16 +125,16 @@
 //!   corpus records how it made each holding, one of no items too: the
 //!   key it read it under, its header's reading (`LocationPlace`), whether
 //!   every item socketed in it was named from its own items, and what its
-//!   prices rested on — the frame that took it and the plan's reading of
-//!   its container (`listing::Container`) — with the rows each frame was
-//!   read with. The next read carries a holding's body where both keys
+//!   prices rested on — the frame that took it and what the plan's reading
+//!   of its container (`listing::Container`) is a function of — with the
+//!   intent's rows the join priced with. The next read carries a holding's body where both keys
 //!   are present and equal and its sockets were named within: its body is
 //!   the earlier corpus's own, and it is asked of neither the kept file
 //!   nor the rows. Its placement is a candidate where the header reads it
 //!   alike too, and a body carried under a header read otherwise is
-//!   placed and priced again. Once the frames are read, a candidate the
-//!   same frame takes, its container read alike and
-//!   that frame's rows equal as values, is carried whole, its placement
+//!   placed and priced again. A candidate the same frame takes, what its
+//!   container's reading rests on alike and the intent's rows equal as
+//!   values, is carried whole, its placement
 //!   too; any other is priced again on a placement of its own, its body
 //!   untouched (`price::join_blocks`). The new bodies are made over the
 //!   earlier corpus's tables and add at most one segment to them; where
@@ -597,13 +597,13 @@ pub struct Corpus {
 
 /// How a live corpus made each holding, a holding of no items among
 /// them, by its location's number in the location table, which says its
-/// place (the corpus layout's decision 11); and, once per frame, the rows
-/// that frame was read with. What [`Corpus::advance`] asks before it
-/// carries a holding.
+/// place (the corpus layout's decision 11); and the intent's rows the
+/// join priced with. What [`Corpus::advance`] asks before it carries a
+/// holding.
 #[derive(Debug)]
 struct Made {
     holdings: Box<[Option<MadeHolding>]>,
-    frames: price::Frames,
+    rows: price::FrameRows,
 }
 
 /// How one holding was made: the store's digest of the rows its items
@@ -2611,6 +2611,7 @@ impl Corpus {
             starts.push(of_item.len());
             of_item.extend(std::iter::repeat_n(n as u32, l.body.fixed.len()));
         }
+        let of_item = of_item.into_boxed_slice();
         let asked = |at: usize| {
             let n = of_item[at] as usize;
             handle::asked(&tables, &lying[n].body, (at - starts[n]) as u32)
@@ -2648,15 +2649,15 @@ impl Corpus {
                 .collect(),
         };
         let mut columns: Vec<Option<price::Column>> = lying.iter().map(|_| None).collect();
-        let frames = earlier
+        let rows = earlier
             .and_then(|earlier| earlier.made.as_ref())
-            .map(|made| &made.frames);
+            .map(|made| &made.rows);
         let joining = price::join_blocks(
             store,
             intent,
             &leagues,
             &blocks,
-            frames,
+            rows,
             asked,
             |b, column| {
                 let at = match &placed {
@@ -2685,7 +2686,7 @@ impl Corpus {
         let price::Joining {
             rested,
             carried: _,
-            frames,
+            rows,
         } = joining;
         // each location's placement: a carried one's own, where its
         // prices stand; else made of the header's reading, the names of
@@ -2699,7 +2700,8 @@ impl Corpus {
                 let holdings = lying
                     .into_iter()
                     .zip(columns)
-                    .map(|(lying, column)| {
+                    .zip(starts)
+                    .map(|((lying, column), start)| {
                         let placement = match (column, lying.carried) {
                             (None, Some(placement)) => placement,
                             (column, _) => {
@@ -2716,12 +2718,12 @@ impl Corpus {
                         form::Holding {
                             body: lying.body,
                             placement,
-                            start: 0,
+                            start: start as u32,
                             location: lying.location as u32,
                         }
                     })
                     .collect();
-                corpus.form = form::Form::of(tables, holdings);
+                corpus.form = form::Form::laid(tables, holdings, of_item);
             },
         );
         corpus.made = placed.map(|placed| {
@@ -2734,7 +2736,7 @@ impl Corpus {
                     priced,
                 });
             }
-            Made { holdings, frames }
+            Made { holdings, rows }
         });
         Ok(Some(corpus))
     }

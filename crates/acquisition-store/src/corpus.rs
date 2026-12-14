@@ -132,6 +132,37 @@ use serde::{Deserialize, Serialize};
 
 use crate::{Store, TAB_ORDER_KEYS};
 
+/// How many rows [`sized`] holds in one chunk.
+const CHUNK: usize = 1024;
+
+/// A statement's rows collected at their count, never grown by pushing:
+/// in chunks of [`CHUNK`], then moved into one allocation of their sum.
+/// A vector grown by pushing frees a step of every size on the way to its
+/// own, and macOS's allocator keeps such blocks dirty where the next read
+/// does not ask the same sizes (`audits/corpus-layout-2026-12/reports/`
+/// `alloc.md`; `transients.md`, L2 and L6); a chunk is a small block, and
+/// the sum is one size a read of the same rows asks again.
+pub(crate) fn sized<T, E>(rows: impl Iterator<Item = Result<T, E>>) -> Result<Vec<T>, E> {
+    let mut chunks: Vec<Vec<T>> = Vec::new();
+    let mut chunk: Vec<T> = Vec::with_capacity(CHUNK);
+    for row in rows {
+        if chunk.len() == CHUNK {
+            chunks.push(std::mem::replace(&mut chunk, Vec::with_capacity(CHUNK)));
+        }
+        chunk.push(row?);
+    }
+    if chunks.is_empty() {
+        chunk.shrink_to_fit();
+        return Ok(chunk);
+    }
+    let mut all = Vec::with_capacity(chunks.len() * CHUNK + chunk.len());
+    for each in chunks {
+        all.extend(each);
+    }
+    all.extend(chunk);
+    Ok(all)
+}
+
 /// What a read of the facts is labelled with (C98's basis, the facts
 /// half): equal revisions of one file are one state of its items, their
 /// locations and their membership.
@@ -502,7 +533,7 @@ fn read_holdings(tx: &rusqlite::Transaction, realm: Option<&str>) -> Result<Vec<
             items_digest: r.get(4)?,
         })
     })?;
-    Ok(rows.collect::<rusqlite::Result<_>>()?)
+    Ok(sized(rows)?)
 }
 
 fn read_revision(tx: &rusqlite::Transaction) -> Result<Revision> {
@@ -598,7 +629,7 @@ fn read_locations(
     membership: Membership,
 ) -> Result<Vec<LocationRow>> {
     let all = membership == Membership::All;
-    let mut locations = Vec::new();
+    let mut kinds = Vec::with_capacity(2);
     let mut tabs = tx.prepare(&format!(
         "SELECT t.realm, t.league, 'stash', t.id, t.parent, COALESCE(t.name, ''), t.listed_at, t.fetched_at, t.type, {TAB_GONE},
                 t.items_digest
@@ -627,9 +658,11 @@ fn read_locations(
                 items_digest: r.get(10)?,
             })
         })?;
-        for row in rows {
-            locations.push(row?);
-        }
+        kinds.push(sized(rows)?);
+    }
+    let mut locations = Vec::with_capacity(kinds.iter().map(Vec::len).sum());
+    for kind in kinds {
+        locations.extend(kind);
     }
     Ok(locations)
 }
@@ -657,7 +690,7 @@ fn read_gone(tx: &rusqlite::Transaction, realm: Option<&str>) -> Result<Vec<Gone
             removed_at: r.get(3)?,
         })
     })?;
-    Ok(rows.collect::<Result<_, _>>()?)
+    Ok(sized(rows)?)
 }
 
 /// [`Store::coverage`] inside `conn`, the read transaction a document's
