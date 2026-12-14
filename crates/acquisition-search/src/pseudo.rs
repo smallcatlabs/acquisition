@@ -785,15 +785,16 @@ fn total_of(
         return Valued::Incomplete(None);
     }
     // what each row reads of the item's lines, each line's part found
-    // once an ask (`readings.rs`); nothing where no line is any row's
-    let mut read: Vec<RowRead> = Vec::new();
+    // once an ask (`readings.rs`), in the worker's buffer; nothing where
+    // no line is any row's
+    let mut read = readings.rows();
     for line in held.body().lines() {
         for (at, part) in readings
             .total_line(total, line, || line_in_total(total, line))
             .iter()
         {
             if read.is_empty() {
-                read = vec![RowRead::default(); total.rows.len()];
+                read.resize(total.rows.len(), RowRead::default());
             }
             read[*at].and(part);
         }
@@ -855,6 +856,7 @@ fn total_of(
         );
         (value, value == nothing)
     };
+    readings.rows_back(read);
     if !complete {
         // what could not be read may be what makes it something
         Valued::Incomplete(Some(value))
@@ -895,6 +897,13 @@ fn line_in_total(total: &Total, line: LineRef<'_>) -> Vec<(usize, RowRead)> {
         .iter()
         .enumerate()
         .filter_map(|(at, row)| {
+            let selector = row.group.selector.of(line);
+            // a row that compares no slot has its whole for its selector,
+            // and of a line displayed whole each reads one truth
+            // (`group::Asked::parts`): where it is no, nothing is read
+            if selector == Truth::False && row.group.selects_only && !line.has_rows() {
+                return None;
+            }
             let part = |slot: Option<&str>| eval::Added::of_line(&row.group, slot, line);
             let parts = if total.ranged {
                 [part(Some("low")), part(Some("high"))]
@@ -902,7 +911,7 @@ fn line_in_total(total: &Total, line: LineRef<'_>) -> Vec<(usize, RowRead)> {
                 [part(row.slot.as_deref()), eval::Added::default()]
             };
             let read = RowRead {
-                picked: row.group.selector.holds(line),
+                picked: selector == Truth::True,
                 parts,
             };
             (read.picked || read.parts.iter().any(|p| !p.is_nothing())).then_some((at, read))

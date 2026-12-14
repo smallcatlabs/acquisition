@@ -54,6 +54,9 @@ pub(crate) struct Readings {
     /// What a line adds to a group's lower bound on its selector's slot,
     /// by the bound and the line (`eval::together`).
     together: Found<Added>,
+    /// What each row of a total reads of one item, lent to each item in
+    /// turn (`pseudo::total_of`).
+    rows: Vec<RowRead>,
 }
 
 /// One kind of reading, found: by who reads (the module doc, [`who`]) and
@@ -68,6 +71,7 @@ impl Readings {
             patterns: HashMap::default(),
             lines: HashMap::default(),
             together: HashMap::default(),
+            rows: Vec::new(),
         }
     }
 
@@ -105,6 +109,17 @@ impl Readings {
                 selector: group.selector.of(line),
             },
         )
+    }
+
+    /// The buffer of what each row of a total reads of an item: empty.
+    pub(crate) fn rows(&mut self) -> Vec<RowRead> {
+        std::mem::take(&mut self.rows)
+    }
+
+    /// The buffer [`Readings::rows`] lent, cleared for the next item.
+    pub(crate) fn rows_back(&mut self, mut rows: Vec<RowRead>) {
+        rows.clear();
+        self.rows = rows;
     }
 
     /// What `line` adds toward `lower`, found by `read` once.
