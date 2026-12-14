@@ -2658,28 +2658,25 @@ fn ordered(corpus: &Corpus, matches: &[usize], sort: Option<&Order>, desc: bool)
         }
         Some(Order::Word(word)) => match word.by {
             By::Name => {
-                let names = ranked(
-                    matches.len(),
-                    |m| {
-                        let body = held(m).body();
-                        let key = (body.name(), body.typeline());
-                        (key != (None, None)).then_some(key)
-                    },
-                    |(name, typeline)| match (name, typeline) {
-                        (Some(name), Some(typeline)) => Written::of(format!("{name} {typeline}")),
-                        (name, typeline) => {
-                            Written::of(name.or(typeline).unwrap_or("").to_string())
-                        }
-                    },
-                );
+                let keys: Vec<Option<u64>> = (0..matches.len())
+                    .map(|m| held(m).body().header_key(false))
+                    .collect();
+                let names = ranked(&keys, |m| {
+                    let body = held(m).body();
+                    Written::of(match (body.name(), body.typeline()) {
+                        (Some(name), Some(typeline)) => format!("{name} {typeline}"),
+                        (name, typeline) => name.or(typeline).unwrap_or("").to_string(),
+                    })
+                });
                 lacking_last(&mut order, &names, desc);
             }
             By::Base => {
-                let bases = ranked(
-                    matches.len(),
-                    |m| held(m).body().base(),
-                    |base| Written::of(base.to_string()),
-                );
+                let keys: Vec<Option<u64>> = (0..matches.len())
+                    .map(|m| held(m).body().header_key(true))
+                    .collect();
+                let bases = ranked(&keys, |m| {
+                    Written::of(held(m).body().base().unwrap_or("").to_string())
+                });
                 lacking_last(&mut order, &bases, desc);
             }
             By::Place => {
@@ -2687,25 +2684,24 @@ fn ordered(corpus: &Corpus, matches: &[usize], sort: Option<&Order>, desc: bool)
                 // row prints after it (`words::place_parts`), part by part,
                 // each settled before the next is looked at: one place's
                 // items alike, so a place is ranked by its location
-                let places = ranked(
-                    matches.len(),
-                    |m| Some(corpus.table.lying_in(matches[m])),
-                    |location| {
-                        let place = corpus.item(corpus.table.rows[location].range.start).place();
-                        let parts: Vec<Written> = place
-                            .league()
-                            .map(str::to_string)
-                            .into_iter()
-                            .chain(crate::words::parts_of(
-                                place.parent(),
-                                place.name(),
-                                place.id(),
-                            ))
-                            .map(Written::of)
-                            .collect();
-                        (place.league().is_none(), parts)
-                    },
-                );
+                let keys: Vec<Option<u64>> = (0..matches.len())
+                    .map(|m| Some(corpus.table.lying_in(matches[m]) as u64))
+                    .collect();
+                let places = ranked(&keys, |m| {
+                    let place = held(m).place();
+                    let parts: Vec<Written> = place
+                        .league()
+                        .map(str::to_string)
+                        .into_iter()
+                        .chain(crate::words::parts_of(
+                            place.parent(),
+                            place.name(),
+                            place.id(),
+                        ))
+                        .map(Written::of)
+                        .collect();
+                    (place.league().is_none(), parts)
+                });
                 let keys: Vec<(bool, Option<u32>)> = (0..matches.len())
                     .map(|m| (held(m).place().league().is_none(), places[m]))
                     .collect();
@@ -2749,41 +2745,38 @@ fn ordered(corpus: &Corpus, matches: &[usize], sort: Option<&Order>, desc: bool)
     order
 }
 
-/// Each of `n` matches' rank by `written` of its key, none where it has
-/// none: each distinct key's text made once, not a match's
-/// (`transients.md`, A3). Keys are told apart by `key`'s own order and
-/// ranked by their texts', so two keys written alike rank alike, and a
-/// match's rank orders it as its text would.
-fn ranked<K: Ord + Copy, W: Ord>(
-    n: usize,
-    key: impl Fn(usize) -> Option<K>,
-    written: impl Fn(K) -> W,
-) -> Vec<Option<u32>> {
-    // the matches with a key, by it: each distinct key once, in its order
-    let mut by: Vec<u32> = (0..n as u32)
-        .filter(|&m| key(m as usize).is_some())
+/// Each match's rank by its text, none where `keys` gives it none: the
+/// matches are grouped by their keys, numbers equal where the texts are,
+/// and each group's text made once, by `written` of one of its matches,
+/// not a match's (`transients.md`, A3). Groups are ranked by their texts,
+/// so two written alike rank alike, and a match's rank orders it as its
+/// text would.
+fn ranked<W: Ord>(keys: &[Option<u64>], written: impl Fn(usize) -> W) -> Vec<Option<u32>> {
+    // the matches with a key, by it: each group's first match once
+    let mut by: Vec<u32> = (0..keys.len() as u32)
+        .filter(|&m| keys[m as usize].is_some())
         .collect();
-    by.sort_unstable_by_key(|&m| key(m as usize));
-    let mut distinct: Vec<K> = Vec::new();
-    let mut ranks: Vec<Option<u32>> = vec![None; n];
-    for m in by {
-        let Some(k) = key(m as usize) else { continue };
-        if distinct.last() != Some(&k) {
-            distinct.push(k);
+    by.sort_unstable_by_key(|&m| keys[m as usize]);
+    let mut first: Vec<u32> = Vec::new();
+    let mut ranks: Vec<Option<u32>> = vec![None; keys.len()];
+    for (n, &m) in by.iter().enumerate() {
+        if n == 0 || keys[by[n - 1] as usize] != keys[m as usize] {
+            first.push(m);
         }
-        ranks[m as usize] = Some(distinct.len() as u32 - 1);
+        ranks[m as usize] = Some(first.len() as u32 - 1);
     }
-    // each distinct key's text, and its rank among them: alike, alike
-    let texts: Vec<W> = distinct.into_iter().map(written).collect();
+    drop(by);
+    // each group's text, and its rank among them: alike, alike
+    let texts: Vec<W> = first.iter().map(|&m| written(m as usize)).collect();
     let mut sorted: Vec<u32> = (0..texts.len() as u32).collect();
     sorted.sort_by(|a, b| texts[*a as usize].cmp(&texts[*b as usize]));
     let mut rank_of: Vec<u32> = vec![0; texts.len()];
     let mut rank = 0u32;
-    for (n, pair) in sorted.iter().enumerate() {
-        if n > 0 && texts[sorted[n - 1] as usize] != texts[*pair as usize] {
+    for (n, group) in sorted.iter().enumerate() {
+        if n > 0 && texts[sorted[n - 1] as usize] != texts[*group as usize] {
             rank = n as u32;
         }
-        rank_of[*pair as usize] = rank;
+        rank_of[*group as usize] = rank;
     }
     for r in ranks.iter_mut().flatten() {
         *r = rank_of[*r as usize];

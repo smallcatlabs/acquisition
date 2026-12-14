@@ -192,6 +192,20 @@ impl<'a> BodyRef<'a> {
         self.tables.opt(self.fixed.base)
     }
 
+    /// Its name and type line as one number, and its base as one: equal
+    /// where the texts are, since a table holds each text once; none
+    /// where it has neither. What an order groups items by before it
+    /// reads any text (`answer::ranked`).
+    pub(crate) fn header_key(self, base: bool) -> Option<u64> {
+        use super::form::Number as _;
+        let n = |s: Option<form::Str<{ form::HEADER }>>| s.map_or(0, |s| u64::from(s.at()) + 1);
+        let key = match base {
+            true => n(self.fixed.base),
+            false => n(self.fixed.name) << 32 | n(self.fixed.typeline),
+        };
+        (key != 0).then_some(key)
+    }
+
     #[inline]
     pub fn rarity(self) -> Option<&'a str> {
         self.tables.opt(self.body.rarity(self.tables, self.row))

@@ -895,7 +895,8 @@ pub(crate) struct Fixed {
     // what only a removed item has ([`Body::removed`]) and what few
     // items have ([`Rare`]): a word its place in the body's words
     // ([`Body::words`]), a time in 32 bits, each [`SPILLED`] where it is
-    // not, and then in [`Rare::spilled`]
+    // not, and then in [`Rare::spilled`]; the container's high bit says
+    // whether the item has a [`Rare`] ([`HAS_RARE`])
     pub(crate) container: u8,
     pub(crate) first_seen: u32,
     pub(crate) last_seen: u32,
@@ -928,8 +929,12 @@ pub(crate) struct Fixed {
 }
 
 /// A word's place or a time that [`Fixed`] does not hold itself: the
-/// value is in the item's [`Rare::spilled`].
-pub(crate) const SPILLED_WORD: u8 = u8::MAX;
+/// value is in the item's [`Rare::spilled`]. A word's place is seven
+/// bits, so a body places 127 words.
+pub(crate) const SPILLED_WORD: u8 = 0x7f;
+/// The bit of [`Fixed::container`] that says the item has a [`Rare`]: an
+/// item without one is never looked for among them.
+pub(crate) const HAS_RARE: u8 = 0x80;
 pub(crate) const SPILLED: u32 = u32::MAX;
 
 /// What few items have, held beside the fixed row by the item's row
@@ -1084,6 +1089,9 @@ impl Body {
     /// What few items have of the item at `row` ([`Rare`]).
     #[inline]
     pub(crate) fn rare(&self, row: u32) -> &Rare {
+        if self.fixed[row as usize].container & HAS_RARE == 0 {
+            return &Rare::NONE;
+        }
         match self.rare.binary_search_by_key(&row, |(at, _)| *at) {
             Ok(at) => &self.rare[at].1,
             Err(_) => &Rare::NONE,
@@ -1104,7 +1112,12 @@ impl Body {
     /// The container of the item at `row`.
     #[inline]
     pub(crate) fn container(&self, tables: &Tables, row: u32) -> Option<Str<WORD>> {
-        self.word(tables, row, self.fixed[row as usize].container, 0)
+        self.word(
+            tables,
+            row,
+            self.fixed[row as usize].container & !HAS_RARE,
+            0,
+        )
     }
 
     /// The rarity of the item at `row`.
@@ -2293,7 +2306,7 @@ impl Making {
                     (l >> 32) as u32,
                 ])
             });
-        let fixed = Fixed {
+        let mut fixed = Fixed {
             id: packed,
             container: placed[0],
             first_seen: first,
@@ -2329,6 +2342,9 @@ impl Making {
             unread,
             spilled,
         };
+        if rare != Rare::NONE {
+            fixed.container |= HAS_RARE;
+        }
         (fixed, rare)
     }
 
@@ -2714,7 +2730,7 @@ mod tests {
         let mut making = Making::over(&Tables::default());
         let body = making.body(&items).expect("a body of items");
         let tables = making.tables().expect("the tables number what they hold");
-        assert!(body.words.len() < 256 && body.rare.len() < items.len());
+        assert!(body.words.len() < 128 && body.rare.len() < items.len());
         for (row, given) in items.iter().enumerate() {
             assert_eq!(
                 super::kept(&tables, &body, row as u32),
