@@ -1,17 +1,21 @@
 //! The kept form: the bytes a reader keeps of what it derived from a
-//! location's rows, its codec, and the key the bytes are found by, so
-//! that the next reader decodes them and derives nothing (C98: what is
-//! kept is found only by a key equal to everything it was derived
-//! from). `corpus.rs` reads through it (`gather_kept`); the store holds
-//! the bytes and never reads them (`acquisition_store::derived`).
+//! location's rows, and the key the bytes are found by, so that the next
+//! reader makes the location's body of them and derives nothing (C98:
+//! what is kept is found only by a key equal to everything it was derived
+//! from). A location's bytes are its block (`corpus/form/block.rs`):
+//! written from its body, and made a body again. `corpus.rs` reads
+//! through it (`gather_kept`), on the workers this module hands each
+//! block to (`decode_each`); the store holds the bytes and never reads
+//! them (`acquisition_store::derived`).
 //!
-//! - **Each type keeps itself, in the module that defines it.** A struct
-//!   is kept by `keep_struct!`, which names every field once: the
-//!   encoder destructures the struct with no `..` and the decoder builds
-//!   it by a literal, so a field added to the struct fails to compile
-//!   until it is kept. A fieldless enum is kept by `keep_enum!`, whose
-//!   encoder is an exhaustive match. An enum that carries values writes
-//!   its own two matches.
+//! - **A value a block holds whole keeps itself, in the module that
+//!   defines it:** an unread reason, a class and a category, and what
+//!   each holds. A struct is kept by `keep_struct!`, which names every
+//!   field once: the encoder destructures the struct with no `..` and
+//!   the decoder builds it by a literal, so a field added to the struct
+//!   fails to compile until it is kept. A fieldless enum is kept by
+//!   `keep_enum!`, whose encoder is an exhaustive match. An enum that
+//!   carries values writes its own two matches.
 //! - **Nothing here is a format anyone else reads.** The bytes are found
 //!   only by a key that includes this build's name
 //!   (`ACQ_SEARCH_BUILD`), which digests these sources: a change to any
@@ -37,6 +41,7 @@ use std::sync::{Arc, Mutex, PoisonError, mpsc};
 use crate::category::Category;
 use crate::class::Classed;
 use crate::corpus::ItemRef;
+use crate::corpus::form::{self, Block, Making, Tables, block};
 use crate::derive::Item;
 use acquisition_store::corpus::Holding;
 
@@ -111,65 +116,32 @@ pub(crate) fn key(at: &Holding) -> Option<Vec<u8>> {
     Some(w.into_bytes())
 }
 
-/// A location's items as the bytes kept of them.
+/// A location's items as the bytes kept of them: their body made over
+/// no tables, and its block (`corpus/form/block.rs`), as a load that
+/// derives them writes it. What a test and the reference compare items
+/// by (`Held::same`).
 pub fn encode(items: &[Kept]) -> Vec<u8> {
-    let mut w = Writer::new();
-    w.unsigned(items.len() as u64);
-    for item in items {
-        item.keep(&mut w);
-    }
-    w.into_bytes()
+    let mut making = Making::over(&Tables::default());
+    let body = making.body(items);
+    block::encode(&making, body.as_ref())
 }
 
-/// The items the bytes hold, or `None` where they do not read as a
-/// location's items, whole and nothing after: a miss. What [`encode`]
-/// wrote reads back as it was; bytes it would not have written may read
-/// as items too, which is why they are found by a key and never trusted
-/// for themselves. Collected from `read_each`, the one reading of a
-/// location's bytes.
+/// The items a block holds, or `None` where the bytes are no block: a
+/// miss. Made a body over no tables, as a load makes one, and read back
+/// item by item. What [`encode`] wrote reads back as it was; bytes it
+/// would not have written may read as items too, which is why they are
+/// found by a key and never trusted for themselves.
 pub fn decode(bytes: &[u8]) -> Option<Vec<Kept>> {
-    let (full, last) = read_each(
-        bytes,
-        |n| (Vec::new(), Vec::with_capacity(n)),
-        |(full, last): &mut (Vec<Vec<Kept>>, Vec<Kept>), kept| {
-            if last.len() == last.capacity() {
-                full.push(std::mem::replace(last, Vec::with_capacity(MOST_RESERVED)));
-            }
-            last.push(kept);
-        },
-    )?;
-    if full.is_empty() {
-        return Some(last);
-    }
-    // a place of more items than are reserved before one is read: read in
-    // runs of that many, then moved into one vector of their count, never
-    // grown by pushing (`transients.md`, L12)
-    let mut all = Vec::with_capacity(full.iter().map(Vec::len).sum::<usize>() + last.len());
-    full.into_iter().for_each(|run| all.extend(run));
-    all.extend(last);
-    Some(all)
-}
-
-/// A location's bytes read as a sequence of items: `start` is handed how
-/// many the bytes say they hold, once that count is held to the bytes
-/// left and capped at [`MOST_RESERVED`], which is as many as may be
-/// reserved before any is read; and each item is handed to `each`, with
-/// what `start` made, as it is read and before the next is. What was
-/// made, where the bytes read as a location's items whole and nothing
-/// after; `None`, a miss, where they end early, an item does not read or
-/// bytes are left over, and what was made of them so far is dropped.
-pub(crate) fn read_each<T>(
-    bytes: &[u8],
-    start: impl FnOnce(usize) -> T,
-    mut each: impl FnMut(&mut T, Kept),
-) -> Option<T> {
-    let mut r = Reader::new(bytes);
-    let count = r.count()?;
-    let mut made = start(count.min(MOST_RESERVED));
-    for _ in 0..count {
-        each(&mut made, Kept::kept(&mut r)?);
-    }
-    r.is_spent().then_some(made)
+    let mut read = Block::default();
+    block::decode(bytes, &mut read)?;
+    let mut making = Making::over(&Tables::default());
+    let body = making.body_of(&read);
+    let tables = making.tables()?;
+    Some(body.map_or_else(Vec::new, |body| {
+        (0..body.fixed.len() as u32)
+            .map(|row| form::kept(&tables, &body, row))
+            .collect()
+    }))
 }
 
 /// What a load asked of the kept file, each place's bytes made into what

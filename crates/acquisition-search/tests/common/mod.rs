@@ -294,12 +294,19 @@ pub fn held_to_fresh<C: std::borrow::Borrow<Corpus>>(
         );
     }
     // and the kept form holds every item of it: what is kept of each
-    // comes back from its bytes as it was (`kept.rs`)
-    let kept: Vec<Kept> = held.items().map(|held| Kept::of(held)).collect();
-    assert!(
-        kept::decode(&kept::encode(&kept)).as_ref() == Some(&kept),
-        "the corpus's items do not come back from the bytes kept of them"
-    );
+    // location's comes back from its block as it was (`kept.rs`)
+    let items: Vec<_> = held.items().collect();
+    fn location<'a>(item: &acquisition_search::corpus::ItemRef<'a>) -> (&'a str, &'a str, &'a str) {
+        let place = item.place();
+        (place.realm(), place.kind(), place.id())
+    }
+    for items in items.chunk_by(|a, b| location(a) == location(b)) {
+        let kept: Vec<Kept> = items.iter().map(|held| Kept::of(*held)).collect();
+        assert!(
+            kept::decode(&kept::encode(&kept)).as_ref() == Some(&kept),
+            "the corpus's items do not come back from the bytes kept of them"
+        );
+    }
     // and its index of ids hands over the reference's own item for every
     // id the reference holds, and none for an id nobody holds: the index
     // is no part of a corpus's equality, being made at its first use

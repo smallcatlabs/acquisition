@@ -59,11 +59,9 @@ use crate::price::{Column, Joined, PriceOf, Priced, Sited};
 
 use super::Fx;
 
-#[cfg_attr(
-    not(test),
-    allow(dead_code, reason = "read by its tests until a load reads blocks")
-)]
-mod block;
+pub(crate) mod block;
+
+pub(crate) use block::Block;
 
 // The roles a string is held in, each its own table: what a term reads
 // is the strings of one role, never every string.
@@ -1497,13 +1495,6 @@ impl Building {
 /// Every value a body may name, by its number: a corpus's tables, or a
 /// making's, carried and new. What a kept block is written from
 /// (`block.rs`).
-#[cfg_attr(
-    not(test),
-    allow(
-        dead_code,
-        reason = "read by a block's tests until a load reads blocks"
-    )
-)]
 pub(crate) trait Values {
     /// The segment a number of the kind `start` reads lies in, and its
     /// place there.
@@ -1526,13 +1517,6 @@ impl Values for Making {
 /// A segment's own tables, frozen or being made: what an index compares a
 /// value with.
 pub(crate) trait Local {
-    #[cfg_attr(
-        not(test),
-        allow(
-            dead_code,
-            reason = "read by a block's tests until a load reads blocks"
-        )
-    )]
     fn string(&self, role: usize, at: usize) -> &str;
     /// A string's bytes, as [`Local::string`] reads them.
     fn string_bytes(&self, role: usize, at: usize) -> &[u8];
@@ -1802,13 +1786,6 @@ pub(crate) struct Making {
     indexed: bool,
     /// What a kept block's local numbers are among these tables, lent to
     /// each block made a body (`block.rs`).
-    #[cfg_attr(
-        not(test),
-        allow(
-            dead_code,
-            reason = "read by a block's tests until a load reads blocks"
-        )
-    )]
     maps: block::Maps,
 }
 

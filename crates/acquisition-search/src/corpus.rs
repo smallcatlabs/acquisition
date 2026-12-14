@@ -1499,9 +1499,9 @@ pub struct Split {
     /// number of workers.
     pub kept_read: Duration,
     /// The decode as the caller's thread pays for it, a location's body
-    /// made of it in the normal form (the sockets within the location
-    /// named), and a derived location's written as bytes and read back
-    /// into its body. On the caller's thread that is each hit decoded and
+    /// made of its block, and a derived location's made a body of its
+    /// items (the sockets within the location named) and its block
+    /// written. On the caller's thread that is each hit decoded and
     /// made. On workers it is each hit's copy and its hand-over, a wait
     /// for a worker to take one included, each body made of what a worker
     /// handed back, and from the store's return to the last worker's end,
@@ -1859,16 +1859,17 @@ fn assemble(
 }
 
 /// The live items of the scope in the normal form (`form.rs`), each
-/// location's made from what is kept of it where its key stands and
-/// derived from its rows where none does (`kept.rs`): the store is asked
-/// for the rows of the locations that missed and of no other. What was
-/// derived is encoded and read back from its bytes, so the first read and
-/// the next hold what the same bytes say, and is pushed onto `keep` under
-/// its key, where it has one, for the caller to keep once the facts read
-/// has ended. Each location's items are decoded on the workers and made
-/// into a body on the caller's thread as each is handed back, and the
-/// structs are dropped there (`kept::decode_each`): no load holds the
-/// structs of more than the locations in hand. What is left here is the
+/// location's made from its kept block where its key stands and derived
+/// from its rows where none does (`kept.rs`): the store is asked for the
+/// rows of the locations that missed and of no other. What was derived
+/// is made a body, and the block written from that body
+/// (`form/block.rs`) is pushed onto `keep` under its key, where it has
+/// one, for the caller to keep once the facts read has ended; the next
+/// read makes the same body of it, which the corpus a test loads from
+/// what was kept holds it to (`common::held_to_fresh`). Each location's
+/// block is decoded on the workers and made a body on the caller's thread
+/// as each is handed back (`kept::decode_each`): no load holds more
+/// blocks than the locations in hand. What is left here is the
 /// order of locations, their ranges and live items, laid in `table`, and
 /// the names of the items socketed in another location's.
 ///
@@ -1991,13 +1992,17 @@ fn gather_kept(
         // the hand-over on workers
         let mut handing = Duration::ZERO;
         let mut reading = Duration::ZERO;
-        let decode = |_: usize, bytes: &[u8]| -> Option<Vec<Kept>> { kept::decode(bytes) };
+        let decode = |_: usize, bytes: &[u8]| -> Option<form::Block> {
+            let mut block = form::Block::default();
+            form::block::decode(bytes, &mut block)?;
+            Some(block)
+        };
         // a hit is made a body of the holding its slot was asked for:
         // where a holding before it is carried, the hit's place among the
         // slots is not that holding's
-        let took = |asked: usize, kept: Option<Vec<Kept>>| {
-            if let Some(kept) = kept {
-                found[slots[asked].0] = Some(making.body(&kept).map(Arc::new));
+        let took = |asked: usize, block: Option<form::Block>| {
+            if let Some(block) = block {
+                found[slots[asked].0] = Some(making.body_of(&block).map(Arc::new));
             }
         };
         let workers = kept::decode_each(
@@ -2057,26 +2062,17 @@ fn gather_kept(
         // item's own facts give, so no load sorts them again
         timed(split, |s| &mut s.derive, || lie_in_place(&mut derived));
         let from = started(split);
-        let bytes = kept::encode(&derived);
-        // read back through the one sequence, so the first read and the
-        // next hold what the same bytes say
-        let body = match (kept::decode(&bytes), &keys[n]) {
-            (Some(kept), Some(key)) => {
-                let body = making.body(&kept);
-                keep.push(acquisition_store::derived::Kept {
-                    slot: kept::slot(at),
-                    key: key.clone(),
-                    value: bytes,
-                });
-                body
-            }
-            // a location whose digest is not settled has no key, and
-            // nothing of it is kept
-            (Some(kept), None) => making.body(&kept),
-            // bytes this build cannot read back are kept by nobody, and
-            // the derived items themselves are made
-            (None, _) => making.body(&derived),
-        };
+        let body = making.body(&derived);
+        drop(derived);
+        // its block is written from its body, and a location whose digest
+        // is not settled has no key, and nothing of it is kept
+        if let Some(key) = &keys[n] {
+            keep.push(acquisition_store::derived::Kept {
+                slot: kept::slot(at),
+                key: key.clone(),
+                value: form::block::encode(&making, body.as_ref()),
+            });
+        }
         found[n] = Some(body.map(Arc::new));
         stopped(split, |s| &mut s.kept_decode, from);
     }
