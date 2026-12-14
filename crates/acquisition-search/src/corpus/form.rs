@@ -3,13 +3,16 @@
 //! distinct value once and each item as numbers, read through the handles
 //! (`handle.rs`) and by nothing else.
 //!
-//! - **A location still derives to today's structs, and the corpus
-//!   holds none of them.** A location's items are derived, or decoded
-//!   from their kept block, as [`Kept`](crate::kept::Kept) and its
-//!   [`Item`](crate::derive::Item); the load makes their normal form, a
-//!   location at a time, and drops them. The reference the tests hold
-//!   every corpus to keeps the structs (`Corpus::derived_fresh`), so a
-//!   table that loses anything shows there.
+//! - **A location derives to today's structs, and the corpus holds none
+//!   of them.** A location that is derived is made as
+//!   [`Kept`](crate::kept::Kept) and its [`Item`](crate::derive::Item),
+//!   which the load makes into its body ([`Making::body`]) and drops. A
+//!   location read from the kept file is no struct at any step: its block
+//!   ([`block`]) is decoded and made into its body ([`Making::body_of`])
+//!   directly, and a block is written from a body. The reference the
+//!   tests hold every corpus to keeps the structs
+//!   (`Corpus::derived_fresh`), so a table that loses anything shows
+//!   there.
 //! - **A segment** ([`Segment`]) is frozen tables of distinct values:
 //!   strings, a table to each role (`WORD`, `HEADER`, …), so a term reads only the
 //!   strings of the role it asks; whole lines ([`LineRec`], their rows
