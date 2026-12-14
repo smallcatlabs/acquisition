@@ -860,7 +860,9 @@ pub(crate) fn outcome(
             thing: Thing::Text,
             test,
         } => decided(
-            held.body().displayed().any(|(_, row)| test.holds(row)),
+            held.body()
+                .shown()
+                .any(|shown| readings.pattern(test, shown)),
             true,
             !unread_for(held, Thing::Text).is_empty(),
         ),

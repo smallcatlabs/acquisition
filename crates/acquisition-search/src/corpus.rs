@@ -182,10 +182,10 @@ use crate::totals::{self, TOTALS_TABLE_VERSION, TotalsTable};
 
 pub(crate) mod form;
 mod handle;
-pub(crate) use handle::Lone;
 pub use handle::{
     BodyRef, Id, IdText, ItemRef, LineRef, PlaceRef, PropRef, SocketRead, Sockets, Where,
 };
+pub(crate) use handle::{Lone, Shown};
 
 /// The version of [`derive()`]'s reading of a body: it moves when the same
 /// body would derive to another item.

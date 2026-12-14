@@ -21,7 +21,8 @@
 use std::borrow::{Borrow, Cow};
 use std::collections::HashMap;
 
-use crate::corpus::{Fx, LineRef};
+use crate::bind::TextTest;
+use crate::corpus::{Fx, LineRef, Shown};
 use crate::pseudo::RowRead;
 use crate::totals::Total;
 
@@ -42,17 +43,21 @@ pub(crate) struct Readings {
     /// What a line adds to a total, by the total and the line
     /// (`pseudo::line_in_total`).
     totals: Found<[(usize, RowRead)]>,
+    /// Whether a pattern holds on a displayed string, by the pattern and
+    /// the string (`corpus::Shown`).
+    patterns: Found<bool>,
 }
 
 /// One kind of reading, found: by who reads (the module doc, [`who`]) and
 /// the value's number.
-type Found<V> = HashMap<(usize, u32), <V as ToOwned>::Owned, Fx>;
+type Found<V> = HashMap<(usize, u64), <V as ToOwned>::Owned, Fx>;
 
 impl Readings {
     pub(crate) fn new(reading: Reading) -> Readings {
         Readings {
             reading,
             totals: HashMap::default(),
+            patterns: HashMap::default(),
         }
     }
 
@@ -74,8 +79,18 @@ impl Readings {
         found(
             self.reading,
             &mut self.totals,
-            (who(total), line.number()),
+            (who(total), u64::from(line.number())),
             read,
+        )
+    }
+
+    /// Whether `test` holds on a row of `shown`, found once.
+    pub(crate) fn pattern(&mut self, test: &TextTest, shown: Shown<'_>) -> bool {
+        *found(
+            self.reading,
+            &mut self.patterns,
+            (who(test), shown.key),
+            || shown.rows().any(|row| test.holds(row)),
         )
     }
 }
@@ -92,7 +107,7 @@ fn who<T>(reader: &T) -> usize {
 fn found<'f, V: ?Sized + ToOwned>(
     reading: Reading,
     found: &'f mut Found<V>,
-    key: (usize, u32),
+    key: (usize, u64),
     read: impl FnOnce() -> V::Owned,
 ) -> Cow<'f, V> {
     match reading {

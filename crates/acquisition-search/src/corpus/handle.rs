@@ -127,6 +127,30 @@ pub enum Where<'a> {
     Line(LineRef<'a>),
 }
 
+/// A displayed string whole, where it sits, and what names it among the
+/// corpus's strings ([`BodyRef::shown`]).
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Shown<'a> {
+    pub(crate) at: Where<'a>,
+    pub(crate) text: &'a str,
+    /// Its role, whether it is tested row by row, and its number in the
+    /// role: one for every item that displays the string so.
+    pub(crate) key: u64,
+}
+
+impl<'a> Shown<'a> {
+    fn key(role: usize, split: bool, n: u32) -> u64 {
+        u64::from(n) | (role as u64) << 32 | u64::from(split) << 40
+    }
+
+    /// The rows a phrase is tested against: each of a property's or a
+    /// line's, the rest whole.
+    pub(crate) fn rows(self) -> impl Iterator<Item = &'a str> + 'a {
+        let split = self.key >> 40 == 1;
+        self.text.split(move |c| split && c == '\n')
+    }
+}
+
 impl<'a> BodyRef<'a> {
     /// The body of the item at `row` of `body`, nothing of its placement
     /// read: what a load asks of its own bodies before it places them.
@@ -338,29 +362,49 @@ impl<'a> BodyRef<'a> {
     /// Every displayed string a phrase is tested against, row by row
     /// ([`Item::displayed`] is this over the document).
     pub fn displayed(self) -> impl Iterator<Item = (Where<'a>, &'a str)> + 'a {
+        self.shown()
+            .flat_map(|shown| shown.rows().map(move |row| (shown.at, row)))
+    }
+
+    /// Every displayed string whole, each a string of the corpus's tables
+    /// by its number: a header's, each property's text, the item level and
+    /// the requirements, each line's text. A property's and a line's are
+    /// tested row by row, and the rest whole ([`Shown::rows`]).
+    pub(crate) fn shown(self) -> impl Iterator<Item = Shown<'a>> + 'a {
+        use form::Number as _;
+        let tables = self.tables;
         let header = [
-            (Where::Name, self.name()),
-            (Where::Typeline, self.typeline()),
-            (Where::Base, self.base()),
+            (Where::Name, self.fixed.name),
+            (Where::Typeline, self.fixed.typeline),
+            (Where::Base, self.fixed.base),
         ]
         .into_iter()
-        .filter_map(|(shown, text)| text.map(|text| (shown, text)));
-        let properties = self.properties().flat_map(|p| {
-            p.text()
-                .split('\n')
-                .map(move |row| (Where::Property(p), row))
+        .filter_map(move |(at, n)| {
+            n.map(|n| Shown {
+                at,
+                text: tables.str(n),
+                key: Shown::key(form::HEADER, false, n.at()),
+            })
         });
-        let item_level = self
-            .tables
-            .opt(self.fixed.item_level)
-            .map(|row| (Where::ItemLevel, row));
-        let requires = self
-            .tables
-            .opt(self.fixed.requires)
-            .map(|row| (Where::Requires, row));
-        let lines = self
-            .lines()
-            .flat_map(|l| l.shown_rows().map(move |row| (Where::Line(l), row)));
+        let whole = move |at: Where<'a>, n: Option<form::Str<{ form::SHOWN }>>| {
+            n.map(|n| Shown {
+                at,
+                text: tables.str(n),
+                key: Shown::key(form::SHOWN, false, n.at()),
+            })
+        };
+        let properties = self.properties().map(|p| Shown {
+            at: Where::Property(p),
+            text: p.text(),
+            key: Shown::key(form::SHOWN, true, p.rec.text.at()),
+        });
+        let item_level = whole(Where::ItemLevel, self.fixed.item_level);
+        let requires = whole(Where::Requires, self.fixed.requires);
+        let lines = self.lines().map(|l| Shown {
+            at: Where::Line(l),
+            text: l.text(),
+            key: Shown::key(form::SHOWN, true, l.rec.text.at()),
+        });
         header
             .chain(properties)
             .chain(item_level)
