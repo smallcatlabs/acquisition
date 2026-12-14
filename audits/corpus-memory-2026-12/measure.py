@@ -39,7 +39,10 @@ beside it.
               the responses it was written from) 40 landings of one tab,
               then the worst made to happen (`layout-4`'s decision 10:
               the example's `doubling`, its texts sized to double the
-              tables in about 32 landings), each checkpoint read
+              tables in about 32 landings), each checkpoint read; the
+              landings and the worst are each run twice, an ask
+              answering over the corpus before each landing, then that
+              corpus held idle
     mcp       decision 8: `acq-mcp` over stdio, 40 searches alternating
               membership, the process read after each
     oneshot   the release `acq` asks the empty query once with no kept
@@ -58,7 +61,8 @@ beside it.
   `named`, every item ordered by name; `warm` asks `priced` again over a
   scope that names every location holding an item (`scoped`) and over
   one that names the first item's location (`one`). `reload`'s landings are 40, each
-  read with an ask answering over the corpus before it.
+  read with an ask answering over the corpus before it, and again with
+  that corpus held and no ask; so is the worst.
 
   `phases` leaves the world's kept file written, so the warm asks and
   the sweep after it hold the corpus a kept read makes, as a resident
@@ -718,13 +722,17 @@ def reload(m):
     if not os.path.isfile(os.path.join(m.world, OWNED)):
         m.say("landing: the world is not this driver's, and a landing writes to it, so no tab is landed")
     elif os.path.isfile(responses):
-        lines, _ = m.run("reload", "landing", "--responses", responses, "--landings", str(LANDINGS), "--answering",
-                         hold=True)
-        m.say(f"landing: {sum(1 for l in lines if l.get('checkpoint') == 'landing')} landings read")
-        lines, _ = m.run("reload", "doubling", "--responses", responses, "--landings", str(DOUBLING), hold=True)
-        at = next(l["doubled_at"] for l in lines if "doubled_at" in l)
-        m.say(f"doubling: {sum(1 for l in lines if l.get('checkpoint') == 'doubling')} landings read, "
-              f"the whole load at {at}")
+        for beside in ("--answering", "--idle"):
+            lines, _ = m.run("reload", "landing", "--responses", responses, "--landings", str(LANDINGS), beside,
+                             hold=True)
+            m.say(f"landing {beside}: {sum(1 for l in lines if l.get('checkpoint') == 'landing')} landings read")
+        for beside in ((), ("--idle",)):
+            lines, _ = m.run("reload", "doubling", "--responses", responses, "--landings", str(DOUBLING), *beside,
+                             hold=True)
+            at = next(l["doubled_at"] for l in lines if "doubled_at" in l)
+            m.say(f"doubling{' ' + beside[0] if beside else ''}: "
+                  f"{sum(1 for l in lines if l.get('checkpoint') == 'doubling')} landings read, "
+                  f"the whole load at {at}")
         return
     else:
         m.say(f"landing: {NO_RESPONSES}, so no tab is landed")
@@ -892,9 +900,20 @@ def row(m, step):
     commits |= {l["commit"] for l in shots}
     reload_runs = runs_of(os.path.join(m.readings, "reload.jsonl"))
     reloads = [dirty(l) for g in reload_runs for l in g if l.get("checkpoint") == "reload"]
-    landings = [dirty(l) for g in reload_runs for l in g if l.get("checkpoint") == "landing" and l.get("answering")]
-    doublings = [dirty(l) for g in reload_runs for l in g if l.get("checkpoint") == "doubling"]
-    doubled_at = next((l["doubled_at"] for g in reload_runs for l in g if "doubled_at" in l), None)
+    def beside(name, idle):
+        """A landing run's readings, each with an ask answering over the
+        corpus before it, or with that corpus held idle; and the landing
+        the run's tables doubled at, where it says one."""
+        runs = [g for g in reload_runs
+                if any(l.get("checkpoint") == name and bool(l.get("idle")) == idle
+                       and (idle or l.get("answering")) for l in g)]
+        read = [dirty(l) for g in runs for l in g if l.get("checkpoint") == name]
+        at = next((l["doubled_at"] for g in runs for l in g if "doubled_at" in l), None)
+        return read, at
+    landings, _ = beside("landing", False)
+    idle_landings, _ = beside("landing", True)
+    doublings, doubled_at = beside("doubling", False)
+    idle_doublings, idle_doubled_at = beside("doubling", True)
     no_landing = next((l["why"] for g in reload_runs for l in g if l.get("landing", 0) is None), None)
     commits |= {g[-1]["commit"] for g in reload_runs if "commit" in g[-1]}
     if len(commits) != 1:
@@ -912,9 +931,13 @@ def row(m, step):
     if not (len(landings) == LANDINGS or (not landings and no_landing == NO_RESPONSES)):
         fail(f"the readings hold {len(landings)} landings beside an ask where a row reads {LANDINGS}"
              + (f" ({no_landing})" if no_landing else "") + ": run `yardstick` again")
-    if landings and (doubled_at is None or len(doublings) != doubled_at):
-        fail(f"the readings hold {len(doublings)} doubling landings and no whole load read after them: "
-             "run `yardstick` again")
+    if landings and len(idle_landings) != LANDINGS:
+        fail(f"the readings hold {len(idle_landings)} landings beside an idle corpus where a row reads "
+             f"{LANDINGS}: run `yardstick` again")
+    for read, at in ((doublings, doubled_at), (idle_doublings, idle_doubled_at)):
+        if landings and (at is None or len(read) != at):
+            fail(f"the readings hold {len(read)} doubling landings and no whole load read after them: "
+                 "run `yardstick` again")
 
     def worst(readings):
         """The most of dirty with what was swapped, and the most peak
@@ -926,13 +949,14 @@ def row(m, step):
     reloaded = f"{mb(reloads[0]['dirty'])} / {mb(most['dirty'])} ({mb(most['large_empty'])} Large empty"
     swapped = max(r["swapped"] for r in reloads)
     reloaded += f", {mb(swapped)} swapped; {worst(reloads)})" if swapped else f"; {worst(reloads)})"
+    def cut(readings, what):
+        most = max(readings, key=lambda r: r["dirty"])
+        return f"{mb(most['dirty'])} ({len(readings)} {what}" + \
+            (f", {mb(most['swapped'])} swapped" if most["swapped"] else "") + f"; {worst(readings)})"
     if landings:
-        most = max(landings, key=lambda r: r["dirty"])
-        landed = f"{mb(most['dirty'])} ({len(landings)} landings" + \
-            (f", {mb(most['swapped'])} swapped" if most["swapped"] else "") + f"; {worst(landings)})"
-        most = max(doublings, key=lambda r: r["dirty"])
-        doubled = f"{mb(most['dirty'])} ({len(doublings)} landings, the last a whole load" + \
-            (f", {mb(most['swapped'])} swapped" if most["swapped"] else "") + f"; {worst(doublings)})"
+        landed = f"{cut(landings, 'landings')}; idle {cut(idle_landings, 'landings')}"
+        doubled = f"{cut(doublings, 'landings, the last a whole load')}; " \
+            f"idle {cut(idle_doublings, 'landings, the last a whole load')}"
     else:
         landed = doubled = f"none: {no_landing}"
     first, warm_shots = shots[0], [s["ms"] for s in shots[1:]]

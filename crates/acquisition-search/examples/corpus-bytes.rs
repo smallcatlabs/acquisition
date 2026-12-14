@@ -12,7 +12,7 @@
 //! ```sh
 //! corpus-bytes <mode> <store-dir> [--hold] [--decode N] [--workers N] [--ask NAME|all]
 //!              [--scopes N,N,…] [--runs N] [--loads N] [--landings N] [--responses FILE]
-//!              [--answering]
+//!              [--answering | --idle]
 //! ```
 //!
 //! Every mode prints a line `{"checkpoint": …, "pid": …}` where it
@@ -73,15 +73,18 @@
 //!   ask (`empty`) answers over the corpus held before each landing, again
 //!   and again, from before the tab is recorded until after the
 //!   checkpoint, which so reads the next corpus made with an ask still
-//!   answering over the last (the design's decision 11). The world is
-//!   left holding what it held.
+//!   answering over the last (the design's decision 11). Under `--idle`
+//!   the corpus before each landing is held as under `--answering`, and
+//!   no ask answers over it: what two corpora hold, apart from what an
+//!   ask allocates. The world is left holding what it held.
 //! - `doubling`: writes; the worst made to happen (the corpus layout's decision
 //!   10). A holder loads, then the first tab is recorded again and again,
 //!   each time with a text on each of its items that no earlier landing
 //!   carried (its `descrText`, a word of the landing's own and a filler
 //!   sized so the tables double in about `--landings` landings), an ask (`empty`) answering over the corpus before it from
 //!   before the tab is recorded until after the checkpoint, as
-//!   `landing --answering` reads. It stops after the landing whose corpus
+//!   `landing --answering` reads, or held idle as `landing --idle` holds
+//!   it under `--idle`. It stops after the landing whose corpus
 //!   is a whole load (`Corpus::tables_bytes`), so that landing is read
 //!   with the doubled corpus still answering, and refuses where none
 //!   comes in four times `--landings`. Each landing's line carries the
@@ -394,6 +397,7 @@ struct Options {
     landings: usize,
     responses: Option<String>,
     answering: bool,
+    idle: bool,
 }
 
 fn options(mut args: impl Iterator<Item = String>) -> Result<Options, Failed> {
@@ -408,6 +412,7 @@ fn options(mut args: impl Iterator<Item = String>) -> Result<Options, Failed> {
         landings: 200,
         responses: None,
         answering: false,
+        idle: false,
     };
     let count = |v: Option<String>, flag: &str| -> Result<usize, Failed> {
         v.and_then(|v| v.parse().ok())
@@ -418,6 +423,7 @@ fn options(mut args: impl Iterator<Item = String>) -> Result<Options, Failed> {
         match flag.as_str() {
             "--hold" => o.hold = true,
             "--answering" => o.answering = true,
+            "--idle" => o.idle = true,
             "--decode" => o.decode = Some(count(args.next(), "--decode")?),
             "--workers" => o.workers = Some(count(args.next(), "--workers")?),
             "--runs" => o.runs = count(args.next(), "--runs")?,
@@ -436,6 +442,9 @@ fn options(mut args: impl Iterator<Item = String>) -> Result<Options, Failed> {
             }
             other => return Err(format!("{other} is no option; the module doc lists them").into()),
         }
+    }
+    if o.answering && o.idle {
+        return Err("--answering and --idle are two readings: name one".into());
     }
     Ok(o)
 }
@@ -689,13 +698,15 @@ fn landing(o: &Options, path: &std::path::Path, intent: &Annotations) -> Result<
     };
     // what no landing touches, which each corpus after one holds beside the tab
     let outside = first.items().filter(|h| !in_the_tab(*h)).count();
-    // the corpus an ask answers over through the next landing: none
-    // without `--answering`, so a landing alone holds one corpus
-    let mut prior = o.answering.then_some(first);
+    // the corpus held through the next landing, an ask answering over it
+    // under `--answering`: none without either flag, so a landing alone
+    // holds one corpus
+    let mut prior = (o.answering || o.idle).then_some(first);
     checkpoint(
         o.hold,
         "load",
-        json!({ "items": held, "load_ms": ms_since(t), "answering": o.answering }),
+        json!({ "items": held, "load_ms": ms_since(t), "answering": o.answering,
+                "idle": o.idle }),
     );
     // an even count, so the last landing is the tab whole
     for n in 0..o.landings.div_ceil(2) * 2 {
@@ -707,7 +718,7 @@ fn landing(o: &Options, path: &std::path::Path, intent: &Annotations) -> Result<
             let stopping = StopOnDrop(&stop);
             // an ask over the corpus held before the landing, begun before
             // the tab is recorded and answering again until the reading
-            let asking = prior.as_deref().map(|prior| {
+            let asking = prior.as_deref().filter(|_| o.answering).map(|prior| {
                 let (began, begun) = std::sync::mpsc::channel();
                 let (stop, answering) = (&stop, &answering);
                 let asker = scope.spawn(move || -> Result<usize, String> {
@@ -739,18 +750,20 @@ fn landing(o: &Options, path: &std::path::Path, intent: &Annotations) -> Result<
                 .into());
             }
             let line = json!({ "landing": n + 1, "items": expected, "ms": ms,
-                               "answering": asking.is_some() });
-            let Some(asking) = asking else {
+                               "answering": asking.is_some(),
+                               "idle": prior.is_some() && asking.is_none() });
+            if prior.is_none() {
                 drop(corpus);
                 checkpoint(o.hold, "landing", line);
                 return Ok(None);
-            };
+            }
             checkpoint(o.hold, "landing", line);
             drop(stopping);
-            let answered = match asking.join() {
-                Ok(Ok(answered)) => answered,
-                Ok(Err(e)) => return Err(e.into()),
-                Err(_) => return Err("the ask beside the landing panicked".into()),
+            let answered = match asking.map(|asking| asking.join()) {
+                None => 0,
+                Some(Ok(Ok(answered))) => answered,
+                Some(Ok(Err(e))) => return Err(e.into()),
+                Some(Err(_)) => return Err("the ask beside the landing panicked".into()),
             };
             Ok(Some((corpus, answered)))
         })?;
@@ -814,18 +827,24 @@ fn doubling(o: &Options, path: &std::path::Path, intent: &Annotations) -> Result
         let (corpus, answered) =
             std::thread::scope(|scope| -> Result<(Arc<Corpus>, usize), Failed> {
                 let stopping = StopOnDrop(&stop);
-                let (began, begun) = std::sync::mpsc::channel();
-                let (stop, answering, before) = (&stop, &answering, &*prior);
-                let asker = scope.spawn(move || -> Result<usize, String> {
-                    let mut answered = 0;
-                    let _ = began.send(());
-                    while !stop.load(std::sync::atomic::Ordering::Relaxed) {
-                        acquisition_search::answer(before, answering).map_err(|e| e.to_string())?;
-                        answered += 1;
-                    }
-                    Ok(answered)
+                // under `--idle` the corpus before is held and no ask
+                // answers over it
+                let asker = (!o.idle).then(|| {
+                    let (began, begun) = std::sync::mpsc::channel();
+                    let (stop, answering, before) = (&stop, &answering, &*prior);
+                    let asker = scope.spawn(move || -> Result<usize, String> {
+                        let mut answered = 0;
+                        let _ = began.send(());
+                        while !stop.load(std::sync::atomic::Ordering::Relaxed) {
+                            acquisition_search::answer(before, answering)
+                                .map_err(|e| e.to_string())?;
+                            answered += 1;
+                        }
+                        Ok(answered)
+                    });
+                    let _ = begun.recv();
+                    asker
                 });
-                let _ = begun.recv();
                 store.record(&endpoint, &params, 200, &body, acquisition_store::now())?;
                 let t = Instant::now();
                 let corpus = holder.corpus(&live, &store, intent)?;
@@ -835,13 +854,15 @@ fn doubling(o: &Options, path: &std::path::Path, intent: &Annotations) -> Result
                 }
                 let (tables, at_whole) = corpus.tables_bytes();
                 let line = json!({ "doubling": n + 1, "items": items, "ms": ms, "tables": tables,
-                               "whole": at_whole, "answering": true });
+                               "whole": at_whole, "answering": asker.is_some(),
+                               "idle": asker.is_none() });
                 checkpoint(o.hold, "doubling", line);
                 drop(stopping);
-                let answered = match asker.join() {
-                    Ok(Ok(answered)) => answered,
-                    Ok(Err(e)) => return Err(e.into()),
-                    Err(_) => return Err("the ask beside the landing panicked".into()),
+                let answered = match asker.map(|asker| asker.join()) {
+                    None => 0,
+                    Some(Ok(Ok(answered))) => answered,
+                    Some(Ok(Err(e))) => return Err(e.into()),
+                    Some(Err(_)) => return Err("the ask beside the landing panicked".into()),
                 };
                 Ok((corpus, answered))
             })?;
