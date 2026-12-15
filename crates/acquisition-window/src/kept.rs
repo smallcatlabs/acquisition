@@ -3,11 +3,11 @@
 //! from.
 //!
 //! A window keeps four (`crate::Window`): the corpus, in the search's own
-//! holder; the league's listing; the league's places counted under the
-//! query; and the list of values the rows carry under the query, the
-//! order and the columns a person added (`crate::columns::Values`),
-//! apart from the counts so that a change of order or of the columns
-//! does not count the places again.
+//! holder; the league's listing, with the leagues the store holds; the
+//! league's places counted under the query; and the list of values the
+//! rows carry under the query, the order and the columns a person added
+//! (`crate::columns::Values`), apart from the counts so that a change of
+//! order or of the columns does not count the places again.
 //!
 //! The ruling is held by what cannot be written here, not by a reader's
 //! care:

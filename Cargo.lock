@@ -207,6 +207,7 @@ dependencies = [
  "acquisition-plan",
  "acquisition-search",
  "acquisition-store",
+ "rusqlite",
  "serde",
  "serde_json",
  "tempfile",

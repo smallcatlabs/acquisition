@@ -28,6 +28,10 @@ serde_json.workspace = true
 # (`acquisition-client/tests/harness/seeded.rs`); the search links the
 # planner already, so the edge adds no package
 acquisition-plan = { path = "../acquisition-plan" }
+# a test changes a row behind the store's back, which no recorded
+# response moves the store for (C48: a crate's tests may link it), its
+# features already unified (C84)
+rusqlite = "0.43"
 # a test's own folder, removed on drop: never a name built from the pid
 tempfile.workspace = true
 

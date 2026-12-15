@@ -18,8 +18,9 @@ use acquisition_search::SearchError;
 use acquisition_search::answer::{
     PlaceKind, QueryInput, Request, Row, Rows, Scope, ScopePlace, Shape, View, ViewOut,
 };
-use acquisition_search::corpus::{Basis, Corpus};
+use acquisition_search::corpus::{Basis, Corpus, REALMS};
 use acquisition_search::places::{Asking, HeldPlaces, Kind, Place, Reading, Row as PlaceRow};
+use acquisition_store::Store;
 use acquisition_store::coverage::location_name;
 
 use crate::columns::Values;
@@ -44,25 +45,29 @@ impl Source for Stood<'_> {
     }
 }
 
-/// A league's tabs and characters as the store lists them, read at a
-/// corpus's basis: the second thing a window keeps (C206).
+/// A league's tabs and characters as the store lists them, and the
+/// leagues it holds, read at a corpus's basis: the second thing a window
+/// keeps (C206).
 #[derive(Debug)]
 pub struct Listing {
     league: League,
     places: HeldPlaces,
+    held: Vec<League>,
 }
 
 impl Listing {
-    /// The listing of `league`, read through `stood`
-    /// (`HeldPlaces::read`). The search reads it at the basis of the
-    /// corpus it finds current; where that is no longer `stood`'s
-    /// corpus's, the store moved between the two reads and this fails as
-    /// a moving store does (`corpus::moved`), so a listing is never kept
-    /// under a basis it was not read at. The time the read is handed is
-    /// the basis's own (`basis.snapshot.at`): a listing holds no word of
-    /// the time it was read.
+    /// The listing of `league` (`HeldPlaces::read`) and the leagues the
+    /// store holds ([`held`]), read through `stood`. The leagues are read
+    /// first and the places after: the search reads the places at the
+    /// basis of the corpus it finds current, and where that is no longer
+    /// `stood`'s corpus's, the store moved since `stood` was found
+    /// current and this fails as a moving store does (`corpus::moved`),
+    /// so neither is kept under a basis it was not read at. The time the
+    /// read is handed is the basis's own (`basis.snapshot.at`): a listing
+    /// holds no word of the time it was read.
     pub(crate) fn read((stood, league): (Stood<'_>, &League)) -> Result<Listing, SearchError> {
         let basis = &stood.corpus.basis;
+        let held = held(stood.at.store)?;
         let places = HeldPlaces::read(stood.at, &league.realm, &league.name, basis.snapshot.at)?;
         if places.basis() != basis {
             return Err(acquisition_search::corpus::moved());
@@ -70,12 +75,37 @@ impl Listing {
         Ok(Listing {
             league: league.clone(),
             places,
+            held,
         })
     }
 
     pub fn league(&self) -> &League {
         &self.league
     }
+
+    /// The leagues the store held at the listing's basis ([`held`]).
+    pub fn held(&self) -> &[League] {
+        &self.held
+    }
+}
+
+/// The leagues the store lists, a realm's after another's, each by its
+/// name (`Store::leagues_held`; a realm's characters with no league are
+/// none). The window reads them once a basis, with a listing, and again
+/// only where no listing stands (`Window::ask`).
+pub(crate) fn held(store: &Store) -> Result<Vec<League>, SearchError> {
+    let mut leagues = Vec::new();
+    for realm in REALMS {
+        for held in store.leagues_held(realm).map_err(SearchError::Store)? {
+            if let Some(name) = held.league {
+                leagues.push(League {
+                    realm: realm.to_string(),
+                    name,
+                });
+            }
+        }
+    }
+    Ok(leagues)
 }
 
 impl Source for &Listing {

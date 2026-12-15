@@ -64,6 +64,60 @@ fn c206_a_store_that_moved_is_answered_at_its_new_basis_with_nothing_kept_from_t
     assert_eq!(drawn(&after).items, drawn(&before).items + 1);
 }
 
+/// The leagues a window offers are read with its listing, once a state
+/// of the store (#567): a row changed behind the store's back, which no
+/// recorded response moves the store for, is not read by the next ask,
+/// and a league that lands is read by the ask after it.
+#[test]
+fn c206_the_leagues_offered_are_read_once_a_state_of_the_store_and_again_when_it_moves() {
+    let mut world = world();
+    let names = |document: &acquisition_window::Document| -> Vec<String> {
+        document
+            .leagues
+            .iter()
+            .map(|l| format!("{} {}", l.realm, l.name))
+            .collect()
+    };
+    let before = names(&world.after(&standard(), "[]"));
+    assert_eq!(before, ["pc Hardcore", "pc Standard", "poe2 Standard"]);
+
+    // a character's league changed with no response recorded: the
+    // store's revision stands, so the corpus does, and so do the leagues
+    rusqlite::Connection::open(&world.facts)
+        .unwrap()
+        .execute(
+            "UPDATE characters SET league = 'Unrecorded' WHERE realm = 'pc'",
+            [],
+        )
+        .unwrap();
+    let unmoved = world.after(&standard(), "[]");
+    assert_eq!(
+        names(&unmoved),
+        before,
+        "an unmoved store is not read again"
+    );
+
+    // a stash listing of a league the store did not hold lands
+    FactsWriter::open(&world.facts)
+        .unwrap()
+        .record(
+            &Endpoint::Stashes {
+                realm: seeded::PC.into(),
+                league: "Landed".into(),
+            },
+            &json!({ "realm": seeded::PC, "league": "Landed" }),
+            200,
+            &json!({ "stashes": [{ "id": "l1", "name": "New", "type": "PremiumStash", "index": 0 }] }),
+            crate::world::NOW - 60,
+        )
+        .unwrap();
+    let landed = world.after(&standard(), "[]");
+    assert_ne!(drawn(&landed).basis, drawn(&unmoved).basis);
+    let landed = names(&landed);
+    assert!(landed.contains(&"pc Landed".to_string()), "{landed:?}");
+    assert!(landed.contains(&"pc Unrecorded".to_string()), "{landed:?}");
+}
+
 #[test]
 fn the_lists_key_is_equal_exactly_where_a_row_means_the_same_row() {
     let mut world = world();

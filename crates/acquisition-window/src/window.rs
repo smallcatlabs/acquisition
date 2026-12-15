@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use acquisition_search::SearchError;
 use acquisition_search::answer::{Request, Scope};
-use acquisition_search::corpus::{Basis, Corpus, Holder, ItemRef, REALMS, Realm, reread};
+use acquisition_search::corpus::{Basis, Corpus, Holder, ItemRef, Realm, reread};
 use acquisition_search::places::{Kind, Reading};
 use acquisition_store::{Annotations, Store};
 
@@ -31,10 +31,11 @@ type ValuesKey = (Basis, CountedKey, Option<String>, Vec<String>);
 /// A resident window over one account's store. It holds the four things
 /// C206 lets a window keep, and nothing else between asks: the corpus
 /// (the search's own holder, checked current before every answer, C98),
-/// the league's listing, the league's places counted under the query on
-/// screen, and the list of values its rows carry under the query, the
-/// order and the columns a person added ([`Values`]). Each of the last three is found only by a key
-/// equal to all it was made from ([`Kept`]); rows are never kept.
+/// the league's listing with the leagues the store holds, the league's
+/// places counted under the query on screen, and the list of values its
+/// rows carry under the query, the order and the columns a person added
+/// ([`Values`]). Each of the last three is found only by a key equal to
+/// all it was made from ([`Kept`]); rows are never kept.
 #[derive(Debug, Default)]
 pub struct Window {
     holder: Holder,
@@ -94,10 +95,13 @@ impl Window {
     /// **Drawn.** The corpus is the holder's for the league's realm, the
     /// live items. The listing is kept under that corpus and the league,
     /// the counted places under the corpus, the listing and the query
-    /// ([`Kept::of`]). The outline is made of the counted places and the
-    /// search shown; `list.rows` is its count and `list.drawn` its rows
-    /// wanted, each item stretch asked of the search
-    /// (`outline::rows`), at most [`crate::Wanted::MOST`] rows.
+    /// ([`Kept::of`]). The leagues a document offers are the listing's,
+    /// read at its basis, so an ask over a store that has not moved reads
+    /// none; where no list stands (no league, a form that makes no
+    /// query) they are read of the store at the ask. The outline is made
+    /// of the counted places and the search shown; `list.rows` is its
+    /// count and `list.drawn` its rows wanted, each item stretch asked of
+    /// the search (`outline::rows`), at most [`crate::Wanted::MOST`] rows.
     /// Rows wanted at the pick begin half the count above the pick's row
     /// and reveal it. The columns are Name, Price and the list's values
     /// (`columns::Values`, one list for every stretch); a row's cells are
@@ -182,23 +186,26 @@ impl Window {
         // form drawn and what the list says of itself are all made of it
         let folded = state.search().fold();
         let drawn_form = form(state.search(), &folded);
-        let leagues = leagues(store, state.league())?;
+        let listed = lists.listed(&state, &folded)?;
+        // the leagues the listing read at its basis; with no list, read now
+        let leagues = match &listed {
+            Some(listed) => choices(listed.listing.held(), state.league()),
+            None => choices(&outline::held(store)?, state.league()),
+        };
         // what the store says of itself, whatever body stands
         let notice = leagues.is_empty().then(|| no_league_held.to_string());
-        let body = match (state.league(), &folded.meant) {
-            (None, _) => Body::Choose,
-            (Some(_), Err(refusal)) => Body::Refused(Refused {
+        let body = match (state.league(), &folded.meant, listed) {
+            (None, _, _) => Body::Choose,
+            (Some(_), Err(refusal), _) => Body::Refused(Refused {
                 says: refused_says(&drawn_form, refusal),
                 refusal: refusal.clone(),
             }),
-            (Some(_), Ok(_)) => match lists.listed(&state, &folded)? {
-                Some(listed) => {
-                    let mut drawn = listed.drawn(&state, ask.rows, reveal, now)?;
-                    drawn.says = says(&drawn_form, drawn.items);
-                    Body::Drawn(Box::new(drawn))
-                }
-                None => Body::Choose,
-            },
+            (Some(_), Ok(_), Some(listed)) => {
+                let mut drawn = listed.drawn(&state, ask.rows, reveal, now)?;
+                drawn.says = says(&drawn_form, drawn.items);
+                Body::Drawn(Box::new(drawn))
+            }
+            (Some(_), Ok(_), None) => Body::Choose,
         };
         Ok(Document {
             address: state.address(),
@@ -310,7 +317,7 @@ impl Lists<'_> {
         )?;
         Ok(Some(Listed {
             corpus: Arc::clone(&corpus),
-            league: league.clone(),
+            listing,
             meant,
             counted,
             values,
@@ -318,11 +325,11 @@ impl Lists<'_> {
     }
 }
 
-/// One list: the corpus it stands at, the league, the query, the
-/// places counted under it and the values its rows carry.
+/// One list: the corpus it stands at, the league's listing, the query,
+/// the places counted under it and the values its rows carry.
 struct Listed<'k> {
     corpus: Arc<Corpus>,
-    league: League,
+    listing: &'k Listing,
     meant: Meant,
     counted: &'k Counted,
     values: &'k Values,
@@ -374,8 +381,8 @@ impl Listed<'_> {
             .pick()
             .and_then(|id| self.corpus.held(id))
             .filter(|held| {
-                held.place().realm() == self.league.realm
-                    && held.place().league() == Some(self.league.name.as_str())
+                held.place().realm() == self.listing.league().realm
+                    && held.place().league() == Some(self.listing.league().name.as_str())
             })
     }
 
@@ -500,7 +507,12 @@ impl Listed<'_> {
         serde_json::to_string(&self.corpus.basis)
             .unwrap_or_default()
             .hash(&mut hasher);
-        (&self.league.realm, &self.league.name, self.meant.text()).hash(&mut hasher);
+        (
+            &self.listing.league().realm,
+            &self.listing.league().name,
+            self.meant.text(),
+        )
+            .hash(&mut hasher);
         let order = search.order();
         (order.sort(), order.desc(), search.by() == By::Item).hash(&mut hasher);
         self.values.texts().hash(&mut hasher);
@@ -555,23 +567,16 @@ fn item_rows(outline: &Outline) -> Vec<(std::ops::Range<usize>, &Items)> {
     runs
 }
 
-/// The leagues the store lists, a realm's after another's, each by its
-/// name (`Store::leagues_held`), the one the window stands in shown.
-fn leagues(store: &Store, shown: Option<&League>) -> Result<Vec<LeagueChoice>, SearchError> {
-    let mut leagues = Vec::new();
-    for realm in REALMS {
-        for held in store.leagues_held(realm).map_err(SearchError::Store)? {
-            let Some(name) = held.league else {
-                continue;
-            };
-            leagues.push(LeagueChoice {
-                shown: shown.is_some_and(|l| l.realm == realm && l.name == name),
-                realm: realm.to_string(),
-                name,
-            });
-        }
-    }
-    Ok(leagues)
+/// The leagues the store holds (`outline::held`) as a window offers
+/// them, the one it stands in shown.
+fn choices(held: &[League], shown: Option<&League>) -> Vec<LeagueChoice> {
+    held.iter()
+        .map(|league| LeagueChoice {
+            shown: shown == Some(league),
+            realm: league.realm.clone(),
+            name: league.name.clone(),
+        })
+        .collect()
 }
 
 /// What a drawn list says of itself (`Drawn::says`), in order, read off
