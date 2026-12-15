@@ -76,10 +76,10 @@ import urllib.parse
 import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-HERE = os.path.expanduser("~/.cache/acq-investigation")
+HERE = os.path.realpath(os.path.expanduser("~/.cache/acq-investigation"))
 # the worlds every reading is copied from, never driven themselves: the
 # measurement copy of the owner's store, and the yardstick's worlds
-KEPT = [os.path.join(HERE, "owner"), os.path.join(HERE, "steps", "worlds")]
+KEPT = [os.path.realpath(os.path.join(HERE, "owner")), os.path.realpath(os.path.join(HERE, "steps", "worlds"))]
 spec = importlib.util.spec_from_file_location("measure", os.path.join(os.path.dirname(__file__), "measure.py"))
 measure = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(measure)
@@ -598,13 +598,15 @@ def run(kind, phase, world, out, runs, landings, ask="named", idle=0):
             for n, ms in times.items():
                 if ms:
                     lines.append({"ask": n, "ms": spread(ms), "runs": len(ms)})
-            lines.append({"reading": "after the asks", **p.read("asked")})
-            # what it gives back idle: read again with no ask, at these
-            # seconds from the reading after the asks
+            # what it gives back idle: read again with no ask, each begun
+            # at these seconds from the last answer, and `began_s` says when
+            # it did begin, since the reading before it takes its own time
             idle_from = time.perf_counter()
+            lines.append({"reading": "after the asks", **p.read("asked")})
             for s in (s for s in (10, 30, 60, 120, 300) if s <= idle):
                 time.sleep(max(0, s - (time.perf_counter() - idle_from)))
-                lines.append({"reading": "idle", "s": s, **p.read(f"idle-{s:03}")})
+                began = round(time.perf_counter() - idle_from, 1)
+                lines.append({"reading": "idle", "s": s, "began_s": began, **p.read(f"idle-{s:03}")})
         elif phase == "sample":
             # one ask again and again while `sample` reads the process at
             # 1 ms for ten seconds: what of the client's wait is the search
@@ -737,7 +739,8 @@ def main():
         fail("`--ask evaluated` is the window's: `line` and `named` by turns, neither kept")
     if phase == "sample" and sys.platform != "darwin":
         fail("`sample` reads the process with macOS's `sample`, which this system has not")
-    world = os.path.abspath(world)
+    # resolved, so a link to a kept world is refused as the world is
+    world = os.path.realpath(world)
     if os.path.commonpath([world, HERE]) != HERE or not os.path.isdir(os.path.join(world, "mock")):
         fail(f"{world} is no store directory beneath {HERE}")
     for kept in KEPT:

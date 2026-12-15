@@ -977,9 +977,11 @@ and after the asks within 2 MB but the window's at `owner-1000000`
   against 824) and its worst with `named` asked (816 and 814 against
   734 and 618); mimalloc keeps the first corpus's pages dirty until it
   uses them again, where the system's returns some of them.
-- **Idle.** mimalloc gives back within ten seconds of the asks (619 to
-  458, 670 to 497, 631 to 479, 648 to 472 in the second takes) and then
-  holds what it holds through two minutes. The system's allocator gave
+- **Idle.** mimalloc gives back by the reading begun ten seconds after
+  the asks' reading (`acq-mcp` 619 to 458 and 631 to 479, its second
+  takes; the window 645 to 493 and 631 to 471 in the takes the table
+  gives, 670 to 497 and 648 to 472 in its second) and then holds what
+  it holds through two minutes. The system's allocator gave
   back at idle in some takes and not in others: `acq-mcp` at
   `owner-1000000` held 1,074 for two minutes in both takes; at
   `w1000000` 700 fell to 516 after a minute in one take and stood at 698
