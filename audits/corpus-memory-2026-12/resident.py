@@ -39,8 +39,9 @@ macOS under `caffeinate -i`. Linux and Windows are written, not yet run.
              load; `named` asked on until both have answered. Each ask's
              start and end are written, so the reading shows what answered
              while the load ran and what waited for it
-    sample   its first search, then the ask --ask names (default `named`)
-             again and again while `sample` reads the process for ten
+    sample   its first search, then the ask --ask names (default `named`;
+             the desktop's `evaluated`, `line` and `named` by turns) again
+             and again while `sample` reads the process for ten
              seconds: the samples under the program's handler of a search
              and, within them, under the search's own call
   WORLD is a store directory, absolute, beneath ~/.cache/acq-investigation/layout-6.
@@ -481,11 +482,14 @@ def places_of(p):
 
 # the frames `shares` counts, as `sample` prints Rust's v0 names: each
 # program's handler of a search; within it, the search crate's own frames,
-# `acq web`'s table block (`cut`), which asks the search again, and the store's
-# read of the leagues it holds, which the window makes at every ask
+# `acq web`'s table block (`cut`), which asks the search again, the store's
+# read of the leagues it holds, which the window makes at every ask, and the
+# window's places counted under the query and values made for its rows, which
+# it keeps for an equal ask and makes again for another
 HANDLER = re.compile(r"3web8blocking|6Window3ask|6AcqMcp6search")
 COUNTED = {"search": "acquisition_search", "web block": re.compile(r"3web3cut"),
-           "leagues read": re.compile(r"17acquisition_store15leagues_held_in")}
+           "leagues read": re.compile(r"17acquisition_store15leagues_held_in"),
+           "places counted": re.compile(r"7Counted2of"), "values made": re.compile(r"6Values2of")}
 
 
 def crate_of(frame):
@@ -583,9 +587,13 @@ def run(kind, phase, world, out, runs, landings, ask="named"):
             # `scoped` and `one` are `priced` over the places `acq-mcp` lists
             places = dict(zip(("scoped", "one"), places_of(p))).get(ask) if kind == "mcp" else None
 
+            # the window's `evaluated` is `line` and `named` by turns, so it
+            # keeps neither and evaluates each
+            turns = ["line", "named"] if ask == "evaluated" else ["priced" if places else ask]
+
             def again():
                 while not stop.is_set():
-                    waits.append(p.ask("priced" if places else ask, places=places)[0])
+                    waits.append(p.ask(turns[len(waits) % len(turns)], places=places)[0])
             asker = threading.Thread(target=again)
             asker.start()
             time.sleep(1)
@@ -698,6 +706,8 @@ def main():
             words[1] not in ("asks", "reload", "landing", "alone", "worst", "sample") or not out:
         sys.exit(__doc__)
     kind, phase, world = words
+    if phase == "sample" and ask == "evaluated" and kind != "desktop":
+        fail("`--ask evaluated` is the window's: `line` and `named` by turns, neither kept")
     if phase == "sample" and sys.platform != "darwin":
         fail("`sample` reads the process with macOS's `sample`, which this system has not")
     world = os.path.abspath(world)
