@@ -842,10 +842,18 @@ again and again):
   (`acquisition_store::leagues_held_in`, a query run at every ask,
   `Window::answer`'s `leagues`), and 682 the search, about 18 ms. Its
   `named` kept, 241 ms: 4,542 the leagues' read and 2,542 the search,
-  about 86 ms. An evaluated ask is the kept one and the places counted
-  and values made again, 140 to 190 ms more at `owner-1000000`. The read
-  of the leagues is what `w1000000` (one league, 10,000 places) does not
-  pay: its kept asks are 13.6 to 53.7 ms.
+  about 86 ms. The read of the leagues is what `w1000000` (one league,
+  10,000 places) does not pay: its kept asks are 13.6 to 53.7 ms.
+- The window's evaluated asks, `line` and `named` by turns so it keeps
+  neither (`sample --ask evaluated`): at `owner-1000000` 33 asks, 304
+  to 363 ms under the sampler; of 6,917 samples under its ask, 3,474 are
+  the search's, about 105 ms an ask, 3,151 the leagues' read, and within
+  the ask 1,889 count the places under the query (`Counted::of`, the
+  search's frames in it counted as the search's too) and 756 make the
+  rows' values (`Values::of`). At `w1000000` 100 asks, 65 to 170 ms; of
+  6,450 samples, 5,752 the search's, about 58 ms an ask, 425 the
+  leagues' read, 2,178 the places counted, 1,434 the values. The sampler
+  gives the two asks' average, not each one's.
 
 **Differences from the example over a tenth, and the reading that
 explains each.**
@@ -893,9 +901,14 @@ explains each.**
   advance whose `named` made the load, 1,181 at its worst at `w1000000`
   with a peak of 1,379, the excess again the
   allocator's large cache (419 with it off). Time: no ask under 100 ms
-  at `owner-1000000` (142 to 353), the most of each wait the store's read
-  of the leagues at every ask, not the search; at `w1000000` five of
-  eight evaluated asks over (103 to 152), every kept one under. Both are
+  at `owner-1000000` (142 to 353), the most of a kept ask's wait the
+  store's read of the leagues at every ask, not the search; an evaluated
+  ask's search is about 105 ms there, `line` and `named` averaged, so
+  the search of at least one is over the bar, the places counted again
+  under the query most of it. At `w1000000` five of eight evaluated
+  asks wait over 100 (103 to 152), every kept one under, and the
+  evaluated search is about 58 ms, the two averaged: the wait over the
+  bar there is not told apart as the search's. Both are
   findings for steps of their own (#565): the read of the leagues once a
   basis, and the allocator.
 
