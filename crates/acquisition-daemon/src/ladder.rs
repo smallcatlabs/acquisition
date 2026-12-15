@@ -358,7 +358,6 @@ pub(crate) enum Hold {
 }
 
 /// [`Ladder::admit`]'s answer.
-#[derive(Debug)]
 pub(crate) enum Admit {
     /// The send starts now.
     Go(Ticket),
@@ -373,7 +372,6 @@ pub(crate) enum Admit {
 /// A send's leave to start, and the closures it is the trial of. Neither
 /// `Clone` nor detachable: it is spent by [`Ladder::answer`], and one
 /// dropped unanswered that is a trial closes its closures again as long.
-#[derive(Debug)]
 #[must_use = "a ticket is answered, or its drop is an answer of nothing"]
 pub(crate) struct Ticket {
     ladder: Arc<Ladder>,
@@ -476,12 +474,6 @@ pub(crate) struct Ladder {
     /// Where each closure made, closed again or ended, and each failed
     /// read or write of the file, is said as it happens.
     news: Arc<News>,
-}
-
-impl std::fmt::Debug for Ladder {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Ladder").field("path", &self.path).finish()
-    }
 }
 
 impl Ladder {
