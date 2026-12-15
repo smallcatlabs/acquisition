@@ -1989,11 +1989,13 @@ fn a_page_that_threw_fails_its_test_as_the_test_ends() {
 /// program is stopped and the page asks for its own script again, so the
 /// request gets no answer and the condition waited for never holds; the
 /// cases are the ways the browser's word can reach the test: read by the
-/// wait itself, and read by a hold while it reads what came before it.
+/// wait itself, read by a hold while it reads what came before it, and
+/// heard for a URL whose earlier request the test failed on purpose,
+/// which excuses that one request and no later one.
 #[test]
 fn a_page_that_cannot_load_its_own_asset_ends_its_wait_at_once_naming_it() {
     const WAIT: &str = "in the page to hold `window.listenedAgain === true`";
-    let cases: [(&str, &str, fn()); 2] = [
+    let cases: [(&str, &str, fn()); 3] = [
         ("read by the wait", WAIT, || {
             let (_scratch, mut desk, mut page) =
                 opened("unloaded", &["--league", "Standard"], 1000, 600);
@@ -2020,6 +2022,20 @@ fn a_page_that_cannot_load_its_own_asset_ends_its_wait_at_once_naming_it() {
                 page.cdp.until("window.listenedAgain === true");
             },
         ),
+        ("after one failed on purpose", WAIT, || {
+            let (_scratch, mut desk, mut page) =
+                opened_holding("unloadedfailed", &["--league", "Standard"], 1000, 600);
+            page.cdp
+                .hold("*listen.js?after%20one%20failed%20on%20purpose");
+            listen_again(&mut page, "after one failed on purpose");
+            let held = page.cdp.held();
+            page.cdp.fail(&held, "ConnectionReset");
+            page.cdp.hold_no_more();
+            page.cdp.until("window.listenedAgain === false");
+            stop(&mut desk);
+            listen_again(&mut page, "after one failed on purpose");
+            page.cdp.until("window.listenedAgain === true");
+        }),
     ];
     for (case, wait, run) in cases {
         let said = std::panic::catch_unwind(run).expect_err(&format!(

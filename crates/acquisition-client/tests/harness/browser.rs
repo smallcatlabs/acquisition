@@ -75,7 +75,8 @@ pub struct Cdp {
     /// The origin of the document the page was sent to, whose every
     /// asset and route is the page's own ([`Cdp::unloaded`]).
     own: Option<String>,
-    /// The requests the test failed on purpose ([`Cdp::fail`]).
+    /// The URL of each request the test failed on purpose whose failed
+    /// load is not yet heard ([`Cdp::fail`], [`Cdp::unloaded`]).
     failed: Vec<String>,
     /// A part of each thing the test expects the page to say went wrong
     /// ([`Page::expects_wrong`]).
@@ -314,23 +315,33 @@ impl Cdp {
     /// never got an answer (a `net::` error), where the test neither
     /// failed it ([`Cdp::fail`]) nor expects it ([`Page::expects_wrong`]).
     /// An answer of any status is an answer, and a request the page
-    /// aborted itself (`net::ERR_ABORTED`) is its own choice.
-    fn unloaded(&self, message: &Value) -> Option<String> {
+    /// aborted itself (`net::ERR_ABORTED`) is its own choice. A request the
+    /// test failed excuses the one failed load it made, the first heard
+    /// of its URL, and no later request to that URL.
+    fn unloaded(&mut self, message: &Value) -> Option<String> {
         let own = self.own.as_deref()?;
         let entry = &message["params"]["entry"];
         let url = entry["url"].as_str()?;
         let text = entry["text"].as_str()?;
         let line = wrong(message)?;
-        let unloaded = message["method"] == "Log.entryAdded"
+        let unanswered = message["method"] == "Log.entryAdded"
             && entry["source"] == "network"
             && url
                 .strip_prefix(own)
                 .is_some_and(|rest| rest.starts_with('/'))
             && text.contains("net::ERR_")
             && !text.contains("net::ERR_ABORTED")
-            && !self.failed.iter().any(|failed| failed == url)
             && !self.expected.iter().any(|part| line.contains(part));
-        unloaded.then(|| format!("{url} ({text})"))
+        if !unanswered {
+            return None;
+        }
+        match self.failed.iter().position(|failed| failed == url) {
+            Some(excused) => {
+                self.failed.remove(excused);
+                None
+            }
+            None => Some(format!("{url} ({text})")),
+        }
     }
 
     /// The next message, or why the socket gave no message: the browser
