@@ -2011,3 +2011,65 @@ fn no_browser_found_is_a_refusal_naming_the_variable_and_each_path() {
     std::fs::write(&known[1], b"").expect("a stand-in file");
     assert_eq!(harness::locate_browser(None, &known), Ok(known[1].clone()));
 }
+
+/// A scratch folder is removed as its test ends even where something
+/// holds it a moment longer, as a killed browser's own children hold its
+/// profile on Windows; and one still held when the removal stops trying
+/// fails its test, naming the folder and the error in the system's own
+/// words, where it used to be left behind in silence. The second half
+/// stops trying at once (a bound of zero), so the test never waits out
+/// the drop's own bound.
+#[test]
+fn a_scratch_held_a_moment_is_removed_and_one_held_on_fails_its_test_naming_it() {
+    let scratch = harness::scratch("scratchheld");
+    let path = scratch.0.clone();
+    let release = held_against_removal(&path);
+    let releaser = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        release();
+    });
+    drop(scratch);
+    releaser.join().expect("the releaser");
+    assert!(!path.exists(), "{} was left behind", path.display());
+
+    let scratch = harness::scratch("scratchheld");
+    let release = held_against_removal(&scratch.0);
+    let own = std::fs::remove_dir_all(&scratch.0)
+        .expect_err("a held folder is not removed")
+        .to_string();
+    let said =
+        std::panic::catch_unwind(|| harness::remove_scratch(&scratch.0, std::time::Duration::ZERO))
+            .expect_err("a folder still held fails its test");
+    let said = said.downcast_ref::<String>().expect("the failure's words");
+    assert!(said.contains(&scratch.0.display().to_string()), "{said}");
+    assert!(said.contains(&own), "{said}");
+    release();
+}
+
+/// Hold `dir` against its removal until the closure returned is called:
+/// on Unix a folder in it whose file cannot be unlinked, on Windows a
+/// file in it open with no sharing, the error a browser's lingering
+/// children give (os error 32).
+#[cfg(unix)]
+fn held_against_removal(dir: &std::path::Path) -> impl FnOnce() + Send + 'static {
+    use std::os::unix::fs::PermissionsExt as _;
+    let held = dir.join("held");
+    std::fs::create_dir(&held).expect("the held folder");
+    std::fs::write(held.join("file"), b"").expect("the held file");
+    let mode = |mode| std::fs::Permissions::from_mode(mode);
+    std::fs::set_permissions(&held, mode(0o555)).expect("the folder made read-only");
+    move || std::fs::set_permissions(&held, mode(0o755)).expect("the folder made writable")
+}
+
+#[cfg(windows)]
+fn held_against_removal(dir: &std::path::Path) -> impl FnOnce() + Send + 'static {
+    use std::os::windows::fs::OpenOptionsExt as _;
+    let file = std::fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .share_mode(0)
+        .open(dir.join("held"))
+        .expect("the held file");
+    move || drop(file)
+}

@@ -55,13 +55,46 @@ pub use temp::TEMP_VARS;
 
 // ---- scratch ------------------------------------------------------------
 
-/// The test's scratch directory, removed on drop: declare it before the
-/// daemon, so the daemon is gone first.
+/// The test's scratch directory, removed on drop ([`remove_scratch`]):
+/// declare it before the daemon, so the daemon is gone first.
 pub struct Scratch(pub PathBuf);
 
 impl Drop for Scratch {
     fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
+        remove_scratch(&self.0, SCRATCH_REMOVAL);
+    }
+}
+
+/// How long a scratch's removal is tried before the test is told. On
+/// Windows a killed browser's own children (its crash handler, its
+/// renderers) outlive it and hold its profile open: a removal tried
+/// every 100 ms cleared 31 folders of 31 on a hosted runner, the longest
+/// at 1.49 s (#446). Ten seconds is several times that, and a fault that
+/// holds a folder for good costs it once, named.
+pub const SCRATCH_REMOVAL: Duration = Duration::from_secs(10);
+
+/// Remove `path`, tried every 100 ms until it is gone or `within` has
+/// passed (at zero, tried once: C137). A folder still there then is said
+/// with the error's own words: a test not already failing fails with it,
+/// and one that is has it printed beside its failure.
+pub fn remove_scratch(path: &Path, within: Duration) {
+    let deadline = Instant::now() + within;
+    let left = loop {
+        match std::fs::remove_dir_all(path) {
+            Ok(()) => return,
+            Err(_) if !path.exists() => return,
+            Err(e) if Instant::now() >= deadline => break e,
+            Err(_) => std::thread::sleep(Duration::from_millis(100)),
+        }
+    };
+    let said = format!(
+        "the scratch {} could not be removed within {within:?}: {left}",
+        path.display()
+    );
+    if std::thread::panicking() {
+        eprintln!("{said}");
+    } else {
+        panic!("{said}");
     }
 }
 
