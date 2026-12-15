@@ -1076,12 +1076,16 @@ asking thread's samples, so its shares are shares of the wait):
 - The window's evaluated asks at `owner-1000000`, before: 36 asks, 322
   ms median under the sampler, of 6,900 samples 3,367 the leagues' read
   and 3,353 the search's. After: 70 asks, 166 ms median, of 6,911
-  samples none the leagues' read and 6,559 the search's: 3,197 (46%)
-  the places counted under the query (`Counted::of`), 2,131 (31%) the
-  rows of the list's one stretch (`outline::rows`) and 1,506 (22%) the
-  values its rows carry (`Values::of`). At `w1000000` the leagues' read
-  was 455 of 6,558 before and is none after; the search 6,362 of 6,559:
-  2,262 counted, 1,557 values, the rest the rows.
+  samples none the leagues' read and 6,559 the search's. The same
+  6,911 split by the window's three calls, none of which runs inside
+  another, each counted with the search it asks and the work it does
+  around it: 3,197 (46%) the places counted under the query
+  (`Counted::of`), 2,131 (31%) the rows of the list's one stretch
+  (`outline::rows`), 1,506 (22%) the values its rows carry
+  (`Values::of`), and 77 the rest of the answer. At `w1000000` the
+  leagues' read was 455 of 6,558 before and is none after; the search
+  6,362 of 6,559, and the same 6,559 by the calls 2,262 counted, 1,557
+  values, and 2,740 the rows with the rest of the answer.
 - **The window's evaluated search is the query matched three times**:
   once to count each place of the league (`HeldPlaces::asked`), once
   over every counted place with no row (`Values::queried`, limit 0),
