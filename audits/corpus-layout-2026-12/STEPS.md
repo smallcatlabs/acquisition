@@ -610,7 +610,9 @@ items held within 1 GB, a search of them within 100 ms) read on the
 three programs a user leaves running, where every row above was read
 from the example on the system's allocator. Taken on 2026-12-15 at
 `813e13c0b` (the samples and the reading with the large cache off at
-`7404f51eb`, which adds the sampler and changes no reading), from
+`7404f51eb`, which adds the sampler and changes no reading; the worst
+with `named` asked, staged, and the window's evaluated asks sampled at
+`03c58b792`, under `final2`, its load 1.71 to 1.99), from
 `cargo build --release --workspace` in the tree with no feature,
 variable or setting a user would not have, and the example that changes
 a store from `cargo build --release -p acquisition-search --example
@@ -633,7 +635,7 @@ resident $program asks    $W/$world --out $OUT   # held, then the asks
 resident $program reload  $W/$world --out $OUT   # web and mcp: 40 loads by membership
 resident $program landing $W/$world --out $OUT   # 40 landings, each then a search
 resident $program alone   $W/$world --out $OUT   # the doubling to a whole load
-resident $program worst   $W/$world --out $OUT   # the same, `named` asked throughout
+resident $program worst   $W/$world --out ${OUT}2   # the same, each landing staged with `named`
 resident web sample $W/owner-1000000 --out $OUT --ask named     # and mcp scoped, desktop line, desktop named
 MallocLargeCache=0 resident mcp asks $W/owner-1000000 --out ~/.cache/acq-investigation/layout-6/large-cache-off   # and desktop
 ```
@@ -680,13 +682,44 @@ what it wrote.
   holder's lock is held while a corpus is checked, advanced or loaded and
   let go before it is answered over: an ask that already has its corpus
   answers over it while another request loads, and every ask that comes
-  during the load waits for it. So a search overlaps a load only by what
-  was in flight as the load began. In the desktop window nothing
-  overlaps: an ask waits for the one before it, load and all. Under
-  `worst`, `named` asked throughout waited at most 1,380 ms (`acq
-  web`), 1,323 (`acq-mcp`) and 5,302 (the window) at `owner-1000000`,
-  each wait holding the load and the reading's pause (vmmap stops the
-  process, some 0.4 s).
+  during the load waits for it. In the desktop window an ask runs whole
+  under one lock, and it reads the store in parts at one basis, reading
+  again whole where the store moves between them (`corpus::reread`).
+  `worst` stages each of the doubling's 33 landings so the order is
+  known (`resident.py`, `stage`): `named` asked again and again, the
+  example let go once one has been in flight 20 ms, its record seen in
+  the store 14 to 22 ms after (`PRAGMA data_version` on a connection that
+  only reads), `empty` sent at that moment, which makes the program load,
+  and `named` asked on until both have answered; each ask's start and end
+  by the driver's clock are in the reading. The example's own load of
+  the same landing runs on the machine meanwhile, so each load's ask is
+  slower than `alone`'s. At the whole load, in ms from the let-go:
+
+  | Program | World | Record in | Load's ask | `named` in flight as it began | Next `named` |
+  | --- | --- | ---: | ---: | ---: | ---: |
+  | `acq web` | owner-1000000 | 18 | 18–2,412 | −20–134 | 134–2,532 |
+  | `acq-mcp` | owner-1000000 | 21 | 21–2,519 | −21–55 | 55–2,577 |
+  | `acq-desktop` | owner-1000000 | 22 | 22–4,802 | −20–4,604 | 4,604–5,048 |
+  | `acq web` | w1000000 | 15 | 15–1,167 | −21–78 | 78–1,244 |
+  | `acq-mcp` | w1000000 | 14 | 14–1,240 | −20–26 | 26–1,279 |
+  | `acq-desktop` | w1000000 | 15 | 15–2,311 | −20–37 | 37–2,371 |
+
+  In `acq web` and `acq-mcp` a `named` answered over the corpus before
+  while the program made its whole load, at all 33 landings at both
+  worlds: the one in flight took a `named`'s own time (152 to 159 ms,
+  75 to 79, 97 to 102 and 46 to 48 across the landings), and the next,
+  sent during the load, waited for it and was answered once it was made.
+  The overlap is the load's first 12 to 116 ms, of 1.2 to 2.5 s: the
+  worst these programs allow, since every ask after the record waits. In
+  the window nothing answers while it loads. At `owner-1000000` the
+  `named` in flight read the store as it moved and was made again over
+  the new one, so it made the load itself (2,977 to 4,624 ms at every
+  landing), and the load's ask waited for it and was then answered. At
+  `w1000000` the `named` in flight was done in its own time (56 to 59
+  ms; its reads were past by the record, an inference from its time), and
+  the load's ask waited for it, then loaded. The window's worst is so a
+  load with `named`'s answer made over it, under one lock, never beside
+  it.
 - **Corpora at once.** At most two in each: during an advance or a whole
   load the holder holds the corpus it makes the next from until the
   next is made, and an ask in flight keeps the one it was handed. The
@@ -707,13 +740,13 @@ Row 5's example is beside each: its reloads' most, its landing beside
 | Program | World | Held | After the asks | Reloads | Landing | Worst, alone | Worst, `named` asked | Whole load / advance, ms |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | example, row 5 | owner-1000000 | 415 B an item | – | 704 (455) | 733; idle 590 | 985; idle 900 (769) | 1,035 (901) | – |
-| `acq web` | owner-1000000 | 467 (467) | 523 (532) | 530 (550) | 528 (528) | 795 (795) | 758 (823) | 2,108 / 740 |
-| `acq-mcp` | owner-1000000 | 418 (453) | **1,074** (887) | 690 (456) | 565 (494) | 563 (689) | 692 (809) | 2,262 / 749 |
-| `acq-desktop` | owner-1000000 | 643 (610) | **1,033** (1,046) | none | 961 (842) | 968 (887) | **1,181** (1,064) | 4,386 / 2,842 |
+| `acq web` | owner-1000000 | 467 (467) | 523 (532) | 530 (550) | 528 (528) | 795 (795) | 773 (836) | 2,108 / 740 |
+| `acq-mcp` | owner-1000000 | 418 (453) | **1,074** (887) | 690 (456) | 565 (494) | 563 (689) | 730 (851) | 2,262 / 749 |
+| `acq-desktop` | owner-1000000 | 643 (610) | **1,033** (1,046) | none | 961 (842) | 968 (887) | **1,288** (**1,258**) | 4,386 / 2,842 |
 | example, row 5 | w1000000 | 445 B an item | – | 645 (419) | 458; idle 416 | 860; idle 807 (773) | 884 (850) | – |
-| `acq web` | w1000000 | 434 (458) | 586 (599) | 536 (536) | 483 (501) | 803 (803) | 844 (845) | 986 / 69 |
-| `acq-mcp` | w1000000 | 447 (447) | 710 (669) | 664 (448) | 464 (464) | 557 (825) | 612 (899) | 1,085 / 66 |
-| `acq-desktop` | w1000000 | 549 (537) | 951 (928) | none | 768 (761) | 778 (**1,064**) | **1,181** (**1,278**) | 2,136 / 1,072 |
+| `acq web` | w1000000 | 434 (458) | 586 (599) | 536 (536) | 483 (501) | 803 (803) | 834 (834) | 986 / 69 |
+| `acq-mcp` | w1000000 | 447 (447) | 710 (669) | 664 (448) | 464 (464) | 557 (825) | 617 (907) | 1,085 / 66 |
+| `acq-desktop` | w1000000 | 549 (537) | 951 (928) | none | 768 (761) | 778 (**1,064**) | **1,181** (**1,379**) | 2,136 / 1,072 |
 
 Each whole load is the doubling's 33rd landing, the one the example
 marks whole, read as the program's search after it waited (`alone`):
@@ -728,13 +761,13 @@ row owner-1000000 --out ~/.cache/acq-investigation/layout-5/final
 ceiling line). Each reading at `owner-1000000` is so at the ceiling:
 held 598, 549 and 774; after the asks 654, 1,205 and 1,164; the
 reloads 661 and 821; a landing 659, 696 and 1,092; the worst alone 926,
-694 and 1,099, and with `named` asked 889, 823 and 1,312, by dirty.
+694 and 1,099, and with `named` asked 904, 861 and 1,419, by dirty.
 
 **What is over the bar is what the system's allocator keeps.** At each
 reading over 1 GB the zones hold under half of it: `acq-mcp` after the
 asks 369 MB allocated and "Malloc Large (empty)" 414 MB dirty; the
-window after the asks 393 and 454, and at its worst 408 and 558 at
-`owner-1000000`, 488 and 622 at `w1000000`. The same asks with
+window after the asks 393 and 454, and at its worst with `named` asked
+407 and 713 at `owner-1000000`, 415 and 652 at `w1000000`. The same asks with
 `MallocLargeCache=0` in the environment read 399 (`acq-mcp`) and 419
 (the window) after them, against 1,074 and 1,033: the large blocks an
 ask frees, kept. `acq web`, on mimalloc, keeps none of that shape:
@@ -832,15 +865,16 @@ explains each.**
   301 at the whole load, one corpus).
 - The window: its asks, the leagues' read at every ask and the places
   counted (above); its landing, worst and after the asks, the large
-  cache (385 to 622 MB empty; 419 after the asks with it off); its held,
+  cache (385 to 713 MB empty; 419 after the asks with it off); its held,
   the window's own holdings beside the corpus, not told apart.
 
 ### For each program
 
 - **`acq web` holds C229's memory**, at the floor and at the ceiling:
-  its most is 844 MB, at `w1000000` with `named` asked (795 and 803 the
-  whole load alone at the two worlds), 926 at the ceiling, its
-  footprint's peak 845. **Its time holds
+  its most is 834 MB, at `w1000000` with `named` answering over the
+  corpus before as the whole load began (795 and 803 the whole load
+  alone at the two worlds), 926 at the ceiling, its footprint's peak
+  836. **Its time holds
   for the search and not for its client's wait at one ask**: `named` at
   `owner-1000000` waits 135 to 141 ms, 40 over, because the page asks
   the search twice; the search itself is about 70 ms. Every other wait is
@@ -851,11 +885,13 @@ explains each.**
   floor in every reading but one**: after the asks at `owner-1000000`,
   1,074 MB, 74 over (7%), and 1,205 at the ceiling, all of the excess
   the system's allocator keeping freed large blocks (399 with its large
-  cache off). A near miss of the simple kind: the program holds one
-  corpus.
+  cache off). Its worst, `named` answering as the whole load began, 730
+  (861 at the ceiling), peak 907. A near miss of the simple kind: the
+  program holds one corpus.
 - **`acq-desktop` does not hold C229.** Memory: 1,033 after the asks and
-  1,181 at its worst at `owner-1000000` (1,312 at the ceiling), 1,181
-  at its worst at `w1000000` with a peak of 1,278, the excess again the
+  1,288 at its worst at `owner-1000000` (1,419 at the ceiling), at an
+  advance whose `named` made the load, 1,181 at its worst at `w1000000`
+  with a peak of 1,379, the excess again the
   allocator's large cache (419 with it off). Time: no ask under 100 ms
   at `owner-1000000` (142 to 353), the most of each wait the store's read
   of the leagues at every ask, not the search; at `w1000000` five of
