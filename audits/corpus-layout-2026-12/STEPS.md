@@ -603,6 +603,262 @@ The readings with no bar, against row 4k's: the worst beside `named` at
 against 2,078 and 996; the derived load 17,748 and 15,706 against
 17,706 and 15,683. The bytes held are row 4t's, line for line.
 
+## The resident programs
+
+`layout-6` (`roadmap/briefs/layout-6.md`, #565): C229's bar (a million
+items held within 1 GB, a search of them within 100 ms) read on the
+three programs a user leaves running, where every row above was read
+from the example on the system's allocator. Taken on 2026-12-15 at
+`813e13c0b` (the samples and the reading with the large cache off at
+`7404f51eb`, which adds the sampler and changes no reading), from
+`cargo build --release --workspace` in the tree with no feature,
+variable or setting a user would not have, over APFS clones of row 0's
+worlds under `~/.cache/acq-investigation/layout-6/worlds`, each reading
+alone under `caffeinate -i`, begun with the load average's first figure
+under 2 (1.39 to 1.99 across the 32 readings and samples), the mock provider, no daemon and
+no keyring. The driver is
+`audits/corpus-memory-2026-12/resident.py`, its readings under
+`~/.cache/acq-investigation/layout-6/final`. With
+`R="python3 -I audits/corpus-memory-2026-12/resident.py"`,
+`W=~/.cache/acq-investigation/layout-6/worlds` and
+`OUT=~/.cache/acq-investigation/layout-6/final`, for each world
+`owner-1000000` then `w1000000`, each program `web`, `mcp`, `desktop` and
+each phase in this order:
+
+```sh
+$R <program> asks    $W/<world> --out $OUT   # held, then the asks
+$R <program> reload  $W/<world> --out $OUT   # web and mcp: 40 loads by membership
+$R <program> landing $W/<world> --out $OUT   # 40 landings, each then a search
+$R <program> alone   $W/<world> --out $OUT   # the doubling to a whole load
+$R <program> worst   $W/<world> --out $OUT   # the same, `named` asked throughout
+$R web sample $W/owner-1000000 --out $OUT --ask named     # and mcp scoped, desktop line, desktop named
+MallocLargeCache=0 $R mcp asks $W/owner-1000000 --out ~/.cache/acq-investigation/layout-6/large-cache-off   # and desktop
+```
+
+Every reading exited 0 and every program it started was stopped by its
+pid. Each is driven as a user's client drives it: `acq web
+--no-browser` by GET `search` with the form's fields and `Accept:
+application/json`; `acq-mcp` by `tools/call search` on its stdio, as an
+agent's host sends it; `acq-desktop --no-window` by POST `ask` with the
+body the page's `ask.js` sends (an address, the acts, 40 rows: a list
+pane's height), not a headless browser. Memory is the program's own
+process, read as `measure.py` reads the example's. A store is changed
+by `corpus-bytes landing` and `corpus-bytes doubling --idle` in a process
+of their own, each checkpoint held until the program has searched over
+what it wrote.
+
+### How each holds its corpus
+
+- **`acq web`** (`crates/acquisition-cli/src/web/mod.rs`, `Web::corpus`):
+  one `Holder` for the server's life. Each request runs on a blocking
+  thread and asks the holder, which hands out its one corpus where it is
+  of the request's realm and membership and current
+  (`Corpus::is_current`: the store, the facts revision, the intent's
+  revision); a moved store makes the next corpus from it
+  (`Corpus::advance`); another realm or membership loads anew and
+  replaces it. It allocates through mimalloc (C213), so vmmap's malloc
+  zones read 0 for it and only dirty and footprint read it.
+- **`acq-mcp`** (`crates/acquisition-mcp/src/server.rs`, `search`): the
+  same `Holder`, the store and intent opened per call. rmcp 3.13 spawns
+  a task for each request (`service.rs`, `spawn_service_task`), so calls
+  run at once. The system's allocator.
+- **`acq-desktop`** (`crates/acquisition-desktop/src/main.rs`, `Held`;
+  `crates/acquisition-window/src/window.rs`): the window's own `Holder`,
+  always of the league's realm and the live items, and beside it what
+  C206 lets a window keep, the league's listing, its places counted
+  under the query and the values its rows carry, each keyed by the
+  corpus's basis. The window, the facts and the intent stand behind one
+  lock, and an ask runs whole under it. Its membership never changes, so
+  only a changed store (an advance) or a league of another realm (a
+  whole load; these worlds hold one realm) makes it load again: it has
+  no reload phase, and its 40 landings are its loads again. The system's
+  allocator.
+- **Whether a search overlaps a load.** In `acq web` and `acq-mcp` the
+  holder's lock is held while a corpus is checked, advanced or loaded and
+  let go before it is answered over: an ask that already has its corpus
+  answers over it while another request loads, and every ask that comes
+  during the load waits for it. So a search overlaps a load only by what
+  was in flight as the load began. In the desktop window nothing
+  overlaps: an ask waits for the one before it, load and all. Under
+  `worst`, `named` asked throughout waited at most 1,380 ms (`acq
+  web`), 1,323 (`acq-mcp`) and 5,302 (the window) at `owner-1000000`,
+  each wait holding the load and the reading's pause (vmmap stops the
+  process, some 0.4 s).
+- **Corpora at once.** At most two in each: during an advance or a whole
+  load the holder holds the corpus it makes the next from until the
+  next is made, and an ask in flight keeps the one it was handed. The
+  zones say one at rest: 294 to 301 MB allocated in `acq-mcp` at every
+  landing and at the whole load at `owner-1000000`, against the
+  corpus's 294 held. Footprint's peak says two for an instant at the
+  whole load (689 and 825 MB in `acq-mcp`).
+
+### The readings
+
+In MB, dirty with what was swapped (none was), the footprint's peak in
+brackets. "Held" is after the first search (the window's, after it was
+stood in a league and laid out as one list); "after the asks" after the
+asks' twelve turns. Reloads, landings and the worst give their most.
+Row 5's example is beside each: its reloads' most, its landing beside
+`empty` and idle, its worst beside `empty`, beside `named` and idle.
+
+| Program | World | Held | After the asks | Reloads | Landing | Worst, alone | Worst, `named` asked | Whole load / advance, ms |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| example, row 5 | owner-1000000 | 415 B an item | – | 704 (455) | 733; idle 590 | 985; idle 900 (769) | 1,035 (901) | – |
+| `acq web` | owner-1000000 | 467 (467) | 523 (532) | 530 (550) | 528 (528) | 795 (795) | 758 (823) | 2,108 / 740 |
+| `acq-mcp` | owner-1000000 | 418 (453) | **1,074** (887) | 690 (456) | 565 (494) | 563 (689) | 692 (809) | 2,262 / 749 |
+| `acq-desktop` | owner-1000000 | 643 (610) | **1,033** (1,046) | none | 961 (842) | 968 (887) | **1,181** (1,064) | 4,386 / 2,842 |
+| example, row 5 | w1000000 | 445 B an item | – | 645 (419) | 458; idle 416 | 860; idle 807 (773) | 884 (850) | – |
+| `acq web` | w1000000 | 434 (458) | 586 (599) | 536 (536) | 483 (501) | 803 (803) | 844 (845) | 986 / 69 |
+| `acq-mcp` | w1000000 | 447 (447) | 710 (669) | 664 (448) | 464 (464) | 557 (825) | 612 (899) | 1,085 / 66 |
+| `acq-desktop` | w1000000 | 549 (537) | 951 (928) | none | 768 (761) | 778 (**1,064**) | **1,181** (**1,278**) | 2,136 / 1,072 |
+
+Each whole load is the doubling's 33rd landing, the one the example
+marks whole, read as the program's search after it waited (`alone`):
+two to three times an advance's median at `owner-1000000` and fifteen
+times at `w1000000`, and at it the footprint's peak rises from the
+landings' 528, 494 and 842 to 795, 689 and 887 at `owner-1000000`.
+
+**The ceiling.** `owner-1000000` repeats one copy's tables 22.7 times;
+counted once a copy they are 131 MB more (6.02 MB times 21.7, `measure.py
+row owner-1000000 --out ~/.cache/acq-investigation/layout-5/final
+--worlds ~/.cache/acq-investigation/steps/worlds --step 5`, its
+ceiling line). Each reading at `owner-1000000` is so at the ceiling:
+held 598, 549 and 774; after the asks 654, 1,205 and 1,164; the
+reloads 661 and 821; a landing 659, 696 and 1,092; the worst alone 926,
+694 and 1,099, and with `named` asked 889, 823 and 1,312, by dirty.
+
+**What is over the bar is what the system's allocator keeps.** At each
+reading over 1 GB the zones hold under half of it: `acq-mcp` after the
+asks 369 MB allocated and "Malloc Large (empty)" 414 MB dirty; the
+window after the asks 393 and 454, and at its worst 408 and 558 at
+`owner-1000000`, 488 and 622 at `w1000000`. The same asks with
+`MallocLargeCache=0` in the environment read 399 (`acq-mcp`) and 419
+(the window) after them, against 1,074 and 1,033: the large blocks an
+ask frees, kept. `acq web`, on mimalloc, keeps none of that shape:
+after the same asks it reads 523 and 586. Its held reading is 49 MB over
+`acq-mcp`'s at `owner-1000000` (467 against 418), and it starts at 52
+against 2, mimalloc's own and the server's.
+
+The window holds more than `acq-mcp` at rest, by the zones 113 MB at
+`owner-1000000` (407 against 294) and 53 at `w1000000` (410 against 357): its kept
+listing, counts and values and its finder's tables (`find::warm`) are
+what it holds beside the corpus, and no reading here tells them apart.
+
+### The asks
+
+Each the client's whole wait, the median of eleven after one untimed,
+with the least and the most, in ms; row 5's on the crate's own choice
+of workers beside it. A bar is met where the whole range is under it.
+
+| Ask | example | `acq web` | `acq-mcp` | window | window, kept | example | `acq web` | `acq-mcp` | window | window, kept |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| | owner-1000000 | | | | | w1000000 | | | | |
+| `empty` | 11.1 | 28.0 (27.3–30.6) | 14.5 (14.4–14.8) | **199 (197–203)** | **174 (169–187)** | 3.45 | 11.0 (10.5–11.5) | 6.0 (5.8–6.2) | 21.8 (21.5–22.6) | 15.5 (15.3–16.0) |
+| `line` | 24.0 | 49.0 (48.4–50.4) | 25.6 (24.4–26.2) | **308 (305–310)** | **156 (154–159)** | 32.1 | 62.2 (59.1–63.8) | 32.7 (31.9–34.3) | **122 (120–123)** | 29.3 (29.0–31.2) |
+| `total` | 32.5 | 68.1 (66.9–70.5) | 33.9 (33.3–34.1) | **317 (314–318)** | **160 (159–164)** | 45.6 | 95.4 (94.3–97.0) | 47.9 (46.8–53.1) | **151 (150–153)** | 39.2 (38.2–40.5) |
+| `facts` | 23.8 | 47.6 (46.2–51.8) | 25.8 (25.5–27.1) | **353 (351–356)** | **166 (164–169)** | 17.5 | 36.4 (36.0–36.9) | 19.5 (19.1–19.9) | **103 (102–105)** | 21.3 (21.1–21.5) |
+| `pattern` | 32.3 | 67.7 (66.1–77.5) | 34.1 (32.6–37.1) | **308 (303–311)** | **157 (154–161)** | 36.7 | 76.4 (74.8–79.3) | 37.8 (37.1–38.9) | **126 (124–127)** | 28.5 (28.1–29.2) |
+| `counted` | 22.6 | 24.5 (24.1–27.0) | 24.6 (24.1–27.4) | cannot | | 13.4 | 15.9 (15.6–16.2) | 15.0 (14.8–15.6) | cannot | |
+| `priced` | 3.40 | 10.5 (10.3–11.2) | 5.8 (5.7–5.9) | **239 (236–243)** | **142 (141–145)** | 4.19 | 12.8 (12.6–13.6) | 6.6 (6.3–6.9) | **120 (119–122)** | 13.6 (13.4–13.7) |
+| `sorted` | 28.1 | 55.8 (55.0–56.7) | 29.7 (28.9–30.2) | **309 (307–313)** | **162 (159–163)** | 42.2 | 83.0 (81.0–84.6) | 43.7 (42.2–45.3) | **136 (134–136)** | 42.6 (41.4–43.1) |
+| `named` | 69.4 | **140 (135–141)** | 69.2 (68.8–71.1) | **301 (299–303)** | **217 (215–220)** | 43.5 | 92.8 (90.6–95.1) | 46.1 (44.0–47.1) | 67.7 (67.2–69.7) | 53.7 (53.3–54.8) |
+| `scoped` | 30.8 | cannot | **236 (234–241)** | cannot | | 7.67 | cannot | 35.4 (33.3–36.3) | cannot | |
+| `one` | 0.00 | cannot | 2.2 (2.1–2.4) | cannot | | 0.03 | cannot | 1.3 (1.2–1.6) | cannot | |
+
+Every ask through `acq web` and `acq-mcp` matched what the example's
+matched (`counted` aside, which matches every item). The window's asks are of
+the league it stands in, the one holding most items: 978,137 of
+1,000,002 at `owner-1000000` (`priced` matched all 11,270), every item
+at `w1000000`.
+
+**What the window cannot ask.** Its equal of an ask is the query box's
+text (`Edit` of the input `query`), with a column's head clicked for an
+order (`Order`, `name` or the value), the list laid out as one list
+(`By::Item`). `counted` it cannot ask: the window counts places under
+the query, never a key. `scoped` and `one` it cannot ask alone: every
+ask counts each place of the league under its query before it draws a
+stretch, so no ask of it is the search over named places. "Kept" is
+the same ask sent again at once, which the window answers from what it
+kept under that basis (the listing, the counted places, the values),
+drawing the rows anew. `acq web` cannot ask `scoped` or `one`: its form
+names no places (C204), and a request scoped to some is refused there.
+
+**What of a wait over 100 ms is the search** (the `sample` phase, at
+`owner-1000000`, samples at 1 ms over ten seconds of the ask asked
+again and again):
+
+- `acq web`'s `named`, 151 ms under the sampler: of 7,320 samples under
+  its handler, 6,942 are the search crate's, and 3,463 of those are the
+  table's first block (`cut`), which answers the same request again over
+  the same corpus. The page asks the search twice for every rows ask: the
+  search's own is 3,479 of 7,320, a share of the wait of about 72 ms,
+  as the example's 69.4. Its
+  every other rows ask is the example's twice over at both worlds (1.9 to
+  2.5 times), and `counted`, which draws no table, is the example's.
+- `acq-mcp`'s `scoped`, 265 ms under the sampler: the request names
+  75,010 places, and of 43 asks' 11.4 s, 1,879 samples are under the
+  tool's handler and 1,184 of them the search, 12% of the ten seconds,
+  about 31 ms an ask, as the
+  example's 30.8; the rest is reading the request, before the handler.
+  At `w1000000`, with 10,000 places, the wait is 35.4 against 7.67.
+- The window's `line` kept, 177 ms: of 6,893 samples under its ask,
+  6,169 are the store's read of the leagues it holds
+  (`acquisition_store::leagues_held_in`, a query run at every ask,
+  `Window::answer`'s `leagues`), and 682 the search, about 18 ms. Its
+  `named` kept, 241 ms: 4,542 the leagues' read and 2,542 the search,
+  about 86 ms. An evaluated ask is the kept one and the places counted
+  and values made again, 140 to 190 ms more at `owner-1000000`. The read
+  of the leagues is what `w1000000` (one league, 10,000 places) does not
+  pay: its kept asks are 13.6 to 53.7 ms.
+
+**Differences from the example over a tenth, and the reading that
+explains each.**
+
+- `acq web`'s rows asks, 1.9 to 2.5 times: the second search of the
+  table's block, read by the sampler above. Its held, 467 against 415
+  B an item and the server's own: mimalloc and the server (52 MB
+  before any search). Its reloads 530 against 704 and its landings 528
+  against 733: mimalloc keeps no large blocks of the system's shape
+  (zones unread, no "Malloc Large (empty)").
+- `acq-mcp`'s `empty`, `priced` and `one`: a call's own cost, about 2
+  ms, which `one` reads alone (2.2 against 0.00); `scoped`, the request's
+  size (above). After the asks, 1,074: the large cache (414 MB empty;
+  399 with it off). Its worst alone, 563 against the example's idle 900:
+  the example's `--idle` keeps the corpus before each landing held to
+  the reading, and the program lets it go once the next is made (zones
+  301 at the whole load, one corpus).
+- The window: its asks, the leagues' read at every ask and the places
+  counted (above); its landing, worst and after the asks, the large
+  cache (385 to 622 MB empty; 419 after the asks with it off); its held,
+  the window's own holdings beside the corpus, not told apart.
+
+### For each program
+
+- **`acq web` holds C229's memory**, at the floor and at the ceiling:
+  its most is the whole load, 795 (803 at `w1000000`), 926 at the
+  ceiling, its footprint's peak 845 with `named` asked. **Its time holds
+  for the search and not for its client's wait at one ask**: `named` at
+  `owner-1000000` waits 135 to 141 ms, 40 over, because the page asks
+  the search twice; the search itself is about 70 ms. Every other wait is
+  under 100, `total` at `w1000000` by 3 (94.3 to 97.0).
+- **`acq-mcp` holds C229's time**: every search under 100 ms;
+  `scoped`'s wait at `owner-1000000`, 234 to 241 ms, is the request of
+  75,010 places read, and its search about 31 ms. **Its memory holds at the
+  floor in every reading but one**: after the asks at `owner-1000000`,
+  1,074 MB, 74 over (7%), and 1,205 at the ceiling, all of the excess
+  the system's allocator keeping freed large blocks (399 with its large
+  cache off). A near miss of the simple kind: the program holds one
+  corpus.
+- **`acq-desktop` does not hold C229.** Memory: 1,033 after the asks and
+  1,181 at its worst at `owner-1000000` (1,312 at the ceiling), 1,181
+  at its worst at `w1000000` with a peak of 1,278, the excess again the
+  allocator's large cache (419 with it off). Time: no ask under 100 ms
+  at `owner-1000000` (142 to 353), the most of each wait the store's read
+  of the leagues at every ask, not the search; at `w1000000` five of
+  eight evaluated asks over (103 to 152), every kept one under. Both are
+  findings for steps of their own (#565): the read of the leagues once a
+  basis, and the allocator.
+
 ## The worlds
 
 - **owner**: the owner's copy at `~/.cache/acq-investigation/owner`,
