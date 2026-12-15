@@ -84,7 +84,7 @@ impl Listing {
     }
 
     /// The leagues the store held at the listing's basis ([`held`]).
-    pub fn held(&self) -> &[League] {
+    pub(crate) fn held(&self) -> &[League] {
         &self.held
     }
 }
