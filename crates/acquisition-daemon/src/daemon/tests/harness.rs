@@ -1047,12 +1047,12 @@ fn assert_paced(
                 .expect("a lifetime's limiter");
             let status = send["status"].as_u64().map(|status| status as u16);
             if kind == HEARD {
+                assert!(status.is_some(), "a heard send landed: {send}");
                 let _ = limiter.heard(
                     sent[&i].0,
                     &route,
                     Policy::from_headers(&rate),
                     send["rate"].clone(),
-                    status.expect("a heard send landed"),
                     at(t),
                 );
                 continue;

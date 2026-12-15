@@ -1008,7 +1008,6 @@ fn n9_a_new_shape_replaces_the_report_and_keeps_the_sends_since() {
             ("x-rate-limit-account-state", "1:20:0,1:300:0"),
         ]),
         serde_json::Value::Null,
-        200,
         now - Duration::from_secs(1),
     )
     .unwrap();
@@ -1109,15 +1108,8 @@ fn c222_a_report_that_moves_a_route_moves_its_send_with_it() {
     let later = now + SPACING;
     assert_eq!(l.admit("w", later), Admission::Busy, "w shares x's lane");
     assert_eq!(l.admit("y", later), Admission::Go, "y's lane is free");
-    l.heard(
-        out,
-        "x",
-        Ok(roomy("p")),
-        serde_json::Value::Null,
-        200,
-        later,
-    )
-    .unwrap_err();
+    l.heard(out, "x", Ok(roomy("p")), serde_json::Value::Null, later)
+        .unwrap_err();
     assert_eq!(
         l.admit("y", later),
         Admission::Busy,
@@ -1472,15 +1464,13 @@ fn etas_for_is_eta_for_over_fuzzed_event_orders() {
                     limiter.end(id, when, true);
                 }
                 4 if !out.is_empty() => {
-                    // A 429 or a 2xx with a report, then its end.
+                    // An answer with a report, then its end.
                     let id = out.remove(rng.upto(out.len() as u64 - 1) as usize);
-                    let status = if rng.chance(30) { 429 } else { 200 };
                     let _ = limiter.heard(
                         id,
                         endpoint,
                         Ok(policy.clone()),
                         serde_json::Value::Null,
-                        status,
                         when,
                     );
                     limiter.end(id, at(&mut rng), true);
@@ -1544,7 +1534,6 @@ fn c223_a_heads_end_opens_its_route_and_its_report_teaches_without_counting() {
         "/character",
         parse(&with_state(CHAR_LIST, "2:10:0,2:300:0")),
         serde_json::Value::Null,
-        200,
         now,
     )
     .unwrap();
@@ -1572,15 +1561,8 @@ fn c223_a_heads_end_opens_its_route_and_its_report_teaches_without_counting() {
     ];
     for (route, headers) in shapes {
         let head = l.hand_off(route, false, now);
-        l.heard(
-            head,
-            route,
-            parse(headers),
-            serde_json::Value::Null,
-            200,
-            now,
-        )
-        .unwrap_err();
+        l.heard(head, route, parse(headers), serde_json::Value::Null, now)
+            .unwrap_err();
         l.end(head, now, true);
         assert_eq!(l.endpoint_state(route), EndpointState::Unknown, "{route}");
         assert!(!l.head_due(route), "{route}");
@@ -1691,7 +1673,6 @@ fn c219_a_report_naming_another_policy_moves_its_route_and_counts_the_send_where
             "/character",
             mismatch,
             serde_json::json!({ "source": "mismatch" }),
-            200,
             now - Duration::from_secs(1),
         ),
         Err(PolicyObservationError::PolicyMismatch { .. })
@@ -1755,7 +1736,6 @@ fn c219_a_full_report_holds_its_window_from_when_it_came() {
         "/stash",
         stash("1:10:0,1:300:0"),
         serde_json::Value::Null,
-        200,
         at(5001),
     )
     .unwrap();
@@ -1767,7 +1747,6 @@ fn c219_a_full_report_holds_its_window_from_when_it_came() {
         "/stash",
         stash("15:10:0,16:300:0"),
         serde_json::Value::Null,
-        200,
         at(15000),
     )
     .unwrap();
@@ -1819,7 +1798,6 @@ fn c219_a_lost_send_ends_at_its_cut_and_the_next_report_replaces_the_count() {
             "/syn",
             syn("2:10:0"),
             serde_json::Value::Null,
-            200,
             at(sent),
         )
         .unwrap();
@@ -1878,12 +1856,11 @@ fn retryable_429_records_before_classification_despite_bad_policy() {
         .clone();
     let retry_after = retry(Some("2"));
 
-    let observation = limiter.landed(
+    let observation = limiter.observe(
         "/character",
         parse(&[]),
         serde_json::json!({ "source": "malformed-429" }),
         true,
-        429,
         now,
     );
     // C129: GGG's 429 whose rate headers are unusable is still GGG's and
@@ -1923,7 +1900,6 @@ fn retryable_429_records_before_classification_despite_bad_policy() {
         .policies
         .get("character-list-request-limit")
         .unwrap();
-    assert_eq!(limiter.violation_count(), 1);
     assert_report_kept_and_the_send_counted(state, &original, 1);
     assert_eq!(
         state.raw, raw,
@@ -1939,12 +1915,11 @@ fn retryable_429_records_before_classification_despite_bad_policy() {
 fn a_429_with_bad_policy_headers_teaches_an_unknown_route_nothing_and_holds_it_a_minute() {
     let now = far_future();
     let mut limiter = Limiter::new();
-    let observation = limiter.landed(
+    let observation = limiter.observe(
         "oauth-token",
         parse(&[]),
         serde_json::Value::Null,
         true,
-        429,
         now,
     );
 
@@ -1954,7 +1929,6 @@ fn a_429_with_bad_policy_headers_teaches_an_unknown_route_nothing_and_holds_it_a
         EndpointState::Unknown
     );
     assert_eq!(limiter.wait_for("oauth-token", now), UNREACHED_WAIT);
-    assert_eq!(limiter.violation_count(), 1);
 }
 
 /// C26: a landed 429 whose `Retry-After` is missing, malformed, negative
@@ -1985,12 +1959,11 @@ fn every_landed_429_with_an_unusable_retry_after_is_terminal() {
         // are missing: it stays counted (C219). A 429 with no policy
         // header at all is Cloudflare's, a block.
         let headers = [("x-rate-limit-policy", "character-list-request-limit")];
-        let observation = limiter.landed(
+        let observation = limiter.observe(
             "/character",
             parse(&headers),
             serde_json::Value::Null,
             true,
-            429,
             now,
         );
         let verdict = Verdict::of(
@@ -2006,25 +1979,23 @@ fn every_landed_429_with_an_unusable_retry_after_is_terminal() {
         );
         assert!(!retry_after.is_acceptable());
         assert_eq!(limiter.statuses(now)[0].sends_since, 1);
-        assert_eq!(limiter.violation_count(), 1);
     }
 }
 
 /// C223: a HEAD's 429 carrying its policy's full report is a report
-/// like any other (C219): it teaches its route's lane, counts as GGG's
-/// violation, and adds no send to the count (N24). The closure it makes
-/// is the ladder's (C216), as for a GET's.
+/// like any other (C219): it teaches its route's lane and adds no send
+/// to the count (N24). The closure it makes is the ladder's (C216), as
+/// for a GET's.
 #[test]
 fn c223_a_heads_full_429_teaches_its_lane_and_counts_no_send() {
     let now = far_future();
     let mut limiter = Limiter::new();
     limiter
-        .landed(
+        .observe(
             "/character",
             parse(&with_state(CHAR_LIST, "0:10:0,0:300:0")),
             serde_json::json!({ "retry-after": "0" }),
             false,
-            429,
             now,
         )
         .unwrap();
@@ -2032,7 +2003,6 @@ fn c223_a_heads_full_429_teaches_its_lane_and_counts_no_send() {
         limiter.endpoint_state("/character"),
         EndpointState::Policy("character-list-request-limit".into())
     );
-    assert_eq!(limiter.violation_count(), 1);
     assert_eq!(limiter.statuses(now)[0].sends_since, 0);
 }
 
@@ -5452,19 +5422,18 @@ mod generated_headers {
 
         /// A header set, then a second as the next response on the route:
         /// each parsed, the first observed as the history before now, the
-        /// second landed as a 200 or a 429, a HEAD's 429 on a second
-        /// route, and the limiter read at now and at a drawn later instant.
-        /// Every argument that changes how the limiter treats an
-        /// observation is drawn: each history entry and the landing are
-        /// counted or not (a GET or a HEAD, N24). The second route's 429
-        /// is a HEAD's, never counted, so it draws none.
+        /// second landed, a HEAD's answer on a second route, and the
+        /// limiter read at now and at a drawn later instant. Every
+        /// argument that changes how the limiter treats an observation is
+        /// drawn: each history entry and the landing are counted or not (a
+        /// GET or a HEAD, N24). The second route's answer is a HEAD's,
+        /// never counted, so it draws none.
         #[test]
         fn a_generated_header_set_parses_within_its_caps_and_the_limiter_survives_it(
             first in header_set(),
             second in header_set(),
             history in prop::collection::vec((0u64..=4_000, any::<bool>()), 0..=8),
             counted in any::<bool>(),
-            status in prop::sample::select(&[200u16, 429][..]),
             ahead in 0u32..=48,
             later in 0u64..=3 * MAX_POLICY_PERIOD_SECS,
         ) {
@@ -5488,15 +5457,14 @@ mod generated_headers {
             }
             let retry_after = parse_retry_after(get(&second));
             let _ = retry_after.carried_secs();
-            let _ = limiter.landed(
+            let _ = limiter.observe(
                 "/ep",
                 second_policy.clone(),
                 raw(&second),
                 counted,
-                status,
                 now,
             );
-            let _ = limiter.landed("/probe", second_policy, raw(&second), false, 429, now);
+            let _ = limiter.observe("/probe", second_policy, raw(&second), false, now);
             for endpoint in ["/ep", "/probe"] {
                 read_all(&limiter, endpoint, ahead, now);
                 read_all(&limiter, endpoint, ahead, now + Duration::from_secs(later));

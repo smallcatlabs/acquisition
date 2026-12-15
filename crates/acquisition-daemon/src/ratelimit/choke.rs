@@ -781,7 +781,6 @@ impl ChokePoint {
             &started.route,
             Policy::from_headers(&answer.headers),
             rate_limit_snapshot(&answer.headers),
-            answer.status.as_u16(),
             self.now(),
         );
         self.tell_changed();
@@ -831,14 +830,11 @@ impl ChokePoint {
     pub(crate) fn opened(&self, route: &str) {
         let none = Policy::parse(|_| None);
         let now = self.now();
-        let _ = self.limiter.lock().unwrap().landed(
-            route,
-            none,
-            serde_json::Value::Null,
-            false,
-            200,
-            now,
-        );
+        let _ =
+            self.limiter
+                .lock()
+                .unwrap()
+                .observe(route, none, serde_json::Value::Null, false, now);
     }
 
     /// C223: a test's one send on `route` to `url`, the first step of a

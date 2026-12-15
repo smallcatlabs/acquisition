@@ -249,9 +249,6 @@ pub struct Limiter {
     /// C223: the bare routes sent no HEAD first: the token endpoint's and
     /// those the daemon declares (`Limiter::declare_excused`).
     excused: HashSet<String>,
-    /// Every landed 429, including setup failures and stopped/malformed
-    /// responses. Bookkeeping happens before caller classification.
-    violations: u64,
     /// C219: each lane no report has reached, held until the instant
     /// [`UNREACHED_WAIT`] after its last counted send that brought none.
     unreached: HashMap<String, Instant>,
@@ -446,7 +443,6 @@ impl Limiter {
                 .collect(),
             opened: HashSet::new(),
             excused: HashSet::new(),
-            violations: 0,
             unreached: self
                 .unreached
                 .get(endpoint)
@@ -502,22 +498,17 @@ impl Limiter {
         id
     }
 
-    /// The headers of the send `id` on `endpoint` came at `now`. A landed
-    /// 429 is a violation, counted before anything else. A usable report
-    /// is taken (C219); an unusable one is the error the send's journal
-    /// line names, and the send stays counted until its end (C220).
+    /// The headers of the send `id` on `endpoint` came at `now`. A usable
+    /// report is taken (C219); an unusable one is the error the send's
+    /// journal line names, and the send stays counted until its end (C220).
     pub(crate) fn heard(
         &mut self,
         id: SendId,
         endpoint: &str,
         observation: Result<Policy, PolicyParseError>,
         raw: serde_json::Value,
-        status: u16,
         now: Instant,
     ) -> Result<(), PolicyObservationError> {
-        if status == 429 {
-            self.violations = self.violations.saturating_add(1);
-        }
         self.take(id, endpoint, observation, raw, now)
     }
 
@@ -639,10 +630,6 @@ impl Limiter {
             }
             None => {}
         }
-    }
-
-    pub fn violation_count(&self) -> u64 {
-        self.violations
     }
 
     fn policy_for(&self, endpoint: &str) -> Option<&PolicyState> {
@@ -771,7 +758,7 @@ impl Limiter {
 #[cfg(test)]
 impl Limiter {
     /// A send on `endpoint` handed off and answered at once at `now`, its
-    /// headers `observation`, its status a 200.
+    /// headers `observation`.
     pub(crate) fn observe(
         &mut self,
         endpoint: &str,
@@ -780,21 +767,8 @@ impl Limiter {
         counted: bool,
         now: Instant,
     ) -> Result<(), PolicyObservationError> {
-        self.landed(endpoint, observation, raw, counted, 200, now)
-    }
-
-    /// [`Self::observe`] with the status that landed.
-    pub(crate) fn landed(
-        &mut self,
-        endpoint: &str,
-        observation: Result<Policy, PolicyParseError>,
-        raw: serde_json::Value,
-        counted: bool,
-        status: u16,
-        now: Instant,
-    ) -> Result<(), PolicyObservationError> {
         let id = self.issue(endpoint, counted);
-        let taken = self.heard(id, endpoint, observation, raw, status, now);
+        let taken = self.heard(id, endpoint, observation, raw, now);
         self.end(id, now, true);
         taken
     }
