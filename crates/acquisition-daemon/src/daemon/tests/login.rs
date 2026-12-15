@@ -1179,7 +1179,10 @@ fn an_out_of_range_expires_in_is_a_token_error() {
 /// session's token — never with the staged token, and writes nothing of
 /// the login's. A client's profile job for an account with no session
 /// fails `not_logged_in` and sends nothing. The login's own profile job,
-/// submitted after, carries the staged token. A component test: the
+/// submitted after, carries the staged token. One whose slot a newer
+/// login took fails `not_logged_in` in its own words and sends nothing:
+/// it names no account (C210), so it is never sent on the sole session
+/// that is live beside it. A component test: the
 /// window it pins is the same account's (the client's profile job for
 /// the account whose token is staged), and a client job for that account
 /// through the door would wait behind the held login profile on its
@@ -1272,6 +1275,32 @@ async fn c144_a_client_profile_job_in_the_staging_window_never_gets_the_staged_t
         sent_log.lock().unwrap().last(),
         Some(&sent("staged", "GET")),
         "the login's own fetch sent with the staged token"
+    );
+
+    // A newer login takes the slot before carol's next profile job is
+    // marked on it: that job is a login's that no staged token serves.
+    let generation_dave = daemon.begin_auth_flow();
+    daemon
+        .stage_auth_flow(generation_dave, login_tokens("at-dave", "dave"))
+        .expect("the newer flow stages");
+    let sent_before = sent_log.lock().unwrap().len();
+    let stale = daemon
+        .submit_login_profile(generation_carol, "carol")
+        .unwrap();
+    let (info, outcome) = wait_terminal(&daemon, stale).await;
+    assert_eq!(info.state, JobState::Failed, "{outcome:?}");
+    let Outcome::Failure { error, kind, .. } = &outcome else {
+        panic!("the superseded login's fetch has a failure outcome: {outcome:?}")
+    };
+    assert_eq!(*kind, Some(FailureKind::NotLoggedIn), "{error}");
+    assert!(
+        error.contains("a newer login took its place"),
+        "the failure says why: {error}"
+    );
+    assert_eq!(
+        sent_log.lock().unwrap().len(),
+        sent_before,
+        "nothing was sent for it, on the sole session or any other"
     );
     finish_harness(dispatcher, &log_path);
 }
