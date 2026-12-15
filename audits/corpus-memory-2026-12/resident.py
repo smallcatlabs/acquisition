@@ -1,0 +1,447 @@
+#!/usr/bin/env python3
+"""C229's bar read on the programs a user leaves running (`roadmap/briefs/layout-6.md`):
+`acq web`, `acq-mcp` and `acq-desktop`, each driven through its own surface as a
+user's client drives it, its process read from outside as `measure.py` reads
+the example's. Standard library alone, beside `measure.py`, whose readings
+(`vmmap --summary` and `footprint`) it imports; it joins no gate stage. Take
+each reading alone on the machine (C185) under `caffeinate -i`.
+
+    python3 -I audits/corpus-memory-2026-12/resident.py PROGRAM PHASE WORLD --out DIR [--runs N] [--landings N]
+
+  PROGRAM is `web` (`acq web --no-browser`, asked by GET `search` with the
+  form's fields and `Accept: application/json`), `mcp` (`acq-mcp`, JSON-RPC
+  `tools/call search` on its stdio) or `desktop` (`acq-desktop --no-window`,
+  asked by POST `ask` with the body its page's `ask.js` sends), each the tree's
+  release build at `target/release`.
+  PHASE is one of:
+    asks     the program started, read; its first search (`empty`), read: what
+             it holds; then the yardstick's asks (`corpus-bytes.rs`, `asks`)
+             in turns, the first turn untimed and --runs timed (default 11),
+             each the client's whole wait; the desktop also asks each again at
+             once, which it answers from what it kept
+    reload   40 searches that each make it load again (membership `live` and
+             `all` by turns), read after each; the desktop's holder is of one
+             membership, so it has none and says so
+    landing  its first search, then the example `corpus-bytes landing`
+             (--landings, default 40) changes one tab of the store a landing
+             at a time, each then a search, read after it
+    alone    as `landing`, by `corpus-bytes doubling --idle` (32): texts that
+             grow the tables until a landing's corpus is a whole load, which is
+             the landing the example marks whole
+    worst    as `alone`, with `named` asked again and again throughout, so an
+             ask answers over the corpus before each landing as far as the
+             program lets one
+  WORLD is a store directory, absolute, beneath ~/.cache/acq-investigation/layout-6.
+
+Each reading begins when the load average's first figure is under 2, or after
+twenty minutes with the load said. Every program runs in the world named and
+reaches no daemon: `ACQ_PROVIDER=mock`, `ACQ_NO_SPAWN=1`, `ACQ_NO_KEYRING=1`,
+the store the world, the log under DIR, no other `ACQ_*` nor `MIMALLOC_*` of
+the caller's. It is stopped by its pid when the phase ends, or fails: SIGINT,
+then SIGKILL. It writes DIR/readings/<program>-<world>-<phase>.jsonl, a line a
+reading or an ask, and DIR/raw/ as `measure.py` does; it prints a summary in
+MB and ms. No id, name or note of an item is written: counts, bytes and times.
+"""
+import importlib.util
+import json
+import os
+import queue
+import signal
+import statistics
+import subprocess
+import sys
+import threading
+import time
+import urllib.parse
+import urllib.request
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+HERE = os.path.expanduser("~/.cache/acq-investigation/layout-6")
+spec = importlib.util.spec_from_file_location("measure", os.path.join(os.path.dirname(__file__), "measure.py"))
+measure = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(measure)
+
+LIFE = '"# to maximum Life"'
+# the yardstick's asks (corpus-bytes.rs, `asks`): (name, text, view), the view
+# the rows view's sort and desc, or a count's key
+ASKS = [("empty", "", {}), ("line", f"{LIFE}>=90", {}), ("total", "pseudo.total_ele_res>=80", {}),
+        ("facts", "rarity=rare ilvl>=84", {}), ("pattern", 'text~"explo(de|sion)s?"', {}),
+        ("counted", "", {"count": "class"}), ("priced", "has:priced", {}),
+        ("sorted", f"{LIFE}>=90", {"sort": f"line({LIFE}).arg1", "desc": True}),
+        ("named", "", {"sort": "name"})]
+# the rows a desktop page asks for: about a list pane's height
+DESKTOP_ROWS = 40
+
+
+def fail(message):
+    sys.exit(f"resident: {message}")
+
+
+def env(world, logs):
+    e = {k: v for k, v in os.environ.items() if not k.startswith(("ACQ_", "MIMALLOC_"))}
+    e.update(ACQ_PROVIDER="mock", ACQ_NO_SPAWN="1", ACQ_NO_KEYRING="1", ACQ_STORE_DIR=world, ACQ_LOG_DIR=logs)
+    return e
+
+
+class Program:
+    """One program over one world, asked through its surface."""
+
+    def __init__(self, kind, world, out, raw):
+        self.kind, self.raw = kind, raw
+        line = {"web": ["acq", "web", "--no-browser"], "mcp": ["acq-mcp"],
+                "desktop": ["acq-desktop", "--no-window"]}[kind]
+        line[0] = os.path.join(ROOT, "target", "release", line[0])
+        self.err = open(os.path.join(raw, f"{kind}.err"), "ab")
+        self.child = subprocess.Popen(line, env=env(world, os.path.join(out, "logs")), stdin=subprocess.PIPE,
+                                      stdout=subprocess.PIPE, stderr=self.err)
+        self.pid = self.child.pid
+        self.lock, self.waiting, self.next_id = threading.Lock(), {}, 0
+        if kind == "mcp":
+            threading.Thread(target=self.replies, daemon=True).start()
+            self.rpc("initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
+                                    "clientInfo": {"name": "resident", "version": "0"}})
+            self.child.stdin.write(b'{"jsonrpc":"2.0","method":"notifications/initialized"}\n')
+            self.child.stdin.flush()
+        else:
+            self.url = self.child.stdout.readline().decode().strip()
+            if not self.url.startswith("http://127.0.0.1"):
+                self.stop()
+                fail(f"{kind} printed no loopback address first: {self.url!r}")
+            self.origin = "/".join(self.url.split("/")[:3])
+        self.league = None
+
+    # ---- the three surfaces
+    def replies(self):
+        for line in self.child.stdout:
+            msg = json.loads(line)
+            if "id" in msg and msg["id"] in self.waiting:
+                self.waiting.pop(msg["id"]).put(msg)
+
+    def rpc(self, method, params):
+        with self.lock:
+            self.next_id += 1
+            n, box = self.next_id, queue.Queue()
+            self.waiting[n] = box
+            self.child.stdin.write((json.dumps({"jsonrpc": "2.0", "id": n, "method": method, "params": params})
+                                    + "\n").encode())
+            self.child.stdin.flush()
+        msg = box.get(timeout=600)
+        if "result" not in msg or msg["result"].get("isError"):
+            fail(f"acq-mcp answered {method} with an error: {json.dumps(msg)[:400]}")
+        return msg["result"]
+
+    def tool(self, name, args):
+        return json.loads(self.rpc("tools/call", {"name": name, "arguments": args})["content"][0]["text"])
+
+    def http(self, path, body=None):
+        request = urllib.request.Request(self.url + path, data=body, headers={"Accept": "application/json"})
+        if body is not None:
+            request.add_header("Content-Type", "application/json")
+            request.add_header("Origin", self.origin)
+        with urllib.request.urlopen(request, timeout=600) as reply:
+            return json.loads(reply.read())
+
+    def window(self, acts, address=""):
+        return self.http("ask", json.dumps({"address": address, "acts": acts,
+                                            "rows": {"at": {"row": 0}, "count": DESKTOP_ROWS}}).encode())
+
+    # ---- one ask, as each surface spells it: the client's wait in ms, and the count it matched
+    def ask(self, name, membership="live", places=None):
+        text, view = next((t, v) for n, t, v in ASKS if n == name)
+        started = time.perf_counter()
+        if self.kind == "mcp":
+            args = {"query": {"text": text}, "scope": {"realm": "pc", "membership": membership}}
+            args["view"] = {"counts": {"keys": [view["count"]]}} if "count" in view else \
+                {"rows": {"limit": 10, **{k: view[k] for k in ("sort", "desc") if k in view}}}
+            if places is not None:
+                args["scope"]["places"] = places
+            answer = self.tool("search", args)
+            matched = answer["total"]["matched"]
+        elif self.kind == "web":
+            fields = [("text", text), ("realm", "pc"), ("membership", membership)]
+            fields += [("view.count", view["count"])] if "count" in view else [("view.limit", "10")]
+            fields += [("view.sort", view["sort"])] if "sort" in view else []
+            fields += [("view.desc", "true")] if view.get("desc") else []
+            answer = self.http("search?" + urllib.parse.urlencode(fields))
+            matched = answer["total"]["matched"]
+        else:
+            document = self.window(self.desktop_acts(name), self.address)
+            matched = document["body"]["drawn"]["items"] if "drawn" in document["body"] else None
+        return (time.perf_counter() - started) * 1000, matched
+
+    def desktop_acts(self, name):
+        """The window's ask equal to the yardstick's, where it has one: the
+        query box's text, and a column's head clicked for an order."""
+        text, view = next((t, v) for n, t, v in ASKS if n == name)
+        if "count" in view:
+            return None
+        acts = [{"on": {"search": self.search, "act": {"edit": {"input": "query", "text": text}}}}]
+        if "sort" in view:
+            acts.append({"on": {"search": self.search, "act": {"order": {"column": view["sort"]}}}})
+        return acts
+
+    def stand(self):
+        """The desktop window stood in the pc league holding most items, its
+        list one list under one head: the address every ask is made from. A
+        window stands in one league, so its asks are of that league's items;
+        each league's count is returned, never its name."""
+        counts = []
+        for league in self.window([])["leagues"]:
+            if league["realm"] == "pc":
+                stood = self.window([{"league": {"realm": "pc", "name": league["name"]}}])
+                counts.append((stood["body"]["drawn"]["items"], league["name"]))
+        if not counts:
+            fail("the desktop window lists no pc league")
+        _, name = max(counts)
+        stood = self.window([{"league": {"realm": "pc", "name": name}}])
+        self.search = stood["search"]
+        stood = self.window([{"on": {"search": self.search, "act": {"by": "item"}}}], stood["address"])
+        self.address = stood["address"]
+        return sorted((items for items, _ in counts), reverse=True)
+
+    def read(self, stem):
+        return measure.dirty({"reading": measure.reading(self.pid, os.path.join(self.raw, stem))})
+
+    def stop(self):
+        """Stopped by its pid: SIGINT as Ctrl-C (`acq-mcp`: its stdin closed),
+        then SIGKILL."""
+        if self.child.poll() is None:
+            if self.kind == "mcp":
+                self.child.stdin.close()
+                try:
+                    self.child.wait(timeout=20)
+                except subprocess.TimeoutExpired:
+                    pass
+        if self.child.poll() is None:
+            self.child.send_signal(signal.SIGINT)
+            try:
+                self.child.wait(timeout=20)
+            except subprocess.TimeoutExpired:
+                self.child.kill()
+                self.child.wait()
+        self.err.close()
+        return self.child.returncode
+
+
+def settle():
+    """The load average's first figure, once under 2 or after twenty minutes."""
+    started = time.time()
+    while True:
+        load = float(subprocess.run(["sysctl", "-n", "vm.loadavg"], capture_output=True, text=True)
+                     .stdout.split()[1])
+        if load < 2 or time.time() - started > 1200:
+            return load
+        time.sleep(15)
+
+
+def spread(ms):
+    return {"median": statistics.median(ms), "min": min(ms), "max": max(ms)}
+
+
+def mb(n):
+    return round(n / 1e6)
+
+
+class Example:
+    """`corpus-bytes landing|doubling --hold` over the world: each checkpoint
+    held until the program has answered over the store it left."""
+
+    def __init__(self, mode, world, landings, log):
+        responses = os.path.join(world, "responses.jsonl")
+        if not os.path.isfile(responses):
+            fail(f"{world} holds no responses.jsonl, so no tab can be landed in it")
+        line = [os.path.join(ROOT, "target", "release", "examples", "corpus-bytes"), mode, world,
+                "--responses", responses, "--landings", str(landings), "--hold", *(["--idle"] if mode == "doubling" else [])]
+        self.err = open(log, "ab")
+        self.child = subprocess.Popen(line, env=env(world, os.path.dirname(log)), stdin=subprocess.PIPE,
+                                      stdout=subprocess.PIPE, stderr=self.err)
+
+    def checkpoints(self):
+        for raw_line in self.child.stdout:
+            line = json.loads(raw_line)
+            if "checkpoint" in line:
+                yield line
+                self.child.stdin.write(b"\n")
+                self.child.stdin.flush()
+
+    def stop(self):
+        if self.child.poll() is None:
+            self.child.stdin.close()
+            try:
+                self.child.wait(timeout=600)
+            except subprocess.TimeoutExpired:
+                self.child.kill()
+                self.child.wait()
+        self.err.close()
+        return self.child.returncode
+
+
+def places_of(p):
+    """Every location that holds an item, as `acq-mcp`'s tools list them
+    (`leagues`, `tabs`, `characters`), and the corpus's first item's, which
+    the first row of `empty` names: `scoped`'s and `one`'s scopes."""
+    places = []
+    for league in p.tool("leagues", {"stored": True})["leagues"]:
+        if league["realm"] == "pc" and league["held"]["tabs"]:
+            for tab in p.tool("tabs", {"league": league["id"], "expand": True})["rows"]:
+                if tab["item_count"]:
+                    places.append({"kind": "stash", "id": tab["id"], "league": league["id"]})
+    for character in p.tool("characters", {"realm": "pc", "expand": True})["rows"]:
+        if character["item_count"]:
+            places.append({"kind": "character", "id": character["name"]})
+    first = p.tool("search", {"query": {"text": ""}, "scope": {"realm": "pc"}, "view": {"rows": {"limit": 1}}})
+    place = first["rows"][0]["place"]
+    one = {"kind": place["kind"], "id": place["id"], **({"league": place["league"]} if place["kind"] == "stash" else {})}
+    return places, [one]
+
+
+def run(kind, phase, world, out, runs, landings):
+    label = f"{kind}-{os.path.basename(world)}-{phase}"
+    raw = os.path.join(out, "raw", label)
+    os.makedirs(raw, exist_ok=True)
+    os.makedirs(os.path.join(out, "readings"), exist_ok=True)
+    os.makedirs(os.path.join(out, "logs"), exist_ok=True)
+    lines = []
+    load = settle()
+    lines.append({"phase": phase, "program": kind, "world": os.path.basename(world), "loadavg": load,
+                  "commit": subprocess.run(["git", "-C", ROOT, "rev-parse", "--short", "HEAD"], capture_output=True,
+                                           text=True).stdout.strip()})
+    p = Program(kind, world, out, raw)
+    example = None
+    try:
+        time.sleep(1)
+        lines.append({"reading": "started", **p.read("started")})
+        if kind == "desktop":
+            lines.append({"leagues": p.stand()})
+        ms, matched = p.ask("empty")
+        lines.append({"reading": "held", "ms": ms, "matched": matched, **p.read("held")})
+        if phase == "asks":
+            asks = [n for n, _, _ in ASKS if not (kind == "desktop" and n == "counted")]
+            scoped = places_of(p) if kind == "mcp" else None
+            times = {n: [] for n in asks}
+            for turn in range(runs + 1):
+                for n in asks:
+                    ms, matched = p.ask(n)
+                    if turn:
+                        times[n].append(ms)
+                        if kind == "desktop":
+                            again, _ = p.ask(n)
+                            times.setdefault(n + " kept", []).append(again)
+                    if scoped is not None and n == "priced":
+                        for name, places in (("scoped", scoped[0]), ("one", scoped[1])):
+                            ms, got = p.ask("priced", places=places)
+                            if name == "scoped" and got != matched:
+                                fail(f"`priced` over the {len(places)} places the tools list matched {got}, "
+                                     f"and over the corpus {matched}")
+                            if turn:
+                                times.setdefault(name, []).append(ms)
+                            if not turn:
+                                lines.append({"places": len(places), "ask": name, "matched": got})
+                    if not turn:
+                        lines.append({"ask": n, "matched": matched})
+            for n, ms in times.items():
+                lines.append({"ask": n, "ms": spread(ms), "runs": len(ms)})
+            lines.append({"reading": "after the asks", **p.read("asked")})
+        elif phase == "reload":
+            if kind == "desktop":
+                lines.append({"reload": None, "why": "the window's holder is of the live items alone: "
+                                                     "only a changed store makes it load again"})
+            for n in range(40 if kind != "desktop" else 0):
+                ms, matched = p.ask("empty", membership="all" if n % 2 == 0 else "live")
+                lines.append({"reading": "reload", "n": n + 1, "ms": ms, "matched": matched, **p.read(f"reload-{n + 1:02}")})
+        else:
+            mode = "landing" if phase == "landing" else "doubling"
+            example = Example(mode, world, landings if phase == "landing" else 32, os.path.join(raw, "example.err"))
+            # under `worst`, `named` is asked again and again from before the
+            # first landing is recorded to after the last is read, so an ask
+            # is answering over the corpus before whenever a landing moves
+            # the store; its waits are counted to the reading after them
+            stop, beside = threading.Event(), []
+
+            def named():
+                while not stop.is_set():
+                    beside.append(p.ask("named")[0])
+            asker = threading.Thread(target=named) if phase == "worst" else None
+            if asker:
+                asker.start()
+            try:
+                for at in example.checkpoints():
+                    if at["checkpoint"] not in ("landing", "doubling"):
+                        continue
+                    ms, matched = p.ask("empty")
+                    n = at.get("landing") or at.get("doubling")
+                    reading = p.read(f"{mode}-{n:02}")
+                    waits = beside[:]
+                    del beside[:len(waits)]
+                    lines.append({"reading": mode, "n": n, "ms": ms, "matched": matched, "example_ms": at["ms"],
+                                  "whole": at.get("tables") == at.get("whole") if mode == "doubling" else None,
+                                  "named_beside": len(waits), "named_most_ms": max(waits) if waits else None,
+                                  **reading})
+            finally:
+                stop.set()
+                if asker:
+                    asker.join()
+            code = example.stop()
+            example = None
+            if code != 0:
+                fail(f"corpus-bytes {mode} exited {code}: see {raw}/example.err")
+    finally:
+        if example:
+            example.child.kill()
+            example.stop()
+        code = p.stop()
+        lines.append({"exit": code})
+        with open(os.path.join(out, "readings", label + ".jsonl"), "w", encoding="utf-8") as f:
+            for line in lines:
+                f.write(json.dumps(line, separators=(",", ":")) + "\n")
+    summary(lines)
+
+
+def summary(lines):
+    for line in lines:
+        if "reading" in line and line["reading"] in ("started", "held", "after the asks"):
+            print(f"{line['reading']}: dirty {mb(line['dirty'])} (swapped {mb(line['swapped'])}), zones "
+                  f"{mb(line['zones'])}, peak {mb(line['peak'])}" + (f", {line['ms']:,.0f} ms" if "ms" in line else ""))
+        elif "ask" in line and "ms" in line:
+            s = line["ms"]
+            print(f"{line['ask']}: {s['median']:.1f} ({s['min']:.1f}-{s['max']:.1f}) ms")
+    read = [l for l in lines if l.get("reading") in ("reload", "landing", "doubling")]
+    if read:
+        most = max(read, key=lambda r: r["dirty"] + r["swapped"])
+        first = read[0]
+        print(f"{read[0]['reading']}: {len(read)}; first dirty {mb(first['dirty'])}; most dirty with swapped "
+              f"{mb(most['dirty'] + most['swapped'])} at {most['n']}, zones there {mb(most['zones'])}, Large empty "
+              f"{mb(most['large_empty'])}; peak {mb(max(r['peak'] for r in read))}; ms median "
+              f"{statistics.median(r['ms'] for r in read):,.0f}, most {max(r['ms'] for r in read):,.0f}")
+        for r in read:
+            if r.get("whole"):
+                print(f"  whole at {r['n']}: {r['ms']:,.0f} ms, dirty {mb(r['dirty'])}, peak {mb(r['peak'])}")
+    print(f"exit {lines[-1].get('exit')}, load {lines[0]['loadavg']}")
+
+
+def main():
+    args, out, runs, landings, words = sys.argv[1:], None, 11, 40, []
+    while args:
+        word = args.pop(0)
+        if word == "--out" and args:
+            out = os.path.abspath(args.pop(0))
+        elif word == "--runs" and args:
+            runs = int(args.pop(0))
+        elif word == "--landings" and args:
+            landings = int(args.pop(0))
+        else:
+            words.append(word)
+    if len(words) != 3 or words[0] not in ("web", "mcp", "desktop") or \
+            words[1] not in ("asks", "reload", "landing", "alone", "worst") or not out:
+        sys.exit(__doc__)
+    kind, phase, world = words
+    world = os.path.abspath(world)
+    if os.path.commonpath([world, HERE]) != HERE or not os.path.isdir(os.path.join(world, "mock")):
+        fail(f"{world} is no store directory beneath {HERE}")
+    if os.path.commonpath([out, ROOT]) == ROOT:
+        fail(f"--out {out} is inside the tree")
+    run(kind, phase, world, out, runs, landings)
+
+
+if __name__ == "__main__":
+    main()
