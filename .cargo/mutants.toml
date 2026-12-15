@@ -60,4 +60,23 @@ exclude_re = [
     # once, so no lane is offered a second report from the send whose
     # report it already holds, and the tie is never met.
     'limiter\.rs:580:23: replace > with >= in Limiter::take$',
+    # A landing that unjudges more jobs than it could change (C227): the
+    # first makes it every waiting job of any account, realm or league,
+    # and every matching job of the account whatever its state; the
+    # second, every waiting job of the account and every waiting stash
+    # job of the realm and league whatever its account. Unjudging a job
+    # that is not a stash job changes nothing, and one that is not
+    # waiting is read by nothing: the pass asks about waiting jobs
+    # alone, and a running job comes back to waiting only by a 429,
+    # which unjudges it anyway. A waiting stash job of another account,
+    # realm or league is asked about again against a stored listing
+    # this landing did not write, so it gets the answer it had, and is
+    # sent the same: what differs is a second ask before its send, and
+    # so when the send starts, which no test pins. Unless its first ask
+    # could not read the store, which ends nothing and lets the job be
+    # sent: a second ask that reads it may end the job unsent where the
+    # code would send it. Only a store fault reaches that, which no test
+    # stages.
+    'kinds\.rs:421:17: replace && with \|\| in Daemon::unjudge_after$',
+    'kinds\.rs:422:17: replace && with \|\| in Daemon::unjudge_after$',
 ]
