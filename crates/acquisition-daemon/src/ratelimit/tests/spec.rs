@@ -4534,7 +4534,9 @@ async fn c225_the_spacing_counts_from_a_request_leaving_not_from_its_record() {
 /// the closure its predecessor's answer made. A GET is out on a route,
 /// its answer withheld, and a second GET on the same route waits for the
 /// lane. The first is answered GGG's own 429: the lane frees closed, and
-/// the second, at its next step, waits on the closure, unsent.
+/// the second, at its next step, waits on the closure, unsent. The
+/// closure is the lane's: another route that learned the same policy is
+/// closed by it too, and a route on another policy is not.
 #[tokio::test]
 async fn c222_the_next_send_on_a_lane_meets_the_closure_its_predecessor_made() {
     let (arrived_tx, arrived) = oneshot::channel();
@@ -4548,18 +4550,24 @@ async fn c222_the_next_send_on_a_lane_meets_the_closure_its_predecessor_made() {
     let (served, hits) = answering(vec![("/first", held_whole(limited, arrived_tx, release))]);
     let clock = Arc::new(ParkingClock::new());
     let choke = parked_on(&clock, served);
-    choke
-        .limiter
-        .lock()
-        .unwrap()
-        .observe(
-            "closing",
-            Ok(roomy("closing-policy")),
-            serde_json::Value::Null,
-            false,
-            clock.now(),
-        )
-        .unwrap();
+    for (route, policy) in [
+        ("closing", "closing-policy"),
+        ("closing-sibling", "closing-policy"),
+        ("elsewhere", "other-policy"),
+    ] {
+        choke
+            .limiter
+            .lock()
+            .unwrap()
+            .observe(
+                route,
+                Ok(roomy(policy)),
+                serde_json::Value::Null,
+                false,
+                clock.now(),
+            )
+            .unwrap();
+    }
 
     let first = spawn_get(&choke, "closing", "/first");
     arrived.await.unwrap();
@@ -4583,6 +4591,18 @@ async fn c222_the_next_send_on_a_lane_meets_the_closure_its_predecessor_made() {
             .check("closing")
             .is_err_and(|wait| wait > Duration::from_secs(30)),
         "the lane is closed past the 429's wait"
+    );
+    assert!(
+        choke
+            .check("closing-sibling")
+            .is_err_and(|wait| wait > Duration::from_secs(30)),
+        "a route on the same policy is closed with its lane"
+    );
+    assert!(
+        !choke
+            .check("elsewhere")
+            .is_err_and(|wait| wait > Duration::from_secs(30)),
+        "a route on another policy is not closed"
     );
     assert_eq!(
         *hits.lock().unwrap(),
