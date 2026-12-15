@@ -305,25 +305,9 @@ impl Cdp {
         self.wrong.lock().expect("what the page said").clone()
     }
 
-    /// The next message, a request the page sends noted by its URL and
-    /// what it says went wrong in the page by its words. Every wait reads
-    /// here, and one whose page could not load one of its own assets or
-    /// routes ends at once, naming it ([`Cdp::unloaded`]): what it waits
-    /// for may never come, and the runner would end the test only at its
-    /// hang ceiling, minutes on.
+    /// [`Cdp::try_receive`]'s message: the browser is there to send one.
     fn receive(&mut self) -> Value {
-        let message = self.try_receive().expect("a message from the browser");
-        if let Some(unloaded) = self.unloaded(&message) {
-            let named = {
-                let waits = self.waits.lock().expect("the waits");
-                let named: Vec<&str> = waits.iter().rev().map(|(_, what)| what.as_str()).collect();
-                named.join(", in ")
-            };
-            panic!(
-                "the page could not load one of its own: {unloaded}; so the wait for {named} ends here"
-            );
-        }
-        message
+        self.try_receive().expect("a message from the browser")
     }
 
     /// The browser's log line of a request of the page's own origin that
@@ -349,8 +333,18 @@ impl Cdp {
         unloaded.then(|| format!("{url} ({text})"))
     }
 
-    /// [`Cdp::receive`], or why the socket gave no message: the browser
-    /// closed it, or is gone.
+    /// The next message, or why the socket gave no message: the browser
+    /// closed it, or is gone. Every message the browser sends is read here
+    /// and only here, once, whichever wait reads it: a request the page
+    /// sends is noted by its URL, and what it says went wrong in the page
+    /// by its words.
+    ///
+    /// A page that could not load one of its own assets or routes ends
+    /// the wait reading here at once, naming it ([`Cdp::unloaded`]): what
+    /// it waits for may never come, and the runner would end the test only
+    /// at its hang ceiling, minutes on. It is judged as it is read, never
+    /// where a message is taken from the queue of those kept for a later
+    /// wait, so no reader can keep it unjudged (#446).
     ///
     /// A request read paused that no hold names is let go here and is no
     /// message to the caller; one a hold names is the caller's event, held
@@ -360,6 +354,17 @@ impl Cdp {
             let message = self.frame()?;
             if let Some(line) = wrong(&message) {
                 self.wrong.lock().expect("what the page said").push(line);
+            }
+            if let Some(unloaded) = self.unloaded(&message) {
+                let named = {
+                    let waits = self.waits.lock().expect("the waits");
+                    let named: Vec<&str> =
+                        waits.iter().rev().map(|(_, what)| what.as_str()).collect();
+                    named.join(", in ")
+                };
+                panic!(
+                    "the page could not load one of its own: {unloaded}; so the wait for {named} ends here"
+                );
             }
             if message["method"] == "Network.requestWillBeSent"
                 && let Some(url) = message["params"]["request"]["url"].as_str()
@@ -412,7 +417,7 @@ impl Cdp {
              `Page::blank_holding` or `Page::open_holding`, so the hold is in effect before \
              the page sends anything"
         );
-        self.read_to_here();
+        self.read_to_here(format!("what the page sent before the hold of `{pattern}`"));
         assert!(
             self.passed > 0,
             "no request of the page was read paused, so the hold is not proven in effect: \
@@ -502,12 +507,12 @@ impl Cdp {
 
     /// Everything the browser sent before now, read, so that what the
     /// page said went wrong is whole: one call is sent and its reply read
-    /// to, the events before it kept. A socket the browser has closed has
-    /// no more to say, and is read no further.
-    fn read_to_here(&mut self) {
+    /// to, the events before it kept, the wait named `what`. A socket the
+    /// browser has closed has no more to say, and is read no further.
+    fn read_to_here(&mut self, what: String) {
         self.next += 1;
         let id = self.next;
-        let _named = self.named("what the page said before its test ended".to_string());
+        let _named = self.named(what);
         let call =
             json!({ "id": id, "method": "Runtime.evaluate", "params": { "expression": "0" } });
         if self.try_send(&call.to_string()).is_err() {
@@ -733,6 +738,8 @@ pub struct Page {
     pub cdp: Cdp,
     /// The loader of the document the page holds.
     loader: Value,
+    /// The address of the page's debugging socket ([`Page::look`]).
+    ws: String,
 }
 
 /// As a test ends, what its page said went wrong ([`wrong`]). A test that
@@ -752,7 +759,8 @@ impl Drop for Page {
         if !QUIET_PAGES {
             return;
         }
-        self.cdp.read_to_here();
+        self.cdp
+            .read_to_here("what the page said before its test ended".to_string());
         let unexpected: Vec<String> = self
             .cdp
             .said_wrong()
@@ -826,7 +834,16 @@ impl Page {
             _browser: browser,
             cdp,
             loader: Value::Null,
+            ws: page_ws,
         }
+    }
+
+    /// A second socket to the page, which hears nothing the page says
+    /// and lets the first's messages lie unread: a test looks through it
+    /// at the page's own state ([`Cdp::until`]) where a read of the first
+    /// would take what the test means a later read of it to find.
+    pub fn look(&self) -> Cdp {
+        Cdp::connect(&self.ws)
     }
 
     /// Load `url` and wait for its document's load. Its origin is the

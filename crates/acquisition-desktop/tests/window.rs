@@ -1984,23 +1984,78 @@ fn a_page_that_threw_fails_its_test_as_the_test_ends() {
 }
 
 /// A page that cannot load one of its own assets ends the wait it stands
-/// in at once, naming the asset and the browser's words, where the wait
-/// would stand until the runner ends the test. Here the program is
-/// stopped and the page asked for its own script again, so the request
-/// gets no answer, and the condition waited for never holds.
+/// in at once, naming the asset, the browser's words and the wait, where
+/// the wait would stand until the runner ends the test. In each case the
+/// program is stopped and the page asks for its own script again, so the
+/// request gets no answer and the condition waited for never holds; the
+/// cases are the ways the browser's word can reach the test: read by the
+/// wait itself, and read by a hold while it reads what came before it.
 #[test]
-#[should_panic(
-    expected = "/assets/listen.js?again (Failed to load resource: net::ERR_CONNECTION_REFUSED); so the wait for"
-)]
 fn a_page_that_cannot_load_its_own_asset_ends_its_wait_at_once_naming_it() {
-    let (_scratch, mut desk, mut page) = opened("unloaded", &["--league", "Standard"], 1000, 600);
+    const WAIT: &str = "in the page to hold `window.listenedAgain === true`";
+    let cases: [(&str, &str, fn()); 2] = [
+        ("read by the wait", WAIT, || {
+            let (_scratch, mut desk, mut page) =
+                opened("unloaded", &["--league", "Standard"], 1000, 600);
+            stop(&mut desk);
+            listen_again(&mut page, "read by the wait");
+            page.cdp.until("window.listenedAgain === true");
+        }),
+        (
+            "read by a hold",
+            "so the wait for what the page sent before the hold of `*/never`",
+            || {
+                let (_scratch, mut desk, mut page) =
+                    opened_holding("unloadedheld", &["--league", "Standard"], 1000, 600);
+                stop(&mut desk);
+                page.cdp.hold("*listen.js?read%20by%20a%20hold");
+                listen_again(&mut page, "read by a hold");
+                let held = page.cdp.held();
+                page.cdp.hold_no_more();
+                page.cdp.let_go(&held);
+                // the page has met the failure, and the browser's word of it
+                // waits unread on the page's socket for the hold to read
+                page.look().until("window.listenedAgain === false");
+                page.cdp.hold("*/never");
+                page.cdp.until("window.listenedAgain === true");
+            },
+        ),
+    ];
+    for (case, wait, run) in cases {
+        let said = std::panic::catch_unwind(run).expect_err(&format!(
+            "{case}: the wait stood where it should have ended"
+        ));
+        let said = said
+            .downcast_ref::<String>()
+            .unwrap_or_else(|| panic!("{case}: the failure's words"));
+        let query = case.replace(' ', "%20");
+        assert!(
+            said.contains(&format!(
+                "/assets/listen.js?{query} (Failed to load resource: net::ERR_CONNECTION_REFUSED); \
+                 so the wait for"
+            )),
+            "{case}: {said}"
+        );
+        assert!(said.contains(wait), "{case}: {said}");
+    }
+}
+
+/// The program stopped, so a request of its page gets no answer.
+fn stop(desk: &mut Desktop) {
     desk.proc.0.kill().expect("stopping the program");
     desk.proc.0.wait().expect("reaping the program");
-    page.cdp.eval(
+}
+
+/// The page asks for its own script again, under `query`: the page holds
+/// `window.listenedAgain` true once it loads, false once it fails.
+fn listen_again(page: &mut Page, query: &str) {
+    page.cdp.eval(&format!(
         "document.head.append(Object.assign(document.createElement('script'), \
-           { src: 'assets/listen.js?again', onload: () => { window.listenedAgain = true; } })); true",
-    );
-    page.cdp.until("window.listenedAgain === true");
+           {{ src: 'assets/listen.js?' + encodeURIComponent({}), \
+             onload: () => {{ window.listenedAgain = true; }}, \
+             onerror: () => {{ window.listenedAgain = false; }} }})); true",
+        json!(query)
+    ));
 }
 
 /// A hold is in effect when a test is given it (`Cdp::hold`): an ask the
