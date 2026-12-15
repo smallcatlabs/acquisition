@@ -53,5 +53,11 @@ test_tool = "nextest"
 # hit counted in its window, a deadline chosen) is pinned instead, by a
 # boundary row at the instant the times are equal.
 #
-# None is listed today.
-exclude_re = []
+exclude_re = [
+    # A lane's report replaced by a send's equal to the one it holds:
+    # each send's headers are heard once (`ChokePoint::observe`, the one
+    # production caller of `Limiter::heard`) and each send id is issued
+    # once, so no lane is offered a second report from the send whose
+    # report it already holds, and the tie is never met.
+    'limiter\.rs:589:23: replace > with >= in Limiter::take$',
+]
