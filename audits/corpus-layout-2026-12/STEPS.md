@@ -1116,6 +1116,105 @@ draws (`window_request` of one row, then its block). One evaluation for both
 needs the search to answer several windows of one evaluated order, an
 API change the owner rules.
 
+### Linux and Windows, read once
+
+The design's decision 11 reads the two other systems once and records
+them, with no bar. The owner's test machines did not answer, so the
+programs were read on GitHub's hosted runners, by a workflow of its own
+on a scratch branch (`measure/platforms-565`, cut from `2b3cacbd9`, so
+before #567 and #568; runs 49557268823 and 49578348039, the second
+tabled here), over the synthetic million alone, made on the runner by
+`measure.py`'s `world` step: the owner's items were on no runner. The
+driver is `resident.py`, whose two readers ran there for the first
+time; what it needed is `4458dfa77` (a path on another drive) and
+`20b139dcf` (a world made where there is no `wait4`).
+
+Neither count is macOS's dirty bytes, so a figure here is not held to
+a figure above:
+
+- **Linux** (`ubuntu-latest`, 4 virtual cores, 16 GB): held is
+  `smaps_rollup`'s `Private_Dirty` with `Swap` (0 throughout), the
+  peak `VmHWM`, the resident set's high-water mark. Most of the held
+  pages are transparent huge pages (442 of 468 MB in `acq web`'s held
+  reading), each counted whole.
+- **Windows** (`windows-latest`, 2 cores and 4 threads, 17 GB): held
+  is the private bytes (`PrivateMemorySize64`), which is commit charge
+  whether resident or not, so it can exceed the peak, the peak working
+  set (`PeakWorkingSet64`). It keeps no load average, so its readings
+  were not settled.
+
+MB, the peak in brackets:
+
+| System | Program | Held | After the asks | Idle 60 s | Reloads' most | A whole load's most |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Linux | `acq web` | 479 (501) | 540 (570) | 455 | 493 (515) | 816 (837) |
+| Linux | `acq-mcp` | 444 (462) | 565 (614) | 474 | 527 (545) | 817 (835) |
+| Linux | `acq-desktop` | 512 (528) | 562 (606) | 489 | none | 539 (855) |
+| Windows | `acq web` | 480 (450) | 589 (535) | 471 | 520 (479) | 534 (811) |
+| Windows | `acq-mcp` | 451 (425) | 534 (576) | 463 | 563 (501) | 542 (813) |
+| Windows | `acq-desktop` | 528 (502) | 589 (580) | 491 | none | 552 (785) |
+
+- **Memory: every warm reading on both systems is under 1 GB**, by its
+  own count, in both runs; the two runs agree within about 40 MB but
+  for `acq-mcp`'s whole load on Windows, whose most read 858 in the
+  first and 542 in the second.
+- **The first load of a store with no kept file is over**, as on this
+  Mac: in the first run `acq web` held 1,234 MB on Linux and 1,246 on
+  Windows after a first search of 27.6 and 42 s, and 595 and 716 after
+  its asks. The second run wrote the kept file first.
+- **Time is no verdict there.** A hosted runner's cores are few and
+  shared: `acq-mcp`'s `empty` waits 22.0 ms (16.6 to 22.9) on Linux and
+  19.0 (17.9 to 26.4) on Windows where this Mac's waits 6, its `line`
+  143 and 140 against 32.7, its `total` 196 and 216, and the first
+  run's Linux runner was half again as fast as the second's. No
+  program misbehaved on either system, and nothing was written to
+  stderr or a log.
+- **Not read:** the programs after #567 and #568; a machine a person
+  uses, which the owner's own Linux and Windows machines would be.
+
+## Where the series ends
+
+C229 asks that a resident program hold a million items of the owner's
+stash mix within 1 GB, its reloads counted, and answer a search of them
+within 100 ms. Read on the three programs that stay resident, on this
+Mac, at the last commits of the series:
+
+| | Before the series (the example, row 0) | `acq web` | `acq-mcp` | `acq-desktop` |
+| --- | ---: | ---: | ---: | ---: |
+| Held, MB | 6,870 | 467 | 405 | 558 |
+| After its asks, MB | not read | 523 | 619 | 645 |
+| At its most, through a whole load, MB | 12,885 (its reloads) | 795 | 816 | 746 |
+| Ordering a million items by name, the client's wait, ms | 910 (the search alone) | 68 (a JSON answer) | 68 | 145 |
+
+- **Memory holds in each**, at the floor and with the vocabulary
+  counted once a copy (131 MB more at the owner's shape), on mimalloc,
+  which all three now allocate through (C213, #569).
+- **The search holds in each**: every ask the yardstick times is under
+  100 ms on the workers a program runs (row 5), the slowest ordering a
+  million items by name.
+
+What is recorded as an edge, with no machinery built for it:
+
+1. **On one worker** four asks read 101 to 120 ms (row 5). The
+   design's bar for step 5 was one thread; the programs run several.
+2. **The first load of a million items with no kept file**, once a
+   build and a store, peaks at about 1.4 GB for about half a minute on
+   either allocator and on every system read. It is the derivation's.
+3. **What a user waits can be more than one search.** A page of
+   `acq web` drawn in a browser evaluates its request twice (#568), and
+   the window matches an evaluated ask three times, 57 to 182 ms at
+   the owner's shape. Both are the search giving one view an
+   evaluation; several views of one evaluation is a change to the
+   search crate's public API, the owner's to rule on (#570).
+4. **The example's own worst**, a whole load beside `named`, still
+   reads about 1 GB (row 5: 1,035 dirty, peak 901). The example keeps
+   its last corpus through a load; no program does.
+
+At the owner's own 44,103 items each of these is some milliseconds or
+megabytes: a warm one-shot `acq` is 98 ms (row 5), where it was 104
+before the layout (row 0), and ordering every item by name 4.8 ms
+where it was 24.5.
+
 ## The worlds
 
 - **owner**: the owner's copy at `~/.cache/acq-investigation/owner`,
