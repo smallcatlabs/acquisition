@@ -159,6 +159,15 @@ def fail(message):
     sys.exit(f"measure: {message}")
 
 
+def beneath(path, root):
+    """Whether `path` is `root` or beneath it: never where the two are on
+    two drives (Windows), which `commonpath` refuses with an error."""
+    try:
+        return os.path.commonpath([path, root]) == root
+    except ValueError:
+        return False
+
+
 def ask_times():
     """`tools/ask-times.py` as a module: its generator, its bodies' blob
     and its release line, never a copy of them."""
@@ -250,7 +259,7 @@ class Measure:
         self.out = os.path.abspath(out)
         self.worlds = os.path.abspath(worlds) if worlds else os.path.join(self.out, "worlds")
         for path, what in ((home, "HINDSIGHT_DIR"), (self.out, "--out"), (self.worlds, "--worlds")):
-            if os.path.commonpath([path, ROOT]) == ROOT:
+            if beneath(path, ROOT):
                 fail(f"{what} is {path}, inside the tree: name a folder outside it")
         self.home = home
         # a path names a world another made, which only the steps that
@@ -292,7 +301,7 @@ class Measure:
         """A path beneath --out: every file this driver writes or removes
         but a world it made is one."""
         path = os.path.normpath(os.path.join(self.out, *parts))
-        if os.path.commonpath([path, self.out]) != self.out or path == self.out:
+        if not beneath(path, self.out) or path == self.out:
             fail(f"{path} is not beneath --out {self.out}")
         return path
 

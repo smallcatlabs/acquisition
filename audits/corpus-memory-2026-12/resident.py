@@ -741,12 +741,12 @@ def main():
         fail("`sample` reads the process with macOS's `sample`, which this system has not")
     # resolved, so a link to a kept world is refused as the world is
     world = os.path.realpath(world)
-    if os.path.commonpath([world, HERE]) != HERE or not os.path.isdir(os.path.join(world, "mock")):
+    if not measure.beneath(world, HERE) or not os.path.isdir(os.path.join(world, "mock")):
         fail(f"{world} is no store directory beneath {HERE}")
     for kept in KEPT:
-        if os.path.commonpath([world, kept]) == kept:
+        if measure.beneath(world, kept):
             fail(f"{world} is a world the readings are copied from: give a copy of it, since a landing writes to its store")
-    if os.path.commonpath([out, ROOT]) == ROOT:
+    if measure.beneath(out, ROOT):
         fail(f"--out {out} is inside the tree")
     run(kind, phase, world, out, runs, landings, ask, idle)
 
