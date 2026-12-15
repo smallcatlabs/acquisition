@@ -1983,6 +1983,26 @@ fn a_page_that_threw_fails_its_test_as_the_test_ends() {
     page.cdp.until("window.thrownForTheCheck === true");
 }
 
+/// A page that cannot load one of its own assets ends the wait it stands
+/// in at once, naming the asset and the browser's words, where the wait
+/// would stand until the runner ends the test. Here the program is
+/// stopped and the page asked for its own script again, so the request
+/// gets no answer, and the condition waited for never holds.
+#[test]
+#[should_panic(
+    expected = "/assets/listen.js?again (Failed to load resource: net::ERR_CONNECTION_REFUSED); so the wait for"
+)]
+fn a_page_that_cannot_load_its_own_asset_ends_its_wait_at_once_naming_it() {
+    let (_scratch, mut desk, mut page) = opened("unloaded", &["--league", "Standard"], 1000, 600);
+    desk.proc.0.kill().expect("stopping the program");
+    desk.proc.0.wait().expect("reaping the program");
+    page.cdp.eval(
+        "document.head.append(Object.assign(document.createElement('script'), \
+           { src: 'assets/listen.js?again', onload: () => { window.listenedAgain = true; } })); true",
+    );
+    page.cdp.until("window.listenedAgain === true");
+}
+
 /// A hold is in effect when a test is given it (`Cdp::hold`): an ask the
 /// page sends at once after the hold is asked for, with nothing between,
 /// is held and goes nowhere until it is let go. A hold switched on under

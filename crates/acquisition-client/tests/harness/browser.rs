@@ -15,7 +15,11 @@
 //! wrong while the socket was read (an exception it threw, an error on
 //! its console or in the browser's log), so the test the runner ends
 //! has named the wait it sat in and what the page met before it;
-//! nothing is asserted of the time.
+//! nothing is asserted of the time. One thing ends a wait at once: the
+//! page failing to load one of its own assets or routes, a request to
+//! its own origin that got no answer, which the test neither failed nor
+//! expects. The wait fails naming it, since what it waits for may never
+//! come (#446).
 //!
 //! A page that said something went wrong fails its test as the test
 //! ends, with what it said, where the adapter says its frontend's pages
@@ -68,6 +72,14 @@ pub struct Cdp {
     passed: usize,
     /// The patterns of the requests held for the test ([`Cdp::hold`]).
     holding: Vec<String>,
+    /// The origin of the document the page was sent to, whose every
+    /// asset and route is the page's own ([`Cdp::unloaded`]).
+    own: Option<String>,
+    /// The requests the test failed on purpose ([`Cdp::fail`]).
+    failed: Vec<String>,
+    /// A part of each thing the test expects the page to say went wrong
+    /// ([`Page::expects_wrong`]).
+    expected: Vec<String>,
 }
 
 /// `bytes` in base64, as the protocol takes a body: the standard
@@ -249,6 +261,9 @@ impl Cdp {
             passing: false,
             passed: 0,
             holding: Vec::new(),
+            own: None,
+            failed: Vec::new(),
+            expected: Vec::new(),
         }
     }
 
@@ -291,9 +306,47 @@ impl Cdp {
     }
 
     /// The next message, a request the page sends noted by its URL and
-    /// what it says went wrong in the page by its words.
+    /// what it says went wrong in the page by its words. Every wait reads
+    /// here, and one whose page could not load one of its own assets or
+    /// routes ends at once, naming it ([`Cdp::unloaded`]): what it waits
+    /// for may never come, and the runner would end the test only at its
+    /// hang ceiling, minutes on.
     fn receive(&mut self) -> Value {
-        self.try_receive().expect("a message from the browser")
+        let message = self.try_receive().expect("a message from the browser");
+        if let Some(unloaded) = self.unloaded(&message) {
+            let named = {
+                let waits = self.waits.lock().expect("the waits");
+                let named: Vec<&str> = waits.iter().rev().map(|(_, what)| what.as_str()).collect();
+                named.join(", in ")
+            };
+            panic!(
+                "the page could not load one of its own: {unloaded}; so the wait for {named} ends here"
+            );
+        }
+        message
+    }
+
+    /// The browser's log line of a request of the page's own origin that
+    /// never got an answer (a `net::` error), where the test neither
+    /// failed it ([`Cdp::fail`]) nor expects it ([`Page::expects_wrong`]).
+    /// An answer of any status is an answer, and a request the page
+    /// aborted itself (`net::ERR_ABORTED`) is its own choice.
+    fn unloaded(&self, message: &Value) -> Option<String> {
+        let own = self.own.as_deref()?;
+        let entry = &message["params"]["entry"];
+        let url = entry["url"].as_str()?;
+        let text = entry["text"].as_str()?;
+        let line = wrong(message)?;
+        let unloaded = message["method"] == "Log.entryAdded"
+            && entry["source"] == "network"
+            && url
+                .strip_prefix(own)
+                .is_some_and(|rest| rest.starts_with('/'))
+            && text.contains("net::ERR_")
+            && !text.contains("net::ERR_ABORTED")
+            && !self.failed.iter().any(|failed| failed == url)
+            && !self.expected.iter().any(|part| line.contains(part));
+        unloaded.then(|| format!("{url} ({text})"))
     }
 
     /// [`Cdp::receive`], or why the socket gave no message: the browser
@@ -409,6 +462,9 @@ impl Cdp {
     /// A held request fails in the page, as the network would fail it:
     /// `reason` is the protocol's word (`ConnectionReset`).
     pub fn fail(&mut self, held: &Value, reason: &str) {
+        if let Some(url) = held["params"]["request"]["url"].as_str() {
+            self.failed.push(url.to_string());
+        }
         let failed = self.asked(
             "Fetch.failRequest",
             json!({ "requestId": held["params"]["requestId"], "errorReason": reason }),
@@ -677,8 +733,6 @@ pub struct Page {
     pub cdp: Cdp,
     /// The loader of the document the page holds.
     loader: Value,
-    /// A part of each thing the test expects the page to say went wrong.
-    expected: Vec<String>,
 }
 
 /// As a test ends, what its page said went wrong ([`wrong`]). A test that
@@ -703,7 +757,7 @@ impl Drop for Page {
             .cdp
             .said_wrong()
             .into_iter()
-            .filter(|line| !self.expected.iter().any(|part| line.contains(part)))
+            .filter(|line| !self.cdp.expected.iter().any(|part| line.contains(part)))
             .collect();
         assert!(
             unexpected.is_empty(),
@@ -720,7 +774,7 @@ impl Page {
     /// before the page says it, such a line does not fail the test as it
     /// ends.
     pub fn expects_wrong(&mut self, part: &str) {
-        self.expected.push(part.to_string());
+        self.cdp.expected.push(part.to_string());
     }
 
     pub fn open(profile: &std::path::Path, url: &str) -> Page {
@@ -771,13 +825,14 @@ impl Page {
         Page {
             _browser: browser,
             cdp,
-            expected: Vec::new(),
             loader: Value::Null,
         }
     }
 
-    /// Load `url` and wait for its document's load.
+    /// Load `url` and wait for its document's load. Its origin is the
+    /// page's own from here on ([`Cdp::unloaded`]).
     pub fn navigate(&mut self, url: &str) {
+        self.cdp.own = origin(url);
         let navigated = self.cdp.call("Page.navigate", json!({ "url": url }));
         let loader = navigated["loaderId"].clone();
         assert!(
@@ -811,6 +866,13 @@ impl Page {
             }
         }
     }
+}
+
+/// `url`'s origin (`http://127.0.0.1:58200`), where it has one.
+fn origin(url: &str) -> Option<String> {
+    let (scheme, rest) = url.split_once("://")?;
+    let host = rest.split(['/', '?', '#']).next()?;
+    (!host.is_empty()).then(|| format!("{scheme}://{host}"))
 }
 
 // ---- the browser (the browser-driven check, C187) ---------------------
