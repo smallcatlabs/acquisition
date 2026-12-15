@@ -73,16 +73,18 @@ impl Drop for Scratch {
 /// holds a folder for good costs it once, named.
 pub const SCRATCH_REMOVAL: Duration = Duration::from_secs(10);
 
-/// Remove `path`, tried every 100 ms until it is gone or `within` has
-/// passed (at zero, tried once: C137). A folder still there then is said
-/// with the error's own words: a test not already failing fails with it,
-/// and one that is has it printed beside its failure.
+/// Remove `path`, tried every 100 ms until the removal says it is done,
+/// or says nothing is there, or `within` has passed (at zero, tried once:
+/// C137). Nothing else counts as gone: a lookup that fails is no absence,
+/// so none is asked (#446). The removal's last error is then said in its
+/// own words: a test not already failing fails with it, and one that is
+/// has it printed beside its failure.
 pub fn remove_scratch(path: &Path, within: Duration) {
     let deadline = Instant::now() + within;
     let left = loop {
         match std::fs::remove_dir_all(path) {
             Ok(()) => return,
-            Err(_) if !path.exists() => return,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return,
             Err(e) if Instant::now() >= deadline => break e,
             Err(_) => std::thread::sleep(Duration::from_millis(100)),
         }

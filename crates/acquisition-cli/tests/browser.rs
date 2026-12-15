@@ -2016,9 +2016,12 @@ fn no_browser_found_is_a_refusal_naming_the_variable_and_each_path() {
 /// holds it a moment longer, as a killed browser's own children hold its
 /// profile on Windows; and one still held when the removal stops trying
 /// fails its test, naming the folder and the error in the system's own
-/// words, where it used to be left behind in silence. The second half
-/// stops trying at once (a bound of zero), so the test never waits out
-/// the drop's own bound.
+/// words, where it used to be left behind in silence. So does one whose
+/// parent cannot be searched (on Unix), where a lookup of whether the
+/// folder is there fails as the removal does: a failed lookup is no
+/// absence, and the folder is still there. The failing halves stop trying
+/// at once (a bound of zero), so the test never waits out the drop's own
+/// bound.
 #[test]
 fn a_scratch_held_a_moment_is_removed_and_one_held_on_fails_its_test_naming_it() {
     let scratch = harness::scratch("scratchheld");
@@ -2030,7 +2033,11 @@ fn a_scratch_held_a_moment_is_removed_and_one_held_on_fails_its_test_naming_it()
     });
     drop(scratch);
     releaser.join().expect("the releaser");
-    assert!(!path.exists(), "{} was left behind", path.display());
+    assert!(
+        !path.try_exists().expect("a lookup of the folder"),
+        "{} was left behind",
+        path.display()
+    );
 
     let scratch = harness::scratch("scratchheld");
     let release = held_against_removal(&scratch.0);
@@ -2044,6 +2051,38 @@ fn a_scratch_held_a_moment_is_removed_and_one_held_on_fails_its_test_naming_it()
     assert!(said.contains(&scratch.0.display().to_string()), "{said}");
     assert!(said.contains(&own), "{said}");
     release();
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        let scratch = harness::scratch("scratchunsearched");
+        let parent = scratch.0.join("parent");
+        let hidden = parent.join("hidden");
+        std::fs::create_dir_all(&hidden).expect("the folder");
+        let mode = |mode| std::fs::Permissions::from_mode(mode);
+        std::fs::set_permissions(&parent, mode(0o600)).expect("the parent made unsearchable");
+        assert!(
+            hidden.try_exists().is_err(),
+            "a lookup of {} was meant to fail",
+            hidden.display()
+        );
+        let own = std::fs::remove_dir_all(&hidden)
+            .expect_err("a folder under an unsearchable parent is not removed")
+            .to_string();
+        let said = std::panic::catch_unwind(|| {
+            harness::remove_scratch(&hidden, std::time::Duration::ZERO)
+        })
+        .expect_err("a folder the removal could not reach fails its test");
+        std::fs::set_permissions(&parent, mode(0o755)).expect("the parent made searchable");
+        let said = said.downcast_ref::<String>().expect("the failure's words");
+        assert!(said.contains(&hidden.display().to_string()), "{said}");
+        assert!(said.contains(&own), "{said}");
+        assert!(
+            hidden.try_exists().expect("a lookup of the folder"),
+            "{} was removed",
+            hidden.display()
+        );
+    }
 }
 
 /// Hold `dir` against its removal until the closure returned is called:
