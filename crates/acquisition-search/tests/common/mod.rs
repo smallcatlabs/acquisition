@@ -358,6 +358,11 @@ pub fn held_to_fresh<C: std::borrow::Borrow<Corpus>>(
             item.id()
         );
     }
+    // and a total's row left out of a line before it is asked anything
+    // reads nothing of the line asked as if it were not: the answer read
+    // afresh is read past the same cut, so this alone holds it
+    // (`totals::cut_reads_nothing`), over every line every test loads
+    acquisition_search::totals::cut_reads_nothing(held).unwrap_or_else(|e| panic!("{e}"));
     // and the kept form holds every item of it: what is kept of each
     // location's comes back from its block as it was (`kept.rs`)
     let items: Vec<_> = held.items().collect();

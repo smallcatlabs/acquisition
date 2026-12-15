@@ -897,9 +897,7 @@ fn line_in_total(total: &Total, line: LineRef<'_>) -> Vec<(usize, RowRead)> {
         .iter()
         .enumerate()
         .filter_map(|(at, row)| {
-            // a row that compares no slot and names no template of the
-            // line reads nothing of it, read whole or by row
-            if row.group.selects_only && !row.group.selector.may_hold(line) {
+            if cut(row, line) {
                 return None;
             }
             let selector = row.group.selector.of(line);
@@ -922,6 +920,50 @@ fn line_in_total(total: &Total, line: LineRef<'_>) -> Vec<(usize, RowRead)> {
             (read.picked || read.parts.iter().any(|p| !p.is_nothing())).then_some((at, read))
         })
         .collect()
+}
+
+/// Whether a row of a total is left out of what `line` adds before it is
+/// asked anything: a row that compares no slot and names no template of
+/// the line reads nothing of it, read whole or by row
+/// (`group::Asked::may_hold`). Held by [`cut_reads_nothing`].
+fn cut(row: &totals::Row, line: LineRef<'_>) -> bool {
+    row.group.selects_only && !row.group.selector.may_hold(line)
+}
+
+/// Over every line of `corpus` and every row of every shipped total, a
+/// row `line_in_total` leaves out (`cut`) reads nothing of the line
+/// asked as if it were not: its selector is a no and each slot it sums
+/// adds nothing. The cut sits below both readings (`readings.rs`), so the
+/// answer read afresh cannot see it; this is what holds it. How many cuts
+/// were held, or the first that reads something. For the tests alone.
+pub fn cut_reads_nothing(corpus: &crate::Corpus) -> Result<usize, String> {
+    let table = table().map_err(|e| e.to_string())?;
+    let mut held = 0;
+    for item in corpus.items() {
+        for line in item.body().lines() {
+            for total in table.totals() {
+                for row in total.rows.iter().filter(|row| cut(row, line)) {
+                    held += 1;
+                    // the slots `line_in_total` reads
+                    let (ranged, own) = ([Some("low"), Some("high")], [row.slot.as_deref()]);
+                    let slots: &[Option<&str>] = if total.ranged { &ranged } else { &own };
+                    let reads = row.group.selector.of(line) != Truth::False
+                        || slots.iter().any(|slot| {
+                            !eval::Added::of_line(&row.group, *slot, line).is_nothing()
+                        });
+                    if reads {
+                        return Err(format!(
+                            "a row of {} left out of {}'s line `{}` reads it",
+                            total.name,
+                            item.id(),
+                            line.names().next().unwrap_or_default()
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    Ok(held)
 }
 
 // ---- readings of other totals -------------------------------------------------------------------------

@@ -186,6 +186,9 @@ use crate::group::{self, Group, Truth};
 use crate::tree::{self, Node};
 use crate::{print, template};
 
+// what holds the cut a total's row is left out of a line by, for the tests
+pub use crate::pseudo::cut_reads_nothing;
+
 /// The table this build ships, verbatim (the reviewed file).
 pub const TOTALS_TABLE_TOML: &str = include_str!("../reference/totals-v6.toml");
 
