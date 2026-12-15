@@ -254,16 +254,6 @@ pub enum RetryAfter {
 }
 
 impl RetryAfter {
-    pub fn seconds(&self) -> Option<u64> {
-        match self {
-            RetryAfter::Acceptable { seconds } => Some(*seconds),
-            RetryAfter::Missing
-            | RetryAfter::Malformed { .. }
-            | RetryAfter::Negative { .. }
-            | RetryAfter::OverCap { .. } => None,
-        }
-    }
-
     /// The number of seconds the header itself carried, for the status
     /// (invariant 2: report what the server said, never the hold's own
     /// arithmetic). An over-cap value is reported as sent; a missing,
