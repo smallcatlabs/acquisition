@@ -114,5 +114,26 @@ class Parsing(unittest.TestCase):
         self.assertEqual(resident.held({"dirty": 5, "swapped": 2}), 7)
 
 
+class Staging(unittest.TestCase):
+    """A landing's stage ends where its asking fails: it lets no example
+    go and waits on nothing, so the caller's cleanup stops both children."""
+
+    def test_a_named_that_fails_first_fails_the_stage(self):
+        class Program:
+            def ask(self, name):
+                raise OSError("the program answered 500")
+
+        class Example:
+            went = False
+
+            def go(self):
+                Example.went = True
+
+        with self.assertRaises(SystemExit) as failed:
+            resident.stage(Program(), Example(), lambda: 0)
+        self.assertIn("`named` failed", str(failed.exception))
+        self.assertFalse(Example.went)
+
+
 if __name__ == "__main__":
     unittest.main()

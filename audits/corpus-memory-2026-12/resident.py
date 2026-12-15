@@ -416,22 +416,33 @@ def stage(p, example, facts):
     is answered and the `named` then in flight has answered. Returns the
     load's ask and, by the driver's clock in ms from the let-go, when the
     record landed and when each ask began and ended."""
-    stop, named, asking = threading.Event(), [], [None]
+    stop, named, asking, failed = threading.Event(), [], [None], []
 
     def again():
-        while not stop.is_set():
-            asking[0] = began = time.perf_counter()
-            p.ask("named")
-            asking[0] = None
-            named.append((began, time.perf_counter()))
+        # an ask that fails ends the asking and is the stage's failure:
+        # the stage waits on `named`, and would wait for ever on an asker
+        # that died
+        try:
+            while not stop.is_set():
+                asking[0] = began = time.perf_counter()
+                p.ask("named")
+                asking[0] = None
+                named.append((began, time.perf_counter()))
+        except BaseException as e:  # SystemExit of `fail` among them
+            failed.append(e)
     asker = threading.Thread(target=again)
     asker.start()
     try:
         # let go once a `named` has been in flight 20 ms, or half the last
         # one's time where that is less, so it has its corpus before the
         # landing as the record lands, some ms after
+        staged = time.perf_counter()
         while not (named and asking[0] and
                    time.perf_counter() - asking[0] > min(IN_FLIGHT, (named[-1][1] - named[-1][0]) / 2)):
+            if failed:
+                fail(f"`named` failed before the landing was staged: {failed[0]}")
+            if time.perf_counter() - staged > 600:
+                fail("no `named` was answered and asked again in ten minutes")
             time.sleep(0.0005)
         before = facts()
         let_go = time.perf_counter()
@@ -446,6 +457,8 @@ def stage(p, example, facts):
     finally:
         stop.set()
         asker.join()
+    if failed:
+        fail(f"`named` failed beside the load: {failed[0]}")
 
     def at(t):
         return round((t - let_go) * 1000, 1)
