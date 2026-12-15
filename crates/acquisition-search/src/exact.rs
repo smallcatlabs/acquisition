@@ -340,6 +340,12 @@ fn units(value: f64) -> i128 {
 }
 
 fn read_back(units: i128) -> f64 {
+    // units a float holds exactly, divided by the units of one, round once
+    // to the float nearest the decimal, which is what its text parses to
+    // (`reading_back_is_the_decimals_text_parsed`)
+    if units.unsigned_abs() <= 1 << f64::MANTISSA_DIGITS {
+        return units as f64 / UNITS;
+    }
     let sign = if units < 0 { "-" } else { "" };
     let (units, one) = (units.unsigned_abs(), UNITS as u128);
     format!("{sign}{}.{:05}", units / one, units % one)
@@ -355,7 +361,7 @@ pub(crate) fn mean(low: f64, high: f64) -> f64 {
 
 #[cfg(test)]
 mod tests {
-    use super::{Exact, Ratio, mean, read_number, reads};
+    use super::{Exact, Ratio, mean, read_back, read_number, reads};
     use crate::tree::Number;
 
     /// The sum of displayed numbers, as a float to compare: each's units
@@ -402,6 +408,32 @@ mod tests {
         assert_eq!(sum([0.5, 0.25]), 0.75);
         assert_eq!(sum([1e-5]), 0.00001);
         assert_eq!(sum([84.0, 70.0]), 154.0);
+    }
+
+    /// A number read back from its units is the float its decimal's text
+    /// parses to, at the edge of what a float holds whole and on each side
+    /// of it, and over a spread of units between.
+    #[test]
+    fn reading_back_is_the_decimals_text_parsed() {
+        let text = |units: i128| {
+            let sign = if units < 0 { "-" } else { "" };
+            let (units, one) = (units.unsigned_abs(), 100_000u128);
+            format!("{sign}{}.{:05}", units / one, units % one)
+                .parse::<f64>()
+                .unwrap_or(f64::NAN)
+        };
+        let edge = 1i128 << f64::MANTISSA_DIGITS;
+        let mut units: Vec<i128> = (-3..=3).flat_map(|d| [edge + d, d]).collect();
+        let mut next = 0x9E37_79B9_7F4A_7C15_u64;
+        for _ in 0..200_000 {
+            next = next.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+            let width = next % 54;
+            let u = i128::from((next >> 8) & ((1u64 << width) - 1).max(1));
+            units.extend([u, -u]);
+        }
+        for u in units {
+            assert_eq!(read_back(u).to_bits(), text(u).to_bits(), "{u} units");
+        }
     }
 
     /// A weight is applied in halves and stays exact on what the table
