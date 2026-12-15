@@ -621,21 +621,21 @@ alone under `caffeinate -i`, begun with the load average's first figure
 under 2 (1.39 to 1.99 across the 32 readings and samples), the mock provider, no daemon and
 no keyring. The driver is
 `audits/corpus-memory-2026-12/resident.py`, its readings under
-`~/.cache/acq-investigation/layout-6/final`. With
-`R="python3 -I audits/corpus-memory-2026-12/resident.py"`,
-`W=~/.cache/acq-investigation/layout-6/worlds` and
-`OUT=~/.cache/acq-investigation/layout-6/final`, for each world
-`owner-1000000` then `w1000000`, each program `web`, `mcp`, `desktop` and
-each phase in this order:
+`~/.cache/acq-investigation/layout-6/final`. In zsh or bash, from the
+tree's root, for each world `owner-1000000` then `w1000000` (`world=`),
+each program `web`, `mcp`, `desktop` (`program=`) and each phase in this
+order:
 
 ```sh
-$R <program> asks    $W/<world> --out $OUT   # held, then the asks
-$R <program> reload  $W/<world> --out $OUT   # web and mcp: 40 loads by membership
-$R <program> landing $W/<world> --out $OUT   # 40 landings, each then a search
-$R <program> alone   $W/<world> --out $OUT   # the doubling to a whole load
-$R <program> worst   $W/<world> --out $OUT   # the same, `named` asked throughout
-$R web sample $W/owner-1000000 --out $OUT --ask named     # and mcp scoped, desktop line, desktop named
-MallocLargeCache=0 $R mcp asks $W/owner-1000000 --out ~/.cache/acq-investigation/layout-6/large-cache-off   # and desktop
+resident() { python3 -I audits/corpus-memory-2026-12/resident.py "$@"; }
+W=~/.cache/acq-investigation/layout-6/worlds OUT=~/.cache/acq-investigation/layout-6/final
+resident $program asks    $W/$world --out $OUT   # held, then the asks
+resident $program reload  $W/$world --out $OUT   # web and mcp: 40 loads by membership
+resident $program landing $W/$world --out $OUT   # 40 landings, each then a search
+resident $program alone   $W/$world --out $OUT   # the doubling to a whole load
+resident $program worst   $W/$world --out $OUT   # the same, `named` asked throughout
+resident web sample $W/owner-1000000 --out $OUT --ask named     # and mcp scoped, desktop line, desktop named
+MallocLargeCache=0 resident mcp asks $W/owner-1000000 --out ~/.cache/acq-investigation/layout-6/large-cache-off   # and desktop
 ```
 
 Every reading exited 0 and every program it started was stopped by its
@@ -838,8 +838,9 @@ explains each.**
 ### For each program
 
 - **`acq web` holds C229's memory**, at the floor and at the ceiling:
-  its most is the whole load, 795 (803 at `w1000000`), 926 at the
-  ceiling, its footprint's peak 845 with `named` asked. **Its time holds
+  its most is 844 MB, at `w1000000` with `named` asked (795 and 803 the
+  whole load alone at the two worlds), 926 at the ceiling, its
+  footprint's peak 845. **Its time holds
   for the search and not for its client's wait at one ask**: `named` at
   `owner-1000000` waits 135 to 141 ms, 40 over, because the page asks
   the search twice; the search itself is about 70 ms. Every other wait is
