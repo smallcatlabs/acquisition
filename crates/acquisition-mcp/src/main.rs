@@ -197,6 +197,14 @@ use crate::server::AcqMcp;
 /// The channel every intent write from this binary is stamped with (C65).
 const WRITTEN_VIA: &str = "mcp";
 
+/// C213 — this program allocates through mimalloc, as `acq` does: it
+/// holds a corpus and replaces it, and macOS's allocator keeps the large
+/// blocks a replaced corpus frees where mimalloc uses them again. A
+/// global allocator is a program's, and no library crate links one. It
+/// reads the `MIMALLOC_*` variables of the environment.
+#[global_allocator]
+static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 #[tokio::main]
 async fn main() -> Result<()> {
     // C88: refused before serving — the host shows the line.

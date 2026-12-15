@@ -5,7 +5,7 @@
 //! where nothing is at its path), and prints JSON lines.
 //! `audits/corpus-memory-2026-12/measure.py` drives it and reads the
 //! process from outside; it allocates through the system's allocator and
-//! counts nothing of its own (C213, one program declares an allocator).
+//! counts nothing of its own (C213, the programs' allocator).
 //! Never in the gate; run alone on the machine (C185, a measurement runs
 //! alone).
 //!

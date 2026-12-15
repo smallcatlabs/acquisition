@@ -28,8 +28,8 @@
 # daemon links, one of them named as the transport crate is; a member but the daemon linking the transport crate; and
 # the transport crate linking a member; the table's other rows refuse
 # rusqlite declared by a member but the store, SQLite's own crate by a
-# member, and keyring by a member but
-# the daemon, in its tests too; the listener's edges (§5, C207)
+# member, keyring by a member but
+# the daemon, in its tests too, and mimalloc by a library or the daemon; the listener's edges (§5, C207)
 # refuse the listener's crate linking a member and the MCP, the daemon or
 # the search linking it; any other HTTP client,
 # a stand-in under a client's name, declared by a member, reached
@@ -47,9 +47,10 @@
 # excluded mutant's line, change the code where one stands (a guard
 # renamed or lengthened, an operator widened), and list an exclusion the
 # check cannot place (a whole function, an escape that is a class, no
-# line). Check 18's cases take the allocator's declaration from the CLI,
-# give it the system's, and declare one in another program and in an
-# example; a comment that names the attribute passes. The TLS stack's cases (§5, C169)
+# line). Check 18's cases take the allocator's declaration from the CLI
+# and from the window, give the MCP server the system's, and declare one
+# in the daemon, a second in a program and one in an example; a comment
+# that names the attribute passes. The TLS stack's cases (§5, C169)
 # give the one client another stack by each way the check reads: a
 # feature added to the transport's reqwest line or dropped from it, the
 # daemon's dev line alone moved, the native backend or the native roots
@@ -87,7 +88,8 @@ files=(Cargo.toml Cargo.lock crates/acquisition-plan/Cargo.toml crates/acquisiti
        crates/acquisition-daemon/src/ratelimit.rs crates/acquisition-daemon/src/auth.rs crates/acquisition-daemon/src/daemon/kinds.rs
        crates/acquisition-transport/Cargo.toml crates/acquisition-daemon/src/ratelimit/choke.rs crates/acquisition-daemon/src/daemon.rs
        .cargo/mutants.toml crates/acquisition-daemon/src/ratelimit/limiter.rs crates/acquisition-loopback/Cargo.toml
-       crates/acquisition-window/Cargo.toml crates/acquisition-desktop/Cargo.toml crates/acquisition-cli/src/main.rs)
+       crates/acquisition-window/Cargo.toml crates/acquisition-desktop/Cargo.toml crates/acquisition-cli/src/main.rs
+       crates/acquisition-mcp/src/main.rs crates/acquisition-desktop/src/main.rs)
 for f in "${files[@]}"; do mkdir -p "$scratch/keep/$(dirname "$f")"; cp "$f" "$scratch/keep/$f"; done
 restore() {
   local f
@@ -239,6 +241,10 @@ run_case 'a second member declares rusqlite'                     refuse 'rusqlit
 run_case 'a member declares SQLite'"'"'s own crate'                   refuse 'libsqlite3-sys         is linked by acquisition-plan (normal, ' adddep crates/acquisition-plan/Cargo.toml 'libsqlite3-sys = "0.40"'
 run_case 'a second member declares keyring'                      refuse 'keyring                is linked by acquisition-cli (normal, ' adddep crates/acquisition-cli/Cargo.toml 'keyring = "3"'
 run_case 'a member'"'"'s tests declare keyring'                      refuse 'keyring                is linked by acquisition-cli (dev, ' adddep crates/acquisition-cli/Cargo.toml 'keyring = "3"' '[dev-dependencies]'
+# mimalloc (C213) is the three programs' that hold a corpus, never a
+# library's or the daemon's; check 18's cases take an edge away.
+run_case 'a library declares mimalloc'                           refuse 'mimalloc               is linked by acquisition-search (normal, ' adddep crates/acquisition-search/Cargo.toml 'mimalloc.workspace = true'
+run_case 'the daemon declares mimalloc'                          refuse 'mimalloc               is linked by acquisition-daemon (normal, ' adddep crates/acquisition-daemon/Cargo.toml 'mimalloc.workspace = true'
 run_case 'a frontend links the transport crate'                  refuse 'acquisition-transport  is linked by acquisition-cli' adddep crates/acquisition-cli/Cargo.toml "$TP"
 run_case 'the client links the transport crate'                  refuse 'acquisition-transport  is linked by acquisition-cli acquisition-client' adddep crates/acquisition-client/Cargo.toml "$TP"
 run_case 'the transport crate links a member'                    refuse 'acquisition-transport  links acquisition-protocol' adddep crates/acquisition-transport/Cargo.toml 'acquisition-protocol = { path = "../acquisition-protocol" }'
@@ -610,13 +616,18 @@ run_case 'an example opens a facts file by its username'         refuse "$FA" wo
 run_case 'a test names the file a username gives'                pass   'ok      facts files' words crates/acquisition-daemon/src/daemon/tests/zz_breaker.rs 'fn f(dir: &std::path::Path) { let _ = acquisition_store::index::account_path(dir, "Alice#1234"); }\n'
 run_case 'a name that only contains it'                          pass   'ok      facts files' words crates/acquisition-cli/src/zz_breaker.rs 'fn my_account_path() {}\n'
 
-echo '== the code: one program declares an allocator (check 18, C213)'
-AL='`#[global_allocator]` stands once, in crates/acquisition-cli/src/main.rs'
-run_case 'the allocator as it stands'                            pass   'ok      allocator' none
+echo '== the code: the programs that hold a corpus declare their allocator (check 18, C213)'
+AL='`#[global_allocator]` stands once in each of crates/acquisition-cli/src/main.rs'
+run_case 'the allocators as they stand'                          pass   'ok      allocator' none
 run_case 'the CLI declares none and still links the crate'       refuse "$AL" drift crates/acquisition-cli/src/main.rs '#[global_allocator]
 ' ''
-run_case 'the CLI declares the system'"'"'s'                     refuse "$AL" drift crates/acquisition-cli/src/main.rs 'static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;' 'static ALLOCATOR: std::alloc::System = std::alloc::System;'
-run_case 'another program declares one'                          refuse "$AL" words crates/acquisition-mcp/src/zz_breaker.rs '#[global_allocator]\nstatic A: std::alloc::System = std::alloc::System;\n'
+run_case 'the window declares none and still links the crate'    refuse "$AL" drift crates/acquisition-desktop/src/main.rs '#[global_allocator]
+' ''
+run_case 'a program that declares it drops the edge'             refuse 'mimalloc               is linked by no acquisition-mcp in a normal edge' drift crates/acquisition-mcp/Cargo.toml 'mimalloc.workspace = true
+' ''
+run_case 'the MCP server declares the system'"'"'s'                refuse "$AL" drift crates/acquisition-mcp/src/main.rs 'static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;' 'static ALLOCATOR: std::alloc::System = std::alloc::System;'
+run_case 'the daemon declares one'                               refuse "$AL" words crates/acquisition-daemon/src/zz_breaker.rs '#[global_allocator]\nstatic A: std::alloc::System = std::alloc::System;\n'
+run_case 'a program declares a second'                           refuse "$AL" words crates/acquisition-mcp/src/zz_breaker.rs '#[global_allocator]\nstatic A: std::alloc::System = std::alloc::System;\n'
 run_case 'an example declares one'                               refuse "$AL" words crates/acquisition-search/examples/zz_breaker.rs '    #[global_allocator]\nstatic A: std::alloc::System = std::alloc::System;\nfn main() {}\n'
 run_case 'a comment that names the attribute'                    pass   'ok      allocator' words crates/acquisition-mcp/src/zz_breaker.rs '// no `#[global_allocator]` here\n'
 

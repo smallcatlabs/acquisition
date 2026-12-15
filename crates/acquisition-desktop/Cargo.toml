@@ -30,6 +30,8 @@ acquisition-store = { path = "../acquisition-store" }
 tokio.workspace = true
 serde_json.workspace = true
 anyhow.workspace = true
+# the allocator of this program (C213)
+mimalloc.workspace = true
 clap.workspace = true
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "query", "form"] }
 

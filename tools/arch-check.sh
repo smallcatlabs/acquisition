@@ -13,8 +13,9 @@
 #      itself — each forbidden edge refused at any depth; the
 #      dependencies one crate alone links, one table of rows: reqwest by
 #      the transport crate (C161), rusqlite by the store (C48), keyring
-#      by the daemon (invariant 5), mimalloc by the CLI (C213), each in a
-#      normal or build edge, with the dev edges its row allows; and the
+#      by the daemon (invariant 5), mimalloc by the three programs that
+#      hold a corpus (C213), each in a normal or build edge, with the dev
+#      edges its row allows; and the
 #      one HTTP client's crate
 #      (C161): the transport crate, which links no member and which no
 #      member but the daemon links, and no member reaching any HTTP
@@ -91,11 +92,12 @@
 #      production source and no example outside the store's index module
 #      names the file a username gives.
 #
-#  18. One program declares an allocator (C213): `#[global_allocator]`
-#      stands once in the crates' sources, in the CLI's `main.rs`, over a
-#      static of mimalloc's. Check 5's rows hold who links the crate;
-#      this holds that the one program that links it allocates through
-#      it, and that no other program declares another.
+#  18. The programs that hold a corpus declare their allocator (C213):
+#      `#[global_allocator]` stands once in each of the `main.rs` of
+#      `acq`, `acq-mcp` and `acq-desktop`, over a static of mimalloc's,
+#      and nowhere else in the crates' sources. Check 5's rows hold who
+#      links the crate; this holds that each program that links it
+#      allocates through it, and that no other program declares one.
 #
 # Exit 1 on any failure; the report names each offender.
 set -euo pipefail
@@ -244,23 +246,24 @@ fi
 # The dependencies one crate alone links: each row is the one
 # property "D enters the graph through M", which a boundary of its own
 # holds (C161: the one HTTP client; C48: the one reader of the SQLite
-# schema; invariant 5: the one keeper of the tokens). A row is
-# tab-separated: the dependency, by name at any version; the one package
-# whose normal or build edge may link it (a member, known by its id, or a
-# crate outside the workspace, by its name: libsqlite3-sys is
-# rusqlite's, which a row above holds to the store); whose dev edge may
-# name it (a member, `any`, or `none`); and why. `linked_by_one` below holds each
-# row against every package's edges, member or not, so a crate outside
-# the workspace that links D, linked by a member, is refused by its own
-# edge; and an empty answer is refused, since each row's one package
-# links D in every build.
+# schema; invariant 5: the one keeper of the tokens; C213: a program's
+# allocator, which the programs that declare it link, never a library).
+# A row is tab-separated: the dependency, by name at any version; the
+# packages whose normal or build edge may link it, space-separated (a
+# member, known by its id, or a crate outside the workspace, by its
+# name: libsqlite3-sys is rusqlite's, which a row above holds to the
+# store); whose dev edge may name it (a member, `any`, or `none`); and
+# why. `linked_only_by` below holds each row against every package's
+# edges, member or not, so a crate outside the workspace that links D,
+# linked by a member, is refused by its own edge; and an empty answer is
+# refused, since each package a row names links D in every build.
 sole_links=(
   "reqwest	acquisition-transport	acquisition-daemon	reqwest is linked in a normal or build edge by acquisition-transport alone, the one production transport, and as a dev-dependency by the daemon's tests alone; send through the choke point, which owns that transport (C161, C1)"
   "rusqlite	acquisition-store	any	rusqlite is linked in a normal or build edge by acquisition-store alone, the one reader and writer of the SQLite schema, which is no surface; a crate's tests may link it to build a store (C48)"
   "libsqlite3-sys	rusqlite	none	libsqlite3-sys, the SQLite library most bindings build on, is linked by rusqlite alone, which only the store links: a second binding over it is a second reader of the schema (C48)"
   "keyring	acquisition-daemon	none	keyring is linked by acquisition-daemon alone, the one keeper of the refresh tokens, which never rest anywhere else (invariant 5)"
-  "mimalloc	acquisition-cli	none	mimalloc is linked by acquisition-cli alone, the one program that declares it its allocator: a global allocator is a program's, and a library that links one chooses for every program above it (C213)"
-  "libmimalloc-sys	mimalloc	none	libmimalloc-sys, the allocator's own code, is linked by mimalloc alone, which only the CLI links (C213)"
+  "mimalloc	acquisition-cli acquisition-mcp acquisition-desktop	none	mimalloc is linked by acquisition-cli, acquisition-mcp and acquisition-desktop alone, the programs that declare it their allocator: a global allocator is a program's, and a library that links one chooses for every program above it (C213)"
+  "libmimalloc-sys	mimalloc	none	libmimalloc-sys, the allocator's own code, is linked by mimalloc alone, which only the programs that declare it link (C213)"
 )
 sole_names=''
 for row in "${sole_links[@]}"; do sole_names+="${row%%	*} "; done
@@ -284,7 +287,7 @@ fi
 # packages it reaches — its direct edges of every kind, then normal and
 # build edges at any depth, as the closure above walks — with the
 # transport crate's node never entered, and the daemon's one dev edge to
-# reqwest (its tests' socket client, which `linked_by_one` below holds) not
+# reqwest (its tests' socket client, which `linked_only_by` below holds) not
 # taken. One `read <member>` line per member walked, then one `reach
 # <member> <name> <path by names>` line per package it reaches whose name
 # is in `$clients` (a crate that is an HTTP client, or a client's
@@ -456,7 +459,7 @@ member_id() {  # member_id <member>: its package id, from its own closure row
   done <<<"$table"
 }
 # The transport edges' helpers (`only_self`'s allow-list, `no_member`,
-# `linked_by_one`) identify a package by its id, never its name alone.
+# `linked_only_by`) identify a package by its id, never its name alone.
 only_self() {  # only_self <package> <why> [<member>...]: no other member reaches it, at any depth, but those named
   local pkg=$1 why=$2 k m n mi di path bad='' seen=' ' id allowed=' ' a
   shift 2
@@ -486,22 +489,31 @@ no_member() {  # no_member <package> <why>: it reaches no other workspace member
     fail=1; edge_bad=1
   fi
 }
-linked_by_one() {  # linked_by_one <name> <package> <dev: a member, any or none> <why>: every normal or build edge to it is the package's, every dev edge the dev member's
-  local name=$1 pkg=$2 dev=$3 why=$4 dep kind who wid bad='' linked=0 pid did=''
-  pid=$(member_id "$pkg") || true; [[ -z $pid ]] || named "$pkg"   # a member by its id; a crate outside, by its name
+linked_only_by() {  # linked_only_by <name> <packages> <dev: a member, any or none> <why>: every normal or build edge to it is one of the packages', each links it, every dev edge the dev member's
+  local name=$1 pkgs=$2 dev=$3 why=$4 dep kind who wid bad='' linked=' ' pkg pid ours did=''
+  for pkg in $pkgs; do
+    pid=$(member_id "$pkg") || true; [[ -z $pid ]] || named "$pkg"   # a member by its id; a crate outside, by its name
+  done
   case $dev in any | none) ;; *) named "$dev"; did=$(member_id "$dev") ;; esac
   while IFS=$'\t' read -r dep kind who wid; do
     [[ $dep == "$name" ]] || continue
     if [[ $kind == dev ]]; then
       [[ $dev == any || $wid == "$did" ]] || bad+="$who (dev, $wid) "
     else
-      [[ $wid == "$pid" || ( -z $pid && $who == "$pkg" ) ]] && linked=1 || bad+="$who ($kind, $wid) "
+      ours=''
+      for pkg in $pkgs; do
+        pid=$(member_id "$pkg") || true
+        [[ $wid == "$pid" || ( -z $pid && $who == "$pkg" ) ]] && { ours=1; linked+="$pkg "; }
+      done
+      [[ -n $ours ]] || bad+="$who ($kind, $wid) "
     fi
   done <<<"$sole_dependents"
-  if ((linked == 0)); then
-    printf 'EDGE    %-22s is linked by no %s in a normal edge — the graph was not read, or it left its crate (%s)\n' "$name" "$pkg" "$why"
-    fail=1; edge_bad=1
-  fi
+  for pkg in $pkgs; do
+    if [[ $linked != *" $pkg "* ]]; then
+      printf 'EDGE    %-22s is linked by no %s in a normal edge — the graph was not read, or it left its crate (%s)\n' "$name" "$pkg" "$why"
+      fail=1; edge_bad=1
+    fi
+  done
   if [[ -n $bad ]]; then
     printf 'EDGE    %-22s is linked by %s— %s\n' "$name" "$bad" "$why"
     fail=1; edge_bad=1
@@ -552,8 +564,8 @@ only_self acquisition-window 'no package links the crate of a window'"'"'s rules
 # the production graph through it alone; the daemon's tests that drive a
 # real socket take reqwest as the one dev edge.
 for row in "${sole_links[@]}"; do
-  IFS=$'\t' read -r sole_name sole_pkg sole_dev sole_why <<<"$row"
-  linked_by_one "$sole_name" "$sole_pkg" "$sole_dev" "$sole_why"
+  IFS=$'\t' read -r sole_name sole_pkgs sole_dev sole_why <<<"$row"
+  linked_only_by "$sole_name" "$sole_pkgs" "$sole_dev" "$sole_why"
 done
 no_member acquisition-transport 'the transport crate links no workspace crate: the daemon gives it the user-agent and the timeouts (C1, C161)'
 only_self acquisition-transport 'no package but acquisition-daemon links the transport crate, whose one caller is the choke point (C1, C161)' acquisition-daemon
@@ -656,7 +668,7 @@ if clock_hits=$(grep -rnE 'store::now|check_now|SystemTime|Instant::now' crates/
   fail=1; edge_bad=1
 fi
 if ((edge_bad == 0)); then
-  echo 'ok      dependencies  daemon ∌ client/planner/search/frontend, nothing ∌ daemon but itself, client ∌ daemon/planner, planner ∌ daemon/client/search/HTTP/async, search ∌ daemon/client/frontend/HTTP/async, store ∌ daemon/client/protocol/search/HTTP, daemon/protocol/client ∌ intent API, frontends ∌ the layer'"'"'s doors, protocol = serde only, reqwest only through transport, rusqlite only through the store, libsqlite3-sys only through rusqlite, keyring only through the daemon, mimalloc only through the CLI, no HTTP client but through transport, transport ∌ members, nothing ∌ transport but the daemon, the TLS stack as named, loopback ∌ members, nothing ∌ loopback but the CLI and the desktop, daemon/search ∌ loopback, window ∌ runtime/listener/HTTP/client/verbs/frontend, nothing ∌ window but the desktop, window ∌ doors/clock, frontends ∌ a listener of their own (C1, C34, C39, C41, C46, C48, C89, C161, C169, C207, C208, §2.1, invariant 5)'
+  echo 'ok      dependencies  daemon ∌ client/planner/search/frontend, nothing ∌ daemon but itself, client ∌ daemon/planner, planner ∌ daemon/client/search/HTTP/async, search ∌ daemon/client/frontend/HTTP/async, store ∌ daemon/client/protocol/search/HTTP, daemon/protocol/client ∌ intent API, frontends ∌ the layer'"'"'s doors, protocol = serde only, reqwest only through transport, rusqlite only through the store, libsqlite3-sys only through rusqlite, keyring only through the daemon, mimalloc only through the programs that hold a corpus, no HTTP client but through transport, transport ∌ members, nothing ∌ transport but the daemon, the TLS stack as named, loopback ∌ members, nothing ∌ loopback but the CLI and the desktop, daemon/search ∌ loopback, window ∌ runtime/listener/HTTP/client/verbs/frontend, nothing ∌ window but the desktop, window ∌ doors/clock, frontends ∌ a listener of their own (C1, C34, C39, C41, C46, C48, C89, C161, C169, C207, C208, §2.1, invariant 5)'
 fi
 
 # ---- 7. a group's meaning has one reader ---------------------------------
@@ -1326,21 +1338,25 @@ else
   printf 'ok      %-13s every production source and example opens an account'"'"'s facts file by its entry, never by its username (C201)\n' 'facts files'
 fi
 
-# ---- 18. one program declares an allocator ------------------------------
-# C213 (`acq` allocates through mimalloc, and every other program keeps
-# its system's allocator): the attribute once in the crates' sources, in
-# the CLI's `main.rs`, and the static under it mimalloc's. The dependency
-# rows of check 5 pass with the declaration deleted, so the edge alone
-# does not hold the ruling.
-ALLOCATOR=crates/acquisition-cli/src/main.rs
-declared=$(grep -rnE '^[[:space:]]*#!?\[global_allocator\]' crates --include='*.rs' 2>/dev/null || true)
-if [[ $(printf '%s' "$declared" | grep -c . || true) != 1 || $declared != "$ALLOCATOR:"* ]] \
-   || ! grep -A1 -E '^#\[global_allocator\]$' "$ALLOCATOR" | grep -qE '^static [A-Z_]+: mimalloc::MiMalloc = mimalloc::MiMalloc;$'; then
-  echo "ALLOC   \`#[global_allocator]\` stands once, in $ALLOCATOR, over a static of \`mimalloc::MiMalloc\` — \`acq\` allocates through mimalloc and every other program keeps its system's allocator (C213); it stands at:"
+# ---- 18. the programs that hold a corpus declare their allocator -------
+# C213 (`acq`, `acq-mcp` and the desktop window allocate through
+# mimalloc, and the daemon keeps its system's): the attribute once in
+# each of their `main.rs` and nowhere else in the crates' sources, and the
+# static under each mimalloc's. The dependency rows of check 5 pass with
+# a declaration deleted, so the edge alone does not hold the ruling.
+ALLOCATORS='crates/acquisition-cli/src/main.rs crates/acquisition-desktop/src/main.rs crates/acquisition-mcp/src/main.rs'
+declared=$(grep -rnE '^[[:space:]]*#!?\[global_allocator\]' crates --include='*.rs' 2>/dev/null | LC_ALL=C sort || true)
+alloc_bad=''
+[[ $(printf '%s\n' "$declared" | cut -d: -f1 | tr '\n' ' ') == "$ALLOCATORS " ]] || alloc_bad=1
+for main in $ALLOCATORS; do
+  grep -A1 -E '^#\[global_allocator\]$' "$main" | grep -qE '^static [A-Z_]+: mimalloc::MiMalloc = mimalloc::MiMalloc;$' || alloc_bad=1
+done
+if [[ -n $alloc_bad ]]; then
+  echo "ALLOC   \`#[global_allocator]\` stands once in each of $ALLOCATORS, over a static of \`mimalloc::MiMalloc\`, and nowhere else — the programs that hold a corpus allocate through mimalloc and the daemon keeps its system's allocator (C213); it stands at:"
   printf '%s\n' "${declared:-          nowhere}" | cut -c1-160 | sed 's/^\([^ ]\)/          \1/'
   fail=1
 else
-  printf 'ok      %-13s one program declares an allocator, the CLI, and it is mimalloc (C213)\n' 'allocator'
+  printf 'ok      %-13s the three programs that hold a corpus declare an allocator, mimalloc, and no other does (C213)\n' 'allocator'
 fi
 
 exit $fail

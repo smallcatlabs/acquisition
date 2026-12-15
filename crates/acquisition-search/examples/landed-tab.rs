@@ -10,9 +10,9 @@
 //! check that answered with the corpus it had is no landing. It
 //! writes to the world it is given, and leaves it holding the items it
 //! held: `tools/ask-times.py` runs it after the asks. It allocates
-//! through the system's allocator, as the desktop window and the MCP
-//! server do; `acq web` allocates through mimalloc (C213), which this
-//! does not measure. Never in the gate; run alone on the machine (C185).
+//! through the system's allocator; the programs that hold a corpus
+//! allocate through mimalloc (C213), which this does not measure.
+//! Never in the gate; run alone on the machine (C185).
 //!
 //! ```sh
 //! cargo run --release -p acquisition-search --example landed-tab -- <store-dir> <responses.jsonl>
