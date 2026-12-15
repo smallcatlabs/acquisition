@@ -33,9 +33,12 @@ macOS under `caffeinate -i`. Linux and Windows are written, not yet run.
     alone    as `landing`, by `corpus-bytes doubling --idle` (32): texts that
              grow the tables until a landing's corpus is a whole load, which is
              the landing the example marks whole
-    worst    as `alone`, with `named` asked again and again throughout, so an
-             ask answers over the corpus before each landing as far as the
-             program lets one
+    worst    as `alone`, each landing staged (`stage`): `named` asked again
+             and again from before the example records it; the moment the
+             record is in the store, `empty` sent, which makes the program
+             load; `named` asked on until both have answered. Each ask's
+             start and end are written, so the reading shows what answered
+             while the load ran and what waited for it
     sample   its first search, then the ask --ask names (default `named`)
              again and again while `sample` reads the process for ten
              seconds: the samples under the program's handler of a search
@@ -55,9 +58,11 @@ MB and ms. No id, name or note of an item is written: counts, bytes and times.
 import importlib.util
 import json
 import os
+import pathlib
 import queue
 import re
 import signal
+import sqlite3
 import statistics
 import subprocess
 import sys
@@ -362,13 +367,17 @@ class Example:
         self.child = subprocess.Popen(line, env=env(world, os.path.dirname(log)), stdin=subprocess.PIPE,
                                       stdout=subprocess.PIPE, stderr=self.err)
 
-    def checkpoints(self):
+    def next(self):
+        """Its next checkpoint, at which it waits for `go`; None at its end."""
         for raw_line in self.child.stdout:
             line = json.loads(raw_line)
             if "checkpoint" in line:
-                yield line
-                self.child.stdin.write(b"\n")
-                self.child.stdin.flush()
+                return line
+        return None
+
+    def go(self):
+        self.child.stdin.write(b"\n")
+        self.child.stdin.flush()
 
     def stop(self):
         if self.child.poll() is None:
@@ -380,6 +389,75 @@ class Example:
                 self.child.wait()
         self.err.close()
         return self.child.returncode
+
+
+def facts_version(world):
+    """The world's facts' `PRAGMA data_version` as it stands, on a
+    connection of its own that only reads: it moves when another
+    connection commits there, so it tells the moment the example's record
+    lands, and reads nothing of the schema."""
+    mock = os.path.join(world, "mock")
+    names = [n for n in os.listdir(mock) if n.endswith(".db") and not n.endswith(".annotations.db")]
+    if len(names) != 1:
+        fail(f"{mock} holds {len(names)} facts files, not one")
+    con = sqlite3.connect(pathlib.Path(mock, names[0]).as_uri() + "?mode=ro", uri=True)
+    return lambda: con.execute("PRAGMA data_version").fetchone()[0]
+
+
+IN_FLIGHT = 0.02
+
+
+def stage(p, example, facts):
+    """One landing of `worst`, staged so the order is known: `named` asked
+    again and again, one answered and the next in flight; the example let go, so it records the
+    next landing; the moment that record is in the facts, the ask that
+    makes the program load (`empty`) sent; `named` asked on until that ask
+    is answered and the `named` then in flight has answered. Returns the
+    load's ask and, by the driver's clock in ms from the let-go, when the
+    record landed and when each ask began and ended."""
+    stop, named, asking = threading.Event(), [], [None]
+
+    def again():
+        while not stop.is_set():
+            asking[0] = began = time.perf_counter()
+            p.ask("named")
+            asking[0] = None
+            named.append((began, time.perf_counter()))
+    asker = threading.Thread(target=again)
+    asker.start()
+    try:
+        # let go once a `named` has been in flight 20 ms, or half the last
+        # one's time where that is less, so it has its corpus before the
+        # landing as the record lands, some ms after
+        while not (named and asking[0] and
+                   time.perf_counter() - asking[0] > min(IN_FLIGHT, (named[-1][1] - named[-1][0]) / 2)):
+            time.sleep(0.0005)
+        before = facts()
+        let_go = time.perf_counter()
+        example.go()
+        while facts() == before:
+            if time.perf_counter() - let_go > 600:
+                fail("the example recorded no landing in ten minutes")
+            time.sleep(0.0005)
+        landed = began = time.perf_counter()
+        ms, matched = p.ask("empty")
+        ended = time.perf_counter()
+    finally:
+        stop.set()
+        asker.join()
+
+    def at(t):
+        return round((t - let_go) * 1000, 1)
+    return {"ms": ms, "matched": matched, "landed_at": at(landed), "load_at": [at(began), at(ended)],
+            "named_at": [[at(b), at(e)] for b, e in named if e > let_go]}
+
+
+def overlaps(r):
+    """Of a staged landing, the `named` answering as the load's ask began,
+    and those begun while it ran."""
+    began, ended = r["load_at"]
+    return ([n for n in r["named_at"] if n[0] < began < n[1]],
+            [n for n in r["named_at"] if began < n[0] < ended])
 
 
 def places_of(p):
@@ -527,35 +605,26 @@ def run(kind, phase, world, out, runs, landings, ask="named"):
         else:
             mode = "landing" if phase == "landing" else "doubling"
             example = Example(mode, world, landings if phase == "landing" else 32, os.path.join(raw, "example.err"))
-            # under `worst`, `named` is asked again and again from before the
-            # first landing is recorded to after the last is read, so an ask
-            # is answering over the corpus before whenever a landing moves
-            # the store; its waits are counted to the reading after them
-            stop, beside = threading.Event(), []
-
-            def named():
-                while not stop.is_set():
-                    beside.append(p.ask("named")[0])
-            asker = threading.Thread(target=named) if phase == "worst" else None
-            if asker:
-                asker.start()
-            try:
-                for at in example.checkpoints():
-                    if at["checkpoint"] not in ("landing", "doubling"):
-                        continue
-                    ms, matched = p.ask("empty")
+            facts = facts_version(world) if phase == "worst" else None
+            staged, at = None, example.next()
+            while at is not None:
+                if at["checkpoint"] in ("landing", "doubling"):
+                    if staged is None:
+                        ms, matched = p.ask("empty")
+                        staged = {"ms": ms, "matched": matched}
                     n = at.get("landing") or at.get("doubling")
-                    reading = p.read(f"{mode}-{n:02}")
-                    waits = beside[:]
-                    del beside[:len(waits)]
-                    lines.append({"reading": mode, "n": n, "ms": ms, "matched": matched, "example_ms": at["ms"],
-                                  "whole": at.get("tables") == at.get("whole") if mode == "doubling" else None,
-                                  "named_beside": len(waits), "named_most_ms": max(waits) if waits else None,
-                                  **reading})
-            finally:
-                stop.set()
-                if asker:
-                    asker.join()
+                    lines.append({"reading": mode, "n": n, "example_ms": at["ms"],
+                                  "whole": at["tables"] == at["whole"] if mode == "doubling" else None,
+                                  **staged, **p.read(f"{mode}-{n:02}")})
+                # the example stops after the doubling that is whole: what it
+                # records then is left unread
+                last = at["checkpoint"] == "doubling" and at["tables"] == at["whole"]
+                if facts and at["checkpoint"] in ("load", "doubling") and not last:
+                    staged = stage(p, example, facts)
+                else:
+                    staged = None
+                    example.go()
+                at = example.next()
             code = example.stop()
             example = None
             if code != 0:
@@ -602,6 +671,10 @@ def summary(lines):
         for r in read:
             if r.get("whole"):
                 print(f"  whole at {r['n']}: {r['ms']:,.0f} ms, dirty {mb(r['dirty'])}, peak {mb(r['peak'])}")
+                if "load_at" in r:
+                    over, during = overlaps(r)
+                    print(f"  staged, ms from the let-go: landed {r['landed_at']}, load {r['load_at']}, "
+                          f"named answering as it began {over}, named begun during it {during}")
     load = lines[0]["loadavg"]
     print(f"exit {lines[-1].get('exit')}, " + (f"load {load}" if load is not None else
                                                 "not settled: this system keeps no load average"))
