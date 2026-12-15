@@ -1,5 +1,6 @@
 # The search crate's clippy configuration: it replaces the workspace's
-# (`clippy.toml` at the root), so it carries the root's entries, and adds
+# (`clippy.toml` at the root), so it carries the root's entries (held by
+# `answer::tests::the_crates_lints_carry_every_path_the_workspace_disallows`), and adds
 # the answering entries a test of this crate reaches only through its
 # door, `tests/common/mod.rs`'s `answered` (`read_back` for a route,
 # `on_workers` for a count of workers): each answer a test asks for is

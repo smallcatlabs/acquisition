@@ -5673,4 +5673,36 @@ mod tests {
             }
         }
     }
+
+    /// The crate's `clippy.toml` replaces the workspace's, so it carries
+    /// every path the workspace's disallows: one left out would be
+    /// allowed in this crate alone, and nothing else would say so.
+    #[test]
+    fn the_crates_lints_carry_every_path_the_workspace_disallows() {
+        fn paths(text: &str) -> Vec<(String, String)> {
+            let table: toml::Table = toml::from_str(text).unwrap();
+            table
+                .iter()
+                .filter_map(|(key, value)| Some((key, value.as_array()?)))
+                .flat_map(|(key, entries)| {
+                    entries.iter().filter_map(move |entry| {
+                        let path = entry.get("path")?.as_str()?;
+                        Some((key.clone(), path.to_string()))
+                    })
+                })
+                .collect()
+        }
+        let workspace = paths(include_str!("../../../clippy.toml"));
+        let crates = paths(include_str!("../clippy.toml"));
+        assert!(
+            !workspace.is_empty(),
+            "the workspace's clippy.toml disallows nothing"
+        );
+        for (key, path) in &workspace {
+            assert!(
+                crates.contains(&(key.clone(), path.clone())),
+                "the crate's clippy.toml leaves out the workspace's {key} entry {path}"
+            );
+        }
+    }
 }
