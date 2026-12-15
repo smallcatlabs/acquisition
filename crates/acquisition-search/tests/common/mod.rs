@@ -186,22 +186,60 @@ pub fn answer(corpus: &Corpus, request: &Request) -> Result<Answer, SearchError>
 /// the answer with every value read afresh wherever an item has it
 /// (`answer::answer_afresh`), both said at [`WORKERS_NOW`]; a refusal is
 /// held as its JSON. What is returned is the crate's answer, said at its
-/// own time.
+/// own time. The one door a test asks the crate's `answer` through: the
+/// crate's `clippy.toml` refuses it anywhere else, as it refuses
+/// `answer_on` ([`on_workers`]) and `Asked::answer` ([`read_back`]).
+#[allow(clippy::disallowed_methods)]
 pub fn answered(corpus: &Corpus, request: &Request) -> Result<Answer, SearchError> {
     let once = acquisition_search::answer(corpus, request);
-    let afresh = acquisition_search::answer::answer_afresh(corpus, request, WORKERS_NOW);
-    let said = |answered: &Result<Answer, SearchError>| -> Value {
-        match answered {
-            Ok(answer) => as_json(&answer.clone().aged(WORKERS_NOW)),
-            Err(e) => json!({ "refused": e.to_json() }),
-        }
-    };
-    let (found, fresh) = (said(&once), said(&afresh));
+    held_afresh(
+        corpus,
+        request,
+        said(once.as_ref().map(|a| a.clone().aged(WORKERS_NOW))),
+    );
+    once
+}
+
+/// A route or a continuation read back ([`acquisition_search::answer::Asked`])
+/// and answered as the crate answers it, what it said before beside the
+/// answer, held whole as JSON to the answer to its request read afresh
+/// ([`answered`]): what was before stands outside what is read, so the
+/// answer is held with it left out.
+#[allow(clippy::disallowed_methods)]
+pub fn read_back(
+    corpus: &Corpus,
+    asked: &acquisition_search::answer::Asked,
+) -> Result<Answer, SearchError> {
+    let once = asked.answer(corpus);
+    let without = once.as_ref().map(|answer| {
+        let mut answer = answer.clone();
+        answer.before = None;
+        answer.aged(WORKERS_NOW)
+    });
+    held_afresh(corpus, &asked.request, said(without));
+    once
+}
+
+/// An answer said as JSON, a refusal as its JSON.
+fn said(answered: Result<Answer, &SearchError>) -> Value {
+    match answered {
+        Ok(answer) => as_json(&answer),
+        Err(e) => json!({ "refused": e.to_json() }),
+    }
+}
+
+/// `found`, an answer to `request` said at [`WORKERS_NOW`] ([`said`]),
+/// held equal to the answer read afresh.
+fn held_afresh(corpus: &Corpus, request: &Request, found: Value) {
+    let fresh = said(
+        acquisition_search::answer::answer_afresh(corpus, request, WORKERS_NOW)
+            .as_ref()
+            .cloned(),
+    );
     assert!(
         found == fresh,
         "the answer read once differs from the answer read afresh:\n{found}\n  against\n{fresh}"
     );
-    once
 }
 
 /// The time an answer compared across counts of workers is aged at.
@@ -210,17 +248,21 @@ pub const WORKERS_NOW: i64 = 1_800_000_000;
 /// The answer to `request` evaluated on each count of `workers`, every
 /// route asked, held whole as JSON to the answer on one worker, the one
 /// pass, all aged at [`WORKERS_NOW`]; a refusal is held as its JSON. The
-/// one pass's is returned, or what differs and at which count.
+/// one pass's is returned, or what differs and at which count. The one
+/// pass is held to the answer read afresh as [`answered`] holds it.
+#[allow(clippy::disallowed_methods)]
 pub fn on_workers(corpus: &Corpus, request: &Request, workers: &[usize]) -> Result<Value, String> {
     let mut request = request.clone();
     request.view.routes = true;
     let at = |n: usize| -> Value {
-        match acquisition_search::answer::answer_on(corpus, &request, n, WORKERS_NOW) {
-            Ok(answer) => as_json(&answer),
-            Err(e) => json!({ "refused": e.to_json() }),
-        }
+        said(
+            acquisition_search::answer::answer_on(corpus, &request, n, WORKERS_NOW)
+                .as_ref()
+                .cloned(),
+        )
     };
     let one = at(1);
+    held_afresh(corpus, &request, one.clone());
     for &n in workers {
         let many = at(n);
         if many != one {

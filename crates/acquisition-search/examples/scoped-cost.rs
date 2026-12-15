@@ -10,6 +10,9 @@
 //! each over the one corpus. Never in the gate; run alone on the
 //! machine (C185): `cargo run --release -p acquisition-search --example
 //! scoped-cost -- <a scratch directory>`.
+// A measurement asks the crate as a caller does, outside the tests' door
+// (the crate's `clippy.toml`).
+#![allow(clippy::disallowed_methods)]
 
 #[path = "generated/mod.rs"]
 mod generated;

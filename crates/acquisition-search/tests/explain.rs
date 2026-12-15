@@ -7,7 +7,7 @@
 
 use crate::common;
 
-use acquisition_search::{Corpus, Request, answer};
+use acquisition_search::{Corpus, Request};
 use common::*;
 use serde_json::{Value, json};
 
@@ -19,7 +19,7 @@ fn explained(corpus: &Corpus, query: &str, path: &str) -> Result<Value, Value> {
         "view": { "explain": { "path": path } },
     }))
     .unwrap();
-    answer(corpus, &request)
+    answered(corpus, &request)
         .map(|a| as_json(&a))
         .map_err(|e| e.to_json())
 }
@@ -34,7 +34,7 @@ fn cell(corpus: &Corpus, forced: &Value) -> (u64, u64, Vec<String>) {
             return Vec::new();
         };
         let routed =
-            as_json(&answer(corpus, &serde_json::from_value(request.clone()).unwrap()).unwrap());
+            as_json(&answered(corpus, &serde_json::from_value(request.clone()).unwrap()).unwrap());
         assert_eq!(routed["total"]["matched"], count["count"], "{request}");
         ids(&routed)
     };
@@ -441,7 +441,7 @@ fn with_context(corpus: &Corpus, query: &str, view: Value) -> Value {
         "view": view,
     }))
     .unwrap();
-    as_json(&answer(corpus, &request).unwrap())
+    as_json(&answered(corpus, &request).unwrap())
 }
 
 fn buckets(table: &Value) -> Vec<(String, u64)> {
@@ -507,7 +507,7 @@ fn context_corpus_answers_the_empty_query_and_sets_the_typed_one_aside() {
     let magic: Request =
         serde_json::from_value(tables[0]["buckets"][1]["request"].clone()).unwrap();
     assert!(!magic.query.text.as_deref().unwrap().contains("Standard"));
-    assert_eq!(ids(&as_json(&answer(&corpus, &magic).unwrap())), ["r4"]);
+    assert_eq!(ids(&as_json(&answered(&corpus, &magic).unwrap())), ["r4"]);
 
     let crossed = with_context(
         &corpus,
@@ -523,8 +523,8 @@ fn context_corpus_answers_the_empty_query_and_sets_the_typed_one_aside() {
         serde_json::from_value(json!({ "query": { "text": WORKED }, "context": "matches" }))
             .unwrap();
     assert_eq!(
-        as_json(&answer(&corpus, &matches).unwrap()),
-        as_json(&answer(&corpus, &request(WORKED)).unwrap())
+        as_json(&answered(&corpus, &matches).unwrap()),
+        as_json(&answered(&corpus, &request(WORKED)).unwrap())
     );
     // nothing typed, nothing set aside
     let nothing = with_context(&corpus, "", json!({ "rows": {} }));
@@ -535,7 +535,7 @@ fn context_corpus_answers_the_empty_query_and_sets_the_typed_one_aside() {
         serde_json::from_value(json!({ "query": { "text": "rare" }, "context": "corpus" }))
             .unwrap();
     assert_eq!(
-        answer(&corpus, &bad).unwrap_err().to_json()["kind"],
+        answered(&corpus, &bad).unwrap_err().to_json()["kind"],
         "bare_word"
     );
     assert!(bad.check().is_err());
@@ -575,7 +575,7 @@ fn a_zero_answer_offers_explain_of_each_part_and_then_the_corpus() {
     assert!(!offers.to_string().contains("forced"), "{offers}");
 
     let follow = |request: &Value| -> Value {
-        as_json(&answer(&corpus, &serde_json::from_value(request.clone()).unwrap()).unwrap())
+        as_json(&answered(&corpus, &serde_json::from_value(request.clone()).unwrap()).unwrap())
     };
     let none: (u64, u64, Vec<String>) = (0, 0, Vec::new());
     for (at, forced_true) in [(0, (1, 1, vec!["r3"])), (1, (1, 0, vec!["r4"]))] {
@@ -677,7 +677,7 @@ fn a_zero_answer_under_a_count_offers_the_corpus_under_the_same_count() {
         "view": { "counts": { "keys": ["tab"] } },
     }))
     .unwrap();
-    let a = as_json(&answer(&corpus, &request).unwrap());
+    let a = as_json(&answered(&corpus, &request).unwrap());
     let offers = &a["zero"]["offers"];
     assert_eq!(
         offers["context"]["request"]["view"],
@@ -688,7 +688,7 @@ fn a_zero_answer_under_a_count_offers_the_corpus_under_the_same_count() {
         json!({ "explain": { "path": "0" } })
     );
     let followed: Request = serde_json::from_value(offers["context"]["request"].clone()).unwrap();
-    let followed = as_json(&answer(&corpus, &followed).unwrap());
+    let followed = as_json(&answered(&corpus, &followed).unwrap());
     assert_eq!(followed["total"]["matched"], 7);
     assert_eq!(followed["view"]["counts"]["tables"][0]["key"], "tab");
 }
@@ -794,7 +794,7 @@ fn explain_beside_the_corpus_context_is_an_authoring_error_naming_both() {
         "view": { "explain": { "path": "0" } },
     }))
     .unwrap();
-    let e = answer(&corpus, &request).unwrap_err().to_json();
+    let e = answered(&corpus, &request).unwrap_err().to_json();
     assert_eq!(e["kind"], "view", "{e}");
     let message = e["error"].as_str().unwrap();
     assert!(

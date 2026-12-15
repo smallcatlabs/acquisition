@@ -6,8 +6,8 @@
 
 use crate::common;
 
+use acquisition_search::Corpus;
 use acquisition_search::answer::{Asked, ORDER_WORDS, Request};
-use acquisition_search::{Corpus, answer};
 use common::generated::*;
 use common::*;
 use proptest::prelude::*;
@@ -19,7 +19,7 @@ fn rows_of(answer: &Value) -> Vec<Value> {
 
 fn asked(corpus: &Corpus, asked: &Value) -> Result<Value, Value> {
     let asked: Request = serde_json::from_value(asked.clone()).unwrap();
-    answer(corpus, &asked)
+    answered(corpus, &asked)
         .map(|a| as_json(&a))
         .map_err(|e| e.to_json())
 }
@@ -433,7 +433,7 @@ fn a_next_and_an_offer_are_read_whole_as_an_answer_holds_them() {
     let read = Asked::read(next).unwrap();
     assert!(read.before.is_none());
     assert_eq!(
-        in_order(&as_json(&read.answer(&corpus).unwrap())),
+        in_order(&as_json(&read_back(&corpus, &read).unwrap())),
         ["r4", "r5", "r6"]
     );
     let zero = as_json(&ask(&corpus, "rarity=magic pseudo.total_res<60").unwrap());
@@ -441,7 +441,7 @@ fn a_next_and_an_offer_are_read_whole_as_an_answer_holds_them() {
     for offer in [&offers["explain"][0], &offers["context"]] {
         let read = Asked::read(offer).unwrap_or_else(|e| panic!("{offer}: {e}"));
         assert!(read.before.is_none());
-        read.answer(&corpus).unwrap();
+        read_back(&corpus, &read).unwrap();
     }
     // a route with a basis and no count: the request, nothing before
     let mut rest = zero["terms"][0]["matched"].clone();
@@ -482,7 +482,7 @@ fn a_route_read_back_reports_both_counts_with_its_basis_or_without() {
 
     let read = |corpus: &Corpus, value: &Value| -> Value {
         let asked = Asked::read(value).unwrap();
-        as_json(&asked.answer(corpus).unwrap())
+        as_json(&read_back(corpus, &asked).unwrap())
     };
     for sent in [&route, &labelled] {
         let same = read(&corpus, sent);
@@ -746,7 +746,7 @@ fn a_site_search_is_kept_by_its_continuation_and_its_request_is_whole() {
     assert_eq!(first["query"]["trade"]["source"], "url", "{first}");
     let next = &first["view"]["rows"]["next"];
     assert_eq!(next["request"]["query"]["trade"], json!(url), "{next}");
-    let second = as_json(&Asked::read(next).unwrap().answer(&corpus).unwrap());
+    let second = as_json(&read_back(&corpus, &Asked::read(next).unwrap()).unwrap());
     assert_eq!(second["query"]["trade"], first["query"]["trade"]);
     assert!(!in_order(&second).is_empty(), "{second}");
 

@@ -11,7 +11,7 @@
 use crate::common;
 
 use acquisition_search::properties::{self, PropertyTable, PropertyTableError};
-use acquisition_search::{PROPERTY_TABLE_VERSION, Request, answer, describe};
+use acquisition_search::{PROPERTY_TABLE_VERSION, Request, describe};
 use acquisition_store::{FactsWriter, Store};
 use common::*;
 use serde_json::{Value, json};
@@ -699,7 +699,7 @@ fn view(s: &Store, text: &str, view: Value) -> Value {
         request["view"] = view.clone();
     }
     let request: Request = serde_json::from_value(request).unwrap();
-    match answer(&load(s, Some("pc")), &request) {
+    match answered(&load(s, Some("pc")), &request) {
         Ok(a) => as_json(&a),
         Err(e) => panic!("`{text}` {view}: {e}"),
     }
@@ -1316,7 +1316,7 @@ fn against_the_site(fetched: Vec<&Value>) -> (usize, usize, usize, usize) {
                 json!({ "query": { "text": "" }, "view": { "rows": { "sort": field, "limit": 100_000 } } }),
             )
             .unwrap();
-            as_json(&answer(&corpus, &request).unwrap())["rows"]
+            as_json(&answered(&corpus, &request).unwrap())["rows"]
                 .as_array()
                 .unwrap()
                 .iter()

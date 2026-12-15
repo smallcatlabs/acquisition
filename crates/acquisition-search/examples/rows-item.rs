@@ -9,6 +9,9 @@
 //! (`acquisition_store::bound::ITEM_ROWS`) the 1,000-row ask answers 200
 //! rows: M9's 1,000-row figure was taken before it, at `b90102be`, and is
 //! re-taken only at that commit; at a later one this measures 20 and 200.
+// A measurement asks the crate as a caller does, outside the tests' door
+// (the crate's `clippy.toml`).
+#![allow(clippy::disallowed_methods)]
 
 use std::time::Instant;
 

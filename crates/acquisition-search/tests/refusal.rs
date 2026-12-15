@@ -7,7 +7,7 @@
 
 use crate::common;
 
-use acquisition_search::{ErrorKind, NOT_BUILT, SearchError, answer, describe};
+use acquisition_search::{ErrorKind, NOT_BUILT, SearchError, describe};
 use serde::Deserialize;
 use serde_json::json;
 
@@ -62,7 +62,7 @@ fn every_construct_of_the_reference_evaluates_or_is_refused_by_its_name_on_the_l
         if case.canonical.is_none() {
             continue; // an authoring error of the grammar: language.rs's
         }
-        match answer(&corpus, &serde_json::from_value(request).unwrap()) {
+        match common::answered(&corpus, &serde_json::from_value(request).unwrap()) {
             // invariant 3: valid over a store holding nothing, and the
             // nothing is said — a total, never an error
             Ok(answer) => {

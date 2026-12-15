@@ -4138,7 +4138,7 @@ fn forced(
     transformed: Node,
 ) -> Result<Forced, SearchError> {
     let tree = json::to_json(&transformed);
-    let asked = answer(
+    let asked = unaged(
         corpus,
         &Request {
             scope: request.scope.clone(),
@@ -5648,7 +5648,7 @@ mod tests {
     /// league among them.
     #[test]
     fn every_order_is_its_plain_comparison() {
-        use super::{Membership, ORDER_WORDS, answer, ordered_plainly};
+        use super::{Membership, ORDER_WORDS, ordered_plainly};
         let s = many_orders();
         let intent = Annotations::open_memory_for("u-1").unwrap();
         for (membership, word) in [(Membership::Live, "live"), (Membership::All, "all")] {
@@ -5660,7 +5660,7 @@ mod tests {
                         "view": { "rows": { "sort": order, "desc": desc, "limit": 100 } },
                     }))
                     .unwrap();
-                    let listed: Vec<String> = answer(&corpus, &request)
+                    let listed: Vec<String> = super::unaged(&corpus, &request)
                         .unwrap()
                         .rows
                         .iter()

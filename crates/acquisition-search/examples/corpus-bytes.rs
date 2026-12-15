@@ -106,6 +106,9 @@
 //! The walk of a held item's fields, the vocabulary and what a layout
 //! would save, which read the corpus's structs past its handles, are
 //! `crates/acquisition-search/examples/corpus-bytes.rs` at `3eab1f2b5`.
+// A measurement asks the crate as a caller does, outside the tests' door
+// (the crate's `clippy.toml`).
+#![allow(clippy::disallowed_methods)]
 
 use std::collections::{BTreeMap, HashSet};
 use std::io::{BufRead, Write};

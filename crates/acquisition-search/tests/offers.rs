@@ -26,15 +26,17 @@ fn a_changed_basis_offers_the_request_from_its_start() {
     let mut s = worked();
     let corpus = load(&s, Some("pc"));
     let first = as_json(
-        &Asked::read(&json!({ "query": { "text": "" }, "view": { "rows": { "limit": 3 } } }))
-            .unwrap()
-            .answer(&corpus)
-            .unwrap(),
+        &read_back(
+            &corpus,
+            &Asked::read(&json!({ "query": { "text": "" }, "view": { "rows": { "limit": 3 } } }))
+                .unwrap(),
+        )
+        .unwrap(),
     );
     let next = Asked::read(&first["view"]["rows"]["next"]).unwrap();
     fetch_tab(&mut s, "pc", "Standard", "t3", "Never", vec![], 40);
     let later = load(&s, Some("pc"));
-    let e = next.answer(&later).unwrap_err().to_json();
+    let e = read_back(&later, &next).unwrap_err().to_json();
     assert_eq!(e["kind"], "basis_changed", "{e}");
     let offers = offered(&e);
     assert_eq!(offers.len(), 1, "{e}");

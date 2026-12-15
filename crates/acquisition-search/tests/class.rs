@@ -6,7 +6,7 @@
 
 use crate::common;
 
-use acquisition_search::{CLASS_TABLE_VERSION, ClassTable, Request, answer, class};
+use acquisition_search::{CLASS_TABLE_VERSION, ClassTable, Request, class};
 use acquisition_store::{FactsWriter, Store};
 use common::*;
 use serde_json::{Value, json};
@@ -291,7 +291,7 @@ fn c105_a_count_by_class_tallies_every_reason_and_sums_to_the_total() {
         "view": { "counts": { "keys": ["class"] } },
     }))
     .unwrap();
-    let a = as_json(&answer(&load(&s, Some("all")), &request).unwrap());
+    let a = as_json(&answered(&load(&s, Some("all")), &request).unwrap());
     let table = &a["view"]["counts"]["tables"][0];
     let buckets: Vec<(String, u64)> = table["buckets"]
         .as_array()
@@ -335,7 +335,7 @@ fn c105_a_count_by_class_tallies_every_reason_and_sums_to_the_total() {
     // the route returns the four, over every realm
     assert_eq!(undecided["denominator"], "scope");
     let route: Request = serde_json::from_value(undecided["request"].clone()).unwrap();
-    let followed = as_json(&answer(&load(&s, Some("all")), &route).unwrap());
+    let followed = as_json(&answered(&load(&s, Some("all")), &route).unwrap());
     assert_eq!(followed["total"]["matched"], 4);
     // crossed with the realm's league: a margin per key
     let crossed: Request = serde_json::from_value(json!({
@@ -344,7 +344,7 @@ fn c105_a_count_by_class_tallies_every_reason_and_sums_to_the_total() {
         "view": { "cross": { "keys": ["class", "league"] } },
     }))
     .unwrap();
-    let c = as_json(&answer(&load(&s, Some("all")), &crossed).unwrap());
+    let c = as_json(&answered(&load(&s, Some("all")), &crossed).unwrap());
     let margins = &c["view"]["cross"]["margins"];
     assert_eq!(margins[0]["key"], "class");
     assert_eq!(margins[0]["undecided"]["count"], 4);
@@ -480,7 +480,7 @@ fn review_a_malformed_level_row_is_unread_and_a_read_one_is_a_witness() {
         "view": { "counts": { "keys": ["tab"], "sum": "reqlevel" } },
     }))
     .unwrap();
-    let c = as_json(&answer(&load(&s, Some("pc")), &summed).unwrap());
+    let c = as_json(&answered(&load(&s, Some("pc")), &summed).unwrap());
     assert_eq!(
         c["view"]["counts"]["sum"],
         json!({ "name": "reqlevel", "value": 20, "lacking": 0 })
@@ -572,7 +572,7 @@ fn review_two_reqlevel_has_one_status_and_markup_hides_no_level_row() {
         "view": { "counts": { "keys": ["tab"], "sum": "reqlevel" } },
     }))
     .unwrap();
-    let c = as_json(&answer(&load(&s, Some("pc")), &summed).unwrap());
+    let c = as_json(&answered(&load(&s, Some("pc")), &summed).unwrap());
     assert_eq!(
         c["view"]["counts"]["sum"],
         json!({ "name": "reqlevel", "value": 10, "lacking": 0, "incomplete": true, "unread": 3 })
@@ -583,7 +583,7 @@ fn review_two_reqlevel_has_one_status_and_markup_hides_no_level_row() {
         "view": { "rows": { "sort": "reqlevel" } },
     }))
     .unwrap();
-    let r = as_json(&answer(&load(&s, Some("pc")), &sorted).unwrap());
+    let r = as_json(&answered(&load(&s, Some("pc")), &sorted).unwrap());
     assert_eq!(r["rows"][0]["id"], "named");
     assert!(sort_value(&r["rows"][1])["status"].is_string());
     // `[Level]` is a Level row, so its loss is said

@@ -17,7 +17,7 @@
 
 use crate::common;
 
-use acquisition_search::{Corpus, Request, answer};
+use acquisition_search::{Corpus, Request};
 use common::*;
 use serde_json::{Value, json};
 
@@ -71,7 +71,7 @@ fn shapes() -> Vec<Shape> {
 
 fn asked(corpus: &Corpus, request: Value) -> Result<Value, Value> {
     let request: Request = serde_json::from_value(request).unwrap();
-    answer(corpus, &request)
+    answered(corpus, &request)
         .map(|a| as_json(&a))
         .map_err(|e| e.to_json())
 }

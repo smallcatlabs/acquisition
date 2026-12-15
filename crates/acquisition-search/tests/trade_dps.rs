@@ -22,7 +22,7 @@ use crate::common;
 
 use std::collections::BTreeMap;
 
-use acquisition_search::{Request, answer};
+use acquisition_search::Request;
 use common::*;
 use serde_json::{Value, json};
 
@@ -35,7 +35,7 @@ fn values(corpus: &acquisition_search::Corpus, field: &str) -> BTreeMap<String, 
         json!({ "query": { "text": "" }, "view": { "rows": { "sort": field, "limit": 100_000 } } }),
     )
     .unwrap();
-    as_json(&answer(corpus, &request).unwrap())["rows"]
+    as_json(&answered(corpus, &request).unwrap())["rows"]
         .as_array()
         .unwrap()
         .iter()
@@ -250,7 +250,7 @@ fn dps_at_quality_the_enchant_keeps_the_display_below_twenty_percent() {
         json!({ "query": { "text": "undecided(pseudo.pdps_q20)" }, "view": { "rows": { "limit": 10 } } }),
     )
     .unwrap();
-    let open: Vec<String> = as_json(&answer(&corpus, &request).unwrap())["rows"]
+    let open: Vec<String> = as_json(&answered(&corpus, &request).unwrap())["rows"]
         .as_array()
         .unwrap()
         .iter()

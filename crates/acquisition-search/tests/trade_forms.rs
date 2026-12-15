@@ -22,7 +22,7 @@ use acquisition_search::trade::forms::{
 };
 use acquisition_search::trade::stats;
 use acquisition_search::trade::translate::Status;
-use acquisition_search::{Request, Translation, answer, decode_json, translate};
+use acquisition_search::{Request, Translation, decode_json, translate};
 use common::*;
 use serde_json::{Value, json};
 
@@ -504,7 +504,7 @@ fn matching(corpus: &acquisition_search::Corpus, text: &str) -> BTreeSet<usize> 
         json!({ "query": { "text": text }, "view": { "rows": { "limit": 1000 } } }),
     )
     .unwrap();
-    as_json(&answer(corpus, &request).unwrap_or_else(|e| panic!("{text}: {e}")))["rows"]
+    as_json(&answered(corpus, &request).unwrap_or_else(|e| panic!("{text}: {e}")))["rows"]
         .as_array()
         .unwrap()
         .iter()

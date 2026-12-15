@@ -11,6 +11,9 @@
 //! tab holds no match. Never in the gate; run alone on the machine
 //! (C185): `cargo run --release -p acquisition-search --example
 //! keystroke-cost -- <a scratch directory>`.
+// A measurement asks the crate as a caller does, outside the tests' door
+// (the crate's `clippy.toml`).
+#![allow(clippy::disallowed_methods)]
 
 #[path = "generated/mod.rs"]
 mod generated;

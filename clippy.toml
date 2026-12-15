@@ -1,7 +1,8 @@
 # Clippy's configuration for every member of the workspace: clippy reads
 # the nearest clippy.toml walking up from a crate's manifest, so this file
 # binds each crate that has none of its own. A crate's own clippy.toml
-# would replace this one, not add to it: it carries these entries too.
+# would replace this one, not add to it: it carries these entries too,
+# as the search crate's does (`crates/acquisition-search/clippy.toml`).
 #
 # C115 and #200: serde_json's `preserve_order` keeps an object's keys in
 # the order it was built or read, and a removal that swaps the last key

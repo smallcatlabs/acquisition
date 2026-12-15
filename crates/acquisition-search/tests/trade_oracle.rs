@@ -32,7 +32,7 @@ use crate::common;
 use std::collections::{BTreeMap, BTreeSet};
 
 use acquisition_search::trade::translate::Status;
-use acquisition_search::{Request, Translation, answer, decode_json, translate};
+use acquisition_search::{Request, Translation, decode_json, translate};
 use common::*;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -146,7 +146,7 @@ fn matching(corpus: &acquisition_search::Corpus, text: &str) -> BTreeSet<usize> 
         json!({ "query": { "text": text }, "view": { "rows": { "limit": 1000 } } }),
     )
     .unwrap();
-    let answer = as_json(&answer(corpus, &request).unwrap_or_else(|e| panic!("{text}: {e}")));
+    let answer = as_json(&answered(corpus, &request).unwrap_or_else(|e| panic!("{text}: {e}")));
     answer["rows"]
         .as_array()
         .unwrap()
