@@ -584,6 +584,22 @@ impl Asked {
         self.of(line) == Truth::True
     }
 
+    /// Whether [`Asked::of`] may be other than a no on `line`: no only
+    /// where every alternative needs a quoted template that names none of
+    /// the line (C90, the templates that name a line), which is a no read
+    /// whole or by any row; nothing else is weighed.
+    pub fn may_hold(&self, line: LineRef<'_>) -> bool {
+        fn may(member: &BMember, line: LineRef<'_>) -> bool {
+            match member {
+                BMember::All(children) => children.iter().all(|c| may(c, line)),
+                BMember::Any(children) => children.iter().any(|c| may(c, line)),
+                BMember::Named(test) => line.names().any(|name| test.holds(name)),
+                _ => true,
+            }
+        }
+        may(&self.member, line)
+    }
+
     /// A mod of several rows, with what may be named of it: nothing,
     /// its whole text, two rows, and each row a quoted template names,
     /// once — rows displaying one template are one name.

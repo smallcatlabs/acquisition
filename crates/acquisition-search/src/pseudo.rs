@@ -897,6 +897,11 @@ fn line_in_total(total: &Total, line: LineRef<'_>) -> Vec<(usize, RowRead)> {
         .iter()
         .enumerate()
         .filter_map(|(at, row)| {
+            // a row that compares no slot and names no template of the
+            // line reads nothing of it, read whole or by row
+            if row.group.selects_only && !row.group.selector.may_hold(line) {
+                return None;
+            }
             let selector = row.group.selector.of(line);
             // a row that compares no slot has its whole for its selector,
             // and of a line displayed whole each reads one truth
