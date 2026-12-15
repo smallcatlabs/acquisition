@@ -886,7 +886,10 @@ explains each.**
   for the search and not for its client's wait at one ask**: `named` at
   `owner-1000000` waits 135 to 141 ms, 40 over, because the page asks
   the search twice; the search itself is about 70 ms. Every other wait is
-  under 100, `total` at `w1000000` by 3 (94.3 to 97.0).
+  under 100, `total` at `w1000000` by 3 (94.3 to 97.0). **After #568
+  (below) its JSON answers hold C229's time at both worlds**: `named`
+  66 to 71 ms at `owner-1000000`, every ask's most 71; the page drawn
+  in a browser still asks the search twice, not read.
 - **`acq-mcp` holds C229's time**: every search under 100 ms;
   `scoped`'s wait at `owner-1000000`, 234 to 241 ms, is the request of
   75,010 places read, and its search about 31 ms. **Its memory holds at the
@@ -898,7 +901,8 @@ explains each.**
   program holds one corpus. **On mimalloc (#569, below) it holds C229's
   memory in every reading at both worlds**: its most 816 MB, at its
   worst with `named` asked, its footprint's peak 825, and no ask's
-  median more than 5% slower than on the system's.
+  median more than 5% slower than on the system's. Its asks after #567
+  and #568, which change none of its code, are as they were.
 - **`acq-desktop` does not hold C229.** Memory: 1,033 after the asks and
   1,288 at its worst at `owner-1000000` (1,419 at the ceiling), at an
   advance whose `named` made the load, 1,181 at its worst at `w1000000`
@@ -916,7 +920,13 @@ explains each.**
   basis, and the allocator. **On mimalloc (#569, below) its memory holds
   at both worlds**: its most 746 MB, at its worst with `named` asked,
   its footprint's peak 909; its time is as it was, every ask's median
-  0.81 to 1.04 of the system's.
+  0.81 to 1.04 of the system's. **After #567 (below) a kept ask holds
+  C229's time at both worlds** (1.5 to 75 ms) and an evaluated one
+  waits half what it did at `owner-1000000`, 57 to 182 ms; **its time
+  still does not hold**: six of eight evaluated asks over 100 at
+  `owner-1000000` and four at `w1000000` (106 to 139), each wait the
+  query matched three times, not the store. Its held and after the
+  asks are as they were.
 
 ### The allocator, both ways (#569)
 
@@ -1008,6 +1018,99 @@ and after the asks within 2 MB but the window's at `owner-1000000`
 What it decides: `acq-mcp` and the desktop window allocate through
 mimalloc (C213), and the daemon, which holds no corpus, keeps its
 system's.
+
+### After #567 and #568
+
+The window reads the leagues it offers with its listing, once a basis
+(#567, `819db273f`), and `acq web` makes a table's first block only
+for the page it draws, not for a JSON answer (#568, `fb55502fc`). Taken
+on 2026-12-15, before at `2b3cacbd9` (a clone of the tree under
+`~/.cache/acq-investigation/issue-567/before`) and after at
+`74ea4284c`, each from the driver's `BUILD`, over APFS clones of
+`steps/worlds/owner-1000000` and `w1000000` under `issue-567/worlds`,
+one per world for both builds, each reading alone under `caffeinate
+-i`, the load average's first figure 1.77 to 1.99 across 18 readings,
+every exit 0. Each build's first search at a world derived anew (its
+build name moved), so each world's `sample` went first and the `asks`
+after it. In zsh, from each tree's root, `B=~/.cache/acq-investigation/issue-567`,
+`side` `before` then `after`:
+
+```sh
+resident() { caffeinate -i python3 -I audits/corpus-memory-2026-12/resident.py "$@"; }
+resident desktop sample $B/worlds/$world --out $B/readings-$side --ask evaluated
+resident desktop asks   $B/worlds/$world --out $B/readings-$side
+resident web     sample $B/worlds/$world --out $B/readings-$side --ask named
+resident web     asks   $B/worlds/$world --out $B/readings-$side
+resident mcp     asks   $B/worlds/$world --out $B/readings-after   # after alone: its code is as it was
+```
+
+Each the client's whole wait, the median of eleven with the least and
+the most, in ms, before then after:
+
+| Ask | `acq web` | window | window, kept | `acq web` | window | window, kept |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| | owner-1000000 | | | w1000000 | | |
+| `empty` | 27.2 (26.9–27.5) → 14.6 (14.2–14.9) | 197 (194–202) → 56.9 (55.4–57.9) | 170 (167–179) → 29.5 (29.4–30.0) | 10.9 (10.4–13.2) → 6.6 (6.2–7.3) | 21.4 (20.5–21.9) → 14.8 (14.5–16.0) | 14.6 (14.3–14.8) → 8.5 (8.1–8.7) |
+| `line` | 48.0 (47.3–48.8) → 24.0 (23.6–24.4) | 282 (276–296) → **140 (139–143)** | 151 (151–168) → 14.7 (14.0–14.9) | 62.9 (60.3–64.8) → 31.2 (29.9–32.3) | 111 (110–121) → **106 (103–107)** | 28.3 (27.1–29.0) → 22.5 (21.3–23.0) |
+| `total` | 66.3 (65.7–68.9) → 33.7 (32.8–33.8) | 295 (292–327) → **156 (155–157)** | 158 (156–177) → 19.4 (19.0–19.6) | 96.3 (95.0–97.4) → 49.3 (48.2–50.4) | 147 (145–148) → **139 (138–140)** | 38.3 (37.3–38.9) → 31.4 (30.4–32.0) |
+| `facts` | 46.2 (45.6–47.0) → 23.3 (23.1–23.6) | 322 (316–357) → **182 (180–183)** | 162 (160–186) → 22.6 (22.3–23.1) | 36.2 (36.0–36.8) → 18.5 (18.1–18.6) | 91.5 (90.7–92.3) → 85.6 (84.5–90.0) | 18.9 (18.8–19.2) → 12.6 (12.5–13.9) |
+| `pattern` | 67.8 (66.1–68.7) → 33.2 (31.7–34.9) | 292 (286–313) → **148 (146–150)** | 154 (151–167) → 15.0 (14.5–16.1) | 75.3 (74.6–78.1) → 38.7 (37.7–39.8) | 121 (119–123) → **114 (112–117)** | 29.3 (28.8–30.9) → 22.6 (22.4–22.8) |
+| `counted` | 24.2 (24.1–25.0) → 23.7 (23.5–24.3) | cannot | | 15.6 (15.3–17.0) → 15.5 (15.3–15.8) | cannot | |
+| `priced` | 10.3 (10.1–10.7) → 5.9 (5.8–6.2) | 220 (217–226) → 80.0 (79.6–81.4) | 143 (140–147) → 1.5 (1.4–1.6) | 12.7 (12.4–13.1) → 7.0 (6.7–7.1) | 97.3 (96.7–98.9) → 92.2 (90.9–93.7) | 12.8 (12.6–12.9) → 6.3 (6.2–6.7) |
+| `sorted` | 55.1 (54.5–55.2) → 27.8 (27.6–28.5) | 283 (280–295) → **143 (141–146)** | 159 (155–161) → 18.3 (17.9–18.7) | 83.0 (81.3–85.0) → 42.6 (40.9–44.2) | 124 (123–124) → **117 (116–118)** | 40.4 (39.5–41.4) → 34.8 (33.3–35.3) |
+| `named` | 137 (136–139) → 68.4 (66.4–70.9) | 285 (281–295) → **145 (144–147)** | 214 (211–221) → 75.1 (73.7–75.8) | 91.0 (90.0–92.9) → 46.5 (44.3–49.2) | 64.9 (62.9–65.8) → 57.8 (57.2–59.3) | 52.2 (51.8–53.8) → 46.2 (46.1–47.8) |
+
+`acq-mcp`, after alone: at `owner-1000000` 5.4 (`priced`) to 67.6
+(`named`, 66.7–69.4), `scoped` 213 (212–218), `one` 1.7; at `w1000000`
+6.1 (`empty`) to 48.0 (`total`, 47.2–49.1), `scoped` 32.4 (30.8–33.1),
+`one` 1.2: within a few ms of layout-6's at every ask. The window's
+held and after the asks (dirty, the footprint's peak in brackets): at
+`owner-1000000` 546 (553) and 659 (689) before, 546 (552) and 653 (679)
+after; at `w1000000` 508 (508) and 619 (623) before, 518 (518) and 623
+(645) after. Keeping the leagues costs nothing a reading tells apart.
+
+**What the samples say** (samples under each program's handler, at
+about 1.4 ms over ten seconds; the window's handler holds 99% of its
+asking thread's samples, so its shares are shares of the wait):
+
+- The window's evaluated asks at `owner-1000000`, before: 36 asks, 322
+  ms median under the sampler, of 6,900 samples 3,367 the leagues' read
+  and 3,353 the search's. After: 70 asks, 166 ms median, of 6,911
+  samples none the leagues' read and 6,559 the search's: 3,197 (46%)
+  the places counted under the query (`Counted::of`), 2,131 (31%) the
+  rows of the list's one stretch (`outline::rows`) and 1,506 (22%) the
+  values its rows carry (`Values::of`). At `w1000000` the leagues' read
+  was 455 of 6,558 before and is none after; the search 6,362 of 6,559:
+  2,262 counted, 1,557 values, the rest the rows.
+- **The window's evaluated search is the query matched three times**:
+  once to count each place of the league (`HeldPlaces::asked`), once
+  over every counted place with no row (`Values::queried`, limit 0),
+  for the list of values the search would give the query, and once for
+  the stretch's rows, ordered, 40 of them. Each is another product of
+  the search's one view an evaluation (`acquisition_search::answer`),
+  and each is kept apart so a scroll, an order or a column asks only
+  what it changed (the counts under the query, the values under the
+  order and the columns, the rows never kept). None is the same thing
+  computed twice, so none is cut here: making them one evaluation is a
+  change to the search crate's API. Averaged over `line` and `named`
+  it is about 94 ms an ask at `owner-1000000` (samples over asks, as
+  above), 53 at `w1000000`.
+- `acq web`'s `named` at `owner-1000000`: before, 77 asks, 147 ms under
+  the sampler, of 7,252 samples 7,191 the search's and 3,593 the table's
+  block (`cut`); after, 152 asks, 74 ms, of 7,154 samples 7,034 the
+  search's and none the block. At `w1000000` before 111 asks, 103 ms,
+  3,553 of 7,169 the block; after 214 asks, 53 ms, none.
+
+**What #568 leaves.** The driver asks `acq web` for JSON, as an agent
+does, and a JSON answer now asks the search once. A page drawn in a
+browser still asks twice: its answer (ten rows) and its table's first
+block (fifty rows from the order's first, each carrying its item) are
+two views of one request, and the search gives one view an evaluation.
+Its wait was not read; by inference it is the JSON's wait before, about
+twice the search. A place page asks at least twice for each place it
+draws (`window_request` of one row, then its block). One evaluation for both
+needs the search to answer several windows of one evaluated order, an
+API change the owner rules.
 
 ## The worlds
 
