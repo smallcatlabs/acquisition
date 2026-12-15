@@ -37,6 +37,9 @@ decimal (1 MB = 10^6 B).
 | 4k | `bf410de79` | owner | 44,103 | 1,210 / 594 | 12 / 5 | 553 (0.03 MB of ids) | 0.36 (0.34–0.42) | 3.10 (2.96–3.36) | 16.6 (16.1–16.9) | 0.94 (0.92–0.96) | 7.37 (5.69–8.97) | 0.92 (0.90–0.98) | 0.25 (0.25–0.26) | 3.15 (3.09–3.38) | 5.13 (4.80–5.36) | 1.07 (1.04–1.10) | 0.00 (0.00–0.01) | 98.1 / 788 | 684 / 97.5 (96.6–98.0) | 55 / 68 (0 Large empty; 68 with swapped, peak 68) | none: the world holds no responses it was written from | none: the world holds no responses it was written from |
 | 4k | `bf410de79` | owner-1000000 | 1,000,002 | 387 / 298 | 28 / 4 | 0 (0.00 MB of ids) | 13.9 (12.2–14.8) | 67.9 (65.5–69.9) | 392 (373–403) | 23.0 (22.9–23.2) | 202 (144–261) | 22.9 (22.7–23.0) | 3.23 (3.19–3.63) | 69.7 (67.1–71.3) | 72.7 (69.7–73.1) | 31.5 (30.5–31.9) | 0.01 (0.00–0.01) | 2,209 / 17,706 | 15,501 / 2,078 (2,072–2,101) | 388 / 586 (93 Large empty; 586 with swapped, peak 453) | 732 (40 landings; 732 with swapped, peak 685); named 799 (40 landings; 799 with swapped, peak 726); idle 579 (40 landings; 579 with swapped, peak 511) | 977 (33 landings, the last a whole load; 977 with swapped, peak 848); named 1,044 (33 landings, the last a whole load; 1,044 with swapped, peak 905); idle 868 (33 landings, the last a whole load; 868 with swapped, peak 733) |
 | 4k | `bf410de79` | w1000000 | 1,000,000 | 417 / 362 | 28 / 4 | 0 (0.00 MB of ids) | 3.38 (3.33–4.24) | 84.9 (80.4–89.5) | 418 (409–429) | 19.1 (18.6–19.8) | 226 (209–271) | 13.8 (13.5–14.2) | 4.48 (4.42–4.56) | 99.2 (94.0–102) | 43.7 (42.8–44.8) | 7.97 (7.82–8.04) | 0.03 (0.02–0.03) | 1,066 / 15,683 | 13,508 / 996 (981–1,027) | 419 / 499 (3 Large empty; 499 with swapped, peak 419) | 459 (40 landings; 459 with swapped, peak 440); named 493 (40 landings; 493 with swapped, peak 478); idle 413 (40 landings; 413 with swapped, peak 400) | 861 (33 landings, the last a whole load; 861 with swapped, peak 827); named 888 (33 landings, the last a whole load; 888 with swapped, peak 857); idle 806 (33 landings, the last a whole load; 806 with swapped, peak 772) |
+| 5 | `231926054` | owner | 44,103 | 1,196 / 594 | 10 / 5 | 553 (0.03 MB of ids) | 0.37 (0.34–0.38) | 1.86 (1.75–1.92) | 4.03 (3.93–4.26) | 0.95 (0.92–0.97) | 3.37 (2.82–3.59) | 0.87 (0.86–0.90) | 0.26 (0.25–0.28) | 1.92 (1.83–1.96) | 4.82 (4.65–5.06) | 1.03 (0.98–1.08) | 0.00 (0.00–0.01) | 98.9 / 796 | 688 / 98.0 (96.5–98.5) | 55 / 72 (0 Large empty; 72 with swapped, peak 72) | none: the world holds no responses it was written from | none: the world holds no responses it was written from |
+| 5 | `231926054` | owner-1000000 | 1,000,002 | 387 / 298 | 28 / 4 | 0 (0.00 MB of ids) | 11.1 (10.9–11.6) | 24.0 (23.2–28.0) | 32.5 (31.9–33.1) | 23.8 (23.5–24.7) | 32.3 (30.6–35.1) | 22.6 (22.4–23.2) | 3.40 (3.29–3.57) | 28.1 (27.1–28.9) | 69.4 (67.7–69.9) | 30.8 (30.0–31.1) | 0.00 (0.00–0.01) | 2,203 / 17,748 | 15,450 / 2,076 (2,067–2,082) | 389 / 704 (93 Large empty; 704 with swapped, peak 455) | 733 (40 landings; 733 with swapped, peak 685); named 802 (40 landings; 802 with swapped, peak 717); idle 590 (40 landings; 590 with swapped, peak 521) | 985 (33 landings, the last a whole load; 985 with swapped, peak 841); named 1,035 (33 landings, the last a whole load; 1,035 with swapped, peak 901); idle 900 (33 landings, the last a whole load; 900 with swapped, peak 769) |
+| 5 | `231926054` | w1000000 | 1,000,000 | 417 / 362 | 28 / 4 | 0 (0.00 MB of ids) | 3.45 (3.39–4.25) | 32.1 (30.6–32.6) | 45.6 (44.0–46.3) | 17.5 (17.1–19.5) | 36.7 (33.3–38.2) | 13.4 (13.2–13.6) | 4.19 (4.16–4.39) | 42.2 (40.4–42.9) | 43.5 (42.7–44.6) | 7.67 (7.54–7.90) | 0.03 (0.03–0.03) | 1,059 / 15,706 | 13,305 / 978 (969–987) | 419 / 645 (3 Large empty; 645 with swapped, peak 419) | 458 (40 landings; 458 with swapped, peak 437); named 489 (40 landings; 489 with swapped, peak 470); idle 416 (40 landings; 416 with swapped, peak 403) | 860 (33 landings, the last a whole load; 860 with swapped, peak 826); named 884 (33 landings, the last a whole load; 884 with swapped, peak 850); idle 807 (33 landings, the last a whole load; 807 with swapped, peak 773) |
 
 What each cell is, and the step of `measure.py` that read it:
 
@@ -506,6 +509,91 @@ The readings with no bar, against row 4t's two takes:
   (911), its large empty 5 MB.
 - **The ceiling, by dirty:** 545 (341 by the lengths, 432 by the zones),
   against row 4t's 549.
+
+## Row 5
+
+`layout-5`'s row (`roadmap/briefs/layout-5.md`): what an ask makes of a
+value is found once in the ask and read by the value's number after.
+Taken on 2026-12-15 at `231926054`, the fix round's last commit, with
+the gate green there, over row 0's worlds into an output directory of
+its own, each world alone and in this order under `caffeinate -i`,
+nothing else running, each begun with the load average's first figure
+under 2 (1.87, 1.99, 1.93), with
+`W=~/.cache/acq-investigation/steps/worlds` and
+`OUT=~/.cache/acq-investigation/layout-5/final`:
+
+```sh
+$M yardstick owner --out $OUT --worlds $W            #  124 s
+$M yardstick owner-1000000 --out $OUT --worlds $W    # 1186 s
+$M yardstick 1000000 --out $OUT --worlds $W          #  852 s
+$M row owner --out $OUT --worlds $W --step 5
+$M row owner-1000000 --out $OUT --worlds $W --step 5
+$M row 1000000 --out $OUT --worlds $W --step 5
+```
+
+Every step exited 0. The asks on one worker, which `row` prints beneath
+the row (`warm`, `roadmap/briefs/layout-5.md`, decision 7), median and
+range in ms:
+
+| Ask | owner | owner-1000000 | w1000000 |
+| --- | ---: | ---: | ---: |
+| `empty` | 0.37 (0.36–0.40) | 11.9 (11.7–13.5) | 5.08 (4.96–6.06) |
+| `line` | 4.60 (4.55–4.86) | 81.8 (81.4–83.8) | 97.4 (95.3–98.2) |
+| `total` | 9.36 (9.23–9.50) | 96.0 (95.1–97.1) | **120 (119–122)** |
+| `facts` | 2.69 (2.66–2.81) | 77.3 (76.8–79.3) | 67.4 (67.1–68.7) |
+| `pattern` | 6.97 (6.88–7.14) | **101 (100–104)** | **111 (108–119)** |
+| `counted` | 2.06 (2.02–2.09) | 68.1 (67.2–68.5) | 51.0 (50.7–51.9) |
+| `priced` | 0.59 (0.59–0.60) | 13.0 (13.0–13.9) | 20.6 (19.6–20.9) |
+| `sorted` | 4.77 (4.70–4.95) | 87.6 (86.0–88.3) | **109 (106–110)** |
+| `named` | 4.72 (4.67–4.86) | 69.8 (69.5–74.0) | 45.8 (44.7–46.4) |
+| `scoped` | 1.32 (1.31–1.40) | 41.8 (41.6–42.9) | 24.0 (23.9–24.6) |
+| `one` | 0.00 (0.00–0.00) | 0.00 (0.00–0.00) | 0.03 (0.03–0.06) |
+
+Against the brief's done-when:
+
+- **Every ask's whole range under 100 ms at `owner-1000000` and
+  `w1000000`, on the crate's own choice of workers:** met. The slowest
+  are `named`, 69.4 (67.7 to 69.9) at `owner-1000000`, and `total`,
+  45.6 (44.0 to 46.3) at `w1000000`; row 4k's `total` was 392 and 418,
+  its `pattern` 202 and 226.
+- **The same on one worker:** **missed by four asks**, each a near miss
+  for the series' end with the owner (the brief's Rules), not worked on
+  here: `pattern` at `owner-1000000`, 101 (100 to 104); at `w1000000`
+  `total` 120 (119 to 122), `pattern` 111 (108 to 119) and `sorted` 109
+  (106 to 110). Every other ask is under at both; the nearest is `line`
+  at `w1000000`, 97.4 (95.3 to 98.2).
+- **No ask's median over row 4k's by more than a tenth, at any of the
+  three worlds:** met, so no `warm` was taken again. The largest are
+  `priced` at `owner-1000000`, 3.40 against 3.23 (1.05), and `priced`
+  and `empty` at `owner`, 0.26 against 0.25 (1.04) and 0.37 against
+  0.36 (1.03). `total` is 0.08 and 0.11 of row 4k's at the millions,
+  `pattern` 0.16 at both.
+- **`one` under 1 ms:** met, 0.00 and 0.03.
+- **Every memory reading row 4k met, still met:** met. A landing 733,
+  802 and 590 at `owner-1000000` (peaks 685, 717, 521), against row
+  4k's 732, 799 and 579; 458, 489 and 416 at `w1000000` (437, 470, 403)
+  against 459, 493 and 413. The worst beside `empty` 985 (peak 841)
+  and idle 900 (769) at `owner-1000000`, against 977 and 868; 860, 884
+  and 807 at `w1000000` (826, 850, 773) against 861, 888 and 806. The
+  reloads 704 (peak 455) and 645 (419), against 586 (453) and 499
+  (419): under the bar, and higher than row 4k's. Held and the id index
+  415 and 445 B an item, as row 4k's.
+- **What the readings of the heaviest ask hold at a million**
+  (`reports/evaluation.md`, counted from the maps): `total` at
+  `w1000000` on the crate's workers, 24.5 MB in all while it answers
+  (3.0 MB of it the rows' heap, 3.07 MB one worker's most); on one
+  worker, the same ask's 5.79 MB. At `owner-1000000` the heaviest is
+  `pattern`, 13.1 MB in all. Every reading dies with its ask.
+- **`reports/evaluation.md` holds its before and its after,** and
+  **decision 6's oracle runs in the tests' one door,** no golden or
+  expectation changed: met. The gate at `231926054` is green.
+
+The readings with no bar, against row 4k's: the worst beside `named` at
+`owner-1000000`, 1,035 dirty, peak 901, against 1,044 and 905; at
+`w1000000`, 884 (850) against 888 (857). The kept load 2,203 ms and
+1,059 against 2,209 and 1,066; a warm one-shot `acq` 2,076 and 978
+against 2,078 and 996; the derived load 17,748 and 15,706 against
+17,706 and 15,683. The bytes held are row 4t's, line for line.
 
 ## The worlds
 
