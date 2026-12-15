@@ -15,7 +15,9 @@ macOS under `caffeinate -i`. Linux and Windows are written, not yet run.
   form's fields and `Accept: application/json`), `mcp` (`acq-mcp`, JSON-RPC
   `tools/call search` on its stdio) or `desktop` (`acq-desktop --no-window`,
   asked by POST `ask` with the body its page's `ask.js` sends), each the tree's
-  release build at `target/release`.
+  release build at `target/release`, beside the example `corpus-bytes` that
+  changes a store: BUILD makes them, and the driver refuses one that is
+  missing or older than a file its build read.
   PHASE is one of:
     asks     the program started, read; its first search (`empty`), read: what
              it holds; then the yardstick's asks (`corpus-bytes.rs`, `asks`)
@@ -86,6 +88,29 @@ def fail(message):
     sys.exit(f"resident: {message}")
 
 
+# what makes the executables the driver runs, from the tree
+BUILD = "cargo build --release --workspace && cargo build --release -p acquisition-search --example corpus-bytes"
+
+
+def built(path):
+    """`path`, refused where it is missing or older than a file its build
+    read, by the dep-info cargo writes beside it (`<path>.d`). Not by its
+    age against the programs: cargo leaves an executable it need not
+    remake untouched, so an example older than `acq` can be current."""
+    exe = path + (".exe" if os.name == "nt" else "")
+    if not os.path.isfile(exe) or not os.path.isfile(path + ".d"):
+        fail(f"{exe} is not built: build it from the tree with `{BUILD}`")
+    with open(path + ".d", encoding="utf-8") as f:
+        rule = f.readline()
+    made = os.path.getmtime(exe)
+    sources = re.split(r"(?<!\\) ", rule.split(": ", 1)[1].strip())
+    stale = [s for s in (s.replace("\\ ", " ") for s in sources) if not os.path.exists(s) or os.path.getmtime(s) > made]
+    if stale:
+        fail(f"{exe} is older than {len(stale)} file(s) it was built from, {stale[0]} first: "
+             f"build it again with `{BUILD}`")
+    return exe
+
+
 def env(world, logs):
     e = {k: v for k, v in os.environ.items() if not k.startswith(("ACQ_", "MIMALLOC_"))}
     e.update(ACQ_PROVIDER="mock", ACQ_NO_SPAWN="1", ACQ_NO_KEYRING="1", ACQ_STORE_DIR=world, ACQ_LOG_DIR=logs)
@@ -100,7 +125,7 @@ class Program:
         self.kind, self.raw = kind, raw
         line = {"web": ["acq", "web", "--no-browser"], "mcp": ["acq-mcp"],
                 "desktop": ["acq-desktop", "--no-window"]}[kind]
-        line[0] = os.path.join(ROOT, "target", "release", line[0])
+        line[0] = built(os.path.join(ROOT, "target", "release", line[0]))
         self.err = open(os.path.join(raw, f"{kind}.err"), "ab")
         self.child = subprocess.Popen(line, env=env(world, os.path.join(out, "logs")), stdin=subprocess.PIPE,
                                       stdout=subprocess.PIPE, stderr=self.err)
@@ -331,7 +356,7 @@ class Example:
         responses = os.path.join(world, "responses.jsonl")
         if not os.path.isfile(responses):
             fail(f"{world} holds no responses.jsonl, so no tab can be landed in it")
-        line = [os.path.join(ROOT, "target", "release", "examples", "corpus-bytes"), mode, world,
+        line = [built(os.path.join(ROOT, "target", "release", "examples", "corpus-bytes")), mode, world,
                 "--responses", responses, "--landings", str(landings), "--hold", *(["--idle"] if mode == "doubling" else [])]
         self.err = open(log, "ab")
         self.child = subprocess.Popen(line, env=env(world, os.path.dirname(log)), stdin=subprocess.PIPE,

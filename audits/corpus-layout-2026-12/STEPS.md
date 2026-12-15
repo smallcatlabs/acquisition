@@ -612,7 +612,10 @@ from the example on the system's allocator. Taken on 2026-12-15 at
 `813e13c0b` (the samples and the reading with the large cache off at
 `7404f51eb`, which adds the sampler and changes no reading), from
 `cargo build --release --workspace` in the tree with no feature,
-variable or setting a user would not have, over APFS clones of row 0's
+variable or setting a user would not have, and the example that changes
+a store from `cargo build --release -p acquisition-search --example
+corpus-bytes` (the driver refuses an executable missing or older than a
+file its build read), over APFS clones of row 0's
 worlds under `~/.cache/acq-investigation/layout-6/worlds`, each reading
 alone under `caffeinate -i`, begun with the load average's first figure
 under 2 (1.39 to 1.99 across the 32 readings and samples), the mock provider, no daemon and
