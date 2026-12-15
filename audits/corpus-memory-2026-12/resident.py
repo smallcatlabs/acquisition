@@ -6,7 +6,7 @@ the example's. Standard library alone, beside `measure.py`, whose readings
 (`vmmap --summary` and `footprint`) it imports; it joins no gate stage. Take
 each reading alone on the machine (C185) under `caffeinate -i`.
 
-    python3 -I audits/corpus-memory-2026-12/resident.py PROGRAM PHASE WORLD --out DIR [--runs N] [--landings N]
+    python3 -I audits/corpus-memory-2026-12/resident.py PROGRAM PHASE WORLD --out DIR [--runs N] [--landings N] [--ask A]
 
   PROGRAM is `web` (`acq web --no-browser`, asked by GET `search` with the
   form's fields and `Accept: application/json`), `mcp` (`acq-mcp`, JSON-RPC
@@ -31,6 +31,10 @@ each reading alone on the machine (C185) under `caffeinate -i`.
     worst    as `alone`, with `named` asked again and again throughout, so an
              ask answers over the corpus before each landing as far as the
              program lets one
+    sample   its first search, then the ask --ask names (default `named`)
+             again and again while `sample` reads the process for ten
+             seconds: the samples under the program's handler of a search
+             and, within them, under the search's own call
   WORLD is a store directory, absolute, beneath ~/.cache/acq-investigation/layout-6.
 
 Each reading begins when the load average's first figure is under 2, or after
@@ -46,6 +50,7 @@ import importlib.util
 import json
 import os
 import queue
+import re
 import signal
 import statistics
 import subprocess
@@ -235,6 +240,8 @@ def settle():
 
 
 def spread(ms):
+    if not ms:
+        return None
     return {"median": statistics.median(ms), "min": min(ms), "max": max(ms)}
 
 
@@ -295,8 +302,56 @@ def places_of(p):
     return places, [one]
 
 
-def run(kind, phase, world, out, runs, landings):
-    label = f"{kind}-{os.path.basename(world)}-{phase}"
+# the frames `shares` counts, as `sample` prints Rust's v0 names: each
+# program's handler of a search; within it, the search crate's own frames,
+# `acq web`'s table block (`cut`), which asks the search again, and the store's
+# read of the leagues it holds, which the window makes at every ask
+HANDLER = re.compile(r"3web8blocking|6Window3ask|6AcqMcp6search")
+COUNTED = {"search": "acquisition_search", "web block": re.compile(r"3web3cut"),
+           "leagues read": re.compile(r"17acquisition_store15leagues_held_in")}
+
+
+def crate_of(frame):
+    """The crate a v0 name's path begins in: its first `Cs<hash>_<len><name>`."""
+    m = re.search(r"Cs[0-9A-Za-z]+_(\d+)", frame)
+    return frame[m.end():m.end() + int(m.group(1))] if m else None
+
+
+def counted(kind, frame):
+    pattern = COUNTED[kind]
+    return crate_of(frame) == pattern if isinstance(pattern, str) else bool(pattern.search(frame))
+
+
+def shares(path):
+    """Of a `sample` call graph, the samples under each program's handler of
+    a search and, within them, under each of COUNTED, each counted at its
+    outermost frame."""
+    counts = dict.fromkeys(["handler", *COUNTED], 0)
+    stack = []
+    with open(path, encoding="utf-8", errors="replace") as f:
+        for text in f:
+            m = re.match(r"^([\s+!:|]*)(\d+)\s+(\S.*)$", text)
+            if not m or "Thread_" in text:
+                continue
+            depth, n, frame = len(m.group(1)), int(m.group(2)), m.group(3)
+            while stack and stack[-1][0] >= depth:
+                stack.pop()
+            inside = {kind for _, kinds in stack for kind in kinds}
+            here = set()
+            if "handler" not in inside and HANDLER.search(frame):
+                here.add("handler")
+            # a frame that names the handler is the handler's, though it be
+            # the search's (the window's ask runs inside the search's `reread`)
+            if "handler" in inside and not HANDLER.search(frame):
+                here |= {kind for kind in COUNTED if kind not in inside and counted(kind, frame)}
+            for kind in here:
+                counts[kind] += n
+            stack.append((depth, here))
+    return counts
+
+
+def run(kind, phase, world, out, runs, landings, ask="named"):
+    label = f"{kind}-{os.path.basename(world)}-{phase}" + (f"-{ask}" if phase == "sample" else "")
     raw = os.path.join(out, "raw", label)
     os.makedirs(raw, exist_ok=True)
     os.makedirs(os.path.join(out, "readings"), exist_ok=True)
@@ -340,8 +395,28 @@ def run(kind, phase, world, out, runs, landings):
                     if not turn:
                         lines.append({"ask": n, "matched": matched})
             for n, ms in times.items():
-                lines.append({"ask": n, "ms": spread(ms), "runs": len(ms)})
+                if ms:
+                    lines.append({"ask": n, "ms": spread(ms), "runs": len(ms)})
             lines.append({"reading": "after the asks", **p.read("asked")})
+        elif phase == "sample":
+            # one ask again and again while `sample` reads the process at
+            # 1 ms for ten seconds: what of the client's wait is the search
+            stop, waits = threading.Event(), []
+            # `scoped` and `one` are `priced` over the places `acq-mcp` lists
+            places = dict(zip(("scoped", "one"), places_of(p))).get(ask) if kind == "mcp" else None
+
+            def again():
+                while not stop.is_set():
+                    waits.append(p.ask("priced" if places else ask, places=places)[0])
+            asker = threading.Thread(target=again)
+            asker.start()
+            time.sleep(1)
+            subprocess.run(["sample", str(p.pid), "10", "1", "-mayDie", "-file", os.path.join(raw, f"{ask}.sample.txt")],
+                           capture_output=True)
+            stop.set()
+            asker.join()
+            lines.append({"sampled": ask, "asks": len(waits), "ms": spread(waits)})
+            lines.append({"sampled": ask, **shares(os.path.join(raw, f"{ask}.sample.txt"))})
         elif phase == "reload":
             if kind == "desktop":
                 lines.append({"reload": None, "why": "the window's holder is of the live items alone: "
@@ -399,6 +474,8 @@ def run(kind, phase, world, out, runs, landings):
 
 def summary(lines):
     for line in lines:
+        if "sampled" in line:
+            print(json.dumps(line))
         if "reading" in line and line["reading"] in ("started", "held", "after the asks"):
             print(f"{line['reading']}: dirty {mb(line['dirty'])} (swapped {mb(line['swapped'])}), zones "
                   f"{mb(line['zones'])}, peak {mb(line['peak'])}" + (f", {line['ms']:,.0f} ms" if "ms" in line else ""))
@@ -420,19 +497,21 @@ def summary(lines):
 
 
 def main():
-    args, out, runs, landings, words = sys.argv[1:], None, 11, 40, []
+    args, out, runs, landings, ask, words = sys.argv[1:], None, 11, 40, "named", []
     while args:
         word = args.pop(0)
         if word == "--out" and args:
             out = os.path.abspath(args.pop(0))
         elif word == "--runs" and args:
             runs = int(args.pop(0))
+        elif word == "--ask" and args:
+            ask = args.pop(0)
         elif word == "--landings" and args:
             landings = int(args.pop(0))
         else:
             words.append(word)
     if len(words) != 3 or words[0] not in ("web", "mcp", "desktop") or \
-            words[1] not in ("asks", "reload", "landing", "alone", "worst") or not out:
+            words[1] not in ("asks", "reload", "landing", "alone", "worst", "sample") or not out:
         sys.exit(__doc__)
     kind, phase, world = words
     world = os.path.abspath(world)
@@ -440,7 +519,7 @@ def main():
         fail(f"{world} is no store directory beneath {HERE}")
     if os.path.commonpath([out, ROOT]) == ROOT:
         fail(f"--out {out} is inside the tree")
-    run(kind, phase, world, out, runs, landings)
+    run(kind, phase, world, out, runs, landings, ask)
 
 
 if __name__ == "__main__":
