@@ -1106,6 +1106,139 @@ X-Rate-Limit-Account: 100:1:60\r\nX-Rate-Limit-Account-State: 0:1:0\r\n",
         });
 }
 
+/// C227 at a tab's landing: a waiting fetch the store has already been
+/// asked about is asked again when a tab's fetch lands that could change
+/// its answer, whichever tab of the league it names. Alice's store lists
+/// A and map tab M, whose substashes S1 and S2 its rows name. Her fetch
+/// of A fills the lane's count for a minute. Her fetch of S2 by its own
+/// id (as a tab: the stored rows name it) is judged then, while the
+/// store still names it, and waits out the count. Her fetch of M,
+/// queued at a higher priority, goes first when the count frees, and
+/// M's body now names S1 alone. The fetch of S2 ends not found, in the
+/// door's words and saying nothing was sent, and no request for it is
+/// in the journal. Breaker: let a tab's landing unjudge only the
+/// fetches of its own substashes, and S2 is sent and answered 404.
+#[test]
+fn c227_a_tabs_landing_judges_again_every_waiting_fetch_of_its_league() {
+    let store_dir = TestPath::dir();
+    let mut store = FactsWriter::open(&account_path(&store_dir, "Alice#1234")).unwrap();
+    let tab = |id: &str, kind: &str, index: usize| json!({ "id": id, "name": id, "type": kind, "index": index });
+    let sub = |id: &str| json!({ "id": id, "name": "", "type": "MapStash", "parent": "M", "metadata": { "items": 1 } });
+    let map = |subs: Vec<Value>| json!({ "stash": { "id": "M", "name": "M", "type": "MapStash", "items": [], "children": subs } });
+    let at = acquisition_store::now() - 3600;
+    store
+        .record(
+            &Endpoint::Stashes {
+                realm: "pc".into(),
+                league: "Standard".into(),
+            },
+            &json!({ "league": "Standard" }),
+            200,
+            &json!({ "stashes": [ tab("A", "PremiumStash", 0), tab("M", "MapStash", 1) ] }),
+            at,
+        )
+        .unwrap();
+    store
+        .record(
+            &Endpoint::Stash {
+                realm: "pc".into(),
+                league: "Standard".into(),
+                id: "M".into(),
+                sub: None,
+            },
+            &json!({ "league": "Standard", "id": "M" }),
+            200,
+            &map(vec![sub("S1"), sub("S2")]),
+            at,
+        )
+        .unwrap();
+    drop(store);
+    let fresh_map = map(vec![sub("S1")]);
+    let server = Server::own(move |request: mockggg::HttpRequest| {
+        // the count's one hit a minute, which A's fetch takes
+        let hits = if request.method == "HEAD" { 0 } else { 1 };
+        let headers = format!(
+            "X-Rate-Limit-Policy: c227-tab\r\nX-Rate-Limit-Rules: Account\r\n\
+X-Rate-Limit-Account: 1:60:60\r\nX-Rate-Limit-Account-State: {hits}:60:0\r\n"
+        );
+        let body = match request.path.as_str() {
+            "/stash/Standard/A" => Some(
+                json!({ "stash": { "id": "A", "name": "A", "type": "PremiumStash", "items": [] } })
+                    .to_string(),
+            ),
+            "/stash/Standard/M" => Some(fresh_map.to_string()),
+            _ => None,
+        };
+        let answer = match body {
+            _ if request.method == "HEAD" => reply("204 No Content", &headers, ""),
+            Some(body) => reply("200 OK", &headers, &body),
+            None => reply(
+                "404 Not Found",
+                &headers,
+                r#"{"error":{"code":1,"message":"Resource not found"}}"#,
+            ),
+        };
+        async move { answer }
+    });
+    let clock = Arc::new(ParkingClock::new());
+    let sessions = live_sessions(&clock);
+    Door::open(server, clock, Arc::new(RecordingCredentialStore::default()))
+        .sessions(sessions)
+        .store_dir(store_dir.to_path_buf())
+        .run(|mut door| async move {
+            let fetch = |id: &str, priority| {
+                submit_of(
+                    "stash",
+                    json!({ "league": "Standard", "id": id }),
+                    priority,
+                    "client",
+                    Some(ALICE_ID),
+                )
+            };
+            let a = submitted(door.request(fetch("A", 0)).await, "the fetch of A");
+            let (job, outcome) = door.await_terminal(a).await;
+            assert_eq!(job.state, JobState::Done, "{outcome:?}");
+            // the count full, and time held while the two are queued
+            let hold = door.hold_clock();
+            let s2 = submitted(door.request(fetch("S2", 0)).await, "the fetch of S2");
+            door.quiet().await;
+            let m = submitted(door.request(fetch("M", 1)).await, "the fetch of M");
+            door.quiet().await;
+            drop(hold);
+            let (job, outcome) = door.await_terminal(m).await;
+            assert_eq!(job.state, JobState::Done, "{outcome:?}");
+            let (job, outcome) = door.await_terminal(s2).await;
+            assert_eq!(job.state, JobState::Failed, "{outcome:?}");
+            let Outcome::Failure { error, kind, .. } = outcome else {
+                panic!("the fetch of S2 failed")
+            };
+            assert_eq!(kind, Some(FailureKind::NotFound), "{error}");
+            for words in [
+                "not sent: ",
+                r#""S2""#,
+                "a stashes job for pc \"Standard\" fetches the listing again",
+            ] {
+                assert!(error.contains(words), "{words:?} in {error:?}");
+            }
+            let paths: Vec<String> = door
+                .journal()
+                .iter()
+                .filter_map(|send| send["path"].as_str().map(str::to_string))
+                .collect();
+            assert!(
+                paths.iter().all(|path| !path.ends_with("/S2")),
+                "S2 was sent: {paths:?}"
+            );
+            for sent in ["/Standard/A", "/Standard/M"] {
+                assert!(
+                    paths.iter().any(|path| path.ends_with(sent)),
+                    "{sent} was not sent: {paths:?}"
+                );
+            }
+            door.finish().await;
+        });
+}
+
 /// C227 at a 429's retry: a fetch that was judged, sent and answered a
 /// recoverable 429 is asked about again before it is sent again. Alice's
 /// store names G, and her fetch of it is answered 429. While that

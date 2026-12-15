@@ -396,22 +396,24 @@ impl Daemon {
 
     /// C227 — what a landing does to the judgments made before it:
     /// `landed`, a listing or a tab's fetch, has just been recorded for
-    /// `account`, and each of the account's waiting stash jobs it could
-    /// have changed the answer for (a listing: those of its realm and
-    /// league; a tab: its substashes') is unjudged again, so the pass
-    /// asks the store about it before its send ([`Self::judge_listed_job`]). No
-    /// store is read here. A job whose request has started goes to its
-    /// answer, and is unjudged if that answer puts it back to waiting
+    /// `account`, and each of the account's waiting stash jobs of its
+    /// realm and league is unjudged again, so the pass asks the store
+    /// about it before its send ([`Self::judge_listed_job`]). Either
+    /// landing can change the answer for any of them: a listing retires
+    /// the tabs it dropped, and a tab's fetch the substashes it no longer
+    /// carries, which the stored rows name as tabs too. No store is read
+    /// here. A job whose request has started goes to its answer, and is
+    /// unjudged if that answer puts it back to waiting
     /// ([`Entry::requeue_429`]).
     fn unjudge_after(&self, account: Option<&str>, landed: &Endpoint) {
-        let (realm, league, parent) = match landed {
-            Endpoint::Stashes { realm, league } => (realm, league, None),
+        let (realm, league) = match landed {
+            Endpoint::Stashes { realm, league } => (realm, league),
             Endpoint::Stash {
                 realm,
                 league,
-                id,
                 sub: None,
-            } => (realm, league, Some(id)),
+                ..
+            } => (realm, league),
             _ => return,
         };
         let touched = |info: &JobInfo| {
@@ -419,9 +421,8 @@ impl Daemon {
                 && info.account.as_deref() == account
                 && matches!(
                     Endpoint::from_job(&info.kind, &info.params),
-                    Some(Endpoint::Stash { realm: r, league: l, id, sub })
+                    Some(Endpoint::Stash { realm: r, league: l, .. })
                         if r == *realm && l == *league
-                            && parent.is_none_or(|parent| *parent == id && sub.is_some())
                 )
         };
         let mut s = self.shared.lock().unwrap();
