@@ -3885,6 +3885,63 @@ X-Rate-Limit-Account: 2:10:60\r\nX-Rate-Limit-Account-State: 2:10:0\r\n";
             ..Row::default()
         });
     }
+    // C216: a 2xx whose body never arrives is no answer. A block's trial
+    // whose head is GGG's 200 and whose body is then silent is cut at its
+    // deadline, its job failing in the body's words, and the ladder hears
+    // it as nothing landed: the block stands again as long, never ended
+    // by the head alone.
+    {
+        let (_, challenge, _, _) = cloudflare_blocks().into_iter().nth(1).unwrap();
+        rows.push(Row {
+            name: "c216: a block's trial whose 2xx body never arrives leaves the block standing"
+                .into(),
+            script: vec![
+                ScriptedResponse::full("HEAD", "204 No Content", None, ""),
+                challenge,
+                ScriptedResponse::full("GET", "200 OK", None, r#"{"items":["never"]}"#),
+            ],
+            quiet: vec![(2, Quiet::Delayed(Duration::ZERO))],
+            steps: vec![
+                Step::Send(vec![submit("fetch")]),
+                Step::Await(vec![(0, Failed)]),
+                Step::Send(vec![submit("fetch")]),
+                Step::Await(vec![(1, Failed)]),
+                Step::Closed(vec!["block"]),
+            ],
+            jobs: vec![
+                Job::fetch(Failed).fails(FailureKind::Blocked),
+                Job::fetch(Failed).fails(FailureKind::Upstream).carries(&[
+                    "GET http://",
+                    "/fetch failed: ",
+                    &body_expired(),
+                ]),
+            ],
+            journal: vec![
+                opening_sent(),
+                json!([
+                    "GET",
+                    "/fetch",
+                    403,
+                    false,
+                    true,
+                    SPACING_MS,
+                    "unclassified",
+                    true
+                ]),
+                json!([
+                    "GET",
+                    "/fetch",
+                    200,
+                    false,
+                    true,
+                    hold + ROUNDED,
+                    null,
+                    null
+                ]),
+            ],
+            ..Row::default()
+        });
+    }
     // C216: a block's trial answered a 429 of GGG's own ends the block,
     // which opens every other lane, and closes its own lane, limited; a
     // second lifetime reads the limited closure alone. A send on another
