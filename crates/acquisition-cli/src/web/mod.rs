@@ -1726,7 +1726,9 @@ async fn search(
             // a table's first block, over the same corpus: at the answer's
             // basis by construction, its route the first window's request
             // the opened rows a table holds, each at its index in the order:
-            // one no order holds is dropped, and a page of cards holds none
+            // one no order holds is dropped, and a page of cards holds none.
+            // A JSON answer is the answer alone, and asks the search for no
+            // block it would not send
             let mut kept = Vec::new();
             let window = match &answer.view {
                 acquisition_search::answer::ViewOut::Rows(rows)
@@ -1735,22 +1737,27 @@ async fn search(
                         .contains(&acquisition_search::answer::RowField::Item)
                         && answer.total.matched > 0 =>
                 {
-                    let count = answer.total.matched.min(page::BLOCK_ROWS);
-                    let token = window_request(&request, &answer.basis, 0, count).token();
                     let (opened, at) = opening.held(&corpus, &request)?;
                     kept = opened.iter().map(|(id, _)| id.clone()).collect();
-                    let at_row: Vec<usize> = opened.iter().map(|(_, n)| *n).collect();
-                    Some(page::Window {
-                        route: web.link("rows", &[("next", token)]),
-                        segments: cut(
-                            &corpus,
-                            &request,
-                            &answer.basis,
-                            answer.total.matched,
-                            &at_row,
-                            at,
-                        )?,
-                    })
+                    match json {
+                        true => None,
+                        false => {
+                            let count = answer.total.matched.min(page::BLOCK_ROWS);
+                            let token = window_request(&request, &answer.basis, 0, count).token();
+                            let at_row: Vec<usize> = opened.iter().map(|(_, n)| *n).collect();
+                            Some(page::Window {
+                                route: web.link("rows", &[("next", token)]),
+                                segments: cut(
+                                    &corpus,
+                                    &request,
+                                    &answer.basis,
+                                    answer.total.matched,
+                                    &at_row,
+                                    at,
+                                )?,
+                            })
+                        }
+                    }
                 }
                 _ => None,
             };
