@@ -77,6 +77,9 @@ import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 HERE = os.path.expanduser("~/.cache/acq-investigation")
+# the worlds every reading is copied from, never driven themselves: the
+# measurement copy of the owner's store, and the yardstick's worlds
+KEPT = [os.path.join(HERE, "owner"), os.path.join(HERE, "steps", "worlds")]
 spec = importlib.util.spec_from_file_location("measure", os.path.join(os.path.dirname(__file__), "measure.py"))
 measure = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(measure)
@@ -737,6 +740,9 @@ def main():
     world = os.path.abspath(world)
     if os.path.commonpath([world, HERE]) != HERE or not os.path.isdir(os.path.join(world, "mock")):
         fail(f"{world} is no store directory beneath {HERE}")
+    for kept in KEPT:
+        if os.path.commonpath([world, kept]) == kept:
+            fail(f"{world} is a world the readings are copied from: give a copy of it, since a landing writes to its store")
     if os.path.commonpath([out, ROOT]) == ROOT:
         fail(f"--out {out} is inside the tree")
     run(kind, phase, world, out, runs, landings, ask, idle)
