@@ -92,6 +92,7 @@ class Program:
     """One program over one world, asked through its surface."""
 
     def __init__(self, kind, world, out, raw):
+        """Spawned, and nothing more: whoever holds it stops it, from here."""
         self.kind, self.raw = kind, raw
         line = {"web": ["acq", "web", "--no-browser"], "mcp": ["acq-mcp"],
                 "desktop": ["acq-desktop", "--no-window"]}[kind]
@@ -101,6 +102,10 @@ class Program:
                                       stdout=subprocess.PIPE, stderr=self.err)
         self.pid = self.child.pid
         self.lock, self.waiting, self.next_id = threading.Lock(), {}, 0
+
+    def begin(self):
+        """Its surface opened: `acq-mcp` initialized, a listener's address read."""
+        kind = self.kind
         if kind == "mcp":
             threading.Thread(target=self.replies, daemon=True).start()
             self.rpc("initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
@@ -110,7 +115,6 @@ class Program:
         else:
             self.url = self.child.stdout.readline().decode().strip()
             if not self.url.startswith("http://127.0.0.1"):
-                self.stop()
                 fail(f"{kind} printed no loopback address first: {self.url!r}")
             self.origin = "/".join(self.url.split("/")[:3])
         self.league = None
@@ -364,6 +368,7 @@ def run(kind, phase, world, out, runs, landings, ask="named"):
     p = Program(kind, world, out, raw)
     example = None
     try:
+        p.begin()
         time.sleep(1)
         lines.append({"reading": "started", **p.read("started")})
         if kind == "desktop":
