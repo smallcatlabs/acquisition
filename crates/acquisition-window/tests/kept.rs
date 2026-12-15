@@ -3,6 +3,7 @@
 //! from what was kept.
 
 use acquisition_store::{Endpoint, FactsWriter};
+use acquisition_window::document::Body;
 use serde_json::json;
 
 use crate::world::{drawn, list, seeded, standard, world};
@@ -64,10 +65,12 @@ fn c206_a_store_that_moved_is_answered_at_its_new_basis_with_nothing_kept_from_t
     assert_eq!(drawn(&after).items, drawn(&before).items + 1);
 }
 
-/// The leagues a window offers are read with its listing, once a state
-/// of the store (#567): a row changed behind the store's back, which no
-/// recorded response moves the store for, is not read by the next ask,
-/// and a league that lands is read by the ask after it.
+/// The leagues a window offers are read once a state of the store
+/// (#567), whatever is asked between: a row changed behind the store's
+/// back, which no recorded response moves the store for, is read by no
+/// later ask, in another league, back in the first, or under a form that
+/// makes no query; and a league that lands is read by the ask after it,
+/// whichever body it draws.
 #[test]
 fn c206_the_leagues_offered_are_read_once_a_state_of_the_store_and_again_when_it_moves() {
     let mut world = world();
@@ -96,6 +99,22 @@ fn c206_the_leagues_offered_are_read_once_a_state_of_the_store_and_again_when_it
         before,
         "an unmoved store is not read again"
     );
+    let hardcore = r#"[{"league":{"realm":"pc","name":"Hardcore"}}]"#;
+    let unfinished = r#"[{"edit":{"input":"query","text":"ilvl>="}}]"#;
+    for (asked, acts) in [
+        ("another league", hardcore),
+        ("the first again", "[]"),
+        ("another league again", hardcore),
+        ("a form that makes no query", unfinished),
+        ("that form again", unfinished),
+    ] {
+        let document = world.after(&standard(), acts);
+        assert_eq!(names(&document), before, "{asked}: not read again");
+    }
+    assert!(matches!(
+        world.after(&standard(), unfinished).body,
+        Body::Refused(_)
+    ));
 
     // a stash listing of a league the store did not hold lands
     FactsWriter::open(&world.facts)
@@ -111,9 +130,12 @@ fn c206_the_leagues_offered_are_read_once_a_state_of_the_store_and_again_when_it
             crate::world::NOW - 60,
         )
         .unwrap();
+    let refused = names(&world.after(&standard(), unfinished));
+    assert!(refused.contains(&"pc Landed".to_string()), "{refused:?}");
     let landed = world.after(&standard(), "[]");
     assert_ne!(drawn(&landed).basis, drawn(&unmoved).basis);
     let landed = names(&landed);
+    assert_eq!(landed, refused, "one state of the store, one list");
     assert!(landed.contains(&"pc Landed".to_string()), "{landed:?}");
     assert!(landed.contains(&"pc Unrecorded".to_string()), "{landed:?}");
 }

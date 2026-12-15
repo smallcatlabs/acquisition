@@ -1,13 +1,14 @@
 //! The window: what it keeps, and the one function that answers a page.
 
 use std::hash::{DefaultHasher, Hash, Hasher};
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use acquisition_search::SearchError;
 use acquisition_search::answer::{Request, Scope};
-use acquisition_search::corpus::{Basis, Corpus, Holder, ItemRef, Realm, reread};
+use acquisition_search::corpus::{Basis, Corpus, Holder, ItemRef, REALMS, Realm, moved, reread};
 use acquisition_search::places::{Kind, Reading};
-use acquisition_store::{Annotations, Store};
+use acquisition_store::{Annotations, Revision, Store};
 
 use crate::columns::{self, Values};
 use crate::document::{
@@ -15,7 +16,7 @@ use crate::document::{
     Refused, Row, SearchTab, StatGroup, StatSection,
 };
 use crate::form::{self, Asks, Folded, Meant, Refusal, Takes, Told};
-use crate::kept::Kept;
+use crate::kept::{Kept, Source};
 use crate::outline::{self, Counted, Items, Listing, Outline, Segment, Stood, Stretch, Under};
 use crate::state::{Act, Ask, At, By, League, Move, Search, SearchAct, State, Wanted};
 use crate::stats;
@@ -29,19 +30,22 @@ type CountedKey = (Basis, (Basis, League), String);
 type ValuesKey = (Basis, CountedKey, Option<String>, Vec<String>);
 
 /// A resident window over one account's store. It holds the four things
-/// C206 lets a window keep, and nothing else between asks: the corpus
-/// (the search's own holder, checked current before every answer, C98),
-/// the league's listing with the leagues the store holds, the league's
+/// C206 lets a window keep and the leagues the store holds, and nothing
+/// else between asks: the corpus (the search's own holder, checked
+/// current before every answer, C98), the league's listing, the league's
 /// places counted under the query on screen, and the list of values its
 /// rows carry under the query, the order and the columns a person added
 /// ([`Values`]). Each of the last three is found only by a key equal to
-/// all it was made from ([`Kept`]); rows are never kept.
+/// all it was made from ([`Kept`]), and the leagues by the store and its
+/// facts revision (`Facts`), since a refused document offers them too;
+/// rows are never kept.
 #[derive(Debug, Default)]
 pub struct Window {
     holder: Holder,
     listing: Kept<(Basis, League), Listing>,
     counted: Kept<CountedKey, Counted>,
     values: Kept<ValuesKey, Values>,
+    leagues: Kept<(PathBuf, Revision), Vec<League>>,
 }
 
 impl Window {
@@ -68,6 +72,10 @@ impl Window {
     ///    `Drawn` at the basis of the corpus the holder finds current,
     ///    every part of it from that one corpus. An ask whose state is
     ///    refused throughout reads no corpus.
+    /// 4. The leagues a document offers are kept under the store's facts
+    ///    revision: the drawn list's corpus's, else the store's read at
+    ///    the ask (`Facts`). They are read once a state of the store,
+    ///    whatever league is stood in or form typed between.
     ///
     /// **An act.** `League` changes where the window stands, and
     /// `AddSearch`, `ShowSearch`, `NameSearch` and `CloseSearch` change
@@ -95,13 +103,10 @@ impl Window {
     /// **Drawn.** The corpus is the holder's for the league's realm, the
     /// live items. The listing is kept under that corpus and the league,
     /// the counted places under the corpus, the listing and the query
-    /// ([`Kept::of`]). The leagues a document offers are the listing's,
-    /// read at its basis, so an ask over a store that has not moved reads
-    /// none; where no list stands (no league, a form that makes no
-    /// query) they are read of the store at the ask. The outline is made
-    /// of the counted places and the search shown; `list.rows` is its
-    /// count and `list.drawn` its rows wanted, each item stretch asked of
-    /// the search (`outline::rows`), at most [`crate::Wanted::MOST`] rows.
+    /// ([`Kept::of`]). The outline is made of the counted places and the
+    /// search shown; `list.rows` is its count and `list.drawn` its rows
+    /// wanted, each item stretch asked of the search
+    /// (`outline::rows`), at most [`crate::Wanted::MOST`] rows.
     /// Rows wanted at the pick begin half the count above the pick's row
     /// and reveal it. The columns are Name, Price and the list's values
     /// (`columns::Values`, one list for every stretch); a row's cells are
@@ -141,6 +146,7 @@ impl Window {
             listing,
             counted,
             values,
+            leagues: held,
         } = self;
         let mut lists = Lists {
             at: Reading {
@@ -187,11 +193,15 @@ impl Window {
         let folded = state.search().fold();
         let drawn_form = form(state.search(), &folded);
         let listed = lists.listed(&state, &folded)?;
-        // the leagues the listing read at its basis; with no list, read now
-        let leagues = match &listed {
-            Some(listed) => choices(listed.listing.held(), state.league()),
-            None => choices(&outline::held(store)?, state.league()),
+        // the store's state: the list's corpus's, else the store's now
+        let revision = match &listed {
+            Some(listed) => listed.corpus.basis.snapshot,
+            None => store.revision().map_err(SearchError::Store)?,
         };
+        let leagues = choices(
+            held.of(Facts { store, revision }, Facts::leagues)?,
+            state.league(),
+        );
         // what the store says of itself, whatever body stands
         let notice = leagues.is_empty().then(|| no_league_held.to_string());
         let body = match (state.league(), &folded.meant, listed) {
@@ -317,7 +327,7 @@ impl Lists<'_> {
         )?;
         Ok(Some(Listed {
             corpus: Arc::clone(&corpus),
-            listing,
+            league: league.clone(),
             meant,
             counted,
             values,
@@ -325,11 +335,11 @@ impl Lists<'_> {
     }
 }
 
-/// One list: the corpus it stands at, the league's listing, the query,
-/// the places counted under it and the values its rows carry.
+/// One list: the corpus it stands at, the league, the query, the
+/// places counted under it and the values its rows carry.
 struct Listed<'k> {
     corpus: Arc<Corpus>,
-    listing: &'k Listing,
+    league: League,
     meant: Meant,
     counted: &'k Counted,
     values: &'k Values,
@@ -381,8 +391,8 @@ impl Listed<'_> {
             .pick()
             .and_then(|id| self.corpus.held(id))
             .filter(|held| {
-                held.place().realm() == self.listing.league().realm
-                    && held.place().league() == Some(self.listing.league().name.as_str())
+                held.place().realm() == self.league.realm
+                    && held.place().league() == Some(self.league.name.as_str())
             })
     }
 
@@ -507,12 +517,7 @@ impl Listed<'_> {
         serde_json::to_string(&self.corpus.basis)
             .unwrap_or_default()
             .hash(&mut hasher);
-        (
-            &self.listing.league().realm,
-            &self.listing.league().name,
-            self.meant.text(),
-        )
-            .hash(&mut hasher);
+        (&self.league.realm, &self.league.name, self.meant.text()).hash(&mut hasher);
         let order = search.order();
         (order.sort(), order.desc(), search.by() == By::Item).hash(&mut hasher);
         self.values.texts().hash(&mut hasher);
@@ -567,7 +572,51 @@ fn item_rows(outline: &Outline) -> Vec<(std::ops::Range<usize>, &Items)> {
     runs
 }
 
-/// The leagues the store holds (`outline::held`) as a window offers
+/// The store at a facts revision: the state the leagues it holds are
+/// read in and kept under, the facts half of every basis (C98). A form
+/// that makes no query stands at no corpus, so the revision is the
+/// window's one word of the store's state on every ask.
+#[derive(Clone, Copy)]
+struct Facts<'a> {
+    store: &'a Store,
+    revision: Revision,
+}
+
+impl Source for Facts<'_> {
+    type Key = (PathBuf, Revision);
+
+    fn key(&self) -> (PathBuf, Revision) {
+        (self.store.path().to_path_buf(), self.revision)
+    }
+}
+
+impl Facts<'_> {
+    /// The leagues the store lists, a realm's after another's, each by
+    /// its name (`Store::leagues_held`; a realm's characters with no
+    /// league are none). Where the store no longer stands at the
+    /// revision after the read, it moved between the two and this fails
+    /// as a moving store does (`corpus::moved`), so the leagues are never
+    /// kept under a revision they were not read at.
+    fn leagues(self) -> Result<Vec<League>, SearchError> {
+        let mut leagues = Vec::new();
+        for realm in REALMS {
+            for held in self.store.leagues_held(realm).map_err(SearchError::Store)? {
+                if let Some(name) = held.league {
+                    leagues.push(League {
+                        realm: realm.to_string(),
+                        name,
+                    });
+                }
+            }
+        }
+        if self.store.revision().map_err(SearchError::Store)? != self.revision {
+            return Err(moved());
+        }
+        Ok(leagues)
+    }
+}
+
+/// The leagues the store holds ([`Facts::leagues`]) as a window offers
 /// them, the one it stands in shown.
 fn choices(held: &[League], shown: Option<&League>) -> Vec<LeagueChoice> {
     held.iter()
