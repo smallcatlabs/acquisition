@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 """C229's bar read on the programs a user leaves running (`roadmap/briefs/layout-6.md`):
 `acq web`, `acq-mcp` and `acq-desktop`, each driven through its own surface as a
-user's client drives it, its process read from outside as `measure.py` reads
-the example's. Standard library alone, beside `measure.py`, whose readings
-(`vmmap --summary` and `footprint`) it imports; it joins no gate stage. Take
-each reading alone on the machine (C185) under `caffeinate -i`.
+user's client drives it, its process read from outside by the system's own
+count, which each reading names (`count`): on macOS as `measure.py` reads the
+example's (`vmmap --summary` and `footprint`, imported from it), on Linux
+/proc's `smaps_rollup` and `status`, on Windows PowerShell's `Get-Process`.
+Standard library alone; it joins no gate stage, and `resident_test.py` beside
+it checks what it parses. Take each reading alone on the machine (C185), on
+macOS under `caffeinate -i`. Linux and Windows are written, not yet run.
 
     python3 -I audits/corpus-memory-2026-12/resident.py PROGRAM PHASE WORLD --out DIR [--runs N] [--landings N] [--ask A]
 
@@ -38,11 +41,12 @@ each reading alone on the machine (C185) under `caffeinate -i`.
   WORLD is a store directory, absolute, beneath ~/.cache/acq-investigation/layout-6.
 
 Each reading begins when the load average's first figure is under 2, or after
-twenty minutes with the load said. Every program runs in the world named and
+twenty minutes with the load said; Windows keeps no load average, and there a
+reading begins at once and says it was not settled. Every program runs in the world named and
 reaches no daemon: `ACQ_PROVIDER=mock`, `ACQ_NO_SPAWN=1`, `ACQ_NO_KEYRING=1`,
 the store the world, the log under DIR, no other `ACQ_*` nor `MIMALLOC_*` of
-the caller's. It is stopped by its pid when the phase ends, or fails: SIGINT,
-then SIGKILL. It writes DIR/readings/<program>-<world>-<phase>.jsonl, a line a
+the caller's. It is stopped by its pid when the phase ends, or fails (`stop`
+says how on each system). It writes DIR/readings/<program>-<world>-<phase>.jsonl, a line a
 reading or an ask, and DIR/raw/ as `measure.py` does; it prints a summary in
 MB and ms. No id, name or note of an item is written: counts, bytes and times.
 """
@@ -209,11 +213,12 @@ class Program:
         return sorted((items for items, _ in counts), reverse=True)
 
     def read(self, stem):
-        return measure.dirty({"reading": measure.reading(self.pid, os.path.join(self.raw, stem))})
+        return reading(self.pid, os.path.join(self.raw, stem))
 
     def stop(self):
-        """Stopped by its pid: SIGINT as Ctrl-C (`acq-mcp`: its stdin closed),
-        then SIGKILL."""
+        """Stopped by its pid: `acq-mcp` by its stdin closed, then on macOS
+        and Linux SIGINT as Ctrl-C, on Windows TerminateProcess (its exit
+        is then 1, not a clean one), then a kill."""
         if self.child.poll() is None:
             if self.kind == "mcp":
                 self.child.stdin.close()
@@ -222,7 +227,10 @@ class Program:
                 except subprocess.TimeoutExpired:
                     pass
         if self.child.poll() is None:
-            self.child.send_signal(signal.SIGINT)
+            if os.name == "posix":
+                self.child.send_signal(signal.SIGINT)
+            else:
+                self.child.terminate()
             try:
                 self.child.wait(timeout=20)
             except subprocess.TimeoutExpired:
@@ -233,14 +241,76 @@ class Program:
 
 
 def settle():
-    """The load average's first figure, once under 2 or after twenty minutes."""
+    """The load average's first figure, once under 2 or after twenty
+    minutes; None where the system keeps none (Windows), which is not
+    settled."""
+    if not hasattr(os, "getloadavg"):
+        return None
     started = time.time()
     while True:
-        load = float(subprocess.run(["sysctl", "-n", "vm.loadavg"], capture_output=True, text=True)
-                     .stdout.split()[1])
+        load = os.getloadavg()[0]
         if load < 2 or time.time() - started > 1200:
             return load
         time.sleep(15)
+
+
+# ---- the process's memory, by each system's own count: `dirty` is what the
+# bar reads, `swapped` what was paged out beside it (None where `dirty`
+# already counts it), `peak` the most it held; `count` names them
+
+def kb(text, field):
+    """A `Field:   N kB` line of /proc, in bytes."""
+    m = re.search(rf"^{field}:\s+(\d+) kB$", text, re.M)
+    if not m:
+        fail(f"no `{field}` line in what /proc printed")
+    return int(m.group(1)) * 1024
+
+
+def linux_reading(status, rollup):
+    """/proc/<pid>/status and /proc/<pid>/smaps_rollup, as printed."""
+    return {"count": "Linux: smaps_rollup's Private_Dirty, its Swap beside; status's VmHWM as the peak",
+            "dirty": kb(rollup, "Private_Dirty"), "swapped": kb(rollup, "Swap"), "peak": kb(status, "VmHWM"),
+            "rss": kb(status, "VmRSS")}
+
+
+# Windows' reading is PowerShell's Get-Process, not psapi through ctypes: one
+# command and a JSON line, which this file's check parses on any system,
+# against a struct, a handle and its close that only Windows could run
+WINDOWS = ("Get-Process -Id {pid} | Select-Object PrivateMemorySize64,PeakWorkingSet64,WorkingSet64"
+           " | ConvertTo-Json -Compress")
+
+
+def windows_reading(text):
+    """What WINDOWS printed."""
+    got = json.loads(text)
+    return {"count": "Windows: Get-Process's PrivateMemorySize64 (private bytes, what was paged out in it); "
+                     "PeakWorkingSet64 as the peak",
+            "dirty": got["PrivateMemorySize64"], "swapped": None, "peak": got["PeakWorkingSet64"],
+            "rss": got["WorkingSet64"]}
+
+
+def reading(pid, stem):
+    """The process read now, what the system printed kept under `stem`."""
+    if sys.platform == "darwin":
+        return {"count": "macOS: vmmap's total dirty, its swapped beside; footprint's peak",
+                **measure.dirty({"reading": measure.reading(pid, stem)})}
+    if sys.platform.startswith("linux"):
+        texts = []
+        for name in ("status", "smaps_rollup"):
+            with open(f"/proc/{pid}/{name}", encoding="utf-8") as f:
+                texts.append(f.read())
+            with open(f"{stem}.{name}.txt", "w", encoding="utf-8") as f:
+                f.write(texts[-1])
+        return linux_reading(*texts)
+    if sys.platform == "win32":
+        done = subprocess.run(["powershell", "-NoProfile", "-Command", WINDOWS.format(pid=pid)],
+                              capture_output=True, text=True)
+        with open(f"{stem}.get-process.json", "w", encoding="utf-8") as f:
+            f.write(done.stdout + done.stderr)
+        if done.returncode != 0:
+            fail(f"Get-Process -Id {pid} exited {done.returncode}: see {stem}.get-process.json")
+        return windows_reading(done.stdout)
+    fail(f"this driver knows no count of a process's memory on {sys.platform}")
 
 
 def spread(ms):
@@ -477,28 +547,39 @@ def run(kind, phase, world, out, runs, landings, ask="named"):
     summary(lines)
 
 
+def held(r):
+    """What a reading holds by the bar's count: dirty with what was swapped."""
+    return r["dirty"] + (r["swapped"] or 0)
+
+
 def summary(lines):
     for line in lines:
         if "sampled" in line:
             print(json.dumps(line))
+        if line.get("reading") == "started":
+            print(f"count: {line['count']}")
         if "reading" in line and line["reading"] in ("started", "held", "after the asks"):
-            print(f"{line['reading']}: dirty {mb(line['dirty'])} (swapped {mb(line['swapped'])}), zones "
-                  f"{mb(line['zones'])}, peak {mb(line['peak'])}" + (f", {line['ms']:,.0f} ms" if "ms" in line else ""))
+            print(f"{line['reading']}: dirty {mb(line['dirty'])} (swapped {mb(line['swapped'] or 0)}), "
+                  + (f"zones {mb(line['zones'])}, " if "zones" in line else "")
+                  + f"peak {mb(line['peak'])}" + (f", {line['ms']:,.0f} ms" if "ms" in line else ""))
         elif "ask" in line and "ms" in line:
             s = line["ms"]
             print(f"{line['ask']}: {s['median']:.1f} ({s['min']:.1f}-{s['max']:.1f}) ms")
     read = [l for l in lines if l.get("reading") in ("reload", "landing", "doubling")]
     if read:
-        most = max(read, key=lambda r: r["dirty"] + r["swapped"])
+        most = max(read, key=held)
         first = read[0]
         print(f"{read[0]['reading']}: {len(read)}; first dirty {mb(first['dirty'])}; most dirty with swapped "
-              f"{mb(most['dirty'] + most['swapped'])} at {most['n']}, zones there {mb(most['zones'])}, Large empty "
-              f"{mb(most['large_empty'])}; peak {mb(max(r['peak'] for r in read))}; ms median "
+              f"{mb(held(most))} at {most['n']}"
+              + (f", zones there {mb(most['zones'])}, Large empty {mb(most['large_empty'])}" if "zones" in most else "")
+              + f"; peak {mb(max(r['peak'] for r in read))}; ms median "
               f"{statistics.median(r['ms'] for r in read):,.0f}, most {max(r['ms'] for r in read):,.0f}")
         for r in read:
             if r.get("whole"):
                 print(f"  whole at {r['n']}: {r['ms']:,.0f} ms, dirty {mb(r['dirty'])}, peak {mb(r['peak'])}")
-    print(f"exit {lines[-1].get('exit')}, load {lines[0]['loadavg']}")
+    load = lines[0]["loadavg"]
+    print(f"exit {lines[-1].get('exit')}, " + (f"load {load}" if load is not None else
+                                                "not settled: this system keeps no load average"))
 
 
 def main():
@@ -519,6 +600,8 @@ def main():
             words[1] not in ("asks", "reload", "landing", "alone", "worst", "sample") or not out:
         sys.exit(__doc__)
     kind, phase, world = words
+    if phase == "sample" and sys.platform != "darwin":
+        fail("`sample` reads the process with macOS's `sample`, which this system has not")
     world = os.path.abspath(world)
     if os.path.commonpath([world, HERE]) != HERE or not os.path.isdir(os.path.join(world, "mock")):
         fail(f"{world} is no store directory beneath {HERE}")
