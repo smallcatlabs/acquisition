@@ -585,11 +585,6 @@ impl ChokePoint {
         self.limiter.lock().unwrap().declare_excused(route);
     }
 
-    /// C223: whether `route` is excused from its opening HEAD.
-    pub fn excused(&self, route: &str) -> bool {
-        self.limiter.lock().unwrap().excused(route)
-    }
-
     /// Ask whether `route` may send now, or learn how long to wait: its
     /// lane's count and the spacing (C222), and the closures over it: a
     /// test's reading of what the step ([`Lanes::step`]) would say,
