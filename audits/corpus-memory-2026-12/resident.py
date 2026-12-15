@@ -9,7 +9,7 @@ Standard library alone; it joins no gate stage, and `resident_test.py` beside
 it checks what it parses. Take each reading alone on the machine (C185), on
 macOS under `caffeinate -i`. Linux and Windows are written, not yet run.
 
-    python3 -I audits/corpus-memory-2026-12/resident.py PROGRAM PHASE WORLD --out DIR [--runs N] [--landings N] [--ask A]
+    python3 -I audits/corpus-memory-2026-12/resident.py PROGRAM PHASE WORLD --out DIR [--runs N] [--landings N] [--ask A] [--idle S]
 
   PROGRAM is `web` (`acq web --no-browser`, asked by GET `search` with the
   form's fields and `Accept: application/json`), `mcp` (`acq-mcp`, JSON-RPC
@@ -23,7 +23,9 @@ macOS under `caffeinate -i`. Linux and Windows are written, not yet run.
              it holds; then the yardstick's asks (`corpus-bytes.rs`, `asks`)
              in turns, the first turn untimed and --runs timed (default 11),
              each the client's whole wait; the desktop also asks each again at
-             once, which it answers from what it kept
+             once, which it answers from what it kept; under --idle S, read
+             again with no ask at 10, 30, 60, 120 and 300 s after the asks,
+             each up to S: what the allocator gives back idle
     reload   40 searches that each make it load again (membership `live` and
              `all` by turns), read after each; the desktop's holder is of one
              membership, so it has none and says so
@@ -44,7 +46,8 @@ macOS under `caffeinate -i`. Linux and Windows are written, not yet run.
              and again while `sample` reads the process for ten
              seconds: the samples under the program's handler of a search
              and, within them, under the search's own call
-  WORLD is a store directory, absolute, beneath ~/.cache/acq-investigation/layout-6.
+  WORLD is a store directory, absolute, beneath ~/.cache/acq-investigation: a copy,
+  since every phase that lands writes to it.
 
 Each reading begins when the load average's first figure is under 2, or after
 twenty minutes with the load said; Windows keeps no load average, and there a
@@ -73,7 +76,7 @@ import urllib.parse
 import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-HERE = os.path.expanduser("~/.cache/acq-investigation/layout-6")
+HERE = os.path.expanduser("~/.cache/acq-investigation")
 spec = importlib.util.spec_from_file_location("measure", os.path.join(os.path.dirname(__file__), "measure.py"))
 measure = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(measure)
@@ -544,7 +547,7 @@ def shares(path):
     return counts
 
 
-def run(kind, phase, world, out, runs, landings, ask="named"):
+def run(kind, phase, world, out, runs, landings, ask="named", idle=0):
     label = f"{kind}-{os.path.basename(world)}-{phase}" + (f"-{ask}" if phase == "sample" else "")
     raw = os.path.join(out, "raw", label)
     os.makedirs(raw, exist_ok=True)
@@ -593,6 +596,12 @@ def run(kind, phase, world, out, runs, landings, ask="named"):
                 if ms:
                     lines.append({"ask": n, "ms": spread(ms), "runs": len(ms)})
             lines.append({"reading": "after the asks", **p.read("asked")})
+            # what it gives back idle: read again with no ask, at these
+            # seconds from the reading after the asks
+            idle_from = time.perf_counter()
+            for s in (s for s in (10, 30, 60, 120, 300) if s <= idle):
+                time.sleep(max(0, s - (time.perf_counter() - idle_from)))
+                lines.append({"reading": "idle", "s": s, **p.read(f"idle-{s:03}")})
         elif phase == "sample":
             # one ask again and again while `sample` reads the process at
             # 1 ms for ten seconds: what of the client's wait is the search
@@ -673,8 +682,8 @@ def summary(lines):
             print(json.dumps(line))
         if line.get("reading") == "started":
             print(f"count: {line['count']}")
-        if "reading" in line and line["reading"] in ("started", "held", "after the asks"):
-            print(f"{line['reading']}: dirty {mb(line['dirty'])} (swapped {mb(line['swapped'] or 0)}), "
+        if "reading" in line and line["reading"] in ("started", "held", "after the asks", "idle"):
+            print(f"{line['reading']}" + (f" {line['s']} s" if "s" in line else "") + f": dirty {mb(line['dirty'])} (swapped {mb(line['swapped'] or 0)}), "
                   + (f"zones {mb(line['zones'])}, " if "zones" in line else "")
                   + f"peak {mb(line['peak'])}" + (f", {line['ms']:,.0f} ms" if "ms" in line else ""))
         elif "ask" in line and "ms" in line:
@@ -702,7 +711,7 @@ def summary(lines):
 
 
 def main():
-    args, out, runs, landings, ask, words = sys.argv[1:], None, 11, 40, "named", []
+    args, out, runs, landings, ask, idle, words = sys.argv[1:], None, 11, 40, "named", 0, []
     while args:
         word = args.pop(0)
         if word == "--out" and args:
@@ -711,6 +720,8 @@ def main():
             runs = int(args.pop(0))
         elif word == "--ask" and args:
             ask = args.pop(0)
+        elif word == "--idle" and args:
+            idle = int(args.pop(0))
         elif word == "--landings" and args:
             landings = int(args.pop(0))
         else:
@@ -728,7 +739,7 @@ def main():
         fail(f"{world} is no store directory beneath {HERE}")
     if os.path.commonpath([out, ROOT]) == ROOT:
         fail(f"--out {out} is inside the tree")
-    run(kind, phase, world, out, runs, landings, ask)
+    run(kind, phase, world, out, runs, landings, ask, idle)
 
 
 if __name__ == "__main__":
