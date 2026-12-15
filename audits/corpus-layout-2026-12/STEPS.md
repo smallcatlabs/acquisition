@@ -1099,6 +1099,22 @@ asking thread's samples, so its shares are shares of the wait):
   change to the search crate's API. Averaged over `line` and `named`
   it is about 94 ms an ask at `owner-1000000` (samples over asks, as
   above), 53 at `w1000000`.
+- **The matching is the smaller part of those three calls** (the same
+  samples, tallied by frame after the series closed, each frame counted
+  once on a path). At `owner-1000000`, of 6,911: the matching itself
+  (`answer::matching`) 1,175 (17%), being 458 under the counting, 468
+  under the values and 249 under the rows; the places document outside
+  its matching 2,648 (38%), nearly all of it placing matches in the
+  listing's 75,332 places (`Listing::placed`); ordering the rows 1,078
+  (16%); the rest of the values' answer 1,028 (15%) and of the rows'
+  797 (12%). At `w1000000`, of 6,559: the matching 2,826 (43%; 1,014,
+  1,049 and 763), the places document outside it 1,097, ordering the
+  rows 1,558. So one matching in place of three would take about a
+  tenth off the window's evaluated wait at the owner's shape and about
+  a quarter at the synthetic one (inferred from these shares, not
+  built). The owner-shaped million holds 75,332 places because it is
+  the owner's 3,362 repeated; what the window waits there is mostly
+  what it does for each place.
 - `acq web`'s `named` at `owner-1000000`: before, 77 asks, 147 ms under
   the sampler, of 7,252 samples 7,191 the search's and 3,593 the table's
   block (`cut`); after, 152 asks, 74 ms, of 7,154 samples 7,034 the
@@ -1202,10 +1218,14 @@ What is recorded as an edge, with no machinery built for it:
    either allocator and on every system read. It is the derivation's.
 3. **What a user waits can be more than one search.** A page of
    `acq web` drawn in a browser evaluates its request twice (#568), and
-   the window matches an evaluated ask three times, 57 to 182 ms at
-   the owner's shape. Both are the search giving one view an
-   evaluation; several views of one evaluation is a change to the
-   search crate's public API, the owner's to rule on (#570).
+   the window's evaluated asks wait 57 to 182 ms at the owner's shape.
+   The window matches an evaluated ask three times, but the matching
+   is 17% of that wait; most of it is work done for each of the
+   world's 75,332 places and the ordering of the rows ("After #567 and
+   #568"). Several views of one evaluation, a change to the search
+   crate's public API, would halve the page's search (inferred) and
+   take about a tenth off the window's; it is the owner's to rule on
+   (#570).
 4. **The example's own worst**, a whole load beside `named`, still
    reads about 1 GB (row 5: 1,035 dirty, peak 901). The example keeps
    its last corpus through a load; no program does.
