@@ -163,25 +163,47 @@ and the order over its 10,332 matches 9%.
 
 ### What the readings of an ask hold
 
-Counted by a scratch `Drop` on `Readings` at `b78867c84` that printed,
-for each worker's readings at the end of an ask, each map's entries and
-its bytes: its buckets (the capacity's next power of two over seven
-eighths) times an entry and its control byte, and for `total` the
-heap of each line's rows besides. An entry is 40 B for a total's line
-(its key and a `Vec`), each row read of it 96 B on the heap, 24 B for a
-pattern on a string and for a group on a line, 48 B for a lower bound on
-a line. The crate's choice ran eight workers' readings an ask.
+Counted at `fde59dc07` (the readings as `b78867c84` left them) by a
+scratch `Drop` on `Readings`, which printed each worker's maps at the
+end of an ask, and a driver that answered each ask once on one worker
+and once on the crate's choice, over the world copies above (the
+counter's diff, the driver, its output and the reader that sums it are
+scratch, at `~/.cache/acq-investigation/layout-5/bytes/`).
+A map's bytes are counted from the map itself:
+
+- **Its buckets**, from `HashMap::capacity`: hashbrown's buckets are a
+  power of two and its capacity is seven eighths of them (one less
+  than them below eight), so the buckets are the power of two whose
+  seven eighths is the capacity. A map that grew by inserts doubles,
+  so 50,623 entries sit in 65,536 buckets (capacity 57,344).
+- **Its table**: the buckets times an entry's `size_of` and one control
+  byte, and a group's width of control bytes more (16 B at most). An
+  entry is 40 B for a total's line (its key and a `Vec`), 24 B for a
+  pattern on a string and for a group on a line, 48 B for a lower
+  bound on a line.
+- **Its values' heap**, for `total` alone: each line's `Vec` of rows,
+  its `capacity` times 96 B (a row's index and what it reads). No
+  other map's value holds a heap.
+
+A record before this one counted each table at twice its buckets
+(`roadmap/reviews/layout-5-3526db6b6.md`, its P3); the figures below
+are the count above. The crate's choice ran eight workers' readings an
+ask; how many entries its workers find between them moves a little
+from one answer to the next with how its runs fall to them.
 
 | Ask | World | one worker: entries, MB | the crate's: entries in all, MB in all (a worker, most) |
 | --- | --- | ---: | ---: |
-| `total` | `owner-1000000` | 26,202, 2.9 | 201,119, 23.1 (2.9) |
-| `total` | `w1000000` | 113,632, 11.2 | 394,515, **46.0** (5.8) |
-| `line` | `w1000000` | 134,503, 9.8 | 480,992, 42.3 (8.2) |
-| `sorted` | `w1000000` | 134,503, 9.8 | 484,247, 39.1 (4.9) |
-| `pattern` | `w1000000` | 106,734, 6.6 | 414,045, 26.2 (3.3) |
-| `pattern` | `owner-1000000` | 50,623, 3.3 | 380,815, 26.2 (3.3) |
+| `total` | `owner-1000000` | 26,202, 1.54 | 200,523, 12.3 (1.54) |
+| `total` | `w1000000` | 113,632, 5.79 | 395,379, **24.5** (3.07) |
+| `line` | `owner-1000000` | 30,852, 1.22 | 234,453, 9.77 (1.22) |
+| `line` | `w1000000` | 134,503, 4.88 | 481,367, 22.8 (4.08) |
+| `sorted` | `owner-1000000` | 30,852, 1.22 | 236,827, 9.77 (1.22) |
+| `sorted` | `w1000000` | 134,503, 4.88 | 485,364, 19.5 (2.44) |
+| `pattern` | `owner-1000000` | 50,623, 1.64 | 381,157, 13.1 (1.64) |
+| `pattern` | `w1000000` | 106,734, 3.28 | 413,913, 13.1 (1.64) |
 
-The heaviest is `total` at `w1000000` on the crate's workers: 46.0 MB
+The heaviest is `total` at `w1000000` on the crate's workers: 24.5 MB
 in all while it answers, 3.0 MB of it the rows' heap, each worker
-holding most of the 113,632 distinct lines its runs met. `facts` holds
-none. Every reading dies with its ask (decision 3).
+holding most of the 113,632 distinct lines its runs met. On one worker
+the heaviest is the same ask's 5.79 MB. `facts` holds none. Every
+reading dies with its ask (decision 3).
