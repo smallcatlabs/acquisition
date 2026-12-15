@@ -1089,7 +1089,9 @@ def main():
     step, name = words
     if name.isdigit():
         name = f"w{name}"
-    if not hasattr(os, "wait4"):
+    # `world` and `owner` run no example and read no peak, so they make a
+    # world on a system without wait4 (Windows) as on any other
+    if step not in ("world", "owner") and not hasattr(os, "wait4"):
         fail("this platform has no wait4, which each run's peak is read from")
     m = Measure(out, name, worlds)
     m.asks, m.runs = asks, runs
