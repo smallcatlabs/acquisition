@@ -576,7 +576,15 @@ Against the brief's done-when:
   and idle 900 (769) at `owner-1000000`, against 977 and 868; 860, 884
   and 807 at `w1000000` (826, 850, 773) against 861, 888 and 806. The
   reloads 704 (peak 455) and 645 (419), against 586 (453) and 499
-  (419): under the bar, and higher than row 4k's. Held and the id index
+  (419): under the bar, and higher than row 4k's. What the reloading
+  process holds is what it held: its zone's allocated bytes read 312 MB
+  at the last load in both rows' takes at `owner-1000000`, and its
+  peak is the same. The rise is in pages the allocator keeps dirty
+  after a load is dropped, the zone's fragmentation, 239 MB at the
+  median against 164 (`reload.jsonl` of `layout-5/final` and
+  `layout-4k/final2`); whether the asks' new allocations cause it or a
+  take differs from a take by that much is not known, and the series'
+  close reads it on the resident programs (#565). Held and the id index
   415 and 445 B an item, as row 4k's.
 - **What the readings of the heaviest ask hold at a million**
   (`reports/evaluation.md`, counted from the maps): `total` at
