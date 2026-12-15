@@ -2,150 +2,147 @@
 
 ## Goal
 
-Every command an answer prints names its account by a selector that
-resolves to that account alone, made by one maker in the store and
-carried by a type of its own. With two accounts of one name in one
-world, each printed command runs as printed, where today it is refused
-as ambiguous (#479).
+A command printed for a selected account names it by a selector that
+resolves to that account alone. One maker in the store makes it, and a
+type of its own carries it to every way, act and verb that names an
+account. With two accounts of one name in one world, each such command
+runs as printed for that account, where today it is refused as
+ambiguous. This is #479's first step and does not close it: a search
+answer's requests are its second. A world-scoped answer that selected no
+account repeats the selector as typed.
 
 ## Inputs
 
-- #479, and the design read `audits/accounts-by-id-2026-12/README.md`
-  at `71c1e6a6f`: its families A to F (section 1), its spelling table
-  (section 2), its tests (section 4). Its line numbers have drifted.
+- #479; the design read `audits/accounts-by-id-2026-12/README.md` at
+  `71c1e6a6f` (families A to F, section 1); the brief's cold review
+  `roadmap/reviews/frontends-479-brief-6aa7ffab2.md`.
 - C51 (an account is selected exactly, never by prefix), C121 (an
   account that cannot be picked is refused in the protocol's words),
-  C210 (an account is its id on the socket), C212 (what a reader keeps
-  beside the facts is keyed on the facts alone), C122 (a behaviour is
-  pinned once, at the lowest crate), C153 (a finding joins the surface
-  that holds it).
-- The last push's CI: `gh run list --branch main --workflow "Gate
-  (Linux)" --limit 1`, the same for `Gate (Windows)`.
+  C167 (a saved search is the world's), C210 (an account is its id on
+  the socket), C122 (a behaviour is pinned once, at the lowest crate),
+  C153 (a finding joins a surface that exists).
+- CI: `gh run list --branch main --workflow "Gate (Linux)" --limit 1`,
+  and the same for `Gate (Windows)`.
 
 ## Decisions
 
-1. **Spelling.** The username where it resolves to this account alone,
-   else the id. An entry with no id is named by its username. Agent-facing
-   design (C170, the owner's classes and the rest): this step's own.
-2. **The maker.** `Index::selector`, beside `Index::resolve` in the
-   store's `index.rs`, defined by calling `resolve` with the username,
-   never by repeating its comparison.
-3. **The type.** A type of its own in the store's `index.rs` (the plan
-   crate links the store), deriving what `Way` needs (`Debug`, `Clone`,
-   `PartialEq`, `Eq`) and serializing as the same string, so no
-   document's shape changes. Two makers only: `Index::selector`, and one
-   for a selector a person or a request typed, which the door resolves
-   or refuses as today. A job's account as the daemon reports it (its
-   id, C210) enters through the second. Every `Way` field naming an
-   account takes it (`Again`, `Submit` and `SavedSearchRun` included),
-   and so do the plan crate's carried accounts (`Missing`, `Retry`,
-   `Shown`, `Several` in `pricing.rs`) and the pricing functions that
-   fill them.
-4. **`Account` carries it** (verbs `frontend.rs`), computed where the
-   index is in hand (`Frontend::account`, `Frontend::every_account`).
-   `Account::selector()` is what a command names, and `username()`
-   stays what words say. The ambiguous and unknown rows' rule in
-   `refusal.rs` reads the maker's value, which `AccountRow::of` sets
-   from the index on a field that does not serialize. `same_name` is
-   then no longer read there, which closes the hole where `Alice` beside
-   `Alice#1` is offered as `Alice`.
-5. **The search's seam (family D).** The opened store says how a
-   request names its account. `Account`'s three opens of the facts
-   (`facts`, `facts_read`, `open_read_only`) set it on the `Store`
-   handle through one helper. The store's `CorpusHeader` carries it
-   beside `account_name` on a field that does not serialize. The search
-   reads it wherever it writes an account into a request: the resolved
-   scope and `account_named` in `answer.rs` (the answer keeps it beside
-   `scope.account`, unserialized), and `scoped`'s realm-needed refusal
-   in `corpus.rs`, which `error.rs` passes into its offers. It is raised
-   at load, before a corpus exists, which is why the value rides on the
-   handle. `search_cmd.rs`'s `--print-request` reads it from the corpus.
-   Words keep `account_name`. A store opened with none (the search's
-   own tests, the daemon) names the account as today, so no load
-   function's signature and no search test changes. The value never
-   enters a key kept beside the facts (C212).
+1. **The maker.** `Index::selector(entry)` sits beside `Index::resolve`.
+   It gives the username where resolving the username gives that entry,
+   else the id where resolving the id gives that entry, else none. It
+   repeats no comparison of the resolver's.
+   - A row with none stays in a listing and is offered no retry.
+   - An `Account` from `Frontend::account` always has one: the maker's,
+     else the selector that resolved it. A call that names none resolves
+     only a sole entry, which its username resolves.
+   - `every_account`'s accounts read realms and print nothing (C167),
+     so they carry the maker's selector or none.
+2. **The type** lives in the store's `index.rs` and serializes as the
+   same string, so no document changes shape.
+   - It has two makers: `Index::selector`, and one for words a person or
+     a request typed. The second covers a job's account as the daemon
+     reports it.
+   - It replaces the string in every `Way` field that names an account;
+     in `Verb::FirstPolicy`, `Act::FirstRead` and `Act::ShowPolicy`; and
+     in the plan's carried accounts (`Missing`, `Retry`, `Shown`,
+     `Several`) and the pricing functions that fill them.
+   - A `Fault` that offers a way naming its account carries the selector
+     beside its username, and words keep the username. `NoSyncPolicy`'s
+     policy-create example is one of these.
+3. **`Account::selector()`** is what a command names, and `username()`
+   is what words say. `AccountRow::of` sets the maker's value on a
+   field that does not serialize. The ambiguous and unknown rows' rule
+   in `refusal.rs` reads that field in place of `same_name`, which closes
+   the hole where `Alice` beside `Alice#1` is offered as `Alice`.
+4. **The sites.** Every hand-spelled CLI and MCP site that hands a
+   username to a way, an act or a command hands the selector instead
+   (families A, B and C). This changes what a site names, never how it
+   is spelled. **Family F:** the web page's saved-search write passes
+   the account's id, as the page's refresh routes do.
+5. **One site belongs to the second step.** The page's way to a league's
+   tabs (`web/page.rs`, a `Way::Tabs` made from the search's
+   `TabsPointer.account`) enters through the second maker. It names the
+   account as it does today.
 6. **Family E** (the login's open by name) stays as it is, said in the
-   build's commit; no protocol change. **Family F** (the web page's
-   saved-search write) passes the account's id, as the page's refresh
-   routes do.
-7. **Tests.** The pin is one property test in
-   `crates/acquisition-store/unit/tests/index.rs`. For every entry of an
-   index holding two of one name, two names differing in case, a bare
-   name beside `name#1`, and an entry with no id, resolving its selector
-   gives that entry. The verbs get one table test over every
-   account-naming way, each made for one of a seeded pair and resolved
-   back to it. The CLI's and MCP's existing "second account known"
-   tests plant their second account under the same name, in their own
-   files, through `Index::record_login` and the entry's `facts_path`.
-   No new test file, no new world.
-8. **Three commits, one step, reviewed as one range:**
-   - (i) the maker, the type, `Account::selector`, the verbs' ways and
-     the rows' rule;
-   - (ii) the CLI's and MCP's hand-spelled sites (family C) and
-     families B and F;
-   - (iii) the search's seam with its callers.
-
-   Each commit compiles and passes its crates' tests. The full gate
-   runs once, on the last tree.
+   build's commit; no protocol change.
+7. **Tests.**
+   - The pin, in `crates/acquisition-store/unit/tests/index.rs`: for
+     every entry of each staged index, the maker gives none or a
+     selector that resolves to that entry. The staged indexes are two of
+     one name, two differing in case, a bare name beside `name#1`, an
+     entry with no id, and an id-less `Alice` beside `Alice#1`.
+   - The verbs: one table test that runs the production makers of every
+     account-naming way, for one of two accounts of one name, and
+     resolves each way's account back to that account. Its `match` over
+     `Way` has no wildcard, so a new variant must say whether it names
+     an account.
+   - The CLI's and the MCP's existing "second account known" tests plant
+     the second under the same name, with facts of its own, in their own
+     files. They run every command path that is not a search answer's,
+     and on replay check whose account answered: its id in `--json`, or
+     a row only that account holds. The paths:
+     - a refusal's way and a receipt's undo;
+     - `Act::FirstRead` and the policy-create example;
+     - a refresh plan, a price read and a tabs read;
+     - the MCP's two-account refusal.
+8. **Commits by concern:** the maker and the type, then the sites. A
+   producer moves in the same commit as its direct callers, and each
+   commit compiles and passes its crates' tests. Land fewer commits only
+   where the type forces it, and say so.
 
 ## Find first
 
-- The fields the type replaces:
-  `git grep -nE 'account: (Option<)?String' -- crates/acquisition-verbs/src crates/acquisition-plan/src/pricing.rs`.
-- Every maker of an account-naming way:
-  `git grep -nE 'Way::(Again|Tabs|Refresh(Plan|Apply)|Price(Show|Status|Set|Clear)|Policy(Set|Clear|Show)|Submit|RefusedBodies|SavedSearchRun)\b' -- 'crates/*/src'`.
-- The hand-spelled sites:
-  - `git grep -n 'account: username.clone()' -- crates/acquisition-verbs/src/refusal.rs`
-  - `git grep -n 'username()' -- 'crates/*/src' ':!crates/acquisition-daemon'`
-  - `git grep -nE 'Act::(FirstRead|ShowPolicy)|first_policy_words|same_name' -- 'crates/*/src'`
-- Where the search fills an account:
-  `git grep -nE 'account_name|scope\.account|account_named|offering_realms' -- crates/acquisition-search/src crates/acquisition-cli/src/search_cmd.rs crates/acquisition-cli/src/printed.rs`.
-- Every opener of a `Store`:
-  `git grep -n 'open_read_only(' -- 'crates/*/src' ':!crates/acquisition-daemon'`.
-- Tests that plant a second account:
-  `git grep -nE 'record_login\("|second account' -- 'crates/*/tests/*.rs'`.
-- Goldens that print an account in a command:
+Each is a candidate list: a hit is in scope where a command, a way or
+an offer is made from the value.
+
+- The variants:
+  `awk '/^pub enum Way \{/,/^\}/' crates/acquisition-verbs/src/refusal.rs`.
+- Their makers and spellers:
+  `git grep -nE 'Way::(Again|Tabs|Refresh(Plan|Apply)|Price(Show|Status|Set|Clear)|Policy(Set|Clear|Show)|Submit|RefusedBodies|SavedSearchRun) *\{' -- ':(glob)crates/*/src/**/*.rs'`.
+- Account strings, in faults, acts and plan types:
+  `git grep -nE '\b(username|account): (&.a )?(Option<)?(String|&.a str)' -- crates/acquisition-verbs/src crates/acquisition-plan/src/pricing.rs`.
+- Hand-spelled sites:
+  - `git grep -n 'username()' -- ':(glob)crates/*/src/**/*.rs' ':!crates/acquisition-daemon'`
+  - `git grep -n 'username.clone()' -- crates/acquisition-verbs/src/refusal.rs crates/acquisition-verbs/src/ways.rs`
+  - `git grep -nE 'Act::(FirstRead|ShowPolicy)|first_policy_words|same_name' -- ':(glob)crates/*/src/**/*.rs'`
+- The two makers of `Account`:
+  `git grep -nE 'fn (account|every_account)\(' -- crates/acquisition-verbs/src/frontend.rs`.
+- Rows:
+  `git grep -n 'AccountRow::of\|AccountRow {' -- ':(glob)crates/**/*.rs'`.
+- Plantings:
+  `git grep -n 'record_login(' -- ':(glob)crates/*/tests/**/*.rs' ':!crates/acquisition-client/tests/harness'`.
+- Goldens:
   `git grep -l -e ' --account ' -e '"account":' -- crates/acquisition-cli/tests/goldens crates/acquisition-mcp/tests/goldens`.
 
 ## Done when
 
 - `git grep -nE 'account: (Option<)?String' -- crates/acquisition-verbs/src/refusal.rs crates/acquisition-plan/src/pricing.rs`
   prints nothing, and the type has two public makers.
-- The store's property test of decision 7 exists and names each of its
-  four cases.
-- The verbs' table test makes each account-naming way for one of two
-  accounts of one name and resolves it back to that account.
-- With two accounts of one name, a test runs one printed command of
-  each kind as printed:
-  - a refusal's way;
-  - a receipt's undo;
-  - a person's act's line (`Act::FirstRead`);
-  - a search route, `next` and `--print-request`;
-  - a saved search's run;
-  - the MCP's two-account refusal.
-- The web page's saved-search write passes the id.
-- `git diff --stat <base>.. -- crates/acquisition-search/tests crates/acquisition-protocol crates/acquisition-daemon crates/acquisition-client/tests/harness`
+- Each test of decision 7 exists and names its cases.
+- `git diff --stat <base>.. -- crates/acquisition-search crates/acquisition-protocol crates/acquisition-daemon crates/acquisition-client/tests/harness`
   is empty.
-- Every changed golden belongs to a test the step changed, and no
-  golden of a one-account world moved.
-- Three commits as decision 8. Each names this brief, and the last
-  says family E is left as it is.
-- `tools/gate.sh` exits 0 on the last commit's tree.
+- No golden of a one-account world moved.
+- The commits follow decision 8, and one says family E is left as is.
+- `tools/gate.sh` exits 0 on the last tree.
 
 ## Not in scope
 
-- Turning hand-spelled lines into ways (#366). A site here changes what
-  it names, not how it is spelled.
-- Any protocol or daemon change, the login's open by name (family E),
-  and a short prefix as a selector (C51).
+- A search answer's requests: its routes, `next`, `--print-request`,
+  the realm-needed offer, and the tabs pointer a page reads. They keep
+  naming the account as they do today. They are #479's second step, as
+  are the search's own account check and the not-shown offer.
+- A world-scoped answer that selected no account (the saved searches'
+  list, C167). It repeats the selector as typed, through the second
+  maker, and its run with two accounts of one name is refused, offering
+  each account by id, as today. Stored searches and the resolver's
+  precedence are unchanged.
+- Turning hand-spelled lines into ways (#366); any protocol or daemon
+  change; family E; a prefix as a selector (C51).
 - `crates/acquisition-client/tests/harness/`: its `seeded.rs` writes
-  facts by name and cannot stage two of one name. The tests plant their
-  own.
+  facts by name.
 
 ## Rules
 
-`TEMPLATE.md`, and a cold review (C175, what is reviewed) of the
-three-commit range.
+`TEMPLATE.md`, and a cold review (C175, what is reviewed).
 
 ## Report
 
