@@ -710,9 +710,41 @@ fn c217_a_file_that_cannot_be_read_is_logged_and_read_as_holding_none() {
         ),
     )
     .unwrap();
-    let ladder = at(Some(path), &clock);
+    let ladder = at(Some(path.clone()), &clock);
     assert_eq!(news_of(&ladder), Vec::<String>::new());
     assert_eq!(waits(&ladder, STASH), secs(60));
+    // The last closure ended, its file is removed. One already gone (a
+    // person deleted it while the trial was out) is no fault either.
+    clock.advance(secs(60));
+    let trial = go(&ladder, STASH);
+    std::fs::remove_file(&path).unwrap();
+    ladder.answer(trial, &ok(), &stash_lane());
+    assert_eq!(ladder.closures(), vec![]);
+    assert_eq!(news_of(&ladder).len(), 1, "{:?}", news_of(&ladder));
+    assert!(news_of(&ladder)[0].starts_with("REOPENED at "));
+    // One that cannot be removed is said, as a write that fails is: a
+    // restart would read the closure it still holds. The next read that
+    // can removes it.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        send(&ladder, STASH, &block());
+        clock.advance(secs(60));
+        let trial = go(&ladder, STASH);
+        let mode = |mode| std::fs::Permissions::from_mode(mode);
+        std::fs::set_permissions(dir.path(), mode(0o555)).unwrap();
+        ladder.answer(trial, &ok(), &stash_lane());
+        let (news, kept) = (news_of(&ladder), read(&path));
+        std::fs::set_permissions(dir.path(), mode(0o755)).unwrap();
+        assert!(
+            news.last()
+                .is_some_and(|line| line.starts_with("CLOSURES NOT WRITTEN at ")),
+            "{news:?}"
+        );
+        assert_eq!(kept.unwrap().unwrap().closures.len(), 1);
+        assert_eq!(ladder.closures(), vec![]);
+        assert!(read(&path).unwrap().is_none(), "removed at the next read");
+    }
 }
 
 #[test]
@@ -721,13 +753,16 @@ fn an_end_read_is_at_most_the_cap_from_now() {
     let path = dir.path().join("closures.json");
     let clock = Arc::new(ParkingClock::new());
     let now = wall_secs(clock.wall());
-    // A file from a clock a year ahead, and a length no build writes.
+    // A file from a clock a year ahead, and a length no build writes;
+    // beside it a second closure whose end is near but whose length is
+    // over the cap. Each is read, and each is bounded.
     std::fs::write(
         &path,
         format!(
-            r#"{{"closures":[{{"kind":"block","since":{},"secs":999999,"until":{}}}]}}"#,
+            r#"{{"closures":[{{"kind":"block","since":{},"secs":999999,"until":{}}},{{"kind":"run","routes":["{CHARACTER}"],"since":{now},"secs":7200,"until":{}}}]}}"#,
             now + 31_536_000,
-            now + 31_536_000 + 999_999
+            now + 31_536_000 + 999_999,
+            now + 60
         ),
     )
     .unwrap();
@@ -743,8 +778,16 @@ fn an_end_read_is_at_most_the_cap_from_now() {
         until: now + 3600,
         trial_out: false,
     };
-    assert_eq!(ladder.closures(), vec![bounded.clone()]);
-    assert_eq!(read(&path).unwrap().unwrap().closures, vec![bounded]);
+    let near = Closure {
+        kind: Kind::Run,
+        routes: vec![CHARACTER.to_string()],
+        since: now,
+        secs: 3600,
+        until: now + 60,
+        trial_out: false,
+    };
+    assert_eq!(ladder.closures(), vec![bounded.clone(), near.clone()]);
+    assert_eq!(read(&path).unwrap().unwrap().closures, vec![bounded, near]);
     assert_eq!(waits(&ladder, STASH), CAP);
     clock.advance(secs(3000));
     let second = at(Some(path), &clock);
@@ -770,6 +813,26 @@ fn an_end_read_is_at_most_the_cap_from_now() {
     clock.advance(secs(3000));
     assert_eq!(ladder.hold(STASH), None);
     assert!(go(&ladder, STASH).is_trial());
+    // An end the cap from now and a length of the cap, as a trial
+    // answered the same leaves a closure at the top, is at the bound and
+    // not past it: reading it moves nothing and writes nothing, so a file
+    // that cannot be written then says nothing.
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("closures.json");
+    let clock = Arc::new(ParkingClock::new());
+    let now = wall_secs(clock.wall());
+    std::fs::write(
+        &path,
+        format!(
+            r#"{{"closures":[{{"kind":"block","since":{now},"secs":3600,"until":{}}}]}}"#,
+            now + 3600
+        ),
+    )
+    .unwrap();
+    std::fs::create_dir(dir.path().join("closures.json.partial")).unwrap();
+    let ladder = at(Some(path), &clock);
+    assert_eq!(waits(&ladder, STASH), CAP);
+    assert_eq!(news_of(&ladder), Vec::<String>::new());
 }
 
 #[test]
