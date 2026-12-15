@@ -1598,9 +1598,23 @@ impl Pages {
     }
 
     /// Record a page under `label` (`GET search?…`), checking each fact
-    /// stands in its body.
+    /// stands in its body and the seeded world's hostile row (#368) does
+    /// not stand in it raw: a page or a fragment writes a tab's name and
+    /// an item's note through its escape.
     pub fn page(&mut self, label: &str, reply: &Reply, facts: &[&str]) {
         no_state(reply, &self.web_token).unwrap_or_else(|e| panic!("{label}: {e}"));
+        for (what, raw) in [
+            ("tab name", seeded::HOSTILE_TAB_NAME),
+            ("note", seeded::HOSTILE_NOTE),
+        ] {
+            if let Some(line) = reply.body.lines().find(|l| l.contains(raw)) {
+                panic!(
+                    "{label}: the seeded world's hostile {what} stands raw on this line, its \
+                     markup live; write it through `esc(`, as a page writes every text the \
+                     store holds:\n{line}"
+                );
+            }
+        }
         // a counted form's count is written by its script: a page that
         // holds one loads `count.js`
         assert!(

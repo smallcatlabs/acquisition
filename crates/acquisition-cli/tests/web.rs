@@ -8336,6 +8336,50 @@ fn a_from_is_a_place_of_this_server_read_once_and_never_carried_on() {
     drop(scratch);
 }
 
+/// The seeded world's hostile row, the owner alone in pc Hardcore: the
+/// tab's name on the stash tabs page with the tab opened and in the row
+/// its window's route answers, and the note on the item's page, each
+/// drawn escaped. That neither is drawn raw is [`Pages::page`]'s refusal
+/// (#368); the escaped form among each page's facts holds that the page
+/// reaches the row.
+#[test]
+fn the_hostile_row_is_drawn_escaped_on_its_pages_and_in_its_rows() {
+    use harness::seeded::{
+        ALICE, HARDCORE, HOSTILE_ITEM, HOSTILE_NOTE, HOSTILE_TAB, HOSTILE_TAB_NAME, PC, Seeded,
+    };
+    let scratch = harness::scratch("webhostile");
+    Seeded::owner()
+        .alone(ALICE)
+        .scopes(&[(PC, HARDCORE)])
+        .write(&scratch.0, harness::now());
+    let web = start_web(offline_command(&scratch.0, &["web", "--no-browser"]));
+    let mut pages = Pages::new(&scratch.0, &web);
+    let (name, note) = (escaped(HOSTILE_TAB_NAME), escaped(HOSTILE_NOTE));
+    let tabs = web.get(&format!("tabs?realm=pc&league=Hardcore&open={HOSTILE_TAB}"));
+    pages.page(
+        "GET tabs?realm=pc&league=Hardcore&open=<the tab>",
+        &tabs,
+        &[&name],
+    );
+    let route = attribute(
+        &tabs.body[tabs.body.find("<div class=\"seg\"").unwrap()..],
+        "data-route",
+    )
+    .unwrap();
+    let route = route.trim_start_matches(&format!("/{}/", web.token));
+    pages.page(
+        "GET rows?next=<the tab's window>&offset=0&count=1",
+        &web.get(&format!("{route}&offset=0&count=1")),
+        &[&name, &format!("data-id=\"{HOSTILE_ITEM}\"")],
+    );
+    pages.page(
+        "GET item/<the hostile item>",
+        &web.get(&format!("item/{HOSTILE_ITEM}")),
+        &[&name, &note],
+    );
+    drop(scratch);
+}
+
 // ---- the language on a page (`4-full-1-form-index.md`) ------------------------------------------
 
 /// A name as a page writes it in HTML.
