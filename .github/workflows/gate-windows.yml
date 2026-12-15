@@ -78,7 +78,47 @@ jobs:
       - name: Test, with the keyring round trip against Credential Manager
         env:
           ACQ_KEYRING_ROUNDTRIP: "1"
-        run: cargo nextest run --workspace --all-targets --locked --profile ci
+        run: |
+          echo "ACQ_TEST_STEP_START=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
+          cargo nextest run --workspace --all-targets --locked --profile ci
+
+      # What the machine's ports looked like, on every run and whatever the
+      # test step's result: a browser test's page has met Windows refusing
+      # a socket (`net::ERR_NO_BUFFER_SPACE`, #446), and a green run's
+      # ranges and events are the base rate the next sighting is read
+      # against. Windows logs a sustained exhaustion of its ports as a
+      # Tcpip event in the System log (4227, 4231 TCP, 4266 UDP); the
+      # events printed are those of the test step's own span. The excluded
+      # ranges are those something reserved (Hyper-V, Docker). It only
+      # reports, so it never fails the job.
+      - name: The ports, and Windows' Tcpip events during the tests
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $end = Get-Date
+          if ($env:ACQ_TEST_STEP_START) {
+            $start = [DateTimeOffset]::Parse($env:ACQ_TEST_STEP_START).LocalDateTime
+            "Tcpip events 4227, 4231 and 4266 from $($start.ToString('o')) to $($end.ToString('o')):"
+            $events = Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = 'Tcpip'; Id = 4227, 4231, 4266; StartTime = $start; EndTime = $end } -ErrorAction SilentlyContinue
+            if ($events) {
+              $events | Format-List TimeCreated, Id, Message | Out-String -Width 300
+            } else {
+              'none'
+            }
+          } else {
+            'The test step did not start, so it has no span to read events in.'
+          }
+          foreach ($ip in 'ipv4', 'ipv6') {
+            foreach ($proto in 'tcp', 'udp') {
+              "== ${ip} ${proto}: the dynamic port range"
+              netsh int $ip show dynamicport $proto
+              "== ${ip} ${proto}: the excluded port ranges"
+              netsh int $ip show excludedportrange protocol=$proto
+            }
+          }
+          exit 0
 
       # After a red test step too (`!cancelled()`): clippy is the only lint
       # of the `cfg(windows)` code, and a failing test must not hide it.
