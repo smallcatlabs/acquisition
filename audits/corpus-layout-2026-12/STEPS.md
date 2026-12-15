@@ -895,7 +895,10 @@ explains each.**
   the system's allocator keeping freed large blocks (399 with its large
   cache off). Its worst, `named` answering as the whole load began, 730
   (861 at the ceiling), peak 907. A near miss of the simple kind: the
-  program holds one corpus.
+  program holds one corpus. **On mimalloc (#569, below) it holds C229's
+  memory in every reading at both worlds**: its most 816 MB, at its
+  worst with `named` asked, its footprint's peak 825, and no ask's
+  median more than 5% slower than on the system's.
 - **`acq-desktop` does not hold C229.** Memory: 1,033 after the asks and
   1,288 at its worst at `owner-1000000` (1,419 at the ceiling), at an
   advance whose `named` made the load, 1,181 at its worst at `w1000000`
@@ -910,7 +913,99 @@ explains each.**
   evaluated search is about 58 ms, the two averaged: the wait over the
   bar there is not told apart as the search's. Both are
   findings for steps of their own (#565): the read of the leagues once a
-  basis, and the allocator.
+  basis, and the allocator. **On mimalloc (#569, below) its memory holds
+  at both worlds**: its most 746 MB, at its worst with `named` asked,
+  its footprint's peak 909; its time is as it was, every ask's median
+  0.81 to 1.04 of the system's.
+
+### The allocator, both ways (#569)
+
+`acq-mcp` and `acq-desktop` read again on the system's allocator and on
+mimalloc, declared in each program's `main.rs` as `acq` declares it
+(C213, as it now stands). Taken on 2026-12-15 at `d63376069`, from two
+clones of the tree under `~/.cache/acq-investigation/issue-569/` (`sys`
+as it stood, `mi` with the two declarations), each built with the
+driver's `BUILD`, over APFS clones of `steps/worlds/owner-1000000` and
+`w1000000`, one per world and allocator, each reading alone under
+`caffeinate -i`, the load average's first figure 1.17 to 2.00 across 46
+readings, nothing swapped, every exit 0. The driver is
+`audits/corpus-memory-2026-12/resident.py` with its `--idle`, its
+readings under `issue-569/readings-{sys,mi}` (the phases as above, at
+each world `acq-mcp`'s then the window's, each allocator's in turn) and
+`issue-569/readings2-{sys,mi}` (the asks taken again after them). In
+zsh, from each clone's root, `B=~/.cache/acq-investigation/issue-569`:
+
+```sh
+resident() { python3 -I audits/corpus-memory-2026-12/resident.py "$@"; }
+resident $program asks    $B/worlds-$build/$world --out $B/readings-$build --idle 120   # and readings2-
+resident $program reload  $B/worlds-$build/$world --out $B/readings-$build   # mcp alone
+resident $program landing $B/worlds-$build/$world --out $B/readings-$build
+resident $program alone   $B/worlds-$build/$world --out $B/readings-$build
+resident $program worst   $B/worlds-$build/$world --out $B/readings-$build
+```
+
+In MB, dirty with what was swapped, the phase's footprint peak in
+brackets; "Idle" is two minutes after the asks with no ask. The
+mimalloc build's held, after-the-asks and idle are its second take
+(`readings2-mi`): its first load at each world found no derivation
+kept for its build, since `Cargo.lock` is an input of the search's
+build name and the declaration moves it, so it derived anew (the last
+point below). The system's second take held within 12 MB of its first,
+and after the asks within 2 MB but the window's at `owner-1000000`
+(969 against 1,074).
+
+| Program | World | Allocator | Held | After the asks | Idle | Reloads | Landing | Worst, alone | Worst, `named` asked | Peak |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `acq-mcp` | owner-1000000 | system | 420 (459) | **1,074** (876) | **1,074** | 701 (457) | 572 (498) | 590 (749) | 734 (825) | 876 |
+| `acq-mcp` | owner-1000000 | mimalloc | 405 (405) | 619 (660) | 458 | 647 (647) | 502 (502) | 513 (825) | 816 (816) | 825 |
+| `acq-desktop` | owner-1000000 | system | 648 (624) | **1,074** (**1,061**) | 798 | none | **1,288** (**1,228**) | 988 (854) | **1,288** (**1,213**) | **1,228** |
+| `acq-desktop` | owner-1000000 | mimalloc | 558 (559) | 645 (699) | 493 | none | 663 (667) | 672 (900) | 746 (909) | 909 |
+| `acq-mcp` | w1000000 | system | 447 (447) | 698 (652) | 698 | 683 (449) | 463 (463) | 561 (824) | 618 (906) | 906 |
+| `acq-mcp` | w1000000 | mimalloc | 419 (419) | 631 (631) | 479 | 575 (576) | 505 (520) | 803 (803) | 814 (814) | 814 |
+| `acq-desktop` | w1000000 | system | 548 (535) | 951 (925) | 743 | none | **1,001** (996) | 783 (**1,080**) | **1,181** (**1,364**) | **1,364** |
+| `acq-desktop` | w1000000 | mimalloc | 497 (497) | 631 (641) | 471 | none | 514 (518) | 564 (822) | 587 (843) | 843 |
+
+- **The system's readings are layout-6's again**, within 41 MB at every
+  cell but the window's landing (1,288 against 961 at `owner-1000000`,
+  1,001 against 768 at `w1000000`): what the large cache keeps at a
+  landing differs between takes. After the asks "Malloc Large (empty)"
+  held 434 and 508 MB at `owner-1000000`, 220 and 436 at `w1000000`.
+- **On mimalloc no reading of either program is over 1 GB**, the peaks
+  included. Its held reads 13 to 90 MB under the system's. It reads
+  more than the system's where a whole load holds two corpora at once:
+  `acq-mcp`'s worst alone at `w1000000` (803 against 561, the peak 803
+  against 824) and its worst with `named` asked (816 and 814 against
+  734 and 618); mimalloc keeps the first corpus's pages dirty until it
+  uses them again, where the system's returns some of them.
+- **Idle.** mimalloc gives back within ten seconds of the asks (619 to
+  458, 670 to 497, 631 to 479, 648 to 472 in the second takes) and then
+  holds what it holds through two minutes. The system's allocator gave
+  back at idle in some takes and not in others: `acq-mcp` at
+  `owner-1000000` held 1,074 for two minutes in both takes; at
+  `w1000000` 700 fell to 516 after a minute in one take and stood at 698
+  in the other; the window fell at ten seconds by 100 to 280 MB, and in
+  the second takes again within two minutes, to 423 and 659. A sitting longer than two
+  minutes was not read.
+- **The asks** (medians of eleven, mimalloc's over the system's):
+  `acq-mcp` 0.92 to 1.04 in the first takes and 0.91 to 1.05 in the
+  second at both worlds, the most `empty` at `w1000000` (6.2 to 6.5
+  ms); the window's evaluated asks 0.81 to 1.02, its kept 0.89 to 1.04.
+  A whole load: `acq-mcp` 2,247 to 2,104 ms and 1,102 to 981, the window
+  4,386 to 4,186 and 2,132 to 2,008; an advance's median 744 to 729, 66
+  to 66, 2,829 to 2,785 and 1,068 to 1,061; a reload's median 8,547 to
+  7,415 and 7,287 to 6,104.
+- **The first load with no derivation kept** (a fresh clone of
+  `owner-1000000` with its `derived` file taken away, `acq-mcp asks`,
+  under `readings-cold-{sys,mi}`) is over 1 GB on either allocator: held
+  815 (peak 1,443) on the system's and 1,396 (1,387) on mimalloc, after
+  the asks 1,181 and 923, idle 1,024 and 652, the load 29.7 and 26.9 s.
+  A user meets it once a build and a store; it is the derivation's, not
+  the allocator's, and C229 counts a program that has replaced its
+  corpus many times.
+
+What it decides: `acq-mcp` and the desktop window allocate through
+mimalloc (C213), and the daemon, which holds no corpus, keeps its
+system's.
 
 ## The worlds
 
