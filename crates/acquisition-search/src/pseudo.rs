@@ -774,12 +774,12 @@ pub(crate) fn sorted_by(named: Named, slot: Option<&str>, held: ItemRef<'_>) -> 
 
 // ---- totals ---------------------------------------------------------------------------------------
 
-fn total_of(
+fn total_of<'q>(
     table: &TotalsTable,
-    total: &Total,
+    total: &'q Total,
     slot: Option<&str>,
     held: ItemRef<'_>,
-    readings: &mut Readings,
+    readings: &mut Readings<'q>,
 ) -> Valued {
     if table.unavailable(held.body().realm()).is_some() {
         return Valued::Incomplete(None);
@@ -924,8 +924,8 @@ fn line_in_total(total: &Total, line: LineRef<'_>) -> Vec<(usize, RowRead)> {
 /// A count (the module doc): how many of its totals the item shows, and
 /// the interval it lies in where one is shown and another is open.
 fn count_of(
-    table: &TotalsTable,
-    reading: &Reading,
+    table: &'static TotalsTable,
+    reading: &'static Reading,
     held: ItemRef<'_>,
     readings: &mut Readings,
 ) -> (Valued, Option<(usize, usize)>) {
@@ -958,8 +958,8 @@ fn count_of(
 /// shows every one. A total of nothing decides it, so the reading stops
 /// there.
 fn least_of(
-    table: &TotalsTable,
-    reading: &Reading,
+    table: &'static TotalsTable,
+    reading: &'static Reading,
     held: ItemRef<'_>,
     readings: &mut Readings,
 ) -> Valued {

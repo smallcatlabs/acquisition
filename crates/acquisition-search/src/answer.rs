@@ -3230,7 +3230,12 @@ impl Matching {
 
 /// One pass of [`matching`] over a run of `at`: every term of `query`
 /// over every item, in the query's order, then the tree.
-fn evaluated(corpus: &Corpus, query: &Query, at: &[usize], readings: &mut Readings) -> Matching {
+fn evaluated<'q>(
+    corpus: &Corpus,
+    query: &'q Query,
+    at: &[usize],
+    readings: &mut Readings<'q>,
+) -> Matching {
     // every term over every item, then the tree
     let n_terms = query.terms.len();
     let mut tallies = vec![[0usize; 4]; n_terms];
@@ -4578,11 +4583,11 @@ fn rest_of(term: &Term) -> Option<(Node, String)> {
 /// to, and its value failed — by its whole text, or by the name a quoted
 /// template found it by, a row's among them (`Group::resolved`). A
 /// field's is the value that matched.
-fn resolved_values(
-    term: &Term,
+fn resolved_values<'q>(
+    term: &'q Term,
     held: ItemRef<'_>,
     outcome: Outcome,
-    readings: &mut Readings,
+    readings: &mut Readings<'q>,
 ) -> Vec<String> {
     let mut values: Vec<String> = match &term.atom {
         Atom::Lines(group) | Atom::Sum { group, .. } => eval::selected_in(held, group, readings)

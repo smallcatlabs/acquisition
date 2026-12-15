@@ -819,7 +819,11 @@ impl Added {
 /// C92's together count, asked of an item the group failed on: no
 /// occurrence meets the lower bound and the sum of the selected ones does.
 /// An occurrence that may or may not be selected establishes nothing.
-pub(crate) fn together(held: ItemRef<'_>, group: &Group, readings: &mut Readings) -> bool {
+pub(crate) fn together<'q>(
+    held: ItemRef<'_>,
+    group: &'q Group,
+    readings: &mut Readings<'q>,
+) -> bool {
     let Some(lower) = &group.together else {
         return false;
     };
@@ -851,11 +855,11 @@ pub(crate) fn selected<'a>(
 
 /// [`selected`], what the selector makes of each line read from
 /// `readings`.
-pub(crate) fn selected_in<'a, 'r>(
+pub(crate) fn selected_in<'a, 'r, 'q>(
     held: ItemRef<'a>,
-    group: &'r Group,
-    readings: &'r mut Readings,
-) -> impl Iterator<Item = LineRef<'a>> + use<'a, 'r> {
+    group: &'q Group,
+    readings: &'r mut Readings<'q>,
+) -> impl Iterator<Item = LineRef<'a>> + use<'a, 'r, 'q> {
     held.body()
         .lines()
         .filter(move |l| readings.line(group, *l).selector == Truth::True)
@@ -875,11 +879,11 @@ fn decided(hit: bool, has: bool, unread: bool) -> Outcome {
 /// One term asked of one item. `earlier` holds the outcomes of the terms
 /// bound before this one, which is every term an `undecided( … )` asks
 /// about.
-pub(crate) fn outcome(
-    atom: &Atom,
+pub(crate) fn outcome<'q>(
+    atom: &'q Atom,
     held: ItemRef<'_>,
     earlier: &[Outcome],
-    readings: &mut Readings,
+    readings: &mut Readings<'q>,
 ) -> Outcome {
     match atom {
         Atom::Const(value) => decided(*value, true, false),
@@ -1056,10 +1060,10 @@ pub(crate) fn outcome(
 /// Every term asked of one item, in the order they were bound: the one
 /// way an item's outcomes are made, for an answer's counts and for `show
 /// --against` alike.
-pub(crate) fn asked(
-    terms: &[Term],
+pub(crate) fn asked<'q>(
+    terms: &'q [Term],
     held: ItemRef<'_>,
-    readings: &mut Readings,
+    readings: &mut Readings<'q>,
     outcomes: &mut Vec<Outcome>,
 ) {
     outcomes.clear();

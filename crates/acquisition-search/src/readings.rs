@@ -20,6 +20,7 @@
 
 use std::borrow::{Borrow, Cow};
 use std::collections::HashMap;
+use std::marker::PhantomData;
 
 use crate::bind::TextTest;
 use crate::corpus::{Fx, LineRef, Shown};
@@ -39,8 +40,9 @@ pub(crate) enum Reading {
 }
 
 /// What one worker of an ask has found (the module doc), each reading by
-/// who reads it and the value's number.
-pub(crate) struct Readings {
+/// who reads it and the value's number. Every reader is borrowed for
+/// `'q`, so each outlives the readings and none is a temporary ([`who`]).
+pub(crate) struct Readings<'q> {
     reading: Reading,
     /// What a line adds to a total, by the total and the line
     /// (`pseudo::line_in_total`).
@@ -57,14 +59,15 @@ pub(crate) struct Readings {
     /// What each row of a total reads of one item, lent to each item in
     /// turn (`pseudo::total_of`).
     rows: Vec<RowRead>,
+    readers: PhantomData<&'q ()>,
 }
 
 /// One kind of reading, found: by who reads (the module doc, [`who`]) and
 /// the value's number.
 type Found<V> = HashMap<(usize, u64), <V as ToOwned>::Owned, Fx>;
 
-impl Readings {
-    pub(crate) fn new(reading: Reading) -> Readings {
+impl<'q> Readings<'q> {
+    pub(crate) fn new(reading: Reading) -> Readings<'q> {
         Readings {
             reading,
             totals: HashMap::default(),
@@ -72,13 +75,14 @@ impl Readings {
             lines: HashMap::default(),
             together: HashMap::default(),
             rows: Vec::new(),
+            readers: PhantomData,
         }
     }
 
     /// For a reader outside an answer's scan (what a row shows, why an
     /// item is undecided, a count's bucket), which asks of an item or a
     /// few: each value read afresh, and nothing held.
-    pub(crate) fn afresh() -> Readings {
+    pub(crate) fn afresh() -> Readings<'q> {
         Readings::new(Reading::Afresh)
     }
 
@@ -86,7 +90,7 @@ impl Readings {
     /// by `read` once.
     pub(crate) fn total_line(
         &mut self,
-        total: &Total,
+        total: &'q Total,
         line: LineRef<'_>,
         read: impl FnOnce() -> Vec<(usize, RowRead)>,
     ) -> Cow<'_, [(usize, RowRead)]> {
@@ -99,7 +103,7 @@ impl Readings {
     }
 
     /// What `group` makes of `line`, found once.
-    pub(crate) fn line(&mut self, group: &Group, line: LineRef<'_>) -> OnLine {
+    pub(crate) fn line(&mut self, group: &'q Group, line: LineRef<'_>) -> OnLine {
         *found(
             self.reading,
             &mut self.lines,
@@ -125,7 +129,7 @@ impl Readings {
     /// What `line` adds toward `lower`, found by `read` once.
     pub(crate) fn together(
         &mut self,
-        lower: &LowerBound,
+        lower: &'q LowerBound,
         line: LineRef<'_>,
         read: impl FnOnce() -> Added,
     ) -> Added {
@@ -138,7 +142,7 @@ impl Readings {
     }
 
     /// Whether `test` holds on a row of `shown`, found once.
-    pub(crate) fn pattern(&mut self, test: &TextTest, shown: Shown<'_>) -> bool {
+    pub(crate) fn pattern(&mut self, test: &'q TextTest, shown: Shown<'_>) -> bool {
         *found(
             self.reading,
             &mut self.patterns,
@@ -156,9 +160,14 @@ pub(crate) struct OnLine {
 }
 
 /// Who reads a value: a part of the ask's bound query, or of a shipped
-/// table it names, by its address. Each outlives the ask and the readings
-/// die with it, so while they live an address is one reader.
+/// table it names, by its address. A reader is borrowed for the readings'
+/// `'q`, which they cannot outlive, so every reader they key is alive
+/// while any is read, and two live readers of one kind have two
+/// addresses: none is zero-sized (refused here at compile time), and
+/// each kind is held by its own map, so a reader and its first field
+/// never share one.
 fn who<T>(reader: &T) -> usize {
+    const { assert!(size_of::<T>() != 0, "a reader has an address of its own") };
     std::ptr::from_ref(reader).addr()
 }
 
