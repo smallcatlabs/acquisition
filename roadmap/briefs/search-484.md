@@ -1,165 +1,159 @@
 # search-484 — A number in a query is one the search's units hold
 
 ## Goal
-A number with more digits than a float holds is rounded before it is
-compared: `ilvl=84.000000000000001` matches an item level of 84 and its
-`<` does not (#484). When this step is done, every number that enters a
-query, typed, sent as a tree, pasted in a trade search or typed in a
-form, is held to a rule said in words. Every number the tool writes back
-into a query is one that rule reads, so nothing it prints is refused
-when run. Closes #484.
+Today a typed number with more digits than a float holds is rounded
+before it is compared: `ilvl=84.000000000000001` matches an item level
+of 84 and its `<` does not (#484). When this step is done:
+- every number a query holds, typed or sent as a tree, is held to one
+  rule said in words;
+- a value typed for a text field is the text that was typed;
+- every number the tool writes into a query (a bucket's route, a
+  suggested reading) is one that rule reads.
+
+The pasted trade search and the two forms are `search-484-doors`, which
+closes #484.
 
 ## Inputs
-- #484 and its comments. The findings it answers:
-  `roadmap/reviews/values-1-fixes-bfa29c60.md` 1 and
-  `roadmap/reviews/values-2-0455dd03.md` 1.
+- #484; `roadmap/reviews/values-1-fixes-bfa29c60.md` finding 1;
+  `roadmap/reviews/search-484-brief-094c8dffd.md`, which this brief
+  answers.
 - `81a2a375`, the reverted fix. Take its mechanism:
   - the parser judges the literal at the number's span;
   - a weight asks its own rule first;
-  - the tree's check is the one walk over every number.
+  - `check_numbers` is the one walk over a tree's numbers.
 
-  Take also its list of tests that changed.
-- `8e02bd581`, its revert. Take why: the fix borrowed the displayed
-  rule, and the tool writes numbers outside that rule.
+  Take its list of the tests that changed.
+- `8e02bd581`, its revert, for why: the borrowed displayed rule
+  refused numbers the tool writes.
 - Rulings:
   - the crate's rule 5 and surface invariant 4 in
     `crates/acquisition-search/src/lib.rs` (no printed command its build
-    refuses; a count shown has a route);
+    refuses; a count shown has a route to its members);
   - C153 (a finding joins the surface that holds it);
-  - C154 (a retirement names its holder);
-  - C122 (wording is one golden, regenerated under
-    `ACQ_UPDATE_FIXTURES=1`);
+  - C154 (a retirement names what now holds it);
+  - C122 (one golden per wording);
   - C116 (no id in user-facing text);
   - C47 (no `unwrap` in production code).
 - In `crates/acquisition-search/src`:
-  - `exact.rs`: its doc, `reads`, `weight_reads`, `read_number`;
+  - `exact.rs`;
   - `parse.rs`: `Parser::number`, `Parser::weight`, `named_test`,
-    `finish`, `retyped_group`;
-  - `tree.rs`: `check_numbers`;
-  - `json.rs`: `number_from`;
-  - `counts.rs`: `label_of`, and its doc on a value with a count and no
-    route;
-  - `template.rs`: `read`, `typed`;
-  - `bind.rs`: `test`, `text_test`;
-  - `trade/translate.rs`: `number`, `weights`.
-- Elsewhere:
-  - `crates/acquisition-window/src/form.rs`: `number`;
-  - `crates/acquisition-cli/src/web/form.rs`: `typed`.
-- CI on `main` at `29d40ef26`: Gate (Linux) 49665308163 and Gate
-  (Windows) 49665308157, both success. Read them again with
-  `gh run list --branch main --workflow "Gate (Linux)" --limit 1`, and
-  the same for Windows.
+    `member_term`, `finish`, the slotless quoted comparison,
+    `retyped_group`;
+  - `tree.rs`: `check`, `check_numbers`;
+  - `json.rs`: `value_from`, `number_from`;
+  - `bind.rs`: `field`, `test`, `text_test`;
+  - `derive.rs`: `int`, `read_reqlevel`.
+- CI at `29d40ef26`: `gh run view 49665308163` (Linux) and
+  `gh run view 49665308157` (Windows).
 
 ## Decisions
-1. **The typed rule.** A number typed in a query is "a number the
-   search's units hold":
-   - at most ten whole digits and five decimals, a sign or none, no
-     exponent;
-   - one outside it is refused at its span, saying the rule;
-   - inside it a number has at most fifteen significant digits, which a
-     float gives back unchanged, so comparison stays right.
-
-   The displayed rule stays as it is, with its own name: ten and four,
-   held by the deriver, price, the trade door and the forms. There are
-   two because a game displays four decimals, while the search's own
-   values (a pair's mean, `experience`) carry a fifth that a person
-   types back. A weight keeps `weight_reads`, asked first.
-2. **A text field is never read as a number.** Today a number given to
-   a text field is printed by `bind.rs`'s `number_text`, so `name:1.10`
-   tests `1.1` and `id:0123` tests `123`.
-   - The parser reads the value of every text field and of `id` as the
-     word typed, decided by the field's name where it decides `has` and
-     `is`.
-   - A tree's number for a text field keeps today's reading.
-3. **The JSON doors.** A JSON number is the float it decodes to. That
-   float's printed text (`print::number_text`) is held to the rule at
-   the door. No serde_json feature is turned on, and no literal is
-   recovered.
-   - A tree: `number_from` and `check_numbers` hold the typed rule.
-   - A trade search keeps the displayed rule.
-   - The docs that cite #484 as a gap state this instead.
-4. **The forms.** The window's form and `acq web`'s form hold the typed
-   text to the displayed rule before any float is made.
-   - A comma decimal is read as a point. An exponent form is the float
-     it denotes, its printed text held to the rule as a JSON number's is.
-   - In `acq web`, a number outside the rule is never sent as a number.
-5. **What the tool writes.**
-   - A count's bucket whose value is outside the typed rule is counted
-     and shown with no route, saying why, as an unlisted value is.
-   - The reading that pins a template's numbers is offered only where
-     each has `template::read`'s flag; the other reading stays.
-   - An id is a word (decision 2).
+1. **One rule.** A number is at most ten whole digits (leading zeroes
+   aside) and five decimals, with a sign or none and no exponent.
+   - A typed number outside it is refused at the number token's span,
+     saying the rule, whether it is whole or not.
+   - Inside it a float gives every number back unchanged.
+   - The displayed rule (ten and four: `reads`, `NUMBER_RULE`,
+     `read_number`) keeps its name and words. There are two rules
+     because a game displays four decimals, while the search's own
+     values (a pair's mean, `experience`) carry a fifth that a person
+     types back.
+   - A weight asks `weight_reads` first and keeps its own refusal.
+2. **The deriver holds `ilvl`, `stack` and `reqlevel` to ten whole
+   digits.** A wider value in a body is unread under its field
+   (`Part::Field`), which is what a non-whole value gets there today
+   and what a too-wide property value gets from `properties::read`.
+   - Nothing changes for a body inside the rule, and the kept bytes'
+     key digests every source (`build.rs`), so none is decoded stale.
+   - So every bucket value is one the rule reads, and every route is
+     printed.
+3. **A text operand is its spelling.** Where a text field's operand
+   lexes as a number, its value is that token's source text and nothing
+   beyond it.
+   - This covers every text field of `bind.rs`'s table, looked up
+     without case, plus `id` and the member `template`.
+   - A range on a text field is unchanged.
+4. **The tree.**
+   - `json.rs` makes a number on a text field the text it prints as
+     today, by `bind.rs`'s own classification. A wide JSON number on
+     `id` is its float printed, with no numeric refusal.
+   - `check` refuses a number on a text field, which only a hand-built
+     `Node` can hold.
+   - `check_numbers` holds every other number to the rule by its
+     printed text, with weights keeping their own refusal, and
+     `number_from` does not check again. So a tree's
+     `84.000000000000001` is read as 84.
+5. **Readings.** One operation makes the eligible readings for both
+   `finish` and the slotless quoted comparison. The reading that pins a
+   template's numbers is offered only where each has `template::read`'s
+   flag.
 6. **The guard.** Join a case to `generated_routes.rs` (C153): a count
-   by a number field, over bodies drawn with five-decimal values and
-   values past the rule. Every route printed runs and partitions what
-   it counts, and a value past the rule has a count and no route.
-7. **Three commits, one step:**
-   - (i) the typed rule, text fields, the bucket route, the pinned
-     reading and the guard;
-   - (ii) the tree door and the trade door, with their docs;
-   - (iii) the forms.
-
-   The full gate runs once, on the last tree.
+   by a number field, over bodies drawn up to the rule's edges (ten
+   whole digits, and the fifth decimal of a pair's mean). Every bucket's
+   route parses and partitions what it counted, and a body's value past
+   the rule is in the undecided bucket.
+7. **Two commits:**
+   - (i) decisions 1, 2, 4's numbers, 5 and 6;
+   - (ii) decisions 3 and 4's text fields.
 
 ## Find first
-- Every maker or printer of a number in a query (report the widest
-  number each writes):
-  `git grep -n -e 'Value::Number(' -e 'Number::from_f64' -e 'Number::Int(' -e 'Number::Float(' -e 'number_text' -e 'with_readings' -- 'crates/*/src'`
-- The readers of the rules:
-  `git grep -n -e 'exact::reads' -e 'read_number' -e 'weight_reads' -e 'NUMBER_RULE' -e 'WEIGHT_RULE' -- crates`
+- What makes or writes a number into a query:
+  `git grep -n -e 'Value::Number(' -e 'Number::from_f64' -e 'Number::Int(' -e 'Number::Float(' -e 'number_text' -e 'with_readings' -- ':(glob)crates/*/src/**'`
+  and
+  `git grep -n -E 'format!\("[^"]*\{[a-z_]*\}(=|>=|<=|>|<|:)\{' -- ':(glob)crates/*/src/**'`.
+  Report the widest each writes.
+- The rules' readers, qualified or not:
+  `git grep -n -E -e '(^|[^_a-z])reads\(' -e 'read_number' -e 'weight_reads' -e 'NUMBER_RULE' -e 'WEIGHT_RULE' -- ':(glob)crates/*/src/**'`
 - The text fields:
   `git grep -n -B2 -e 'Kind::Text,' -e 'Kind::Handle,' -- crates/acquisition-search/src/bind.rs`
-- The callers of `typed`:
-  `git grep -n 'typed(' -- crates/acquisition-cli/src/web`
-- The tests that failed under `81a2a375`: its message, and
-  `git show --stat 81a2a375 -- 'crates/*/tests'`. They stay, run before
-  and after.
-- The goldens that state a rule:
-  `git grep -n -e 'four decimal' -e 'ten whole' -- 'crates/*/tests' '*-REFERENCE.md'`
-  and `git show --stat 81a2a375 -- '*goldens*'`.
+- The tests that draw or pin wide numbers:
+  `git grep -n -e 'any::<i64>' -e 'any::<f64>' -e 'two_63' -- ':(glob)crates/acquisition-search/tests/**'`
+- The tests `81a2a375` changed: its message, and
+  `git show --stat --format= 81a2a375 -- ':(glob)crates/*/tests/**'`.
+- The texts that state a rule:
+  `git grep -n -e 'four decimal' -e 'ten whole' -- ':(glob)crates/*/tests/**' ':(glob)*-REFERENCE.md'`
 
 ## Done when
-- `crates/acquisition-search/tests/language.toml`:
-  - refuses, saying the rule: `ilvl=84.000000000000001`, its `<`,
-    `ilvl=1.000001` and `ilvl=12345678901`;
-  - reads `experience=33.33333` and `ilvl=-9999999999.99999`;
-  - has a template whose typed number is past the rule, offering the
-    any-value reading alone.
-- A tree's `84.000000000000001` answers as `ilvl=84` does, and a tree's
+- `crates/acquisition-search/tests/language.toml` refuses
+  `ilvl=84.000000000000001`, its `<`, `ilvl=1.000001` and
+  `ilvl=12345678901`. It reads `ilvl=00000000001` as `ilvl=1`, and
+  `experience=33.33333`.
+- `crates/acquisition-search/tests/language.rs` asserts that refusal's
+  span (the number token) and its words.
+- `language.toml` has `"Adds 1.000001 to 24 Cold Damage">=20` and its
+  `line(…)` shape, beside the two existing shapes. Each offers only the
+  any-value reading, and every reading offered parses.
+- `name:1.10` and `line(template:1.10)` test `1.10`; `id:0123456789`
+  selects that id; `name=1..2` is pinned unchanged.
+- `parse(print(tree)) == tree` for a JSON tree with a number on `name`
+  and on `id`. A tree's `84.000000000000001` answers as `ilvl=84`, and
   `0.000001` or `12345678901` is refused, saying the rule.
-- `id:0123456789` selects that id, and `name:1.10` tests `1.10`.
+- A body with `stackSize` 12345678901 is undecided on `stack`.
 - Decision 6's case is in `generated_routes.rs`.
-- The window's form refuses `84.000000000000001`, saying the displayed
-  rule; `1e3` and `2,5` read as before. `acq web`'s form sends no
-  number for it.
-- `trade/translate.rs` names #484 nowhere.
-- Each test `81a2a375` changed runs, or is retired by a line
-  `retired X; held by Y` (C154).
-- The full gate is green on the third commit's tree, and that commit
-  names the three seeds of the full run.
+- Each test that the edge-of-64-bits and any-finite-float commands
+  find, and each test `81a2a375` changed, draws within the rule, or is
+  retired by a line `retired X; held by Y` (C154).
+- The gate is green on the last commit's tree, which names the three
+  seeds.
 
 ## Not in scope
-- serde_json's `arbitrary_precision` and `raw_value`. The first changes
-  how the daemon and the protocol decode, the owner's to rule.
-- A literal recovered from a pasted trade string.
-- #487.
-- Widening the displayed rule.
-- `crates/acquisition-daemon/`, and the files another session holds:
-  - `.cargo/mutants.toml`;
-  - `crates/acquisition-client/tests/harness/`;
-  - `crates/acquisition-cli/tests/browser.rs`;
-  - `crates/acquisition-desktop/tests/window.rs`;
-  - `.config/nextest.toml`;
-  - the Windows and weekly workflows.
+- serde_json's `arbitrary_precision` and `raw_value` (the first is the
+  owner's to rule), and recovering a literal from pasted text.
+- #487: the parser's reading for a mistyped term of a sum, offered
+  before the rest of the sum is read.
+- What has its own rule: stored-item derivation (but decision 2),
+  price arithmetic, a count's bound such as `holds`, the weight limits,
+  what `template::read` computes, the displayed rule.
+- The trade door and the forms, which are `search-484-doors`.
+- `crates/acquisition-daemon/`, and every file another session holds.
 
 ## Rules
 `TEMPLATE.md`, and:
-- Before the gate, run
+- Before the gate,
   `ACQ_CASES=full PROPTEST_RNG_SEED=<n> cargo nextest run -p acquisition-search --all-targets`
-  with three seeds. CI draws the generated cases in full; the local gate
-  draws a share.
+  with three seeds. CI draws the generated cases in full, the local
+  gate a share: `git grep -n ACQ_CASES -- .github crates/acquisition-search/tests`.
 - One heavy job at a time on this machine.
-- Every `acq` you run is in a mock world under your scratch.
+- Any `acq` runs in a mock world under your scratch.
 - Do not push, and do not close an issue.
 
 ## Report
