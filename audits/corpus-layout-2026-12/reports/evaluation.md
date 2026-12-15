@@ -107,3 +107,81 @@ number after (the brief's decisions 1, 3 and 5):
 3. **What a line's group makes of a line**: its truth, its selector's,
    and the numbers its slot reads. `line` and `sorted`, about 70% of
    theirs.
+
+### After, at `owner-1000000`
+
+At `b78867c84`, read as the before was read (the same driver, `sample`
+and reader, over the same world copy); the samples and their reports
+are scratch, outside the tree. The machine was not idle: the load
+average's first figure was 2.9 at the start and 4 to 6 through the
+evening's other runs, so the medians are this driver's under that load
+and the step's figures are row 5's.
+
+| Ask | one worker, median ms | the crate's choice, median ms | before, one / the crate's |
+| --- | ---: | ---: | ---: |
+| `total` | 99.6 | 37.3 | 1,798 / 406 |
+| `pattern` | 107 | 39.0 | 366 / 234 |
+| `line` | 90.7 | 27.5 | 285 / 73.4 |
+| `sorted` | 92.9 | 33.8 | 290 / 77.8 |
+| `facts` | 82.8 | 28.3 | 83.9 / 26.0 |
+
+Shares are of one worker's samples. What is left is the item's: the walk
+of what it holds and the readings looked up by number.
+
+**`total`**: `pseudo::total_of` 86%. The first readings of the lines
+(`Readings::total_line`'s misses, `pseudo::line_in_total`) are 6%, of
+which `Asked::may_hold`, the rows ruled out by the templates that name
+a line, is 5%: a row that names none of a line's templates is no longer
+asked of it, and `Mod::reached` is gone from the profile. The rest of
+`total_of` is the item's: each of its lines looked up in the readings
+and added into the rows' buffer, the rows summed, the item's category
+and unread (`TotalsTable::unavailable` 3%). Thirty-seven per cent of the
+samples fall in a body the linker folded (`<deduplicated_symbol>`),
+called from `total_of`; which function it is the samples do not say.
+`exact::read_back`, which printed and parsed each item's total for its
+comparison (13% at `w1000000`), is one division now.
+
+**`pattern`**: `eval::outcome` 89%. Looking a string up in the readings
+(`Readings::pattern`) is 20%, and the regex is 1%. The rest is the
+item's: walking its displayed strings (its lines 21%, its properties
+15%, `BodyRef::shown` 12%), their texts from the tables (20%), and its
+unread (`eval::unread_for` 10%). On ten workers the regex's cache pool
+is 3% of the samples (inclusive), where it was a fifth.
+
+**`line`**: `eval::outcome` 46%, of it `Readings::line` 23%. The values
+a term resolved to, tallied for the term's route over every item
+(`answer::resolved_values`, a `String` made of each), are 27%: an
+item's, made afresh for each item, which no reading holds and this step
+did not change. `eval::sources_read` 11%, `ItemRef::unread` 6%,
+`eval::together` 3.5%; `Asked::of` 1.4%.
+
+**`sorted`**: as `line` (`Readings::line` 23%, the route's values 25%),
+and the order over its 10,332 matches 9%.
+
+**`facts`**: unchanged, as the before said: `eval::unread_for` 27%,
+`ItemRef::unread` 16%, `eval::texts` 11%, `Table::lying_in` 6%.
+
+### What the readings of an ask hold
+
+Counted by a scratch `Drop` on `Readings` at `b78867c84` that printed,
+for each worker's readings at the end of an ask, each map's entries and
+its bytes: its buckets (the capacity's next power of two over seven
+eighths) times an entry and its control byte, and for `total` the
+heap of each line's rows besides. An entry is 40 B for a total's line
+(its key and a `Vec`), each row read of it 96 B on the heap, 24 B for a
+pattern on a string and for a group on a line, 48 B for a lower bound on
+a line. The crate's choice ran eight workers' readings an ask.
+
+| Ask | World | one worker: entries, MB | the crate's: entries in all, MB in all (a worker, most) |
+| --- | --- | ---: | ---: |
+| `total` | `owner-1000000` | 26,202, 2.9 | 201,119, 23.1 (2.9) |
+| `total` | `w1000000` | 113,632, 11.2 | 394,515, **46.0** (5.8) |
+| `line` | `w1000000` | 134,503, 9.8 | 480,992, 42.3 (8.2) |
+| `sorted` | `w1000000` | 134,503, 9.8 | 484,247, 39.1 (4.9) |
+| `pattern` | `w1000000` | 106,734, 6.6 | 414,045, 26.2 (3.3) |
+| `pattern` | `owner-1000000` | 50,623, 3.3 | 380,815, 26.2 (3.3) |
+
+The heaviest is `total` at `w1000000` on the crate's workers: 46.0 MB
+in all while it answers, 3.0 MB of it the rows' heap, each worker
+holding most of the 113,632 distinct lines its runs met. `facts` holds
+none. Every reading dies with its ask (decision 3).
