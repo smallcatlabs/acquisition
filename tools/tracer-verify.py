@@ -21,9 +21,11 @@ route must report 0 and a later probe may carry only the run's own
 earlier hits; each cycle's lifetime is judged against its row by
 `judge_cycle` (C234: every request and every send accounted for, a
 skipped fetch being a request that sent nothing): its plan's GETs less
-the skipped, its probes, the token POSTs the driver planned for it
-(C135: a lifetime refreshes only at its access token's expiry, so 0 or
-1), and every exact route's (account-qualified) first send its probe
+the skipped (the stash route's held to the stash fetches, where the
+row names them), its probes, and the token POSTs the driver planned
+for it (C135: a lifetime refreshes only at its access token's expiry,
+so 0 or 1), a row with a count out of range refused; in every lifetime,
+every exact route's (account-qualified) first send is its probe
 (declared no-probe routes and the token endpoint excepted); a lifetime
 that is neither the login's nor a cycle's is a token read, the daemon
 the driver stopped once it had reported its token's expiry, and must
@@ -107,7 +109,9 @@ def read_lifetimes(journal, offset):
 
 def read_cycles(path):
     """A row: cycle, lifetime, requests, probes, ceiling, token POSTs,
-    skipped, stash fetches planned (tabs and substashes), quote."""
+    skipped, stash fetches planned (tabs and substashes), quote. An older
+    row names neither of the last two counts: its stash fetches are None,
+    not 0, so the check it had is the check it keeps."""
     cycles = []
     with open(path) as f:
         for line in f:
@@ -118,11 +122,12 @@ def read_cycles(path):
                     fields.insert(5, "1")
                 if len(fields) == 7:
                     # A bundle with no C234 fields in its rows: nothing skipped.
-                    fields[6:6] = ["0", "0"]
+                    fields[6:6] = ["0", None]
                 c, lt, logical, probes, ceiling, posts, skipped, stash, quote = fields
                 cycles.append({"cycle": int(c), "lifetime": int(lt), "logical": int(logical),
                                "probes": int(probes), "ceiling": int(ceiling), "posts": int(posts),
-                               "skipped": int(skipped), "stash": int(stash), "quote": quote})
+                               "skipped": int(skipped), "stash": None if stash is None else int(stash),
+                               "quote": quote})
     return cycles
 
 
@@ -131,25 +136,69 @@ def family(route):
     return route.split("@", 1)[0].partition("/")[0]
 
 
+def sent(sends, method, route_family=None):
+    return sum(1 for s in sends if s["method"] == method
+               and route_family in (None, family(s["route"])))
+
+
+def unprobed(sends):
+    """Every exact route whose first send was not its probe (declared
+    no-probe routes and the token endpoint excepted). Keyed by the exact
+    route: the account is part of it, and a probe on one account teaches
+    nothing about another's counters."""
+    first = {}
+    for s in sends:
+        first.setdefault(s["route"], s["method"])
+    return [f"first send on {route} was {method}, not the probe" for route, method in first.items()
+            if route.split("@", 1)[0] not in NO_PROBE and method != "HEAD"]
+
+
+def head_unsent(row, sends):
+    """1 where every stash fetch was skipped and the stash route's opening
+    HEAD went unsent, else 0: a stash job is judged before its token or
+    its lane is asked, so that HEAD went only if a fetch reached its send
+    before it was skipped."""
+    s, t = row["skipped"], row["stash"]
+    return 1 if s > 0 and s == t and sent(sends, "HEAD", "stash") == 0 else 0
+
+
+def sends_sum(row, sends):
+    """The sends a cycle's row accounts for, as the sum the verdict judges:
+    `3 = ceiling 7 less 3 skipped less the stash route's opening HEAD`."""
+    h = head_unsent(row, sends)
+    return (f"{row['ceiling'] - row['skipped'] - h} = ceiling {row['ceiling']}"
+            + (f" less {row['skipped']} skipped" if row["skipped"] else "")
+            + (" less the stash route's opening HEAD" if h else ""))
+
+
+def row_refused(row):
+    """What makes a row's counts unusable, naming the field, or nothing."""
+    refused = [f"{name} {row[key]} is below 0" for key, name in
+               (("logical", "requests"), ("probes", "probes"), ("ceiling", "ceiling"),
+                ("posts", "token POSTs"), ("skipped", "skipped"), ("stash", "stash fetches"))
+               if row[key] is not None and row[key] < 0]
+    if row["stash"] is not None and not refused:
+        if row["skipped"] > row["stash"]:
+            refused.append(f"skipped {row['skipped']} is above the {row['stash']} stash fetches")
+        if row["stash"] > row["logical"]:
+            refused.append(f"stash fetches {row['stash']} are above the {row['logical']} requests")
+    return refused
+
+
 def judge_cycle(row, sends):
     """C234, a cycle passes where every request and every send is
     accounted for: what failed, in the row's words, or nothing.
 
-    A skipped fetch is a request that sent nothing. Where every stash
-    fetch was skipped, the stash route's opening HEAD may be absent too:
-    a stash job is judged before its token or its lane is asked, so that
-    HEAD went only if a fetch reached its send before it was skipped.
-    With nothing skipped this is the plan exactly."""
+    A skipped fetch is a request that sent nothing, and where every
+    stash fetch was skipped the stash route's opening HEAD may be absent
+    too (`head_unsent`). With nothing skipped this is the plan exactly."""
+    refused = row_refused(row)
+    if refused:
+        return [f"the row is refused: {x}" for x in refused]
     r, p, k, c = row["logical"], row["probes"], row["posts"], row["ceiling"]
-    skipped, stash = row["skipped"], row["stash"]
-    def sent(method, route_family=None):
-        return sum(1 for s in sends if s["method"] == method
-                   and route_family in (None, family(s["route"])))
-
-    posts, heads, gets = sent("POST"), sent("HEAD"), sent("GET")
-    head_unsent = 1 if skipped > 0 and skipped == stash and sent("HEAD", "stash") == 0 else 0
+    skipped, stash, h = row["skipped"], row["stash"], head_unsent(row, sends)
     less = f" less {skipped} skipped" if skipped else ""
-    less_head = " less the stash route's opening HEAD" if head_unsent else ""
+    posts, heads, gets = sent(sends, "POST"), sent(sends, "HEAD"), sent(sends, "GET")
     failed = []
     if c != k + p + r:
         failed.append(f"ceiling {c} is not {k} token POST(s) + {p} probe(s) + {r} request(s)")
@@ -157,24 +206,17 @@ def judge_cycle(row, sends):
         failed.append(f"{posts} POST(s) sent, not the {k} token POST(s) planned")
     if gets != r - skipped:
         failed.append(f"{gets} GET(s) sent, not the {r} request(s){less}")
-    # Which GETs a skip removed: the stash route's alone. With nothing
-    # skipped the GETs above are the whole check, as an older row, which
-    # names no stash fetches, needs.
-    if skipped and sent("GET", "stash") != stash - skipped:
-        failed.append(f"{sent('GET', 'stash')} stash GET(s) sent, not the {stash} stash fetch(es){less}")
-    if heads != p - head_unsent:
-        failed.append(f"{heads} HEAD(s) sent, not the {p} probe(s){less_head}")
-    if len(sends) != c - skipped - head_unsent:
-        failed.append(f"{len(sends)} send(s), not the ceiling {c}{less}{less_head}")
-    # Keyed by the exact route: the account is part of it, and a probe on
-    # one account teaches nothing about another's counters.
-    first = {}
-    for s in sends:
-        first.setdefault(s["route"], s["method"])
-    for route, method in first.items():
-        if route.split("@", 1)[0] not in NO_PROBE and method != "HEAD":
-            failed.append(f"first send on {route} was {method}, not the probe")
-    return failed
+    # Which GETs were the stash route's: a row that names its stash
+    # fetches is held to them, skipped or not; an older row names none,
+    # and the GETs above are its whole check, as they were.
+    if stash is not None and sent(sends, "GET", "stash") != stash - skipped:
+        failed.append(f"{sent(sends, 'GET', 'stash')} stash GET(s) sent, not the {stash} stash fetch(es){less}")
+    if heads != p - h:
+        failed.append(f"{heads} HEAD(s) sent, not the {p} probe(s)"
+                      + (" less the stash route's opening HEAD" if h else ""))
+    if len(sends) != c - skipped - h:
+        failed.append(f"{len(sends)} send(s), not {sends_sum(row, sends)}")
+    return failed + unprobed(sends)
 
 
 # Routes whose label carries the realm: `<family>[/<realm>]@<account>`;
@@ -280,6 +322,10 @@ def verify(journal, offset, rows_path, login_lifetime, closed, mode, out=print, 
         for r in routes:
             if not route_realm_ok(r, realm):
                 fail.append(f"lifetime {i}: route {r} is not on realm {realm}")
+        # A cycle's lifetime has its first sends judged with its row
+        # (`judge_cycle`); the login's, a token read's and any other here.
+        if i not in by_lifetime:
+            fail.extend(f"lifetime {i}: {x}" for x in unprobed(lt["sends"]))
         t = f"{counts.get('POST', 0)}/{counts.get('HEAD', 0)}/{counts.get('GET', 0)}"
         totals.append(f"{t} = {len(lt['sends'])}")
         if brief:
@@ -326,6 +372,7 @@ def verify(journal, offset, rows_path, login_lifetime, closed, mode, out=print, 
             if lt["sends"]:
                 fail.append(f"lifetime {i}: a token read sent {len(lt['sends'])} request(s); it must send nothing")
     out("plan vs journal, per cycle (the wire estimate's minimum should hold exactly):")
+    sums = {}
     for c in cycles:
         idx = c["lifetime"] - 1
         if idx >= len(lifetimes):
@@ -333,10 +380,11 @@ def verify(journal, offset, rows_path, login_lifetime, closed, mode, out=print, 
             continue
         sends = lifetimes[idx]["sends"]
         failed = judge_cycle(c, sends)
+        sums[c["cycle"]] = sends_sum(c, sends)
         counted = " / ".join(f"{sum(1 for s in sends if s['method'] == m)} {m}" for m in ("POST", "HEAD", "GET"))
         skipped = f" ({c['skipped']} skipped)" if c["skipped"] else ""
         out(f"  cycle {c['cycle']}: plan {c['logical']} request(s){skipped} + {c['probes']} probe(s) + {c['posts']} token POST"
-            f" -> journal {counted} (ceiling {c['ceiling']}); {c['quote']}"
+            f" -> journal {counted} (sends {sums[c['cycle']]}); {c['quote']}"
             + ("" if not failed else "  <-- MISMATCH"))
         fail.extend(f"cycle {c['cycle']}: {x}" for x in failed)
     if closed:
@@ -352,19 +400,20 @@ def verify(journal, offset, rows_path, login_lifetime, closed, mode, out=print, 
         return False
     quotes = ", ".join(f"c{c['cycle']} {c['quote'].split(':')[0]}" for c in cycles)
     skips = any(c["skipped"] for c in cycles)
-    out("checks passed: every route probed before its first send in every cycle,")
+    out("checks passed: every route probed before its first send in every lifetime,")
     out("every probe answered with rate-limit state and no active restriction, no probe")
     out("reported hits beyond this run's own sends inside each window (the first probe on")
     out("each route saw 0), every send answered 2xx, and each cycle's journal matches its")
-    out(("plan less its skipped fetches" if skips else "plan")
-        + " exactly (no 429 re-sends: the estimate's minimum held). Quote outcomes: "
-        + (quotes or "none") + ".")
+    out("plan exactly (no 429 re-sends: the estimate's minimum held)"
+        + (", less what it skipped, as its line sums its sends" if skips else "")
+        + ". Quote outcomes: " + (quotes or "none") + ".")
     out("")
     out("draft ledger row:")
     lt = ", ".join(f"L{i + 1} {t}" for i, t in enumerate(totals))
-    cyc = "; ".join(f"c{c['cycle']} {c['logical']} req" + (f", {c['skipped']} skipped" if c["skipped"] else "")
+    cyc = "; ".join(f"c{c['cycle']} {c['logical']} req"
+                    + (f", {c['skipped']} skipped, sends {sums[c['cycle']]}" if c["skipped"] else "")
                     for c in cycles)
-    less = " less the skipped" if skips else ""
+    less = " less what it skipped, as summed" if skips else ""
     out(f"| <date> | tracer | <tip> | pass | {lt} | 0 | policy → plan → apply → replan"
         f" ({cyc}{'; closed' if closed else '; not closed'}); each cycle's sends == its plan + probes + its planned POST{less};"
         f" quote: {quotes or 'n/a'}; runs/<date>-tracer/ |")
@@ -488,10 +537,10 @@ def one_cycle(path, sent):
         f.write("\n".join(json.dumps(l) for l in lines) + "\n")
 
 
-def skip_row(skipped, ceiling=7, requests=4, probes=2, stash=3):
+def skip_row(skipped, ceiling=7, requests=4, probes=2, stash=3, posts=1):
     """The row of a cycle that plans one listing and three stash fetches
     (4 requests, 2 probes, 1 token POST: a ceiling of 7), unless told."""
-    return f"1\t1\t{requests}\t{probes}\t{ceiling}\t1\t{skipped}\t{stash}\tquoted\n"
+    return f"1\t1\t{requests}\t{probes}\t{ceiling}\t{posts}\t{skipped}\t{stash}\tquoted\n"
 
 
 def self_test():
@@ -537,13 +586,16 @@ def self_test():
                     print("     " + l)
 
         skip_cases = [
-            # (name, the cycle's sends, its row, expect pass)
+            # (name, the cycle's sends, its row, expect pass[, words the verdict must print])
             ("one stash fetch of several skipped, its GET absent, passes",
              [POST, LIST_HEAD, LIST, STASH_HEAD, STASH, STASH], skip_row(1), True),
             ("a skipped fetch that was sent fails",
              [POST, LIST_HEAD, LIST, STASH_HEAD, STASH, STASH, STASH], skip_row(1), False),
             ("a skipped fetch that was sent, the listing's GET unsent in its place, fails",
              [POST, LIST_HEAD, STASH_HEAD, STASH, STASH, STASH], skip_row(1), False),
+            ("nothing skipped, a stash fetch unsent behind the listing's extra GET, fails",
+             [POST, LIST_HEAD, LIST, LIST, STASH_HEAD, STASH, STASH], skip_row(0), False,
+             "2 stash GET(s) sent, not the 3 stash fetch(es)"),
             ("nothing skipped and one GET short fails",
              [POST, LIST_HEAD, LIST, STASH_HEAD, STASH, STASH], skip_row(0), False),
             ("every stash fetch skipped, no stash HEAD, the listing sending, passes",
@@ -558,16 +610,29 @@ def self_test():
              [POST, LIST_HEAD, LIST], skip_row(3, ceiling=8), False),
             ("every request skipped and the planned token POST unsent fails",
              [], skip_row(3, ceiling=5, requests=3, probes=1), False),
+            ("a negative skipped count is refused, not an extra send allowed",
+             [STASH_HEAD, STASH, STASH], skip_row(-1, ceiling=2, requests=1, probes=1, stash=1, posts=0), False,
+             "the row is refused: skipped -1 is below 0"),
+            ("the all-skipped cycle's line and ledger row sum its 3 sends",
+             [POST, LIST_HEAD, LIST], skip_row(3), True,
+             "c1 4 req, 3 skipped, sends 3 = ceiling 7 less 3 skipped less the stash route's opening HEAD",
+             "(sends 3 = ceiling 7 less 3 skipped less the stash route's opening HEAD)"),
+            ("a login whose POST went to an unprobed stash route fails",
+             [("POST", "stash@A#1"), ("GET", "profile@A#1")], "", False,
+             "lifetime 1: first send on stash@A#1 was POST, not the probe"),
         ]
-        for name, sent, row, expect in skip_cases:
+        for name, pairs, row, expect, *words in skip_cases:
             with open(rows, "w") as f:
                 f.write(row)
             journal = f"{d}/j.jsonl"
-            one_cycle(journal, sent)
+            one_cycle(journal, pairs)
             lines = []
-            passed = verify(journal, 0, rows, 0, 0, "live", out=lines.append)
-            ok = passed == expect
-            print(f"{'ok  ' if ok else 'FAIL'} {name}: verifier {'passed' if passed else 'failed'}, expected {'pass' if expect else 'fail'}")
+            # an empty row file: the journal's one lifetime is the login's
+            passed = verify(journal, 0, rows, 0 if row else 1, 0, "live", out=lines.append)
+            printed = "\n".join(lines)
+            ok = passed == expect and all(w in printed for w in words)
+            print(f"{'ok  ' if ok else 'FAIL'} {name}: verifier {'passed' if passed else 'failed'}, expected {'pass' if expect else 'fail'}"
+                  + (f", printing \"{words[0]}\"" if words else ""))
             if not ok:
                 failures += 1
                 for l in lines:
@@ -577,8 +642,8 @@ def self_test():
         with open(rows, "w") as f:
             f.write("1\t1\t3\t1\t5\tquoted\n")
         row = read_cycles(rows)[0]
-        ok = (row["posts"], row["skipped"], row["stash"]) == (1, 0, 0)
-        print(f"{'ok  ' if ok else 'FAIL'} {name}: read {row['posts']} POST, {row['skipped']} skipped")
+        ok = (row["posts"], row["skipped"], row["stash"]) == (1, 0, None)
+        print(f"{'ok  ' if ok else 'FAIL'} {name}: read {row['posts']} POST, {row['skipped']} skipped, stash fetches {row['stash']}")
         if not ok:
             failures += 1
     print("self-test " + ("green" if failures == 0 else f"RED ({failures} case(s))"))
