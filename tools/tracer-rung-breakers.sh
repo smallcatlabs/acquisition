@@ -1,13 +1,17 @@
 #!/bin/bash
 # tracer-rung-breakers.sh — the tracer driver's promises about what a run
 # leaves behind, each staged against the mock and required: a run writes
-# no policy, so the stored one stands at the revision the run found; a
-# selection asked of the driver is refused before anything is made; and
-# a failed apply's own words are in the bundle, with the policy still as
-# found; and a run whose cycle would pass its stated bound starts no
-# daemon for it, while a live run with no terminal and no bound is
-# refused before anything is made (C228). A fault is one line changed in a copy of the driver (`drift`),
-# never a knob in the driver.
+# no policy, so the stored one stands at the revision the run found, and
+# says each cycle in one sentence; a selection asked of the driver is
+# refused before anything is made; a failed apply's own words are in the
+# bundle, with the policy still as found and no states counted; a cycle
+# whose requests are not each done or skipped stops, its sentence
+# counting the failed, the cancelled or the skipped (C234, a cycle's
+# every request accounted for), and no daemon starts after it; and a run
+# whose cycle would pass its stated bound starts no daemon for it, while
+# a live run with no terminal and no bound is refused before anything is
+# made (C228). A fault is one text changed in a copy of the driver
+# (`drift`), never a knob in the driver.
 #
 #   tools/tracer-rung-breakers.sh
 #
@@ -58,10 +62,85 @@ stored() { world "$ACQ" --account tracer-rung policy show --json | jq -Sc '.poli
 found() { jq -Sc '{revision, value}' "$B/policy-mock.json"; }
 passed() { printf '%s\n' "$OUT" | grep -q '^pass'; }
 
+# said <regex>: the bundle's run said a line matching it (an ERE).
+said() { printf '%s\n' "$OUT" | grep -Eq -- "$1"; }
+# after_stop <cycle>: no daemon started after the cycle the run stopped
+# at, the next cycle's and the mock's logout alike.
+after_stop() { [ -n "$B" ] && ! compgen -G "$B/daemon-c$(($1 + 1))*.out" >/dev/null && [ ! -e "$B/daemon-logout.out" ]; }
+# stopped_at: the cycle whose sentence is the run's last.
+stopped_at() { printf '%s\n' "$OUT" | sed -n 's/^cycle \([0-9]*\): .*; [0-9]* sends* under a ceiling of [0-9]*$/\1/p' | tail -1; }
+
 name="a run writes no policy: the stored one stands at the revision the run found"
 drift
 run
 if [ "$RC" = 0 ] && passed && [ -d "$B" ] && [ "$(stored)" = "$(found)" ]; then ok "$name"; else bad "$name"; fi
+
+name="a passing run says each cycle in one sentence: its requests by state, its sends under its ceiling"
+lines=0
+while IFS=$'\t' read -r c _ requests _ ceiling _; do
+    word=requests; [ "$requests" = 1 ] && word=request
+    said "^cycle $c: $requests $word: $requests done, 0 skipped, 0 failed, 0 cancelled; $ceiling sends under a ceiling of $ceiling\$" && lines=$((lines + 1))
+done <"$B/cycles.tsv"
+if [ "$RC" = 0 ] && [ "$lines" -gt 1 ] && [ "$lines" = "$(wc -l <"$B/cycles.tsv" | tr -d ' ')" ]; then ok "$name"; else bad "$name"; fi
+
+# The apply's line in the driver: a case edits the plan's file before
+# it, or cancels its job beside it.
+APPLY='    acq refresh --apply="$plan" 2>"$RUN_DIR/apply.fifo" | tee "$RUN_DIR/apply-$tag.txt" | report || applied=$?'
+# rewrite <jq on the fetch of dump>: a drift that rewrites the plan's file
+# before its apply, as apply_loop.rs's tests do: the fetch of the plain
+# tab `dump` edited, the quote (which names each job it priced) removed
+# with the edit. A cycle with no fetch of `dump` applies as compiled.
+rewrite() {
+    local edit
+    edit=$(cat <<EOF
+    if jq -e 'any(.plan.actions[]; .id == "dump")' "\$plan" >/dev/null; then
+        jq '.plan |= (del(.quote) | .actions |= map(if .id == "dump" then $1 else . end))' "\$plan" >"\$plan.edit" && mv "\$plan.edit" "\$plan"
+    fi
+EOF
+    )
+    drift "$APPLY" "$edit"$'\n'"$APPLY"
+}
+
+name="a cycle with a failed request stops, its sentence saying so, and no daemon starts after it (C234)"
+# a substash of the plain tab, which the stored rows cannot refuse (C164)
+# and the mock answers 404: sent, and failed
+rewrite '(.action = "fetch_substash" | .parent = "dump" | .id = "no-such-substash")'
+run
+n=$(stopped_at)
+if [ "$RC" = 1 ] && ! passed && said "^cycle $n: [0-9]+ requests: [0-9]+ done, 0 skipped, 1 failed, 0 cancelled; " &&
+    said "none failed, none cancelled, and done plus skipped equal the requests" && after_stop "$n"; then ok "$name"; else bad "$name"; fi
+
+name="a cycle with a cancelled request stops, its sentence saying so, and no daemon starts after it (C234)"
+# a loop beside the apply cancels its job once the job list holds it
+# (the cancel cascades to the children still waiting), gives up after ten
+# seconds, and is ended and waited for when the apply returns
+cancel=$(cat <<'EOF'
+    ( end=$((SECONDS + 10))
+      while [ "$SECONDS" -lt "$end" ]; do
+          id=$("$ACQ" jobs --json 2>/dev/null | jq -r '[.rows[]? | select(.kind == "apply" and .parent == null)] | max_by(.id) | .id // empty' 2>/dev/null) || id=
+          if [ -n "$id" ]; then "$ACQ" cancel "$id" >"$RUN_DIR/cancel-$tag.txt" 2>&1; exit 0; fi
+          sleep 0.05
+      done ) &
+    canceller=$!
+EOF
+)
+drift "$APPLY" "$cancel"$'\n'"$APPLY"$'\n''    kill "$canceller" 2>/dev/null || true; wait "$canceller" 2>/dev/null || true'
+run
+n=$(stopped_at)
+if [ "$RC" = 1 ] && ! passed && said "^cycle $n: [0-9]+ requests: [0-9]+ done, [0-9]+ skipped, [0-9]+ failed, [1-9][0-9]* cancelled; " &&
+    said "none failed, none cancelled, and done plus skipped equal the requests" && after_stop "$n"; then ok "$name"; else bad "$name"; fi
+
+name="a cycle that skipped a fetch names it, one send under its ceiling, and still stops at the rails"
+# a tab the account's stored listing does not name: skipped, never sent
+# (C231); its sends fall one short of the ceiling the rails still want
+rewrite '.id = "gone"'
+run
+n=$(stopped_at)
+line=$(printf '%s\n' "$OUT" | grep -E "^cycle $n: .*; [0-9]+ sends? under a ceiling of [0-9]+$" | tail -1)
+re='^cycle [0-9]+: ([0-9]+) requests: ([0-9]+) done, 1 skipped \(Standard/gone\), 0 failed, 0 cancelled; ([0-9]+) sends under a ceiling of ([0-9]+)$'
+if [ "$RC" = 1 ] && ! passed && [[ $line =~ $re ]] && [ $((BASH_REMATCH[2] + 1)) = "${BASH_REMATCH[1]}" ] &&
+    [ $((BASH_REMATCH[3] + 1)) = "${BASH_REMATCH[4]}" ] && [ -s "$B/result-c$n.json" ] &&
+    said "did not end on its ceiling" && after_stop "$n"; then ok "$name"; else bad "$name"; fi
 
 name="a selection asked of the driver is refused before anything is made"
 for flag in --tabs --characters --max-age; do
@@ -69,12 +148,14 @@ for flag in --tabs --characters --max-age; do
     if [ "$RC" = 2 ] && [ -z "$B" ] && [[ $OUT == *"acq policy set"* ]]; then ok "$name ($flag)"; else bad "$name ($flag)"; fi
 done
 
-name="a failed apply's own words are in the bundle, and the policy is as found"
+name="a failed apply's own words are in the bundle, the policy is as found, and no states are counted"
 # the injected fault is a league the plan is not of, refused before any
-# send: the bundle's words must name it, not merely be there
+# job or send: the bundle's words must name it, not merely be there, and
+# with no job there is no count, not a zero
 drift '--apply="$plan" 2>' '--apply="$plan" --league NoSuchLeague 2>'
 run
-if [ "$RC" != 0 ] && ! passed && grep -qF -- '--league NoSuchLeague conflicts' "$B/apply-c1.err" && [ "$(stored)" = "$(found)" ]; then ok "$name"; else bad "$name"; fi
+if [ "$RC" != 0 ] && ! passed && grep -qF -- '--league NoSuchLeague conflicts' "$B/apply-c1.err" && [ "$(stored)" = "$(found)" ] &&
+    said '^cycle 1: [0-9]+ requests: no states to count; ' && ! said '^cycle 1: .* done, ' && after_stop 1; then ok "$name"; else bad "$name"; fi
 
 name="a cycle past the run's stated bound starts no daemon (C228)"
 # the rehearsal's first cycle is two listings under two probes: 4 sends

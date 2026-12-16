@@ -35,7 +35,8 @@
 #   plan-cN.json               the same plan with the daemon's quote: the file applied
 #                              (each the document `--plan --json` prints, the envelope its `plan`)
 #   apply-cN.txt, apply-cN.err the apply's report, and its progress lines and any refusal
-#   jobs-cN.json               every job of the lifetime
+#   jobs-cN.json               every job of the lifetime, saved once as the apply returns
+#   result-cN.json             the apply job's result, where a request was skipped: their names
 #   daemon-cN-status.json      the daemon's own report at the halt
 #   cycles.tsv                 per cycle: lifetime, requests, probes, ceiling, token POSTs, quote
 #   sends.jsonl, daemon.log    the run's journal and log
@@ -50,8 +51,12 @@
 #   cycle's first send and never a guess.
 # - The plan applied is the plan the ceiling was derived from, plus the
 #   quote; compiling it and quoting it send nothing.
-# - The apply executes every action, and the daemon ends halted on the
-#   ceiling with exactly that many sends counted and journaled.
+# - The apply exits 0 and its job is done, none of its requests failed
+#   or cancelled, each done or skipped (C231, a moot job ends skipped),
+#   each skipped one named; and the daemon ends halted on the ceiling
+#   with exactly that many sends counted and journaled. One sentence per
+#   cycle says the requests by state and the sends, before either is
+#   judged.
 # - An empty plan's apply runs with no daemon and contacts nothing.
 set -euo pipefail
 
@@ -191,12 +196,12 @@ check_rails() { # <what> <journal offset at its start> <expected sends>
     [ "$ok" = 1 ] || { echo "*** $1 did not end on its ceiling; read $JOURNAL, and \`acq jobs\` for what was refused" >&2; return 1; }
 }
 
-# A failed apply ends the run with what a passing one keeps: the jobs, the
-# daemon's report, its log. Then the daemon is stopped: the queue is on
-# disk (C45), and a daemon left up would only refuse the next run.
+# A failed apply ends the run with what a passing one keeps: the jobs
+# (saved as the apply returned), the daemon's report, its log. Then the
+# daemon is stopped: the queue is on disk (C45), and a daemon left up
+# would only refuse the next run.
 fail_apply() { # <tag> <journal offset at cycle start> <ceiling>
     "$ACQ" jobs >&2 || true
-    "$ACQ" jobs --all --json >"$RUN_DIR/jobs-$1.json" 2>/dev/null || true
     check_rails "cycle ${1#c}" "$2" "$3" || true
     status_json >"$RUN_DIR/daemon-$1-status.json"
     stop_daemon || true
@@ -422,23 +427,57 @@ for c in $(seq 1 "$CYCLES"); do
     wait "$progress_pid" || true
     rm -f "$RUN_DIR/apply.fifo"
     if [ "$TTY" = 1 ]; then printf '\r\033[2K' >&2; fi
+
+    # The cycle's requests, by its jobs' states (C234, a cycle's every
+    # request accounted for): every job of the lifetime (`--all`: the
+    # default lists ten of each), read once as the apply returns, and the
+    # rows under the newest parentless apply counted by state. With no
+    # such row, or no list, there are no states to count, and no count is
+    # said: a zero would be a measurement.
+    states=
+    why="the job list could not be read (jobs-$tag.json)"
+    if "$ACQ" jobs --all --json >"$RUN_DIR/jobs-$tag.json" 2>/dev/null; then
+        why="the job list holds no apply job (jobs-$tag.json)"
+        states=$(jq -r '([.rows[] | select(.kind == "apply" and .parent == null)] | max_by(.id)) as $p
+            | select($p != null)
+            | [.rows[] | select(.parent == $p.id) | .state] as $s
+            | [$p.id, $p.state] + [("done", "skipped", "failed", "cancelled") as $k | $s | map(select(. == $k)) | length]
+            | @tsv' "$RUN_DIR/jobs-$tag.json" 2>/dev/null) || states=
+    fi
+    counted="no states to count"
+    if [ -n "$states" ]; then
+        IFS=$'\t' read -r job job_state done_n skipped_n failed_n cancelled_n <<<"$states"
+        # Each skipped request by name: the target as the apply job's
+        # result gives it, the protocol's form (it details the first ten).
+        names=
+        named=0
+        skipped_words="$skipped_n skipped"
+        if [ "$skipped_n" != 0 ]; then
+            "$ACQ" result "$job" --json >"$RUN_DIR/result-$tag.json" 2>/dev/null || true
+            names=$(jq -r '[.skipped_children[]?.target | strings] | join(", ")' "$RUN_DIR/result-$tag.json" 2>/dev/null) || names=
+            named=$(jq '[.skipped_children[]?.target | strings] | length' "$RUN_DIR/result-$tag.json" 2>/dev/null) || named=0
+            if [ -n "$names" ]; then skipped_words="$skipped_n skipped ($names)"; fi
+        fi
+        counted="$done_n done, $skipped_words, $failed_n failed, $cancelled_n cancelled"
+    fi
+    # Said before the requests and the sends are judged, so a stop at
+    # either stands under it.
+    echo "cycle $c: $(some "$logical" request): $counted; $(some "$(sends_since "$cycle_offset")" send) under a ceiling of $ceiling"
     if [ "$applied" != 0 ]; then
         echo "*** cycle $c: the apply failed. Its own words (apply-$tag.err):" >&2
         tail -n 20 "$RUN_DIR/apply-$tag.err" >&2
+    fi
+    if [ -z "$states" ]; then
+        echo "*** cycle $c: no states to count: $why" >&2
         fail_apply "$tag" "$cycle_offset" "$ceiling"
     fi
-    # Every job of the lifetime (`--all`: the default lists ten of each).
-    # The apply executed the plan when its parent is done and every action
-    # is a done child of it.
-    "$ACQ" jobs --all --json >"$RUN_DIR/jobs-$tag.json"
-    parent=$(jq '[.rows[] | select(.kind == "apply" and .parent == null)] | max_by(.id) // {}' "$RUN_DIR/jobs-$tag.json")
-    parent_id=$(jq -r '.id // empty' <<<"$parent")
-    done_n=0
-    if [ -n "$parent_id" ]; then
-        done_n=$(jq --argjson p "$parent_id" '[.rows[] | select(.parent == $p and .state == "done")] | length' "$RUN_DIR/jobs-$tag.json")
+    if [ "$applied" != 0 ] || [ "$job_state" != done ] || [ "$failed_n" != 0 ] || [ "$cancelled_n" != 0 ] ||
+        [ $((done_n + skipped_n)) != "$logical" ]; then
+        echo "*** cycle $c: the apply exited $applied and job $job's state is $job_state; a cycle passes where the apply exits 0, its job is done, none failed, none cancelled, and done plus skipped equal the requests" >&2
+        fail_apply "$tag" "$cycle_offset" "$ceiling"
     fi
-    if [ "$(jq -r '.state // empty' <<<"$parent")" != "done" ] || [ "$done_n" != "$logical" ]; then
-        echo "*** cycle $c: the apply did not execute exactly its plan: $done_n of $logical action(s) done under job ${parent_id:-none}" >&2
+    if [ "$named" != "$skipped_n" ]; then
+        echo "*** cycle $c: the apply job's result names $named of its $skipped_n skipped (result-$tag.json); a cycle passes where its line names each" >&2
         fail_apply "$tag" "$cycle_offset" "$ceiling"
     fi
     check_rails "cycle $c" "$cycle_offset" "$ceiling"
@@ -446,7 +485,6 @@ for c in $(seq 1 "$CYCLES"); do
     stop_daemon || stop "cycle $c: its lifetime stopped the run"
     SPENT=$((SPENT + ceiling))
     printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$c" "$LIFETIMES" "$logical" "$probes" "$ceiling" "$posts" "$quote" >>"$CYCLE_ROWS"
-    echo "cycle $c: $logical of $logical applied; the daemon halted on its ceiling at $ceiling of $ceiling sends"
 done
 if [ "$CLOSED" = 0 ]; then
     echo ""
