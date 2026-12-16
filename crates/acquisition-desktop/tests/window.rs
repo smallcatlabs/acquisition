@@ -3066,6 +3066,8 @@ fn the_refresh_draws_the_rounds_lines_and_its_button_is_stop_while_the_round_is_
         json!(format!("{}update/stop", desk.root()))
     );
     assert_eq!(sent(&held), json!({ "job_id": open["job_id"] }));
+    // every ask the page starts from here is one after Stop
+    let asked = started(&mut page);
     page.cdp.hold_no_more();
     page.cdp.let_go(&held);
     page.cdp
@@ -3082,7 +3084,6 @@ fn the_refresh_draws_the_rounds_lines_and_its_button_is_stop_while_the_round_is_
     );
     draws(&mut page, &end);
 
-    let asked = started(&mut page);
     std::thread::sleep(std::time::Duration::from_millis(2500));
     assert_eq!(
         started(&mut page),
@@ -3124,10 +3125,21 @@ fn started(page: &mut Page) -> Value {
     page.cdp.eval("window.started")
 }
 
-/// The page's league chosen as a person chooses it.
-const CHOOSE_HARDCORE: &str = "(() => { const s = document.getElementById('league'); \
-    s.selectedIndex = Array.from(s.options).findIndex((o) => o.dataset.name === 'Hardcore'); \
-    s.dispatchEvent(new Event('change')); })()";
+/// The league `letter` begins, chosen at the league select by a key, as a
+/// person chooses it: the select focused afresh, so its type-ahead starts
+/// again, and the letter typed.
+fn choose_league(page: &mut Page, letter: char) {
+    page.cdp.eval(
+        "(() => { const s = document.getElementById('league'); s.blur(); s.focus(); return true; })()",
+    );
+    page.cdp.type_ahead(letter);
+}
+
+/// The league the page's address holds.
+fn league_held(page: &mut Page) -> Value {
+    let held: Value = serde_json::from_str(&address(page)).expect("an address");
+    held["league"]["name"].clone()
+}
 
 /// The page once the answer to its ask of the round has landed and had
 /// time to be drawn: its button's label and whether it is disabled.
@@ -3147,8 +3159,9 @@ fn after_answer(page: &mut Page, asked: Value) -> Value {
 /// clickable, and a click sends nothing. That ask failed: the failure is
 /// said, the league chosen still shows, the address is the old league's,
 /// and the button is still not clickable and a click sends nothing. The
-/// league chosen again and answered: a click sends the address that
-/// answer gave, the league chosen. An answer
+/// leagues chosen by key as a person can, Standard and then Hardcore,
+/// each answered: a click sends the address that answer gave, Hardcore's.
+/// An answer
 /// of the round asked before a click is never drawn, in either order: a
 /// reading the page sent before Stop, answered open while Stop is
 /// unanswered, leaves the button as the click left it; one answered open
@@ -3191,7 +3204,7 @@ fn a_click_refreshes_the_league_shown_and_no_older_answer_of_the_round_is_drawn(
 
     // the league chosen, its ask unanswered: a click sends nothing
     page.cdp.hold("*/ask");
-    page.cdp.eval(CHOOSE_HARDCORE);
+    choose_league(&mut page, 'h');
     let (chosen, acts) = held_ask(&mut page);
     let hardcore = json!([{ "league": { "realm": "pc", "name": "Hardcore" } }]);
     assert_eq!(acts, hardcore);
@@ -3219,22 +3232,22 @@ fn a_click_refreshes_the_league_shown_and_no_older_answer_of_the_round_is_drawn(
         "a click left while the page showed a league its address does not hold"
     );
 
-    // chosen again and answered: the click sends the league shown
-    page.cdp.eval(CHOOSE_HARDCORE);
-    let (chosen, acts) = held_ask(&mut page);
-    assert_eq!(
-        acts,
-        json!([hardcore[0], hardcore[0]]),
-        "the failed choice, then this one"
-    );
+    // Hardcore chosen again as a person can: Standard, then Hardcore,
+    // each answered; the click sends the league shown, Hardcore
     page.cdp.hold_no_more();
-    page.cdp.let_go(&chosen);
-    page.cdp.until(&format!("!{UPDATE}.disabled"));
+    choose_league(&mut page, 's');
+    page.cdp.until(&format!(
+        "!{UPDATE}.disabled && decodeURIComponent(location.hash.slice(1)).includes('\"name\":\"Standard\"')"
+    ));
+    choose_league(&mut page, 'h');
+    page.cdp.until(&format!(
+        "!{UPDATE}.disabled && decodeURIComponent(location.hash.slice(1)).includes('\"name\":\"Hardcore\"')"
+    ));
     page.cdp.hold("*/update*");
     page.cdp.click(UPDATE);
     let held = next_round(&mut page);
     let shown = address(&mut page);
-    assert_ne!(shown, standing, "the league's ask was answered");
+    assert_eq!(league_held(&mut page), "Hardcore");
     assert_eq!(
         (&held["params"]["request"]["url"], sent(&held)),
         (
@@ -3290,6 +3303,8 @@ fn a_click_refreshes_the_league_shown_and_no_older_answer_of_the_round_is_drawn(
     assert_eq!(open["open"], true, "{open}");
     page.cdp.click(UPDATE);
     let stopping = next_round(&mut page);
+    // every ask the page starts from here is one after Stop
+    let after_stop = started(&mut page);
     page.cdp.let_go(&stopping);
     page.cdp
         .until(&format!("{UPDATE}.textContent === 'Update'"));
@@ -3309,11 +3324,10 @@ fn a_click_refreshes_the_league_shown_and_no_older_answer_of_the_round_is_drawn(
         "a reading sent before Stop was drawn after Stop's answer"
     );
     draws(&mut page, &end);
-    let asked = started(&mut page);
     std::thread::sleep(std::time::Duration::from_millis(2500));
     assert_eq!(
         started(&mut page),
-        asked,
+        after_stop,
         "the page asked again after the round was over"
     );
 }
