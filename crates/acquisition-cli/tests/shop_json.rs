@@ -312,6 +312,37 @@ fn shop_render_json_is_the_document_the_text_and_the_page_read() {
         String::from_utf8_lossy(&out.stdout),
         format!("Shop\n[spoiler]\n{page_text}[/spoiler]\n")
     );
+    // The one-page line carries the render's arguments that decide what
+    // a page holds, spelled as given (#479): at a size that makes two
+    // pages, under a template, the line with 2 for N prints the second
+    // page as the render showed it.
+    let given = [
+        "shop",
+        "render",
+        "--size",
+        "250",
+        "--template",
+        template.to_str().unwrap(),
+    ];
+    let out = acq(&base, &given);
+    assert!(out.status.success(), "{}", stderr(&out));
+    let shown = String::from_utf8_lossy(&out.stdout).to_string();
+    let r: ShopRender =
+        serde_json::from_value(sole_json(&acq(&base, &[&given[..], &["--json"]].concat())))
+            .unwrap();
+    assert_eq!(r.pages.len(), 2, "{shown}");
+    assert!(shown.contains(&r.pages[1].text), "{shown}");
+    let line = shown
+        .split('`')
+        .find(|part| part.starts_with("acq shop render"))
+        .unwrap_or_else(|| panic!("no one-page line: {shown}"));
+    let second = line
+        .strip_suffix(" --page N")
+        .map(|head| format!("{head} --page 2"))
+        .unwrap_or_else(|| panic!("no N to fill: {line}"));
+    let out = harness::offline_printed(&base, &second).output().unwrap();
+    assert!(out.status.success(), "`{second}`: {}", stderr(&out));
+    assert_eq!(String::from_utf8_lossy(&out.stdout), r.pages[1].text);
     std::fs::write(&template, "no token\n").unwrap();
     let out = acq(
         &base,
