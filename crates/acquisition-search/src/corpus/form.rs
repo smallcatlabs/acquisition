@@ -311,6 +311,7 @@ impl Owns for Part {
             | Part::Price(_)
             | Part::Site(_)
             | Part::TabType
+            | Part::TabPublic
             | Part::Colour
             | Part::Percentile(_)
             | Part::Weight => 0,

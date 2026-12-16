@@ -23,10 +23,12 @@
 //!   `has:priced` holds, and `price.amount`, `price.currency` and
 //!   `price.lot` are its parts. A listing resolved to `none`, `no_price`
 //!   or `skip` is known absence (C93): `-has:priced` finds it, and every
-//!   `price.*` term is lacked. `unresolved` — a row, or a note where the
-//!   index could see one, that cannot be read sits where it could decide
-//!   — is undecided with that reason, said once here at the item's grain
-//!   (rule 8). A price's number is read under the crate's one rule for
+//!   `price.*` term is lacked. `unresolved` — a statement that could
+//!   decide is not known: a row or a note that cannot be read, or a text
+//!   the game would state were its tab public, in a tab no listing says
+//!   is public or not — is undecided with that reason, the plan's
+//!   `Obstacle` read, said once here at the item's grain (rule 8). A
+//!   price's number is read under the crate's one rule for
 //!   numbers (`exact::reads`: ten whole digits and four decimals): an
 //!   amount or a lot the intent file holds beyond it is unread at that
 //!   part — `has:priced` holds, `price.amount` is undecided — never a
@@ -94,11 +96,15 @@
 //!   An item no listing state covers is undecided as its price is, a
 //!   removed one lacks it, and a stash item whose tab's visibility the
 //!   listing state does not know is uncovered with that reason.
+//! - **Whether an item's tab is public** (`tab.public`) is the listing
+//!   state's visibility of its place: where no listing says, it is
+//!   undecided with the cause and the stash list's hint, never the
+//!   absence a character's item has (C93, `eval.rs`).
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use acquisition_plan::listing::{
-    Container, Effective, Frame, GameSide, Listing, ListingError, Visibility, resolve,
+    Container, Effective, Frame, GameSide, Listing, ListingError, Obstacle, Visibility, resolve,
 };
 use acquisition_plan::price::PriceTarget;
 use acquisition_plan::site::{self, Classes, Site, Stack, Undecided};
@@ -122,6 +128,9 @@ pub enum PriceGap {
     Unresolved,
     /// The item's note is no string, where the index could see one.
     NoteUnread,
+    /// The game's text would decide were its tab public, and no listing
+    /// says whether it is.
+    Visibility,
     /// No listing state covered the item's place.
     Uncovered,
     /// The price's amount or lot is written longer than the search reads.
@@ -134,6 +143,7 @@ impl PriceGap {
         match self {
             PriceGap::Unresolved => "the price: a row that could decide cannot be read",
             PriceGap::NoteUnread => "the price: the note cannot be read",
+            PriceGap::Visibility => "the price: whether the game states its text is not known",
             PriceGap::Uncovered => "the price: no listing state covers the item's league",
             PriceGap::NumberUnread => "the price's number",
         }
@@ -150,6 +160,7 @@ impl PriceGap {
                 "a refresh will not help; the item's price show names the row, and a build that reads it or a rewrite of it resolves the price"
             }
             PriceGap::NoteUnread => crate::eval::UNREAD_HINT,
+            PriceGap::Visibility => TAB_PUBLIC_HINT,
             PriceGap::Uncovered => {
                 "a refresh of the realm's stash list would give its leagues a listing state; the item's price show resolves it meanwhile"
             }
@@ -232,6 +243,11 @@ impl SiteGap {
         }
     }
 }
+
+/// What might say whether an item's tab is public, where no listing
+/// does: the price's hint where that decides it, and `tab.public`'s.
+pub(crate) const TAB_PUBLIC_HINT: &str =
+    "a refresh of the realm's stash list may say whether the item's tab is public";
 
 /// Why `site` is undecided where no listing state covers the item: no
 /// frame takes its place, or no listing of its tab was received, so
@@ -486,36 +502,48 @@ impl Priced {
         visibility: Visibility,
         manual_problem: Option<&str>,
     ) -> Priced {
-        if effective.kind == "unresolved" {
-            // the note decided only where the index could see it (C81);
-            // elsewhere an unread note is residue and the row is the cause
-            let seen = match visibility {
-                Visibility::Public => true,
-                Visibility::NotPublic
-                | Visibility::NoStash
-                | Visibility::Folder
-                | Visibility::NotKnown(_) => false,
-            };
-            if game.note_unread && seen {
+        match Obstacle::of(own, game, effective, visibility) {
+            Some(Obstacle::Note) => {
                 return Priced::open(
                     PriceGap::NoteUnread,
                     "the note cannot be read: it is no string, and a note would decide",
                 );
             }
-            let place = match &effective.from {
-                Some(from) if from != own => from.to_string(),
-                _ => "the item".to_string(),
-            };
-            // the listing says `the row on <target> cannot be read: <why>`;
-            // the why is what a reader needs beside the place
-            let detail = manual_problem
-                .and_then(|p| p.split_once("cannot be read: "))
-                .map(|(_, why)| format!(" ({why})"))
-                .unwrap_or_default();
-            return Priced::open(
-                PriceGap::Unresolved,
-                format!("the row on {place} cannot be read{detail} and would decide"),
-            );
+            Some(Obstacle::Visibility(why)) => {
+                let what = match &effective.from {
+                    Some(from) if from != own => "its tab's name",
+                    _ => "its note",
+                };
+                let unread = if game.note_unread {
+                    "; if the tab is public, the note still cannot be read"
+                } else {
+                    ""
+                };
+                return Priced::open(
+                    PriceGap::Visibility,
+                    format!(
+                        "{}, so whether the game states {what} is not known{unread}",
+                        why.words()
+                    ),
+                );
+            }
+            Some(Obstacle::Row) => {
+                let place = match &effective.from {
+                    Some(from) if from != own => from.to_string(),
+                    _ => "the item".to_string(),
+                };
+                // the listing says `the row on <target> cannot be read: <why>`;
+                // the why is what a reader needs beside the place
+                let detail = manual_problem
+                    .and_then(|p| p.split_once("cannot be read: "))
+                    .map(|(_, why)| format!(" ({why})"))
+                    .unwrap_or_default();
+                return Priced::open(
+                    PriceGap::Unresolved,
+                    format!("the row on {place} cannot be read{detail} and would decide"),
+                );
+            }
+            None => {}
         }
         let Some(price) = &effective.price else {
             return Priced::None {
@@ -1377,6 +1405,7 @@ crate::kept::keep_enum!(PriceGap {
     NoteUnread = 1,
     Uncovered = 2,
     NumberUnread = 3,
+    Visibility = 4,
 });
 
 crate::kept::keep_enum!(SiteGap {

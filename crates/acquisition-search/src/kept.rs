@@ -685,7 +685,8 @@ pub(crate) mod tests {
                 | Part::Colour
                 | Part::Percentile(_)
                 | Part::Weight
-                | Part::Site(_) => {}
+                | Part::Site(_)
+                | Part::TabPublic => {}
             }
         }
         let mut parts = vec![
@@ -700,6 +701,7 @@ pub(crate) mod tests {
             Part::SocketColour,
             Part::Total(TotalGap::NoDefinitionForRealm),
             Part::TabType,
+            Part::TabPublic,
             Part::Colour,
             Part::Weight,
         ];
@@ -718,6 +720,7 @@ pub(crate) mod tests {
                 PriceGap::NoteUnread,
                 PriceGap::Uncovered,
                 PriceGap::NumberUnread,
+                PriceGap::Visibility,
             ]
             .map(Part::Price),
         );

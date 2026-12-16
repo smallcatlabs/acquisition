@@ -2009,13 +2009,18 @@ fn a_stack_whose_class_is_not_established_is_undecided_for_that_alone() {
 }
 
 /// C117: a tab fetched before any listing of it was received has no
-/// `public` to read, so it is not taken as not public: `tab.public` lacks
-/// it and `site` is undecided, saying the tab's listing was not received
-/// and what a refresh of the stash list supplies, both from the one read
-/// of the listing state. A price in its name and in the ring's note is
-/// no statement there, as in a public tab it is.
+/// `public` to read, so it is not taken as not public, nor as public:
+/// `tab.public` is undecided, saying the tab's listing was not received
+/// and what a refresh of the stash list may supply, and `site` is
+/// undecided with the same refresh, both from the one read of the
+/// listing state. The ring's note would be the game's price were its tab
+/// public, so its price is undecided by that, never a known absence; a
+/// ring in a plain-named such tab under a hand row is priced by its row,
+/// and its tab's flag is undecided all the same.
 #[test]
 fn a_tab_no_listing_was_received_for_is_neither_public_nor_private() {
+    use acquisition_plan::price::{Buyout, Price, PriceTarget, set_buyout};
+    use acquisition_search::PriceGap;
     let mut s = store();
     list_tabs(
         &mut s,
@@ -2024,22 +2029,15 @@ fn a_tab_no_listing_was_received_for_is_neither_public_nor_private() {
         json!([{ "id": "s1", "name": "Sale", "type": "PremiumStash", "metadata": { "public": true } }]),
         10,
     );
-    let ring = |id: &str| {
-        item(
-            id,
-            "Loop",
-            "Iron Ring",
-            "Rare",
-            json!({ "note": "~price 5 chaos" }),
-        )
-    };
+    let ring = |id: &str, more: Value| item(id, "Loop", "Iron Ring", "Rare", more);
+    let noted = json!({ "note": "~price 5 chaos" });
     fetch_tab(
         &mut s,
         "pc",
         "Standard",
         "s1",
         "Sale",
-        vec![ring("shown")],
+        vec![ring("shown", noted.clone())],
         20,
     );
     // fetched directly, never in a listing received
@@ -2049,21 +2047,84 @@ fn a_tab_no_listing_was_received_for_is_neither_public_nor_private() {
         "Standard",
         "x1",
         "~price 4 chaos",
-        vec![ring("unlisted")],
+        vec![ring("unlisted", noted)],
         21,
     );
-    let ids_of = |text: &str| -> Vec<String> { ids(&asked(&s, "pc", text)) };
-    assert_eq!(ids_of("price.side=game"), ["shown"]);
-    assert_eq!(ids_of("-has:priced"), ["unlisted"]);
-    assert_eq!(ids_of("-has:tab.public"), ["unlisted"]);
-    assert!(ids_of("tab.public=false").is_empty());
-    assert_eq!(ids_of("site=search"), ["shown"]);
-    assert!(ids_of("site=none").is_empty());
-    let open = asked(&s, "pc", "undecided(site)");
-    assert_eq!(ids(&open), ["unlisted"]);
-    let why = &open["rows"][0]["matched"][0]["shows"][0]["undecided"];
-    assert_eq!(why["hint"], SiteGap::Uncovered.hint(), "{why}");
-    assert_eq!(open["rows"][0]["site_undecided"], why["problem"]);
+    fetch_tab(
+        &mut s,
+        "pc",
+        "Standard",
+        "x2",
+        "Plain",
+        vec![ring("rowed", json!({}))],
+        22,
+    );
+    let mut intent = common::intent(&s);
+    let target: PriceTarget = "item/rowed".parse().unwrap();
+    let three = Buyout::Exact(Price {
+        amount: "3".parse().unwrap(),
+        currency: "chaos".into(),
+    });
+    set_buyout(
+        &mut intent,
+        &target,
+        &three,
+        None,
+        &acquisition_store::Provenance::via("test"),
+    )
+    .unwrap();
+    let corpus = load_with(&s, &intent, Some("pc"));
+    let answered = |text: &str| as_json(&ask(&corpus, text).unwrap());
+    let found = |text: &str| -> BTreeSet<String> { ids(&answered(text)).into_iter().collect() };
+    let set = |ids: &[&str]| -> BTreeSet<String> { ids.iter().map(|s| s.to_string()).collect() };
+    assert_eq!(found("price.side=game"), set(&["shown"]));
+    assert_eq!(found("price.side=manual"), set(&["rowed"]));
+    assert_eq!(found("undecided(priced)"), set(&["unlisted"]));
+    assert!(found("-has:priced").is_empty());
+    assert_eq!(found("undecided(tab.public)"), set(&["rowed", "unlisted"]));
+    assert!(found("-has:tab.public").is_empty());
+    assert!(found("tab.public=false").is_empty());
+    assert_eq!(found("site=search"), set(&["shown"]));
+    assert!(found("site=none").is_empty());
+    assert_eq!(found("undecided(site)"), set(&["rowed", "unlisted"]));
+    // the reasons: the price's names the refresh that settles it
+    let why = |text: &str, id: &str| -> Value {
+        let open = answered(text);
+        let row = open["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["id"] == id)
+            .unwrap_or_else(|| panic!("{id}: {open}"))
+            .clone();
+        row["matched"][0]["shows"][0]["undecided"].clone()
+    };
+    let price = why("undecided(priced)", "unlisted");
+    assert_eq!(
+        (&price["unread"], &price["hint"]),
+        (
+            &json!(PriceGap::Visibility.unread()),
+            &json!(PriceGap::Visibility.hint())
+        ),
+        "{price}"
+    );
+    let problem = price["problem"].as_str().unwrap();
+    assert!(
+        problem.contains("no listing of the tab was received"),
+        "{problem}"
+    );
+    for id in ["unlisted", "rowed"] {
+        let public = why("undecided(tab.public)", id);
+        assert_eq!(public["unread"], "whether the tab is public", "{public}");
+        assert_eq!(public["hint"], PriceGap::Visibility.hint(), "{public}");
+        let problem = public["problem"].as_str().unwrap();
+        assert!(
+            problem.contains("no listing of the tab was received"),
+            "{problem}"
+        );
+    }
+    let site = why("undecided(site)", "unlisted");
+    assert_eq!(site["hint"], SiteGap::Uncovered.hint(), "{site}");
 }
 
 /// C117: a listing that arrives for a tab fetched before it settles

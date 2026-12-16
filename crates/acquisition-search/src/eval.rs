@@ -141,7 +141,7 @@
 //!   answered it: `has:priced` is a witness where the effective statement
 //!   carries a price, known absence where it resolved to none, no price
 //!   or skip, and undecided — with the listing state's own reason — where
-//!   a row that could decide cannot be read; `price.amount`,
+//!   a statement that could decide is not known; `price.amount`,
 //!   `price.currency` and `price.lot` are that price's parts, lacked with
 //!   it, and open with it. A price term shows the price as printed, the
 //!   side that decided and the target it came from.
@@ -322,6 +322,38 @@ fn unread_for(held: ItemRef<'_>, thing: Thing) -> Vec<Cow<'_, Unread>> {
             }
         };
     }
+    // a stash item's tab is public or not as the listing state reads it:
+    // where it says that is not known, undecided by that alone (C117,
+    // C93); where no listing state lists a stash item, its price says why
+    // where it is open, and that is this field's reason too; a
+    // character's item, a removed one and a folder's lack it
+    if let Thing::TabPublic = thing {
+        return match held.place().tab_public() {
+            TabPublic::Listed(
+                Visibility::Public
+                | Visibility::NotPublic
+                | Visibility::NoStash
+                | Visibility::Folder,
+            )
+            | TabPublic::Removed => Vec::new(),
+            TabPublic::Listed(Visibility::NotKnown(why)) => vec![Cow::Owned(Unread {
+                part: Part::TabPublic,
+                problem: format!("{}, so whether it is public is not known", why.words()),
+                line: None,
+                name: None,
+                socket: None,
+            })],
+            // an item no listing state covers on a character lacks it,
+            // as a covered one does
+            TabPublic::Uncovered if held.place().kind() == "stash" => held
+                .price()
+                .unread()
+                .map(Cow::Borrowed)
+                .into_iter()
+                .collect(),
+            TabPublic::Uncovered => Vec::new(),
+        };
+    }
     let unread: Vec<&Unread> = match (thing, body_key(thing)) {
         // a phrase may sit in any displayed string: what holds one leaves
         // it open, and a flag or a stack size holds none
@@ -345,6 +377,7 @@ fn unread_for(held: ItemRef<'_>, thing: Thing) -> Vec<Cow<'_, Unread>> {
                 | Part::Price(_)
                 | Part::Site(_)
                 | Part::TabType
+                | Part::TabPublic
                 | Part::Colour
                 | Part::Percentile(_)
                 | Part::Weight => false,
@@ -384,32 +417,6 @@ fn unread_for(held: ItemRef<'_>, thing: Thing) -> Vec<Cow<'_, Unread>> {
         (Thing::Price | Thing::PriceCurrency | Thing::PriceSide, _) => {
             held.price().unread().into_iter().collect()
         }
-        // a stash item's tab is public or not as the listing state reads
-        // it, joined with the price: where no listing state lists the
-        // item, or the listing state does not know, its price says why
-        // where it is open, and that is this field's reason too (C117); a
-        // character's item, a removed one and a folder's lack it
-        (Thing::TabPublic, _) => match held.place().tab_public() {
-            TabPublic::Listed(
-                Visibility::Public
-                | Visibility::NotPublic
-                | Visibility::NoStash
-                | Visibility::Folder,
-            )
-            | TabPublic::Removed => Vec::new(),
-            TabPublic::Listed(Visibility::NotKnown(_)) => {
-                held.price().unread().into_iter().collect()
-            }
-            // an item no listing state covers on a character lacks it,
-            // as a covered one does
-            TabPublic::Uncovered => {
-                if held.place().kind() == "stash" {
-                    held.price().unread().into_iter().collect()
-                } else {
-                    Vec::new()
-                }
-            }
-        },
         // what the item search shows is the plan's rule's, joined with the
         // price: what left it open is its own reason, made once there
         // (`price.rs`)
@@ -675,6 +682,7 @@ fn leaves_lines_unread(unread: &Unread, group: &Group) -> bool {
         | Part::Price(_)
         | Part::Site(_)
         | Part::TabType
+        | Part::TabPublic
         | Part::Colour
         | Part::Percentile(_)
         | Part::Weight => false,
@@ -1898,6 +1906,7 @@ fn reason(unread: &Unread) -> Reason {
             Part::Price(gap) => gap.unread().to_string(),
             Part::Site(gap) => gap.unread().to_string(),
             Part::TabType => "the tab's type".to_string(),
+            Part::TabPublic => "whether the tab is public".to_string(),
             Part::Colour => crate::category::COLOUR_UNREAD.to_string(),
             Part::Percentile(gap) => gap.unread().to_string(),
             Part::Weight => "a weighed sum's arithmetic".to_string(),
@@ -1911,6 +1920,7 @@ fn reason(unread: &Unread) -> Reason {
             Part::Colour => crate::category::COLOUR_HINT,
             Part::Percentile(gap) => gap.hint(),
             Part::Weight => WEIGHT_HINT,
+            Part::TabPublic => crate::price::TAB_PUBLIC_HINT,
             _ => UNREAD_HINT,
         },
     }

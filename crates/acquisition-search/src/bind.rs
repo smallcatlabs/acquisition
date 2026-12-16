@@ -396,7 +396,7 @@ pub(crate) const FIELDS: &[FieldDef] = &[
         name: "priced",
         thing: Thing::Price,
         kind: Kind::Presence,
-        what: "whether the item carries an effective price: the game's note or public tab name, or the owner's row, whichever is the more specific, the game's on a tie; a listing resolved to none, no price or skip lacks it; one a row that cannot be read could decide is undecided",
+        what: "whether the item carries an effective price: the game's note or public tab name, or the owner's row, whichever is the more specific, the game's on a tie; a listing resolved to none, no price or skip lacks it; one whose price is unresolved (a statement that could decide is not known) is undecided",
     },
     FieldDef {
         name: "price.amount",
@@ -444,7 +444,7 @@ pub(crate) const FIELDS: &[FieldDef] = &[
         name: "tab.public",
         thing: Thing::TabPublic,
         kind: Kind::Closed(booleans),
-        what: "whether the stash tab the item is in is public, as GGG's stash list says of it: `true` or `false`; a substash's is its tab's; an item on a character lacks it",
+        what: "whether the stash tab the item is in is public, as GGG's stash list says of it: `true` or `false`; a substash's is its tab's; an item on a character lacks it; undecided where no stash list received says",
     },
     FieldDef {
         name: "tab.remove_only",

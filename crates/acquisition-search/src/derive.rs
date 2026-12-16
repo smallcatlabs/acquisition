@@ -528,6 +528,10 @@ pub enum Part {
     /// The tab's type, which the store's read handed over as none for a
     /// stash tab (`corpus::tab_type_unread`): only what asks `tab.type`.
     TabType,
+    /// Whether the tab is public, which no listing says (`eval.rs`, C117):
+    /// only what asks `tab.public`. Made where the field is asked, never
+    /// by the deriver.
+    TabPublic,
     /// A captured beast's colour, which the beast colour table could not
     /// give its name (`category.rs`): only what asks a colour leaf.
     Colour,
@@ -1627,6 +1631,7 @@ impl Keep for Part {
                 w.byte(16);
                 gap.keep(w);
             }
+            Part::TabPublic => w.byte(17),
         }
     }
 
@@ -1649,6 +1654,7 @@ impl Keep for Part {
             14 => Part::Percentile(Keep::kept(r)?),
             15 => Part::Weight,
             16 => Part::Site(Keep::kept(r)?),
+            17 => Part::TabPublic,
             _ => return None,
         })
     }

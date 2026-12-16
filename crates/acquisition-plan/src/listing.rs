@@ -368,6 +368,16 @@ pub enum NotKnown {
     NotHeld,
 }
 
+impl NotKnown {
+    /// The cause in words, as every reason that names it says it.
+    pub fn words(self) -> &'static str {
+        match self {
+            NotKnown::NotListed => "no listing of the tab was received",
+            NotKnown::ParentNotOnRecord | NotKnown::NotHeld => "the tab is not on record",
+        }
+    }
+}
+
 impl Visibility {
     /// The visibility of `place` from its `game` side and, where the
     /// subject is a tab, its `tab_type`: a character's is
@@ -1863,10 +1873,7 @@ fn effective(
         let why = match visibility {
             Visibility::NotKnown(why) => format!(
                 "unresolved: {}, so whether the game states {what} is not known; a refresh of the stash list says whether the tab is public{}",
-                match why {
-                    NotKnown::NotListed => "no listing of the tab was received",
-                    NotKnown::ParentNotOnRecord | NotKnown::NotHeld => "the tab is not on record",
-                },
+                why.words(),
                 if game.note_unread {
                     "; if it is, the note still cannot be read (it is no string)"
                 } else {
