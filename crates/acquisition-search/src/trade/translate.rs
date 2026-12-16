@@ -134,10 +134,11 @@
 //!   never rounded. A bound is written as the site sent it, so every
 //!   number the text holds is one the site sent, a weight the language
 //!   reads, or a pair's half (`stat_value`). A number the site sent is the
-//!   float the pasted search's JSON decodes to, and every rule here is held
-//!   to that float's text as `serde_json` prints it, never to the literal
-//!   pasted: a literal with more digits than a float holds is the float it
-//!   decodes to, so a weight written `1.00000000000000001` is the weight 1
+//!   number the pasted search's JSON decodes to, and every rule here is
+//!   held to that number as it is printed (`serde_json`), never to the
+//!   literal pasted: a whole number stays the digits sent, and a fraction
+//!   with more digits than a float holds is the float it rounds to, so a
+//!   weight written `1.00000000000000001` is the weight 1
 //!   (`tests/trade-translate.toml`, the case of a weight past four
 //!   decimals).
 //! - **A field the site's filter reads past a lack** (`lacked =
@@ -928,13 +929,18 @@ fn placeholders(text: &str) -> Vec<&str> {
 
 /// A number the site sent, as the search reads one written
 /// (`exact::read_number`, over the literal the JSON holds): none for a
-/// value absent or null, and for any other value outside the rule, a
-/// number or not, one error naming what was sent and saying the rule. A
-/// form's box the rule refuses is sent as its text (`acq web`'s fold), so
-/// a person meets the rule beside what they typed.
+/// value absent or null. A text in quotes that would be a number the rule
+/// reads (`"80"`) is refused by [`quoted`], which says to write it
+/// without them; any other value outside the rule, a number or not, by
+/// one error naming what was sent and saying the rule. A form's box the
+/// rule refuses is sent as its text (`acq web`'s fold), so a person meets
+/// the rule beside what they typed.
 fn number(value: Option<&Map<String, Json>>, key: &str) -> Result<Option<Number>, String> {
     let sent = match value.and_then(|v| v.get(key)) {
         None | Some(Json::Null) => return Ok(None),
+        Some(Json::String(text)) if exact::read_number(text).is_some() => {
+            return Err(quoted(&format!("`{key}` is"), text));
+        }
         Some(Json::Number(n)) => {
             let literal = n.to_string();
             if let Some(read) = exact::read_number(&literal) {
@@ -948,6 +954,12 @@ fn number(value: Option<&Map<String, Json>>, key: &str) -> Result<Option<Number>
         "`{key}` is {sent}, no number the search reads: {}",
         exact::NUMBER_RULE
     ))
+}
+
+/// The refusal of a number the site's JSON holds in quotes, `text`, after
+/// `what` (`` `min` is ``): the remedy, the number written without them.
+fn quoted(what: &str, text: &str) -> String {
+    format!("{what} \"{text}\", a number in quotes: write it as {text}, without them")
 }
 
 /// `{bounds}`, the one maker of a bound's text: `>=min`, `<=max` or
@@ -3010,9 +3022,9 @@ const HALF: Number = Number::Float(0.5);
 /// it: a weight the site leaves blank is 1 (T52); one of 0 or below is
 /// refused, what the site makes of it unasked, and one outside the
 /// weight's rule (`exact::WEIGHT_RULE`), by its whole digits or its
-/// decimals, is refused. The rule is held to the float the pasted
-/// search's JSON decodes to, as `serde_json` prints it (the module doc):
-/// a weight written `1.00000000000000001` is the float 1, and so the
+/// decimals, is refused. The rule is held to the number the pasted
+/// search's JSON decodes to, as that number is printed (the module doc):
+/// a weight written `1.00000000000000001` decodes to 1, and so is the
 /// weight 1. That text is read by the weight's rule alone, never the
 /// number's first. A refusal names the filter by its
 /// text (#421), and is the group unsupported.
@@ -3020,12 +3032,15 @@ fn weights(filters: &[&StatRead]) -> Result<Vec<Number>, String> {
     filters
         .iter()
         .map(|read| {
+            let named = Other::Filter(read).named();
             let literal = match &read.weight {
                 None => return Ok(Weighed::ONE),
                 Some(Json::Number(n)) => n.to_string(),
+                Some(Json::String(text)) if exact::weight_reads(text) => {
+                    return Err(quoted(&format!("{named} is weighted"), text));
+                }
                 Some(other) => other.to_string(),
             };
-            let named = Other::Filter(read).named();
             if literal.parse::<f64>().is_ok_and(|w| w <= 0.0) {
                 return Err(format!(
                     "{named} is weighted {literal}, and what the site makes of a weight of 0 or below is unasked"

@@ -33,8 +33,9 @@
 //! its rule is the units' own: ten whole digits and five decimals. A
 //! number in a form's box ([`read_box`]) is held to the displayed rule:
 //! a form writes the trade site's query object, whose every number the
-//! translation holds to it, so a box reads exactly what the translation
-//! will.
+//! translation holds to it, so a box refuses no number the translation
+//! reads; a field with a narrower rule of its own (a weight's four whole
+//! digits) is held to it by the translation.
 //!
 //! **Units are carried, never reconstructed.** A displayed number, or the
 //! mean of a ranged pair, becomes units once ([`Exact::of`]), read off the
@@ -200,9 +201,11 @@ pub(crate) fn read_number(literal: &str) -> Option<crate::tree::Number> {
 /// exception: it is the float it denotes, and that float's text as a JSON
 /// number prints is held to the rule, as a pasted search's number is (the
 /// translation's module doc). None for any other text and any number
-/// outside the rule. The one reader of a form's number box, the window's
-/// and `acq web`'s, so both hold what was typed to the rule the
-/// translation holds the site's query object to (C46).
+/// outside the rule. It checks the syntax of a number and the displayed
+/// rule's limits, nothing of the field the box is for: a field's own
+/// narrower rule, a weight's four whole digits, is applied by the
+/// translation, which says it in words. The one reader of a form's number
+/// box, the window's and `acq web`'s (C46).
 pub fn read_box(text: &str) -> Option<crate::tree::Number> {
     if text.contains(['e', 'E']) {
         let float = text.parse::<f64>().ok()?;

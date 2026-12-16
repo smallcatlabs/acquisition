@@ -737,12 +737,12 @@ statuses = { "misc_filters.ilvl" = "exact" }
 matches = ['{"ilvl": 1}', '{"ilvl": 86}']
 
 [[case]]
-name = "a bound that is no number, and one outside the search's rule for a number, each said in the rule's words beside what was sent"
-query = '{"filters": {"misc_filters": {"filters": {"ilvl": {"min": "80"}, "quality": {"min": 1e20}}}}}'
+name = "a bound in quotes that would be a number, told to drop them; one in quotes that would not, and a number outside the search's rule, each said in the rule's words beside what was sent"
+query = '{"filters": {"misc_filters": {"filters": {"ilvl": {"min": "80"}, "gem_level": {"min": "lots"}, "quality": {"min": 1e20}}}}}'
 text = ''
 fidelity = "partial"
-statuses = { "misc_filters.quality" = "unsupported", "misc_filters.ilvl" = "unsupported" }
-notes = { "misc_filters.ilvl" = ['`min` is "80", no number the search reads: digits, at most ten whole and four decimal'], "misc_filters.quality" = ['`min` is 1e+20, no number the search reads: digits, at most ten whole and four decimal'] }
+statuses = { "misc_filters.quality" = "unsupported", "misc_filters.ilvl" = "unsupported", "misc_filters.gem_level" = "unsupported" }
+notes = { "misc_filters.ilvl" = ['`min` is "80", a number in quotes: write it as 80, without them'], "misc_filters.gem_level" = ['`min` is "lots", no number the search reads: digits, at most ten whole and four decimal'], "misc_filters.quality" = ['`min` is 1e+20, no number the search reads: digits, at most ten whole and four decimal'] }
 
 [[case]]
 name = "gem level and experience"
@@ -1028,12 +1028,12 @@ statuses = { "stats.0" = "unsupported", "stats.0.0" = "unsupported", "stats.1" =
 notes = { "stats.0" = ['unsupported whole: its filter "+#% to Fire Resistance" (implicit) is weighted 0, and what the site makes of a weight of 0 or below is unasked'], "stats.1" = ['unsupported whole: its filter "+#% to Fire Resistance" (implicit) is weighted -1, and what the site makes of a weight of 0 or below is unasked'], "stats.2" = ['unsupported whole: its filter "+#% to Fire Resistance" (implicit) is weighted 10000, and a weight has at most four whole digits and four decimals, so between -10000 and 10000'] }
 
 [[case]]
-name = "a weight past four decimals is refused by the weight's rule, its filter named by its text, as one past four whole digits is; a weight written with more digits than a float holds is the float its JSON decodes to, so `1.00000000000000001` is the weight 1 and runs"
-query = '{"stats": [{"type": "weight", "value": {"min": 10}, "filters": [{"id": "implicit.stat_3372524247", "value": {"weight": 0.00011}}]}, {"type": "weight", "value": {"min": 10}, "filters": [{"id": "implicit.stat_3372524247", "value": {"weight": 1.00000000000000001}}]}]}'
+name = "a weight past four decimals is refused by the weight's rule, its filter named by its text, as one past four whole digits is; a weight written with more digits than a float holds is the float its JSON decodes to, so `1.00000000000000001` is the weight 1 and runs; a weight in quotes that would be one is told to drop them"
+query = '{"stats": [{"type": "weight", "value": {"min": 10}, "filters": [{"id": "implicit.stat_3372524247", "value": {"weight": 0.00011}}]}, {"type": "weight", "value": {"min": 10}, "filters": [{"id": "implicit.stat_3372524247", "value": {"weight": 1.00000000000000001}}]}, {"type": "weight", "value": {"min": 10}, "filters": [{"id": "implicit.stat_3372524247", "value": {"weight": "2"}}]}]}'
 text = 'sum(line("#% to Fire Resistance" source=implicit).arg1)>=10'
 fidelity = "partial"
-statuses = { "stats.0" = "unsupported", "stats.0.0" = "unsupported", "stats.1" = "exact", "stats.1.0" = "exact" }
-notes = { "stats.0" = ['unsupported whole: its filter "+#% to Fire Resistance" (implicit) is weighted 0.00011, and a weight has at most four whole digits and four decimals, so between -10000 and 10000'] }
+statuses = { "stats.0" = "unsupported", "stats.0.0" = "unsupported", "stats.1" = "exact", "stats.1.0" = "exact", "stats.2" = "unsupported", "stats.2.0" = "unsupported" }
+notes = { "stats.0" = ['unsupported whole: its filter "+#% to Fire Resistance" (implicit) is weighted 0.00011, and a weight has at most four whole digits and four decimals, so between -10000 and 10000'], "stats.2" = ['unsupported whole: its filter "+#% to Fire Resistance" (implicit) is weighted "2", a number in quotes: write it as 2, without them'] }
 matches = ['{"implicitMods": ["+10% to Fire Resistance"]}']
 fails = ['{"implicitMods": ["+9% to Fire Resistance"]}', '{}']
 
