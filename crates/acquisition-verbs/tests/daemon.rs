@@ -836,7 +836,9 @@ async fn scripted(daemon: Proc, answers: Vec<Option<acquisition_protocol::protoc
     })
     .unwrap();
     hello.push('\n');
-    let reply = {
+    // the setup's own bound: a daemon that never answers its handshake is
+    // a failed setup, said as one, never a wait the runner ends
+    let reply = tokio::time::timeout(harness::HANG, async {
         let stream = acquisition_client::endpoint::connect(&socket)
             .await
             .unwrap();
@@ -845,7 +847,15 @@ async fn scripted(daemon: Proc, answers: Vec<Option<acquisition_protocol::protoc
         let mut reply = String::new();
         BufReader::new(read).read_line(&mut reply).await.unwrap();
         reply
-    };
+    })
+    .await
+    .unwrap_or_else(|_| {
+        panic!(
+            "the scripted peer's setup: the session's daemon did not answer its handshake \
+             within {:?}",
+            harness::HANG
+        )
+    });
     drop(daemon);
     let mut listener = acquisition_client::endpoint::Listener::bind(&socket).unwrap();
     tokio::spawn(async move {
@@ -1092,13 +1102,15 @@ async fn the_rounds_document_at_each_state() {
     // an account that is not logged in, and fails
     let _again = start_daemon_in_process(&s, &acqd_built()).await;
     let failed = to_its_end(&mut unfinished).await;
+    let failure = frontend.result(e_id).await.unwrap();
     assert!(
-        matches!(
-            frontend.result(e_id).await.unwrap().outcome,
-            Outcome::Failure { .. }
-        ),
+        matches!(failure.outcome, Outcome::Failure { .. }),
         "the restored job failed: {failed:?}"
     );
+    let child = failure
+        .failed_children
+        .first()
+        .expect("a failed child, detailed");
     states.push(("failed", failed));
 
     // a policy whose one tab the first round fetched: nothing to do
@@ -1140,6 +1152,17 @@ async fn the_rounds_document_at_each_state() {
     ));
     let failed = doc("failed");
     assert!(has(&failed.report, &format!("job {e_id} failed: ")));
+    assert!(
+        failed
+            .report
+            .as_deref()
+            .is_some_and(|report| report.lines().any(|row| {
+                row.contains(&format!("job {}", child.job_id))
+                    && row.contains(&child.target)
+                    && row.contains("no session for account")
+            })),
+        "a failed child's row names its target and why: {failed:?}"
+    );
     assert!(has(
         &failed.report,
         "each failed child's own result says why"
