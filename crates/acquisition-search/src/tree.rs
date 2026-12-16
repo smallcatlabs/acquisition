@@ -669,6 +669,9 @@ fn check_node(node: &Node) -> Result<(), LanguageError> {
         Node::Const(_) => Ok(()),
         Node::Test { field, op, value } => {
             check_field(field)?;
+            if let (true, Value::Number(n)) = (crate::bind::is_text_field(field), value) {
+                return Err(number_on_text(field, *n));
+            }
             if field == "text" && *op == Op::Contains && *value == Value::Text(String::new()) {
                 return Err(invalid(ErrorKind::Tree, "an empty phrase finds nothing"));
             }
@@ -832,6 +835,19 @@ pub(crate) fn number_refused(written: &str) -> LanguageError {
             "a number in a query is {}, and `{written}` is not one: the nearest one is {}",
             crate::exact::QUERY_RULE,
             print::number_text(crate::exact::nearest_query_number(written))
+        ),
+    )
+}
+
+/// The refusal of a number held as the value of a text field or of a
+/// line's `template`, which only a tree built by hand holds: the parser
+/// and the JSON reader make it the text it is written as.
+pub(crate) fn number_on_text(name: &str, n: Number) -> LanguageError {
+    invalid(
+        ErrorKind::Tree,
+        format!(
+            "`{name}` takes a text, and a number for it is the text it is written as: \"{}\"",
+            print::number_text(n)
         ),
     )
 }
@@ -1182,6 +1198,9 @@ fn check_member(member: &Member) -> Result<(), LanguageError> {
         Member::Is(name) => check_plain_name(name),
         Member::Test { attr, op, value } => {
             check_plain_name(attr)?;
+            if let ("template", Value::Number(n)) = (attr.as_str(), value) {
+                return Err(number_on_text(attr, *n));
+            }
             if let (true, Op::Eq, Value::Text(template)) = (attr == "template", op, value) {
                 template::check_unsigned(template)?;
             }

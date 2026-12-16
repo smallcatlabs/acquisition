@@ -262,6 +262,13 @@ construct = "item.text_field"
 text = '''text:word text~"^Adds \\d+"'''
 canonical = '''"word" text~"^Adds \\d+"'''
 
+# A number typed for a text field is the text that was typed, its spelling
+# kept, so it prints quoted.
+[[case]]
+construct = "item.text_field"
+text = '''name:1.10 typeline=007 Name:-5'''
+canonical = '''name:"1.10" typeline="007" name:"-5"'''
+
 [[case]]
 construct = "item.closed_set"
 text = '''rarity=rare class:ring'''
@@ -362,16 +369,24 @@ construct = "item.place"
 text = '''league:Standard tab:"$ dump 1" character:Tom_the_Witch container:equipment'''
 canonical = '''league:Standard tab:"$ dump 1" character:Tom_the_Witch container:equipment'''
 
-# A value that is all digits is a number; as text it is quoted and stays so.
+# A value typed for a text field is its text, all digits or not: `tab:12`
+# is the tab whose name holds 12, and prints quoted as `tab:"12"` does.
 [[case]]
 construct = "item.place"
 text = '''tab:"12" tab:12'''
-canonical = '''tab:"12" tab:12'''
+canonical = '''tab:"12" tab:"12"'''
 
 [[case]]
 construct = "item.id"
 text = '''id:3fa94b0c77e1d2aa90b4 id:a7c1'''
 canonical = '''id:3fa94b0c77e1d2aa90b4 id:a7c1'''
+
+# An id of digits is the id typed, its leading zero and its every digit
+# kept, however many: no number rule reads it.
+[[case]]
+construct = "item.id"
+text = '''id:0123456789 id=123456789012345678901'''
+canonical = '''id:"0123456789" id="123456789012345678901"'''
 
 [[case]]
 construct = "item.realm_is_scope"
@@ -422,6 +437,12 @@ canonical = '''line("# to maximum Life" arg1>=90) line(source=implicit "# to max
 construct = "members.template_forms"
 text = '''line(template~"to (Fire|Cold) Resistance$" arg1>=30) line(template:"maximum life")'''
 canonical = '''line(template~"to (Fire|Cold) Resistance$" arg1>=30) line(template:"maximum life")'''
+
+# A line's template is text: a number typed for it is its spelling.
+[[case]]
+construct = "members.template_forms"
+text = '''line(template:1.10)'''
+canonical = '''line(template:"1.10")'''
 
 [[case]]
 construct = "members.linked"

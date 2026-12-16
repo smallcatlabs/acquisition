@@ -585,6 +585,78 @@ fn a_number_in_a_query_is_held_to_one_rule_said_in_words() {
     }
 }
 
+/// A value for a field that takes a text — a text field, `id`, a line's
+/// `template` — is the text that was typed, a number's spelling among it:
+/// typed, its literal; sent as a tree, the text the number prints as, a
+/// number too wide for the rule on `id` among them; and the text and the
+/// tree each print and read back to it. A range there stays a range, and
+/// only a tree built by hand holds a number there, which is refused.
+#[test]
+fn c104_a_number_for_a_field_that_takes_a_text_is_its_text() {
+    let text = |field: &str, value: &str| Node::Test {
+        field: field.into(),
+        op: Op::Contains,
+        value: Value::Text(value.into()),
+    };
+    assert_eq!(parse("name:1.10"), Ok(text("name", "1.10")));
+    // a range is a range, for the binder to refuse
+    assert_eq!(
+        parse("name=1..2"),
+        Ok(Node::Test {
+            field: "name".into(),
+            op: Op::Eq,
+            value: Value::Range {
+                from: Some(Number::Int(1)),
+                to: Some(Number::Int(2)),
+            },
+        })
+    );
+    // an ordering is refused in the binder's words, a number or a word
+    for typed in ["name>=5", "name>=abc"] {
+        let e = parse(typed).unwrap_err();
+        assert_eq!(e.kind, ErrorKind::OperatorMismatch, "{typed}: {e:?}");
+    }
+    assert_eq!(parse("ID:0123456789"), Ok(text("id", "0123456789")));
+    assert_eq!(
+        parse("line(template:1.10)"),
+        Ok(Node::Members {
+            of: Collection::Lines,
+            where_: Box::new(Member::Test {
+                attr: "template".into(),
+                op: Op::Contains,
+                value: Value::Text("1.10".into()),
+            }),
+        })
+    );
+    for (json, field, written) in [
+        (
+            serde_json::json!({ "field": "name", "op": ":", "value": 1.1 }),
+            "name",
+            "1.1",
+        ),
+        (
+            serde_json::json!({ "field": "Name", "op": ":", "value": 1.0 }),
+            "name",
+            "1",
+        ),
+        (
+            serde_json::json!({ "field": "id", "op": ":", "value": 12345678901234567890_u64 }),
+            "id",
+            "12345678901234567000",
+        ),
+    ] {
+        let tree = from_json(&json).unwrap_or_else(|e| panic!("{json}: {e:?}"));
+        assert_eq!(tree, text(field, written), "{json}");
+        assert_eq!(parse(&print(&tree)), Ok(tree), "{json}");
+    }
+    let hand_built = Node::Test {
+        field: "name".into(),
+        op: Op::Contains,
+        value: Value::Number(Number::Float(1.1)),
+    };
+    assert_eq!(check(&hand_built).map_err(|e| e.kind), Err(ErrorKind::Tree));
+}
+
 /// A whole number is an `Int` exactly when an i64 holds it, which is what
 /// the parser reads such digits as: the edge a generated f64 rarely lands
 /// on. Past ten whole digits a tree holding one is refused, by the rule a
@@ -773,15 +845,21 @@ fn numeric() -> impl Strategy<Value = (Op, Value)> {
     ]
 }
 
+/// The fields of [`FIELDS`] that take a text, whose value is never a
+/// number: one typed there is the text it was typed as.
+const TEXT_FIELDS: &[&str] = &["name", "typeline", "base", "text", "league", "tab", "id"];
+
 /// A member's condition. `slots`: the slot words it may name; a quoted
 /// template is only ever added by `lines`, which knows the words it takes.
 fn member(slots: &'static [&'static str]) -> impl Strategy<Value = Member> {
     let leaf = prop_oneof![
         (pick(ATTRS), op_value())
             .prop_filter(
-                "a quoted template is `lines`' to add",
+                "a quoted template is `lines`' to add, and a template is text",
                 |(attr, (op, value))| {
-                    !(attr == "template" && *op == Op::Eq && matches!(value, Value::Text(_)))
+                    !(attr == "template"
+                        && (matches!(value, Value::Number(_))
+                            || *op == Op::Eq && matches!(value, Value::Text(_))))
                 }
             )
             .prop_map(|(attr, (op, value))| Member::Test { attr, op, value }),
@@ -880,6 +958,9 @@ fn node() -> impl Strategy<Value = Node> {
         (pick(FIELDS), op_value())
             .prop_filter("an empty phrase finds nothing", |(field, (op, value))| {
                 !(field == "text" && *op == Op::Contains && *value == Value::Text(String::new()))
+            })
+            .prop_filter("a text field's value is a text", |(field, (_, value))| {
+                !(TEXT_FIELDS.contains(&field.as_str()) && matches!(value, Value::Number(_)))
             })
             .prop_map(|(field, (op, value))| Node::Test { field, op, value }),
         pick(NAMES).prop_map(Node::Has),

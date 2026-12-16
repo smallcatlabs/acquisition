@@ -300,8 +300,16 @@ fn a_gem_is_named_from_a_holder_in_another_tab() {
 #[test]
 fn an_id_of_hex_digits_and_any_other_id_are_held_alike() {
     let packed = ["ff".repeat(32), "1b".repeat(32), "0a".repeat(32)];
-    // upper case, one digit short, and a word: each held as text
-    let text = ["AB".repeat(32), "a".repeat(63), "z".to_string()];
+    // upper case, one digit short, a word, and digits alone, one with a
+    // leading zero and one past what a number in a query has: each held
+    // as text, and asked by the id typed
+    let text = [
+        "AB".repeat(32),
+        "a".repeat(63),
+        "z".to_string(),
+        "0123456789".to_string(),
+        "123456789012345678901".to_string(),
+    ];
     let mut s = store();
     list_tabs(&mut s, "pc", "Standard", json!([tab("t1", "One")]), 10);
     let gem = item(

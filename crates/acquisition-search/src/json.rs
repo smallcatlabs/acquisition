@@ -10,8 +10,10 @@
 //! tree that is read re-serializes to what was read, its every key and
 //! node kept, a field's and a computed value's name spelled as the
 //! language spells it (`tree::spelled`: `"SOCKETS.Red"` comes back
-//! `"sockets.red"`) — and what is read is checked by
-//! [`crate::tree::check`] before it is returned.
+//! `"sockets.red"`), and a number for a field that takes a text read as
+//! the text it prints as (`{"field": "name", "op": ":", "value": 1.1}`
+//! comes back `"1.1"`), as the parser reads one typed there — and what is
+//! read is checked by [`crate::tree::check`] before it is returned.
 
 use serde_json::{Map, Value as Json, json};
 
@@ -228,6 +230,20 @@ fn value_from(json: &Json, path: &str) -> Result<Value, LanguageError> {
     }
 }
 
+/// The value of a field that takes a text (`bind::is_text_field`, a
+/// line's `template`): a JSON number is the text it prints as, a number
+/// too wide for the rule a number in a query keeps among them (an `id` of
+/// twenty digits is the float's text), and anything else is read as any
+/// value is.
+fn text_value_from(json: &Json, path: &str) -> Result<Value, LanguageError> {
+    match json {
+        Json::Number(_) => Ok(Value::Text(crate::print::number_text(number_from(
+            json, path,
+        )?))),
+        _ => value_from(json, path),
+    }
+}
+
 fn bound_from(
     map: &Map<String, Json>,
     key: &str,
@@ -321,10 +337,15 @@ fn node_from(json: &Json, path: &str) -> Result<Node, LanguageError> {
     }
     if map.contains_key("field") {
         let map = object(json, path, &["field", "op", "value"], &[])?;
+        let field = tree::spelled(string(&map["field"], &at("field"))?);
+        let value = match crate::bind::is_text_field(&field) {
+            true => text_value_from(&map["value"], &at("value"))?,
+            false => value_from(&map["value"], &at("value"))?,
+        };
         return Ok(Node::Test {
-            field: tree::spelled(string(&map["field"], &at("field"))?),
+            field,
             op: op_from(&map["op"], &at("op"))?,
-            value: value_from(&map["value"], &at("value"))?,
+            value,
         });
     }
     if map.contains_key("value") {
@@ -371,10 +392,15 @@ fn member_from(json: &Json, path: &str) -> Result<Member, LanguageError> {
     }
     if map.contains_key("attr") {
         let map = object(json, path, &["attr", "op", "value"], &[])?;
+        let attr = string(&map["attr"], &at("attr"))?.to_string();
+        let value = match attr == "template" {
+            true => text_value_from(&map["value"], &at("value"))?,
+            false => value_from(&map["value"], &at("value"))?,
+        };
         return Ok(Member::Test {
-            attr: string(&map["attr"], &at("attr"))?.to_string(),
+            attr,
             op: op_from(&map["op"], &at("op"))?,
-            value: value_from(&map["value"], &at("value"))?,
+            value,
         });
     }
     Err(bad(

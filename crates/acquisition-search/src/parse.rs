@@ -8,7 +8,9 @@
 //! knows no field, class, flag or computed value by name: `field op value`
 //! is a shape here, and the binder decides whether the field exists — so
 //! validity never depends on a corpus, and `mod(` is an ordinary unknown
-//! call.
+//! call. It asks the binder one thing, whether a field takes a text
+//! (`bind::is_text_field`), since a number typed for one is the text
+//! that was typed.
 //!
 //! Shorthand lowers at once and a tree never holds it: `"T">=90` is
 //! `line("T" arg1>=90)`, `line(P).avg>=20` is `line(P avg>=20)`,
@@ -364,11 +366,21 @@ impl<'a> Parser<'a> {
     }
 
     /// The right-hand side of `op`: a quoted string, a number, a range, or
-    /// one plain word.
-    fn value(&mut self, op: Op) -> Result<Value, LanguageError> {
+    /// one plain word. For a field that takes a text (`text`, its name:
+    /// the binder's text fields and `id`, a line's `template`), a number
+    /// is the text it was typed as, its spelling kept (`name:1.10` tests
+    /// `1.10`, `id:0123` the id `0123`), and an ordering is refused in the
+    /// binder's words; a range there is a range.
+    fn value(&mut self, op: Op, text: Option<&str>) -> Result<Value, LanguageError> {
         let start = self.pos;
         let value = if self.peek() == Some('"') {
             Value::Text(self.string()?)
+        } else if let Some((literal, end)) = self
+            .number_text()
+            .filter(|(_, end)| text.is_some() && !self.src[*end..].starts_with(".."))
+        {
+            self.pos = end;
+            Value::Text(literal.to_string())
         } else if self.rest().starts_with("..") {
             self.pos += 2;
             match self.number()? {
@@ -431,6 +443,13 @@ impl<'a> Parser<'a> {
                 "a range `a..b` takes `=`",
                 start,
             )),
+            Value::Text(_)
+                if op.is_ordering()
+                    && let Some(name) = text =>
+            {
+                let refused = crate::bind::text_takes(name);
+                Err(self.error(refused.kind, refused.message, start))
+            }
             Value::Text(_) if op.is_ordering() => Err(self.error(
                 ErrorKind::ComparisonNeedsNumber,
                 format!("`{}` compares with a number", op.as_str()),
@@ -726,12 +745,10 @@ impl<'a> Parser<'a> {
             }
             return Ok(Node::Has(what.to_string()));
         }
-        let value = self.value(op)?;
-        Ok(Node::Test {
-            field: tree::spelled(name),
-            op,
-            value,
-        })
+        let field = tree::spelled(name);
+        let text = crate::bind::is_text_field(&field).then_some(field.as_str());
+        let value = self.value(op, text)?;
+        Ok(Node::Test { field, op, value })
     }
 
     /// A computed value and its comparison: `= > >= < <=` and a number or
@@ -753,7 +770,7 @@ impl<'a> Parser<'a> {
             ));
         }
         let at = self.pos;
-        let rhs = self.value(op)?;
+        let rhs = self.value(op, None)?;
         if matches!(rhs, Value::Text(_)) {
             return Err(self.error(
                 ErrorKind::ComparisonNeedsNumber,
@@ -836,7 +853,7 @@ impl<'a> Parser<'a> {
             ));
         }
         let at = self.pos;
-        let value = self.value(op)?;
+        let value = self.value(op, None)?;
         if matches!(value, Value::Text(_)) {
             return Err(self.error(
                 ErrorKind::ComparisonNeedsNumber,
@@ -945,7 +962,7 @@ impl<'a> Parser<'a> {
         let parsed = self
             .op()
             .filter(|op| !matches!(op, Op::Contains | Op::Match))
-            .and_then(|op| self.value(op).ok().map(|rhs| (op, rhs)));
+            .and_then(|op| self.value(op, None).ok().map(|rhs| (op, rhs)));
         let Some((op, rhs)) = parsed else {
             self.pos = at;
             return self.error(ErrorKind::SlotMissing, message, start);
@@ -1041,7 +1058,7 @@ impl<'a> Parser<'a> {
             ));
         }
         let at = self.pos;
-        let value = self.value(op)?;
+        let value = self.value(op, None)?;
         if matches!(value, Value::Text(_)) {
             return Err(self.error(
                 ErrorKind::ComparisonNeedsNumber,
@@ -1097,7 +1114,7 @@ impl<'a> Parser<'a> {
             return Err(missing().at(start, self.pos));
         };
         let at = self.pos;
-        let bound = self.value(op)?;
+        let bound = self.value(op, None)?;
         let whole = |n: Number| match n {
             Number::Int(i) => u32::try_from(i).ok(),
             Number::Float(_) => None,
@@ -1524,7 +1541,7 @@ impl<'a> Parser<'a> {
             }
             return Ok(Member::Is(self.dotted(at)?.to_string()));
         }
-        let value = match self.value(op)? {
+        let value = match self.value(op, (name == "template").then_some(name))? {
             // `template="T"` is the bare "T" spelled out: the same spelling rule.
             Value::Text(template) if name == "template" && op == Op::Eq => {
                 Value::Text(template::unsigned(&template).map_err(|e| e.at(start, self.pos))?)

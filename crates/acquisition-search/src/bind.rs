@@ -511,6 +511,20 @@ pub(crate) fn is_field(name: &str) -> bool {
     field(name).is_some()
 }
 
+/// Whether a field by this name, in any case, takes a text: a text field
+/// or `id`. A value typed for one is the text that was typed, a number's
+/// spelling among it (`name:1.10` tests `1.10`), so the parser and the
+/// tree's reader ask this before they read a number there. Asked of the
+/// language's own fields alone, which [`field`] finds first: every row of
+/// the socket and property tables is a number, and the property table's
+/// loader parses queries, which would wait on itself.
+pub(crate) fn is_text_field(name: &str) -> bool {
+    FIELDS
+        .iter()
+        .find(|f| f.name.eq_ignore_ascii_case(name))
+        .is_some_and(|f| matches!(f.kind, Kind::Text | Kind::Handle))
+}
+
 /// A closed value by any-case name, in the list's own spelling.
 pub(crate) fn legal(list: &'static [&'static str], word: &str) -> Option<&'static str> {
     list.iter().copied().find(|v| v.eq_ignore_ascii_case(word))
@@ -1375,6 +1389,9 @@ pub(crate) fn values_of(def: &FieldDef) -> Result<&'static [&'static str], Langu
 }
 
 fn test(def: &'static FieldDef, op: Op, value: &Value) -> Result<Atom, LanguageError> {
+    if let (Kind::Text | Kind::Handle, Value::Number(n)) = (def.kind, value) {
+        return Err(crate::tree::number_on_text(def.name, *n));
+    }
     match def.kind {
         Kind::Text => Ok(Atom::Text {
             thing: def.thing,
@@ -1424,26 +1441,15 @@ fn test(def: &'static FieldDef, op: Op, value: &Value) -> Result<Atom, LanguageE
         ])),
         Kind::Handle => match (op, value) {
             (Op::Contains | Op::Eq, Value::Text(id)) => Ok(Atom::Id(id.clone())),
-            (Op::Contains | Op::Eq, Value::Number(n)) => Ok(Atom::Id(number_text(*n))),
-            _ => Err(LanguageError::new(
-                ErrorKind::OperatorMismatch,
-                "`id` takes `:` or `=` and a whole id, as an answer printed it",
-            )),
+            _ => Err(text_takes(def.name)),
         },
-    }
-}
-
-fn number_text(n: Number) -> String {
-    match n {
-        Number::Int(i) => i.to_string(),
-        Number::Float(f) => f.to_string(),
     }
 }
 
 pub(crate) fn text_test(name: &str, op: Op, value: &Value) -> Result<TextTest, LanguageError> {
     let text = match value {
         Value::Text(text) => text.clone(),
-        Value::Number(n) => number_text(*n),
+        Value::Number(n) => return Err(crate::tree::number_on_text(name, *n)),
         Value::Range { .. } => {
             return Err(LanguageError::new(
                 ErrorKind::OperatorMismatch,
@@ -1455,14 +1461,7 @@ pub(crate) fn text_test(name: &str, op: Op, value: &Value) -> Result<TextTest, L
         Op::Contains => regex::escape(&text),
         Op::Eq => format!("^(?:{})$", regex::escape(&text)),
         Op::Match => text.clone(),
-        _ => {
-            return Err(LanguageError::new(
-                ErrorKind::OperatorMismatch,
-                format!(
-                    "`{name}` is text: it takes `:` contains, `=` the whole value, `~` a pattern"
-                ),
-            ));
-        }
+        _ => return Err(text_takes(name)),
     };
     // a literal within the bound always compiles, so its compile waits for
     // its first use ([`TextTest`]); a pattern, or a longer literal, is
@@ -1480,6 +1479,19 @@ pub(crate) fn text_test(name: &str, op: Op, value: &Value) -> Result<TextTest, L
         pattern,
         compiled: Arc::new(compiled),
     })
+}
+
+/// The refusal of an operator a field that takes a text does not take,
+/// `id`'s its own: one maker, for the binder and for the parser, which
+/// reads such a field's value as text.
+pub(crate) fn text_takes(name: &str) -> LanguageError {
+    let message = match FIELDS.iter().find(|f| f.name.eq_ignore_ascii_case(name)) {
+        Some(f) if matches!(f.kind, Kind::Handle) => {
+            "`id` takes `:` or `=` and a whole id, as an answer printed it".to_string()
+        }
+        _ => format!("`{name}` is text: it takes `:` contains, `=` the whole value, `~` a pattern"),
+    };
+    LanguageError::new(ErrorKind::OperatorMismatch, message)
 }
 
 /// The one compiler of a `~` pattern (the `~` entry of `describe`: Rust
@@ -1719,7 +1731,7 @@ mod tests {
     #[test]
     fn every_name_the_language_knows_is_the_parsers_spelling_of_it() {
         for f in fields() {
-            let typed = format!("{}>=1", f.name.to_ascii_uppercase());
+            let typed = format!("{}=1..2", f.name.to_ascii_uppercase());
             assert!(
                 matches!(crate::parse::parse(&typed), Ok(Node::Test { ref field, .. }) if field == f.name),
                 "{}",
