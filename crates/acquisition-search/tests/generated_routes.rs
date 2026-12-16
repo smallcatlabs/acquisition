@@ -383,6 +383,122 @@ proptest! {
     }
 }
 
+/// A whole number of a body's field — `ilvl`, `stackSize`, the `Level`
+/// requirement — to the number rule's edges and past them: within it, at
+/// its edge, one past it, the most an i64 holds, none, or no number.
+fn whole() -> BoxedStrategy<Value> {
+    prop_oneof![
+        3 => (-5i64..100).prop_map(Value::from),
+        2 => proptest::sample::select(vec![
+            json!(9_999_999_999_i64),
+            json!(-9_999_999_999_i64),
+            json!(10_000_000_000_i64),
+            json!(-10_000_000_000_i64),
+            json!(i64::MAX),
+        ]),
+        1 => proptest::sample::select(vec![json!(null), json!("unread")]),
+    ]
+    .boxed()
+}
+
+/// Whether a drawn whole number is one the search cannot read: no number,
+/// or past ten whole digits.
+fn past_the_rule(value: &Value) -> bool {
+    match value {
+        Value::Null => false,
+        value => value
+            .as_i64()
+            .is_none_or(|n| n.unsigned_abs() > 9_999_999_999),
+    }
+}
+
+/// A body of numbers: its `ilvl`, `stackSize` and `Level` requirement, and
+/// a gem's experience written `a/b`, whose percent is cut to a fifth
+/// decimal.
+fn numbered() -> impl Strategy<Value = (Value, Value, Value, Value)> {
+    (
+        whole(),
+        whole(),
+        whole(),
+        proptest::option::of((0u32..1000, 1u32..1000)),
+    )
+        .prop_map(|(ilvl, stack, level, experience)| {
+            let mut body = json!({ "ilvl": ilvl, "stackSize": stack });
+            if !level.is_null() {
+                let text = level
+                    .as_str()
+                    .map_or_else(|| level.to_string(), str::to_string);
+                body["requirements"] =
+                    json!([{ "name": "Level", "values": [[text, 0]], "displayMode": 0 }]);
+            }
+            if let Some((a, b)) = experience {
+                body["additionalProperties"] = json!([{ "name": "Experience",
+                    "values": [[format!("{a}/{b}"), 0]], "displayMode": 2 }]);
+            }
+            (body, ilvl, stack, level)
+        })
+}
+
+proptest! {
+    #![proptest_config(common::generated::config(32, 256))]
+    /// Surface invariant 4 and rule 5 of the crate, over a count by a
+    /// number field: every bucket the count prints is a route that parses
+    /// and returns what it counted, the buckets of one table partition the
+    /// matches, and a body's number past the rule is in the undecided
+    /// bucket — never a value bucket whose route the parser refuses.
+    #[test]
+    fn c93_a_count_by_a_number_routes_every_bucket_to_what_it_counted(
+        mut drawn in proptest::collection::vec(numbered(), 0..8),
+    ) {
+        // one body past the rule on all three fields in every case: its
+        // `stackSize` of 12345678901 is undecided on `stack`
+        let past_all = json!(12_345_678_901_i64);
+        drawn.push((
+            json!({ "ilvl": past_all, "stackSize": past_all, "requirements":
+                [{ "name": "Level", "values": [["12345678901", 0]], "displayMode": 0 }] }),
+            past_all.clone(),
+            past_all.clone(),
+            past_all,
+        ));
+        let keys = ["ilvl", "stack", "reqlevel", "experience"];
+        let past: Vec<Ids> = (0..3)
+            .map(|field| {
+                drawn
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, d)| past_the_rule([&d.1, &d.2, &d.3][field]))
+                    .map(|(n, _)| format!("i{n}"))
+                    .collect()
+            })
+            .collect();
+        let (corpus, scope) = fixture(drawn.into_iter().map(|d| d.0).collect());
+        let request = json!({ "scope": { "realm": "pc" }, "query": { "text": "true()" },
+            "view": { "counts": { "keys": keys, "limit": 20 } } });
+        let document = run(&corpus, &request).map_err(TestCaseError::fail)?;
+        let mut follow = |r: &Value| run(&corpus, r);
+        check_routes(&document, &scope, &mut follow).map_err(TestCaseError::fail)?;
+        let tables = document["view"]["counts"]["tables"].as_array().ok_or("no tables").map_err(TestCaseError::fail)?;
+        prop_assert_eq!(tables.len(), keys.len());
+        let mut cache = HashMap::new();
+        for (at, table) in tables.iter().enumerate() {
+            let mut partition = Ids::new();
+            let mut undecided = Ids::new();
+            for bucket in table["buckets"].as_array().into_iter().flatten() {
+                let ids = route_ids(bucket, &scope, &mut follow, &mut cache).map_err(TestCaseError::fail)?;
+                prop_assert!(partition.is_disjoint(&ids), "buckets overlap: {}", table);
+                if bucket["bucket"] == "undecided" {
+                    undecided.extend(ids.iter().cloned());
+                }
+                partition.extend(ids);
+            }
+            prop_assert_eq!(&partition, &scope, "the buckets of {} are the matches", table["key"]);
+            if let Some(past) = past.get(at) {
+                prop_assert_eq!(&undecided, past, "past the rule, undecided: {}", table);
+            }
+        }
+    }
+}
+
 /// Negative controls on real boundary output: the checker must reject each
 /// fault, including equal-sized overlapping routes (counts alone miss it).
 #[test]

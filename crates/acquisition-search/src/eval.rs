@@ -105,7 +105,7 @@
 //!   computed value, a sum inside it first — under its weight, exactly in
 //!   units: a term the item lacks adds nothing, so the sum is lacked only
 //!   where every term is, and incomplete, at what was read, where one is.
-//!   A weighed sum is a number the language reads (`exact::reads`, ten
+//!   A weighed sum is a number a query reads (`exact::query_reads`, ten
 //!   whole digits) or the item is undecided: a product the units cannot
 //!   hold, or a product or a sum past ten whole digits, leaves it so with
 //!   a reason of its own (`Part::Weight`), never a rounded number, and so

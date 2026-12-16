@@ -18,10 +18,19 @@
 //! number within the rule is a whole count of hundred-thousandths — four
 //! decimals, and one more for the half a ranged pair's mean may end in —
 //! which a float holds exactly; units add as integers, and the total is
-//! written out as the decimal it is and read by the parser a typed bound
-//! is read by, so the two are one float however large the total (dividing
-//! a total past 2^53 as a float rounds twice). A comparison needs none of
-//! this: two floats read from the same decimal are the same float.
+//! written out as the decimal it is and read as a float the way a typed
+//! bound is (dividing a total past 2^53 as a float rounds twice). A
+//! comparison needs none of this. A number in a query is held to its own
+//! rule ([`query_reads`]) by the parser and by the check every tree
+//! passes, so it has at most fifteen significant digits, which a float
+//! tells apart from any other such number and gives back unchanged; a
+//! total and a bound written as the same decimal are the same float.
+//!
+//! **Two rules, one for what is displayed and one for what is typed.** A
+//! game displays at most four decimals ([`reads`]), and the search's own
+//! values carry a fifth: a ranged pair's mean, a percent cut to the units
+//! (`properties.rs`). A number in a query is one of those typed back, so
+//! its rule is the units' own: ten whole digits and five decimals.
 //!
 //! **Units are carried, never reconstructed.** A displayed number, or the
 //! mean of a ranged pair, becomes units once ([`Exact::of`]), read off the
@@ -50,6 +59,8 @@
 /// The most whole digits and decimals a number may be displayed with.
 const WHOLE: usize = 10;
 const DECIMALS: usize = 4;
+/// The most decimals a number in a query has: the units' own.
+const QUERY_DECIMALS: usize = 5;
 /// Hundred-thousandths: [`DECIMALS`] and a half.
 const UNITS: f64 = 100_000.0;
 
@@ -58,7 +69,53 @@ const UNITS: f64 = 100_000.0;
 /// nothing else: `1e34` is no number the game displays, and read as one
 /// it overflowed the units.
 pub(crate) fn reads(literal: &str) -> bool {
-    reads_within(literal, WHOLE)
+    reads_within(literal, WHOLE, DECIMALS)
+}
+
+/// Whether a number in a query is one the search reads, as written: at
+/// most ten whole digits, leading zeroes aside, and five decimals, a sign
+/// before them or none, and no exponent. The one test of every number a
+/// query holds, typed or sent as a tree, but a weight
+/// ([`weight_reads`]); within it a float gives the number back unchanged.
+pub(crate) fn query_reads(literal: &str) -> bool {
+    reads_within(literal, WHOLE, QUERY_DECIMALS)
+}
+
+/// The rule for a number in a query (`query_reads`), in a person's
+/// words, for `describe` and for the refusal of a number outside it.
+pub const QUERY_RULE: &str =
+    "digits with a sign or none and no exponent, at most ten whole and five decimals";
+
+/// The number nearest `literal` (signed digits, a point and digits or
+/// none) that [`query_reads`] reads: rounded to five decimals, a half
+/// away from nothing, and past ten whole digits the rule's edge on its
+/// side. What the refusal of a number outside the rule offers.
+pub(crate) fn nearest_query_number(literal: &str) -> crate::tree::Number {
+    let unsigned = literal.strip_prefix('+').unwrap_or(literal);
+    let (negative, digits) = match unsigned.strip_prefix('-') {
+        Some(rest) => (true, rest),
+        None => (false, unsigned),
+    };
+    let whole = digits
+        .split_once('.')
+        .map_or(digits, |(whole, _)| whole)
+        .trim_start_matches('0');
+    let edge = 10i128.pow((WHOLE + QUERY_DECIMALS) as u32) - 1;
+    let near = if whole.len() > WHOLE {
+        edge
+    } else {
+        units_of(digits).min(edge)
+    };
+    let near = Exact(if negative { -near } else { near });
+    crate::tree::Number::from_f64(near.as_f64())
+}
+
+/// Whether a whole number the deriver reads from a body (`ilvl`,
+/// `stackSize`, the `Level` requirement) has at most ten whole digits:
+/// the rule every number the search reads keeps, so a count's bucket of
+/// it routes by a number a query reads.
+pub(crate) fn whole_reads(n: i64) -> bool {
+    n.unsigned_abs() < 10u64.pow(WHOLE as u32)
 }
 
 /// The most whole digits a weight of a sum of several values has (C215).
@@ -87,14 +144,14 @@ const WEIGHT_WHOLE: usize = 4;
 /// over terms overflows, and a bucket of `--sum` over weighed sums adds
 /// numbers no larger than a number field's.
 pub(crate) fn weight_reads(literal: &str) -> bool {
-    reads_within(literal, WEIGHT_WHOLE)
+    reads_within(literal, WEIGHT_WHOLE, DECIMALS)
 }
 
 /// [`weight_reads`]'s rule in a person's words.
 pub const WEIGHT_RULE: &str =
     "at most four whole digits and four decimals, so between -10000 and 10000";
 
-fn reads_within(literal: &str, most_whole: usize) -> bool {
+fn reads_within(literal: &str, most_whole: usize, most_decimals: usize) -> bool {
     let digits = literal
         .strip_prefix('+')
         .or_else(|| literal.strip_prefix('-'))
@@ -109,12 +166,13 @@ fn reads_within(literal: &str, most_whole: usize) -> bool {
         && all_digits(whole)
         && all_digits(decimals)
         && whole.trim_start_matches('0').len() <= most_whole
-        && decimals.len() <= DECIMALS
+        && decimals.len() <= most_decimals
 }
 
-/// The rule for a number the search reads, in a person's words: what
-/// such a number is written as, for a text that tells someone their
-/// number is none.
+/// The rule for a displayed number the search reads (`reads`), in a
+/// person's words: what such a number is written as, for a text that
+/// tells someone their number is none. A number in a query has its own
+/// ([`QUERY_RULE`]).
 pub const NUMBER_RULE: &str = "digits, at most ten whole and four decimal";
 
 /// A number as the search reads one written: `literal` under the rule
@@ -183,9 +241,9 @@ impl Exact {
         self.0.checked_add(other.0).map(Exact)
     }
 
-    /// Whether this is a number the language reads: at most ten whole
-    /// digits ([`reads`]), the most a weighed sum or its product may be
-    /// (C215).
+    /// Whether this is a number a query reads ([`query_reads`]): at most
+    /// ten whole digits, the most a weighed sum or its product may be
+    /// (C215); units have the rule's five decimals.
     pub fn within_rule(self) -> bool {
         self.0.unsigned_abs() < 10u128.pow((WHOLE + 5) as u32)
     }
@@ -318,10 +376,15 @@ impl Exact {
 
 fn units(value: f64) -> i128 {
     let text = value.to_string();
-    let (sign, digits) = match text.strip_prefix('-') {
-        Some(rest) => (-1, rest),
-        None => (1, text.as_str()),
-    };
+    match text.strip_prefix('-') {
+        Some(rest) => -units_of(rest),
+        None => units_of(&text),
+    }
+}
+
+/// Unsigned digits, a point and digits or none, in units: five places,
+/// the sixth rounding up.
+fn units_of(digits: &str) -> i128 {
     let (whole, decimals) = digits.split_once('.').unwrap_or((digits, ""));
     let whole: i128 = whole.parse().unwrap_or(0);
     // five places, the sixth rounding up: a half is whole in units
@@ -336,7 +399,7 @@ fn units(value: f64) -> i128 {
     }
     let places = decimals.len().min(5);
     frac *= 10i128.pow((5 - places) as u32);
-    sign * (whole * (UNITS as i128) + frac)
+    whole * (UNITS as i128) + frac
 }
 
 fn read_back(units: i128) -> f64 {
@@ -361,7 +424,9 @@ pub(crate) fn mean(low: f64, high: f64) -> f64 {
 
 #[cfg(test)]
 mod tests {
-    use super::{Exact, Ratio, mean, read_back, read_number, reads};
+    use super::{
+        Exact, Ratio, mean, nearest_query_number, query_reads, read_back, read_number, reads,
+    };
     use crate::tree::Number;
 
     /// The sum of displayed numbers, as a float to compare: each's units
@@ -557,5 +622,29 @@ mod tests {
         assert_eq!(read_number("+95"), Some(Number::Int(95)));
         assert_eq!(read_number("7.50"), Some(Number::Float(7.5)));
         assert_eq!(read_number("1.0"), Some(Number::Int(1)));
+    }
+
+    /// A number in a query has the units' fifth decimal beside the
+    /// displayed rule's ten whole digits, and the nearest number it reads
+    /// is the literal rounded to five decimals, or the edge on its side.
+    #[test]
+    fn a_number_in_a_query_is_ten_whole_digits_and_five_decimals() {
+        for read in ["33.33333", "-9999999999.99999", "00000000001", "+0.00001"] {
+            assert!(query_reads(read), "{read}");
+        }
+        for unread in ["0.000001", "10000000000", "1e3", "84.000000000000001"] {
+            assert!(!query_reads(unread), "{unread}");
+        }
+        for (literal, nearest) in [
+            ("84.000000000000001", Number::Int(84)),
+            ("1.000005", Number::Float(1.00001)),
+            ("-1.000004", Number::Int(-1)),
+            ("9999999999.999995", Number::Float(9_999_999_999.999_99)),
+            ("-12345678901", Number::Float(-9_999_999_999.999_99)),
+            ("0.000001", Number::Int(0)),
+            ("-0.000001", Number::Int(0)),
+        ] {
+            assert_eq!(nearest_query_number(literal), nearest, "{literal}");
+        }
     }
 }

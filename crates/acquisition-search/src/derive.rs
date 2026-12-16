@@ -92,6 +92,11 @@
 //!   Level: 84`, where the item has one (the owner); a corpse's, whose
 //!   frame is `Necropolis`, is `Monster Level: 84`, as the trade site
 //!   words it ([`item_level_row`]).
+//! - **A whole-number field is held to ten whole digits** — `ilvl`,
+//!   `stack` and `reqlevel`, as every number the deriver reads is
+//!   (`exact::reads`): a wider one is unread under its field, as one that
+//!   is no whole number is, so a count's bucket of it routes by a number
+//!   a query reads (`Item::number`).
 //! - **Kept for the panel, never searched** (`panel.rs`, the card in the
 //!   order of GGG's item template): every top-level key ending in `Text`
 //!   that holds a string or strings ([`Item::texts`]: a unique's flavour,
@@ -165,6 +170,7 @@ use serde_json::{Map, Value};
 
 pub use crate::class::ClassGap;
 pub use crate::defences::PercentileGap;
+use crate::exact;
 pub use crate::price::{PriceGap, SiteGap};
 use crate::template;
 pub use crate::totals::TotalGap;
@@ -669,7 +675,7 @@ pub fn derive(facts: Facts, body: &str) -> Item {
     item.descr = item.texts.get("descrText").cloned();
     item.icon = item.text(&body, "icon");
     // GGG's 0 is an item the game shows no level for: known absence
-    item.ilvl = item.int(&body, "ilvl").filter(|ilvl| *ilvl != 0);
+    item.ilvl = item.number(&body, "ilvl").filter(|ilvl| *ilvl != 0);
     item.item_level = item
         .ilvl
         .map(|ilvl| joined(&item_level_row(ilvl, item.frame.as_deref())));
@@ -678,7 +684,7 @@ pub fn derive(facts: Facts, body: &str) -> Item {
         .filter(|level| *level != 0)
         .map(|level| joined(&monster_level_row(level)));
     item.unidentified_tier = item.int(&body, "unidentifiedTier");
-    item.stack = item.int(&body, "stackSize");
+    item.stack = item.number(&body, "stackSize");
     item.cell = match (item.int(&body, "x"), item.int(&body, "y")) {
         (Some(x), Some(y)) => Some(Cell { x, y }),
         _ => None,
@@ -951,8 +957,21 @@ impl Item {
         }
     }
 
+    /// A whole number a field of the search is (`ilvl`, `stack`): one
+    /// [`Item::int`] reads of at most ten whole digits, the rule every
+    /// number the search reads keeps; a wider one is unread under its key.
+    fn number(&mut self, body: &Map<String, Value>, key: &str) -> Option<i64> {
+        let n = self.int(body, key)?;
+        if exact::whole_reads(n) {
+            return Some(n);
+        }
+        self.unread(Part::Field(key.to_string()), too_wide(&format!("`{key}`")));
+        None
+    }
+
     /// The `Level` requirement's number (the module doc): one row, one
-    /// value, a whole number; any other shape is unread under `reqlevel`.
+    /// value, a whole number of at most ten whole digits; any other shape
+    /// is unread under `reqlevel`.
     fn read_reqlevel(&mut self) -> Option<i64> {
         let levels: Vec<&Property> = self
             .requirements
@@ -963,7 +982,8 @@ impl Item {
             [] => return None,
             [one] => match one.values.as_slice() {
                 [value] => match value.trim().parse::<i64>() {
-                    Ok(n) => return Some(n),
+                    Ok(n) if exact::whole_reads(n) => return Some(n),
+                    Ok(_) => too_wide("`requirements`: `Level`"),
                     Err(_) => format!("`requirements`: `Level` is `{value}`, not a whole number"),
                 },
                 values => format!(
@@ -1547,6 +1567,13 @@ fn unbracketed(text: &str) -> String {
     }
     out.push_str(rest);
     out
+}
+
+/// Why a whole number of a field is unread where it is past ten whole
+/// digits, `at` naming where it stood: the words a line's number past the
+/// rule gets.
+fn too_wide(at: &str) -> String {
+    format!("{at}: a number with more digits than the search reads: ten whole")
 }
 
 fn json_kind(value: &Value) -> &'static str {

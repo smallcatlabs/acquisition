@@ -112,15 +112,13 @@ pub fn parse_value(text: &str) -> Result<ValueRef, LanguageError> {
 }
 
 /// The tree's own rules, run on the parser's output as on any tree, and a
-/// template typed with its numbers answered with its two readings: any
-/// value, or that value.
+/// template typed with its numbers answered with its readings
+/// ([`typed_readings`]).
 fn finish(root: Node) -> Result<Node, LanguageError> {
     match tree::check(&root) {
         Ok(()) => Ok(root),
         Err(e) if e.kind == ErrorKind::TemplateWithNumbers => {
-            let any = print::print(&retyped_node(&root, false));
-            let that = print::print(&retyped_node(&root, true));
-            Err(e.with_readings(vec![any, that]))
+            Err(e.with_readings(typed_readings(&root)))
         }
         Err(e) => Err(e),
     }
@@ -305,10 +303,40 @@ impl<'a> Parser<'a> {
         }
     }
 
-    /// A number, if one is next: an optional sign, digits, an optional
-    /// fraction — and nothing word-like after it, or it is a word (`6L`, an
-    /// id that starts with a digit). Never consumes the `..` of a range.
-    fn number(&mut self) -> Option<Number> {
+    /// A number, if one is next ([`Parser::number_text`]). One a query
+    /// does not read ([`crate::exact::query_reads`]) is refused at its
+    /// span, saying the rule, never read as the nearest float; within the
+    /// rule a float gives it back unchanged.
+    fn number(&mut self) -> Result<Option<Number>, LanguageError> {
+        let Some((literal, end)) = self.number_text() else {
+            return Ok(None);
+        };
+        let start = self.pos;
+        self.pos = end;
+        if !crate::exact::query_reads(literal) {
+            let refused = tree::number_refused(literal);
+            return Err(self.error(refused.kind, refused.message, start));
+        }
+        // under the rule an i64 holds every whole literal
+        let number = if literal.contains('.') {
+            literal.parse().ok().map(Number::from_f64)
+        } else {
+            literal.parse().ok().map(Number::Int)
+        };
+        match number {
+            Some(number) => Ok(Some(number)),
+            None => {
+                self.pos = start;
+                Ok(None)
+            }
+        }
+    }
+
+    /// A number's literal, if one is next, and where it ends: an optional
+    /// sign, digits, an optional fraction — and nothing word-like after
+    /// it, or it is a word (`6L`, an id that starts with a digit). Never
+    /// takes the `..` of a range.
+    fn number_text(&self) -> Option<(&'a str, usize)> {
         let start = self.pos;
         let rest = self.rest();
         let bytes = rest.as_bytes();
@@ -323,9 +351,7 @@ impl<'a> Parser<'a> {
         if i == digits {
             return None;
         }
-        let mut fraction = false;
         if bytes.get(i) == Some(&b'.') && bytes.get(i + 1).is_some_and(u8::is_ascii_digit) {
-            fraction = true;
             i += 1;
             while bytes.get(i).is_some_and(u8::is_ascii_digit) {
                 i += 1;
@@ -334,17 +360,7 @@ impl<'a> Parser<'a> {
         if rest[i..].chars().next().is_some_and(is_word_char) {
             return None;
         }
-        let literal = &rest[..i];
-        let number = if fraction {
-            Number::from_f64(literal.parse().ok()?)
-        } else {
-            match literal.parse::<i64>() {
-                Ok(n) => Number::Int(n),
-                Err(_) => Number::from_f64(literal.parse().ok()?),
-            }
-        };
-        self.pos = start + i;
-        Some(number)
+        Some((&rest[..i], start + i))
     }
 
     /// The right-hand side of `op`: a quoted string, a number, a range, or
@@ -355,19 +371,19 @@ impl<'a> Parser<'a> {
             Value::Text(self.string()?)
         } else if self.rest().starts_with("..") {
             self.pos += 2;
-            match self.number() {
+            match self.number()? {
                 Some(to) => Value::Range {
                     from: None,
                     to: Some(to),
                 },
                 None => return Err(self.unexpected("a number after `..`")),
             }
-        } else if let Some(from) = self.number() {
+        } else if let Some(from) = self.number()? {
             if self.rest().starts_with("..") {
                 self.pos += 2;
                 Value::Range {
                     from: Some(from),
-                    to: self.number(),
+                    to: self.number()?,
                 }
             } else {
                 Value::Number(from)
@@ -608,7 +624,10 @@ impl<'a> Parser<'a> {
         if self.peek() == Some('"') {
             return self.phrase_or_shorthand();
         }
-        if self.peek().is_some_and(|c| c.is_ascii_digit()) && self.number().is_some() {
+        if self.peek().is_some_and(|c| c.is_ascii_digit())
+            && let Some((_, end)) = self.number_text()
+        {
+            self.pos = end;
             return Err(self.error(
                 ErrorKind::Unexpected,
                 "a number is not a term: compare something with it (ilvl>=84)",
@@ -784,14 +803,10 @@ impl<'a> Parser<'a> {
                 // numbers are the error, and the comparison is left to the
                 // author once the template is right.
                 Err(_) if text.bytes().any(|b| b.is_ascii_digit()) => {
-                    let group = Node::Members {
+                    let readings = typed_readings(&Node::Members {
                         of: Collection::Lines,
                         where_: Box::new(template_test(&text)),
-                    };
-                    let readings = vec![
-                        print::print(&retyped_node(&group, false)),
-                        print::print(&retyped_node(&group, true)),
-                    ];
+                    });
                     return Err(template::check_typed(&text)
                         .err()
                         .unwrap_or_else(|| {
@@ -1241,8 +1256,8 @@ impl<'a> Parser<'a> {
         })
     }
 
-    /// A term's weight, where a number is next: one the language reads
-    /// (`exact::reads`), signed or not, and `*` after it.
+    /// A term's weight, where a number is next: one the language takes
+    /// (`exact::weight_reads`), signed or not, and `*` after it.
     fn weight(&mut self) -> Result<Option<Number>, LanguageError> {
         let start = self.pos;
         if self.peek() == Some('-') && !self.peek_at(1).is_some_and(|c| c.is_ascii_digit()) {
@@ -1259,14 +1274,17 @@ impl<'a> Parser<'a> {
                 )
                 .with_readings(vec![reading]));
         }
-        let Some(n) = self.number() else {
-            return Ok(None);
-        };
-        let literal = &self.src[start..self.pos];
-        if !crate::exact::weight_reads(literal) {
+        // the weight's rule, narrower than a number's, says its own bound
+        if let Some((literal, end)) = self.number_text()
+            && !crate::exact::weight_reads(literal)
+        {
             let refused = tree::weight_refused(literal);
+            self.pos = end;
             return Err(self.error(refused.kind, refused.message, start));
         }
+        let Some(n) = self.number()? else {
+            return Ok(None);
+        };
         let end = self.pos;
         self.skip_ws();
         if self.eat('*') {
@@ -1654,73 +1672,93 @@ fn distance(a: &str, b: &str) -> usize {
     row[b.len()]
 }
 
-// ---- the two readings of a template typed with its numbers ---------------
+// ---- the readings of a template typed with its numbers -------------------
+
+/// The readings of a query whose templates are typed with their numbers,
+/// the one maker for every caller: any value, each template replaced by
+/// the template it stands for; and that value, each number it carried
+/// pinned beside it — offered only where every such number is one the
+/// deriver reads (`template::read`'s flag), so that every pin is a
+/// number a query reads and no reading is a query the parser refuses.
+fn typed_readings(node: &Node) -> Vec<String> {
+    let mut readings = Vec::new();
+    if let Some(any) = retyped_node(node, false) {
+        readings.push(print::print(&any));
+    }
+    if let Some(that) = retyped_node(node, true) {
+        readings.push(print::print(&that));
+    }
+    readings
+}
 
 /// The tree with every typed template replaced by the template it stands
 /// for; with `that_value`, each number it carried becomes an `argN=` beside
-/// it.
-fn retyped_node(node: &Node, that_value: bool) -> Node {
+/// it, and none where a number is one the deriver does not read.
+fn retyped_node(node: &Node, that_value: bool) -> Option<Node> {
     let again = |n: &Node| retyped_node(n, that_value);
-    match node {
-        Node::All(c) => Node::All(c.iter().map(again).collect()),
-        Node::Any(c) => Node::Any(c.iter().map(again).collect()),
-        Node::Not(inner) => Node::Not(Box::new(again(inner))),
+    let each = |c: &[Node]| c.iter().map(again).collect::<Option<Vec<Node>>>();
+    Some(match node {
+        Node::All(c) => Node::All(each(c)?),
+        Node::Any(c) => Node::Any(each(c)?),
+        Node::Not(inner) => Node::Not(Box::new(again(inner)?)),
         Node::Holds { of, min, max } => Node::Holds {
-            of: of.iter().map(again).collect(),
+            of: each(of)?,
             min: *min,
             max: *max,
         },
-        Node::Undecided(Probe::Term(term)) => Node::Undecided(Probe::Term(Box::new(again(term)))),
+        Node::Undecided(Probe::Term(term)) => Node::Undecided(Probe::Term(Box::new(again(term)?))),
         Node::Undecided(Probe::Thing(value)) => {
-            Node::Undecided(Probe::Thing(retyped_value(value, that_value)))
+            Node::Undecided(Probe::Thing(retyped_value(value, that_value)?))
         }
         Node::Members {
             of: Collection::Lines,
             where_,
         } => Node::Members {
             of: Collection::Lines,
-            where_: Box::new(retyped_group(where_, that_value)),
+            where_: Box::new(retyped_group(where_, that_value)?),
         },
         Node::Compare { value, op, rhs } => Node::Compare {
-            value: retyped_value(value, that_value),
+            value: retyped_value(value, that_value)?,
             op: *op,
             rhs: rhs.clone(),
         },
         other => other.clone(),
-    }
+    })
 }
 
-fn retyped_value(value: &ValueRef, that_value: bool) -> ValueRef {
-    match value {
+fn retyped_value(value: &ValueRef, that_value: bool) -> Option<ValueRef> {
+    Some(match value {
         ValueRef::Sum { lines, slot } => ValueRef::Sum {
-            lines: Box::new(retyped_group(lines, that_value)),
+            lines: Box::new(retyped_group(lines, that_value)?),
             slot: slot.clone(),
         },
         ValueRef::Projection { lines, slot } => ValueRef::Projection {
-            lines: Box::new(retyped_group(lines, that_value)),
+            lines: Box::new(retyped_group(lines, that_value)?),
             slot: slot.clone(),
         },
         ValueRef::WeighedSum(terms) => ValueRef::WeighedSum(
             terms
                 .iter()
-                .map(|term| Weighed {
-                    weight: term.weight,
-                    value: retyped_value(&term.value, that_value),
+                .map(|term| {
+                    Some(Weighed {
+                        weight: term.weight,
+                        value: retyped_value(&term.value, that_value)?,
+                    })
                 })
-                .collect(),
+                .collect::<Option<Vec<Weighed>>>()?,
         ),
         other => other.clone(),
-    }
+    })
 }
 
-fn retyped_group(where_: &Member, that_value: bool) -> Member {
+fn retyped_group(where_: &Member, that_value: bool) -> Option<Member> {
     let Some(quoted) = template::selected(where_) else {
-        return where_.clone();
+        return Some(where_.clone());
     };
     if !quoted.bytes().any(|b| b.is_ascii_digit()) {
-        return where_.clone();
+        return Some(where_.clone());
     }
-    let (hashed, numbers) = template::typed(quoted);
+    let (hashed, numbers) = template::read(quoted);
     let mut members = match where_ {
         Member::All(members) => members.clone(),
         single => vec![single.clone()],
@@ -1729,19 +1767,22 @@ fn retyped_group(where_: &Member, that_value: bool) -> Member {
         .iter()
         .position(|m| matches!(m, Member::Test { attr, op: Op::Eq, .. } if attr == "template"))
     else {
-        return where_.clone();
+        return Some(where_.clone());
     };
     members[at] = template_test(&hashed);
     if that_value {
-        let pins = numbers.iter().enumerate().map(|(i, n)| Member::Test {
+        if !numbers.iter().all(|(_, read)| *read) {
+            return None;
+        }
+        let pins = numbers.iter().enumerate().map(|(i, (n, _))| Member::Test {
             attr: format!("arg{}", i + 1),
             op: Op::Eq,
             value: Value::Number(Number::from_f64(*n)),
         });
         members.splice(at + 1..at + 1, pins);
     }
-    match members.len() {
+    Some(match members.len() {
         1 => members.remove(0),
         _ => Member::All(members),
-    }
+    })
 }

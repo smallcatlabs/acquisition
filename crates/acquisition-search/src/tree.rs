@@ -796,19 +796,44 @@ fn check_test(op: Op, value: &Value) -> Result<(), LanguageError> {
     }
 }
 
-fn check_numbers<'a>(mut numbers: impl Iterator<Item = &'a Number>) -> Result<(), LanguageError> {
-    let canonical = |n: &Number| match n {
-        Number::Int(_) => true,
-        Number::Float(f) => f.is_finite() && Number::from_f64(*f) == *n,
-    };
-    if numbers.all(canonical) {
-        Ok(())
-    } else {
-        Err(invalid(
+/// Every number a tree holds but a weight — a bound, a range's ends, a
+/// line's condition — canonical, and one a query reads
+/// ([`crate::exact::query_reads`]), judged by the text it prints as: the
+/// parser's rule, held for a tree however it arrived. A JSON number is
+/// the float it decodes to, so `84.000000000000001` sent as a tree is 84.
+fn check_numbers<'a>(numbers: impl Iterator<Item = &'a Number>) -> Result<(), LanguageError> {
+    for n in numbers {
+        let written = canonical(n)?;
+        if !crate::exact::query_reads(&written) {
+            return Err(number_refused(&written));
+        }
+    }
+    Ok(())
+}
+
+/// A number's text, where the number is finite and a whole one is whole.
+fn canonical(n: &Number) -> Result<String, LanguageError> {
+    match n {
+        Number::Float(f) if !f.is_finite() || Number::from_f64(*f) != *n => Err(invalid(
             ErrorKind::Tree,
             "a number is finite, and a whole one is written whole",
-        ))
+        )),
+        _ => Ok(print::number_text(*n)),
     }
+}
+
+/// The refusal of a number a query does not read, `written` as it was
+/// typed or as a tree's number prints: what the rule is, and the nearest
+/// number it reads. One maker, for the text and for the tree.
+pub(crate) fn number_refused(written: &str) -> LanguageError {
+    invalid(
+        ErrorKind::Unexpected,
+        format!(
+            "a number in a query is {}, and `{written}` is not one: the nearest one is {}",
+            crate::exact::QUERY_RULE,
+            print::number_text(crate::exact::nearest_query_number(written))
+        ),
+    )
 }
 
 /// A value alone: what `--sort` and `--sum` take, a reading printed as
@@ -1004,8 +1029,8 @@ fn check_term(
 /// as a lifted reading of a third level does.
 fn weights_read(terms: &[Weighed]) -> Result<(), LanguageError> {
     for term in terms {
-        check_numbers(std::iter::once(&term.weight))?;
-        let written = print::number_text(term.weight);
+        // the weight's rule, narrower than a number's, says its own bound
+        let written = canonical(&term.weight)?;
         if !crate::exact::weight_reads(&written) {
             return Err(weight_refused(&written));
         }

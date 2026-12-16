@@ -36,8 +36,8 @@
 //! are terms, and a realm is no term, as text or as a tree.
 
 use acquisition_search::{
-    Collection, LanguageError, Member, Node, Number, Op, Probe, Value, ValueRef, Weighed, check,
-    from_json, parse, parse_value, print, print_value, to_json,
+    Collection, ErrorKind, LanguageError, Member, Node, Number, Op, Probe, QUERY_RULE, Value,
+    ValueRef, Weighed, check, from_json, parse, parse_value, print, print_value, to_json,
 };
 use proptest::prelude::*;
 use serde::Deserialize;
@@ -96,6 +96,7 @@ const CONSTRUCTS: &[&str] = &[
     "item.text_field",
     "item.closed_set",
     "item.number",
+    "item.number_unread",
     "item.range",
     "item.range_needs_equals",
     "item.comparison_needs_number",
@@ -398,9 +399,11 @@ fn c104_a_tree_the_language_cannot_say_is_refused() {
     for json in &refused {
         assert!(from_json(json).is_err(), "{json} was accepted");
     }
-    // …and two that are fine, so the list above is not refusing everything.
+    // …and two that are fine, so the list above is not refusing everything:
+    // the number rule's edge
     assert!(
-        from_json(&serde_json::json!({ "field": "ilvl", "op": ">=", "value": f64::MAX })).is_ok()
+        from_json(&serde_json::json!({ "field": "stack", "op": ">=", "value": -9999999999.99999 }))
+            .is_ok()
     );
     assert!(
         from_json(&serde_json::json!({ "all": [] })).is_ok(),
@@ -517,8 +520,75 @@ fn c215_a_sum_of_several_values_reads_back_from_its_text_and_its_json() {
     );
 }
 
+/// A number in a query is one rule, said in words: at most ten whole
+/// digits and five decimals. A typed number past it is refused at its own
+/// span, whole or not, saying the rule and the nearest number it reads; a
+/// tree's number is the float JSON decodes it to, held to the same rule by
+/// the text it prints as, so `84.000000000000001` sent as a tree is 84.
+#[test]
+fn a_number_in_a_query_is_held_to_one_rule_said_in_words() {
+    let refusal = |written: &str, nearest: &str| {
+        format!(
+            "a number in a query is {QUERY_RULE}, and `{written}` is not one: the nearest one is {nearest}"
+        )
+    };
+    for (text, span, nearest) in [
+        ("ilvl=84.000000000000001", (5, 23), "84"),
+        ("rarity=rare ilvl<84.000000000000001", (17, 35), "84"),
+        ("ilvl=1.000006", (5, 13), "1.00001"),
+        ("ilvl=-12345678901", (5, 17), "-9999999999.99999"),
+        ("line(template:life arg1>=0.123456)", (25, 33), "0.12346"),
+    ] {
+        let e = parse(text).unwrap_err();
+        assert_eq!(e.kind, ErrorKind::Unexpected, "{text}: {e:?}");
+        assert_eq!(e.span, Some(span), "{text}: the number's span");
+        assert_eq!(e.message, refusal(&text[span.0..span.1], nearest), "{text}");
+    }
+    // a weight keeps its own rule and its own words
+    let e = parse("sum(stack, 0.000001*ilvl)>=1").unwrap_err();
+    assert!(e.message.contains("four whole digits"), "{e:?}");
+    // a tree: each number but a weight, wherever it stands
+    let field = |value: serde_json::Value| serde_json::json!({ "field": "ilvl", "op": "=", "value": value });
+    let sent: serde_json::Value =
+        serde_json::from_str(r#"{ "field": "ilvl", "op": "=", "value": 84.000000000000001 }"#)
+            .unwrap();
+    assert_eq!(from_json(&sent), parse("ilvl=84"));
+    for (json, written, nearest) in [
+        (field(serde_json::json!(0.000001)), "0.000001", "0"),
+        (
+            field(serde_json::json!(12345678901_i64)),
+            "12345678901",
+            "9999999999.99999",
+        ),
+        (
+            field(serde_json::json!({ "from": 0, "to": 0.30000000000000004 })),
+            "0.30000000000000004",
+            "0.3",
+        ),
+        (
+            serde_json::json!({ "exists": "lines", "where": { "all": [
+                { "attr": "template", "op": "=", "value": "# to maximum Life" },
+                { "attr": "arg1", "op": ">=", "value": 90.000001 } ] } }),
+            "90.000001",
+            "90",
+        ),
+        (
+            serde_json::json!({ "value": { "sum_of": [ { "weight": 2, "value": { "field": "ilvl" } } ] },
+                "op": "=", "number": 168.000001 }),
+            "168.000001",
+            "168",
+        ),
+    ] {
+        let e = from_json(&json).expect_err(&json.to_string());
+        assert_eq!(e.kind, ErrorKind::Unexpected, "{json}: {e:?}");
+        assert_eq!(e.message, refusal(written, nearest), "{json}");
+    }
+}
+
 /// A whole number is an `Int` exactly when an i64 holds it, which is what
-/// the parser reads such digits as: the edge a generated f64 rarely lands on.
+/// the parser reads such digits as: the edge a generated f64 rarely lands
+/// on. Past ten whole digits a tree holding one is refused, by the rule a
+/// typed number is held to, and its constructor still gives one tree.
 #[test]
 fn c104_a_whole_number_at_the_edge_of_an_i64_has_one_tree() {
     let two_63 = 9_223_372_036_854_775_808.0_f64;
@@ -536,8 +606,22 @@ fn c104_a_whole_number_at_the_edge_of_an_i64_has_one_tree() {
             op: Op::Ge,
             value: Value::Number(Number::from_f64(f)),
         };
-        assert!(check(&tree).is_ok());
-        assert_eq!(parse(&print(&tree)), Ok(tree), "{f:e}");
+        if f == 0.0 {
+            assert!(check(&tree).is_ok());
+            assert_eq!(parse(&print(&tree)), Ok(tree), "{f:e}");
+        } else {
+            let kind = |e: LanguageError| e.kind;
+            assert_eq!(
+                check(&tree).map_err(kind),
+                Err(ErrorKind::Unexpected),
+                "{f:e}"
+            );
+            assert_eq!(
+                parse(&print(&tree)).map_err(kind),
+                Err(ErrorKind::Unexpected),
+                "{f:e}"
+            );
+        }
     }
     assert_eq!(
         Number::from_f64(two_63 - 1024.0),
@@ -616,15 +700,26 @@ fn text() -> impl Strategy<Value = String> {
     ]
 }
 
-/// Numbers as an author writes them: whole, or a few decimal places. Every
-/// finite f64 has its own test below, through the text alone — the wire
-/// form reads an extreme float to within one unit in the last place
-/// (serde_json without `float_roundtrip`), which no typed bound reaches.
+/// Numbers as an author writes them, under the rule a number in a query
+/// is held to: whole, or up to five decimal places, at most ten whole
+/// digits, to the rule's edges. Every finite f64 has its own test below,
+/// through the text alone.
 fn number() -> impl Strategy<Value = Number> {
     prop_oneof![
-        any::<i64>().prop_map(Number::Int),
+        (-9_999_999_999i64..=9_999_999_999).prop_map(Number::Int),
         (-100_000_000i64..100_000_000).prop_map(|n| Number::from_f64(n as f64 / 10_000.0)),
+        (-999_999_999_999_999i64..=999_999_999_999_999)
+            .prop_map(|n| Number::from_f64(n as f64 / 100_000.0)),
     ]
+}
+
+/// Whether a printed number is one the rule reads, counted here from its
+/// text alone: at most ten whole digits, leading zeroes aside, and five
+/// decimals.
+fn under_the_rule(text: &str) -> bool {
+    let digits = text.trim_start_matches('-');
+    let (whole, decimals) = digits.split_once('.').unwrap_or((digits, ""));
+    whole.trim_start_matches('0').len() <= 10 && decimals.len() <= 5
 }
 
 fn range() -> impl Strategy<Value = Value> {
@@ -853,11 +948,22 @@ proptest! {
         prop_assert_eq!(serde_json::from_str::<Node>(&wire).ok(), Some(tree));
     }
 
-    /// A number has one spelling, and it reads back as the same number.
+    /// A number has one spelling, and it reads back as the same number
+    /// where the rule reads it; any other is refused, by its text and as
+    /// a tree.
     #[test]
-    fn c104_any_finite_number_survives_its_text(f in any::<f64>().prop_filter("finite", |f| f.is_finite())) {
+    fn c104_any_finite_number_survives_its_text_or_is_refused(f in prop_oneof![
+        any::<f64>().prop_filter("finite", |f| f.is_finite()),
+        (-99_999_999_999_999_999i64..=99_999_999_999_999_999).prop_map(|n| n as f64 / 1_000_000.0),
+    ]) {
         let tree = Node::Test { field: "ilvl".into(), op: Op::Ge, value: Value::Number(Number::from_f64(f)) };
-        prop_assert_eq!(parse(&print(&tree)), Ok(tree));
+        let text = print(&tree);
+        if under_the_rule(&text["ilvl>=".len()..]) {
+            prop_assert_eq!(parse(&text), Ok(tree));
+        } else {
+            prop_assert_eq!(parse(&text).map_err(|e| e.kind), Err(ErrorKind::Unexpected));
+            prop_assert_eq!(check(&tree).map_err(|e| e.kind), Err(ErrorKind::Unexpected));
+        }
     }
 
     /// What `--sort` and `--sum` take makes the same trip.

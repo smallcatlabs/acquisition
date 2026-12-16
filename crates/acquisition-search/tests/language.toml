@@ -278,6 +278,41 @@ construct = "item.number"
 text = '''ilvl>=84.0 stack=+5'''
 canonical = '''ilvl>=84 stack=5'''
 
+# A number in a query is at most ten whole digits and five decimals, at the
+# edge as at the middle; leading zeroes are no digits of it, and a fifth
+# decimal is one the search's own values carry (a percent cut to the units).
+[[case]]
+construct = "item.number"
+text = '''stack>=9999999999.99999 stack<=-9999999999.99999 ilvl=00000000001 experience=33.33333'''
+canonical = '''stack>=9999999999.99999 stack<=-9999999999.99999 ilvl=1 experience=33.33333'''
+
+# Past the rule the query is refused, never compared as the nearest float,
+# whether the number is whole or not.
+[[case]]
+construct = "item.number_unread"
+text = '''ilvl=84.000000000000001'''
+error = "unexpected"
+
+[[case]]
+construct = "item.number_unread"
+text = '''ilvl<84.000000000000001'''
+error = "unexpected"
+
+[[case]]
+construct = "item.number_unread"
+text = '''ilvl=1.000001'''
+error = "unexpected"
+
+[[case]]
+construct = "item.number_unread"
+text = '''ilvl=12345678901'''
+error = "unexpected"
+
+[[case]]
+construct = "item.number_unread"
+text = '''ilvl=80..84.000001'''
+error = "unexpected"
+
 [[case]]
 construct = "item.range"
 text = '''ilvl=80..84 ilvl=..84 ilvl=80..'''
@@ -456,6 +491,20 @@ construct = "members.template_with_numbers"
 text = '''"Adds 12 to 24 Cold Damage">=20'''
 error = "template_with_numbers"
 readings = ['''line("Adds # to # Cold Damage")''', '''line("Adds # to # Cold Damage" arg1=12 arg2=24)''']
+
+# A typed number the deriver does not read is never pinned: a pin of it
+# would be a number no query reads, so the any-value reading is the one.
+[[case]]
+construct = "members.template_with_numbers"
+text = '''rarity=rare line("Adds 1.000001 to 24 Cold Damage" source=explicit)'''
+error = "template_with_numbers"
+readings = ['''rarity=rare line("Adds # to # Cold Damage" source=explicit)''']
+
+[[case]]
+construct = "members.template_with_numbers"
+text = '''"Adds 1.000001 to 24 Cold Damage">=20'''
+error = "template_with_numbers"
+readings = ['''line("Adds # to # Cold Damage")''']
 
 # ---- slots -------------------------------------------------------------------------
 
