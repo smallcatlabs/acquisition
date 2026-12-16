@@ -174,7 +174,8 @@ pub(crate) fn rails_text(rails: &acquisition_protocol::status::RailsStatus, now:
 }
 
 /// C216 (the ladder): each closure, as `daemon status`
-/// says it from the status's facts: its words ([`closure_words`]), then
+/// says it from the status's facts: its words
+/// ([`acquisition_verbs::words::closure_words`]), then
 /// what to do, which is to wait, for each wait is at most an hour, then
 /// its trial, and no verb opens it sooner; a block's says its job is never to be sent again,
 /// a run's to list the league again once it reopens; and one at the
@@ -183,7 +184,10 @@ fn closures_text(closures: &[acquisition_protocol::status::Closure], now: i64) -
     use acquisition_protocol::status::ClosureKind;
     let mut out = String::new();
     for closure in closures {
-        out.push_str(&format!("CLOSED: {}\n", closure_words(closure, now)));
+        out.push_str(&format!(
+            "CLOSED: {}\n",
+            acquisition_verbs::words::closure_words(closure, now)
+        ));
         out.push_str(
             "        nothing to run: each wait is at most an hour, then one send goes as its trial, and no verb opens it sooner; work under it waits\n",
         );
@@ -216,43 +220,6 @@ fn closures_text(closures: &[acquisition_protocol::status::Closure], now: i64) -
 /// every frontend that says it reads this one predicate.
 pub(crate) fn at_cap(closure: &acquisition_protocol::status::Closure) -> bool {
     closure.secs >= 3600
-}
-
-/// C216: one closure in words, at the answer's `now`: what it is over
-/// (every route, or its routes), what made it, since when and for how
-/// long, and its trial: out now, due with the next send, or when. The one
-/// renderer `daemon status` and a progress line share; the web jobs page
-/// says it in its own words.
-pub(crate) fn closure_words(closure: &acquisition_protocol::status::Closure, now: i64) -> String {
-    use acquisition_protocol::status::ClosureKind;
-    use acquisition_store::age::{ago, span};
-    let scope = if closure.routes.is_empty() {
-        "every route".to_string()
-    } else {
-        closure.routes.join(", ")
-    };
-    let cause = match closure.kind {
-        ClosureKind::Block => "a block: Cloudflare answered in GGG's place",
-        ClosureKind::Limited => "a limit: GGG answered 429 or reported a restriction",
-        ClosureKind::Run => {
-            "a run: five sends on it in a row failed, answered as failed or not at all"
-        }
-    };
-    let trial = if closure.trial_out {
-        "its trial is out: one send is on the wire, and its answer ends the closure or closes it again".to_string()
-    } else if closure.until > now {
-        format!(
-            "until ~{} from now, when one send goes as its trial",
-            span(closure.until - now)
-        )
-    } else {
-        "ended: the next send on it is its trial".to_string()
-    };
-    format!(
-        "{scope} — {cause}; closed {} for {}; {trial}",
-        ago(now, Some(closure.since)),
-        span(i64::try_from(closure.secs).unwrap_or(i64::MAX)),
-    )
 }
 
 #[cfg(test)]

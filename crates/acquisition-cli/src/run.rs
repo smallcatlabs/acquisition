@@ -21,7 +21,7 @@ use crate::cli::{
 use crate::daemon_cmd::daemon_text;
 use crate::jobs_cmd::{
     block_on_job, jobs_text, persisted_queue_text, print_outcome, print_persisted_job,
-    print_result, print_table, submit, times_said, wait_for_job, watch_jobs,
+    print_result, print_table, submit, wait_for_job, watch_jobs,
 };
 use crate::note_spawn;
 use crate::terminal::AlreadyReported;
@@ -29,6 +29,7 @@ use crate::{
     dash, diagnose_cmd, leagues_cmd, plan_cmd, price_cmd, reference_cmd, saved_cmd, search_cmd,
     shop_cmd, store_cmd, web,
 };
+use acquisition_verbs::words::times_said;
 
 /// Who this process is and which account its flags select (C46: the
 /// layer's values in place of process statics; C121). Built once in

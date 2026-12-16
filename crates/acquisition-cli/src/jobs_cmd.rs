@@ -8,12 +8,11 @@ use std::io::{IsTerminal as _, Write as _};
 use std::time::{Duration, Instant};
 
 use acquisition_client::client::{Client, Observed, Signal, Subscription};
-use acquisition_protocol::job::{Children, FailureKind, JobInfo, JobState, JobTimes, Outcome};
+use acquisition_protocol::job::{JobInfo, JobTimes, Outcome};
 use acquisition_protocol::protocol::ListState;
 use acquisition_verbs::jobs::{job_info, result_live};
-use acquisition_verbs::{
-    ChildTally, Fault, Job, JobCounts, JobResult, Jobs, Listed, PersistedJobs, Progress,
-};
+use acquisition_verbs::words::times_said;
+use acquisition_verbs::{Fault, Job, JobCounts, JobResult, Jobs, Listed, PersistedJobs, Progress};
 use anyhow::{Result, bail};
 
 use crate::run::{Ctx, attach};
@@ -230,19 +229,12 @@ impl Progressor {
         }
     }
 
-    /// One reading of the job: printed when it changed and is due, and a
-    /// tty's line ended once the job is terminal.
+    /// One reading of the job, its line the verbs' whole: printed when it
+    /// changed and is due, and a tty's line ended once the job is
+    /// terminal.
     pub(crate) fn report(&mut self, p: &Progress) {
         let terminal = p.job.state.is_terminal();
-        let mut line = progress_line(p);
-        // a job's end says its times (C165), said now from the daemon's
-        if terminal {
-            let times =
-                acquisition_verbs::jobs::said(p.job.times.clone(), acquisition_store::now());
-            if let Some(words) = times_said(&times) {
-                line = format!("{line}; {words}");
-            }
-        }
+        let line = acquisition_verbs::words::progress_line(p, acquisition_store::now());
         let due = self
             .last_print
             .is_none_or(|t| t.elapsed() >= PROGRESS_EVERY);
@@ -260,188 +252,6 @@ impl Progressor {
             eprintln!();
         }
     }
-}
-
-/// One line of progress: a parent reports its children (`30/112 done, 82
-/// waiting, next in ~343s (stash waits)`), any other job its
-/// own state and ETA.
-fn progress_line(p: &Progress) -> String {
-    let job = &p.job;
-    // The account the job runs as, on every line: with several accounts
-    // known a job verb takes the one logged in (C51), and the caller
-    // should see which that was before reading what came back.
-    let id = match &job.account {
-        Some(account) => format!("{} ({account})", job.id),
-        None => job.id.to_string(),
-    };
-    let line = match p.children.as_ref().filter(|t| t.total > 0) {
-        Some(t) => children_line(&id, t),
-        None => job_line(&id, job),
-    };
-    // C216: each closure that can hold the job, in the status's words
-    let now = acquisition_store::now();
-    p.closures.iter().fold(line, |line, closure| {
-        format!(
-            "{line}; closed: {}",
-            crate::daemon_cmd::closure_words(closure, now)
-        )
-    })
-}
-
-/// A job's own line, its state and ETA.
-fn job_line(id: &str, job: &JobInfo) -> String {
-    match (job.state, job.eta_seconds) {
-        (JobState::Waiting, Some(eta)) if eta > 0 && job.retries > 0 => {
-            format!("job {id}: got a 429, retry {} in ~{eta}s...", job.retries)
-        }
-        (JobState::Waiting, Some(eta)) if eta > 0 => {
-            format!("job {id}: rate limited, starting in ~{eta}s...")
-        }
-        (state, _) => format!("job {id}: {state}"),
-    }
-}
-
-/// A parent's line: its children counted, and the kind of the next to
-/// start, which waits on GGG's pace or a closure (C216).
-fn children_line(id: &str, t: &ChildTally) -> String {
-    let mut line = format!("job {id}: {}/{} done", t.done, t.total);
-    if t.failed > 0 {
-        line.push_str(&format!(", {} failed", t.failed));
-    }
-    if t.cancelled > 0 {
-        line.push_str(&format!(", {} cancelled", t.cancelled));
-    }
-    if t.skipped > 0 {
-        line.push_str(&format!(", {} skipped", t.skipped));
-    }
-    if t.running > 0 {
-        line.push_str(&format!(", {} running", t.running));
-    }
-    if t.waiting > 0 {
-        line.push_str(&format!(", {} waiting", t.waiting));
-    }
-    if let Some((eta, kind)) = &t.next {
-        line.push_str(&format!(", next in ~{eta}s ({kind} waits)"));
-    }
-    line
-}
-
-/// A finished job in text (C53), the one
-/// renderer every text path calls: an apply's success as one line with
-/// its child range; a failure in the daemon's own words, then one row
-/// per failed child the layer detailed (C23) — its id, kind and target,
-/// its own error — and, when the tally holds more ids than rows, where
-/// every id is listed. Skipped children (C231, a moot job ends skipped)
-/// follow in rows of their own, each with its reason: a success's line
-/// counts them and says why, a failure's sentence already does. A
-/// skipped job's own result is its reason. The CLI composes no count of
-/// its own beyond the tally's and fetches nothing: the sentence is the
-/// daemon's, the rows the layer's.
-pub(crate) fn job_report(result: &JobResult) -> String {
-    let id = result.job_id;
-    let skipped = result.skipped_children.iter().map(|r| {
-        (
-            r.job_id,
-            r.kind.as_str(),
-            r.target.as_str(),
-            r.reason.as_str(),
-        )
-    });
-    match &result.outcome {
-        Outcome::Success { payload } => {
-            let requests = payload["requests"].as_u64().unwrap_or(0);
-            let done = payload["children"]["done"].as_u64().unwrap_or(0);
-            let ids: Vec<u64> = payload["child_jobs"]
-                .as_array()
-                .map(|a| a.iter().filter_map(serde_json::Value::as_u64).collect())
-                .unwrap_or_default();
-            let range = match (ids.iter().min(), ids.iter().max()) {
-                (Some(a), Some(b)) if a == b => format!(" (job {a})"),
-                (Some(a), Some(b)) => format!(" (jobs {a}–{b})"),
-                _ => String::new(),
-            };
-            let all = payload["children"]["skipped"].as_u64().unwrap_or(0);
-            let why = match all {
-                0 => String::new(),
-                n => format!("; {n} skipped, which the account's stored listing does not name:"),
-            };
-            let mut out = format!(
-                "job {id} done: {requests} request{}{range}, {done} done{why}\n",
-                if requests == 1 { "" } else { "s" }
-            );
-            let all = usize::try_from(all).unwrap_or(usize::MAX);
-            out.push_str(&child_rows(id, skipped, all, "skipped"));
-            out
-        }
-        Outcome::Failure {
-            error,
-            children,
-            payload,
-            ..
-        } => {
-            let mut out = format!("job {id} failed: {error}\n");
-            // C144: a failure that kept what its job fetched says where.
-            if payload.is_some() {
-                out.push_str(&format!(
-                    "  what it fetched is kept with the result: `acq result {id} --json` shows it\n"
-                ));
-            }
-            let failed = result.failed_children.iter().map(|r| {
-                (
-                    r.job_id,
-                    r.kind.as_str(),
-                    r.target.as_str(),
-                    r.error.as_str(),
-                )
-            });
-            let all = |ids: fn(&Children) -> usize| children.as_ref().map_or(0, ids);
-            out.push_str(&child_rows(
-                id,
-                failed,
-                all(|c| c.failed_ids.len()),
-                "failed",
-            ));
-            out.push_str(&child_rows(
-                id,
-                skipped,
-                all(|c| c.skipped_ids.len()),
-                "skipped",
-            ));
-            out
-        }
-        Outcome::Cancelled => format!("job {id} was cancelled\n"),
-        Outcome::Skipped { reason } => format!("job {id} skipped: {reason}\n"),
-    }
-}
-
-/// One row per child a parent's result detailed — its id, kind and
-/// target, then its words — and, where the tally holds more ids (`all`)
-/// than rows, the rest counted with where every id is listed.
-fn child_rows<'a>(
-    id: u64,
-    rows: impl Iterator<Item = (u64, &'a str, &'a str, &'a str)>,
-    all: usize,
-    what: &str,
-) -> String {
-    let rows: Vec<(String, String, &str)> = rows
-        .map(|(job, kind, target, words)| {
-            let label = format!("{kind} {target}").trim().to_string();
-            (format!("job {job}"), label, words)
-        })
-        .collect();
-    let w1 = rows.iter().map(|r| r.0.len()).max().unwrap_or(0);
-    let w2 = rows.iter().map(|r| r.1.chars().count()).max().unwrap_or(0);
-    let mut out = String::new();
-    for (job, label, words) in &rows {
-        out.push_str(&format!("  {job:<w1$}  {label:<w2$}  {words}\n"));
-    }
-    if all > rows.len() {
-        out.push_str(&format!(
-            "  and {} more {what}; `acq result {id} --json` lists every id\n",
-            all - rows.len()
-        ));
-    }
-    out
 }
 
 /// `waited`: the job's last progress line said its times (C165), so the
@@ -478,7 +288,7 @@ fn print_job_result(result: &JobResult, json: bool, waited: bool) -> Result<()> 
     {
         return print_outcome(result, json, waited);
     }
-    print!("{}", job_report(result));
+    print!("{}", report(result));
     if !waited && let Some(words) = times_said(&result.times) {
         eprintln!("job {}: {words}", result.job_id);
     }
@@ -492,7 +302,7 @@ fn print_job_result(result: &JobResult, json: bool, waited: bool) -> Result<()> 
 /// exits 0, and so does a skipped job (C231, a moot job ends skipped: no
 /// failure), its reason on stdout — a failed or cancelled job left
 /// nothing on stdout to use, so the exit says so in both modes (C11),
-/// and the text of one is [`job_report`]'s on stderr; the JSON outcome
+/// and the text of one is [`report`]'s on stderr; the JSON outcome
 /// is the report, and main adds no second message. Its times in words
 /// (C165) follow on stderr, a success's on a line of their own beside
 /// the payload, unless `waited`: the job's last progress line said them.
@@ -516,65 +326,46 @@ pub(crate) fn print_outcome(result: &JobResult, json: bool, waited: bool) -> Res
             Ok(())
         }
         Outcome::Skipped { .. } => {
-            print!("{}", job_report(result));
+            print!("{}", report(result));
             if let Some(words) = times {
                 eprintln!("job {}: {words}", result.job_id);
             }
             Ok(())
         }
         Outcome::Failure { .. } | Outcome::Cancelled => {
-            let mut report = job_report(result);
-            report.push_str(&way_on_line(result));
+            let mut text = report(result);
+            text.push_str(&way_on_line(result));
             if let Some(words) = times {
-                report.push_str(&format!("  {words}\n"));
+                text.push_str(&format!("  {words}\n"));
             }
-            bail!("{}", report.trim_end())
+            bail!("{}", text.trim_end())
         }
     }
 }
 
-/// C165: a failed job's way on as one line of text, from its document
-/// (C53): the words, and the first offer's command line, where the kind
-/// offers one; the rest counted. Nothing for a body not recorded, whose
-/// line [`job_report`] prints already, or a failure with no kind.
+/// A finished job's report as this terminal prints it
+/// ([`acquisition_verbs::words::job_report`]), the command that shows
+/// its whole result named where the report points at it.
+pub(crate) fn report(result: &JobResult) -> String {
+    let command = format!("acq result {} --json", result.job_id);
+    acquisition_verbs::words::job_report(result, Some(&command))
+}
+
+/// C165: a failed job's way on as one line of text
+/// ([`acquisition_verbs::words::way_on_said`]): the words and the first
+/// offer's command line, then the rest counted, which `--json` lists.
 pub(crate) fn way_on_line(result: &JobResult) -> String {
-    let Some(way) = &result.way_on else {
-        return String::new();
-    };
-    if matches!(
-        result.outcome,
-        Outcome::Failure {
-            kind: Some(FailureKind::NotRecorded),
-            ..
+    let line = acquisition_verbs::words::way_on_said(result);
+    let spelled = result
+        .offers
+        .first()
+        .is_some_and(|o| o["request"].as_str().is_some());
+    match (result.offers.len(), line.strip_suffix('\n')) {
+        (n @ 2.., Some(line)) if spelled => {
+            format!("{line}, and {} more in `--json`'s offers\n", n - 1)
         }
-    ) {
-        return String::new();
+        _ => line,
     }
-    match result.offers.first().and_then(|o| o["request"].as_str()) {
-        Some(line) => {
-            let more = match result.offers.len() - 1 {
-                0 => String::new(),
-                n => format!(", and {n} more in `--json`'s offers"),
-            };
-            format!("  {}: `{line}`{more}\n", way.words)
-        }
-        None => format!("  {}\n", way.words),
-    }
-}
-
-/// C165: a job's times in words, as its document says them (C53, text a
-/// function of JSON): `submitted 3s ago, started 2s ago, finished 0s
-/// ago`, each that happened; `None` where none is said.
-pub(crate) fn times_said(times: &JobTimes) -> Option<String> {
-    let said: Vec<String> = [
-        ("submitted", &times.submitted_at_age),
-        ("started", &times.started_at_age),
-        ("finished", &times.finished_at_age),
-    ]
-    .into_iter()
-    .filter_map(|(what, age)| Some(format!("{what} {}", age.as_deref()?)))
-    .collect();
-    (!said.is_empty()).then(|| said.join(", "))
 }
 
 /// C165: the latest of a job's times in words, the jobs table's `when`:
@@ -770,46 +561,8 @@ fn summary_text(counts: &JobCounts, counted: Counted) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use acquisition_protocol::job::{FailureKind, JobState};
     use acquisition_protocol::protocol::ListCounts;
-
-    /// C216: a progress line carries each closure that can hold its job
-    /// in the status's words (`daemon_cmd::closure_words`, which the
-    /// status's golden holds), after what it said before.
-    #[test]
-    fn c216_the_progress_line_says_a_closure() {
-        use acquisition_protocol::status::{Closure, ClosureKind};
-        let job = JobInfo {
-            id: 7,
-            kind: "stash".into(),
-            state: JobState::Waiting,
-            priority: 0,
-            submitted_by: "t".into(),
-            eta_seconds: Some(40),
-            parent: None,
-            retries: 0,
-            account: Some("A#1".into()),
-            params: serde_json::json!({}),
-            times: Default::default(),
-        };
-        let closure = Closure {
-            kind: ClosureKind::Run,
-            routes: vec!["stash@A#1".into()],
-            since: 0,
-            secs: 60,
-            until: 0,
-            trial_out: false,
-        };
-        let line = progress_line(&Progress {
-            job,
-            children: None,
-            closures: vec![closure.clone()],
-        });
-        let words = crate::daemon_cmd::closure_words(&closure, acquisition_store::now());
-        assert_eq!(
-            line,
-            format!("job 7 (A#1): rate limited, starting in ~40s...; closed: {words}")
-        );
-    }
 
     /// C53 and C149: `jobs`' text is a function of its document — the
     /// counts line read from it over every job, and what it left out,
@@ -893,42 +646,6 @@ mod tests {
         );
     }
 
-    /// A parent's result as the layer gives it: the daemon's sentence,
-    /// a tally of `ids` failed, and one detailed child.
-    fn parent_failed(error: &str, ids: Vec<u64>) -> JobResult {
-        JobResult {
-            job_id: 4,
-            account: None,
-            outcome: Outcome::Failure {
-                error: error.into(),
-                kind: None,
-                children: Some(acquisition_protocol::job::Children {
-                    done: 2,
-                    failed: ids.len() as u64,
-                    cancelled: 0,
-                    failed_ids: ids,
-                    ..Default::default()
-                }),
-                payload: None,
-            },
-            times: Default::default(),
-            failed_children: vec![acquisition_verbs::FailedChild {
-                job_id: 7,
-                kind: "stash".into(),
-                target: "Standard/t9".into(),
-                error: "GET /stash/Standard/t9 returned 404".into(),
-            }],
-            skipped_children: Vec::new(),
-            offers: Vec::new(),
-            way_on: None,
-            kind: None,
-        }
-    }
-
-    fn text_of(r: &JobResult) -> String {
-        job_report(r)
-    }
-
     /// C165 and invariant 3 (never retry through a block): a blocked
     /// fetch's result offers nothing at this terminal, and its one line
     /// of text says not to submit it again, naming no command.
@@ -967,51 +684,37 @@ mod tests {
         );
     }
 
-    /// A restart's deferred failure (the sentence the daemon installs mid
-    /// fan-out) with a failed child keeps its warning and its remedy, and
-    /// the child's row follows it.
+    /// C165 and C143: a parent whose three children failed offers each
+    /// child's result; this terminal's line names the first as its
+    /// command and counts the rest, which only `--json` lists (the
+    /// verbs' line says no count, `words::way_on_said`).
     #[test]
-    fn a_deferred_parent_failure_keeps_its_words_beside_a_failed_childs_row() {
-        let error = "interrupted by a daemon restart mid fan-out: the children submitted \
-                     before the restart ran (their responses are in the store), but the full \
-                     child set is unknown — resubmit to complete it";
-        let text = text_of(&parent_failed(error, vec![7]));
-        assert!(
-            text.starts_with(&format!("job 4 failed: {error}\n")),
-            "{text}"
-        );
-        assert!(text.contains("resubmit"), "{text}");
-        assert!(
-            text.contains("job 7  stash Standard/t9  GET /stash/Standard/t9 returned 404"),
-            "{text}"
-        );
-    }
-
-    /// The ordinary case: the daemon's count sentence once, then the rows;
-    /// the CLI composes no count of its own.
-    #[test]
-    fn a_failed_apply_prints_the_daemons_sentence_once_and_the_rows() {
-        let text = text_of(&parent_failed("1 of 3 child jobs failed, 2 done", vec![7]));
+    fn c165_a_failures_way_on_line_counts_the_offers_past_the_first() {
+        let child = |job_id: u64| acquisition_verbs::FailedChild {
+            job_id,
+            kind: "stash".into(),
+            target: format!("Standard/t{job_id}"),
+            error: format!("GET /stash/Standard/t{job_id} returned 404"),
+        };
+        let failed = vec![child(7), child(8), child(9)];
+        let outcome = Outcome::failure(FailureKind::Children, "3 of 5 child jobs failed, 2 done");
+        let way_on = acquisition_verbs::jobs::way_on(&outcome, 4, None, None, &failed);
+        let result = JobResult {
+            job_id: 4,
+            account: None,
+            outcome,
+            times: Default::default(),
+            failed_children: failed,
+            skipped_children: Vec::new(),
+            offers: Vec::new(),
+            way_on,
+            kind: None,
+        }
+        .offered(&Terminal::writing());
         assert_eq!(
-            text,
-            "job 4 failed: 1 of 3 child jobs failed, 2 done\n  \
-             job 7  stash Standard/t9  GET /stash/Standard/t9 returned 404\n"
-        );
-        assert_eq!(text.matches("child jobs failed").count(), 1);
-    }
-
-    /// More failed ids than detailed rows: the rest are counted, and the
-    /// line names where every id is listed — the JSON's tally, which a
-    /// ledger read has too, never a live-only listing.
-    #[test]
-    fn failed_children_past_the_rows_are_counted_with_where_every_id_is() {
-        let text = text_of(&parent_failed(
-            "3 of 5 child jobs failed, 2 done",
-            vec![7, 8, 9],
-        ));
-        assert!(
-            text.ends_with("  and 2 more failed; `acq result 4 --json` lists every id\n"),
-            "{text}"
+            way_on_line(&result),
+            "  its children failed; each failed child's own result says why: \
+             `acq result 7 --json`, and 2 more in `--json`'s offers\n"
         );
     }
 }

@@ -1,10 +1,24 @@
-//! Words over a verb's document that take the protocol's realm, which
-//! the search crate cannot name (C1, the crate edges): a league's place
-//! in a message and the tabs' first line, made once here for every door
-//! that says them (C46, shared semantics in Rust; C53, text is a function
-//! of the JSON).
+//! Words over a verb's document that take the protocol's or the
+//! planner's types, which the search crate cannot name (C1, the crate
+//! edges): a league's place in a message, the tabs' first line, and every
+//! sentence an apply says before its wait, while it waits and at its end,
+//! made once here for every door that says them (C46, shared semantics in
+//! Rust; C53, text is a function of the JSON; C232, a click in the window
+//! is a command typed at the terminal, its words included).
+//!
+//! A command a sentence names is an argument its caller spells (C143, a
+//! shared text names no frontend's flag): given, the sentence names it as
+//! the terminal does; with none, the clause that names it is left out and
+//! the rest of the sentence stands.
 
+use acquisition_plan::{CharacterSkipReason, RefreshAction, RefreshPlan, SkipReason};
+use acquisition_protocol::job::{Children, FailureKind, JobInfo, JobState, JobTimes, Outcome};
 use acquisition_protocol::realm::Realm;
+use acquisition_protocol::status::{Closure, ClosureKind};
+use acquisition_search::words::plural;
+
+use crate::jobs::{ChildTally, JobResult, Progress, said};
+use crate::refresh::{PlanSpans, StoreChanges, Submitted, spent_phrase};
 
 /// `xbox/` before a league in a message; nothing for pc, as on the wire.
 pub fn realm_prefix(realm: Realm) -> String {
@@ -46,4 +60,1198 @@ pub fn tabs_head(
             .map(|line| format!(": `{line}`"))
             .unwrap_or_default()
     )
+}
+
+// ---- a plan's words ---------------------------------------------------------
+
+/// `1 request`, `3 requests`.
+pub fn requests(n: u64) -> String {
+    format!("{n} request{}", if n == 1 { "" } else { "s" })
+}
+
+/// A saturated age from the planner, human-shaped: "45s", "12m", "3h",
+/// "9d" — the store's one vocabulary (C53), its bare span.
+pub fn dur(seconds: i64) -> String {
+    acquisition_store::age::span(seconds)
+}
+
+fn policy_window(seconds: u32) -> String {
+    if seconds >= 86_400 && seconds.is_multiple_of(86_400) {
+        format!("{}d", seconds / 86_400)
+    } else if seconds >= 3_600 && seconds.is_multiple_of(3_600) {
+        format!("{}h", seconds / 3_600)
+    } else if seconds >= 60 && seconds.is_multiple_of(60) {
+        format!("{}m", seconds / 60)
+    } else {
+        format!("{seconds}s")
+    }
+}
+
+/// The plan's facts line: how old each listing it reads was when it was
+/// planned, said before the plan, and the plan's own age at `now`, the
+/// answer's time (C53, one clock per age, named where it is not the
+/// answer's; otherwise two applies of one file minutes apart both say
+/// `stash listed 53s ago`). Printed on every text path of a plan, the
+/// nothing-to-do path included.
+pub fn facts_line(plan: &RefreshPlan, now: i64) -> String {
+    let has_tabs = plan.actions.iter().any(|a| {
+        matches!(
+            a,
+            RefreshAction::ListStashes { .. }
+                | RefreshAction::FetchTab { .. }
+                | RefreshAction::FetchSubstash { .. }
+        )
+    }) || !plan.skipped_tabs.is_empty()
+        || !plan.unknown_tabs.is_empty();
+    let has_characters = plan.actions.iter().any(|a| {
+        matches!(
+            a,
+            RefreshAction::ListCharacters { .. } | RefreshAction::FetchCharacter { .. }
+        )
+    }) || !plan.skipped_characters.is_empty()
+        || !plan.unknown_characters.is_empty();
+    let spans = PlanSpans::of(plan, now);
+    let stash_age = spans.stash_listing.map(dur);
+    let character_age = spans.character_listing.map(dur);
+    // Each listing keeps its own age, even when the two agree: a fold
+    // on equal ages printed one shape or the other by which second
+    // each listing landed in, and the store holds no fact
+    // that ties the two, which are always two responses.
+    let facts = match (has_tabs, has_characters, stash_age, character_age) {
+        (true, true, stash, characters) => format!(
+            "stash {}; characters {}",
+            basis_age(stash),
+            basis_age(characters)
+        ),
+        (true, false, stash, _) => format!("stash {}", basis_age(stash)),
+        (false, true, _, characters) => {
+            format!("characters {}", basis_age(characters))
+        }
+        (false, false, _, _) => "no covered facts".into(),
+    };
+    format!(
+        "facts: {facts}; plan made {}\n",
+        acquisition_store::age::span_ago(spans.plan)
+    )
+}
+
+fn basis_age(age: Option<String>) -> String {
+    age.map_or_else(
+        || "never listed".into(),
+        |age| format!("listed {age} before the plan"),
+    )
+}
+
+/// The skip and unknown-id lines, one per facet — counts by reason; the
+/// per-entity detail is in the envelope.
+pub fn render_skips(plan: &RefreshPlan, audit: bool) -> String {
+    let mut out = String::new();
+    if !plan.skipped_tabs.is_empty() {
+        out.push_str(&format!("{}\n", summarize_skipped_tabs(plan, audit)));
+    }
+    if !plan.unknown_tabs.is_empty() {
+        if audit {
+            out.push_str(&format!(
+                "policy names {} tab id(s) the facts lack (reported, never fetched): {}\n",
+                plan.unknown_tabs.len(),
+                plan.unknown_tabs.join(", ")
+            ));
+        } else {
+            out.push_str(&format!(
+                "unknown tabs (not fetched): {}\n",
+                plan.unknown_tabs.join(", ")
+            ));
+        }
+    }
+    if !plan.skipped_characters.is_empty() {
+        out.push_str(&format!("{}\n", summarize_skipped_characters(plan, audit)));
+    }
+    if !plan.unknown_characters.is_empty() {
+        if audit {
+            out.push_str(&format!(
+                "policy names {} character id(s) the facts lack (reported, never fetched): {}\n",
+                plan.unknown_characters.len(),
+                plan.unknown_characters.join(", ")
+            ));
+        } else {
+            out.push_str(&format!(
+                "unknown characters (not fetched): {}\n",
+                plan.unknown_characters.join(", ")
+            ));
+        }
+    }
+    out
+}
+
+/// One line of counts by reason — a real account skips dozens of fresh
+/// characters, and the full per-character detail is in the JSON envelope.
+fn summarize_skipped_characters(plan: &RefreshPlan, audit: bool) -> String {
+    let (mut fresh, mut awaiting, mut no_league, mut deleted, mut expired) =
+        (0usize, 0usize, 0usize, 0usize, 0usize);
+    for c in &plan.skipped_characters {
+        match c.reason {
+            CharacterSkipReason::Fresh { .. } => fresh += 1,
+            CharacterSkipReason::AwaitingListing => awaiting += 1,
+            CharacterSkipReason::NoLeague => no_league += 1,
+            CharacterSkipReason::Deleted => deleted += 1,
+            CharacterSkipReason::Expired => expired += 1,
+        }
+    }
+    let mut parts = Vec::new();
+    if fresh > 0 {
+        parts.push(format!("{fresh} fresh"));
+    }
+    if awaiting > 0 {
+        parts.push(format!("{awaiting} awaiting the listing"));
+    }
+    if no_league > 0 {
+        parts.push(format!(
+            "{no_league} with no league — outside every league's coverage"
+        ));
+    }
+    if deleted > 0 {
+        parts.push(format!("{deleted} listed as deleted — never fetched"));
+    }
+    if expired > 0 {
+        parts.push(format!("{expired} listed as expired — never fetched"));
+    }
+    let noun = if audit {
+        "covered character(s)"
+    } else if plan.skipped_characters.len() == 1 {
+        "character"
+    } else {
+        "characters"
+    };
+    let detail = if audit {
+        " (per-character reasons in --json)"
+    } else {
+        ""
+    };
+    format!(
+        "skipped {} {noun}: {}{detail}",
+        plan.skipped_characters.len(),
+        parts.join(", ")
+    )
+}
+
+/// One line of counts by reason — a real league skips hundreds of fresh
+/// tabs, and the full per-tab detail is in the JSON envelope.
+fn summarize_skipped_tabs(plan: &RefreshPlan, audit: bool) -> String {
+    let (mut fresh, mut folders, mut awaiting, mut orphaned, mut empty) =
+        (0usize, 0usize, 0usize, 0usize, 0usize);
+    for tab in &plan.skipped_tabs {
+        match tab.reason {
+            SkipReason::Fresh { .. } => fresh += 1,
+            SkipReason::Folder => folders += 1,
+            SkipReason::AwaitingListing => awaiting += 1,
+            SkipReason::OrphanedParent { .. } => orphaned += 1,
+            SkipReason::EmptyStub => empty += 1,
+        }
+    }
+    let mut parts = Vec::new();
+    if fresh > 0 {
+        parts.push(format!("{fresh} fresh"));
+    }
+    if folders > 0 {
+        parts.push(format!(
+            "{} — {} only",
+            plural(folders, "folder", "folders"),
+            if folders == 1 {
+                "container"
+            } else {
+                "containers"
+            }
+        ));
+    }
+    if awaiting > 0 {
+        parts.push(format!("{awaiting} awaiting the listing"));
+    }
+    if orphaned > 0 {
+        parts.push(format!("{orphaned} with an off-record parent"));
+    }
+    if empty > 0 {
+        parts.push(format!("{empty} empty substash stub(s) — nothing to fetch"));
+    }
+    let noun = if audit {
+        "covered tab(s)"
+    } else if plan.skipped_tabs.len() == 1 {
+        "tab"
+    } else {
+        "tabs"
+    };
+    let detail = if audit {
+        " (per-tab reasons in --json)"
+    } else {
+        ""
+    };
+    format!(
+        "skipped {} {noun}: {}{detail}",
+        plan.skipped_tabs.len(),
+        parts.join(", ")
+    )
+}
+
+// ---- before the wait --------------------------------------------------------
+
+/// What a plan with no actions says, the facts line under its first
+/// line where `facts` (every path but the audit view, whose header says
+/// its basis).
+pub fn render_nothing_to_do(plan: &RefreshPlan, now: i64, facts: bool) -> String {
+    let said = nothing_to_do(plan, now);
+    match said.split_once('\n') {
+        Some((first, rest)) if facts => format!("{first}\n{}{rest}", facts_line(plan, now)),
+        _ => said,
+    }
+}
+
+/// The no-op apply's text: what is fresh and for how long, then the claim.
+fn nothing_to_do(plan: &RefreshPlan, now: i64) -> String {
+    // the league the claim is about, as every line about its work names it
+    let head = format!(
+        "nothing to do in {}{}",
+        realm_prefix(plan.realm),
+        plan.league
+    );
+    let fresh_tabs = plan
+        .skipped_tabs
+        .iter()
+        .filter(|t| matches!(t.reason, SkipReason::Fresh { .. }))
+        .count();
+    let fresh_characters = plan
+        .skipped_characters
+        .iter()
+        .filter(|c| matches!(c.reason, CharacterSkipReason::Fresh { .. }))
+        .count();
+    let mut fresh = Vec::new();
+    if fresh_tabs > 0 {
+        fresh.push(plural(fresh_tabs, "tab", "tabs"));
+    }
+    if fresh_characters > 0 {
+        fresh.push(plural(fresh_characters, "character", "characters"));
+    }
+    let only_fresh = fresh_tabs == plan.skipped_tabs.len()
+        && fresh_characters == plan.skipped_characters.len()
+        && plan.unknown_tabs.is_empty()
+        && plan.unknown_characters.is_empty();
+    if !fresh.is_empty() && only_fresh {
+        let plan_age = PlanSpans::of(plan, now).plan;
+        if plan_age >= 90 {
+            return format!(
+                "{head}: this {}-old plan found {} fresh (under {})\n",
+                dur(plan_age),
+                fresh.join(" and "),
+                policy_window(plan.max_age_seconds)
+            );
+        }
+        return format!(
+            "{head}: {} {} fresh (under {})\n",
+            fresh.join(" and "),
+            if fresh_tabs + fresh_characters == 1 {
+                "is"
+            } else {
+                "are"
+            },
+            policy_window(plan.max_age_seconds)
+        );
+    }
+    let plan_age = PlanSpans::of(plan, now).plan;
+    let has_covered_entries = !plan.skipped_tabs.is_empty() || !plan.skipped_characters.is_empty();
+    let mut out = if has_covered_entries && plan_age < 90 {
+        if fresh.is_empty() {
+            format!("{head}: covered entries do not need fetching\n")
+        } else {
+            format!(
+                "{head}: covered entries are fresh (under {}) or do not need fetching\n",
+                policy_window(plan.max_age_seconds)
+            )
+        }
+    } else if has_covered_entries {
+        if fresh.is_empty() {
+            format!(
+                "{head}: this {}-old plan found covered entries that did not need fetching\n",
+                dur(plan_age)
+            )
+        } else {
+            format!(
+                "{head}: this {}-old plan found covered entries fresh (under {}) or not needing a fetch\n",
+                dur(plan_age),
+                policy_window(plan.max_age_seconds)
+            )
+        }
+    } else if plan_age < 90 {
+        format!("{head}: no requests authorized\n")
+    } else {
+        format!(
+            "{head}: this {}-old plan authorizes no requests\n",
+            dur(plan_age)
+        )
+    };
+    out.push_str(&render_skips(plan, false));
+    out
+}
+
+/// The line an apply the daemon admitted says before its wait: what it
+/// sends, what the plan's budget left out (C42, said before the job's id,
+/// so no count stands beside an id), the job, and what of `plan` was
+/// already spent (C111) at `now`, `wait` after it: the caller's own way
+/// to wait for the job holding a spent request, empty where it has none.
+pub fn applying_line(submitted: &Submitted, plan: &RefreshPlan, now: i64, wait: &str) -> String {
+    let id = submitted.job_id;
+    let sending = requests(submitted.requests as u64);
+    let left = match submitted.left_out {
+        Some(n) if n > 0 => format!(" ({n} more left out by the budget)"),
+        _ => String::new(),
+    };
+    if submitted.spent.is_empty() {
+        format!("applying {sending}{left} as job {id}")
+    } else {
+        format!(
+            "applying {sending}{left} as job {id} ({} of the plan's {} already spent: {}{wait})",
+            submitted.spent.len(),
+            plan.actions.len(),
+            spent_phrase(&submitted.spent, now),
+        )
+    }
+}
+
+// ---- while it waits ---------------------------------------------------------
+
+/// C216: one closure in words, at the answer's `now`: what it is over
+/// (every route, or its routes), what made it, since when and for how
+/// long, and its trial: out now, due with the next send, or when. The one
+/// renderer `daemon status` and a progress line share; the web jobs page
+/// says it in its own words.
+pub fn closure_words(closure: &Closure, now: i64) -> String {
+    use acquisition_store::age::{ago, span};
+    let scope = if closure.routes.is_empty() {
+        "every route".to_string()
+    } else {
+        closure.routes.join(", ")
+    };
+    let cause = match closure.kind {
+        ClosureKind::Block => "a block: Cloudflare answered in GGG's place",
+        ClosureKind::Limited => "a limit: GGG answered 429 or reported a restriction",
+        ClosureKind::Run => {
+            "a run: five sends on it in a row failed, answered as failed or not at all"
+        }
+    };
+    let trial = if closure.trial_out {
+        "its trial is out: one send is on the wire, and its answer ends the closure or closes it again".to_string()
+    } else if closure.until > now {
+        format!(
+            "until ~{} from now, when one send goes as its trial",
+            span(closure.until - now)
+        )
+    } else {
+        "ended: the next send on it is its trial".to_string()
+    };
+    format!(
+        "{scope} — {cause}; closed {} for {}; {trial}",
+        ago(now, Some(closure.since)),
+        span(i64::try_from(closure.secs).unwrap_or(i64::MAX)),
+    )
+}
+
+/// One line of progress at `now`: a parent reports its children (`30/112
+/// done, 82 waiting, next in ~343s (stash waits)`), any other job its
+/// own state and ETA; then each closure that can hold it; and a terminal
+/// reading ends with the job's times (C165, a job's end says its times).
+pub fn progress_line(p: &Progress, now: i64) -> String {
+    let job = &p.job;
+    // The account the job runs as, on every line: with several accounts
+    // known a job verb takes the one logged in (C51), and the caller
+    // should see which that was before reading what came back.
+    let id = match &job.account {
+        Some(account) => format!("{} ({account})", job.id),
+        None => job.id.to_string(),
+    };
+    let line = match p.children.as_ref().filter(|t| t.total > 0) {
+        Some(t) => children_line(&id, t),
+        None => job_line(&id, job),
+    };
+    // C216: each closure that can hold the job, in the status's words
+    let line = p.closures.iter().fold(line, |line, closure| {
+        format!("{line}; closed: {}", closure_words(closure, now))
+    });
+    // a job's end says its times (C165), said now from the daemon's
+    if job.state.is_terminal()
+        && let Some(words) = times_said(&said(job.times.clone(), now))
+    {
+        return format!("{line}; {words}");
+    }
+    line
+}
+
+/// A job's own line, its state and ETA.
+fn job_line(id: &str, job: &JobInfo) -> String {
+    match (job.state, job.eta_seconds) {
+        (JobState::Waiting, Some(eta)) if eta > 0 && job.retries > 0 => {
+            format!("job {id}: got a 429, retry {} in ~{eta}s...", job.retries)
+        }
+        (JobState::Waiting, Some(eta)) if eta > 0 => {
+            format!("job {id}: rate limited, starting in ~{eta}s...")
+        }
+        (state, _) => format!("job {id}: {state}"),
+    }
+}
+
+/// A parent's line: its children counted, and the kind of the next to
+/// start, which waits on GGG's pace or a closure (C216).
+fn children_line(id: &str, t: &ChildTally) -> String {
+    let mut line = format!("job {id}: {}/{} done", t.done, t.total);
+    if t.failed > 0 {
+        line.push_str(&format!(", {} failed", t.failed));
+    }
+    if t.cancelled > 0 {
+        line.push_str(&format!(", {} cancelled", t.cancelled));
+    }
+    if t.skipped > 0 {
+        line.push_str(&format!(", {} skipped", t.skipped));
+    }
+    if t.running > 0 {
+        line.push_str(&format!(", {} running", t.running));
+    }
+    if t.waiting > 0 {
+        line.push_str(&format!(", {} waiting", t.waiting));
+    }
+    if let Some((eta, kind)) = &t.next {
+        line.push_str(&format!(", next in ~{eta}s ({kind} waits)"));
+    }
+    line
+}
+
+/// C165: a job's times in words, as its document says them (C53, text a
+/// function of JSON): `submitted 3s ago, started 2s ago, finished 0s
+/// ago`, each that happened; `None` where none is said.
+pub fn times_said(times: &JobTimes) -> Option<String> {
+    let said: Vec<String> = [
+        ("submitted", &times.submitted_at_age),
+        ("started", &times.started_at_age),
+        ("finished", &times.finished_at_age),
+    ]
+    .into_iter()
+    .filter_map(|(what, age)| Some(format!("{what} {}", age.as_deref()?)))
+    .collect();
+    (!said.is_empty()).then(|| said.join(", "))
+}
+
+// ---- at its end -------------------------------------------------------------
+
+/// A finished job in text (C53), the one
+/// renderer every text path calls: an apply's success as one line with
+/// its child range; a failure in the daemon's own words, then one row
+/// per failed child the layer detailed (C23) — its id, kind and target,
+/// its own error — and, when the tally holds more ids than rows, how many
+/// more. Skipped children (C231, a moot job ends skipped)
+/// follow in rows of their own, each with its reason: a success's line
+/// counts them and says why, a failure's sentence already does. A
+/// skipped job's own result is its reason. No count is composed beyond
+/// the tally's and nothing is fetched: the sentence is the daemon's, the
+/// rows the layer's. `command`, where given, is the command that shows
+/// the job's whole result: a failure that kept what it fetched says it
+/// shows it (C144), and a count of rows left out says it lists every id.
+pub fn job_report(result: &JobResult, command: Option<&str>) -> String {
+    let id = result.job_id;
+    let skipped = result.skipped_children.iter().map(|r| {
+        (
+            r.job_id,
+            r.kind.as_str(),
+            r.target.as_str(),
+            r.reason.as_str(),
+        )
+    });
+    match &result.outcome {
+        Outcome::Success { payload } => {
+            let requests = payload["requests"].as_u64().unwrap_or(0);
+            let done = payload["children"]["done"].as_u64().unwrap_or(0);
+            let ids: Vec<u64> = payload["child_jobs"]
+                .as_array()
+                .map(|a| a.iter().filter_map(serde_json::Value::as_u64).collect())
+                .unwrap_or_default();
+            let range = match (ids.iter().min(), ids.iter().max()) {
+                (Some(a), Some(b)) if a == b => format!(" (job {a})"),
+                (Some(a), Some(b)) => format!(" (jobs {a}–{b})"),
+                _ => String::new(),
+            };
+            let all = payload["children"]["skipped"].as_u64().unwrap_or(0);
+            let why = match all {
+                0 => String::new(),
+                n => format!("; {n} skipped, which the account's stored listing does not name:"),
+            };
+            let mut out = format!(
+                "job {id} done: {requests} request{}{range}, {done} done{why}\n",
+                if requests == 1 { "" } else { "s" }
+            );
+            let all = usize::try_from(all).unwrap_or(usize::MAX);
+            out.push_str(&child_rows(skipped, all, "skipped", command));
+            out
+        }
+        Outcome::Failure {
+            error,
+            children,
+            payload,
+            ..
+        } => {
+            let mut out = format!("job {id} failed: {error}\n");
+            // C144: a failure that kept what its job fetched says where.
+            if payload.is_some() {
+                out.push_str("  what it fetched is kept with the result");
+                if let Some(command) = command {
+                    out.push_str(&format!(": `{command}` shows it"));
+                }
+                out.push('\n');
+            }
+            let failed = result.failed_children.iter().map(|r| {
+                (
+                    r.job_id,
+                    r.kind.as_str(),
+                    r.target.as_str(),
+                    r.error.as_str(),
+                )
+            });
+            let all = |ids: fn(&Children) -> usize| children.as_ref().map_or(0, ids);
+            out.push_str(&child_rows(
+                failed,
+                all(|c| c.failed_ids.len()),
+                "failed",
+                command,
+            ));
+            out.push_str(&child_rows(
+                skipped,
+                all(|c| c.skipped_ids.len()),
+                "skipped",
+                command,
+            ));
+            out
+        }
+        Outcome::Cancelled => format!("job {id} was cancelled\n"),
+        Outcome::Skipped { reason } => format!("job {id} skipped: {reason}\n"),
+    }
+}
+
+/// One row per child a parent's result detailed — its id, kind and
+/// target, then its words — and, where the tally holds more ids (`all`)
+/// than rows, the rest counted, with `command`, where given, as where
+/// every id is listed.
+fn child_rows<'a>(
+    rows: impl Iterator<Item = (u64, &'a str, &'a str, &'a str)>,
+    all: usize,
+    what: &str,
+    command: Option<&str>,
+) -> String {
+    let rows: Vec<(String, String, &str)> = rows
+        .map(|(job, kind, target, words)| {
+            let label = format!("{kind} {target}").trim().to_string();
+            (format!("job {job}"), label, words)
+        })
+        .collect();
+    let w1 = rows.iter().map(|r| r.0.len()).max().unwrap_or(0);
+    let w2 = rows.iter().map(|r| r.1.chars().count()).max().unwrap_or(0);
+    let mut out = String::new();
+    for (job, label, words) in &rows {
+        out.push_str(&format!("  {job:<w1$}  {label:<w2$}  {words}\n"));
+    }
+    if all > rows.len() {
+        out.push_str(&format!("  and {} more {what}", all - rows.len()));
+        if let Some(command) = command {
+            out.push_str(&format!("; `{command}` lists every id"));
+        }
+        out.push('\n');
+    }
+    out
+}
+
+/// C165: a failed job's way on as one line of text, from its document
+/// (C53): the words, and the first offer's command line, where the
+/// surface that offered the result spells one ([`JobResult::offered`]);
+/// the words alone for a result never offered. Nothing for a body not
+/// recorded, whose line [`job_report`] prints already, or a failure with
+/// no kind. The offers past the first are the caller's to count.
+pub fn way_on_said(result: &JobResult) -> String {
+    let Some(way) = &result.way_on else {
+        return String::new();
+    };
+    if matches!(
+        result.outcome,
+        Outcome::Failure {
+            kind: Some(FailureKind::NotRecorded),
+            ..
+        }
+    ) {
+        return String::new();
+    }
+    match result.offers.first().and_then(|o| o["request"].as_str()) {
+        Some(line) => format!("  {}: `{line}`\n", way.words),
+        None => format!("  {}\n", way.words),
+    }
+}
+
+/// `changed: +98 items added, 3 changed at 5 locations; 112 responses
+/// recorded (acq store events --account a)` — nonzero kinds only;
+/// `events`, where given, the command that lists the events.
+pub fn changes_line(changes: &StoreChanges, events: Option<&str>) -> String {
+    let mut parts = Vec::new();
+    if changes.added > 0 {
+        parts.push(format!("+{} added", changes.added));
+    }
+    if changes.changed > 0 {
+        parts.push(format!("~{} changed", changes.changed));
+    }
+    if changes.moved > 0 {
+        parts.push(format!(">{} moved", changes.moved));
+    }
+    if changes.removed > 0 {
+        parts.push(format!("-{} removed", changes.removed));
+    }
+    let responses = format!(
+        "{} response{} recorded",
+        changes.responses,
+        if changes.responses == 1 { "" } else { "s" }
+    );
+    if parts.is_empty() {
+        format!("changed: no items — {responses}, nothing added, changed, moved, or removed")
+    } else {
+        format!(
+            "changed: {} at {} location{} since the apply started; {responses}{}",
+            parts.join(", "),
+            changes.locations,
+            if changes.locations == 1 { "" } else { "s" },
+            events.map(|e| format!(" ({e})")).unwrap_or_default()
+        )
+    }
+}
+
+/// The apply's last line (C53: the next action): what a plan compiled
+/// now would still fetch, or that nothing is left; none where that is
+/// not known. `remaining` is what is left in all, under no budget.
+/// `command`, where given, is the command that plans the league just
+/// applied, cut to the plan's budget (C42) as this one was: the line
+/// names it, says how many of them it plans where it carries a budget,
+/// and how to go on.
+pub fn remaining_said(
+    remaining: Option<u64>,
+    plan: &RefreshPlan,
+    command: Option<&str>,
+) -> Option<String> {
+    let max_requests = plan.budget.map(|b| b.max_requests);
+    let n = remaining?;
+    if n == 0 {
+        return Some("left: nothing — every covered entry is fresh".into());
+    }
+    let (planned, why) = match max_requests {
+        None => (
+            format!("{} more are planned now", requests(n)),
+            "what this apply revealed, such as a map or unique tab's substashes, what it left \
+             undone, or what went stale since",
+        ),
+        Some(_) => (
+            format!("{} more are planned now in all", requests(n)),
+            "what this apply revealed, such as a map or unique tab's substashes, what its \
+             budget left out, what it left undone, or what went stale since",
+        ),
+    };
+    let Some(command) = command else {
+        return Some(format!("left: {planned} ({why})"));
+    };
+    let plans = match max_requests {
+        None => String::new(),
+        Some(max) => format!(
+            ", and that command plans {}",
+            match max.get() {
+                max if max < n => format!("the first {max} of them"),
+                _ => "them all".to_string(),
+            }
+        ),
+    };
+    Some(format!(
+        "next: `{command}` — {planned}{plans} ({why}); plan and apply until the plan says \
+         nothing to do"
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use acquisition_plan::{PlanBudget, Spent, SpentBy};
+    use acquisition_store::{
+        AnnotationRow, ListingBasis, RefreshSnapshot, SYNC_POLICY_KEY, SYNC_POLICY_KIND,
+        SYNC_POLICY_SCOPE, Selector,
+    };
+    use serde_json::{Value, json};
+
+    use crate::FailedChild;
+    use crate::refusal::{Surface, Way};
+
+    /// A plan with no store behind it, compiled through the layer from
+    /// the example policy: Standard's tabs and characters, under 1h.
+    fn plan() -> RefreshPlan {
+        let snapshot = RefreshSnapshot {
+            account_uuid: "u-verbs".into(),
+            account_name: Some("Alice#1234".into()),
+            realm: "pc".into(),
+            league: "Standard".into(),
+            taken_at: 1_000,
+            stash_listing: None,
+            tabs: Vec::new(),
+            character_listing: None,
+            characters: Vec::new(),
+            league_list: None,
+            policy: Some(AnnotationRow {
+                scope: SYNC_POLICY_SCOPE.into(),
+                key: SYNC_POLICY_KEY.into(),
+                kind: SYNC_POLICY_KIND.into(),
+                value: serde_json::from_str(crate::frontend::POLICY_EXAMPLE).unwrap(),
+                revision: 1,
+                created_at: 1_000,
+                created_at_age: None,
+                updated_at: 1_000,
+                updated_at_age: None,
+                written_via: "test".into(),
+                actor: None,
+            }),
+            response_watermark: 0,
+            fetches: Default::default(),
+        };
+        crate::refresh::compile(
+            "mock",
+            &snapshot,
+            "Alice#1234",
+            &Selector::typed("Alice#1234"),
+            2_000,
+            None,
+        )
+        .unwrap()
+    }
+
+    fn job(state: JobState) -> JobInfo {
+        JobInfo {
+            id: 7,
+            kind: "stash".into(),
+            state,
+            priority: 0,
+            submitted_by: "t".into(),
+            eta_seconds: Some(40),
+            parent: None,
+            retries: 0,
+            account: Some("A#1".into()),
+            params: json!({}),
+            times: JobTimes {
+                submitted_at: Some(1_000),
+                started_at: Some(1_002),
+                finished_at: Some(1_010),
+                ..JobTimes::default()
+            },
+        }
+    }
+
+    /// C216: a progress line carries each closure that can hold its job
+    /// in the status's words ([`closure_words`], which the status's
+    /// golden holds), after what it said before.
+    #[test]
+    fn c216_the_progress_line_says_a_closure() {
+        let closure = Closure {
+            kind: ClosureKind::Run,
+            routes: vec!["stash@A#1".into()],
+            since: 0,
+            secs: 60,
+            until: 0,
+            trial_out: false,
+        };
+        let line = progress_line(
+            &Progress {
+                job: job(JobState::Waiting),
+                children: None,
+                closures: vec![closure.clone()],
+            },
+            1_020,
+        );
+        let words = closure_words(&closure, 1_020);
+        assert_eq!(
+            line,
+            format!("job 7 (A#1): rate limited, starting in ~40s...; closed: {words}")
+        );
+    }
+
+    /// C165 (a job's end says its times): the line of a terminal reading
+    /// ends with the job's times, said at the reading's `now`; a reading
+    /// of a job still running says none.
+    #[test]
+    fn c165_a_terminal_readings_progress_line_ends_with_its_times() {
+        let reading = |state| Progress {
+            job: job(state),
+            children: None,
+            closures: Vec::new(),
+        };
+        assert_eq!(
+            progress_line(&reading(JobState::Done), 1_020),
+            "job 7 (A#1): done; submitted 20s ago, started 18s ago, finished 10s ago"
+        );
+        assert_eq!(
+            progress_line(&reading(JobState::Running), 1_020),
+            "job 7 (A#1): running"
+        );
+    }
+
+    /// A parent's result as the layer gives it: the daemon's sentence,
+    /// a tally of `ids` failed, and one detailed child.
+    fn parent_failed(error: &str, ids: Vec<u64>) -> JobResult {
+        JobResult {
+            job_id: 4,
+            account: None,
+            outcome: Outcome::Failure {
+                error: error.into(),
+                kind: None,
+                children: Some(Children {
+                    done: 2,
+                    failed: ids.len() as u64,
+                    cancelled: 0,
+                    failed_ids: ids,
+                    ..Default::default()
+                }),
+                payload: None,
+            },
+            times: Default::default(),
+            failed_children: vec![FailedChild {
+                job_id: 7,
+                kind: "stash".into(),
+                target: "Standard/t9".into(),
+                error: "GET /stash/Standard/t9 returned 404".into(),
+            }],
+            skipped_children: Vec::new(),
+            offers: Vec::new(),
+            way_on: None,
+            kind: None,
+        }
+    }
+
+    fn text_of(r: &JobResult) -> String {
+        job_report(r, Some("acq result 4 --json"))
+    }
+
+    /// A restart's deferred failure (the sentence the daemon installs mid
+    /// fan-out) with a failed child keeps its warning and its remedy, and
+    /// the child's row follows it.
+    #[test]
+    fn a_deferred_parent_failure_keeps_its_words_beside_a_failed_childs_row() {
+        let error = "interrupted by a daemon restart mid fan-out: the children submitted \
+                     before the restart ran (their responses are in the store), but the full \
+                     child set is unknown — resubmit to complete it";
+        let text = text_of(&parent_failed(error, vec![7]));
+        assert!(
+            text.starts_with(&format!("job 4 failed: {error}\n")),
+            "{text}"
+        );
+        assert!(text.contains("resubmit"), "{text}");
+        assert!(
+            text.contains("job 7  stash Standard/t9  GET /stash/Standard/t9 returned 404"),
+            "{text}"
+        );
+    }
+
+    /// The ordinary case: the daemon's count sentence once, then the rows;
+    /// no count of the renderer's own.
+    #[test]
+    fn a_failed_apply_prints_the_daemons_sentence_once_and_the_rows() {
+        let text = text_of(&parent_failed("1 of 3 child jobs failed, 2 done", vec![7]));
+        assert_eq!(
+            text,
+            "job 4 failed: 1 of 3 child jobs failed, 2 done\n  \
+             job 7  stash Standard/t9  GET /stash/Standard/t9 returned 404\n"
+        );
+        assert_eq!(text.matches("child jobs failed").count(), 1);
+    }
+
+    /// More failed ids than detailed rows: the rest are counted, and the
+    /// line names where every id is listed — the JSON's tally, which a
+    /// ledger read has too, never a live-only listing; with no command,
+    /// the count ends the line.
+    #[test]
+    fn failed_children_past_the_rows_are_counted_with_where_every_id_is() {
+        let result = parent_failed("3 of 5 child jobs failed, 2 done", vec![7, 8, 9]);
+        let text = text_of(&result);
+        assert!(
+            text.ends_with("  and 2 more failed; `acq result 4 --json` lists every id\n"),
+            "{text}"
+        );
+        let bare = job_report(&result, None);
+        assert!(bare.ends_with("  and 2 more failed\n"), "{bare}");
+    }
+
+    /// C144 (a failure that kept what its job fetched says where): with
+    /// the command that shows the result, the line names it; with none,
+    /// the line says what it fetched is kept, and no more.
+    #[test]
+    fn c144_a_kept_fetch_is_said_with_its_command_and_with_none() {
+        let mut result = parent_failed("1 of 1 child jobs failed", vec![7]);
+        if let Outcome::Failure { payload, .. } = &mut result.outcome {
+            *payload = Some(json!({ "kept": true }));
+        }
+        let first = |text: String| text.lines().nth(1).unwrap().to_string();
+        assert_eq!(
+            first(text_of(&result)),
+            "  what it fetched is kept with the result: `acq result 4 --json` shows it"
+        );
+        assert_eq!(
+            first(job_report(&result, None)),
+            "  what it fetched is kept with the result"
+        );
+    }
+
+    /// A surface that spells a job's result as a request, and nothing
+    /// else.
+    struct Results;
+
+    impl Surface for Results {
+        fn words(&self, e: &anyhow::Error) -> String {
+            e.to_string()
+        }
+
+        fn request(&self, way: &Way) -> Option<(Value, Option<&'static str>)> {
+            match way {
+                Way::Result { id, .. } => Some((json!(format!("result {id}")), None)),
+                _ => None,
+            }
+        }
+    }
+
+    /// C165 and C143: a failure with several ways on, offered by a
+    /// surface that spells them, says its reason and the first's command
+    /// line and counts none of the rest (that count is a surface's own);
+    /// never offered, it says its reason alone.
+    #[test]
+    fn c165_a_failures_way_on_says_its_reason_offered_or_not() {
+        let child = |job_id: u64| FailedChild {
+            job_id,
+            kind: "stash".into(),
+            target: format!("Standard/t{job_id}"),
+            error: "returned 404".into(),
+        };
+        let failed = vec![child(7), child(8), child(9)];
+        let outcome = Outcome::failure(FailureKind::Children, "3 of 5 child jobs failed, 2 done");
+        let way_on = crate::jobs::way_on(&outcome, 4, None, None, &failed);
+        let result = JobResult {
+            job_id: 4,
+            account: None,
+            outcome,
+            times: Default::default(),
+            failed_children: failed,
+            skipped_children: Vec::new(),
+            offers: Vec::new(),
+            way_on,
+            kind: None,
+        };
+        let reason = "its children failed; each failed child's own result says why";
+        assert_eq!(way_on_said(&result), format!("  {reason}\n"));
+        let offered = result.offered(&Results);
+        assert_eq!(offered.offers.len(), 3);
+        assert_eq!(way_on_said(&offered), format!("  {reason}: `result 7`\n"));
+    }
+
+    /// C111: the line an admitted apply says before its wait, with the
+    /// caller's way to wait for the job holding a spent request and with
+    /// none; what the budget left out before the job's id (C42).
+    #[test]
+    fn the_applying_line_says_the_spent_and_the_callers_wait() {
+        let plan = plan();
+        let spent = Spent {
+            action: plan.actions[0].clone(),
+            by: SpentBy::Queued {
+                job_id: 9,
+                parent: None,
+            },
+        };
+        let submitted = |spent: Vec<Spent>, left_out| Submitted {
+            job_id: 12,
+            account: "Alice#1234".into(),
+            requests: 3,
+            spent,
+            skipped: crate::Skipped::of(&plan),
+            left_out,
+        };
+        assert_eq!(
+            applying_line(&submitted(Vec::new(), Some(4)), &plan, 2_000, ""),
+            "applying 3 requests (4 more left out by the budget) as job 12"
+        );
+        let held = submitted(vec![spent], None);
+        let total = plan.actions.len();
+        assert_eq!(
+            applying_line(&held, &plan, 2_000, " (`acq result 9 --wait`)"),
+            format!(
+                "applying 3 requests as job 12 (1 of the plan's {total} already spent: \
+                 1 waiting or running in job 9 (`acq result 9 --wait`))"
+            )
+        );
+        assert_eq!(
+            applying_line(&held, &plan, 2_000, ""),
+            format!(
+                "applying 3 requests as job 12 (1 of the plan's {total} already spent: \
+                 1 waiting or running in job 9)"
+            )
+        );
+    }
+
+    #[test]
+    fn store_changes_render_nonzero_kinds_only() {
+        let none = StoreChanges {
+            responses: 3,
+            ..Default::default()
+        };
+        assert_eq!(
+            changes_line(&none, Some("acq store events --account a")),
+            "changed: no items — 3 responses recorded, nothing added, changed, moved, or removed"
+        );
+        let some = StoreChanges {
+            responses: 112,
+            added: 98,
+            changed: 0,
+            moved: 2,
+            removed: 0,
+            locations: 5,
+        };
+        assert_eq!(
+            changes_line(&some, Some("acq store events --account a")),
+            "changed: +98 added, >2 moved at 5 locations since the apply started; 112 responses recorded (acq store events --account a)"
+        );
+        assert_eq!(
+            changes_line(&some, None),
+            "changed: +98 added, >2 moved at 5 locations since the apply started; 112 responses recorded"
+        );
+    }
+
+    /// C53 (the next action): what is left, with the command that plans
+    /// it and with none, under no budget and under one (C42); nothing
+    /// left reads the same either way.
+    #[test]
+    fn what_is_left_is_said_with_its_command_and_with_none() {
+        let mut plan = plan();
+        let command = Some("acq refresh --plan --account a");
+        assert_eq!(
+            remaining_said(Some(0), &plan, command).as_deref(),
+            Some("left: nothing — every covered entry is fresh")
+        );
+        assert_eq!(
+            remaining_said(Some(0), &plan, None).as_deref(),
+            Some("left: nothing — every covered entry is fresh")
+        );
+        assert_eq!(remaining_said(None, &plan, command), None);
+        assert_eq!(
+            remaining_said(Some(3), &plan, command).as_deref(),
+            Some(
+                "next: `acq refresh --plan --account a` — 3 requests more are planned now (what \
+                 this apply revealed, such as a map or unique tab's substashes, what it left \
+                 undone, or what went stale since); plan and apply until the plan says nothing \
+                 to do"
+            )
+        );
+        assert_eq!(
+            remaining_said(Some(3), &plan, None).as_deref(),
+            Some(
+                "left: 3 requests more are planned now (what this apply revealed, such as a map \
+                 or unique tab's substashes, what it left undone, or what went stale since)"
+            )
+        );
+        plan.budget = Some(PlanBudget {
+            max_requests: std::num::NonZeroU64::new(2).unwrap(),
+            left_out: 0,
+        });
+        assert_eq!(
+            remaining_said(Some(3), &plan, command).as_deref(),
+            Some(
+                "next: `acq refresh --plan --account a` — 3 requests more are planned now in all, \
+                 and that command plans the first 2 of them (what this apply revealed, such as a \
+                 map or unique tab's substashes, what its budget left out, what it left undone, \
+                 or what went stale since); plan and apply until the plan says nothing to do"
+            )
+        );
+        assert_eq!(
+            remaining_said(Some(3), &plan, None).as_deref(),
+            Some(
+                "left: 3 requests more are planned now in all (what this apply revealed, such as \
+                 a map or unique tab's substashes, what its budget left out, what it left undone, \
+                 or what went stale since)"
+            )
+        );
+    }
+
+    /// The facts line names each listing's age, so two
+    /// listings in one second and two a second apart read one shape; a
+    /// fold on equal ages made the line hang on the clock.
+    #[test]
+    fn the_facts_line_reads_one_shape_whether_the_listings_share_a_second() {
+        let read = |stash_at: i64, characters_at: i64| {
+            let mut plan = plan();
+            plan.basis.stash_listing = Some(ListingBasis {
+                response_id: 1,
+                fetched_at: stash_at,
+            });
+            plan.basis.character_listing = Some(ListingBasis {
+                response_id: 2,
+                fetched_at: characters_at,
+            });
+            facts_line(&plan, plan.generated_at)
+        };
+        let at = plan().generated_at;
+        assert_eq!(
+            read(at - 5, at - 5),
+            "facts: stash listed 5s before the plan; characters listed 5s before the plan; plan made 0s ago\n"
+        );
+        assert_eq!(
+            read(at - 5, at - 6),
+            "facts: stash listed 5s before the plan; characters listed 6s before the plan; plan made 0s ago\n"
+        );
+    }
+
+    #[test]
+    fn an_empty_plan_says_what_is_fresh() {
+        let mut plan = plan();
+        plan.skipped_tabs = (0..69)
+            .map(|i| acquisition_plan::SkippedTab {
+                id: format!("t{i}"),
+                name: String::new(),
+                reason: SkipReason::Fresh { age_seconds: 60 },
+            })
+            .collect();
+        plan.skipped_characters = (0..41)
+            .map(|i| acquisition_plan::SkippedCharacter {
+                id: format!("c{i}"),
+                name: String::new(),
+                reason: CharacterSkipReason::Fresh { age_seconds: 60 },
+            })
+            .collect();
+        plan.actions.clear();
+        plan.logical_requests = 0;
+        let text = render_nothing_to_do(&plan, plan.generated_at, false);
+        assert_eq!(
+            text,
+            "nothing to do in Standard: 69 tabs and 41 characters are fresh (under 1h)\n"
+        );
+        assert_eq!(
+            render_nothing_to_do(&plan, plan.generated_at + 7_200, false),
+            "nothing to do in Standard: this 2h-old plan found 69 tabs and 41 characters fresh (under 1h)\n"
+        );
+
+        plan.skipped_tabs.push(acquisition_plan::SkippedTab {
+            id: "folder".into(),
+            name: "Container".into(),
+            reason: SkipReason::Folder,
+        });
+        assert_eq!(
+            render_nothing_to_do(&plan, plan.generated_at, false),
+            concat!(
+                "nothing to do in Standard: covered entries are fresh (under 1h) or do not need fetching\n",
+                "skipped 70 tabs: 69 fresh, 1 folder — container only\n",
+                "skipped 41 characters: 41 fresh\n",
+            )
+        );
+
+        plan.skipped_tabs.retain(|tab| tab.id == "folder");
+        plan.skipped_characters.clear();
+        assert_eq!(
+            render_nothing_to_do(&plan, plan.generated_at, false),
+            concat!(
+                "nothing to do in Standard: covered entries do not need fetching\n",
+                "skipped 1 tab: 1 folder — container only\n",
+            )
+        );
+    }
 }

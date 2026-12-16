@@ -29,9 +29,10 @@
 //!   target and error — never a bare id list — and the daemon log path
 //!   follows; a parent's failure expands its failed children inline (ten
 //!   at most, then a count of the rest and `acq result <id> --json`,
-//!   which lists every id: `job_report`), and `failed_ids` is sorted at
-//!   the source. Never fetched renders `-`; a fetched body that carried no
-//!   items renders `0` and the footer counts those rows; an empty plan
+//!   which lists every id: `acquisition_verbs::words::job_report`), and
+//!   `failed_ids` is sorted at the source. Never fetched renders `-`; a
+//!   fetched body that carried no items renders `0` and the footer counts
+//!   those rows; an empty plan
 //!   says what is fresh and for how long; a missing quote says `no daemon
 //!   running` once, without an OS error string (`--plan` never spawns).
 //!   Column widths come from the data (capped, with `…` when cut), never
@@ -68,16 +69,19 @@ use std::num::NonZeroU64;
 
 use acquisition_plan::pricing::Expect;
 use acquisition_plan::{
-    CharacterSkipReason, FetchReason, LeagueNote, ListingReason, PlanNotes, PolicyWrite,
-    RefreshAction, RefreshPlan, SkipReason, Spent,
+    FetchReason, LeagueNote, ListingReason, PlanNotes, PolicyWrite, RefreshAction, RefreshPlan,
+    Spent,
 };
 use acquisition_protocol::job::Outcome;
 use acquisition_protocol::protocol::{Quote, QuoteScope};
 use acquisition_protocol::realm::Realm;
 use acquisition_store::Selector;
-use acquisition_verbs::refresh::{PlanSpans, holding_jobs, spent_phrase};
+use acquisition_verbs::refresh::{PlanSpans, holding_jobs};
 use acquisition_verbs::refusal::Way;
-use acquisition_verbs::{Apply, Planned, QuoteNote, StoreChanges, UncoveredTabs};
+use acquisition_verbs::words::{
+    changes_line, dur, facts_line, render_nothing_to_do, render_skips, requests,
+};
+use acquisition_verbs::{Apply, Planned, QuoteNote, UncoveredTabs};
 use anyhow::{Context, Result, bail};
 use serde_json::Value;
 
@@ -627,26 +631,16 @@ async fn apply_plan(
     let Some(before) = before else {
         bail!("the apply was submitted with no store watermark to say what landed from");
     };
-    let id = submitted.job_id;
     if !json {
-        let sending = requests(submitted.requests as u64);
-        // C42: what the plan's budget left out, said where anything was,
-        // before the job's id, so no count stands beside an id
-        let left = match submitted.left_out {
-            Some(n) if n > 0 => format!(" ({n} more left out by the budget)"),
-            _ => String::new(),
-        };
-        if submitted.spent.is_empty() {
-            println!("applying {sending}{left} as job {id}");
-        } else {
-            println!(
-                "applying {sending}{left} as job {id} ({} of the plan's {} already spent: {}{})",
-                submitted.spent.len(),
-                plan.actions.len(),
-                spent_phrase(&submitted.spent, acquisition_store::now()),
-                wait_hint(&submitted.spent)
-            );
-        }
+        println!(
+            "{}",
+            acquisition_verbs::words::applying_line(
+                &submitted,
+                &plan,
+                acquisition_store::now(),
+                &wait_hint(&submitted.spent)
+            )
+        );
     }
     let mut progress = crate::jobs_cmd::Progressor::new();
     let mut report = |p: &acquisition_verbs::Progress| progress.report(p);
@@ -672,12 +666,18 @@ async fn apply_plan(
     // for a success, stderr for a failure or a cancel, which left nothing
     // on stdout to use; a failure's way on after it, as `acq
     // result` says it. What the store took is stdout either way.
-    let mut report = crate::jobs_cmd::job_report(&landed.result);
+    let mut report = crate::jobs_cmd::report(&landed.result);
     report.push_str(&crate::jobs_cmd::way_on_line(&landed.result));
+    // the events' read as the apply's account
+    let events = format!(
+        "acq store events {}",
+        crate::price_cmd::write_flags(&account)
+    );
+    let changes = changes_line(&landed.store_changes, Some(&events));
     match landed.result.outcome {
         Outcome::Success { .. } => {
             print!("{report}");
-            println!("{}", changes_line(&landed.store_changes, &account));
+            println!("{changes}");
             if let Some(line) = remaining_line(landed.remaining_requests, &plan, &account) {
                 println!("{line}");
             }
@@ -685,7 +685,7 @@ async fn apply_plan(
         }
         Outcome::Failure { .. } => {
             eprint!("{report}");
-            println!("{}", changes_line(&landed.store_changes, &account));
+            println!("{changes}");
             if let Some(log) = crate::daemon_cmd::daemon_log_path(&mut client).await {
                 eprintln!("daemon log: {log}");
             }
@@ -695,7 +695,7 @@ async fn apply_plan(
         // its end is reported as a cancellation's is, as no success
         Outcome::Cancelled | Outcome::Skipped { .. } => {
             eprint!("{report}");
-            println!("{}", changes_line(&landed.store_changes, &account));
+            println!("{changes}");
             Err(crate::terminal::AlreadyReported.into())
         }
     }
@@ -710,83 +710,24 @@ fn wait_hint(spent: &[Spent]) -> String {
     }
 }
 
-/// The apply's last line (C53: the next action): what a plan compiled
-/// now would still fetch, or that nothing is left. The command carries
-/// the account the apply ran as and the plan's realm and league, so it
-/// plans the league just applied as printed whatever else is known, and
-/// the budget the plan was compiled under (C42), so the next plan is cut
-/// as this one was.
-///
-/// `remaining` is what is left in all, under no budget: beside a command
-/// that carries one, the line says so, and how many of them that command
-/// plans.
+/// The apply's last line (C53: the next action), the verbs' words
+/// ([`acquisition_verbs::words::remaining_said`]) with this terminal's
+/// command: it carries the account the apply ran as and the plan's realm
+/// and league, so it plans the league just applied as printed whatever
+/// else is known, and the budget the plan was compiled under (C42), so
+/// the next plan is cut as this one was.
 fn remaining_line(
     remaining: Option<u64>,
     plan: &RefreshPlan,
     account: &Selector,
 ) -> Option<String> {
-    let max_requests = plan.budget.map(|b| b.max_requests);
     let command = crate::terminal::printed_line(&crate::terminal::way_words(&Way::RefreshPlan {
         account: account.clone(),
         realm: plan.realm,
         league: plan.league.clone(),
-        max_requests,
+        max_requests: plan.budget.map(|b| b.max_requests),
     }));
-    Some(match (remaining?, max_requests) {
-        (0, _) => "left: nothing — every covered entry is fresh".into(),
-        (n, None) => format!(
-            "next: `{command}` — {} more are planned now (what this apply revealed, \
-             such as a map or unique tab's substashes, what it left undone, or what went stale \
-             since); plan and apply until the plan says nothing to do",
-            requests(n)
-        ),
-        (n, Some(max)) => format!(
-            "next: `{command}` — {} more are planned now in all, and that command plans {} \
-             (what this apply revealed, such as a map or unique tab's substashes, what its \
-             budget left out, what it left undone, or what went stale since); plan and apply \
-             until the plan says nothing to do",
-            requests(n),
-            match max.get() {
-                max if max < n => format!("the first {max} of them"),
-                _ => "them all".to_string(),
-            }
-        ),
-    })
-}
-
-/// `changed: +98 items added, 3 changed at 5 locations; 112 responses
-/// recorded (acq store events --account a)` — nonzero kinds only, the
-/// events' read as `account`, the apply's.
-fn changes_line(changes: &StoreChanges, account: &str) -> String {
-    let mut parts = Vec::new();
-    if changes.added > 0 {
-        parts.push(format!("+{} added", changes.added));
-    }
-    if changes.changed > 0 {
-        parts.push(format!("~{} changed", changes.changed));
-    }
-    if changes.moved > 0 {
-        parts.push(format!(">{} moved", changes.moved));
-    }
-    if changes.removed > 0 {
-        parts.push(format!("-{} removed", changes.removed));
-    }
-    let responses = format!(
-        "{} response{} recorded",
-        changes.responses,
-        if changes.responses == 1 { "" } else { "s" }
-    );
-    if parts.is_empty() {
-        format!("changed: no items — {responses}, nothing added, changed, moved, or removed")
-    } else {
-        format!(
-            "changed: {} at {} location{} since the apply started; {responses} (acq store events {})",
-            parts.join(", "),
-            changes.locations,
-            if changes.locations == 1 { "" } else { "s" },
-            crate::price_cmd::write_flags(account)
-        )
-    }
+    acquisition_verbs::words::remaining_said(remaining, plan, Some(&command))
 }
 
 /// The CLI's own check before the layer's staleness gate (C44): a
@@ -817,10 +758,6 @@ fn check_flags(
 }
 
 // ---- rendering --------------------------------------------------------------
-
-fn requests(n: u64) -> String {
-    format!("{n} request{}", if n == 1 { "" } else { "s" })
-}
 
 /// Two-column lines padded to the widest left column (capped), so reasons
 /// line up under each other without truncating a name.
@@ -965,61 +902,6 @@ fn render_header(plan: &RefreshPlan, now: i64, audit: bool) -> String {
         acquisition_store::age::span_ago(spans.plan)
     ));
     out
-}
-
-/// The plan's facts line: how old each listing it reads was when it was
-/// planned, said before the plan, and the plan's own age at `now`, the
-/// answer's time (C53, one clock per age, named where it is not the
-/// answer's; otherwise two applies of one file minutes apart both say
-/// `stash listed 53s ago`). Printed on every text path of a plan, the
-/// nothing-to-do path included.
-fn facts_line(plan: &RefreshPlan, now: i64) -> String {
-    let has_tabs = plan.actions.iter().any(|a| {
-        matches!(
-            a,
-            RefreshAction::ListStashes { .. }
-                | RefreshAction::FetchTab { .. }
-                | RefreshAction::FetchSubstash { .. }
-        )
-    }) || !plan.skipped_tabs.is_empty()
-        || !plan.unknown_tabs.is_empty();
-    let has_characters = plan.actions.iter().any(|a| {
-        matches!(
-            a,
-            RefreshAction::ListCharacters { .. } | RefreshAction::FetchCharacter { .. }
-        )
-    }) || !plan.skipped_characters.is_empty()
-        || !plan.unknown_characters.is_empty();
-    let spans = PlanSpans::of(plan, now);
-    let stash_age = spans.stash_listing.map(dur);
-    let character_age = spans.character_listing.map(dur);
-    // Each listing keeps its own age, even when the two agree: a fold
-    // on equal ages printed one shape or the other by which second
-    // each listing landed in, and the store holds no fact
-    // that ties the two, which are always two responses.
-    let facts = match (has_tabs, has_characters, stash_age, character_age) {
-        (true, true, stash, characters) => format!(
-            "stash {}; characters {}",
-            basis_age(stash),
-            basis_age(characters)
-        ),
-        (true, false, stash, _) => format!("stash {}", basis_age(stash)),
-        (false, true, _, characters) => {
-            format!("characters {}", basis_age(characters))
-        }
-        (false, false, _, _) => "no covered facts".into(),
-    };
-    format!(
-        "facts: {facts}; plan made {}\n",
-        acquisition_store::age::span_ago(spans.plan)
-    )
-}
-
-fn basis_age(age: Option<String>) -> String {
-    age.map_or_else(
-        || "never listed".into(),
-        |age| format!("listed {age} before the plan"),
-    )
 }
 
 /// The verdict line over the actions: the counts, the wire range, and the
@@ -1227,144 +1109,6 @@ fn uncovered_line(uncovered: Option<&UncoveredTabs>, account: Option<&str>) -> S
         ),
         _ => String::new(),
     }
-}
-
-/// The skip and unknown-id lines, one per facet — counts by reason; the
-/// per-entity detail is in the envelope.
-fn render_skips(plan: &RefreshPlan, audit: bool) -> String {
-    let mut out = String::new();
-    if !plan.skipped_tabs.is_empty() {
-        out.push_str(&format!("{}\n", summarize_skipped_tabs(plan, audit)));
-    }
-    if !plan.unknown_tabs.is_empty() {
-        if audit {
-            out.push_str(&format!(
-                "policy names {} tab id(s) the facts lack (reported, never fetched): {}\n",
-                plan.unknown_tabs.len(),
-                plan.unknown_tabs.join(", ")
-            ));
-        } else {
-            out.push_str(&format!(
-                "unknown tabs (not fetched): {}\n",
-                plan.unknown_tabs.join(", ")
-            ));
-        }
-    }
-    if !plan.skipped_characters.is_empty() {
-        out.push_str(&format!("{}\n", summarize_skipped_characters(plan, audit)));
-    }
-    if !plan.unknown_characters.is_empty() {
-        if audit {
-            out.push_str(&format!(
-                "policy names {} character id(s) the facts lack (reported, never fetched): {}\n",
-                plan.unknown_characters.len(),
-                plan.unknown_characters.join(", ")
-            ));
-        } else {
-            out.push_str(&format!(
-                "unknown characters (not fetched): {}\n",
-                plan.unknown_characters.join(", ")
-            ));
-        }
-    }
-    out
-}
-
-/// What a plan with no actions says, the facts line under its first
-/// line where `facts` (every path but the audit view, whose header says
-/// its basis).
-fn render_nothing_to_do(plan: &RefreshPlan, now: i64, facts: bool) -> String {
-    let said = nothing_to_do(plan, now);
-    match said.split_once('\n') {
-        Some((first, rest)) if facts => format!("{first}\n{}{rest}", facts_line(plan, now)),
-        _ => said,
-    }
-}
-
-/// The no-op apply's text: what is fresh and for how long, then the claim.
-fn nothing_to_do(plan: &RefreshPlan, now: i64) -> String {
-    // the league the claim is about, as every line about its work names it
-    let head = format!(
-        "nothing to do in {}{}",
-        acquisition_verbs::words::realm_prefix(plan.realm),
-        plan.league
-    );
-    let fresh_tabs = plan
-        .skipped_tabs
-        .iter()
-        .filter(|t| matches!(t.reason, SkipReason::Fresh { .. }))
-        .count();
-    let fresh_characters = plan
-        .skipped_characters
-        .iter()
-        .filter(|c| matches!(c.reason, CharacterSkipReason::Fresh { .. }))
-        .count();
-    let mut fresh = Vec::new();
-    if fresh_tabs > 0 {
-        fresh.push(plural(fresh_tabs, "tab", "tabs"));
-    }
-    if fresh_characters > 0 {
-        fresh.push(plural(fresh_characters, "character", "characters"));
-    }
-    let only_fresh = fresh_tabs == plan.skipped_tabs.len()
-        && fresh_characters == plan.skipped_characters.len()
-        && plan.unknown_tabs.is_empty()
-        && plan.unknown_characters.is_empty();
-    if !fresh.is_empty() && only_fresh {
-        let plan_age = PlanSpans::of(plan, now).plan;
-        if plan_age >= 90 {
-            return format!(
-                "{head}: this {}-old plan found {} fresh (under {})\n",
-                dur(plan_age),
-                fresh.join(" and "),
-                policy_window(plan.max_age_seconds)
-            );
-        }
-        return format!(
-            "{head}: {} {} fresh (under {})\n",
-            fresh.join(" and "),
-            if fresh_tabs + fresh_characters == 1 {
-                "is"
-            } else {
-                "are"
-            },
-            policy_window(plan.max_age_seconds)
-        );
-    }
-    let plan_age = PlanSpans::of(plan, now).plan;
-    let has_covered_entries = !plan.skipped_tabs.is_empty() || !plan.skipped_characters.is_empty();
-    let mut out = if has_covered_entries && plan_age < 90 {
-        if fresh.is_empty() {
-            format!("{head}: covered entries do not need fetching\n")
-        } else {
-            format!(
-                "{head}: covered entries are fresh (under {}) or do not need fetching\n",
-                policy_window(plan.max_age_seconds)
-            )
-        }
-    } else if has_covered_entries {
-        if fresh.is_empty() {
-            format!(
-                "{head}: this {}-old plan found covered entries that did not need fetching\n",
-                dur(plan_age)
-            )
-        } else {
-            format!(
-                "{head}: this {}-old plan found covered entries fresh (under {}) or not needing a fetch\n",
-                dur(plan_age),
-                policy_window(plan.max_age_seconds)
-            )
-        }
-    } else if plan_age < 90 {
-        format!("{head}: no requests authorized\n")
-    } else {
-        format!(
-            "{head}: this {}-old plan authorizes no requests\n",
-            dur(plan_age)
-        )
-    };
-    out.push_str(&render_skips(plan, false));
-    out
 }
 
 /// One fetch in a group, for the grouped renderer.
@@ -1800,24 +1544,6 @@ fn compact_label(name: &str) -> &str {
     if name.is_empty() { "(unnamed)" } else { name }
 }
 
-/// A saturated age from the planner, human-shaped: "45s", "12m", "3h",
-/// "9d" — the store's one vocabulary (C53), its bare span.
-fn dur(seconds: i64) -> String {
-    acquisition_store::age::span(seconds)
-}
-
-fn policy_window(seconds: u32) -> String {
-    if seconds >= 86_400 && seconds.is_multiple_of(86_400) {
-        format!("{}d", seconds / 86_400)
-    } else if seconds >= 3_600 && seconds.is_multiple_of(3_600) {
-        format!("{}h", seconds / 3_600)
-    } else if seconds >= 60 && seconds.is_multiple_of(60) {
-        format!("{}m", seconds / 60)
-    } else {
-        format!("{seconds}s")
-    }
-}
-
 fn stale(age_seconds: i64) -> String {
     format!("stale for {}", dur(age_seconds))
 }
@@ -1837,114 +1563,6 @@ fn fetch_why(reason: &FetchReason) -> String {
             format!("listing says league {listed}, last fetch said {held}")
         }
     }
-}
-
-/// One line of counts by reason — a real account skips dozens of fresh
-/// characters, and the full per-character detail is in the JSON envelope.
-fn summarize_skipped_characters(plan: &RefreshPlan, audit: bool) -> String {
-    let (mut fresh, mut awaiting, mut no_league, mut deleted, mut expired) =
-        (0usize, 0usize, 0usize, 0usize, 0usize);
-    for c in &plan.skipped_characters {
-        match c.reason {
-            CharacterSkipReason::Fresh { .. } => fresh += 1,
-            CharacterSkipReason::AwaitingListing => awaiting += 1,
-            CharacterSkipReason::NoLeague => no_league += 1,
-            CharacterSkipReason::Deleted => deleted += 1,
-            CharacterSkipReason::Expired => expired += 1,
-        }
-    }
-    let mut parts = Vec::new();
-    if fresh > 0 {
-        parts.push(format!("{fresh} fresh"));
-    }
-    if awaiting > 0 {
-        parts.push(format!("{awaiting} awaiting the listing"));
-    }
-    if no_league > 0 {
-        parts.push(format!(
-            "{no_league} with no league — outside every league's coverage"
-        ));
-    }
-    if deleted > 0 {
-        parts.push(format!("{deleted} listed as deleted — never fetched"));
-    }
-    if expired > 0 {
-        parts.push(format!("{expired} listed as expired — never fetched"));
-    }
-    let noun = if audit {
-        "covered character(s)"
-    } else if plan.skipped_characters.len() == 1 {
-        "character"
-    } else {
-        "characters"
-    };
-    let detail = if audit {
-        " (per-character reasons in --json)"
-    } else {
-        ""
-    };
-    format!(
-        "skipped {} {noun}: {}{detail}",
-        plan.skipped_characters.len(),
-        parts.join(", ")
-    )
-}
-
-/// One line of counts by reason — a real league skips hundreds of fresh
-/// tabs, and the full per-tab detail is in the JSON envelope.
-fn summarize_skipped_tabs(plan: &RefreshPlan, audit: bool) -> String {
-    let (mut fresh, mut folders, mut awaiting, mut orphaned, mut empty) =
-        (0usize, 0usize, 0usize, 0usize, 0usize);
-    for tab in &plan.skipped_tabs {
-        match tab.reason {
-            SkipReason::Fresh { .. } => fresh += 1,
-            SkipReason::Folder => folders += 1,
-            SkipReason::AwaitingListing => awaiting += 1,
-            SkipReason::OrphanedParent { .. } => orphaned += 1,
-            SkipReason::EmptyStub => empty += 1,
-        }
-    }
-    let mut parts = Vec::new();
-    if fresh > 0 {
-        parts.push(format!("{fresh} fresh"));
-    }
-    if folders > 0 {
-        parts.push(format!(
-            "{} — {} only",
-            plural(folders, "folder", "folders"),
-            if folders == 1 {
-                "container"
-            } else {
-                "containers"
-            }
-        ));
-    }
-    if awaiting > 0 {
-        parts.push(format!("{awaiting} awaiting the listing"));
-    }
-    if orphaned > 0 {
-        parts.push(format!("{orphaned} with an off-record parent"));
-    }
-    if empty > 0 {
-        parts.push(format!("{empty} empty substash stub(s) — nothing to fetch"));
-    }
-    let noun = if audit {
-        "covered tab(s)"
-    } else if plan.skipped_tabs.len() == 1 {
-        "tab"
-    } else {
-        "tabs"
-    };
-    let detail = if audit {
-        " (per-tab reasons in --json)"
-    } else {
-        ""
-    };
-    format!(
-        "skipped {} {noun}: {}{detail}",
-        plan.skipped_tabs.len(),
-        parts.join(", ")
-    )
 }
 
 /// The decision view's quote line: the cause, read from the note's
@@ -2111,6 +1729,7 @@ fn render_scope(scope: &QuoteScope, width: usize, expand: bool) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use acquisition_plan::SkipReason;
     use acquisition_store::{
         AnnotationRow, ListingBasis, RefreshSnapshot, SYNC_POLICY_KEY, SYNC_POLICY_KIND,
         SYNC_POLICY_SCOPE, TabSnapshot,
@@ -2175,39 +1794,6 @@ mod tests {
         assert!(err.to_string().contains("Standard"), "{err}");
         let err = check_flags(&plan, Some(Realm::Xbox), None).unwrap_err();
         assert!(err.to_string().contains("--realm xbox"), "{err}");
-    }
-
-    /// The facts line names each listing's age, so two
-    /// listings in one second and two a second apart read one shape; a
-    /// fold on equal ages made the line hang on the clock.
-    #[test]
-    fn the_facts_line_reads_one_shape_whether_the_listings_share_a_second() {
-        let read = |stash_at: i64, characters_at: i64| {
-            let mut plan = tiny_plan();
-            plan.basis.stash_listing = Some(ListingBasis {
-                response_id: 1,
-                fetched_at: stash_at,
-            });
-            plan.basis.character_listing = Some(ListingBasis {
-                response_id: 2,
-                fetched_at: characters_at,
-            });
-            let header = render_header(&plan, plan.generated_at, false);
-            header
-                .lines()
-                .find(|l| l.starts_with("facts: "))
-                .unwrap()
-                .to_string()
-        };
-        let at = tiny_plan().generated_at;
-        assert_eq!(
-            read(at - 5, at - 5),
-            "facts: stash listed 5s before the plan; characters listed 5s before the plan; plan made 0s ago"
-        );
-        assert_eq!(
-            read(at - 5, at - 6),
-            "facts: stash listed 5s before the plan; characters listed 6s before the plan; plan made 0s ago"
-        );
     }
 
     // ---- C53: decision, audit and contract views ----
@@ -2734,58 +2320,20 @@ mod tests {
         }
     }
 
+    /// A plan with nothing to do says so (its words are the verbs',
+    /// `words::tests::an_empty_plan_says_what_is_fresh`), names no apply,
+    /// and still says why no quote stands, as the plan's JSON says beside
+    /// it.
     #[test]
-    fn an_empty_plan_says_what_is_fresh() {
+    fn an_empty_plans_text_names_no_apply_and_says_why_no_quote() {
         let mut plan = tiny_plan();
-        plan.skipped_tabs = (0..69)
-            .map(|i| acquisition_plan::SkippedTab {
-                id: format!("t{i}"),
-                name: String::new(),
-                reason: SkipReason::Fresh { age_seconds: 60 },
-            })
-            .collect();
-        plan.skipped_characters = (0..41)
-            .map(|i| acquisition_plan::SkippedCharacter {
-                id: format!("c{i}"),
-                name: String::new(),
-                reason: CharacterSkipReason::Fresh { age_seconds: 60 },
-            })
-            .collect();
-        plan.actions.clear();
-        plan.logical_requests = 0;
-        let text = render_nothing_to_do(&plan, plan.generated_at, false);
-        assert_eq!(
-            text,
-            "nothing to do in Standard: 69 tabs and 41 characters are fresh (under 1h)\n"
-        );
-        assert_eq!(
-            render_nothing_to_do(&plan, plan.generated_at + 7_200, false),
-            "nothing to do in Standard: this 2h-old plan found 69 tabs and 41 characters fresh (under 1h)\n"
-        );
-
-        plan.skipped_tabs.push(acquisition_plan::SkippedTab {
+        plan.skipped_tabs = vec![acquisition_plan::SkippedTab {
             id: "folder".into(),
             name: "Container".into(),
             reason: SkipReason::Folder,
-        });
-        assert_eq!(
-            render_nothing_to_do(&plan, plan.generated_at, false),
-            concat!(
-                "nothing to do in Standard: covered entries are fresh (under 1h) or do not need fetching\n",
-                "skipped 70 tabs: 69 fresh, 1 folder — container only\n",
-                "skipped 41 characters: 41 fresh\n",
-            )
-        );
-
-        plan.skipped_tabs.retain(|tab| tab.id == "folder");
-        plan.skipped_characters.clear();
-        assert_eq!(
-            render_nothing_to_do(&plan, plan.generated_at, false),
-            concat!(
-                "nothing to do in Standard: covered entries do not need fetching\n",
-                "skipped 1 tab: 1 folder — container only\n",
-            )
-        );
+        }];
+        plan.actions.clear();
+        plan.logical_requests = 0;
         let rendered = render_plan(
             &plan,
             Some(&QuoteNote::NoDaemon),
@@ -2798,35 +2346,9 @@ mod tests {
         );
         assert!(rendered.contains("nothing to do"), "{rendered}");
         assert!(!rendered.contains("next:"), "{rendered}");
-        // nothing to apply, and still why no quote stands, as the plan's
-        // JSON says beside it
         assert!(
             rendered.ends_with("\nquote: unavailable — no daemon running\n"),
             "{rendered}"
-        );
-    }
-
-    #[test]
-    fn store_changes_render_nonzero_kinds_only() {
-        let none = StoreChanges {
-            responses: 3,
-            ..Default::default()
-        };
-        assert_eq!(
-            changes_line(&none, "a"),
-            "changed: no items — 3 responses recorded, nothing added, changed, moved, or removed"
-        );
-        let some = StoreChanges {
-            responses: 112,
-            added: 98,
-            changed: 0,
-            moved: 2,
-            removed: 0,
-            locations: 5,
-        };
-        assert_eq!(
-            changes_line(&some, "a"),
-            "changed: +98 added, >2 moved at 5 locations since the apply started; 112 responses recorded (acq store events --account a)"
         );
     }
 }
