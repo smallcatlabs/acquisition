@@ -687,7 +687,7 @@ async fn apply_plan(
             eprint!("{report}");
             println!("{changes}");
             if let Some(log) = crate::daemon_cmd::daemon_log_path(&mut client).await {
-                eprintln!("daemon log: {log}");
+                eprintln!("{}", acquisition_verbs::words::daemon_log_line(&log));
             }
             Err(crate::terminal::AlreadyReported.into())
         }
@@ -980,7 +980,7 @@ pub(crate) fn render_plan(
             }
         }
         out.push_str(&budget_line(plan));
-        out.push_str(&render_skips(plan, expand));
+        out.push_str(&render_skips(plan, expand, Some("--json")));
     }
     out.push_str(&render_observed(
         plan,

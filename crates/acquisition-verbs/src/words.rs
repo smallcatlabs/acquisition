@@ -62,6 +62,12 @@ pub fn tabs_head(
     )
 }
 
+/// The line a failed apply ends with where the daemon reports its log:
+/// `log`, the path the running daemon opened, as it reports it (C83).
+pub fn daemon_log_line(log: &str) -> String {
+    format!("daemon log: {log}")
+}
+
 // ---- a plan's words ---------------------------------------------------------
 
 /// `1 request`, `3 requests`.
@@ -143,11 +149,16 @@ fn basis_age(age: Option<String>) -> String {
 }
 
 /// The skip and unknown-id lines, one per facet — counts by reason; the
-/// per-entity detail is in the envelope.
-pub fn render_skips(plan: &RefreshPlan, audit: bool) -> String {
+/// per-entity detail is in the envelope. `reasons`, where given, is the
+/// caller's way to the envelope's per-entity reasons, which the audit
+/// view's lines name.
+pub fn render_skips(plan: &RefreshPlan, audit: bool, reasons: Option<&str>) -> String {
     let mut out = String::new();
     if !plan.skipped_tabs.is_empty() {
-        out.push_str(&format!("{}\n", summarize_skipped_tabs(plan, audit)));
+        out.push_str(&format!(
+            "{}\n",
+            summarize_skipped_tabs(plan, audit, reasons)
+        ));
     }
     if !plan.unknown_tabs.is_empty() {
         if audit {
@@ -164,7 +175,10 @@ pub fn render_skips(plan: &RefreshPlan, audit: bool) -> String {
         }
     }
     if !plan.skipped_characters.is_empty() {
-        out.push_str(&format!("{}\n", summarize_skipped_characters(plan, audit)));
+        out.push_str(&format!(
+            "{}\n",
+            summarize_skipped_characters(plan, audit, reasons)
+        ));
     }
     if !plan.unknown_characters.is_empty() {
         if audit {
@@ -185,7 +199,7 @@ pub fn render_skips(plan: &RefreshPlan, audit: bool) -> String {
 
 /// One line of counts by reason — a real account skips dozens of fresh
 /// characters, and the full per-character detail is in the JSON envelope.
-fn summarize_skipped_characters(plan: &RefreshPlan, audit: bool) -> String {
+fn summarize_skipped_characters(plan: &RefreshPlan, audit: bool, reasons: Option<&str>) -> String {
     let (mut fresh, mut awaiting, mut no_league, mut deleted, mut expired) =
         (0usize, 0usize, 0usize, 0usize, 0usize);
     for c in &plan.skipped_characters {
@@ -222,10 +236,9 @@ fn summarize_skipped_characters(plan: &RefreshPlan, audit: bool) -> String {
     } else {
         "characters"
     };
-    let detail = if audit {
-        " (per-character reasons in --json)"
-    } else {
-        ""
+    let detail = match reasons.filter(|_| audit) {
+        Some(reasons) => format!(" (per-character reasons in {reasons})"),
+        None => String::new(),
     };
     format!(
         "skipped {} {noun}: {}{detail}",
@@ -236,7 +249,7 @@ fn summarize_skipped_characters(plan: &RefreshPlan, audit: bool) -> String {
 
 /// One line of counts by reason — a real league skips hundreds of fresh
 /// tabs, and the full per-tab detail is in the JSON envelope.
-fn summarize_skipped_tabs(plan: &RefreshPlan, audit: bool) -> String {
+fn summarize_skipped_tabs(plan: &RefreshPlan, audit: bool, reasons: Option<&str>) -> String {
     let (mut fresh, mut folders, mut awaiting, mut orphaned, mut empty) =
         (0usize, 0usize, 0usize, 0usize, 0usize);
     for tab in &plan.skipped_tabs {
@@ -279,10 +292,9 @@ fn summarize_skipped_tabs(plan: &RefreshPlan, audit: bool) -> String {
     } else {
         "tabs"
     };
-    let detail = if audit {
-        " (per-tab reasons in --json)"
-    } else {
-        ""
+    let detail = match reasons.filter(|_| audit) {
+        Some(reasons) => format!(" (per-tab reasons in {reasons})"),
+        None => String::new(),
     };
     format!(
         "skipped {} {noun}: {}{detail}",
@@ -386,7 +398,7 @@ fn nothing_to_do(plan: &RefreshPlan, now: i64) -> String {
             dur(plan_age)
         )
     };
-    out.push_str(&render_skips(plan, false));
+    out.push_str(&render_skips(plan, false, None));
     out
 }
 
@@ -977,23 +989,82 @@ mod tests {
         assert!(bare.ends_with("  and 2 more failed\n"), "{bare}");
     }
 
-    /// C144 (a failure that kept what its job fetched says where): with
-    /// the command that shows the result, the line names it; with none,
-    /// the line says what it fetched is kept, and no more.
+    /// C144 and C165: a failure whose body was not recorded kept what it
+    /// fetched with its result. With the command that shows the result,
+    /// the report names it; with none, the report still says what it
+    /// fetched is kept, since the way on stays silent for this kind and
+    /// the fact would otherwise be said nowhere.
     #[test]
-    fn c144_a_kept_fetch_is_said_with_its_command_and_with_none() {
-        let mut result = parent_failed("1 of 1 child jobs failed", vec![7]);
-        if let Outcome::Failure { payload, .. } = &mut result.outcome {
-            *payload = Some(json!({ "kept": true }));
+    fn c144_a_body_not_recorded_is_said_once_with_its_command_and_with_none() {
+        let mut outcome = Outcome::failure(
+            FailureKind::NotRecorded,
+            "the store could not record the body of GET /stash/Standard/t1",
+        );
+        if let Outcome::Failure { payload, .. } = &mut outcome {
+            *payload = Some(json!({ "stash": { "id": "t1" } }));
         }
-        let first = |text: String| text.lines().nth(1).unwrap().to_string();
+        let params = json!({ "league": "Standard", "id": "t1" });
+        let way_on = crate::jobs::way_on(&outcome, 4, None, Some(("stash", &params)), &[]);
+        assert!(way_on.is_some(), "a body not recorded has a way on");
+        let result = JobResult {
+            job_id: 4,
+            account: None,
+            outcome,
+            times: Default::default(),
+            failed_children: Vec::new(),
+            skipped_children: Vec::new(),
+            offers: Vec::new(),
+            way_on,
+            kind: None,
+        };
+        let head = "job 4 failed: the store could not record the body of GET /stash/Standard/t1\n";
+        for result in [result.clone(), result.offered(&Results)] {
+            let said = |command| job_report(&result, command) + &way_on_said(&result);
+            assert_eq!(
+                said(Some("acq result 4 --json")),
+                format!(
+                    "{head}  what it fetched is kept with the result: `acq result 4 --json` \
+                     shows it\n"
+                )
+            );
+            assert_eq!(
+                said(None),
+                format!("{head}  what it fetched is kept with the result\n")
+            );
+        }
+    }
+
+    /// The audit view's skip lines name the caller's way to the
+    /// per-entity reasons, and with none, no way; the decision view's
+    /// name none.
+    #[test]
+    fn the_audit_skip_lines_name_the_callers_way_to_the_reasons() {
+        let mut plan = plan();
+        plan.skipped_tabs = vec![acquisition_plan::SkippedTab {
+            id: "folder".into(),
+            name: "Container".into(),
+            reason: SkipReason::Folder,
+        }];
+        plan.skipped_characters = vec![acquisition_plan::SkippedCharacter {
+            id: "c1".into(),
+            name: String::new(),
+            reason: CharacterSkipReason::Deleted,
+        }];
         assert_eq!(
-            first(text_of(&result)),
-            "  what it fetched is kept with the result: `acq result 4 --json` shows it"
+            render_skips(&plan, true, Some("--json")),
+            "skipped 1 covered tab(s): 1 folder — container only (per-tab reasons in --json)\n\
+             skipped 1 covered character(s): 1 listed as deleted — never fetched \
+             (per-character reasons in --json)\n"
         );
         assert_eq!(
-            first(job_report(&result, None)),
-            "  what it fetched is kept with the result"
+            render_skips(&plan, true, None),
+            "skipped 1 covered tab(s): 1 folder — container only\n\
+             skipped 1 covered character(s): 1 listed as deleted — never fetched\n"
+        );
+        assert_eq!(
+            render_skips(&plan, false, Some("--json")),
+            "skipped 1 tab: 1 folder — container only\n\
+             skipped 1 character: 1 listed as deleted — never fetched\n"
         );
     }
 
