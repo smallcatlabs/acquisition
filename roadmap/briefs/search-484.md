@@ -43,8 +43,9 @@ closes #484.
   - `json.rs`: `value_from`, `number_from`;
   - `bind.rs`: `field`, `test`, `text_test`;
   - `derive.rs`: `int`, `read_reqlevel`.
-- CI at `29d40ef26`: `gh run view 49665308163` (Linux) and
-  `gh run view 49665308157` (Windows).
+- CI: read the last run of each gate on `main` by
+  `gh run list --branch main --workflow "Gate (Linux)" --limit 1`, then
+  the same for `Gate (Windows)`.
 
 ## Decisions
 1. **One rule.** A number is at most ten whole digits (leading zeroes
@@ -58,6 +59,9 @@ closes #484.
      values (a pair's mean, `experience`) carry a fifth that a person
      types back.
    - A weight asks `weight_reads` first and keeps its own refusal.
+   - `describe` says the rule where it tells a reader what a number
+     is, as `81a2a375` had it say its own, and the two CLI goldens
+     that hold `describe` move with it.
 2. **The deriver holds `ilvl`, `stack` and `reqlevel` to ten whole
    digits.** A wider value in a body is unread under its field
    (`Part::Field`), which is what a non-whole value gets there today
@@ -66,6 +70,9 @@ closes #484.
      key digests every source (`build.rs`), so none is decoded stale.
    - So every bucket value is one the rule reads, and every route is
      printed.
+   - `DERIVATION` (`corpus.rs`) moves by its own rule, since such a
+     body now derives to another item. The goldens that print it
+     regenerate, and their diff is that number alone.
 3. **A text operand is its spelling.** Where a text field's operand
    lexes as a number, its value is that token's source text and nothing
    beyond it.
