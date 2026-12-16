@@ -163,10 +163,15 @@ def head_unsent(row, sends):
 
 
 def sends_sum(row, sends):
-    """The sends a cycle's row accounts for, as the sum the verdict judges:
-    `3 = ceiling 7 less 3 skipped less the stash route's opening HEAD`."""
+    """The sends a cycle's row expects, with the arithmetic that gives
+    them: `3 = ceiling 7 (1 token POST(s) + 2 probe(s) + 4 request(s))
+    less 3 skipped less the stash route's opening HEAD`. The ceiling's
+    parts are named only where they sum to it; where not, the verdict
+    says so."""
+    r, p, k, c = row["logical"], row["probes"], row["posts"], row["ceiling"]
     h = head_unsent(row, sends)
-    return (f"{row['ceiling'] - row['skipped'] - h} = ceiling {row['ceiling']}"
+    return (f"{c - row['skipped'] - h} = ceiling {c}"
+            + (f" ({k} token POST(s) + {p} probe(s) + {r} request(s))" if c == k + p + r else "")
             + (f" less {row['skipped']} skipped" if row["skipped"] else "")
             + (" less the stash route's opening HEAD" if h else ""))
 
@@ -372,19 +377,23 @@ def verify(journal, offset, rows_path, login_lifetime, closed, mode, out=print, 
             if lt["sends"]:
                 fail.append(f"lifetime {i}: a token read sent {len(lt['sends'])} request(s); it must send nothing")
     out("plan vs journal, per cycle (the wire estimate's minimum should hold exactly):")
+    numbers = [c["cycle"] for c in cycles]
+    for n in sorted(set(numbers)):
+        if numbers.count(n) > 1:
+            fail.append(f"cycle {n}: {numbers.count(n)} rows carry this cycle number; each cycle has one row, so the rows are refused")
     sums = {}
-    for c in cycles:
+    for at, c in enumerate(cycles):
         idx = c["lifetime"] - 1
         if idx >= len(lifetimes):
             fail.append(f"cycle {c['cycle']}: no journal lifetime for it")
             continue
         sends = lifetimes[idx]["sends"]
         failed = judge_cycle(c, sends)
-        sums[c["cycle"]] = sends_sum(c, sends)
+        sums[at] = sends_sum(c, sends)
         counted = " / ".join(f"{sum(1 for s in sends if s['method'] == m)} {m}" for m in ("POST", "HEAD", "GET"))
         skipped = f" ({c['skipped']} skipped)" if c["skipped"] else ""
         out(f"  cycle {c['cycle']}: plan {c['logical']} request(s){skipped} + {c['probes']} probe(s) + {c['posts']} token POST"
-            f" -> journal {counted} (sends {sums[c['cycle']]}); {c['quote']}"
+            f" -> observed {len(sends)} send(s) ({counted}); expected {sums[at]}; {c['quote']}"
             + ("" if not failed else "  <-- MISMATCH"))
         fail.extend(f"cycle {c['cycle']}: {x}" for x in failed)
     if closed:
@@ -400,10 +409,10 @@ def verify(journal, offset, rows_path, login_lifetime, closed, mode, out=print, 
         return False
     quotes = ", ".join(f"c{c['cycle']} {c['quote'].split(':')[0]}" for c in cycles)
     skips = any(c["skipped"] for c in cycles)
-    out("checks passed: every route probed before its first send in every lifetime,")
-    out("every probe answered with rate-limit state and no active restriction, no probe")
-    out("reported hits beyond this run's own sends inside each window (the first probe on")
-    out("each route saw 0), every send answered 2xx, and each cycle's journal matches its")
+    out("checks passed: each route that requires a probe opened with its HEAD in every")
+    out("lifetime, every probe answered with rate-limit state and no active restriction, no")
+    out("probe reported hits beyond this run's own sends inside each window (the first probe")
+    out("on each route saw 0), every send answered 2xx, and each cycle's journal matches its")
     out("plan exactly (no 429 re-sends: the estimate's minimum held)"
         + (", less what it skipped, as its line sums its sends" if skips else "")
         + ". Quote outcomes: " + (quotes or "none") + ".")
@@ -411,8 +420,8 @@ def verify(journal, offset, rows_path, login_lifetime, closed, mode, out=print, 
     out("draft ledger row:")
     lt = ", ".join(f"L{i + 1} {t}" for i, t in enumerate(totals))
     cyc = "; ".join(f"c{c['cycle']} {c['logical']} req"
-                    + (f", {c['skipped']} skipped, sends {sums[c['cycle']]}" if c["skipped"] else "")
-                    for c in cycles)
+                    + (f", {c['skipped']} skipped, sends {sums[at]}" if c["skipped"] else "")
+                    for at, c in enumerate(cycles))
     less = " less what it skipped, as summed" if skips else ""
     out(f"| <date> | tracer | <tip> | pass | {lt} | 0 | policy → plan → apply → replan"
         f" ({cyc}{'; closed' if closed else '; not closed'}); each cycle's sends == its plan + probes + its planned POST{less};"
@@ -596,8 +605,10 @@ def self_test():
             ("nothing skipped, a stash fetch unsent behind the listing's extra GET, fails",
              [POST, LIST_HEAD, LIST, LIST, STASH_HEAD, STASH, STASH], skip_row(0), False,
              "2 stash GET(s) sent, not the 3 stash fetch(es)"),
-            ("nothing skipped and one GET short fails",
-             [POST, LIST_HEAD, LIST, STASH_HEAD, STASH, STASH], skip_row(0), False),
+            ("nothing skipped and one GET short fails, its line apart from its expectation",
+             [POST, LIST_HEAD, LIST, STASH_HEAD, STASH, STASH], skip_row(0), False,
+             "observed 6 send(s) (1 POST / 2 HEAD / 3 GET); expected 7 = ceiling 7"
+             " (1 token POST(s) + 2 probe(s) + 4 request(s));"),
             ("every stash fetch skipped, no stash HEAD, the listing sending, passes",
              [POST, LIST_HEAD, LIST], skip_row(3), True),
             ("every stash fetch skipped, the stash HEAD sent, passes",
@@ -615,8 +626,13 @@ def self_test():
              "the row is refused: skipped -1 is below 0"),
             ("the all-skipped cycle's line and ledger row sum its 3 sends",
              [POST, LIST_HEAD, LIST], skip_row(3), True,
-             "c1 4 req, 3 skipped, sends 3 = ceiling 7 less 3 skipped less the stash route's opening HEAD",
-             "(sends 3 = ceiling 7 less 3 skipped less the stash route's opening HEAD)"),
+             "c1 4 req, 3 skipped, sends 3 = ceiling 7 (1 token POST(s) + 2 probe(s) + 4 request(s))"
+             " less 3 skipped less the stash route's opening HEAD;",
+             "observed 3 send(s) (1 POST / 1 HEAD / 1 GET); expected 3 = ceiling 7"
+             " (1 token POST(s) + 2 probe(s) + 4 request(s)) less 3 skipped less the stash route's opening HEAD;"),
+            ("two rows with one cycle number are refused",
+             [POST, LIST_HEAD, LIST, STASH_HEAD, STASH, STASH, STASH], skip_row(0) * 2, False,
+             "cycle 1: 2 rows carry this cycle number"),
             ("a login whose POST went to an unprobed stash route fails",
              [("POST", "stash@A#1"), ("GET", "profile@A#1")], "", False,
              "lifetime 1: first send on stash@A#1 was POST, not the probe"),
