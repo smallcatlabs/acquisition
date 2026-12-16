@@ -162,13 +162,13 @@ show. `acq web`'s 795 KB of markup goldens is the cost this avoids.
 - Do not carry the rig's code into the product. Its patches are the
   record; the product crate is built from briefs, reviewed as any
   build.
-- Do not design slices B to D now. Each waits for the slice before
-  it to be sat at.
-- Do not retire `acq web`: not until the desktop window does what
-  its pages do (saved searches, a trade URL run, tick, plan and
-  apply), and then at the owner's word. He expects to ("once the
-  window is done we may fully deprecate 'acq web'"), so new work on
-  its pages is parked (the frontends' "Not doing").
+- Do not design slices C and D now. Each waits for the slice before
+  it to be sat at. Slice B's design is open (issue #575, the owner,
+  2026-12-15): his sitting at slice A feeds it and does not gate it.
+- Do not retire `acq web` before the window refreshes (slice B).
+  It is retired then, by the owner's word of 2026-12-15; saved
+  searches and a trade URL run stay at the terminal until a sitting
+  at the window asks for either (the frontends' "Not doing").
 - Do not add a framework, Node or a bundler: the rig's one
   hand-written page was enough at this size (the frontends'
   "Not doing" line stands).

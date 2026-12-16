@@ -10,7 +10,11 @@ says why. The daemon never touches any of these; no store read, plan
 compile or apply depends on one; tooling fetches one only from an
 official export or with the permission its row records; what a surface
 yields lands as `T<n>` claims (`docs/design/trade-ground-truth.md`)
-or reviewed reference data with sources cited (C68). A
+or reviewed reference data with sources cited (C68). A clone beside
+this repository is the owner's to clone, fetch and pull; a session may
+check out in one a commit his fetch brought, as the first act of a pin's
+bump and its reviewed regeneration, and moves a clone no other way (the
+owner, 2026-12-15). A
 surface used as an *effect* (posting) needs its own boundary session
 first, and posting to the forum or the shop is refused outright (C120). The API
 reference (`pathofexile.com/developer/docs`) and the API itself are

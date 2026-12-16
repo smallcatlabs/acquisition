@@ -36,7 +36,8 @@ What someone would propose and the project declines, each until the trigger it n
 
 - The daemon on another allocator than its system's: not until it holds a corpus, or a reading shows it keeping what it frees (C213, the programs' allocator).
 - A standalone queue TUI (`dash` as its own binary): not until a queue-monitoring slice opens.
-- New work on `acq web`'s pages (their look, their goldens held another way, a live feed for them): not until the desktop window (C202) does what the pages do and the owner rules whether the pages stay; he expects to retire them then, so work on them is likely spent on what is deleted. A fault in what a page does today is still fixed.
+- New work on `acq web`'s pages (their look, their goldens held another way, a live feed for them): refused; the pages are retired when the desktop window (C202) refreshes an account from the window, slice B of `roadmap/briefs/desktop-design.md` (the owner, 2026-12-15; issue #575), so work on them is spent on what is deleted. Until then a fault in what a page does today is still fixed.
+- Saved searches and a pasted trade site search in the desktop window: not until a sitting at the window asks for either. `acq saved`, `acq search --saved` and `acq search --trade` hold both at the terminal, and the MCP's `search` and saved-search tools for an agent; the pages' retirement does not wait for them (the owner, 2026-12-15).
 - A web listener beyond loopback (a phone on the LAN): not until a design of its own rules its security story.
 - A finder for an item's name in the desktop window: not until a sitting asks for it. The list filters as a person types a name, so it is the name's own autocomplete, and the trade site's bar needs one only because its results wait for a search.
 - Item counts beside `acq web`'s league select: not until one document carries the league list and the counts on one basis.
