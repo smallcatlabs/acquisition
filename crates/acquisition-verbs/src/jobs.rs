@@ -132,7 +132,8 @@ pub async fn submit(
 /// row (`Strand`), ends the wait with the daemon's `upstream` refusal,
 /// naming the halt: the job waits on disk for the next daemon, and
 /// nothing sends until then (C25, C218). `jobs` is the caller's command
-/// that lists jobs, which the refusal names ([`halted`]).
+/// that lists jobs, which the refusal names; with none, that clause is
+/// left out.
 pub async fn wait(
     client: &mut Client,
     id: u64,
