@@ -5023,7 +5023,7 @@ fn the_first_policy_a_show_offers_is_the_create_as_its_account() {
 }
 
 /// #479, the door judges whose request it is, by the index
-/// (`Account::admits`). Beside `--account`, a request read whole that
+/// (`Account::names`). Beside `--account`, a request read whole that
 /// names another account is refused `account_mismatch`, and a
 /// continuation naming it is refused so before its basis is compared,
 /// though that basis is no store's; one naming the name the selected

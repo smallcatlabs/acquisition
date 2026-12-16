@@ -690,46 +690,29 @@ impl Account {
         })
     }
 
-    /// Whether `request` is this account's to answer (#479, C46: one rule
-    /// at every door), judged by the index as it stands now. A request
-    /// that names no account is. Words name this account where the index
-    /// resolves them to its current entry, or finds them ambiguous among
-    /// entries that include it: the door's selection did the picking. Any
-    /// other words name another account, refused as the search's
-    /// `account_mismatch` (C47, a stable kind): what the request named,
-    /// the selected account by the words that pick it alone in the index
-    /// ([`Index::selector`]: its name, else its id), and the two ways on,
-    /// in words every surface holds (C143). Entries are compared within the one
-    /// index loaded here, never with the entry this `Account` holds,
-    /// whose `last_login` a refresh rewrites. An index that no longer
-    /// holds this account's id is [`Fault::UnknownAccount`] naming the
-    /// id: no write drops an entry that has one, so the file was replaced
-    /// since the account was resolved.
-    pub fn admits(&self, request: &acquisition_search::Request) -> anyhow::Result<()> {
-        if request.scope.account.is_none() {
-            return Ok(());
-        }
-        self.judged(request).map(drop)
-    }
-
-    /// [`Account::admits`], and the request admitted named by the words
-    /// that pick this account alone in the index judged
+    /// Whether `request` is this account's to answer, and the request
+    /// named by the words that pick this account alone in the index
     /// ([`Index::selector`]: its name, else its id), or by none where no
-    /// words do, for the search to fill (#479). A door that selected the
-    /// account by words calls it before the corpus is loaded, so every
-    /// request and command the answer, or a refusal of the load, hands on
-    /// names the account by words that select it as printed, two accounts
-    /// of one name and a rename included. Nothing an earlier read of the
-    /// index made is consulted.
+    /// words do, for the search to fill with the id (#479, C46: one rule
+    /// at every door). Judged by the index as it stands now: a request
+    /// that names no account is this account's, and words name it where
+    /// the index resolves them to its current entry, or finds them
+    /// ambiguous among entries that include it, the door's selection
+    /// having done the picking. Any other words name another account,
+    /// refused as the search's `account_mismatch` (C47, a stable kind):
+    /// what the request named, the selected account by the words that
+    /// pick it alone, and the two ways on, in words every surface holds
+    /// (C143). Entries are compared within the one index loaded here,
+    /// never with the entry this `Account` holds, whose `last_login` a
+    /// refresh rewrites, and no word an earlier read made is consulted.
+    /// An index that no longer holds this account's id is
+    /// [`Fault::UnknownAccount`] naming the id: no write drops an entry
+    /// that has one, so the file was replaced since the account was
+    /// resolved. Every door that takes a search request calls it before
+    /// the corpus is loaded, so every request and command the answer, or
+    /// a refusal of the load, hands on repeats words that select the
+    /// account as printed.
     pub fn names(&self, request: &mut acquisition_search::Request) -> anyhow::Result<()> {
-        let selector = self.judged(request)?;
-        request.scope.account = selector.map(|selector| selector.as_str().to_string());
-        Ok(())
-    }
-
-    /// The judgment [`Account::admits`] says, made of the index as it
-    /// stands, and the words that pick this account alone in it.
-    fn judged(&self, request: &acquisition_search::Request) -> anyhow::Result<Option<Selector>> {
         let id = self.id()?;
         let index = self.frontend.index()?;
         let Some(current) = index.by_id(id) else {
@@ -745,24 +728,25 @@ impl Account {
             .into());
         };
         let selector = index.selector(current);
-        let Some(words) = request.scope.account.as_deref() else {
-            return Ok(selector);
-        };
-        match index.resolve(Some(words)) {
-            Ok(found) if found == current => Ok(selector),
-            Err(Resolve::Ambiguous(entries)) if entries.contains(current) => Ok(selector),
-            _ => Err(acquisition_search::SearchError::Scope {
-                kind: "account_mismatch",
-                message: format!(
-                    "this request names account `{words}`, and the account selected is `{}`: a request is answered for the account it names, so select that account, or remove the request's account to ask the selected one",
-                    selector
-                        .as_ref()
-                        .map_or(id, |selector| selector.as_str())
-                ),
-                offers: Vec::new(),
+        if let Some(words) = request.scope.account.as_deref() {
+            match index.resolve(Some(words)) {
+                Ok(found) if found == current => {}
+                Err(Resolve::Ambiguous(entries)) if entries.contains(current) => {}
+                _ => {
+                    return Err(acquisition_search::SearchError::Scope {
+                        kind: "account_mismatch",
+                        message: format!(
+                            "this request names account `{words}`, and the account selected is `{}`: a request is answered for the account it names, so select that account, or remove the request's account to ask the selected one",
+                            selector.as_ref().map_or(id, |selector| selector.as_str())
+                        ),
+                        offers: Vec::new(),
+                    }
+                    .into());
+                }
             }
-            .into()),
         }
+        request.scope.account = selector.map(|selector| selector.as_str().to_string());
+        Ok(())
     }
 
     /// C12: both, intent first (an entry without a uuid is refused before

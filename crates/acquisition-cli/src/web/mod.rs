@@ -1134,21 +1134,27 @@ impl Web {
 
     /// The request answered over the held corpus (C98): checked first,
     /// then the holder's corpus, current and of the request's scope.
-    fn answer(&self, request: &Request) -> Result<acquisition_search::Answer, Failure> {
+    fn answer(&self, request: &mut Request) -> Result<acquisition_search::Answer, Failure> {
         let corpus = self.corpus(request)?;
         Ok(acquisition_search::answer(&corpus, request)?)
     }
 
     /// The holder's corpus for `request`, checked first: current, and of
     /// the request's scope, and the served account's by the one rule every
-    /// door takes, read from the index at each ask (`Account::admits`,
-    /// #479). A page that answers two requests of one scope answers both
-    /// over the one corpus this returns, at one basis.
-    fn corpus(&self, request: &Request) -> Result<Arc<acquisition_search::Corpus>, Failure> {
+    /// door takes, read from the index at each ask (`Account::names`,
+    /// #479). The request is then left naming no account, so the search
+    /// names everything the answer hands on by the served account's id:
+    /// the page knows its account by the name and the id it was resolved
+    /// with, and checks every link it prints against them
+    /// ([`Web::serves`]), where the index's words for it can move under a
+    /// running page. A page that answers two requests of one scope answers
+    /// both over the one corpus this returns, at one basis.
+    fn corpus(&self, request: &mut Request) -> Result<Arc<acquisition_search::Corpus>, Failure> {
         request.check()?;
         let account = self.served()?;
         let opened = account.open()?;
-        account.admits(request)?;
+        account.names(request)?;
+        request.scope.account = None;
         Ok(self.held.corpus(request, &opened.facts, &opened.intent)?)
     }
 
@@ -1704,7 +1710,7 @@ async fn search(
             // another: not read, and said above the answer
             let mut carried = None;
             let mut continued = None;
-            let request = match pick(&fields, "next") {
+            let mut request = match pick(&fields, "next") {
                 Some(token) => {
                     let request = Request::from_token(token)?;
                     read = Some(Source::of(&request));
@@ -1725,7 +1731,7 @@ async fn search(
                     request
                 }
             };
-            let corpus = web.corpus(&request)?;
+            let corpus = web.corpus(&mut request)?;
             let answer = acquisition_search::answer(&corpus, &request)?;
             // a table's first block, over the same corpus: at the answer's
             // basis by construction, its route the first window's request
@@ -2666,7 +2672,7 @@ async fn rows(
     Query(fields): Query<Fields>,
 ) -> Response {
     let asked = blocking(&web, move |web| -> Result<_, Failure> {
-        let request = Request::from_token(pick(&fields, "next").unwrap_or(""))?;
+        let mut request = Request::from_token(pick(&fields, "next").unwrap_or(""))?;
         let number = |name: &str, what: &str| {
             pick(&fields, name)
                 .and_then(|n| n.parse::<usize>().ok())
@@ -2684,7 +2690,7 @@ async fn rows(
             // `from_token` reads only a request with its place and basis
             return Err(Failure::Usage("a window continues an answer at its basis".to_string()));
         };
-        let corpus = web.corpus(&request)?;
+        let corpus = web.corpus(&mut request)?;
         let answer = web.window(&corpus, &request, &basis, offset, count)?;
         let matched = answer.total.matched;
         // the window from its offset, its count beside what is left: no
@@ -2736,8 +2742,8 @@ async fn count(State(web): State<Arc<Web>>, Query(fields): Query<Fields>) -> Res
     let counted = blocking(&web, move |web| -> Result<_, Failure> {
         let (fields, _) = opened_from(fields)?;
         let folded = form::fold_count(&web.form, &fields).map_err(Failure::Usage)?;
-        let request = Asked::read(&folded.request()?)?.request;
-        web.answer(&request)
+        let mut request = Asked::read(&folded.request()?)?.request;
+        web.answer(&mut request)
     })
     .await;
     match counted {

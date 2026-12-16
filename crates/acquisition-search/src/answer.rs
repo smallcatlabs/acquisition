@@ -137,10 +137,11 @@
 //!   view, and a basis when it continues (C98, C100; a route carries none, B3). A
 //!   request naming another account than the one selected is refused at
 //!   the door, by the account index, before the search is asked (the
-//!   verbs' `Account::admits`, #479), and one admitted is named by the
-//!   words that pick the account alone there (`Account::names`), which
-//!   the answer keeps as `scope.account.selector` and every route,
-//!   `next` and offer repeats; rebinding is deliberate and shown. A
+//!   verbs' `Account::names`, #479). A door names one it admits by the
+//!   words that pick the account alone there, or by none (a page, which
+//!   knows its account by its id), and the answer keeps them as
+//!   `scope.account.selector`, every route, `next` and offer repeating
+//!   them, else the id; rebinding is deliberate and shown. A
 //!   request always carries its realm resolved: at a terminal an omitted
 //!   `--realm` over a store holding one realm resolves to it and the answer
 //!   prints it; over a store holding more than one it is C96's error.

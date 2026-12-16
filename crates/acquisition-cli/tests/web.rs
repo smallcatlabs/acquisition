@@ -764,8 +764,10 @@ fn a_refused_form_s_count_is_its_search_s_refusal() {
 /// `acq search`'s answer as a page's names its account (#479): the CLI's
 /// door names each request by the words that pick the account alone in
 /// the index, which the answer keeps as `scope.account.selector` and each
-/// request it holds repeats; a page names none, so the search fills each
-/// with the account's id. Everything else of the two answers is one.
+/// request it holds repeats; a page's door leaves the request naming
+/// none, since the page knows its account by the name and the id it was
+/// resolved with, so the search fills each with the account's id.
+/// Everything else of the two answers is one.
 fn as_a_page_names_it(mut cli: Value) -> Value {
     fn by_id(value: &mut Value, selector: &Value, id: &Value) {
         match value {
@@ -6553,10 +6555,12 @@ fn c168_a_search_over_every_item_saves_opens_and_clears_through_the_forms() {
 /// alone; A renamed, and B logged in as `Alice#1` with facts in pc; a
 /// save that names no realm takes A's, read from A's own facts. Whose a
 /// request is, the page judges by the index at each ask
-/// (`Account::admits`): the page's own `next`, which names A by its id,
+/// (`Account::names`): the page's own `next`, which names A by its id,
 /// is answered while A's facts still hold its old name, and a `next`
 /// naming B by its id, and one naming the old name, now B's, are each
-/// refused `account_mismatch`.
+/// refused `account_mismatch`. A `next` naming `alice`, which A and B
+/// share, is A's, and every request its answer hands on names A by its
+/// id, never the name it was handed.
 #[test]
 fn a_held_accounts_save_reads_its_own_facts_after_its_name_moves_to_another() {
     let scratch = harness::scratch("webheld");
@@ -6632,6 +6636,42 @@ fn a_held_accounts_save_reads_its_own_facts_after_its_name_moves_to_another() {
         .token();
     let continued = web.get_json(&format!("search?next={own}"));
     assert_eq!(continued["view"]["rows"]["returned"], 1, "{continued}");
+    // handed a name A shares with B: every request the answer hands on
+    // names A by its id, as the page names every request
+    let termed = web.get_json(&format!(
+        "search?{}",
+        query_string(&[("realm", "xbox"), ("text", "stack>=1"), ("view.limit", "1")])
+    ));
+    let mut shared = termed["view"]["rows"]["next"]["request"].clone();
+    shared["scope"]["account"] = json!("alice");
+    shared["view"]["routes"] = json!(true);
+    let token = serde_json::from_value::<acquisition_search::Request>(shared)
+        .unwrap()
+        .token();
+    let handed = web.get_json(&format!("search?next={token}"));
+    assert_eq!(handed["view"]["rows"]["returned"], 1, "{handed}");
+    assert!(
+        handed["scope"]["account"].get("selector").is_none(),
+        "{handed}"
+    );
+    fn requests(value: &Value, out: &mut Vec<Value>) {
+        match value {
+            Value::Object(map) => {
+                if let Some(request) = map.get("request") {
+                    out.push(request.clone());
+                }
+                map.values().for_each(|v| requests(v, out));
+            }
+            Value::Array(items) => items.iter().for_each(|v| requests(v, out)),
+            _ => {}
+        }
+    }
+    let mut held = Vec::new();
+    requests(&handed, &mut held);
+    assert!(!held.is_empty(), "{handed}");
+    for request in held {
+        assert_eq!(request["scope"]["account"], "u-a", "{request}");
+    }
     for named in ["u-b", "Alice#1"] {
         let mut asked = next.clone();
         asked["scope"]["account"] = json!(named);

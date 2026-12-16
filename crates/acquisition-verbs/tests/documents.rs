@@ -705,26 +705,24 @@ fn a_selector_matching_none_is_unknown_account_with_the_known() {
     );
 }
 
-/// #479, the door judges whose request it is (`Account::admits`), by the
-/// index as it stands at each ask: one table over one index. A is
-/// `Alice#1`, and so is its twin E; B, `Alice#2`, shares `alice` with
-/// both; C and D share `carol`. A request naming none, A's name, its id
-/// or a name it shares is A's; B's id, words no entry matches and a name
-/// two other accounts share are another's, `account_mismatch`, which says
-/// what the request named, A by the words that pick it alone (its id,
-/// while its twin wears its name) and the ways on. A login that renames A
-/// after its `Account` was made, writing its `last_login`, is read at the
-/// next ask: the new name is A's and picks it alone, and the old one is
-/// the twin's. An index file replaced by one without A's id is
-/// `unknown_account`, naming the id.
-///
-/// The door names what it admits (`Account::names`) by the words that
-/// pick A alone in the index judged: its id while its twin wears its
-/// name, whatever words the request named, and its new name once that
-/// picks it alone. It refuses what `admits` refuses, and a request naming
-/// none once A's id is gone, since it reads the index to name every
-/// request. An entry no words pick alone has no id, and the door refuses
-/// it before it names (its intent file is named by the id).
+/// #479, the door judges whose request it is and names it
+/// (`Account::names`), by the index as it stands at each ask: one table
+/// over one index. A is `Alice#1`, and so is its twin E; B, `Alice#2`,
+/// shares `alice` with both; C and D share `carol`. A request naming
+/// none, A's name, its id or a name it shares is A's, and is named by the
+/// words that pick A alone: its id while its twin wears its name,
+/// whatever words the request named. B's id, words no entry matches and
+/// a name two other accounts share are another's, `account_mismatch`,
+/// which says what the request named, A by the words that pick it alone
+/// and the ways on, and leaves the request as asked. An account named
+/// `u-a#2`, whose name without its discriminator is A's id, leaves no
+/// words that pick A alone, as a hand-made index can: the request is
+/// named by none, for the search to fill with the id. A login that
+/// renames A after its `Account` was made, writing its `last_login`, is
+/// read at the next ask: the new name is A's and picks it alone, and the
+/// old one is the twin's. An index file replaced by one without A's id is
+/// `unknown_account`, naming the id, a request naming none included,
+/// since the door reads the index to name every request.
 #[test]
 fn a_request_is_the_selected_accounts_where_the_index_resolves_its_words_to_it() {
     let s = scratch();
@@ -738,6 +736,7 @@ fn a_request_is_the_selected_accounts_where_the_index_resolves_its_words_to_it()
         login(&s.mock, name, id);
     }
     let a = frontend(&s.mock).account(Some("u-a")).unwrap();
+    let its_id_a_name = |mock: &Path| login(mock, "u-a#2", "u-f");
     let renamed = |mock: &Path| {
         Index::load(mock)
             .unwrap()
@@ -751,108 +750,85 @@ fn a_request_is_the_selected_accounts_where_the_index_resolves_its_words_to_it()
         }
     };
     let alike: fn(&Path) = |_| {};
-    let mismatch = |selected| Some(("account_mismatch", selected));
+    let mismatch = |selected| Err(("account_mismatch", selected));
     // what changes the index before the ask, the case, the words a request
-    // names, the kind it is refused as with the words that say A, or none
-    // where it is A's, and the words the door names it by, or the kind
-    // the naming is refused as
+    // names, and the words the door names it by, or the kind it is refused
+    // as with the words that say A
     type Row = (
         fn(&Path),
         &'static str,
         Option<&'static str>,
-        Option<(&'static str, &'static str)>,
-        Result<&'static str, &'static str>,
+        Result<Option<&'static str>, (&'static str, &'static str)>,
     );
-    let table: [Row; 12] = [
-        (alike, "no account named", None, None, Ok("u-a")),
+    let table: [Row; 13] = [
+        (alike, "no account named", None, Ok(Some("u-a"))),
         (
             alike,
             "its name, its twin's too",
             Some("Alice#1"),
-            None,
-            Ok("u-a"),
+            Ok(Some("u-a")),
         ),
-        (alike, "its id", Some("u-a"), None, Ok("u-a")),
-        (alike, "a name it shares", Some("alice"), None, Ok("u-a")),
-        (
-            alike,
-            "the other's id",
-            Some("u-b"),
-            mismatch("u-a"),
-            Err("account_mismatch"),
-        ),
-        (
-            alike,
-            "its twin's id",
-            Some("u-e"),
-            mismatch("u-a"),
-            Err("account_mismatch"),
-        ),
+        (alike, "its id", Some("u-a"), Ok(Some("u-a"))),
+        (alike, "a name it shares", Some("alice"), Ok(Some("u-a"))),
+        (alike, "the other's id", Some("u-b"), mismatch("u-a")),
+        (alike, "its twin's id", Some("u-e"), mismatch("u-a")),
         (
             alike,
             "words no entry matches",
             Some("zed"),
             mismatch("u-a"),
-            Err("account_mismatch"),
         ),
         (
             alike,
             "a name two others share",
             Some("carol"),
             mismatch("u-a"),
-            Err("account_mismatch"),
+        ),
+        (
+            its_id_a_name,
+            "no words pick it alone",
+            Some("u-a"),
+            Ok(None),
         ),
         (
             renamed,
             "its new name",
             Some("Alicia#5"),
-            None,
-            Ok("Alicia#5"),
+            Ok(Some("Alicia#5")),
         ),
         (
             alike,
             "its old name, the twin's",
             Some("Alice#1"),
             mismatch("Alicia#5"),
-            Err("account_mismatch"),
         ),
         (
             replaced,
             "its id gone",
             Some("Alicia#5"),
-            Some(("unknown_account", "u-a")),
-            Err("unknown_account"),
+            Err(("unknown_account", "u-a")),
         ),
         (
             alike,
             "none named, its id gone",
             None,
-            None,
-            Err("unknown_account"),
+            Err(("unknown_account", "u-a")),
         ),
     ];
-    for (change, case, words, refused, named) in table {
+    for (change, case, words, named) in table {
         change(&s.mock);
         let request: acquisition_search::Request =
             serde_json::from_value(json!({ "scope": { "account": words } })).unwrap();
         let mut naming = request.clone();
         match (a.names(&mut naming), named) {
             (Ok(()), Ok(named)) => {
-                assert_eq!(naming.scope.account.as_deref(), Some(named), "{case}");
+                assert_eq!(naming.scope.account.as_deref(), named, "{case}");
             }
-            (Err(e), Err(kind)) => {
-                let doc = acquisition_verbs::refusal::document(&e, &Plain);
-                assert_eq!(doc["kind"], kind, "{case}: {doc}");
+            (Err(e), Err((kind, selected))) => {
                 assert_eq!(
                     naming, request,
                     "{case}: a refused request is left as asked"
                 );
-            }
-            (got, _) => panic!("{case}: {:?} {naming:?}", got.err()),
-        }
-        match (a.admits(&request), refused) {
-            (Ok(()), None) => {}
-            (Err(e), Some((kind, selected))) => {
                 let doc = acquisition_verbs::refusal::document(&e, &Plain);
                 assert_eq!(doc["kind"], kind, "{case}: {doc}");
                 let said = doc["error"].as_str().unwrap();
@@ -870,7 +846,7 @@ fn a_request_is_the_selected_accounts_where_the_index_resolves_its_words_to_it()
                     _ => assert!(said.contains(&format!("`{selected}`")), "{case}: {said}"),
                 }
             }
-            (got, _) => panic!("{case}: {:?}", got.err()),
+            (got, _) => panic!("{case}: {:?} {naming:?}", got.err()),
         }
     }
 }

@@ -639,7 +639,7 @@ fn c96_the_realm_is_the_scope_and_is_always_resolved() {
         "realm_unknown"
     );
     // a request naming another realm than the corpus holds is refused;
-    // one naming another account is the door's (`Account::admits`, #479)
+    // one naming another account is the door's (`Account::names`, #479)
     let other = serde_json::from_value(json!({ "scope": { "realm": "pc" } })).unwrap();
     assert_eq!(
         answer(&all, &other).unwrap_err().to_json()["kind"],

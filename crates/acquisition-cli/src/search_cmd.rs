@@ -794,8 +794,8 @@ fn open_store_and_intent(
 /// second account known. An `--account` given still selects, and a request
 /// naming another account is refused here, before its corpus is loaded or
 /// a continuation's basis compared, by the one rule every door takes
-/// (`Account::admits`, #479); one admitted is named by the words that pick
-/// the account alone in the index (`Account::names`). Refused, the
+/// (`Account::names`, #479), which names one admitted by the words that
+/// pick the account alone in the index. Refused, the
 /// request is what it offers again as each account known
 /// (`Terminal::asking`), the envelope it was read in, `sent`, kept.
 fn open_as_asked(
