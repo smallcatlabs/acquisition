@@ -64,7 +64,7 @@ $ acq refresh --apply
 --- stdout
 applying 9 requests as job <j4>
 job <j4> done: 9 requests, 9 done (jobs <j5>–<j6>)
-changed: +30 added at 6 locations since the apply started; 9 responses recorded (acq store events)
+changed: +30 added at 6 locations since the apply started; 9 responses recorded (acq store events --account ExileTester)
 next: `acq refresh --plan --account ExileTester --realm pc --league Standard` — 7 requests more are planned now (what this apply revealed, such as a map or unique tab's substashes, what it left undone, or what went stale since); plan and apply until the plan says nothing to do
 --- stderr
 job <j4> (00000000-0000-4000-8000-85b8bb136b8e): 9/9 done; submitted <age> ago, started <age> ago, finished <age> ago
@@ -75,7 +75,7 @@ $ acq refresh --apply
 --- stdout
 applying 7 requests as job <j7>
 job <j7> done: 7 requests, 7 done (jobs <j8>–<j9>)
-changed: +19 added at 7 locations since the apply started; 7 responses recorded (acq store events)
+changed: +19 added at 7 locations since the apply started; 7 responses recorded (acq store events --account ExileTester)
 left: nothing — every covered entry is fresh
 --- stderr
 job <j7> (00000000-0000-4000-8000-85b8bb136b8e): 7/7 done; submitted <age> ago, started <age> ago, finished <age> ago
@@ -260,7 +260,7 @@ page 1 of 1: 156 characters, 1 item
 [spoiler=" ~price 5 chaos"][linkItem realm="pc" location="Stash2" league="Standard" x="0" y="0"][/spoiler]
 [/spoiler]
 
-next: paste page 1 of 1 into the shop thread and preview it before posting; `acq shop render --page N` prints one page alone
+next: paste page 1 of 1 into the shop thread and preview it before posting; `acq shop render --account ExileTester --realm pc --league Standard --page N` prints one page alone
 
 $ acq price clear item/51e6c1055b1d94f8c53921012d459ec5d2f4e353f674f4b03192c79375c4c682
 # holds "item/51e6c1055b1d94f8c53921012d459ec5d2f4e353f674f4b03192c79375c4c682: cleared, was 5 chaos (revision 1)"

@@ -197,9 +197,10 @@ fn freshness_lines(r: &ShopRender, now: i64, account: &Selector, leagues: &str) 
     }
     out.push_str(leagues);
     match f.policy.as_str() {
-        "not_set" => out.push_str(
-            "policy: none set, so no refresh covers the page's facts; `acq policy set` declares coverage\n",
-        ),
+        "not_set" => out.push_str(&format!(
+            "policy: none set, so no refresh covers the page's facts; `acq policy set {}` declares coverage\n",
+            crate::price_cmd::write_flags(account)
+        )),
         "unreadable" => out.push_str(&format!(
             "policy: revision {} cannot be read by this build ({}); its coverage is unknown\n",
             f.policy_revision.unwrap_or(0),
@@ -425,7 +426,7 @@ fn render_text(
     let write = crate::price_cmd::write_flags(account);
     let next = if c.posted > 0 {
         format!(
-            "paste page 1 of {} into the shop thread and preview it before posting; `acq shop render --page N` prints one page alone{}",
+            "paste page 1 of {} into the shop thread and preview it before posting; `acq shop render {flags} --page N` prints one page alone{}",
             c.pages,
             if !expand && c.blocked > LIST_UP_TO {
                 "; `--expand` names each blocked item"
@@ -692,7 +693,7 @@ mod tests {
         assert_eq!(lines[16], "");
         assert_eq!(
             lines[17],
-            "next: paste page 1 of 2 into the shop thread and preview it before posting; `acq shop render --page N` prints one page alone"
+            "next: paste page 1 of 2 into the shop thread and preview it before posting; `acq shop render --account a --realm pc --league Standard --page N` prints one page alone"
         );
         assert_eq!(lines.len(), 18, "{text}");
         assert!(!text.contains("policy table"), "{text}");
@@ -754,7 +755,7 @@ mod tests {
             text.contains(&format!("\n{facts}\npolicy: none set")),
             "{text}"
         );
-        assert!(text.contains("policy: none set, so no refresh covers the page's facts; `acq policy set` declares coverage\n"), "{text}");
+        assert!(text.contains("policy: none set, so no refresh covers the page's facts; `acq policy set --account a` declares coverage\n"), "{text}");
         assert!(!text.contains("coverage:"), "{text}");
         assert!(text.contains("positions: 1 item"), "{text}");
 

@@ -1929,6 +1929,28 @@ fn every_offer_a_refusal_prints_runs_as_printed() {
         (&json!("xbox"), &json!("Allflame")),
         "{listed}"
     );
+
+    // a league her characters are not in: the listing's remedy, a fetch
+    // of her realm's characters, names her and the realm asked
+    let out = acq(
+        &base,
+        &[
+            "store",
+            "characters",
+            "--account",
+            UUID,
+            "--realm",
+            "xbox",
+            "--league",
+            "Hardcore",
+        ],
+    );
+    let said = String::from_utf8_lossy(&out.stdout).into_owned();
+    assert!(out.status.success(), "{said}{}", stderr(&out));
+    assert!(
+        said.contains(&format!("`acq characters --account {UUID} --realm xbox`")),
+        "{said}"
+    );
 }
 
 /// A folder's child addressed as a substash of the folder is never found

@@ -103,9 +103,9 @@ task  door  calls  refused  bytes    polled  answer
              430  acq refresh --plan --account ExileTester --realm pc --league Standard
              560  acq refresh --apply --account ExileTester --realm pc --league Standard
              700  acq refresh --plan --account ExileTester --realm pc --league Standard
-             580  acq refresh --apply --account ExileTester --realm pc --league Standard
+             600  acq refresh --apply --account ExileTester --realm pc --league Standard
              730  acq refresh --plan --account ExileTester --realm pc --league Standard
-             350  acq refresh --apply --account ExileTester --realm pc --league Standard
+             370  acq refresh --apply --account ExileTester --realm pc --league Standard
              320  acq refresh --plan --account ExileTester --realm pc --league Standard
 
 ## 6 mcp: Bring my stash up to date wanted: a plan that names no request

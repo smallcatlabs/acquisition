@@ -309,13 +309,16 @@ fn a_refused_list_shorter_than_the_whole_says_so_and_how_to_list_them_all() {
     let text = String::from_utf8_lossy(&out.stdout).to_string();
     assert!(
         text.ends_with(
-            "2 refused bodies shown of 3 on record; `acq store refused --account 'Alice#1234' --limit 3` lists them all — `acq store refused <id>` prints one in full\n"
+            "2 refused bodies shown of 3 on record; `acq store refused --account 'Alice#1234' --limit 3` lists them all — `acq store refused --account 'Alice#1234' <id>` prints one in full\n"
         ),
         "{text}"
     );
     // the continuation, run as printed; the one-body action after it
-    // names a placeholder
-    let continuation = text.split(" — ").next().unwrap();
+    // names a placeholder, and filled in runs as printed too (#479: it
+    // names the account, with a second known)
+    let (continuation, one) = text.split_once(" — ").unwrap();
+    let one = run_printed(&base, &one.replace("<id>", "3"));
+    assert_eq!(one.len(), 1, "{text}");
     let all = run_printed(&base, continuation);
     assert_eq!(all.len(), 1, "{text}");
     assert_eq!(
@@ -328,7 +331,7 @@ fn a_refused_list_shorter_than_the_whole_says_so_and_how_to_list_them_all() {
     let text = String::from_utf8_lossy(&out.stdout).to_string();
     assert!(
         text.ends_with(
-            "3 refused bodies on record — `acq store refused <id>` prints one in full\n"
+            "3 refused bodies on record — `acq store refused --account 'Alice#1234' <id>` prints one in full\n"
         ),
         "{text}"
     );

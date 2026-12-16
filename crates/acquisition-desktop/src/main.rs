@@ -138,7 +138,7 @@ impl acquisition_verbs::ways::Spelling for Spelled {
     fn verb(&self, verb: &acquisition_verbs::ways::Verb) -> String {
         use acquisition_verbs::ways::Verb;
         match verb {
-            Verb::PolicySet | Verb::FirstPolicy { .. } => " with `acq policy set`".into(),
+            Verb::PolicySet { .. } | Verb::FirstPolicy { .. } => " with `acq policy set`".into(),
         }
     }
 

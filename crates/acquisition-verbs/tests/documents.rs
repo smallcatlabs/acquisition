@@ -443,6 +443,21 @@ fn c51_every_way_naming_an_account_resolves_to_the_one_of_two_of_one_name_it_was
         receipt::policy_undo(&first).unwrap().0,
         "u-b",
     ));
+    // a realm the policy covers no league of: the write, by its name
+    let fault = twin
+        .open()
+        .unwrap()
+        .compile(Realm::Xbox, "Standard", now, None)
+        .unwrap_err();
+    let shown = Shown::default();
+    acquisition_verbs::ways::fault_words(&fault, &shown);
+    assert_eq!(
+        shown.0.into_inner(),
+        [acquisition_verbs::ways::Verb::PolicySet {
+            account: words.clone()
+        }],
+        "{fault}"
+    );
     let eleven: serde_json::Map<String, Value> = (1..=11)
         .map(|n| {
             (

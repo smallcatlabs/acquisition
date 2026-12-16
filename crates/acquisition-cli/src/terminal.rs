@@ -80,7 +80,12 @@ impl acquisition_verbs::ways::Spelling for Spelled {
     fn verb(&self, verb: &acquisition_verbs::ways::Verb) -> String {
         use acquisition_verbs::ways::Verb;
         match verb {
-            Verb::PolicySet => "`acq policy set`".into(),
+            Verb::PolicySet { account } => {
+                format!(
+                    "`acq policy set {}`",
+                    crate::price_cmd::write_flags(account)
+                )
+            }
             // the create-only example, every word quoted for the shell
             Verb::FirstPolicy { account } => format!(
                 ", e.g. `{}`",
@@ -810,6 +815,27 @@ mod tests {
         assert!(words.contains("`--replace --if-revision 3`"), "{words}");
         assert!(
             words.contains("`acq policy show --account 'Alice#1234'` names it"),
+            "{words}"
+        );
+    }
+
+    /// #479: a realm the policy covers no league of names the policy's
+    /// write as the account it was refused for, so it runs as printed
+    /// with a second account known.
+    #[test]
+    fn a_realm_with_no_league_covered_names_the_write_as_its_account() {
+        let words = acquisition_verbs::ways::fault_words(
+            &Fault::NotCovered {
+                username: "Alice#1234".into(),
+                selector: acquisition_store::Selector::typed("u-alice"),
+                realm: acquisition_protocol::realm::Realm::Xbox,
+                league: "Standard".into(),
+                covered: Vec::new(),
+            },
+            &Spelled,
+        );
+        assert!(
+            words.ends_with(": `acq policy set --account u-alice` covers a league"),
             "{words}"
         );
     }

@@ -9,7 +9,7 @@ $ acq store status
 <scratch>/store/mock/Alice_1234.db  (0.1 MB)
 responses 7  league ids seen across every league fetch: 0 (never fetched: `acq leagues`)  characters 0  tabs 3 (every realm and league)  items 3 (+0 removed)  events 3
 facts: 3 locations, 3 fetched (the oldest fetch <age> ago, pc · Allflame / Gear; the newest <age> ago, pc · Standard / Spare); location lists seen, the oldest <age> ago
-refused: 1 body the store would not ingest, kept verbatim as evidence, the newest <age> ago (`acq store refused`)
+refused: 1 body the store would not ingest, kept verbatim as evidence, the newest <age> ago (`acq store refused --account 'Alice#1234'`)
 
 $ acq tabs
 # holds "facts: 2 tabs, 2 fetched (the oldest fetch "

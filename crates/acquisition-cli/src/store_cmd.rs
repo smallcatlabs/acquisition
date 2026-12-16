@@ -14,12 +14,6 @@ use serde_json::{Value, json};
 
 use crate::run::Ctx;
 
-/// The selected account's facts (C12, C121): resolved and opened through
-/// the layer, so no daemon is involved.
-fn open(cx: &Ctx) -> Result<Store> {
-    Ok(cx.account()?.facts()?)
-}
-
 /// After `auth status`: the other accounts the index knows, those no
 /// live session's id names (C210: of two accounts under one name with
 /// one logged in, the other is listed).
@@ -448,7 +442,10 @@ pub fn characters(
         return Ok(());
     }
     if listed.counts.characters == 0 {
-        println!("{}", no_characters_text(realm, league, &store)?);
+        println!(
+            "{}",
+            no_characters_text(realm, league, &store, account.selector())?
+        );
         return Ok(());
     }
     print!("{}", characters_text(&listed, account.selector(), now));
@@ -461,18 +458,30 @@ pub fn characters(
 /// some, it says how many are known and in which leagues, so a listing that
 /// ran is not read as one that never did. Its cause is the characters
 /// page's sentence too ([`no_characters_cause`]); the command in
-/// parentheses is the terminal's alone.
+/// parentheses is the terminal's alone, the fetch as `account` in the
+/// realm asked, so it runs as printed (C156).
 pub(crate) fn no_characters_text(
     realm: Option<Realm>,
     league: Option<&str>,
     store: &Store,
+    account: &str,
 ) -> Result<String> {
     let (cause, elsewhere) = no_characters(realm, league, store)?;
+    let fetch = crate::terminal::printed_line(
+        &[
+            vec!["acq".to_string(), "characters".into()],
+            crate::terminal::option_words("--account", account),
+            realm
+                .map(|realm| crate::terminal::option_words("--realm", realm.as_str()))
+                .unwrap_or_default(),
+        ]
+        .concat(),
+    );
     Ok(format!(
         "{cause} ({})",
         match elsewhere {
-            false => "run `acq characters` or cover them in the sync policy",
-            true => "run `acq characters` again for one made since",
+            false => format!("run `{fetch}` or cover them in the sync policy"),
+            true => format!("run `{fetch}` again for one made since"),
         }
     ))
 }
@@ -608,12 +617,13 @@ pub(crate) fn characters_text(
 }
 
 pub fn status(cx: &Ctx, json: bool) -> Result<()> {
-    let store = open(cx)?;
+    let account = cx.account()?;
+    let store = account.facts()?;
     let st = store.status()?;
     if json {
         println!("{}", serde_json::to_string_pretty(&st)?);
     } else {
-        print!("{}", status_text(&st));
+        print!("{}", status_text(&st, Some(account.selector())));
     }
     Ok(())
 }
@@ -629,8 +639,14 @@ fn counted(n: i64, one: &str, many: &str) -> String {
 /// `store status`'s text. Each count beyond the first line says what it
 /// counted, where it came from and what the reader can do next (C146, a
 /// count says what it counts): a bare `withheld`, `unlifted` or `granted`
-/// names a mechanism a reader cannot resolve.
-pub(crate) fn status_text(st: &acquisition_store::Status) -> String {
+/// names a mechanism a reader cannot resolve. Each command it prints
+/// names `account` where the text is one account's answer (#479: an
+/// account in hand is named, so the line runs as printed); `diagnose`,
+/// whose rows are pasted into an issue and never run, names none.
+pub(crate) fn status_text(st: &acquisition_store::Status, account: Option<&str>) -> String {
+    let flags = account
+        .map(|account| format!(" {}", crate::price_cmd::write_flags(account)))
+        .unwrap_or_default();
     let mut out = format!("{}  ({:.1} MB)\n", st.path, st.bytes as f64 / 1e6);
     // the counts say what they count: `leagues 0` beside tabs in seven
     // leagues, and 3,444 tabs beside `tabs`'s 3,347 in one, read as a
@@ -676,8 +692,9 @@ pub(crate) fn status_text(st: &acquisition_store::Status) -> String {
         // not drift, and the way on is the character's fetch, not a
         // newer acq.
         out.push_str(&format!(
-            "next fetch: {} in characters' data, stored before this build read their kind of item list, so no search counts them yet: each becomes an item at its character's next fetch (`{NEXT_FETCH}`, the ids as `acq store characters` lists them)\n",
+            "next fetch: {} in characters' data, stored before this build read their kind of item list, so no search counts them yet: each becomes an item at its character's next fetch (`{}`, the ids as `acq store characters{flags}` lists them)\n",
             counted(st.next_fetch_items, "item-shaped object", "item-shaped objects"),
+            next_fetch(&flags),
         ));
     }
     if st.granted_skills > 0 {
@@ -688,7 +705,7 @@ pub(crate) fn status_text(st: &acquisition_store::Status) -> String {
     }
     if st.refused_bodies > 0 {
         out.push_str(&format!(
-            "refused: {} the store would not ingest, kept verbatim as evidence{} (`acq store refused`)\n",
+            "refused: {} the store would not ingest, kept verbatim as evidence{} (`acq store refused{flags}`)\n",
             counted(st.refused_bodies, "body", "bodies"),
             st.refused_latest_at_age
                 .as_deref()
@@ -702,8 +719,11 @@ pub(crate) fn status_text(st: &acquisition_store::Status) -> String {
 /// The way on for the counts stored before this build read their kind
 /// of item list: the command with its argument shown, the ids
 /// the sentence says where to find. Its test parses it with an id in
-/// place of `<ids>`, so the printed step runs once filled in.
-const NEXT_FETCH: &str = "acq refresh --characters <ids>";
+/// place of `<ids>`, so the printed step runs once filled in; `flags`
+/// the account's, each with its leading space, or none.
+fn next_fetch(flags: &str) -> String {
+    format!("acq refresh{flags} --characters <ids>")
+}
 
 /// `store status`'s facts line: every realm and league's
 /// locations, how many were fetched and their extremes, and when the
@@ -792,9 +812,12 @@ pub fn refused(cx: &Ctx, id: Option<i64>, limit: Option<usize>, json: bool) -> R
     println!(
         "{counted}{}",
         if rows.is_empty() {
-            ""
+            String::new()
         } else {
-            " — `acq store refused <id>` prints one in full"
+            format!(
+                " — `acq store refused {} <id>` prints one in full",
+                crate::price_cmd::write_flags(account.selector())
+            )
         }
     );
     Ok(())
@@ -1337,7 +1360,7 @@ mod tests {
             league_list_latest: Default::default(),
             facts: Default::default(),
         };
-        let text = status_text(&st);
+        let text = status_text(&st, Some("a"));
         // the kept count names its set, beside the latest list (C146)
         assert!(
             text.contains(
@@ -1345,16 +1368,19 @@ mod tests {
             ),
             "{text}"
         );
-        let fetched = status_text(&acquisition_store::Status {
-            leagues: 5,
-            league_list: "fetched".into(),
-            league_list_latest: acquisition_store::LeagueListLatest {
-                count: Some(3),
-                fetched_at: Some(100),
-                fetched_at_age: "2d ago".into(),
+        let fetched = status_text(
+            &acquisition_store::Status {
+                leagues: 5,
+                league_list: "fetched".into(),
+                league_list_latest: acquisition_store::LeagueListLatest {
+                    count: Some(3),
+                    fetched_at: Some(100),
+                    fetched_at_age: "2d ago".into(),
+                },
+                ..st.clone()
             },
-            ..st.clone()
-        });
+            None,
+        );
         assert!(
             fetched.contains(
                 "league ids seen across every league fetch: 5 (the latest fetch: 3 leagues, 2d ago)"
@@ -1364,19 +1390,27 @@ mod tests {
         for line in [
             "withheld: 1 fetch of tabs or characters the latest list no longer named, carrying 4 items: kept as evidence, in no search or count; nothing to do unless a list names the place again\n",
             "drift: 2 item-shaped objects in characters' data under a key this build does not read as items, so no search counts them: GGG added a kind of item list, which a newer acq reads (kept as `_unlifted` in the stored responses)\n",
-            "next fetch: 3 item-shaped objects in characters' data, stored before this build read their kind of item list, so no search counts them yet: each becomes an item at its character's next fetch (`acq refresh --characters <ids>`, the ids as `acq store characters` lists them)\n",
+            "next fetch: 3 item-shaped objects in characters' data, stored before this build read their kind of item list, so no search counts them yet: each becomes an item at its character's next fetch (`acq refresh --account a --characters <ids>`, the ids as `acq store characters --account a` lists them)\n",
             "granted: 8 skill entries that PoE2 characters' items grant (GGG shows a granted skill once in each place it appears, the item's sockets and the character's skills, so one skill can be two entries), kept with their characters and not counted as items (they have no id of their own); nothing to do\n",
-            "refused: 1 body the store would not ingest, kept verbatim as evidence (`acq store refused`)\n",
+            "refused: 1 body the store would not ingest, kept verbatim as evidence (`acq store refused --account a`)\n",
         ] {
             assert!(text.contains(line), "{text}");
         }
+        // diagnose's rows, pasted into an issue, name no account
+        assert!(
+            status_text(&st, None).contains("evidence (`acq store refused`)\n"),
+            "{text}"
+        );
         // Only the stored counts this build reads: the new
         // sentence alone, no drift line.
-        let only_next = status_text(&acquisition_store::Status {
-            unlifted_items: 0,
-            next_fetch_items: 1,
-            ..st.clone()
-        });
+        let only_next = status_text(
+            &acquisition_store::Status {
+                unlifted_items: 0,
+                next_fetch_items: 1,
+                ..st.clone()
+            },
+            None,
+        );
         assert!(
             only_next.contains("next fetch: 1 item-shaped object in characters' data, stored before this build read their kind of item list,"),
             "{only_next}"
@@ -1384,7 +1418,7 @@ mod tests {
         assert!(!only_next.contains("drift:"), "{only_next}");
         // The printed step parses once an id fills `<ids>` (the bare flag
         // is a usage error).
-        let filled = NEXT_FETCH.replace("<ids>", "c1");
+        let filled = next_fetch(" --account a").replace("<ids>", "c1");
         assert!(
             <crate::cli::Cli as clap::Parser>::try_parse_from(filled.split(' ')).is_ok(),
             "{filled}"

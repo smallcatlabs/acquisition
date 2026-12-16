@@ -50,7 +50,7 @@ impl acquisition_verbs::ways::Spelling for Spoken<'_> {
     fn verb(&self, verb: &acquisition_verbs::ways::Verb) -> String {
         use acquisition_verbs::ways::Verb;
         match verb {
-            Verb::PolicySet => "set_sync_policy".into(),
+            Verb::PolicySet { .. } => "set_sync_policy".into(),
             Verb::FirstPolicy { .. } => " with set_sync_policy".into(),
         }
     }

@@ -83,8 +83,9 @@ pub fn price_status(report: &ListingReport, account: &Selector) -> Vec<(Way, Str
 /// that example (never an offer: the value is the reader's to choose).
 #[derive(Clone, Debug, PartialEq)]
 pub enum Verb {
-    /// The verb that writes a sync policy, by its name.
-    PolicySet,
+    /// The verb that writes a sync policy, by its name, as `account`
+    /// (#479: a command printed with the account in hand names it).
+    PolicySet { account: Selector },
     /// The verb that writes a first sync policy for the account `account`
     /// names, as a surface shows it: its example, or its name.
     FirstPolicy { account: Selector },
@@ -195,7 +196,9 @@ pub fn fault_words(fault: &Fault, spelling: &dyn Spelling) -> String {
         } => match covered.len() {
             0 => format!(
                 "{fault}: {} covers a league",
-                spelling.verb(&Verb::PolicySet)
+                spelling.verb(&Verb::PolicySet {
+                    account: selector.clone()
+                })
             ),
             n if n <= acquisition_store::bound::LISTED => {
                 format!("{fault}: name one with {}", spelling.field(&Field::League))

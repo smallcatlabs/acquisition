@@ -622,7 +622,7 @@ async fn apply_plan(
     match landed.result.outcome {
         Outcome::Success { .. } => {
             print!("{report}");
-            println!("{}", changes_line(&landed.store_changes));
+            println!("{}", changes_line(&landed.store_changes, &account));
             if let Some(line) = remaining_line(landed.remaining_requests, &plan, &account) {
                 println!("{line}");
             }
@@ -630,7 +630,7 @@ async fn apply_plan(
         }
         Outcome::Failure { .. } => {
             eprint!("{report}");
-            println!("{}", changes_line(&landed.store_changes));
+            println!("{}", changes_line(&landed.store_changes, &account));
             if let Some(log) = crate::daemon_cmd::daemon_log_path(&mut client).await {
                 eprintln!("daemon log: {log}");
             }
@@ -638,7 +638,7 @@ async fn apply_plan(
         }
         Outcome::Cancelled => {
             eprint!("{report}");
-            println!("{}", changes_line(&landed.store_changes));
+            println!("{}", changes_line(&landed.store_changes, &account));
             Err(crate::terminal::AlreadyReported.into())
         }
     }
@@ -698,8 +698,9 @@ fn remaining_line(
 }
 
 /// `changed: +98 items added, 3 changed at 5 locations; 112 responses
-/// recorded (acq store events)` — nonzero kinds only.
-fn changes_line(changes: &StoreChanges) -> String {
+/// recorded (acq store events --account a)` — nonzero kinds only, the
+/// events' read as `account`, the apply's.
+fn changes_line(changes: &StoreChanges, account: &str) -> String {
     let mut parts = Vec::new();
     if changes.added > 0 {
         parts.push(format!("+{} added", changes.added));
@@ -722,10 +723,11 @@ fn changes_line(changes: &StoreChanges) -> String {
         format!("changed: no items — {responses}, nothing added, changed, moved, or removed")
     } else {
         format!(
-            "changed: {} at {} location{} since the apply started; {responses} (acq store events)",
+            "changed: {} at {} location{} since the apply started; {responses} (acq store events {})",
             parts.join(", "),
             changes.locations,
-            if changes.locations == 1 { "" } else { "s" }
+            if changes.locations == 1 { "" } else { "s" },
+            crate::price_cmd::write_flags(account)
         )
     }
 }
@@ -2687,7 +2689,7 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(
-            changes_line(&none),
+            changes_line(&none, "a"),
             "changed: no items — 3 responses recorded, nothing added, changed, moved, or removed"
         );
         let some = StoreChanges {
@@ -2699,8 +2701,8 @@ mod tests {
             locations: 5,
         };
         assert_eq!(
-            changes_line(&some),
-            "changed: +98 added, >2 moved at 5 locations since the apply started; 112 responses recorded (acq store events)"
+            changes_line(&some, "a"),
+            "changed: +98 added, >2 moved at 5 locations since the apply started; 112 responses recorded (acq store events --account a)"
         );
     }
 }

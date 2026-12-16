@@ -20,7 +20,7 @@ page 1 of 1: 270 characters, 2 items
 [spoiler=" ~b/o 2 divine"][linkItem realm="pc" location="BodyArmour" character="Exile" x="0" y="0"][/spoiler]
 [/spoiler]
 
-next: paste page 1 of 1 into the shop thread and preview it before posting; `acq shop render --page N` prints one page alone
+next: paste page 1 of 1 into the shop thread and preview it before posting; `acq shop render --account 'Alice#1234' --realm pc --league Standard --page N` prints one page alone
 
 $ acq shop render --page 1
 # holds "facts: 2 posted items at 2 locations, 2 fetched ("
