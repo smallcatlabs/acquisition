@@ -148,10 +148,20 @@ async fn main() -> ExitCode {
 }
 
 /// The program's spellings for the one maker of a fault's words
-/// (`acquisition_verbs::ways::fault_words`, C11, C116): its own flags, its
-/// one button, Update, for the refresh it is (C232), and for what only a
-/// terminal does, the CLI's command, which the person who has this
-/// program has too.
+/// (`acquisition_verbs::ways::fault_words`, C11, C116), which leaves out a
+/// clause this window has no word for:
+///
+/// - its one button, Update, for the refresh it is (C232);
+/// - `--account`, the one field it is asked for at its start, said on the
+///   terminal that launched it; no field asked at a click (a league the
+///   policy does not cover, a policy written whole), which no control of
+///   the window fills;
+/// - where the window has no way of its own, a person's act at a
+///   terminal, the CLI's command, which the person who has this program
+///   has too (C143): a login until the window signs in (#581); a policy
+///   written until the window edits one (#302); a daemon started or
+///   stopped while a round stays open, which Update answers with the open
+///   round and Stop with a cancel, neither starting one (C10, #588).
 struct Spelled;
 
 impl acquisition_verbs::ways::Spelling for Spelled {
@@ -175,12 +185,11 @@ impl acquisition_verbs::ways::Spelling for Spelled {
         }
     }
 
-    fn field(&self, field: &acquisition_verbs::ways::Field) -> String {
+    fn field(&self, field: &acquisition_verbs::ways::Field) -> Option<String> {
         use acquisition_verbs::ways::Field;
         match field {
-            Field::League => "--league".into(),
-            Field::Account => "--account".into(),
-            Field::ReplaceAt { .. } => "a write, which this window never makes".into(),
+            Field::Account => Some("--account".into()),
+            Field::League | Field::ReplaceAt { .. } => None,
         }
     }
 
@@ -530,13 +539,21 @@ fn failed(status: StatusCode, kind: &str, words: &str) -> Response {
 mod tests {
     /// Every fault's words in this program's spelling, over the verbs'
     /// one table of them, read as a sentence: no space doubled, none at
-    /// either end.
+    /// either end. A league the policy does not cover is refused at a
+    /// click, where the window has no league to name but the one it
+    /// stands in: a row that covers one says the cause alone.
     #[test]
     fn every_faults_words_are_spaced_as_one_sentence() {
+        use acquisition_verbs::fault::Fault;
         for fault in acquisition_verbs::ways::remedy_rows() {
             let words = acquisition_verbs::ways::fault_words(&fault, &super::Spelled);
             assert!(!words.contains("  "), "{words:?}");
             assert_eq!(words.trim(), words, "{words:?}");
+            if let Fault::NotCovered { covered, .. } = &fault
+                && !covered.is_empty()
+            {
+                assert_eq!(words, fault.to_string());
+            }
         }
     }
 

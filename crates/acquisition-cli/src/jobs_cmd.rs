@@ -207,6 +207,7 @@ pub(crate) async fn wait_for_job(client: &mut Client, id: u64, quiet: bool) -> R
         client,
         id,
         (!quiet).then_some(&mut report as &mut (dyn FnMut(&Progress) + Send)),
+        Some("jobs"),
     )
     .await?;
     Ok(outcome)

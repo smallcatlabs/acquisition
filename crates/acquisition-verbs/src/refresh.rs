@@ -971,7 +971,9 @@ impl Opened {
 
     /// C53 (the next action) and C34: wait for a submitted apply, then
     /// say what landed — the outcome, the store's changes since the
-    /// submit, and what the plan's (realm, league) still wants.
+    /// submit, and what the plan's (realm, league) still wants. `jobs`
+    /// is the caller's command that lists jobs, which a halt's refusal
+    /// names ([`wait`]).
     pub async fn landed(
         &mut self,
         client: &mut Client,
@@ -979,8 +981,9 @@ impl Opened {
         submitted: Submitted,
         before: Watermark,
         progress: Option<&mut (dyn FnMut(&Progress) + Send)>,
+        jobs: Option<&str>,
     ) -> Result<Landed, Fault> {
-        wait(client, submitted.job_id, progress).await?;
+        wait(client, submitted.job_id, progress, jobs).await?;
         let result = result_live(client, submitted.job_id).await?;
         self.landing(plan, &submitted, &before, result)
     }
@@ -1219,7 +1222,8 @@ impl Round {
             .and_then(|w| w.watch.read(read.stranded, std::time::Instant::now()));
         if let Some(halt) = halt {
             self.watched = None;
-            return Err(crate::jobs::halted(id, &halt));
+            // a round's every text is made with no command
+            return Err(crate::jobs::halted(id, &halt, None));
         }
         Ok(())
     }

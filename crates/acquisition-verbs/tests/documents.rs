@@ -369,8 +369,8 @@ fn c51_every_way_naming_an_account_resolves_to_the_one_of_two_of_one_name_it_was
             self.0.borrow_mut().push(verb.clone());
             String::new()
         }
-        fn field(&self, _: &acquisition_verbs::ways::Field) -> String {
-            String::new()
+        fn field(&self, _: &acquisition_verbs::ways::Field) -> Option<String> {
+            Some(String::new())
         }
         fn act(&self, _: &acquisition_verbs::ways::Act<'_>) -> String {
             String::new()
@@ -1263,8 +1263,8 @@ async fn a_budgeted_plan_whose_policy_moved_offers_its_plan_again_under_the_budg
         fn verb(&self, verb: &acquisition_verbs::ways::Verb) -> String {
             format!("{verb:?}")
         }
-        fn field(&self, field: &acquisition_verbs::ways::Field) -> String {
-            format!("{field:?}")
+        fn field(&self, field: &acquisition_verbs::ways::Field) -> Option<String> {
+            Some(format!("{field:?}"))
         }
         fn act(&self, act: &acquisition_verbs::ways::Act<'_>) -> String {
             format!("{act:?}")

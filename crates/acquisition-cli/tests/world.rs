@@ -810,7 +810,8 @@ fn a_ceiling_halt_is_advised_as_the_lifetimes() {
     let refusal = String::from_utf8_lossy(&out.stderr);
     assert!(!out.status.success(), "{out:?}");
     assert!(
-        refusal.contains("the daemon halted (ceiling: 1 of 1") && refusal.contains("waits on disk"),
+        refusal.contains("the daemon halted (ceiling: 1 of 1")
+            && refusal.contains("waits on disk for it, and `jobs` reads it"),
         "{refusal}"
     );
     assert!(

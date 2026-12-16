@@ -136,15 +136,19 @@ pub enum Act<'a> {
 
 /// The spellings a surface supplies the one maker of a fault's words,
 /// from closed lists and nothing else: a way's request, a verb's name, a
-/// request field's name, how it says a person's act.
+/// request field's name, how it says a person's act. A clause that tells
+/// the reader what to type is the surface's to give: a way or a field it
+/// has no word for is none, and the clause that names it is left out
+/// whole while the rest of the sentence stands.
 pub trait Spelling {
     /// `way` as this surface names it in words, the request it sends;
     /// none where it sends none.
     fn way(&self, way: &Way) -> Option<String>;
     /// `verb` as this surface names it.
     fn verb(&self, verb: &Verb) -> String;
-    /// `field` as this surface names it.
-    fn field(&self, field: &Field) -> String;
+    /// `field` as this surface names it; none where its reader has no
+    /// such field to fill.
+    fn field(&self, field: &Field) -> Option<String>;
     /// `act` as this surface says it, joined to the cause before it.
     fn act(&self, act: &Act<'_>) -> String;
 }
@@ -174,9 +178,10 @@ pub fn fault_words(fault: &Fault, spelling: &dyn Spelling) -> String {
             "{fault}{}",
             said(" (see ", spelling.way(&Way::Accounts), ")")
         ),
-        Fault::AmbiguousAccount { .. } => {
-            format!("{fault}; name one with {}", spelling.field(&Field::Account))
-        }
+        Fault::AmbiguousAccount { .. } => format!(
+            "{fault}{}",
+            said("; name one with ", spelling.field(&Field::Account), "")
+        ),
         Fault::NoUuid { next, .. } | Fault::NoSession { next, .. } => {
             format!("{fault}{}", spelling.act(&Act::LoginAgain { next }))
         }
@@ -201,12 +206,14 @@ pub fn fault_words(fault: &Fault, spelling: &dyn Spelling) -> String {
                     account: selector.clone()
                 })
             ),
-            n if n <= acquisition_store::bound::LISTED => {
-                format!("{fault}: name one with {}", spelling.field(&Field::League))
-            }
+            n if n <= acquisition_store::bound::LISTED => format!(
+                "{fault}{}",
+                said(": name one with ", spelling.field(&Field::League), "")
+            ),
+            // each clause stands or falls alone: the field's, then the way's
             _ => format!(
-                "{fault}: name one with {}{}",
-                spelling.field(&Field::League),
+                "{fault}{}{}",
+                said(": name one with ", spelling.field(&Field::League), ""),
                 said(
                     "; ",
                     spelling.way(&Way::PolicyShow {
@@ -243,10 +250,14 @@ pub fn fault_words(fault: &Fault, spelling: &dyn Spelling) -> String {
         Fault::UnreadablePolicy {
             selector, revision, ..
         } => format!(
-            "{fault} — {} writes a whole policy over it deliberately{}",
-            spelling.field(&Field::ReplaceAt {
-                revision: *revision
-            }),
+            "{fault}{}{}",
+            said(
+                " — ",
+                spelling.field(&Field::ReplaceAt {
+                    revision: *revision
+                }),
+                " writes a whole policy over it deliberately"
+            ),
             said(
                 "; ",
                 spelling.way(&Way::PolicyShow {
@@ -294,10 +305,10 @@ pub fn fault_words(fault: &Fault, spelling: &dyn Spelling) -> String {
     }
 }
 
-/// `way` as a surface spelled it, between `before` and `after`; nothing
-/// where the surface sends none.
-fn said(before: &str, way: Option<String>, after: &str) -> String {
-    way.map(|way| format!("{before}{way}{after}"))
+/// A way or a field as a surface spelled it, between `before` and
+/// `after`; nothing where the surface has no word for it.
+fn said(before: &str, word: Option<String>, after: &str) -> String {
+    word.map(|word| format!("{before}{word}{after}"))
         .unwrap_or_default()
 }
 
@@ -380,7 +391,7 @@ pub fn asked(fault: &Fault, spelling: &dyn Spelling) -> (String, Asked) {
             self.asked.borrow_mut().verbs += 1;
             self.inner.verb(verb)
         }
-        fn field(&self, field: &Field) -> String {
+        fn field(&self, field: &Field) -> Option<String> {
             self.asked.borrow_mut().fields += 1;
             self.inner.field(field)
         }
@@ -572,5 +583,57 @@ mod tests {
         let causes: std::collections::HashSet<_> =
             remedy_rows().iter().map(std::mem::discriminant).collect();
         assert_eq!(causes.len(), 26);
+    }
+
+    /// A surface's spelling with no word for any field, and a word for
+    /// every way or for none.
+    struct NoField {
+        ways: bool,
+    }
+
+    impl Spelling for NoField {
+        fn way(&self, _: &Way) -> Option<String> {
+            self.ways.then(|| "`the way`".to_string())
+        }
+        fn verb(&self, _: &Verb) -> String {
+            String::new()
+        }
+        fn field(&self, _: &Field) -> Option<String> {
+            None
+        }
+        fn act(&self, _: &Act<'_>) -> String {
+            String::new()
+        }
+    }
+
+    /// A field a surface has no word for leaves out the clause that names
+    /// it, whole: with no way spelled either, a fault that asks a field
+    /// says its cause alone. A way's clause stands or falls by itself:
+    /// spelled, the long uncovered league's says the way after the cause.
+    #[test]
+    fn a_field_with_no_word_leaves_its_clause_out_and_a_way_stands_alone() {
+        let mut asking = 0;
+        for fault in remedy_rows() {
+            let (words, what) = asked(&fault, &NoField { ways: false });
+            if what.fields > 0 {
+                asking += 1;
+                assert_eq!(words, fault.to_string());
+            }
+        }
+        assert_eq!(
+            asking, 4,
+            "the ambiguous account, two uncovered leagues, the unreadable policy"
+        );
+        let long = remedy_rows()
+            .into_iter()
+            .find(|fault| {
+                matches!(fault, Fault::NotCovered { covered, .. }
+                    if covered.len() > acquisition_store::bound::LISTED)
+            })
+            .expect("the long uncovered league");
+        assert_eq!(
+            fault_words(&long, &NoField { ways: true }),
+            format!("{long}; `the way` lists them all")
+        );
     }
 }

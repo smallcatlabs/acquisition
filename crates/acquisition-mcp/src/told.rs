@@ -55,15 +55,15 @@ impl acquisition_verbs::ways::Spelling for Spoken<'_> {
         }
     }
 
-    fn field(&self, field: &acquisition_verbs::ways::Field) -> String {
+    fn field(&self, field: &acquisition_verbs::ways::Field) -> Option<String> {
         use acquisition_verbs::ways::Field;
-        match field {
+        Some(match field {
             Field::League => "`league`".into(),
             Field::Account => format!("`{}`", self.named),
             Field::ReplaceAt { revision } => {
                 format!("`replace: true` with `if_revision: {revision}`")
             }
-        }
+        })
     }
 
     fn act(&self, act: &acquisition_verbs::ways::Act<'_>) -> String {

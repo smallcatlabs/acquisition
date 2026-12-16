@@ -131,11 +131,13 @@ pub async fn submit(
 /// halted daemon can no longer finish (`stranded`), so read twice in a
 /// row (`Strand`), ends the wait with the daemon's `upstream` refusal,
 /// naming the halt: the job waits on disk for the next daemon, and
-/// nothing sends until then (C25, C218).
+/// nothing sends until then (C25, C218). `jobs` is the caller's command
+/// that lists jobs, which the refusal names ([`halted`]).
 pub async fn wait(
     client: &mut Client,
     id: u64,
     mut progress: Option<&mut (dyn FnMut(&Progress) + Send)>,
+    jobs: Option<&str>,
 ) -> Result<Outcome, Fault> {
     let mut strand = Strand::default();
     loop {
@@ -146,7 +148,7 @@ pub async fn wait(
             return Ok(outcome);
         }
         if let Some(halt) = strand.read(read.stranded) {
-            return Err(halted(id, &halt));
+            return Err(halted(id, &halt, jobs));
         }
         tokio::time::sleep(POLL).await;
     }
@@ -235,13 +237,17 @@ pub struct Reading {
 /// C25 and C218: the refusal a wait ends on when job `id` is stranded
 /// under the daemon's halt `halt`, read so twice a poll apart: the
 /// daemon's `upstream` kind, naming the halt. The job waits on disk for
-/// the next daemon, and nothing sends until then.
-pub(crate) fn halted(id: u64, halt: &str) -> Fault {
+/// the next daemon, and nothing sends until then; `jobs`, the caller's
+/// command that lists jobs, reads it, a clause left out with none (C143,
+/// a shared text names no frontend's command).
+pub(crate) fn halted(id: u64, halt: &str, jobs: Option<&str>) -> Fault {
     Fault::Daemon(DaemonError {
         kind: ErrorKind::Upstream,
         message: format!(
             "the daemon halted ({halt}), and nothing sends until the next daemon: \
-             job {id} waits on disk for it, and `jobs` reads it"
+             job {id} waits on disk for it{}",
+            jobs.map(|jobs| format!(", and `{jobs}` reads it"))
+                .unwrap_or_default()
         ),
     })
 }
@@ -1513,8 +1519,9 @@ mod tests {
 
     /// A round's readings come at a page's pace (C233): two stranded
     /// readings a poll apart end it with the halt's refusal, the one the
-    /// wait ends on; two closer than a poll do not, and a reading that
-    /// close neither counts toward a halt nor clears one.
+    /// wait ends on, which names the caller's command that lists jobs and,
+    /// with none, says the rest; two closer than a poll do not, and a
+    /// reading that close neither counts toward a halt nor clears one.
     #[test]
     fn a_round_ends_on_a_halt_read_twice_a_poll_apart_and_never_closer() {
         let halt = || Some("ceiling: 2 of 2".to_string());
@@ -1524,12 +1531,18 @@ mod tests {
         let mut watch = Watch::default();
         assert_eq!(watch.read(halt(), start), None, "the first reading waits");
         assert_eq!(watch.read(halt(), start + POLL), halt(), "a poll apart");
-        let refusal = halted(7, &halt().unwrap());
+        let refusal = halted(7, &halt().unwrap(), Some("jobs"));
         assert_eq!(refusal.kind(), "upstream");
         assert_eq!(
             refusal.to_string(),
             "the daemon halted (ceiling: 2 of 2), and nothing sends until the next daemon: \
              job 7 waits on disk for it, and `jobs` reads it"
+        );
+        assert_eq!(
+            halted(7, &halt().unwrap(), None).to_string(),
+            "the daemon halted (ceiling: 2 of 2), and nothing sends until the next daemon: \
+             job 7 waits on disk for it",
+            "with no command, the clause that names one is left out"
         );
 
         let mut watch = Watch::default();

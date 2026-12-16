@@ -651,6 +651,7 @@ async fn apply_plan(
             submitted,
             before,
             (!json).then_some(&mut report as &mut (dyn FnMut(&acquisition_verbs::Progress) + Send)),
+            Some("jobs"),
         )
         .await?
         // C165 and C143: a failure's way on as this terminal's commands

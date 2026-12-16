@@ -42,7 +42,7 @@
   "open": false,
   "applied": "applying 7 requests as job 19",
   "progress": "job 19 (00000000-0000-4000-8000-000005899680): 0/7 done, 7 waiting",
-  "fault": "the daemon halted (ceiling: 12 of 12 sends used this daemon lifetime), and nothing sends until the next daemon: job 19 waits on disk for it, and `jobs` reads it"
+  "fault": "the daemon halted (ceiling: 12 of 12 sends used this daemon lifetime), and nothing sends until the next daemon: job 19 waits on disk for it"
 }
 == a window from before an update ==
 {

@@ -73,7 +73,9 @@ async fn world_with(s: &Session, env: &[(&str, &str)]) -> (Proc, Frontend, Opene
     )
     .await
     .expect("a submit");
-    let listed = wait(&mut client, id, None).await.expect("the listing");
+    let listed = wait(&mut client, id, None, None)
+        .await
+        .expect("the listing");
     assert!(matches!(listed, Outcome::Success { .. }), "{listed:?}");
     let account = frontend.account(None).expect("alice");
     account
@@ -388,7 +390,7 @@ async fn a_plan_applied_twice_is_spent_the_second_time() {
         panic!("the first apply sent nothing")
     };
     let landed = opened
-        .landed(&mut client, &plan, submitted, before, None)
+        .landed(&mut client, &plan, submitted, before, None, None)
         .await
         .unwrap();
     assert!(
@@ -462,8 +464,8 @@ impl acquisition_verbs::ways::Spelling for Plain {
         String::new()
     }
 
-    fn field(&self, _: &acquisition_verbs::ways::Field) -> String {
-        "the league".into()
+    fn field(&self, _: &acquisition_verbs::ways::Field) -> Option<String> {
+        Some("the league".into())
     }
 
     fn act(&self, act: &acquisition_verbs::ways::Act<'_>) -> String {
@@ -723,7 +725,7 @@ async fn a_round_whose_job_ended_before_its_daemon_stopped_reads_its_end_from_th
     let account = frontend.account(None).unwrap();
     let mut round = account.round("pc", "Standard").await.unwrap();
     let id = round.document(&Plain).job_id.expect("the round submitted");
-    let outcome = wait(&mut client, id, None).await.expect("the apply");
+    let outcome = wait(&mut client, id, None, None).await.expect("the apply");
     assert!(matches!(outcome, Outcome::Success { .. }), "{outcome:?}");
     drop(client);
     stopped(&frontend).await;
@@ -1106,7 +1108,7 @@ async fn a_wait_draws_the_last_line_before_a_result_request_that_fails() {
     let mut kept = |p: &acquisition_verbs::Progress| {
         lines.push(acquisition_verbs::words::progress_line(p, harness::now()));
     };
-    let fault = wait(&mut client, 7, Some(&mut kept))
+    let fault = wait(&mut client, 7, Some(&mut kept), None)
         .await
         .expect_err("the result request met a closed connection");
     assert_eq!(fault.kind(), "transport", "{fault}");
@@ -1173,7 +1175,7 @@ async fn the_wait_hands_its_callback_the_terminal_reading_before_its_end() {
     .expect("a submit");
     let mut readings = Vec::new();
     let mut kept = |p: &acquisition_verbs::Progress| readings.push(p.job.state);
-    let outcome = wait(&mut client, id, Some(&mut kept)).await.unwrap();
+    let outcome = wait(&mut client, id, Some(&mut kept), None).await.unwrap();
     assert!(matches!(outcome, Outcome::Success { .. }), "{outcome:?}");
     assert!(
         readings.last().is_some_and(|state| state.is_terminal()),
@@ -1781,7 +1783,7 @@ async fn a_parent_whose_child_failed_carries_its_childrens_tally() {
         panic!("nothing sent")
     };
     let landed = opened
-        .landed(&mut client, &plan, submitted, before, None)
+        .landed(&mut client, &plan, submitted, before, None, None)
         .await
         .unwrap();
     let Outcome::Failure { children, .. } = &landed.result.outcome else {
@@ -1857,7 +1859,9 @@ async fn a_cancel_is_one_document_and_a_finished_jobs_is_refused() {
     )
     .await
     .expect("a submit");
-    wait(&mut client, done, None).await.expect("the sleep");
+    wait(&mut client, done, None, None)
+        .await
+        .expect("the sleep");
     let fault = frontend.cancel(done).await.unwrap_err();
     assert_eq!(fault.kind(), "wrong_state", "{fault}");
 
@@ -2158,7 +2162,9 @@ async fn c147_a_frontend_over_another_world_acts_in_its_world_not_the_environmen
     )
     .await
     .expect("a submit");
-    let listed = wait(&mut client, id, None).await.expect("the listing");
+    let listed = wait(&mut client, id, None, None)
+        .await
+        .expect("the listing");
     assert!(matches!(listed, Outcome::Success { .. }), "{listed:?}");
 
     // Facts and intent in B.
