@@ -19,6 +19,48 @@ fn seed_two_leagues(base: &Path) {
     seed_two_leagues_at(base, harness::now());
 }
 
+/// A second account of [`seed_two_leagues`]'s name, `u-twin`, with
+/// facts of its own: its profile and Standard's tab `a1` with the item
+/// `i-std`, the ids hers are, so a command run as the wrong one of the
+/// two answers rather than refuses, and what it answered says whose.
+fn seed_twin(base: &Path) {
+    let mock = base.join("store").join("mock");
+    let at = harness::now();
+    let mut index = Index::load(&mock).unwrap();
+    index
+        .record_login("Alice#1234", "u-twin", false, at)
+        .unwrap();
+    let path = index.resolve(Some("u-twin")).unwrap().facts_path(&mock);
+    let mut store = FactsWriter::open(&path).unwrap();
+    let mut record = |ep: Endpoint, params: Value, body: Value| {
+        store.record(&ep, &params, 200, &body, at).unwrap();
+    };
+    record(
+        Endpoint::Profile,
+        json!({}),
+        json!({ "uuid": "u-twin", "name": "Alice#1234" }),
+    );
+    record(
+        Endpoint::Stashes {
+            realm: "pc".into(),
+            league: "Standard".into(),
+        },
+        json!({ "league": "Standard" }),
+        json!({ "stashes": [ { "id": "a1", "name": "Gear", "type": "PremiumStash", "index": 0 } ] }),
+    );
+    record(
+        Endpoint::Stash {
+            realm: "pc".into(),
+            league: "Standard".into(),
+            id: "a1".into(),
+            sub: None,
+        },
+        json!({}),
+        json!({ "stash": { "id": "a1", "name": "Gear", "type": "PremiumStash", "items": [
+            { "id": "i-std", "name": "", "typeLine": "Chaos Orb", "baseType": "Chaos Orb", "x": 0, "y": 0 } ] } }),
+    );
+}
+
 /// [`seed_two_leagues`], every response recorded at `at`.
 fn seed_two_leagues_at(base: &Path, at: i64) {
     const USER: &str = "Alice#1234";
@@ -3970,22 +4012,28 @@ fn an_empty_price_list_says_none_match_where_a_selector_was_given() {
 /// why it names no revision. With two accounts on disk, every undo line
 /// runs as printed and puts the row back: a create's is the clear naming
 /// the revision it wrote, a replace's the prior value over the revision
-/// it wrote, a clear's a create, which says so.
+/// it wrote, a clear's a create, which says so. The second account
+/// has her name and an item of the same id (#479): each undo names her
+/// by her id, and the twin's row is never written.
 #[test]
 fn every_undo_a_price_receipt_prints_runs_as_printed_with_a_second_account_known() {
     let scratch = harness::scratch("seat-undo");
     let base = scratch.0.clone();
     seed_two_leagues(&base);
-    Index::load(&base.join("store").join("mock"))
-        .unwrap()
-        .record_login("Bob#9", "u-bob", false, harness::now())
-        .unwrap();
-    let account = ["--account", "Alice#1234"];
-    let price = |base: &Path| -> Value {
-        let mut args = vec!["price", "show", "item/i-std", "--json"];
-        args.extend(account);
+    seed_twin(&base);
+    let account = ["--account", "u-seat"];
+    let price_of = |base: &Path, account: &str| -> Value {
+        let args = [
+            "price",
+            "show",
+            "item/i-std",
+            "--json",
+            "--account",
+            account,
+        ];
         sole_json(&acq(base, &args))["listing"]["manual"].clone()
     };
+    let price = |base: &Path| price_of(base, "u-seat");
     let undo = |said: &str| -> String {
         let undo: Vec<String> = printed_in_next(said)
             .into_iter()
@@ -4002,7 +4050,7 @@ fn every_undo_a_price_receipt_prints_runs_as_printed_with_a_second_account_known
             beside.is_none_or(|c| c.starts_with("acq price clear ")),
             "{said}"
         );
-        assert!(undo.contains("--account "), "{undo}");
+        assert!(undo.contains("--account u-seat "), "{undo}");
         let out = run_as_printed(&base, undo);
         assert!(out.status.success(), "{undo}: {}", text(&out));
         undo.clone()
@@ -4054,6 +4102,7 @@ fn every_undo_a_price_receipt_prints_runs_as_printed_with_a_second_account_known
     );
     undo(&said);
     assert_eq!(price(&base)["value"]["amount"], json!("2"));
+    assert_eq!(price_of(&base, "u-twin"), Value::Null);
 }
 
 /// A cleared row took a revision, and the next write's continued from it
@@ -4637,33 +4686,37 @@ fn a_saved_plans_next_step_names_the_account_as_the_index_spells_it_now() {
 /// as typed with one a write that replaces whatever stands, the form the
 /// README's "A new league" warns against. It offers the create-only
 /// first write as the account it ran as, which runs as printed and lands
-/// as revision 1, and run again is refused, a policy now standing.
+/// as revision 1, and run again is refused, a policy now standing. The
+/// second account has her name (#479): each line names her by her id,
+/// and the twin's policy is never written.
 #[test]
 fn the_first_policy_a_show_offers_is_the_create_as_its_account() {
     let scratch = harness::scratch("seat-first-policy");
     let base = scratch.0.clone();
     seed_two_leagues(&base);
-    Index::load(&base.join("store").join("mock"))
-        .unwrap()
-        .record_login("Bob#9", "u-bob", false, harness::now())
-        .unwrap();
-    let out = acq(&base, &["policy", "show", "--account", "Alice#1234"]);
+    seed_twin(&base);
+    let out = acq(&base, &["policy", "show", "--account", "u-seat"]);
     let said = text(&out);
     assert!(out.status.success(), "{said}");
     let [offered] = &printed_in_line(&said, "no sync policy is set")[..] else {
         panic!("one command offered: {said}");
     };
     assert!(
-        offered.contains("--account 'Alice#1234' --if-revision 0 "),
+        offered.contains("--account u-seat --if-revision 0 "),
         "{offered}"
     );
     let run = run_as_printed(&base, offered);
     assert!(run.status.success(), "`{offered}`: {}", text(&run));
     let shown = sole_json(&acq(
         &base,
-        &["policy", "show", "--account", "Alice#1234", "--json"],
+        &["policy", "show", "--account", "u-seat", "--json"],
     ));
     assert_eq!(shown["policy"]["revision"], json!(1), "{shown}");
+    let twin = sole_json(&acq(
+        &base,
+        &["policy", "show", "--account", "u-twin", "--json"],
+    ));
+    assert_eq!(twin["policy"], Value::Null, "{twin}");
     let again = run_as_printed(&base, offered);
     assert!(
         !again.status.success(),
@@ -4696,7 +4749,7 @@ fn the_first_policy_a_show_offers_is_the_create_as_its_account() {
                 "--if-revision",
                 revision,
                 "--account",
-                "Alice#1234",
+                "u-seat",
             ],
             &[fact],
         );
@@ -4711,19 +4764,19 @@ fn the_first_policy_a_show_offers_is_the_create_as_its_account() {
             "--if-revision",
             "7",
             "--account",
-            "Alice#1234",
+            "u-seat",
         ],
-        &["acq policy clear --account 'Alice#1234' --if-revision 1"],
+        &["acq policy clear --account u-seat --if-revision 1"],
     );
     assert!(!out.status.success(), "{}", text(&out));
     let out = t.run(
-        &["policy", "clear", "--account", "Alice#1234"],
+        &["policy", "clear", "--account", "u-seat"],
         &["sync policy cleared at revision 2", "--if-revision 0"],
     );
     assert!(out.status.success(), "{}", text(&out));
     // a clear with none stored says so, and when one was cleared
     let out = t.run(
-        &["policy", "clear", "--account", "Alice#1234"],
+        &["policy", "clear", "--account", "u-seat"],
         &["no sync policy is set", "cleared at revision 2"],
     );
     assert!(!out.status.success(), "{}", text(&out));

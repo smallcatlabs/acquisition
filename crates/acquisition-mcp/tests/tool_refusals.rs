@@ -684,6 +684,114 @@ fn every_offer_a_refusal_makes_is_answered_as_sent_back() {
     }
 }
 
+/// #479 (a printed command runs as printed): a second account of
+/// Alice's name, `u-twin`, with facts of its own, one tab `tt` in xbox's
+/// Allflame. Her name picks neither, so the refusal offers each by its
+/// id, and each offer sent back answers with the tab only its account
+/// holds; a target held nowhere, asked as Alice by her id, offers her
+/// league's tabs, which answer with hers; a price write's undo, sent
+/// back, puts her row back.
+#[test]
+fn two_accounts_of_one_name_are_each_offered_by_what_picks_it_alone() {
+    let scratch = harness::scratch("mcp-twins");
+    let base = scratch.0.clone();
+    seed_two(&base);
+    let mock = base.join("store").join("mock");
+    let at = harness::now();
+    let mut index = Index::load(&mock).unwrap();
+    index.record_login(USER, "u-twin", false, at).unwrap();
+    let facts = index.resolve(Some("u-twin")).unwrap().facts_path(&mock);
+    let mut store = FactsWriter::open(&facts).unwrap();
+    for (endpoint, params, body) in [
+        (
+            Endpoint::Profile,
+            json!({}),
+            json!({ "uuid": "u-twin", "name": USER }),
+        ),
+        (
+            Endpoint::Stashes {
+                realm: "xbox".into(),
+                league: "Allflame".into(),
+            },
+            json!({ "league": "Allflame" }),
+            json!({ "stashes": [ { "id": "tt", "name": "Twin", "type": "PremiumStash", "index": 0 } ] }),
+        ),
+    ] {
+        store.record(&endpoint, &params, 200, &body, at).unwrap();
+    }
+    drop(store);
+    let mut mcp = Mcp::start(&base, &[]);
+    let answered = |mcp: &mut Mcp, tool: &str, request: &Value| -> Value {
+        let result = mcp.result(tool, request.clone());
+        assert_ne!(result["isError"], json!(true), "{request}: {result}");
+        harness::document(&result)
+    };
+
+    let asked = json!({ "account": USER, "realm": "xbox", "league": "Allflame" });
+    let doc = refusal(&mut mcp, "tabs", asked, "ambiguous_account");
+    let held: Vec<(Value, Value)> = doc["offers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|offer| offer.get("tool").is_none())
+        .map(|offer| {
+            let shown = answered(&mut mcp, "tabs", &offer["request"]);
+            (
+                offer["request"]["account"].clone(),
+                shown["rows"][0]["id"].clone(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        held,
+        [(json!(UUID), json!("tx")), (json!("u-twin"), json!("tt"))],
+        "{doc}"
+    );
+
+    let doc = refusal(
+        &mut mcp,
+        "price_show",
+        json!({ "target": "tab/xbox/nope", "account": UUID, "realm": "xbox", "league": "Allflame" }),
+        "not_found",
+    );
+    let offers = doc["offers"].as_array().unwrap();
+    assert_eq!(offers[1]["tool"], "tabs", "{doc}");
+    assert_eq!(offers[1]["request"]["account"], UUID, "{doc}");
+    let tabs = answered(&mut mcp, "tabs", &offers[1]["request"]);
+    assert_eq!(tabs["rows"][0]["id"], "tx", "{tabs}");
+
+    let manual = |mcp: &mut Mcp, account: &str| {
+        answered(
+            mcp,
+            "price_show",
+            &json!({ "target": "tab/xbox/tx", "account": account }),
+        )["listing"]["manual"]
+            .clone()
+    };
+    let set = |extra: Value| {
+        let mut set = json!({ "target": "tab/xbox/tx", "account": UUID });
+        set.as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        set
+    };
+    answered(&mut mcp, "price_set", &set(json!({ "type": "skip" })));
+    let written = answered(
+        &mut mcp,
+        "price_set",
+        &set(json!({ "type": "exact", "amount": "1", "currency": "chaos", "if_revision": 1 })),
+    );
+    // the undo names her: sent as the twin it would find no row to put back
+    let undo = &written["undo"];
+    assert_eq!(undo["request"]["account"], UUID, "{written}");
+    answered(
+        &mut mcp,
+        undo["tool"].as_str().unwrap_or("price_set"),
+        &undo["request"],
+    );
+    assert_eq!(manual(&mut mcp, UUID)["value"]["type"], "skip");
+}
+
 /// An account offer on `search` that re-made the request alone would
 /// bring a route sent with its `count` back without it, and the retry
 /// would lose the comparison a route reports. The offer is the

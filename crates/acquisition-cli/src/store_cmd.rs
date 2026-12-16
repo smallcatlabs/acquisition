@@ -451,7 +451,7 @@ pub fn characters(
         println!("{}", no_characters_text(realm, league, &store)?);
         return Ok(());
     }
-    print!("{}", characters_text(&listed, account.username(), now));
+    print!("{}", characters_text(&listed, account.selector(), now));
     Ok(())
 }
 
@@ -783,7 +783,7 @@ pub fn refused(cx: &Ctx, id: Option<i64>, limit: Option<usize>, json: bool) -> R
             "{} shown of {} on record; `acq store refused {} --limit {}` lists them all",
             bodies(listed.returned),
             listed.total,
-            crate::price_cmd::write_flags(account.username()),
+            crate::price_cmd::write_flags(account.selector()),
             listed.total
         )
     } else {
@@ -848,7 +848,7 @@ pub fn events(
             println!("{}", serde_json::to_string_pretty(&listed)?);
             return Ok(());
         }
-        print!("{}", event_summary_text(&listed, account.username(), now));
+        print!("{}", event_summary_text(&listed, account.selector(), now));
         return Ok(());
     }
     if json {
@@ -1101,7 +1101,7 @@ pub fn backup(cx: &Ctx, dir: &std::path::Path, json: bool) -> Result<()> {
     if json {
         println!("{}", serde_json::to_string_pretty(&made)?);
     } else {
-        print!("{}", backup_text(&made));
+        print!("{}", backup_text(&made, account.selector()));
     }
     Ok(())
 }
@@ -1114,7 +1114,7 @@ pub fn restore(cx: &Ctx, dir: &std::path::Path, json: bool) -> Result<()> {
     if json {
         println!("{}", serde_json::to_string_pretty(&restored)?);
     } else {
-        print!("{}", restored_text(&restored));
+        print!("{}", restored_text(&restored, account.selector()));
     }
     Ok(())
 }
@@ -1204,8 +1204,9 @@ fn restore_line(dir: &str, account: &str) -> String {
 
 /// `store backup`'s text, a function of its document (C53): what was
 /// kept, counted, what the store held none of, what no backup holds, and
-/// the command that puts it back.
-fn backup_text(made: &acquisition_verbs::backup::BackupMade) -> String {
+/// the command that puts it back, as `account` (#479: the words that pick
+/// the account backed up alone).
+fn backup_text(made: &acquisition_verbs::backup::BackupMade, account: &Selector) -> String {
     let m = &made.manifest;
     let kept: Vec<String> = held_in(m)
         .into_iter()
@@ -1238,15 +1239,15 @@ fn backup_text(made: &acquisition_verbs::backup::BackupMade) -> String {
     out.push_str("a backup holds no login and no job queue\n");
     out.push_str(&format!(
         "it puts back what a store lacks: {}\n",
-        restore_line(&made.dir, &m.account.name)
+        restore_line(&made.dir, account)
     ));
     out
 }
 
 /// `store restore`'s text, a function of its document (C53): what was
 /// put back, counted, then each file left standing with the three files
-/// to move aside and the command to run again.
-fn restored_text(r: &acquisition_verbs::backup::Restored) -> String {
+/// to move aside and the command to run again, as `account`.
+fn restored_text(r: &acquisition_verbs::backup::Restored, account: &Selector) -> String {
     let m = &r.manifest;
     let held = held_in(m).iter().filter(|(_, held)| *held).count();
     let put: Vec<String> = r.restored.iter().map(|p| held_words(m, p.file)).collect();
@@ -1274,7 +1275,7 @@ fn restored_text(r: &acquisition_verbs::backup::Restored) -> String {
         "left standing {}, the store's own: with no Acquisition process running, move each \
          aside, its -wal and -shm with it where they stand, then run it again: {}\n",
         r.standing.len(),
-        restore_line(&r.dir, &m.account.name)
+        restore_line(&r.dir, account)
     ));
     for left in &r.standing {
         let what = match left.file {

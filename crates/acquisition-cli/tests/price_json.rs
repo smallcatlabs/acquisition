@@ -1662,7 +1662,9 @@ fn run_offered(base: &Path, command: &str) -> Value {
 /// offers the search of its realm and its league's tabs, and the commands
 /// its words print run too; an item looked for where the facts do not
 /// hold it, whether the realm and league were named or taken by the verb,
-/// offers its show where they do.
+/// offers its show where they do. With a second account of her name
+/// known, each offer names her by what picks her alone (#479), and runs
+/// as her.
 #[test]
 fn every_offer_a_refusal_prints_runs_as_printed() {
     let scratch = harness::scratch("price-offers");
@@ -1745,6 +1747,68 @@ fn every_offer_a_refusal_prints_runs_as_printed() {
     assert_eq!(harness::offered_line(&offers[2]), "acq accounts");
     assert!(listed.status.success(), "{}", stderr(&listed));
 
+    // #479: a second account of Alice's name, with facts of its own, one
+    // tab `tt`. Her name picks neither, so each is offered by its id,
+    // and each offer, run, answers with the tab only its account holds;
+    // every command below names her by her id, and prints it
+    let mut index = Index::load(&mock).unwrap();
+    index
+        .record_login(USER, "u-twin", false, harness::now())
+        .unwrap();
+    FactsWriter::open(&index.resolve(Some("u-twin")).unwrap().facts_path(&mock))
+        .unwrap()
+        .record(
+            &Endpoint::Stashes {
+                realm: "xbox".into(),
+                league: "Allflame".into(),
+            },
+            &json!({ "league": "Allflame" }),
+            200,
+            &json!({ "stashes": [ { "id": "tt", "name": "Twin", "type": "PremiumStash", "index": 0 } ] }),
+            at,
+        )
+        .unwrap();
+    let doc = refused(
+        &[
+            "--json",
+            "--account",
+            USER,
+            "tabs",
+            "--realm",
+            "xbox",
+            "--league",
+            "Allflame",
+        ],
+        "ambiguous_account",
+    );
+    let held: Vec<(String, Value)> = doc["offers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|offer| offer["request"] != "acq accounts")
+        .map(|offer| {
+            let line = harness::offered_line(offer);
+            (
+                line.clone(),
+                run_offered(&base, &line)["rows"][0]["id"].clone(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        held,
+        [
+            (
+                format!("acq --account {UUID} --json tabs --league=Allflame --realm=xbox"),
+                json!("tx")
+            ),
+            (
+                "acq --account u-twin --json tabs --league=Allflame --realm=xbox".to_string(),
+                json!("tt")
+            ),
+        ],
+        "{doc}"
+    );
+
     // a target held nowhere: the search of the realm, a request, and the
     // league's tabs, a command line
     let doc = refused(
@@ -1754,7 +1818,7 @@ fn every_offer_a_refusal_prints_runs_as_printed() {
             "show",
             "tab/xbox/nope",
             "--account",
-            USER,
+            UUID,
             "--realm",
             "xbox",
             "--league",
@@ -1773,7 +1837,7 @@ fn every_offer_a_refusal_prints_runs_as_printed() {
     assert_eq!(found["rows"][0]["id"], "ix", "{found}");
     assert_eq!(
         offers[1]["request"],
-        "acq tabs --account 'Alice#1234' --realm xbox --league Allflame"
+        format!("acq tabs --account {UUID} --realm xbox --league Allflame")
     );
     let line = harness::offered_line(&offers[1]);
     assert_eq!(
@@ -1794,7 +1858,7 @@ fn every_offer_a_refusal_prints_runs_as_printed() {
     // the facts hold it, and answers
     let bare = sole_json(&acq(
         &base,
-        &["--json", "price", "show", "item/ix", "--account", USER],
+        &["--json", "price", "show", "item/ix", "--account", UUID],
     ));
     assert_eq!(
         (&bare["realm"], &bare["league"]),
@@ -1805,14 +1869,14 @@ fn every_offer_a_refusal_prints_runs_as_printed() {
         &["--realm", "pc", "--league", "Allflame"][..],
         &["--league", "Allflame"][..],
     ] {
-        let mut asked = vec!["--json", "price", "show", "item/ix", "--account", USER];
+        let mut asked = vec!["--json", "price", "show", "item/ix", "--account", UUID];
         asked.extend(args);
         let doc = refused(&asked, "not_found");
         let offers = doc["offers"].as_array().unwrap();
         assert_eq!(offers.len(), 1, "{args:?}: {doc}");
         assert_eq!(
             offers[0]["request"],
-            "acq price show item/ix --account 'Alice#1234' --realm xbox --league Allflame"
+            format!("acq price show item/ix --account {UUID} --realm xbox --league Allflame")
         );
         let shown = run_offered(
             &base,
@@ -1821,6 +1885,50 @@ fn every_offer_a_refusal_prints_runs_as_printed() {
         assert_eq!(harness::run_argv(&base, &offers[0], &["--json"]), shown);
         assert_eq!(shown["listing"]["subject"]["target"]["id"], "ix", "{shown}");
     }
+
+    // a league her facts hold nothing of: the status offers its refresh
+    // plan as her, which compiles her policy
+    let policy = r#"{"version":3,"realms":{"xbox":{"leagues":{"Hardcore":{"tabs":"all","max_age_seconds":3600}}}}}"#;
+    let out = acq(&base, &["policy", "set", "--account", UUID, policy]);
+    assert!(out.status.success(), "{}", stderr(&out));
+    let status = run_offered(
+        &base,
+        &format!("acq --json price status --account {UUID} --realm xbox --league Hardcore"),
+    );
+    let offer = &status["offers"][0];
+    assert_eq!(
+        offer["request"],
+        format!("acq refresh --plan --account {UUID} --realm xbox --league Hardcore"),
+        "{status}"
+    );
+    let planned = harness::run_argv(&base, offer, &["--json"]);
+    assert_eq!(planned["plan"]["account_uuid"], UUID, "{planned}");
+
+    // her tabs read: the characters' command it prints names her, and
+    // runs as printed (her name would be refused, the two holding it)
+    let out = acq(
+        &base,
+        &[
+            "tabs",
+            "--account",
+            UUID,
+            "--realm",
+            "xbox",
+            "--league",
+            "Allflame",
+        ],
+    );
+    let said = String::from_utf8_lossy(&out.stdout).into_owned();
+    assert!(out.status.success(), "{said}{}", stderr(&out));
+    let characters =
+        format!("acq store characters --account {UUID} --realm xbox --league Allflame");
+    assert!(said.contains(&format!("`{characters}`")), "{said}");
+    let listed = run_printed(&base, &characters);
+    assert_eq!(
+        (&listed["realm"], &listed["league"]),
+        (&json!("xbox"), &json!("Allflame")),
+        "{listed}"
+    );
 }
 
 /// A folder's child addressed as a substash of the folder is never found

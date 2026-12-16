@@ -333,7 +333,9 @@ fn several_to_pick_from_is_ambiguous_with_each_accounts_row() {
 /// `RefreshApply`, which only the CLI's plan text makes (its two-account
 /// test runs it). The ambiguous refusal's rows are each their own
 /// account's; a failed job's way repeats the id the daemon reported,
-/// and a saved search's run the words typed (C167, the world's).
+/// and a saved search's run the words typed (C167, the world's). The
+/// act a reader's refusal names (`Act::FirstRead`, met only through the
+/// read-only door) and the first policy's example name it the same.
 #[test]
 fn c51_every_way_naming_an_account_resolves_to_the_one_of_two_of_one_name_it_was_made_for() {
     use acquisition_plan::pricing::{self, Bound};
@@ -396,6 +398,15 @@ fn c51_every_way_naming_an_account_resolves_to_the_one_of_two_of_one_name_it_was
     let via = acquisition_store::Provenance::via("test");
     // (the maker, the way, the account it names)
     let mut made: Vec<(&str, Way, &str)> = Vec::new();
+
+    // its intent not made yet: a reader's refusal names the act a person
+    // takes, as the account (`Act::FirstRead`)
+    match twin.open_read_only() {
+        Err(Fault::NotMadeYet { next, .. }) => {
+            assert!(next.contains(" acq policy --account u-b`"), "{next}")
+        }
+        other => panic!("not a file not made yet: {:?}", other.err()),
+    }
 
     // an account that cannot be picked: each row by what picks it alone
     let fault = f.account(Some("Twin#1")).unwrap_err();
