@@ -29,8 +29,10 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use acquisition_client::client::{Client, Observed};
+use acquisition_client::locator::ACQD;
 use acquisition_plan::pricing::Expect;
 use acquisition_plan::{PolicyWrite, RefreshAction};
+use acquisition_protocol::artifact::FileIdentity;
 use acquisition_protocol::job::Outcome;
 use acquisition_protocol::protocol::ListState;
 use acquisition_protocol::realm::Realm;
@@ -39,7 +41,8 @@ use acquisition_store::world::{World, default_root, intended_root};
 use acquisition_verbs::fault::FactsWrite;
 use acquisition_verbs::jobs::{NO_RESULT, submit, wait};
 use acquisition_verbs::refresh::{quote, quote_within};
-use acquisition_verbs::{Apply, Fault, Frontend, Job, Opened, Round, RoundDocument};
+use acquisition_verbs::ways::fault_words;
+use acquisition_verbs::{Apply, Door, Fault, Frontend, Job, Opened, Round, RoundDocument};
 use harness::{
     Proc, Session, acqd_built, login_in_process, session, start_daemon_in_process,
     start_daemon_in_process_with,
@@ -1009,13 +1012,18 @@ async fn the_wait_hands_its_callback_the_terminal_reading_before_its_end() {
 /// (`tests/fixtures/round.txt`), over one daemon whose ceiling lets the
 /// setup and a first round land and halts every send after: submitted;
 /// landed; a held job read; a second round spent; the held round
-/// stopped; a round over on the halt; a round whose daemon stopped with
-/// its job unfinished, then failed under a daemon with no session; and an
-/// empty plan. Regenerate with `ACQ_UPDATE_FIXTURES=1
+/// stopped; a round over on the halt; a window's round read once the
+/// `acqd` beside the window is another build's (C233, run from an
+/// installation of its own, [`installed`]); a round whose daemon stopped
+/// with its job unfinished, then failed under a daemon with no session;
+/// and an empty plan. Regenerate with `ACQ_UPDATE_FIXTURES=1
 /// cargo nextest run -p acquisition-verbs --test daemon
 /// the_rounds_document_at_each_state`, then read the diff.
 #[tokio::test]
 async fn the_rounds_document_at_each_state() {
+    if !installed("the_rounds_document_at_each_state") {
+        return;
+    }
     let s = session("round-golden");
     // the setup's sends, and the first round's: its requests and the
     // limiter's first look at their policy
@@ -1084,8 +1092,27 @@ async fn the_rounds_document_at_each_state() {
     halted.read().await;
     states.push(("over on the halt", halted.document(&Plain)));
 
-    // the halted round's job freed, so the next submits
+    // the halted round's job freed, so the next submits: a window's,
+    // read once the acqd beside it is another build's, and its job freed
     frontend.cancel(d_id).await.expect("the cancel");
+    let window = Frontend::window("test").expect("the scratch environment");
+    let mut stale = window
+        .account(None)
+        .unwrap()
+        .round("pc", "Standard")
+        .await
+        .unwrap();
+    let w_id = stale
+        .document(&Plain)
+        .job_id
+        .expect("the window's round submitted");
+    held(&mut client, w_id, requests).await;
+    stale.read().await;
+    let update = Update::made();
+    stale.read().await;
+    states.push(("a window from before an update", stale.document(&Plain)));
+    update.undo();
+    frontend.cancel(w_id).await.expect("the cancel");
     let mut unfinished = account.round("pc", "Standard").await.unwrap();
     let e_id = unfinished
         .document(&Plain)
@@ -1146,6 +1173,9 @@ async fn the_rounds_document_at_each_state() {
         &doc("over on the halt").fault,
         &format!("job {d_id} waits")
     ));
+    let stale = doc("a window from before an update");
+    assert_eq!((stale.open, stale.again), (false, None), "{stale:?}");
+    assert!(has(&stale.fault, "close it and open it again"), "{stale:?}");
     assert!(has(
         &doc("no daemon, the job unfinished").fault,
         &format!("job {e_id} is recorded")
@@ -1197,6 +1227,248 @@ async fn the_rounds_document_at_each_state() {
         "ACQ_UPDATE_FIXTURES=1 cargo nextest run -p acquisition-verbs --test daemon \
          the_rounds_document_at_each_state",
     );
+}
+
+// ---- a window from before an update (C233) --------------------------------
+
+/// Marks the run of a test from an installation of its own ([`installed`]).
+const OWN_INSTALLATION: &str = "ACQUISITION_TEST_OWN_INSTALLATION";
+
+/// Whether this process runs the test `name` from an installation of its
+/// own, where an update can be made: true where it does, and the caller
+/// goes on; false once this process has run it there and the run passed,
+/// and the caller returns. An update replaces the `acqd` beside the
+/// program, and the one beside this test executable is the build's,
+/// beside which every test executable of the build runs; so the test
+/// runs again from a copy of this executable in `<scratch>/deps/`, beside
+/// a copy of the build's `acqd` at `<scratch>/acqd`, the layout the
+/// harness reads a test executable's daemon from (`acqd_built`,
+/// `link_beside_this_test`).
+fn installed(name: &str) -> bool {
+    if std::env::var_os(OWN_INSTALLATION).is_some() {
+        return true;
+    }
+    let scratch = harness::scratch("install");
+    let deps = scratch.0.join("deps");
+    std::fs::create_dir_all(&deps).expect("the installation's directory");
+    let this = std::env::current_exe().expect("this test executable");
+    let copy = deps.join(this.file_name().expect("its name"));
+    std::fs::copy(&this, &copy).expect("a copy of this test executable");
+    std::fs::copy(acqd_built(), scratch.0.join(ACQD)).expect("a copy of the daemon");
+    // the harness's spawner of a workspace binary, which applies the one
+    // isolation list (C122); the copy's own session applies it again,
+    // under a scratch of its own, and keeps the golden switch, which the
+    // list removes from a child and this run hands on
+    let mut run = harness::daemon_command(&copy, &scratch.0);
+    if let Some(update) = std::env::var_os("ACQ_UPDATE_FIXTURES") {
+        run.env("ACQ_UPDATE_FIXTURES", update);
+    }
+    let out = run
+        .args(["--exact", name, "--test-threads=1"])
+        .env(OWN_INSTALLATION, "1")
+        .stdout(std::process::Stdio::piped())
+        .output()
+        .expect("running the copy");
+    let said = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(
+        out.status.success() && said.contains("test result: ok. 1 passed"),
+        "{name}, run from an installation of its own:\n{said}"
+    );
+    false
+}
+
+/// An update as an installer makes one, in a test's own installation
+/// ([`installed`]): the `acqd` beside this executable moved aside and
+/// another build put in its place, while a daemon started from it runs
+/// on. Undone, the file it was stands there again.
+struct Update {
+    sibling: std::path::PathBuf,
+    aside: std::path::PathBuf,
+}
+
+impl Update {
+    fn made() -> Update {
+        assert!(
+            std::env::var_os(OWN_INSTALLATION).is_some(),
+            "an update is made in a test's own installation, never beside the build"
+        );
+        let sibling = acquisition_client::locator::acqd().expect("the acqd beside this test");
+        let aside = sibling.with_file_name("acqd-before-the-update");
+        std::fs::rename(&sibling, &aside).expect("the acqd moved aside");
+        // never started: a door that started it would fail the test as
+        // surely as one that replaced the daemon running
+        std::fs::write(&sibling, b"a later build of acqd").expect("another build in its place");
+        Update { sibling, aside }
+    }
+
+    fn undo(self) {
+        std::fs::remove_file(&self.sibling).expect("the later build removed");
+        std::fs::rename(&self.aside, &self.sibling).expect("the acqd put back");
+    }
+}
+
+/// What a window from before an update meets at its two doors, and what
+/// it leaves: the acqd beside it is no longer the file `kept`; its use
+/// door and its observation are each the update's one sentence and kind,
+/// which name no id and carry no remedy but their own; and the daemon
+/// `pid` runs on, now another artifact than the `acqd` beside the window,
+/// so a door that reached it would have replaced it, or said to stop it.
+async fn refused_before_contact(window: &Frontend, kept: &FileIdentity, pid: u32) {
+    let beside = acquisition_client::artifact::sibling()
+        .expect("the later build")
+        .identity;
+    assert!(
+        !kept.same_file_as(&beside),
+        "the acqd beside the window changed since it opened"
+    );
+    let used = window.connect().await.err();
+    let observed = window.observe().await.err();
+    for fault in [used, observed] {
+        let fault = fault.expect("a door a window from before an update opened");
+        assert!(matches!(fault, Fault::Updated), "{fault:?}");
+        assert_eq!(fault.kind(), "incompatible");
+        let words = fault_words(&fault, &Plain);
+        assert_eq!(words, fault.to_string());
+        assert!(!words.chars().any(|c| c.is_ascii_digit()), "{words}");
+    }
+    match Client::observe().await.expect("an observation") {
+        Observed::Incompatible(found) => assert_eq!(found.pid(), pid, "{found}"),
+        Observed::Compatible(client) => panic!(
+            "daemon {} is this build's, so no update was staged",
+            client.daemon().pid()
+        ),
+        Observed::Absent => panic!("the daemon is gone"),
+        Observed::Unresponsive(found) => panic!("{found}"),
+    }
+}
+
+/// Job `id` as the daemon running holds it, unfinished.
+async fn still_open(window: &Frontend, id: u64) {
+    let job = window
+        .observe()
+        .await
+        .expect("the window's door")
+        .expect("the daemon")
+        .status(id)
+        .await
+        .expect("the job");
+    assert!(
+        matches!(
+            job.state,
+            acquisition_protocol::job::JobState::Running
+                | acquisition_protocol::job::JobState::Waiting
+        ),
+        "{job:?}"
+    );
+}
+
+/// C233 (a window from before an update opens no door) and C27 (a
+/// client that disappears leaves its jobs running): a window that opened
+/// beside this build reaches the daemon running as `acq` does. Once the
+/// `acqd` beside it is another build's, while the daemon of its own build
+/// holds the window's job, each door the window opens says the one
+/// sentence before any contact: its use door, its observation, an open
+/// round read and one stopped, each round over with nothing to read
+/// again. The same daemon runs on with the job open, nothing started or
+/// stopped; and with the file it opened beside put back, the same window
+/// reaches the same daemon again. Staged so that a check after contact
+/// fails: after the update the daemon running is another artifact than
+/// the `acqd` beside the window, so a use door would replace it and an
+/// observer would say to stop it.
+#[tokio::test]
+async fn a_window_from_before_an_update_replaces_nothing() {
+    if !installed("a_window_from_before_an_update_replaces_nothing") {
+        return;
+    }
+    let s = session("stale");
+    let (mut daemon, _agent, opened, mut client) =
+        world_with(&s, &[("ACQ_MAX_SENDS", SETUP_SENDS)]).await;
+    assert!(
+        halt(&mut client).await.is_some(),
+        "the setup met the ceiling"
+    );
+    let pid = client.daemon().pid();
+    let requests = opened
+        .compile(Realm::Pc, "Standard", harness::now(), None)
+        .unwrap()
+        .actions
+        .len();
+
+    let window = Frontend::window("test").expect("the scratch environment");
+    let Door::Window {
+        sibling: Some(kept),
+    } = window.door.clone()
+    else {
+        panic!("the window found no acqd beside it: {:?}", window.door)
+    };
+    let runs = client.daemon().artifact().expect("the daemon's file");
+    assert!(
+        kept.same_file_as(&runs.file),
+        "the window opened beside the daemon's build"
+    );
+    let used = window.connect().await.expect("the window's door");
+    assert_eq!(
+        (used.daemon().pid(), used.spawned()),
+        (pid, false),
+        "the daemon running, used"
+    );
+    drop(used);
+    let account = window.account(None).unwrap();
+
+    // an open round, read across an update
+    let mut read = account.round("pc", "Standard").await.unwrap();
+    let read_id = read.document(&Plain).job_id.expect("the round submitted");
+    held(&mut client, read_id, requests).await;
+    read.read().await;
+    assert!(read.document(&Plain).open, "{:?}", read.document(&Plain));
+    let update = Update::made();
+    refused_before_contact(&window, &kept, pid).await;
+    read.read().await;
+    let over = read.document(&Plain);
+    assert_eq!(
+        (over.job_id, over.open, over.again),
+        (Some(read_id), false, None),
+        "{over:?}"
+    );
+    assert_eq!(over.fault, Some(Fault::Updated.to_string()), "{over:?}");
+    read.read().await;
+    read.stop().await;
+    assert_eq!(read.document(&Plain), over, "a round that is over");
+    update.undo();
+    still_open(&window, read_id).await;
+
+    // an open round, stopped across an update
+    window.cancel(read_id).await.expect("the cancel");
+    let mut stopped = account.round("pc", "Standard").await.unwrap();
+    let stopped_id = stopped
+        .document(&Plain)
+        .job_id
+        .expect("the round submitted");
+    held(&mut client, stopped_id, requests).await;
+    stopped.read().await;
+    assert!(
+        stopped.document(&Plain).open,
+        "{:?}",
+        stopped.document(&Plain)
+    );
+    let update = Update::made();
+    stopped.stop().await;
+    let over = stopped.document(&Plain);
+    assert_eq!(
+        (over.job_id, over.open, over.again),
+        (Some(stopped_id), false, None),
+        "{over:?}"
+    );
+    assert_eq!(over.fault, Some(Fault::Updated.to_string()), "{over:?}");
+    refused_before_contact(&window, &kept, pid).await;
+    update.undo();
+    still_open(&window, stopped_id).await;
+    assert_eq!(client.daemon().pid(), pid);
+    assert!(daemon.0.try_wait().unwrap().is_none(), "the daemon runs on");
 }
 
 /// C23 (a parent job submits child jobs; retired, its rule and reason at

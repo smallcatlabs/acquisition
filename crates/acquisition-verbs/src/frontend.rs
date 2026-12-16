@@ -13,9 +13,10 @@
 //! workspace reads it through its methods.
 //!
 //! C147, a door and a ledger read take the world they act on: the
-//! environment is read once, when [`Frontend::human`] or
-//! [`Frontend::agent`] builds the frontend, and every door, ledger read
-//! and log path after that is given the frontend's [`Frontend::root`].
+//! environment is read once, when [`Frontend::human`],
+//! [`Frontend::agent`] or [`Frontend::window`] builds the frontend, and
+//! every door, ledger read and log path after that is given the
+//! frontend's [`Frontend::root`].
 //! A frontend over a chosen world — a long-lived server holding more
 //! than one — reads its facts, intent, ledger and daemon there, whatever
 //! the environment names.
@@ -44,9 +45,9 @@ use crate::leagues::{LeagueListShown, LeaguesHeld, PolicyRead};
 use crate::refusal::{self, Pointed, Way};
 
 /// The connect policy a frontend's verbs use (C10, the doors; C13, the
-/// MCP never replaces a daemon). Either door starts a daemon into an
+/// MCP never replaces a daemon). Every door starts a daemon into an
 /// empty socket, in either mode (C88, no rule on who starts one).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Door {
     /// A human at a terminal: a use verb spawns, and replaces a daemon of
     /// another contract, artifact or provider (C84).
@@ -54,6 +55,27 @@ pub enum Door {
     /// An agent's server: spawns into an empty socket and never replaces
     /// a daemon, which may be a person's run in flight (C13).
     Agent,
+    /// A person's click in the desktop window (C232, a click is a command
+    /// typed at the terminal): the human's door whole, while the `acqd`
+    /// beside the program is still `sibling`, the file it was when the
+    /// window opened, or there was none then and is none now (C233, a
+    /// window from before an update opens no door). `acq` may replace a
+    /// daemon because it is always the installed build; a window stays
+    /// open across an update, so it checks that premise before each
+    /// contact, and is otherwise [`Fault::Updated`].
+    Window {
+        sibling: Option<acquisition_protocol::artifact::FileIdentity>,
+    },
+}
+
+/// The `acqd` beside this program as the filesystem identifies it now
+/// (C82, a frontend starts only the `acqd` beside it), or none where
+/// the locator finds none or it cannot be read: what a window's door
+/// keeps when it opens and compares at each contact (C233).
+fn sibling() -> Option<acquisition_protocol::artifact::FileIdentity> {
+    acquisition_client::artifact::sibling()
+        .ok()
+        .map(|found| found.identity)
 }
 
 /// Who is asking, and in what world (C46). Built once per process or
@@ -182,6 +204,14 @@ impl Frontend {
     /// C88 and C13: an agent's frontend, from this process's environment.
     pub fn agent(via: &'static str) -> Result<Frontend, Fault> {
         Frontend::from_environment(via, Door::Agent)
+    }
+
+    /// C232 and C233: the desktop window's frontend, from this process's
+    /// environment, its door keeping the `acqd` beside this program as
+    /// the filesystem identifies it now, or none where none is found. A
+    /// window builds it once, when it opens.
+    pub fn window(via: &'static str) -> Result<Frontend, Fault> {
+        Frontend::from_environment(via, Door::Window { sibling: sibling() })
     }
 
     fn from_environment(via: &'static str, door: Door) -> Result<Frontend, Fault> {
@@ -328,11 +358,15 @@ impl Frontend {
     }
 
     /// C10 and C13: the use door under this frontend's [`Door`]. A human
-    /// door spawns and replaces; an agent door spawns and never replaces. Absence this door may not fill is
-    /// [`Fault::NoDaemon`]; the caller reads [`Client::spawned`].
+    /// door and a window's spawn and replace; an agent door spawns and
+    /// never replaces. Absence this door may not fill is
+    /// [`Fault::NoDaemon`]; the caller reads [`Client::spawned`]. A window
+    /// from before an update is [`Fault::Updated`], before any contact
+    /// (C233).
     pub async fn connect(&self) -> Result<Client, Fault> {
+        self.same_build()?;
         let options = match self.door {
-            Door::Human => ConnectOptions::interactive(true),
+            Door::Human | Door::Window { .. } => ConnectOptions::interactive(true),
             Door::Agent => ConnectOptions::autonomous(true),
         };
         match Client::connect_at(&self.root, options).await {
@@ -347,8 +381,10 @@ impl Frontend {
 
     /// C10 (an observer never spawns or replaces): this world's daemon if
     /// it is this client's, `None` when nothing listens, and a fault for
-    /// another daemon or an unresponsive peer.
+    /// another daemon or an unresponsive peer. A window from before an
+    /// update is [`Fault::Updated`], before any contact (C233).
     pub async fn observe(&self) -> Result<Option<Client>, Fault> {
+        self.same_build()?;
         match Client::observe_at(&self.root)
             .await
             .map_err(Fault::Transport)?
@@ -360,6 +396,28 @@ impl Frontend {
                 next: self.act(Act::StopDaemon),
             }),
             Observed::Unresponsive(found) => Err(Fault::Unresponsive(found)),
+        }
+    }
+
+    /// C233 (a window from before an update opens no door): a window's
+    /// door goes on while the `acqd` beside the program is the file it
+    /// kept, or there was none then and is none now, and is otherwise
+    /// [`Fault::Updated`]; every other door goes on. The sibling is
+    /// identified at this call, as the client identifies it at a
+    /// comparison (never cached), and by its identity alone, never its
+    /// hash: a reinstall of the same bytes costs one reopen and stops
+    /// nothing. It contacts no daemon, so it stands first in
+    /// [`Frontend::connect`] and [`Frontend::observe`], the doors a
+    /// round's apply, reading and stop open (a stop through
+    /// [`Frontend::attach`]).
+    fn same_build(&self) -> Result<(), Fault> {
+        let Door::Window { sibling: kept } = &self.door else {
+            return Ok(());
+        };
+        match (kept, sibling()) {
+            (Some(kept), Some(now)) if kept.same_file_as(&now) => Ok(()),
+            (None, None) => Ok(()),
+            _ => Err(Fault::Updated),
         }
     }
 

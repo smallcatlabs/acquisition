@@ -161,6 +161,7 @@ pub fn fault_words(fault: &Fault, spelling: &dyn Spelling) -> String {
         | Fault::Plan(_)
         | Fault::Policy(_)
         | Fault::Door(_)
+        | Fault::Updated
         | Fault::Unresponsive(_)
         | Fault::Transport(_)
         | Fault::Other(_)
@@ -324,6 +325,7 @@ pub fn remedy(fault: &Fault) -> Vec<Remedy> {
         | Fault::Plan(_)
         | Fault::Policy(_)
         | Fault::Door(_)
+        | Fault::Updated
         | Fault::Unresponsive(_)
         | Fault::Transport(_)
         | Fault::Other(_)
@@ -542,6 +544,7 @@ pub fn remedy_rows() -> Vec<Fault> {
         }),
         another("/w"),
         another("/elsewhere"),
+        Fault::Updated,
         Fault::Unresponsive(Unresponsive {
             at: endpoint(),
             within: std::time::Duration::from_secs(2),
@@ -568,6 +571,6 @@ mod tests {
     fn the_rows_hold_every_cause() {
         let causes: std::collections::HashSet<_> =
             remedy_rows().iter().map(std::mem::discriminant).collect();
-        assert_eq!(causes.len(), 25);
+        assert_eq!(causes.len(), 26);
     }
 }

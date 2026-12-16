@@ -1161,14 +1161,28 @@ impl Round {
     /// dropped before this returns: the daemon observed, never started
     /// (C10), and the job read as the wait reads it, its progress asked.
     /// Its end, by the daemon or, with none running, by the ledger, is
-    /// said and the round is over; so is a halt the wait would end on.
-    /// Any other fault is this reading's, and the round stays open. A
-    /// round that is over, or that submitted nothing, contacts nothing.
+    /// said and the round is over; so is a halt the wait would end on,
+    /// and a window from before an update (C233). Any other fault is this
+    /// reading's, and the round stays open. A round that is over, or that
+    /// submitted nothing, contacts nothing.
     pub async fn read(&mut self) {
         if self.watched.is_none() {
             return;
         }
-        self.fault = self.reading().await.err();
+        let fault = self.reading().await.err();
+        self.met(fault);
+    }
+
+    /// What the last reading or stop met. C233 (a window from before an
+    /// update opens no door): an update ends the round, its job left to
+    /// the daemon (C27, a client that disappears leaves its jobs
+    /// running): the file the window opened beside does not come back,
+    /// so no later reading through its door could say more.
+    fn met(&mut self, fault: Option<Fault>) {
+        if matches!(fault, Some(Fault::Updated)) {
+            self.watched = None;
+        }
+        self.fault = fault;
     }
 
     async fn reading(&mut self) -> Result<(), Fault> {
@@ -1238,9 +1252,11 @@ impl Round {
     /// a job this round submitted that it still watches. The job ended
     /// between the last reading and the cancel (the daemon's
     /// `wrong_state`), or no daemon running, is no fault of the stop: the
-    /// reading says what stands. Anything else (nothing submitted, a
-    /// spent plan, whose note can name another's job, a round that is
-    /// over) contacts nothing and leaves the round as it stands.
+    /// reading says what stands; any other fault is the stop's, and a
+    /// window from before an update ends the round as a reading does.
+    /// Anything else (nothing submitted, a spent plan, whose note can
+    /// name another's job, a round that is over) contacts nothing and
+    /// leaves the round as it stands.
     pub async fn stop(&mut self) {
         let Some(id) = self.watched.as_ref().map(|w| w.submitted.job_id) else {
             return;
@@ -1249,7 +1265,7 @@ impl Round {
             Ok(_) | Err(Fault::NoDaemon { .. }) => {}
             Err(Fault::Daemon(refused)) if refused.kind == ErrorKind::WrongState => {}
             Err(fault) => {
-                self.fault = Some(fault);
+                self.met(Some(fault));
                 return;
             }
         }

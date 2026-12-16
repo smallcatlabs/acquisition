@@ -44,22 +44,30 @@
   "progress": "job 19 (00000000-0000-4000-8000-000005899680): 0/7 done, 7 waiting",
   "fault": "the daemon halted (ceiling: 12 of 12 sends used this daemon lifetime), and nothing sends until the next daemon: job 19 waits on disk for it, and `jobs` reads it"
 }
-== no daemon, the job unfinished ==
-{
-  "job_id": 27,
-  "open": true,
-  "applied": "applying 7 requests as job 27",
-  "progress": "job 27 (00000000-0000-4000-8000-000005899680): 0/7 done, 7 waiting",
-  "fault": "job 27 is recorded running on disk and the daemon is not running: a daemon started resumes it",
-  "again": 5
-}
-== failed ==
+== a window from before an update ==
 {
   "job_id": 27,
   "open": false,
   "applied": "applying 7 requests as job 27",
-  "progress": "job 27 (00000000-0000-4000-8000-000005899680): 0/7 done, 7 failed; submitted 0s ago, started 0s ago, finished 0s ago",
-  "report": "job 27 failed: 7 of 7 child jobs failed, 0 done\n  job 28  stash Standard/uniq/u001  no session for account \"00000000-0000-4000-8000-000005899680\" — run `acq auth`\n  job 29  stash Standard/uniq/u002  no session for account \"00000000-0000-4000-8000-000005899680\" — run `acq auth`\n  job 30  stash Standard/uniq/u003  no session for account \"00000000-0000-4000-8000-000005899680\" — run `acq auth`\n  job 31  stash Standard/maps/m001  no session for account \"00000000-0000-4000-8000-000005899680\" — run `acq auth`\n  job 32  stash Standard/maps/m002  no session for account \"00000000-0000-4000-8000-000005899680\" — run `acq auth`\n  job 33  stash Standard/maps/m003  no session for account \"00000000-0000-4000-8000-000005899680\" — run `acq auth`\n  job 34  stash Standard/maps/m004  no session for account \"00000000-0000-4000-8000-000005899680\" — run `acq auth`\n  its children failed; each failed child's own result says why",
+  "progress": "job 27 (00000000-0000-4000-8000-000005899680): 0/7 done, 7 waiting",
+  "fault": "Acquisition was updated since this window opened: close it and open it again"
+}
+== no daemon, the job unfinished ==
+{
+  "job_id": 35,
+  "open": true,
+  "applied": "applying 7 requests as job 35",
+  "progress": "job 35 (00000000-0000-4000-8000-000005899680): 0/7 done, 7 waiting",
+  "fault": "job 35 is recorded running on disk and the daemon is not running: a daemon started resumes it",
+  "again": 5
+}
+== failed ==
+{
+  "job_id": 35,
+  "open": false,
+  "applied": "applying 7 requests as job 35",
+  "progress": "job 35 (00000000-0000-4000-8000-000005899680): 0/7 done, 7 failed; submitted 0s ago, started 0s ago, finished 0s ago",
+  "report": "job 35 failed: 7 of 7 child jobs failed, 0 done\n  job 36  stash Standard/uniq/u001  no session for account \"00000000-0000-4000-8000-000005899680\" — run `acq auth`\n  job 37  stash Standard/uniq/u002  no session for account \"00000000-0000-4000-8000-000005899680\" — run `acq auth`\n  job 38  stash Standard/uniq/u003  no session for account \"00000000-0000-4000-8000-000005899680\" — run `acq auth`\n  job 39  stash Standard/maps/m001  no session for account \"00000000-0000-4000-8000-000005899680\" — run `acq auth`\n  job 40  stash Standard/maps/m002  no session for account \"00000000-0000-4000-8000-000005899680\" — run `acq auth`\n  job 41  stash Standard/maps/m003  no session for account \"00000000-0000-4000-8000-000005899680\" — run `acq auth`\n  job 42  stash Standard/maps/m004  no session for account \"00000000-0000-4000-8000-000005899680\" — run `acq auth`\n  its children failed; each failed child's own result says why",
   "landed": "changed: no items — 0 responses recorded, nothing added, changed, moved, or removed"
 }
 == nothing to do ==

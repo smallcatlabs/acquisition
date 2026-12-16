@@ -173,6 +173,15 @@ pub enum Fault {
     /// `other_world` for a daemon on another world (C83), with `next`, the
     /// daemon stopped from this frontend's world.
     AnotherDaemon { found: Box<DaemonId>, next: String },
+    /// C233 (a window from before an update opens no door): the `acqd`
+    /// beside the desktop window is no longer the file it was when the
+    /// window opened, so the window may be another build than the daemon
+    /// it would start or replace, and no daemon was contacted. Its words
+    /// are its remedy, an act a person at the window takes and no
+    /// command. Kind `incompatible`, as a daemon of another build is: the
+    /// window can no longer tell that it and the `acqd` beside it are one
+    /// build.
+    Updated,
     /// An observation found a peer that never answered `hello` (C86).
     /// Kind `unresponsive`.
     Unresponsive(Unresponsive),
@@ -277,7 +286,7 @@ impl Fault {
             Fault::Unfinished { .. } => "wrong_state",
             Fault::Door(door) => door_word(door),
             Fault::AnotherDaemon { found, .. } if !found.world_matches() => "other_world",
-            Fault::AnotherDaemon { .. } => "incompatible",
+            Fault::AnotherDaemon { .. } | Fault::Updated => "incompatible",
             Fault::Unresponsive(_) => "unresponsive",
             Fault::Daemon(refused) => refused.kind.as_str(),
             Fault::Transport(_) => "transport",
@@ -497,6 +506,9 @@ impl fmt::Display for Fault {
             ),
             Fault::Door(door) => write!(f, "{door}"),
             Fault::AnotherDaemon { found, .. } => write!(f, "{found}"),
+            Fault::Updated => f.write_str(
+                "Acquisition was updated since this window opened: close it and open it again",
+            ),
             Fault::Unresponsive(found) => write!(f, "{found}"),
             Fault::Daemon(refused) => write!(f, "{refused}"),
         }
