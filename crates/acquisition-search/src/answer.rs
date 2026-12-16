@@ -137,7 +137,10 @@
 //!   view, and a basis when it continues (C98, C100; a route carries none, B3). A
 //!   request naming another account than the one selected is refused at
 //!   the door, by the account index, before the search is asked (the
-//!   verbs' `Account::admits`, #479); rebinding is deliberate and shown. A
+//!   verbs' `Account::admits`, #479), and one admitted is named by the
+//!   words that pick the account alone there (`Account::names`), which
+//!   the answer keeps as `scope.account.selector` and every route,
+//!   `next` and offer repeats; rebinding is deliberate and shown. A
 //!   request always carries its realm resolved: at a terminal an omitted
 //!   `--realm` over a store holding one realm resolves to it and the answer
 //!   prints it; over a store holding more than one it is C96's error.
@@ -455,7 +458,8 @@ impl Context {
 #[serde(deny_unknown_fields)]
 pub struct Scope {
     /// The account's uuid or name; the door that selected the store
-    /// refuses a request naming another (#479).
+    /// refuses a request naming another, and names the request by the
+    /// words that pick the account alone in its index (#479).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub account: Option<String>,
     /// Resolved in every answer and every route; omitted only by an
@@ -2128,6 +2132,12 @@ impl ScopeOut {
 pub struct Account {
     pub uuid: String,
     pub name: Option<String>,
+    /// The words the request named the account by, which every request
+    /// and command this answer hands on repeats (#479): a door that
+    /// selected the store names the request by the words that pick the
+    /// account alone in its index. Absent where the request named none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub selector: Option<String>,
 }
 
 /// A count, and — when it is not zero — the request that returns exactly
@@ -3392,13 +3402,19 @@ fn prepare(corpus: &Corpus, request: &Request) -> Result<Prepared, SearchError> 
     let explained = view.of(&query)?;
     let typed = set_aside.as_ref().unwrap_or(&query).text();
     let resolved = Scope {
-        // the account's id, whatever words the request named it by (#479):
-        // the door that selected this store judged those words, and the id
-        // picks the account alone in the index a door judges by, so every
-        // route, `next` and offer this hands on runs as its own, where a
-        // name the door admitted beside a selection, or the name the facts
-        // hold, may be another's too or no one's
-        account: Some(corpus.basis.account.clone()),
+        // the words the request named the account by, else its id (#479):
+        // a door that selected this store judged the request's words and
+        // named it by the words that pick the account alone in its index,
+        // so every route, `next` and offer this hands on runs as its own;
+        // a request that names none is filled with the id, which picks it
+        // alone, where the name the facts hold may be another's or no one's
+        account: Some(
+            request
+                .scope
+                .account
+                .clone()
+                .unwrap_or_else(|| corpus.basis.account.clone()),
+        ),
         realm: Some(corpus.realm.clone()),
         membership: corpus.membership,
         places: placed(corpus, request)?,
@@ -3960,6 +3976,7 @@ fn matched_on(
             account: Account {
                 uuid: corpus.basis.account.clone(),
                 name: corpus.account_name.clone(),
+                selector: request.scope.account.clone(),
             },
             realm: corpus.realm.clone(),
             membership: corpus.membership,
@@ -4833,11 +4850,16 @@ impl Answer {
         fixed_league(&self.query.tree)
     }
 
-    /// The account this answer was made for, as a request names it: its
-    /// name, or its uuid where the index holds none.
+    /// The account this answer was made for, as a request names it: the
+    /// words the request named it by (`scope.account.selector`), else its
+    /// name, or its uuid where the facts hold none.
     pub fn account_named(&self) -> String {
         let account = &self.scope.account;
-        account.name.clone().unwrap_or_else(|| account.uuid.clone())
+        account
+            .selector
+            .clone()
+            .or_else(|| account.name.clone())
+            .unwrap_or_else(|| account.uuid.clone())
     }
 }
 

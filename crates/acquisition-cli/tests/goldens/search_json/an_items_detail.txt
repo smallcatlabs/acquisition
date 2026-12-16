@@ -105,9 +105,9 @@ terms   each term counted alone over all live pc items in all leagues, never ove
   0    line("# to maximum Life" arg1>=90)  2 matched · 1 failed · 6 lacked · 1 undecided · 1 reaches 90 only together
 routes  each returns exactly the members counted (3 more: --routes)
   undecided at the root (1), over the scope:
-    acq search --account u-alice --realm pc 'undecided(line("# to maximum Life" arg1>=90))'
+    acq search --account 'Alice#1234' --realm pc 'undecided(line("# to maximum Life" arg1>=90))'
   term 0 undecided (1), over the scope:
-    acq search --account u-alice --realm pc 'undecided(line("# to maximum Life" arg1>=90))'
+    acq search --account 'Alice#1234' --realm pc 'undecided(line("# to maximum Life" arg1>=90))'
   term 0 only together (1), over the scope:
-    acq search --account u-alice --realm pc 'line("# to maximum Life") -line("# to maximum Life" arg1>=90) sum(line("# to maximum Life").arg1)>=90'
+    acq search --account 'Alice#1234' --realm pc 'line("# to maximum Life") -line("# to maximum Life" arg1>=90) sum(line("# to maximum Life").arg1)>=90'
 basis   store <store> · build <build> · snapshot 10 · facts v11 · prices and policy revision 4 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2

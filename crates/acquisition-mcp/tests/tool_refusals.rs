@@ -690,12 +690,51 @@ fn every_offer_a_refusal_makes_is_answered_as_sent_back() {
 /// id, and each offer sent back answers with the tab only its account
 /// holds; a target held nowhere, asked as Alice by her id, offers her
 /// league's tabs, which answer with hers; a price write's undo, sent
-/// back, puts her row back.
+/// back, puts her row back. A search names the account as the index
+/// picks it alone, in one process: before the twin, every route holds
+/// her name; after, a search asked by her id holds her id in each route
+/// and `next`, and each, sent back as printed, answers as she.
 #[test]
 fn two_accounts_of_one_name_are_each_offered_by_what_picks_it_alone() {
     let scratch = harness::scratch("mcp-twins");
     let base = scratch.0.clone();
     seed_two(&base);
+    two_items(&base, USER, "ia");
+    let mut mcp = Mcp::start(&base, &[]);
+    let answered = |mcp: &mut Mcp, tool: &str, request: &Value| -> Value {
+        let result = mcp.result(tool, request.clone());
+        assert_ne!(result["isError"], json!(true), "{request}: {result}");
+        harness::document(&result)
+    };
+    let searched = |mcp: &mut Mcp, account: &str| -> Vec<Value> {
+        let answer = answered(
+            mcp,
+            "search",
+            &json!({ "scope": { "account": account, "realm": "xbox" },
+                     "query": { "text": "stack>=1 or rarity=rare" },
+                     "view": { "rows": { "limit": 1 }, "routes": true } }),
+        );
+        fn held(value: &Value, out: &mut Vec<Value>) {
+            match value {
+                Value::Object(map) => {
+                    if map.contains_key("request") {
+                        out.push(value.clone());
+                    }
+                    map.values().for_each(|v| held(v, out));
+                }
+                Value::Array(items) => items.iter().for_each(|v| held(v, out)),
+                _ => {}
+            }
+        }
+        let mut out = Vec::new();
+        held(&answer, &mut out);
+        assert!(out.len() > 1, "{answer}");
+        assert!(answer["view"]["rows"]["next"].is_object(), "{answer}");
+        out
+    };
+    for route in searched(&mut mcp, UUID) {
+        assert_eq!(route["request"]["scope"]["account"], USER, "{route}");
+    }
     let mock = base.join("store").join("mock");
     let at = harness::now();
     let mut index = Index::load(&mock).unwrap();
@@ -720,12 +759,11 @@ fn two_accounts_of_one_name_are_each_offered_by_what_picks_it_alone() {
         store.record(&endpoint, &params, 200, &body, at).unwrap();
     }
     drop(store);
-    let mut mcp = Mcp::start(&base, &[]);
-    let answered = |mcp: &mut Mcp, tool: &str, request: &Value| -> Value {
-        let result = mcp.result(tool, request.clone());
-        assert_ne!(result["isError"], json!(true), "{request}: {result}");
-        harness::document(&result)
-    };
+    for held in searched(&mut mcp, UUID) {
+        assert_eq!(held["request"]["scope"]["account"], UUID, "{held}");
+        let again = answered(&mut mcp, "search", &held);
+        assert_eq!(again["scope"]["account"]["uuid"], UUID, "{held}: {again}");
+    }
 
     let asked = json!({ "account": USER, "realm": "xbox", "league": "Allflame" });
     let doc = refusal(&mut mcp, "tabs", asked, "ambiguous_account");

@@ -820,7 +820,7 @@ fn c53_search_json_is_the_answer_whole_and_the_text_is_a_function_of_it() {
     assert!(a["query"]["tree"].is_object());
     assert_eq!(
         a["scope"]["account"],
-        json!({ "uuid": ALICE_UUID, "name": USER })
+        json!({ "uuid": ALICE_UUID, "name": USER, "selector": USER })
     );
     assert_eq!(
         (&a["scope"]["items"], &a["scope"]["never_fetched"]),
@@ -1331,9 +1331,9 @@ fn step_10_explain_context_and_against_at_a_terminal() {
     assert_eq!(
         offered,
         [
-            "acq search --account u-alice --realm pc 'rarity=rare rarity=unique' --explain 1",
-            "acq search --account u-alice --realm pc 'rarity=rare rarity=unique' --explain 0",
-            "acq search --account u-alice --realm pc 'rarity=rare rarity=unique' --limit 10 --context corpus",
+            "acq search --account 'Alice#1234' --realm pc 'rarity=rare rarity=unique' --explain 1",
+            "acq search --account 'Alice#1234' --realm pc 'rarity=rare rarity=unique' --explain 0",
+            "acq search --account 'Alice#1234' --realm pc 'rarity=rare rarity=unique' --limit 10 --context corpus",
         ],
         "{shown}"
     );
@@ -1393,7 +1393,7 @@ fn a_query_with_an_apostrophe_is_read_from_stdin_and_routed_shell_quoted() {
     let quote = if cfg!(windows) { "''" } else { r"'\''" };
     assert!(
         shown.contains(&format!(
-            r#"acq search --account u-alice --realm pc 'name="Kaom{quote}s Heart"'"#
+            r#"acq search --account 'Alice#1234' --realm pc 'name="Kaom{quote}s Heart"'"#
         )),
         "{shown}"
     );
@@ -1416,7 +1416,7 @@ fn a_query_with_an_apostrophe_is_read_from_stdin_and_routed_shell_quoted() {
             .unwrap();
         text(&child.wait_with_output().unwrap())
     };
-    let route = r#"acq search --account u-alice --realm pc 'name="Kaom'\''s Heart"'"#;
+    let route = r#"acq search --account 'Alice#1234' --realm pc 'name="Kaom'\''s Heart"'"#;
     assert!(shown.contains(route), "{shown}");
     let out = harness::offline_printed_in_sh(&base, &route.replacen("acq ", "acq --json ", 1))
         .output()
@@ -2323,7 +2323,7 @@ fn step_10_next_request_and_print_request_at_a_terminal() {
         .unwrap_or_else(|| panic!("no more line:\n{shown}"));
     assert!(
         more.starts_with(&format!(
-            "more    rows 1–2 of {total} shown, {PLACE_ORDER_WORDS} (no sort asked): acq search --account u-alice --next acq1."
+            "more    rows 1–2 of {total} shown, {PLACE_ORDER_WORDS} (no sort asked): acq search --account 'Alice#1234' --next acq1."
         )),
         "{more}"
     );
@@ -2333,7 +2333,7 @@ fn step_10_next_request_and_print_request_at_a_terminal() {
     assert_eq!(
         command,
         format!(
-            "acq search --account {ALICE_UUID} --next {}",
+            "acq search --account '{USER}' --next {}",
             next_token(&sole_json(&acq(
                 &base,
                 &["--json", "search", "--realm", "pc", "--limit", "2"]
@@ -2406,7 +2406,7 @@ fn step_10_next_request_and_print_request_at_a_terminal() {
         let request = sole_json(&out);
         // resolved, though the words typed named neither
         assert_eq!(request["scope"]["realm"], "pc", "{args:?}");
-        assert_eq!(request["scope"]["account"], ALICE_UUID, "{args:?}");
+        assert_eq!(request["scope"]["account"], USER, "{args:?}");
         assert!(request.get("basis").is_none());
         if args.contains(&"--fields") {
             assert_eq!(
@@ -2562,7 +2562,7 @@ fn step_10_membership_all_at_a_terminal() {
     let command = printed_commands(said).remove(0);
     assert_eq!(
         command,
-        format!("acq search --account {ALICE_UUID} --realm pc id:r2 --membership all")
+        format!("acq search --account '{USER}' --realm pc id:r2 --membership all")
     );
     assert_eq!(ids(&sole_json(&run_printed(&base, &command))), ["r2"]);
     assert!(!gone.contains("a part of one finds nothing"), "{gone}");
@@ -2820,8 +2820,9 @@ fn a_refusal_offers_requests_each_saying_its_realm() {
         for (offer, realm) in offers.iter().zip(["pc", "poe2", "all"]) {
             assert_eq!(offer["request"]["scope"]["realm"], realm);
             assert_eq!(offer["request"]["query"]["text"], "rarity=rare");
-            // named for the account it was asked of, by its id, as a route is
-            assert_eq!(offer["request"]["scope"]["account"], ALICE_UUID);
+            // named for the account as the door named the request, by the
+            // words that pick it alone in the index, as a route is
+            assert_eq!(offer["request"]["scope"]["account"], USER);
             let offered = base.join(format!("offer-{realm}.json"));
             std::fs::write(&offered, offer.to_string()).unwrap();
             let ran = acq(
@@ -2841,6 +2842,136 @@ fn a_refusal_offers_requests_each_saying_its_realm() {
         err.contains("    realm pc (--realm pc)\n    realm poe2 (--realm poe2)\n"),
         "{err}"
     );
+}
+
+/// #479: every command and request a search answer hands on names the
+/// account by the words that pick it alone in the index, as the door
+/// named the request. Alone, a route and the tabs command name Alice by
+/// her name. A second account logged in under her name, each names her by
+/// her id — a route, the continuation, a realm-needed offer, the tabs
+/// command, the `show` command, a row's `price show` line and
+/// `--print-request`'s request — and each, run as printed, answers as
+/// she: her id in the answer, or what she alone holds (`t1`, never
+/// fetched; `many`; `kaom`).
+#[test]
+fn every_command_an_answer_hands_on_selects_its_account_alone_with_a_twin_known() {
+    let scratch = harness::scratch("search-twin");
+    let base = scratch.0.clone();
+    let mock = two_realms().unfetched(&["t1"]).write(&base, EARLY);
+    let command = |said: &str, opening: &str| -> String {
+        printed_commands(said)
+            .into_iter()
+            .find(|command| command.starts_with(opening))
+            .unwrap_or_else(|| panic!("no `{opening}`: {said}"))
+    };
+    let alone = text(&acq(
+        &base,
+        &["search", "--realm", "pc", "rarity=rare", "--routes"],
+    ));
+    for opening in [
+        "acq search --account 'Alice#1234' --realm pc ",
+        "acq tabs --account 'Alice#1234' ",
+    ] {
+        command(&alone, opening);
+    }
+
+    let mut index = Index::load(&mock).unwrap();
+    index.record_login(USER, "u-twin", false, EARLY).unwrap();
+    let theirs = index.resolve(Some("u-twin")).unwrap().facts_path(&mock);
+    FactsWriter::open(&theirs)
+        .unwrap()
+        .record(
+            &Endpoint::Profile,
+            &json!({}),
+            200,
+            &json!({ "uuid": "u-twin", "name": USER }),
+            EARLY,
+        )
+        .unwrap();
+    let as_alice = |args: &[&str]| {
+        let mut all = vec!["--account", ALICE_UUID];
+        all.extend(args);
+        acq(&base, &all)
+    };
+    let hers = |command: &str| -> Value {
+        let run = run_printed(&base, command);
+        assert!(run.status.success(), "`{command}`: {run:?}");
+        sole_json(&run)
+    };
+    let opening = format!("acq search --account {ALICE_UUID} ");
+    let said = text(&as_alice(&[
+        "search",
+        "--realm",
+        "pc",
+        "rarity=rare",
+        "--routes",
+        "--limit",
+        "1",
+    ]));
+    let route = command(&said, &format!("{opening}--realm pc "));
+    let next = command(&said, &format!("{opening}--next "));
+    for command in [&route, &next] {
+        assert_eq!(
+            hers(command)["scope"]["account"]["uuid"],
+            ALICE_UUID,
+            "{command}"
+        );
+    }
+    let tabs = command(
+        &said,
+        &format!("acq tabs --account {ALICE_UUID} --realm pc "),
+    );
+    assert!(hers(&tabs).to_string().contains("\"t1\""), "{tabs}");
+    let said = text(&as_alice(&[
+        "search",
+        "--realm",
+        "pc",
+        "line(template:spirit)",
+        "--sort",
+        "sum(line(template:spirit).arg1)",
+    ]));
+    let show = command(&said, &format!("acq show --account {ALICE_UUID} "));
+    assert_eq!(hers(&show)["item"]["facts"]["id"], "many", "{show}");
+    let said = text(&as_alice(&[
+        "search", "--realm", "pc", "id:kaom", "--fields", "item",
+    ]));
+    let price = command(
+        &said,
+        &format!("acq price show --account {ALICE_UUID} --realm pc "),
+    );
+    assert_eq!(
+        hers(&price)["listing"]["subject"]["target"]["id"],
+        "kaom",
+        "{price}"
+    );
+
+    let refused = sole_json(&as_alice(&["--json", "search", "rarity=rare"]));
+    assert_eq!(refused["kind"], "realm_needed", "{refused}");
+    let printed = sole_json(&as_alice(&[
+        "search",
+        "--realm",
+        "pc",
+        "rarity=rare",
+        "--print-request",
+    ]));
+    let mut requests: Vec<Value> = refused["offers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|offer| offer["request"].clone())
+        .collect();
+    requests.push(printed);
+    for (n, request) in requests.iter().enumerate() {
+        assert_eq!(request["scope"]["account"], ALICE_UUID, "{request}");
+        let file = base.join(format!("request-{n}.json"));
+        std::fs::write(&file, request.to_string()).unwrap();
+        let ran = acq(
+            &base,
+            &["--json", "search", "--request", file.to_str().unwrap()],
+        );
+        assert!(ran.status.success(), "{request}: {ran:?}");
+        assert_eq!(sole_json(&ran)["scope"]["account"]["uuid"], ALICE_UUID);
+    }
 }
 
 /// A site search composed for these tests in the site's own form — its

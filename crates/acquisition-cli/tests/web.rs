@@ -654,7 +654,7 @@ fn the_fold_answers_as_acq_search_trade_does() {
     for row in rows {
         assert_eq!(row["icon"], ART, "{row}");
     }
-    assert_eq!(page, cli);
+    assert_eq!(page, as_a_page_names_it(cli));
 }
 
 /// The count beside a search's button, pinned by equality: a form's
@@ -701,7 +701,7 @@ fn the_count_answers_as_acq_search_at_limit_zero_does() {
         ],
     );
     assert!(out.status.success(), "{out:?}");
-    assert_eq!(counted, sole_json(&out));
+    assert_eq!(counted, as_a_page_names_it(sole_json(&out)));
     assert_eq!(counted["rows"], json!([]));
     assert_eq!(counted["total"]["matched"], 2);
     // a view the Search would refuse is the Search's to say: an
@@ -761,6 +761,35 @@ fn a_refused_form_s_count_is_its_search_s_refusal() {
     }
 }
 
+/// `acq search`'s answer as a page's names its account (#479): the CLI's
+/// door names each request by the words that pick the account alone in
+/// the index, which the answer keeps as `scope.account.selector` and each
+/// request it holds repeats; a page names none, so the search fills each
+/// with the account's id. Everything else of the two answers is one.
+fn as_a_page_names_it(mut cli: Value) -> Value {
+    fn by_id(value: &mut Value, selector: &Value, id: &Value) {
+        match value {
+            Value::Object(object) => {
+                if let Some(account) = object.get_mut("scope").and_then(|s| s.get_mut("account"))
+                    && account == selector
+                {
+                    *account = id.clone();
+                }
+                object.values_mut().for_each(|v| by_id(v, selector, id));
+            }
+            Value::Array(values) => values.iter_mut().for_each(|v| by_id(v, selector, id)),
+            _ => {}
+        }
+    }
+    let account = cli["scope"]["account"].as_object_mut().unwrap();
+    let selector = account
+        .shift_remove("selector")
+        .expect("the CLI names its request");
+    let id = account["uuid"].clone();
+    by_id(&mut cli, &selector, &id);
+    cli
+}
+
 /// The page's answer to a site search beside `acq search` with `args`
 /// and the page's own row fields in the same world: the two must be one
 /// answer. The view a zero's offer of context carries is each asker's
@@ -772,7 +801,7 @@ fn trade_answers_as_the_cli(world: &Path, web: &WebUi, fields: &[(&str, &str)], 
     args.extend(["--fields", PAGE_FIELDS, "--json"]);
     let out = offline_acq(world, &args);
     assert!(out.status.success(), "{out:?}");
-    let mut cli = sole_json(&out);
+    let mut cli = as_a_page_names_it(sole_json(&out));
     for row in page["rows"].as_array().unwrap() {
         assert_eq!(row["icon"], ART, "{row}");
     }
@@ -1076,7 +1105,7 @@ fn c194_a_page_saves_the_site_search_it_answered_and_opens_it_with_its_report() 
             &world,
             &["search", "--saved", &id, "--fields", PAGE_FIELDS, "--json"],
         ));
-        assert_eq!(page, cli, "{id}");
+        assert_eq!(page, as_a_page_names_it(cli), "{id}");
         // saved again from the opened page: the same source, over the row
         let opened = follow(&web, &location);
         assert_eq!(opened.status, 200, "{}", opened.body);
@@ -6906,7 +6935,7 @@ fn saved_open_runs_the_rows_search_and_writes_nothing() {
             &world,
             &["search", "--saved", id, "--fields", PAGE_FIELDS, "--json"],
         ));
-        assert_eq!(page, cli, "{id}");
+        assert_eq!(page, as_a_page_names_it(cli), "{id}");
         let answer = follow(&web, &location);
         assert!(
             answer.body.contains(&format!(

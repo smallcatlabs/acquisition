@@ -15,7 +15,7 @@ use acquisition_verbs::leagues::PolicyRead;
 use acquisition_verbs::receipt;
 use acquisition_verbs::refusal::Arguments;
 use acquisition_verbs::saved::{self, Set};
-use acquisition_verbs::{Account, Fault, Frontend, Held};
+use acquisition_verbs::{Account, Fault, Frontend, Held, Opened};
 use anyhow::Result;
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::{ServerCapabilities, ServerConfig};
@@ -48,17 +48,17 @@ impl AcqMcp {
         self.account(selector)?.facts()
     }
 
-    /// The selected account's facts and its intent file, as `acq search`
-    /// opens them: the search reads both and writes neither. A failure is
-    /// a refusal document, `named` the argument that selects an account.
+    /// The selected account, its facts and its intent file, as `acq
+    /// search` opens them: the search reads both and writes neither. A
+    /// failure is a refusal document, `named` the argument that selects an
+    /// account.
     fn open_search(
         &self,
         selector: Option<&str>,
         named: &str,
-    ) -> std::result::Result<(Store, Annotations), Refused> {
+    ) -> std::result::Result<Opened, Refused> {
         self.account(selector)
             .and_then(|account| account.open())
-            .map(|opened| (opened.facts, opened.intent))
             .map_err(|e| Box::new(refusing(refusal(&e.into(), named))))
     }
 
@@ -231,7 +231,7 @@ impl AcqMcp {
         if let Err(refusal) = self.saved_into(&mut args) {
             return Ok(*refusal);
         }
-        let asked = match Asked::read(&Value::Object(args)) {
+        let mut asked = match Asked::read(&Value::Object(args)) {
             Ok(asked) => asked,
             Err(e) => return Ok(refused(e)),
         };
@@ -239,14 +239,20 @@ impl AcqMcp {
         if let Err(e) = asked.request.check() {
             return Ok(refused(e));
         }
-        let (store, intent) =
-            match self.open_search(asked.request.scope.account.as_deref(), "scope.account") {
-                Ok(opened) => opened,
-                Err(refusal) => return Ok(*refusal),
-            };
+        let opened = match self.open_search(asked.request.scope.account.as_deref(), "scope.account")
+        {
+            Ok(opened) => opened,
+            Err(refusal) => return Ok(*refusal),
+        };
+        // the request named by the words that pick the account alone in the
+        // index, before its corpus is loaded, so every request the answer or
+        // a refusal of the load holds runs as sent (#479)
+        if let Err(e) = opened.account.names(&mut asked.request) {
+            return Ok(refusing(refusal(&e, "scope.account")));
+        }
         match self
             .held
-            .corpus(&asked.request, &store, &intent)
+            .corpus(&asked.request, &opened.facts, &opened.intent)
             .and_then(|corpus| asked.answer(&corpus))
         {
             Ok(answer) => told(&answer),
@@ -364,7 +370,7 @@ impl AcqMcp {
             return Ok(refused(e));
         }
         let (store, intent) = match self.open_search(p.account.as_deref(), "account") {
-            Ok(opened) => opened,
+            Ok(opened) => (opened.facts, opened.intent),
             Err(refusal) => return Ok(*refusal),
         };
         let body = p.body.unwrap_or(false);
@@ -657,7 +663,7 @@ impl AcqMcp {
             Err(refusal) => return Ok(*refusal),
         };
         let (store, intent) = match self.open_search(p.account.as_deref(), "account") {
-            Ok(opened) => opened,
+            Ok(opened) => (opened.facts, opened.intent),
             Err(refusal) => return Ok(*refusal),
         };
         let league = p

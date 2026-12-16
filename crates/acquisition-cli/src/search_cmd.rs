@@ -483,7 +483,7 @@ pub fn search(cx: &Ctx, mut args: SearchArgs, json: bool) -> Result<()> {
             Some(request) => *request = run,
             None => sent = run,
         }
-        let (store, intent) = open_as_asked(cx, &asked.request, &sent, json)?;
+        let (store, intent) = open_as_asked(cx, &mut asked.request, &sent, json)?;
         let corpus = one_shots(
             asked
                 .request
@@ -505,7 +505,7 @@ pub fn search(cx: &Ctx, mut args: SearchArgs, json: bool) -> Result<()> {
         request.view.routes |= args.routes;
         request.check().map_err(|e| fail(e.into(), json))?;
         let sent = serde_json::to_value(&request)?;
-        let (store, intent) = open_as_asked(cx, &request, &sent, json)?;
+        let (store, intent) = open_as_asked(cx, &mut request, &sent, json)?;
         let corpus = one_shots(request.corpus(&store, &intent).map_err(|e| fail(e, json))?);
         let answered = answer(&corpus, &request).map_err(|e| fail(e, json))?;
         return emit(&answered, json, answer_text);
@@ -682,7 +682,7 @@ pub fn search(cx: &Ctx, mut args: SearchArgs, json: bool) -> Result<()> {
                 json,
             )
         })?;
-    let request = Request {
+    let mut request = Request {
         scope: Scope {
             realm,
             membership,
@@ -700,15 +700,19 @@ pub fn search(cx: &Ctx, mut args: SearchArgs, json: bool) -> Result<()> {
     };
     // an authoring error is said before the store is read
     request.check().map_err(|e| fail(e.into(), json))?;
-    let (store, intent) = open_store_and_intent(cx)?;
+    let (store, intent) = open_store_and_intent(cx, &mut request)?;
     // the request's own corpus, so that a refusal offers this request
     let corpus = one_shots(request.corpus(&store, &intent).map_err(|e| fail(e, json))?);
     if args.print_request {
         // the request as it was bound, its account and its realm
         // resolved by the store it would be run on, as an answer fills
-        // them: the account by its id (#479); nothing is asked
+        // them: the account by the words the door named it by, else its
+        // id (#479); nothing is asked
         let mut request = request;
-        request.scope.account = Some(corpus.basis.account.clone());
+        request
+            .scope
+            .account
+            .get_or_insert_with(|| corpus.basis.account.clone());
         request.scope.realm = Some(corpus.realm.clone());
         // a site search is printed beside the text it translates to,
         // which reading it back holds the translation to
@@ -769,9 +773,17 @@ pub fn show_item(cx: &Ctx, args: ShowArgs, json: bool) -> Result<()> {
 
 /// The selected account's facts and its intent file, as `acq price` opens
 /// them, through the layer (C121): the search reads both and writes
-/// neither.
-fn open_store_and_intent(cx: &Ctx) -> Result<(Store, acquisition_store::Annotations)> {
-    let opened = cx.account()?.open()?;
+/// neither. The request typed is named by the words that pick the account
+/// alone in the index (`Account::names`, #479), before its corpus is
+/// loaded, so every request and command its answer or a refusal of the
+/// load hands on runs as printed.
+fn open_store_and_intent(
+    cx: &Ctx,
+    request: &mut Request,
+) -> Result<(Store, acquisition_store::Annotations)> {
+    let account = cx.account()?;
+    let opened = account.open()?;
+    account.names(request)?;
     Ok((opened.facts, opened.intent))
 }
 
@@ -782,12 +794,13 @@ fn open_store_and_intent(cx: &Ctx) -> Result<(Store, acquisition_store::Annotati
 /// second account known. An `--account` given still selects, and a request
 /// naming another account is refused here, before its corpus is loaded or
 /// a continuation's basis compared, by the one rule every door takes
-/// (`Account::admits`, #479). Refused, the
+/// (`Account::admits`, #479); one admitted is named by the words that pick
+/// the account alone in the index (`Account::names`). Refused, the
 /// request is what it offers again as each account known
 /// (`Terminal::asking`), the envelope it was read in, `sent`, kept.
 fn open_as_asked(
     cx: &Ctx,
-    request: &Request,
+    request: &mut Request,
     sent: &serde_json::Value,
     json: bool,
 ) -> Result<(Store, acquisition_store::Annotations)> {
@@ -798,7 +811,7 @@ fn open_as_asked(
         .map_err(anyhow::Error::from)
         .and_then(|account| {
             let opened = account.open()?;
-            account.admits(request)?;
+            account.names(request)?;
             Ok(opened)
         })
         .map_err(|e| {

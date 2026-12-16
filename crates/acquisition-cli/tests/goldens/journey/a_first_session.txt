@@ -135,7 +135,7 @@ terms   each term counted alone over all live pc items in all leagues, never ove
   1    rarity=rare  3 matched · 3 failed · 43 lacked
 routes  each returns exactly the members counted (5 more: --routes)
   term 0 undecided (34), over the scope:
-    acq search --account 00000000-0000-4000-8000-85b8bb136b8e --realm pc 'undecided(class=Rings)'
+    acq search --account ExileTester --realm pc 'undecided(class=Rings)'
 basis   store <store> · build <build> · snapshot 19 · facts v11 · prices and policy revision 1 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
 
 $ acq search '"+# to maximum Life">=70' --sort pseudo.total_life
@@ -177,9 +177,9 @@ terms   each term counted alone over all live pc items in all leagues, never ove
   0    class="Stackable Currency"  1 matched · 14 failed · 34 undecided
 routes  each returns exactly the members counted (3 more: --routes)
   undecided at the root (34), over the scope:
-    acq search --account 00000000-0000-4000-8000-85b8bb136b8e --realm pc 'undecided(class="Stackable Currency")'
+    acq search --account ExileTester --realm pc 'undecided(class="Stackable Currency")'
   term 0 undecided (34), over the scope:
-    acq search --account 00000000-0000-4000-8000-85b8bb136b8e --realm pc 'undecided(class="Stackable Currency")'
+    acq search --account ExileTester --realm pc 'undecided(class="Stackable Currency")'
 basis   store <store> · build <build> · snapshot 19 · facts v11 · prices and policy revision 1 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
 
 $ acq show 51e6c1055b1d94f8c53921012d459ec5d2f4e353f674f4b03192c79375c4c682

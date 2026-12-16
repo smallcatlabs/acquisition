@@ -706,9 +706,30 @@ impl Account {
     /// id: no write drops an entry that has one, so the file was replaced
     /// since the account was resolved.
     pub fn admits(&self, request: &acquisition_search::Request) -> anyhow::Result<()> {
-        let Some(words) = request.scope.account.as_deref() else {
+        if request.scope.account.is_none() {
             return Ok(());
-        };
+        }
+        self.judged(request).map(drop)
+    }
+
+    /// [`Account::admits`], and the request admitted named by the words
+    /// that pick this account alone in the index judged
+    /// ([`Index::selector`]: its name, else its id), or by none where no
+    /// words do, for the search to fill (#479). A door that selected the
+    /// account by words calls it before the corpus is loaded, so every
+    /// request and command the answer, or a refusal of the load, hands on
+    /// names the account by words that select it as printed, two accounts
+    /// of one name and a rename included. Nothing an earlier read of the
+    /// index made is consulted.
+    pub fn names(&self, request: &mut acquisition_search::Request) -> anyhow::Result<()> {
+        let selector = self.judged(request)?;
+        request.scope.account = selector.map(|selector| selector.as_str().to_string());
+        Ok(())
+    }
+
+    /// The judgment [`Account::admits`] says, made of the index as it
+    /// stands, and the words that pick this account alone in it.
+    fn judged(&self, request: &acquisition_search::Request) -> anyhow::Result<Option<Selector>> {
         let id = self.id()?;
         let index = self.frontend.index()?;
         let Some(current) = index.by_id(id) else {
@@ -723,16 +744,20 @@ impl Account {
             }
             .into());
         };
+        let selector = index.selector(current);
+        let Some(words) = request.scope.account.as_deref() else {
+            return Ok(selector);
+        };
         match index.resolve(Some(words)) {
-            Ok(found) if found == current => Ok(()),
-            Err(Resolve::Ambiguous(entries)) if entries.contains(current) => Ok(()),
+            Ok(found) if found == current => Ok(selector),
+            Err(Resolve::Ambiguous(entries)) if entries.contains(current) => Ok(selector),
             _ => Err(acquisition_search::SearchError::Scope {
                 kind: "account_mismatch",
                 message: format!(
                     "this request names account `{words}`, and the account selected is `{}`: a request is answered for the account it names, so select that account, or remove the request's account to ask the selected one",
-                    index
-                        .selector(current)
-                        .map_or_else(|| id.to_string(), |selector| selector.as_str().to_string())
+                    selector
+                        .as_ref()
+                        .map_or(id, |selector| selector.as_str())
                 ),
                 offers: Vec::new(),
             }

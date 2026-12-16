@@ -717,6 +717,14 @@ fn a_selector_matching_none_is_unknown_account_with_the_known() {
 /// next ask: the new name is A's and picks it alone, and the old one is
 /// the twin's. An index file replaced by one without A's id is
 /// `unknown_account`, naming the id.
+///
+/// The door names what it admits (`Account::names`) by the words that
+/// pick A alone in the index judged: its id while its twin wears its
+/// name, whatever words the request named, and its new name once that
+/// picks it alone. It refuses what `admits` refuses, and a request naming
+/// none once A's id is gone, since it reads the index to name every
+/// request. An entry no words pick alone has no id, and the door refuses
+/// it before it names (its intent file is named by the id).
 #[test]
 fn a_request_is_the_selected_accounts_where_the_index_resolves_its_words_to_it() {
     let s = scratch();
@@ -745,52 +753,103 @@ fn a_request_is_the_selected_accounts_where_the_index_resolves_its_words_to_it()
     let alike: fn(&Path) = |_| {};
     let mismatch = |selected| Some(("account_mismatch", selected));
     // what changes the index before the ask, the case, the words a request
-    // names, and the kind it is refused as with the words that say A, or
-    // none where it is A's
+    // names, the kind it is refused as with the words that say A, or none
+    // where it is A's, and the words the door names it by, or the kind
+    // the naming is refused as
     type Row = (
         fn(&Path),
         &'static str,
         Option<&'static str>,
         Option<(&'static str, &'static str)>,
+        Result<&'static str, &'static str>,
     );
     let table: [Row; 12] = [
-        (alike, "no account named", None, None),
-        (alike, "its name, its twin's too", Some("Alice#1"), None),
-        (alike, "its id", Some("u-a"), None),
-        (alike, "a name it shares", Some("alice"), None),
-        (alike, "the other's id", Some("u-b"), mismatch("u-a")),
-        (alike, "its twin's id", Some("u-e"), mismatch("u-a")),
+        (alike, "no account named", None, None, Ok("u-a")),
+        (
+            alike,
+            "its name, its twin's too",
+            Some("Alice#1"),
+            None,
+            Ok("u-a"),
+        ),
+        (alike, "its id", Some("u-a"), None, Ok("u-a")),
+        (alike, "a name it shares", Some("alice"), None, Ok("u-a")),
+        (
+            alike,
+            "the other's id",
+            Some("u-b"),
+            mismatch("u-a"),
+            Err("account_mismatch"),
+        ),
+        (
+            alike,
+            "its twin's id",
+            Some("u-e"),
+            mismatch("u-a"),
+            Err("account_mismatch"),
+        ),
         (
             alike,
             "words no entry matches",
             Some("zed"),
             mismatch("u-a"),
+            Err("account_mismatch"),
         ),
         (
             alike,
             "a name two others share",
             Some("carol"),
             mismatch("u-a"),
+            Err("account_mismatch"),
         ),
-        (renamed, "its new name", Some("Alicia#5"), None),
+        (
+            renamed,
+            "its new name",
+            Some("Alicia#5"),
+            None,
+            Ok("Alicia#5"),
+        ),
         (
             alike,
             "its old name, the twin's",
             Some("Alice#1"),
             mismatch("Alicia#5"),
+            Err("account_mismatch"),
         ),
         (
             replaced,
             "its id gone",
             Some("Alicia#5"),
             Some(("unknown_account", "u-a")),
+            Err("unknown_account"),
         ),
-        (alike, "none named, its id gone", None, None),
+        (
+            alike,
+            "none named, its id gone",
+            None,
+            None,
+            Err("unknown_account"),
+        ),
     ];
-    for (change, case, words, refused) in table {
+    for (change, case, words, refused, named) in table {
         change(&s.mock);
         let request: acquisition_search::Request =
             serde_json::from_value(json!({ "scope": { "account": words } })).unwrap();
+        let mut naming = request.clone();
+        match (a.names(&mut naming), named) {
+            (Ok(()), Ok(named)) => {
+                assert_eq!(naming.scope.account.as_deref(), Some(named), "{case}");
+            }
+            (Err(e), Err(kind)) => {
+                let doc = acquisition_verbs::refusal::document(&e, &Plain);
+                assert_eq!(doc["kind"], kind, "{case}: {doc}");
+                assert_eq!(
+                    naming, request,
+                    "{case}: a refused request is left as asked"
+                );
+            }
+            (got, _) => panic!("{case}: {:?} {naming:?}", got.err()),
+        }
         match (a.admits(&request), refused) {
             (Ok(()), None) => {}
             (Err(e), Some((kind, selected))) => {

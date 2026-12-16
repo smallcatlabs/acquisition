@@ -647,6 +647,80 @@ fn c96_the_realm_is_the_scope_and_is_always_resolved() {
     );
 }
 
+/// #479: a request that names its account names it so in all its answer
+/// hands on — every route, `next`, a continuation's start across a
+/// changed basis, a realm-needed offer, the tabs pointer — and the answer
+/// keeps the words as `scope.account.selector`: a door names the request
+/// by the words that pick the account alone in its index, and the search
+/// repeats them. One that names none has no such key, and what it hands
+/// on names the account by its id.
+#[test]
+fn a_request_naming_its_account_is_named_so_in_all_it_hands_on() {
+    let mut s = worked();
+    let pc = load(&s, Some("pc"));
+    let mut nexts = Vec::new();
+    for (words, named) in [(Some("Alice#9"), "Alice#9"), (None, "u-1")] {
+        let mut sent = json!({ "query": { "text": "rarity=rare" },
+                               "view": { "rows": { "limit": 1 } } });
+        if let Some(words) = words {
+            sent["scope"] = json!({ "account": words });
+        }
+        let request: Request = serde_json::from_value(sent).unwrap();
+        let answered = answer(&pc, &request).unwrap();
+        let a = as_json(&answered);
+        assert_eq!(
+            a["scope"]["account"].get("selector"),
+            words.map(|words| json!(words)).as_ref(),
+            "{a}"
+        );
+        let mut held = Vec::new();
+        requests_in(&a, &mut held);
+        assert!(held.len() > 1, "{a}");
+        for held in held {
+            assert_eq!(held["request"]["scope"]["account"], named, "{held}");
+        }
+        let next = a["view"]["rows"]["next"]["request"].clone();
+        assert_eq!(next["scope"]["account"], named, "{a}");
+        // the tabs pointer: the words, else the name the facts hold
+        assert_eq!(
+            answered.tabs_pointer().map(|p| p.account),
+            Some(words.unwrap_or("A").to_string()),
+        );
+        nexts.push((
+            serde_json::from_value::<Request>(next).unwrap(),
+            request,
+            named,
+        ));
+    }
+    // a continuation's start, across a changed basis
+    fetch_tab(&mut s, "pc", "Standard", "t3", "Never", vec![], 40);
+    let later = load(&s, Some("pc"));
+    for (next, _, named) in &nexts {
+        let e = answer(&later, next).unwrap_err().to_json();
+        assert_eq!(e["kind"], "basis_changed", "{e}");
+        assert_eq!(e["offers"][0]["request"]["scope"]["account"], *named, "{e}");
+    }
+    // a realm-needed offer, the store holding a second realm
+    list_tabs(&mut s, "xbox", "Standard", json!([tab("x1", "Box")]), 41);
+    fetch_tab(&mut s, "xbox", "Standard", "x1", "Box", vec![], 42);
+    for (_, request, named) in &nexts {
+        let e = refused_as_fresh(
+            request.corpus(&s, &intent(&s)).unwrap_err(),
+            &s,
+            &intent(&s),
+            None,
+            Membership::Live,
+        )
+        .to_json();
+        assert_eq!(e["kind"], "realm_needed", "{e}");
+        let offers = e["offers"].as_array().unwrap();
+        assert_eq!(offers.len(), 3, "{e}");
+        for offer in offers {
+            assert_eq!(offer["request"]["scope"]["account"], *named, "{e}");
+        }
+    }
+}
+
 /// C98, at the answer's boundary: an answer from a held corpus describes
 /// the state its basis names, whatever landed since; the check before
 /// every answer sees the change, and the next load carries it.

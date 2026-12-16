@@ -51,7 +51,10 @@
 //!   (the saved search, below): nothing else of the arguments is read
 //!   here.
 //! - **`scope.account` selects the store**, where a terminal's
-//!   `--account` does; every request an answer holds names it.
+//!   `--account` does; the request is named by the words that pick the
+//!   account alone in the index (the verbs' `Account::names`), which the
+//!   answer keeps as `scope.account.selector` and every request it holds
+//!   repeats.
 //! - **An omitted realm is the terminal's rule** (C96): resolved
 //!   over a store of one realm, refused over several.
 //! - **The answer's JSON whole, no text.** The result's one content

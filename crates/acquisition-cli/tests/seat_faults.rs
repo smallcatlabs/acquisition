@@ -5032,7 +5032,9 @@ fn the_first_policy_a_show_offers_is_the_create_as_its_account() {
 /// printed. An
 /// account renamed in the index since its facts were fetched answers a
 /// request naming its new name, which the search, judging by the name
-/// the facts hold, refused.
+/// the facts hold, refused; and `--print-request` prints its request
+/// named by the index's name, not the facts', which `--request` answers
+/// as printed.
 #[test]
 fn a_request_read_whole_is_the_selected_accounts_by_the_index() {
     let scratch = harness::scratch("seat-request-door");
@@ -5099,8 +5101,9 @@ fn a_request_read_whole_is_the_selected_accounts_by_the_index() {
     ));
     assert_eq!(answered["scope"]["account"]["uuid"], "u-twin", "{answered}");
     // the other twin by its id, a page of one row: the continuation it
-    // prints names the account by its id, not the shared name the request
-    // was admitted by, and runs as printed as the same account
+    // prints names the account by its id, the words that pick it alone,
+    // not the shared name the request was admitted by, and runs as
+    // printed as the same account
     let paged = base.join("paged.json");
     std::fs::write(
         &paged,
@@ -5148,6 +5151,32 @@ fn a_request_read_whole_is_the_selected_accounts_by_the_index() {
             &answered["scope"]["account"]["name"]
         ),
         (&json!("u-seat"), &json!("Alice#1234")),
+        "{answered}"
+    );
+    let printed = sole_json(&acq(
+        &base,
+        &[
+            "--account",
+            "u-seat",
+            "search",
+            "--realm",
+            "pc",
+            "",
+            "--print-request",
+        ],
+    ));
+    assert_eq!(printed["scope"]["account"], "Alicia#99", "{printed}");
+    let file = base.join("printed.json");
+    std::fs::write(&file, printed.to_string()).unwrap();
+    let out = acq(
+        &base,
+        &["--json", "search", "--request", file.to_str().unwrap()],
+    );
+    let answered = sole_json(&out);
+    assert!(out.status.success(), "{answered}");
+    assert_eq!(
+        answered["scope"]["account"],
+        json!({ "uuid": "u-seat", "name": "Alice#1234", "selector": "Alicia#99" }),
         "{answered}"
     );
 }

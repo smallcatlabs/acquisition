@@ -103,7 +103,7 @@ total   10 matches (the oldest fetch <age> ago, pc · Standard / Rings; the newe
 rows    Chaos Orb · Standard / Exile (equipment) · fetched <age> ago
             stack 5
             id i-worn
-more    rows 1–1 of 10 shown, as they lie in their place, top row first and left to right (no sort asked): acq search --account u-alice --next acq1.<token>
+more    rows 1–1 of 10 shown, as they lie in their place, top row first and left to right (no sort asked): acq search --account 'Alice#1234' --next acq1.<token>
 basis   store <store> · build <build> · snapshot 10 · facts v11 · prices and policy revision 4 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
 
 $ acq search --realm pc --trade-file -
@@ -121,9 +121,9 @@ scope   account Alice#1234 · pc · live · 10 items · 6 locations fetched
 total   0 matches
             1 location was never fetched: nothing here says what it holds
 offers  each part of the query forced true and forced false, the part fewest items match first
-    acq search --account u-alice --realm pc 'false()' --explain 0
+    acq search --account 'Alice#1234' --realm pc 'false()' --explain 0
         every item in scope, this query set aside
-    acq search --account u-alice --realm pc 'false()' --limit 10 --context corpus
+    acq search --account 'Alice#1234' --realm pc 'false()' --limit 10 --context corpus
 terms   each term counted alone over all live pc items in all leagues, never over the matches
   0    false()  0 matched · 10 failed
 routes  each returns exactly the members counted (1 more: --routes)
