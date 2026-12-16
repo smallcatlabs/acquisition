@@ -60,8 +60,8 @@ pub enum Door {
     /// A person's click in the desktop window (C232, a click is a command
     /// typed at the terminal): the human's door whole, while the `acqd`
     /// beside the program is still the file it was when the window
-    /// opened, or was missing then and is missing now (C233, a window
-    /// from before an update opens no door). `acq` may replace a daemon
+    /// opened, as far as a look can tell ([`Beside::still`]; C233, a
+    /// window from before an update opens no door). `acq` may replace a daemon
     /// because it is always the installed build; a window stays open
     /// across an update, so it checks that premise before each contact,
     /// and is otherwise [`Fault::Updated`].
@@ -78,9 +78,8 @@ pub enum Beside {
     /// No file of that name.
     Missing,
     /// One the look could not identify: unreadable, or this program's own
-    /// path unresolved. Never taken for missing: the client's use door
-    /// judges a daemon against an `acqd` it cannot read as another build,
-    /// and replaces it.
+    /// path unresolved. Never taken for missing, so a look that changed in
+    /// kind is told from one that did not ([`Beside::still`]).
     Unreadable,
 }
 
@@ -91,6 +90,24 @@ impl Beside {
             Ok(found) => Beside::File(found.identity),
             Err(SiblingError::Absent(LocateError { io: None, .. })) => Beside::Missing,
             Err(_) => Beside::Unreadable,
+        }
+    }
+
+    /// C233: whether a window that opened beside `self` may open the
+    /// door beside `now`: the same file, or two looks of one kind with no
+    /// file to compare (missing then missing, unreadable then unreadable).
+    /// A pair that differs in kind, or two files that are not one file,
+    /// is an update: what stands beside the window is not what it opened
+    /// beside. An unreadable pair goes on, to whatever the client's door
+    /// does with an `acqd` it cannot read: `acq` on that install meets
+    /// the same door at every command, and a window claims no more than
+    /// `acq`'s rights and no fewer (C232, a click is a command typed at
+    /// the terminal).
+    pub fn still(&self, now: &Beside) -> bool {
+        match (self, now) {
+            (Beside::File(then), Beside::File(now)) => then.same_file_as(now),
+            (Beside::Missing, Beside::Missing) | (Beside::Unreadable, Beside::Unreadable) => true,
+            _ => false,
         }
     }
 }
@@ -421,26 +438,19 @@ impl Frontend {
     }
 
     /// C233 (a window from before an update opens no door): a window's
-    /// door goes on while the `acqd` beside the program is the file it
-    /// kept, or was missing then and is missing now, and is otherwise
-    /// [`Fault::Updated`]; every other door goes on. A look that could not
-    /// identify the file at either time goes on to no daemon: the client's
-    /// use door would replace one over an `acqd` it cannot read. The
-    /// sibling is identified at this call, as the client identifies it at
-    /// a comparison (never cached), and by its identity alone, never its
-    /// hash: a reinstall of the same bytes costs one reopen and stops
-    /// nothing. It contacts no daemon, so it stands first in
-    /// [`Frontend::connect`] and [`Frontend::observe`], the doors a
-    /// round's apply, reading and stop open (a stop through
+    /// door goes on while the `acqd` beside the program is still what it
+    /// kept ([`Beside::still`]), and is otherwise [`Fault::Updated`];
+    /// every other door goes on. The sibling is identified at this call,
+    /// as the client identifies it at a comparison (never cached), and by
+    /// its identity alone, never its hash: a reinstall of the same bytes
+    /// costs one reopen and stops nothing. It contacts no daemon, so it
+    /// stands first in [`Frontend::connect`] and [`Frontend::observe`],
+    /// the doors a round's apply, reading and stop open (a stop through
     /// [`Frontend::attach`]).
     fn same_build(&self) -> Result<(), Fault> {
-        let Door::Window { sibling: kept } = &self.door else {
-            return Ok(());
-        };
-        match (kept, Beside::now()) {
-            (Beside::File(kept), Beside::File(now)) if kept.same_file_as(&now) => Ok(()),
-            (Beside::Missing, Beside::Missing) => Ok(()),
-            _ => Err(Fault::Updated),
+        match &self.door {
+            Door::Window { sibling: kept } if !kept.still(&Beside::now()) => Err(Fault::Updated),
+            _ => Ok(()),
         }
     }
 
@@ -1307,4 +1317,40 @@ pub struct Opened {
     pub account: Account,
     pub facts: Store,
     pub intent: Annotations,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use acquisition_protocol::artifact::FileIdentity;
+
+    /// C233, the whole rule: each pair of looks, the window's at its start
+    /// and the click's, and whether the click opens the door.
+    #[test]
+    fn a_window_opens_the_door_beside_what_it_opened_beside() {
+        let file = |ino: u64| {
+            Beside::File(FileIdentity {
+                path: "/install/acqd".into(),
+                len: 7,
+                mtime_ns: 1,
+                dev: 1,
+                ino,
+            })
+        };
+        let (missing, unreadable) = (Beside::Missing, Beside::Unreadable);
+        for (then, now, opens) in [
+            (file(1), file(1), true),
+            (file(1), file(2), false),
+            (missing.clone(), missing.clone(), true),
+            (unreadable.clone(), unreadable.clone(), true),
+            (file(1), missing.clone(), false),
+            (file(1), unreadable.clone(), false),
+            (missing.clone(), file(1), false),
+            (missing.clone(), unreadable.clone(), false),
+            (unreadable.clone(), file(1), false),
+            (unreadable.clone(), missing.clone(), false),
+        ] {
+            assert_eq!(then.still(&now), opens, "{then:?} then {now:?}");
+        }
+    }
 }
