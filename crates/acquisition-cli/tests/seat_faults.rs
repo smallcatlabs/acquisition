@@ -5027,7 +5027,9 @@ fn the_first_policy_a_show_offers_is_the_create_as_its_account() {
 /// names another account is refused `account_mismatch`, and a
 /// continuation naming it is refused so before its basis is compared,
 /// though that basis is no store's; one naming the name the selected
-/// account shares with its twin is answered as the selected one. An
+/// account shares with its twin is answered as the selected one, and the
+/// continuation it prints names the account by its id and runs as
+/// printed. An
 /// account renamed in the index since its facts were fetched answers a
 /// request naming its new name, which the search, judging by the name
 /// the facts hold, refused.
@@ -5096,6 +5098,40 @@ fn a_request_read_whole_is_the_selected_accounts_by_the_index() {
         ],
     ));
     assert_eq!(answered["scope"]["account"]["uuid"], "u-twin", "{answered}");
+    // the other twin by its id, a page of one row: the continuation it
+    // prints names the account by its id, not the shared name the request
+    // was admitted by, and runs as printed as the same account
+    let paged = base.join("paged.json");
+    std::fs::write(
+        &paged,
+        json!({ "scope": { "account": "Alice#1234", "realm": "pc" }, "query": { "text": "" },
+                "view": { "rows": { "limit": 1 } } })
+        .to_string(),
+    )
+    .unwrap();
+    let said = text(&acq(
+        &base,
+        &[
+            "--account",
+            "u-seat",
+            "search",
+            "--request",
+            paged.to_str().unwrap(),
+        ],
+    ));
+    let more = said
+        .lines()
+        .find(|l| l.starts_with("more "))
+        .and_then(|l| l.split_once(": acq "))
+        .map(|(_, command)| format!("acq --json {command}"))
+        .unwrap_or_else(|| panic!("no continuation printed: {said}"));
+    let run = run_as_printed(&base, &more);
+    assert!(run.status.success(), "`{more}`: {}", text(&run));
+    assert_eq!(
+        sole_json(&run)["scope"]["account"]["uuid"],
+        "u-seat",
+        "{more}"
+    );
     // renamed in the index; the facts still hold the name they were
     // fetched under
     Index::load(&base.join("store").join("mock"))

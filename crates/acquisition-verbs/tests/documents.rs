@@ -816,11 +816,14 @@ fn a_request_is_the_selected_accounts_where_the_index_resolves_its_words_to_it()
     }
 }
 
-/// #479, the facts that answer for an account are its own: B's facts at
-/// A's path, as a hand copy leaves them, are refused at both opens, the
-/// writing door's and the read-only one, before any verb reads them,
-/// saying whom the index selected and whose facts the file records. A
-/// rename recorded in the facts is the same account's, and opens.
+/// #479, the facts that answer for an account are its own. A rename
+/// recorded in the facts is the same account's, and opens. A file at A's
+/// path whose only recorded account is B, as a hand copy leaves it, is
+/// refused by every read of A's facts through the verbs' one opener: both
+/// opens, `facts`, the league list and the quiet read a receipt counts
+/// from; the policy is still shown, its holdings unavailable for that
+/// cause. The words say whom the index selected, whose facts the file
+/// records, and what to do, held here alone.
 #[test]
 fn an_accounts_facts_that_record_another_account_are_refused_at_the_open() {
     let s = scratch();
@@ -843,19 +846,32 @@ fn an_accounts_facts_that_record_another_account_are_refused_at_the_open() {
     profile("u-a", "Old#9");
     assert!(a.open().is_ok());
     assert!(a.open_read_only().is_ok());
-    // B's facts at A's path
-    profile("u-b", "Bob#2");
-    for opened in [a.open(), a.open_read_only()] {
-        let fault = opened.err().expect("another account's facts opened");
-        assert_eq!(fault.kind(), "store", "{fault}");
-        assert_eq!(
-            fault.to_string(),
-            format!(
-                "the account selected is `Alice#1`, and its facts file {} records the facts of account u-b: the store's files do not match its index",
-                a.facts_path().display()
-            )
-        );
+    // B's facts alone at A's path
+    let path = a.facts_path();
+    for end in ["", "-wal", "-shm"] {
+        let file = PathBuf::from(format!("{}{end}", path.display()));
+        if file.exists() {
+            std::fs::remove_file(file).unwrap();
+        }
     }
+    profile("u-b", "Bob#2");
+    let words = format!(
+        "the account selected is `Alice#1` (id u-a), and its facts file {} records another account's facts (id u-b): the store's files do not match its index. Move that file aside and put the account's own facts back from a backup; that file holds none of the account's prices or its policy, and a refresh fetches what the account holds now but none of its history",
+        path.display()
+    );
+    for (read, fault) in [
+        ("open", a.open().err()),
+        ("open_read_only", a.open_read_only().err()),
+        ("facts", a.facts().err()),
+        ("league_list", a.league_list(false).err()),
+    ] {
+        let fault = fault.unwrap_or_else(|| panic!("{read}: another account's facts read"));
+        assert_eq!(fault.kind(), "store", "{read}: {fault}");
+        assert_eq!(fault.to_string(), words, "{read}");
+    }
+    assert_eq!(a.facts_read().err(), Some(words.clone()));
+    let shown = a.policy_shown(false).unwrap();
+    assert_eq!(shown.leagues_held_unavailable, Some(words));
 }
 
 /// C51 with C3 and C210: a job names its account by its id, picked at

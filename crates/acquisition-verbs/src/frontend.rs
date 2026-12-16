@@ -613,7 +613,35 @@ impl<S> Account<S> {
     /// the writer refuses is refused in the writer's words.
     pub fn facts(&self) -> Result<Store, Fault> {
         crate::facts_door::make_current(self)?;
-        Store::open_read_only(&self.facts_path()).map_err(Fault::Unopened)
+        self.own_facts()
+    }
+
+    /// The one place the verbs open an account's facts to read them, and
+    /// so the one check that they are its own (#479): a facts file that
+    /// records another account's id than this one's answers for none of
+    /// its verbs, whatever a request names, and is refused. The ids are
+    /// compared, never the names, so a rename passes; a file that records
+    /// no account yet, made before its first fetch, is its own, and so is
+    /// any file of an entry an earlier build recorded with no id, which
+    /// has none to compare. A copied file's present is fetched again by a
+    /// refresh and its history is not (C201, the facts' history), and the
+    /// account's prices and policy are in its intent file (C35), which
+    /// this file does not touch: the words say both.
+    fn own_facts(&self) -> Result<Store, Fault> {
+        let path = self.facts_path();
+        let facts = Store::open_read_only(&path).map_err(Fault::Unopened)?;
+        let Some(id) = self.entry.uuid.as_deref() else {
+            return Ok(facts);
+        };
+        let recorded = facts.account_uuids().map_err(Fault::Unopened)?;
+        match recorded.iter().find(|recorded| *recorded != id) {
+            None => Ok(facts),
+            Some(other) => Err(Fault::Unopened(anyhow::anyhow!(
+                "the account selected is `{}` (id {id}), and its facts file {} records another account's facts (id {other}): the store's files do not match its index. Move that file aside and put the account's own facts back from a backup; that file holds none of the account's prices or its policy, and a refresh fetches what the account holds now but none of its history",
+                self.entry.username,
+                path.display()
+            ))),
+        }
     }
 }
 
@@ -631,7 +659,7 @@ impl Account {
     /// counts from them where it can (a price clear's receipt), and says
     /// why where it cannot.
     pub fn facts_read(&self) -> Result<Store, String> {
-        Store::open_read_only(&self.facts_path()).map_err(|e| format!("{e:#}"))
+        self.own_facts().map_err(|e| format!("{e:#}"))
     }
 
     /// C35 (intent is irreplaceable, one file per account uuid): the
@@ -713,32 +741,10 @@ impl Account {
     }
 
     /// C12: both, intent first (an entry without a uuid is refused before
-    /// a facts file is opened), and the facts this account's own: a file
-    /// that records another account's id is refused, as at
-    /// [`Account::open_read_only`].
+    /// a facts file is opened), the facts its own ([`Account::facts`]).
     pub fn open(&self) -> Result<Opened, Fault> {
         let intent = self.intent()?;
         let facts = self.facts()?;
-        self.opened(facts, intent)
-    }
-
-    /// The account's files, opened, where the facts are its own: a facts
-    /// file that records another account's id than this one's answers for
-    /// none of this account's verbs, whatever a request names (#479). The
-    /// ids are compared, never the names, so a rename passes; a file that
-    /// records no account yet, made before its first fetch, is its own.
-    /// Every door that pairs the facts with the intent opens through here
-    /// ([`Account::open`], [`Account::open_read_only`]).
-    fn opened(&self, facts: Store, intent: Annotations) -> Result<Opened, Fault> {
-        let id = self.uuid()?;
-        let recorded = facts.account_uuids().map_err(Fault::Unopened)?;
-        if let Some(other) = recorded.iter().find(|recorded| *recorded != id) {
-            return Err(Fault::Unopened(anyhow::anyhow!(
-                "the account selected is `{}`, and its facts file {} records the facts of account {other}: the store's files do not match its index",
-                self.selector.as_str(),
-                self.facts_path().display()
-            )));
-        }
         Ok(Opened {
             account: self.clone(),
             facts,
@@ -758,17 +764,21 @@ impl Account {
     /// file's absence is judged as that file is opened, in this order, so
     /// the intent's own refusal is never hidden behind a missing facts
     /// file: the act `next` names would meet it first. A facts file that
-    /// records another account's id is refused, as at [`Account::open`].
+    /// records another account's id is refused, as [`Account::facts`]
+    /// refuses it.
     pub fn open_read_only(&self) -> Result<Opened, Fault> {
         let dir = self.frontend.dir();
         let intent_file = acquisition_store::annotations_path(&dir, self.uuid()?);
         self.made(&intent_file, Unmade::Intent)?;
         let intent = Annotations::open_read_only_for(&dir, self.uuid()?)
             .map_err(|e| Fault::Unopened(e.into()))?;
-        let facts_file = self.facts_path();
-        self.made(&facts_file, Unmade::Facts)?;
-        let facts = Store::open_read_only(&facts_file).map_err(Fault::Unopened)?;
-        self.opened(facts, intent)
+        self.made(&self.facts_path(), Unmade::Facts)?;
+        let facts = self.own_facts()?;
+        Ok(Opened {
+            account: self.clone(),
+            facts,
+            intent,
+        })
     }
 
     /// [`Account::open_read_only`]'s look before it opens `path`, the

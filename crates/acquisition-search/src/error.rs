@@ -277,10 +277,10 @@ impl SearchError {
     }
 
     /// The refusal as the answer to `request`: a realm offered becomes
-    /// the request in that realm — named, where it named no account,
-    /// for the account whose store was read, as every request an answer
-    /// holds is: with a second account known a request naming none is
-    /// refused. An offer is a request the build accepts: one that
+    /// the request in that realm, named for the account whose store was
+    /// read by its id, as every request an answer holds is: with a second
+    /// account known a request naming none is refused, and words a door
+    /// admitted beside a selection may pick no account alone. An offer is a request the build accepts: one that
     /// [`Request::check`] refuses — a realm a place of the request
     /// contradicts (C204) — is not offered, and a realm refusal's words
     /// name the realms offered ([`realm_needed_words`]).
@@ -300,7 +300,9 @@ impl SearchError {
                 if let Some((realm, account)) = &offer.realm {
                     let mut asked = request.clone();
                     asked.scope.realm = Some(realm.clone());
-                    asked.scope.account.get_or_insert_with(|| account.clone());
+                    // by the id of the store read, as an answer names it
+                    // (#479), whatever words the request named
+                    asked.scope.account = Some(account.clone());
                     offer.request = Some(asked);
                 }
             }
