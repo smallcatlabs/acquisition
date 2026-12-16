@@ -189,7 +189,10 @@ each daemon's journal lines for the stop once it is gone, shows the plan as `acq
 per cycle, leaves the apply's own progress line on the terminal,
 verifies the journal (`tools/tracer-verify.py`) and writes the
 evidence to `runs/<date>-tracer/`; its header lists the bundle's
-files. It refuses working-tree changes to its own files, leftover
+files. A cycle that skipped a fetch the stored listing no longer names
+ends under its ceiling with no halt, its line naming what it skipped,
+and one send unaccounted for, more or fewer, stops the run.
+It refuses working-tree changes to its own files, leftover
 env, a running daemon, a queue left on disk and a run that stopped. Rehearse first with
 `--mock` (a scratch world under `runs/mock/`). Expect holds: none while a cycle stays under 15 stash
 GETs, about 15 s before the 16th, about 343 s at most above 30: the

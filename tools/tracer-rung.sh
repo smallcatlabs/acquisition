@@ -38,7 +38,8 @@
 #   jobs-cN.json               every job of the lifetime, saved once as the apply returns
 #   result-cN.json             the apply job's result, where a request was skipped: their names
 #   daemon-cN-status.json      the daemon's own report at the halt
-#   cycles.tsv                 per cycle: lifetime, requests, probes, ceiling, token POSTs, quote
+#   cycles.tsv                 per cycle: lifetime, requests, probes, ceiling, token POSTs,
+#                              skipped, stash fetches planned, quote
 #   sends.jsonl, daemon.log    the run's journal and log
 #   stop.txt                   when the run stopped: the journal's line and why
 #   summary.txt, verify.sh     the verifier's per-send verdict, and the command that reproduces it
@@ -53,10 +54,16 @@
 #   quote; compiling it and quoting it send nothing.
 # - The apply exits 0 and its job is done, none of its requests failed
 #   or cancelled, each done or skipped (C231, a moot job ends skipped),
-#   each skipped one named; and the daemon ends halted on the ceiling
-#   with exactly that many sends counted and journaled. One sentence per
-#   cycle says the requests by state and the sends, before either is
-#   judged.
+#   each skipped one named. One sentence per cycle says the requests by
+#   state and the sends, before either is judged.
+# - Every send is accounted for (C234): the cycle's sends are its
+#   ceiling less what its skipped fetches would have sent, as the
+#   verifier's function judges them (`tracer-verify.py --cycle`, the
+#   one a saved bundle's verify.sh asks again), and one send more or
+#   fewer stops the run. The daemon's count agrees with the journal; a
+#   cycle whose sends reached its ceiling ends halted on it, and one
+#   that skipped ends under it with no halt, its line naming what it
+#   skipped.
 # - An empty plan's apply runs with no daemon and contacts nothing.
 set -euo pipefail
 
@@ -173,12 +180,14 @@ save_status() { # <tag>
         stop "$1: no daemon reported on this world's socket (daemon-$1-status.json)"
 }
 
-# The ceiling after a lifetime's sends, from the daemon that sent them.
-# The ceiling is exact, so the bound is reached at the last planned send:
-# the ceiling the plan's, that many sends counted and journaled, and the
-# ceiling's halt in force. A journal count that merely matches is no
-# evidence the ceiling was there.
-check_rails() { # <what> <journal offset at its start> <expected sends>
+# The rails after a lifetime's sends, as only the daemon that sent them
+# can say: the ceiling it was started under the plan's, its count of
+# sends the journal's, and the ceiling's halt in force where the sends
+# reached the ceiling and none where they are fewer (a cycle that
+# skipped ends under it). How many sends a cycle owes is the verifier's
+# function's to judge, asked before this; a journal count that merely
+# matches is no evidence the ceiling was there.
+check_rails() { # <what> <journal offset at its start> <ceiling>
     local st max sends halted journaled ok=1
     st=$(status_json)
     max=$(jq -r '.rails.max_sends // "none"' <<<"$st")
@@ -186,14 +195,17 @@ check_rails() { # <what> <journal offset at its start> <expected sends>
     halted=$(jq -r '.rails.halted // empty' <<<"$st")
     journaled=$(sends_since "$2")
     [ "$max" = "$3" ] || { echo "*** $1: the daemon's ceiling is $max, the plan's is $3" >&2; ok=0; }
-    [ "$sends" = "$3" ] || { echo "*** $1: the daemon counted $sends send(s), $3 planned" >&2; ok=0; }
-    [ "$journaled" = "$3" ] || { echo "*** $1: $journaled send(s) journaled, $3 planned" >&2; ok=0; }
-    case "$halted" in
-    "") echo "*** $1: no halt in force — the ceiling was not reached" >&2; ok=0 ;;
-    ceiling:*) ;;
-    *) echo "*** $1: the daemon halted, and not on its ceiling: $halted" >&2; ok=0 ;;
-    esac
-    [ "$ok" = 1 ] || { echo "*** $1 did not end on its ceiling; read $JOURNAL, and \`acq jobs\` for what was refused" >&2; return 1; }
+    [ "$sends" = "$journaled" ] || { echo "*** $1: the daemon counted $sends send(s), $journaled journaled" >&2; ok=0; }
+    if [ "$journaled" = "$3" ]; then
+        case "$halted" in
+        ceiling:*) ;;
+        "") echo "*** $1: its sends reached the ceiling of $3 and no halt is in force" >&2; ok=0 ;;
+        *) echo "*** $1: the daemon halted, and not on its ceiling: $halted" >&2; ok=0 ;;
+        esac
+    elif [ -n "$halted" ]; then
+        echo "*** $1: the daemon halted at $journaled send(s) of its ceiling of $3: $halted" >&2; ok=0
+    fi
+    [ "$ok" = 1 ] || { echo "*** $1: the daemon's rails do not agree with its sends; read $JOURNAL, and \`acq jobs\` for what was refused" >&2; return 1; }
 }
 
 # A failed apply ends the run with what a passing one keeps: the jobs
@@ -223,6 +235,7 @@ if [ "$MODE" = mock ]; then
     launch_daemon 2 daemon-login.out
     mock_login tracer-rung || stop "the mock login failed"
     check_rails "the login" "$login_offset" 2
+    [ "$(sends_since "$login_offset")" = 2 ] || stop "the login: $(sends_since "$login_offset") send(s) journaled, not its 2"
     save_status login
     stop_daemon || stop "the login's lifetime stopped the run"
     LOGIN_LIFETIME=1
@@ -280,7 +293,8 @@ token_seconds() {
 }
 
 # One row per cycle for the verifier: cycle, lifetime index in the
-# journal, requests, probes, ceiling, token POSTs planned, quote outcome.
+# journal, requests, probes, ceiling, token POSTs planned, requests
+# skipped (the daemon's rows), stash fetches planned, quote outcome.
 CYCLE_ROWS="$RUN_DIR/cycles.tsv"
 : >"$CYCLE_ROWS"
 LIFETIMES=$LOGIN_LIFETIME
@@ -289,10 +303,11 @@ CLOSED=0
 # (C228): asked before a cycle's daemon starts, and again when a token
 # refresh joins its ceiling, each time with no daemon up.
 SPENT=0
+SKIPPED=0
 within_bound() { # <cycle> <its ceiling>
     [ -z "$AT_MOST" ] && return 0
     [ $((SPENT + $2)) -le "$AT_MOST" ] && return 0
-    stop "cycle $1 needs a ceiling of $2 sends, which with the $SPENT already sent passes the run's bound of $AT_MOST (--at-most); no daemon is up, and nothing of this cycle was sent"
+    stop "cycle $1 needs a ceiling of $2 sends, which with the $SPENT sends the earlier cycles reserved passes the run's bound of $AT_MOST (--at-most); no daemon is up, and nothing of this cycle was sent"
 }
 for c in $(seq 1 "$CYCLES"); do
     tag="c$c"
@@ -487,7 +502,7 @@ for c in $(seq 1 "$CYCLES"); do
     judged=pass
     if [ "$applied" != 0 ] || [ "$job_state" != done ] || [ "$failed_n" != 0 ] || [ "$cancelled_n" != 0 ] ||
         [ $((done_n + skipped_n)) != "$logical" ]; then
-        echo "*** cycle $c: the apply exited $applied and job $job's state is $job_state; a cycle passes where the apply exits 0, its job is done, none failed, none cancelled, and done plus skipped equal the requests" >&2
+        echo "*** cycle $c: the apply exited $applied and job $job's state is $job_state; a cycle passes where the apply exits 0, its job is done, none failed, none cancelled, done plus skipped equal the requests, and every send is accounted for" >&2
         judged=stop
     fi
     if [ "$named" != "$skipped_n" ]; then
@@ -495,11 +510,21 @@ for c in $(seq 1 "$CYCLES"); do
         judged=stop
     fi
     [ "$judged" = pass ] || fail_apply "$tag" "$cycle_offset" "$ceiling"
+    # The sends, by the verifier's function (C234): the row built once,
+    # its skipped counted from the daemon's own rows, judged against the
+    # journal since the cycle began, and kept in cycles.tsv as judged.
+    row=$(printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s' "$c" "$LIFETIMES" "$logical" "$probes" "$ceiling" "$posts" "$skipped_n" "$stashes" "$quote")
+    if ! sends_judged=$(python3 "$here/tools/tracer-verify.py" --cycle "$JOURNAL" "$cycle_offset" "$row"); then
+        printf '%s\n' "$sends_judged" >&2
+        echo "*** cycle $c: a cycle passes where every send is accounted for: its sends are its ceiling less what its skipped fetches would have sent" >&2
+        fail_apply "$tag" "$cycle_offset" "$ceiling"
+    fi
     check_rails "cycle $c" "$cycle_offset" "$ceiling"
     save_status "$tag"
     stop_daemon || stop "cycle $c: its lifetime stopped the run"
     SPENT=$((SPENT + ceiling))
-    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$c" "$LIFETIMES" "$logical" "$probes" "$ceiling" "$posts" "$quote" >>"$CYCLE_ROWS"
+    SKIPPED=$((SKIPPED + skipped_n))
+    printf '%s\n' "$row" >>"$CYCLE_ROWS"
 done
 if [ "$CLOSED" = 0 ]; then
     echo ""
@@ -551,10 +576,12 @@ if ! "$RUN_DIR/verify.sh" >"$RUN_DIR/summary.txt"; then
 fi
 python3 "$RUN_DIR/tracer-verify.py" "$JOURNAL" 0 "$CYCLE_ROWS" "$LOGIN_LIFETIME" "$CLOSED" "$MODE" "$REALM" brief |
     sed -n '/^lifetime /,/^$/p'
+skips=
+if [ "$SKIPPED" != 0 ]; then skips="; $(some "$SKIPPED" request) skipped, none sent"; fi
 if [ "$CLOSED" != 0 ]; then
-    echo "pass: the loop closed at cycle $CLOSED, every send verified against its plan."
+    echo "pass: the loop closed at cycle $CLOSED, every send verified against its plan$skips."
 else
-    echo "pass on the wire: every send verified against its plan; the loop did not close in $(some "$CYCLES" cycle)."
+    echo "pass on the wire: every send verified against its plan; the loop did not close in $(some "$CYCLES" cycle)$skips."
 fi
 echo "bundle: $RUN_DIR (summary.txt is the verdict per send; ./verify.sh reproduces it)"
 if [ "$MODE" = live ] && [ "$INTERACTIVE" = 1 ]; then

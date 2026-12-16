@@ -5,10 +5,14 @@
 # says each cycle in one sentence; a selection asked of the driver is
 # refused before anything is made; a failed apply's own words are in the
 # bundle, with the policy still as found and no states counted; a cycle
-# whose requests are not each done or skipped, or whose skipped fetches
-# are not each named, stops, its sentence counting the failed, the
-# cancelled or the skipped (C234, a cycle's every request accounted
-# for), and no daemon starts after it; and a run
+# that skipped fetches passes, its sentence naming each, its sends its
+# ceiling less what they would have sent and no halt in force, where
+# every stash fetch was skipped too (C234, every request and every send
+# accounted for); a cycle whose requests are not each done or skipped,
+# whose skipped fetches are not each named, or whose ceiling is one too
+# high, skip or none, stops, its sentence counting the failed, the
+# cancelled or the skipped, and no daemon starts after it; the
+# verifier's self-test holds; and a run
 # whose cycle would pass its stated bound starts no daemon for it, while
 # a live run with no terminal and no bound is refused before anything is
 # made (C228). A fault is one text changed in a copy of the driver
@@ -61,6 +65,8 @@ world() { ACQ_PROVIDER=mock ACQ_NO_SPAWN=1 ACQ_STORE_DIR="$B/store" ACQ_LOG_DIR=
 stored() { world "$ACQ" --account tracer-rung policy show --json | jq -Sc '.policy | {revision, value}'; }
 found() { jq -Sc '{revision, value}' "$B/policy-mock.json"; }
 passed() { printf '%s\n' "$OUT" | grep -q '^pass'; }
+# halt_free <cycle>: its daemon's saved report has its rails and no halt.
+halt_free() { jq -e '.rails.max_sends != null and (.rails.halted // "") == ""' "$B/daemon-c$1-status.json" >/dev/null 2>&1; }
 
 # said <regex>: the bundle's run said a line matching it (an ERE).
 said() { printf '%s\n' "$OUT" | grep -Eq -- "$1"; }
@@ -69,6 +75,10 @@ said() { printf '%s\n' "$OUT" | grep -Eq -- "$1"; }
 after_stop() { [ -n "$B" ] && ! compgen -G "$B/daemon-c$(($1 + 1))*.out" >/dev/null && [ ! -e "$B/daemon-logout.out" ]; }
 # stopped_at: the cycle whose sentence is the run's last.
 stopped_at() { printf '%s\n' "$OUT" | sed -n 's/^cycle \([0-9]*\): .*; [0-9]* sends* under a ceiling of [0-9]*$/\1/p' | tail -1; }
+
+name="the verifier's self-test holds"
+OUT=$(python3 -I "$here/tools/tracer-verify.py" --self-test 2>&1)
+if [ "$(printf '%s\n' "$OUT" | tail -1)" = "self-test green" ]; then ok "$name"; else bad "$name"; fi
 
 name="a run writes no policy: the stored one stands at the revision the run found"
 drift
@@ -87,16 +97,15 @@ if [ "$RC" = 0 ] && [ "$lines" -gt 1 ] && [ "$lines" = "$(wc -l <"$B/cycles.tsv"
 # it, or cancels its job beside it.
 APPLY='    acq refresh --apply="$plan" 2>"$RUN_DIR/apply.fifo" | tee "$RUN_DIR/apply-$tag.txt" | report || applied=$?'
 # rewrite <jq on each action> [<old> <new>]...: a drift that rewrites the
-# plan's file before its apply, as apply_loop.rs's tests do: the fetch of
-# the plain tab `dump` (and of `cur1`, where a case names it) edited, the
-# quote (which names each job it priced) removed with the edit, and any
-# further drift beside it. A cycle with no fetch of `dump` applies as
-# compiled.
+# plan's file before its apply, as apply_loop.rs's tests do: each action
+# edited (the jq sees the cycle's number as $c), the quote (which names
+# each job it priced) removed with the edit, and any further drift beside
+# it. A cycle the edit leaves as it was applies as compiled.
 rewrite() {
     local edit
     edit=$(cat <<EOF
-    if jq -e 'any(.plan.actions[]; .id == "dump")' "\$plan" >/dev/null; then
-        jq '.plan |= (del(.quote) | .actions |= map($1))' "\$plan" >"\$plan.edit" && mv "\$plan.edit" "\$plan"
+    if ! jq -e --arg c "\$c" '.plan.actions == (.plan.actions | map($1))' "\$plan" >/dev/null; then
+        jq --arg c "\$c" '.plan |= (del(.quote) | .actions |= map($1))' "\$plan" >"\$plan.edit" && mv "\$plan.edit" "\$plan"
     fi
 EOF
     )
@@ -108,6 +117,32 @@ EOF
 # and the mock answers 404: sent, and failed.
 GONE='.id = "gone"'
 SUBSTASH='.action = "fetch_substash" | .parent = .id | .id = "no-such-substash"'
+# The rehearsal's cycle 2 fetches the tabs (`dump` among them) and the
+# characters, and cycle 3 the substashes (`m001`, under `maps`, among
+# them).
+DUMP_GONE="if .id == \"dump\" and \$c == \"2\" then $GONE else . end"
+# A ceiling one more than the plan's, in every cycle or in cycle 2 alone,
+# with a token refresh or without one.
+ONE_MORE=('ceiling=$((probes + logical))' 'ceiling=$((probes + logical + 1))'
+    'ceiling=$((1 + probes + logical))' 'ceiling=$((1 + probes + logical + 1))')
+ONE_MORE_C2=('ceiling=$((probes + logical))' 'ceiling=$((probes + logical + (c == 2)))'
+    'ceiling=$((1 + probes + logical))' 'ceiling=$((1 + probes + logical + (c == 2)))')
+# skipped_one <target> [<short>]: the cycle whose sentence names that one
+# fetch skipped, its done one short of its requests and its sends <short>
+# short of its ceiling (one, unless told).
+skipped_one() {
+    local line re="^cycle ([0-9]+): ([0-9]+) requests: ([0-9]+) done, 1 skipped \($1\), 0 failed, 0 cancelled; ([0-9]+) sends under a ceiling of ([0-9]+)\$"
+    line=$(printf '%s\n' "$OUT" | grep -E "$re" | tail -1)
+    [[ $line =~ $re ]] && [ $((BASH_REMATCH[3] + 1)) = "${BASH_REMATCH[2]}" ] &&
+        [ $((BASH_REMATCH[4] + ${2:-1})) = "${BASH_REMATCH[5]}" ] && echo "${BASH_REMATCH[1]}"
+}
+# accounted_stop: the stop is the sends' judgment, the verifier's line
+# above it: no judgment of the requests refused the cycle, and the
+# daemon's rails agreed with its sends.
+accounted_stop() {
+    said "a cycle passes where every send is accounted for" && said "  <-- MISMATCH$" &&
+        ! said "a cycle passes where the apply exits 0" && ! said "rails do not agree"
+}
 
 name="a cycle with a failed request stops, its sentence saying so, and no daemon starts after it (C234)"
 # a substash of the plain tab, which the stored rows cannot refuse (C164)
@@ -116,7 +151,7 @@ rewrite "if .id == \"dump\" then $SUBSTASH else . end"
 run
 n=$(stopped_at)
 if [ "$RC" = 1 ] && ! passed && said "^cycle $n: [0-9]+ requests: [0-9]+ done, 0 skipped, 1 failed, 0 cancelled; " &&
-    said "none failed, none cancelled, and done plus skipped equal the requests" && after_stop "$n"; then ok "$name"; else bad "$name"; fi
+    said "none failed, none cancelled, done plus skipped equal the requests, and every send is accounted for" && after_stop "$n"; then ok "$name"; else bad "$name"; fi
 
 name="a cycle with a cancelled request stops, its sentence saying so, and no daemon starts after it (C234)"
 # a loop beside the apply cancels its job once the job list holds it
@@ -136,21 +171,51 @@ drift "$APPLY" "$cancel"$'\n'"$APPLY"$'\n''    kill "$canceller" 2>/dev/null || 
 run
 n=$(stopped_at)
 if [ "$RC" = 1 ] && ! passed && said "^cycle $n: [0-9]+ requests: [0-9]+ done, [0-9]+ skipped, [0-9]+ failed, [1-9][0-9]* cancelled; " &&
-    said "none failed, none cancelled, and done plus skipped equal the requests" && after_stop "$n"; then ok "$name"; else bad "$name"; fi
+    said "none failed, none cancelled, done plus skipped equal the requests, and every send is accounted for" && after_stop "$n"; then ok "$name"; else bad "$name"; fi
 
-name="a cycle that skipped a fetch names it, one send under its ceiling, and still stops at the rails"
-# a tab the account's stored listing does not name: skipped, never sent
-# (C231); its sends fall one short of the ceiling the rails still want
-# its requests pass: no judgment of them refused it ("a cycle passes
-# where" is each such refusal's), so the stop is the rails'
-rewrite "if .id == \"dump\" then $GONE else . end"
+name="a run whose cycles each skipped a fetch passes, each line naming it, one send under its ceiling and no halt (C234)"
+# a tab the account's stored listing does not name in cycle 2, and a
+# substash the map tab's stored row does not name in cycle 3: each
+# skipped, never sent (C231); each fetched as itself a cycle later, so
+# the loop closes at cycle 5
+rewrite "if .id == \"dump\" and \$c == \"2\" then $GONE elif .id == \"m001\" and \$c == \"3\" then .id = \"m-gone\" else . end"
+run --cycles 5
+gone=$(skipped_one Standard/gone)
+m_gone=$(skipped_one Standard/maps/m-gone)
+if [ "$RC" = 0 ] && passed && [ -n "$gone" ] && [ -n "$m_gone" ] && [ "$m_gone" -gt "$gone" ] &&
+    halt_free "$gone" && halt_free "$m_gone" && said '^pass: the loop closed at cycle 5, .*; 2 requests skipped, none sent\.$' &&
+    [ "$(cut -f7 "$B/cycles.tsv" | tr '\n' ' ')" = "0 1 1 0 " ]; then ok "$name"; else bad "$name"; fi
+
+name="a cycle whose every stash fetch was skipped passes: no stash HEAD, its characters fetched, its sends its ceiling less the skipped and one (C234)"
+# every tab of cycle 2 renamed to one the stored listing does not name;
+# the run stops after it, so no later cycle fetches them as themselves
+rewrite 'if .action == "fetch_tab" then .id = "gone-" + .id else . end'
+run --cycles 2
+line=$(printf '%s\n' "$OUT" | grep -E '^cycle 2: ' | tail -1)
+re='^cycle 2: ([0-9]+) requests: ([0-9]+) done, ([0-9]+) skipped \((Standard/gone-[^,]*(, Standard/gone-[^,]*)*)\), 0 failed, 0 cancelled; ([0-9]+) sends under a ceiling of ([0-9]+)$'
+pid=$(jq -r '.pid // empty' "$B/daemon-c2-status.json" 2>/dev/null)
+on_route() { jq -c --argjson p "${pid:-0}" --arg m "$1" --arg r "$2" 'select(.pid == $p and .method == $m and (.route | startswith($r)))' "$B/sends.jsonl" | wc -l | tr -d ' '; }
+if [ "$RC" = 0 ] && passed && [[ $line =~ $re ]] && [ $((BASH_REMATCH[2] + BASH_REMATCH[3])) = "${BASH_REMATCH[1]}" ] &&
+    [ "$(tr -cd ',' <<<"${BASH_REMATCH[4]}" | wc -c | tr -d ' ')" = $((BASH_REMATCH[3] - 1)) ] &&
+    [ "${BASH_REMATCH[3]}" = "$(jq '[.plan.actions[] | select(.action == "fetch_tab" or .action == "fetch_substash")] | length' "$B/plan-c2-offline.json")" ] &&
+    [ $((BASH_REMATCH[6] + BASH_REMATCH[3] + 1)) = "${BASH_REMATCH[7]}" ] && [ -n "$pid" ] &&
+    [ "$(on_route HEAD stash@)" = 0 ] && [ "$(on_route GET stash@)" = 0 ] && [ "$(on_route HEAD character@)" = 1 ] &&
+    [ "$(on_route GET character@)" = "$(jq '[.plan.actions[] | select(.action == "fetch_character")] | length' "$B/plan-c2-offline.json")" ] &&
+    [ "$(on_route GET character@)" != 0 ] && halt_free 2; then ok "$name"; else bad "$name"; fi
+
+name="a ceiling one too high stops the cycle that skipped, its sends two short, and no daemon starts after it (C234)"
+rewrite "$DUMP_GONE" "${ONE_MORE_C2[@]}"
+run --cycles 5
+n=$(skipped_one Standard/gone 2)
+if [ "$RC" = 1 ] && ! passed && [ "$n" = 2 ] && [ "$(stopped_at)" = 2 ] && accounted_stop &&
+    said "^  - ceiling [0-9]+ is not " && after_stop 2; then ok "$name"; else bad "$name"; fi
+
+name="a ceiling one too high stops a run that skipped nothing, at its first cycle, and no daemon starts after it (C234)"
+drift "${ONE_MORE[@]}"
 run
-n=$(stopped_at)
-line=$(printf '%s\n' "$OUT" | grep -E "^cycle $n: .*; [0-9]+ sends? under a ceiling of [0-9]+$" | tail -1)
-re='^cycle [0-9]+: ([0-9]+) requests: ([0-9]+) done, 1 skipped \(Standard/gone\), 0 failed, 0 cancelled; ([0-9]+) sends under a ceiling of ([0-9]+)$'
-if [ "$RC" = 1 ] && ! passed && [[ $line =~ $re ]] && [ $((BASH_REMATCH[2] + 1)) = "${BASH_REMATCH[1]}" ] &&
-    [ $((BASH_REMATCH[3] + 1)) = "${BASH_REMATCH[4]}" ] && [ -s "$B/result-c$n.json" ] &&
-    ! said "a cycle passes where" && said "did not end on its ceiling" && after_stop "$n"; then ok "$name"; else bad "$name"; fi
+if [ "$RC" = 1 ] && ! passed && [ "$(stopped_at)" = 1 ] && accounted_stop &&
+    said '^cycle 1: [0-9]+ requests: [0-9]+ done, 0 skipped, 0 failed, 0 cancelled; ' &&
+    said "^  - ceiling [0-9]+ is not " && after_stop 1; then ok "$name"; else bad "$name"; fi
 
 name="a skipped fetch whose result gives an empty target is not named, and the cycle stops before the rails"
 # the result's one row carries an empty target: a name is a target, not empty
@@ -167,7 +232,7 @@ rewrite "if .id == \"dump\" then $GONE elif .id == \"cur1\" then $SUBSTASH else 
 run
 n=$(stopped_at)
 if [ "$RC" = 1 ] && ! passed && said "^cycle $n: [0-9]+ requests: [0-9]+ done, 1 skipped \(1 not named\), 1 failed, 0 cancelled; " &&
-    said "result names 0 of its 1 skipped" && said "none failed, none cancelled, and done plus skipped equal the requests" &&
+    said "result names 0 of its 1 skipped" && said "none failed, none cancelled, done plus skipped equal the requests, and every send is accounted for" &&
     after_stop "$n"; then ok "$name"; else bad "$name"; fi
 
 name="a selection asked of the driver is refused before anything is made"

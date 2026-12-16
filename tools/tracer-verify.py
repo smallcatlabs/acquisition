@@ -9,6 +9,14 @@ called by tools/tracer-rung.sh after the wire phases:
 limiter holds seen per route) instead of one line per send — the
 terminal form; the driver keeps the per-send form in summary.txt.
 
+    tracer-verify.py --cycle <journal> <byte offset> <row>
+
+judges one cycle as it ends, the driver's question (`judge_one`): the
+journal from the byte offset where the cycle began, its last daemon
+lifetime the cycle's, against the row the driver built (one line of
+cycles.tsv, tab-separated), by the function the whole run is judged
+with. Prints the cycle's line and what failed; exit 0 where it passed.
+
 Checks, per daemon lifetime in this run's slice of the journal: every
 send answered 2xx, nothing else; every probe carries at least one
 parseable `*-state` window (a HEAD without rules teaches its route
@@ -43,7 +51,9 @@ covering a GET on another, a probe with no state header, an active
 restriction; a token read and a restored token pass, a token read that
 sent something and a refresh the driver did not plan fail; and the
 cycles with skipped fetches, which `judge_cycle` passes only where each
-send and each request is accounted for.
+send and each request is accounted for; and the driver's question at a
+cycle's end, which reads past the cycle's offset and holds a token read
+before it to nothing sent.
 """
 
 import json
@@ -107,28 +117,29 @@ def read_lifetimes(journal, offset):
     return lifetimes
 
 
-def read_cycles(path):
+def read_row(line):
     """A row: cycle, lifetime, requests, probes, ceiling, token POSTs,
     skipped, stash fetches planned (tabs and substashes), quote. An older
     row names neither of the last two counts: its stash fetches are None,
     not 0, so the check it had is the check it keeps."""
-    cycles = []
+    fields = line.rstrip("\n").split("\t")
+    if len(fields) == 6:
+        # A bundle with no C135 field in its rows: every lifetime refreshed.
+        fields.insert(5, "1")
+    if len(fields) == 7:
+        # A bundle with no C234 fields in its rows: nothing skipped.
+        fields[6:6] = ["0", None]
+    c, lt, logical, probes, ceiling, posts, skipped, stash, quote = fields
+    return {"cycle": int(c), "lifetime": int(lt), "logical": int(logical),
+            "probes": int(probes), "ceiling": int(ceiling), "posts": int(posts),
+            "skipped": int(skipped), "stash": None if stash is None else int(stash),
+            "quote": quote}
+
+
+def read_cycles(path):
+    """The rows of a bundle's cycles.tsv (`read_row`)."""
     with open(path) as f:
-        for line in f:
-            if line.strip():
-                fields = line.rstrip("\n").split("\t")
-                if len(fields) == 6:
-                    # A bundle with no C135 field in its rows: every lifetime refreshed.
-                    fields.insert(5, "1")
-                if len(fields) == 7:
-                    # A bundle with no C234 fields in its rows: nothing skipped.
-                    fields[6:6] = ["0", None]
-                c, lt, logical, probes, ceiling, posts, skipped, stash, quote = fields
-                cycles.append({"cycle": int(c), "lifetime": int(lt), "logical": int(logical),
-                               "probes": int(probes), "ceiling": int(ceiling), "posts": int(posts),
-                               "skipped": int(skipped), "stash": None if stash is None else int(stash),
-                               "quote": quote})
-    return cycles
+        return [read_row(line) for line in f if line.strip()]
 
 
 def family(route):
@@ -222,6 +233,42 @@ def judge_cycle(row, sends):
     if len(sends) != c - skipped - h:
         failed.append(f"{len(sends)} send(s), not {sends_sum(row, sends)}")
     return failed + unprobed(sends)
+
+
+def cycle_line(row, sends, failed):
+    """A cycle's line: its plan, what its journal holds, the sum expected."""
+    counted = " / ".join(f"{sent(sends, m)} {m}" for m in ("POST", "HEAD", "GET"))
+    skipped = f" ({row['skipped']} skipped)" if row["skipped"] else ""
+    return (f"  cycle {row['cycle']}: plan {row['logical']} request(s){skipped} + {row['probes']} probe(s)"
+            f" + {row['posts']} token POST -> observed {len(sends)} send(s) ({counted});"
+            f" expected {sends_sum(row, sends)}; {row['quote']}" + ("" if not failed else "  <-- MISMATCH"))
+
+
+def judge_one(journal, offset, line, out=print):
+    """The driver's question at a cycle's end, asked of `judge_cycle`:
+    the journal from the byte offset where the cycle began, against the
+    row the driver built for it (`read_row`'s form). The slice's last
+    daemon lifetime is the cycle's; one before it is a token read, which
+    must have sent nothing. Prints the cycle's line and what failed."""
+    try:
+        row = read_row(line)
+    except ValueError:
+        out(f"the row is refused: {line!r} is not a cycle's row (cycle, lifetime, requests, probes, ceiling,"
+            " token POSTs, skipped, stash fetches, quote; tab-separated, the counts whole numbers)")
+        return False
+    lifetimes = read_lifetimes(journal, offset)
+    if not lifetimes:
+        out(f"  cycle {row['cycle']}: no daemon lifetime in the journal past byte {offset}  <-- MISMATCH")
+        return False
+    sends = lifetimes[-1]["sends"]
+    failed = judge_cycle(row, sends)
+    failed += [f"a send by pid {lt['pid']} with no open header before it" for lt in lifetimes if lt.get("headerless")]
+    failed += [f"a token read (pid {lt['pid']}) before the cycle's daemon sent {len(lt['sends'])} request(s); it must send nothing"
+               for lt in lifetimes[:-1] if lt["sends"]]
+    out(cycle_line(row, sends, failed))
+    for x in failed:
+        out(f"  - {x}")
+    return not failed
 
 
 # Routes whose label carries the realm: `<family>[/<realm>]@<account>`;
@@ -390,11 +437,7 @@ def verify(journal, offset, rows_path, login_lifetime, closed, mode, out=print, 
         sends = lifetimes[idx]["sends"]
         failed = judge_cycle(c, sends)
         sums[at] = sends_sum(c, sends)
-        counted = " / ".join(f"{sum(1 for s in sends if s['method'] == m)} {m}" for m in ("POST", "HEAD", "GET"))
-        skipped = f" ({c['skipped']} skipped)" if c["skipped"] else ""
-        out(f"  cycle {c['cycle']}: plan {c['logical']} request(s){skipped} + {c['probes']} probe(s) + {c['posts']} token POST"
-            f" -> observed {len(sends)} send(s) ({counted}); expected {sums[at]}; {c['quote']}"
-            + ("" if not failed else "  <-- MISMATCH"))
+        out(cycle_line(c, sends, failed))
         fail.extend(f"cycle {c['cycle']}: {x}" for x in failed)
     if closed:
         out(f"  cycle {closed}: empty plan, no-op apply, no daemon, nothing journaled — the loop closed")
@@ -534,16 +577,24 @@ POST, LIST_HEAD, LIST = ("POST", "oauth-token"), ("HEAD", "stash-list@A#1"), ("G
 STASH_HEAD, STASH = ("HEAD", "stash@A#1"), ("GET", "stash@A#1")
 
 
-def one_cycle(path, sent):
-    """One lifetime sending `sent`, (method, route) pairs, in order."""
-    lines = [{"event": "open", "pid": 1, "contract": "x", "daemon": "y", "clock": "system",
-              "ts": "2026-09-01T12:00:00.000Z"}]
-    for n, (method, route) in enumerate(sent, 1):
-        rate = {"x-rate-limit-account-state": "0:10:0,0:300:0"} if method == "HEAD" else {}
-        lines.append({"pid": 1, "ts": f"2026-09-01T12:00:{n:02}.000Z", "method": method, "route": route,
-                      "status": 200, "ok": True, "error": None, "wait_ms": 0, "rate": rate})
+def one_cycle(path, sent, *more):
+    """One lifetime sending `sent`, (method, route) pairs, in order; each
+    of `more` a later lifetime's. Returns the byte offset of each
+    lifetime's open header."""
+    offsets, size = [], 0
     with open(path, "w") as f:
-        f.write("\n".join(json.dumps(l) for l in lines) + "\n")
+        for pid, pairs in enumerate((sent,) + more, 1):
+            lines = [{"event": "open", "pid": pid, "contract": "x", "daemon": "y", "clock": "system",
+                      "ts": f"2026-09-01T12:{pid - 1:02}:00.000Z"}]
+            for n, (method, route) in enumerate(pairs, 1):
+                rate = {"x-rate-limit-account-state": "0:10:0,0:300:0"} if method == "HEAD" else {}
+                lines.append({"pid": pid, "ts": f"2026-09-01T12:{pid - 1:02}:{n:02}.000Z", "method": method,
+                              "route": route, "status": 200, "ok": True, "error": None, "wait_ms": 0, "rate": rate})
+            text = "".join(json.dumps(l) + "\n" for l in lines)
+            offsets.append(size)
+            size += len(text.encode())
+            f.write(text)
+    return offsets
 
 
 def skip_row(skipped, ceiling=7, requests=4, probes=2, stash=3, posts=1):
@@ -654,6 +705,37 @@ def self_test():
                 for l in lines:
                     print("     " + l)
 
+        # The driver's question at a cycle's end (`judge_one`): the journal
+        # from the cycle's offset, its last lifetime the cycle's.
+        login, cycle = [POST, ("GET", "profile@A")], [POST, LIST_HEAD, LIST]
+        one_cases = [
+            # (name, the journal's lifetimes, which lifetime's offset, row, expect pass, words)
+            ("the driver's question judges the cycle past its offset, the login before it unread",
+             [login, cycle], 1, skip_row(3), True,
+             "expected 3 = ceiling 7 (1 token POST(s) + 2 probe(s) + 4 request(s)) less 3 skipped"
+             " less the stash route's opening HEAD;"),
+            ("the driver's question passes a token read in the cycle's slice that sent nothing",
+             [[], cycle], 0, skip_row(3), True, "observed 3 send(s)"),
+            ("the driver's question fails a token read in the cycle's slice that sent something",
+             [[POST], cycle], 0, skip_row(3), False, "a token read (pid 1) before the cycle's daemon sent 1 request(s)"),
+            ("the driver's question fails a ceiling one too high",
+             [cycle], 0, skip_row(3, ceiling=8), False, "ceiling 8 is not 1 token POST(s) + 2 probe(s) + 4 request(s)"),
+            ("the driver's question refuses a row that is no cycle's",
+             [cycle], 0, "1\t1\tquoted", False, "the row is refused"),
+        ]
+        for name, lifetimes, at, row, expect, words in one_cases:
+            journal = f"{d}/j.jsonl"
+            offsets = one_cycle(journal, *lifetimes)
+            lines = []
+            passed = judge_one(journal, offsets[at], row, out=lines.append)
+            ok = passed == expect and words in "\n".join(lines)
+            print(f"{'ok  ' if ok else 'FAIL'} {name}: {'passed' if passed else 'failed'}, expected"
+                  f" {'pass' if expect else 'fail'}, printing \"{words}\"")
+            if not ok:
+                failures += 1
+                for l in lines:
+                    print("     " + l)
+
         name = "a six-field row reads one POST and nothing skipped"
         with open(rows, "w") as f:
             f.write("1\t1\t3\t1\t5\tquoted\n")
@@ -669,6 +751,8 @@ def self_test():
 if __name__ == "__main__":
     if len(sys.argv) == 2 and sys.argv[1] == "--self-test":
         sys.exit(0 if self_test() else 1)
+    if len(sys.argv) == 5 and sys.argv[1] == "--cycle":
+        sys.exit(0 if judge_one(sys.argv[2], int(sys.argv[3]), sys.argv[4]) else 1)
     if len(sys.argv) not in (7, 8, 9):
         print(__doc__)
         sys.exit(2)
