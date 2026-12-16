@@ -29,10 +29,13 @@ closes #479.
 ## Decisions
 
 1. **The request carries the naming.** `prepare` keeps the asking
-   request's account and fills the account's id where it names none,
-   as `frontends-479-door` left it (35a11f5be). Routes, `next`, a
-   continuation's start and a realm-needed offer take it from there. *Why:* `answer` takes the corpus and the request
-   alone, and a holder shares one corpus.
+   request's account, and fills the account's id only where it names
+   none; `frontends-479-door` left it setting the id always
+   (4f570e41b), since no door yet named a request. Routes, `next`, a
+   continuation's start and a realm-needed offer take it from there.
+   Keeping is safe because each door that selects by words has set
+   the word first (decision 3). *Why:* `answer` takes the corpus and
+   the request alone, and a holder shares one corpus.
 2. **The answer's JSON holds the word**, as `scope.account.selector`:
    the word the request named the account by, absent where it named
    none. `Answer::account_named` returns it, else what it returns
