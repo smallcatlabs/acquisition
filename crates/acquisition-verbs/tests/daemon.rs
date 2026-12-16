@@ -807,6 +807,135 @@ async fn a_daemon_exits_idle_while_a_round_that_is_over_is_read() {
     );
 }
 
+/// An apply of `children` fetches of the mock's tab `dump`, as
+/// `audits/simpler-daemon-2026-12/memory-run.py` submits one, and the
+/// wait until it holds them whole: every child listed and the parent
+/// running for them.
+async fn fanned_out(frontend: &Frontend, client: &mut Client, children: usize) -> u64 {
+    let jobs = vec![json!({ "kind": "stash", "params": { "id": "dump" } }); children];
+    let id = submit(frontend, client, "apply", json!({ "jobs": jobs }), 0, None)
+        .await
+        .expect("the apply");
+    let deadline = Instant::now() + harness::HANG;
+    loop {
+        let every = harness::every_job(client).await;
+        let listed = every.iter().filter(|job| job.parent == Some(id)).count();
+        let parent = every.iter().find(|job| job.id == id).expect("the apply");
+        if listed == children && parent.state == acquisition_protocol::job::JobState::Running {
+            return id;
+        }
+        assert!(Instant::now() < deadline, "job {id} did not fan out");
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+}
+
+/// Twenty readings of the open job `id` as `Round::read` makes one, a
+/// connection each, its progress line made: the median and the largest
+/// in milliseconds; then the bytes of its status and of the list's rows a
+/// reading pages through, newest first until a page reaches below it, as
+/// JSON, and how many rows.
+async fn twenty_readings(frontend: &Frontend, id: u64) -> String {
+    let mut took = Vec::new();
+    for _ in 0..20 {
+        let started = Instant::now();
+        let mut client = frontend
+            .observe()
+            .await
+            .expect("an observation")
+            .expect("the daemon");
+        let mut line = None;
+        let mut keep = |p: &acquisition_verbs::jobs::Progress| {
+            line = Some(acquisition_verbs::words::progress_line(p, harness::now()));
+        };
+        let read = acquisition_verbs::jobs::reading(&mut client, id, Some(&mut keep))
+            .await
+            .expect("a reading");
+        drop(client);
+        took.push(started.elapsed().as_secs_f64() * 1000.0);
+        assert!(
+            read.outcome.is_none() && read.stranded.is_none() && line.is_some(),
+            "job {id} is open and its daemon not halted: {read:?}"
+        );
+    }
+    took.sort_by(f64::total_cmp);
+    let median = (took[9] + took[10]) / 2.0;
+    let largest = took[19];
+    let mut client = frontend
+        .observe()
+        .await
+        .expect("an observation")
+        .expect("the daemon");
+    let status = serde_json::to_vec(&client.status(id).await.expect("the status"))
+        .expect("JSON")
+        .len();
+    let (mut rows, mut bytes, mut after) = (0, 0, None);
+    loop {
+        let list = acquisition_protocol::protocol::Request::List {
+            state: ListState::All,
+            limit: acquisition_protocol::protocol::LIST_LIMIT_MAX,
+            after,
+        };
+        let (page, next) = match client.request(&list).await.expect("a page") {
+            acquisition_protocol::protocol::Response::Jobs { jobs, next, .. } => (jobs, next),
+            other => panic!("{other:?}"),
+        };
+        rows += page.len();
+        bytes += page
+            .iter()
+            .map(|job| serde_json::to_vec(job).expect("JSON").len())
+            .sum::<usize>();
+        match next {
+            Some(next) if page.last().is_none_or(|job| job.id >= id) => after = Some(next),
+            _ => break,
+        }
+    }
+    format!("{median:>8.1} {largest:>8.1} {status:>10} {bytes:>10} {rows:>6}")
+}
+
+/// What one reading of a large refresh costs, which the desktop window
+/// makes of an open round once a second (#578): over the mock at GGG's
+/// pace, a parent of 1,000
+/// children, one of 3,000, and a parent of one child under 5,000 newer
+/// jobs, each open, its children waiting their turn. A measurement,
+/// printed, run alone on the machine after `cargo build --workspace
+/// --release`:
+/// `cargo test --release -p acquisition-verbs --test daemon what_one_reading_of_a_large_refresh_costs -- --ignored --nocapture`.
+/// It requires nothing of the numbers.
+#[tokio::test]
+#[ignore = "a measurement, printed: run by hand with --release --ignored --nocapture, alone on the machine"]
+async fn what_one_reading_of_a_large_refresh_costs() {
+    let s = session("reading");
+    let (_daemon, frontend, _opened, mut client) = world(&s).await;
+    let mut said = vec![format!(
+        "{:<46} {:>8} {:>8} {:>10} {:>10} {:>6}",
+        "shape", "median", "largest", "status B", "rows B", "rows"
+    )];
+    let thousand = fanned_out(&frontend, &mut client, 1_000).await;
+    said.push(format!(
+        "{:<46} {}",
+        "a parent of 1,000 children",
+        twenty_readings(&frontend, thousand).await
+    ));
+    let three = fanned_out(&frontend, &mut client, 3_000).await;
+    said.push(format!(
+        "{:<46} {}",
+        "a parent of 3,000 children",
+        twenty_readings(&frontend, three).await
+    ));
+    // its child waits behind the 4,000 before it
+    let one = fanned_out(&frontend, &mut client, 1).await;
+    fanned_out(&frontend, &mut client, 4_999).await;
+    said.push(format!(
+        "{:<46} {}",
+        "a parent of one child under 5,000 newer jobs",
+        twenty_readings(&frontend, one).await
+    ));
+    println!("one reading, twenty times (ms), and what it reads (bytes, as JSON):");
+    for line in said {
+        println!("{line}");
+    }
+}
+
 /// The daemon log under `dir`, wherever the world's id put it.
 fn daemon_log(dir: &Path) -> Option<std::path::PathBuf> {
     for entry in std::fs::read_dir(dir).ok()?.filter_map(Result::ok) {
