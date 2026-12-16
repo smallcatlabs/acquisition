@@ -5,8 +5,7 @@ An item in a tab whose visibility is not known is priced today as if the tab wer
 
 ## Inputs
 - #491, and `roadmap/reviews/listing-audit-2fdf33a9.md` (findings N1, N3 and N4).
-- C81, the most specific statement wins, the game's on a tie (retired; its reason and this step's precedent, an unreadable row or note is "never the game's by default", in `crates/acquisition-plan/src/listing.rs`'s module doc); C93, absent and undecided are never one count; C153, one golden per wording.
-- `crates/acquisition-plan/unit/tests/listing_before.rs`: the reference copy (its `listing` and its counts), which a property holds equal to the maker.
+- C81, the most specific statement wins, the game's on a tie (retired; its reason, and the precedent that an unreadable row or note is "never the game's by default", are in `listing.rs`'s module doc); C93, absent and undecided are never one count; C153, one golden per wording.
 - CI: run `gh run list --branch main --workflow "Gate (Linux)" --limit 1`, and the same for `Gate (Windows)`.
 
 ## Decisions
@@ -25,7 +24,7 @@ An item in a tab whose visibility is not known is priced today as if the tab wer
 3. **The words.**
    - For `Visibility`, the words name the cause (for `NotListed`, no listing of the tab was received) and say that a refresh of the stash list settles it.
    - Where the note is also unread, they add that if the tab proves public the note still cannot be read.
-   - The relation's kind is unchanged, and its closed set gains no value. Where the game's candidate is uncertain for `Visibility`, its sentence says that whether the game states the text is not known, where it said the game states nothing.
+   - The relation's kind is unchanged. For `Visibility`, its sentence says that whether the game states the text is not known, where it said the game states nothing.
    - Neither these words nor the relation's ever say the site cannot see the text.
    - The general definition of `unresolved` ("a row that cannot be read could decide") is reworded once, wherever it stands. A row-specific sentence stays as it is.
    - The rule is written into the module doc.
@@ -35,39 +34,37 @@ An item in a tab whose visibility is not known is priced today as if the tab wer
    - `tab.public` for `NotKnown` becomes undecided, by a new `Part::TabPublic` (made as `Part::TabType` is), with the stash-list hint.
    - Both are reasons, not query words: the query language gains no word.
 5. **The counts.**
-   - `by_game_statement` gains the key `unresolved`. An item counts there only where text that speaks stands in a tab whose visibility is not known; plain text stays under `none`. The key is an addition (C53, a JSON document changes by addition), and each place that lists the count's keys gains it.
+   - `by_game_statement` gains the key `unresolved`. An item counts there only where text that speaks stands in a tab whose visibility is not known; plain text stays under `none`. The key is an addition (C53), and each place that lists the count's keys gains it.
    - The committed fixture holds no such item, so it does not move.
    - The CLI renders `priced_tabs_public` and the buckets from the report and counts nothing itself.
 6. **The shop's policy, page format and site rules are unchanged.** It consumes the corrected price:
-   - The shop tests' world (`unit/tests/shop.rs`) holds no such item today: it gains the ring (a speaking note, no row, in its never-listed tab), which lands in `unresolved` (blocked) where it would have been `nothing_applies` (off the page). `i-unlisted` stays `tab_unlisted`.
-   - `reference/shop-render-schema-5.json` is made from that world, so it moves with the ring and with the reworded sentence. Its diff is read, and is an addition, not a bump of `SHOP_SCHEMA`.
+   - The shop tests' world (`unit/tests/shop.rs`) gains the ring (a speaking note, no row, in its never-listed tab): `unresolved` (blocked), where it would have been `nothing_applies` (off the page). `i-unlisted` stays `tab_unlisted`.
+   - `reference/shop-render-schema-5.json`, made from that world, moves with it and with the reworded sentence: an addition, its diff read, no bump of `SHOP_SCHEMA`.
    - A hand-priced item there whose note could decide moves from `tab_unlisted` to `unresolved`, and stays blocked.
    - No page that rendered before is blocked: the store writes a tab's index only from a listing.
-7. **The reference copy** takes the same rule, and the new count, in its own `listing`, in the same commit as the maker.
+7. **The reference copy** (`crates/acquisition-plan/unit/tests/listing_before.rs`, held equal to the maker by a property) takes the same rule and the new count in its own `listing`, in the maker's commit.
 8. **Tests.**
    - In existing files. The plan asserts the outcome, the obstacle, `from` and the facts the words must carry, never a sentence.
    - The CLI's two `price show` lines for the ring are held by a golden under `goldens/seat_faults/`.
 9. **Two commits:** (a) the plan, the reference copy, the CLI and the shop's words; (b) the search. The gate runs on the last tree.
 
 ## Find first
-- Where `unresolved` is defined. Sort each hit as general or row-specific:
-  `git grep -nE 'cannot be read could|could decide|a row that could' -- crates CLI-REFERENCE.md MCP-REFERENCE.md README.md`
+- Where `unresolved` is defined, and the goldens and references that would move. Sort each hit as general or row-specific:
+  `git grep -nE 'cannot be read could|could decide|a row that could|not known whether public|no listing of the tab' -- crates CLI-REFERENCE.md MCP-REFERENCE.md README.md`
 - The tests that pin "not known" as "not public":
   `git grep -nE 'no_listing_was_received|neither_public_nor_private|listed_at: None|never in a listing|c74_every_item' -- 'crates/*/tests/*' 'crates/*/unit/tests/*'`
 - The reference copy and its property:
   `git grep -nE 'fn (listing|judged)\b|by_game_statement|mod before|proptest!' -- crates/acquisition-plan`
 - Each place that lists the count's keys:
   `git grep -n 'exact, negotiable, skip' -- crates CLI-REFERENCE.md MCP-REFERENCE.md`
-- The goldens and references that would move:
-  `git grep -lE 'could decide|cannot be read could|not known whether public|no listing of the tab' -- 'crates/*/reference/*' 'crates/*/tests/goldens/*' CLI-REFERENCE.md MCP-REFERENCE.md`
 - The fixture's items and flags:
-  `python3 -I -c "import json;[print(l['subject']['target']['id'],l['subject'].get('location'),l['game'].get('public')) for l in json.load(open('crates/acquisition-plan/reference/listing-report-schema-3.json'))['listings'] if l['subject']['target']['scope']=='item']"`
+  `jq -c '.listings[]|select(.subject.target.scope=="item")|[.subject.target.id,.subject.location,.game.public]' crates/acquisition-plan/reference/listing-report-schema-3.json`
 
 ## Done when
 The plan's listing tests pin each case, in a tab whose visibility is `NotListed` unless said otherwise:
 - A note that speaks, and no row: `unresolved`, obstacle `Visibility`, from the item.
-- A note that speaks, and a readable row on the item: `unresolved`, obstacle `Visibility`, from the item.
-- A note that cannot be read, a plain name, and a readable row on the item: `unresolved`, obstacle `Visibility`, from the item. Its facts name the stash-list refresh, and that the note stays unread.
+- The same with a readable row on the item: the same.
+- A note that cannot be read, a plain name, and a readable row on the item: the same. Its facts name the stash-list refresh, and that the note stays unread.
 - A tab name that speaks, with no note and no row: `unresolved`, obstacle `Visibility`, from the tab.
 - A tab name that speaks, and a readable row on the item: decided by the row.
 - A tab name that speaks, and an unreadable row on the item: `unresolved`, obstacle `Row`, from the item.
