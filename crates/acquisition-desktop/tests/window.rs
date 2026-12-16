@@ -2917,6 +2917,11 @@ fn a_cell_cut_short_shows_its_whole_text_as_its_tooltip() {
 /// The button that is Update, or Stop while a round is open.
 const UPDATE: &str = "document.getElementById('update')";
 
+/// The control beside a failure's words that asks again, and whether it
+/// stands on the page.
+const AGAIN: &str = "document.getElementById('again')";
+const AGAIN_SHOWN: &str = "document.getElementById('again').getClientRects().length > 0";
+
 /// The refresh's lines as the page draws them: each line's text and the
 /// key of the document it draws, in the page's order.
 const REFRESH_DRAWN: &str = "Array.from(document.querySelectorAll('#refresh > div'), (l) => [l.dataset.key, l.textContent])";
@@ -3157,11 +3162,14 @@ fn after_answer(page: &mut Page, asked: Value) -> Value {
 /// so Update is clickable only while the page shows what its address
 /// holds. A league chosen, its ask unanswered: the button is not
 /// clickable, and a click sends nothing. That ask failed: the failure is
-/// said, the league chosen still shows, the address is the old league's,
-/// and the button is still not clickable and a click sends nothing. The
-/// leagues chosen by key as a person can, Standard and then Hardcore,
-/// each answered: a click sends the address that answer gave, Hardcore's.
-/// An answer
+/// said with a Try again beside it, which no page without a failure
+/// shows; the league chosen still shows, the address is the old
+/// league's, and the button is still not clickable and a click sends
+/// nothing. Try again clicked sends the choice again; failed again, the
+/// line stands as it was and a click on Update still sends nothing. Try
+/// again reached from the list by the Tab key and pressed with Enter
+/// sends the choice once more; answered, the line and Try again are gone, the address is
+/// Hardcore's, and a click on Update sends it. An answer
 /// of the round asked before a click is never drawn, in either order: a
 /// reading the page sent before Stop, answered open while Stop is
 /// unanswered, leaves the button as the click left it; one answered open
@@ -3201,6 +3209,12 @@ fn a_click_refreshes_the_league_shown_and_no_older_answer_of_the_round_is_drawn(
     let standing = address(&mut page);
     page.cdp.eval(COUNT_STARTS);
     let not_clickable = format!("[{UPDATE}.textContent, {UPDATE}.disabled]");
+    let said = format!("[document.getElementById('failed').textContent, {AGAIN_SHOWN}]");
+    assert_eq!(
+        page.cdp.eval(&said),
+        json!(["", false]),
+        "no failure, no Try again"
+    );
 
     // the league chosen, its ask unanswered: a click sends nothing
     page.cdp.hold("*/ask");
@@ -3211,38 +3225,77 @@ fn a_click_refreshes_the_league_shown_and_no_older_answer_of_the_round_is_drawn(
     assert_eq!(page.cdp.eval(&not_clickable), json!(["Update", true]));
     page.cdp.click(UPDATE);
 
-    // that ask failed: the league chosen shows, the address does not
-    // hold it, and a click sends nothing
+    // that ask failed: the failure is said with Try again beside it, the
+    // league chosen shows, the address does not hold it, and a click
+    // sends nothing
     page.expects_wrong("ERR_CONNECTION_RESET");
     page.cdp.fail(&chosen, "ConnectionReset");
-    page.cdp
-        .until("document.getElementById('failed').textContent !== ''");
-    page.cdp.click(UPDATE);
-    std::thread::sleep(std::time::Duration::from_millis(500));
+    page.cdp.until(AGAIN_SHOWN);
+    let failure = page.cdp.eval(&said);
+    assert_ne!(failure[0], json!(""), "{failure}");
     assert_eq!(
-        page.cdp.eval(&format!(
-            "[{UPDATE}.disabled, document.getElementById('league').selectedOptions[0].dataset.name]"
-        )),
-        json!([true, "Hardcore"])
+        page.cdp.eval(&format!("{AGAIN}.textContent")),
+        json!("Try again")
     );
-    assert_eq!(address(&mut page), standing);
+    let shows_not_holds = |page: &mut Page| {
+        page.cdp.click(UPDATE);
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        assert_eq!(
+            page.cdp.eval(&format!(
+                "[{UPDATE}.disabled, document.getElementById('league').selectedOptions[0].dataset.name]"
+            )),
+            json!([true, "Hardcore"])
+        );
+        assert_eq!(address(page), standing);
+        assert_eq!(
+            started(page),
+            json!([]),
+            "a click left while the page showed a league its address does not hold"
+        );
+    };
+    shows_not_holds(&mut page);
+
+    // Try again clicked sends the choice again; failed again, the line
+    // stands as it was, and a click sends nothing
+    page.cdp.click(AGAIN);
+    let (again, acts) = held_ask(&mut page);
+    assert_eq!(acts, hardcore, "Try again sends the choice that waits");
+    page.cdp.fail(&again, "ConnectionReset");
+    shows_not_holds(&mut page);
     assert_eq!(
-        started(&mut page),
-        json!([]),
-        "a click left while the page showed a league its address does not hold"
+        page.cdp.eval(&said),
+        failure,
+        "failed again, the line stands"
     );
 
-    // Hardcore chosen again as a person can: Standard, then Hardcore,
-    // each answered; the click sends the league shown, Hardcore
+    // Try again reached by the Tab key and pressed with Enter sends the
+    // choice once more; answered, the failure and Try again are gone and
+    // the address holds the league shown
+    page.cdp
+        .eval("document.getElementById('list').focus(); true");
+    let mut presses = 0;
+    while page
+        .cdp
+        .eval(&format!("document.activeElement === {AGAIN}"))
+        != json!(true)
+    {
+        assert!(presses < 12, "the Tab key never reaches Try again");
+        page.cdp.press("Tab");
+        presses += 1;
+    }
+    page.cdp.keys("\r");
+    let (again, acts) = held_ask(&mut page);
+    assert_eq!(acts, hardcore, "Try again sends the choice that waits");
     page.cdp.hold_no_more();
-    choose_league(&mut page, 's');
-    page.cdp.until(&format!(
-        "!{UPDATE}.disabled && decodeURIComponent(location.hash.slice(1)).includes('\"name\":\"Standard\"')"
-    ));
-    choose_league(&mut page, 'h');
+    page.cdp.let_go(&again);
     page.cdp.until(&format!(
         "!{UPDATE}.disabled && decodeURIComponent(location.hash.slice(1)).includes('\"name\":\"Hardcore\"')"
     ));
+    assert_eq!(
+        page.cdp.eval(&said),
+        json!(["", false]),
+        "answered, the failure is gone"
+    );
     page.cdp.hold("*/update*");
     page.cdp.click(UPDATE);
     let held = next_round(&mut page);

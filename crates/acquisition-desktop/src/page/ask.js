@@ -12,10 +12,12 @@
 // waiting edits, on the same search, takes that act's place: edits of
 // one input waiting side by side are one. The drawer leaves an input as
 // typed only for a waiting edit made on the search it draws. A failed
-// ask's acts wait again,
-// before any made since, and ride the next ask the page makes. An answer
-// that cannot be drawn stops nothing: its address is held, the failure is
-// said, and what waits is sent as after any answer. A finder's ask
+// ask's acts wait again, before any made since, and ride the next ask
+// the page makes: the next act's, or the one a person asks for by the
+// failure's Try again (`again`), which sends what waits as any ask is
+// sent. Nothing is asked again by itself. An answer that cannot be drawn
+// stops nothing: its address is held, the failure is said, and what
+// waits is sent as after any answer. A finder's ask
 // (`find`) goes beside all this and moves no address: the newest ask of
 // one finder is the only one answered, an older one and one let go
 // (`unfind`) being retired, their replies read by nobody. The refresh's
@@ -176,6 +178,10 @@ const Asker = (() => {
     },
     rows() {
       rowsAsked = true;
+      send();
+    },
+    // a person's Try again under a failure: what waits sent, as any ask
+    again() {
       send();
     },
     // a finder's ask: a promise of its answer, of null where the ask

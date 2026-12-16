@@ -60,6 +60,10 @@ main { grid-row: 3; }
 #refresh [data-key="fault"], #refresh [data-key="refused"] { color: var(--fault-line); }
 #status { border-top: 1px solid var(--line); color: var(--dim); }
 #status #failed { color: var(--fault-line); }
+/* a long query gives way, cut short, so a failure's words and its Try
+   again stand in view */
+#status #query { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#again { flex: none; font: inherit; }
 /* The searches' tabs are a pane, as every pane scrolls itself: the
    strip is never wider than its share of the bar (which puts it on a
    line of its own where too little is left beside the choices) nor

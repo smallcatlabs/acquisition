@@ -671,9 +671,11 @@ const Drawer = (() => {
       card(doc);
       status(doc);
     },
-    // what went wrong with the last ask, in its words; none once one lands
+    // what went wrong with the last ask, in its words, and beside them the
+    // control that asks again (Try again); neither once one lands
     failed(words) {
       $('failed').textContent = words || '';
+      $('again').hidden = !words;
     },
     // a finder's pick was sent: where it was a stat finder's, the stat
     // line it adds takes the focus as it is built

@@ -65,6 +65,8 @@
     if (chosen) Asker.act({ league: { realm: chosen.dataset.realm, name: chosen.dataset.name } });
   });
   $('by').addEventListener('change', (event) => Asker.on({ by: event.target.value }));
+  // under a failure, Try again sends what waits
+  $('again').addEventListener('click', () => Asker.again());
 
   // the searches' tabs: a click shows a search, its control closes it,
   // the control after the tabs adds one; a double click on its name
