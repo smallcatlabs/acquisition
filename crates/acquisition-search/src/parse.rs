@@ -126,6 +126,41 @@ fn finish(root: Node) -> Result<Node, LanguageError> {
     }
 }
 
+/// What an operand is read as: a value under the query's number rule; a
+/// value for a field that takes a text, named, where a number typed is
+/// the text typed; or a `holds` bound, a count by its own rule.
+#[derive(Clone, Copy)]
+enum Operand<'n> {
+    Any,
+    Text(&'n str),
+    Count,
+}
+
+/// A `holds` bound as typed, where it is a count: a whole number, zero or
+/// more, that fits the count — `1.000` among them, a fraction of zeros —
+/// and none otherwise.
+fn count_of(literal: &str) -> Option<u32> {
+    let (negative, digits) = match literal.as_bytes().first() {
+        Some(b'-') => (true, &literal[1..]),
+        Some(b'+') => (false, &literal[1..]),
+        _ => (false, literal),
+    };
+    let (whole, fraction) = digits.split_once('.').unwrap_or((digits, ""));
+    if !fraction.bytes().all(|b| b == b'0') {
+        return None;
+    }
+    let n: u32 = whole.parse().ok()?;
+    (!negative || n == 0).then_some(n)
+}
+
+/// The refusal of a `holds` bound that is no count.
+fn not_a_count() -> LanguageError {
+    LanguageError::new(
+        ErrorKind::HoldsNeedsBound,
+        "`holds` counts queries: its bound is a whole number, zero or more",
+    )
+}
+
 #[derive(Clone, Copy, PartialEq)]
 enum Level {
     Root,
@@ -308,13 +343,24 @@ impl<'a> Parser<'a> {
     /// A number, if one is next ([`Parser::number_text`]). One a query
     /// does not read ([`crate::exact::query_reads`]) is refused at its
     /// span, saying the rule, never read as the nearest float; within the
-    /// rule a float gives it back unchanged.
-    fn number(&mut self) -> Result<Option<Number>, LanguageError> {
+    /// rule a float gives it back unchanged. A `holds` bound is read by
+    /// the count's own rule instead ([`count_of`]), and refused in its
+    /// words.
+    fn number(&mut self, operand: Operand<'_>) -> Result<Option<Number>, LanguageError> {
         let Some((literal, end)) = self.number_text() else {
             return Ok(None);
         };
         let start = self.pos;
         self.pos = end;
+        if let Operand::Count = operand {
+            return match count_of(literal) {
+                Some(n) => Ok(Some(Number::Int(i64::from(n)))),
+                None => {
+                    let refused = not_a_count();
+                    Err(self.error(refused.kind, refused.message, start))
+                }
+            };
+        }
         if !crate::exact::query_reads(literal) {
             let refused = tree::number_refused(literal);
             return Err(self.error(refused.kind, refused.message, start));
@@ -366,36 +412,37 @@ impl<'a> Parser<'a> {
     }
 
     /// The right-hand side of `op`: a quoted string, a number, a range, or
-    /// one plain word. For a field that takes a text (`text`, its name:
-    /// the binder's text fields and `id`, a line's `template`), a number
-    /// is the text it was typed as, its spelling kept (`name:1.10` tests
-    /// `1.10`, `id:0123` the id `0123`), and an ordering is refused in the
-    /// binder's words; a range there is a range.
-    fn value(&mut self, op: Op, text: Option<&str>) -> Result<Value, LanguageError> {
+    /// one plain word, read as `operand` says. For a field that takes a
+    /// text (`Operand::Text`, its name: the binder's text fields and `id`,
+    /// a line's `template`), a number is the text it was typed as, its
+    /// spelling kept (`name:1.10` tests `1.10`, `id:0123` the id `0123`),
+    /// and an ordering is refused in the field's own words
+    /// (`bind::text_takes`), whatever the operand; a range there is a
+    /// range.
+    fn value(&mut self, op: Op, operand: Operand<'_>) -> Result<Value, LanguageError> {
         let start = self.pos;
         let value = if self.peek() == Some('"') {
             Value::Text(self.string()?)
-        } else if let Some((literal, end)) = self
-            .number_text()
-            .filter(|(_, end)| text.is_some() && !self.src[*end..].starts_with(".."))
-        {
+        } else if let Some((literal, end)) = self.number_text().filter(|(_, end)| {
+            matches!(operand, Operand::Text(_)) && !self.src[*end..].starts_with("..")
+        }) {
             self.pos = end;
             Value::Text(literal.to_string())
         } else if self.rest().starts_with("..") {
             self.pos += 2;
-            match self.number()? {
+            match self.number(operand)? {
                 Some(to) => Value::Range {
                     from: None,
                     to: Some(to),
                 },
                 None => return Err(self.unexpected("a number after `..`")),
             }
-        } else if let Some(from) = self.number()? {
+        } else if let Some(from) = self.number(operand)? {
             if self.rest().starts_with("..") {
                 self.pos += 2;
                 Value::Range {
                     from: Some(from),
-                    to: self.number()?,
+                    to: self.number(operand)?,
                 }
             } else {
                 Value::Number(from)
@@ -438,18 +485,19 @@ impl<'a> Parser<'a> {
                 }));
         }
         match &value {
+            // a field that takes a text, asked with an ordering: its own
+            // words whatever the operand, as the tree's check says them
+            _ if op.is_ordering()
+                && let Operand::Text(name) = operand =>
+            {
+                let refused = crate::bind::text_takes(name);
+                Err(self.error(refused.kind, refused.message, start))
+            }
             Value::Range { .. } if op != Op::Eq => Err(self.error(
                 ErrorKind::RangeNeedsEquals,
                 "a range `a..b` takes `=`",
                 start,
             )),
-            Value::Text(_)
-                if op.is_ordering()
-                    && let Some(name) = text =>
-            {
-                let refused = crate::bind::text_takes(name);
-                Err(self.error(refused.kind, refused.message, start))
-            }
             Value::Text(_) if op.is_ordering() => Err(self.error(
                 ErrorKind::ComparisonNeedsNumber,
                 format!("`{}` compares with a number", op.as_str()),
@@ -746,8 +794,11 @@ impl<'a> Parser<'a> {
             return Ok(Node::Has(what.to_string()));
         }
         let field = tree::spelled(name);
-        let text = crate::bind::is_text_field(&field).then_some(field.as_str());
-        let value = self.value(op, text)?;
+        let operand = match crate::bind::is_text_field(&field) {
+            true => Operand::Text(field.as_str()),
+            false => Operand::Any,
+        };
+        let value = self.value(op, operand)?;
         Ok(Node::Test { field, op, value })
     }
 
@@ -770,7 +821,7 @@ impl<'a> Parser<'a> {
             ));
         }
         let at = self.pos;
-        let rhs = self.value(op, None)?;
+        let rhs = self.value(op, Operand::Any)?;
         if matches!(rhs, Value::Text(_)) {
             return Err(self.error(
                 ErrorKind::ComparisonNeedsNumber,
@@ -853,7 +904,7 @@ impl<'a> Parser<'a> {
             ));
         }
         let at = self.pos;
-        let value = self.value(op, None)?;
+        let value = self.value(op, Operand::Any)?;
         if matches!(value, Value::Text(_)) {
             return Err(self.error(
                 ErrorKind::ComparisonNeedsNumber,
@@ -962,7 +1013,7 @@ impl<'a> Parser<'a> {
         let parsed = self
             .op()
             .filter(|op| !matches!(op, Op::Contains | Op::Match))
-            .and_then(|op| self.value(op, None).ok().map(|rhs| (op, rhs)));
+            .and_then(|op| self.value(op, Operand::Any).ok().map(|rhs| (op, rhs)));
         let Some((op, rhs)) = parsed else {
             self.pos = at;
             return self.error(ErrorKind::SlotMissing, message, start);
@@ -1058,7 +1109,7 @@ impl<'a> Parser<'a> {
             ));
         }
         let at = self.pos;
-        let value = self.value(op, None)?;
+        let value = self.value(op, Operand::Any)?;
         if matches!(value, Value::Text(_)) {
             return Err(self.error(
                 ErrorKind::ComparisonNeedsNumber,
@@ -1114,18 +1165,12 @@ impl<'a> Parser<'a> {
             return Err(missing().at(start, self.pos));
         };
         let at = self.pos;
-        let bound = self.value(op, None)?;
+        let bound = self.value(op, Operand::Count)?;
         let whole = |n: Number| match n {
             Number::Int(i) => u32::try_from(i).ok(),
             Number::Float(_) => None,
         };
-        let not_a_count = || {
-            LanguageError::new(
-                ErrorKind::HoldsNeedsBound,
-                "`holds` counts queries: its bound is a whole number, zero or more",
-            )
-            .at(at, self.pos)
-        };
+        let not_a_count = || not_a_count().at(at, self.pos);
         let (min, max) = match (op, bound) {
             (Op::Eq, Value::Range { from, to }) => (
                 from.map(|n| whole(n).ok_or_else(not_a_count)).transpose()?,
@@ -1299,7 +1344,7 @@ impl<'a> Parser<'a> {
             self.pos = end;
             return Err(self.error(refused.kind, refused.message, start));
         }
-        let Some(n) = self.number()? else {
+        let Some(n) = self.number(Operand::Any)? else {
             return Ok(None);
         };
         let end = self.pos;
@@ -1541,7 +1586,13 @@ impl<'a> Parser<'a> {
             }
             return Ok(Member::Is(self.dotted(at)?.to_string()));
         }
-        let value = match self.value(op, (name == "template").then_some(name))? {
+        let value = match self.value(
+            op,
+            match name == "template" {
+                true => Operand::Text(name),
+                false => Operand::Any,
+            },
+        )? {
             // `template="T"` is the bare "T" spelled out: the same spelling rule.
             Value::Text(template) if name == "template" && op == Op::Eq => {
                 Value::Text(template::unsigned(&template).map_err(|e| e.at(start, self.pos))?)
@@ -1694,18 +1745,18 @@ fn distance(a: &str, b: &str) -> usize {
 /// The readings of a query whose templates are typed with their numbers,
 /// the one maker for every caller: any value, each template replaced by
 /// the template it stands for; and that value, each number it carried
-/// pinned beside it — offered only where every such number is one the
-/// deriver reads (`template::read`'s flag), so that every pin is a
-/// number a query reads and no reading is a query the parser refuses.
+/// pinned at its own slot — offered only where every such number is one
+/// the deriver reads (`template::scan`'s flag), so that every pin is a
+/// number a query reads. A reading the tree's own check refuses (a
+/// template typed with its numbers that no selector names) is not
+/// offered, so no reading is a query the parser refuses.
 fn typed_readings(node: &Node) -> Vec<String> {
-    let mut readings = Vec::new();
-    if let Some(any) = retyped_node(node, false) {
-        readings.push(print::print(&any));
-    }
-    if let Some(that) = retyped_node(node, true) {
-        readings.push(print::print(&that));
-    }
-    readings
+    [false, true]
+        .into_iter()
+        .filter_map(|that_value| retyped_node(node, that_value))
+        .filter(|reading| tree::check(reading).is_ok())
+        .map(|reading| print::print(&reading))
+        .collect()
 }
 
 /// The tree with every typed template replaced by the template it stands
@@ -1775,31 +1826,58 @@ fn retyped_group(where_: &Member, that_value: bool) -> Option<Member> {
     if !quoted.bytes().any(|b| b.is_ascii_digit()) {
         return Some(where_.clone());
     }
-    let (hashed, numbers) = template::read(quoted);
-    let mut members = match where_ {
-        Member::All(members) => members.clone(),
-        single => vec![single.clone()],
-    };
-    let Some(at) = members
-        .iter()
-        .position(|m| matches!(m, Member::Test { attr, op: Op::Eq, .. } if attr == "template"))
-    else {
-        return Some(where_.clone());
-    };
-    members[at] = template_test(&hashed);
+    let (hashed, slots) = template::scan(quoted);
+    let mut with = vec![template_test(&hashed)];
     if that_value {
-        if !numbers.iter().all(|(_, read)| *read) {
-            return None;
+        // each number pinned at its own slot, a `#` the line already had
+        // counted and left open
+        for (at, slot) in slots.iter().enumerate() {
+            match slot {
+                None => {}
+                Some((_, false)) => return None,
+                Some((n, true)) => with.push(Member::Test {
+                    attr: format!("arg{}", at + 1),
+                    op: Op::Eq,
+                    value: Value::Number(Number::from_f64(*n)),
+                }),
+            }
         }
-        let pins = numbers.iter().enumerate().map(|(i, (n, _))| Member::Test {
-            attr: format!("arg{}", i + 1),
-            op: Op::Eq,
-            value: Value::Number(Number::from_f64(*n)),
-        });
-        members.splice(at + 1..at + 1, pins);
     }
-    Some(match members.len() {
-        1 => members.remove(0),
-        _ => Member::All(members),
-    })
+    Some(selector_replaced(where_, &with))
+}
+
+/// The group with its selector replaced by `with`, where the selection
+/// rule found it ([`template::selected`], through [`template::conjuncts`]):
+/// in every nested and and under a doubled not, its neighbours kept.
+fn selector_replaced(member: &Member, with: &[Member]) -> Member {
+    let selector = |m: &Member| match m {
+        Member::Test {
+            attr,
+            op: Op::Eq,
+            value: Value::Text(_),
+        } => attr == "template",
+        _ => false,
+    };
+    match member {
+        Member::All(children) => Member::All(
+            children
+                .iter()
+                .flat_map(|c| match selector(c) {
+                    true => with.to_vec(),
+                    false => vec![selector_replaced(c, with)],
+                })
+                .collect(),
+        ),
+        Member::Not(inner) => match inner.as_ref() {
+            Member::Not(twice) => Member::Not(Box::new(Member::Not(Box::new(selector_replaced(
+                twice, with,
+            ))))),
+            _ => member.clone(),
+        },
+        m if selector(m) => match with {
+            [one] => one.clone(),
+            _ => Member::All(with.to_vec()),
+        },
+        other => other.clone(),
+    }
 }

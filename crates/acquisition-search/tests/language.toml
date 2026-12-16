@@ -492,6 +492,8 @@ construct = "members.template_with_numbers"
 text = '''line("+92 to maximum Life")'''
 error = "template_with_numbers"
 readings = ['''line("# to maximum Life")''', '''line("# to maximum Life" arg1=92)''']
+shown = ["+92 to maximum Life", "+93 to maximum Life"]
+selects = ["+92 to maximum Life"]
 
 [[case]]
 construct = "members.template_with_numbers"
@@ -504,6 +506,28 @@ construct = "members.template_with_numbers"
 text = '''rarity=rare line("Adds 12 to 24 Cold Damage" source=explicit)'''
 error = "template_with_numbers"
 readings = ['''rarity=rare line("Adds # to # Cold Damage" source=explicit)''', '''rarity=rare line("Adds # to # Cold Damage" arg1=12 arg2=24 source=explicit)''']
+shown = ["Adds 12 to 24 Cold Damage", "Adds 12 to 30 Cold Damage", "Adds 24 to 30 Cold Damage"]
+selects = ["Adds 12 to 24 Cold Damage"]
+
+# A `#` the line already has keeps its slot: the number after it is the
+# second, and pinned there.
+[[case]]
+construct = "members.template_with_numbers"
+text = '''line("Adds # to 24 Cold Damage")'''
+error = "template_with_numbers"
+readings = ['''line("Adds # to # Cold Damage")''', '''line("Adds # to # Cold Damage" arg2=24)''']
+shown = ["Adds 12 to 24 Cold Damage", "Adds 24 to 30 Cold Damage"]
+selects = ["Adds 12 to 24 Cold Damage"]
+
+# The template is rewritten where the selection rule finds it, in a nested
+# group with its neighbours.
+[[case]]
+construct = "members.template_with_numbers"
+text = '''line(source=explicit ("Adds 12 to 24 Cold Damage" arg2>=20))'''
+error = "template_with_numbers"
+readings = ['''line(source=explicit ("Adds # to # Cold Damage" arg2>=20))''', '''line(source=explicit ("Adds # to # Cold Damage" arg1=12 arg2=24 arg2>=20))''']
+shown = ["Adds 12 to 24 Cold Damage", "Adds 12 to 30 Cold Damage"]
+selects = ["Adds 12 to 24 Cold Damage"]
 
 # Several typed numbers and no slot: the numbers are the error, and the
 # comparison is the author's once the template is right.
@@ -520,6 +544,12 @@ construct = "members.template_with_numbers"
 text = '''rarity=rare line("Adds 1.000001 to 24 Cold Damage" source=explicit)'''
 error = "template_with_numbers"
 readings = ['''rarity=rare line("Adds # to # Cold Damage" source=explicit)''']
+
+[[case]]
+construct = "members.template_with_numbers"
+text = '''line(source=explicit ("Adds 1.000001 to 24 Cold Damage" arg2>=20))'''
+error = "template_with_numbers"
+readings = ['''line(source=explicit ("Adds # to # Cold Damage" arg2>=20))''']
 
 [[case]]
 construct = "members.template_with_numbers"

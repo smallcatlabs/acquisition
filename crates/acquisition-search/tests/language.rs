@@ -58,6 +58,13 @@ struct Case {
     canonical: Option<String>,
     error: Option<String>,
     readings: Option<Vec<String>>,
+    /// Lines as the game displays them, each an explicit line of a rare
+    /// item of its own, that a template typed with its numbers is asked
+    /// of: the readings are asked of them (C91).
+    shown: Option<Vec<String>>,
+    /// Those of `shown` that the last reading selects, and the first
+    /// selects with others or alone: what the line typed says.
+    selects: Option<Vec<String>>,
 }
 
 /// The constructs of the language, section by section, and the errors the
@@ -258,6 +265,9 @@ fn c104_every_case_of_the_corpus_round_trips_or_refuses_by_kind() {
 /// parser itself refuses: an item-level reading parses as a query, a
 /// member-level one inside its group. (An unknown call's readings are call
 /// names, and a reading with `…` in it leaves a number for the author.)
+/// Where a case shows lines, its readings select what the line typed
+/// says: the last exactly the lines it names, the first those among
+/// others.
 #[test]
 fn c91_every_reading_an_error_shows_is_a_text_the_parser_accepts() {
     for case in corpus().case.iter().filter(|c| c.error.is_some()) {
@@ -273,6 +283,62 @@ fn c91_every_reading_an_error_shows_is_a_text_the_parser_accepts() {
                 case.text
             );
         }
+        if let (Some(shown), Some(selects)) = (&case.shown, &case.selects) {
+            readings_select(&case.text, &e.readings, shown, selects);
+        }
+    }
+}
+
+/// Each line of `shown` on a rare item of its own; the readings asked of
+/// them, by the lines their items show.
+fn readings_select(text: &str, readings: &[String], shown: &[String], selects: &[String]) {
+    use crate::common::{fetch_tab, ids, item, list_tabs, load, store, tab};
+    let mut s = store();
+    list_tabs(
+        &mut s,
+        "pc",
+        "Standard",
+        serde_json::json!([tab("t1", "Mods")]),
+        10,
+    );
+    let items = shown
+        .iter()
+        .enumerate()
+        .map(|(n, line)| {
+            let explicit = serde_json::json!({ "explicitMods": [line] });
+            item(
+                &format!("i{n}"),
+                "Shown",
+                "Two-Stone Ring",
+                "Rare",
+                explicit,
+            )
+        })
+        .collect();
+    fetch_tab(&mut s, "pc", "Standard", "t1", "Mods", items, 20);
+    let corpus = load(&s, None);
+    let selected = |reading: &str| -> Vec<String> {
+        let answer = crate::common::ask(&corpus, reading)
+            .unwrap_or_else(|e| panic!("`{text}` offers `{reading}`: {e:?}"));
+        ids(&crate::common::as_json(&answer))
+            .iter()
+            .map(|id| shown[id[1..].parse::<usize>().unwrap()].clone())
+            .collect()
+    };
+    let (Some(first), Some(last)) = (readings.first(), readings.last()) else {
+        panic!("`{text}` shows lines and offers no reading");
+    };
+    let mut expected = selects.to_vec();
+    expected.sort();
+    let mut got = selected(last);
+    got.sort();
+    assert_eq!(got, expected, "`{text}` offers `{last}`");
+    let any = selected(first);
+    for line in selects {
+        assert!(
+            any.contains(line),
+            "`{text}` offers `{first}`, which misses `{line}`"
+        );
     }
 }
 
@@ -522,22 +588,32 @@ fn c215_a_sum_of_several_values_reads_back_from_its_text_and_its_json() {
 
 /// A number in a query is one rule, said in words: at most ten whole
 /// digits and five decimals. A typed number past it is refused at its own
-/// span, whole or not, saying the rule and the nearest number it reads; a
+/// span, whole or not, saying the rule and the nearest number it reads —
+/// none past ten whole digits, where no number is nearer than another; a
 /// tree's number is the float JSON decodes it to, held to the same rule by
-/// the text it prints as, so `84.000000000000001` sent as a tree is 84.
+/// the text it prints as, so `84.000000000000001` sent as a tree is 84. A
+/// `holds` bound is a count, read by the count's rule and refused in its
+/// words, a range's each end.
 #[test]
 fn a_number_in_a_query_is_held_to_one_rule_said_in_words() {
-    let refusal = |written: &str, nearest: &str| {
-        format!(
-            "a number in a query is {QUERY_RULE}, and `{written}` is not one: the nearest one is {nearest}"
-        )
+    let refusal = |written: &str, nearest: Option<&str>| {
+        let refused = format!("a number in a query is {QUERY_RULE}, and `{written}` is not one");
+        match nearest {
+            Some(nearest) => format!("{refused}: the nearest one is {nearest}"),
+            None => refused,
+        }
     };
     for (text, span, nearest) in [
-        ("ilvl=84.000000000000001", (5, 23), "84"),
-        ("rarity=rare ilvl<84.000000000000001", (17, 35), "84"),
-        ("ilvl=1.000006", (5, 13), "1.00001"),
-        ("ilvl=-12345678901", (5, 17), "-9999999999.99999"),
-        ("line(template:life arg1>=0.123456)", (25, 33), "0.12346"),
+        ("ilvl=84.000000000000001", (5, 23), Some("84")),
+        ("rarity=rare ilvl<84.000000000000001", (17, 35), Some("84")),
+        ("ilvl=1.000006", (5, 13), Some("1.00001")),
+        ("ilvl=-12345678901", (5, 17), None),
+        ("ilvl=9999999999.999995", (5, 22), None),
+        (
+            "line(template:life arg1>=0.123456)",
+            (25, 33),
+            Some("0.12346"),
+        ),
     ] {
         let e = parse(text).unwrap_err();
         assert_eq!(e.kind, ErrorKind::Unexpected, "{text}: {e:?}");
@@ -554,34 +630,54 @@ fn a_number_in_a_query_is_held_to_one_rule_said_in_words() {
             .unwrap();
     assert_eq!(from_json(&sent), parse("ilvl=84"));
     for (json, written, nearest) in [
-        (field(serde_json::json!(0.000001)), "0.000001", "0"),
+        (field(serde_json::json!(0.000001)), "0.000001", Some("0")),
         (
             field(serde_json::json!(12345678901_i64)),
             "12345678901",
-            "9999999999.99999",
+            None,
         ),
         (
             field(serde_json::json!({ "from": 0, "to": 0.30000000000000004 })),
             "0.30000000000000004",
-            "0.3",
+            Some("0.3"),
         ),
         (
             serde_json::json!({ "exists": "lines", "where": { "all": [
                 { "attr": "template", "op": "=", "value": "# to maximum Life" },
                 { "attr": "arg1", "op": ">=", "value": 90.000001 } ] } }),
             "90.000001",
-            "90",
+            Some("90"),
         ),
         (
             serde_json::json!({ "value": { "sum_of": [ { "weight": 2, "value": { "field": "ilvl" } } ] },
                 "op": "=", "number": 168.000001 }),
             "168.000001",
-            "168",
+            Some("168"),
         ),
     ] {
         let e = from_json(&json).expect_err(&json.to_string());
         assert_eq!(e.kind, ErrorKind::Unexpected, "{json}: {e:?}");
         assert_eq!(e.message, refusal(written, nearest), "{json}");
+    }
+    // a count: a whole number written with a fraction of zeros is one, and
+    // what is no count says the count's rule, at the bound that is not
+    let count = "`holds` counts queries: its bound is a whole number, zero or more";
+    assert_eq!(
+        parse("holds(true())=1.000000"),
+        parse("holds(true())=1"),
+        "a fraction of zeros"
+    );
+    for (text, span) in [
+        ("holds(true())=10000000000", (14, 25)),
+        ("holds(true())>=1.5", (15, 18)),
+        ("holds(true())=0.0000001", (14, 23)),
+        ("holds(true())=1..10000000000", (17, 28)),
+        ("holds(true())=-1..2", (14, 16)),
+    ] {
+        let e = parse(text).unwrap_err();
+        assert_eq!(e.kind, ErrorKind::HoldsNeedsBound, "{text}: {e:?}");
+        assert_eq!(e.message, count, "{text}");
+        assert_eq!(e.span, Some(span), "{text}: the bound's span");
     }
 }
 
@@ -611,10 +707,43 @@ fn c104_a_number_for_a_field_that_takes_a_text_is_its_text() {
             },
         })
     );
-    // an ordering is refused in the binder's words, a number or a word
-    for typed in ["name>=5", "name>=abc"] {
-        let e = parse(typed).unwrap_err();
-        assert_eq!(e.kind, ErrorKind::OperatorMismatch, "{typed}: {e:?}");
+    // an ordering is one refusal, the field's own words, typed or sent as
+    // a tree, a number, a word or a range
+    let takes = |name: &str| match name {
+        "id" => "`id` takes `:` or `=` and a whole id, as an answer printed it".to_string(),
+        name => {
+            format!("`{name}` is text: it takes `:` contains, `=` the whole value, `~` a pattern")
+        }
+    };
+    let field = |name: &str, value: serde_json::Value| serde_json::json!({ "field": name, "op": ">=", "value": value });
+    let template = |value: serde_json::Value| {
+        serde_json::json!({ "exists": "lines", "where":
+            { "attr": "template", "op": ">=", "value": value } })
+    };
+    for (name, typed, sent) in [
+        ("name", "name>=5", field("name", serde_json::json!(5))),
+        ("name", "name>=abc", field("name", serde_json::json!("abc"))),
+        (
+            "name",
+            "name>=1..2",
+            field("name", serde_json::json!({ "from": 1, "to": 2 })),
+        ),
+        ("id", "id>=5", field("id", serde_json::json!(5))),
+        (
+            "template",
+            "line(template>=5)",
+            template(serde_json::json!(5)),
+        ),
+        (
+            "template",
+            "line(template>=abc)",
+            template(serde_json::json!("abc")),
+        ),
+    ] {
+        for e in [parse(typed).unwrap_err(), from_json(&sent).unwrap_err()] {
+            assert_eq!(e.kind, ErrorKind::OperatorMismatch, "{typed}: {e:?}");
+            assert_eq!(e.message, takes(name), "{typed}");
+        }
     }
     assert_eq!(parse("ID:0123456789"), Ok(text("id", "0123456789")));
     assert_eq!(

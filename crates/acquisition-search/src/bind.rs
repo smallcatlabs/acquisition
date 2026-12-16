@@ -1482,8 +1482,10 @@ pub(crate) fn text_test(name: &str, op: Op, value: &Value) -> Result<TextTest, L
 }
 
 /// The refusal of an operator a field that takes a text does not take,
-/// `id`'s its own: one maker, for the binder and for the parser, which
-/// reads such a field's value as text.
+/// `id`'s its own: one maker, for the tree's check (`tree::check`), which
+/// says it for an ordering whatever its operand, a typed query and a sent
+/// tree alike; for the parser, which says it at the operand's span; and
+/// for the binder.
 pub(crate) fn text_takes(name: &str) -> LanguageError {
     let message = match FIELDS.iter().find(|f| f.name.eq_ignore_ascii_case(name)) {
         Some(f) if matches!(f.kind, Kind::Handle) => {

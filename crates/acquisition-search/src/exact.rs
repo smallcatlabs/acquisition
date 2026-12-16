@@ -87,10 +87,11 @@ pub const QUERY_RULE: &str =
     "digits with a sign or none and no exponent, at most ten whole and five decimals";
 
 /// The number nearest `literal` (signed digits, a point and digits or
-/// none) that [`query_reads`] reads: rounded to five decimals, a half
-/// away from nothing, and past ten whole digits the rule's edge on its
-/// side. What the refusal of a number outside the rule offers.
-pub(crate) fn nearest_query_number(literal: &str) -> crate::tree::Number {
+/// none) that [`query_reads`] reads, where rounding it to five decimals,
+/// a half away from nothing, gives one; none past ten whole digits, where
+/// no number is nearer than another to what was meant. What the refusal
+/// of a number outside the rule offers.
+pub(crate) fn nearest_query_number(literal: &str) -> Option<crate::tree::Number> {
     let unsigned = literal.strip_prefix('+').unwrap_or(literal);
     let (negative, digits) = match unsigned.strip_prefix('-') {
         Some(rest) => (true, rest),
@@ -100,14 +101,13 @@ pub(crate) fn nearest_query_number(literal: &str) -> crate::tree::Number {
         .split_once('.')
         .map_or(digits, |(whole, _)| whole)
         .trim_start_matches('0');
-    let edge = 10i128.pow((WHOLE + QUERY_DECIMALS) as u32) - 1;
-    let near = if whole.len() > WHOLE {
-        edge
-    } else {
-        units_of(digits).min(edge)
-    };
+    if whole.len() > WHOLE {
+        return None;
+    }
+    let near = units_of(digits);
     let near = Exact(if negative { -near } else { near });
-    crate::tree::Number::from_f64(near.as_f64())
+    near.within_rule()
+        .then(|| crate::tree::Number::from_f64(near.as_f64()))
 }
 
 /// Whether a whole number the deriver reads from a body (`ilvl`,
@@ -635,14 +635,24 @@ mod tests {
         for unread in ["0.000001", "10000000000", "1e3", "84.000000000000001"] {
             assert!(!query_reads(unread), "{unread}");
         }
+        // a pair's mean, the search's own fifth decimal, at the edge of the
+        // displayed rule: printed, it is one a query reads
+        let edge =
+            crate::print::number_text(Number::from_f64(mean(9999999999.9997, 9999999999.9998)));
+        assert_eq!(edge, "9999999999.99975");
+        assert!(query_reads(&edge), "{edge}");
         for (literal, nearest) in [
-            ("84.000000000000001", Number::Int(84)),
-            ("1.000005", Number::Float(1.00001)),
-            ("-1.000004", Number::Int(-1)),
-            ("9999999999.999995", Number::Float(9_999_999_999.999_99)),
-            ("-12345678901", Number::Float(-9_999_999_999.999_99)),
-            ("0.000001", Number::Int(0)),
-            ("-0.000001", Number::Int(0)),
+            ("84.000000000000001", Some(Number::Int(84))),
+            ("1.000005", Some(Number::Float(1.00001))),
+            ("-1.000004", Some(Number::Int(-1))),
+            (
+                "9999999999.999994",
+                Some(Number::Float(9_999_999_999.999_99)),
+            ),
+            ("9999999999.999995", None),
+            ("-12345678901", None),
+            ("0.000001", Some(Number::Int(0))),
+            ("-0.000001", Some(Number::Int(0))),
         ] {
             assert_eq!(nearest_query_number(literal), nearest, "{literal}");
         }

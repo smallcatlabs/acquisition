@@ -48,7 +48,9 @@
 //!   rule, a `+` and a unit each read where written and only where the row
 //!   names them, and a fraction made of whole numbers alone. A gem's
 //!   experience is the percent cut toward nothing to the units; the q20
-//!   product is rounded half up from a fraction, never from a float.
+//!   product is rounded half up from a fraction, never from a float. A
+//!   value computed past ten whole digits is unread, past what the search
+//!   computes with (`held`), as a number displayed past them is.
 //! - **A value two fields read is read once** (rule 10 of the crate). The
 //!   q20 rows read the `quality` row, and so does the base defence
 //!   percentile (`pseudo.rs`): one maker of what the item's quality is;
@@ -711,7 +713,7 @@ pub(crate) fn read<'a>(field: &Field, item: BodyRef<'a>) -> FieldRead<'a> {
                 Some(at) => match maxed(item) {
                     Err(unread) => FieldRead::Unread(unread),
                     Ok(None) => FieldRead::Lacked,
-                    Ok(Some(level)) => match Exact::whole(i128::from(at)) {
+                    Ok(Some(level)) => match held(Exact::whole(i128::from(at))) {
                         Some(value) => FieldRead::Value {
                             value,
                             shown: vec![level],
@@ -737,6 +739,7 @@ pub(crate) fn read<'a>(field: &Field, item: BodyRef<'a>) -> FieldRead<'a> {
                     }
                     _ => Ratio::new(a * 100, b).and_then(Exact::cut),
                 };
+                let value = held(value);
                 match value {
                     Some(value) => FieldRead::Value {
                         value,
@@ -913,6 +916,14 @@ pub(crate) fn problem<'a>(property: PropRef<'_>, what: &str) -> Cow<'a, Unread> 
     })
 }
 
+/// A value the search computed, where it is one a query reads: within
+/// ten whole digits ([`Exact::within_rule`]), so that a count's bucket of
+/// it routes by a number the parser takes. None past it, which its maker
+/// says as past what the search computes with.
+fn held(value: Option<Exact>) -> Option<Exact> {
+    value.filter(|v| v.within_rule())
+}
+
 fn unread<'a>(property: PropRef<'_>, what: &str) -> FieldRead<'a> {
     FieldRead::Unread(vec![problem(property, what)])
 }
@@ -1009,7 +1020,7 @@ fn q20<'a>(field: &Field, item: BodyRef<'a>) -> FieldRead<'a> {
         shown.push(of);
     }
     shown.sort_by_key(|p| item.properties().position(|q| q.is(*p)));
-    let value = |n: Option<i128>, lines: Vec<LineRef<'a>>| match n.and_then(Exact::whole) {
+    let value = |n: Option<i128>, lines: Vec<LineRef<'a>>| match held(n.and_then(Exact::whole)) {
         Some(value) => FieldRead::Value {
             value,
             shown: shown.clone(),

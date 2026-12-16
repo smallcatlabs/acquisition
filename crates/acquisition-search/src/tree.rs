@@ -669,6 +669,11 @@ fn check_node(node: &Node) -> Result<(), LanguageError> {
         Node::Const(_) => Ok(()),
         Node::Test { field, op, value } => {
             check_field(field)?;
+            // a field that takes a text, asked with an ordering: its own
+            // words, whatever the operand, as the parser says them
+            if crate::bind::is_text_field(field) && op.is_ordering() {
+                return Err(crate::bind::text_takes(field));
+            }
             if let (true, Value::Number(n)) = (crate::bind::is_text_field(field), value) {
                 return Err(number_on_text(field, *n));
             }
@@ -827,15 +832,20 @@ fn canonical(n: &Number) -> Result<String, LanguageError> {
 
 /// The refusal of a number a query does not read, `written` as it was
 /// typed or as a tree's number prints: what the rule is, and the nearest
-/// number it reads. One maker, for the text and for the tree.
+/// number it reads where there is one
+/// ([`crate::exact::nearest_query_number`]). One maker, for the text and
+/// for the tree.
 pub(crate) fn number_refused(written: &str) -> LanguageError {
+    let refused = format!(
+        "a number in a query is {}, and `{written}` is not one",
+        crate::exact::QUERY_RULE
+    );
     invalid(
         ErrorKind::Unexpected,
-        format!(
-            "a number in a query is {}, and `{written}` is not one: the nearest one is {}",
-            crate::exact::QUERY_RULE,
-            print::number_text(crate::exact::nearest_query_number(written))
-        ),
+        match crate::exact::nearest_query_number(written) {
+            Some(near) => format!("{refused}: the nearest one is {}", print::number_text(near)),
+            None => refused,
+        },
     )
 }
 
@@ -1198,6 +1208,10 @@ fn check_member(member: &Member) -> Result<(), LanguageError> {
         Member::Is(name) => check_plain_name(name),
         Member::Test { attr, op, value } => {
             check_plain_name(attr)?;
+            // a line's template takes a text, as a text field does
+            if attr == "template" && op.is_ordering() {
+                return Err(crate::bind::text_takes(attr));
+            }
             if let ("template", Value::Number(n)) = (attr.as_str(), value) {
                 return Err(number_on_text(attr, *n));
             }

@@ -289,7 +289,8 @@ pub(crate) fn check_unsigned(template: &str) -> Result<(), LanguageError> {
 
 /// A template typed with its numbers (`"+92 to maximum Life"`): no real
 /// template carries a digit, so this is the author showing a line as the
-/// game displayed it. The error's two readings are the caller's to print.
+/// game displayed it. Its readings are `parse::typed_readings`'s to make,
+/// which says when the reading with its numbers pinned is offered.
 pub(crate) fn check_typed(template: &str) -> Result<(), LanguageError> {
     if template.bytes().any(|b| b.is_ascii_digit()) {
         let (hashed, _) = typed(template);
@@ -332,8 +333,9 @@ pub(crate) fn fixed(text: &str) -> (String, Vec<Option<f64>>) {
 }
 
 /// The one scan: the template, and each `#` of it with the number taken
-/// out there, or none for a `#` the text already had.
-fn scan(text: &str) -> (String, Vec<Option<(f64, bool)>>) {
+/// out there and whether the search reads it as written ([`read`]), or
+/// none for a `#` the text already had.
+pub(crate) fn scan(text: &str) -> (String, Vec<Option<(f64, bool)>>) {
     let chars: Vec<char> = text.chars().collect();
     let mut out = String::new();
     let mut numbers = Vec::new();

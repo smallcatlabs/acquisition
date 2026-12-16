@@ -383,6 +383,46 @@ proptest! {
     }
 }
 
+/// What a count by one key puts a drawn body under: `none`, `undecided`,
+/// or the value it displays, in hundred-thousandths.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Expect {
+    None,
+    Undecided,
+    Value(i128),
+}
+
+impl Expect {
+    /// Of a bucket the count printed: its kind, and a value's number.
+    fn of(bucket: &Value) -> Result<Expect, String> {
+        match bucket["bucket"].as_str() {
+            Some("none") => Ok(Expect::None),
+            Some("undecided") => Ok(Expect::Undecided),
+            Some("value") => Ok(Expect::Value(units_of(&bucket["value"])?)),
+            _ => Err(format!("a bucket of no kind: {bucket}")),
+        }
+    }
+}
+
+/// A displayed number in hundred-thousandths, read from its decimal text
+/// with no float between.
+fn units_of(value: &Value) -> Result<i128, String> {
+    let text = match value.as_f64() {
+        Some(f) if value.is_f64() => format!("{f:.5}"),
+        _ => value.to_string(),
+    };
+    let (negative, digits) = match text.strip_prefix('-') {
+        Some(rest) => (true, rest),
+        None => (false, text.as_str()),
+    };
+    let (whole, fraction) = digits.split_once('.').unwrap_or((digits, ""));
+    let fraction = format!("{fraction:0<5}");
+    let units: i128 = format!("{whole}{}", &fraction[..5])
+        .parse()
+        .map_err(|_| format!("no number: {value}"))?;
+    Ok(if negative { -units } else { units })
+}
+
 /// A whole number of a body's field — `ilvl`, `stackSize`, the `Level`
 /// requirement — to the number rule's edges and past them: within it, at
 /// its edge, one past it, the most an i64 holds, none, or no number.
@@ -401,100 +441,120 @@ fn whole() -> BoxedStrategy<Value> {
     .boxed()
 }
 
-/// Whether a drawn whole number is one the search cannot read: no number,
-/// or past ten whole digits.
-fn past_the_rule(value: &Value) -> bool {
+/// Where a drawn whole number is counted: none where the body has none,
+/// undecided where it is no number or past ten whole digits.
+fn whole_expect(value: &Value) -> Expect {
     match value {
-        Value::Null => false,
-        value => value
-            .as_i64()
-            .is_none_or(|n| n.unsigned_abs() > 9_999_999_999),
+        Value::Null => Expect::None,
+        value => match value.as_i64() {
+            Some(n) if n.unsigned_abs() <= 9_999_999_999 => Expect::Value(i128::from(n) * 100_000),
+            _ => Expect::Undecided,
+        },
     }
 }
 
-/// A body of numbers: its `ilvl`, `stackSize` and `Level` requirement, and
-/// a gem's experience written `a/b`, whose percent is cut to a fifth
-/// decimal.
-fn numbered() -> impl Strategy<Value = (Value, Value, Value, Value)> {
-    (
-        whole(),
-        whole(),
-        whole(),
-        proptest::option::of((0u32..1000, 1u32..1000)),
-    )
-        .prop_map(|(ilvl, stack, level, experience)| {
-            let mut body = json!({ "ilvl": ilvl, "stackSize": stack });
-            if !level.is_null() {
-                let text = level
-                    .as_str()
-                    .map_or_else(|| level.to_string(), str::to_string);
-                body["requirements"] =
-                    json!([{ "name": "Level", "values": [[text, 0]], "displayMode": 0 }]);
-            }
-            if let Some((a, b)) = experience {
+/// A gem's experience written `a/b`: its percent cut toward nothing to a
+/// fifth decimal, at the rule's edge, or past ten whole digits, which
+/// is undecided.
+fn experience() -> BoxedStrategy<Option<(i128, i128)>> {
+    prop_oneof![
+        1 => Just(None),
+        3 => (0i128..1000, 1i128..1000).prop_map(Some),
+        1 => proptest::sample::select(vec![
+            Some((99_999_999, 1)),
+            Some((100_000_000, 1)),
+            Some((9_999_999_999, 3)),
+        ]),
+    ]
+    .boxed()
+}
+
+/// A body of numbers — its `ilvl`, `stackSize` and `Level` requirement,
+/// and a gem's experience — and where a count by each of `KEYS` puts it.
+fn numbered() -> impl Strategy<Value = (Value, [Expect; 4])> {
+    (whole(), whole(), whole(), experience()).prop_map(|(ilvl, stack, level, experience)| {
+        let mut body = json!({ "ilvl": ilvl, "stackSize": stack });
+        if !level.is_null() {
+            let text = level
+                .as_str()
+                .map_or_else(|| level.to_string(), str::to_string);
+            body["requirements"] =
+                json!([{ "name": "Level", "values": [[text, 0]], "displayMode": 0 }]);
+        }
+        let percent = match experience {
+            None => Expect::None,
+            Some((a, b)) => {
                 body["additionalProperties"] = json!([{ "name": "Experience",
                     "values": [[format!("{a}/{b}"), 0]], "displayMode": 2 }]);
+                match a * 100 * 100_000 / b {
+                    units if units < 10i128.pow(15) => Expect::Value(units),
+                    _ => Expect::Undecided,
+                }
             }
-            (body, ilvl, stack, level)
-        })
+        };
+        // an `ilvl` of 0 is GGG's spelling of none (`derive.rs`)
+        let ilvl = match ilvl.as_i64() {
+            Some(0) => Expect::None,
+            _ => whole_expect(&ilvl),
+        };
+        let expect = [ilvl, whole_expect(&stack), whole_expect(&level), percent];
+        (body, expect)
+    })
 }
+
+/// The keys a count of [`numbered`] bodies is by, in the order of each
+/// body's expectations.
+const KEYS: [&str; 4] = ["ilvl", "stack", "reqlevel", "experience"];
 
 proptest! {
     #![proptest_config(common::generated::config(32, 256))]
     /// Surface invariant 4 and rule 5 of the crate, over a count by a
     /// number field: every bucket the count prints is a route that parses
-    /// and returns what it counted, the buckets of one table partition the
-    /// matches, and a body's number past the rule is in the undecided
-    /// bucket — never a value bucket whose route the parser refuses.
+    /// and returns what it counted — exactly the bodies its value, `none`
+    /// or `undecided` says — so a number past the rule, read from a body or
+    /// computed from one, is in the undecided bucket, never a value bucket
+    /// whose route the parser refuses.
     #[test]
     fn c93_a_count_by_a_number_routes_every_bucket_to_what_it_counted(
         mut drawn in proptest::collection::vec(numbered(), 0..8),
     ) {
-        // one body past the rule on all three fields in every case: its
-        // `stackSize` of 12345678901 is undecided on `stack`
+        // one body past the rule on every key in every case: its
+        // `stackSize` of 12345678901 is undecided on `stack`, and its
+        // experience of a hundred million is ten billion percent
         let past_all = json!(12_345_678_901_i64);
         drawn.push((
             json!({ "ilvl": past_all, "stackSize": past_all, "requirements":
-                [{ "name": "Level", "values": [["12345678901", 0]], "displayMode": 0 }] }),
-            past_all.clone(),
-            past_all.clone(),
-            past_all,
+                [{ "name": "Level", "values": [["12345678901", 0]], "displayMode": 0 }],
+                "additionalProperties": [{ "name": "Experience",
+                    "values": [["100000000/1", 0]], "displayMode": 2 }] }),
+            [Expect::Undecided; 4],
         ));
-        let keys = ["ilvl", "stack", "reqlevel", "experience"];
-        let past: Vec<Ids> = (0..3)
-            .map(|field| {
-                drawn
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, d)| past_the_rule([&d.1, &d.2, &d.3][field]))
-                    .map(|(n, _)| format!("i{n}"))
-                    .collect()
-            })
-            .collect();
+        let expected: Vec<[Expect; 4]> = drawn.iter().map(|d| d.1).collect();
         let (corpus, scope) = fixture(drawn.into_iter().map(|d| d.0).collect());
         let request = json!({ "scope": { "realm": "pc" }, "query": { "text": "true()" },
-            "view": { "counts": { "keys": keys, "limit": 20 } } });
+            "view": { "counts": { "keys": KEYS, "limit": 20 } } });
         let document = run(&corpus, &request).map_err(TestCaseError::fail)?;
         let mut follow = |r: &Value| run(&corpus, r);
         check_routes(&document, &scope, &mut follow).map_err(TestCaseError::fail)?;
         let tables = document["view"]["counts"]["tables"].as_array().ok_or("no tables").map_err(TestCaseError::fail)?;
-        prop_assert_eq!(tables.len(), keys.len());
+        prop_assert_eq!(tables.len(), KEYS.len());
         let mut cache = HashMap::new();
         for (at, table) in tables.iter().enumerate() {
             let mut partition = Ids::new();
-            let mut undecided = Ids::new();
             for bucket in table["buckets"].as_array().into_iter().flatten() {
                 let ids = route_ids(bucket, &scope, &mut follow, &mut cache).map_err(TestCaseError::fail)?;
                 prop_assert!(partition.is_disjoint(&ids), "buckets overlap: {}", table);
-                if bucket["bucket"] == "undecided" {
-                    undecided.extend(ids.iter().cloned());
-                }
+                let says = Expect::of(bucket).map_err(TestCaseError::fail)?;
+                let bodies: Ids = expected
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, e)| e[at] == says)
+                    .map(|(n, _)| format!("i{n}"))
+                    .collect();
+                prop_assert_eq!(&ids, &bodies, "the bucket {} of {}", bucket, table["key"]);
                 partition.extend(ids);
             }
             prop_assert_eq!(&partition, &scope, "the buckets of {} are the matches", table["key"]);
-            if let Some(past) = past.get(at) {
-                prop_assert_eq!(&undecided, past, "past the rule, undecided: {}", table);
-            }
         }
     }
 }
