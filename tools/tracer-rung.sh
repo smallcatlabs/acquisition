@@ -197,11 +197,11 @@ check_rails() { # <what> <journal offset at its start> <expected sends>
 }
 
 # A failed apply ends the run with what a passing one keeps: the jobs
-# (saved as the apply returned), the daemon's report, its log. Then the
-# daemon is stopped: the queue is on disk (C45), and a daemon left up
-# would only refuse the next run.
+# (the list saved as the apply returned, the one judged: no later read
+# shows another state), the daemon's report, its log. Then the daemon is
+# stopped: the queue is on disk (C45), and a daemon left up would only
+# refuse the next run.
 fail_apply() { # <tag> <journal offset at cycle start> <ceiling>
-    "$ACQ" jobs >&2 || true
     check_rails "cycle ${1#c}" "$2" "$3" || true
     status_json >"$RUN_DIR/daemon-$1-status.json"
     stop_daemon || true
@@ -447,16 +447,27 @@ for c in $(seq 1 "$CYCLES"); do
     counted="no states to count"
     if [ -n "$states" ]; then
         IFS=$'\t' read -r job job_state done_n skipped_n failed_n cancelled_n <<<"$states"
-        # Each skipped request by name: the target as the apply job's
-        # result gives it, the protocol's form (it details the first ten).
+        # Each skipped request by name: a target, not empty, as the apply
+        # job's result gives it, the protocol's form (it details the first
+        # ten). The sentence's names and their count are one list; a result
+        # that cannot be read names none.
         names=
         named=0
-        skipped_words="$skipped_n skipped"
         if [ "$skipped_n" != 0 ]; then
             "$ACQ" result "$job" --json >"$RUN_DIR/result-$tag.json" 2>/dev/null || true
-            names=$(jq -r '[.skipped_children[]?.target | strings] | join(", ")' "$RUN_DIR/result-$tag.json" 2>/dev/null) || names=
-            named=$(jq '[.skipped_children[]?.target | strings] | length' "$RUN_DIR/result-$tag.json" 2>/dev/null) || named=0
-            if [ -n "$names" ]; then skipped_words="$skipped_n skipped ($names)"; fi
+            while IFS= read -r name; do
+                names="${names:+$names, }$name"
+                named=$((named + 1))
+            done < <(jq -r '.skipped_children[]?.target | strings | select(. != "")' "$RUN_DIR/result-$tag.json" 2>/dev/null || true)
+        fi
+        unnamed=$((skipped_n - named))
+        skipped_words="$skipped_n skipped"
+        if [ "$named" != 0 ] && [ "$unnamed" -gt 0 ]; then
+            skipped_words="$skipped_n skipped ($names; $unnamed not named)"
+        elif [ "$named" != 0 ]; then
+            skipped_words="$skipped_n skipped ($names)"
+        elif [ "$unnamed" -gt 0 ]; then
+            skipped_words="$skipped_n skipped ($unnamed not named)"
         fi
         counted="$done_n done, $skipped_words, $failed_n failed, $cancelled_n cancelled"
     fi
@@ -471,15 +482,19 @@ for c in $(seq 1 "$CYCLES"); do
         echo "*** cycle $c: no states to count: $why" >&2
         fail_apply "$tag" "$cycle_offset" "$ceiling"
     fi
+    # Each judgment of the requests that fails says so, and then the run
+    # stops: a shortfall of names is said where a request also failed.
+    judged=pass
     if [ "$applied" != 0 ] || [ "$job_state" != done ] || [ "$failed_n" != 0 ] || [ "$cancelled_n" != 0 ] ||
         [ $((done_n + skipped_n)) != "$logical" ]; then
         echo "*** cycle $c: the apply exited $applied and job $job's state is $job_state; a cycle passes where the apply exits 0, its job is done, none failed, none cancelled, and done plus skipped equal the requests" >&2
-        fail_apply "$tag" "$cycle_offset" "$ceiling"
+        judged=stop
     fi
     if [ "$named" != "$skipped_n" ]; then
         echo "*** cycle $c: the apply job's result names $named of its $skipped_n skipped (result-$tag.json); a cycle passes where its line names each" >&2
-        fail_apply "$tag" "$cycle_offset" "$ceiling"
+        judged=stop
     fi
+    [ "$judged" = pass ] || fail_apply "$tag" "$cycle_offset" "$ceiling"
     check_rails "cycle $c" "$cycle_offset" "$ceiling"
     save_status "$tag"
     stop_daemon || stop "cycle $c: its lifetime stopped the run"

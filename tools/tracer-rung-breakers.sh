@@ -5,9 +5,10 @@
 # says each cycle in one sentence; a selection asked of the driver is
 # refused before anything is made; a failed apply's own words are in the
 # bundle, with the policy still as found and no states counted; a cycle
-# whose requests are not each done or skipped stops, its sentence
-# counting the failed, the cancelled or the skipped (C234, a cycle's
-# every request accounted for), and no daemon starts after it; and a run
+# whose requests are not each done or skipped, or whose skipped fetches
+# are not each named, stops, its sentence counting the failed, the
+# cancelled or the skipped (C234, a cycle's every request accounted
+# for), and no daemon starts after it; and a run
 # whose cycle would pass its stated bound starts no daemon for it, while
 # a live run with no terminal and no bound is refused before anything is
 # made (C228). A fault is one text changed in a copy of the driver
@@ -31,15 +32,14 @@ fails=0
 ok() { echo "ok   $1"; }
 bad() { echo "FAIL $1"; echo "$OUT" | grep -v '^    ' | tail -n 12 | sed 's/^/     /'; fails=$((fails + 1)); }
 
-# drift <old> <new>: the driver with one text replaced, which must occur
-# exactly once; no arguments is the driver as it is.
+# drift [<old> <new>]...: the driver with each text replaced, each of
+# which must occur exactly once; no arguments is the driver as it is.
 drift() {
     python3 -I - "$here/tools/tracer-rung.sh" "$copy" "$@" <<'PY' || { echo "FAIL the drift found no single place for: ${1:-}"; exit 1; }
 import sys
-src, dst, *pair = sys.argv[1:]
+src, dst, *pairs = sys.argv[1:]
 text = open(src).read()
-if pair:
-    old, new = pair
+for old, new in zip(pairs[::2], pairs[1::2]):
     if text.count(old) != 1:
         sys.exit(1)
     text = text.replace(old, new)
@@ -86,25 +86,33 @@ if [ "$RC" = 0 ] && [ "$lines" -gt 1 ] && [ "$lines" = "$(wc -l <"$B/cycles.tsv"
 # The apply's line in the driver: a case edits the plan's file before
 # it, or cancels its job beside it.
 APPLY='    acq refresh --apply="$plan" 2>"$RUN_DIR/apply.fifo" | tee "$RUN_DIR/apply-$tag.txt" | report || applied=$?'
-# rewrite <jq on the fetch of dump>: a drift that rewrites the plan's file
-# before its apply, as apply_loop.rs's tests do: the fetch of the plain
-# tab `dump` edited, the quote (which names each job it priced) removed
-# with the edit. A cycle with no fetch of `dump` applies as compiled.
+# rewrite <jq on each action> [<old> <new>]...: a drift that rewrites the
+# plan's file before its apply, as apply_loop.rs's tests do: the fetch of
+# the plain tab `dump` (and of `cur1`, where a case names it) edited, the
+# quote (which names each job it priced) removed with the edit, and any
+# further drift beside it. A cycle with no fetch of `dump` applies as
+# compiled.
 rewrite() {
     local edit
     edit=$(cat <<EOF
     if jq -e 'any(.plan.actions[]; .id == "dump")' "\$plan" >/dev/null; then
-        jq '.plan |= (del(.quote) | .actions |= map(if .id == "dump" then $1 else . end))' "\$plan" >"\$plan.edit" && mv "\$plan.edit" "\$plan"
+        jq '.plan |= (del(.quote) | .actions |= map($1))' "\$plan" >"\$plan.edit" && mv "\$plan.edit" "\$plan"
     fi
 EOF
     )
-    drift "$APPLY" "$edit"$'\n'"$APPLY"
+    shift
+    drift "$APPLY" "$edit"$'\n'"$APPLY" "$@"
 }
+# A fetch the stored listing does not name, skipped (C231); and one of a
+# substash of a plain tab, which the stored rows cannot refuse (C164)
+# and the mock answers 404: sent, and failed.
+GONE='.id = "gone"'
+SUBSTASH='.action = "fetch_substash" | .parent = .id | .id = "no-such-substash"'
 
 name="a cycle with a failed request stops, its sentence saying so, and no daemon starts after it (C234)"
 # a substash of the plain tab, which the stored rows cannot refuse (C164)
 # and the mock answers 404: sent, and failed
-rewrite '(.action = "fetch_substash" | .parent = "dump" | .id = "no-such-substash")'
+rewrite "if .id == \"dump\" then $SUBSTASH else . end"
 run
 n=$(stopped_at)
 if [ "$RC" = 1 ] && ! passed && said "^cycle $n: [0-9]+ requests: [0-9]+ done, 0 skipped, 1 failed, 0 cancelled; " &&
@@ -133,14 +141,34 @@ if [ "$RC" = 1 ] && ! passed && said "^cycle $n: [0-9]+ requests: [0-9]+ done, [
 name="a cycle that skipped a fetch names it, one send under its ceiling, and still stops at the rails"
 # a tab the account's stored listing does not name: skipped, never sent
 # (C231); its sends fall one short of the ceiling the rails still want
-rewrite '.id = "gone"'
+# its requests pass: no judgment of them refused it ("a cycle passes
+# where" is each such refusal's), so the stop is the rails'
+rewrite "if .id == \"dump\" then $GONE else . end"
 run
 n=$(stopped_at)
 line=$(printf '%s\n' "$OUT" | grep -E "^cycle $n: .*; [0-9]+ sends? under a ceiling of [0-9]+$" | tail -1)
 re='^cycle [0-9]+: ([0-9]+) requests: ([0-9]+) done, 1 skipped \(Standard/gone\), 0 failed, 0 cancelled; ([0-9]+) sends under a ceiling of ([0-9]+)$'
 if [ "$RC" = 1 ] && ! passed && [[ $line =~ $re ]] && [ $((BASH_REMATCH[2] + 1)) = "${BASH_REMATCH[1]}" ] &&
     [ $((BASH_REMATCH[3] + 1)) = "${BASH_REMATCH[4]}" ] && [ -s "$B/result-c$n.json" ] &&
-    said "did not end on its ceiling" && after_stop "$n"; then ok "$name"; else bad "$name"; fi
+    ! said "a cycle passes where" && said "did not end on its ceiling" && after_stop "$n"; then ok "$name"; else bad "$name"; fi
+
+name="a skipped fetch whose result gives an empty target is not named, and the cycle stops before the rails"
+# the result's one row carries an empty target: a name is a target, not empty
+RESULT='"$ACQ" result "$job" --json >'
+rewrite "if .id == \"dump\" then $GONE else . end" "$RESULT" "echo '{\"skipped_children\": [{\"target\": \"\"}]}' >"
+run
+n=$(stopped_at)
+if [ "$RC" = 1 ] && ! passed && said "^cycle $n: [0-9]+ requests: [0-9]+ done, 1 skipped \(1 not named\), 0 failed, 0 cancelled; " &&
+    said "result names 0 of its 1 skipped" && said "cycle $n failed; the daemon is stopped" && after_stop "$n"; then ok "$name"; else bad "$name"; fi
+
+name="an unreadable result names none, and the shortfall is said beside a failed request"
+# the result file left empty, and the fetch of cur1 failing beside the skip
+rewrite "if .id == \"dump\" then $GONE elif .id == \"cur1\" then $SUBSTASH else . end" "$RESULT" ': >'
+run
+n=$(stopped_at)
+if [ "$RC" = 1 ] && ! passed && said "^cycle $n: [0-9]+ requests: [0-9]+ done, 1 skipped \(1 not named\), 1 failed, 0 cancelled; " &&
+    said "result names 0 of its 1 skipped" && said "none failed, none cancelled, and done plus skipped equal the requests" &&
+    after_stop "$n"; then ok "$name"; else bad "$name"; fi
 
 name="a selection asked of the driver is refused before anything is made"
 for flag in --tabs --characters --max-age; do
