@@ -1,10 +1,9 @@
 # desktop-refresh — The desktop window refreshes an account
 
 A Fable design for issue #575, slice B of
-`roadmap/briefs/desktop-design.md`, revised after its review
-(`roadmap/reviews/desktop-refresh-brief-4e98f8f32.md`). Nothing is
-built. The first section is for the owner, the rest for the session
-that writes the build briefs.
+`roadmap/briefs/desktop-design.md`, revised after its review.
+Nothing is built. The first section is for the owner, the rest for
+the session that writes the build briefs.
 
 ## To the owner, in plain words
 
@@ -27,45 +26,41 @@ what holds its requests. Once the bar shows one refresh, another is
 found within a second.
 
 **Why this is small.** The window starts a refresh with the function
-the terminal calls, learns progress by asking once a second as the
-terminal's wait and an agent's `job_status` do, and sees new items
-because it already checks the store before every answer. No request
-on the wire changes, no crate gains an edge, and the window holds no
-token and sends nothing to GGG.
+the terminal calls, learns progress by asking once a second as an
+agent's `job_status` does, and already checks the store before every
+answer. No request on the wire changes, no crate gains an edge, and
+the window holds no token and sends nothing to GGG.
 
 **Two things are yours before step 1**: what Update fetches, and
 whether the window may replace a daemon of another build.
 
 ## 1. What exists that the refresh uses
 
-- **The start.** `Opened::plan` and `Opened::apply_to_land`
-  (`crates/acquisition-verbs/src/refresh.rs`) compile the stored
-  policy for one realm and league and submit one `apply` job. A
-  missing policy and a league it does not cover are refused in shared
-  words. C111 (a plan spends each request once): an action is spent
-  where its fetch landed after the plan was compiled or the daemon
-  already holds the request; the frontend checks before it submits,
-  and two applies racing both send.
-- **The door.** `Frontend::human("desktop")`, built today: `connect`
-  starts the `acqd` beside the program where none runs (C82, one
-  installation); `observe` and `attach` never start one (C10).
-- **Progress.** `jobs::wait` (`crates/acquisition-verbs/src/jobs.rs`)
-  hands its caller a `Progress`: the job, its children counted by
-  state, the closures that hold it.
-- **The end.** `Frontend::result` answers from the job alone, from
-  the daemon or the ledger on disk (C45, the ledger answers).
-  `Opened::landed` adds the store's changes and what is left, and
-  needs the plan and the store's status at the submit.
-- **Stop.** `Frontend::cancel` takes a job's id, of any account, and
-  cascades to waiting children.
-- **A store that moves.** `Window::ask` checks the corpus before
-  every answer and makes the next from the one it holds; every drawn
-  answer carries its basis (C98, one basis per answer;
-  `crates/acquisition-window/src/document.rs`).
+All in `crates/acquisition-verbs/src/` but the last.
 
-Missing, in the verbs crate and not on the wire: one reading of
-progress outside `wait`'s loop, and the sentences, which the CLI
-makes. Find first:
+- **The start.** `Opened::plan` and `Opened::apply_to_land` compile
+  the stored policy for one realm and league and submit one `apply`
+  job; a missing policy and a league it does not cover are refused in
+  shared words. C111 (a plan spends each request once): an action is
+  spent where its fetch landed after the plan was compiled or the
+  daemon already holds the request; the frontend checks before it
+  submits, and two applies racing both send.
+- **The door.** `Frontend::human("desktop")`: `connect` starts the
+  `acqd` beside the program where none runs (C82, one installation);
+  `observe` and `attach` never start one (C10).
+- **The end.** `Frontend::result` answers from the job alone, from
+  the daemon or the ledger on disk (C45). `Opened::landed` adds the
+  store's changes and what is left, and needs the plan and the
+  store's status at the submit.
+- **Stop.** `Frontend::cancel` takes a job's id, of any account.
+- **A store that moves.** `Window::ask` checks the corpus before
+  every answer; every drawn answer carries its basis (C98, one basis
+  per answer; `crates/acquisition-window/src/document.rs`).
+
+Missing, in the verbs and not on the wire: a `Progress` (the job,
+its children by state, the closures that hold it) read outside
+`jobs::wait`'s loop, and the sentences, which the CLI makes. Find
+first:
 `git grep -n 'progress_line\|children_line\|closure_words\|job_report\|changes_line\|remaining_line' -- crates/acquisition-cli/src`.
 
 ## 2. The design
@@ -106,16 +101,12 @@ The program reads the daemon at three moments and no other:
 C3's clock, as coded: a connection stamps the daemon's activity at
 its start and its end, and the exit wants an hour since the stamp
 (`git grep -n mark_activity -- crates/acquisition-daemon/src`). A
-timer that looked would hold a daemon up for as long as a window is
-open.
+timer that looked would keep a daemon up while a window is open, and
+so would a subscription, for under a second gained (#15).
 
 A refresh that ended stays in the bar with its report until the
 person dismisses it (`POST /update/dismiss`) or clicks Update. No
 timer removes it. A restarted program watches what is open then.
-
-*A subscription is not proposed.* A person would gain under a second;
-the window would hold a connection, which keeps a daemon up, and owe
-a reconnect when one is replaced (#15).
 
 *What a reading costs.* `tally` cannot ask for one parent's children:
 it pages the daemon's whole list, every state and account, newest
@@ -133,10 +124,9 @@ the bar already set for a search (C229).
 
 ### 2.3 What it shows
 
-Running: the terminal's sentence,
-`30/112 done, 2 running, 80 waiting, next in ~343s (stash waits)`,
-then each closure in the daemon status's words, so a wait reads as
-GGG's pace or a closure, never a hang.
+Running: the terminal's sentence (`30/112 done, 2 running, 80
+waiting, next in ~343s`), then each closure in the daemon status's
+words, so a wait reads as GGG's pace or a closure, never a hang.
 
 Ended: two reports, never merged.
 
@@ -145,8 +135,8 @@ Ended: two reports, never merged.
   first ten with their reason (C231, a job the stored facts made moot
   ends skipped and is no failure); the first ten failed children with
   target and error; the way on in words. The window offers Update
-  again and Sign in, any other way stays words, and a Cloudflare
-  block offers nothing that sends (invariant 3, the daemon's).
+  again and Sign in; a Cloudflare block offers nothing that sends
+  (invariant 3, the daemon's).
 - *What only the window that submitted it adds*: "changed in the
   account since your click", which counts every writer's changes and
   is never called the refresh's, and what is left. A refresh started
@@ -178,62 +168,53 @@ leaves that to a sitting.
 
 Step 2 owes no reading of memory: the window's 40 landings at a
 million items are read (`audits/corpus-layout-2026-12/STEPS.md`, "The
-resident programs"). It owes one of time, with that driver
-(`audits/corpus-memory-2026-12/resident.py desktop landing`) at the
-owner's size: the table reads an ask after a landing at 1,072 and
-2,842 ms at a million, and N23 lets 15 tabs land in ten seconds.
+resident programs"). It owes one of time at the owner's size, with
+that driver's `desktop landing`: an ask after a landing read 1,072
+and 2,842 ms at a million, and N23 lets 15 tabs land in ten seconds.
 
 ### 2.6 Reaching a daemon
 
 - Only a click (Update, Sign in) starts `acqd`, in 58 ms
   (`audits/hindsight-2026-12/README.md`). No connection is held.
-- A daemon of another build is decision 2. Recommended: before any
-  door, the program compares the `acqd` beside it with the
-  `FileIdentity` it took at its start (`same_file_as`). Changed, this
-  window is from before an update: it says to close and reopen it and
-  touches nothing. Unchanged, it opens the door that never replaces
-  and, on a mismatch, the replacing door only where the client's
-  `Verdict` has `world` and `provider` true and an `artifact` that
-  does not match. Another world or provider, or a contract that
-  differs over a matching artifact, is refused in the mismatch's own
-  words. `Verdict` alone cannot tell an old window from an old
-  daemon (both read `artifact: Different`), so the kept identity is
-  the one new value. Test:
-  `a_window_from_before_an_update_replaces_nothing`, staged as
-  `crates/acquisition-cli/tests/daemon_observe.rs` stages `acq`: the
-  sibling swapped, a daemon with an open job keeps its pid and job.
+- A daemon of another build is decision 2, which rules each
+  dimension of the client's `Verdict`. Recommended: before any door,
+  the program compares the `acqd` beside it with the `FileIdentity`
+  it took at its start (`same_file_as`). Changed, this window is from
+  before an update: it says to close and reopen it, and touches
+  nothing. Unchanged, a click replaces only a daemon whose `world`
+  and `provider` match and whose `artifact` does not. `Verdict` alone
+  cannot tell an old window from an old daemon (both read `artifact:
+  Different`); the kept identity is the one new value. Test:
+  `a_window_from_before_an_update_replaces_nothing` (the sibling
+  swapped; a daemon with an open job keeps its pid and its job).
 - A GUI-hosted daemon stays refused. A tree build opens the mock
-  (C88). Closing the window stops nothing (C27, a client that
-  disappears leaves its jobs).
+  (C88). Closing the window stops nothing (C27).
 
 ### 2.7 With no login
 
 With no account on disk the program refuses at its start, as today,
-until step 4, then opens on Sign in. With an account and no session,
-reading works and Update is refused `not_logged_in` in the verbs'
-words. Sign in is `POST /login` over `auth_start`: the program opens
-the URL in the person's own browser, as `acq auth` does; `GET /login`
-reads `auth_status`; at success the verbs open the account's files
-and the window stands in it. The daemon's flow does not change, the
-window holds no token (invariant 5) and the navigation is the
-browser's (invariant 1).
+until step 4, then opens on Sign in. With an account and no session
+it reads, and Update is refused in the verbs' words. Sign in is
+`POST /login` over `auth_start`: the program opens the URL in the
+person's own browser, as `acq auth` does, and `GET /login` reads
+`auth_status`. The daemon's flow does not change, the window holds
+no token (invariant 5) and the navigation is the browser's
+(invariant 1).
 
 ## 3. What it deliberately does not do
 
-- No subscription, pushed feed, correlation ids or shared "resident"
-  unit (C206, what a resident may keep).
-- No change to the protocol, no new crate edge (C208).
+- No subscription, pushed feed or correlation ids; no change to the
+  protocol and no new crate edge (C208).
 - No send without a click: no timer that updates, no loop of rounds.
-- No reordering, no jobs page, no logout, no account switcher,
-  nothing that stops a daemon.
-- No policy editor (#302), no ticked tabs.
-- No league the store does not hold: a new one is `--league` at the
-  launch.
+- No reordering, jobs page, logout or account switcher, and nothing
+  that stops a daemon.
+- No policy editor (#302), no ticked tabs, and no league the store
+  does not hold: a new one is `--league` at the launch.
 
 ## 4. The build steps
 
-Each has a brief of its own (C174, a brief carries commands) and ends
-with a seat, then the owner's sitting, in the mock world.
+Each has a brief of its own and ends with a seat, then the owner's
+sitting, in the mock world.
 
 1. **Update, its bar, Stop and its end**, for a refresh the window
    starts. Step 1 builds the verbs' reading and sentences (the CLI
@@ -251,10 +232,10 @@ with a seat, then the owner's sitting, in the mock world.
    gate at that commit, or keeps it and files an issue (C154). Find
    first: `git ls-files 'crates/acquisition-cli/*web*'
    crates/acquisition-cli/tests/browser.rs`. C168 (a page
-   writes intent as the verbs write it) is pinned by the pages' four
-   `c168_` tests alone, and the window writes nothing: the write's
-   rules stay held at the verbs; the page's half (the form names the
-   revision it replaces) would stand with no page and no pin
+   writes intent as the verbs write it) is pinned by the pages'
+   `c168_` tests alone and the window writes nothing: the write's
+   rules stay held at the verbs, and the page's half (the form names
+   the revision it replaces) would have no page and no pin
    (decision 10).
 
 ## 5. Done when
@@ -269,10 +250,9 @@ before step 5's. Decisions 3, 4, 5, 7 and 9 hold up no step.
 
 - Nothing was run: that `apply_to_land` works over handles opened
   read-only is read from the code.
-- The reading's cost is two recorded sizes, not a measurement; the
-  daemon's locks around a list page were not read.
+- The daemon's locks around a list page.
 - Whether a replaced daemon's queue is taken up across a changed
   contract.
-- Windows: a daemon started by a program with no console. macOS: one
-  started from a window opened in the Finder, and the keychain.
-- How moving rows feel; the owner's sitting at the read-only window.
+- Windows and macOS: a daemon started by a program with no console
+  or from the Finder; the keychain.
+- How moving rows feel.
