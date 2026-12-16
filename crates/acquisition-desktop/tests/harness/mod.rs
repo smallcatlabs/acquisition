@@ -3,7 +3,9 @@
 //! included here by `#[path]` and re-exported whole, with the seeded
 //! world and the browser-driven check's client beside it. What stays here
 //! has one consumer: `acq-desktop` started under the harness's one
-//! isolation list over the seeded world, and the world's long tab.
+//! isolation list over the seeded world, and the world's long tab; and
+//! for a click on Update, the program started as a person starts it, a
+//! mock daemon and a logged-in account with a sync policy.
 #![allow(dead_code, unused_imports)] // each test uses the slice it needs
 
 #[path = "../../../acquisition-client/tests/harness/mod.rs"]
@@ -184,16 +186,37 @@ pub fn start(world: &Path, more: &[&str]) -> Desktop {
 /// [`start`], the window over `account`, with `env` set last on its
 /// command.
 pub fn start_as(world: &Path, account: &str, more: &[&str], env: &[(&str, &str)]) -> Desktop {
-    use std::io::BufRead as _;
     let mut args = vec!["--no-window", "--account", account];
     args.extend(more);
-    let child = command(world, &args)
-        .envs(env.iter().copied())
+    let mut cmd = command(world, &args);
+    cmd.envs(env.iter().copied());
+    started(cmd, exe())
+}
+
+/// The program at `program`, this build's or a link of it, running
+/// `--no-window --account <account>` with `more` over the world at
+/// `base/store`, under the isolation of `base`, as a person starts it: a
+/// click reaches a daemon as `acq` does, starting one where none runs
+/// (no `ACQ_NO_SPAWN`; C233).
+pub fn start_clicking(program: &Path, base: &Path, account: &str, more: &[&str]) -> Desktop {
+    let mut args = vec!["--no-window", "--account", account];
+    args.extend(more);
+    let mut cmd = Command::new(program);
+    cmd.args(&args);
+    isolate(&mut cmd, base);
+    started(cmd, program)
+}
+
+/// `cmd` spawned, and the URL it prints first read: no wait but the hang
+/// ceiling (C137).
+fn started(mut cmd: Command, program: &Path) -> Desktop {
+    use std::io::BufRead as _;
+    let child = cmd
         .stdout(Stdio::piped())
         .stderr(Stdio::inherit())
         .spawn()
         .expect("spawning acq-desktop");
-    let mut proc = Proc(child, exe().to_path_buf());
+    let mut proc = Proc(child, program.to_path_buf());
     let mut stdout = std::io::BufReader::new(proc.0.stdout.take().expect("piped stdout"));
     let mut first = String::new();
     stdout
@@ -269,6 +292,46 @@ impl Desktop {
         assert_eq!(reply.status, 200, "POST ask {ask}: {}", reply.body);
         serde_json::from_str(&reply.body).unwrap_or_else(|e| panic!("{e}: {}", reply.body))
     }
+}
+
+/// The `acq` this build wrote beside the program (C82).
+pub fn acq_exe() -> PathBuf {
+    sibling(exe(), "acq")
+}
+
+/// `acq` with `args` under the isolation of `base`, the world at
+/// `base/store`, which must succeed: what it printed.
+pub fn acq(base: &Path, args: &[&str]) -> String {
+    let mut cmd = Command::new(acq_exe());
+    cmd.args(args);
+    isolate(&mut cmd, base);
+    let out = cmd.output().expect("spawning acq");
+    assert!(out.status.success(), "acq {args:?}: {}", text(&out));
+    String::from_utf8_lossy(&out.stdout).into_owned()
+}
+
+/// The mock daemon under `base`, the `acqd` beside the program, with
+/// `env` on its own command: the test owns it.
+pub fn daemon(base: &Path, env: &[(&str, &str)]) -> Proc {
+    start_daemon_with(&acq_exe(), &acqd_beside(exe()), base, env).0
+}
+
+/// `user` logged in at the mock through the daemon running under `base`,
+/// its pc Standard listing fetched and a sync policy over that league's
+/// tabs: what Update compiles a round from.
+pub fn logged_in(base: &Path, user: &str) {
+    login(&acq_exe(), base, Some(user), &[]);
+    acq(
+        base,
+        &[
+            "policy",
+            "set",
+            "--account",
+            user,
+            r#"{"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":"all","max_age_seconds":3600}}}}}"#,
+        ],
+    );
+    acq(base, &["stashes", "--account", user]);
 }
 
 /// A browser profile under the test's scratch.

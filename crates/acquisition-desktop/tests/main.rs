@@ -6,4 +6,5 @@ mod harness;
 
 mod launch;
 mod served;
+mod update;
 mod window;

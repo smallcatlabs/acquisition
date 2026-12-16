@@ -12,8 +12,9 @@ autotests = false
 # The desktop window (C202): a program that holds one account's corpus in
 # memory and serves one page that draws it. It opens the account through
 # the verbs' read-only door (C124), answers each ask with the window's
-# rules (C208), and serves on the loopback listener's guard (C207). It
-# connects to no daemon. Its dependencies are ones the CLI declares, at
+# rules (C208), and serves on the loopback listener's guard (C207). Only
+# a click on Update reaches a daemon, as `acq refresh --apply` does, through
+# the verbs (C232, C233). Its dependencies are ones the CLI declares, at
 # the same features; a feature pin stands in the CLI's one block (C84,
 # the artifact mismatch), never here.
 

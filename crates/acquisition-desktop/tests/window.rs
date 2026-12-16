@@ -4,7 +4,9 @@
 //! the harness starts and driven as a user's keys and pointer would. What
 //! the page draws is compared with what `POST /ask` answers for the same
 //! ask, so each check holds the page to the window's rules and holds no
-//! rule of its own.
+//! rule of its own. The refresh's check runs over a logged-in mock world
+//! with a daemon instead, and compares the page with what `GET /update`
+//! answers.
 
 use serde_json::{Value, json};
 
@@ -2908,4 +2910,188 @@ fn a_cell_cut_short_shows_its_whole_text_as_its_tooltip() {
         json!(0),
         "a cell's tooltip is not its text: {cells}"
     );
+}
+
+// ---- the refresh (C232, a click is a command typed at the terminal) -----
+
+/// The button that is Update, or Stop while a round is open.
+const UPDATE: &str = "document.getElementById('update')";
+
+/// The refresh's lines as the page draws them: each line's text and the
+/// key of the document it draws, in the page's order.
+const REFRESH_DRAWN: &str = "Array.from(document.querySelectorAll('#refresh > div'), (l) => [l.dataset.key, l.textContent])";
+
+/// The texts of a round's document with their keys, in the document's
+/// order (the verbs' golden, `fixtures/round.txt`, holds which and in
+/// what order): what the page draws of it.
+fn refresh_lines(document: &Value) -> Value {
+    Value::Array(
+        document
+            .as_object()
+            .expect("a document")
+            .iter()
+            .filter(|(_, value)| value.is_string())
+            .map(|(key, text)| json!([key, text]))
+            .collect(),
+    )
+}
+
+/// The page, once it has drawn `document`: its lines are the document's
+/// texts in its order and nothing else, shown only where there are any,
+/// and its button reads Stop exactly while the document says the round is
+/// open, Update otherwise.
+fn draws(page: &mut Page, document: &Value) {
+    let lines = refresh_lines(document);
+    let deadline = std::time::Instant::now() + harness::HANG;
+    while page.cdp.eval(REFRESH_DRAWN) != lines {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the page drew {} for {document}",
+            page.cdp.eval(REFRESH_DRAWN)
+        );
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    let label = if document["open"] == true {
+        "Stop"
+    } else {
+        "Update"
+    };
+    assert_eq!(
+        page.cdp.eval(&format!(
+            "[{UPDATE}.textContent, {UPDATE}.disabled, document.getElementById('refresh').hidden]"
+        )),
+        json!([label, false, lines.as_array().is_some_and(Vec::is_empty)]),
+        "{document}"
+    );
+}
+
+/// How many times the page has asked the program for the round.
+fn rounds_asked(page: &mut Page) -> Value {
+    page.cdp.eval(
+        "performance.getEntriesByType('resource').filter((e) => /\\/update(\\/stop)?$/.test(e.name)).length",
+    )
+}
+
+/// The page's next ask of the round that is held, the method and route
+/// it names checked: what it sent.
+fn held_round(page: &mut Page, desk: &Desktop, method: &str, route: &str) -> Value {
+    let held = page.cdp.held();
+    assert_eq!(
+        (
+            &held["params"]["request"]["method"],
+            &held["params"]["request"]["url"]
+        ),
+        (&json!(method), &json!(format!("{}{route}", desk.root()))),
+        "{held}"
+    );
+    held
+}
+
+/// What a held ask sent.
+fn sent(held: &Value) -> Value {
+    serde_json::from_str(
+        held["params"]["request"]["postData"]
+            .as_str()
+            .expect("a body"),
+    )
+    .expect("JSON")
+}
+
+/// The program's own reading of the round, for the test.
+fn reading(desk: &Desktop) -> (Value, String) {
+    let reply = desk.get("update");
+    assert_eq!(reply.status, 200, "{}", reply.body);
+    (serde_json::from_str(&reply.body).expect("JSON"), reply.body)
+}
+
+/// C232 and C187: a click on Update sends the address the page stands
+/// at, and the page's button is Stop as the round it answers is open; a
+/// reading the page asks for, held and answered with the program's own
+/// reading for the test (`GET /update`), as the list's checks compare
+/// with `POST /ask`, is drawn as that document's lines, the button Stop
+/// while it says the round is open; a click on Stop sends the job the
+/// page drew, and the round's end is drawn as the program then reads it,
+/// its report and what changed, the button Update. Once the round is over
+/// the page asks for nothing more (C233), and a reload draws the same
+/// lines. Before the click the round is read once, drawing nothing, and
+/// the button is Update. The round is held open by a daemon that sends no
+/// more after the setup (C25), and is read once before the Stop, so no
+/// second reading finds it stranded.
+#[test]
+fn the_refresh_draws_the_rounds_lines_and_its_button_is_stop_while_the_round_is_open() {
+    let scratch = harness::scratch("refresh");
+    let base = scratch.0.clone();
+    // the setup's sends: the login's three and the listing
+    let _daemon = harness::daemon(&base, &[("ACQ_MAX_SENDS", "4")]);
+    harness::logged_in(&base, "alice");
+    let desk = harness::start_clicking(harness::exe(), &base, "alice", &["--league", "Standard"]);
+    let mut page = Page::blank_holding(&harness::profile_of(&scratch));
+    size(&mut page, 1000, 600);
+    page.navigate(&desk.url);
+    page.cdp
+        .until("document.getElementById('league').options.length > 0");
+    page.cdp.until(&format!("!{UPDATE}.disabled"));
+    draws(&mut page, &json!({}));
+
+    page.cdp.hold("*/update*");
+    page.cdp.click(UPDATE);
+    let held = held_round(&mut page, &desk, "POST", "update");
+    assert_eq!(sent(&held), json!({ "address": address(&mut page) }));
+    page.cdp.let_go(&held);
+    page.cdp.until(&format!(
+        "{UPDATE}.textContent === 'Stop' && !{UPDATE}.disabled"
+    ));
+
+    let held = held_round(&mut page, &desk, "GET", "update");
+    let (open, body) = reading(&desk);
+    assert_eq!(open["open"], true, "{open}");
+    assert!(open["progress"].is_string(), "{open}");
+    page.cdp.fulfil(&held, "application/json", body.as_bytes());
+    draws(&mut page, &open);
+
+    page.cdp.click(UPDATE);
+    let held = loop {
+        // a reading the page's timer asked for before the click: the
+        // round as the program last said it
+        let held = page.cdp.held();
+        if held["params"]["request"]["method"] == "GET" {
+            page.cdp.fulfil(&held, "application/json", body.as_bytes());
+            continue;
+        }
+        break held;
+    };
+    assert_eq!(
+        held["params"]["request"]["url"],
+        json!(format!("{}update/stop", desk.root()))
+    );
+    assert_eq!(sent(&held), json!({ "job_id": open["job_id"] }));
+    page.cdp.hold_no_more();
+    page.cdp.let_go(&held);
+    page.cdp
+        .until(&format!("{UPDATE}.textContent === 'Update'"));
+    let (end, _) = reading(&desk);
+    assert_eq!(
+        (&end["job_id"], &end["open"]),
+        (&open["job_id"], &json!(false)),
+        "{end}"
+    );
+    assert!(
+        end["report"].is_string() && end["landed"].is_string(),
+        "{end}"
+    );
+    draws(&mut page, &end);
+
+    let asked = rounds_asked(&mut page);
+    std::thread::sleep(std::time::Duration::from_millis(2500));
+    assert_eq!(
+        rounds_asked(&mut page),
+        asked,
+        "the page asked again after the round was over"
+    );
+
+    page.cdp.call("Page.reload", json!({}));
+    page.loaded_again();
+    page.cdp.until(&format!("!{UPDATE}.disabled"));
+    assert_eq!(reading(&desk).0, end);
+    draws(&mut page, &end);
 }

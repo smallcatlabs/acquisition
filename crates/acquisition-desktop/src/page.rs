@@ -13,7 +13,7 @@
 //!   next ask, sent as the answer lands, so no answer arrives out of order
 //!   and none is discarded, and edits of one input waiting side by side
 //!   are one. A finder's ask goes beside them, the newest of one finder
-//!   alone answered.
+//!   alone answered, and so do the refresh's.
 //! - `draw.js` draws: a document in, the DOM out, by `textContent` and
 //!   attributes, never markup, a storage or a cookie.
 //! - `find.js` is the finder: the box, its list, the mark and the keys,
@@ -21,6 +21,12 @@
 //!   the column finder after the list's heads). It asks through the
 //!   asker, and its pick is an act.
 //! - `listen.js` listens: an event in, an act or the rows wanted out.
+//! - `update.js` is the refresh (C232, Update is `acq refresh --apply`):
+//!   its lines, the round's document's texts in its order, whatever
+//!   they are, its one
+//!   button, Update or Stop while the round is open, and the page's one
+//!   timer, which reads the round again when its document says and never
+//!   else. It asks through the asker.
 
 /// The page, at `GET /`. Its files are named relative to it, so each
 /// resolves under the token.
@@ -53,6 +59,11 @@ const FILES: &[(&str, &str, &str)] = &[
         "listen.js",
         "text/javascript; charset=utf-8",
         include_str!("page/listen.js"),
+    ),
+    (
+        "update.js",
+        "text/javascript; charset=utf-8",
+        include_str!("page/update.js"),
     ),
 ];
 

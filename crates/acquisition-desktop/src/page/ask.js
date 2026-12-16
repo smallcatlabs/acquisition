@@ -18,13 +18,16 @@
 // said, and what waits is sent as after any answer. A finder's ask
 // (`find`) goes beside all this and moves no address: the newest ask of
 // one finder is the only one answered, an older one and one let go
-// (`unfind`) being retired, their replies read by nobody. As its
+// (`unfind`) being retired, their replies read by nobody. The refresh's
+// asks (`update`) go beside them too, and move no address. As its
 // script starts, the page says it is there (`here`), and as it leaves,
 // that it leaves (`bye`), and decides nothing from either: what they mean
 // is the program's.
 'use strict';
 
 const Asker = (() => {
+  // what a page says of an ask the program did not answer
+  const NOT_ANSWERING = 'The window\'s program is not answering: it may have been stopped.';
   // the address the URL's fragment holds as the page opens, sent unread
   let address = '';
   try {
@@ -113,7 +116,7 @@ const Asker = (() => {
         if (waiting.length > 0 || rowsAsked) send();
       }, () => {
         flying = false;
-        failed('The window\'s program is not answering: it may have been stopped.');
+        failed(NOT_ANSWERING);
       });
   }
 
@@ -172,5 +175,25 @@ const Asker = (() => {
         });
     },
     unfind,
+    // the address the page holds, as the next ask sends it
+    address() {
+      return address;
+    },
+    // an ask of the refresh's (`update.js`): `route` read with no
+    // `body`, or sent `body`; a promise of whether it was answered and
+    // its answer, a program that does not answer being a refusal's words
+    update(route, body) {
+      const asked = body === undefined ? {} : {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      };
+      return fetch(route, asked)
+        .then((reply) => reply.json().then((answer) => ({ ok: reply.ok, body: answer })))
+        .catch(() => ({
+          ok: false,
+          body: { words: NOT_ANSWERING },
+        }));
+    },
   };
 })();

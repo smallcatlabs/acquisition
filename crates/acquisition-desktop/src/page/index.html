@@ -8,6 +8,7 @@
 <script src="assets/ask.js" defer></script>
 <script src="assets/find.js" defer></script>
 <script src="assets/listen.js" defer></script>
+<script src="assets/update.js" defer></script>
 </head>
 <body>
 <header id="bar">
@@ -18,7 +19,9 @@
   </select>
   <nav id="searches" role="tablist" aria-label="Searches"></nav>
   <button id="adds" type="button" title="Add a search" aria-label="Add a search">+</button>
+  <button id="update" type="button" disabled>Update</button>
 </header>
+<div id="refresh" role="status" aria-label="Refresh" hidden></div>
 <main>
   <section id="form-pane" class="pane" aria-label="Search">
     <form id="form" autocomplete="off"></form>

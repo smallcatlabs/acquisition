@@ -12,23 +12,39 @@
 //!
 //! - **One account, opened read-only** (C124, a reader never migrates): the
 //!   account is resolved once at the start, as every human frontend
-//!   resolves one (`Frontend::human`, `Frontend::account`, `--account`),
+//!   resolves one (`Frontend::window`, `Frontend::account`, `--account`),
 //!   and opened by the verbs' read-only door (`Account::open_read_only`).
-//!   A refusal is printed before anything is bound. The program connects
-//!   to no daemon and writes nothing to the store.
-//! - **Six routes under the token** (C138, the listener; C207, its one
+//!   A refusal is printed before anything is bound. The program writes
+//!   nothing to the store, and reaches a daemon only at a click.
+//! - **Update is `acq refresh --apply`** (C232, a click in the window is a
+//!   command typed at the terminal): the league the window stands in
+//!   refreshed under the account's stored sync policy, one round a click
+//!   (`acquisition_verbs::Round`), in the terminal's sentences. Only a
+//!   click reaches a daemon, through the window's door
+//!   (`Frontend::window`, C233): `acq`'s use door whole, which starts
+//!   `acqd` where none runs, unless the `acqd` beside the program is no
+//!   longer the file it was when the window opened, which is said and
+//!   reaches none. The program holds no connection, and asks the daemon
+//!   nothing while it watches no refresh, so it never keeps one from its
+//!   idle exit (C3). Closing the window stops no refresh (C27).
+//! - **Nine routes under the token** (C138, the listener; C207, its one
 //!   guard): `GET /` the page, `GET /assets/<name>` its files, compiled
 //!   in ([`page`]), `POST /ask`, an [`Ask`] in and a
 //!   [`acquisition_window::Document`] out, `POST /find`, a finder's
-//!   words in and its entries out ([`acquisition_window::find`]), and
+//!   words in and its entries out ([`acquisition_window::find`]),
 //!   `POST /here` and `POST /bye`, which the page sends as its script
-//!   starts and as it leaves ([`launch::Presence`]). The ask and the
-//!   find are POSTs for their bodies and write nothing. A body that is
-//!   no ask or no find, or one that fails, answers `{"kind", "words"}`
-//!   with a failing status. The window, the facts and the intent stand
-//!   behind one lock, and an ask runs on a blocking thread at
-//!   `acquisition_store::now()`; a find reads none of them and takes no
-//!   lock.
+//!   starts and as it leaves ([`launch::Presence`]), and the refresh's
+//!   three, each one call of the round's, each answering the round's
+//!   document (`acquisition_verbs::RoundDocument`), `{}` before any
+//!   click: `POST /update`, the window's address in (Update), `GET
+//!   /update`, one reading, and `POST /update/stop`, the round's job in
+//!   (Stop). The ask and the find are POSTs for their bodies and write
+//!   nothing. A body that is no ask, no find or no click, or one that
+//!   fails or is refused, answers `{"kind", "words"}` with a failing
+//!   status. The window, the facts and the intent stand behind one lock,
+//!   and an ask runs on a blocking thread at `acquisition_store::now()`;
+//!   a find reads none of them and takes no lock. The round stands behind
+//!   a lock of its own, which no ask takes.
 //! - **The address is the URL's fragment** (C16, a page's identity is its
 //!   URL): the page sends it unread and writes each answer's back.
 //!   `--league` makes the address the window opens at, by asking the
@@ -54,7 +70,8 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use acquisition_verbs::frontend::{Frontend, Opened};
+use acquisition_verbs::frontend::{Account, Frontend, Opened};
+use acquisition_verbs::{Round, RoundDocument};
 use acquisition_window::find::Find;
 use acquisition_window::{Act, Ask, League, Wanted, Window};
 use anyhow::{Context as _, Result};
@@ -72,8 +89,16 @@ mod page;
 /// writes no intent.
 const VIA: &str = "desktop";
 
-/// Your items in a window of their own: search, browse and read them,
-/// reading this computer's store and sending nothing to Path of Exile.
+/// The name of the button that is `acq refresh --apply` (C232), as a
+/// refusal names it.
+const UPDATE: &str = "Update";
+
+/// A click on Update in a window that stands in no league.
+const NO_LEAGUE: &str = "Update refreshes the league the window stands in: choose a league first";
+
+/// Your items in a window of their own: search, browse and read them from
+/// this computer's store, and bring the league on screen up to date with
+/// Update, as `acq refresh --apply` does.
 #[derive(Parser)]
 #[command(name = "acq-desktop", version)]
 struct Args {
@@ -122,15 +147,19 @@ async fn main() -> ExitCode {
 }
 
 /// The program's spellings for the one maker of a fault's words
-/// (`acquisition_verbs::ways::fault_words`, C11, C116): its own flags, and
-/// for what only a terminal does, the CLI's command, which the person who
-/// has this program has too.
+/// (`acquisition_verbs::ways::fault_words`, C11, C116): its own flags, its
+/// one button, Update, for the refresh it is (C232), and for what only a
+/// terminal does, the CLI's command, which the person who has this
+/// program has too.
 struct Spelled;
 
 impl acquisition_verbs::ways::Spelling for Spelled {
     fn way(&self, way: &acquisition_verbs::refusal::Way) -> Option<String> {
+        use acquisition_verbs::refusal::Way;
         match way {
-            acquisition_verbs::refusal::Way::Accounts => Some("`acq accounts`".into()),
+            Way::Accounts => Some("`acq accounts`".into()),
+            // the button that is `acq refresh --apply` (C232)
+            Way::RefreshPlan { .. } | Way::RefreshApply { .. } => Some(UPDATE.into()),
             _ => None,
         }
     }
@@ -174,13 +203,17 @@ struct Held {
 }
 
 /// What the routes share: what every ask reads, whether a page is there
-/// ([`launch::Presence`]), and what a document says of the store where it
+/// ([`launch::Presence`]), what a document says of the store where it
 /// lists no league of the account's items, made once at the start
-/// (`Frontend::no_league_held`).
+/// (`Frontend::no_league_held`), the account a click refreshes, and the
+/// round the last Update started, none before any click, behind a lock
+/// of its own that a reading holds across its contact with the daemon.
 struct Shared {
     held: Mutex<Held>,
     presence: launch::Presence,
     no_league_held: String,
+    account: Account,
+    round: tokio::sync::Mutex<Option<Round>>,
 }
 
 type Desk = Arc<Shared>;
@@ -190,7 +223,7 @@ async fn run(args: Args) -> Result<()> {
     // is loaded now, on a thread of its own: a person's first keystroke
     // in a finder waits for no table
     tokio::task::spawn_blocking(acquisition_window::find::warm);
-    let frontend = Frontend::human(VIA)?;
+    let frontend = Frontend::window(VIA)?;
     let account = frontend.account(args.account.as_deref())?;
     let opened = account.open_read_only()?;
     let no_league_held = frontend.no_league_held(&account);
@@ -231,6 +264,8 @@ async fn run(args: Args) -> Result<()> {
         held: Mutex::new(Held { window, opened }),
         presence: launch::Presence::new(),
         no_league_held,
+        account,
+        round: tokio::sync::Mutex::new(None),
     });
     let presence = desk.presence.clone();
     let listener = acquisition_loopback::bind().await?;
@@ -243,6 +278,8 @@ async fn run(args: Args) -> Result<()> {
         .route("/find", post(find))
         .route("/here", post(here))
         .route("/bye", post(bye))
+        .route("/update", get(read).post(update))
+        .route("/update/stop", post(stop))
         .guarded(desk);
     launch::serve(app, &url, opener, presence).await
 }
@@ -372,6 +409,109 @@ async fn here(State(desk): State<Desk>) -> StatusCode {
 async fn bye(State(desk): State<Desk>) -> StatusCode {
     desk.presence.left();
     StatusCode::NO_CONTENT
+}
+
+/// `POST /update`, a click on Update (C232: `acq refresh --apply` for
+/// the league the window stands in, the address in the body's
+/// `address`): with a round open, that round, and nothing started, as a
+/// terminal runs one command at a time; else a round of the league,
+/// refused where the window stands in none. Answered as submitted, with
+/// no reading.
+async fn update(State(desk): State<Desk>, body: Bytes) -> Response {
+    let Some(address) = field(&body, "address").and_then(|v| v.as_str().map(str::to_string)) else {
+        return failed(
+            StatusCode::BAD_REQUEST,
+            "not_a_click",
+            "the page sent something that is no click on Update: it carries the window's address \
+             alone",
+        );
+    };
+    let mut round = desk.round.lock().await;
+    if let Some(open) = round
+        .as_ref()
+        .map(|r| r.document(&Spelled))
+        .filter(|d| d.open)
+    {
+        return answered(&open);
+    }
+    let state = acquisition_window::State::read(&address);
+    let Some(league) = state.league() else {
+        return failed(StatusCode::CONFLICT, "refused", NO_LEAGUE);
+    };
+    match desk.account.round(&league.realm, &league.name).await {
+        Ok(started) => {
+            let said = started.document(&Spelled);
+            *round = Some(started);
+            answered(&said)
+        }
+        Err(fault) => failed(
+            StatusCode::CONFLICT,
+            fault.kind(),
+            &acquisition_verbs::ways::fault_words(&fault, &Spelled),
+        ),
+    }
+}
+
+/// `GET /update`: one reading of the round (`Round::read`), then its
+/// document; `{}` before any click, and a round that is over contacts
+/// nothing.
+async fn read(State(desk): State<Desk>) -> Response {
+    let mut round = desk.round.lock().await;
+    match round.as_mut() {
+        Some(round) => {
+            round.read().await;
+            answered(&round.document(&Spelled))
+        }
+        None => ([(header::CONTENT_TYPE, "application/json")], "{}").into_response(),
+    }
+}
+
+/// `POST /update/stop`, a click on Stop (`acq cancel` of the round's
+/// job, named in the body's `job_id`): refused, nothing cancelled, unless
+/// it names the job of the round this window holds, so no page stops a
+/// job the window did not start; else `Round::stop`, which stops only
+/// that job while the round watches it, and says its end.
+async fn stop(State(desk): State<Desk>, body: Bytes) -> Response {
+    let Some(job) = field(&body, "job_id").and_then(|v| v.as_u64()) else {
+        return failed(
+            StatusCode::BAD_REQUEST,
+            "not_a_click",
+            "the page sent something that is no click on Stop: it carries the job's number alone",
+        );
+    };
+    let mut round = desk.round.lock().await;
+    match round.as_mut() {
+        Some(round) if round.document(&Spelled).job_id == Some(job) => {
+            round.stop().await;
+            answered(&round.document(&Spelled))
+        }
+        _ => failed(
+            StatusCode::CONFLICT,
+            "refused",
+            &format!("this window is not refreshing as job {job}: nothing was stopped"),
+        ),
+    }
+}
+
+/// The one field `name` of a body that is a JSON object of that field
+/// alone; none for any other body.
+fn field(body: &[u8], name: &str) -> Option<serde_json::Value> {
+    match serde_json::from_slice(body).ok()? {
+        serde_json::Value::Object(mut object) if object.len() == 1 => object.shift_remove(name),
+        _ => None,
+    }
+}
+
+/// A round's document as JSON.
+fn answered(document: &RoundDocument) -> Response {
+    match serde_json::to_vec(document) {
+        Ok(json) => ([(header::CONTENT_TYPE, "application/json")], json).into_response(),
+        Err(e) => failed(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "unwritten",
+            &e.to_string(),
+        ),
+    }
 }
 
 /// A failed ask's answer: its kind and its words as JSON.

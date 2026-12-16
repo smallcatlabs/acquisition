@@ -23,7 +23,7 @@ html, body {
 
 body {
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
   font: 13px/1.35 system-ui, -apple-system, "Segoe UI", sans-serif;
   color: var(--ink);
   background: var(--ground);
@@ -38,6 +38,26 @@ body {
   overflow: hidden;
 }
 #bar { border-bottom: 1px solid var(--line); }
+/* the rows stand where they are placed, so the refresh's lines, hidden
+   while there are none, leave no row the panes move into */
+#bar { grid-row: 1; }
+#refresh { grid-row: 2; }
+main { grid-row: 3; }
+#status { grid-row: 4; }
+/* Update, or Stop: at the bar's end */
+#update { margin-left: auto; font: inherit; }
+/* the refresh's lines, the terminal's sentences as they are written, a
+   line of a text on a line of its own: a pane, which scrolls itself past
+   a few lines */
+#refresh {
+  max-height: 9em;
+  overflow: auto;
+  padding: 4px 8px;
+  white-space: pre-wrap;
+  background: var(--pane);
+  border-bottom: 1px solid var(--line);
+}
+#refresh [data-key="fault"], #refresh [data-key="refused"] { color: var(--fault-line); }
 #status { border-top: 1px solid var(--line); color: var(--dim); }
 #status #failed { color: var(--fault-line); }
 /* The searches' tabs are a pane, as every pane scrolls itself: the

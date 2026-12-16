@@ -116,12 +116,19 @@ that reads an account's store or submits a job need `--account`.
 
 `acq-desktop` shows one account's items in a window of their own, laid
 out as acquisition-qt lays them out: the search form, the items listed
-by tab or by item, and the picked item's card. It reads what `acq` has
-fetched into the store on this computer: it writes nothing to the
-store, sends nothing to GGG and starts no daemon, so it does not
-refresh, price or render the shop; `acq` does. Log in and refresh a
-league first: where the store holds no league, the window says so and
-gives the command that shows the account's sync policy, the first step.
+by tab or by item, and the picked item's card. It reads what has been
+fetched into the store on this computer and writes nothing to it. Its
+Update button is `acq refresh --apply` for the league on screen: the
+account's sync policy compiled and applied, one refresh a click, its
+progress and its end said under the bar in the terminal's words, with
+Stop to cancel it. Only a click reaches the daemon, starting one where
+none runs as `acq` does; closing the window stops no refresh. It does
+not log in, set a sync policy, price or render the shop; `acq` does.
+Log in and refresh a league first: where the store holds no league,
+the window says so and gives the command that shows the account's sync
+policy, the first step. A window left open across an update of
+Acquisition says to close it and open it again before it reaches a
+daemon.
 
 Run `acq-desktop` and it opens on the leagues the store holds;
 `--league <name>` opens it in one, and `--account` names the account
