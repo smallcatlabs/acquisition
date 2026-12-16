@@ -1,5 +1,7 @@
 # frontends-479-search — A search answer's requests name the account they were answered for
 
+Issue #479, its second step. Builder: Opus.
+
 ## Goal
 
 Every request and command a search answer hands on names its account
@@ -14,16 +16,15 @@ closes it.
 
 - #479's last comment (check its facts against the tree); the first
   step's brief `roadmap/briefs/frontends-479.md`, its review
-  `roadmap/reviews/frontends-479-brief-6aa7ffab2.md` (findings 2, 3 and
-  7 are this step's) and its close, `git show -s 2bd931e3e`.
-- C46 (no frontend picks an account itself), C47 (malformed input is a
-  structured error with a stable kind), C122 (a behaviour is pinned
-  once, at the lowest crate), C153 (a finding joins a surface that
-  exists), C154 (a test is retired by a commit naming its holder).
+  `roadmap/reviews/frontends-479-brief-6aa7ffab2.md` (findings 2, 3
+  and 7) and its close, `git show -s 2bd931e3e`.
+- C46 (no frontend picks an account itself), C47 (a refusal's kind
+  is stable), C122 (pinned once, at the lowest crate), C153 (a
+  finding joins a surface that exists), C154 (a test is retired by a
+  commit naming its holder).
 - `decisions/frontends.md`, "Not doing", on `acq web`'s pages: a fault
   in what a page does today is fixed, and nothing is added.
-- CI: `gh run list --branch main --workflow "Gate (Linux)" --limit 1`,
-  and the same for `Gate (Windows)`.
+- CI: `TEMPLATE.md`'s two commands, and its rule for a red run.
 
 ## Decisions
 
@@ -43,11 +44,9 @@ closes it.
    the page's `Way::Tabs` in place of `Selector::typed`. The compiler
    lists the sites. A route and `next` are whole requests and keep
    decision 1's rule. Ruled out: a field of the answer that does not
-   serialize, which gives the text a word the JSON lacks (C53, text is
-   a function of the JSON; `tabs_pointer`'s doc says so of itself); and
-   a new key in the answer's JSON, which moves every search golden for
-   a word the door already has. A printer with no door's selector in
-   reach is reported, and no carrier is invented.
+   serialize (the text would hold a word the JSON lacks; C53, text is
+   a function of the JSON), and a new key in the answer's JSON (every
+   search golden moves for a word the door has).
 3. **One door function, in the verbs crate** (C46): a method of
    `Account` in `frontend.rs` that takes the request and reads the
    index as it stands.
@@ -64,7 +63,7 @@ closes it.
    - Entries are compared as `Index::selector` compares them; no
      comparison of the resolver's is repeated.
 4. **The doors** call it after the account is resolved and before the
-   corpus is loaded: each ask of `acq search` (the first command below),
+   corpus is loaded: each ask of `acq search`,
    the MCP's `search`, and `acq web` in `Web::corpus`, where its asking
    paths meet. `--print-request` prints what the function set and stops
    reading the corpus's name. The MCP selects by the request's account
@@ -73,21 +72,21 @@ closes it.
    another account.
 5. **A long-lived surface.** The function reads the index at each ask,
    one small file on a path that already opens the account's files, so
-   a page's requests are named as the index stands and the page gains
-   no mechanism of its own. What a surface made from the selector it
-   resolved at its start stands (the desktop window's empty-store
-   sentence, a page's refusal words): no index read is on those paths,
-   and such a command gone stale after a later login is refused naming
-   each account by its own words.
+   a page's requests are named as the index stands, with no mechanism
+   of the page's own. What a surface made at its start from the
+   selector it held then stands (the desktop window's empty-store
+   sentence, a page's refusal words): such a command gone stale after
+   a later login is refused naming each account.
 6. **The search's check is retired.** `account_is` and its refusal
-   leave `prepare`, and the docs that say the search refuses another
-   account's request say the door judges it. The commit carries a
+   leave `prepare`, and each doc that says the search refuses another
+   account's request (the module doc's "A receiver whose selected
+   account differs" among them) says the door judges it. The commit carries a
    `retired X; held by Y` line (C154) for the `account_mismatch`
    assertion, held by the verbs' test, and one for the tabs pointer's
    account in the search's tests, held by the CLI's test.
-7. **Commits:** the function with its test; then the search's change,
-   every door's call and the retirement together, so no commit's tree
-   answers a request bound to another account.
+7. **Two commits:** the function with its test; then the rest
+   together, so no commit's tree answers a request bound to another
+   account.
 
 ## Find first
 
@@ -98,22 +97,17 @@ closes it.
   `git grep -nE 'account_named|tabs_pointer|TabsPointer|pointer\.account|account_is\(|\.account_name' -- crates/acquisition-search crates/acquisition-cli`
 - The search tests on the account, the retiring assertion among them:
   `git grep -nE '"account"|account_mismatch' -- crates/acquisition-search/tests`
-- The docs to reword:
-  `git grep -nE 'bound to another|receiver (whose|holding)|another realm or account' -- crates`
-- The worlds with two accounts of one name:
-  `git grep -nE 'fn seed_twin|fn seed_two\(|"u-twin", false' -- crates`
-- The tests that run a printed command, to join (C153):
-  `git grep -n 'runs_as_printed' -- crates`
+- The worlds with two accounts of one name, and the tests that run a
+  printed command, to join (C153):
+  `git grep -nE 'fn seed_twin|fn seed_two\(|"u-twin", false|runs_as_printed' -- crates`
 
 ## Done when
 
 - `crates/acquisition-search/tests/answer.rs` asserts that a request
   naming an account keeps that word in a route, `next`, a continuation's
   start and a realm-needed offer.
-- `git grep -nE 'account_named|account_is\(' -- crates/acquisition-search/src`
-  prints nothing,
-  `awk '/^pub struct TabsPointer/,/^}/' crates/acquisition-search/src/answer.rs`
-  prints no `account`, and a commit message carries decision 6's lines.
+- `git grep -nE 'account_named|account_is\(|pointer\.account' -- ':(glob)crates/*/src/**'`
+  prints nothing, and a commit message carries decision 6's lines.
 - A verbs test, one table, holds decision 3: no account named, this
   account's name, its id, a name it shares with another, the other's
   id, and words no entry matches. After each case accepted, the
@@ -150,13 +144,11 @@ closes it.
 ## Rules
 
 `TEMPLATE.md`, and:
-- The builder is Opus.
 - Before the gate, run
   `ACQ_CASES=full PROPTEST_RNG_SEED=<n> cargo nextest run -p acquisition-search --all-targets`
   with two seeds, and name both in the report.
 - One heavy job at a time on this machine: `free -g` before each.
-- Do not push, write no close commit and leave `roadmap/README.md`
-  alone: the close is the launching session's.
+- Do not push, and write no close: it is the launching session's.
 
 ## Report
 
