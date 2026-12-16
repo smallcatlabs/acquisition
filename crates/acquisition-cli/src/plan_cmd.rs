@@ -426,16 +426,24 @@ fn refuse_a_budget_beside_a_file(
 }
 
 /// The account a reviewed plan file's printed next step names, as the index
-/// spells it at this run: the entry its uuid resolves to, which an apply of
-/// that file must run as (C44), whatever name the plan was compiled under
-/// (a rename keeps the uuid), by what picks it alone (#479). The uuid
-/// itself where the index holds no such entry, which `--account` takes
-/// too: the plan's own words, with no entry behind them.
+/// spells it at this run: the entry carrying the plan's id, which an apply
+/// of that file must run as (C44), whatever name the plan was compiled
+/// under (a rename keeps the id), printed by what picks that entry alone
+/// (#479: the id itself can be ambiguous as words, another account's name
+/// matching it). The id, as the plan's own words, where the index holds
+/// no such entry, or holds it with no words that pick it alone.
 fn file_account(cx: &Ctx, plan: &RefreshPlan) -> Selector {
     cx.frontend
-        .account(Some(&plan.account_uuid))
-        .map(|account| account.selector().clone())
-        .unwrap_or_else(|_| Selector::typed(&plan.account_uuid))
+        .accounts()
+        .ok()
+        .and_then(|known| {
+            known
+                .accounts
+                .into_iter()
+                .find(|row| row.uuid.as_deref() == Some(plan.account_uuid.as_str()))
+        })
+        .and_then(|row| row.selector)
+        .unwrap_or_else(|| Selector::typed(&plan.account_uuid))
 }
 
 /// `acq refresh --apply`: execute a plan through the layer's apply — its

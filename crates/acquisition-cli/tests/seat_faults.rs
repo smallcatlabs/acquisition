@@ -4602,6 +4602,48 @@ fn a_price_set_in_a_substash_says_the_shop_blocks_it() {
     assert_eq!(receipt.get("note"), None, "{receipt}");
 }
 
+/// #479: a saved plan's account is the entry carrying its id, printed by
+/// what picks that entry alone. Beside `Alice#1` at `u-a`, an account
+/// named `u-a#1` makes the id `u-a` ambiguous as words, so the render of
+/// Alice's plan file names her `Alice#1`, which picks her alone.
+#[test]
+fn a_saved_plans_account_is_found_by_its_id_and_printed_by_what_picks_it_alone() {
+    let scratch = harness::scratch("seat-plan-by-id");
+    let base = scratch.0.clone();
+    let mock = seed_one_account(&base, "Alice#1", "u-a");
+    FactsWriter::open(&account_path(&mock, "Alice#1"))
+        .unwrap()
+        .record(
+            &Endpoint::Profile,
+            &json!({}),
+            200,
+            &json!({ "uuid": "u-a", "name": "Alice#1" }),
+            harness::now(),
+        )
+        .unwrap();
+    let policy = r#"{"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":"all","max_age_seconds":3600}}}}}"#;
+    let out = acq(&base, &["policy", "set", policy, "--account", "u-a"]);
+    assert!(out.status.success(), "{}", text(&out));
+    let out = acq(&base, &["refresh", "--plan", "--account", "u-a", "--json"]);
+    assert!(out.status.success(), "{}", text(&out));
+    let plan = serde_json::from_slice::<Value>(&out.stdout).unwrap()["plan"].clone();
+    assert_eq!(plan["account_uuid"], "u-a", "{plan}");
+    let file = base.join("plan.json");
+    std::fs::write(&file, plan.to_string()).unwrap();
+    Index::load(&mock)
+        .unwrap()
+        .record_login("u-a#1", "u-b", false, harness::now())
+        .unwrap();
+    let out = acq(&base, &["refresh", &format!("--plan={}", file.display())]);
+    let rendered = stdout(&out);
+    assert!(out.status.success(), "{}", text(&out));
+    let next = rendered
+        .lines()
+        .find_map(|l| l.strip_prefix("next: "))
+        .unwrap_or_else(|| panic!("no next line: {rendered}"));
+    assert!(next.contains("--account 'Alice#1'"), "{next}");
+}
+
 /// A command printed from a plan spelled the plan's `account_name`, the
 /// name it was compiled under, which a rename leaves stale while the uuid
 /// stands. A printed command names the account the verb ran as, as the
