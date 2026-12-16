@@ -830,11 +830,12 @@ async fn fanned_out(frontend: &Frontend, client: &mut Client, children: usize) -
 }
 
 /// Twenty readings of the open job `id` as `Round::read` makes one, a
-/// connection each, its progress line made: the median and the largest
-/// in milliseconds; then the bytes of its status and of the list's rows a
+/// connection each through `frontend`'s door, its progress line made,
+/// stranded where the daemon is `halted`: the median and the largest in
+/// milliseconds; then the bytes of its status and of the list's rows a
 /// reading pages through, newest first until a page reaches below it, as
 /// JSON, and how many rows.
-async fn twenty_readings(frontend: &Frontend, id: u64) -> String {
+async fn twenty_readings(frontend: &Frontend, id: u64, halted: bool) -> String {
     let mut took = Vec::new();
     for _ in 0..20 {
         let started = Instant::now();
@@ -853,8 +854,8 @@ async fn twenty_readings(frontend: &Frontend, id: u64) -> String {
         drop(client);
         took.push(started.elapsed().as_secs_f64() * 1000.0);
         assert!(
-            read.outcome.is_none() && read.stranded.is_none() && line.is_some(),
-            "job {id} is open and its daemon not halted: {read:?}"
+            read.outcome.is_none() && read.stranded.is_some() == halted && line.is_some(),
+            "job {id} is open and its daemon halted only where said: {read:?}"
         );
     }
     took.sort_by(f64::total_cmp);
@@ -892,11 +893,32 @@ async fn twenty_readings(frontend: &Frontend, id: u64) -> String {
     format!("{median:>8.1} {largest:>8.1} {status:>10} {bytes:>10} {rows:>6}")
 }
 
+/// A window's door over the session's world, beside the build's `acqd`,
+/// as the desktop reads a round: each observation compares the `acqd`
+/// beside the program with the one it opened beside (C233).
+fn window_door() -> Frontend {
+    harness::link_beside_this_test(&acqd_built());
+    let window = Frontend::window("test").expect("the scratch environment");
+    assert!(
+        matches!(
+            window.door,
+            Door::Window {
+                sibling: Beside::File(_)
+            }
+        ),
+        "the window found no acqd beside it: {:?}",
+        window.door
+    );
+    window
+}
+
 /// What one reading of a large refresh costs, which the desktop window
-/// makes of an open round once a second (#578): over the mock at GGG's
-/// pace, a parent of 1,000
-/// children, one of 3,000, and a parent of one child under 5,000 newer
-/// jobs, each open, its children waiting their turn. A measurement,
+/// makes of an open round once a second (#578), through the window's
+/// door as the desktop makes it: over the mock at GGG's pace, a parent
+/// of 1,000 children, one of 3,000, and a parent of one child under
+/// 5,000 newer jobs, each open, its children waiting their turn; then
+/// the last shape under a daemon halted by its ceiling (C25), where a
+/// reading pages the list again to see the job stranded. A measurement,
 /// printed, run alone on the machine after `cargo build --workspace
 /// --release`:
 /// `cargo test --release -p acquisition-verbs --test daemon what_one_reading_of_a_large_refresh_costs -- --ignored --nocapture`.
@@ -905,7 +927,8 @@ async fn twenty_readings(frontend: &Frontend, id: u64) -> String {
 #[ignore = "a measurement, printed: run by hand with --release --ignored --nocapture, alone on the machine"]
 async fn what_one_reading_of_a_large_refresh_costs() {
     let s = session("reading");
-    let (_daemon, frontend, _opened, mut client) = world(&s).await;
+    let (daemon, frontend, _opened, mut client) = world(&s).await;
+    let window = window_door();
     let mut said = vec![format!(
         "{:<46} {:>8} {:>8} {:>10} {:>10} {:>6}",
         "shape", "median", "largest", "status B", "rows B", "rows"
@@ -914,13 +937,13 @@ async fn what_one_reading_of_a_large_refresh_costs() {
     said.push(format!(
         "{:<46} {}",
         "a parent of 1,000 children",
-        twenty_readings(&frontend, thousand).await
+        twenty_readings(&window, thousand, false).await
     ));
     let three = fanned_out(&frontend, &mut client, 3_000).await;
     said.push(format!(
         "{:<46} {}",
         "a parent of 3,000 children",
-        twenty_readings(&frontend, three).await
+        twenty_readings(&window, three, false).await
     ));
     // its child waits behind the 4,000 before it
     let one = fanned_out(&frontend, &mut client, 1).await;
@@ -928,7 +951,21 @@ async fn what_one_reading_of_a_large_refresh_costs() {
     said.push(format!(
         "{:<46} {}",
         "a parent of one child under 5,000 newer jobs",
-        twenty_readings(&frontend, one).await
+        twenty_readings(&window, one, false).await
+    ));
+    drop((client, daemon, s));
+
+    // the setup's four sends (the login's three and the listing) are the
+    // ceiling: the daemon halts on the last, and every job after waits
+    let s = session("reading-halted");
+    let (_daemon, frontend, _opened, mut client) = world_with(&s, &[("ACQ_MAX_SENDS", "4")]).await;
+    let window = window_door();
+    let one = fanned_out(&frontend, &mut client, 1).await;
+    fanned_out(&frontend, &mut client, 4_999).await;
+    said.push(format!(
+        "{:<46} {}",
+        "the same, its daemon halted",
+        twenty_readings(&window, one, true).await
     ));
     println!("one reading, twenty times (ms), and what it reads (bytes, as JSON):");
     for line in said {
