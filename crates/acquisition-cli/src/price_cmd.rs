@@ -149,8 +149,8 @@ fn reading_count(r: &ListingReport, kind: &str) -> usize {
 }
 
 /// The by-relation breakdown of a set of items, in a fixed order, zeros
-/// left out; an unresolved item (a row that cannot be read could
-/// decide, C81) is counted as such, never as unpriced.
+/// left out; an unresolved item (a statement that could decide is not
+/// known, C81) is counted as such, never as unpriced.
 fn breakdown(items: &[&Listing]) -> String {
     let unresolved = |l: &Listing| l.effective.kind == "unresolved";
     let mut parts: Vec<String> = Relation::ALL
@@ -412,7 +412,7 @@ fn render_status(
         effective("manual"),
         effective("none"),
         if unresolved > 0 {
-            format!(", {unresolved} unresolved (a row that cannot be read could decide)")
+            format!(", {unresolved} unresolved (a statement that could decide is not known)")
         } else {
             String::new()
         }
@@ -536,7 +536,7 @@ fn render_status(
     }
     let next = if unresolved > 0 {
         format!(
-            "`acq price list {scope} --effective unresolved --expand` names each item a row that cannot be read could decide"
+            "`acq price list {scope} --effective unresolved --expand` names each unresolved item and what is not known of it"
         )
     } else if count_of(r, Relation::Conflict) > 0 {
         format!("`acq price list {scope} --relation conflict --expand` names each conflict")
@@ -577,8 +577,8 @@ fn game_cell(l: &Listing) -> String {
     }
 }
 
-/// Who decides (C81): `game`, `hand`, `?` (a row that cannot be read
-/// could), or `-`.
+/// Who decides (C81): `game`, `hand`, `?` (a statement that could is
+/// not known), or `-`.
 fn wins_cell(l: &Listing) -> &'static str {
     match (l.effective.side, l.effective.kind.as_str()) {
         (Some(Side::Game), _) => "game",

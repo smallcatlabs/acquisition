@@ -105,8 +105,9 @@ fn character(id: &str, name: &str, league: Option<&str>) -> CharacterSnapshot {
 /// wins the tie, one socketed, one a ratio, one a retired tag, one
 /// no_price); a non-public priced tab whose row prices it by hand; a
 /// public unpriced tab with an item nothing applies to and one with
-/// an unreadable row; a map tab's substash; a tab never listed; a
-/// character with a worn item and a socketed gem; a league-less
+/// an unreadable row; a map tab's substash; a tab never listed, with a
+/// hand-priced item and a ring whose note speaks, which may be the game's
+/// price; a character with a worn item and a socketed gem; a league-less
 /// character with a priced item, an unpriced one and a skipped one.
 fn snapshot() -> PricingSnapshot {
     let mut items = vec![
@@ -126,6 +127,7 @@ fn snapshot() -> PricingSnapshot {
         item("i-unres", "stash", "t3", 1, 0),
         item("i-sub", "stash", "s1", 0, 0),
         item("i-unlisted", "stash", "u1", 0, 0),
+        item("i-ring", "stash", "u1", 1, 0),
         item("i-worn", "character", "ch1", 0, 0),
         item("i-worngem", "character", "ch1", 0, 0),
         item("i-nowhere", "character", "ch2", 0, 0),
@@ -140,10 +142,11 @@ fn snapshot() -> PricingSnapshot {
     items[10].note = Some("~skip".into());
     items[11].seen_response = Some(1);
     items[11].last_seen = 100;
-    items[17].socketed_in = Some("i-worn".into());
-    items[17].x = None;
-    items[17].y = None;
-    items[17].inventory_id = None;
+    items[16].note = Some("~price 2 chaos".into());
+    items[18].socketed_in = Some("i-worn".into());
+    items[18].x = None;
+    items[18].y = None;
+    items[18].inventory_id = None;
     PricingSnapshot {
         account_uuid: "u-1".into(),
         account_name: Some("tom".into()),
@@ -175,7 +178,11 @@ fn snapshot() -> PricingSnapshot {
             tab("t3", None, "Plain", "PremiumStash", true, Some(3)),
             tab("m1", None, "Maps", "MapStash", false, Some(4)),
             tab("s1", Some("m1"), "1", "MapStash", false, Some(5)),
-            tab("u1", None, "Fetched only", "PremiumStash", false, None),
+            TabSnapshot {
+                listed_at: None,
+                listed_response: None,
+                ..tab("u1", None, "Fetched only", "PremiumStash", false, None)
+            },
         ],
         character_listing: Some(ListingBasis {
             response_id: 3,
@@ -275,7 +282,7 @@ fn c74_every_item_is_posted_omitted_blocked_or_off_the_page_and_counted() {
     )
     .unwrap();
     let c = &r.counts;
-    assert_eq!(c.items, 21);
+    assert_eq!(c.items, 22);
     assert_eq!(c.posted + c.omitted + c.blocked + c.off_page, c.items);
     assert_eq!(c.posted, 6, "{:?}", r.posted);
     assert_eq!(r.posted.len(), c.posted);
@@ -300,7 +307,9 @@ fn c74_every_item_is_posted_omitted_blocked_or_off_the_page_and_counted() {
     // first: only a hand price reaches the league cell.
     expect(Cell::HandSkip, &["i-skip", "i-nowhere-skip"]);
     expect(Cell::NothingApplies, &["i-plain", "i-nowhere-plain"]);
-    expect(Cell::Unresolved, &["i-unres"]);
+    // the ring's note would decide were its tab public, and whether it
+    // is is not known: blocked, never off the page
+    expect(Cell::Unresolved, &["i-unres", "i-ring"]);
     expect(Cell::LeagueUnknown, &["i-nowhere"]);
     // Q5 answered (T21): a no-price item posts as its link alone.
     expect(Cell::HandNoPrice, &["i-noprice"]);
@@ -552,7 +561,7 @@ fn c74_pages_are_cut_under_the_size_and_carry_the_template() {
     )
     .unwrap();
     assert_eq!(r.counts.posted, 6);
-    assert_eq!(r.counts.blocked, 8);
+    assert_eq!(r.counts.blocked, 9);
     assert_eq!(r.counts.omitted, 5);
     assert_eq!(r.counts.off_page, 2);
     assert!(r.pages.len() >= 3, "{:#?}", r.pages);
@@ -625,7 +634,7 @@ fn c74_pages_are_cut_under_the_size_and_carry_the_template() {
     assert_eq!(r.counts.posted, 0);
     assert_eq!(r.counts.by_cell[&Cell::PageSize], 6);
     assert!(r.pages.is_empty());
-    assert_eq!(r.counts.blocked, 14);
+    assert_eq!(r.counts.blocked, 15);
 
     for (template, want) in [
         ("no token", RenderError::Template { occurrences: 0 }),

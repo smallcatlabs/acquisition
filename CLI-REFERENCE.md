@@ -660,7 +660,7 @@ Usage: acq price [OPTIONS] [COMMAND]
 Commands:
   status  One line on the league's listing state and the next action (the default); --expand adds the game side, the rows and the basis. `--json`: the rows naming nothing, unreadable and of other leagues ten each beside their counts, every one under --expand
   show    One target's listing: `item/<id>`, `character/<id>`, `tab/<realm>/<id>` or `substash/<realm>/<parent>/<id>` — both sides with their causes, the raw note beside the parse; a container's items summarized under it, each set counted and listed when ten or fewer (--limit lists that many of each, --expand them all). `--json`: each set ten by default beside its counts
-  list    Listed items grouped by container: the first ten of the selection, counted whole on the first line (--limit lists N, --expand every one with its texts). With none of --relation, --effective and --game-text, items whose relation is `none` are left out — except unresolved ones (a row that cannot be read could decide), which are listed
+  list    Listed items grouped by container: the first ten of the selection, counted whole on the first line (--limit lists N, --expand every one with its texts). With none of --relation, --effective and --game-text, items whose relation is `none` are left out — except unresolved ones (a statement that could decide is not known), which are listed
   set     Set one target's price by hand — a row on an item, tab, substash or character; what it covers inherits it. Prints what it replaced, how to put that back, and a note when the facts hold no such target (a tab not fetched yet, or a typo — never a refusal). A clear takes a revision too, so the next write's revision continues from it
   clear   Remove one target's own price row; what it covered falls back to the next row up. Prints what it removed and the command that puts it back. A clear takes a revision too, so the next write's revision continues from it
   help    Print this message or the help of the given subcommand(s)
@@ -704,7 +704,7 @@ Options:
 ## `acq price list`
 
 ```text
-Listed items grouped by container: the first ten of the selection, counted whole on the first line (--limit lists N, --expand every one with its texts). With none of --relation, --effective and --game-text, items whose relation is `none` are left out — except unresolved ones (a row that cannot be read could decide), which are listed
+Listed items grouped by container: the first ten of the selection, counted whole on the first line (--limit lists N, --expand every one with its texts). With none of --relation, --effective and --game-text, items whose relation is `none` are left out — except unresolved ones (a statement that could decide is not known), which are listed
 
 Usage: acq price list [OPTIONS]
 

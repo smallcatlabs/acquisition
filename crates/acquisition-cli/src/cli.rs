@@ -573,8 +573,8 @@ pub(crate) enum PriceCmd {
     /// counted whole on the first line (--limit lists N, --expand every
     /// one with its texts).
     /// With none of --relation, --effective and --game-text, items whose
-    /// relation is `none` are left out — except unresolved ones (a row
-    /// that cannot be read could decide), which are listed.
+    /// relation is `none` are left out — except unresolved ones (a
+    /// statement that could decide is not known), which are listed.
     List {
         /// The league. Without it, the league of the container --in or
         /// --covered-by names, else Standard.

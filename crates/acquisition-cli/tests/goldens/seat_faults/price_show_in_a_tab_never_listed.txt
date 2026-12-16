@@ -1,0 +1,14 @@
+# golden seat_faults/price_show_in_a_tab_never_listed: acq's text, normalised (C122). Each `# holds` line is a fact checked in that command's own output; regenerate under ACQ_UPDATE_FIXTURES=1 and read the diff.
+
+$ acq price show item/unlisted
+# holds "relation none: no row applies and whether the game states its text is not known\n"
+# holds "effective: unresolved — unresolved: no listing of the tab was received, so whether the game states the note on item/unlisted is not known; a refresh of the stash list says whether the tab is public\n"
+--- stdout
+item/unlisted: Gold Ring  in "~price 4 chaos" tab/pc/x1
+relation none: no row applies and whether the game states its text is not known
+effective: unresolved — unresolved: no listing of the tab was received, so whether the game states the note on item/unlisted is not known; a refresh of the stash list says whether the tab is public
+by hand: nothing (no row on it or above it: a first price names revision 0)
+in game: none
+  note "~price 5 chaos" reads 5 chaos
+  tab x1 "~price 4 chaos" reads 4 chaos, not known whether public: no listing of the tab was received
+next: `acq price list --account 'Alice#1234' --realm pc --league Standard --in tab/pc/x1` is its neighbours

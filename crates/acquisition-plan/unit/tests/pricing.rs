@@ -1053,7 +1053,7 @@ fn c146_the_glosses_name_the_extent_each_count_is_taken_over() {
         "{status}"
     );
     assert!(
-        status.contains("`counts.by_game_statement` the items by the game side's statement in a public tab (exact, negotiable, skip, none; a hand row nearer the item still applies over a skip)"),
+        status.contains("`counts.by_game_statement` the items by the game side's statement in a public tab (exact, negotiable, skip, none; a hand row nearer the item still applies over a skip), and under unresolved"),
         "{status}"
     );
 }

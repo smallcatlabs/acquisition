@@ -5,11 +5,15 @@
 //! `listing`, whose manual side, relation and effective price the maker
 //! makes in its own `judged`; and `effective` with its `unseen`, as they
 //! read a game side's own fields before the module's took a place's
-//! [`Visibility`](super::Visibility). So the two share no rule the maker
-//! rewrote; the rows' index, a note in front of a tab, the manual side's
-//! walk and the relation are the module's own, which neither side
-//! changed. The property holds the two to one report. Retired once
-//! nothing is asked of the reference.
+//! [`Visibility`](super::Visibility). Where the maker's rule changes, the
+//! reference takes the new rule in its own text, read off those fields
+//! and whether its own loop knows the game can speak at the place
+//! (`seen`): a text the game may state where that is not known leaves the
+//! price unresolved, in `listing`, `relate`, `effective` and the count by
+//! game statement. So the two share no rule the maker rewrote; the rows'
+//! index, a note in front of a tab and the manual side's walk are the
+//! module's own, which neither side changed. The property holds the two
+//! to one report. Retired once nothing is asked of the reference.
 
 use super::*;
 
@@ -128,11 +132,15 @@ fn tab_game_side(info: &TabInfo<'_>, table: &CurrencyTable) -> GameSide {
     side
 }
 
+/// A subject's listing, where `seen` says whether the game side can
+/// speak at its place: known to at a public tab, known not to at a tab
+/// known not public or a character, and not known elsewhere.
 fn listing(
     subject: Subject,
     chain: &[PriceTarget],
     rows: &Rows,
     game: GameSide,
+    seen: Option<bool>,
     basis: Basis,
 ) -> Listing {
     let (manual, unreadable) = manual_side(chain, rows);
@@ -140,30 +148,16 @@ fn listing(
         manual.as_ref().map(|m| &m.value),
         unreadable.as_ref(),
         &game.reading,
+        seen.is_none() && (game.note_unread || says(&game.note) || says(&game.tab_name)),
     );
-    let effective = if game.note_unread && game.public == Some(true) {
-        // the note is the most specific statement there is (C81): one that
-        // cannot be read could decide over anything — where the index
-        // could see it at all
-        Effective {
-            kind: "unresolved".into(),
-            price: None,
-            side: None,
-            from: Some(subject.target.clone()),
-            why: format!(
-                "unresolved: the note on {} cannot be read (it is no string) and would decide",
-                subject.target
-            ),
-        }
-    } else {
-        effective(
-            chain,
-            manual.as_ref(),
-            unreadable.as_ref(),
-            &game,
-            &subject.target,
-        )
-    };
+    let effective = effective(
+        chain,
+        manual.as_ref(),
+        unreadable.as_ref(),
+        &game,
+        &subject.target,
+        seen,
+    );
     let why = if game.note_unread {
         format!("{why}; the note cannot be read")
     } else {
@@ -181,6 +175,48 @@ fn listing(
         why,
         effective,
         basis,
+    }
+}
+
+/// Whether a text is there and reads as a price or `skip`.
+fn says(text: &Option<Reading>) -> bool {
+    text.as_ref().is_some_and(|t| speaks(&t.reading))
+}
+
+/// The relation and its sentence, `unknown` where the game would speak
+/// were the tab public and whether it is is not known.
+fn relate(
+    manual: Option<&Buyout>,
+    unreadable: Option<&Unreadable>,
+    game: &GamePrice,
+    unknown: bool,
+) -> (Relation, String) {
+    let unread = |tail: &str| match unreadable {
+        Some(u) => format!("the row on {} cannot be read{tail}", u.target),
+        None => format!("no row applies{tail}"),
+    };
+    let nothing = if unknown {
+        "whether the game states its text is not known"
+    } else {
+        "the game states nothing"
+    };
+    match (manual, game) {
+        (None, GamePrice::None) => (Relation::None, unread(&format!(" and {nothing}"))),
+        (Some(m), GamePrice::None) => (Relation::ManualOnly, format!("by hand: {m}; {nothing}")),
+        (None, g) => (Relation::GameOnly, format!("in game: {g}; {}", unread(""))),
+        (Some(m), g) => {
+            let agree = match (m, g) {
+                (Buyout::Exact(a), GamePrice::Exact(b)) => a == b,
+                (Buyout::Negotiable(a), GamePrice::Negotiable(b)) => a == b,
+                (Buyout::Skip, GamePrice::Skip) => true,
+                _ => false,
+            };
+            if agree {
+                (Relation::Agree, format!("by hand and in game: {g}"))
+            } else {
+                (Relation::Conflict, format!("by hand: {m}; in game: {g}"))
+            }
+        }
     }
 }
 
@@ -202,26 +238,38 @@ fn unseen(game: &GameSide) -> Option<&'static str> {
     }
 }
 
-/// The effective price (C81), as it read before the module's took a
-/// place's visibility.
+/// The effective price (C81), read off a game side's own fields and
+/// `seen`: where the game can speak or that is not known, the text it
+/// would state were the tab public (the note, where it speaks or cannot
+/// be read, else the tab name, where it speaks) stands at its level, and
+/// is a statement only at a public tab whose note was read; elsewhere it
+/// decides nothing where it would win.
 fn effective(
     chain: &[PriceTarget],
     manual: Option<&ManualSide>,
     unreadable: Option<&Unreadable>,
     game: &GameSide,
     subject: &PriceTarget,
+    seen: Option<bool>,
 ) -> Effective {
     let level_of = |t: &PriceTarget| chain.iter().position(|c| c == t).unwrap_or(chain.len());
-    let game_from: Option<PriceTarget> = match game.source {
-        None => None,
-        Some(Source::Note) => Some(subject.clone()),
-        Some(Source::TabName) => {
-            let id = game.tab.clone().unwrap_or_default();
-            chain
-                .iter()
-                .find(|t| matches!(t, PriceTarget::Tab { id: i, .. } if *i == id))
-                .cloned()
-        }
+    let game_from: Option<PriceTarget> = if seen == Some(false) {
+        None
+    } else if game.note_unread || says(&game.note) {
+        Some(subject.clone())
+    } else if says(&game.tab_name) {
+        let id = game.tab.clone().unwrap_or_default();
+        chain
+            .iter()
+            .find(|t| matches!(t, PriceTarget::Tab { id: i, .. } if *i == id))
+            .cloned()
+    } else {
+        None
+    };
+    let certain = match seen {
+        Some(true) => !game.note_unread,
+        Some(false) => true,
+        None => false,
     };
     let game_level = game_from.as_ref().map(level_of);
     let from_manual = |m: &ManualSide, why: String| Effective {
@@ -262,14 +310,52 @@ fn effective(
                     "unresolved: the row on {} cannot be read ({}) and would decide{}",
                     u.target,
                     u.why,
-                    match game_level {
-                        None => "",
-                        Some(_) => " over the game's less specific statement",
+                    if game_level.is_some() && certain {
+                        " over the game's less specific statement"
+                    } else {
+                        ""
                     }
                 ),
             };
         }
     }
+    if let Some(gl) = game_level.filter(|_| !certain)
+        && manual.is_none_or(|m| gl <= level_of(&m.from))
+    {
+        let why = if seen == Some(true) {
+            format!(
+                "unresolved: the note on {subject} cannot be read (it is no string) and would decide"
+            )
+        } else {
+            let cause = if game.tab_name.is_some() {
+                "no listing of the tab was received"
+            } else {
+                "the tab is not on record"
+            };
+            let what = match &game_from {
+                Some(from) if !game.note_unread && !says(&game.note) => {
+                    format!("the name of {from}")
+                }
+                _ => format!("the note on {subject}"),
+            };
+            let unread = if game.note_unread {
+                "; if it is, the note still cannot be read (it is no string)"
+            } else {
+                ""
+            };
+            format!(
+                "unresolved: {cause}, so whether the game states {what} is not known; a refresh of the stash list says whether the tab is public{unread}"
+            )
+        };
+        return Effective {
+            kind: "unresolved".into(),
+            price: None,
+            side: None,
+            from: game_from,
+            why,
+        };
+    }
+    let game_level = if certain { game_level } else { None };
     match (manual, game_level) {
         (None, None) => Effective {
             kind: "none".into(),
@@ -401,7 +487,8 @@ pub fn resolve(snapshot: &PricingSnapshot) -> Result<ListingReport, ListingError
             at: info.tab.listed_at,
             at_age: None,
         };
-        listings.push(listing(subject, &info.chain, &rows, game, basis));
+        let seen = game.public;
+        listings.push(listing(subject, &info.chain, &rows, game, seen, basis));
     }
     for c in &snapshot.characters {
         let subject = character_subject(c);
@@ -422,14 +509,14 @@ pub fn resolve(snapshot: &PricingSnapshot) -> Result<ListingReport, ListingError
             at: c.listed_at,
             at_age: None,
         };
-        listings.push(listing(subject, &chain, &rows, game, basis));
+        listings.push(listing(subject, &chain, &rows, game, Some(false), basis));
     }
     counts.containers = listings.len();
     for item in &snapshot.items {
         let own = PriceTarget::Item {
             id: item.id.clone(),
         };
-        let (location, chain, game) = if item.location_kind == "character" {
+        let (location, chain, game, seen) = if item.location_kind == "character" {
             let location = PriceTarget::Character {
                 id: item.location_id.clone(),
             };
@@ -451,7 +538,7 @@ pub fn resolve(snapshot: &PricingSnapshot) -> Result<ListingReport, ListingError
                 item.note_unread,
                 table,
             );
-            (location, chain, game)
+            (location, chain, game, Some(false))
         } else {
             match tab_by_id.get(item.location_id.as_str()) {
                 Some(info) => {
@@ -461,7 +548,7 @@ pub fn resolve(snapshot: &PricingSnapshot) -> Result<ListingReport, ListingError
                     let side = tab_game_side(info, table);
                     let seen = side.public;
                     let game = with_note(side, seen, item.note.as_deref(), item.note_unread, table);
-                    (info.target.clone(), chain, game)
+                    (info.target.clone(), chain, game, seen)
                 }
                 None => {
                     // The snapshot's items are at its tabs by construction;
@@ -488,7 +575,7 @@ pub fn resolve(snapshot: &PricingSnapshot) -> Result<ListingReport, ListingError
                         item.note_unread,
                         table,
                     );
-                    (location, chain, game)
+                    (location, chain, game, None)
                 }
             }
         };
@@ -502,7 +589,7 @@ pub fn resolve(snapshot: &PricingSnapshot) -> Result<ListingReport, ListingError
             at: Some(item.last_seen),
             at_age: None,
         };
-        let l = listing(subject, &chain, &rows, game, basis);
+        let l = listing(subject, &chain, &rows, game, seen, basis);
         counts.items += 1;
         if league_unknown {
             counts.league_unknown += 1;
@@ -511,9 +598,14 @@ pub fn resolve(snapshot: &PricingSnapshot) -> Result<ListingReport, ListingError
             .by_relation
             .entry(l.relation.to_string())
             .or_default() += 1;
+        let statement = if seen.is_none() && (says(&l.game.note) || says(&l.game.tab_name)) {
+            "unresolved"
+        } else {
+            l.game.reading.kind()
+        };
         *counts
             .by_game_statement
-            .entry(l.game.reading.kind().to_string())
+            .entry(statement.to_string())
             .or_default() += 1;
         if l.game
             .note
@@ -850,6 +942,46 @@ mod property {
             .map(|l| l.effective.kind.as_str())
             .collect();
         assert_eq!(kinds, ["unresolved", "none"], "the case is the one meant");
+    }
+
+    /// The other case it must reach: a tab no listing was received for,
+    /// named like a price, holding a ring noted like a price, one whose
+    /// note cannot be read, and one with no note under a hand row on it:
+    /// the first two unresolved by the tab's visibility, the third
+    /// decided by its row.
+    #[test]
+    fn price_text_in_a_tab_never_listed_is_answered_as_the_reference() {
+        let snap = PricingSnapshot {
+            account_uuid: "u-1".into(),
+            account_name: None,
+            realm: "pc".into(),
+            league: "Standard".into(),
+            taken_at: 200,
+            stash_listing: None,
+            tabs: vec![tab(0, None, 0, 0, 4)],
+            character_listing: None,
+            characters: Vec::new(),
+            items: vec![
+                item(0, false, 0, Some(Some(0))),
+                item(1, false, 0, Some(None)),
+                item(2, false, 0, None),
+            ],
+            buyouts: vec![row(address(0, 2, 0), value(0), 1)],
+            unreadable_buyouts: Vec::new(),
+        };
+        let reference = resolve(&snap).expect("the reference resolves");
+        assert_eq!(super::super::resolve(&snap).expect("resolves"), reference);
+        let kinds: Vec<&str> = reference
+            .listings
+            .iter()
+            .filter(|l| matches!(l.subject.target, PriceTarget::Item { .. }))
+            .map(|l| l.effective.kind.as_str())
+            .collect();
+        assert_eq!(
+            kinds,
+            ["unresolved", "unresolved", "exact"],
+            "the case is the one meant"
+        );
     }
 
     proptest! {

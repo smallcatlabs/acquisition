@@ -81,14 +81,17 @@
 //! the store could not read — the body carries one that is no string
 //! (`ItemSnapshot::note_unread`) — is a statement of unknown content at
 //! the most specific level there is, so where the game side can speak —
-//! a public tab — the effective price is `unresolved` whatever the rows
-//! and the tab say, as an unreadable row leaves it (C81); where it cannot
-//! — a non-public tab, a character's items — the note is residue at most
-//! whatever it says, and the rows decide as they would. The game side
-//! states nothing from it either way and says so (`note_unread`).
+//! a public tab — or whether it can is not known, the effective price is
+//! `unresolved` whatever the rows and the tab say, as an unreadable row
+//! leaves it (C81); where it cannot — a non-public tab, a character's
+//! items — the note is residue at most whatever it says, and the rows
+//! decide as they would. The game side states nothing from it either way
+//! and says so (`note_unread`).
 //!
 //! **The relation is over the two sides' presence and content.** `none`:
-//! no row applies and the game states nothing. `manual_only` and
+//! no row applies and the game states nothing, or, where a text would
+//! speak and whether its tab is public is not known, that whether the
+//! game states its text is not known. `manual_only` and
 //! `game_only`: one side speaks. `agree`: both do and say the same thing —
 //! the same price under the same prefix, or `skip` beside `~skip`.
 //! `conflict`: both speak and differ. A row the walk could not read is
@@ -111,8 +114,24 @@
 //! the game's (or there is no game statement) the effective price is
 //! `unresolved`, naming the row — never the game's by default, since that
 //! is the fall-through C++ had; when the game's statement is at least as
-//! specific, the game decides as it would against any row there. What a
-//! page does with the winner — omit an item whose game price wins — is the
+//! specific, the game decides as it would against any row there.
+//!
+//! **A text the game may state is no default either way.** The game's
+//! candidate is the statement it would make were the tab public: a note
+//! that speaks or cannot be read, at the item's level, or else a tab name
+//! that speaks, at its tab's (C80). It is certain only where the tab is
+//! public and the note was read; the level comparison runs on it as on a
+//! statement, the game's on a tie, and an uncertain candidate that wins
+//! leaves the price `unresolved`, `from` naming where it sits — a tab no
+//! listing says is public or not is never taken for one that is not, nor
+//! for one that is. A more specific readable row still decides, and a
+//! more specific unreadable one leaves the price unresolved by itself.
+//! Which uncertainty decided is [`Obstacle::of`], a function of what the
+//! report already says: the row (`manual_problem`), the note of a public
+//! tab, or the tab's visibility, whose words name its cause and the
+//! refresh of the stash list that settles it, and add, where the note is
+//! also unread, that a public tab would not make it readable. What a page
+//! does with the winner — omit an item whose game price wins — is the
 //! render's (C74).
 //!
 //! **League unknown.** The store carries a character the listing gave no
@@ -378,6 +397,56 @@ impl Visibility {
     }
 }
 
+/// What left an effective price `unresolved` (the module doc, "A text
+/// the game may state is no default either way"): a function of what the
+/// report already says, never a field of it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Obstacle {
+    /// A row that cannot be read could decide: `manual_problem` names it.
+    Row,
+    /// The note cannot be read, in a public tab, and would decide.
+    Note,
+    /// The game's text would decide if its tab were public, and whether it
+    /// is is not known: why.
+    Visibility(NotKnown),
+}
+
+impl Obstacle {
+    /// What left `effective` unresolved, the subject's own target `own`,
+    /// its `game` side and its place's `visibility` given; none where the
+    /// price is resolved. The game's candidate decided where `from` is its
+    /// target: a row decides over it only from a more specific target, so
+    /// the two never share one.
+    pub fn of(
+        own: &PriceTarget,
+        game: &GameSide,
+        effective: &Effective,
+        visibility: Visibility,
+    ) -> Option<Obstacle> {
+        if effective.kind != "unresolved" {
+            return None;
+        }
+        let from = effective.from.as_ref();
+        let at_candidate = match candidate(game) {
+            Some(Source::Note) => from == Some(own),
+            Some(Source::TabName) => matches!(
+                from,
+                Some(PriceTarget::Tab { id, .. }) if Some(id) == game.tab.as_ref()
+            ),
+            None => false,
+        };
+        Some(match visibility {
+            Visibility::NotKnown(why) if at_candidate => Obstacle::Visibility(why),
+            Visibility::Public if game.note_unread && from == Some(own) => Obstacle::Note,
+            Visibility::Public
+            | Visibility::NotPublic
+            | Visibility::NoStash
+            | Visibility::Folder
+            | Visibility::NotKnown(_) => Obstacle::Row,
+        })
+    }
+}
+
 /// How the two sides stand to each other (C69).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -443,7 +512,8 @@ impl Side {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Effective {
     /// `exact`, `negotiable`, `no_price`, `skip`, `none`, or `unresolved`
-    /// (a row that cannot be read could decide; `from` names it).
+    /// (a statement that could decide is not known; `from` names where it
+    /// sits, [`Listing::obstacle`] what is not known of it).
     pub kind: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub price: Option<Price>,
@@ -538,6 +608,17 @@ impl Listing {
             .unwrap_or(&self.subject.target);
         Visibility::of(place, &self.game, self.subject.tab_type.as_deref())
     }
+
+    /// What left the effective price unresolved ([`Obstacle::of`]); none
+    /// where it is resolved.
+    pub fn obstacle(&self) -> Option<Obstacle> {
+        Obstacle::of(
+            &self.subject.target,
+            &self.game,
+            &self.effective,
+            self.visibility(),
+        )
+    }
 }
 
 /// A `buyout` row the state could not use.
@@ -613,7 +694,10 @@ pub struct Counts {
     pub by_relation: BTreeMap<String, usize>,
     /// Items by the game side's statement (`exact`, `negotiable`, `skip`,
     /// `none`) — a statement exists only in a public tab (C81); a note's
-    /// raw reading is `invalid_notes` and `residue`.
+    /// raw reading is `invalid_notes` and `residue`. `unresolved`, present
+    /// only where it counts an item, is a note or tab name that speaks in
+    /// a tab no listing says is public or not; plain text there is `none`.
+    /// Additive.
     pub by_game_statement: BTreeMap<String, usize>,
     /// Items whose note starts like a price (`~price`, `~b/o`, `~skip`)
     /// and does not read as one: no effect, a hand row or its tab's name
@@ -644,7 +728,7 @@ pub struct Counts {
     /// Items of a character the listing gave no league.
     pub league_unknown: usize,
     /// Items by the effective price's side: `game`, `manual`, `none`,
-    /// `unresolved` (a row that cannot be read could decide).
+    /// `unresolved` (a statement that could decide is not known).
     pub by_effective: BTreeMap<String, usize>,
     /// Items carrying price text the trade site cannot see (C81): a note
     /// on a character's item, which decides no price until the item is
@@ -995,7 +1079,7 @@ pub struct SetCounts {
     /// How many it does not list: `expand` lists them.
     pub left_out: usize,
     /// The whole set by relation word, zeros left out, an item whose
-    /// price is unresolved (a row that cannot be read could decide)
+    /// price is unresolved (a statement that could decide is not known)
     /// never counted as `none`.
     pub by_relation: BTreeMap<String, usize>,
     /// The whole set's items whose price is unresolved, whatever their
@@ -1482,6 +1566,14 @@ fn speaks(reading: &GamePrice) -> bool {
     )
 }
 
+/// Whether the note or the tab name speaks, as read, whatever the place.
+fn any_speaks(game: &GameSide) -> bool {
+    [&game.note, &game.tab_name]
+        .into_iter()
+        .flatten()
+        .any(|text| speaks(&text.reading))
+}
+
 /// Why a text that speaks is no statement, by the place's `visibility`:
 /// none at a public tab, where one that speaks is the statement; residue,
 /// which the index is known not to see, at a tab known not public or a
@@ -1493,25 +1585,23 @@ fn unseen(visibility: Visibility, game: &GameSide) -> Option<&'static str> {
         Visibility::NotPublic | Visibility::NoStash => game
             .residue
             .then_some("the price text in game is not where the index can see it"),
-        Visibility::Folder | Visibility::NotKnown(_) => [&game.note, &game.tab_name]
-            .into_iter()
-            .flatten()
-            .any(|text| speaks(&text.reading))
-            .then_some(
+        Visibility::Folder | Visibility::NotKnown(_) => any_speaks(game).then_some(
                 "no listing of the tab was received, so whether the index sees its price text is not known",
             ),
     }
 }
 
-/// The place a subject's tab half was read at, from its own target and
-/// its chain: an item's container, the chain's next ([`Frame::item_in`]);
-/// a container itself.
-fn place_of<'c>(own: &'c PriceTarget, chain: &'c [PriceTarget]) -> &'c PriceTarget {
-    match own {
-        PriceTarget::Item { .. } => chain.get(1).unwrap_or(own),
-        PriceTarget::Tab { .. } | PriceTarget::Substash { .. } | PriceTarget::Character { .. } => {
-            own
-        }
+/// The game's candidate: the text it would state if the tab were public —
+/// a note that speaks or cannot be read, else a tab name that speaks.
+/// Where the tab is public and the note was read, it is the statement.
+fn candidate(game: &GameSide) -> Option<Source> {
+    let speaking = |text: &Option<Reading>| text.as_ref().is_some_and(|t| speaks(&t.reading));
+    if game.note_unread || speaking(&game.note) {
+        Some(Source::Note)
+    } else if speaking(&game.tab_name) {
+        Some(Source::TabName)
+    } else {
+        None
     }
 }
 
@@ -1643,22 +1733,28 @@ fn manual_side(chain: &[PriceTarget], rows: &Rows) -> (Option<ManualSide>, Optio
 
 /// The relation and its sentence (module doc, "The relation"). A row the
 /// walk could not read is named in the sentence: "no row applies" would
-/// be false, and the effective price says what the row could do.
+/// be false, and the effective price says what the row could do. Where
+/// the game would state a text if its tab were public and whether it is
+/// is not known (`unknown`), the sentence says so where it would say the
+/// game states nothing.
 fn relate(
     manual: Option<&Buyout>,
     unreadable: Option<&Unreadable>,
     game: &GamePrice,
+    unknown: bool,
 ) -> (Relation, String) {
     let unread = |tail: &str| match unreadable {
         Some(u) => format!("the row on {} cannot be read{tail}", u.target),
         None => format!("no row applies{tail}"),
     };
+    let nothing = if unknown {
+        "whether the game states its text is not known"
+    } else {
+        "the game states nothing"
+    };
     match (manual, game) {
-        (None, GamePrice::None) => (Relation::None, unread(" and the game states nothing")),
-        (Some(m), GamePrice::None) => (
-            Relation::ManualOnly,
-            format!("by hand: {m}; the game states nothing"),
-        ),
+        (None, GamePrice::None) => (Relation::None, unread(&format!(" and {nothing}"))),
+        (Some(m), GamePrice::None) => (Relation::ManualOnly, format!("by hand: {m}; {nothing}")),
         (None, g) => (Relation::GameOnly, format!("in game: {g}; {}", unread(""))),
         (Some(m), g) => {
             let agree = match (m, g) {
@@ -1678,18 +1774,25 @@ fn relate(
 
 /// The effective price (C81): the more specific statement, the game's on
 /// a tie, each statement's level being its target's position on the
-/// chain.
+/// chain. The game's is its candidate ([`candidate`]) where its place's
+/// `visibility` lets the game speak or leaves it not known; a candidate
+/// that is not a statement — its tab's visibility not known, or its note
+/// unread — leaves the price unresolved where it would win.
 fn effective(
     chain: &[PriceTarget],
     manual: Option<&ManualSide>,
     unreadable: Option<&Unreadable>,
     game: &GameSide,
     subject: &PriceTarget,
+    visibility: Visibility,
 ) -> Effective {
     let level_of = |t: &PriceTarget| chain.iter().position(|c| c == t).unwrap_or(chain.len());
-    // the place is read off the chain, which every caller holds
-    let visibility = Visibility::of(place_of(subject, chain), game, None);
-    let game_from: Option<PriceTarget> = match game.source {
+    let (candidate, certain) = match visibility {
+        Visibility::Public => (candidate(game), !game.note_unread),
+        Visibility::NotKnown(_) => (candidate(game), false),
+        Visibility::NotPublic | Visibility::NoStash | Visibility::Folder => (None, true),
+    };
+    let game_from: Option<PriceTarget> = match candidate {
         None => None,
         Some(Source::Note) => Some(subject.clone()),
         Some(Source::TabName) => {
@@ -1739,14 +1842,56 @@ fn effective(
                     "unresolved: the row on {} cannot be read ({}) and would decide{}",
                     u.target,
                     u.why,
-                    match game_level {
-                        None => "",
-                        Some(_) => " over the game's less specific statement",
+                    match (game_level, certain) {
+                        (Some(_), true) => " over the game's less specific statement",
+                        (None, _) | (Some(_), false) => "",
                     }
                 ),
             };
         }
     }
+    // The candidate wins where no readable row is more specific; one that
+    // is not a statement decides nothing then.
+    if !certain
+        && let Some(gl) = game_level
+        && manual.is_none_or(|m| gl <= level_of(&m.from))
+    {
+        let what = match (candidate, &game_from) {
+            (Some(Source::TabName), Some(tab)) => format!("the name of {tab}"),
+            _ => format!("the note on {subject}"),
+        };
+        let why = match visibility {
+            Visibility::NotKnown(why) => format!(
+                "unresolved: {}, so whether the game states {what} is not known; a refresh of the stash list says whether the tab is public{}",
+                match why {
+                    NotKnown::NotListed => "no listing of the tab was received",
+                    NotKnown::ParentNotOnRecord | NotKnown::NotHeld => "the tab is not on record",
+                },
+                if game.note_unread {
+                    "; if it is, the note still cannot be read (it is no string)"
+                } else {
+                    ""
+                }
+            ),
+            // a public tab's candidate is uncertain only by its note
+            Visibility::Public
+            | Visibility::NotPublic
+            | Visibility::NoStash
+            | Visibility::Folder => {
+                format!(
+                    "unresolved: the note on {subject} cannot be read (it is no string) and would decide"
+                )
+            }
+        };
+        return Effective {
+            kind: "unresolved".into(),
+            price: None,
+            side: None,
+            from: game_from,
+            why,
+        };
+    }
+    let game_level = game_level.filter(|_| certain);
     match (manual, game_level) {
         (None, None) => Effective {
             kind: "none".into(),
@@ -1833,35 +1978,26 @@ fn judged(
     visibility: Visibility,
 ) -> Judged {
     let (manual, unreadable) = manual_side(&chain, rows);
+    let unknown = match visibility {
+        Visibility::NotKnown(_) => candidate(&game).is_some(),
+        Visibility::Public | Visibility::NotPublic | Visibility::NoStash | Visibility::Folder => {
+            false
+        }
+    };
     let (relation, why) = relate(
         manual.as_ref().map(|m| &m.value),
         unreadable.as_ref(),
         &game.reading,
+        unknown,
     );
-    // the note is the most specific statement there is (C81): one that
-    // cannot be read could decide over anything — where the index could
-    // see it at all
-    let note_decides = game.note_unread
-        && match visibility {
-            Visibility::Public => true,
-            Visibility::NotPublic
-            | Visibility::NoStash
-            | Visibility::Folder
-            | Visibility::NotKnown(_) => false,
-        };
-    let effective = if note_decides {
-        Effective {
-            kind: "unresolved".into(),
-            price: None,
-            side: None,
-            from: Some(own.clone()),
-            why: format!(
-                "unresolved: the note on {own} cannot be read (it is no string) and would decide"
-            ),
-        }
-    } else {
-        effective(&chain, manual.as_ref(), unreadable.as_ref(), &game, own)
-    };
+    let effective = effective(
+        &chain,
+        manual.as_ref(),
+        unreadable.as_ref(),
+        &game,
+        own,
+        visibility,
+    );
     let why = if game.note_unread {
         format!("{why}; the note cannot be read")
     } else {
@@ -2298,9 +2434,18 @@ pub fn resolve(snapshot: &PricingSnapshot) -> Result<ListingReport, ListingError
             .by_relation
             .entry(l.relation.to_string())
             .or_default() += 1;
+        // text that speaks where whether the game states it is not known
+        let statement = match l.visibility() {
+            Visibility::NotKnown(_) if any_speaks(&l.game) => "unresolved",
+            Visibility::Public
+            | Visibility::NotPublic
+            | Visibility::NoStash
+            | Visibility::Folder
+            | Visibility::NotKnown(_) => l.game.reading.kind(),
+        };
         *counts
             .by_game_statement
-            .entry(l.game.reading.kind().to_string())
+            .entry(statement.to_string())
             .or_default() += 1;
         if l.game
             .note

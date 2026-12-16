@@ -2399,9 +2399,11 @@ fn cli10_the_skip_count_names_the_list_that_holds_them() {
 /// C117: price text in a tab no listing was received for is neither the
 /// statement nor residue: residue says the site does not see the text,
 /// and whether that tab is public is not known. A tab known not public
-/// beside it holds the residue `price list --game-text residue` lists,
-/// and `price show` says of the other that whether it is public is not
-/// known.
+/// beside it holds the residue `price list --game-text residue` lists.
+/// The ring's note would decide were its tab public, so `price show`
+/// says its price is unresolved by that, and the relation says whether
+/// the game states its text is not known, where it said the game states
+/// nothing; neither says the site cannot see it.
 #[test]
 fn price_text_in_a_tab_no_listing_was_received_for_is_no_residue() {
     let scratch = harness::scratch("seat-unlisted-residue");
@@ -2460,23 +2462,20 @@ fn price_text_in_a_tab_no_listing_was_received_for_is_no_residue() {
         .filter_map(|i| i["subject"]["target"]["id"].as_str())
         .collect();
     assert_eq!(ids, ["hidden"], "{listed}");
-    let shown = acq(&base, &["price", "show", "item/unlisted"]);
+    let mut t = Transcript::new(&base);
+    let shown = t.run(
+        &["price", "show", "item/unlisted"],
+        &[
+            "relation none: no row applies and whether the game states its text is not known\n",
+            "effective: unresolved — unresolved: no listing of the tab was received, so whether the game states the note on item/unlisted is not known; a refresh of the stash list says whether the tab is public\n",
+        ],
+    );
     let said = stdout(&shown);
     assert!(
         said.contains("\"~price 4 chaos\" reads 4 chaos, not known whether public"),
         "{said}"
     );
-    let effective: Vec<&str> = said
-        .lines()
-        .filter(|l| l.starts_with("effective: "))
-        .collect();
-    assert_eq!(
-        effective,
-        [
-            "effective: none — nothing applies: no listing of the tab was received, so whether the index sees its price text is not known"
-        ],
-        "{said}"
-    );
+    golden(file!(), "price_show_in_a_tab_never_listed", &t);
     let grouped = stdout(&acq(
         &base,
         &["price", "list", "--in", "tab/pc/x1", "--relation", "none"],
@@ -2486,9 +2485,14 @@ fn price_text_in_a_tab_no_listing_was_received_for_is_no_residue() {
         "{grouped}"
     );
     // nothing said of the ring claims the index does not see its text,
-    // in either of the two ways a residue is said
+    // in either of the two ways a residue is said, nor that the game
+    // states nothing
     for out in [&said, &grouped] {
-        for claim in ["cannot see", "not where the index can see"] {
+        for claim in [
+            "cannot see",
+            "not where the index can see",
+            "states nothing",
+        ] {
             assert!(!out.contains(claim), "{claim}: {out}");
         }
     }

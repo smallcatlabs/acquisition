@@ -466,6 +466,7 @@ fn c81_a_note_that_cannot_be_read_leaves_the_price_unresolved() {
             l.effective.why
         );
         assert!(l.why.ends_with("; the note cannot be read"), "{}", l.why);
+        assert_eq!(l.obstacle(), Some(Obstacle::Note), "{id}");
     }
     // where the game side cannot speak — the character's item, an item
     // in the non-public tab — an unread note is residue at most, and
@@ -1182,17 +1183,22 @@ fn bare() -> PricingSnapshot {
 /// C117: a tab no listing was received for has no `public` to read, so
 /// a price in its name or its item's note is neither the statement nor
 /// residue — residue says the site does not see the text, which is not
-/// known. The effective price and the relation stand as for a tab known
-/// not public beside it; the words beside the price say the flag is not
-/// known where the other's say the index cannot see the text, with a
-/// hand price and without.
+/// known. Such a text is the game's candidate at its level, the game's on
+/// a tie: where it would win, the price is unresolved by the tab's
+/// visibility, from where the text sits, and its words name the refresh
+/// of the stash list that settles it; a more specific readable row still
+/// decides, and a more specific unreadable one leaves it unresolved by
+/// itself. Plain text there decides nothing, as anywhere. The count by
+/// game statement puts text that speaks there under `unresolved`.
 #[test]
 fn c117_price_text_in_a_tab_no_listing_was_received_for_is_neither_statement_nor_residue() {
-    let unlisted = TabSnapshot {
+    let unlisted = |id: &str, name: &str| TabSnapshot {
         listed_at: None,
         listed_response: None,
-        ..tab("x1", None, "~price 4 chaos", "PremiumStash", Value::Null)
+        ..tab(id, None, name, "PremiumStash", Value::Null)
     };
+    let mut unread = item("unread_hand", "stash", "x2", None);
+    unread.note_unread = true;
     let snap = PricingSnapshot {
         tabs: vec![
             tab(
@@ -1202,22 +1208,36 @@ fn c117_price_text_in_a_tab_no_listing_was_received_for_is_neither_statement_nor
                 "PremiumStash",
                 json!({ "public": false }),
             ),
-            unlisted,
+            unlisted("x1", "~price 4 chaos"),
+            unlisted("x2", "Plain"),
         ],
         items: vec![
             item("hidden", "stash", "n1", Some("~price 5 chaos")),
-            item("unknown", "stash", "x1", Some("~price 5 chaos")),
             item("hidden_hand", "stash", "n1", Some("~price 5 chaos")),
-            item("unknown_hand", "stash", "x1", Some("~price 5 chaos")),
+            item("unknown", "stash", "x2", Some("~price 5 chaos")),
+            item("unknown_hand", "stash", "x2", Some("~price 5 chaos")),
+            unread,
+            item("bare", "stash", "x2", None),
+            item("named", "stash", "x1", None),
+            item("named_hand", "stash", "x1", None),
+            item("named_unreadable", "stash", "x1", None),
         ],
         buyouts: vec![
             row("item", "hidden_hand", exact("3", "chaos"), 1),
             row("item", "unknown_hand", exact("3", "chaos"), 2),
+            row("item", "unread_hand", exact("3", "chaos"), 3),
+            row("item", "named_hand", exact("3", "chaos"), 4),
+            row(
+                "item",
+                "named_unreadable",
+                json!({ "version": 9, "type": "auction" }),
+                5,
+            ),
         ],
         ..bare()
     };
     let report = resolve(&snap).expect("resolves");
-    for (tab_id, item_id) in [("n1", "hidden"), ("x1", "unknown")] {
+    for (tab_id, item_id) in [("n1", "hidden"), ("x2", "unknown"), ("x1", "named")] {
         for at in [tab_target(tab_id), item_target(item_id)] {
             let l = get(&report, &at);
             assert_eq!(l.game.reading, GamePrice::None, "{at}");
@@ -1226,30 +1246,76 @@ fn c117_price_text_in_a_tab_no_listing_was_received_for_is_neither_statement_nor
             assert_eq!(l.game.residue, known, "{at}");
         }
     }
+    // the tab known not public: residue, and the rows decide
     let unseen = "the price text in game is not where the index can see it";
-    let not_known =
-        "no listing of the tab was received, so whether the index sees its price text is not known";
-    for (known, unknown) in [
-        (tab_target("n1"), tab_target("x1")),
-        (item_target("hidden"), item_target("unknown")),
-        (item_target("hidden_hand"), item_target("unknown_hand")),
-    ] {
-        let (known, unknown) = (get(&report, &known), get(&report, &unknown));
-        assert_eq!(unknown.relation, known.relation);
-        let (k, u) = (&known.effective, &unknown.effective);
-        assert_eq!((&u.kind, &u.price, &u.side), (&k.kind, &k.price, &k.side));
-        assert!(
-            known.effective.why.ends_with(unseen),
-            "{}",
-            known.effective.why
-        );
+    for id in ["hidden", "hidden_hand"] {
+        let l = get(&report, &item_target(id));
+        assert!(l.effective.why.ends_with(unseen), "{}", l.effective.why);
+        assert_eq!(l.obstacle(), None);
     }
-    let why = |id: &str| get(&report, &item_target(id)).effective.why.clone();
-    assert_eq!(why("unknown"), format!("nothing applies: {not_known}"));
+    let not_listed = Some(Obstacle::Visibility(NotKnown::NotListed));
+    // a note that speaks, with no row and under a readable row on the
+    // item; a note that cannot be read, under one: the note would decide
+    for id in ["unknown", "unknown_hand", "unread_hand"] {
+        let l = get(&report, &item_target(id));
+        assert_eq!(l.effective.kind, "unresolved", "{id}");
+        assert_eq!(l.effective.side, None, "{id}");
+        assert_eq!(l.effective.from, Some(item_target(id)), "{id}");
+        assert_eq!(l.obstacle(), not_listed, "{id}");
+        let why = &l.effective.why;
+        for fact in ["no listing of the tab was received", "the stash list"] {
+            assert!(why.contains(fact), "{id}: {why}");
+        }
+        assert_eq!(
+            why.contains("still cannot be read"),
+            id == "unread_hand",
+            "{why}"
+        );
+        // the relation's kind stands; its sentence says the game's
+        // statement is not known, never that the site cannot see it
+        assert!(l.why.contains("is not known"), "{}", l.why);
+        for claim in ["states nothing", "cannot see", "not where the index"] {
+            assert!(
+                !l.why.contains(claim) && !why.contains(claim),
+                "{claim}: {l:?}"
+            );
+        }
+    }
     assert_eq!(
-        why("unknown_hand"),
-        format!("3 chaos by hand (row on item/unknown_hand); {not_known}")
+        get(&report, &item_target("unknown")).relation,
+        Relation::None
     );
+    assert_eq!(
+        get(&report, &item_target("unknown_hand")).relation,
+        Relation::ManualOnly
+    );
+    // a tab name that speaks, with no note and no row: from the tab
+    let l = get(&report, &item_target("named"));
+    assert_eq!(l.effective.kind, "unresolved");
+    assert_eq!(l.effective.from, Some(tab_target("x1")));
+    assert_eq!(l.obstacle(), not_listed);
+    // a readable row on the item is more specific than the tab's name
+    let l = get(&report, &item_target("named_hand"));
+    assert_eq!(
+        (l.effective.side, l.effective.from.clone()),
+        (Some(Side::Manual), Some(item_target("named_hand")))
+    );
+    assert_eq!(l.obstacle(), None);
+    // and an unreadable one leaves the price unresolved by itself
+    let l = get(&report, &item_target("named_unreadable"));
+    assert_eq!(l.effective.kind, "unresolved");
+    assert_eq!(l.effective.from, Some(item_target("named_unreadable")));
+    assert_eq!(l.obstacle(), Some(Obstacle::Row));
+    // plain text, no note, no row: nothing applies, as anywhere
+    let l = get(&report, &item_target("bare"));
+    assert_eq!((l.effective.kind.as_str(), l.obstacle()), ("none", None));
+    assert_eq!(l.effective.why, "nothing applies");
+    // text that speaks where its tab's visibility is not known is
+    // counted apart; plain text there stays under none, an unread note
+    // in a plain tab among it, as the two in the tab known not public
+    let statements = &report.counts.by_game_statement;
+    assert_eq!(statements.get("unresolved"), Some(&5), "{statements:?}");
+    assert_eq!(statements.get("none"), Some(&4), "{statements:?}");
     assert_eq!(report.counts.residue, 2);
 }
 

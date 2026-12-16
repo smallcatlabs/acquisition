@@ -71,8 +71,8 @@
     {
       "cell": "unresolved",
       "verdict": "block",
-      "count": 1,
-      "why": "a row that cannot be read could decide: never treated as unpriced; its price show reads it"
+      "count": 2,
+      "why": "a statement that could decide is not known: never treated as unpriced; its price show reads it"
     },
     {
       "cell": "league_unknown",
@@ -148,10 +148,10 @@
     }
   ],
   "counts": {
-    "items": 21,
+    "items": 22,
     "posted": 6,
     "omitted": 5,
-    "blocked": 8,
+    "blocked": 9,
     "off_page": 2,
     "pages": 1,
     "by_cell": {
@@ -159,7 +159,7 @@
       "game_skips": 1,
       "hand_skip": 2,
       "nothing_applies": 2,
-      "unresolved": 1,
+      "unresolved": 2,
       "league_unknown": 1,
       "hand_no_price": 1,
       "ratio": 1,
@@ -364,6 +364,20 @@
     {
       "target": {
         "scope": "item",
+        "id": "i-ring"
+      },
+      "label": "Chaos Orb",
+      "location": {
+        "scope": "tab",
+        "realm": "pc",
+        "id": "u1"
+      },
+      "cell": "unresolved",
+      "verdict": "block"
+    },
+    {
+      "target": {
+        "scope": "item",
         "id": "i-worngem"
       },
       "label": "Chaos Orb",
@@ -400,23 +414,9 @@
       },
       "cell": "game_lists",
       "verdict": "omit"
-    },
-    {
-      "target": {
-        "scope": "item",
-        "id": "i-skip"
-      },
-      "label": "Chaos Orb",
-      "location": {
-        "scope": "tab",
-        "realm": "pc",
-        "id": "c1"
-      },
-      "cell": "hand_skip",
-      "verdict": "omit"
     }
   ],
-  "left_out_total": 13,
+  "left_out_total": 14,
   "off_page_listed": false,
   "pages": [
     {
