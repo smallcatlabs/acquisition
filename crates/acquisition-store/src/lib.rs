@@ -3340,7 +3340,9 @@ const REPLACED_FIELDS: &[&str] = &["stackSize", "note"];
 /// `{}` is a change that touched neither, and the column is null on an
 /// event that is not a change or that a build before facts v11 wrote:
 /// the first event not null is where the record begins. Whether an
-/// event is written at all is `same_item`'s alone.
+/// event is written at all is not decided here: `ingest_item` writes
+/// one where `same_item` finds the bodies differ or the item's
+/// container changed, so a helm moved to a guardian records `{}`.
 fn replaced(old: &Value, new: &Value) -> Value {
     let mut was = serde_json::Map::new();
     for field in REPLACED_FIELDS {

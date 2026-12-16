@@ -1101,8 +1101,9 @@ const AS_V10: &str = "ALTER TABLE item_events DROP COLUMN replaced; PRAGMA user_
 const AS_V8: &str = "DROP INDEX items_live; DROP INDEX items_live_at; PRAGMA user_version = 8;";
 
 /// Each event of `item`'s, oldest first: its kind and its `replaced`,
-/// read as JSON (`null` for SQL null).
-fn replaced_of(conn: &Connection, item: &str) -> Vec<(String, Value)> {
+/// `None` for SQL null and the JSON it holds otherwise, so a stored
+/// JSON `null` is never taken for an event that records nothing.
+fn replaced_of(conn: &Connection, item: &str) -> Vec<(String, Option<Value>)> {
     let mut stmt = conn
         .prepare("SELECT kind, replaced FROM item_events WHERE item_id = ?1 ORDER BY id")
         .unwrap();
@@ -1112,7 +1113,7 @@ fn replaced_of(conn: &Connection, item: &str) -> Vec<(String, Value)> {
     .unwrap()
     .map(|row| {
         let (kind, replaced) = row.unwrap();
-        let replaced = replaced.map_or(Value::Null, |t| serde_json::from_str(&t).unwrap());
+        let replaced = replaced.map(|t| serde_json::from_str(&t).unwrap());
         (kind, replaced)
     })
     .collect()
@@ -1155,13 +1156,13 @@ fn c230_a_change_records_what_it_replaced_and_a_backup_keeps_it() {
     assert_eq!(
         recorded,
         [
-            ("added".to_string(), Value::Null),
+            ("added".to_string(), None),
             (
                 "changed".to_string(),
-                json!({ "stackSize": 20, "note": null })
+                Some(json!({ "stackSize": 20, "note": null }))
             ),
-            ("changed".to_string(), json!({})),
-            ("removed".to_string(), Value::Null),
+            ("changed".to_string(), Some(json!({}))),
+            ("removed".to_string(), None),
         ]
     );
     let backup = temp.path().join("backup.db");
@@ -1207,10 +1208,7 @@ fn c230_a_file_at_the_released_format_migrates_unrecorded_and_records_from_then_
     assert_eq!(s.revision().unwrap().facts_version, FACT_SCHEMA_VERSION);
     assert_eq!(
         replaced_of(&s.conn, "s1"),
-        [
-            ("added".to_string(), Value::Null),
-            ("changed".to_string(), Value::Null),
-        ]
+        [("added".to_string(), None), ("changed".to_string(), None),]
     );
     s.record(
         &stash_ep("a"),
@@ -1222,7 +1220,7 @@ fn c230_a_file_at_the_released_format_migrates_unrecorded_and_records_from_then_
     .unwrap();
     assert_eq!(
         replaced_of(&s.conn, "s1")[2],
-        ("changed".to_string(), json!({ "stackSize": 15 }))
+        ("changed".to_string(), Some(json!({ "stackSize": 15 })))
     );
 }
 

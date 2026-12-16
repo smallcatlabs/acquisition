@@ -52,12 +52,14 @@ record yet: this step is the recording alone.
    last body through a removal, and its first stack size is the first
    change's `replaced`.
 4. **The comparison is of the two fields alone, each old value against
-   the new, by JSON equality.** It does not go through `same_item`,
-   which decides whether an event is written at all.
+   the new, by JSON equality.** It does not go through what decides
+   whether an event is written at all, which is `same_item` and the
+   item's container.
 5. **`FACT_SCHEMA_VERSION` becomes 11, and the column is an entry of
    `ADDED_COLUMNS`,** declared last in `schema.sql`'s table as the
    const's doc says. An older file's events take the column as null.
-   No row is rewritten by the migration.
+   No event is rewritten by the migration, which is the one path
+   every older file takes and settles each location's digest again.
 6. **No read API.** The store's tests read the column through the
    connection, as they read the events today. The first verb that
    needs it (#28 or #272) adds the read with its consumer.
