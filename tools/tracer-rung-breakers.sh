@@ -210,6 +210,22 @@ n=$(skipped_one Standard/gone 2)
 if [ "$RC" = 1 ] && ! passed && [ "$n" = 2 ] && [ "$(stopped_at)" = 2 ] && accounted_stop &&
     said "^  - ceiling [0-9]+ is not " && after_stop 2; then ok "$name"; else bad "$name"; fi
 
+name="a send made after the rails were read, before the daemon stops, stops the run at that cycle, and no daemon starts after it (C234)"
+# in the cycle that skipped `dump`, one more fetch, of `cur1`, submitted
+# through the mock after the rails and the status were read and before
+# the stop: a frontend beside the run, its send a 2xx the daemon had
+# room for; the cycle's journal is judged whole, once the daemon is gone
+STOP_LINE='    stop_daemon || stop "cycle $c: its lifetime stopped the run"'
+EXTRA='    if [ "$c" = 2 ]; then "$ACQ" stash cur1 --league Standard >"$RUN_DIR/extra-send.txt" 2>&1; fi'
+rewrite "$DUMP_GONE" "$STOP_LINE" "$EXTRA"$'\n'"$STOP_LINE"
+run --cycles 5
+n=$(skipped_one Standard/gone)
+# the verifier's count is one more than the cycle's sentence said
+line=$(printf '%s\n' "$OUT" | grep -E '^  - [0-9]+ send\(s\), not [0-9]+ = ceiling ' | tail -1)
+re='^  - ([0-9]+) send\(s\), not ([0-9]+) = ceiling [0-9]+ .* less 1 skipped$'
+if [ "$RC" = 1 ] && ! passed && [ "$n" = 2 ] && [ "$(stopped_at)" = 2 ] && accounted_stop &&
+    [[ $line =~ $re ]] && [ $((BASH_REMATCH[2] + 1)) = "${BASH_REMATCH[1]}" ] && after_stop 2; then ok "$name"; else bad "$name"; fi
+
 name="a ceiling one too high stops a run that skipped nothing, at its first cycle, and no daemon starts after it (C234)"
 drift "${ONE_MORE[@]}"
 run

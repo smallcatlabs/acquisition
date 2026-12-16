@@ -37,7 +37,7 @@
 #   apply-cN.txt, apply-cN.err the apply's report, and its progress lines and any refusal
 #   jobs-cN.json               every job of the lifetime, saved once as the apply returns
 #   result-cN.json             the apply job's result, where a request was skipped: their names
-#   daemon-cN-status.json      the daemon's own report at the halt
+#   daemon-cN-status.json      the daemon's own report after the cycle's sends, a halt in force or not
 #   cycles.tsv                 per cycle: lifetime, requests, probes, ceiling, token POSTs,
 #                              skipped, stash fetches planned, quote
 #   sends.jsonl, daemon.log    the run's journal and log
@@ -60,10 +60,11 @@
 #   ceiling less what its skipped fetches would have sent, as the
 #   verifier's function judges them (`tracer-verify.py --cycle`, the
 #   one a saved bundle's verify.sh asks again), and one send more or
-#   fewer stops the run. The daemon's count agrees with the journal; a
-#   cycle whose sends reached its ceiling ends halted on it, and one
-#   that skipped ends under it with no halt, its line naming what it
-#   skipped.
+#   fewer stops the run, judged once the cycle's daemon is gone so that
+#   nothing it sends goes unjudged, and before any later daemon starts.
+#   The daemon's count agrees with the journal; a cycle whose sends
+#   reached its ceiling ends halted on it, and one that skipped ends
+#   under it with no halt, its line naming what it skipped.
 # - An empty plan's apply runs with no daemon and contacts nothing.
 set -euo pipefail
 
@@ -185,7 +186,7 @@ save_status() { # <tag>
 # sends the journal's, and the ceiling's halt in force where the sends
 # reached the ceiling and none where they are fewer (a cycle that
 # skipped ends under it). How many sends a cycle owes is the verifier's
-# function's to judge, asked before this; a journal count that merely
+# function's to judge, once the daemon is gone; a journal count that merely
 # matches is no evidence the ceiling was there.
 check_rails() { # <what> <journal offset at its start> <ceiling>
     local st max sends halted journaled ok=1
@@ -235,9 +236,10 @@ if [ "$MODE" = mock ]; then
     launch_daemon 2 daemon-login.out
     mock_login tracer-rung || stop "the mock login failed"
     check_rails "the login" "$login_offset" 2
-    [ "$(sends_since "$login_offset")" = 2 ] || stop "the login: $(sends_since "$login_offset") send(s) journaled, not its 2"
     save_status login
     stop_daemon || stop "the login's lifetime stopped the run"
+    # Its count over its whole lifetime, the daemon gone.
+    [ "$(sends_since "$login_offset")" = 2 ] || stop "the login: $(sends_since "$login_offset") send(s) journaled, not its 2"
     LOGIN_LIFETIME=1
     # stashes are PoE1 only: a poe2 entry covers characters alone
     facets='{"tabs": "all", "characters": "all"}'
@@ -510,18 +512,22 @@ for c in $(seq 1 "$CYCLES"); do
         judged=stop
     fi
     [ "$judged" = pass ] || fail_apply "$tag" "$cycle_offset" "$ceiling"
-    # The sends, by the verifier's function (C234): the row built once,
-    # its skipped counted from the daemon's own rows, judged against the
-    # journal since the cycle began, and kept in cycles.tsv as judged.
+    # What only the daemon can say, asked while it is up; then it stops.
+    check_rails "cycle $c" "$cycle_offset" "$ceiling"
+    save_status "$tag"
+    stop_daemon || stop "cycle $c: its lifetime stopped the run"
+    # The sends, by the verifier's function (C234), over the cycle's whole
+    # lifetime: a cycle that skipped ends with sends to spare, so its
+    # journal is complete only once its daemon is gone, and no row is kept
+    # and no daemon starts before this passes. The row is built once, its
+    # skipped counted from the daemon's own rows, and kept as judged.
     row=$(printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s' "$c" "$LIFETIMES" "$logical" "$probes" "$ceiling" "$posts" "$skipped_n" "$stashes" "$quote")
     if ! sends_judged=$(python3 "$here/tools/tracer-verify.py" --cycle "$JOURNAL" "$cycle_offset" "$row"); then
         printf '%s\n' "$sends_judged" >&2
         echo "*** cycle $c: a cycle passes where every send is accounted for: its sends are its ceiling less what its skipped fetches would have sent" >&2
-        fail_apply "$tag" "$cycle_offset" "$ceiling"
+        if [ -n "$(daemon_log)" ]; then cp "$(daemon_log)" "$RUN_DIR/daemon.log"; fi
+        stop "cycle $c failed; the daemon is stopped and its evidence is in $RUN_DIR"
     fi
-    check_rails "cycle $c" "$cycle_offset" "$ceiling"
-    save_status "$tag"
-    stop_daemon || stop "cycle $c: its lifetime stopped the run"
     SPENT=$((SPENT + ceiling))
     SKIPPED=$((SKIPPED + skipped_n))
     printf '%s\n' "$row" >>"$CYCLE_ROWS"
