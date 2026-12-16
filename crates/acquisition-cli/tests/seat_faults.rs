@@ -4700,7 +4700,9 @@ fn a_twins_refresh_plan_prints_an_apply_that_runs_as_its_account() {
 /// #479: a saved plan's account is the entry carrying its id, printed by
 /// what picks that entry alone. Beside `Alice#1` at `u-a`, an account
 /// named `u-a#1` makes the id `u-a` ambiguous as words, so the render of
-/// Alice's plan file names her `Alice#1`, which picks her alone.
+/// Alice's plan file names her `Alice#1`, which picks her alone. With a
+/// second `Alice#1` known, nothing picks her alone, and no apply is
+/// printed.
 #[test]
 fn a_saved_plans_account_is_found_by_its_id_and_printed_by_what_picks_it_alone() {
     let scratch = harness::scratch("seat-plan-by-id");
@@ -4737,6 +4739,18 @@ fn a_saved_plans_account_is_found_by_its_id_and_printed_by_what_picks_it_alone()
         .find_map(|l| l.strip_prefix("next: "))
         .unwrap_or_else(|| panic!("no next line: {rendered}"));
     assert!(next.contains("--account 'Alice#1'"), "{next}");
+
+    // a second `Alice#1` beside them: no words pick the plan's account
+    // alone, so no apply is printed, its id least of all
+    Index::load(&mock)
+        .unwrap()
+        .record_login("Alice#1", "u-c", false, harness::now())
+        .unwrap();
+    let out = acq(&base, &["refresh", &format!("--plan={}", file.display())]);
+    let rendered = stdout(&out);
+    assert!(out.status.success(), "{}", text(&out));
+    assert!(!rendered.contains("acq refresh --apply"), "{rendered}");
+    assert!(!rendered.contains("u-a"), "{rendered}");
 }
 
 /// A command printed from a plan spelled the plan's `account_name`, the

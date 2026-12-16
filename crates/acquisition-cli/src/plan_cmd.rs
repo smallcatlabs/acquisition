@@ -177,7 +177,7 @@ pub fn policy_set(
             league_note_lines(
                 &written.league_notes,
                 acquisition_store::now(),
-                &written.target.selector
+                Some(&written.target.selector)
             )
         );
     }
@@ -268,9 +268,10 @@ fn preview_line(written: &acquisition_verbs::frontend::PolicyWritten) -> String 
 /// C126 (a league the list lacks is a note): one line for each league
 /// the fetched league list does not hold, or one line naming every
 /// league when no list was ever fetched. Nothing refuses on it. The
-/// fetch it names is `acq leagues` as `account`, a job that needs one.
-fn league_note_lines(notes: &[LeagueNote], now: i64, account: &str) -> String {
-    let fetch = format!("acq leagues {}", crate::price_cmd::write_flags(account));
+/// fetch it names is `acq leagues` as `account`, a job that needs one;
+/// none where no words pick the account alone.
+fn league_note_lines(notes: &[LeagueNote], now: i64, account: Option<&str>) -> String {
+    let fetch = account.map(|a| format!("acq leagues {}", crate::price_cmd::write_flags(a)));
     let mut out = String::new();
     let unread: Vec<String> = notes
         .iter()
@@ -285,18 +286,26 @@ fn league_note_lines(notes: &[LeagueNote], now: i64, account: &str) -> String {
         .collect();
     if !unread.is_empty() {
         out.push_str(&format!(
-            "note: the league list was never fetched, so {} {} not read against it (`{fetch}` fetches it)\n",
+            "note: the league list was never fetched, so {} {} not read against it{}\n",
             unread.join(", "),
-            if unread.len() == 1 { "is" } else { "are" }
+            if unread.len() == 1 { "is" } else { "are" },
+            fetch
+                .as_ref()
+                .map(|f| format!(" (`{f}` fetches it)"))
+                .unwrap_or_default()
         ));
     }
     for note in notes {
         if let Some(at) = note.list_fetched_at {
             out.push_str(&format!(
-                "note: {}{} is not among the leagues fetched {} (`{fetch}`)\n",
+                "note: {}{} is not among the leagues fetched {}{}\n",
                 acquisition_verbs::words::realm_prefix(note.realm),
                 note.league,
-                acquisition_store::age::ago(now, Some(at))
+                acquisition_store::age::ago(now, Some(at)),
+                fetch
+                    .as_ref()
+                    .map(|f| format!(" (`{f}`)"))
+                    .unwrap_or_default()
             ));
         }
     }
@@ -305,7 +314,12 @@ fn league_note_lines(notes: &[LeagueNote], now: i64, account: &str) -> String {
 
 /// The compile's notes under a plan (C126; a covered league with no
 /// character listed in it).
-fn plan_note_lines(plan: &RefreshPlan, notes: &PlanNotes, now: i64, account: &str) -> String {
+fn plan_note_lines(
+    plan: &RefreshPlan,
+    notes: &PlanNotes,
+    now: i64,
+    account: Option<&str>,
+) -> String {
     let mut out = league_note_lines(notes.league.as_slice(), now, account);
     if notes.no_characters_listed {
         let listed = plan
@@ -379,7 +393,7 @@ pub async fn refresh_plan(
             let selector = account.selector().clone();
             (
                 account.open()?.plan(realm, league, max_requests).await?,
-                selector,
+                Some(selector),
             )
         }
     };
@@ -408,7 +422,7 @@ pub async fn refresh_plan(
             now,
             expand,
             source,
-            &account,
+            account.as_ref(),
             uncovered_tabs.as_ref()
         )
     );
@@ -436,20 +450,21 @@ fn refuse_a_budget_beside_a_file(
 /// of that file must run as (C44), whatever name the plan was compiled
 /// under (a rename keeps the id), printed by what picks that entry alone
 /// (#479: the id itself can be ambiguous as words, another account's name
-/// matching it). The id, as the plan's own words, where the index holds
-/// no such entry, or holds it with no words that pick it alone.
-fn file_account(cx: &Ctx, plan: &RefreshPlan) -> Selector {
-    cx.frontend
-        .accounts()
-        .ok()
-        .and_then(|known| {
-            known
-                .accounts
-                .into_iter()
-                .find(|row| row.uuid.as_deref() == Some(plan.account_uuid.as_str()))
-        })
-        .and_then(|row| row.selector)
-        .unwrap_or_else(|| Selector::typed(&plan.account_uuid))
+/// matching it). The id, as the plan's own words, only where the index
+/// holds no entry of that id; none where it holds one that no words pick
+/// alone, so no command naming it is printed, as no retry is for an
+/// account row no words pick.
+fn file_account(cx: &Ctx, plan: &RefreshPlan) -> Option<Selector> {
+    let held = cx.frontend.accounts().ok().and_then(|known| {
+        known
+            .accounts
+            .into_iter()
+            .find(|row| row.uuid.as_deref() == Some(plan.account_uuid.as_str()))
+    });
+    match held {
+        Some(row) => row.selector,
+        None => Some(Selector::typed(&plan.account_uuid)),
+    }
 }
 
 /// `acq refresh --apply`: execute a plan through the layer's apply — its
@@ -517,7 +532,7 @@ pub async fn refresh_selection(
                 ages.at.unwrap_or_else(acquisition_store::now),
                 false,
                 None,
-                opened.account.selector(),
+                Some(opened.account.selector()),
                 None
             )
         );
@@ -1021,7 +1036,7 @@ pub(crate) fn render_plan(
     now: i64,
     expand: bool,
     source: Option<&str>,
-    account: &Selector,
+    account: Option<&Selector>,
     uncovered: Option<&UncoveredTabs>,
 ) -> String {
     let mut out = if plan.actions.is_empty() && !expand {
@@ -1058,7 +1073,13 @@ pub(crate) fn render_plan(
         out.push_str(&render_skips(plan, expand));
     }
     out.push_str(&render_observed(
-        plan, quote_note, notes, now, expand, account, uncovered,
+        plan,
+        quote_note,
+        notes,
+        now,
+        expand,
+        account.map(|a| &**a),
+        uncovered,
     ));
     if plan.actions.is_empty() {
         return out;
@@ -1072,6 +1093,15 @@ pub(crate) fn render_plan(
     // printed with a second account known
     // C42: a plan compiled under a budget is applied under it, compiled
     // again as it was; a file carries its own, and names the file alone
+    // where the index holds the plan's account and no words pick it
+    // alone, no apply is printed, and the line says why
+    let Some(account) = account else {
+        out.push_str(
+            "next: no name or id picks the plan's account alone among the accounts known, so no \
+             apply is printed; `acq accounts` lists them\n",
+        );
+        return out;
+    };
     let apply = |plan_file: Option<&str>| {
         crate::terminal::printed_line(&crate::terminal::way_words(&Way::RefreshApply {
             account: account.clone(),
@@ -1103,7 +1133,7 @@ fn render_observed(
     notes: &PlanNotes,
     now: i64,
     expand: bool,
-    account: &str,
+    account: Option<&str>,
     uncovered: Option<&UncoveredTabs>,
 ) -> String {
     let mut out = plan_note_lines(plan, notes, now, account);
@@ -1144,13 +1174,18 @@ fn budget_line(plan: &RefreshPlan) -> String {
 /// of them, and the command that names them; nothing where every tab is
 /// covered, or where the plan carries no count (a selection plan, a bare
 /// envelope read from a file).
-fn uncovered_line(uncovered: Option<&UncoveredTabs>, account: &str) -> String {
+fn uncovered_line(uncovered: Option<&UncoveredTabs>, account: Option<&str>) -> String {
     match uncovered {
         Some(u) if u.count > 0 => format!(
-            "outside the policy: {} of {} (`acq policy set {}` names them)\n",
+            "outside the policy: {} of {}{}\n",
             u.count,
             plural(u.of, "tab", "tabs"),
-            crate::price_cmd::write_flags(account)
+            account
+                .map(|a| format!(
+                    " (`acq policy set {}` names them)",
+                    crate::price_cmd::write_flags(a)
+                ))
+                .unwrap_or_default()
         ),
         _ => String::new(),
     }
@@ -2511,7 +2546,7 @@ mod tests {
             2_000,
             false,
             None,
-            &Selector::typed("a"),
+            Some(&Selector::typed("a")),
             None,
         );
         let expanded = render_plan(
@@ -2521,7 +2556,7 @@ mod tests {
             2_000,
             true,
             None,
-            &Selector::typed("a"),
+            Some(&Selector::typed("a")),
             None,
         );
         assert_eq!(
@@ -2559,7 +2594,7 @@ mod tests {
             2_000,
             false,
             Some("/tmp/p.json"),
-            &Selector::typed("a"),
+            Some(&Selector::typed("a")),
             None,
         );
         assert!(
@@ -2573,11 +2608,30 @@ mod tests {
             9_200,
             false,
             Some("/tmp/p.json"),
-            &Selector::typed("a"),
+            Some(&Selector::typed("a")),
             None,
         );
         assert!(old.contains("on mock as Alice#1234"), "{old}");
         assert!(old.contains("; plan made 2h ago\n"), "{old}");
+        // #479: where the index holds the plan's account and no words
+        // pick it alone, no apply is printed, and the line says why
+        let unpicked = render_plan(
+            &plan,
+            None,
+            &PlanNotes::default(),
+            2_000,
+            false,
+            Some("/tmp/p.json"),
+            None,
+            None,
+        );
+        assert!(
+            unpicked.ends_with(
+                "next: no name or id picks the plan's account alone among the accounts known, \
+                 so no apply is printed; `acq accounts` lists them\n"
+            ),
+            "{unpicked}"
+        );
     }
 
     /// The league's tabs outside the policy, after the skipped line
@@ -2595,7 +2649,7 @@ mod tests {
                 plan.generated_at,
                 expand,
                 None,
-                &Selector::typed("a"),
+                Some(&Selector::typed("a")),
                 uncovered,
             )
         };
@@ -2683,7 +2737,7 @@ mod tests {
             2_000,
             false,
             None,
-            &Selector::typed("a"),
+            Some(&Selector::typed("a")),
             None,
         );
         assert!(rendered.contains("nothing to do"), "{rendered}");
