@@ -5082,13 +5082,6 @@ fn a_request_read_whole_is_the_selected_accounts_by_the_index() {
         assert_eq!(out.status.code(), Some(1), "{args:?}: {}", text(&out));
         let doc = sole_json(&out);
         assert_eq!(doc["kind"], "account_mismatch", "{args:?}: {doc}");
-        assert!(
-            doc["error"]
-                .as_str()
-                .unwrap()
-                .contains("bound to account `u-twin` and the store selected is Alice#1234's"),
-            "{args:?}: {doc}"
-        );
     }
     let shared = ask("shared", "Alice#1234");
     let answered = sole_json(&acq(

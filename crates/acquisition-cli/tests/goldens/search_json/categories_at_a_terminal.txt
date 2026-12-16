@@ -37,9 +37,9 @@ terms   each term counted alone over all live pc items in all leagues, never ove
        → Deals # to # Fire Damage (1)
 routes  each returns exactly the members counted (14 more: --routes)
   term 2.0 undecided (1), over the scope:
-    acq search --account 'Alice#1234' --realm pc 'undecided(line(template:resistance))'
+    acq search --account u-alice --realm pc 'undecided(line(template:resistance))'
   term 2.2 undecided (1), over the scope:
-    acq search --account 'Alice#1234' --realm pc 'undecided(line(template:damage))'
+    acq search --account u-alice --realm pc 'undecided(line(template:damage))'
 basis   store <store> · build <build> · snapshot 11 · facts v11 · prices and policy revision 4 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
 
 $ acq show crab
@@ -105,19 +105,19 @@ count   category · 8 values
         1  monster.yellowbeast
 routes  each returns exactly the members counted
   category accessory.ring (5), over the scope:
-    acq search --account 'Alice#1234' --realm pc 'category="accessory.ring"'
+    acq search --account u-alice --realm pc 'category="accessory.ring"'
   category currency (4), over the scope:
-    acq search --account 'Alice#1234' --realm pc 'category=currency (-category~"^(currency[.]piece|currency[.]resonator|currency[.]fossil|currency[.]incubator|currency[.]heistobjective|currency[.]omen|currency[.]tattoo)$" or undecided(category~"^(currency[.]piece|currency[.]resonator|currency[.]fossil|currency[.]incubator|currency[.]heistobjective|currency[.]omen|currency[.]tattoo)$"))'
+    acq search --account u-alice --realm pc 'category=currency (-category~"^(currency[.]piece|currency[.]resonator|currency[.]fossil|currency[.]incubator|currency[.]heistobjective|currency[.]omen|currency[.]tattoo)$" or undecided(category~"^(currency[.]piece|currency[.]resonator|currency[.]fossil|currency[.]incubator|currency[.]heistobjective|currency[.]omen|currency[.]tattoo)$"))'
   category armour.boots (1), over the scope:
-    acq search --account 'Alice#1234' --realm pc 'category="armour.boots"'
+    acq search --account u-alice --realm pc 'category="armour.boots"'
   category armour.chest (1), over the scope:
-    acq search --account 'Alice#1234' --realm pc 'category="armour.chest"'
+    acq search --account u-alice --realm pc 'category="armour.chest"'
   category gem.activegem (1), over the scope:
-    acq search --account 'Alice#1234' --realm pc 'category="gem.activegem"'
+    acq search --account u-alice --realm pc 'category="gem.activegem"'
   category map (1), over the scope:
-    acq search --account 'Alice#1234' --realm pc 'category=map (-category~"^(map[.]fragment|map[.]breachstone|map[.]invitation|map[.]scarab)$" or undecided(category~"^(map[.]fragment|map[.]breachstone|map[.]invitation|map[.]scarab)$"))'
+    acq search --account u-alice --realm pc 'category=map (-category~"^(map[.]fragment|map[.]breachstone|map[.]invitation|map[.]scarab)$" or undecided(category~"^(map[.]fragment|map[.]breachstone|map[.]invitation|map[.]scarab)$"))'
   category monster.beast (1), over the scope:
-    acq search --account 'Alice#1234' --realm pc 'category="monster.beast" (-category~"^(monster[.]yellowbeast|monster[.]redbeast)$" or undecided(category~"^(monster[.]yellowbeast|monster[.]redbeast)$"))'
+    acq search --account u-alice --realm pc 'category="monster.beast" (-category~"^(monster[.]yellowbeast|monster[.]redbeast)$" or undecided(category~"^(monster[.]yellowbeast|monster[.]redbeast)$"))'
   category monster.yellowbeast (1), over the scope:
-    acq search --account 'Alice#1234' --realm pc 'category="monster.yellowbeast"'
+    acq search --account u-alice --realm pc 'category="monster.yellowbeast"'
 basis   store <store> · build <build> · snapshot 11 · facts v11 · prices and policy revision 4 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2

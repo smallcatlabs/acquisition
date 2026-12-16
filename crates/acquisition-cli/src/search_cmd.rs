@@ -705,14 +705,10 @@ pub fn search(cx: &Ctx, mut args: SearchArgs, json: bool) -> Result<()> {
     let corpus = one_shots(request.corpus(&store, &intent).map_err(|e| fail(e, json))?);
     if args.print_request {
         // the request as it was bound, its account and its realm
-        // resolved by the store it would be run on; nothing is asked
+        // resolved by the store it would be run on, as an answer fills
+        // them: the account by its id (#479); nothing is asked
         let mut request = request;
-        request.scope.account = Some(
-            corpus
-                .account_name
-                .clone()
-                .unwrap_or_else(|| corpus.basis.account.clone()),
-        );
+        request.scope.account = Some(corpus.basis.account.clone());
         request.scope.realm = Some(corpus.realm.clone());
         // a site search is printed beside the text it translates to,
         // which reading it back holds the translation to

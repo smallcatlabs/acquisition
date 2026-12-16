@@ -1331,9 +1331,9 @@ fn step_10_explain_context_and_against_at_a_terminal() {
     assert_eq!(
         offered,
         [
-            "acq search --account 'Alice#1234' --realm pc 'rarity=rare rarity=unique' --explain 1",
-            "acq search --account 'Alice#1234' --realm pc 'rarity=rare rarity=unique' --explain 0",
-            "acq search --account 'Alice#1234' --realm pc 'rarity=rare rarity=unique' --limit 10 --context corpus",
+            "acq search --account u-alice --realm pc 'rarity=rare rarity=unique' --explain 1",
+            "acq search --account u-alice --realm pc 'rarity=rare rarity=unique' --explain 0",
+            "acq search --account u-alice --realm pc 'rarity=rare rarity=unique' --limit 10 --context corpus",
         ],
         "{shown}"
     );
@@ -1393,7 +1393,7 @@ fn a_query_with_an_apostrophe_is_read_from_stdin_and_routed_shell_quoted() {
     let quote = if cfg!(windows) { "''" } else { r"'\''" };
     assert!(
         shown.contains(&format!(
-            r#"acq search --account 'Alice#1234' --realm pc 'name="Kaom{quote}s Heart"'"#
+            r#"acq search --account u-alice --realm pc 'name="Kaom{quote}s Heart"'"#
         )),
         "{shown}"
     );
@@ -1416,7 +1416,7 @@ fn a_query_with_an_apostrophe_is_read_from_stdin_and_routed_shell_quoted() {
             .unwrap();
         text(&child.wait_with_output().unwrap())
     };
-    let route = r#"acq search --account 'Alice#1234' --realm pc 'name="Kaom'\''s Heart"'"#;
+    let route = r#"acq search --account u-alice --realm pc 'name="Kaom'\''s Heart"'"#;
     assert!(shown.contains(route), "{shown}");
     let out = harness::offline_printed_in_sh(&base, &route.replacen("acq ", "acq --json ", 1))
         .output()
@@ -2323,7 +2323,7 @@ fn step_10_next_request_and_print_request_at_a_terminal() {
         .unwrap_or_else(|| panic!("no more line:\n{shown}"));
     assert!(
         more.starts_with(&format!(
-            "more    rows 1–2 of {total} shown, {PLACE_ORDER_WORDS} (no sort asked): acq search --account 'Alice#1234' --next acq1."
+            "more    rows 1–2 of {total} shown, {PLACE_ORDER_WORDS} (no sort asked): acq search --account u-alice --next acq1."
         )),
         "{more}"
     );
@@ -2333,7 +2333,7 @@ fn step_10_next_request_and_print_request_at_a_terminal() {
     assert_eq!(
         command,
         format!(
-            "acq search --account '{USER}' --next {}",
+            "acq search --account {ALICE_UUID} --next {}",
             next_token(&sole_json(&acq(
                 &base,
                 &["--json", "search", "--realm", "pc", "--limit", "2"]
@@ -2406,7 +2406,7 @@ fn step_10_next_request_and_print_request_at_a_terminal() {
         let request = sole_json(&out);
         // resolved, though the words typed named neither
         assert_eq!(request["scope"]["realm"], "pc", "{args:?}");
-        assert_eq!(request["scope"]["account"], USER, "{args:?}");
+        assert_eq!(request["scope"]["account"], ALICE_UUID, "{args:?}");
         assert!(request.get("basis").is_none());
         if args.contains(&"--fields") {
             assert_eq!(
@@ -2562,7 +2562,7 @@ fn step_10_membership_all_at_a_terminal() {
     let command = printed_commands(said).remove(0);
     assert_eq!(
         command,
-        format!("acq search --account '{USER}' --realm pc id:r2 --membership all")
+        format!("acq search --account {ALICE_UUID} --realm pc id:r2 --membership all")
     );
     assert_eq!(ids(&sole_json(&run_printed(&base, &command))), ["r2"]);
     assert!(!gone.contains("a part of one finds nothing"), "{gone}");
@@ -2820,8 +2820,8 @@ fn a_refusal_offers_requests_each_saying_its_realm() {
         for (offer, realm) in offers.iter().zip(["pc", "poe2", "all"]) {
             assert_eq!(offer["request"]["scope"]["realm"], realm);
             assert_eq!(offer["request"]["query"]["text"], "rarity=rare");
-            // named for the account it was asked of, as a route is
-            assert_eq!(offer["request"]["scope"]["account"], USER);
+            // named for the account it was asked of, by its id, as a route is
+            assert_eq!(offer["request"]["scope"]["account"], ALICE_UUID);
             let offered = base.join(format!("offer-{realm}.json"));
             std::fs::write(&offered, offer.to_string()).unwrap();
             let ran = acq(

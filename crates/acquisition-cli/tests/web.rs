@@ -6524,8 +6524,10 @@ fn c168_a_search_over_every_item_saves_opens_and_clears_through_the_forms() {
 /// alone; A renamed, and B logged in as `Alice#1` with facts in pc; a
 /// save that names no realm takes A's, read from A's own facts. Whose a
 /// request is, the page judges by the index at each ask
-/// (`Account::admits`): a `next` naming B by its id, and one naming the
-/// old name, now B's, are each refused `account_mismatch`.
+/// (`Account::admits`): the page's own `next`, which names A by its id,
+/// is answered while A's facts still hold its old name, and a `next`
+/// naming B by its id, and one naming the old name, now B's, are each
+/// refused `account_mismatch`.
 #[test]
 fn a_held_accounts_save_reads_its_own_facts_after_its_name_moves_to_another() {
     let scratch = harness::scratch("webheld");
@@ -6593,7 +6595,15 @@ fn a_held_accounts_save_reads_its_own_facts_after_its_name_moves_to_another() {
     index.record_login("Alice#1", "u-b", false, 3).unwrap();
     let theirs = index.resolve(Some("u-b")).unwrap().facts_path(&mock);
     listed(&theirs, "u-b", "pc");
-    for (named, served) in [("u-b", "Alice#2"), ("Alice#1", "Alice#2")] {
+    // the page's own continuation names A by its id, which picks it alone
+    // while the index names it otherwise than its facts do: answered
+    assert_eq!(next["scope"]["account"], "u-a", "{next}");
+    let own = serde_json::from_value::<acquisition_search::Request>(next.clone())
+        .unwrap()
+        .token();
+    let continued = web.get_json(&format!("search?next={own}"));
+    assert_eq!(continued["view"]["rows"]["returned"], 1, "{continued}");
+    for named in ["u-b", "Alice#1"] {
         let mut asked = next.clone();
         asked["scope"]["account"] = json!(named);
         let token = serde_json::from_value::<acquisition_search::Request>(asked)
@@ -6601,12 +6611,6 @@ fn a_held_accounts_save_reads_its_own_facts_after_its_name_moves_to_another() {
             .token();
         let refused = refused_json(&web, &format!("search?next={token}"), 400);
         assert_eq!(refused["kind"], "account_mismatch", "{named}: {refused}");
-        assert!(
-            refused["error"].as_str().unwrap().contains(&format!(
-                "bound to account `{named}` and the store selected is {served}'s"
-            )),
-            "{named}: {refused}"
-        );
     }
 
     let save = PageForm {

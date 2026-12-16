@@ -45,7 +45,7 @@ fn a_changed_basis_offers_the_request_from_its_start() {
     assert_eq!(
         e["offers"][0]["request"],
         json!({
-            "scope": { "account": "A", "realm": "pc", "membership": "live" },
+            "scope": { "account": "u-1", "realm": "pc", "membership": "live" },
             "query": { "text": "" },
             "view": { "rows": { "limit": 3 } },
         })
@@ -133,7 +133,7 @@ fn a_realm_needed_offers_the_request_in_each_realm() {
         // account known, one that names none is refused
         let mut sent = serde_json::to_value(&request).unwrap();
         sent["scope"]["realm"] = json!(realm);
-        sent["scope"]["account"] = json!("A");
+        sent["scope"]["account"] = json!("u-1");
         assert_eq!(serde_json::to_value(offer).unwrap(), sent);
         let intent = intent(&s);
         let corpus = held_to_fresh(offer.corpus(&s, &intent).unwrap(), &s, &intent);

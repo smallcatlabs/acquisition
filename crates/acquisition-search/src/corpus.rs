@@ -1715,13 +1715,9 @@ fn scoped(named: Option<Realm>, header: &CorpusHeader) -> Result<Realm, SearchEr
             [] => Realm::All,
             [one] => Realm::One(one.clone()),
             several => {
-                return Err(realm_needed(
-                    several,
-                    header
-                        .account_name
-                        .as_deref()
-                        .unwrap_or(&header.account_uuid),
-                ));
+                // the account's id, as an answer fills a request naming
+                // none (#479)
+                return Err(realm_needed(several, &header.account_uuid));
             }
         },
     })

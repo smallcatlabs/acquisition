@@ -24,11 +24,11 @@ terms   each term counted alone over all live and removed pc items in all league
   0    rarity=rare  5 matched · 1 failed · 4 lacked
 routes  each returns exactly the members counted
   term 0 matched (5), over the scope:
-    acq search --account 'Alice#1234' --realm pc rarity=rare --membership all
+    acq search --account u-alice --realm pc rarity=rare --membership all
   term 0 failed (1), over the scope:
-    acq search --account 'Alice#1234' --realm pc 'has:rarity -rarity=rare' --membership all
+    acq search --account u-alice --realm pc 'has:rarity -rarity=rare' --membership all
   term 0 lacked (4), over the scope:
-    acq search --account 'Alice#1234' --realm pc ' -has:rarity' --membership all
+    acq search --account u-alice --realm pc ' -has:rarity' --membership all
 basis   store <store> · build <build> · snapshot 11 · facts v11 · prices and policy revision 4 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
 
 $ acq search --realm pc id:r2
@@ -42,12 +42,12 @@ total   0 matches
             1 location was never fetched: nothing here says what it holds
 nothing in scope carries the id of term 0: id:r2 — it left the scope, as its term says
 offers  each part of the query forced true and forced false, the part fewest items match first
-    acq search --account 'Alice#1234' --realm pc id:r2 --explain 0
+    acq search --account u-alice --realm pc id:r2 --explain 0
         every item in scope, this query set aside
-    acq search --account 'Alice#1234' --realm pc id:r2 --limit 10 --context corpus
+    acq search --account u-alice --realm pc id:r2 --limit 10 --context corpus
 terms   each term counted alone over all live pc items in all leagues, never over the matches
   0    id:r2  0 matched · 9 failed
-       this id is an item that left the scope <age> ago: acq search --account 'Alice#1234' --realm pc id:r2 --membership all
+       this id is an item that left the scope <age> ago: acq search --account u-alice --realm pc id:r2 --membership all
 routes  each returns exactly the members counted (1 more: --routes)
 basis   store <store> · build <build> · snapshot 11 · facts v11 · prices and policy revision 4 · derivation 12 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
 
@@ -83,9 +83,9 @@ scope   account Alice#1234 · pc · all · 6 items live · 4 removed · 3 locati
 total   0 matches
 nothing in scope carries the id of term 0: id:t3 — it left the scope, as its term says
 offers  each part of the query forced true and forced false, the part fewest items match first
-    acq search --account 'Alice#1234' --realm pc id:t3 --membership all --explain 0
+    acq search --account u-alice --realm pc id:t3 --membership all --explain 0
         every item in scope, this query set aside
-    acq search --account 'Alice#1234' --realm pc id:t3 --membership all --limit 10 --context corpus
+    acq search --account u-alice --realm pc id:t3 --membership all --limit 10 --context corpus
 terms   each term counted alone over all live and removed pc items in all leagues, never over the matches
   0    id:t3  0 matched · 10 failed
        this id is a tab that left the scope <age> ago and held no item

@@ -3392,9 +3392,14 @@ fn prepare(corpus: &Corpus, request: &Request) -> Result<Prepared, SearchError> 
     let explained = view.of(&query)?;
     let typed = set_aside.as_ref().unwrap_or(&query).text();
     let resolved = Scope {
+        // the words the request named its account by, which the door that
+        // selected this store admitted (#479); where it names none, the
+        // account's id, which picks it alone in the index a door judges
+        // by, where the name its facts hold may be another's or none's
         account: Some(
-            corpus
-                .account_name
+            request
+                .scope
+                .account
                 .clone()
                 .unwrap_or_else(|| corpus.basis.account.clone()),
         ),

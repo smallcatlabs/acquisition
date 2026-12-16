@@ -627,7 +627,7 @@ fn c96_the_realm_is_the_scope_and_is_always_resolved() {
     let xbox = as_json(&ask(&load(&s, Some("xbox")), "rarity=rare").unwrap());
     assert_eq!(
         xbox["terms"][0]["matched"]["request"]["scope"],
-        json!({ "account": "A", "realm": "xbox", "membership": "live" })
+        json!({ "account": "u-1", "realm": "xbox", "membership": "live" })
     );
     let sony = as_json(&ask(&load(&s, Some("sony")), "").unwrap());
     assert_eq!(

@@ -121,7 +121,7 @@ fn the_pages_of_an_answer_are_the_answer_at_a_limit_past_the_total() {
     assert_eq!(next["query"]["text"], "rarity=rare");
     assert_eq!(next["view"], json!({ "rows": { "limit": 2, "after": 2 } }));
     assert_eq!(next["scope"]["realm"], "pc");
-    assert_eq!(next["scope"]["account"], "A");
+    assert_eq!(next["scope"]["account"], "u-1");
     let second = asked(&corpus, next).unwrap();
     assert_eq!(in_order(&second), ["r3", "r5"]);
     assert_eq!(second["view"]["rows"]["after"], 2);
@@ -344,7 +344,7 @@ fn a_continuation_is_refused_across_a_changed_basis_and_names_both() {
     assert_eq!(
         serde_json::to_value(&start).unwrap(),
         json!({ "query": { "text": "" },
-                "scope": { "account": "A", "membership": "live", "realm": "pc" },
+                "scope": { "account": "u-1", "membership": "live", "realm": "pc" },
                 "view": { "rows": { "limit": 3 } } }),
     );
     // the same request without its place is no continuation: it answers

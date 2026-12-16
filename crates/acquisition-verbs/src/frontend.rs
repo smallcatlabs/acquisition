@@ -668,8 +668,10 @@ impl Account {
     /// resolves them to its current entry, or finds them ambiguous among
     /// entries that include it: the door's selection did the picking. Any
     /// other words name another account, refused as the search's
-    /// `account_mismatch` (C47, a stable kind), the selected account said
-    /// by its name in the index. Entries are compared within the one
+    /// `account_mismatch` (C47, a stable kind): what the request named,
+    /// the selected account by the words that pick it alone in the index
+    /// ([`Index::selector`]: its name, else its id), and the two ways on,
+    /// in words every surface holds (C143). Entries are compared within the one
     /// index loaded here, never with the entry this `Account` holds,
     /// whose `last_login` a refresh rewrites. An index that no longer
     /// holds this account's id is [`Fault::UnknownAccount`] naming the
@@ -699,8 +701,10 @@ impl Account {
             _ => Err(acquisition_search::SearchError::Scope {
                 kind: "account_mismatch",
                 message: format!(
-                    "this request is bound to account `{words}` and the store selected is {}'s: rebinding is deliberate (not built: it waits for a consumer that asks)",
-                    current.username
+                    "this request names account `{words}`, and the account selected is `{}`: a request is answered for the account it names, so select that account, or remove the request's account to ask the selected one",
+                    index
+                        .selector(current)
+                        .map_or_else(|| id.to_string(), |selector| selector.as_str().to_string())
                 ),
                 offers: Vec::new(),
             }
@@ -709,10 +713,32 @@ impl Account {
     }
 
     /// C12: both, intent first (an entry without a uuid is refused before
-    /// a facts file is opened).
+    /// a facts file is opened), and the facts this account's own: a file
+    /// that records another account's id is refused, as at
+    /// [`Account::open_read_only`].
     pub fn open(&self) -> Result<Opened, Fault> {
         let intent = self.intent()?;
         let facts = self.facts()?;
+        self.opened(facts, intent)
+    }
+
+    /// The account's files, opened, where the facts are its own: a facts
+    /// file that records another account's id than this one's answers for
+    /// none of this account's verbs, whatever a request names (#479). The
+    /// ids are compared, never the names, so a rename passes; a file that
+    /// records no account yet, made before its first fetch, is its own.
+    /// Every door that pairs the facts with the intent opens through here
+    /// ([`Account::open`], [`Account::open_read_only`]).
+    fn opened(&self, facts: Store, intent: Annotations) -> Result<Opened, Fault> {
+        let id = self.uuid()?;
+        let recorded = facts.account_uuids().map_err(Fault::Unopened)?;
+        if let Some(other) = recorded.iter().find(|recorded| *recorded != id) {
+            return Err(Fault::Unopened(anyhow::anyhow!(
+                "the account selected is `{}`, and its facts file {} records the facts of account {other}: the store's files do not match its index",
+                self.selector.as_str(),
+                self.facts_path().display()
+            )));
+        }
         Ok(Opened {
             account: self.clone(),
             facts,
@@ -731,7 +757,8 @@ impl Account {
     /// is the account read once by a writing door, which makes it. Each
     /// file's absence is judged as that file is opened, in this order, so
     /// the intent's own refusal is never hidden behind a missing facts
-    /// file: the act `next` names would meet it first.
+    /// file: the act `next` names would meet it first. A facts file that
+    /// records another account's id is refused, as at [`Account::open`].
     pub fn open_read_only(&self) -> Result<Opened, Fault> {
         let dir = self.frontend.dir();
         let intent_file = acquisition_store::annotations_path(&dir, self.uuid()?);
@@ -741,11 +768,7 @@ impl Account {
         let facts_file = self.facts_path();
         self.made(&facts_file, Unmade::Facts)?;
         let facts = Store::open_read_only(&facts_file).map_err(Fault::Unopened)?;
-        Ok(Opened {
-            account: self.clone(),
-            facts,
-            intent,
-        })
+        self.opened(facts, intent)
     }
 
     /// [`Account::open_read_only`]'s look before it opens `path`, the

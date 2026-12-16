@@ -707,19 +707,22 @@ fn a_selector_matching_none_is_unknown_account_with_the_known() {
 
 /// #479, the door judges whose request it is (`Account::admits`), by the
 /// index as it stands at each ask: one table over one index. A is
-/// `Alice#1`, and B, `Alice#2`, shares `alice` with it; C and D share
-/// `carol`. A request naming none, A's name, its id or the name it shares
-/// is A's; B's id, words no entry matches and a name two other accounts
-/// share are another's, `account_mismatch`, saying A by its name. A login
-/// that renames A after its `Account` was made, writing its `last_login`,
-/// is read at the next ask: the new name is A's and the old one is no
-/// one's. An index file replaced by one without A's id is
+/// `Alice#1`, and so is its twin E; B, `Alice#2`, shares `alice` with
+/// both; C and D share `carol`. A request naming none, A's name, its id
+/// or a name it shares is A's; B's id, words no entry matches and a name
+/// two other accounts share are another's, `account_mismatch`, which says
+/// what the request named, A by the words that pick it alone (its id,
+/// while its twin wears its name) and the ways on. A login that renames A
+/// after its `Account` was made, writing its `last_login`, is read at the
+/// next ask: the new name is A's and picks it alone, and the old one is
+/// the twin's. An index file replaced by one without A's id is
 /// `unknown_account`, naming the id.
 #[test]
 fn a_request_is_the_selected_accounts_where_the_index_resolves_its_words_to_it() {
     let s = scratch();
     for (name, id) in [
         ("Alice#1", "u-a"),
+        ("Alice#1", "u-e"),
         ("Alice#2", "u-b"),
         ("Carol#3", "u-c"),
         ("Carol#4", "u-d"),
@@ -740,49 +743,47 @@ fn a_request_is_the_selected_accounts_where_the_index_resolves_its_words_to_it()
         }
     };
     let alike: fn(&Path) = |_| {};
+    let mismatch = |selected| Some(("account_mismatch", selected));
     // what changes the index before the ask, the case, the words a request
-    // names, and the kind it is refused as, or none where it is A's
+    // names, and the kind it is refused as with the words that say A, or
+    // none where it is A's
     type Row = (
         fn(&Path),
         &'static str,
         Option<&'static str>,
-        Option<&'static str>,
+        Option<(&'static str, &'static str)>,
     );
-    let table: [Row; 11] = [
+    let table: [Row; 12] = [
         (alike, "no account named", None, None),
-        (alike, "its name", Some("Alice#1"), None),
+        (alike, "its name, its twin's too", Some("Alice#1"), None),
         (alike, "its id", Some("u-a"), None),
         (alike, "a name it shares", Some("alice"), None),
-        (
-            alike,
-            "the other's id",
-            Some("u-b"),
-            Some("account_mismatch"),
-        ),
+        (alike, "the other's id", Some("u-b"), mismatch("u-a")),
+        (alike, "its twin's id", Some("u-e"), mismatch("u-a")),
         (
             alike,
             "words no entry matches",
             Some("zed"),
-            Some("account_mismatch"),
+            mismatch("u-a"),
         ),
         (
             alike,
             "a name two others share",
             Some("carol"),
-            Some("account_mismatch"),
+            mismatch("u-a"),
         ),
         (renamed, "its new name", Some("Alicia#5"), None),
         (
             alike,
-            "its old name",
+            "its old name, the twin's",
             Some("Alice#1"),
-            Some("account_mismatch"),
+            mismatch("Alicia#5"),
         ),
         (
             replaced,
             "its id gone",
             Some("Alicia#5"),
-            Some("unknown_account"),
+            Some(("unknown_account", "u-a")),
         ),
         (alike, "none named, its id gone", None, None),
     ];
@@ -792,23 +793,68 @@ fn a_request_is_the_selected_accounts_where_the_index_resolves_its_words_to_it()
             serde_json::from_value(json!({ "scope": { "account": words } })).unwrap();
         match (a.admits(&request), refused) {
             (Ok(()), None) => {}
-            (Err(e), Some(kind)) => {
+            (Err(e), Some((kind, selected))) => {
                 let doc = acquisition_verbs::refusal::document(&e, &Plain);
                 assert_eq!(doc["kind"], kind, "{case}: {doc}");
                 let said = doc["error"].as_str().unwrap();
-                // what was asked, and the selected account by its name now
-                let names = match Index::load(&s.mock).unwrap().by_id("u-a") {
-                    Some(selected) => format!(
-                        "bound to account `{}` and the store selected is {}'s",
-                        words.unwrap(),
-                        selected.username
+                match kind {
+                    // the one place the sentence is held (C153): what was
+                    // asked, what was selected, and what to do
+                    "account_mismatch" => assert_eq!(
+                        said,
+                        format!(
+                            "this request names account `{}`, and the account selected is `{selected}`: a request is answered for the account it names, so select that account, or remove the request's account to ask the selected one",
+                            words.unwrap()
+                        ),
+                        "{case}"
                     ),
-                    None => "`u-a`".to_string(),
-                };
-                assert!(said.contains(&names), "{case}: {said}");
+                    _ => assert!(said.contains(&format!("`{selected}`")), "{case}: {said}"),
+                }
             }
             (got, _) => panic!("{case}: {:?}", got.err()),
         }
+    }
+}
+
+/// #479, the facts that answer for an account are its own: B's facts at
+/// A's path, as a hand copy leaves them, are refused at both opens, the
+/// writing door's and the read-only one, before any verb reads them,
+/// saying whom the index selected and whose facts the file records. A
+/// rename recorded in the facts is the same account's, and opens.
+#[test]
+fn an_accounts_facts_that_record_another_account_are_refused_at_the_open() {
+    let s = scratch();
+    login(&s.mock, "Alice#1", "u-a");
+    login(&s.mock, "Bob#2", "u-b");
+    let a = frontend(&s.mock).account(Some("u-a")).unwrap();
+    let profile = |uuid: &str, name: &str| {
+        FactsWriter::open(&a.facts_path())
+            .unwrap()
+            .record(
+                &Endpoint::Profile,
+                &json!({}),
+                200,
+                &json!({ "uuid": uuid, "name": name }),
+                1_000,
+            )
+            .unwrap();
+    };
+    // its own, renamed since: the id is the account's
+    profile("u-a", "Old#9");
+    assert!(a.open().is_ok());
+    assert!(a.open_read_only().is_ok());
+    // B's facts at A's path
+    profile("u-b", "Bob#2");
+    for opened in [a.open(), a.open_read_only()] {
+        let fault = opened.err().expect("another account's facts opened");
+        assert_eq!(fault.kind(), "store", "{fault}");
+        assert_eq!(
+            fault.to_string(),
+            format!(
+                "the account selected is `Alice#1`, and its facts file {} records the facts of account u-b: the store's files do not match its index",
+                a.facts_path().display()
+            )
+        );
     }
 }
 

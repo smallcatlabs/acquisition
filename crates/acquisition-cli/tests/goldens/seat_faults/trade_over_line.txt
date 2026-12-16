@@ -42,10 +42,10 @@ total   0 matches
             1 location was never fetched: nothing here says what it holds
 nothing in scope carries the template of term 1.0.0: line("# to maximum Life" source=implicit) — a line the search cannot name is shown as unknown, with what it knows of it, and never fuzzy-matched
 offers  each part of the query forced true and forced false, the part fewest items match first
-    acq search --account 'Alice#1234' --realm pc 'false() (-line("# to maximum Life" source=implicit) or false())' --explain 0
-    acq search --account 'Alice#1234' --realm pc 'false() (-line("# to maximum Life" source=implicit) or false())' --explain 1
+    acq search --account u-seat --realm pc 'false() (-line("# to maximum Life" source=implicit) or false())' --explain 0
+    acq search --account u-seat --realm pc 'false() (-line("# to maximum Life" source=implicit) or false())' --explain 1
         every item in scope, this query set aside
-    acq search --account 'Alice#1234' --realm pc 'false() (-line("# to maximum Life" source=implicit) or false())' --limit 10 --context corpus
+    acq search --account u-seat --realm pc 'false() (-line("# to maximum Life" source=implicit) or false())' --limit 10 --context corpus
 terms   each term counted alone over all live pc items in all leagues, never over the matches
   0     false()                                    0 matched · 2 failed
   1.0.0 line("# to maximum Life" source=implicit)  0 matched · 2 lacked
