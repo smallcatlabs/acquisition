@@ -4602,6 +4602,76 @@ fn a_price_set_in_a_substash_says_the_shop_blocks_it() {
     assert_eq!(receipt.get("note"), None, "{receipt}");
 }
 
+/// #479: in a world where a second account has the logged-in one's name,
+/// with facts of its own, the plan's text prints its apply naming the
+/// account by its id, and the apply, run as printed against the mock,
+/// fetches into that account's facts and none of the twin's.
+#[test]
+fn a_twins_refresh_plan_prints_an_apply_that_runs_as_its_account() {
+    let scratch = harness::scratch("seat-twin-apply");
+    let base = scratch.0.clone();
+    let (_daemon, _pid) = start_daemon(&base);
+    let _login = login(&base, "seat");
+    let policy = r#"{"version":3,"realms":{"pc":{"leagues":{"Rehearsal":{"tabs":"all","max_age_seconds":3600}}}}}"#;
+    let out = acq(&base, &["policy", "set", policy, "--account", "seat"]);
+    assert!(out.status.success(), "{}", text(&out));
+    let known = sole_json(&acq(&base, &["accounts", "--json"]));
+    let uuid = known["accounts"][0]["uuid"].as_str().unwrap().to_string();
+    let mock = base.join("store").join("mock");
+    let mut index = Index::load(&mock).unwrap();
+    index
+        .record_login("seat", "u-twin", false, harness::now())
+        .unwrap();
+    FactsWriter::open(&index.resolve(Some("u-twin")).unwrap().facts_path(&mock))
+        .unwrap()
+        .record(
+            &Endpoint::Profile,
+            &json!({}),
+            200,
+            &json!({ "uuid": "u-twin", "name": "seat" }),
+            harness::now(),
+        )
+        .unwrap();
+    let tabs = |account: &str| {
+        let args = [
+            "tabs",
+            "--league",
+            "Rehearsal",
+            "--account",
+            account,
+            "--json",
+        ];
+        sole_json(&acq(&base, &args))["tabs"].clone()
+    };
+    assert_eq!(tabs(&uuid), json!(0));
+
+    let out = acq(
+        &base,
+        &[
+            "refresh",
+            "--plan",
+            "--league",
+            "Rehearsal",
+            "--account",
+            &uuid,
+        ],
+    );
+    let rendered = stdout(&out);
+    assert!(out.status.success(), "{}", text(&out));
+    let apply = rendered
+        .lines()
+        .find_map(|l| l.strip_prefix("next: "))
+        .unwrap_or_else(|| panic!("no next line: {rendered}"));
+    assert!(
+        apply.starts_with("acq refresh --apply") && apply.contains(&format!("--account {uuid} ")),
+        "{apply}"
+    );
+    let run = run_as_printed(&base, apply);
+    assert!(run.status.success(), "`{apply}`: {}", text(&run));
+    assert_ne!(tabs(&uuid), json!(0));
+    assert_eq!(tabs("u-twin"), json!(0));
+}
+
 /// #479: a saved plan's account is the entry carrying its id, printed by
 /// what picks that entry alone. Beside `Alice#1` at `u-a`, an account
 /// named `u-a#1` makes the id `u-a` ambiguous as words, so the render of
@@ -4754,6 +4824,15 @@ fn the_first_policy_a_show_offers_is_the_create_as_its_account() {
         &["policy", "show", "--account", "u-seat", "--json"],
     ));
     assert_eq!(shown["policy"]["revision"], json!(1), "{shown}");
+    // the twin's files not made yet, the act a reader's refusal names
+    // (`Act::FirstRead`, as the verbs make it for the twin) makes its
+    // own, and shows it no policy: hers stands at 1
+    let intent = acquisition_store::annotations_path(&base.join("store").join("mock"), "u-twin");
+    assert!(!intent.exists(), "{}", intent.display());
+    let act = "acq policy --account u-twin";
+    let run = run_as_printed(&base, act);
+    assert!(run.status.success(), "`{act}`: {}", text(&run));
+    assert!(intent.exists(), "{}", intent.display());
     let twin = sole_json(&acq(
         &base,
         &["policy", "show", "--account", "u-twin", "--json"],

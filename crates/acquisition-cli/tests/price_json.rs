@@ -1903,9 +1903,61 @@ fn every_offer_a_refusal_prints_runs_as_printed() {
     );
     let planned = harness::run_argv(&base, offer, &["--json"]);
     assert_eq!(planned["plan"]["account_uuid"], UUID, "{planned}");
+    // its text, the plan's render, prints the apply as her: the apply
+    // itself, which needs a daemon, is replayed in the seat's twin world
+    // (`a_twins_refresh_plan_prints_an_apply_that_runs_as_its_account`)
+    let argv: Vec<&str> = offer["argv"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|w| w.as_str().unwrap())
+        .collect();
+    let out = acq(&base, &argv[1..]);
+    let rendered = String::from_utf8_lossy(&out.stdout).into_owned();
+    assert!(out.status.success(), "{rendered}{}", stderr(&out));
+    let apply = rendered
+        .lines()
+        .find_map(|l| l.strip_prefix("next: "))
+        .unwrap_or_else(|| panic!("no next line: {rendered}"));
+    let words = shell_words(apply);
+    let named = words
+        .iter()
+        .position(|w| w == "--account")
+        .map(|at| words[at + 1].as_str());
+    assert_eq!(
+        (words.get(1).map(String::as_str), named),
+        (Some("refresh"), Some(UUID)),
+        "{apply}"
+    );
 
     // her tabs read: the characters' command it prints names her, and
-    // runs as printed (her name would be refused, the two holding it)
+    // runs as printed (her name would be refused, the two holding it),
+    // listing the character only she holds
+    for (path, id) in [
+        (account_path(&mock, USER), "c-alice"),
+        (
+            Index::load(&mock)
+                .unwrap()
+                .resolve(Some("u-twin"))
+                .unwrap()
+                .facts_path(&mock),
+            "c-twin",
+        ),
+    ] {
+        FactsWriter::open(&path)
+            .unwrap()
+            .record(
+                &Endpoint::Characters {
+                    realm: "xbox".into(),
+                },
+                &json!({ "realm": "xbox" }),
+                200,
+                &json!({ "characters": [{ "id": id, "name": id, "league": "Allflame",
+                                          "class": "Witch", "level": 90 }] }),
+                at,
+            )
+            .unwrap();
+    }
     let out = acq(
         &base,
         &[
@@ -1925,8 +1977,8 @@ fn every_offer_a_refusal_prints_runs_as_printed() {
     assert!(said.contains(&format!("`{characters}`")), "{said}");
     let listed = run_printed(&base, &characters);
     assert_eq!(
-        (&listed["realm"], &listed["league"]),
-        (&json!("xbox"), &json!("Allflame")),
+        (&listed["characters"], &listed["rows"][0]["id"]),
+        (&json!(1), &json!("c-alice")),
         "{listed}"
     );
 

@@ -401,12 +401,27 @@ fn c51_every_way_naming_an_account_resolves_to_the_one_of_two_of_one_name_it_was
 
     // its intent not made yet: a reader's refusal names the act a person
     // takes, as the account (`Act::FirstRead`)
-    match twin.open_read_only() {
-        Err(Fault::NotMadeYet { next, .. }) => {
-            assert!(next.contains(" acq policy --account u-b`"), "{next}")
-        }
+    // (the CLI runs that command in its twin world:
+    // `the_first_policy_a_show_offers_is_the_create_as_its_account`)
+    let next = match twin.open_read_only() {
+        Err(Fault::NotMadeYet { next, .. }) => next,
         other => panic!("not a file not made yet: {:?}", other.err()),
-    }
+    };
+    let command: Vec<&str> = next
+        .split('`')
+        .nth(1)
+        .unwrap_or_else(|| panic!("no command: {next}"))
+        .split(' ')
+        .skip_while(|word| *word != "acq")
+        .collect();
+    let [_, "policy", "--account", named] = command[..] else {
+        panic!("not `acq policy` as an account: {next}")
+    };
+    assert_eq!(
+        f.account(Some(named)).unwrap().id().ok(),
+        Some("u-b"),
+        "{next}"
+    );
 
     // an account that cannot be picked: each row by what picks it alone
     let fault = f.account(Some("Twin#1")).unwrap_err();
