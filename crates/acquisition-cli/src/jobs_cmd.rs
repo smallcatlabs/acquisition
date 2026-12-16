@@ -366,7 +366,7 @@ pub(crate) fn job_report(result: &JobResult) -> String {
                 n => format!("; {n} skipped, which the account's stored listing does not name:"),
             };
             let mut out = format!(
-                "job {id} done: {requests} request{}, {done} done{range}{why}\n",
+                "job {id} done: {requests} request{}{range}, {done} done{why}\n",
                 if requests == 1 { "" } else { "s" }
             );
             let all = usize::try_from(all).unwrap_or(usize::MAX);
@@ -452,42 +452,32 @@ pub(crate) async fn print_result(
     json: bool,
     waited: bool,
 ) -> Result<()> {
-    let result = result_live(client, id).await?;
-    // An apply's success has its summary line; any other outcome prints
-    // through the one renderer, whatever the job's kind. Status may be
-    // gone after a daemon restart; then an apply's success prints its
-    // payload.
-    if !json
-        && matches!(result.outcome, Outcome::Success { .. })
-        && client.status(id).await.is_ok_and(|job| job.kind == "apply")
-    {
-        return print_apply_success(&result, waited);
-    }
-    print_outcome(&result, json, waited)
+    print_job_result(&result_live(client, id).await?, json, waited)
 }
 
 /// `acq result` with no daemon (C45): the ledger's finished job, printed
-/// as a daemon's answer is ([`print_result`]), an apply's success by its
-/// report.
+/// as a daemon's answer is ([`print_result`]).
 pub(crate) fn print_result_on_disk(
     frontend: &acquisition_verbs::Frontend,
     id: u64,
     json: bool,
 ) -> Result<()> {
-    let result = frontend.result_on_disk(id)?;
-    let apply = || {
-        matches!(frontend.job_on_disk(id),
-            Ok(Job::Absent { persisted, .. }) if persisted.kind == "apply")
-    };
-    if !json && matches!(result.outcome, Outcome::Success { .. }) && apply() {
-        return print_apply_success(&result, false);
-    }
-    print_outcome(&result, json, false)
+    print_job_result(&frontend.result_on_disk(id)?, json, false)
 }
 
-/// An apply's success as text: its report on stdout, its times in words
-/// on stderr unless `waited` (its last progress line said them).
-fn print_apply_success(result: &JobResult, waited: bool) -> Result<()> {
+/// A finished job's result, whoever read it. An apply's success, its
+/// kind read with its outcome, prints its report: the line, its skipped
+/// rows; its times in words on stderr unless `waited` (its last
+/// progress line said them). Any other outcome prints through the one
+/// renderer, as does an apply's success whose kind went with a daemon's
+/// restart, which prints its payload.
+fn print_job_result(result: &JobResult, json: bool, waited: bool) -> Result<()> {
+    if json
+        || !matches!(result.outcome, Outcome::Success { .. })
+        || result.kind.as_deref() != Some("apply")
+    {
+        return print_outcome(result, json, waited);
+    }
     print!("{}", job_report(result));
     if !waited && let Some(words) = times_said(&result.times) {
         eprintln!("job {}: {words}", result.job_id);
@@ -931,6 +921,7 @@ mod tests {
             skipped_children: Vec::new(),
             offers: Vec::new(),
             way_on: None,
+            kind: None,
         }
     }
 
@@ -964,6 +955,7 @@ mod tests {
             skipped_children: Vec::new(),
             offers: Vec::new(),
             way_on,
+            kind: None,
         }
         .offered(&Terminal::writing());
         assert!(result.offers.is_empty(), "{:?}", result.offers);

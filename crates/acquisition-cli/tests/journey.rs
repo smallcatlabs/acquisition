@@ -68,7 +68,8 @@ fn a_first_session_reads_as_a_user_meets_it_and_the_journal_holds() {
             &["refresh", "--apply"],
             1,
             &[
-                format!("{0} requests, {0} done", PLAN_REQUESTS[0]),
+                format!("{0} requests (jobs ", PLAN_REQUESTS[0]),
+                format!("), {0} done", PLAN_REQUESTS[0]),
                 format!("({id}): {0}/{0} done", PLAN_REQUESTS[0]),
             ],
         ),

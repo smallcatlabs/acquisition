@@ -61,7 +61,7 @@ Item events (added/moved/changed/removed) from recent ingests (no daemon): the n
 
 ### `job_result`
 
-A finished job's outcome — payload or error — with its job_id, account and times (`submitted_at`, `started_at`, `finished_at`, each with its `_age`); a failure's `kind` and the `offers` it leaves (`describe` with names ["daemon"] lists the kinds), from the daemon or, with none running, the ledger on disk; an unfinished one is refused. A parent's result carries `children`, `failed_children` and `skipped_children`. Payloads can be large — prefer the store tools for reading data.
+A finished job's outcome (payload or error), job_id, account and times (`submitted_at`, `started_at`, `finished_at`, with their `_age`s), from the daemon or, if none runs, the ledger; an unfinished one is refused. A failure has a `kind` and `offers` (`describe` with names ["daemon"] lists the kinds). A parent's tally: `payload.children` on a success, `children` on a failure; `failed_children` and `skipped_children` detail up to ten each, absent when there are none. Payloads can be large: prefer the store tools.
 
 - `id` (integer, required) — The job id, as returned by submit_job.
 

@@ -29,7 +29,7 @@ $ acq refresh --apply --max-requests 1
 # holds "`acq refresh --plan --max-requests 1 --account ExileTester"
 --- stdout
 applying 1 request (3 more left out by the budget) as job <j1>
-job <j1> done: 1 request, 1 done (job <j2>)
+job <j1> done: 1 request (job <j2>), 1 done
 changed: +1 added at 1 location since the apply started; 1 response recorded (acq store events --account ExileTester)
 next: `acq refresh --plan --max-requests 1 --account ExileTester --realm pc --league Standard` — 3 requests more are planned now in all, and that command plans the first 1 of them (what this apply revealed, such as a map or unique tab's substashes, what its budget left out, what it left undone, or what went stale since); plan and apply until the plan says nothing to do
 --- stderr

@@ -1943,6 +1943,7 @@ fn a_job_result_is_the_outcome_with_its_id_and_account() {
         }],
         offers: Vec::new(),
         way_on: None,
+        kind: None,
     };
     assert_eq!(
         serde_json::to_value(&result).unwrap(),
@@ -1971,6 +1972,7 @@ fn a_plain_failure_serialises_without_failed_children() {
         skipped_children: Vec::new(),
         offers: Vec::new(),
         way_on: None,
+        kind: None,
     };
     assert_eq!(
         serde_json::to_value(&result).unwrap(),

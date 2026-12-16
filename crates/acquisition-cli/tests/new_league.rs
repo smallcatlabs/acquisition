@@ -113,7 +113,8 @@ fn a_new_league_starts_empty_beside_standard_and_a_typo_is_named() {
             &["refresh", "--apply", league[0], league[1]],
             1,
             &[
-                format!("{0} request, {0} done", first),
+                format!("{0} request (job ", first),
+                format!("), {0} done", first),
                 format!(
                     "next: `acq refresh --plan --account ExileTester --realm pc --league {LEAGUE}` — {second} requests more"
                 ),
@@ -134,7 +135,8 @@ fn a_new_league_starts_empty_beside_standard_and_a_typo_is_named() {
             &["refresh", "--apply", league[0], league[1]],
             1,
             &[
-                format!("{0} requests, {0} done", second),
+                format!("{0} requests (jobs ", second),
+                format!("), {0} done", second),
                 "nothing added, changed, moved, or removed".into(),
                 "left: nothing".into(),
             ],

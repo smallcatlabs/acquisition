@@ -457,8 +457,8 @@ summary.")]
     /// (each failed child's result), not_logged_in (a login, a person's),
     /// interrupted (a new plan, or the same job again) or internal — and one line of the
     /// way on, `--json`'s `offers` the commands it names. A skipped job
-    /// was not sent, as the account's stored listing does not name what
-    /// it fetches: it says why (`--json`: `reason`), offers nothing and
+    /// was not sent, or not sent again after a 429, as the account's
+    /// stored listing no longer names what it fetches: it says why (`--json`: `reason`), offers nothing and
     /// is no failure; a parent names its skipped children beside its
     /// tally (`--json`: `skipped_children`). Kept on disk
     /// (7 days done or skipped, 30 failed, by default) and answered

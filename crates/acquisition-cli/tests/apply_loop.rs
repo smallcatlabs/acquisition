@@ -13,7 +13,7 @@
 //! Slow-ish on purpose (one daemon, ~21 mock sends, real waits): this is
 //! the one test that proves the whole slice through the real binaries.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use acquisition_plan::{RefreshAction, RefreshPlan};
 use serde_json::{Value, json};
@@ -186,7 +186,8 @@ fn the_plan_apply_replan_loop_closes_against_the_mock() {
     let applied = String::from_utf8_lossy(&out.stdout).into_owned();
     assert!(
         applied.contains("applying 3 requests (4 more left out by the budget) as job")
-            && applied.contains("3 requests, 3 done")
+            && applied.contains("3 requests (jobs ")
+            && applied.contains("), 3 done")
             // the apply's own next step plans again under the budget
             && applied.contains("`acq refresh --plan --max-requests 3 --account ExileTester"),
         "{next}: {applied}"
@@ -406,29 +407,25 @@ fn a_failed_apply_counts_its_failed_requests_from_the_daemons_own_words() {
     assert!(failed[0]["error"].is_string(), "{doc}");
 }
 
-/// C231 (a moot job ends skipped), through the real pair of binaries
-/// over the ordinary mock: a saved plan names a tab and a substash the
-/// account's stored facts named when it was compiled, an old listing and
-/// an old body of the map tab seeded through the store crate. The
-/// listing and the map tab are then fetched again, and name neither.
-/// The saved plan applies: its fetches of the two are skipped, never
-/// sent, and the apply ends done, exit 0, its report naming both with
-/// why (the golden); its JSON carries them as `skipped_children` beside
-/// the tally. `acq jobs` counts them skipped, and `acq result`, of the
-/// apply and of a skipped child, reads the same once the daemon stops.
-#[test]
-fn c231_an_apply_whose_stored_facts_dropped_a_tab_and_a_substash_ends_done_naming_them() {
+/// C231's world for [`c231_an_apply_whose_stored_facts_dropped_a_tab_and_a_substash_ends_done_naming_them`]:
+/// a logged-in mock account, its daemon journaling, whose saved plan
+/// names a tab `gone` and a substash `m-gone` under the map tab, which
+/// an old listing and an old body of the map tab, seeded through the
+/// store crate, named when it was compiled. The listing and the map tab
+/// are then fetched again from the mock, which serves neither. The
+/// scratch, its base, the daemon's guard and the plan's file.
+fn a_world_whose_saved_plan_names_a_dropped_tab_and_substash(
+    tag: &str,
+) -> (harness::Scratch, PathBuf, harness::StopOnDrop, PathBuf) {
     use acquisition_store::{Endpoint, FactsWriter};
-    let scratch = harness::scratch("sk");
+    let scratch = harness::scratch(tag);
     let base = scratch.0.clone();
     let (knob, journal) = harness::journal_on(&base);
     let daemon = login_as_mock(&base, &[(knob, journal.as_str())]);
     let policy = r#"{"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":"all","max_age_seconds":3600}}}}}"#;
     assert!(acq(&base, &["policy", "set", policy]).status.success());
 
-    // what the account's facts said weeks ago: a tab `gone`, and a
-    // substash `m-gone` under the map tab, neither of which the mock
-    // serves
+    // what the account's facts said weeks ago
     let dir = base.join("store").join("mock");
     let mut store =
         FactsWriter::open(&acquisition_store::index::account_path(&dir, "ExileTester")).unwrap();
@@ -481,7 +478,57 @@ fn c231_an_apply_whose_stored_facts_dropped_a_tab_and_a_substash_ends_done_namin
     // the listing and the map tab fetched again: GGG names neither now
     let out = acq(&base, &["refresh", "--tabs", "maps", "--json"]);
     assert!(out.status.success(), "{out:?}");
+    (scratch, base, daemon, file)
+}
 
+/// C231 (a moot job ends skipped), through the real pair of binaries
+/// over the ordinary mock, in two worlds whose saved plan names a tab
+/// and a substash the account's stored facts no longer name
+/// ([`a_world_whose_saved_plan_names_a_dropped_tab_and_substash`]). The
+/// saved plan applies: its fetches of the two are skipped, never sent,
+/// and the apply ends done, exit 0, its report naming both with why
+/// (the golden); `refresh --apply --json`, in the second world, carries
+/// them as `skipped_children` beside the tally that counts and names
+/// them. `acq jobs` counts them skipped, and `acq result`, of the apply
+/// and of a skipped child, reads the same once the daemon stops.
+#[test]
+fn c231_an_apply_whose_stored_facts_dropped_a_tab_and_a_substash_ends_done_naming_them() {
+    // the apply's own JSON, field by field
+    let (_scratch, base, _daemon, file) =
+        a_world_whose_saved_plan_names_a_dropped_tab_and_substash("skj");
+    let apply = format!("--apply={}", file.display());
+    let out = acq(&base, &["refresh", &apply, "--json"]);
+    assert!(out.status.success(), "{out:?}");
+    let doc = sole_json(&out);
+    assert_eq!(doc["outcome"], json!("success"), "{doc}");
+    let tally = &doc["payload"]["children"];
+    assert_eq!(
+        (&tally["done"], &tally["skipped"]),
+        (&json!(2), &json!(2)),
+        "{doc}"
+    );
+    let rows = doc["skipped_children"]
+        .as_array()
+        .expect("skipped_children");
+    let ids: Vec<Value> = rows.iter().map(|row| row["job_id"].clone()).collect();
+    assert_eq!(Value::Array(ids), tally["skipped_ids"], "{doc}");
+    let mut targets: Vec<&str> = rows
+        .iter()
+        .filter_map(|row| row["target"].as_str())
+        .collect();
+    targets.sort_unstable();
+    assert_eq!(targets, ["Standard/gone", "Standard/maps/m-gone"], "{doc}");
+    assert!(
+        rows.iter().all(|row| row["kind"] == "stash"
+            && row["reason"]
+                .as_str()
+                .is_some_and(|r| r.starts_with("not sent: "))),
+        "{doc}"
+    );
+    assert_eq!(doc.get("failed_children"), None, "{doc}");
+
+    let (_scratch, base, daemon, file) =
+        a_world_whose_saved_plan_names_a_dropped_tab_and_substash("sk");
     let mut t = Transcript::new(&base);
     let reason = "names no tab \"gone\" that stands";
     let apply = format!("--apply={}", file.display());

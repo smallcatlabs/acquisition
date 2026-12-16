@@ -443,8 +443,10 @@ impl Daemon {
     /// a restored row), when a landing could have changed its answer
     /// ([`Self::unjudge_after`]) and when a 429 puts it back to waiting.
     /// It is marked judged before the store is read, so a landing
-    /// recorded during the read unjudges it again. A store that cannot
-    /// be read ends nothing.
+    /// recorded during the read unjudges it again, and the skip is made
+    /// only where it is judged still: one a landing unjudged is left
+    /// waiting for the pass to judge again on the store as the landing
+    /// left it. A store that cannot be read ends nothing.
     pub(super) fn judge_listed_job(&self, id: JobId) {
         let job = {
             let mut s = self.shared.lock().unwrap();
@@ -466,7 +468,9 @@ impl Daemon {
         };
         let ended = {
             let mut s = self.shared.lock().unwrap();
-            let waits = |entry: &Entry| entry.info().state == JobState::Waiting;
+            // a landing since the read unjudged it: the read is stale
+            let waits =
+                |entry: &Entry| entry.info().state == JobState::Waiting && !entry.unjudged();
             let skipped = Outcome::Skipped {
                 reason: reason.clone(),
             };

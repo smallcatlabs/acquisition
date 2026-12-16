@@ -24,11 +24,11 @@ fn n(text: &str) -> String {
 fn the_job_rule_numbers_ids_by_first_appearance_across_the_transcript() {
     assert_eq!(
         n("applying 9 requests as job 7\n\
-           job 7 done: 9 requests, 9 done (jobs 8–16)\n\
+           job 7 done: 9 requests (jobs 8–16), 9 done\n\
            $ acq result 7\n\
            the failed children are in jobs 8, 12\n"),
         "applying 9 requests as job <j1>\n\
-         job <j1> done: 9 requests, 9 done (jobs <j2>–<j3>)\n\
+         job <j1> done: 9 requests (jobs <j2>–<j3>), 9 done\n\
          $ acq result <j1>\n\
          the failed children are in jobs <j2>, <j4>\n"
     );
@@ -84,7 +84,7 @@ fn the_progress_rule_keeps_each_jobs_last_stderr_line() {
     let text = "$ acq refresh --apply\n\
                 --- stdout\n\
                 applying 2 requests as job 2\n\
-                job 2 done: 2 requests, 2 done (jobs 3–4)\n\
+                job 2 done: 2 requests (jobs 3–4), 2 done\n\
                 --- stderr\n\
                 job 2 (alice): 0/2 done, 2 waiting\n\
                 job 2 (alice): 1/2 done, 1 running\n\
@@ -94,7 +94,7 @@ fn the_progress_rule_keeps_each_jobs_last_stderr_line() {
         "$ acq refresh --apply\n\
          --- stdout\n\
          applying 2 requests as job <j1>\n\
-         job <j1> done: 2 requests, 2 done (jobs <j2>–<j3>)\n\
+         job <j1> done: 2 requests (jobs <j2>–<j3>), 2 done\n\
          --- stderr\n\
          job <j1> (alice): 2/2 done\n"
     );

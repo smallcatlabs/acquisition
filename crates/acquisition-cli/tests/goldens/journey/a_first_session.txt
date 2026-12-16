@@ -22,11 +22,12 @@ wire: 2–6 sends; plus first-contact HEADs and token refresh if needed
 next: acq refresh --apply --account ExileTester --realm pc --league Standard
 
 $ acq refresh --apply
-# holds "2 requests, 2 done"
+# holds "2 requests (jobs "
+# holds "), 2 done"
 # holds "(00000000-0000-4000-8000-85b8bb136b8e): 2/2 done"
 --- stdout
 applying 2 requests as job <j1>
-job <j1> done: 2 requests, 2 done (jobs <j2>–<j3>)
+job <j1> done: 2 requests (jobs <j2>–<j3>), 2 done
 changed: no items — 2 responses recorded, nothing added, changed, moved, or removed
 next: `acq refresh --plan --account ExileTester --realm pc --league Standard` — 9 requests more are planned now (what this apply revealed, such as a map or unique tab's substashes, what it left undone, or what went stale since); plan and apply until the plan says nothing to do
 --- stderr
@@ -63,7 +64,7 @@ $ acq refresh --apply
 # holds "added"
 --- stdout
 applying 9 requests as job <j4>
-job <j4> done: 9 requests, 9 done (jobs <j5>–<j6>)
+job <j4> done: 9 requests (jobs <j5>–<j6>), 9 done
 changed: +30 added at 6 locations since the apply started; 9 responses recorded (acq store events --account ExileTester)
 next: `acq refresh --plan --account ExileTester --realm pc --league Standard` — 7 requests more are planned now (what this apply revealed, such as a map or unique tab's substashes, what it left undone, or what went stale since); plan and apply until the plan says nothing to do
 --- stderr
@@ -74,7 +75,7 @@ $ acq refresh --apply
 # holds "every covered entry is fresh"
 --- stdout
 applying 7 requests as job <j7>
-job <j7> done: 7 requests, 7 done (jobs <j8>–<j9>)
+job <j7> done: 7 requests (jobs <j8>–<j9>), 7 done
 changed: +19 added at 7 locations since the apply started; 7 responses recorded (acq store events --account ExileTester)
 left: nothing — every covered entry is fresh
 --- stderr

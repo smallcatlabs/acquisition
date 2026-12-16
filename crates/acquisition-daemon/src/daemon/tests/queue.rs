@@ -1432,6 +1432,89 @@ fn c227_a_restored_stash_fetch_is_judged_before_it_is_sent() {
     });
 }
 
+/// C231 (a moot job ends skipped) with C227: a judgment a landing made
+/// stale ends nothing. The store names A alone, and a fetch of G is
+/// judged; the test holds the store, so the judgment, marked judged,
+/// waits to read it, and the job is unjudged then, as a landing of G's
+/// league unjudges it. The read still finds no G, and the fetch is left
+/// waiting, unjudged, for the pass. A listing naming G then lands, and
+/// the judgment the pass makes again admits it. Breaker: end the skip
+/// on a waiting row alone, and the fetch ends skipped on the stale read.
+#[test]
+fn c231_a_judgment_a_landing_made_stale_ends_nothing() {
+    let store_dir = TestPath::dir();
+    let listing = |tabs: &[&str]| {
+        let mut store = FactsWriter::open(&account_path(&store_dir, "Alice#1234")).unwrap();
+        let tabs: Vec<Value> = tabs
+            .iter()
+            .enumerate()
+            .map(|(index, id)| json!({ "id": id, "name": id, "type": "PremiumStash", "index": index }))
+            .collect();
+        store
+            .record(
+                &Endpoint::Stashes {
+                    realm: "pc".into(),
+                    league: "Standard".into(),
+                },
+                &json!({ "league": "Standard" }),
+                200,
+                &json!({ "stashes": tabs }),
+                acquisition_store::now(),
+            )
+            .unwrap();
+    };
+    listing(&["A"]);
+    let clock = Arc::new(ParkingClock::new());
+    let sessions = live_sessions(&clock);
+    let (daemon, _log) = test_daemon_over_store(clock, sessions, store_dir.to_path_buf());
+    let id = daemon
+        .submit(
+            "stash".into(),
+            json!({ "league": "Standard", "id": "G" }),
+            0,
+            "t".into(),
+            Some(ALICE_ID.into()),
+        )
+        .unwrap();
+    let judged = |daemon: &Daemon| !daemon.shared.lock().unwrap().jobs[&id].unjudged();
+    assert!(!judged(&daemon), "a stash job is made unjudged");
+
+    let store = daemon.store.lock().unwrap();
+    let judging = std::thread::spawn({
+        let daemon = daemon.clone();
+        move || daemon.judge_listed_job(id)
+    });
+    let deadline = std::time::Instant::now() + Duration::from_secs(60);
+    while !judged(&daemon) {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the judgment never began"
+        );
+        std::thread::yield_now();
+    }
+    daemon
+        .shared
+        .lock()
+        .unwrap()
+        .jobs
+        .get_mut(&id)
+        .unwrap()
+        .unjudge();
+    drop(store);
+    judging.join().unwrap();
+    let (info, outcome) = held(&daemon, id).unwrap();
+    assert_eq!(info.state, JobState::Waiting, "{outcome:?}");
+    assert!(outcome.is_none(), "{outcome:?}");
+    assert!(!judged(&daemon), "left for the pass to judge again");
+
+    listing(&["A", "G"]);
+    daemon.judge_listed_job(id);
+    let (info, outcome) = held(&daemon, id).unwrap();
+    assert_eq!(info.state, JobState::Waiting, "{outcome:?}");
+    assert!(outcome.is_none(), "{outcome:?}");
+    assert!(judged(&daemon), "judged, and the store names G");
+}
+
 /// C231 (a moot job ends skipped) across a restart: the ledger keeps a
 /// skipped row as it keeps a done one, and the next lifetime reads it.
 /// The queue holds an apply held running, as a killed daemon leaves it:

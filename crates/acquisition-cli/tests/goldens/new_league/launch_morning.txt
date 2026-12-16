@@ -63,11 +63,12 @@ wire: 1–3 sends; plus first-contact HEADs and token refresh if needed
 next: acq refresh --apply --account ExileTester --realm pc --league Rehearsal
 
 $ acq refresh --apply --league Rehearsal
-# holds "1 request, 1 done"
+# holds "1 request (job "
+# holds "), 1 done"
 # holds "next: `acq refresh --plan --account ExileTester --realm pc --league Rehearsal` — 7 requests more"
 --- stdout
 applying 1 request as job <j2>
-job <j2> done: 1 request, 1 done (job <j3>)
+job <j2> done: 1 request (job <j3>), 1 done
 changed: no items — 1 response recorded, nothing added, changed, moved, or removed
 next: `acq refresh --plan --account ExileTester --realm pc --league Rehearsal` — 7 requests more are planned now (what this apply revealed, such as a map or unique tab's substashes, what it left undone, or what went stale since); plan and apply until the plan says nothing to do
 --- stderr
@@ -100,12 +101,13 @@ wire: 7–21 sends; plus first-contact HEADs and token refresh if needed
 next: acq refresh --apply --account ExileTester --realm pc --league Rehearsal
 
 $ acq refresh --apply --league Rehearsal
-# holds "7 requests, 7 done"
+# holds "7 requests (jobs "
+# holds "), 7 done"
 # holds "nothing added, changed, moved, or removed"
 # holds "left: nothing"
 --- stdout
 applying 7 requests as job <j4>
-job <j4> done: 7 requests, 7 done (jobs <j5>–<j6>)
+job <j4> done: 7 requests (jobs <j5>–<j6>), 7 done
 changed: no items — 7 responses recorded, nothing added, changed, moved, or removed
 left: nothing — every covered entry is fresh
 --- stderr

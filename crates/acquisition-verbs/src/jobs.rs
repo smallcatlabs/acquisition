@@ -676,6 +676,12 @@ pub struct JobResult {
     /// The way on before a surface spells it ([`way_on`]).
     #[serde(skip)]
     pub way_on: Option<WayOn>,
+    /// The job's kind, as the record that gave the outcome names it:
+    /// the ledger's row, or the daemon's status where it still holds the
+    /// job; `None` for a previous lifetime's job a daemon answers. A
+    /// renderer reads it here, never in a second read of the job.
+    #[serde(skip)]
+    pub kind: Option<String>,
 }
 
 impl JobResult {
@@ -1057,6 +1063,7 @@ pub async fn result_live(client: &mut Client, id: u64) -> Result<JobResult, Faul
         skipped_children,
         offers: Vec::new(),
         way_on,
+        kind: job.map(|job| job.kind),
     })
 }
 
@@ -1272,6 +1279,7 @@ impl Frontend {
             skipped_children,
             offers: Vec::new(),
             way_on,
+            kind: Some(job.kind),
         })
     }
 

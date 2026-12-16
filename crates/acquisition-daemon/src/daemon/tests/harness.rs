@@ -542,29 +542,62 @@ pub(super) fn test_daemon_at(
     log_path: TestPath,
     sessions: Sessions,
 ) -> (Arc<Daemon>, TestPath) {
+    let daemon = test_builder(provider, transport, clock, config, &log_path, sessions).build();
+    (daemon, log_path)
+}
+
+/// [`test_daemon`] over the refusing transport, its sessions
+/// `sessions`, the store under `store_dir`: a component daemon that
+/// reads the account's stored facts there (C227's judgment).
+pub(super) fn test_daemon_over_store(
+    clock: Arc<dyn Clock>,
+    sessions: Sessions,
+    store_dir: PathBuf,
+) -> (Arc<Daemon>, TestPath) {
+    let log_path = test_log_path();
+    let daemon = test_builder(
+        Provider::mock(BASE),
+        refused(),
+        clock,
+        RailsConfig::default(),
+        &log_path,
+        sessions,
+    )
+    .store_dir(store_dir)
+    .build();
+    (daemon, log_path)
+}
+
+/// [`test_daemon_at`]'s builder, not yet built.
+fn test_builder(
+    provider: Provider,
+    transport: impl Transport + 'static,
+    clock: Arc<dyn Clock>,
+    config: RailsConfig,
+    log_path: &TestPath,
+    sessions: Sessions,
+) -> Builder {
     let log = std::fs::OpenOptions::new()
         .create(true)
         .truncate(true)
         .write(true)
-        .open(&log_path)
+        .open(log_path)
         .unwrap();
     let news = News::new(log, clock.clone());
     let rails = Arc::new(Rails::with_config_and_clock(
         RailsConfig {
-            journal_path: Some(journal_of(&log_path)),
+            journal_path: Some(journal_of(log_path)),
             ..config
         },
         clock,
         news.clone(),
     ));
     let credentials: Arc<dyn CredentialStore> = Arc::new(RecordingCredentialStore::default());
-    let daemon = Daemon::builder(provider, credentials, news)
+    Daemon::builder(provider, credentials, news)
         .transport(Box::new(transport))
         .rails(rails)
         .sessions(sessions)
         .log_path(log_path.to_str().map(str::to_string))
-        .build();
-    (daemon, log_path)
 }
 
 pub(super) fn read_journal(path: &std::path::Path) -> Vec<Value> {
