@@ -234,14 +234,16 @@ const SCHEMA: &str = include_str!("schema.sql");
 /// live items sit, so a store's removed rows cost its live reads nothing.
 /// Version 10 carries an item's `note` and `inventoryId` as columns
 /// (`snapshot::BodyFields`) and each location's digest of its live item
-/// rows, with the triggers that null it (`digest.rs`).
+/// rows, with the triggers that null it (`digest.rs`). Version 11
+/// carries each item event's `replaced` (C230, a change records what it
+/// replaced; [`replaced`]).
 ///
 /// The migration in `FactsWriter::init` reruns the schema's `CREATE ... IF NOT
 /// EXISTS`, which adds no column to a table that exists: a new column is
 /// an entry of [`ADDED_COLUMNS`] and a bump of this version, and one that
 /// changes what a basis read returns keeps the revision's rules
 /// (`corpus.rs`, C108).
-const FACT_SCHEMA_VERSION: i64 = 10;
+const FACT_SCHEMA_VERSION: i64 = 11;
 
 /// The columns a file from the released format may lack, each added by
 /// the migration where its table has none (`schema.sql` declares them for
@@ -253,6 +255,7 @@ const ADDED_COLUMNS: &[(&str, &str, &str)] = &[
     ("items", "inventory_id_unread", "INTEGER"),
     ("tabs", "items_digest", "TEXT"),
     ("characters", "items_digest", "TEXT"),
+    ("item_events", "replaced", "TEXT"),
 ];
 
 /// The oldest fact file this build opens: the released format,
@@ -3190,7 +3193,7 @@ fn is_item_shaped(v: &Value) -> bool {
 
 /// Creation, and the one migration from the released format, inside the
 /// caller's immediate transaction: every step is idempotent, so a fresh
-/// file and a v8 or v9 one take the same path. The schema's DDL; each of
+/// file and a v8, v9 or v10 one take the same path. The schema's DDL; each of
 /// [`ADDED_COLUMNS`] a table lacks; v9's live indexes; the note columns'
 /// index and trigger; every item row's note columns from its own body
 /// (`BodyFields::fill`, in bounded batches, before the digest triggers,
@@ -3326,6 +3329,29 @@ pub fn same_item(a: &Value, b: &Value) -> bool {
     strip(a) == strip(b)
 }
 
+/// The body fields a `changed` event records the prior value of, by the
+/// body's own names, in the order the record lists them.
+const REPLACED_FIELDS: &[&str] = &["stackSize", "note"];
+
+/// C230 (a change records what it replaced): what a change took away of
+/// [`REPLACED_FIELDS`], an object holding each field whose value in the
+/// `new` body differs from the `old` body's, by JSON equality, at the
+/// `old` body's value as it stood, `null` where the old body lacked it.
+/// `{}` is a change that touched neither, and the column is null on an
+/// event that is not a change or that a build before facts v11 wrote:
+/// the first event not null is where the record begins. Whether an
+/// event is written at all is `same_item`'s alone.
+fn replaced(old: &Value, new: &Value) -> Value {
+    let mut was = serde_json::Map::new();
+    for field in REPLACED_FIELDS {
+        let before = old.get(*field);
+        if before != new.get(*field) {
+            was.insert((*field).into(), before.cloned().unwrap_or(Value::Null));
+        }
+    }
+    Value::Object(was)
+}
+
 #[allow(clippy::too_many_arguments)]
 fn ingest_item(
     tx: &Connection,
@@ -3452,8 +3478,8 @@ fn ingest_item(
             }
             if changed {
                 tx.execute(
-                    "INSERT INTO item_events (response_id, at, item_id, kind, to_location) VALUES (?1, ?2, ?3, 'changed', ?4)",
-                    params![response_id, at, id, to],
+                    "INSERT INTO item_events (response_id, at, item_id, kind, to_location, replaced) VALUES (?1, ?2, ?3, 'changed', ?4, ?5)",
+                    params![response_id, at, id, to, replaced(&old, &item).to_string()],
                 )?;
                 ingest.changed += 1;
             }

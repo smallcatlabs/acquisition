@@ -1077,10 +1077,12 @@ fn intent_survives_fact_removal_and_surfaces_as_orphaned() {
     assert_eq!(orphaned.unreadable[0].kind, "note");
 }
 
-/// A facts file taken back to what a v9 build left: no digest triggers,
-/// no note columns, no digests, stamped 9. The columns v10 added are
-/// each table's last, so dropping them leaves v9's tables as they were.
+/// A current facts file taken back to what a v9 build left: no record of
+/// what a change replaced, no digest triggers, no note columns, no
+/// digests, stamped 9. The columns v10 and v11 added are each table's
+/// last, so dropping them leaves v9's tables as they were.
 pub(crate) const AS_V9: &str = "
+    ALTER TABLE item_events DROP COLUMN replaced;
     DROP TRIGGER items_digest_on_insert; DROP TRIGGER items_digest_on_update;
     DROP TRIGGER items_digest_on_delete; DROP TRIGGER tabs_digest_on_place;
     DROP TRIGGER characters_digest_on_place; DROP TRIGGER items_digest_on_displace;
@@ -1091,8 +1093,138 @@ pub(crate) const AS_V9: &str = "
     ALTER TABLE tabs DROP COLUMN items_digest; ALTER TABLE characters DROP COLUMN items_digest;
     PRAGMA user_version = 9;";
 
+/// A current facts file taken back to what a v10 build left: no record
+/// of what a change replaced, stamped 10.
+const AS_V10: &str = "ALTER TABLE item_events DROP COLUMN replaced; PRAGMA user_version = 10;";
+
 /// A v8 file: a v9 one without the live indexes, stamped 8.
 const AS_V8: &str = "DROP INDEX items_live; DROP INDEX items_live_at; PRAGMA user_version = 8;";
+
+/// Each event of `item`'s, oldest first: its kind and its `replaced`,
+/// read as JSON (`null` for SQL null).
+fn replaced_of(conn: &Connection, item: &str) -> Vec<(String, Value)> {
+    let mut stmt = conn
+        .prepare("SELECT kind, replaced FROM item_events WHERE item_id = ?1 ORDER BY id")
+        .unwrap();
+    stmt.query_map([item], |r| {
+        Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?))
+    })
+    .unwrap()
+    .map(|row| {
+        let (kind, replaced) = row.unwrap();
+        let replaced = replaced.map_or(Value::Null, |t| serde_json::from_str(&t).unwrap());
+        (kind, replaced)
+    })
+    .collect()
+}
+
+/// A stack of `size` at `x` in tab `a`, its note `note` where given.
+fn stack(size: i64, x: i64, note: Option<&str>) -> Value {
+    let mut it = item("s1", "", x);
+    it["stackSize"] = json!(size);
+    if let Some(note) = note {
+        it["note"] = json!(note);
+    }
+    it
+}
+
+/// C230 (a change records what it replaced): a `changed` event holds what
+/// the change replaced of the stack size and the note, each at the old
+/// body's value where the new body's differs, `null` where the old body
+/// had none; a change that touched neither holds `{}`; an `added` and a
+/// `removed` event hold SQL null. C201 (the facts' history is state the
+/// tool keeps): the facts exported and restored, through the store's two
+/// doors a backup and a restore take, hold the same record.
+#[test]
+fn c230_a_change_records_what_it_replaced_and_a_backup_keeps_it() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("facts.db");
+    let mut s = FactsWriter::open(&path).unwrap();
+    let p = json!({});
+    for (body, at) in [
+        (stack(20, 0, None), 100),
+        (stack(15, 0, Some("~price 1 chaos")), 200),
+        (stack(15, 3, Some("~price 1 chaos")), 300),
+    ] {
+        s.record(&stash_ep("a"), &p, 200, &stash("a", vec![body]), at)
+            .unwrap();
+    }
+    s.record(&stash_ep("a"), &p, 200, &stash("a", vec![]), 400)
+        .unwrap();
+    let recorded = replaced_of(&s.conn, "s1");
+    assert_eq!(
+        recorded,
+        [
+            ("added".to_string(), Value::Null),
+            (
+                "changed".to_string(),
+                json!({ "stackSize": 20, "note": null })
+            ),
+            ("changed".to_string(), json!({})),
+            ("removed".to_string(), Value::Null),
+        ]
+    );
+    let backup = temp.path().join("backup.db");
+    let restored = temp.path().join("restored.db");
+    Store::open_read_only(&path)
+        .unwrap()
+        .export(&backup)
+        .unwrap();
+    drop(s);
+    backup::FactsCopy::open(&backup)
+        .unwrap()
+        .export(&restored)
+        .unwrap();
+    let back = Store::open_read_only(&restored).unwrap();
+    assert_eq!(replaced_of(&back.conn, "s1"), recorded);
+}
+
+/// C230 from the released format (facts 8): a file with a change
+/// recorded before the column existed migrates, that change holds SQL
+/// null, and the first change after the migration records what it
+/// replaced.
+#[test]
+fn c230_a_file_at_the_released_format_migrates_unrecorded_and_records_from_then_on() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("facts.db");
+    let mut s = FactsWriter::open(&path).unwrap();
+    let p = json!({});
+    for (size, at) in [(20, 100), (15, 200)] {
+        s.record(
+            &stash_ep("a"),
+            &p,
+            200,
+            &stash("a", vec![stack(size, 0, None)]),
+            at,
+        )
+        .unwrap();
+    }
+    // the file as a v8 build left it
+    s.conn.execute_batch(AS_V9).unwrap();
+    s.conn.execute_batch(AS_V8).unwrap();
+    drop(s);
+    let mut s = FactsWriter::open(&path).unwrap();
+    assert_eq!(s.revision().unwrap().facts_version, FACT_SCHEMA_VERSION);
+    assert_eq!(
+        replaced_of(&s.conn, "s1"),
+        [
+            ("added".to_string(), Value::Null),
+            ("changed".to_string(), Value::Null),
+        ]
+    );
+    s.record(
+        &stash_ep("a"),
+        &p,
+        200,
+        &stash("a", vec![stack(10, 0, None)]),
+        300,
+    )
+    .unwrap();
+    assert_eq!(
+        replaced_of(&s.conn, "s1")[2],
+        ("changed".to_string(), json!({ "stackSize": 15 }))
+    );
+}
 
 /// Every row of `table`, each column but those `without` names, in
 /// rowid order.
@@ -1195,6 +1327,7 @@ fn v9_to_v10_fills_the_note_columns_and_settles_every_digest() {
         "inventory_id",
         "inventory_id_unread",
         "items_digest",
+        "replaced",
     ];
     let tables = [
         "responses",
@@ -1614,7 +1747,7 @@ fn the_gates_two_facts_are_one_snapshot_so_a_create_between_them_cannot_be_refus
 fn a_file_this_build_refuses_is_refused_before_its_journal_mode_is_touched() {
     let temp = tempfile::tempdir().unwrap();
     for (stamp, says) in [
-        (99, "newer than this build's v10"),
+        (99, "newer than this build's v11"),
         (7, "older than the released format v8"),
         (5, "older than the released format v8"),
         (1, "older than the released format v8"),
@@ -2743,8 +2876,8 @@ fn file_hash(path: &Path) -> Vec<u8> {
     sha2::Sha256::digest(std::fs::read(path).unwrap()).to_vec()
 }
 
-/// C124 (a read never migrates): a file one version behind (a v9
-/// file, without v10's note columns and digests), one below the released format
+/// C124 (a read never migrates): a file one version behind (a v10
+/// file, without v11's record of what a change replaced), one below the released format
 /// (v7) and one a version ahead are each refused by the read-only door
 /// with `SchemaNotCurrent`, in words that name both versions and the
 /// remedy — to migrate from the floor, to move the file aside below it —
@@ -2762,7 +2895,7 @@ fn c124_a_read_only_open_refuses_another_version_and_leaves_the_file_unchanged()
     assert!(Store::open_read_only(&missing).is_err());
     assert!(!missing.exists(), "a read-only open created the file");
     for (stamp, ddl, remedy) in [
-        (FACT_SCHEMA_VERSION - 1, AS_V9, MIGRATE_REMEDY),
+        (FACT_SCHEMA_VERSION - 1, AS_V10, MIGRATE_REMEDY),
         (7, "", FACTS_BELOW_FLOOR_REMEDY),
         (FACT_SCHEMA_VERSION + 1, "", MIGRATE_REMEDY),
     ] {
@@ -2792,7 +2925,9 @@ fn c124_a_read_only_open_refuses_another_version_and_leaves_the_file_unchanged()
         );
         let says = match stamp {
             7 => FACTS_BELOW_FLOOR_REMEDY,
-            9 => "open it with `acq` once to migrate, or use the build that wrote it",
+            s if s == FACT_SCHEMA_VERSION - 1 => {
+                "open it with `acq` once to migrate, or use the build that wrote it"
+            }
             _ => "use the build that wrote it",
         };
         assert!(text.contains(says), "{text}");

@@ -559,7 +559,7 @@ fn the_revision_moves_with_every_record_and_with_nothing_else() {
     let path = dir.path().join("facts.db");
     let mut s = FactsWriter::open(&path).unwrap();
     let empty = s.revision().unwrap();
-    assert_eq!((empty.response, empty.facts_version), (0, 10));
+    assert_eq!((empty.response, empty.facts_version), (0, 11));
     let mut last = empty.response;
     fn moved(s: &Store, last: &mut i64, what: &str) {
         let now = s.revision().unwrap().response;

@@ -2038,8 +2038,10 @@ mod kept {
     }
 
     /// A facts file taken back to what a v9 build left (the store's own
-    /// tests' `AS_V9`): no digest triggers, no note columns, no digests.
+    /// tests' `AS_V9`): no record of what a change replaced, no digest
+    /// triggers, no note columns, no digests.
     const AS_V9: &str = "
+        ALTER TABLE item_events DROP COLUMN replaced;
         DROP TRIGGER items_digest_on_insert; DROP TRIGGER items_digest_on_update;
         DROP TRIGGER items_digest_on_delete; DROP TRIGGER tabs_digest_on_place;
         DROP TRIGGER characters_digest_on_place; DROP TRIGGER items_digest_on_displace;

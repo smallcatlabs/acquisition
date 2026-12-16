@@ -147,6 +147,11 @@ CREATE TABLE IF NOT EXISTS item_events (
     item_id        TEXT    NOT NULL,
     kind           TEXT    NOT NULL,   -- added | moved | changed | removed
     from_location  TEXT,
-    to_location    TEXT
+    to_location    TEXT,
+    replaced       TEXT                -- facts v11, C230: on a `changed` event, a JSON object of what the
+                                       -- change replaced of the body's `stackSize` and `note`, each key
+                                       -- present where the new body's value differs, at the old body's
+                                       -- value (null: the old body lacked it); `{}` touched neither.
+                                       -- NULL on every other event, and on a change before v11
 );
 CREATE INDEX IF NOT EXISTS item_events_at ON item_events (at);
