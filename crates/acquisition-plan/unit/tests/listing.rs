@@ -1263,7 +1263,7 @@ fn c117_price_text_in_a_tab_no_listing_was_received_for_is_neither_statement_nor
         assert_eq!(l.effective.from, Some(item_target(id)), "{id}");
         assert_eq!(l.obstacle(), not_listed, "{id}");
         let why = &l.effective.why;
-        for fact in ["no listing of the tab was received", "the stash list"] {
+        for fact in ["no listing of the tab was received", "stash list"] {
             assert!(why.contains(fact), "{id}: {why}");
         }
         assert_eq!(
@@ -1310,6 +1310,23 @@ fn c117_price_text_in_a_tab_no_listing_was_received_for_is_neither_statement_nor
     let l = get(&report, &item_target("bare"));
     assert_eq!((l.effective.kind.as_str(), l.obstacle()), ("none", None));
     assert_eq!(l.effective.why, "nothing applies");
+    // the game's statement is not known wherever a text speaks there,
+    // whatever decides the price; plain text there is none
+    for (id, statement) in [
+        ("unknown", "unresolved"),
+        ("unknown_hand", "unresolved"),
+        ("named_hand", "unresolved"),
+        ("named_unreadable", "unresolved"),
+        ("unread_hand", "none"),
+        ("bare", "none"),
+        ("hidden_hand", "none"),
+    ] {
+        assert_eq!(
+            get(&report, &item_target(id)).game_statement(),
+            statement,
+            "{id}"
+        );
+    }
     // text that speaks where its tab's visibility is not known is
     // counted apart; plain text there stays under none, an unread note
     // in a plain tab among it, as the two in the tab known not public

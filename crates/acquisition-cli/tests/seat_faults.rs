@@ -2462,13 +2462,21 @@ fn price_text_in_a_tab_no_listing_was_received_for_is_no_residue() {
         .filter_map(|i| i["subject"]["target"]["id"].as_str())
         .collect();
     assert_eq!(ids, ["hidden"], "{listed}");
+    // the words are the golden's; the facts are what tells the state on
+    // each line that speaks of the game's side
     let mut t = Transcript::new(&base);
     let shown = t.run(
         &["price", "show", "item/unlisted"],
         &[
-            "relation none: no row applies and whether the game states its text is not known\n",
-            "effective: unresolved — unresolved: no listing of the tab was received, so whether the game states the note on item/unlisted is not known; a refresh of the stash list says whether the tab is public\n",
+            "relation none: ",
+            "effective: unresolved",
+            "in game: unresolved",
+            "is not known",
         ],
+    );
+    t.run(
+        &["price", "status"],
+        &["for 1 item whether the game states"],
     );
     let said = stdout(&shown);
     assert!(

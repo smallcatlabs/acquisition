@@ -129,7 +129,8 @@
 //! Which uncertainty decided is [`Obstacle::of`], a function of what the
 //! report already says: the row (`manual_problem`), the note of a public
 //! tab, or the tab's visibility, whose words name its cause and the
-//! refresh of the stash list that settles it, and add, where the note is
+//! refresh of the stash list that may settle it — where the list names
+//! the tab — and add, where the note is
 //! also unread, that a public tab would not make it readable. What a page
 //! does with the winner — omit an item whose game price wins — is the
 //! render's (C74).
@@ -373,7 +374,8 @@ impl NotKnown {
     pub fn words(self) -> &'static str {
         match self {
             NotKnown::NotListed => "no listing of the tab was received",
-            NotKnown::ParentNotOnRecord | NotKnown::NotHeld => "the tab is not on record",
+            NotKnown::ParentNotOnRecord => "the parent tab is not on record",
+            NotKnown::NotHeld => "the tab is not on record",
         }
     }
 }
@@ -406,6 +408,11 @@ impl Visibility {
         }
     }
 }
+
+/// What the relation, and a frontend's line of the game's side, say where
+/// a text would speak and whether its tab is public is not known: never
+/// that the game states nothing.
+pub const GAME_NOT_KNOWN: &str = "whether the game states its text is not known";
 
 /// What left an effective price `unresolved` (the module doc, "A text
 /// the game may state is no default either way"): a function of what the
@@ -617,6 +624,22 @@ impl Listing {
             .as_ref()
             .unwrap_or(&self.subject.target);
         Visibility::of(place, &self.game, self.subject.tab_type.as_deref())
+    }
+
+    /// The game side's statement as `Counts::by_game_statement` counts
+    /// it: the reading's kind (`exact`, `negotiable`, `skip`, `none`), or
+    /// `unresolved` where a note or tab name speaks at a place whose
+    /// visibility is not known, so whether the game states it is not
+    /// known — whatever decides the effective price.
+    pub fn game_statement(&self) -> &'static str {
+        match self.visibility() {
+            Visibility::NotKnown(_) if any_speaks(&self.game) => "unresolved",
+            Visibility::Public
+            | Visibility::NotPublic
+            | Visibility::NoStash
+            | Visibility::Folder
+            | Visibility::NotKnown(_) => self.game.reading.kind(),
+        }
     }
 
     /// What left the effective price unresolved ([`Obstacle::of`]); none
@@ -1758,7 +1781,7 @@ fn relate(
         None => format!("no row applies{tail}"),
     };
     let nothing = if unknown {
-        "whether the game states its text is not known"
+        GAME_NOT_KNOWN
     } else {
         "the game states nothing"
     };
@@ -1872,7 +1895,7 @@ fn effective(
         };
         let why = match visibility {
             Visibility::NotKnown(why) => format!(
-                "unresolved: {}, so whether the game states {what} is not known; a refresh of the stash list says whether the tab is public{}",
+                "unresolved: {}, so whether the game states {what} is not known; a refresh of the realm's stash list may say whether the tab is public{}",
                 why.words(),
                 if game.note_unread {
                     "; if it is, the note still cannot be read (it is no string)"
@@ -2441,18 +2464,9 @@ pub fn resolve(snapshot: &PricingSnapshot) -> Result<ListingReport, ListingError
             .by_relation
             .entry(l.relation.to_string())
             .or_default() += 1;
-        // text that speaks where whether the game states it is not known
-        let statement = match l.visibility() {
-            Visibility::NotKnown(_) if any_speaks(&l.game) => "unresolved",
-            Visibility::Public
-            | Visibility::NotPublic
-            | Visibility::NoStash
-            | Visibility::Folder
-            | Visibility::NotKnown(_) => l.game.reading.kind(),
-        };
         *counts
             .by_game_statement
-            .entry(statement.to_string())
+            .entry(l.game_statement().to_string())
             .or_default() += 1;
         if l.game
             .note

@@ -1,14 +1,26 @@
 # golden seat_faults/price_show_in_a_tab_never_listed: acq's text, normalised (C122). Each `# holds` line is a fact checked in that command's own output; regenerate under ACQ_UPDATE_FIXTURES=1 and read the diff.
 
 $ acq price show item/unlisted
-# holds "relation none: no row applies and whether the game states its text is not known\n"
-# holds "effective: unresolved — unresolved: no listing of the tab was received, so whether the game states the note on item/unlisted is not known; a refresh of the stash list says whether the tab is public\n"
+# holds "relation none: "
+# holds "effective: unresolved"
+# holds "in game: unresolved"
+# holds "is not known"
 --- stdout
 item/unlisted: Gold Ring  in "~price 4 chaos" tab/pc/x1
 relation none: no row applies and whether the game states its text is not known
-effective: unresolved — unresolved: no listing of the tab was received, so whether the game states the note on item/unlisted is not known; a refresh of the stash list says whether the tab is public
+effective: unresolved — unresolved: no listing of the tab was received, so whether the game states the note on item/unlisted is not known; a refresh of the realm's stash list may say whether the tab is public
 by hand: nothing (no row on it or above it: a first price names revision 0)
-in game: none
+in game: unresolved (whether the game states its text is not known)
   note "~price 5 chaos" reads 5 chaos
   tab x1 "~price 4 chaos" reads 4 chaos, not known whether public: no listing of the tab was received
 next: `acq price list --account 'Alice#1234' --realm pc --league Standard --in tab/pc/x1` is its neighbours
+
+$ acq price status
+# holds "for 1 item whether the game states"
+--- stdout
+2 items in Standard: 0 the game decides, 0 decided by hand, 1 nothing applies, 1 unresolved (a statement that could decide is not known)
+facts: 2 locations, 2 fetched (fetched <age> ago, pc · Standard / ~price 4 chaos); stash listing <age> ago
+leagues: Standard (this); also held: Allflame (1 tab, no policy)
+sides: 0 priced by hand; 0 priced in game; for 1 item whether the game states its text is not known
+1 item carries price text the trade site cannot see: a note on a character's item decides no price until the item is moved into a public stash tab, and a note or tab name in a tab that is not public decides none until the tab is made public in the game; `acq price list --account 'Alice#1234' --realm pc --league Standard --game-text residue` lists them
+next: `acq price list --account 'Alice#1234' --realm pc --league Standard --effective unresolved --expand` names each unresolved item and what is not known of it

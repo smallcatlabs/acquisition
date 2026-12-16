@@ -329,6 +329,8 @@ fn effective(
         } else {
             let cause = if game.tab_name.is_some() {
                 "no listing of the tab was received"
+            } else if game.substash_name.is_some() {
+                "the parent tab is not on record"
             } else {
                 "the tab is not on record"
             };
@@ -344,7 +346,7 @@ fn effective(
                 ""
             };
             format!(
-                "unresolved: {cause}, so whether the game states {what} is not known; a refresh of the stash list says whether the tab is public{unread}"
+                "unresolved: {cause}, so whether the game states {what} is not known; a refresh of the realm's stash list may say whether the tab is public{unread}"
             )
         };
         return Effective {

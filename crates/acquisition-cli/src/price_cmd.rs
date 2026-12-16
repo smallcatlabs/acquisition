@@ -32,8 +32,8 @@
 
 use acquisition_plan::game_side::{GamePrice, Source};
 use acquisition_plan::listing::{
-    Facts, GameText, ListView, Listing, ListingReport, NotKnown, Relation, ReportHeader, ShowView,
-    Side, Visibility,
+    Facts, GAME_NOT_KNOWN, GameText, ListView, Listing, ListingReport, NotKnown, Relation,
+    ReportHeader, ShowView, Side, Visibility,
 };
 use acquisition_plan::price::{Buyout, PriceTarget, PriceWrite};
 use acquisition_plan::pricing::{self, Expect, ListArgs};
@@ -424,11 +424,17 @@ fn render_status(
     // "89 by hand" beside "39 decided by hand" reads as a contradiction.
     // Zeros are not spelled out: nothing priced says so, and a hand side of
     // none drops its parenthesis.
-    out.push_str(&match (by_hand, game_priced) {
-        (0, 0) => "sides: nothing priced\n".to_string(),
-        (0, _) => format!("sides: 0 priced by hand; {game_priced} priced in game\n"),
+    // the items whose game statement is not known, counted by the report
+    // (`by_game_statement`'s `unresolved`), so no side reads as none
+    let not_known = match reading_count(r, "unresolved") {
+        0 => String::new(),
+        n => format!("; for {} {GAME_NOT_KNOWN}", plural(n, "item", "items")),
+    };
+    out.push_str(&match (by_hand, game_priced, not_known.is_empty()) {
+        (0, 0, true) => "sides: nothing priced\n".to_string(),
+        (0, _, _) => format!("sides: 0 priced by hand; {game_priced} priced in game{not_known}\n"),
         _ => format!(
-            "sides: {by_hand} priced by hand ({} by hand alone, {} agree with the game's price, {} conflict with it); {game_priced} priced in game\n",
+            "sides: {by_hand} priced by hand ({} by hand alone, {} agree with the game's price, {} conflict with it); {game_priced} priced in game{not_known}\n",
             count_of(r, Relation::ManualOnly),
             count_of(r, Relation::Agree),
             count_of(r, Relation::Conflict),
@@ -569,8 +575,11 @@ fn manual_cell(l: &Listing) -> String {
     }
 }
 
+/// The game's cell: its statement, `invalid`, `?` where whether the game
+/// states its text is not known, or `-`.
 fn game_cell(l: &Listing) -> String {
     match &l.game.reading {
+        GamePrice::None if l.game_statement() == "unresolved" => "?".into(),
         GamePrice::None => "-".into(),
         GamePrice::Invalid { .. } => "invalid".into(),
         other => other.to_string(),
@@ -659,17 +668,17 @@ fn item_texts(l: &Listing) -> String {
 /// where a tab's name was read, whether that tab is public, as its
 /// listing gave it or not known where no listing of it was received; and
 /// otherwise why no tab name was read.
-fn tab_word(visibility: Visibility) -> Result<&'static str, &'static str> {
+fn tab_word(visibility: Visibility) -> Result<String, &'static str> {
     match visibility {
-        Visibility::Public => Ok("public"),
-        Visibility::NotPublic => Ok("not public"),
-        Visibility::NotKnown(NotKnown::NotListed) => {
-            Ok("not known whether public: no listing of the tab was received")
+        Visibility::Public => Ok("public".into()),
+        Visibility::NotPublic => Ok("not public".into()),
+        Visibility::NotKnown(why @ NotKnown::NotListed) => {
+            Ok(format!("not known whether public: {}", why.words()))
         }
         Visibility::Folder => Err("a folder's name is never a price"),
         Visibility::NoStash => Err("no stash to publish"),
-        Visibility::NotKnown(NotKnown::ParentNotOnRecord | NotKnown::NotHeld) => {
-            Err("the parent tab is not on record")
+        Visibility::NotKnown(why @ (NotKnown::ParentNotOnRecord | NotKnown::NotHeld)) => {
+            Err(why.words())
         }
     }
 }
@@ -947,7 +956,14 @@ fn render_show(view: &ShowView, now: i64, bound: pricing::Bound, account: &str) 
     } else {
         ""
     };
-    out.push_str(&format!("in game: {}{from}{residue}\n", g.reading));
+    // where a text would speak and the tab's visibility is not known, the
+    // game's statement is neither one nor none: the count's word, and the
+    // relation's words for it
+    let reading = match l.game_statement() {
+        "unresolved" => format!("unresolved ({GAME_NOT_KNOWN})"),
+        _ => g.reading.to_string(),
+    };
+    out.push_str(&format!("in game: {reading}{from}{residue}\n"));
     if let Some(n) = &g.note {
         out.push_str(&format!("  note {:?} reads {}\n", n.text, n.reading));
     }
