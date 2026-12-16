@@ -1,6 +1,6 @@
 # desktop-578-window — The desktop window's Update, its line, Stop and the refresh's end
 
-Issue #578, the last of its three briefs, after `desktop-578-round` and
+Issue #578, the last of its four briefs, after `desktop-578-round` and
 `desktop-578-door`. Builder: Opus. Its close closes #578.
 
 ## Goal
@@ -134,7 +134,7 @@ Each lists candidates; the report says which are in scope.
 - The list redrawing, the mark and the idle poll: #579. A refresh
   started elsewhere, and several in the line: #580. Sign in: #581. The
   pages: #582. The policy page: #302.
-- The round and the door's check: the two briefs before this one.
+- The texts, the round and the door's check: the briefs before this.
 - Any request or answer on the wire, and any crate edge. Stop and say
   so if one is needed.
 - A meter drawn from the tally, a timer that updates.

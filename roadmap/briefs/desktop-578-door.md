@@ -1,6 +1,6 @@
 # desktop-578-door — A window from before an update opens no door to a daemon
 
-Issue #578, the second of its three briefs, after `desktop-578-round`;
+Issue #578, the third of its four briefs, after `desktop-578-round`;
 `desktop-578-window` follows, and its close closes #578. Builder: Opus.
 
 ## Goal
@@ -110,7 +110,7 @@ Each lists candidates; the report says which are in scope.
 
 ## Not in scope
 
-- The round itself: `desktop-578-round`. The program calling
+- The texts and the round: the two briefs before. The program calling
   `Frontend::window`, the routes, the page and the staged process test
   `a_window_from_before_an_update_replaces_nothing`:
   `desktop-578-window`, where a click exists.
