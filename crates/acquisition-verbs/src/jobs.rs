@@ -37,8 +37,9 @@ pub struct ChildTally {
     pub done: usize,
     pub failed: usize,
     pub cancelled: usize,
-    /// C231 (a moot job ends skipped): unsent, the account's stored
-    /// listing not naming what they fetch.
+    /// C231 (a moot job ends skipped): not sent, or not sent again
+    /// after a 429, the account's stored listing not naming what they
+    /// fetch.
     pub skipped: usize,
     pub waiting: usize,
     pub running: usize,

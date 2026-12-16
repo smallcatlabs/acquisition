@@ -522,7 +522,7 @@ fn c231_an_apply_whose_stored_facts_dropped_a_tab_and_a_substash_ends_done_namin
         rows.iter().all(|row| row["kind"] == "stash"
             && row["reason"]
                 .as_str()
-                .is_some_and(|r| r.starts_with("not sent: "))),
+                .is_some_and(|r| r.starts_with("not sent: ") && r.contains("that stands"))),
         "{doc}"
     );
     assert_eq!(doc.get("failed_children"), None, "{doc}");

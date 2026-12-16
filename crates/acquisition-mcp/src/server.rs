@@ -940,7 +940,7 @@ impl AcqMcp {
     }
 
     #[tool(
-        description = "A finished job's outcome (payload or error), job_id, account and times (`submitted_at`, `started_at`, `finished_at`, with their `_age`s), from the daemon or, if none runs, the ledger; an unfinished one is refused. A failure has a `kind` and `offers` (`describe` with names [\"daemon\"] lists the kinds). A parent's tally: `payload.children` on a success, `children` on a failure; `failed_children` and `skipped_children` detail up to ten each, absent when there are none. Payloads can be large: prefer the store tools."
+        description = "A finished job's outcome (payload or error), job_id, account and times (`submitted_at`, `started_at`, `finished_at`, with their `_age`s), from the daemon or, if none runs, the ledger; an unfinished one is refused. A failure has a `kind` (`describe` with names [\"daemon\"] lists them) and, with a way on, `offers`. A parent's tally: `payload.children` on a success, `children` on a failure; `failed_children` and `skipped_children` detail up to ten each, absent when none. Payloads can be large: use the store tools."
     )]
     async fn job_result(&self, Parameters(p): Parameters<Args<JobParams>>) -> Told {
         let p = match p.read() {
