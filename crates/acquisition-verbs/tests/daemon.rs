@@ -832,9 +832,11 @@ async fn fanned_out(frontend: &Frontend, client: &mut Client, children: usize) -
 /// Twenty readings of the open job `id` as `Round::read` makes one, a
 /// connection each through `frontend`'s door, its progress line made,
 /// stranded where the daemon is `halted`: the median and the largest in
-/// milliseconds; then the bytes of its status and of the list's rows a
+/// milliseconds; then the bytes of its status and of the list's rows one
 /// reading pages through, newest first until a page reaches below it, as
-/// JSON, and how many rows.
+/// JSON, and how many rows, summed over the reading's walks of the list:
+/// one, and a second where the daemon is halted, to see the job
+/// stranded.
 async fn twenty_readings(frontend: &Frontend, id: u64, halted: bool) -> String {
     let mut took = Vec::new();
     for _ in 0..20 {
@@ -890,6 +892,8 @@ async fn twenty_readings(frontend: &Frontend, id: u64, halted: bool) -> String {
             _ => break,
         }
     }
+    let walks = if halted { 2 } else { 1 };
+    let (bytes, rows) = (bytes * walks, rows * walks);
     format!("{median:>8.1} {largest:>8.1} {status:>10} {bytes:>10} {rows:>6}")
 }
 
@@ -967,7 +971,10 @@ async fn what_one_reading_of_a_large_refresh_costs() {
         "the same, its daemon halted",
         twenty_readings(&window, one, true).await
     ));
-    println!("one reading, twenty times (ms), and what it reads (bytes, as JSON):");
+    println!(
+        "one reading, twenty times (ms), and what one reading reads (bytes, as JSON; rows \
+         summed over its walks of the list, two where the daemon is halted):"
+    );
     for line in said {
         println!("{line}");
     }
