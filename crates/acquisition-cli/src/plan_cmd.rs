@@ -383,7 +383,7 @@ pub async fn refresh_plan(
     let (planned, account) = match source {
         Some(source) => {
             let planned = read_plan(source)?;
-            let account = file_account(cx, &planned.plan);
+            let account = file_account(cx, &planned.plan)?;
             // a reviewed file is said at this run's instant, with what
             // its compile recorded where it is a plan document
             (planned.aged(acquisition_store::now()), account)
@@ -393,7 +393,7 @@ pub async fn refresh_plan(
             let selector = account.selector().clone();
             (
                 account.open()?.plan(realm, league, max_requests).await?,
-                Some(selector),
+                PlanAccount::Picked(selector),
             )
         }
     };
@@ -422,7 +422,7 @@ pub async fn refresh_plan(
             now,
             expand,
             source,
-            account.as_ref(),
+            &account,
             uncovered_tabs.as_ref()
         )
     );
@@ -445,26 +445,53 @@ fn refuse_a_budget_beside_a_file(
     Ok(())
 }
 
-/// The account a reviewed plan file's printed next step names, as the index
+/// Whose a plan's account is, as the index read at this run says: what
+/// its printed commands may name (#479). A command names the account only
+/// where the index establishes whose it is.
+pub(crate) enum PlanAccount {
+    /// The entry holding the plan's id, by the maker's selector: the
+    /// commands name it.
+    Picked(Selector),
+    /// The entry holding the plan's id, which no words pick alone among
+    /// the accounts known: no command names it, as no retry is offered
+    /// for an account row no words pick.
+    Unpicked,
+    /// No entry holds the plan's id (a plan from another world, or one
+    /// with no index): no command names it, since its id as words may
+    /// pick another account here.
+    Unknown,
+}
+
+impl PlanAccount {
+    /// The words a command names the account by, where there are any.
+    fn words(&self) -> Option<&str> {
+        match self {
+            PlanAccount::Picked(selector) => Some(selector),
+            PlanAccount::Unpicked | PlanAccount::Unknown => None,
+        }
+    }
+}
+
+/// The account a reviewed plan file's printed commands name, as the index
 /// spells it at this run: the entry carrying the plan's id, which an apply
 /// of that file must run as (C44), whatever name the plan was compiled
-/// under (a rename keeps the id), printed by what picks that entry alone
-/// (#479: the id itself can be ambiguous as words, another account's name
-/// matching it). The id, as the plan's own words, only where the index
-/// holds no entry of that id; none where it holds one that no words pick
-/// alone, so no command naming it is printed, as no retry is for an
-/// account row no words pick.
-fn file_account(cx: &Ctx, plan: &RefreshPlan) -> Option<Selector> {
-    let held = cx.frontend.accounts().ok().and_then(|known| {
-        known
-            .accounts
-            .into_iter()
-            .find(|row| row.uuid.as_deref() == Some(plan.account_uuid.as_str()))
-    });
-    match held {
-        Some(row) => row.selector,
-        None => Some(Selector::typed(&plan.account_uuid)),
-    }
+/// under (a rename keeps the id), by the maker's selector. An index that
+/// cannot be read is refused as every verb refuses it, never taken for
+/// none known.
+fn file_account(cx: &Ctx, plan: &RefreshPlan) -> Result<PlanAccount> {
+    let held = cx
+        .frontend
+        .accounts()?
+        .accounts
+        .into_iter()
+        .find(|row| row.uuid.as_deref() == Some(plan.account_uuid.as_str()));
+    Ok(match held {
+        Some(row) => match row.selector {
+            Some(selector) => PlanAccount::Picked(selector),
+            None => PlanAccount::Unpicked,
+        },
+        None => PlanAccount::Unknown,
+    })
 }
 
 /// `acq refresh --apply`: execute a plan through the layer's apply — its
@@ -532,7 +559,7 @@ pub async fn refresh_selection(
                 ages.at.unwrap_or_else(acquisition_store::now),
                 false,
                 None,
-                Some(opened.account.selector()),
+                &PlanAccount::Picked(opened.account.selector().clone()),
                 None
             )
         );
@@ -1036,7 +1063,7 @@ pub(crate) fn render_plan(
     now: i64,
     expand: bool,
     source: Option<&str>,
-    account: Option<&Selector>,
+    account: &PlanAccount,
     uncovered: Option<&UncoveredTabs>,
 ) -> String {
     let mut out = if plan.actions.is_empty() && !expand {
@@ -1078,7 +1105,7 @@ pub(crate) fn render_plan(
         notes,
         now,
         expand,
-        account.map(|a| &**a),
+        account.words(),
         uncovered,
     ));
     if plan.actions.is_empty() {
@@ -1093,14 +1120,24 @@ pub(crate) fn render_plan(
     // printed with a second account known
     // C42: a plan compiled under a budget is applied under it, compiled
     // again as it was; a file carries its own, and names the file alone
-    // where the index holds the plan's account and no words pick it
-    // alone, no apply is printed, and the line says why
-    let Some(account) = account else {
-        out.push_str(
-            "next: no name or id picks the plan's account alone among the accounts known, so no \
-             apply is printed; `acq accounts` lists them\n",
-        );
-        return out;
+    // where the index establishes no words for the plan's account, no
+    // apply is printed, and the line says why
+    let account = match account {
+        PlanAccount::Picked(selector) => selector,
+        PlanAccount::Unpicked => {
+            out.push_str(
+                "next: no name or id picks the plan's account alone among the accounts known, so \
+                 no apply is printed; `acq accounts` lists them\n",
+            );
+            return out;
+        }
+        PlanAccount::Unknown => {
+            out.push_str(
+                "next: the plan's account is not among the accounts known here, so no apply is \
+                 printed; `acq accounts` lists them\n",
+            );
+            return out;
+        }
     };
     let apply = |plan_file: Option<&str>| {
         crate::terminal::printed_line(&crate::terminal::way_words(&Way::RefreshApply {
@@ -2546,7 +2583,7 @@ mod tests {
             2_000,
             false,
             None,
-            Some(&Selector::typed("a")),
+            &PlanAccount::Picked(Selector::typed("a")),
             None,
         );
         let expanded = render_plan(
@@ -2556,7 +2593,7 @@ mod tests {
             2_000,
             true,
             None,
-            Some(&Selector::typed("a")),
+            &PlanAccount::Picked(Selector::typed("a")),
             None,
         );
         assert_eq!(
@@ -2594,7 +2631,7 @@ mod tests {
             2_000,
             false,
             Some("/tmp/p.json"),
-            Some(&Selector::typed("a")),
+            &PlanAccount::Picked(Selector::typed("a")),
             None,
         );
         assert!(
@@ -2608,7 +2645,7 @@ mod tests {
             9_200,
             false,
             Some("/tmp/p.json"),
-            Some(&Selector::typed("a")),
+            &PlanAccount::Picked(Selector::typed("a")),
             None,
         );
         assert!(old.contains("on mock as Alice#1234"), "{old}");
@@ -2622,7 +2659,7 @@ mod tests {
             2_000,
             false,
             Some("/tmp/p.json"),
-            None,
+            &PlanAccount::Unpicked,
             None,
         );
         assert!(
@@ -2631,6 +2668,24 @@ mod tests {
                  so no apply is printed; `acq accounts` lists them\n"
             ),
             "{unpicked}"
+        );
+        // and where no entry holds the plan's id, the same
+        let unknown = render_plan(
+            &plan,
+            None,
+            &PlanNotes::default(),
+            2_000,
+            false,
+            Some("/tmp/p.json"),
+            &PlanAccount::Unknown,
+            None,
+        );
+        assert!(
+            unknown.ends_with(
+                "next: the plan's account is not among the accounts known here, so no apply is \
+                 printed; `acq accounts` lists them\n"
+            ),
+            "{unknown}"
         );
     }
 
@@ -2649,7 +2704,7 @@ mod tests {
                 plan.generated_at,
                 expand,
                 None,
-                Some(&Selector::typed("a")),
+                &PlanAccount::Picked(Selector::typed("a")),
                 uncovered,
             )
         };
@@ -2737,7 +2792,7 @@ mod tests {
             2_000,
             false,
             None,
-            Some(&Selector::typed("a")),
+            &PlanAccount::Picked(Selector::typed("a")),
             None,
         );
         assert!(rendered.contains("nothing to do"), "{rendered}");

@@ -4702,7 +4702,8 @@ fn a_twins_refresh_plan_prints_an_apply_that_runs_as_its_account() {
 /// named `u-a#1` makes the id `u-a` ambiguous as words, so the render of
 /// Alice's plan file names her `Alice#1`, which picks her alone. With a
 /// second `Alice#1` known, nothing picks her alone, and no apply is
-/// printed.
+/// printed. In a world that knows no entry of her id, no command names
+/// her at all, since `u-a` as words picks another there.
 #[test]
 fn a_saved_plans_account_is_found_by_its_id_and_printed_by_what_picks_it_alone() {
     let scratch = harness::scratch("seat-plan-by-id");
@@ -4723,7 +4724,8 @@ fn a_saved_plans_account_is_found_by_its_id_and_printed_by_what_picks_it_alone()
     assert!(out.status.success(), "{}", text(&out));
     let out = acq(&base, &["refresh", "--plan", "--account", "u-a", "--json"]);
     assert!(out.status.success(), "{}", text(&out));
-    let plan = serde_json::from_slice::<Value>(&out.stdout).unwrap()["plan"].clone();
+    let document = serde_json::from_slice::<Value>(&out.stdout).unwrap();
+    let plan = document["plan"].clone();
     assert_eq!(plan["account_uuid"], "u-a", "{plan}");
     let file = base.join("plan.json");
     std::fs::write(&file, plan.to_string()).unwrap();
@@ -4751,6 +4753,42 @@ fn a_saved_plans_account_is_found_by_its_id_and_printed_by_what_picks_it_alone()
     assert!(out.status.success(), "{}", text(&out));
     assert!(!rendered.contains("acq refresh --apply"), "{rendered}");
     assert!(!rendered.contains("u-a"), "{rendered}");
+
+    // the whole document, its league note beside it, read in a world
+    // where the plan's account is not known: the only account is `u-a#1`
+    // at `u-b`, whom `u-a` as words would pick. No command names `u-a`;
+    // a world with no index knows no account and says the same; an
+    // index that cannot be read is refused, never taken for none
+    let mut document = document;
+    document["notes"] = json!({ "league": {
+        "realm": "pc",
+        "league": "Standard",
+        "list_fetched_at": null,
+        "list_fetched_at_age": "never",
+    } });
+    let elsewhere = base.join("elsewhere");
+    let theirs = seed_one_account(&elsewhere, "u-a#1", "u-b");
+    let file = elsewhere.join("plan.json");
+    std::fs::write(&file, document.to_string()).unwrap();
+    let render = || {
+        acq(
+            &elsewhere,
+            &["refresh", &format!("--plan={}", file.display())],
+        )
+    };
+    let out = render();
+    let rendered = stdout(&out);
+    assert!(out.status.success(), "{}", text(&out));
+    assert!(rendered.contains("never fetched"), "{rendered}");
+    assert!(!rendered.contains("--account"), "{rendered}");
+    assert!(!rendered.contains("acq refresh --apply"), "{rendered}");
+    let index = theirs.join("accounts.json");
+    std::fs::remove_file(&index).unwrap();
+    let out = render();
+    assert!(out.status.success(), "{}", text(&out));
+    assert!(!stdout(&out).contains("--account"), "{}", stdout(&out));
+    std::fs::write(&index, "not an index").unwrap();
+    assert!(!render().status.success());
 }
 
 /// A command printed from a plan spelled the plan's `account_name`, the
