@@ -1140,11 +1140,15 @@ impl Web {
     }
 
     /// The holder's corpus for `request`, checked first: current, and of
-    /// the request's scope. A page that answers two requests of one scope
-    /// answers both over the one corpus this returns, at one basis.
+    /// the request's scope, and the served account's by the one rule every
+    /// door takes, read from the index at each ask (`Account::admits`,
+    /// #479). A page that answers two requests of one scope answers both
+    /// over the one corpus this returns, at one basis.
     fn corpus(&self, request: &Request) -> Result<Arc<acquisition_search::Corpus>, Failure> {
         request.check()?;
-        let opened = self.served()?.open()?;
+        let account = self.served()?;
+        let opened = account.open()?;
+        account.admits(request)?;
         Ok(self.held.corpus(request, &opened.facts, &opened.intent)?)
     }
 

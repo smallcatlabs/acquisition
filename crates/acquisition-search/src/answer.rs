@@ -135,11 +135,12 @@
 //!   `scope.places_not_held` and refuses nothing.
 //! - **The request** — `{account, realm | all, membership, places}`, the query, a
 //!   view, and a basis when it continues (C98, C100; a route carries none, B3). A
-//!   receiver whose selected account differs refuses it; rebinding is
-//!   deliberate and shown. A request always carries its realm resolved: at
-//!   a terminal an omitted `--realm` over a store holding one realm
-//!   resolves to it and the answer prints it; over a store holding more
-//!   than one it is C96's error.
+//!   request naming another account than the one selected is refused at
+//!   the door, by the account index, before the search is asked (the
+//!   verbs' `Account::admits`, #479); rebinding is deliberate and shown. A
+//!   request always carries its realm resolved: at a terminal an omitted
+//!   `--realm` over a store holding one realm resolves to it and the answer
+//!   prints it; over a store holding more than one it is C96's error.
 //! - **Every term is counted over the whole scope** — matched, failed,
 //!   lacked, undecided — before composition and before the limit, with no
 //!   short circuit (C93). A count that is not zero carries its **route**:
@@ -453,7 +454,8 @@ impl Context {
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Scope {
-    /// The account's uuid or name; a receiver holding another refuses.
+    /// The account's uuid or name; the door that selected the store
+    /// refuses a request naming another (#479).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub account: Option<String>,
     /// Resolved in every answer and every route; omitted only by an
@@ -2524,7 +2526,8 @@ pub(crate) fn is_true(query: &Query, held: ItemRef<'_>) -> bool {
 }
 
 /// Answer a request from a held corpus. The corpus is the scope: a
-/// request naming another realm or account than it holds is refused.
+/// request naming another realm than it holds is refused, and one naming
+/// another account is the door's to refuse before it asks (#479).
 /// Every age the text prints is said beside its epoch at the answer's
 /// own time, the clock read now ([`Answer::aged`]): a corpus is held
 /// across answers, so its places are aged by each answer, never by the
@@ -3354,20 +3357,6 @@ impl Prepared {
 }
 
 fn prepare(corpus: &Corpus, request: &Request) -> Result<Prepared, SearchError> {
-    if let Some(account) = &request.scope.account
-        && !account_is(corpus, account)
-    {
-        return Err(SearchError::scope(
-            "account_mismatch",
-            format!(
-                "this request is bound to account `{account}` and the store selected is {}'s: rebinding is deliberate (not built: it waits for a consumer that asks)",
-                corpus
-                    .account_name
-                    .as_deref()
-                    .unwrap_or(&corpus.basis.account)
-            ),
-        ));
-    }
     if request.scope.membership != corpus.membership {
         return Err(SearchError::scope(
             "membership_mismatch",
@@ -4223,15 +4212,6 @@ fn offers(router: &Router<'_>, query: &Query, part_matched: &[usize], request: &
             ),
         }),
     }
-}
-
-fn account_is(corpus: &Corpus, account: &str) -> bool {
-    let name = corpus.account_name.as_deref().unwrap_or_default();
-    account.eq_ignore_ascii_case(&corpus.basis.account)
-        || account.eq_ignore_ascii_case(name)
-        // a username may carry its discriminator: `name#1234`
-        || name.split('#').next().is_some_and(|n| account.eq_ignore_ascii_case(n))
-        || account.split('#').next().is_some_and(|a| a.eq_ignore_ascii_case(name))
 }
 
 /// What an item is called where a whole row is too much.

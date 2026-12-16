@@ -6522,7 +6522,10 @@ fn c168_a_search_over_every_item_saves_opens_and_clears_through_the_forms() {
 /// #479: an account the page holds is never resolved again by its
 /// words. The page opened for A as `Alice#1`, whose facts hold xbox
 /// alone; A renamed, and B logged in as `Alice#1` with facts in pc; a
-/// save that names no realm takes A's, read from A's own facts.
+/// save that names no realm takes A's, read from A's own facts. Whose a
+/// request is, the page judges by the index at each ask
+/// (`Account::admits`): a `next` naming B by its id, and one naming the
+/// old name, now B's, are each refused `account_mismatch`.
 #[test]
 fn a_held_accounts_save_reads_its_own_facts_after_its_name_moves_to_another() {
     let scratch = harness::scratch("webheld");
@@ -6557,15 +6560,54 @@ fn a_held_accounts_save_reads_its_own_facts_after_its_name_moves_to_another() {
         .record_login("Alice#1", "u-a", false, 1)
         .unwrap();
     listed(&account_path(&mock, "Alice#1"), "u-a", "xbox");
+    // two items in A's tab, so an answer of one row continues
+    let item = |id: &str, x: i64| {
+        json!({ "id": id, "name": "", "typeLine": "Chaos Orb", "baseType": "Chaos Orb",
+                "x": x, "y": 0, "stackSize": 5 })
+    };
+    FactsWriter::open(&account_path(&mock, "Alice#1"))
+        .unwrap()
+        .record(
+            &Endpoint::Stash {
+                realm: "xbox".into(),
+                league: "Standard".into(),
+                id: "t1".into(),
+                sub: None,
+            },
+            &json!({}),
+            200,
+            &json!({ "stash": { "id": "t1", "name": "One", "type": "PremiumStash",
+                                "items": [ item("c1", 0), item("c2", 1) ] } }),
+            1,
+        )
+        .unwrap();
     let web = start_web(offline_command(&scratch.0, &["web", "--no-browser"]));
     let opened = web.get("search?realm=xbox&text=");
     assert_eq!(opened.status, 200, "{}", opened.body);
+    let first = web.get_json("search?realm=xbox&text=&view.limit=1");
+    let next = first["view"]["rows"]["next"]["request"].clone();
+    assert!(next.is_object(), "no continuation: {first}");
 
     let mut index = Index::load(&mock).unwrap();
     index.record_login("Alice#2", "u-a", false, 2).unwrap();
     index.record_login("Alice#1", "u-b", false, 3).unwrap();
     let theirs = index.resolve(Some("u-b")).unwrap().facts_path(&mock);
     listed(&theirs, "u-b", "pc");
+    for (named, served) in [("u-b", "Alice#2"), ("Alice#1", "Alice#2")] {
+        let mut asked = next.clone();
+        asked["scope"]["account"] = json!(named);
+        let token = serde_json::from_value::<acquisition_search::Request>(asked)
+            .unwrap()
+            .token();
+        let refused = refused_json(&web, &format!("search?next={token}"), 400);
+        assert_eq!(refused["kind"], "account_mismatch", "{named}: {refused}");
+        assert!(
+            refused["error"].as_str().unwrap().contains(&format!(
+                "bound to account `{named}` and the store selected is {served}'s"
+            )),
+            "{named}: {refused}"
+        );
+    }
 
     let save = PageForm {
         action: "saved".into(),

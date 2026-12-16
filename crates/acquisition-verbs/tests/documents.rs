@@ -705,6 +705,113 @@ fn a_selector_matching_none_is_unknown_account_with_the_known() {
     );
 }
 
+/// #479, the door judges whose request it is (`Account::admits`), by the
+/// index as it stands at each ask: one table over one index. A is
+/// `Alice#1`, and B, `Alice#2`, shares `alice` with it; C and D share
+/// `carol`. A request naming none, A's name, its id or the name it shares
+/// is A's; B's id, words no entry matches and a name two other accounts
+/// share are another's, `account_mismatch`, saying A by its name. A login
+/// that renames A after its `Account` was made, writing its `last_login`,
+/// is read at the next ask: the new name is A's and the old one is no
+/// one's. An index file replaced by one without A's id is
+/// `unknown_account`, naming the id.
+#[test]
+fn a_request_is_the_selected_accounts_where_the_index_resolves_its_words_to_it() {
+    let s = scratch();
+    for (name, id) in [
+        ("Alice#1", "u-a"),
+        ("Alice#2", "u-b"),
+        ("Carol#3", "u-c"),
+        ("Carol#4", "u-d"),
+    ] {
+        login(&s.mock, name, id);
+    }
+    let a = frontend(&s.mock).account(Some("u-a")).unwrap();
+    let renamed = |mock: &Path| {
+        Index::load(mock)
+            .unwrap()
+            .record_login("Alicia#5", "u-a", false, 2_000)
+            .unwrap()
+    };
+    let replaced = |mock: &Path| {
+        std::fs::remove_file(mock.join("accounts.json")).unwrap();
+        for (name, id) in [("Alice#2", "u-b"), ("Carol#3", "u-c")] {
+            login(mock, name, id);
+        }
+    };
+    let alike: fn(&Path) = |_| {};
+    // what changes the index before the ask, the case, the words a request
+    // names, and the kind it is refused as, or none where it is A's
+    type Row = (
+        fn(&Path),
+        &'static str,
+        Option<&'static str>,
+        Option<&'static str>,
+    );
+    let table: [Row; 11] = [
+        (alike, "no account named", None, None),
+        (alike, "its name", Some("Alice#1"), None),
+        (alike, "its id", Some("u-a"), None),
+        (alike, "a name it shares", Some("alice"), None),
+        (
+            alike,
+            "the other's id",
+            Some("u-b"),
+            Some("account_mismatch"),
+        ),
+        (
+            alike,
+            "words no entry matches",
+            Some("zed"),
+            Some("account_mismatch"),
+        ),
+        (
+            alike,
+            "a name two others share",
+            Some("carol"),
+            Some("account_mismatch"),
+        ),
+        (renamed, "its new name", Some("Alicia#5"), None),
+        (
+            alike,
+            "its old name",
+            Some("Alice#1"),
+            Some("account_mismatch"),
+        ),
+        (
+            replaced,
+            "its id gone",
+            Some("Alicia#5"),
+            Some("unknown_account"),
+        ),
+        (alike, "none named, its id gone", None, None),
+    ];
+    for (change, case, words, refused) in table {
+        change(&s.mock);
+        let request: acquisition_search::Request =
+            serde_json::from_value(json!({ "scope": { "account": words } })).unwrap();
+        match (a.admits(&request), refused) {
+            (Ok(()), None) => {}
+            (Err(e), Some(kind)) => {
+                let doc = acquisition_verbs::refusal::document(&e, &Plain);
+                assert_eq!(doc["kind"], kind, "{case}: {doc}");
+                let said = doc["error"].as_str().unwrap();
+                // what was asked, and the selected account by its name now
+                let names = match Index::load(&s.mock).unwrap().by_id("u-a") {
+                    Some(selected) => format!(
+                        "bound to account `{}` and the store selected is {}'s",
+                        words.unwrap(),
+                        selected.username
+                    ),
+                    None => "`u-a`".to_string(),
+                };
+                assert!(said.contains(&names), "{case}: {said}");
+            }
+            (got, _) => panic!("{case}: {:?}", got.err()),
+        }
+    }
+}
+
 /// C51 with C3 and C210: a job names its account by its id, picked at
 /// the frontend's door before any daemon is reached, so a job's refusal
 /// spawns none: none known, a name the index never held and several

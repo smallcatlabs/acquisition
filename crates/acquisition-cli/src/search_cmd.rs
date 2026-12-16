@@ -784,7 +784,9 @@ fn open_store_and_intent(cx: &Ctx) -> Result<(Store, acquisition_store::Annotati
 /// store, as the MCP's `scope.account` does — a request is whole, its scope
 /// its own, so one an answer or a refusal holds runs as printed with a
 /// second account known. An `--account` given still selects, and a request
-/// bound to another is refused by the search as it was. Refused, the
+/// naming another account is refused here, before its corpus is loaded or
+/// a continuation's basis compared, by the one rule every door takes
+/// (`Account::admits`, #479). Refused, the
 /// request is what it offers again as each account known
 /// (`Terminal::asking`), the envelope it was read in, `sent`, kept.
 fn open_as_asked(
@@ -797,9 +799,13 @@ fn open_as_asked(
     let opened = cx
         .frontend
         .account(selector)
-        .and_then(|account| account.open())
-        .map_err(|fault| {
-            let e = anyhow::Error::from(fault);
+        .map_err(anyhow::Error::from)
+        .and_then(|account| {
+            let opened = account.open()?;
+            account.admits(request)?;
+            Ok(opened)
+        })
+        .map_err(|e| {
             if json {
                 println!(
                     "{}",

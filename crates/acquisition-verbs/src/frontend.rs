@@ -662,6 +662,52 @@ impl Account {
         })
     }
 
+    /// Whether `request` is this account's to answer (#479, C46: one rule
+    /// at every door), judged by the index as it stands now. A request
+    /// that names no account is. Words name this account where the index
+    /// resolves them to its current entry, or finds them ambiguous among
+    /// entries that include it: the door's selection did the picking. Any
+    /// other words name another account, refused as the search's
+    /// `account_mismatch` (C47, a stable kind), the selected account said
+    /// by its name in the index. Entries are compared within the one
+    /// index loaded here, never with the entry this `Account` holds,
+    /// whose `last_login` a refresh rewrites. An index that no longer
+    /// holds this account's id is [`Fault::UnknownAccount`] naming the
+    /// id: no write drops an entry that has one, so the file was replaced
+    /// since the account was resolved.
+    pub fn admits(&self, request: &acquisition_search::Request) -> anyhow::Result<()> {
+        let Some(words) = request.scope.account.as_deref() else {
+            return Ok(());
+        };
+        let id = self.id()?;
+        let index = self.frontend.index()?;
+        let Some(current) = index.by_id(id) else {
+            let now = acquisition_store::now();
+            return Err(Fault::UnknownAccount {
+                selector: id.to_string(),
+                known: index
+                    .entries()
+                    .iter()
+                    .map(|e| AccountRow::of(&index, e, &self.frontend.dir(), now))
+                    .collect(),
+            }
+            .into());
+        };
+        match index.resolve(Some(words)) {
+            Ok(found) if found == current => Ok(()),
+            Err(Resolve::Ambiguous(entries)) if entries.contains(current) => Ok(()),
+            _ => Err(acquisition_search::SearchError::Scope {
+                kind: "account_mismatch",
+                message: format!(
+                    "this request is bound to account `{words}` and the store selected is {}'s: rebinding is deliberate (not built: it waits for a consumer that asks)",
+                    current.username
+                ),
+                offers: Vec::new(),
+            }
+            .into()),
+        }
+    }
+
     /// C12: both, intent first (an entry without a uuid is refused before
     /// a facts file is opened).
     pub fn open(&self) -> Result<Opened, Fault> {

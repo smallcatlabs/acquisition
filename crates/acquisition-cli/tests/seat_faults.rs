@@ -5021,3 +5021,104 @@ fn the_first_policy_a_show_offers_is_the_create_as_its_account() {
     assert!(!out.status.success(), "{}", text(&out));
     golden(file!(), "a_policy_write_refused_for_its_revision", &t);
 }
+
+/// #479, the door judges whose request it is, by the index
+/// (`Account::admits`). Beside `--account`, a request read whole that
+/// names another account is refused `account_mismatch`, and a
+/// continuation naming it is refused so before its basis is compared,
+/// though that basis is no store's; one naming the name the selected
+/// account shares with its twin is answered as the selected one. An
+/// account renamed in the index since its facts were fetched answers a
+/// request naming its new name, which the search, judging by the name
+/// the facts hold, refused.
+#[test]
+fn a_request_read_whole_is_the_selected_accounts_by_the_index() {
+    let scratch = harness::scratch("seat-request-door");
+    let base = scratch.0.clone();
+    seed_two_leagues(&base);
+    seed_twin(&base);
+    let first = sole_json(&acq(
+        &base,
+        &[
+            "--json",
+            "--account",
+            "u-seat",
+            "search",
+            "",
+            "--limit",
+            "1",
+        ],
+    ));
+    let mut next = first["view"]["rows"]["next"]["request"].clone();
+    assert!(next.is_object(), "no continuation: {first}");
+    next["scope"]["account"] = json!("u-twin");
+    next["basis"]["store"] = json!("no store's");
+    let token = serde_json::from_value::<acquisition_search::Request>(next)
+        .unwrap()
+        .token();
+    let ask = |name: &str, account: &str| {
+        let file = base.join(format!("{name}.json"));
+        std::fs::write(
+            &file,
+            json!({ "scope": { "account": account, "realm": "pc" }, "query": { "text": "" } })
+                .to_string(),
+        )
+        .unwrap();
+        file.to_str().unwrap().to_string()
+    };
+    let twins = ask("twins", "u-twin");
+    for args in [
+        vec![
+            "--json",
+            "--account",
+            "u-seat",
+            "search",
+            "--request",
+            twins.as_str(),
+        ],
+        vec!["--json", "--account", "u-seat", "search", "--next", &token],
+    ] {
+        let out = acq(&base, &args);
+        assert_eq!(out.status.code(), Some(1), "{args:?}: {}", text(&out));
+        let doc = sole_json(&out);
+        assert_eq!(doc["kind"], "account_mismatch", "{args:?}: {doc}");
+        assert!(
+            doc["error"]
+                .as_str()
+                .unwrap()
+                .contains("bound to account `u-twin` and the store selected is Alice#1234's"),
+            "{args:?}: {doc}"
+        );
+    }
+    let shared = ask("shared", "Alice#1234");
+    let answered = sole_json(&acq(
+        &base,
+        &[
+            "--json",
+            "--account",
+            "u-twin",
+            "search",
+            "--request",
+            shared.as_str(),
+        ],
+    ));
+    assert_eq!(answered["scope"]["account"]["uuid"], "u-twin", "{answered}");
+    // renamed in the index; the facts still hold the name they were
+    // fetched under
+    Index::load(&base.join("store").join("mock"))
+        .unwrap()
+        .record_login("Alicia#99", "u-seat", false, harness::now())
+        .unwrap();
+    let renamed = ask("renamed", "Alicia#99");
+    let out = acq(&base, &["--json", "search", "--request", renamed.as_str()]);
+    let answered = sole_json(&out);
+    assert!(out.status.success(), "{answered}");
+    assert_eq!(
+        (
+            &answered["scope"]["account"]["uuid"],
+            &answered["scope"]["account"]["name"]
+        ),
+        (&json!("u-seat"), &json!("Alice#1234")),
+        "{answered}"
+    );
+}

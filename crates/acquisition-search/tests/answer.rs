@@ -638,12 +638,8 @@ fn c96_the_realm_is_the_scope_and_is_always_resolved() {
         Realm::parse("ps4").unwrap_err().to_json()["kind"],
         "realm_unknown"
     );
-    // a request bound to another account, or another realm than the corpus holds, is refused
-    let other = serde_json::from_value(json!({ "scope": { "account": "B" } })).unwrap();
-    assert_eq!(
-        answer(&all, &other).unwrap_err().to_json()["kind"],
-        "account_mismatch"
-    );
+    // a request naming another realm than the corpus holds is refused;
+    // one naming another account is the door's (`Account::admits`, #479)
     let other = serde_json::from_value(json!({ "scope": { "realm": "pc" } })).unwrap();
     assert_eq!(
         answer(&all, &other).unwrap_err().to_json()["kind"],
