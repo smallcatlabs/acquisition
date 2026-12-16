@@ -40,13 +40,14 @@ Nothing a person or a test can observe changes, and nothing new is serialized. T
    - in the search: the gate in `Priced::read`;
    - in the CLI: `public_word`, and the "no tab name read" branch, whose three sentences become arms of the value. `NotHeld` keeps today's sentence, "the parent tab is not on record".
 4. **The search stores what the function returned.**
-   - `Joined.public` becomes an enum: `Listed(visibility)`, `Removed` and `Uncovered`. The corpus's place, already skipped by serde, holds it.
+   - `Joined.public` becomes an enum: `Listed(visibility)`, `Removed` and `Uncovered`.
+   - The corpus's `Place.public` and the handle's `public()` stay `Option<bool>`, each made from the enum by one function (true for `Public`, false for `NotPublic`, none otherwise): tests read both, and no test differs. The evaluation's `tab.public` arms match the enum through an accessor of its own and stop testing that option for none.
    - Today's outcomes are kept, matched explicitly:
      - `tab.public` is true for `Public` and false for `NotPublic`;
      - it is lacked for `NoStash`, `Folder` and `Removed`;
      - `Uncovered` takes the price's reason, as now;
      - `NotKnown` takes the price's reason where the price is open and is lacked otherwise, which is today's outcome. That arm is the one `pricing-491-price` changes.
-5. **The reference copy** (`crates/acquisition-plan/unit/tests/listing_before.rs`) is not touched. It reads no visibility, and the property must keep holding it equal to the maker unchanged.
+5. **The reference copy** (`crates/acquisition-plan/unit/tests/listing_before.rs`) is not touched. It reads `public` and a tab's listed marks for itself, as the rule stood before, which is what makes it a reference: it never takes the new function, and since `GameSide` keeps its shape it compiles as it is. The property keeps holding it equal to the maker.
 6. **One commit.**
 
 ## Find first
@@ -70,7 +71,6 @@ Nothing a person or a test can observe changes, and nothing new is serialized. T
 - The listing report's schema.
 - The reference copy.
 - The daemon.
-- Files another session owns today: `crates/acquisition-daemon/`, `.cargo/mutants.toml`, `crates/acquisition-client/tests/harness/`, `crates/acquisition-cli/tests/browser.rs`, `crates/acquisition-desktop/tests/window.rs`, `.config/nextest.toml`, `.github/workflows/gate-windows.yml`, `.github/workflows/weekly.yml`.
 
 ## Rules
 `TEMPLATE.md`, and: CI draws the search's generated cases in full, so before the gate run `ACQ_CASES=full PROPTEST_RNG_SEED=<n> cargo nextest run -p acquisition-search --all-targets` with two seeds, and name them in the report.

@@ -16,7 +16,7 @@ An item in a tab whose visibility is not known is priced today as if the tab wer
    - The existing level comparison runs as it does now, the game winning a tie.
    - An uncertain winner leaves the price `unresolved`, with `from` naming where it sits. A more specific readable row still decides.
 2. **Which uncertainty decided is a function, not a key.**
-   - A function of the report returns `Row`, `Note` or `Visibility`, from what is already serialized:
+   - A function of the report and the tab's visibility, as `pricing-491` made it, returns `Row`, `Note` or `Visibility`, from what is already serialized:
      - `Visibility` where the tab's visibility is not known and `from` is the candidate's target;
      - `Note` where the tab is public, the note is unread and `from` is the item;
      - `Row` otherwise, which `manual_problem` names.
@@ -25,6 +25,7 @@ An item in a tab whose visibility is not known is priced today as if the tab wer
 3. **The words.**
    - For `Visibility`, the words name the cause (for `NotListed`, no listing of the tab was received) and say that a refresh of the stash list settles it.
    - Where the note is also unread, they add that if the tab proves public the note still cannot be read.
+   - The relation's kind is unchanged, and its closed set gains no value. Where the game's candidate is uncertain for `Visibility`, its sentence says that whether the game states the text is not known, where it said the game states nothing.
    - Neither these words nor the relation's ever say the site cannot see the text.
    - The general definition of `unresolved` ("a row that cannot be read could decide") is reworded once, wherever it stands. A row-specific sentence stays as it is.
    - The rule is written into the module doc.
@@ -34,11 +35,12 @@ An item in a tab whose visibility is not known is priced today as if the tab wer
    - `tab.public` for `NotKnown` becomes undecided, by a new `Part::TabPublic` (made as `Part::TabType` is), with the stash-list hint.
    - Both are reasons, not query words: the query language gains no word.
 5. **The counts.**
-   - `by_game_statement` gains the key `unresolved`. An item counts there only where text that speaks stands in a tab whose visibility is not known; plain text stays under `none`.
+   - `by_game_statement` gains the key `unresolved`. An item counts there only where text that speaks stands in a tab whose visibility is not known; plain text stays under `none`. The key is an addition (C53, a JSON document changes by addition), and each place that lists the count's keys gains it.
    - The committed fixture holds no such item, so it does not move.
    - The CLI renders `priced_tabs_public` and the buckets from the report and counts nothing itself.
 6. **The shop's policy, page format and site rules are unchanged.** It consumes the corrected price:
-   - The ring (a speaking note, no row) moves from `nothing_applies` (off the page) to `unresolved` (blocked).
+   - The shop tests' world (`unit/tests/shop.rs`) holds no such item today: it gains the ring (a speaking note, no row, in its never-listed tab), which lands in `unresolved` (blocked) where it would have been `nothing_applies` (off the page). `i-unlisted` stays `tab_unlisted`.
+   - `reference/shop-render-schema-5.json` is made from that world, so it moves with the ring and with the reworded sentence. Its diff is read, and is an addition, not a bump of `SHOP_SCHEMA`.
    - A hand-priced item there whose note could decide moves from `tab_unlisted` to `unresolved`, and stays blocked.
    - No page that rendered before is blocked: the store writes a tab's index only from a listing.
 7. **The reference copy** takes the same rule, and the new count, in its own `listing`, in the same commit as the maker.
@@ -54,6 +56,8 @@ An item in a tab whose visibility is not known is priced today as if the tab wer
   `git grep -nE 'no_listing_was_received|neither_public_nor_private|listed_at: None|never in a listing|c74_every_item' -- 'crates/*/tests/*' 'crates/*/unit/tests/*'`
 - The reference copy and its property:
   `git grep -nE 'fn (listing|judged)\b|by_game_statement|mod before|proptest!' -- crates/acquisition-plan`
+- Each place that lists the count's keys:
+  `git grep -n 'exact, negotiable, skip' -- crates CLI-REFERENCE.md MCP-REFERENCE.md`
 - The goldens and references that would move:
   `git grep -lE 'could decide|cannot be read could|not known whether public|no listing of the tab' -- 'crates/*/reference/*' 'crates/*/tests/goldens/*' CLI-REFERENCE.md MCP-REFERENCE.md`
 - The fixture's items and flags:
@@ -72,7 +76,7 @@ The plan's listing tests pin each case, in a tab whose visibility is `NotListed`
 
 The rest:
 - The mixed public-status test (`c117_…`) asserts `by_game_statement`'s buckets: text that speaks under `unresolved`, plain text under `none`.
-- `c74_every_item_is_posted_omitted_blocked_or_off_the_page_and_counted` puts the ring in the cell `unresolved`.
+- `c74_every_item_is_posted_omitted_blocked_or_off_the_page_and_counted` puts the ring, added to its world, in the cell `unresolved`.
 - The search's seat-faults test:
   - for the ring: `undecided(priced)` and `undecided(tab.public)` return it, and neither `-has:priced` nor `-has:tab.public` does;
   - for a never-listed tab with a plain name, no note and a readable row on the item: the price resolves to the row, and `tab.public` is undecided with the stash-list hint.
@@ -82,7 +86,7 @@ The rest:
 - `tools/gate.sh` exits 0.
 
 ## Not in scope
-The shop's policy and page format, the site rules, the query language, the refresh planner, the daemon, and the files `pricing-491` lists as another session's.
+The shop's policy and page format, the site rules, the query language, the refresh planner and the daemon.
 
 ## Rules
 `TEMPLATE.md`, and: before the gate, run `ACQ_CASES=full PROPTEST_RNG_SEED=<n> cargo nextest run -p acquisition-search --all-targets` with two seeds, and name them in the report.
