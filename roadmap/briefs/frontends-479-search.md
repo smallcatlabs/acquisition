@@ -1,145 +1,133 @@
-# frontends-479-search — A search answer's requests name the account they were answered for
+# frontends-479-search — A search answer names its account by words that pick it alone
 
-Issue #479, its second step. Builder: Opus.
+Issue #479, its last step. Builder: Opus.
 
 ## Goal
 
 Every request and command a search answer hands on names its account
-by the index's selector, so with two accounts of one name in one world
-each runs as printed for its account, at the CLI and through the MCP.
-Whether a request belongs to the selected account is judged at the door
-by the index; today the search judges it by the name a facts file
-holds, and so refuses a renamed account. This is #479's second step and
-closes it.
+by the index's selector, and the answer's JSON holds that word. With
+two accounts of one name in one world each runs as printed for its
+account, at the CLI and through the MCP, where today it is refused as
+ambiguous. This follows `frontends-479-door`: named first, every search
+on a renamed account would be refused by the search's own check. It
+closes #479.
 
 ## Inputs
 
-- #479's last comment (check its facts against the tree); the first
-  step's brief `roadmap/briefs/frontends-479.md`, its review
-  `roadmap/reviews/frontends-479-brief-6aa7ffab2.md` (findings 2, 3
-  and 7) and its close, `git show -s 2bd931e3e`.
-- C46 (no frontend picks an account itself), C47 (a refusal's kind
-  is stable), C122 (pinned once, at the lowest crate), C153 (a
-  finding joins a surface that exists), C154 (a test is retired by a
-  commit naming its holder).
-- `decisions/frontends.md`, "Not doing", on `acq web`'s pages: a fault
-  in what a page does today is fixed, and nothing is added.
-- CI: `TEMPLATE.md`'s two commands, and its rule for a red run.
+- `frontends-479-door`, landed: its brief, and the door's function
+  (`git grep -n '"account_mismatch"' -- crates/acquisition-verbs/src`).
+- The facts of the search's requests:
+  https://github.com/smallcatlabs/acquisition/issues/479#issuecomment-7755403168
+  (check each against the tree).
+- `roadmap/reviews/frontends-479-search-brief-e0c88048d.md`, findings
+  1, 2, 3 and 5.
+- C53 (text is a function of the JSON, and the JSON is the contract),
+  C153 (a finding joins a surface that exists).
+- CI: `gh run list --branch main --workflow "Gate (Linux)" --limit 1`,
+  and the same for `Gate (Windows)`.
 
 ## Decisions
 
-1. **The request carries the naming.** A door sets
-   `request.scope.account` to the selector before it asks, the corpus
-   load included: a realm-needed offer is made there, and `asked_by`
-   keeps an account the request names. `prepare` keeps the asking
-   request's account and falls back to the facts' name, else the id,
-   only where it names none. *Why:* `answer` takes the corpus and the
-   request alone, and a holder shares one corpus. The tests that assert
-   the filled-in account stand.
-2. **A printer takes its door's selector.** `TabsPointer.account` and
-   `Answer::account_named` leave the search crate; the tabs pointer
-   gives the realm and the league. Each printer that spelled an account
-   from the answer takes the selector decision 3's function returned:
-   the tabs command, the `show` command, a row's `price show` line, and
-   the page's `Way::Tabs` in place of `Selector::typed`. The compiler
-   lists the sites. A route and `next` are whole requests and keep
-   decision 1's rule. Ruled out: a field of the answer that does not
-   serialize (the text would hold a word the JSON lacks; C53, text is
-   a function of the JSON), and a new key in the answer's JSON (every
-   search golden moves for a word the door has).
-3. **One door function, in the verbs crate** (C46): a method of
-   `Account` in `frontend.rs` that takes the request and reads the
-   index as it stands.
-   - Where the request names an account, `Index::resolve` of its words
-     gives this account's entry, or refuses them as `Resolve::Ambiguous`
-     among entries that include it: the door's selection did the
-     picking. Anything else is `SearchError::Scope` of kind
-     `account_mismatch`, in today's sentence, the selected account
-     said by its username. The kind is stable (C47), and an agent at
-     the CLI can meet it.
-   - It then sets the request's account to `Index::selector` of the
-     entry `Index::by_id` finds for this account, else the selector the
-     account holds, and returns that selector.
-   - Entries are compared as `Index::selector` compares them; no
-     comparison of the resolver's is repeated.
-4. **The doors** call it after the account is resolved and before the
-   corpus is loaded: each ask of `acq search`,
-   the MCP's `search`, and `acq web` in `Web::corpus`, where its asking
-   paths meet. `--print-request` prints what the function set and stops
-   reading the corpus's name. The MCP selects by the request's account
-   alone, so there the function only names. A page must call it: once
-   the search no longer checks, it would answer a token bound to
-   another account.
-5. **A long-lived surface.** The function reads the index at each ask,
-   one small file on a path that already opens the account's files, so
-   a page's requests are named as the index stands, with no mechanism
-   of the page's own. What a surface made at its start from the
-   selector it held then stands (the desktop window's empty-store
-   sentence, a page's refusal words): such a command gone stale after
-   a later login is refused naming each account.
-6. **The search's check is retired.** `account_is` and its refusal
-   leave `prepare`, and each doc that says the search refuses another
-   account's request (the module doc's "A receiver whose selected
-   account differs" among them) says the door judges it. The commit carries a
-   `retired X; held by Y` line (C154) for the `account_mismatch`
-   assertion, held by the verbs' test, and one for the tabs pointer's
-   account in the search's tests, held by the CLI's test.
-7. **Two commits:** the function with its test; then the rest
-   together, so no commit's tree answers a request bound to another
-   account.
+1. **The request carries the naming.** `prepare` keeps the asking
+   request's account, and falls back to the facts' name, else the id,
+   only where it names none. Routes, `next` and a continuation's start
+   take it from there, and `asked_by` already keeps it in a
+   realm-needed offer. *Why:* `answer` takes the corpus and the request
+   alone, and a holder shares one corpus.
+2. **The answer's JSON holds the word**, as `scope.account.selector`:
+   the word the request named the account by, absent where it named
+   none. `Answer::account_named` returns it, else what it returns
+   today. `TabsPointer.account` stays and no printer changes: the tabs
+   command, the `show` command and a row's `price show` line read the
+   answer. *Why:* a printer handed the door's selector, or a field
+   that does not serialize, would print a word the JSON lacks (C53).
+   The key is `selector` because a way calls its own `account`, which
+   is this object's name, and the type is `Selector`. The `scope` entry
+   of `describe`'s answer section says the key in one clause: an agent
+   learns the keys there.
+3. **The door's function names the request.** After judging, it sets
+   the request's account to `Index::selector` of the current entry, and
+   to none where that gives none: no words pick the account alone, and
+   the search fills the request as today. It consults no selector made
+   earlier.
+4. **The doors** call it after the account is opened and before the
+   corpus is loaded, since a realm-needed offer is made by the load.
+   - `acq search`: every ask. `open_store_and_intent` returns the
+     `Opened` it resolved, as `open_as_asked` does. `--print-request`
+     prints the account the function set, and fills one as today only
+     where it set none.
+   - The MCP's `search`: `open_search` returns the `Opened`, and the
+     tool calls the function on its account.
+5. **The pages and the desktop window are not touched.** A page binds
+   nothing, so its answers name the account as today, and its own
+   tokens come back to the one account it serves. The pages are
+   retired when the desktop window refreshes an account (#575). The
+   desktop window takes no request that names an account and prints
+   no command from an answer.
 
 ## Find first
 
-- The sites that ask the search, for each door's call:
-  `git grep -nE '\banswer\(&|\.corpus\(|\.answer\(&|from_token\(' -- ':(glob)crates/*/src/**/*.rs' ':!crates/acquisition-search' ':!crates/acquisition-daemon'`
-- The readers of the name the search fills in, and of the two names
-  that leave:
-  `git grep -nE 'account_named|tabs_pointer|TabsPointer|pointer\.account|account_is\(|\.account_name' -- crates/acquisition-search crates/acquisition-cli`
-- The search tests on the account, the retiring assertion among them:
-  `git grep -nE '"account"|account_mismatch' -- crates/acquisition-search/tests`
+Each lists candidates, and the report says which are in scope.
+
+- The asks, for each door's call. An incoming request is read from a
+  token, a file, a form or a tool's arguments; a subquery a frontend
+  builds names none and is left:
+  `git grep -nE 'acquisition_search::answer\(|\banswer\(&|\.corpus\(|\.answer\(&|from_token\(|Asked::read' -- crates/acquisition-cli/src crates/acquisition-mcp/src crates/acquisition-desktop/src crates/acquisition-window/src`
+- The readers of the name the search fills in and of a request's
+  account:
+  `git grep -nE 'account_named|pointer\.account|p\.account|scope\.account|^\s*\.account_name' -- crates/acquisition-search crates/acquisition-cli crates/acquisition-mcp`
+- The openers and their callers:
+  `git grep -nE 'open_(as_asked|store_and_intent|search|priced)\(' -- crates/acquisition-cli/src crates/acquisition-mcp/src`
 - The worlds with two accounts of one name, and the tests that run a
-  printed command, to join (C153):
-  `git grep -nE 'fn seed_twin|fn seed_two\(|"u-twin", false|runs_as_printed' -- crates`
+  request or a printed command, to join (C153):
+  `git grep -nE 'fn seed_twin|fn seed_two\(|"u-twin", false|print-request|runs_as_printed|"--request"|"--next"' -- crates/acquisition-cli/tests crates/acquisition-mcp/tests crates/acquisition-verbs/tests`
+- The assertions on an answer's account, then `describe`'s entry for
+  the scope with its goldens:
+  `git grep -nE '\["scope"\]\["account"\]' -- crates`, and
+  `git grep -l 'what was searched' -- crates`
 
 ## Done when
 
 - `crates/acquisition-search/tests/answer.rs` asserts that a request
   naming an account keeps that word in a route, `next`, a continuation's
-  start and a realm-needed offer.
-- `git grep -nE 'account_named|account_is\(|pointer\.account' -- ':(glob)crates/*/src/**'`
-  prints nothing, and a commit message carries decision 6's lines.
-- A verbs test, one table, holds decision 3: no account named, this
-  account's name, its id, a name it shares with another, the other's
-  id, and words no entry matches. After each case accepted, the
-  request's account resolves to this account alone.
-- A CLI test in a world of two accounts of one name runs as printed,
-  for one of them, a route, `next`, a realm-needed offer, the tabs
-  command, the `show` command, a row's `price show` line and
-  `--print-request`'s request fed to `--request`, and checks whose
-  account answered: its id in `--json`, or a row only it holds.
-- The CLI pins that `--account` beside a request naming the other
-  account exits 1 with kind `account_mismatch`, and that a request
-  printed for an account the index and the facts name differently is
-  answered.
-- An MCP test, in one process: a search while the name picks one
-  account, a second planted under that name, a search by the first's
-  id. Each route and `next` of the second answer names the id and, sent
-  back as printed, answers as that account.
-- A web test: a `next` naming another account is refused as
-  `account_mismatch`.
-- A golden moves only in the word an account is named by, and the
-  commit names each.
-- `git diff --stat <base>.. -- crates/acquisition-protocol crates/acquisition-daemon CLI-REFERENCE.md MCP-REFERENCE.md`
-  is empty.
+  start, a realm-needed offer, `scope.account.selector` and the tabs
+  pointer, and that one naming none has no such key.
+- The verbs' table of the door's function asserts the word it sets:
+  the username where it picks the account alone, the id where another
+  shares the name, none where neither does.
+- A CLI test in one world: a route and the tabs command hold the
+  index's username; a second account is planted under that name; then
+  a route, `next`, a realm-needed offer, the tabs command, the `show`
+  command, a row's `price show` line and `--print-request`'s request
+  each hold the first's id and, run as printed, answer as it: its id
+  in `--json`, or a row only it holds.
+- A CLI test: for an account the index and the facts name differently,
+  `--print-request` prints the index's name, and that request fed to
+  `--request` is answered.
+- An MCP test, in one process: a route of a first search holds the
+  username; a second account is planted under it; a search by the
+  first's id holds the id in each route and `next`, and each, sent back
+  as printed, answers as that account.
+- A golden or an existing assertion moves only by gaining
+  `scope.account.selector` or the `scope` entry's clause, and the
+  commit names each. `CLI-REFERENCE.md` and `MCP-REFERENCE.md` move
+  only where they state a size of `describe` that changed.
+- `git show --stat` of each of the step's commits names no file under
+  `crates/acquisition-protocol`, `-daemon`, `-desktop` or `-window`,
+  or under `crates/acquisition-cli/src/web`.
 - `tools/gate.sh` exits 0 on the last tree.
 
 ## Not in scope
 
-- A protocol change, a new MCP parameter, a change to a published tool
-  schema or to the answer's JSON keys: stop and say so if one is needed.
-- `--rebind`, which stays not built; `show.rs`'s `not_shown`, which
-  names the id and so picks one account; saved searches, which store no
-  account; anything else on a page or in the desktop window.
+- Any key of the answer but decision 2's.
+- `Index::resolve`'s matching and precedence, and the door's judging,
+  which stands as `frontends-479-door` left it.
+- The places pages: their requests are built by the page, name no
+  account and do not pass `Web::corpus`; the search fills them as today.
+- `show.rs`'s `not_shown`, which names the id; saved searches, which
+  store no account; `--rebind`.
+- A protocol change, a new MCP parameter, a change to a tool's schema:
+  stop and say so if one is needed.
 
 ## Rules
 
@@ -148,7 +136,8 @@ closes it.
   `ACQ_CASES=full PROPTEST_RNG_SEED=<n> cargo nextest run -p acquisition-search --all-targets`
   with two seeds, and name both in the report.
 - One heavy job at a time on this machine: `free -g` before each.
-- Do not push, and write no close: it is the launching session's.
+- Do not push, write no close commit and leave `roadmap/README.md`
+  alone: the close is the launching session's.
 
 ## Report
 
