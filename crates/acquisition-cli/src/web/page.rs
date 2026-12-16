@@ -2192,8 +2192,11 @@ fn opening(a: &Answer, now: i64, spell: Spell) -> String {
     if let Some(pointer) = a.tabs_pointer()
         && let Some(realm) = acquisition_protocol::realm::Realm::parse(&pointer.realm)
     {
+        // the account as the search's answer names it, as its routes and
+        // its `next` do: words the search made, with no index behind them
+        // (#479)
         let way = Way::Tabs {
-            account: pointer.account.clone(),
+            account: acquisition_store::Selector::typed(pointer.account.clone()),
             realm,
             league: pointer.league.clone(),
         };

@@ -189,8 +189,15 @@ async fn a_wedged_daemon_cannot_block_the_offline_plan() {
         response_watermark: 0,
         fetches: Default::default(),
     };
-    let plan =
-        acquisition_verbs::refresh::compile("mock", &snapshot, "Alice#1234", 2_000, None).unwrap();
+    let plan = acquisition_verbs::refresh::compile(
+        "mock",
+        &snapshot,
+        "Alice#1234",
+        &acquisition_store::Selector::typed("Alice#1234"),
+        2_000,
+        None,
+    )
+    .unwrap();
     // The outer watchdog outlives the tested bound: if the production
     // timeout is ever removed, this fails instead of hanging the gate.
     let planned = tokio::time::timeout(
@@ -712,6 +719,11 @@ fn c147_the_printed_start_command_names_the_default_world_too() {
     // an account whose name opens with a hyphen is its option's value in
     // one word, never a flag of the line
     let hyphened = format!("acq policy {}", shell.quoted("--account=-Alice"));
+    // the words an act names its account by, typed: no index stands here
+    let (alice, minus) = (
+        acquisition_store::Selector::typed("Alice"),
+        acquisition_store::Selector::typed("-Alice"),
+    );
     for (act, command) in [
         (
             acquisition_verbs::frontend::Act::StartDaemon,
@@ -723,19 +735,19 @@ fn c147_the_printed_start_command_names_the_default_world_too() {
             "acq daemon stop",
         ),
         (
-            acquisition_verbs::frontend::Act::FirstRead { username: "Alice" },
+            acquisition_verbs::frontend::Act::FirstRead { account: &alice },
             "acq policy --account Alice",
         ),
         (
-            acquisition_verbs::frontend::Act::ShowPolicy { username: "Alice" },
+            acquisition_verbs::frontend::Act::ShowPolicy { account: &alice },
             "acq policy --account Alice",
         ),
         (
-            acquisition_verbs::frontend::Act::FirstRead { username: "-Alice" },
+            acquisition_verbs::frontend::Act::FirstRead { account: &minus },
             hyphened.as_str(),
         ),
         (
-            acquisition_verbs::frontend::Act::ShowPolicy { username: "-Alice" },
+            acquisition_verbs::frontend::Act::ShowPolicy { account: &minus },
             hyphened.as_str(),
         ),
     ] {

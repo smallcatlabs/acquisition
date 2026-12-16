@@ -17,7 +17,7 @@ use acquisition_plan::{
 };
 use acquisition_protocol::protocol::{ErrorKind, ListState, QuoteJob};
 use acquisition_protocol::realm::Realm;
-use acquisition_store::{RefreshSnapshot, Status, Store};
+use acquisition_store::{RefreshSnapshot, Selector, Status, Store};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -487,31 +487,35 @@ impl StoreChanges {
 
 /// C39 (the planner, offline) and C46: the one compile every frontend
 /// calls, from a snapshot, cut to `budget` where one is given (C42). A
-/// snapshot with no policy is [`Fault::NoSyncPolicy`] naming the account;
-/// a league the policy does not cover is [`Fault::NotCovered`] as the
-/// account, whose refusal offers the leagues it does.
+/// snapshot with no policy is [`Fault::NoSyncPolicy`] naming the account
+/// `username`; a league the policy does not cover is [`Fault::NotCovered`]
+/// as the account, whose refusal offers the leagues it does. Each way
+/// names it by `selector` (#479).
 pub fn compile(
     provider: &str,
     snapshot: &RefreshSnapshot,
     username: &str,
+    selector: &Selector,
     now: i64,
     budget: Option<NonZeroU64>,
 ) -> Result<RefreshPlan, Fault> {
-    plan_refresh(provider, snapshot, now, budget).map_err(|e| match Fault::from(e) {
-        Fault::NoSyncPolicy { .. } => Fault::NoSyncPolicy {
+    plan_refresh(provider, snapshot, now, budget).map_err(|e| match e {
+        acquisition_plan::PlanError::NoSyncPolicy => Fault::NoSyncPolicy {
             username: username.to_string(),
+            selector: selector.clone(),
         },
-        Fault::Plan(acquisition_plan::PlanError::LeagueNotCovered {
+        acquisition_plan::PlanError::LeagueNotCovered {
             realm,
             league,
             covered,
-        }) => Fault::NotCovered {
+        } => Fault::NotCovered {
             username: username.to_string(),
+            selector: selector.clone(),
             realm,
             league,
             covered,
         },
-        other => other,
+        other => Fault::from(other),
     })
 }
 
@@ -722,6 +726,7 @@ impl Opened {
             self.account.frontend.provider,
             &snapshot,
             &self.account.entry.username,
+            &self.account.selector,
             now,
             budget,
         )
@@ -746,6 +751,7 @@ impl Opened {
             self.account.frontend.provider,
             &snapshot,
             &self.account.entry.username,
+            &self.account.selector,
             now,
             budget,
         )?;
@@ -868,6 +874,7 @@ impl Opened {
             | acquisition_plan::SpendError::PolicyMoved { .. } => Fault::Replan {
                 error: Box::new(error),
                 username: username.clone(),
+                selector: self.account.selector.clone(),
                 realm: plan.realm,
                 league: plan.league.clone(),
                 max_requests: plan.budget.map(|b| b.max_requests),

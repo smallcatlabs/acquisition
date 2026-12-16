@@ -4,8 +4,8 @@
 use crate::printed::Printed as _;
 
 use acquisition_protocol::realm::Realm;
-use acquisition_store::Store;
 use acquisition_store::age::ago;
+use acquisition_store::{Selector, Store};
 use acquisition_verbs::AccountRow;
 use acquisition_verbs::events::LocationChanges;
 use acquisition_verbs::words::{realm_prefix, tabs_head};
@@ -245,7 +245,8 @@ pub fn tabs(
     json: bool,
 ) -> Result<()> {
     let account = cx.account()?;
-    let username = account.username().to_string();
+    // what each printed command names the account by (#479)
+    let selector = account.selector().clone();
     let store = account.facts()?;
     let now = acquisition_store::now();
     let (listed, holdings) = acquisition_search::tabs::Tabs::read(
@@ -275,7 +276,7 @@ pub fn tabs(
     let leagues = crate::leagues_cmd::held_line(&held.leagues_held);
     let listed = held.answer;
     if listed.counts.tabs == 0 {
-        println!("{}", no_tabs_text(realm, league, &store, &username));
+        println!("{}", no_tabs_text(realm, league, &store, &selector));
         print!(
             "{}",
             acquisition_search::words::facts::tabs_facts_line(&listed.counts, now)
@@ -284,7 +285,7 @@ pub fn tabs(
         return Ok(());
     }
     // The answer first (C53), so it is never under a screen of rows.
-    let characters = characters_line(&username, realm, league);
+    let characters = characters_line(&selector, realm, league);
     println!(
         "{}",
         tabs_head(&listed.counts, realm, league, Some(&characters))
@@ -304,7 +305,7 @@ pub fn tabs(
         }
         print!("{}", remove_only_said(&listed.rows));
         if listed.left_out > 0 {
-            let (expand, _) = tabs_next(&username, realm, league);
+            let (expand, _) = tabs_next(&selector, realm, league);
             let mut expand = expand;
             if let Some(kind) = &selection.kind {
                 expand.push_str(&format!(" --type {kind}"));
@@ -349,7 +350,7 @@ pub fn tabs(
         print!("{}", render_tabs_table(&listed.rows, now));
     }
     print!("{}", remove_only_said(&listed.rows));
-    let (expand, count) = tabs_next(&username, realm, league);
+    let (expand, count) = tabs_next(&selector, realm, league);
     println!(
         "next: `{expand}` lists all {}; `{count}` counts what a query matches by tab",
         listed.counts.tabs
@@ -377,11 +378,11 @@ fn remove_only_said(rows: &[acquisition_store::TabRow]) -> &'static str {
 /// whose scope is the account and a realm, takes the league as a term —
 /// printed as every route is, so each runs as printed with a second
 /// account known.
-fn tabs_next(account: &str, realm: Realm, league: &str) -> (String, String) {
+fn tabs_next(account: &Selector, realm: Realm, league: &str) -> (String, String) {
     use acquisition_search::answer::{Counts, QueryInput, Request, Scope, Shape};
     use acquisition_search::tree::{Node, Op, Value as Term};
     let mut words = crate::terminal::way_words(&acquisition_verbs::refusal::Way::Tabs {
-        account: account.to_string(),
+        account: account.clone(),
         realm,
         league: league.to_string(),
     });
@@ -737,7 +738,7 @@ pub fn refused(cx: &Ctx, id: Option<i64>, limit: Option<usize>, json: bool) -> R
     let store = account.facts()?;
     if let Some(id) = id {
         let now = acquisition_store::now();
-        let row = acquisition_verbs::RefusedBodies::one(&store, id, now, account.username())?;
+        let row = acquisition_verbs::RefusedBodies::one(&store, id, now, account.selector())?;
         if json {
             println!("{}", serde_json::to_string_pretty(&row)?);
         } else {

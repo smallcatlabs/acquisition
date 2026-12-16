@@ -17,7 +17,7 @@ use acquisition_store::index::account_path;
 use acquisition_store::jobs::PersistedJob;
 use acquisition_store::{
     AccountEntry, Annotations, Endpoint, FactsWriter, Index, Provenance, SYNC_POLICY_KEY,
-    SYNC_POLICY_KIND, SYNC_POLICY_SCOPE, annotations_path,
+    SYNC_POLICY_KIND, SYNC_POLICY_SCOPE, Selector, annotations_path,
 };
 use acquisition_verbs::fault::Unmade;
 use acquisition_verbs::jobs::job_info;
@@ -78,7 +78,17 @@ fn row(username: &str) -> acquisition_verbs::AccountRow {
         uuid: None,
         facts_file: None,
     };
-    acquisition_verbs::AccountRow::of(&entry, Path::new("/stores"), 1_000)
+    // a fault made by hand has no index behind its rows: each is offered
+    // by its name, typed
+    acquisition_verbs::AccountRow {
+        selector: Some(Selector::typed(username)),
+        ..acquisition_verbs::AccountRow::of(
+            &Index::load(Path::new("/stores")).unwrap(),
+            &entry,
+            Path::new("/stores"),
+            1_000,
+        )
+    }
 }
 
 fn policy() -> Value {
@@ -275,7 +285,7 @@ fn several_to_pick_from_is_ambiguous_with_each_accounts_row() {
         assert_eq!(
             way.0,
             Way::Again {
-                account: uuid.into()
+                account: Selector::typed(uuid)
             },
             "{ways:?}"
         );
@@ -291,10 +301,318 @@ fn several_to_pick_from_is_ambiguous_with_each_accounts_row() {
         let ways = acquisition_verbs::refusal::fault_ways(&fault, false);
         let offered: Vec<&Way> = ways.iter().map(|way| &way.0).collect();
         let by_id = |uuid: &str| Way::Again {
-            account: uuid.into(),
+            account: Selector::typed(uuid),
         };
         assert_eq!(offered, [&by_id("u-1"), &by_id("u-2")], "{typed}");
     }
+    // #479: a bare name beside the same name with a discriminator matches
+    // both, so the bare one is offered by its id and the other by its
+    // whole name, which picks it alone
+    login(&s.mock, "Bare", "u-3");
+    login(&s.mock, "Bare#1", "u-4");
+    let fault = f.account(Some("bare")).unwrap_err();
+    let offered: Vec<Way> = acquisition_verbs::refusal::fault_ways(&fault, false)
+        .into_iter()
+        .map(|(way, _)| way)
+        .collect();
+    let again = |words: &str| Way::Again {
+        account: Selector::typed(words),
+    };
+    assert_eq!(offered, [again("u-3"), again("Bare#1")]);
+    for (words, uuid) in [("u-3", "u-3"), ("Bare#1", "u-4")] {
+        assert_eq!(f.account(Some(words)).unwrap().id().ok(), Some(uuid));
+    }
+}
+
+/// #479 (a printed command runs as printed) and C51 (an account is
+/// selected exactly): every way a verb makes that names an account, made
+/// by its production maker for `u-b`, one of two accounts named
+/// `Twin#1`, names it by words that resolve to it alone. The match over
+/// [`Way`] has no wildcard, so a variant added later says whether it
+/// names an account, and the makers run cover every one that does but
+/// `RefreshApply`, which only the CLI's plan text makes (its two-account
+/// test runs it). The ambiguous refusal's rows are each their own
+/// account's; a failed job's way repeats the id the daemon reported,
+/// and a saved search's run the words typed (C167, the world's).
+#[test]
+fn c51_every_way_naming_an_account_resolves_to_the_one_of_two_of_one_name_it_was_made_for() {
+    use acquisition_plan::pricing::{self, Bound};
+    use acquisition_verbs::{receipt, refusal};
+
+    /// Each way a refusal's document asks to be spelled, kept.
+    #[derive(Default)]
+    struct Kept(std::cell::RefCell<Vec<Way>>);
+    impl refusal::Surface for Kept {
+        fn words(&self, e: &anyhow::Error) -> String {
+            format!("{e:#}")
+        }
+        fn request(&self, way: &Way) -> Option<(Value, Option<&'static str>)> {
+            self.0.borrow_mut().push(way.clone());
+            Some((Value::Null, None))
+        }
+    }
+    let kept = |e: &anyhow::Error| {
+        let kept = Kept::default();
+        refusal::document(e, &kept);
+        kept.0.into_inner()
+    };
+    /// The verb a fault's words show by example, kept.
+    #[derive(Default)]
+    struct Shown(std::cell::RefCell<Vec<acquisition_verbs::ways::Verb>>);
+    impl acquisition_verbs::ways::Spelling for Shown {
+        fn way(&self, _: &Way) -> Option<String> {
+            None
+        }
+        fn verb(&self, verb: &acquisition_verbs::ways::Verb) -> String {
+            self.0.borrow_mut().push(verb.clone());
+            String::new()
+        }
+        fn field(&self, _: &acquisition_verbs::ways::Field) -> String {
+            String::new()
+        }
+        fn act(&self, _: &acquisition_verbs::ways::Act<'_>) -> String {
+            String::new()
+        }
+    }
+
+    let s = scratch();
+    login(&s.mock, "Twin#1", "u-a");
+    login(&s.mock, "Twin#1", "u-b");
+    let f = frontend(&s.mock);
+    let twin = f.account(Some("u-b")).unwrap();
+    let words = twin.selector().clone();
+    assert_eq!(words.as_str(), "u-b", "a shared name picks neither");
+    // its profile on record, as a login leaves it
+    ingest(&twin)
+        .record(
+            &Endpoint::Profile,
+            &json!({}),
+            200,
+            &json!({ "uuid": "u-b", "name": "Twin#1" }),
+            1_000,
+        )
+        .unwrap();
+    let now = acquisition_store::now();
+    let via = acquisition_store::Provenance::via("test");
+    // (the maker, the way, the account it names)
+    let mut made: Vec<(&str, Way, &str)> = Vec::new();
+
+    // an account that cannot be picked: each row by what picks it alone
+    let fault = f.account(Some("Twin#1")).unwrap_err();
+    for ((way, _), uuid) in refusal::fault_ways(&fault, false)
+        .into_iter()
+        .zip(["u-a", "u-b"])
+    {
+        made.push(("an ambiguous name's rows", way, uuid));
+    }
+
+    // no policy: the first policy's write, shown by example
+    let fault = twin
+        .open()
+        .unwrap()
+        .compile(Realm::Pc, "Standard", now, None)
+        .unwrap_err();
+    let shown = Shown::default();
+    acquisition_verbs::ways::fault_words(&fault, &shown);
+    let verbs = shown.0.into_inner();
+    assert_eq!(
+        verbs,
+        [acquisition_verbs::ways::Verb::FirstPolicy {
+            account: words.clone()
+        }],
+        "{fault}"
+    );
+
+    // a policy written: a create's undo, a replace's undo
+    let first = twin
+        .set_policy(&policy(), Expect::Create, PolicyWrite::Merge)
+        .unwrap();
+    made.push((
+        "a policy create's undo",
+        receipt::policy_undo(&first).unwrap().0,
+        "u-b",
+    ));
+    let eleven: serde_json::Map<String, Value> = (1..=11)
+        .map(|n| {
+            (
+                format!("L{n:02}"),
+                json!({ "tabs": "all", "max_age_seconds": 3600 }),
+            )
+        })
+        .collect();
+    let replaced = twin
+        .set_policy(
+            &json!({ "version": 3, "realms": { "pc": { "leagues": eleven } } }),
+            Expect::Exactly(1),
+            PolicyWrite::Replace,
+        )
+        .unwrap();
+    made.push((
+        "a policy replace's undo",
+        receipt::policy_undo(&replaced).unwrap().0,
+        "u-b",
+    ));
+    // a conflict: the same clear at the revision that stands
+    let stale = twin.clear_policy(Expect::Exactly(1)).unwrap_err();
+    for way in kept(&stale) {
+        made.push(("a policy clear's conflict", way, "u-b"));
+    }
+
+    // a league eleven leagues' policy does not cover: the plan of each
+    // of ten, and the policy shown
+    let opened = twin.open().unwrap();
+    let fault = opened
+        .compile(Realm::Pc, "Elsewhere", now, None)
+        .unwrap_err();
+    for (way, _) in refusal::fault_ways(&fault, false) {
+        made.push(("a league not covered", way, "u-b"));
+    }
+
+    // a price written over a target the facts do not hold: its undo, a
+    // replace's undo and its clear, a conflict's retry and read-back
+    let mut intent = opened.intent;
+    let facts = opened.facts;
+    let set = |intent: &mut Annotations, amount: &str, expect: Expect| {
+        pricing::set(
+            &facts,
+            intent,
+            "item/i1",
+            "exact",
+            Some(amount),
+            Some("chaos"),
+            expect,
+            &via,
+            &words,
+        )
+    };
+    let created = set(&mut intent, "1", Expect::Create).unwrap();
+    made.push((
+        "a price create's undo",
+        receipt::price_undo(&created.write, &words).unwrap().0,
+        "u-b",
+    ));
+    let over = set(&mut intent, "2", Expect::Current).unwrap();
+    made.push((
+        "a price replace's undo",
+        receipt::price_undo(&over.write, &words).unwrap().0,
+        "u-b",
+    ));
+    let (clear, _) = receipt::price_clear_offer(&over.write, &words).unwrap();
+    made.push(("a price replace's clear", clear, "u-b"));
+    for way in kept(&set(&mut intent, "3", Expect::Exactly(1)).unwrap_err()) {
+        made.push(("a price conflict", way, "u-b"));
+    }
+    // the target not in the facts, its own row standing: its status, a
+    // search of its realm and the league's tabs
+    let missing = pricing::show(
+        &facts,
+        &intent,
+        "item/i1",
+        Some(Realm::Pc),
+        Some("Standard"),
+        Bound::default(),
+        &words,
+    )
+    .unwrap_err();
+    for way in kept(&missing) {
+        made.push(("a target not in the facts", way, "u-b"));
+    }
+    // an empty league's status: what a refresh would fetch
+    let status = pricing::report(&facts, &intent, Realm::Pc, "Standard")
+        .unwrap()
+        .status(false, now);
+    for (way, _) in acquisition_verbs::ways::price_status(&status, &words) {
+        made.push(("an empty league's status", way, "u-b"));
+    }
+
+    // a refused body not held: their list
+    let refused = acquisition_verbs::RefusedBodies::one(&facts, 9, now, &words).unwrap_err();
+    for way in kept(&refused) {
+        made.push(("a refused body not held", way, "u-b"));
+    }
+
+    // a failed job of the account, as the daemon reports it: its listing
+    let tab = json!({ "realm": "pc", "league": "Standard", "id": "t9", "sub": null });
+    let on = acquisition_verbs::jobs::way_on(
+        &Outcome::failure(FailureKind::NotFound, "words"),
+        9,
+        Some(twin.id().unwrap()),
+        Some(("stash", &tab)),
+        &[],
+    )
+    .unwrap();
+    for (way, _) in on.ways {
+        made.push(("a failed job", way, "u-b"));
+    }
+
+    // a saved search's name two rows share, run as the words typed
+    saved_put(&s.mock, "0000000000a1", "rings");
+    saved_put(&s.mock, "0000000000a2", "rings");
+    let e = saved::request_of(&f, "rings", Some(&words)).unwrap_err();
+    for way in ways(&e) {
+        made.push(("a saved search's shared name", way, "u-b"));
+    }
+
+    // each way's account, by a match with no wildcard
+    let named = |way: &Way| -> (&'static str, Option<String>) {
+        match way {
+            Way::Again { account } => ("Again", Some(account.to_string())),
+            Way::Search(request) => ("Search", request.scope.account.clone()),
+            Way::Describe { .. } => ("Describe", None),
+            Way::Tabs { account, .. } => ("Tabs", Some(account.to_string())),
+            Way::RefreshPlan { account, .. } => ("RefreshPlan", Some(account.to_string())),
+            Way::RefreshApply { account, .. } => ("RefreshApply", Some(account.to_string())),
+            Way::PriceShow { account, .. } => ("PriceShow", Some(account.to_string())),
+            Way::PriceStatus { account, .. } => ("PriceStatus", Some(account.to_string())),
+            Way::PriceSet { account, .. } => ("PriceSet", Some(account.to_string())),
+            Way::PriceClear { account, .. } => ("PriceClear", Some(account.to_string())),
+            Way::PolicySet { account, .. } => ("PolicySet", Some(account.to_string())),
+            Way::PolicyClear { account, .. } => ("PolicyClear", Some(account.to_string())),
+            Way::Submit { account, .. } => ("Submit", account.as_ref().map(|a| a.to_string())),
+            Way::Result { .. } => ("Result", None),
+            Way::Accounts => ("Accounts", None),
+            Way::PolicyShow { account } => ("PolicyShow", Some(account.to_string())),
+            Way::Currencies => ("Currencies", None),
+            Way::RefusedBodies { account } => ("RefusedBodies", Some(account.to_string())),
+            Way::SavedSearches { .. } => ("SavedSearches", None),
+            Way::SavedSearchShow { .. } => ("SavedSearchShow", None),
+            Way::SavedSearchRun { account, .. } => {
+                ("SavedSearchRun", account.as_ref().map(|a| a.to_string()))
+            }
+            Way::SavedSearchSet(_) => ("SavedSearchSet", None),
+            Way::SavedSearchClear { .. } => ("SavedSearchClear", None),
+        }
+    };
+    let mut covered = std::collections::BTreeSet::new();
+    for (maker, way, uuid) in &made {
+        let (variant, account) = named(way);
+        let Some(account) = account else { continue };
+        covered.insert(variant);
+        let picked = f
+            .account(Some(&account))
+            .unwrap_or_else(|e| panic!("{maker}: {way:?} names {account:?}: {e}"));
+        assert_eq!(picked.id().ok(), Some(*uuid), "{maker}: {way:?}");
+    }
+    assert_eq!(
+        covered.into_iter().collect::<Vec<_>>(),
+        [
+            "Again",
+            "PolicyClear",
+            "PolicySet",
+            "PolicyShow",
+            "PriceClear",
+            "PriceSet",
+            "PriceShow",
+            "PriceStatus",
+            "RefreshPlan",
+            "RefusedBodies",
+            "SavedSearchRun",
+            "Search",
+            "Submit",
+            "Tabs",
+        ],
+        "every variant that names an account but RefreshApply, made: {made:?}"
+    );
 }
 
 /// C53 (an age the text prints stands in words beside its epoch, made
@@ -310,7 +628,12 @@ fn c53_an_account_row_says_its_last_login_as_an_age() {
         facts_file: None,
     };
     let dir = Path::new("/stores");
-    let row = acquisition_verbs::AccountRow::of(&entry, dir, 1_000 + 6 * 86_400 + 5);
+    let row = acquisition_verbs::AccountRow::of(
+        &Index::load(dir).unwrap(),
+        &entry,
+        dir,
+        1_000 + 6 * 86_400 + 5,
+    );
     let doc = serde_json::to_value(&row).unwrap();
     assert_eq!(doc["last_login"], 1_000);
     assert_eq!(doc["last_login_age"], "6d ago", "{doc}");
@@ -708,7 +1031,7 @@ async fn a_budgeted_plan_whose_policy_moved_offers_its_plan_again_under_the_budg
     let mut opened = opened.account.open().unwrap();
     let fault = opened.apply(&plan, &mut None).await.unwrap_err();
     let again = Way::RefreshPlan {
-        account: USER.into(),
+        account: Selector::typed(USER),
         realm: Realm::Pc,
         league: "Standard".into(),
         max_requests: budget,
@@ -1612,7 +1935,7 @@ fn c165_a_failures_way_on_follows_its_kind() {
         error: "x".into(),
     };
     let submit = |kind: &str, params: Value| Way::Submit {
-        account: Some(USER.into()),
+        account: Some(Selector::typed(USER)),
         kind: kind.into(),
         params,
     };
@@ -1899,11 +2222,19 @@ fn c53_the_events_the_refused_bodies_and_the_policy_shown_say_their_ages() {
     // none under is refused as `refused_body_not_found`, in the request's
     // words, offering their list as the account's (C143)
     let id = refused.rows[0].id;
-    let one = acquisition_verbs::RefusedBodies::one(&store, id, AT + 60 + 3 * 3_600, USER).unwrap();
+    let one = acquisition_verbs::RefusedBodies::one(
+        &store,
+        id,
+        AT + 60 + 3 * 3_600,
+        &Selector::typed(USER),
+    )
+    .unwrap();
     let doc = serde_json::to_value(&one).unwrap();
     assert_eq!(doc["fetched_at_age"], "3h ago", "{doc}");
     assert_eq!(doc["body"]["stash"]["id"], "t1", "{doc}");
-    let missing = acquisition_verbs::RefusedBodies::one(&store, id + 100, AT, USER).unwrap_err();
+    let missing =
+        acquisition_verbs::RefusedBodies::one(&store, id + 100, AT, &Selector::typed(USER))
+            .unwrap_err();
     let doc = acquisition_verbs::refusal::document(&missing, &Plain);
     assert_eq!(doc["kind"], "refused_body_not_found", "{doc}");
     assert_eq!(
@@ -1917,7 +2248,7 @@ fn c53_the_events_the_refused_bodies_and_the_policy_shown_say_their_ages() {
     assert_eq!(
         doc["offers"],
         json!([{
-            "request": format!("{:?}", Way::RefusedBodies { account: USER.into() }),
+            "request": format!("{:?}", Way::RefusedBodies { account: Selector::typed(USER) }),
             "says": "the refused bodies, each with its id",
             "tool": "store_refused",
         }]),
@@ -2768,7 +3099,7 @@ fn missing(elsewhere: Vec<(Realm, String)>, own_row: Option<i64>) -> anyhow::Err
     anyhow::Error::new(Refused {
         kind: RefusedKind::NotFound(Box::new(Missing {
             target: read_target("tab/xbox/nope").unwrap(),
-            account: USER.into(),
+            account: Selector::typed(USER),
             realm: Realm::Xbox,
             league: "Allflame".into(),
             elsewhere,
@@ -2950,7 +3281,7 @@ fn every_refusal_is_one_shape_from_one_function() {
 fn shown(target: &str) -> acquisition_plan::pricing::Shown {
     acquisition_plan::pricing::Shown {
         target: acquisition_plan::pricing::read_target(target).unwrap(),
-        account: USER.into(),
+        account: Selector::typed(USER),
     }
 }
 
@@ -2965,7 +3296,7 @@ fn a_pricing_refusals_ways_on_are_offers_never_commands_in_its_words() {
     use acquisition_verbs::refusal::document;
     let show = Way::PriceShow {
         target: "item/x".into(),
-        account: USER.into(),
+        account: Selector::typed(USER),
         realm: None,
         league: None,
     };
@@ -2992,7 +3323,7 @@ fn a_pricing_refusals_ways_on_are_offers_never_commands_in_its_words() {
         current: None,
         retry: Some(Box::new(Retry {
             target: read_target("item/x").unwrap(),
-            account: USER.into(),
+            account: Selector::typed(USER),
             value: None,
             if_revision: 2,
         })),
@@ -3207,7 +3538,7 @@ fn a_policy_receipt_carries_its_prior_checked_at_the_revision_it_names_and_its_u
                 serde_json::json!(receipt::policy(written, &surface))
             );
         };
-        assert_eq!(who, USER);
+        assert_eq!(who.as_str(), USER);
         account
             .set_policy(&value, Expect::Exactly(if_revision), PolicyWrite::Replace)
             .unwrap()
@@ -3225,7 +3556,7 @@ fn a_policy_receipt_carries_its_prior_checked_at_the_revision_it_names_and_its_u
     assert_eq!(
         receipt::policy_undo(&first).map(|(way, _)| way),
         Ok(Way::PolicyClear {
-            account: USER.into(),
+            account: Selector::typed(USER),
             if_revision: 1
         })
     );
@@ -3310,7 +3641,7 @@ fn a_policy_receipt_carries_its_prior_checked_at_the_revision_it_names_and_its_u
                     .collect::<Vec<_>>()
             });
         let whole = Way::PolicySet {
-            account: USER.into(),
+            account: Selector::typed(USER),
             value: poe2.clone(),
             if_revision: 6,
             replace: true,
@@ -3334,7 +3665,7 @@ fn a_policy_receipt_carries_its_prior_checked_at_the_revision_it_names_and_its_u
         .downcast_ref::<acquisition_verbs::refusal::Pointed>()
         .map(|p| p.ways.clone());
     let clear_at_7 = Way::PolicyClear {
-        account: USER.into(),
+        account: Selector::typed(USER),
         if_revision: 7,
     };
     assert_eq!(
@@ -3417,7 +3748,7 @@ fn a_policy_receipt_carries_its_prior_checked_at_the_revision_it_names_and_its_u
         .downcast_ref::<acquisition_verbs::refusal::Pointed>()
         .map(|p| p.ways[0].0.clone());
     let clear_at_9 = Way::PolicyClear {
-        account: USER.into(),
+        account: Selector::typed(USER),
         if_revision: 9,
     };
     assert_eq!(offered, Some(clear_at_9), "{stale}");
@@ -3834,14 +4165,19 @@ async fn populated() -> Vec<(&'static str, Value)> {
             Some("chaos"),
             expect,
             &via,
-            USER,
+            &Selector::typed(USER),
         )
     };
     set(&mut intent, "item/i1", "5", Expect::Create).unwrap();
     let replaced = set(&mut intent, "item/i1", "6", Expect::Current).unwrap();
     docs.push((
         "price receipt",
-        serde_json::to_value(receipt::price_set(&replaced, USER, &Plain)).unwrap(),
+        serde_json::to_value(receipt::price_set(
+            &replaced,
+            &Selector::typed(USER),
+            &Plain,
+        ))
+        .unwrap(),
     ));
     let cleared = pricing::clear(
         Ok(&store),
@@ -3849,12 +4185,17 @@ async fn populated() -> Vec<(&'static str, Value)> {
         "item/i1",
         Expect::Current,
         &via,
-        USER,
+        &Selector::typed(USER),
     )
     .unwrap();
     docs.push((
         "price clear receipt",
-        serde_json::to_value(receipt::price_clear(&cleared, USER, &Plain)).unwrap(),
+        serde_json::to_value(receipt::price_clear(
+            &cleared,
+            &Selector::typed(USER),
+            &Plain,
+        ))
+        .unwrap(),
     ));
     set(&mut intent, "item/i1", "7", Expect::Create).unwrap();
     let refused = set(&mut intent, "item/i1", "8", Expect::Exactly(9)).unwrap_err();
@@ -3981,7 +4322,7 @@ async fn populated() -> Vec<(&'static str, Value)> {
                 Some(Realm::Pc),
                 Some("Standard"),
                 &ListArgs::default(),
-                USER,
+                &Selector::typed(USER),
             )
             .unwrap(),
         )
@@ -4003,7 +4344,7 @@ async fn populated() -> Vec<(&'static str, Value)> {
                     Some(Realm::Pc),
                     Some("Standard"),
                     Bound::default(),
-                    USER,
+                    &Selector::typed(USER),
                 )
                 .unwrap(),
             )
@@ -5643,7 +5984,7 @@ fn c167_two_rows_of_one_name_are_both_listed_and_refused_only_when_opened_by_the
         "{doc}"
     );
     for way in ways(&e) {
-        assert!(matches!(&way, Way::SavedSearchRun { account: Some(a), .. } if a == USER));
+        assert!(matches!(&way, Way::SavedSearchRun { account: Some(a), .. } if a.as_str() == USER));
         let request = dispatch(&world, &way).unwrap();
         assert_eq!(request["query"]["text"], "rarity=rare", "{way:?}");
     }

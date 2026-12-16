@@ -33,8 +33,8 @@ use acquisition_protocol::realm::Realm;
 use acquisition_store::world::intended_root;
 use acquisition_store::{
     AccountEntry, AnnotationError, AnnotationRow, Annotations, Index, IntentValue as _, Provenance,
-    Resolve, SYNC_POLICY_KEY, SYNC_POLICY_KIND, SYNC_POLICY_SCOPE, Store, UnreadableRow, User,
-    check_value,
+    Resolve, SYNC_POLICY_KEY, SYNC_POLICY_KIND, SYNC_POLICY_SCOPE, Selector, Store, UnreadableRow,
+    User, check_value,
 };
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -147,13 +147,19 @@ pub struct AccountRow {
     pub uuid: Option<String>,
     /// The account's facts file, whether or not it exists yet.
     pub store: PathBuf,
+    /// What a command names the account by ([`Index::selector`], #479):
+    /// none for an entry no words pick alone, which a refusal offers no
+    /// retry. Not part of the document, whose `username` and `uuid`
+    /// already say it.
+    #[serde(skip)]
+    pub selector: Option<Selector>,
 }
 
 impl AccountRow {
-    /// One account as the index knows it, its store's path under `dir`,
+    /// One account as `index` knows it, its store's path under `dir`,
     /// its last sign-in or token refresh said as an age at `now`, the
     /// answer's time (C53).
-    pub fn of(entry: &AccountEntry, dir: &std::path::Path, now: i64) -> AccountRow {
+    pub fn of(index: &Index, entry: &AccountEntry, dir: &std::path::Path, now: i64) -> AccountRow {
         AccountRow {
             username: entry.username.clone(),
             last_login: entry.last_login,
@@ -161,6 +167,7 @@ impl AccountRow {
             persisted: entry.persisted,
             uuid: entry.uuid.clone(),
             store: entry.facts_path(dir),
+            selector: index.selector(entry),
         }
     }
 }
@@ -240,17 +247,19 @@ impl Frontend {
         Index::load(&self.dir()).map_err(Fault::Unopened)
     }
 
-    /// Every account the index knows, each as [`Frontend::account`] would
-    /// resolve it by name: for a verb that asks something of the world
-    /// over every account, never of one (a saved search's realm, C167).
-    pub fn every_account(&self) -> Result<Vec<Account>, Fault> {
-        Ok(self
-            .index()?
+    /// Every account the index knows: for a verb that asks something of
+    /// the world over every account, never of one (a saved search's
+    /// realm, C167). Each carries the maker's selector, or none for an
+    /// entry no words pick alone: such a read prints no command.
+    pub fn every_account(&self) -> Result<Vec<Account<Option<Selector>>>, Fault> {
+        let index = self.index()?;
+        Ok(index
             .entries()
             .iter()
             .map(|entry| Account {
                 frontend: self.clone(),
                 entry: entry.clone(),
+                selector: index.selector(entry),
             })
             .collect())
     }
@@ -263,7 +272,7 @@ impl Frontend {
         let accounts: Vec<AccountRow> = index
             .entries()
             .iter()
-            .map(|e| AccountRow::of(e, &self.dir(), now))
+            .map(|e| AccountRow::of(&index, e, &self.dir(), now))
             .collect();
         Ok(Accounts {
             provider: self.provider.to_string(),
@@ -289,13 +298,19 @@ impl Frontend {
         let rows = |entries: Vec<&AccountEntry>| -> Vec<AccountRow> {
             entries
                 .into_iter()
-                .map(|e| AccountRow::of(e, &self.dir(), now))
+                .map(|e| AccountRow::of(&index, e, &self.dir(), now))
                 .collect()
         };
         match index.resolve(selector) {
             Ok(entry) => Ok(Account {
                 frontend: self.clone(),
                 entry: entry.clone(),
+                // what a command names it by: the maker's, else the words
+                // that picked it (with none typed, the sole entry is
+                // picked, and its username picks it too)
+                selector: index.selector(entry).unwrap_or_else(|| {
+                    Selector::typed(selector.unwrap_or(entry.username.as_str()))
+                }),
             }),
             Err(Resolve::Empty) => Err(Fault::NoAccounts {
                 dir: self.dir(),
@@ -390,7 +405,7 @@ impl Frontend {
         shell.with_environment(&env, command)
     }
 
-    /// What a reader says where the store lists no league of `username`'s
+    /// What a reader says where the store lists no league of `account`'s
     /// items (#480): what the store holds now, what fills it in words,
     /// and the first step as a person's act ([`Act::ShowPolicy`]), whose
     /// answer is the account's policy as it stands or the line that
@@ -400,12 +415,15 @@ impl Frontend {
     /// So it is true of an account with no policy, of one whose policy
     /// keeps any league and was never refreshed, and of one whose fetches
     /// found nothing a league holds.
-    pub fn no_league_held(&self, username: &str) -> String {
+    pub fn no_league_held(&self, account: &Account) -> String {
         format!(
-            "This store holds no league of items for {username}. The account's sync policy \
+            "This store holds no league of items for {}. The account's sync policy \
              names the leagues to keep, and a refresh of a league it names fetches that \
              league's items (`acq refresh --help` says how). The first step: {}.",
-            self.act(Act::ShowPolicy { username }),
+            account.username(),
+            self.act(Act::ShowPolicy {
+                account: account.selector()
+            }),
         )
     }
 
@@ -444,16 +462,16 @@ impl Frontend {
             ),
             // the account named always, so the line runs as printed in a
             // world of several accounts
-            Act::FirstRead { username } => (
+            Act::FirstRead { account } => (
                 "",
                 "makes it",
-                policy_line(shell, username),
+                policy_line(shell, account),
                 " (showing the account's sync policy makes each of its files that is missing)",
             ),
-            Act::ShowPolicy { username } => (
+            Act::ShowPolicy { account } => (
                 "",
                 "shows the account's sync policy",
-                policy_line(shell, username),
+                policy_line(shell, account),
                 ", whose answer is the policy stored, which names its leagues, or where none \
                  is stored the line that writes a first one",
             ),
@@ -499,7 +517,7 @@ pub fn option_words(name: &str, value: &str) -> Vec<String> {
 /// form (`--if-revision 0`, which lands only where no policy is stored),
 /// then [`POLICY_EXAMPLE`] as one word. A line that names neither could
 /// replace a policy, and is refused with two accounts known.
-pub fn first_policy_words(account: &str) -> Vec<String> {
+pub fn first_policy_words(account: &Selector) -> Vec<String> {
     [
         vec!["acq".to_string(), "policy".into(), "set".into()],
         option_words("--account", account),
@@ -523,17 +541,17 @@ pub enum Act<'a> {
     /// one is running, stopped; otherwise the command that holds it left
     /// to finish.
     FreeStore,
-    /// C124 (a reader makes no file): the account `username` opened once
-    /// in this world through the writing door, which makes each of its
-    /// files that is missing: `acq policy`, which opens the intent to read
-    /// the sync policy and the facts to count what is held, and needs no
-    /// daemon.
-    FirstRead { username: &'a str },
-    /// The account `username`'s sync policy shown in this world, the first
-    /// step where its store holds no league (#480): `acq policy`, whose
-    /// answer is the policy stored or the line that writes a first one,
-    /// and which needs no daemon.
-    ShowPolicy { username: &'a str },
+    /// C124 (a reader makes no file): the account `account` names opened
+    /// once in this world through the writing door, which makes each of
+    /// its files that is missing: `acq policy`, which opens the intent to
+    /// read the sync policy and the facts to count what is held, and needs
+    /// no daemon.
+    FirstRead { account: &'a Selector },
+    /// The sync policy of the account `account` names shown in this world,
+    /// the first step where its store holds no league (#480): `acq
+    /// policy`, whose answer is the policy stored or the line that writes
+    /// a first one, and which needs no daemon.
+    ShowPolicy { account: &'a Selector },
 }
 
 /// The one refusal sentence for a word that names no realm (C58, the
@@ -557,18 +575,21 @@ pub fn list_state(word: &str) -> Result<ListState, String> {
         .ok_or_else(|| format!("unknown job state {word:?} (one of open, finished, all)"))
 }
 
-/// A resolved account (C121): an entry of the world's index and the
-/// frontend that resolved it. Its fields are the crate's, so only
-/// [`Frontend::account`] and [`Frontend::every_account`] make one, from
-/// the index as it stands, and nothing outside the crate changes one
-/// after it is made.
+/// A resolved account (C121): an entry of the world's index, the
+/// frontend that resolved it, and `S`, what a command names it by. Its
+/// fields are the crate's, so only [`Frontend::account`] and
+/// [`Frontend::every_account`] make one, from the index as it stands, and
+/// nothing outside the crate changes one after it is made. The first
+/// always has a [`Selector`]; the second's, which print nothing, carry the
+/// maker's or none.
 #[derive(Clone, Debug)]
-pub struct Account {
+pub struct Account<S = Selector> {
     pub(crate) frontend: Frontend,
     pub(crate) entry: AccountEntry,
+    pub(crate) selector: S,
 }
 
-impl Account {
+impl<S> Account<S> {
     /// The account's name as the index holds it: what a text, a page and
     /// a refusal call the account by.
     pub fn username(&self) -> &str {
@@ -593,6 +614,16 @@ impl Account {
     pub fn facts(&self) -> Result<Store, Fault> {
         crate::facts_door::make_current(self)?;
         Store::open_read_only(&self.facts_path()).map_err(Fault::Unopened)
+    }
+}
+
+impl Account {
+    /// What a printed command names the account by (#479): its username
+    /// where that picks it alone in the index it was resolved from, else
+    /// its id, else the words that picked it ([`Index::selector`]). What
+    /// words say is [`Account::username`].
+    pub fn selector(&self) -> &Selector {
+        &self.selector
     }
 
     /// The account's facts opened read-only, never made nor migrated, or
@@ -684,7 +715,7 @@ impl Account {
                 username: self.entry.username.clone(),
                 file,
                 next: self.frontend.act(Act::FirstRead {
-                    username: &self.entry.username,
+                    account: &self.selector,
                 }),
             }),
             Err(e) => Err(Fault::Unopened(e)),
@@ -761,7 +792,7 @@ impl Account {
         expect: Expect,
         write: PolicyWrite,
     ) -> anyhow::Result<PolicyWritten> {
-        let account = &self.entry.username;
+        let selector = &self.selector;
         let replace = write == PolicyWrite::Replace;
         let refused = |e| {
             policy_refused(e, |revision, current| {
@@ -791,7 +822,7 @@ impl Account {
                 };
                 vec![(
                     Way::PolicySet {
-                        account: account.clone(),
+                        account: selector.clone(),
                         value: value.clone(),
                         if_revision: revision.unwrap_or(0),
                         replace,
@@ -826,6 +857,7 @@ impl Account {
         let target = PolicyTarget {
             account: self.entry.username.clone(),
             realms: replaced_realms(value, prior.as_ref(), write),
+            selector: self.selector.clone(),
         };
         let now = acquisition_store::now();
         let notes = match (
@@ -863,7 +895,7 @@ impl Account {
                     .map(|r| {
                         (
                             Way::PolicyClear {
-                                account: account.clone(),
+                                account: self.selector.clone(),
                                 if_revision: r,
                             },
                             format!("the same clear at revision {r}, the row as it stands"),
@@ -907,6 +939,7 @@ impl Account {
             target: PolicyTarget {
                 account: account.clone(),
                 realms: replaced_realms(&Value::Null, prior.as_ref(), PolicyWrite::Replace),
+                selector: self.selector.clone(),
             },
             written: (),
             prior: prior.map(|row| row.aged(now)),
@@ -927,6 +960,7 @@ impl Account {
                 Ok(_) => Ok(Some(row)),
                 Err(e) => Err(Fault::UnreadablePolicy {
                     username: self.entry.username.clone(),
+                    selector: self.selector.clone(),
                     revision: row.revision,
                     detail: e.to_string(),
                 }),
@@ -1088,6 +1122,11 @@ pub struct PolicyCleared {
 pub struct PolicyTarget {
     pub account: String,
     pub realms: Vec<Realm>,
+    /// What a command names the account by (#479): what the write's undo
+    /// and its next steps name. Not part of the document, whose `account`
+    /// is the account's name.
+    #[serde(skip)]
+    pub selector: Selector,
 }
 
 /// An account's facts and intent, open together (C12): what the refresh

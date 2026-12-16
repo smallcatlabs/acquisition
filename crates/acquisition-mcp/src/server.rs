@@ -10,7 +10,7 @@ use acquisition_protocol::protocol::ListState;
 use acquisition_protocol::realm::Realm;
 use acquisition_search::answer::{Asked, QueryInput};
 use acquisition_search::{Holder, SearchError};
-use acquisition_store::{Annotations, Provenance, SavedQuery, Store};
+use acquisition_store::{Annotations, Provenance, SavedQuery, Selector, Store};
 use acquisition_verbs::leagues::PolicyRead;
 use acquisition_verbs::receipt;
 use acquisition_verbs::refusal::Arguments;
@@ -62,21 +62,22 @@ impl AcqMcp {
             .map_err(|e| Box::new(refusing(refusal(&e.into(), named))))
     }
 
-    /// [`Self::open_search`] with the account's name, for a refusal that
-    /// prints a command to run as that account (a second account known,
-    /// a command naming none is ambiguous).
+    /// [`Self::open_search`] with what a request names the account by, for
+    /// a refusal that offers a request to run as that account (a second
+    /// account known, a request naming none is ambiguous; #479, one of the
+    /// same name).
     fn open_priced(
         &self,
         selector: Option<&str>,
         named: &str,
-    ) -> std::result::Result<(Store, Annotations, String), Refused> {
+    ) -> std::result::Result<(Store, Annotations, Selector), Refused> {
         self.account(selector)
             .and_then(|account| account.open())
             .map(|opened| {
                 (
                     opened.facts,
                     opened.intent,
-                    opened.account.username().to_string(),
+                    opened.account.selector().clone(),
                 )
             })
             .map_err(|e| Box::new(refusing(refusal(&e.into(), named))))
@@ -423,7 +424,7 @@ impl AcqMcp {
             let now = acquisition_store::now();
             Ok(match p.id {
                 Some(id) => {
-                    serde_json::to_value(RefusedBodies::one(&store, id, now, account.username())?)?
+                    serde_json::to_value(RefusedBodies::one(&store, id, now, account.selector())?)?
                 }
                 None => serde_json::to_value(RefusedBodies::read(&store, p.limit, now)?)?,
             })
@@ -558,7 +559,7 @@ impl AcqMcp {
             Ok(realm) => realm.unwrap_or(Realm::DEFAULT),
             Err(refusal) => return Ok(*refusal),
         };
-        let (store, intent, username) = match self.open_priced(p.account.as_deref(), "account") {
+        let (store, intent, selector) = match self.open_priced(p.account.as_deref(), "account") {
             Ok(opened) => opened,
             Err(refusal) => return Ok(*refusal),
         };
@@ -571,7 +572,7 @@ impl AcqMcp {
             acquisition_plan::pricing::report(&store, &intent, realm, league).and_then(|r| {
                 let r = r.status(expand, acquisition_store::now());
                 // its ways on, as this server's requests
-                let ways = acquisition_verbs::ways::price_status(&r, &username);
+                let ways = acquisition_verbs::ways::price_status(&r, &selector);
                 Held::read(r, &store, &intent, realm, league, expand).map(|held| {
                     acquisition_verbs::ways::Offered::with(held, ways, &Spoken { named: "account" })
                 })
@@ -709,7 +710,7 @@ impl AcqMcp {
             Ok(p) => p,
             Err(refusal) => return Ok(*refusal),
         };
-        let (store, mut intent, username) = match self.open_priced(p.account.as_deref(), "account")
+        let (store, mut intent, selector) = match self.open_priced(p.account.as_deref(), "account")
         {
             Ok(opened) => opened,
             Err(refusal) => return Ok(*refusal),
@@ -726,12 +727,12 @@ impl AcqMcp {
                 acquisition_plan::pricing::Expect::Create,
             ),
             &Provenance::via(self.frontend.via),
-            &username,
+            &selector,
         );
         match written {
             Ok(r) => told(&receipt::price_set(
                 &r,
-                &username,
+                &selector,
                 &Spoken { named: "account" },
             )),
             Err(e) => priced::<()>(Err(e)),
@@ -753,8 +754,8 @@ impl AcqMcp {
             Ok(account) => account,
             Err(e) => return Ok(refusing(refusal(&e.into(), "account"))),
         };
-        let (mut intent, username) = match account.intent() {
-            Ok(intent) => (intent, account.username().to_string()),
+        let (mut intent, selector) = match account.intent() {
+            Ok(intent) => (intent, account.selector().clone()),
             Err(e) => return Ok(refusing(refusal(&e.into(), "account"))),
         };
         // the facts where they can be read, never made: what a container's
@@ -769,12 +770,12 @@ impl AcqMcp {
                 acquisition_plan::pricing::Expect::Create,
             ),
             &Provenance::via(self.frontend.via),
-            &username,
+            &selector,
         );
         match written {
             Ok(w) => told(&receipt::price_clear(
                 &w,
-                &username,
+                &selector,
                 &Spoken { named: "account" },
             )),
             Err(e) => priced::<()>(Err(e)),

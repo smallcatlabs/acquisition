@@ -37,7 +37,7 @@ use acquisition_plan::listing::{
 use acquisition_plan::price::{Buyout, PriceTarget, PriceWrite};
 use acquisition_plan::pricing::{self, Expect, ListArgs};
 use acquisition_protocol::realm::Realm;
-use acquisition_store::{AnnotationRow, Annotations, Provenance, Store, check_value};
+use acquisition_store::{AnnotationRow, Annotations, Provenance, Selector, Store, check_value};
 use anyhow::Result;
 
 use crate::run::Ctx;
@@ -53,19 +53,19 @@ use acquisition_verbs::words::realm_prefix;
 use acquisition_search::words::plural;
 
 /// The selected account's facts file, opened beside its intent (C121,
-/// C12), and the account's name.
-fn opened(cx: &Ctx) -> Result<(Store, Annotations, String)> {
+/// C12), and what a printed command names the account by (#479).
+fn opened(cx: &Ctx) -> Result<(Store, Annotations, Selector)> {
     let opened = cx.account()?.open()?;
     Ok((
         opened.facts,
         opened.intent,
-        opened.account.username().to_string(),
+        opened.account.selector().clone(),
     ))
 }
 
 /// `acq price status`.
 pub fn status(cx: &Ctx, realm: Realm, league: &str, expand: bool, json: bool) -> Result<()> {
-    let (store, annotations, username) = opened(cx)?;
+    let (store, annotations, account) = opened(cx)?;
     // the document both print: its row lists ten unless --expand,
     // each counted whole (C53)
     let now = acquisition_store::now();
@@ -74,7 +74,7 @@ pub fn status(cx: &Ctx, realm: Realm, league: &str, expand: bool, json: bool) ->
     let held = Held::read(r, &store, &annotations, realm, league, expand)?;
     // its ways on in the document, as this terminal sends them; the text
     // reads them there
-    let ways = acquisition_verbs::ways::price_status(&held.answer, &username);
+    let ways = acquisition_verbs::ways::price_status(&held.answer, &account);
     let document = Offered::with(held, ways, &Terminal::writing());
     if json {
         println!("{}", serde_json::to_string_pretty(&document)?);
@@ -86,7 +86,7 @@ pub fn status(cx: &Ctx, realm: Realm, league: &str, expand: bool, json: bool) ->
             &document.answer.answer,
             now,
             expand,
-            &username,
+            &account,
             &crate::leagues_cmd::held_line(&document.answer.leagues_held),
             &document.offers,
         )
@@ -103,23 +103,15 @@ pub fn show(
     bound: pricing::Bound,
     json: bool,
 ) -> Result<()> {
-    let (store, annotations, username) = opened(cx)?;
-    let view = pricing::show(
-        &store,
-        &annotations,
-        target,
-        realm,
-        league,
-        bound,
-        &username,
-    )?;
+    let (store, annotations, account) = opened(cx)?;
+    let view = pricing::show(&store, &annotations, target, realm, league, bound, &account)?;
     if json {
         println!("{}", serde_json::to_string_pretty(&view)?);
         return Ok(());
     }
     print!(
         "{}",
-        render_show(&view, acquisition_store::now(), bound, &username)
+        render_show(&view, acquisition_store::now(), bound, &account)
     );
     Ok(())
 }
@@ -133,13 +125,13 @@ pub fn list(
     expand: bool,
     json: bool,
 ) -> Result<()> {
-    let (store, annotations, username) = opened(cx)?;
-    let view = pricing::list(&store, &annotations, realm, league, args, &username)?;
+    let (store, annotations, account) = opened(cx)?;
+    let view = pricing::list(&store, &annotations, realm, league, args, &account)?;
     if json {
         println!("{}", serde_json::to_string_pretty(&view)?);
         return Ok(());
     }
-    print!("{}", render_list(&view, expand, &username));
+    print!("{}", render_list(&view, expand, &account));
     Ok(())
 }
 
@@ -1086,7 +1078,7 @@ pub fn set(
     if_revision: Option<i64>,
     json: bool,
 ) -> Result<()> {
-    let (store, mut annotations, username) = opened(cx)?;
+    let (store, mut annotations, account) = opened(cx)?;
     let receipt = pricing::set(
         &store,
         &mut annotations,
@@ -1096,10 +1088,10 @@ pub fn set(
         currency,
         Expect::or(if_revision, Expect::Current),
         &Provenance::via(cx.frontend.via),
-        &username,
+        &account,
     )?;
     if json {
-        let receipt = receipt::price_set(&receipt, &username, &Terminal::writing());
+        let receipt = receipt::price_set(&receipt, &account, &Terminal::writing());
         println!("{}", serde_json::to_string_pretty(&receipt)?);
         return Ok(());
     }
@@ -1112,7 +1104,7 @@ pub fn set(
             Some(receipt.in_facts),
             receipt.note.as_deref(),
             Some((&receipt.covered, &receipt.uncounted)),
-            &username
+            &account
         )
     );
     Ok(())
@@ -1123,7 +1115,7 @@ pub fn set(
 /// which nothing (C53).
 pub fn clear(cx: &Ctx, target: &str, if_revision: Option<i64>, json: bool) -> Result<()> {
     let account = cx.account()?;
-    let username = account.username();
+    let selector = account.selector();
     let mut annotations = account.intent()?;
     let facts = account.facts_read();
     let receipt = pricing::clear(
@@ -1132,10 +1124,10 @@ pub fn clear(cx: &Ctx, target: &str, if_revision: Option<i64>, json: bool) -> Re
         target,
         Expect::or(if_revision, Expect::Current),
         &Provenance::via(cx.frontend.via),
-        username,
+        selector,
     )?;
     if json {
-        let receipt = receipt::price_clear(&receipt, username, &Terminal::writing());
+        let receipt = receipt::price_clear(&receipt, selector, &Terminal::writing());
         println!("{}", serde_json::to_string_pretty(&receipt)?);
         return Ok(());
     }
@@ -1146,7 +1138,7 @@ pub fn clear(cx: &Ctx, target: &str, if_revision: Option<i64>, json: bool) -> Re
             None,
             None,
             Some((&receipt.covered, &receipt.uncounted)),
-            account.username()
+            selector
         )
     );
     Ok(())
@@ -1194,7 +1186,7 @@ fn render_write(
     in_facts: Option<bool>,
     note: Option<&str>,
     covered: Option<Covering<'_>>,
-    account: &str,
+    account: &Selector,
 ) -> String {
     let target = &write.target;
     // The target as a command word: quoted where a shell would split it.
@@ -1257,7 +1249,7 @@ type Covering<'a> = (&'a Option<pricing::Covered>, &'a Option<pricing::Uncounted
 /// words; where they could not be counted, why, and each `price show`
 /// that counts them; nothing
 /// for an item's row.
-fn covered_line(covered: Option<Covering<'_>>, write: &PriceWrite, account: &str) -> String {
+fn covered_line(covered: Option<Covering<'_>>, write: &PriceWrite, account: &Selector) -> String {
     let Some((covered, uncounted)) = covered else {
         return String::new();
     };
@@ -1303,7 +1295,8 @@ mod tests {
         account: &str,
         leagues: &str,
     ) -> String {
-        let ways = acquisition_verbs::ways::price_status(r, account);
+        // a test's account, typed: no index stands behind it
+        let ways = acquisition_verbs::ways::price_status(r, &Selector::typed(account));
         let offers = Offered::with((), ways, &Terminal::writing()).offers;
         super::render_status(r, now, expand, account, leagues, &offers)
     }
@@ -2109,7 +2102,7 @@ mod tests {
             revision: 1,
         };
         assert_eq!(
-            render_write(&created, None, None, None, "a"),
+            render_write(&created, None, None, None, &Selector::typed("a")),
             "item/i1: 12.5 chaos (revision 1), was unset\n\
              next: `acq price show --account a item/i1` reads it beside the game side; \
              `acq price clear --account a item/i1 --if-revision 1` undoes it\n"
@@ -2117,11 +2110,11 @@ mod tests {
         // A target the facts do not hold is noted between the row and the
         // next step, never refused (C64); one they do says nothing.
         assert_eq!(
-            render_write(&created, Some(true), None, None, "a"),
-            render_write(&created, None, None, None, "a")
+            render_write(&created, Some(true), None, None, &Selector::typed("a")),
+            render_write(&created, None, None, None, &Selector::typed("a"))
         );
         assert_eq!(
-            render_write(&created, Some(false), None, None, "a"),
+            render_write(&created, Some(false), None, None, &Selector::typed("a")),
             "item/i1: 12.5 chaos (revision 1), was unset\n\
              note: the facts hold no item/i1 (not fetched yet, or a typo); the row stands, \
              and `acq price status` counts it under \"name nothing in this league's facts\"\n\
@@ -2131,7 +2124,7 @@ mod tests {
         // Every command carries the account the command ran with, quoted
         // for the shell that runs it as printed.
         assert_eq!(
-            render_write(&created, None, None, None, "Alice#1234"),
+            render_write(&created, None, None, None, &Selector::typed("Alice#1234")),
             "item/i1: 12.5 chaos (revision 1), was unset\n\
              next: `acq price show --account 'Alice#1234' item/i1` reads it beside the game side; \
              `acq price clear --account 'Alice#1234' item/i1 --if-revision 1` undoes it\n"
@@ -2144,7 +2137,7 @@ mod tests {
             revision: 2,
         };
         assert_eq!(
-            render_write(&replaced, None, None, None, "a"),
+            render_write(&replaced, None, None, None, &Selector::typed("a")),
             "item/i1: 1/5 divine b/o (revision 2), was 12.5 chaos (revision 1)\n\
              next: `acq price show --account a item/i1` reads it beside the game side; \
              `acq price set --account a item/i1 exact 12.5 chaos --if-revision 2` puts the prior back; \
@@ -2158,7 +2151,7 @@ mod tests {
             revision: 3,
         };
         assert_eq!(
-            render_write(&cleared, None, None, None, "a"),
+            render_write(&cleared, None, None, None, &Selector::typed("a")),
             "item/i1: cleared, was 1/5 divine b/o (revision 2)\n\
              next: `acq price set --account a item/i1 negotiable 1/5 divine --if-revision 0` puts it back \
              (a create, which lands only where no price stands; the row's count continues past the clear)\n"
@@ -2171,7 +2164,7 @@ mod tests {
             prior_unreadable: None,
             revision: 4,
         };
-        let text = render_write(&unreadable, None, None, None, "a");
+        let text = render_write(&unreadable, None, None, None, &Selector::typed("a"));
         assert!(
             text.starts_with(
                 "item/i1: cleared, was an unreadable value {\"version\":9,\"type\":\"auction\"} (revision 3)\n"
@@ -2191,7 +2184,7 @@ mod tests {
             prior_unreadable: None,
             revision: 4,
         };
-        let text = render_write(&overwritten, None, None, None, "a");
+        let text = render_write(&overwritten, None, None, None, &Selector::typed("a"));
         assert!(
             text.ends_with(
                 "next: `acq price show --account a item/i1` reads it beside the game side; \

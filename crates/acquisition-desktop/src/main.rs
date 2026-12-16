@@ -193,7 +193,7 @@ async fn run(args: Args) -> Result<()> {
     let frontend = Frontend::human(VIA)?;
     let account = frontend.account(args.account.as_deref())?;
     let opened = account.open_read_only()?;
-    let no_league_held = frontend.no_league_held(account.username());
+    let no_league_held = frontend.no_league_held(&account);
     let league = match &args.league {
         Some(name) => Some(League::read(&args.realm, name).with_context(|| {
             format!(

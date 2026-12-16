@@ -64,7 +64,7 @@ use acquisition_search::corpus;
 use acquisition_search::trade::translate::Fidelity;
 use acquisition_store::{
     AnnotationError, AnnotationRow, IntentValue as _, Provenance, SAVED_SEARCH_SCOPE, SavedQuery,
-    SavedScope, SavedSearch, User, check_value,
+    SavedScope, SavedSearch, Selector, User, check_value,
 };
 use serde::Serialize;
 use serde_json::{Map, Value, json};
@@ -335,7 +335,9 @@ pub fn request_of(
 ) -> anyhow::Result<Request> {
     let user = frontend.user()?;
     let (rows, _) = rows(&user)?;
-    let account = account.map(str::to_string);
+    // a saved search is the world's (C167): its run repeats the account
+    // as typed, selected or not
+    let account = account.map(Selector::typed);
     match resolve(rows, id_or_name, |id| Way::SavedSearchRun {
         id,
         account: account.clone(),
@@ -1100,27 +1102,26 @@ fn resolved_realm(
     set: &Set,
     now: i64,
 ) -> anyhow::Result<String> {
-    let (accounts, whose) = match frontend.account(account) {
+    let (facts, whose) = match frontend.account(account) {
         Ok(one) => {
             let whose = format!("the facts of {}", one.entry.username);
-            (vec![one], whose)
+            (vec![one.facts()?], whose)
         }
         Err(Fault::NoAccounts { .. }) => return Ok(corpus::Realm::All.as_str().to_string()),
         Err(Fault::AmbiguousAccount { .. }) if account.is_none() => {
             let every = frontend.every_account()?;
             let whose = format!("the facts of the {} accounts known", every.len());
-            (every, whose)
+            let facts = every
+                .iter()
+                .map(|account| account.facts())
+                .collect::<Result<Vec<_>, _>>()?;
+            (facts, whose)
         }
         Err(fault) => return Err(fault.into()),
     };
     let mut held = std::collections::BTreeSet::new();
-    for account in &accounts {
-        held.extend(
-            account
-                .facts()?
-                .coverage(None, None, false, now)?
-                .realms_held,
-        );
+    for facts in &facts {
+        held.extend(facts.coverage(None, None, false, now)?.realms_held);
     }
     let held: Vec<String> = held.into_iter().collect();
     match held.as_slice() {

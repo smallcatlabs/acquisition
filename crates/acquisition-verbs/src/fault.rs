@@ -21,6 +21,7 @@ use std::path::PathBuf;
 
 use acquisition_client::client::{ConnectError, DaemonError, DaemonId, NotSpawned, Unresponsive};
 use acquisition_plan::{PlanError, PutPolicyError, SpendError};
+use acquisition_store::Selector;
 use serde_json::{Map, Value, json};
 
 use crate::frontend::AccountRow;
@@ -91,16 +92,23 @@ pub enum Fault {
         holder: Option<u32>,
         next: String,
     },
-    /// The account has no sync policy to compile. Kind `refused`.
-    NoSyncPolicy { username: String },
+    /// The account has no sync policy to compile. Kind `refused`. Its
+    /// words name the account by `username` and show the first policy's
+    /// write as `selector` (#479: a printed command runs as printed).
+    NoSyncPolicy {
+        username: String,
+        selector: Selector,
+    },
     /// A malformed plan or policy. Kind `refused`.
     Plan(PlanError),
     /// The policy covers no such league on the realm a plan was asked
     /// for ([`PlanError::LeagueNotCovered`], its words), as the account
     /// it was asked for: the refusal offers the plan of each league the
-    /// policy covers there (`refusal::document`). Kind `refused`.
+    /// policy covers there (`refusal::document`), each as `selector`.
+    /// Kind `refused`.
     NotCovered {
         username: String,
+        selector: Selector,
         realm: acquisition_protocol::realm::Realm,
         league: String,
         covered: Vec<String>,
@@ -113,11 +121,12 @@ pub enum Fault {
     /// words), as the account and the scope it was applied in: the remedy
     /// is the plan compiled again there, which a surface names in its own
     /// spelling, under the budget the plan was compiled under, if any
-    /// (C42: a next step of a budgeted plan carries its budget). Kind
-    /// `refused`.
+    /// (C42: a next step of a budgeted plan carries its budget), as
+    /// `selector`. Kind `refused`.
     Replan {
         error: Box<SpendError>,
         username: String,
+        selector: Selector,
         realm: acquisition_protocol::realm::Realm,
         league: String,
         max_requests: Option<std::num::NonZeroU64>,
@@ -129,10 +138,11 @@ pub enum Fault {
     Policy(PutPolicyError),
     /// A write that names no revision over a stored policy this build
     /// cannot read: never replaced blind (C35, intent is irreplaceable).
-    /// Kind `refused`. `username` is the account it was refused for, which
-    /// the read-back each frontend prints names.
+    /// Kind `refused`. `username` is the account it was refused for, and
+    /// `selector` what the read-back each frontend prints names it by.
     UnreadablePolicy {
         username: String,
+        selector: Selector,
         revision: i64,
         detail: String,
     },
@@ -445,7 +455,7 @@ impl fmt::Display for Fault {
                     ),
                 }
             }
-            Fault::NoSyncPolicy { username } => {
+            Fault::NoSyncPolicy { username, .. } => {
                 write!(f, "no sync policy is set for {username}")
             }
             Fault::Plan(e) => write!(f, "{e}"),
@@ -495,16 +505,11 @@ impl fmt::Display for Fault {
 
 impl std::error::Error for Fault {}
 
+/// The planner's own words carry no account: the compile that meets a
+/// missing policy or a league not covered names one (`refresh::compile`).
 impl From<PlanError> for Fault {
     fn from(e: PlanError) -> Fault {
-        match e {
-            // The planner's own words carry no account; the compile that
-            // meets it names one (`refresh::compile`).
-            PlanError::NoSyncPolicy => Fault::NoSyncPolicy {
-                username: "this account".into(),
-            },
-            other => Fault::Plan(other),
-        }
+        Fault::Plan(e)
     }
 }
 

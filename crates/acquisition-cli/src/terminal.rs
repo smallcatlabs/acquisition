@@ -801,6 +801,7 @@ mod tests {
         let words = acquisition_verbs::ways::fault_words(
             &Fault::UnreadablePolicy {
                 username: "Alice#1234".into(),
+                selector: acquisition_store::Selector::typed("Alice#1234"),
                 revision: 3,
                 detail: "newer".into(),
             },

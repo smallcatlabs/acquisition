@@ -84,7 +84,7 @@ use crate::frontend::{Account, Act};
 /// the store's words, as found; and one to be made or migrated in a world
 /// another holds, who is not known to be this build's daemon, is refused
 /// as found ([`Fault::Held`]; the module doc).
-pub fn make_current(account: &Account) -> Result<(), Fault> {
+pub fn make_current<S>(account: &Account<S>) -> Result<(), Fault> {
     let path = account.facts_path();
     let write = match FactsFile::at(&path).map_err(Fault::Unopened)? {
         FactsFile::Current => return Ok(()),
@@ -142,7 +142,7 @@ pub fn rebuild(account: &Account) -> anyhow::Result<usize> {
 /// found held (`NotTaken::Held`, by `holder` where it wrote its pid): the
 /// one maker of a [`Fault::Held`], the restore's too. A lock that could
 /// not be tried has no holder, and is never this fault.
-pub(crate) fn held(account: &Account, write: FactsWrite, holder: Option<u32>) -> Fault {
+pub(crate) fn held<S>(account: &Account<S>, write: FactsWrite, holder: Option<u32>) -> Fault {
     Fault::Held {
         write,
         username: account.username().to_string(),

@@ -33,6 +33,7 @@ use anyhow::{Context, Result};
 
 use crate::run::Ctx;
 use crate::store_cmd::clip;
+use acquisition_store::Selector;
 use acquisition_store::age::ago;
 use acquisition_verbs::words::realm_prefix;
 
@@ -100,7 +101,7 @@ pub fn render_cmd(cx: &Ctx, realm: Realm, league: &str, args: &RenderArgs<'_>) -
                     &rendered,
                     now,
                     args.expand,
-                    opened.account.username(),
+                    opened.account.selector(),
                     &crate::leagues_cmd::held_line(&held.leagues_held)
                 ),
                 page_label(page)
@@ -128,7 +129,7 @@ pub fn render_cmd(cx: &Ctx, realm: Realm, league: &str, args: &RenderArgs<'_>) -
             &held.answer,
             now,
             args.expand,
-            opened.account.username(),
+            opened.account.selector(),
             &crate::leagues_cmd::held_line(&held.leagues_held)
         )
     );
@@ -174,7 +175,7 @@ fn breakdown(r: &ShopRender, verdict: Verdict) -> String {
 
 /// The C72 lines: only those that change the next decision; the
 /// `leagues:` line after the facts line, or first where none prints.
-fn freshness_lines(r: &ShopRender, now: i64, account: &str, leagues: &str) -> String {
+fn freshness_lines(r: &ShopRender, now: i64, account: &Selector, leagues: &str) -> String {
     let mut out = String::new();
     let f = &r.freshness;
     if r.counts.posted == 0 {
@@ -245,7 +246,7 @@ fn freshness_lines(r: &ShopRender, now: i64, account: &str, leagues: &str) -> St
                 // ran as, so it runs as printed
                 let plan = crate::terminal::printed_line(&crate::terminal::way_words(
                     &acquisition_verbs::refusal::Way::RefreshPlan {
-                        account: account.to_string(),
+                        account: account.clone(),
                         realm: r.listing.realm,
                         league: r.listing.league.clone(),
                         max_requests: None,
@@ -290,7 +291,7 @@ fn left_out_line(l: &LeftOut) -> String {
 /// What a render says before its pages: the one line, the C72 lines,
 /// the policy table and the left out under `--expand`, the blocked; the
 /// whole answer where no item is on record.
-fn head_text(r: &ShopRender, now: i64, expand: bool, account: &str, leagues: &str) -> String {
+fn head_text(r: &ShopRender, now: i64, expand: bool, account: &Selector, leagues: &str) -> String {
     // every printed `acq price` command carries the render's scope
     let flags = crate::price_cmd::scope_flags(&r.listing, account);
     let mut out = String::new();
@@ -400,7 +401,13 @@ fn page_label(page: &Page) -> String {
 
 /// `leagues` is the `leagues:` line ([`crate::leagues_cmd::held_line`]),
 /// printed after the facts line, or after the head where none prints.
-fn render_text(r: &ShopRender, now: i64, expand: bool, account: &str, leagues: &str) -> String {
+fn render_text(
+    r: &ShopRender,
+    now: i64,
+    expand: bool,
+    account: &Selector,
+    leagues: &str,
+) -> String {
     let c = &r.counts;
     let mut out = head_text(r, now, expand, account, leagues);
     if c.items == 0 {
@@ -628,7 +635,7 @@ mod tests {
     fn c53_shop_render_opens_with_one_line_and_labels_every_page() {
         let r = rendered();
         let leagues = "leagues: Standard (this); none other\n";
-        let text = render_text(&r, 5000, false, "a", leagues);
+        let text = render_text(&r, 5000, false, &Selector::typed("a"), leagues);
         let lines: Vec<&str> = text.lines().collect();
         assert_eq!(
             lines[0],
@@ -690,7 +697,7 @@ mod tests {
         assert_eq!(lines.len(), 18, "{text}");
         assert!(!text.contains("policy table"), "{text}");
 
-        let text = render_text(&r, 5000, true, "a", "");
+        let text = render_text(&r, 5000, true, &Selector::typed("a"), "");
         assert!(
             text.contains("policy table (page size 200, template 7 characters):\n"),
             "{text}"
@@ -715,7 +722,7 @@ mod tests {
         none.counts.blocked = 5;
         none.posted_total = 0;
         none.freshness.facts = None;
-        let text = render_text(&none, 5000, false, "a", "");
+        let text = render_text(&none, 5000, false, &Selector::typed("a"), "");
         assert!(
             text.starts_with("nothing to paste for Standard: 13 items — 5 omitted"),
             "{text}"
@@ -733,7 +740,7 @@ mod tests {
         let mut broken = rendered();
         broken.freshness.refresh_requests = None;
         broken.freshness.refresh_problem = Some("no such league".into());
-        let text = render_text(&broken, 5000, false, "a", "");
+        let text = render_text(&broken, 5000, false, &Selector::typed("a"), "");
         assert!(
             text.contains("; `acq refresh --plan --account a --realm pc --league Standard` could not be compiled: no such league\n"),
             "{text}"
@@ -742,7 +749,7 @@ mod tests {
         // No policy: the one line names the remedy.
         let mut unset = rendered();
         unset.freshness.policy = "not_set".into();
-        let text = render_text(&unset, 5000, false, "a", "");
+        let text = render_text(&unset, 5000, false, &Selector::typed("a"), "");
         assert!(
             text.contains(&format!("\n{facts}\npolicy: none set")),
             "{text}"
@@ -758,7 +765,7 @@ mod tests {
             pages: vec![],
             ..rendered()
         };
-        let text = render_text(&empty, 5000, false, "a", "");
+        let text = render_text(&empty, 5000, false, &Selector::typed("a"), "");
         assert_eq!(
             text,
             "no items on record for Standard: nothing to render\nnext: `acq price status --account a --realm pc --league Standard` says what is on record\n"
@@ -792,7 +799,7 @@ mod tests {
         assert_eq!(r.left_out.len(), (1977 - 31) * 32);
 
         let t = Instant::now();
-        let text = render_text(&r, s.taken_at, true, "a", "");
+        let text = render_text(&r, s.taken_at, true, &Selector::typed("a"), "");
         let took = t.elapsed();
         eprintln!(
             "the expanded render took {took:?} over {} items",

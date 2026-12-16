@@ -1,5 +1,11 @@
 use super::*;
-use acquisition_store::FactsWriter;
+use acquisition_store::{FactsWriter, Selector};
+
+/// The account a refusal's offers carry: words a test types, with no
+/// index behind them.
+fn account() -> Selector {
+    Selector::typed("a")
+}
 
 /// One account's facts in memory: pc Standard's tab `t1` fetched with
 /// two unpriced items, `i1` and `i2`; and its intent file, empty.
@@ -62,9 +68,9 @@ fn a_list_is_bounded_by_its_limit_and_counts_the_selection() {
         limit,
         ..ListArgs::default()
     };
-    let whole = list(&store, &a, None, None, &args(None), "a").unwrap();
+    let whole = list(&store, &a, None, None, &args(None), &account()).unwrap();
     assert_eq!((whole.total, whole.listed, whole.items.len()), (2, 2, 2));
-    let limited = list(&store, &a, None, None, &args(Some(1)), "a").unwrap();
+    let limited = list(&store, &a, None, None, &args(Some(1)), &account()).unwrap();
     assert_eq!((limited.total, limited.listed), (2, 1));
     assert_eq!(limited.items, whole.items[..1].to_vec());
     assert_eq!(limited.filter.limit, Some(1));
@@ -107,7 +113,7 @@ fn c151_a_stale_write_over_an_unreadable_row_is_a_conflict_naming_its_revision()
         Some("divine"),
         Expect::Current,
         &via,
-        "a",
+        &account(),
     )
     .unwrap();
     rusqlite::Connection::open(acquisition_store::annotations_path(&dir, "u-1"))
@@ -125,7 +131,7 @@ fn c151_a_stale_write_over_an_unreadable_row_is_a_conflict_naming_its_revision()
             "item/i1",
             Expect::Exactly(6),
             &via,
-            "a",
+            &account(),
         )
         .unwrap_err(),
     );
@@ -162,7 +168,7 @@ fn c151_a_stale_write_over_an_unreadable_row_is_a_conflict_naming_its_revision()
             Some("divine"),
             Expect::Exactly(6),
             &via,
-            "a",
+            &account(),
         )
         .unwrap_err(),
     );
@@ -179,7 +185,7 @@ fn c151_a_stale_write_over_an_unreadable_row_is_a_conflict_naming_its_revision()
         "item/i1",
         Expect::Exactly(1),
         &via,
-        "a",
+        &account(),
     )
     .unwrap();
     assert_eq!(a.get("item", "i1", BUYOUT_KIND).unwrap(), None);
@@ -208,7 +214,7 @@ fn a_revision_of_0_creates_only_where_no_price_stands_under_either_default() {
             Some("divine"),
             Expect::or(Some(0), Expect::Current),
             &via,
-            "a",
+            &account(),
         )
     };
     assert_eq!(zero(&mut a).unwrap().write.revision, 1);
@@ -243,7 +249,7 @@ fn a_write_refused_for_its_revision_is_a_conflict_naming_it_in_the_verbs_words()
         Some("divine"),
         Expect::Current,
         &via,
-        "a",
+        &account(),
     )
     .unwrap();
     set(
@@ -255,7 +261,7 @@ fn a_write_refused_for_its_revision_is_a_conflict_naming_it_in_the_verbs_words()
         Some("divine"),
         Expect::Exactly(1),
         &via,
-        "a",
+        &account(),
     )
     .unwrap();
     let r = refused(
@@ -268,7 +274,7 @@ fn a_write_refused_for_its_revision_is_a_conflict_naming_it_in_the_verbs_words()
             Some("divine"),
             Expect::Exactly(1),
             &via,
-            "a",
+            &account(),
         )
         .unwrap_err(),
     );
@@ -297,7 +303,7 @@ fn a_write_refused_for_its_revision_is_a_conflict_naming_it_in_the_verbs_words()
             "item/i1",
             Expect::Exactly(1),
             &via,
-            "a",
+            &account(),
         )
         .unwrap_err(),
     );
@@ -315,7 +321,7 @@ fn a_write_refused_for_its_revision_is_a_conflict_naming_it_in_the_verbs_words()
         "item/i1",
         Expect::Exactly(2),
         &via,
-        "a",
+        &account(),
     )
     .unwrap();
     let r = refused(
@@ -328,7 +334,7 @@ fn a_write_refused_for_its_revision_is_a_conflict_naming_it_in_the_verbs_words()
             Some("divine"),
             Expect::Exactly(99),
             &via,
-            "a",
+            &account(),
         )
         .unwrap_err(),
     );
@@ -350,7 +356,7 @@ fn a_write_refused_for_its_revision_is_a_conflict_naming_it_in_the_verbs_words()
             "item/i1",
             Expect::Current,
             &via,
-            "a",
+            &account(),
         )
         .unwrap_err(),
     );
@@ -378,7 +384,7 @@ fn a_write_refused_for_its_revision_is_a_conflict_naming_it_in_the_verbs_words()
         None,
         None,
         Bound::default(),
-        "a",
+        &account(),
     )
     .unwrap_err();
     assert!(matches!(refused(e).kind, RefusedKind::NotFound(_)));
@@ -419,7 +425,7 @@ fn a_row_this_build_cannot_read_is_never_written_blind() {
             None,
             Expect::Current,
             &via,
-            "a",
+            &account(),
         )
         .map(|_| ())
         .unwrap_err(),
@@ -429,7 +435,7 @@ fn a_row_this_build_cannot_read_is_never_written_blind() {
             "item/i1",
             Expect::Current,
             &via,
-            "a",
+            &account(),
         )
         .map(|_| ())
         .unwrap_err(),
@@ -453,7 +459,7 @@ fn a_row_this_build_cannot_read_is_never_written_blind() {
         None,
         Expect::Exactly(1),
         &via,
-        "a",
+        &account(),
     )
     .unwrap();
     assert_eq!(written.write.prior.map(|r| r.revision), Some(1));
@@ -512,7 +518,7 @@ fn a_set_whose_facts_cannot_be_read_refuses_before_the_write() {
         Some("chaos"),
         Expect::Create,
         &via,
-        "a",
+        &account(),
     );
     let err = first.unwrap_err();
     assert!(format!("{err:#}").contains("reading the facts"), "{err:#}");
@@ -532,7 +538,15 @@ fn a_set_whose_facts_cannot_be_read_refuses_before_the_write() {
     .unwrap();
     for expect in [Expect::Exactly(1), Expect::Current] {
         let err = set(
-            &store, &mut a, "item/i1", "skip", None, None, expect, &via, "a",
+            &store,
+            &mut a,
+            "item/i1",
+            "skip",
+            None,
+            None,
+            expect,
+            &via,
+            &account(),
         )
         .unwrap_err();
         assert!(format!("{err:#}").contains("reading the facts"), "{err:#}");
@@ -624,15 +638,23 @@ fn a_conflict_carries_the_live_row_as_show_prints_it() {
             Some("divine"),
             expect,
             &via,
-            "a",
+            &account(),
         )
     };
     write(&mut a, Expect::Current).unwrap();
-    let shown = show(&store, &a, "item/i1", None, None, Bound::default(), "a")
-        .unwrap()
-        .listing
-        .manual
-        .unwrap();
+    let shown = show(
+        &store,
+        &a,
+        "item/i1",
+        None,
+        None,
+        Bound::default(),
+        &account(),
+    )
+    .unwrap()
+    .listing
+    .manual
+    .unwrap();
     // each side less its words beside its `updated_at` (C163), made at
     // each answer's own time: the refusal carries them as `show` does
     let shown = ManualSide {
@@ -648,7 +670,7 @@ fn a_conflict_carries_the_live_row_as_show_prints_it() {
             "item/i1",
             Expect::Create,
             &via,
-            "a",
+            &account(),
         )
         .unwrap_err(),
     ] {
@@ -669,7 +691,7 @@ fn a_conflict_carries_the_live_row_as_show_prints_it() {
         "item/i1",
         Expect::Exactly(1),
         &via,
-        "a",
+        &account(),
     )
     .unwrap();
     let e = write(&mut a, Expect::Exactly(9)).unwrap_err();
@@ -682,7 +704,7 @@ fn a_conflict_carries_the_live_row_as_show_prints_it() {
         "item/i2",
         Expect::Current,
         &via,
-        "a",
+        &account(),
     )
     .unwrap_err();
     let fields = Refused::find(&e).unwrap().fields();
@@ -699,7 +721,16 @@ fn a_conflict_carries_the_live_row_as_show_prints_it() {
 fn a_not_found_carries_its_target_and_the_scope_it_was_looked_for_in() {
     let (store, a) = priced();
     let missing = |target: &str, league: Option<&str>| {
-        let e = show(&store, &a, target, None, league, Bound::default(), "a").unwrap_err();
+        let e = show(
+            &store,
+            &a,
+            target,
+            None,
+            league,
+            Bound::default(),
+            &account(),
+        )
+        .unwrap_err();
         let r = Refused::find(&e).unwrap().clone();
         match r.kind {
             RefusedKind::NotFound(m) => (*m, r.message),
@@ -711,7 +742,7 @@ fn a_not_found_carries_its_target_and_the_scope_it_was_looked_for_in() {
         m,
         Missing {
             target: read_target("tab/xbox/nope").unwrap(),
-            account: "a".into(),
+            account: account(),
             realm: Realm::Xbox,
             league: "Standard".into(),
             elsewhere: vec![],
@@ -744,7 +775,7 @@ fn a_not_found_carries_its_target_and_the_scope_it_was_looked_for_in() {
         Some(Realm::Xbox),
         None,
         Bound::default(),
-        "a",
+        &account(),
     )
     .unwrap_err();
     let r = Refused::find(&e).unwrap();
@@ -781,11 +812,19 @@ fn a_write_naming_a_containers_revision_is_a_conflict_naming_the_targets_own() {
             .unwrap_or_else(|| panic!("{e:#}"))
     };
     for _ in 0..3 {
-        let rev = show(&store, &a, "tab/pc/t1", None, None, Bound::default(), "a")
-            .unwrap()
-            .listing
-            .manual
-            .map(|m| m.revision);
+        let rev = show(
+            &store,
+            &a,
+            "tab/pc/t1",
+            None,
+            None,
+            Bound::default(),
+            &account(),
+        )
+        .unwrap()
+        .listing
+        .manual
+        .map(|m| m.revision);
         set(
             &store,
             &mut a,
@@ -795,15 +834,23 @@ fn a_write_naming_a_containers_revision_is_a_conflict_naming_the_targets_own() {
             Some("chaos"),
             Expect::or(rev, Expect::Create),
             &via,
-            "a",
+            &account(),
         )
         .unwrap();
     }
-    let manual = show(&store, &a, "item/i1", None, None, Bound::default(), "a")
-        .unwrap()
-        .listing
-        .manual
-        .unwrap();
+    let manual = show(
+        &store,
+        &a,
+        "item/i1",
+        None,
+        None,
+        Bound::default(),
+        &account(),
+    )
+    .unwrap()
+    .listing
+    .manual
+    .unwrap();
     assert!(manual.inherited);
     assert_eq!(manual.revision, 3, "the tab's");
     let over = |a: &mut Annotations| {
@@ -817,7 +864,7 @@ fn a_write_naming_a_containers_revision_is_a_conflict_naming_the_targets_own() {
                 None,
                 Expect::Exactly(manual.revision),
                 &via,
-                "A#1",
+                &Selector::typed("A#1"),
             )
             .unwrap_err(),
         )
@@ -848,7 +895,7 @@ fn a_write_naming_a_containers_revision_is_a_conflict_naming_the_targets_own() {
         None,
         Expect::Create,
         &via,
-        "a",
+        &account(),
     )
     .unwrap();
     let r = over(&mut a);
@@ -875,7 +922,7 @@ fn a_write_naming_a_containers_revision_is_a_conflict_naming_the_targets_own() {
             None,
             Expect::Exactly(revision),
             &via,
-            "a",
+            &account(),
         )
         .unwrap();
     }
@@ -888,7 +935,7 @@ fn a_write_naming_a_containers_revision_is_a_conflict_naming_the_targets_own() {
         None,
         Expect::Exactly(manual.revision),
         &via,
-        "a",
+        &account(),
     )
     .unwrap();
     assert_eq!(
@@ -904,7 +951,7 @@ fn a_write_naming_a_containers_revision_is_a_conflict_naming_the_targets_own() {
             "item/i2",
             Expect::Current,
             &via,
-            "A#1",
+            &Selector::typed("A#1"),
         )
         .unwrap_err(),
     );
@@ -919,7 +966,7 @@ fn a_write_naming_a_containers_revision_is_a_conflict_naming_the_targets_own() {
     else {
         panic!("{r:?}")
     };
-    assert_eq!(shown.account, "A#1");
+    assert_eq!(shown.account.as_str(), "A#1");
 }
 
 /// A price row at the
@@ -940,7 +987,7 @@ fn a_price_at_the_last_revision_is_refused_in_the_prices_words() {
         None,
         Expect::Create,
         &via,
-        "a",
+        &account(),
     )
     .unwrap();
     rusqlite::Connection::open(acquisition_store::annotations_path(dir.path(), "u-1"))
@@ -960,7 +1007,7 @@ fn a_price_at_the_last_revision_is_refused_in_the_prices_words() {
         None,
         Expect::Current,
         &via,
-        "a",
+        &account(),
     )
     .unwrap_err();
     assert_eq!(format!("{e:#}"), said);
@@ -970,7 +1017,7 @@ fn a_price_at_the_last_revision_is_refused_in_the_prices_words() {
         "item/i1",
         Expect::Current,
         &via,
-        "a",
+        &account(),
     )
     .unwrap_err();
     assert_eq!(format!("{e:#}"), said);

@@ -18,6 +18,7 @@
 //! `next`, absent, never null, where it has none ([`Offered`]).
 
 use acquisition_plan::listing::ListingReport;
+use acquisition_store::Selector;
 use serde::Serialize;
 use serde_json::Value;
 
@@ -57,14 +58,14 @@ impl<T> Offered<T> {
 /// no items and whose rows all read, the refresh plan of that league,
 /// which shows what a refresh would fetch. None on every other branch,
 /// whose next step is still its text's own.
-pub fn price_status(report: &ListingReport, account: &str) -> Vec<(Way, String)> {
+pub fn price_status(report: &ListingReport, account: &Selector) -> Vec<(Way, String)> {
     let h = &report.header;
     if report.counts.items > 0 || report.rows.unreadable_total > 0 {
         return Vec::new();
     }
     vec![(
         Way::RefreshPlan {
-            account: account.to_string(),
+            account: account.clone(),
             realm: h.realm,
             league: h.league.clone(),
             max_requests: None,
@@ -84,9 +85,9 @@ pub fn price_status(report: &ListingReport, account: &str) -> Vec<(Way, String)>
 pub enum Verb {
     /// The verb that writes a sync policy, by its name.
     PolicySet,
-    /// The verb that writes a first sync policy for `account`, as a
-    /// surface shows it: its example, or its name.
-    FirstPolicy { account: String },
+    /// The verb that writes a first sync policy for the account `account`
+    /// names, as a surface shows it: its example, or its name.
+    FirstPolicy { account: Selector },
 }
 
 /// A request's field a fault's words name, where the reader fills it.
@@ -183,14 +184,14 @@ pub fn fault_words(fault: &Fault, spelling: &dyn Spelling) -> String {
         Fault::Held { next, .. } => {
             format!("{fault}{}", spelling.act(&Act::FreeStore { next }))
         }
-        Fault::NoSyncPolicy { username } => format!(
+        Fault::NoSyncPolicy { selector, .. } => format!(
             "{fault} — declare one first{}",
             spelling.verb(&Verb::FirstPolicy {
-                account: username.clone()
+                account: selector.clone()
             })
         ),
         Fault::NotCovered {
-            covered, username, ..
+            covered, selector, ..
         } => match covered.len() {
             0 => format!(
                 "{fault}: {} covers a league",
@@ -205,7 +206,7 @@ pub fn fault_words(fault: &Fault, spelling: &dyn Spelling) -> String {
                 said(
                     "; ",
                     spelling.way(&Way::PolicyShow {
-                        account: username.clone()
+                        account: selector.clone()
                     }),
                     " lists them all"
                 )
@@ -214,7 +215,7 @@ pub fn fault_words(fault: &Fault, spelling: &dyn Spelling) -> String {
         // the plan compiled again as the account and in the scope the
         // apply ran in, so it runs as printed
         Fault::Replan {
-            username,
+            selector,
             realm,
             league,
             max_requests,
@@ -224,7 +225,7 @@ pub fn fault_words(fault: &Fault, spelling: &dyn Spelling) -> String {
             said(
                 " with ",
                 spelling.way(&Way::RefreshPlan {
-                    account: username.clone(),
+                    account: selector.clone(),
                     realm: *realm,
                     league: league.clone(),
                     max_requests: *max_requests,
@@ -236,7 +237,7 @@ pub fn fault_words(fault: &Fault, spelling: &dyn Spelling) -> String {
         // whole write naming the revision; the read-back as the account it
         // was refused for.
         Fault::UnreadablePolicy {
-            username, revision, ..
+            selector, revision, ..
         } => format!(
             "{fault} — {} writes a whole policy over it deliberately{}",
             spelling.field(&Field::ReplaceAt {
@@ -245,7 +246,7 @@ pub fn fault_words(fault: &Fault, spelling: &dyn Spelling) -> String {
             said(
                 "; ",
                 spelling.way(&Way::PolicyShow {
-                    account: username.clone()
+                    account: selector.clone()
                 }),
                 " names it"
             )
@@ -405,6 +406,8 @@ pub fn remedy_rows() -> Vec<Fault> {
     use acquisition_protocol::protocol::ErrorKind;
     use acquisition_protocol::realm::Realm;
     let account = "Alice#1234".to_string();
+    // a fixture's rows, with no index behind them: each by its name typed
+    let selector = Selector::typed(&account);
     let next = "a person starts one from a terminal: `acqd`".to_string();
     let leagues = |n: usize| (1..=n).map(|i| format!("L{i:02}")).collect::<Vec<_>>();
     let rows = || {
@@ -415,10 +418,12 @@ pub fn remedy_rows() -> Vec<Fault> {
             persisted: true,
             uuid: None,
             store: format!("/w/{username}.db").into(),
+            selector: Some(Selector::typed(username)),
         })
     };
     let not_covered = |covered: Vec<String>| Fault::NotCovered {
         username: account.clone(),
+        selector: selector.clone(),
         realm: Realm::Pc,
         league: "Standard".into(),
         covered,
@@ -483,6 +488,7 @@ pub fn remedy_rows() -> Vec<Fault> {
         },
         Fault::NoSyncPolicy {
             username: account.clone(),
+            selector: selector.clone(),
         },
         Fault::Plan(PlanError::MalformedPolicy {
             detail: "unknown field".into(),
@@ -497,6 +503,7 @@ pub fn remedy_rows() -> Vec<Fault> {
         Fault::Replan {
             error: Box::new(SpendError::PolicyGone { plan_revision: 2 }),
             username: account.clone(),
+            selector: selector.clone(),
             realm: Realm::Pc,
             league: "Standard".into(),
             max_requests: None,
@@ -506,6 +513,7 @@ pub fn remedy_rows() -> Vec<Fault> {
         })),
         Fault::UnreadablePolicy {
             username: account.clone(),
+            selector: selector.clone(),
             revision: 3,
             detail: "a newer version".into(),
         },

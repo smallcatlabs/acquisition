@@ -74,6 +74,7 @@ use acquisition_plan::{
 use acquisition_protocol::job::Outcome;
 use acquisition_protocol::protocol::{Quote, QuoteScope};
 use acquisition_protocol::realm::Realm;
+use acquisition_store::Selector;
 use acquisition_verbs::refresh::{PlanSpans, holding_jobs, spent_phrase};
 use acquisition_verbs::refusal::Way;
 use acquisition_verbs::{Apply, Planned, QuoteNote, StoreChanges, UncoveredTabs};
@@ -112,7 +113,7 @@ pub fn policy_show(cx: &Ctx, expand: bool, json: bool) -> Result<()> {
             println!(
                 "no sync policy is set — write one with `{}`",
                 crate::terminal::printed_line(&acquisition_verbs::frontend::first_policy_words(
-                    account.username()
+                    account.selector()
                 ))
             )
         }
@@ -234,7 +235,7 @@ fn preview_line(written: &acquisition_verbs::frontend::PolicyWritten) -> String 
                 format!(
                     "`{}`",
                     crate::terminal::printed_line(&crate::terminal::way_words(&Way::RefreshPlan {
-                        account: written.target.account.clone(),
+                        account: written.target.selector.clone(),
                         realm,
                         league: league.clone(),
                         max_requests: None,
@@ -250,7 +251,7 @@ fn preview_line(written: &acquisition_verbs::frontend::PolicyWritten) -> String 
         n => format!(
             ", and {n} more: `{}` lists them",
             crate::terminal::printed_line(&crate::terminal::policy_show_words(
-                &written.target.account
+                &written.target.selector
             ))
         ),
     };
@@ -369,10 +370,10 @@ pub async fn refresh_plan(
         }
         None => {
             let account = cx.account()?;
-            let username = account.username().to_string();
+            let selector = account.selector().clone();
             (
                 account.open()?.plan(realm, league, max_requests).await?,
-                username,
+                selector,
             )
         }
     };
@@ -427,13 +428,14 @@ fn refuse_a_budget_beside_a_file(
 /// The account a reviewed plan file's printed next step names, as the index
 /// spells it at this run: the entry its uuid resolves to, which an apply of
 /// that file must run as (C44), whatever name the plan was compiled under
-/// (a rename keeps the uuid). The uuid itself where the index holds no such
-/// entry, which `--account` takes too.
-fn file_account(cx: &Ctx, plan: &RefreshPlan) -> String {
+/// (a rename keeps the uuid), by what picks it alone (#479). The uuid
+/// itself where the index holds no such entry, which `--account` takes
+/// too: the plan's own words, with no entry behind them.
+fn file_account(cx: &Ctx, plan: &RefreshPlan) -> Selector {
     cx.frontend
         .account(Some(&plan.account_uuid))
-        .map(|account| account.username().to_string())
-        .unwrap_or_else(|_| plan.account_uuid.clone())
+        .map(|account| account.selector().clone())
+        .unwrap_or_else(|_| Selector::typed(&plan.account_uuid))
 }
 
 /// `acq refresh --apply`: execute a plan through the layer's apply — its
@@ -501,7 +503,7 @@ pub async fn refresh_selection(
                 ages.at.unwrap_or_else(acquisition_store::now),
                 false,
                 None,
-                opened.account.username(),
+                opened.account.selector(),
                 None
             )
         );
@@ -519,7 +521,7 @@ async fn apply_plan(
 ) -> Result<()> {
     let plan = plan.clone();
     // every printed next step names the account this apply runs as
-    let account = opened.account.username().to_string();
+    let account = opened.account.selector().clone();
     let mut slot = None;
     let applied = opened.apply_to_land(&plan, &mut slot).await;
     if let Some(client) = &slot {
@@ -661,10 +663,14 @@ fn wait_hint(spent: &[Spent]) -> String {
 /// `remaining` is what is left in all, under no budget: beside a command
 /// that carries one, the line says so, and how many of them that command
 /// plans.
-fn remaining_line(remaining: Option<u64>, plan: &RefreshPlan, account: &str) -> Option<String> {
+fn remaining_line(
+    remaining: Option<u64>,
+    plan: &RefreshPlan,
+    account: &Selector,
+) -> Option<String> {
     let max_requests = plan.budget.map(|b| b.max_requests);
     let command = crate::terminal::printed_line(&crate::terminal::way_words(&Way::RefreshPlan {
-        account: account.to_string(),
+        account: account.clone(),
         realm: plan.realm,
         league: plan.league.clone(),
         max_requests,
@@ -999,7 +1005,7 @@ pub(crate) fn render_plan(
     now: i64,
     expand: bool,
     source: Option<&str>,
-    account: &str,
+    account: &Selector,
     uncovered: Option<&UncoveredTabs>,
 ) -> String {
     let mut out = if plan.actions.is_empty() && !expand {
@@ -1052,7 +1058,7 @@ pub(crate) fn render_plan(
     // again as it was; a file carries its own, and names the file alone
     let apply = |plan_file: Option<&str>| {
         crate::terminal::printed_line(&crate::terminal::way_words(&Way::RefreshApply {
-            account: account.to_string(),
+            account: account.clone(),
             realm: plan.realm,
             league: plan.league.clone(),
             plan: plan_file.map(str::to_string),
@@ -2027,8 +2033,15 @@ mod tests {
 
     /// A plan with no store behind it, compiled through the layer.
     fn tiny_plan() -> RefreshPlan {
-        acquisition_verbs::refresh::compile("mock", &tiny_snapshot(), "Alice#1234", 2_000, None)
-            .unwrap()
+        acquisition_verbs::refresh::compile(
+            "mock",
+            &tiny_snapshot(),
+            "Alice#1234",
+            &Selector::typed("Alice#1234"),
+            2_000,
+            None,
+        )
+        .unwrap()
     }
 
     /// The facts [`tiny_plan`] compiles from: a policy and nothing else.
@@ -2482,7 +2495,7 @@ mod tests {
             2_000,
             false,
             None,
-            "a",
+            &Selector::typed("a"),
             None,
         );
         let expanded = render_plan(
@@ -2492,7 +2505,7 @@ mod tests {
             2_000,
             true,
             None,
-            "a",
+            &Selector::typed("a"),
             None,
         );
         assert_eq!(
@@ -2530,7 +2543,7 @@ mod tests {
             2_000,
             false,
             Some("/tmp/p.json"),
-            "a",
+            &Selector::typed("a"),
             None,
         );
         assert!(
@@ -2544,7 +2557,7 @@ mod tests {
             9_200,
             false,
             Some("/tmp/p.json"),
-            "a",
+            &Selector::typed("a"),
             None,
         );
         assert!(old.contains("on mock as Alice#1234"), "{old}");
@@ -2566,7 +2579,7 @@ mod tests {
                 plan.generated_at,
                 expand,
                 None,
-                "a",
+                &Selector::typed("a"),
                 uncovered,
             )
         };
@@ -2654,7 +2667,7 @@ mod tests {
             2_000,
             false,
             None,
-            "a",
+            &Selector::typed("a"),
             None,
         );
         assert!(rendered.contains("nothing to do"), "{rendered}");

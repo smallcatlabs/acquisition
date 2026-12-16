@@ -35,6 +35,7 @@
 
 use acquisition_plan::price::{PriceWrite, Undo};
 use acquisition_plan::pricing::{ClearReceipt, SetReceipt, Uncounted};
+use acquisition_store::Selector;
 use serde::Serialize;
 use serde_json::Value;
 
@@ -46,7 +47,7 @@ use crate::saved::SavedWritten;
 /// document, then its `undo` or `no_undo`.
 pub fn price_set<'a>(
     receipt: &'a SetReceipt,
-    account: &str,
+    account: &Selector,
     surface: &dyn Surface,
 ) -> Receipt<'a, SetReceipt> {
     let mut shaped = shaped(receipt, price_undo(&receipt.write, account), surface);
@@ -62,11 +63,15 @@ pub fn price_set<'a>(
 /// facts hold it when it runs, and names each place where they hold it
 /// in several; the receipt never guesses a scope. One read: `reads`
 /// stays a list, always of one.
-pub fn uncounted_reads(_: &Uncounted, write: &PriceWrite, account: &str) -> Vec<(Way, String)> {
+pub fn uncounted_reads(
+    _: &Uncounted,
+    write: &PriceWrite,
+    account: &Selector,
+) -> Vec<(Way, String)> {
     vec![(
         Way::PriceShow {
             target: write.target.to_string(),
-            account: account.to_string(),
+            account: account.clone(),
             realm: None,
             league: None,
         },
@@ -79,7 +84,7 @@ pub fn uncounted_reads(_: &Uncounted, write: &PriceWrite, account: &str) -> Vec<
 fn unavailable(
     u: Option<&Uncounted>,
     write: &PriceWrite,
-    account: &str,
+    account: &Selector,
     surface: &dyn Surface,
 ) -> Option<Value> {
     let u = u?;
@@ -93,7 +98,7 @@ fn unavailable(
 /// The clear of the row a write left standing, at the revision it wrote,
 /// where its undo is not that clear: after a replace, whatever its undo;
 /// none after a create, whose undo it is, or after a clear.
-pub fn price_clear_offer(write: &PriceWrite, account: &str) -> Option<(Way, String)> {
+pub fn price_clear_offer(write: &PriceWrite, account: &Selector) -> Option<(Way, String)> {
     let row = write.written.as_ref()?;
     if matches!(write.undo(), Ok(Undo::Clear { .. })) {
         return None;
@@ -101,7 +106,7 @@ pub fn price_clear_offer(write: &PriceWrite, account: &str) -> Option<(Way, Stri
     Some((
         Way::PriceClear {
             target: write.target.to_string(),
-            account: account.to_string(),
+            account: account.clone(),
             if_revision: row.revision,
         },
         "clears it: no price by hand".to_string(),
@@ -111,7 +116,7 @@ pub fn price_clear_offer(write: &PriceWrite, account: &str) -> Option<(Way, Stri
 /// `price clear`'s receipt, as [`price_set`]'s.
 pub fn price_clear<'a>(
     receipt: &'a ClearReceipt,
-    account: &str,
+    account: &Selector,
     surface: &dyn Surface,
 ) -> Receipt<'a, ClearReceipt> {
     let mut shaped = shaped(receipt, price_undo(&receipt.write, account), surface);
@@ -124,7 +129,7 @@ pub fn price_clear<'a>(
 /// what the offer says; or why nothing does, in words. The planner's rule
 /// ([`PriceWrite::undo`]), the same line on every surface: the CLI's text
 /// receipt prints it too.
-pub fn price_undo(write: &PriceWrite, account: &str) -> Result<(Way, String), String> {
+pub fn price_undo(write: &PriceWrite, account: &Selector) -> Result<(Way, String), String> {
     let target = write.target.to_string();
     let undo = write
         .undo()
@@ -137,7 +142,7 @@ pub fn price_undo(write: &PriceWrite, account: &str) -> Result<(Way, String), St
         Undo::Clear { if_revision } => (
             Way::PriceClear {
                 target,
-                account: account.to_string(),
+                account: account.clone(),
                 if_revision,
             },
             "undoes it".to_string(),
@@ -159,14 +164,14 @@ pub fn price_undo(write: &PriceWrite, account: &str) -> Result<(Way, String), St
 /// offer ([`crate::refusal`]).
 pub fn price_set_way(
     target: String,
-    account: &str,
+    account: &Selector,
     value: &acquisition_plan::price::Buyout,
     if_revision: Option<i64>,
 ) -> Way {
     let price = value.price();
     Way::PriceSet {
         target,
-        account: account.to_string(),
+        account: account.clone(),
         kind: value.kind().to_string(),
         amount: price.map(|p| p.amount.to_string()),
         currency: price.map(|p| p.currency.clone()),
@@ -186,7 +191,7 @@ pub fn policy<'a>(written: &'a PolicyWritten, surface: &dyn Surface) -> Receipt<
 /// later one; or why nothing does: a prior this build cannot read is no
 /// value its door would write.
 pub fn policy_undo(written: &PolicyWritten) -> Result<(Way, String), String> {
-    let account = written.target.account.clone();
+    let account = written.target.selector.clone();
     let Some(prior) = &written.prior else {
         return Ok((
             Way::PolicyClear {
@@ -228,7 +233,7 @@ pub fn policy_cleared_undo(cleared: &PolicyCleared) -> Result<(Way, String), Str
     };
     Ok((
         Way::PolicySet {
-            account: cleared.target.account.clone(),
+            account: cleared.target.selector.clone(),
             value: prior.value.clone(),
             if_revision: 0,
             replace: true,

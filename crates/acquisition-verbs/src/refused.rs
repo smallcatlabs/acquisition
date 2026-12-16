@@ -6,7 +6,7 @@
 //! disk; a redesign of what a row says is additive on this object.
 
 use crate::refusal::{Pointed, Way};
-use acquisition_store::{Refused, Store};
+use acquisition_store::{Refused, Selector, Store};
 use serde::Serialize;
 
 /// The refused bodies listed: at most `limit`, newest first.
@@ -46,7 +46,7 @@ impl RefusedBodies {
     /// refused as `refused_body_not_found`, the kind `show` gives an id
     /// it cannot find (`item_not_found`), in the request's words (C143),
     /// offering the list as `account`'s, which each surface spells.
-    pub fn one(store: &Store, id: i64, now: i64, account: &str) -> anyhow::Result<Refused> {
+    pub fn one(store: &Store, id: i64, now: i64, account: &Selector) -> anyhow::Result<Refused> {
         match store.refused(id)? {
             Some(row) => Ok(row.aged(now)),
             None => Err(Pointed {
@@ -54,7 +54,7 @@ impl RefusedBodies {
                 message: format!("no refused body with id {id}; their list names each by its id"),
                 ways: vec![(
                     Way::RefusedBodies {
-                        account: account.to_string(),
+                        account: account.clone(),
                     },
                     "the refused bodies, each with its id".to_string(),
                 )],

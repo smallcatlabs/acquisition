@@ -46,6 +46,7 @@ use acquisition_protocol::realm::Realm;
 use acquisition_search::answer::{Request, Scope};
 use acquisition_search::error::Offered;
 use acquisition_search::{SearchError, corpus};
+use acquisition_store::Selector;
 use serde_json::{Map, Value, json};
 
 use crate::fault::Fault;
@@ -56,14 +57,14 @@ use crate::fault::Fault;
 #[derive(Debug, Clone, PartialEq)]
 pub enum Way {
     /// The refused request again, its account named `account`.
-    Again { account: String },
+    Again { account: Selector },
     /// A search, as the search tool and `acq search --request` read one.
     Search(Box<Request>),
     /// The language described, asked with `names`: none for the index.
     Describe { names: Vec<String> },
     /// The tabs of one league.
     Tabs {
-        account: String,
+        account: Selector,
         realm: Realm,
         league: String,
     },
@@ -71,7 +72,7 @@ pub enum Way {
     /// cut to `max_requests` where it carries one (C42: a next step of a
     /// plan compiled under a budget carries the budget).
     RefreshPlan {
-        account: String,
+        account: Selector,
         realm: Realm,
         league: String,
         max_requests: Option<NonZeroU64>,
@@ -83,7 +84,7 @@ pub enum Way {
     /// never one it compiles from a scope, sends none
     /// ([`Surface::request`]).
     RefreshApply {
-        account: String,
+        account: Selector,
         realm: Realm,
         league: String,
         plan: Option<String>,
@@ -93,13 +94,13 @@ pub enum Way {
     /// neither is named (a receipt whose counts could not be read).
     PriceShow {
         target: String,
-        account: String,
+        account: Selector,
         realm: Option<Realm>,
         league: Option<String>,
     },
     /// One league's pricing state, every row listed.
     PriceStatus {
-        account: String,
+        account: Selector,
         realm: Realm,
         league: String,
     },
@@ -109,7 +110,7 @@ pub enum Way {
     /// ([`crate::receipt`]).
     PriceSet {
         target: String,
-        account: String,
+        account: Selector,
         kind: String,
         amount: Option<String>,
         currency: Option<String>,
@@ -118,25 +119,25 @@ pub enum Way {
     /// One target's price row cleared at `if_revision`. A receipt's undo.
     PriceClear {
         target: String,
-        account: String,
+        account: Selector,
         if_revision: i64,
     },
     /// The account's sync policy written as `value` over `if_revision`
     /// (0: a create), whole where `replace`, else the realms it names. A
     /// receipt's undo, and a conflict's write again.
     PolicySet {
-        account: String,
+        account: Selector,
         value: Value,
         if_revision: i64,
         replace: bool,
     },
     /// The account's sync policy cleared at `if_revision`. A receipt's
     /// undo, and a conflict's clear again.
-    PolicyClear { account: String, if_revision: i64 },
+    PolicyClear { account: Selector, if_revision: i64 },
     /// A job submitted as a client submits one: its kind and its params,
     /// as `account` where one is named. A failed job's way on (C165).
     Submit {
-        account: Option<String>,
+        account: Option<Selector>,
         kind: String,
         params: Value,
     },
@@ -151,18 +152,21 @@ pub enum Way {
     Accounts,
     /// An account's sync policy shown, with its revision: what lists every
     /// league a policy covers, and names a value this build cannot read.
-    PolicyShow { account: String },
+    PolicyShow { account: Selector },
     /// The currency table this build ships, every word listed.
     Currencies,
     /// The bodies the store refused as malformed, listed with their ids.
-    RefusedBodies { account: String },
+    RefusedBodies { account: Selector },
     /// The saved searches listed, each with its id; every one under
     /// `expand`.
     SavedSearches { expand: bool },
     /// One saved search shown, by its id.
     SavedSearchShow { id: String },
     /// One saved search run, by its id, as `account` where one is named.
-    SavedSearchRun { id: String, account: Option<String> },
+    SavedSearchRun {
+        id: String,
+        account: Option<Selector>,
+    },
     /// A saved search written: the one write shape, whole. A receipt's
     /// undo, and a conflict's write again.
     SavedSearchSet(Box<crate::saved::Set>),
@@ -448,7 +452,7 @@ pub fn fault_ways(fault: &Fault, repeats_from_its_start: bool) -> Vec<(Way, Stri
     let mut offers = Vec::new();
     // a league the policy does not cover: the plan of each it does
     if let Fault::NotCovered {
-        username,
+        selector,
         realm,
         covered,
         ..
@@ -460,7 +464,7 @@ pub fn fault_ways(fault: &Fault, repeats_from_its_start: bool) -> Vec<(Way, Stri
         offers.extend(named.iter().map(|league| {
             (
                 Way::RefreshPlan {
-                    account: username.clone(),
+                    account: selector.clone(),
                     realm: *realm,
                     league: league.clone(),
                     max_requests: None,
@@ -475,7 +479,7 @@ pub fn fault_ways(fault: &Fault, repeats_from_its_start: bool) -> Vec<(Way, Stri
     // a plan whose policy moved: the plan compiled again, as the account
     // and in the scope it was applied in
     if let Fault::Replan {
-        username,
+        selector,
         realm,
         league,
         max_requests,
@@ -484,7 +488,7 @@ pub fn fault_ways(fault: &Fault, repeats_from_its_start: bool) -> Vec<(Way, Stri
     {
         offers.push((
             Way::RefreshPlan {
-                account: username.clone(),
+                account: selector.clone(),
                 realm: *realm,
                 league: league.clone(),
                 max_requests: *max_requests,
@@ -499,15 +503,20 @@ pub fn fault_ways(fault: &Fault, repeats_from_its_start: bool) -> Vec<(Way, Stri
     // read: the policy shown, as the account it was refused for
     let policy = match fault {
         Fault::NotCovered {
-            username, covered, ..
-        } if covered.len() > acquisition_store::bound::LISTED => Some(username),
-        Fault::UnreadablePolicy { username, .. } => Some(username),
+            username,
+            selector,
+            covered,
+            ..
+        } if covered.len() > acquisition_store::bound::LISTED => Some((username, selector)),
+        Fault::UnreadablePolicy {
+            username, selector, ..
+        } => Some((username, selector)),
         _ => None,
     };
-    offers.extend(policy.map(|username| {
+    offers.extend(policy.map(|(username, selector)| {
         (
             Way::PolicyShow {
-                account: username.clone(),
+                account: selector.clone(),
             },
             format!("the sync policy of {username}, with its revision"),
         )
@@ -527,20 +536,12 @@ pub fn fault_ways(fault: &Fault, repeats_from_its_start: bool) -> Vec<(Way, Stri
         Fault::AmbiguousAccount { candidates } => candidates.as_slice(),
         _ => &[],
     };
-    offers.extend(rows.iter().map(|row| {
-        // a name two rows share picks neither: such a row by its id,
-        // where the resolver's own comparison finds the names equal
-        // (case aside), so the offer picks one (C210)
-        let shared = rows
-            .iter()
-            .filter(|r| acquisition_store::same_name(&r.username, &row.username))
-            .count()
-            > 1;
-        let name = match (&row.uuid, shared) {
-            (Some(uuid), true) => uuid,
-            _ => &row.username,
-        };
-        (
+    // each row by the words that pick it alone, as the index's maker
+    // gave them (#479; C210: a name two rows match picks neither, and the
+    // row is offered by its id); a row no words pick is offered no retry
+    offers.extend(rows.iter().filter_map(|row| {
+        let name = row.selector.as_ref()?;
+        Some((
             Way::Again {
                 account: name.clone(),
             },
@@ -548,7 +549,7 @@ pub fn fault_ways(fault: &Fault, repeats_from_its_start: bool) -> Vec<(Way, Stri
                 true => format!("the same request from its start, as {name}"),
                 false => format!("the same request as {name}"),
             },
-        )
+        ))
     }));
     // after the request as each name: the list the names come from
     if let Fault::UnknownAccount { .. } = fault {
@@ -677,7 +678,7 @@ fn finding(m: &Missing) -> Vec<(Way, String)> {
     ways.push((
         Way::Search(Box::new(Request {
             scope: Scope {
-                account: Some(m.account.clone()),
+                account: Some(m.account.to_string()),
                 realm: Some(corpus::Realm::One(m.realm.as_str().to_string())),
                 ..Scope::default()
             },

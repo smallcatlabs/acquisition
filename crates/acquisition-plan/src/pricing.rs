@@ -53,8 +53,8 @@ use std::str::FromStr;
 
 use acquisition_protocol::realm::Realm;
 use acquisition_store::{
-    AnnotationError, AnnotationRow, Annotations, FactAddress, IntentValue, Provenance, Store,
-    check_value,
+    AnnotationError, AnnotationRow, Annotations, FactAddress, IntentValue, Provenance, Selector,
+    Store, check_value,
 };
 use anyhow::{Context, Result, bail};
 use serde::Serialize;
@@ -128,7 +128,7 @@ pub enum RefusedKind {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Shown {
     pub target: PriceTarget,
-    pub account: String,
+    pub account: Selector,
 }
 
 /// A refused write as it would land now: its target, the account it ran
@@ -136,7 +136,7 @@ pub struct Shown {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Retry {
     pub target: PriceTarget,
-    pub account: String,
+    pub account: Selector,
     pub value: Option<Buyout>,
     pub if_revision: i64,
 }
@@ -152,7 +152,7 @@ pub struct Retry {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Missing {
     pub target: PriceTarget,
-    pub account: String,
+    pub account: Selector,
     pub realm: Realm,
     pub league: String,
     /// The realms and leagues the facts hold the target in, if any, this
@@ -176,7 +176,7 @@ impl Refused {
                 message,
                 Some(Box::new(Shown {
                     target: target.clone(),
-                    account: asked.account.to_string(),
+                    account: asked.account.clone(),
                 })),
             ),
             Shows::Nothing(message) => (message, None),
@@ -191,7 +191,7 @@ impl Refused {
         let retry = retry_at.map(|if_revision| {
             Box::new(Retry {
                 target: target.clone(),
-                account: asked.account.to_string(),
+                account: asked.account.clone(),
                 value: match asked.verb {
                     Verb::Set(value) => Some(value.clone()),
                     Verb::Clear => None,
@@ -367,7 +367,7 @@ pub fn held_places(store: &Store, target: &PriceTarget) -> Result<Vec<(Realm, St
 fn several_places(
     target: &PriceTarget,
     places: &[(Realm, String)],
-    account: &str,
+    account: &Selector,
 ) -> anyhow::Error {
     let held = places
         .iter()
@@ -377,7 +377,7 @@ fn several_places(
     anyhow::Error::new(Refused {
         kind: RefusedKind::Several(Box::new(Several {
             target: target.clone(),
-            account: account.to_string(),
+            account: account.clone(),
             places: places.to_vec(),
         })),
         message: format!(
@@ -391,7 +391,7 @@ fn several_places(
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Several {
     pub target: PriceTarget,
-    pub account: String,
+    pub account: Selector,
     pub places: Vec<(Realm, String)>,
 }
 
@@ -449,7 +449,7 @@ fn not_on_record(
     r: &ListingReport,
     target: &PriceTarget,
     own_row: Option<i64>,
-    account: &str,
+    account: &Selector,
 ) -> anyhow::Error {
     let here_realm = r.header.realm;
     let elsewhere: Vec<(Realm, String)> = held_places(store, target)
@@ -499,7 +499,7 @@ fn not_on_record(
     anyhow::Error::new(Refused {
         kind: RefusedKind::NotFound(Box::new(Missing {
             target: target.clone(),
-            account: account.to_string(),
+            account: account.clone(),
             realm: here_realm,
             league: r.header.league.clone(),
             elsewhere,
@@ -520,8 +520,9 @@ pub struct Bound {
 /// `price show <target>`: one target's view, in the league the facts hold
 /// it in unless one is named, each item set under `bound`, the ages its
 /// text says in words at the answer's time ([`ShowView::aged`]). `account` is
-/// the resolved account's name, the scope a refusal's offers carry
-/// (`not_on_record`).
+/// what a command names the resolved account by, the scope a refusal's
+/// offers carry (`not_on_record`; #479, a printed command runs as
+/// printed).
 #[allow(clippy::too_many_arguments)]
 pub fn show(
     store: &Store,
@@ -530,7 +531,7 @@ pub fn show(
     realm: Option<Realm>,
     league: Option<&str>,
     bound: Bound,
-    account: &str,
+    account: &Selector,
 ) -> Result<ShowView> {
     let target = read_target(target)?;
     // neither named: where the facts hold it, one place read there and
@@ -590,7 +591,7 @@ pub fn list(
     realm: Option<Realm>,
     league: Option<&str>,
     args: &ListArgs,
-    account: &str,
+    account: &Selector,
 ) -> Result<ListView> {
     const SIDES: [&str; 4] = ["game", "manual", "none", "unresolved"];
     let effective = match args.effective.as_deref() {
@@ -747,7 +748,7 @@ impl Expect {
 fn current_revision(
     annotations: &Annotations,
     target: &PriceTarget,
-    account: &str,
+    account: &Selector,
 ) -> Result<Option<i64>> {
     let (scope, key) = target.address()?;
     let Some(row) = annotations.get(scope, &key, BUYOUT_KIND)? else {
@@ -757,7 +758,7 @@ fn current_revision(
         return Err(anyhow::Error::new(Refused {
             kind: RefusedKind::Blind(Box::new(Shown {
                 target: target.clone(),
-                account: account.to_string(),
+                account: account.clone(),
             })),
             message: format!(
                 "{target} holds a value this build cannot read (revision {}: {e}); \
@@ -797,7 +798,7 @@ enum Verb<'a> {
 /// offer repeats ([`Retry`]).
 struct Asked<'a> {
     verb: Verb<'a>,
-    account: &'a str,
+    account: &'a Selector,
 }
 
 /// A write refused for the row's state, in the verb's words: a live row
@@ -1076,7 +1077,7 @@ pub fn set(
     currency: Option<&str>,
     expect: Expect,
     provenance: &Provenance,
-    account: &str,
+    account: &Selector,
 ) -> Result<SetReceipt> {
     let target = read_target(target)?;
     let value = read_buyout(kind, amount, currency)?;
@@ -1131,7 +1132,7 @@ pub fn clear(
     target: &str,
     expect: Expect,
     provenance: &Provenance,
-    account: &str,
+    account: &Selector,
 ) -> Result<ClearReceipt> {
     let target = read_target(target)?;
     let asked = Asked {

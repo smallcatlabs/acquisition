@@ -15,6 +15,7 @@ use acquisition_protocol::protocol::{
     ErrorKind, LIST_LIMIT_MAX, ListCounts, ListState, Request, Response,
 };
 use acquisition_protocol::status::Closure;
+use acquisition_store::Selector;
 use acquisition_store::bound::{LISTED, bounded};
 use acquisition_store::jobs::{Persisted, PersistedJob, PersistedRecord};
 use serde::Serialize;
@@ -707,8 +708,9 @@ pub fn way_on(
     else {
         return None;
     };
+    // the job's account as the daemon reported it, repeated as given
     let submit = |kind: &str, params: Value| Way::Submit {
-        account: account.map(str::to_string),
+        account: account.map(Selector::typed),
         kind: kind.to_string(),
         params,
     };
