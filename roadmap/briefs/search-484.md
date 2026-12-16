@@ -3,7 +3,7 @@
 ## Goal
 Today a typed number with more digits than a float holds is rounded
 before it is compared: `ilvl=84.000000000000001` matches an item level
-of 84 and its `<` does not (#484). When this step is done:
+of 84 (#484). When this step is done:
 - every number a query holds, typed or sent as a tree, is held to one
   rule said in words;
 - a value typed for a text field is the text that was typed;
@@ -22,7 +22,6 @@ closes #484.
   - a weight asks its own rule first;
   - `check_numbers` is the one walk over a tree's numbers.
 
-  Take its list of the tests that changed.
 - `8e02bd581`, its revert, for why: the borrowed displayed rule
   refused numbers the tool writes.
 - Rulings:
@@ -43,9 +42,7 @@ closes #484.
   - `json.rs`: `value_from`, `number_from`;
   - `bind.rs`: `field`, `test`, `text_test`;
   - `derive.rs`: `int`, `read_reqlevel`.
-- CI: read the last run of each gate on `main` by
-  `gh run list --branch main --workflow "Gate (Linux)" --limit 1`, then
-  the same for `Gate (Windows)`.
+- CI: the last run of each gate on `main`, by `TEMPLATE.md`'s command.
 
 ## Decisions
 1. **One rule.** A number is at most ten whole digits (leading zeroes
@@ -59,9 +56,8 @@ closes #484.
      values (a pair's mean, `experience`) carry a fifth that a person
      types back.
    - A weight asks `weight_reads` first and keeps its own refusal.
-   - `describe` says the rule where it tells a reader what a number
-     is, as `81a2a375` had it say its own, and the two CLI goldens
-     that hold `describe` move with it.
+   - `describe` says the rule, as `81a2a375` had it say its own, and
+     its two CLI goldens move.
 2. **The deriver holds `ilvl`, `stack` and `reqlevel` to ten whole
    digits.** A wider value in a body is unread under its field
    (`Part::Field`), which is what a non-whole value gets there today
@@ -70,9 +66,8 @@ closes #484.
      key digests every source (`build.rs`), so none is decoded stale.
    - So every bucket value is one the rule reads, and every route is
      printed.
-   - `DERIVATION` (`corpus.rs`) moves by its own rule, since such a
-     body now derives to another item. The goldens that print it
-     regenerate, and their diff is that number alone.
+   - `DERIVATION` (`corpus.rs`) moves, by its own rule. The goldens
+     that print it regenerate, their diff that number alone.
 3. **A text operand is its spelling.** Where a text field's operand
    lexes as a number, its value is that token's source text and nothing
    beyond it.
@@ -114,7 +109,7 @@ closes #484.
   `git grep -n -B2 -e 'Kind::Text,' -e 'Kind::Handle,' -- crates/acquisition-search/src/bind.rs`
 - The tests that draw or pin wide numbers:
   `git grep -n -e 'any::<i64>' -e 'any::<f64>' -e 'two_63' -- ':(glob)crates/acquisition-search/tests/**'`
-- The tests `81a2a375` changed: its message, and
+- The tests `81a2a375` changed, to take as a list: its message, and
   `git show --stat --format= 81a2a375 -- ':(glob)crates/*/tests/**'`.
 - The texts that state a rule:
   `git grep -n -e 'four decimal' -e 'ten whole' -- ':(glob)crates/*/tests/**' ':(glob)*-REFERENCE.md'`
@@ -150,15 +145,14 @@ closes #484.
 - What has its own rule: stored-item derivation (but decision 2),
   price arithmetic, a count's bound such as `holds`, the weight limits,
   what `template::read` computes, the displayed rule.
-- The trade door and the forms, which are `search-484-doors`.
-- `crates/acquisition-daemon/`, and every file another session holds.
+- The trade door and the forms (`search-484-doors`), and the daemon.
 
 ## Rules
 `TEMPLATE.md`, and:
 - Before the gate,
   `ACQ_CASES=full PROPTEST_RNG_SEED=<n> cargo nextest run -p acquisition-search --all-targets`
-  with three seeds. CI draws the generated cases in full, the local
-  gate a share: `git grep -n ACQ_CASES -- .github crates/acquisition-search/tests`.
+  with three seeds: CI draws the generated cases in full, the local
+  gate a share.
 - One heavy job at a time on this machine.
 - Any `acq` runs in a mock world under your scratch.
 - Do not push, and do not close an issue.
