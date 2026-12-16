@@ -226,6 +226,91 @@ fn c210_a_sessions_index_writes_find_the_entry_by_its_id_never_by_a_shared_name(
     );
 }
 
+/// #479 and C51 (an account is selected exactly): for every entry of each
+/// staged index, the maker gives none or words that resolve to that
+/// entry alone, so a command printed with them runs as printed. Each
+/// case names what the maker gives, the username where it picks one
+/// account and the id where it does not, and none for an entry no words
+/// pick: an id-less `Alice` beside `Alice#1`, whose bare name `Alice`
+/// also matches.
+#[test]
+fn c51_a_selector_resolves_to_the_entry_it_was_made_for() {
+    /// A case's name, how its index is staged, and each entry's name
+    /// beside the words the maker gives it.
+    type Case = (
+        &'static str,
+        fn(&mut Index),
+        &'static [(&'static str, Option<&'static str>)],
+    );
+    let cases: [Case; 5] = [
+        (
+            "two of one name",
+            |idx| {
+                idx.record_login("Twin#1", "u-a", true, 1).unwrap();
+                idx.record_login("Twin#1", "u-b", true, 2).unwrap();
+            },
+            &[("Twin#1", Some("u-a")), ("Twin#1", Some("u-b"))],
+        ),
+        (
+            "two differing in case",
+            |idx| {
+                idx.record_login("Case#1", "u-a", true, 1).unwrap();
+                idx.record_login("case#1", "u-b", true, 2).unwrap();
+            },
+            &[("Case#1", Some("u-a")), ("case#1", Some("u-b"))],
+        ),
+        (
+            "a bare name beside name#1",
+            |idx| {
+                idx.record_login("Bare", "u-a", true, 1).unwrap();
+                idx.record_login("Bare#1", "u-b", true, 2).unwrap();
+            },
+            &[("Bare", Some("u-a")), ("Bare#1", Some("Bare#1"))],
+        ),
+        (
+            "an entry with no id",
+            |idx| {
+                leftover(idx, "Old#9", true, 1);
+                idx.record_login("Bob#5", "u-b", true, 2).unwrap();
+            },
+            &[("Old#9", Some("Old#9")), ("Bob#5", Some("Bob#5"))],
+        ),
+        (
+            "an id-less Alice beside Alice#1",
+            |idx| {
+                leftover(idx, "Alice", true, 1);
+                idx.record_login("Alice#1", "u-b", true, 2).unwrap();
+            },
+            &[("Alice", None), ("Alice#1", Some("Alice#1"))],
+        ),
+    ];
+    for (case, stage, expected) in cases {
+        let temp = tempfile::tempdir().unwrap();
+        let mut idx = Index::load(temp.path()).unwrap();
+        stage(&mut idx);
+        let made: Vec<(&str, Option<String>)> = idx
+            .entries()
+            .iter()
+            .map(|e| {
+                let selector = idx.selector(e);
+                if let Some(selector) = &selector {
+                    assert_eq!(
+                        idx.resolve(Some(selector.as_str())),
+                        Ok(e),
+                        "{case}: {selector} picks {e:?} alone"
+                    );
+                }
+                (e.username.as_str(), selector.map(|s| s.to_string()))
+            })
+            .collect();
+        let expected: Vec<(&str, Option<String>)> = expected
+            .iter()
+            .map(|(name, words)| (*name, words.map(str::to_string)))
+            .collect();
+        assert_eq!(made, expected, "{case}");
+    }
+}
+
 /// C224 (a keyring entry is filed under its account's id): an index an
 /// earlier build wrote, whose entries name keyring items by
 /// `keyring_name` or `keyring_names`, reads with both ignored, and the

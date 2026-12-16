@@ -326,6 +326,57 @@ pub fn account_matches(selector: &str, username: &str, uuid: Option<&str>) -> bo
         || uuid == Some(selector)
 }
 
+/// The words a printed command names one account by (#479): what
+/// `--account` and a request's `account` take, which [`Index::resolve`]
+/// reads. It serializes as the string it holds, so a document that
+/// carries one has the shape a username had.
+///
+/// It has two makers, so the compiler lists every place a command's
+/// account is named. [`Index::selector`] makes one for an account the
+/// index holds: the words that resolve to that account alone. And
+/// [`Selector::typed`] carries words a person or a request typed, or a
+/// job's account as the daemon reports it, which name what they name
+/// and are repeated as given. A site with the account's entry in hand
+/// takes the first; the second is for words no index stands behind.
+#[derive(Clone, PartialEq, Eq, Serialize)]
+#[serde(transparent)]
+pub struct Selector(String);
+
+impl Selector {
+    /// Words a person or a request typed, carried as typed: repeated as
+    /// given, never checked against an index (that is
+    /// [`Index::selector`]'s).
+    pub fn typed(words: impl Into<String>) -> Selector {
+        Selector(words.into())
+    }
+
+    /// The words, to read.
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl std::ops::Deref for Selector {
+    type Target = str;
+
+    fn deref(&self) -> &str {
+        &self.0
+    }
+}
+
+/// Read as the string it holds, as it serializes.
+impl std::fmt::Debug for Selector {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Debug::fmt(&self.0, f)
+    }
+}
+
+impl std::fmt::Display for Selector {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
 /// Whether two usernames are one name to a selector: equal, case aside.
 /// The comparison [`account_matches`] makes of a whole name, so two
 /// entries it finds equal are told apart by their ids alone (C210, an
@@ -546,6 +597,22 @@ impl Index {
                 }
             }
         }
+    }
+
+    /// The words a printed command names `entry` by (#479, C51: an
+    /// account is selected exactly): its username where [`Self::resolve`]
+    /// gives that entry for it, else its id where resolving the id gives
+    /// that entry, else none, for an entry no words pick alone (one with
+    /// no id whose name another entry's name matches). Asked of the
+    /// resolver, so it repeats none of its comparisons, and true of the
+    /// index as it stands: a later login can make a printed name match
+    /// two, which is then refused with each account's own words.
+    pub fn selector(&self, entry: &AccountEntry) -> Option<Selector> {
+        [Some(entry.username.as_str()), entry.uuid.as_deref()]
+            .into_iter()
+            .flatten()
+            .find(|words| self.resolve(Some(words)).is_ok_and(|found| found == entry))
+            .map(|words| Selector(words.to_string()))
     }
 
     /// C144 (the account index is written atomically, synced): the whole

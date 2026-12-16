@@ -1340,8 +1340,8 @@ pub use corpus::{
     RealmScope, Revision, StashListing, release,
 };
 pub use index::{
-    AccountEntry, FactsBinding, HoldsAccountFacts, Index, Resolve, account_matches, index_path,
-    same_name,
+    AccountEntry, FactsBinding, HoldsAccountFacts, Index, Resolve, Selector, account_matches,
+    index_path, same_name,
 };
 pub use snapshot::{
     BUYOUT_KIND, CharacterSnapshot, Fetched, ItemSnapshot, ListingBasis, PricingFrame,
