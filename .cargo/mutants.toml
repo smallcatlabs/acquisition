@@ -12,7 +12,8 @@
 # Each mutant is judged by the daemon package's own tests, the lowest crate
 # that holds the limiter and the choke point (C122, a behaviour pinned once at the
 # lowest crate that holds it). A mutant those tests miss is pinned there as
-# a test, or listed below with its reason or issue. A mutant that hangs the
+# a test, or listed below with its reason or issue; where it lives because
+# nothing reads the code it changes, that code is removed. A mutant that hangs the
 # suite (a step that never starts a send) is reported as a timeout, and counts as
 # caught.
 #
