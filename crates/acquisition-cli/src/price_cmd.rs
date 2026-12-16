@@ -32,7 +32,8 @@
 
 use acquisition_plan::game_side::{GamePrice, Source};
 use acquisition_plan::listing::{
-    Facts, GameText, ListView, Listing, ListingReport, Relation, ReportHeader, ShowView, Side,
+    Facts, GameText, ListView, Listing, ListingReport, NotKnown, Relation, ReportHeader, ShowView,
+    Side, Visibility,
 };
 use acquisition_plan::price::{Buyout, PriceTarget, PriceWrite};
 use acquisition_plan::pricing::{self, Expect, ListArgs};
@@ -626,13 +627,13 @@ fn item_texts(l: &Listing) -> String {
     if let Some(n) = &g.note {
         out.push_str(&format!("      note {:?} reads {}\n", n.text, n.reading));
     }
-    if let Some(t) = &g.tab_name {
+    if let (Some(t), Ok(public)) = (&g.tab_name, tab_word(l.visibility())) {
         out.push_str(&format!(
             "      tab {} {:?} reads {}, {}{}\n",
             g.tab.as_deref().unwrap_or("?"),
             t.text,
             t.reading,
-            public_word(g.public),
+            public,
             g.substash_name
                 .as_deref()
                 .map(|n| format!("; substash {n:?}"))
@@ -654,14 +655,22 @@ fn item_texts(l: &Listing) -> String {
     out
 }
 
-/// Whether a tab whose name was read is public: as its listing gave it,
-/// or not known where no listing of the tab was received. Asked only of
-/// a tab read, so `None` is never a character's.
-fn public_word(public: Option<bool>) -> &'static str {
-    match public {
-        Some(true) => "public",
-        Some(false) => "not public",
-        None => "not known whether public: no listing of the tab was received",
+/// What a line says of the tab half (C80), by its place's visibility:
+/// where a tab's name was read, whether that tab is public, as its
+/// listing gave it or not known where no listing of it was received; and
+/// otherwise why no tab name was read.
+fn tab_word(visibility: Visibility) -> Result<&'static str, &'static str> {
+    match visibility {
+        Visibility::Public => Ok("public"),
+        Visibility::NotPublic => Ok("not public"),
+        Visibility::NotKnown(NotKnown::NotListed) => {
+            Ok("not known whether public: no listing of the tab was received")
+        }
+        Visibility::Folder => Err("a folder's name is never a price"),
+        Visibility::NoStash => Err("no stash to publish"),
+        Visibility::NotKnown(NotKnown::ParentNotOnRecord | NotKnown::NotHeld) => {
+            Err("the parent tab is not on record")
+        }
     }
 }
 
@@ -696,8 +705,8 @@ fn container_label(containers: &[Listing], c: &Listing) -> String {
     }
     // a tab read says whether it is public, known or not; a character
     // has no tab to say it of
-    if c.game.tab_name.is_some() {
-        notes.push(public_word(c.game.public).to_string());
+    if let Ok(public) = tab_word(c.visibility()) {
+        notes.push(public.to_string());
     }
     if c.subject.league_unknown {
         notes.push("league unknown".into());
@@ -942,35 +951,16 @@ fn render_show(view: &ShowView, now: i64, bound: pricing::Bound, account: &str) 
     if let Some(n) = &g.note {
         out.push_str(&format!("  note {:?} reads {}\n", n.text, n.reading));
     }
-    match &g.tab_name {
-        Some(t) => out.push_str(&format!(
-            "  tab {} {:?} reads {}, {}\n",
+    match (&g.tab_name, tab_word(l.visibility())) {
+        (Some(t), Ok(public)) => out.push_str(&format!(
+            "  tab {} {:?} reads {}, {public}\n",
             g.tab.as_deref().unwrap_or("?"),
             t.text,
             t.reading,
-            public_word(g.public)
         )),
-        None => {
-            let why = if s
-                .tab_type
-                .as_deref()
-                .is_some_and(acquisition_store::is_folder_type)
-            {
-                "a folder's name is never a price"
-            } else if matches!(
-                s.target,
-                PriceTarget::Character { .. } | PriceTarget::Item { .. }
-            ) && g.substash_name.is_none()
-                && s.location
-                    .as_ref()
-                    .is_none_or(|t| matches!(t, PriceTarget::Character { .. }))
-            {
-                "no stash to publish"
-            } else {
-                "the parent tab is not on record"
-            };
-            out.push_str(&format!("  no tab name read: {why}\n"));
-        }
+        (_, Err(why)) => out.push_str(&format!("  no tab name read: {why}\n")),
+        // the visibility is read from the tab's name: never met
+        (None, Ok(_)) => {}
     }
     if let Some(n) = &g.substash_name {
         out.push_str(&format!(

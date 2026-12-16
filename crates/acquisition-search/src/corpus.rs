@@ -535,7 +535,7 @@ impl Held {
             public,
             site,
         } = joined;
-        (self.price, self.place.public, self.site) = (price, public, site);
+        (self.price, self.place.public, self.site) = (price, public.flag(), site);
     }
 }
 
@@ -3420,7 +3420,7 @@ pub(crate) mod tests {
             location,
             crate::price::Joined {
                 price,
-                public: None,
+                public: crate::price::TabPublic::Uncovered,
                 site: crate::price::Sited::uncovered(),
             },
         )

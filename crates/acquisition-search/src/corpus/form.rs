@@ -2708,7 +2708,7 @@ mod tests {
     use crate::category::Category;
     use crate::class::Classed;
     use crate::derive::{Facts, Part, Unread, derive};
-    use crate::price::{Column, Joined, Priced, Sited};
+    use crate::price::{Column, Joined, Priced, Sited, TabPublic};
 
     /// An item of every kind of value a segment holds: strings of each
     /// role, lines over rows, properties with pieces and values,
@@ -2896,7 +2896,7 @@ mod tests {
                 kind: "none".to_string(),
                 why: "a note".to_string(),
             },
-            public: None,
+            public: TabPublic::Uncovered,
             site: Sited::Search,
         };
         let elsewhere: Box<[(u32, Option<String>)]> =

@@ -148,6 +148,7 @@
 
 use std::borrow::Cow;
 
+use acquisition_plan::listing::Visibility;
 use serde::Serialize;
 
 use crate::bind::{Atom, BProbe, Bound, NumTest, SortKey, Term, Thing, WeighedKey};
@@ -157,6 +158,7 @@ use crate::derive::{NumberAt, Part, Slot, Unread};
 use crate::exact::Exact;
 pub(crate) use crate::group::Truth;
 use crate::group::{Asked, Group};
+use crate::price::TabPublic;
 use crate::pseudo::{self, Valued};
 use crate::readings::Readings;
 use crate::sockets::{self, Counted};
@@ -384,13 +386,30 @@ fn unread_for(held: ItemRef<'_>, thing: Thing) -> Vec<Cow<'_, Unread>> {
         }
         // a stash item's tab is public or not as the listing state reads
         // it, joined with the price: where no listing state lists the
-        // item its price says why, and that is this field's reason too
-        // (C117); a character's item lacks it
-        (Thing::TabPublic, _)
-            if held.place().kind() == "stash" && held.place().public().is_none() =>
-        {
-            held.price().unread().into_iter().collect()
-        }
+        // item, or the listing state does not know, its price says why
+        // where it is open, and that is this field's reason too (C117); a
+        // character's item, a removed one and a folder's lack it
+        (Thing::TabPublic, _) => match held.place().tab_public() {
+            TabPublic::Listed(
+                Visibility::Public
+                | Visibility::NotPublic
+                | Visibility::NoStash
+                | Visibility::Folder,
+            )
+            | TabPublic::Removed => Vec::new(),
+            TabPublic::Listed(Visibility::NotKnown(_)) => {
+                held.price().unread().into_iter().collect()
+            }
+            // an item no listing state covers on a character lacks it,
+            // as a covered one does
+            TabPublic::Uncovered => {
+                if held.place().kind() == "stash" {
+                    held.price().unread().into_iter().collect()
+                } else {
+                    Vec::new()
+                }
+            }
+        },
         // what the item search shows is the plan's rule's, joined with the
         // price: what left it open is its own reason, made once there
         // (`price.rs`)
@@ -457,7 +476,15 @@ pub(crate) fn texts(held: ItemRef<'_>, thing: Thing) -> Vec<&str> {
             .collect(),
         Thing::TabType if place.kind() == "stash" => one(place.tab_type()),
         // GGG's yes or no, as the closed set spells it (C117)
-        Thing::TabPublic => place.public().map(yes_no).into_iter().collect(),
+        Thing::TabPublic => match place.tab_public() {
+            TabPublic::Listed(Visibility::Public) => vec![yes_no(true)],
+            TabPublic::Listed(Visibility::NotPublic) => vec![yes_no(false)],
+            TabPublic::Listed(
+                Visibility::NoStash | Visibility::Folder | Visibility::NotKnown(_),
+            )
+            | TabPublic::Removed
+            | TabPublic::Uncovered => Vec::new(),
+        },
         Thing::TabRemoveOnly => place.remove_only().map(yes_no).into_iter().collect(),
         // the plan's rule's word (C117); a removed item lacks it
         Thing::Site => held.site().word().into_iter().collect(),

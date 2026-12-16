@@ -42,9 +42,10 @@
 //!   the site acts on only in a word the site reads, a price in a word it
 //!   is recorded not to read ([`SITE_UNREAD_WORDS`]) being a text that
 //!   does not read. No row asks either question itself.
-//! - **Where the listing state gives a stash item's tab no `public`**, no
-//!   listing state covers its place: [`Facts::of`] gives no facts, and the
-//!   caller says so as it says it of an item no listing state lists.
+//! - **Where the listing state does not know whether the index sees a
+//!   stash item's tab** ([`Visibility`]), no listing state covers its
+//!   place: [`Facts::of`] gives no facts, and the caller says so as it
+//!   says it of an item no listing state lists.
 
 /// The realm a fact names, as the listing state types it: re-exported so
 /// a caller fills [`Facts`] without linking the protocol crate.
@@ -52,7 +53,7 @@ pub use acquisition_protocol::realm::Realm;
 
 use crate::currency::CurrencyTable;
 use crate::game_side::{self, GamePrice, Source};
-use crate::listing::GameSide;
+use crate::listing::{GameSide, Visibility};
 use crate::price::{Amount, PriceTarget};
 
 /// The currency words the game reads that the site is recorded not to
@@ -303,8 +304,9 @@ impl<'a> Facts<'a> {
     /// realm, its place's target (`Subject::location`), a substash's tab's
     /// type, and its game side, its texts read by `table` as the listing
     /// state read them; with what the caller holds of the item itself.
-    /// None where the listing state gives a stash item's tab no `public`:
-    /// no listing state covers its place (the module doc).
+    /// The place is its [`Visibility`]'s, mapped onto [`Place`]. None
+    /// where that is not known, or a folder, or a substash's tab's type is
+    /// not on record: no listing state covers its place (the module doc).
     pub fn of(
         realm: Realm,
         location: &PriceTarget,
@@ -314,23 +316,27 @@ impl<'a> Facts<'a> {
         socketed: bool,
         stack: Stack<'a>,
     ) -> Option<Facts<'a>> {
-        let place = match location {
-            PriceTarget::Character { .. } => Place::Character,
-            PriceTarget::Item { .. } => return None,
-            PriceTarget::Tab { .. } | PriceTarget::Substash { .. } => {
-                let (Some(public), Some(name)) = (game.public, game.tab_name.as_ref()) else {
-                    return None;
-                };
-                let substash_of = match location {
-                    PriceTarget::Substash { .. } => Some(parent_type?),
-                    _ => None,
-                };
-                Place::Tab {
-                    public,
-                    name: Said::of(Source::TabName, &name.text, &name.reading, table),
-                    substash_of,
-                }
-            }
+        // a tab's visibility is read from its name, so where it is known
+        // the name is there
+        let tab = |public: bool| -> Option<Place<'a>> {
+            let name = game.tab_name.as_ref()?;
+            let substash_of = match location {
+                PriceTarget::Substash { .. } => Some(parent_type?),
+                PriceTarget::Tab { .. }
+                | PriceTarget::Item { .. }
+                | PriceTarget::Character { .. } => None,
+            };
+            Some(Place::Tab {
+                public,
+                name: Said::of(Source::TabName, &name.text, &name.reading, table),
+                substash_of,
+            })
+        };
+        let place = match Visibility::of(location, game, None) {
+            Visibility::NoStash => Place::Character,
+            Visibility::Public => tab(true)?,
+            Visibility::NotPublic => tab(false)?,
+            Visibility::Folder | Visibility::NotKnown(_) => return None,
         };
         let note = match (game.note_unread, &game.note) {
             (true, _) => Note::Unread,

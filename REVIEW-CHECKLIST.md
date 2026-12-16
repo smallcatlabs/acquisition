@@ -44,7 +44,7 @@ come from are whole at the commit `HISTORY.md` names for each slice.
 
 | Shape | Where it came back | Held by |
 | --- | --- | --- |
-| **A fall-through past an unreadable row.** An unreadable row never reached the effective price and let a game price through, by two doors; the C++ bug | plan 4b and its reviews; search step 9 | `c81_a_note_that_cannot_be_read_leaves_the_price_unresolved`; the override gated on `game.public` |
+| **A fall-through past an unreadable row.** An unreadable row never reached the effective price and let a game price through, by two doors; the C++ bug | plan 4b and its reviews; search step 9 | `c81_a_note_that_cannot_be_read_leaves_the_price_unresolved`; the override gated on the tab's visibility being `Visibility::Public` |
 | **Membership read off a missing coordinate.** A league-less character read as membership | plan 4's review | `a_league_less_characters_items_are_flagged_in_every_leagues_report` |
 | **A blind write over what this build cannot read.** | plan 5's review | `price_set_and_clear_refuse_a_row_this_build_cannot_read_unless_the_revision_is_named`; `c66_a_writer_s_rule_refuses_a_new_write_and_never_a_read` |
 | **A rename under an additive schema.** A count rename replaced keys under schema 1 | plan 4b's second review | `the_report_json_matches_the_committed_fixture` |

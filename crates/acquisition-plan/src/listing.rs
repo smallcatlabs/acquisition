@@ -76,7 +76,8 @@
 //! `metadata.public` being exactly `true` (absent from a listing received
 //! means not public); it is `None` where there is no stash to publish,
 //! and where no listing of the tab was received, so not known is never
-//! read as not public (C117). A note
+//! read as not public (C117). [`Visibility::of`] tells those states apart
+//! from what the report serializes, and every reader matches it. A note
 //! the store could not read — the body carries one that is no string
 //! (`ItemSnapshot::note_unread`) — is a statement of unknown content at
 //! the most specific level there is, so where the game side can speak —
@@ -302,7 +303,8 @@ pub struct GameSide {
     pub substash_name: Option<String>,
     /// The listing's `metadata.public`, exactly `true`; `None` where
     /// there is no stash to publish, and where no listing of the tab was
-    /// received (a tab fetched before it was ever listed).
+    /// received (a tab fetched before it was ever listed). Read through
+    /// [`Visibility::of`], which tells those apart.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub public: Option<bool>,
     /// A note or tab name that reads as a price or `skip` where the
@@ -314,6 +316,66 @@ pub struct GameSide {
     /// price is unresolved by it (the module doc).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub note_unread: bool,
+}
+
+/// Whether the trade index can see a place's tab (C81, C117): the one
+/// reading of a game side's `public`, whose `None` stands for several
+/// states, told apart by [`Visibility::of`] from what the report already
+/// serializes. A reader matches it, never `public` itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Visibility {
+    /// The tab whose name was read is public, as its listing gave it.
+    Public,
+    /// The tab whose name was read is not public, as its listing gave it.
+    NotPublic,
+    /// A character: there is no stash to publish.
+    NoStash,
+    /// A folder, whose name is never a price and which no index lists.
+    Folder,
+    /// Whether the index sees the place is not known: why.
+    NotKnown(NotKnown),
+}
+
+/// Why a place's [`Visibility`] is not known.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NotKnown {
+    /// The tab's name was read and no listing of the tab was received (a
+    /// tab fetched before it was ever listed), so it carries no flag.
+    NotListed,
+    /// A substash whose parent tab is not on record: no name was read.
+    ParentNotOnRecord,
+    /// A tab the frame does not hold, or an item's own target given as a
+    /// place: no name was read.
+    NotHeld,
+}
+
+impl Visibility {
+    /// The visibility of `place` from its `game` side and, where the
+    /// subject is a tab, its `tab_type`: a character's is
+    /// [`Visibility::NoStash`]; an item's own target given as a place is
+    /// not held, whatever its side says; a folder's is
+    /// [`Visibility::Folder`]; where a tab name was read, its listing's
+    /// flag, or not known without one; where none was, not known, the
+    /// parent missing at a substash and the tab not held elsewhere. An
+    /// item's subject carries no tab type, so for an item a folder is not
+    /// told from a tab the frame does not hold; neither is a place a live
+    /// item has, the planner never fetching a folder and a snapshot's
+    /// items sitting at its tabs ([`Frame::container`]).
+    pub fn of(place: &PriceTarget, game: &GameSide, tab_type: Option<&str>) -> Visibility {
+        let folder = tab_type.is_some_and(acquisition_store::is_folder_type);
+        match (place, folder, &game.tab_name, game.public) {
+            (PriceTarget::Character { .. }, _, _, _) => Visibility::NoStash,
+            (PriceTarget::Item { .. }, _, _, _) => Visibility::NotKnown(NotKnown::NotHeld),
+            (_, true, _, _) => Visibility::Folder,
+            (_, false, Some(_), Some(true)) => Visibility::Public,
+            (_, false, Some(_), Some(false)) => Visibility::NotPublic,
+            (_, false, Some(_), None) => Visibility::NotKnown(NotKnown::NotListed),
+            (PriceTarget::Substash { .. }, false, None, _) => {
+                Visibility::NotKnown(NotKnown::ParentNotOnRecord)
+            }
+            (PriceTarget::Tab { .. }, false, None, _) => Visibility::NotKnown(NotKnown::NotHeld),
+        }
+    }
 }
 
 /// How the two sides stand to each other (C69).
@@ -463,6 +525,18 @@ impl Listing {
             manual.aged(now);
         }
         self.basis.at_age = Some(age::ago(now, self.basis.at));
+    }
+
+    /// Whether the index can see the place the subject's texts were read
+    /// at ([`Visibility::of`]): an item's location, else the subject
+    /// itself, with its tab type.
+    pub fn visibility(&self) -> Visibility {
+        let place = self
+            .subject
+            .location
+            .as_ref()
+            .unwrap_or(&self.subject.target);
+        Visibility::of(place, &self.game, self.subject.tab_type.as_deref())
     }
 }
 
@@ -1408,22 +1482,36 @@ fn speaks(reading: &GamePrice) -> bool {
     )
 }
 
-/// Why a text that speaks is no statement, where one is: residue, which
-/// the index is known not to see; or a text whose tab's flag is not
-/// known, no listing of it having been received, so whether the index
-/// sees it is not known either. None where no text is left aside.
-fn unseen(game: &GameSide) -> Option<&'static str> {
-    let left_aside = game.source.is_none()
-        && [&game.note, &game.tab_name]
+/// Why a text that speaks is no statement, by the place's `visibility`:
+/// none at a public tab, where one that speaks is the statement; residue,
+/// which the index is known not to see, at a tab known not public or a
+/// character; and elsewhere a text left aside, whether the index sees it
+/// not being known either. None where no text is left aside.
+fn unseen(visibility: Visibility, game: &GameSide) -> Option<&'static str> {
+    match visibility {
+        Visibility::Public => None,
+        Visibility::NotPublic | Visibility::NoStash => game
+            .residue
+            .then_some("the price text in game is not where the index can see it"),
+        Visibility::Folder | Visibility::NotKnown(_) => [&game.note, &game.tab_name]
             .into_iter()
             .flatten()
-            .any(|text| speaks(&text.reading));
-    match (game.residue, left_aside) {
-        (true, _) => Some("the price text in game is not where the index can see it"),
-        (false, true) => Some(
-            "no listing of the tab was received, so whether the index sees its price text is not known",
-        ),
-        (false, false) => None,
+            .any(|text| speaks(&text.reading))
+            .then_some(
+                "no listing of the tab was received, so whether the index sees its price text is not known",
+            ),
+    }
+}
+
+/// The place a subject's tab half was read at, from its own target and
+/// its chain: an item's container, the chain's next ([`Frame::item_in`]);
+/// a container itself.
+fn place_of<'c>(own: &'c PriceTarget, chain: &'c [PriceTarget]) -> &'c PriceTarget {
+    match own {
+        PriceTarget::Item { .. } => chain.get(1).unwrap_or(own),
+        PriceTarget::Tab { .. } | PriceTarget::Substash { .. } | PriceTarget::Character { .. } => {
+            own
+        }
     }
 }
 
@@ -1599,6 +1687,9 @@ fn effective(
     subject: &PriceTarget,
 ) -> Effective {
     let level_of = |t: &PriceTarget| chain.iter().position(|c| c == t).unwrap_or(chain.len());
+    // its inputs are the reference's too (`unit/tests/listing_before.rs`),
+    // so the place is read off the chain
+    let visibility = Visibility::of(place_of(subject, chain), game, None);
     let game_from: Option<PriceTarget> = match game.source {
         None => None,
         Some(Source::Note) => Some(subject.clone()),
@@ -1663,14 +1754,14 @@ fn effective(
             price: None,
             side: None,
             from: None,
-            why: match unseen(game) {
+            why: match unseen(visibility, game) {
                 Some(unseen) => format!("nothing applies: {unseen}"),
                 None => "nothing applies".into(),
             },
         },
         (Some(m), None) => from_manual(
             m,
-            if let Some(unseen) = unseen(game) {
+            if let Some(unseen) = unseen(visibility, game) {
                 format!("{} by hand (row on {}); {unseen}", m.value, m.from)
             } else {
                 format!(
@@ -1727,23 +1818,39 @@ fn listing(
     game: GameSide,
     basis: Basis,
 ) -> Listing {
-    judged(&subject.target, chain.to_vec(), rows, game).listing(subject, basis)
+    let visibility = Visibility::of(&subject.target, &game, subject.tab_type.as_deref());
+    judged(&subject.target, chain.to_vec(), rows, game, visibility).listing(subject, basis)
 }
 
 /// A subject's listing but the subject and its basis, from its own
-/// target, its chain, the rows and its game side: the one maker of the
-/// manual side, the relation and the effective price.
-fn judged(own: &PriceTarget, chain: Vec<PriceTarget>, rows: &Rows, game: GameSide) -> Judged {
+/// target, its chain, the rows, its game side and its place's
+/// visibility: the one maker of the manual side, the relation and the
+/// effective price.
+fn judged(
+    own: &PriceTarget,
+    chain: Vec<PriceTarget>,
+    rows: &Rows,
+    game: GameSide,
+    visibility: Visibility,
+) -> Judged {
     let (manual, unreadable) = manual_side(&chain, rows);
     let (relation, why) = relate(
         manual.as_ref().map(|m| &m.value),
         unreadable.as_ref(),
         &game.reading,
     );
-    let effective = if game.note_unread && game.public == Some(true) {
-        // the note is the most specific statement there is (C81): one that
-        // cannot be read could decide over anything — where the index
-        // could see it at all
+    // the note is the most specific statement there is (C81): one that
+    // cannot be read could decide over anything — where the index could
+    // see it at all
+    let note_decides = game.note_unread
+        && match visibility {
+            Visibility::Public => true,
+            Visibility::NotPublic
+            | Visibility::NoStash
+            | Visibility::Folder
+            | Visibility::NotKnown(_) => false,
+        };
+    let effective = if note_decides {
         Effective {
             kind: "unresolved".into(),
             price: None,
@@ -1847,12 +1954,18 @@ impl Container {
     /// folder, a substash whose parent is not on record or a tab the frame
     /// does not hold.
     fn seen(&self) -> Option<bool> {
-        match self.location {
-            PriceTarget::Character { .. } => Some(false),
-            PriceTarget::Tab { .. } | PriceTarget::Substash { .. } | PriceTarget::Item { .. } => {
-                self.game.public
-            }
+        match self.visibility() {
+            Visibility::Public => Some(true),
+            Visibility::NotPublic | Visibility::NoStash => Some(false),
+            Visibility::Folder | Visibility::NotKnown(_) => None,
         }
+    }
+
+    /// Whether the index can see this container's tab, by its location
+    /// and its tab half ([`Visibility::of`]); an item's, so with no tab
+    /// type.
+    pub fn visibility(&self) -> Visibility {
+        Visibility::of(&self.location, &self.game, None)
     }
 }
 
@@ -2032,7 +2145,7 @@ impl<'a> Frame<'a> {
         ItemListing {
             location: container.location.clone(),
             league_unknown: container.league_unknown,
-            judged: judged(&own, chain, &self.rows, game),
+            judged: judged(&own, chain, &self.rows, game, container.visibility()),
         }
     }
 }
@@ -2124,8 +2237,12 @@ pub fn resolve(snapshot: &PricingSnapshot) -> Result<ListingReport, ListingError
                 .is_some_and(|t| t.reading.price().is_some())
         {
             counts.priced_tabs += 1;
-            if game.public == Some(true) {
-                counts.priced_tabs_public += 1;
+            match Visibility::of(&info.target, &game, Some(&info.tab.r#type)) {
+                Visibility::Public => counts.priced_tabs_public += 1,
+                Visibility::NotPublic
+                | Visibility::NoStash
+                | Visibility::Folder
+                | Visibility::NotKnown(_) => {}
             }
         }
         if info.kind != TabKind::Folder

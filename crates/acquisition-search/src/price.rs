@@ -11,11 +11,13 @@
 //!   asks too) of each item it holds, over the store's pricing frame of
 //!   each (realm, league) the corpus covers, and keeps only its effective
 //!   price ([`acquisition_plan::listing::Effective`]) and its tab's
-//!   `public`: the search writes no intent, parses no note for itself,
-//!   and has no rule of its own for which statement wins. What the join
-//!   needs of the store is each frame — the pricing CLI's read but its
-//!   items — each item's raw note, which the corpus read hands over beside
-//!   its body, and the intent file's revision (`Annotations::revision`).
+//!   visibility ([`acquisition_plan::listing::Visibility`]), as the plan's
+//!   one function reads it: the search writes no intent, parses no note
+//!   for itself, and has no rule of its own for which statement wins.
+//!   What the join needs of the store is each frame — the pricing CLI's
+//!   read but its items — each item's raw note, which the corpus read
+//!   hands over beside its body, and the intent file's revision
+//!   (`Annotations::revision`).
 //! - **C81** (read here): A statement that carries a price — `exact` or
 //!   `negotiable`, the game's or the owner's — is the item's price:
 //!   `has:priced` holds, and `price.amount`, `price.currency` and
@@ -90,13 +92,13 @@
 //!   own reason and hint, on `undecided(class)`, say why and what may
 //!   settle it.
 //!   An item no listing state covers is undecided as its price is, a
-//!   removed one lacks it, and a stash item whose tab's `public` the
-//!   listing state does not give is uncovered with that reason.
+//!   removed one lacks it, and a stash item whose tab's visibility the
+//!   listing state does not know is uncovered with that reason.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use acquisition_plan::listing::{
-    Container, Effective, Frame, GameSide, Listing, ListingError, resolve,
+    Container, Effective, Frame, GameSide, Listing, ListingError, Visibility, resolve,
 };
 use acquisition_plan::price::PriceTarget;
 use acquisition_plan::site::{self, Classes, Site, Stack, Undecided};
@@ -466,26 +468,35 @@ impl Priced {
             &listing.subject.target,
             &listing.effective,
             &listing.game,
+            listing.visibility(),
             listing.manual_problem.as_deref(),
         )
     }
 
     /// An item's effective price read as the search's answer, from its
-    /// own target and the parts of its listing that say it. The reason an
-    /// item is unresolved is worded here from the listing's parts, never
-    /// copied from its sentence, which names the item's own address: a row
-    /// shows the same reason on an item and on its copy (the
-    /// cross-checks, transformation 10).
+    /// own target, the parts of its listing that say it and its place's
+    /// visibility. The reason an item is unresolved is worded here from
+    /// the listing's parts, never copied from its sentence, which names
+    /// the item's own address: a row shows the same reason on an item and
+    /// on its copy (the cross-checks, transformation 10).
     fn read(
         own: &PriceTarget,
         effective: &Effective,
         game: &GameSide,
+        visibility: Visibility,
         manual_problem: Option<&str>,
     ) -> Priced {
         if effective.kind == "unresolved" {
             // the note decided only where the index could see it (C81);
             // elsewhere an unread note is residue and the row is the cause
-            if game.note_unread && game.public == Some(true) {
+            let seen = match visibility {
+                Visibility::Public => true,
+                Visibility::NotPublic
+                | Visibility::NoStash
+                | Visibility::Folder
+                | Visibility::NotKnown(_) => false,
+            };
+            if game.note_unread && seen {
                 return Priced::open(
                     PriceGap::NoteUnread,
                     "the note cannot be read: it is no string, and a note would decide",
@@ -613,8 +624,36 @@ pub(crate) fn leagues<'a>(locations: impl IntoIterator<Item = &'a LocationRow> +
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Joined {
     pub(crate) price: Priced,
-    pub(crate) public: Option<bool>,
+    pub(crate) public: TabPublic,
     pub(crate) site: Sited,
+}
+
+/// Whether an item's tab is public, as the join found it: its place's
+/// visibility where a listing state lists the item, or why none does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum TabPublic {
+    /// The listing state's visibility of the item's place.
+    Listed(Visibility),
+    /// The item is no longer in the stash: no listing state lists it.
+    Removed,
+    /// No listing state covers the item.
+    Uncovered,
+}
+
+impl TabPublic {
+    /// GGG's flag as the place says it (`Place::public`): true at a
+    /// public tab, false at one that is not, none otherwise.
+    pub(crate) fn flag(self) -> Option<bool> {
+        match self {
+            TabPublic::Listed(Visibility::Public) => Some(true),
+            TabPublic::Listed(Visibility::NotPublic) => Some(false),
+            TabPublic::Listed(
+                Visibility::NoStash | Visibility::Folder | Visibility::NotKnown(_),
+            )
+            | TabPublic::Removed
+            | TabPublic::Uncovered => None,
+        }
+    }
 }
 
 /// Whether two joins say the same, bit for bit: equal, and their price's
@@ -633,7 +672,7 @@ impl Joined {
     pub(crate) fn uncovered() -> Joined {
         Joined {
             price: Priced::uncovered(),
-            public: None,
+            public: TabPublic::Uncovered,
             site: Sited::uncovered(),
         }
     }
@@ -642,7 +681,7 @@ impl Joined {
     pub(crate) fn removed() -> Joined {
         Joined {
             price: Priced::removed(),
-            public: None,
+            public: TabPublic::Removed,
             site: Sited::Removed,
         }
     }
@@ -1122,14 +1161,16 @@ impl<'a> Taker<'a> {
             .item_in(id, container, asked.note, asked.note_unread);
         let judged = &listed.judged;
         let own = PriceTarget::Item { id: id.to_string() };
+        let visibility = container.visibility();
         Joined {
             price: Priced::read(
                 &own,
                 &judged.effective,
                 &judged.game,
+                visibility,
                 judged.manual_problem.as_deref(),
             ),
-            public: judged.game.public,
+            public: TabPublic::Listed(visibility),
             site: Sited::of(site::Facts::of(
                 self.maker.realm(),
                 &container.location,
@@ -1149,6 +1190,8 @@ impl<'a> Taker<'a> {
 /// once the item's own facts are beside it ([`of_item`]).
 pub(crate) struct Listed {
     price: Priced,
+    /// Its place's visibility ([`Listing::visibility`]).
+    visibility: Visibility,
     realm: site::Realm,
     location: Option<PriceTarget>,
     parent_type: Option<String>,
@@ -1200,6 +1243,7 @@ pub(crate) fn join_by_snapshots(
             };
             prices.entry(id.clone()).or_insert_with(|| Listed {
                 price: Priced::of(listing),
+                visibility: listing.visibility(),
                 realm: report.header.realm,
                 location,
                 parent_type,
@@ -1235,7 +1279,7 @@ pub(crate) fn of_item(
     }));
     Joined {
         price: listed.price,
-        public: listed.game.public,
+        public: TabPublic::Listed(listed.visibility),
         site,
     }
 }

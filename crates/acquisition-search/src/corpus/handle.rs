@@ -39,7 +39,7 @@ use crate::category::Category;
 use crate::class::Classed;
 use crate::derive::{Cell, Item, Numbers, Socket, Unread};
 use crate::kept::Kept;
-use crate::price::{Asked, Column, Joined, Priced, Sited};
+use crate::price::{Asked, Column, Joined, Priced, Sited, TabPublic};
 
 pub use super::form::{Id, IdText};
 
@@ -761,6 +761,13 @@ impl<'a> PlaceRef<'a> {
     /// Whether the tab is public ([`Place::public`]).
     #[inline]
     pub fn public(self) -> Option<bool> {
+        self.item.joined().public.flag()
+    }
+
+    /// Whether the tab is public as the join found it, every state apart:
+    /// what the field `tab.public` is evaluated by.
+    #[inline]
+    pub(crate) fn tab_public(self) -> TabPublic {
         self.item.joined().public
     }
 
