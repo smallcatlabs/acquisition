@@ -10,8 +10,7 @@ the daemon's halt no longer says "and `jobs` reads it", and Update in a
 league the policy does not cover no longer says "name one with
 --league". The MCP's texts and the terminal's bytes do not move. The
 issue's other sentences are counted, left for reasons the code gives,
-and filed. The owner's framing holds throughout: one meaning per word
-on every surface, no new vocabulary, no second wording of a fault, and
+and filed. The framing: one meaning per word on every surface, and
 where the window has nothing true to add it adds nothing.
 
 ## Inputs
@@ -21,7 +20,7 @@ where the window has nothing true to add it adds nothing.
   frontend's flag; a way on is spelled per surface; a person's act
   stays a command, marked as a person's). C153 (one golden per
   wording). C122 (pinned once, at the lowest crate). C10 (an observer
-  never starts or replaces a daemon). C25 (a halt leaves jobs waiting).
+  never starts or replaces a daemon).
 - `roadmap/briefs/desktop-578-texts.md`, decision 2: a command a
   sentence names is its caller's argument, left out with none.
 - Read first: `crates/acquisition-verbs/src/ways.rs` (`Spelling`,
@@ -56,9 +55,9 @@ Left: the stall and the other sentences made below the verbs
    `None`. A `"jobs"` written inside `wait` would be said by the next
    surface that waits. The CLI's halt assertion
    (`crates/acquisition-cli/tests/world.rs`, "waits on disk") also
-   asserts "`jobs` reads it", so a caller passing `None` fails. *Why not a spelled way:* the refusal is the daemon's
-   `upstream` kind as `Fault::Daemon`, so spelling it needs a new
-   cause, a `Way` and a `--json` offer, for a clause one surface says.
+   asserts "`jobs` reads it", so a caller passing `None` fails. *Why
+   not a spelled way:* it needs a new cause, a `Way` and a `--json`
+   offer, for a clause one surface says.
 3. **A field a surface has no word for is left out, as a way is.**
    `Spelling::field` returns `Option<String>`, joined by `said` in
    every frame that asks one. Each clause stands or falls alone, with
@@ -84,17 +83,12 @@ Left: the stall and the other sentences made below the verbs
    document, and Stop calls `Round::stop`, which reaches
    `Frontend::cancel` through `attach`. The buttons, cancelling and
    how a round reaches a daemon do not change here (#588).
-5. **Sentences made below the verbs are a step of their own.** The
-   client, the store and the daemon each word a remedy that names a
-   command. The terminal prints the client's on paths with no `Fault`,
-   so a clause moved out must be given back on each; the window needs
-   two answers for one clause (after a click, at a reading); and this
-   step may not touch the daemon. Change none: it is #589. A
+5. **Sentences made below the verbs are a step of their own, #589.**
+   The client, the store and the daemon each word a remedy that names
+   a command; #589 holds why and which way it leans. Change none. A
    production formatter of this class the count missed (read the
    enclosing function and both arms of a matched error) is named in
-   the commit message. Its
-   direction: a lower crate says the cause and a person's act, and the
-   verbs add what to type through `Spelling`, never a second wording.
+   the commit message.
 6. **Tests.** Verbs: the unit test holding the halt's literal says it
    with a command (today's sentence, which no golden holds) and with
    none; `round.txt` regenerated, one line; in `ways.rs`, over
@@ -129,8 +123,7 @@ Against the step's base, `bfccedb9e`:
   print nothing; `git diff --numstat bfccedb9e..HEAD -- '*round.txt'`
   reads `1 1`.
 - `git diff bfccedb9e..HEAD -- crates/acquisition-cli/src` shows
-  `Some("jobs")` at both callers (`jobs_cmd.rs`, `plan_cmd.rs`) and
-  nothing else of substance.
+  `Some("jobs")` at both callers (`jobs_cmd.rs`, `plan_cmd.rs`).
 - `git diff --stat bfccedb9e..HEAD` names no `Cargo.toml`, no
   reference file, no fixture of the CLI or the MCP, and nothing in the
   client, protocol, daemon, store, plan, search, window or loopback
