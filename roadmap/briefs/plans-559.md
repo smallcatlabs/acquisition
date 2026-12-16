@@ -4,11 +4,11 @@ Issue #559, its first step of two. Builder: Opus.
 
 ## Goal
 
-An apply whose only unsent actions are fetches the account's stored
-listing stopped naming while it ran ends done, and its report names
-them. Today each such fetch is refused before the wire, rightly, and
-that refusal fails the whole apply: `acq refresh --apply` exits 1 for
-a league that lost a tab in the game, though every send was answered.
+An apply whose only unfinished actions are fetches the account's
+stored listing does not name ends done, and its report names them.
+Today each such fetch is refused at the dispatcher, rightly, and that
+refusal fails the whole apply: `acq refresh --apply` exits 1 for a
+league that lost a tab in the game, though every send was answered.
 C38 (plans are binding) already says a new fact spends an action and
 never refuses the plan. The live driver's reading of such an apply is
 the second step, `plans-559-driver`, and this issue stays open for it.
@@ -17,115 +17,124 @@ the second step, `plans-559-driver`, and this issue stays open for it.
 
 - The owner's word, 2026-12-15, on #559: asked whether such a refresh
   ends done with what it skipped named, or failed as today, "done".
-  He was told it adds to the protocol.
+- `roadmap/reviews/plans-559-brief-a56d95953.md`, which this answers.
 - C227 (no stash fetch is sent before the stored listing is asked),
   `decisions/daemon.md`. This step's first commit amends one sentence
   of it, "One the store no longer names ends not found and unsent, in
   that refusal's words;", to: "One the store no longer names ends
-  unsent and unlisted, in that refusal's words, and does not fail a
-  parent, which counts it as skipped (C38, plans are binding);".
-- C38, `AGENTS.md`. C53 (a JSON document changes by addition). C116
-  (no id in user-facing text). C122 (a behaviour is pinned once, at
-  the lowest crate that holds it).
-- `crates/acquisition-daemon/src/daemon/kinds.rs`, `judge_listed_job`:
-  the one place the refused fetch is ended. `daemon/dispatch.rs`,
-  `maybe_finish_parent`, `success_with_tally`, `add_held`: the one
-  place a parent's verdict and tally are made.
-- `crates/acquisition-protocol/src/job.rs`: `FailureKind` (its doc
-  gives the rule for a new kind), `Children`.
-- `crates/acquisition-cli/src/jobs_cmd.rs`, `job_report`, and the
-  verbs' `FailedChild` and `FAILED_CHILDREN_DETAILED`.
-- The last push's CI: the builder names each gate's run at launch.
+  unlisted, in that refusal's words, with no send or no further one,
+  and does not fail a parent, which counts it as skipped (C38, plans
+  are binding);".
+- C164 (the stored listing's door at submit), which this leaves alone.
+  C38, `AGENTS.md`. C53 (a JSON document changes by addition). C116
+  (no id in user-facing text). C122 (pinned once, at the lowest crate).
+- `judge_listed_job` and `maybe_finish_parent` in
+  `crates/acquisition-daemon/src/daemon/`; `FailureKind` and `Children`
+  in `crates/acquisition-protocol/src/job.rs`; the verbs' `JobResult`,
+  `FailedChild` and `way_on`; `job_report` in the CLI's `jobs_cmd.rs`.
+- CI: `TEMPLATE.md`'s two commands, and its rule for a red run.
 
 ## Decisions
 
-1. **The mark is a failure kind, `unlisted`.** The refused fetch still
-   ends failed and unsent in the refusal's own words; its kind is no
-   longer `not_found`. C165's rule (the doc on `FailureKind`) is one
-   kind per way on, and the two differ: a 404 is GGG's answer and
-   spends a request, and this is the tool's own reading of a fact it
-   already holds. A real 404 stays `not_found` and still fails its
+1. **The mark is a failure kind, `unlisted`,** given where the
+   dispatcher's judgment before a send finds the stored listing does
+   not name the fetch: before its first send, or before a retry a 429
+   put back. Both are skipped. The job's sentence says which: "not
+   sent" where nothing went, and that it was not sent again where one
+   request did. A real 404 stays `not_found` and still fails its
    parent. Ruled out: a new job state (every list reader, the stored
    row and each page would learn it for one case), and ending the job
-   cancelled (cancelled is a client's choice, and it has no kind to
-   hang the way on from).
-2. **A parent does not fail for an unlisted child.** `Children` gains
-   `skipped` and `skipped_ids`, sorted as `failed_ids` is; `failed`
-   and `failed_ids` no longer count them. Both new fields are absent
-   where nothing was skipped (`serde(default)` and
-   `skip_serializing_if`), so every tally written before reads and
-   writes unchanged. The verdict's rule is unchanged in words: success
-   where nothing failed and nothing was cancelled. A held tally adds
-   its skipped as it adds the rest.
-3. **A parent that fails for another reason says the skipped too:**
-   its sentence gains the count, as it has the cancelled.
-4. **The report names them.** A done apply's line gains the count and
-   why in words (the stored listing no longer names them), then one
-   row per skipped child, detailed by the layer as a failed child is,
-   under the same bound. `--json` and the MCP's result carry the rows
-   under a new key. The exit status is 0.
-5. **A job with no parent that ends unlisted** keeps the way on a
-   `not_found` has today (the listing's fetch). Under a parent no way
-   on is offered: the listing that dropped it is the newer fact.
+   cancelled (a client's choice).
+2. **Its way on is none, on every surface, with or without a parent.**
+   That is what sets it apart from `not_found` (the doc on
+   `FailureKind`: one kind per way on): a 404 says the stored listing
+   is stale, so its way on is the listing's fetch; here the stored
+   listing was read and already says so. The sentence still says what
+   fetches the listing again. No reader needs to know the parent.
+3. **A parent does not fail for an unlisted child.** `Children` gains
+   `skipped` and `skipped_ids`, sorted; `failed` and `failed_ids` no
+   longer count them. Both are absent where nothing was skipped
+   (`serde(default)`, `skip_serializing_if`), so a tally from before
+   reads and writes byte for byte. A held tally adds its skipped.
+4. **Every parent sentence that counts children counts the skipped:**
+   the failed one and the cancelled one. A held failure keeps its own
+   sentence and kind, and its tally carries the count.
+5. **The report names them.** The verbs' `JobResult` gains
+   `skipped_children`, rows detailed as `failed_children` are and
+   under the same bound; past it the count is whole and the ids are
+   the tally's, as for the failed. A done apply's line gains the count
+   and why in words (the account's stored listing does not name
+   them), then the rows. `--json` and the MCP's `job_result` carry
+   the key. The exit status is 0.
 6. **The running line is not changed.** It counts states, and a list
-   row carries no kind, so while an apply runs a skipped child counts
-   among the failed, and the end's report corrects it. Giving a list
-   row its kind is a wire change of its own and is not taken here.
-7. **Staging it: one mock knob,** `ACQ_MOCK_UNLISTED`, a comma list of
-   tab ids and `tab/substash` ids that the mock's listing and the
-   tab's own answer stop naming, read at each answer as
-   `ACQ_MOCK_DEGRADED_HEAD` is. Spike this before the rest: a world
-   whose plan, compiled against a daemon without the knob, names a
-   tab that the apply's own listing, from a daemon with it, drops.
-   If the harness cannot start a second daemon on one world with
-   another environment, say so and stop on this decision.
+   row carries no kind: while an apply runs a skipped child counts
+   among the failed, a job list shows it failed, and the end's report
+   is what counts it skipped.
+7. **No mock knob.** A test seeds the store through `FactsWriter`, as
+   `plan_json.rs`'s `seed_store` does, with a listing holding one tab
+   the mock does not serve and a tab's body holding one such
+   substash, compiles the real plan and applies it to the ordinary
+   mock.
+8. **The failed-apply test keeps its property with a real failure.**
+   `a_failed_apply_counts_its_failed_requests_from_the_daemons_own_words`
+   names a tab no listing holds, which now is skipped. It takes a
+   failure that was sent, shown in the journal, and still reads the
+   failed child from the ledger after the daemon stops; the skipped
+   case reads its rows from the ledger the same way.
 
 ## Find first
 
-- `git grep -n "FailureKind::NotFound\|FailureKind::ALL\|not_found" -- crates tools`:
-  every reader of the kind this splits, and every list of all kinds.
-- `git grep -n "failed_ids\|FailedChild\|FAILED_CHILDREN_DETAILED\|\"children\"" -- crates tools`:
-  every reader and writer of a parent's tally, the fixtures included.
-- `git grep -n "c227_\|a_failed_apply" -- crates`: the tests that pin
-  the refused fetch's end and a failed apply's report.
-- `git grep -n -i "child jobs failed\|were cancelled" -- crates`: the
-  parent's sentences and the goldens that hold them.
-- `git grep -n "ACQ_MOCK_" -- crates tools .claude`: how a mock knob
-  is read, cleared and documented.
+- `git grep -n -e "FailureKind::NotFound" -e "FailureKind::ALL" -e "fn way_on" -- crates`
+- `git grep -n -e "failed_ids" -e "failed_children" -e "FailedChild" -e "detailed(" -e "struct Children" -- crates tools`
+- `git grep -n -e "fn judge_listed_job" -e "fn judge_stored" -e "fn maybe_finish_parent" -e "fn add_held" -e "fn success_with_tally" -- crates`:
+  the judgment and the tally, each made in one place.
+- `git grep -n -e "c227_" -e "a_failed_apply" -e "fn seed_store" -- crates`
+- `git grep -n -i -e "child jobs failed" -e "were cancelled" -- crates`:
+  the parent's sentences and the goldens that hold them.
 
 ## Done when
 
 - C227 reads as amended, and `python3 -I tools/bothy.py check` passes.
-- The `c227_` tests assert the refused fetch ends `unlisted`, unsent.
-- A daemon test: a parent whose children are done and unlisted ends
-  success, its tally counting and naming the skipped; with one child
-  failed otherwise it fails, and its sentence counts both.
-- The protocol's fixtures hold the eleventh kind and a tally with the
-  skipped; a tally without them reads and writes byte for byte as
-  before.
-- A CLI test over the mock knob: `acq refresh --apply` of a plan
-  whose tab the apply's listing drops exits 0, and one golden holds
-  its report, text and JSON, naming the skipped tab. The same for a
-  substash its tab's answer drops, as a second state of that golden.
-- The MCP's result for that apply carries the skipped rows.
+- The `c227_` tests assert `unlisted`, and the journal beside it: no
+  request for a fetch unlisted at its first judgment; one request and
+  no retry for the one a 429 put back.
+- Daemon tests: a parent of done and unlisted children ends success,
+  its tally counting and naming the skipped; with one child failed
+  otherwise, or one cancelled, it fails and its sentence counts the
+  skipped; a held failure keeps its sentence and its tally counts them.
+- The `failure_kinds` fixture includes `unlisted`; a tally fixture
+  holds the skipped, and one without them is unchanged.
+- The verbs pin that `unlisted` offers no way on, for a job with a
+  parent and one without.
+- A CLI test (decision 7): the saved plan names the tab, the journal
+  shows the listing landed and no request for the tab, the apply
+  exits 0, and one golden holds its report, text and JSON, naming the
+  skipped tab; a second state holds a dropped substash; and
+  `acq result` reads the same rows after the daemon stops.
+- The MCP's `job_result` for that apply carries `skipped_children`.
+- More skipped than the bound: the count is whole and the rows stop
+  at the bound, in a test at the verbs.
+- Decision 8's test fails for a sent failure.
 - `tools/gate.sh` exits 0 on the step's tree.
 
 ## Not in scope
 
 - `tools/tracer-rung.sh`, its rails and its breakers: the second step.
   This step's commits do not close #559.
-- The plan option of #559 (a stale tab's substashes left to the next
-  cycle): not taken, since it does not reach a dropped tab.
-- #290 (a route closed during an apply, said in its end report).
-- New work on `acq web`'s pages: only the arms the compiler forces.
+- The door at submit (`admit_listed`, C164): a client's fresh job for
+  a tab the listing does not name is refused before a job exists, as
+  now. The change starts at the dispatcher, for a job that exists.
+- Plan compilation, and any comparison of a listing's age with a
+  plan's: none is needed.
+- The plan option of #559, #290, and new work on `acq web`'s pages
+  (only the arms the compiler forces).
 - A list row that carries a failed job's kind (decision 6).
 
 ## Rules
 
 `TEMPLATE.md`. One heavy job at a time on this machine: `free -g`
 before the gate, and no build while another runs. Do not push, write
-no close commit, and do not touch `roadmap/README.md`: the launching
-session reviews, closes and pushes.
+no close commit, and do not touch `roadmap/README.md`.
 
 ## Report
 
