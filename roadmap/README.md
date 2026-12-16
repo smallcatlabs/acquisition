@@ -17,7 +17,6 @@ agent-friendly and agent-forward.
 
 - #559
 - #585
-- #586
 - #579
 - #580
 - #581
