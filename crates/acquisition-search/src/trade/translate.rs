@@ -134,9 +134,12 @@
 //!   never rounded. A bound is written as the site sent it, so every
 //!   number the text holds is one the site sent, a weight the language
 //!   reads, or a pair's half (`stat_value`). A number the site sent is the
-//!   number the pasted search's JSON decodes to, and every rule here is of
-//!   that number: a literal with more digits than a number holds is read
-//!   as the number it rounds to before any rule sees it (#484).
+//!   float the pasted search's JSON decodes to, and every rule here is held
+//!   to that float's text as `serde_json` prints it, never to the literal
+//!   pasted: a literal with more digits than a float holds is the float it
+//!   decodes to, so a weight written `1.00000000000000001` is the weight 1
+//!   (`tests/trade-translate.toml`, the case of a weight past four
+//!   decimals).
 //! - **A field the site's filter reads past a lack** (`lacked =
 //!   "meets_maximum"` on its row): with a maximum and no minimum, an item
 //!   lacking the field meets the clause, `(F<=max or -has:F)` — no
@@ -3003,11 +3006,11 @@ const HALF: Number = Number::Float(0.5);
 /// it: a weight the site leaves blank is 1 (T52); one of 0 or below is
 /// refused, what the site makes of it unasked, and one outside the
 /// weight's rule (`exact::WEIGHT_RULE`), by its whole digits or its
-/// decimals, is refused. The rule is of the number the pasted search's
-/// JSON decodes to, its literal as `serde_json` prints it: a literal with
-/// more digits than a number holds is read as the number it rounds to
-/// before this sees it (#484). That literal is read by the weight's rule
-/// alone, never the number's first. A refusal names the filter by its
+/// decimals, is refused. The rule is held to the float the pasted
+/// search's JSON decodes to, as `serde_json` prints it (the module doc):
+/// a weight written `1.00000000000000001` is the float 1, and so the
+/// weight 1. That text is read by the weight's rule alone, never the
+/// number's first. A refusal names the filter by its
 /// text (#421), and is the group unsupported.
 fn weights(filters: &[&StatRead]) -> Result<Vec<Number>, String> {
     filters
