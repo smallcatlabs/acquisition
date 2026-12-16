@@ -245,6 +245,37 @@ fn the_mcp_tools_carry_the_plan_slice_and_its_gates() {
         json!(2),
         "{outcome}"
     );
+    // C231 (a moot job ends skipped): the same plan edited to name a tab
+    // the account's stored listing does not name applies, its listing
+    // spent by the apply above, and its fetch of that tab is skipped,
+    // not sent: the apply ends done, and job_result names the skipped
+    // child with its reason beside the tally that counts it
+    let mut edited = selected["plan"].clone();
+    edited["actions"][1]["id"] = json!("no-such-tab");
+    edited.as_object_mut().unwrap().shift_remove("quote");
+    let applied = mcp.expect_ok("apply_plan", json!({ "plan": edited }));
+    assert_eq!(applied["requests"], json!(1), "{applied}");
+    let outcome = harness::finish_job(&mut mcp, &applied["job_id"]);
+    assert_eq!(outcome["outcome"], json!("success"), "{outcome}");
+    let tally = &outcome["payload"]["children"];
+    assert_eq!(
+        (&tally["done"], &tally["skipped"]),
+        (&json!(0), &json!(1)),
+        "{outcome}"
+    );
+    let skipped = outcome["skipped_children"]
+        .as_array()
+        .expect("skipped_children");
+    assert_eq!(skipped.len(), 1, "{outcome}");
+    assert_eq!(skipped[0]["job_id"], tally["skipped_ids"][0], "{outcome}");
+    assert_eq!(
+        skipped[0]["target"],
+        json!("Standard/no-such-tab"),
+        "{outcome}"
+    );
+    let reason = skipped[0]["reason"].as_str().expect("a reason");
+    assert!(reason.starts_with("not sent: "), "{reason}");
+    assert_eq!(outcome.get("failed_children"), None, "{outcome}");
     // a selection the tool cannot read is refused as its arguments
     let msg = mcp.expect_err("refresh_plan", json!({ "selection": { "tabs": "some" } }));
     assert!(msg.contains("all"), "{msg}");

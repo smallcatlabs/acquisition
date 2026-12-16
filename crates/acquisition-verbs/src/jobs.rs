@@ -9,7 +9,8 @@ use std::time::Duration;
 
 use acquisition_client::client::{Client, DaemonError};
 use acquisition_protocol::job::{
-    CLIENT_KINDS, FailureKind, JobInfo, JobState, JobTimes, MOCK_ONLY_KINDS, Outcome, target_of,
+    CLIENT_KINDS, Children, FailureKind, JobInfo, JobState, JobTimes, MOCK_ONLY_KINDS, Outcome,
+    target_of,
 };
 use acquisition_protocol::protocol::{
     ErrorKind, LIST_LIMIT_MAX, ListCounts, ListState, Request, Response,
@@ -36,6 +37,9 @@ pub struct ChildTally {
     pub done: usize,
     pub failed: usize,
     pub cancelled: usize,
+    /// C231 (a moot job ends skipped): unsent, the account's stored
+    /// listing not naming what they fetch.
+    pub skipped: usize,
     pub waiting: usize,
     pub running: usize,
     /// The soonest predicted start among waiting children, with its kind.
@@ -345,6 +349,7 @@ async fn tally(client: &mut Client, parent: u64) -> Result<ChildTally, Fault> {
             JobState::Done => tally.done += 1,
             JobState::Failed => tally.failed += 1,
             JobState::Cancelled => tally.cancelled += 1,
+            JobState::Skipped => tally.skipped += 1,
             JobState::Running => tally.running += 1,
             JobState::Waiting => {
                 tally.waiting += 1;
@@ -398,6 +403,10 @@ pub struct ByState {
     pub done: usize,
     pub failed: usize,
     pub cancelled: usize,
+    /// C231 (a moot job ends skipped): the finished jobs a daemon holds
+    /// that were not sent, the account's stored listing not naming what
+    /// they fetch; a live count, as `done` is.
+    pub skipped: usize,
 }
 
 /// The counts `acq jobs` prints on its last line, made over every job a
@@ -431,6 +440,7 @@ impl From<&ListCounts> for JobCounts {
                 done: n(counts.done),
                 failed: n(counts.failed),
                 cancelled: n(counts.cancelled),
+                skipped: n(counts.skipped),
             },
             next_starts_in_seconds: counts.soonest_eta_seconds,
             last_starts_in_seconds: counts.latest_eta_seconds,
@@ -459,6 +469,7 @@ impl JobCounts {
                 done: count(JobState::Done),
                 failed: count(JobState::Failed),
                 cancelled: count(JobState::Cancelled),
+                skipped: count(JobState::Skipped),
             },
             next_starts_in_seconds: etas().min(),
             last_starts_in_seconds: etas().max(),
@@ -541,7 +552,7 @@ impl Listed {
         let open_left_out = left_out(ListState::Open, by.running + by.waiting, false);
         let finished_left_out = left_out(
             ListState::Finished,
-            by.done + by.failed + by.cancelled,
+            by.done + by.failed + by.cancelled + by.skipped,
             true,
         );
         Listed {
@@ -649,6 +660,13 @@ pub struct JobResult {
     /// JSON, for any other outcome.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub failed_children: Vec<FailedChild>,
+    /// C231 (a moot job ends skipped): for a parent whose tally counts
+    /// skipped children, the first [`FAILED_CHILDREN_DETAILED`] of them
+    /// with their kind, target and reason, read as `failed_children`
+    /// are. The tally's `skipped` and `skipped_ids` stay whole beside
+    /// it. Empty, and absent from the JSON, where none was skipped.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub skipped_children: Vec<SkippedChild>,
     /// C165 and C143: a failure's way on as the surface that answers
     /// sends it back, each `{request, says}` ([`JobResult::offered`]);
     /// none for a kind whose way on sends nothing, or a failure from
@@ -813,9 +831,9 @@ pub fn way_on(
     })
 }
 
-/// How many of a parent's failed children a result details; the tally
-/// lists every id (C23, the one exemption from the read economy's
-/// bound). The bound's own number, held once (C53).
+/// How many of a parent's failed children, and of its skipped ones, a
+/// result details; the tally lists every id (C23, the one exemption from
+/// the read economy's bound). The bound's own number, held once (C53).
 pub const FAILED_CHILDREN_DETAILED: usize = acquisition_store::bound::LISTED;
 
 /// One failed child of a parent, as the parent's result details it.
@@ -829,6 +847,20 @@ pub struct FailedChild {
     /// Its own error; or, where it cannot be read, what happened — that
     /// no result is retained, or why the read failed.
     pub error: String,
+}
+
+/// C231 (a moot job ends skipped): one skipped child of a parent, as the
+/// parent's result details it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct SkippedChild {
+    pub job_id: u64,
+    /// Its kind and target, empty when no record of the child can be
+    /// read, as a failed child's are.
+    pub kind: String,
+    pub target: String,
+    /// Why it was not sent, in the daemon's words; or, where its result
+    /// cannot be read, what happened.
+    pub reason: String,
 }
 
 /// The words for a child confirmed absent — the daemon does not know
@@ -850,6 +882,40 @@ fn detailed(outcome: &Outcome) -> &[u64] {
     }
 }
 
+/// The skipped ids a result details, the first ten of the tally's: a
+/// failure's typed tally, or the one a success carries in its payload.
+fn skipped_detailed(outcome: &Outcome) -> Vec<u64> {
+    let tally = match outcome {
+        Outcome::Failure {
+            children: Some(children),
+            ..
+        } => Some(children.clone()),
+        Outcome::Success { payload } => payload
+            .get("children")
+            .and_then(|tally| serde_json::from_value::<Children>(tally.clone()).ok()),
+        _ => None,
+    };
+    let mut ids = tally.map(|tally| tally.skipped_ids).unwrap_or_default();
+    ids.truncate(FAILED_CHILDREN_DETAILED);
+    ids
+}
+
+/// A skipped child's reason from the read of its outcome, as
+/// [`child_error`] reads a failed one's.
+fn child_reason(read: Result<Outcome, Fault>) -> String {
+    let theirs =
+        |own: &str| format!("the parent's tally lists it skipped, but its own outcome is {own}");
+    match read {
+        Ok(Outcome::Skipped { reason }) => reason,
+        Ok(Outcome::Success { .. }) => theirs("a success"),
+        Ok(Outcome::Failure { .. }) => theirs("a failure"),
+        Ok(Outcome::Cancelled) => theirs("a cancellation"),
+        Err(Fault::Daemon(e)) if e.kind == ErrorKind::UnknownJob => NO_RESULT.into(),
+        Err(Fault::NoJobOnDisk { .. }) => NO_RESULT.into(),
+        Err(fault) => format!("its result could not be read: {fault}"),
+    }
+}
+
 /// A failed child's error from the read of its outcome, never a guess:
 /// its own error; a tally that disagrees with the child's own outcome,
 /// said; [`NO_RESULT`] for confirmed absence alone (the daemon's
@@ -863,6 +929,9 @@ fn child_error(read: Result<Outcome, Fault>) -> String {
         }
         Ok(Outcome::Cancelled) => {
             "the parent's tally lists it failed, but its own outcome is a cancellation".into()
+        }
+        Ok(Outcome::Skipped { .. }) => {
+            "the parent's tally lists it failed, but its own outcome is skipped".into()
         }
         Err(Fault::Daemon(e)) if e.kind == ErrorKind::UnknownJob => NO_RESULT.into(),
         Err(Fault::NoJobOnDisk { .. }) => NO_RESULT.into(),
@@ -928,18 +997,12 @@ impl Serialize for Job {
 /// shape, for one table — no ETA (nothing is predicting), the state as
 /// recorded. A state this build does not know is a fault naming the row.
 pub fn job_info(job: &PersistedJob) -> Result<JobInfo, Fault> {
-    let state = match job.state.as_str() {
-        "waiting" => JobState::Waiting,
-        "running" => JobState::Running,
-        "done" => JobState::Done,
-        "failed" => JobState::Failed,
-        "cancelled" => JobState::Cancelled,
-        other => {
-            return Err(Fault::Other(anyhow::anyhow!(
-                "job {} on disk has state `{other}`, which this build does not know",
-                job.id
-            )));
-        }
+    let Some(state) = JobState::from_word(&job.state) else {
+        return Err(Fault::Other(anyhow::anyhow!(
+            "job {} on disk has state `{}`, which this build does not know",
+            job.id,
+            job.state
+        )));
     };
     Ok(JobInfo {
         id: job.id,
@@ -977,6 +1040,7 @@ pub async fn result_live(client: &mut Client, id: u64) -> Result<JobResult, Faul
     let job = client.status(id).await.ok();
     let account = job.as_ref().and_then(|job| job.account.clone());
     let failed_children = failed_children_live(client, &outcome).await;
+    let skipped_children = skipped_children_live(client, &outcome).await;
     let way_on = way_on(
         &outcome,
         id,
@@ -990,6 +1054,7 @@ pub async fn result_live(client: &mut Client, id: u64) -> Result<JobResult, Faul
         outcome,
         times: said(times, acquisition_store::now()),
         failed_children,
+        skipped_children,
         offers: Vec::new(),
         way_on,
     })
@@ -1012,6 +1077,27 @@ pub async fn failed_children_live(client: &mut Client, outcome: &Outcome) -> Vec
             kind,
             target,
             error,
+        });
+    }
+    rows
+}
+
+/// C231 and C45: a parent's first skipped children, read through the
+/// daemon as [`failed_children_live`] reads the failed. Empty for an
+/// outcome whose tally counts none.
+pub async fn skipped_children_live(client: &mut Client, outcome: &Outcome) -> Vec<SkippedChild> {
+    let mut rows = Vec::new();
+    for cid in skipped_detailed(outcome) {
+        let reason = child_reason(outcome_live(client, cid).await);
+        let (kind, target) = match client.status(cid).await {
+            Ok(job) => (job.kind.clone(), job.target()),
+            Err(_) => (String::new(), String::new()),
+        };
+        rows.push(SkippedChild {
+            job_id: cid,
+            kind,
+            target,
+            reason,
         });
     }
     rows
@@ -1149,6 +1235,26 @@ impl Frontend {
                 },
             })
             .collect();
+        let skipped_children: Vec<SkippedChild> = skipped_detailed(&outcome)
+            .into_iter()
+            .map(|cid| match self.record(cid) {
+                Ok(child) => SkippedChild {
+                    job_id: cid,
+                    target: target_of(&child.job.kind, &child.job.params),
+                    kind: child.job.kind,
+                    reason: match disk_outcome(child.outcome) {
+                        Ok(outcome) => child_reason(Ok(outcome)),
+                        Err(said) => said,
+                    },
+                },
+                Err(fault) => SkippedChild {
+                    job_id: cid,
+                    kind: String::new(),
+                    target: String::new(),
+                    reason: child_reason(Err(fault)),
+                },
+            })
+            .collect();
         let job = record.job.aged(acquisition_store::now());
         let way_on = way_on(
             &outcome,
@@ -1163,6 +1269,7 @@ impl Frontend {
             times: times_of(&job),
             account: job.account,
             failed_children,
+            skipped_children,
             offers: Vec::new(),
             way_on,
         })

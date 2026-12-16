@@ -435,8 +435,10 @@ impl Daemon {
 
     /// C227 — the one judging: a waiting stash job the pass found
     /// unjudged, asked of the store as it is now with no lock held, and
-    /// ended not found, unsent, where the store does not name it and its
-    /// row is waiting still. The pass takes no stash job for its send
+    /// ended skipped (C231, a moot job ends skipped) where the store does
+    /// not name it and its row is waiting still: unsent, or, where a 429
+    /// put it back, not sent again, its reason saying which. The only
+    /// producer of the state. The pass takes no stash job for its send
     /// that is unjudged, and one is unjudged when it is made (a submit,
     /// a restored row), when a landing could have changed its answer
     /// ([`Self::unjudge_after`]) and when a 429 puts it back to waiting.
@@ -457,18 +459,26 @@ impl Daemon {
         else {
             return;
         };
-        let words = format!("not sent: {words}");
+        // a 429 put it back: its request went, and is not sent again
+        let reason = match job.retries {
+            0 => format!("not sent: {words}"),
+            _ => format!("not sent again after a 429: {words}"),
+        };
         let ended = {
             let mut s = self.shared.lock().unwrap();
             let waits = |entry: &Entry| entry.info().state == JobState::Waiting;
+            let skipped = Outcome::Skipped {
+                reason: reason.clone(),
+            };
             s.jobs
                 .get(&id)
                 .is_some_and(waits)
-                .then(|| self.end(&mut s, id, Outcome::failure(FailureKind::NotFound, &words)))
+                .then(|| self.end(&mut s, id, skipped))
                 .flatten()
         };
         if let Some(ended) = ended {
-            self.note_error(&format!("job {id} (stash): {words}"));
+            // no failure, so no recent error: the log says it
+            self.log(&format!("job {id} (stash) skipped: {reason}"));
             self.after_end(ended);
         }
     }

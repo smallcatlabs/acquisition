@@ -13,14 +13,38 @@ pub enum JobState {
     Done,
     Failed,
     Cancelled,
+    /// C231 (a moot job ends skipped): the stored facts made the job
+    /// moot before its send, so it was not sent, or not sent again after
+    /// a 429. Terminal and no failure: it carries no kind and offers no
+    /// way on.
+    Skipped,
 }
 
 impl JobState {
+    /// Every state, in declaration order: the set the wire fixture pins.
+    pub const ALL: [JobState; 6] = [
+        JobState::Waiting,
+        JobState::Running,
+        JobState::Done,
+        JobState::Failed,
+        JobState::Cancelled,
+        JobState::Skipped,
+    ];
+
     pub fn is_terminal(self) -> bool {
-        matches!(
-            self,
-            JobState::Done | JobState::Failed | JobState::Cancelled
-        )
+        match self {
+            JobState::Waiting | JobState::Running => false,
+            JobState::Done | JobState::Failed | JobState::Cancelled | JobState::Skipped => true,
+        }
+    }
+
+    /// The state a word names, as [`JobState`]'s `Display` and its wire
+    /// name spell it (`skipped`): the one reader of a ledger row's state
+    /// word. `None` for a word no state of this build spells.
+    pub fn from_word(word: &str) -> Option<JobState> {
+        JobState::ALL
+            .into_iter()
+            .find(|state| state.to_string() == word)
     }
 }
 
@@ -32,6 +56,7 @@ impl fmt::Display for JobState {
             JobState::Done => "done",
             JobState::Failed => "failed",
             JobState::Cancelled => "cancelled",
+            JobState::Skipped => "skipped",
         };
         f.write_str(s)
     }
@@ -211,6 +236,13 @@ pub enum Outcome {
         payload: Option<Value>,
     },
     Cancelled,
+    /// C231 (a moot job ends skipped): the job was not sent, or not sent
+    /// again after a 429, because the account's stored facts no longer
+    /// name what it fetches. `reason` is that judgment's words. No
+    /// failure: no kind, no way on.
+    Skipped {
+        reason: String,
+    },
 }
 
 impl Outcome {
@@ -328,15 +360,26 @@ impl fmt::Display for FailureKind {
 }
 
 /// C23 (a parent job submits children): what a parent's children did
-/// when the last of them finished. The same four numbers ride as
-/// `children` in a parent's success payload; on a failure they are this
-/// typed field. `failed_ids` is sorted: they are the remedy's handles.
+/// when the last of them finished. The same numbers ride as `children`
+/// in a parent's success payload; on a failure they are this typed
+/// field. `failed_ids` is sorted: they are the remedy's handles.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Children {
     pub done: u64,
     pub failed: u64,
     pub cancelled: u64,
     pub failed_ids: Vec<JobId>,
+    /// C231 (a moot job ends skipped): the children the stored facts
+    /// made moot, and their ids, sorted. Both absent where none was, so
+    /// a tally from before them reads and writes byte for byte.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub skipped: u64,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub skipped_ids: Vec<JobId>,
+}
+
+fn is_zero(n: &u64) -> bool {
+    *n == 0
 }
 
 #[cfg(test)]

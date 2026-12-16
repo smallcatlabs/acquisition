@@ -446,7 +446,7 @@ pub struct SessionStatus {
 }
 
 /// C166: which jobs a `list` pages through. Open jobs are those waiting
-/// or running; finished, those done, failed or cancelled.
+/// or running; finished, those done, failed, cancelled or skipped.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ListState {
@@ -491,7 +491,7 @@ fn list_limit_default() -> usize {
 
 /// C166: what a `jobs` answer counts, over every job of this daemon's
 /// list whatever state the request paged: a page cannot count what it
-/// leaves out. `total` is the sum of the five states.
+/// leaves out. `total` is the sum of the six states.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ListCounts {
@@ -501,6 +501,10 @@ pub struct ListCounts {
     pub done: u64,
     pub failed: u64,
     pub cancelled: u64,
+    /// C231 (a moot job ends skipped): the jobs the stored facts made
+    /// moot before their send. Zero from a daemon before the state.
+    #[serde(default)]
+    pub skipped: u64,
     /// Of the waiting jobs predicted to start later than now (an
     /// `eta_seconds` above 0), the soonest start, in seconds from now.
     /// Absent when none is, and absent while any waiting job has no

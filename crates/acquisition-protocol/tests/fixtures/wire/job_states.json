@@ -1,0 +1,8 @@
+[
+  "waiting",
+  "running",
+  "done",
+  "failed",
+  "cancelled",
+  "skipped"
+]

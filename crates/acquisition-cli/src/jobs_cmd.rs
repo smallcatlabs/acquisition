@@ -8,12 +8,11 @@ use std::io::{IsTerminal as _, Write as _};
 use std::time::{Duration, Instant};
 
 use acquisition_client::client::{Client, Observed, Signal, Subscription};
-use acquisition_protocol::job::{FailureKind, JobInfo, JobState, JobTimes, Outcome};
+use acquisition_protocol::job::{Children, FailureKind, JobInfo, JobState, JobTimes, Outcome};
 use acquisition_protocol::protocol::ListState;
 use acquisition_verbs::jobs::{job_info, result_live};
 use acquisition_verbs::{
-    ChildTally, FailedChild, Fault, Job, JobCounts, JobResult, Jobs, Listed, PersistedJobs,
-    Progress,
+    ChildTally, Fault, Job, JobCounts, JobResult, Jobs, Listed, PersistedJobs, Progress,
 };
 use anyhow::{Result, bail};
 
@@ -312,6 +311,9 @@ fn children_line(id: &str, t: &ChildTally) -> String {
     if t.cancelled > 0 {
         line.push_str(&format!(", {} cancelled", t.cancelled));
     }
+    if t.skipped > 0 {
+        line.push_str(&format!(", {} skipped", t.skipped));
+    }
     if t.running > 0 {
         line.push_str(&format!(", {} running", t.running));
     }
@@ -329,10 +331,23 @@ fn children_line(id: &str, t: &ChildTally) -> String {
 /// its child range; a failure in the daemon's own words, then one row
 /// per failed child the layer detailed (C23) — its id, kind and target,
 /// its own error — and, when the tally holds more ids than rows, where
-/// every id is listed. The CLI composes no count of its own and fetches
-/// nothing: the sentence is the daemon's, the rows the layer's.
-pub(crate) fn job_report(id: u64, outcome: &Outcome, failed: &[FailedChild]) -> String {
-    match outcome {
+/// every id is listed. Skipped children (C231, a moot job ends skipped)
+/// follow in rows of their own, each with its reason: a success's line
+/// counts them and says why, a failure's sentence already does. A
+/// skipped job's own result is its reason. The CLI composes no count of
+/// its own beyond the tally's and fetches nothing: the sentence is the
+/// daemon's, the rows the layer's.
+pub(crate) fn job_report(result: &JobResult) -> String {
+    let id = result.job_id;
+    let skipped = result.skipped_children.iter().map(|r| {
+        (
+            r.job_id,
+            r.kind.as_str(),
+            r.target.as_str(),
+            r.reason.as_str(),
+        )
+    });
+    match &result.outcome {
         Outcome::Success { payload } => {
             let requests = payload["requests"].as_u64().unwrap_or(0);
             let done = payload["children"]["done"].as_u64().unwrap_or(0);
@@ -345,10 +360,18 @@ pub(crate) fn job_report(id: u64, outcome: &Outcome, failed: &[FailedChild]) -> 
                 (Some(a), Some(b)) => format!(" (jobs {a}–{b})"),
                 _ => String::new(),
             };
-            format!(
-                "job {id} done: {requests} request{}, {done} done{range}\n",
+            let all = payload["children"]["skipped"].as_u64().unwrap_or(0);
+            let why = match all {
+                0 => String::new(),
+                n => format!("; {n} skipped, which the account's stored listing does not name:"),
+            };
+            let mut out = format!(
+                "job {id} done: {requests} request{}, {done} done{range}{why}\n",
                 if requests == 1 { "" } else { "s" }
-            )
+            );
+            let all = usize::try_from(all).unwrap_or(usize::MAX);
+            out.push_str(&child_rows(id, skipped, all, "skipped"));
+            out
         }
         Outcome::Failure {
             error,
@@ -363,33 +386,62 @@ pub(crate) fn job_report(id: u64, outcome: &Outcome, failed: &[FailedChild]) -> 
                     "  what it fetched is kept with the result: `acq result {id} --json` shows it\n"
                 ));
             }
-            let job = |r: &FailedChild| format!("job {}", r.job_id);
-            let label = |r: &FailedChild| format!("{} {}", r.kind, r.target).trim().to_string();
-            let w1 = failed.iter().map(|r| job(r).len()).max().unwrap_or(0);
-            let w2 = failed
-                .iter()
-                .map(|r| label(r).chars().count())
-                .max()
-                .unwrap_or(0);
-            for r in failed {
-                out.push_str(&format!(
-                    "  {:<w1$}  {:<w2$}  {}\n",
-                    job(r),
-                    label(r),
-                    r.error
-                ));
-            }
-            let all = children.as_ref().map_or(0, |c| c.failed_ids.len());
-            if all > failed.len() {
-                out.push_str(&format!(
-                    "  and {} more failed; `acq result {id} --json` lists every id\n",
-                    all - failed.len()
-                ));
-            }
+            let failed = result.failed_children.iter().map(|r| {
+                (
+                    r.job_id,
+                    r.kind.as_str(),
+                    r.target.as_str(),
+                    r.error.as_str(),
+                )
+            });
+            let all = |ids: fn(&Children) -> usize| children.as_ref().map_or(0, ids);
+            out.push_str(&child_rows(
+                id,
+                failed,
+                all(|c| c.failed_ids.len()),
+                "failed",
+            ));
+            out.push_str(&child_rows(
+                id,
+                skipped,
+                all(|c| c.skipped_ids.len()),
+                "skipped",
+            ));
             out
         }
         Outcome::Cancelled => format!("job {id} was cancelled\n"),
+        Outcome::Skipped { reason } => format!("job {id} skipped: {reason}\n"),
     }
+}
+
+/// One row per child a parent's result detailed — its id, kind and
+/// target, then its words — and, where the tally holds more ids (`all`)
+/// than rows, the rest counted with where every id is listed.
+fn child_rows<'a>(
+    id: u64,
+    rows: impl Iterator<Item = (u64, &'a str, &'a str, &'a str)>,
+    all: usize,
+    what: &str,
+) -> String {
+    let rows: Vec<(String, String, &str)> = rows
+        .map(|(job, kind, target, words)| {
+            let label = format!("{kind} {target}").trim().to_string();
+            (format!("job {job}"), label, words)
+        })
+        .collect();
+    let w1 = rows.iter().map(|r| r.0.len()).max().unwrap_or(0);
+    let w2 = rows.iter().map(|r| r.1.chars().count()).max().unwrap_or(0);
+    let mut out = String::new();
+    for (job, label, words) in &rows {
+        out.push_str(&format!("  {job:<w1$}  {label:<w2$}  {words}\n"));
+    }
+    if all > rows.len() {
+        out.push_str(&format!(
+            "  and {} more {what}; `acq result {id} --json` lists every id\n",
+            all - rows.len()
+        ));
+    }
+    out
 }
 
 /// `waited`: the job's last progress line said its times (C165), so the
@@ -409,33 +461,59 @@ pub(crate) async fn print_result(
         && matches!(result.outcome, Outcome::Success { .. })
         && client.status(id).await.is_ok_and(|job| job.kind == "apply")
     {
-        print!("{}", job_report(id, &result.outcome, &[]));
-        if !waited && let Some(words) = times_said(&result.times) {
-            eprintln!("job {id}: {words}");
-        }
-        return Ok(());
+        return print_apply_success(&result, waited);
     }
     print_outcome(&result, json, waited)
 }
 
+/// `acq result` with no daemon (C45): the ledger's finished job, printed
+/// as a daemon's answer is ([`print_result`]), an apply's success by its
+/// report.
+pub(crate) fn print_result_on_disk(
+    frontend: &acquisition_verbs::Frontend,
+    id: u64,
+    json: bool,
+) -> Result<()> {
+    let result = frontend.result_on_disk(id)?;
+    let apply = || {
+        matches!(frontend.job_on_disk(id),
+            Ok(Job::Absent { persisted, .. }) if persisted.kind == "apply")
+    };
+    if !json && matches!(result.outcome, Outcome::Success { .. }) && apply() {
+        return print_apply_success(&result, false);
+    }
+    print_outcome(&result, json, false)
+}
+
+/// An apply's success as text: its report on stdout, its times in words
+/// on stderr unless `waited` (its last progress line said them).
+fn print_apply_success(result: &JobResult, waited: bool) -> Result<()> {
+    print!("{}", job_report(result));
+    if !waited && let Some(words) = times_said(&result.times) {
+        eprintln!("job {}: {words}", result.job_id);
+    }
+    Ok(())
+}
+
 /// A terminal job's outcome, from the daemon or from the ledger on disk.
 /// JSON is the layer's document, the outcome with the job's id, account
-/// and failed children beside it (additive, C53): a blocking verb has no
-/// other way to say which job it was or whose. Only a success exits 0 —
-/// a failed or cancelled job left nothing on stdout to use, so the exit
-/// says so in both modes (C11), and the text of one is [`job_report`]'s
-/// on stderr; the JSON outcome is the report, and main adds no second
-/// message. Its times in words (C165) follow on stderr, a success's on a
-/// line of their own beside the payload, unless `waited`: the job's last
-/// progress line said them.
+/// and failed and skipped children beside it (additive, C53): a blocking
+/// verb has no other way to say which job it was or whose. A success
+/// exits 0, and so does a skipped job (C231, a moot job ends skipped: no
+/// failure), its reason on stdout — a failed or cancelled job left
+/// nothing on stdout to use, so the exit says so in both modes (C11),
+/// and the text of one is [`job_report`]'s on stderr; the JSON outcome
+/// is the report, and main adds no second message. Its times in words
+/// (C165) follow on stderr, a success's on a line of their own beside
+/// the payload, unless `waited`: the job's last progress line said them.
 pub(crate) fn print_outcome(result: &JobResult, json: bool, waited: bool) -> Result<()> {
     // C165 and C143: a failure's way on as this terminal's command lines
     let result = &result.clone().offered(&Terminal::writing());
     if json {
         println!("{}", serde_json::to_string_pretty(result)?);
         return match result.outcome {
-            Outcome::Success { .. } => Ok(()),
-            _ => Err(AlreadyReported.into()),
+            Outcome::Success { .. } | Outcome::Skipped { .. } => Ok(()),
+            Outcome::Failure { .. } | Outcome::Cancelled => Err(AlreadyReported.into()),
         };
     }
     let times = times_said(&result.times).filter(|_| !waited);
@@ -447,8 +525,15 @@ pub(crate) fn print_outcome(result: &JobResult, json: bool, waited: bool) -> Res
             }
             Ok(())
         }
-        outcome => {
-            let mut report = job_report(result.job_id, outcome, &result.failed_children);
+        Outcome::Skipped { .. } => {
+            print!("{}", job_report(result));
+            if let Some(words) = times {
+                eprintln!("job {}: {words}", result.job_id);
+            }
+            Ok(())
+        }
+        Outcome::Failure { .. } | Outcome::Cancelled => {
+            let mut report = job_report(result);
             report.push_str(&way_on_line(result));
             if let Some(words) = times {
                 report.push_str(&format!("  {words}\n"));
@@ -678,6 +763,9 @@ fn summary_text(counts: &JobCounts, counted: Counted) -> String {
     if by.cancelled > 0 {
         parts.push(format!("{} cancelled", by.cancelled));
     }
+    if by.skipped > 0 {
+        parts.push(format!("{} skipped", by.skipped));
+    }
     let held = match counted {
         Counted::Live => " this daemon holds (its own and the restored)",
         Counted::Ledger | Counted::Selected => "",
@@ -829,23 +917,25 @@ mod tests {
                     failed: ids.len() as u64,
                     cancelled: 0,
                     failed_ids: ids,
+                    ..Default::default()
                 }),
                 payload: None,
             },
             times: Default::default(),
-            failed_children: vec![FailedChild {
+            failed_children: vec![acquisition_verbs::FailedChild {
                 job_id: 7,
                 kind: "stash".into(),
                 target: "Standard/t9".into(),
                 error: "GET /stash/Standard/t9 returned 404".into(),
             }],
+            skipped_children: Vec::new(),
             offers: Vec::new(),
             way_on: None,
         }
     }
 
     fn text_of(r: &JobResult) -> String {
-        job_report(r.job_id, &r.outcome, &r.failed_children)
+        job_report(r)
     }
 
     /// C165 and invariant 3 (never retry through a block): a blocked
@@ -871,6 +961,7 @@ mod tests {
             outcome,
             times: Default::default(),
             failed_children: Vec::new(),
+            skipped_children: Vec::new(),
             offers: Vec::new(),
             way_on,
         }

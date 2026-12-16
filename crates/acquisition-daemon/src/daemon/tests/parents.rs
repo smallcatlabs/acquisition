@@ -454,3 +454,111 @@ async fn cancelling_a_parent_cancels_its_descendants() {
     }
     finish_harness(None, &log);
 }
+
+/// C231 (a moot job ends skipped): a skipped child fails no parent, and
+/// every parent's end counts and names it. Done beside skipped, the
+/// parent ends done, the tally in its payload; a failed child, or a
+/// cancelled one, fails it in a sentence that counts the skipped and
+/// says why; a held failure of the parent's own keeps its sentence and
+/// its kind, its tally counting them. A component test: each child's end
+/// is given, as the judgment that skips one is the `c227_` tests'.
+#[tokio::test]
+async fn c231_a_parent_counts_its_skipped_children_whatever_its_end() {
+    let (daemon, log) = test_daemon(Boundary::Function, refused(), Arc::new(ParkingClock::new()));
+    let skipped = || Outcome::Skipped {
+        reason: "not sent: the stash listing names no tab".into(),
+    };
+    let done = || Outcome::Success { payload: json!({}) };
+    let failed = || Outcome::failure(FailureKind::NotFound, "GET /stash/Standard/t9 returned 404");
+    let held_failure = || Outcome::failure(FailureKind::Interrupted, "interrupted mid fan-out");
+    // the parent's own end, its children's ends, then what it ends as:
+    // its state, its sentence where it fails, and its kind
+    type Case = (
+        Outcome,
+        Vec<Outcome>,
+        JobState,
+        Option<&'static str>,
+        Option<FailureKind>,
+    );
+    let cases: [Case; 4] = [
+        (done(), vec![done(), skipped()], JobState::Done, None, None),
+        (
+            done(),
+            vec![done(), failed(), skipped()],
+            JobState::Failed,
+            Some(
+                "1 of 3 child jobs failed, 1 done, 1 skipped, which the account's stored \
+                 listing does not name",
+            ),
+            Some(FailureKind::Children),
+        ),
+        (
+            done(),
+            vec![Outcome::Cancelled, skipped()],
+            JobState::Failed,
+            Some(
+                "1 of 2 child jobs were cancelled, 1 skipped, which the account's stored \
+                 listing does not name",
+            ),
+            Some(FailureKind::Children),
+        ),
+        (
+            held_failure(),
+            vec![done(), skipped()],
+            JobState::Failed,
+            Some("interrupted mid fan-out"),
+            Some(FailureKind::Interrupted),
+        ),
+    ];
+    for (own, ends, state, sentence, kind) in cases {
+        let parent = daemon
+            .submit("sleep".into(), json!({}), 0, "t".into(), None)
+            .unwrap();
+        {
+            let mut s = daemon.shared.lock().unwrap();
+            let entry = s.jobs.get_mut(&parent).unwrap();
+            entry.start(daemon.unix_now());
+            assert!(daemon.persist(entry));
+        }
+        let children: Vec<JobId> = ends
+            .iter()
+            .map(|_| daemon.submit_child(parent, "sleep", json!({})).unwrap())
+            .collect();
+        daemon.conclude(parent, own);
+        let mut tally = Children::default();
+        for (&child, end) in children.iter().zip(ends) {
+            match &end {
+                Outcome::Success { .. } => tally.done += 1,
+                Outcome::Failure { .. } => (tally.failed, tally.failed_ids) = (1, vec![child]),
+                Outcome::Cancelled => tally.cancelled += 1,
+                Outcome::Skipped { .. } => (tally.skipped, tally.skipped_ids) = (1, vec![child]),
+            }
+            if matches!(end, Outcome::Cancelled) {
+                daemon.cancel(child).unwrap();
+            } else {
+                daemon.start_and_finish(child, end);
+            }
+        }
+        let (info, outcome) = held(&daemon, parent).unwrap();
+        let outcome = outcome.expect("the parent ended");
+        assert_eq!(info.state, state, "{outcome:?}");
+        let read = match &outcome {
+            Outcome::Success { payload } => {
+                assert_eq!(sentence, None);
+                serde_json::from_value(payload["children"].clone()).unwrap()
+            }
+            Outcome::Failure {
+                error,
+                kind: read_kind,
+                children: Some(children),
+                ..
+            } => {
+                assert_eq!((Some(error.as_str()), *read_kind), (sentence, kind));
+                children.clone()
+            }
+            other => panic!("the parent carries its tally: {other:?}"),
+        };
+        assert_eq!(read, tally, "{outcome:?}");
+    }
+    finish_harness(None, &log);
+}

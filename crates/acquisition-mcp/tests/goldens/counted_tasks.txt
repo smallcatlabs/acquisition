@@ -1,7 +1,7 @@
 # The counted tasks: what each task costs a reader through each door (crates/acquisition-mcp/tests/counted_tasks.rs, whose doc holds the rules). Bytes are rounded up to two significant figures; polls are left out of calls and bytes; a call is printed so that pasting it sends what was sent, a command for a POSIX shell. Regenerate with `ACQ_UPDATE_FIXTURES=1 cargo nextest run -p acquisition-mcp --test main counted_tasks` and read the diff.
 
 task  door  calls  refused  bytes    polled  answer
-0     cli   1      0        14000    no      the first turn
+0     cli   1      0        15000    no      the first turn
 0     mcp   2      0        45000    no      the first turn
 1     cli   5      1        5000     no      reached over 2 answers
 1     mcp   5      2        6500     no      reached over 2 answers
@@ -25,7 +25,7 @@ task  door  calls  refused  bytes    polled  answer
 10    mcp   2      1        5800     no      reached
 
 ## 0 cli: the first turn
-           14000  acq --help
+           15000  acq --help
 
 ## 0 mcp: the first turn
             1200  initialize

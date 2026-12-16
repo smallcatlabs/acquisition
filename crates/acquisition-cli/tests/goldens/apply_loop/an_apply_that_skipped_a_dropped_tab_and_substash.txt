@@ -1,0 +1,24 @@
+# golden apply_loop/an_apply_that_skipped_a_dropped_tab_and_substash: acq's text, normalised (C122). Each `# holds` line is a fact checked in that command's own output; regenerate under ACQ_UPDATE_FIXTURES=1 and read the diff.
+
+$ acq refresh --apply=<scratch>/plan.json
+# holds "2 skipped, which the account's stored listing does not name"
+# holds "Standard/gone"
+# holds "Standard/maps/m-gone"
+# holds "names no tab \"gone\" that stands"
+--- stdout
+applying 4 requests as job <j1> (2 of the plan's 6 already spent: 2 fetched after it was compiled, the latest <age> ago)
+job <j1> done: 4 requests, 2 done (jobs <j2>–<j3>); 2 skipped, which the account's stored listing does not name:
+  job <j4>  stash Standard/maps/m-gone  not sent: the substashes stored for tab "maps" of pc "Standard" (fetched <age> ago) name no substash "m-gone" that stands; a stash job for tab "maps" fetches its substashes again
+  job <j3>  stash Standard/gone         not sent: the stash listing stored for pc "Standard" (fetched <age> ago) names no tab "gone" that stands; a stashes job for pc "Standard" fetches the listing again
+changed: +4 added at 2 locations since the apply started; 2 responses recorded (acq store events --account ExileTester)
+next: `acq refresh --plan --account ExileTester --realm pc --league Standard` — 8 requests more are planned now (what this apply revealed, such as a map or unique tab's substashes, what it left undone, or what went stale since); plan and apply until the plan says nothing to do
+--- stderr
+job <j1> (00000000-0000-4000-8000-85b8bb136b8e): 2/4 done, 2 skipped; submitted <age> ago, started <age> ago, finished <age> ago
+
+$ acq result <j3>
+# holds "skipped: not sent: "
+# holds "names no tab \"gone\" that stands"
+--- stdout
+job <j3> skipped: not sent: the stash listing stored for pc "Standard" (fetched <age> ago) names no tab "gone" that stands; a stashes job for pc "Standard" fetches the listing again
+--- stderr
+job <j3>: submitted <age> ago, finished <age> ago

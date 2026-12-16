@@ -2,10 +2,10 @@
 
 $ acq result <j1>
 # holds "failed: 1 of 7 child jobs failed, 6 done"
-# holds "no-such-tab"
+# holds "dump/no-such-substash"
 --- stderr
 Error: job <j1> failed: 1 of 7 child jobs failed, 6 done
-  job <j2>  stash Standard/no-such-tab  not sent: the stash listing stored for pc "Standard" (fetched <age> ago) names no tab "no-such-tab" that stands; a stashes job for pc "Standard" fetches the listing again
+  job <j2>  stash Standard/dump/no-such-substash  GET /stash/Standard/dump/no-such-substash returned 404 Not Found; no rate headers; a body of 25 bytes
   its children failed; each failed child's own result says why: `acq result <j2> --json`
   submitted <age> ago, started <age> ago, finished <age> ago
 --- exit 1

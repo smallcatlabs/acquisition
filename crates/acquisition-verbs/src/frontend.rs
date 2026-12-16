@@ -567,7 +567,7 @@ pub fn realm(word: &str) -> Result<Realm, String> {
 
 /// C166: the one refusal sentence for a word that names no state of the
 /// job list, for every frontend's argument reader: `open` (waiting or
-/// running), `finished` (done, failed or cancelled) or `all`.
+/// running), `finished` (done, failed, cancelled or skipped) or `all`.
 pub fn list_state(word: &str) -> Result<ListState, String> {
     [ListState::Open, ListState::Finished, ListState::All]
         .into_iter()

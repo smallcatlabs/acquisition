@@ -423,8 +423,9 @@ summary.")]
         #[arg(long)]
         all: bool,
         /// Which jobs to list: `open` (waiting or running), `finished`
-        /// (done, failed or cancelled) or `all`, both, the default. With
-        /// no daemon running, the ledger's open rows whatever it says.
+        /// (done, failed, cancelled or skipped) or `all`, both, the
+        /// default. With no daemon running, the ledger's open rows
+        /// whatever it says.
         #[arg(long, default_value = "all", value_parser = acquisition_verbs::list_state)]
         state: ListState,
     },
@@ -455,9 +456,13 @@ summary.")]
     /// not_recorded (what it fetched is kept with the result), children
     /// (each failed child's result), not_logged_in (a login, a person's),
     /// interrupted (a new plan, or the same job again) or internal — and one line of the
-    /// way on, `--json`'s `offers` the commands it names. Kept on disk
-    /// (7 days done, 30 failed, by default) and answered whether or not a
-    /// daemon runs; a
+    /// way on, `--json`'s `offers` the commands it names. A skipped job
+    /// was not sent, as the account's stored listing does not name what
+    /// it fetches: it says why (`--json`: `reason`), offers nothing and
+    /// is no failure; a parent names its skipped children beside its
+    /// tally (`--json`: `skipped_children`). Kept on disk
+    /// (7 days done or skipped, 30 failed, by default) and answered
+    /// whether or not a daemon runs; a
     /// job still waiting or running is an error unless --wait. A failed
     /// or cancelled job exits 1. A failed fetch's refused body is in
     /// `acq store refused <id>`, not here.

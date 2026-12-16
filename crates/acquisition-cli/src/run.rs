@@ -628,7 +628,7 @@ pub(crate) async fn run(cli: Cli) -> Result<()> {
             let Some(mut client) = cx.frontend.observe().await? else {
                 // C45: a terminal job's outcome is final, so the ledger's
                 // prints exactly as a daemon would answer it.
-                return print_outcome(&cx.frontend.result_on_disk(id)?, cli.json, false);
+                return crate::jobs_cmd::print_result_on_disk(&cx.frontend, id, cli.json);
             };
             // Only a job still in the queue is waited for: a previous
             // lifetime's result is served from retention (C45) and has no

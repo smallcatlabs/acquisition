@@ -245,6 +245,10 @@ impl Daemon {
                     Err(format!("profile fetch failed: {error}"))
                 }
                 Some(Ok(Outcome::Cancelled)) => Err("profile fetch was cancelled".into()),
+                // only a stash job is judged moot (C231)
+                Some(Ok(Outcome::Skipped { reason })) => {
+                    Err(format!("profile fetch was skipped: {reason}"))
+                }
             },
         };
         match uuid {

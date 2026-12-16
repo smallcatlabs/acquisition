@@ -341,25 +341,13 @@ const LOGIN_PROFILE_TIMEOUT: Duration = Duration::from_secs(120);
 /// say to run the login again (C137, pinned by forcing it).
 const LOGIN_WITHIN: Duration = Duration::from_secs(300);
 
-/// A job's state from the word `daemon.db` records it by.
-fn job_state(word: &str) -> Option<JobState> {
-    Some(match word {
-        "waiting" => JobState::Waiting,
-        "running" => JobState::Running,
-        "done" => JobState::Done,
-        "failed" => JobState::Failed,
-        "cancelled" => JobState::Cancelled,
-        _ => return None,
-    })
-}
-
 /// C6: a job the table answers for, as memory held it — finished, so
 /// with no ETA.
 fn listed_info(row: ListedJob) -> Option<JobInfo> {
     Some(JobInfo {
         id: row.id,
         kind: row.kind,
-        state: job_state(&row.state)?,
+        state: JobState::from_word(&row.state)?,
         priority: row.priority,
         submitted_by: row.submitted_by,
         eta_seconds: None,

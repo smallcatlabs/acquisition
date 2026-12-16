@@ -1905,20 +1905,26 @@ fn a_daemons_report_is_flat_whether_it_is_this_clients_or_another() {
 
 /// A result carries its job's id and account beside the outcome, and a
 /// parent's failure its children's tally as a field (C23) and its first
-/// failed children detailed.
+/// failed children detailed, and its skipped ones (C231, a moot job ends
+/// skipped) beside them, each with its reason.
 #[test]
 fn a_job_result_is_the_outcome_with_its_id_and_account() {
+    let skipped = "not sent: the stash listing stored for pc \"Standard\" names no tab \"t7\"";
     let result = JobResult {
         job_id: 4,
         account: Some(USER.into()),
         outcome: Outcome::Failure {
-            error: "1 of 2 child jobs failed, 1 done".into(),
+            error: "1 of 3 child jobs failed, 1 done, 1 skipped, which the account's stored \
+                    listing does not name"
+                .into(),
             kind: None,
             children: Some(Children {
                 done: 1,
                 failed: 1,
                 cancelled: 0,
                 failed_ids: vec![6],
+                skipped: 1,
+                skipped_ids: vec![7],
             }),
             payload: None,
         },
@@ -1929,16 +1935,26 @@ fn a_job_result_is_the_outcome_with_its_id_and_account() {
             target: "Standard/t6".into(),
             error: "GET /stash/Standard/t6 returned 404".into(),
         }],
+        skipped_children: vec![acquisition_verbs::SkippedChild {
+            job_id: 7,
+            kind: "stash".into(),
+            target: "Standard/t7".into(),
+            reason: skipped.into(),
+        }],
         offers: Vec::new(),
         way_on: None,
     };
     assert_eq!(
         serde_json::to_value(&result).unwrap(),
         json!({ "job_id": 4, "account": USER, "outcome": "failure",
-                "error": "1 of 2 child jobs failed, 1 done",
-                "children": { "done": 1, "failed": 1, "cancelled": 0, "failed_ids": [6] },
+                "error": "1 of 3 child jobs failed, 1 done, 1 skipped, which the account's \
+                          stored listing does not name",
+                "children": { "done": 1, "failed": 1, "cancelled": 0, "failed_ids": [6],
+                              "skipped": 1, "skipped_ids": [7] },
                 "failed_children": [{ "job_id": 6, "kind": "stash", "target": "Standard/t6",
-                                      "error": "GET /stash/Standard/t6 returned 404" }] })
+                                      "error": "GET /stash/Standard/t6 returned 404" }],
+                "skipped_children": [{ "job_id": 7, "kind": "stash", "target": "Standard/t7",
+                                       "reason": skipped }] })
     );
 }
 
@@ -1952,6 +1968,7 @@ fn a_plain_failure_serialises_without_failed_children() {
         outcome: Outcome::failure(FailureKind::NotFound, "GET /stash/Standard/t9 returned 404"),
         times: Default::default(),
         failed_children: Vec::new(),
+        skipped_children: Vec::new(),
         offers: Vec::new(),
         way_on: None,
     };

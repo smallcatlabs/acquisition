@@ -3,10 +3,14 @@
   "payload": {
     "tabs_listed": 3,
     "children": {
-      "done": 3,
+      "done": 2,
       "failed": 0,
       "cancelled": 0,
-      "failed_ids": []
+      "failed_ids": [],
+      "skipped": 1,
+      "skipped_ids": [
+        45
+      ]
     }
   }
 }

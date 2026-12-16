@@ -85,7 +85,7 @@ pub use frontend::{
 };
 pub use jobs::{
     ByState, ChildTally, FailedChild, Job, JobCounts, JobResult, Jobs, Listed, PersistedJobs,
-    Progress,
+    Progress, SkippedChild,
 };
 pub use leagues::{Held, LeagueListShown, LeaguesHeld};
 pub use refresh::{

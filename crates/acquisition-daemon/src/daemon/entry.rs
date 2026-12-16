@@ -293,7 +293,7 @@ impl Entry {
     /// parent, so a row must not claim it for a job the dispatcher may
     /// pick or one that has ended (C47: a row is input).
     pub(super) fn from_row(row: JobRow) -> Option<(Entry, Option<Outcome>)> {
-        let state = job_state(&row.state)?;
+        let state = JobState::from_word(&row.state)?;
         let outcome = |v: Option<Value>| v.and_then(|v| serde_json::from_value(v).ok());
         let stored = outcome(row.outcome);
         let kept = if state.is_terminal() {
@@ -364,6 +364,7 @@ impl Daemon {
             Outcome::Success { .. } => JobState::Done,
             Outcome::Failure { .. } => JobState::Failed,
             Outcome::Cancelled => JobState::Cancelled,
+            Outcome::Skipped { .. } => JobState::Skipped,
         };
         if entry.info.state.is_terminal() {
             let message = format!(

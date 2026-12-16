@@ -48,9 +48,10 @@
 //!   when the held result is installed, cancelled children never count
 //!   toward a parent's success, and `finish` arbitrates a pending
 //!   `cancel_requested` under the final lock. Terminal rows are pruned at
-//!   start by age — `ACQ_JOB_RETENTION_DAYS` (default 7) for done and
-//!   cancelled, `ACQ_FAILED_JOB_RETENTION_DAYS` (default 30) for failed,
-//!   misread values logged as `CONFIG` errors like the rails knobs
+//!   start by age — `ACQ_JOB_RETENTION_DAYS` (default 7) for done,
+//!   cancelled and skipped, `ACQ_FAILED_JOB_RETENTION_DAYS` (default
+//!   30) for failed, misread values logged as `CONFIG` errors like the
+//!   rails knobs
 //!   (`start.rs`). Outcomes are stored verbatim, bodies included (a full
 //!   refresh is ~50 MB, bounded by retention), and uncompressed:
 //!   compression would cost a crate and make the column unreadable in
@@ -120,6 +121,7 @@ pub(super) struct Evicted {
     done: u64,
     failed: u64,
     cancelled: u64,
+    skipped: u64,
 }
 
 impl Evicted {
@@ -129,6 +131,7 @@ impl Evicted {
             JobState::Done => self.done += 1,
             JobState::Failed => self.failed += 1,
             JobState::Cancelled => self.cancelled += 1,
+            JobState::Skipped => self.skipped += 1,
             // Only a concluded tree leaves memory.
             JobState::Waiting | JobState::Running => {}
         }
@@ -147,6 +150,7 @@ impl Shared {
             done: self.evicted.done,
             failed: self.evicted.failed,
             cancelled: self.evicted.cancelled,
+            skipped: self.evicted.skipped,
             ..ListCounts::default()
         };
         let mut unestimated = false;
@@ -169,14 +173,19 @@ impl Shared {
                 JobState::Done => counts.done += 1,
                 JobState::Failed => counts.failed += 1,
                 JobState::Cancelled => counts.cancelled += 1,
+                JobState::Skipped => counts.skipped += 1,
             }
         }
         if unestimated {
             counts.soonest_eta_seconds = None;
             counts.latest_eta_seconds = None;
         }
-        counts.total =
-            counts.running + counts.waiting + counts.done + counts.failed + counts.cancelled;
+        counts.total = counts.running
+            + counts.waiting
+            + counts.done
+            + counts.failed
+            + counts.cancelled
+            + counts.skipped;
         counts
     }
 }
@@ -301,7 +310,7 @@ impl Unreadable {
         if let Chain::Loop { on_it: true, .. } = Chain::of(id, up)? {
             return Ok(Some(Unreadable::Loop));
         }
-        Ok(match job_state(state) {
+        Ok(match JobState::from_word(state) {
             None => Some(Unreadable::State(state.to_string())),
             Some(state) if !state.is_terminal() && !known_kind(kind) => {
                 Some(Unreadable::Kind(kind.to_string()))
@@ -699,6 +708,7 @@ impl Daemon {
                                 failed: failed_ids.len() as u64,
                                 cancelled: 0,
                                 failed_ids,
+                                ..Children::default()
                             }),
                             payload: None,
                         }));

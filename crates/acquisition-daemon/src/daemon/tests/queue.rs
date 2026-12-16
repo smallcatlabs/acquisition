@@ -948,11 +948,13 @@ fn c164_a_stash_job_for_a_tab_the_stored_listing_does_not_name_is_refused_and_se
 /// store is asked about it while it still names G, and G then waits out
 /// the spacing behind the listing's requests: the listing lands on a
 /// fetch already judged and waiting. M lands before its substashes are
-/// asked about. G and S2 end not found, in the door's words and saying
-/// nothing was sent, and no request for either is in the journal; A, M
-/// and S1 are fetched. Then the plan's fetch of G applied again, with no
-/// listing ahead of it: the store no longer names G, and the fetch ends
-/// the same way, A beside it fetched. Breaker: let a landing leave the
+/// asked about. G and S2 end skipped (C231, a moot job ends skipped), in
+/// the door's words and saying nothing was sent, and no request for
+/// either is in the journal; A, M and S1 are fetched, and the apply ends
+/// done, its tally counting and naming the two skipped. Then the plan's
+/// fetch of G applied again, with no listing ahead of it: the store no
+/// longer names G, and the fetch ends the same way, A beside it fetched.
+/// Breaker: let a landing leave the
 /// waiting fetches judged, and G is sent and answered 404; let the pass
 /// take a stash job the store was not asked about, and S2 and the
 /// second G are.
@@ -1045,9 +1047,24 @@ X-Rate-Limit-Account: 100:1:60\r\nX-Rate-Limit-Account-State: 0:1:0\r\n",
             ] });
             let apply = submit_of("apply", plan, 0, "client", Some(ALICE_ID));
             let parent = submitted(door.request(apply).await, "the apply");
-            door.await_terminal(parent).await;
+            let (job, outcome) = door.await_terminal(parent).await;
             // the children, in the plan's order, after their parent
             let child = |n: u64| parent + n;
+            assert_eq!(job.state, JobState::Done, "{outcome:?}");
+            let Outcome::Success { payload } = &outcome else {
+                panic!("the apply ended done: {outcome:?}")
+            };
+            let tally: Children = serde_json::from_value(payload["children"].clone()).unwrap();
+            assert_eq!(
+                tally,
+                Children {
+                    done: 4,
+                    skipped: 2,
+                    skipped_ids: vec![child(2), child(6)],
+                    ..Children::default()
+                },
+                "{payload}"
+            );
             for (id, quoted, again) in [
                 (
                     child(2),
@@ -1061,24 +1078,25 @@ X-Rate-Limit-Account: 100:1:60\r\nX-Rate-Limit-Account-State: 0:1:0\r\n",
                 ),
             ] {
                 let (job, outcome) = door.await_terminal(id).await;
-                assert_eq!(job.state, JobState::Failed, "{outcome:?}");
-                let Outcome::Failure { error, kind, .. } = outcome else {
-                    panic!("job {id} failed")
+                assert_eq!(job.state, JobState::Skipped, "{outcome:?}");
+                let Outcome::Skipped { reason } = outcome else {
+                    panic!("job {id} was skipped")
                 };
-                assert_eq!(kind, Some(FailureKind::NotFound), "{error}");
-                for words in ["not sent: ", quoted, again] {
-                    assert!(error.contains(words), "{words:?} in {error:?}");
+                assert!(reason.starts_with("not sent: "), "{reason}");
+                for words in [quoted, again] {
+                    assert!(reason.contains(words), "{words:?} in {reason:?}");
                 }
             }
             let again = json!({ "jobs": [stash("G", None), stash("A", None)] });
             let again = submit_of("apply", again, 0, "client", Some(ALICE_ID));
             let second = submitted(door.request(again).await, "the plan's fetches again");
-            door.await_terminal(second).await;
+            let (job, outcome) = door.await_terminal(second).await;
+            assert_eq!(job.state, JobState::Done, "{outcome:?}");
             let (job, outcome) = door.await_terminal(second + 1).await;
-            assert_eq!(job.state, JobState::Failed, "{outcome:?}");
+            assert_eq!(job.state, JobState::Skipped, "{outcome:?}");
             assert!(
-                matches!(&outcome, Outcome::Failure { error, kind: Some(FailureKind::NotFound), .. }
-                    if error.contains("not sent: ") && error.contains(r#""G""#)),
+                matches!(&outcome, Outcome::Skipped { reason }
+                    if reason.starts_with("not sent: ") && reason.contains(r#""G""#)),
                 "{outcome:?}"
             );
             for id in [child(1), child(3), child(4), child(5), second + 2] {
@@ -1114,9 +1132,9 @@ X-Rate-Limit-Account: 100:1:60\r\nX-Rate-Limit-Account-State: 0:1:0\r\n",
 /// id (as a tab: the stored rows name it) is judged then, while the
 /// store still names it, and waits out the count. Her fetch of M,
 /// queued at a higher priority, goes first when the count frees, and
-/// M's body now names S1 alone. The fetch of S2 ends not found, in the
-/// door's words and saying nothing was sent, and no request for it is
-/// in the journal. Breaker: let a tab's landing unjudge only the
+/// M's body now names S1 alone. The fetch of S2 ends skipped (C231, a
+/// moot job ends skipped), in the door's words and saying nothing was
+/// sent, and no request for it is in the journal. Breaker: let a tab's landing unjudge only the
 /// fetches of its own substashes, and S2 is sent and answered 404.
 #[test]
 fn c227_a_tabs_landing_judges_again_every_waiting_fetch_of_its_league() {
@@ -1208,17 +1226,16 @@ X-Rate-Limit-Account: 1:60:60\r\nX-Rate-Limit-Account-State: {hits}:60:0\r\n"
             let (job, outcome) = door.await_terminal(m).await;
             assert_eq!(job.state, JobState::Done, "{outcome:?}");
             let (job, outcome) = door.await_terminal(s2).await;
-            assert_eq!(job.state, JobState::Failed, "{outcome:?}");
-            let Outcome::Failure { error, kind, .. } = outcome else {
-                panic!("the fetch of S2 failed")
+            assert_eq!(job.state, JobState::Skipped, "{outcome:?}");
+            let Outcome::Skipped { reason } = outcome else {
+                panic!("the fetch of S2 was skipped")
             };
-            assert_eq!(kind, Some(FailureKind::NotFound), "{error}");
+            assert!(reason.starts_with("not sent: "), "{reason}");
             for words in [
-                "not sent: ",
                 r#""S2""#,
                 "a stashes job for pc \"Standard\" fetches the listing again",
             ] {
-                assert!(error.contains(words), "{words:?} in {error:?}");
+                assert!(reason.contains(words), "{words:?} in {reason:?}");
             }
             let paths: Vec<String> = door
                 .journal()
@@ -1245,9 +1262,11 @@ X-Rate-Limit-Account: 1:60:60\r\nX-Rate-Limit-Account-State: {hits}:60:0\r\n"
 /// request is out the store comes to name A alone, written by the
 /// fixture as it answers: what a landing that passed the running fetch
 /// over leaves. The
-/// retry ends not found, in the door's words, and the journal holds the
-/// one GET for G that was answered 429. Breaker: leave a re-queued fetch
-/// judged, and G is sent again and answered 404.
+/// retry ends skipped (C231, a moot job ends skipped), in the door's
+/// words and saying it was not sent again, which is no claim that
+/// nothing went: the journal holds the one GET for G that was answered
+/// 429, and no other. Breaker: leave a re-queued fetch judged, and G is
+/// sent again and answered 404.
 #[test]
 fn c227_a_fetch_put_back_by_a_429_is_judged_again_before_its_retry() {
     let store_dir = TestPath::dir();
@@ -1322,13 +1341,21 @@ X-Rate-Limit-Account: 100:1:60\r\nX-Rate-Limit-Account-State: 0:1:0\r\n";
             );
             let id = submitted(door.request(fetch).await, "the fetch of G");
             let (job, outcome) = door.await_terminal(id).await;
-            assert_eq!(job.state, JobState::Failed, "{outcome:?}");
+            assert_eq!(job.state, JobState::Skipped, "{outcome:?}");
             assert!(
-                matches!(&outcome, Outcome::Failure { error, kind: Some(FailureKind::NotFound), .. }
-                    if error.contains("not sent: ") && error.contains(r#""G""#)),
+                matches!(&outcome, Outcome::Skipped { reason }
+                    if reason.starts_with("not sent again after a 429: ")
+                        && reason.contains(r#""G""#)),
                 "{outcome:?}"
             );
             assert_eq!(gets.load(Ordering::SeqCst), 1, "{:?}", door.journal());
+            let gets: Vec<Value> = door
+                .journal()
+                .into_iter()
+                .filter(|send| send["method"] == "GET")
+                .collect();
+            assert_eq!(gets.len(), 1, "one GET for G, and no retry: {gets:?}");
+            assert_eq!(gets[0]["status"], 429, "{gets:?}");
             door.finish().await;
         });
 }
@@ -1336,8 +1363,8 @@ X-Rate-Limit-Account: 100:1:60\r\nX-Rate-Limit-Account-State: 0:1:0\r\n";
 /// C227 at a start: a stash fetch the last lifetime left waiting is
 /// judged before it is sent, as one queued now is. The row is seeded as
 /// a daemon killed after its listing landed leaves it: the store names
-/// A alone, and the queue holds a waiting fetch of G. It ends not found,
-/// and nothing is sent.
+/// A alone, and the queue holds a waiting fetch of G. It ends skipped
+/// (C231, a moot job ends skipped), and nothing is sent.
 #[test]
 fn c227_a_restored_stash_fetch_is_judged_before_it_is_sent() {
     let dir = TestPath::dir();
@@ -1394,11 +1421,133 @@ fn c227_a_restored_stash_fetch_is_judged_before_it_is_sent() {
     .restore_jobs(Retention::default())
     .run(|mut door| async move {
         let (job, outcome) = door.await_terminal(1).await;
-        assert_eq!(job.state, JobState::Failed, "{outcome:?}");
+        assert_eq!(job.state, JobState::Skipped, "{outcome:?}");
         assert!(
-            matches!(&outcome, Outcome::Failure { error, kind: Some(FailureKind::NotFound), .. }
-                if error.contains("not sent: ") && error.contains(r#""G""#)),
+            matches!(&outcome, Outcome::Skipped { reason }
+                if reason.starts_with("not sent: ") && reason.contains(r#""G""#)),
             "{outcome:?}"
+        );
+        assert!(door.journal().is_empty(), "{:?}", door.journal());
+        door.finish().await;
+    });
+}
+
+/// C231 (a moot job ends skipped) across a restart: the ledger keeps a
+/// skipped row as it keeps a done one, and the next lifetime reads it.
+/// The queue holds an apply held running, as a killed daemon leaves it:
+/// one child skipped before the kill, and one fetch of G still waiting,
+/// which the store no longer names. The restore reads the skipped row,
+/// the waiting fetch is judged and skipped too, and the apply ends done,
+/// its tally counting and naming both. Once the tree has left memory,
+/// the table answers for the skipped row by id and in the list, which
+/// counts it skipped. Nothing is sent.
+#[test]
+fn c231_a_skipped_row_reads_back_from_the_ledger_after_a_restart() {
+    let dir = TestPath::dir();
+    let store_dir = TestPath::dir();
+    Index::load(&store_dir)
+        .unwrap()
+        .record_login("Alice#1234", ALICE_ID, false, 1)
+        .unwrap();
+    let mut store = FactsWriter::open(&account_path(&store_dir, "Alice#1234")).unwrap();
+    store
+        .record(
+            &Endpoint::Stashes {
+                realm: "pc".into(),
+                league: "Standard".into(),
+            },
+            &json!({ "league": "Standard" }),
+            200,
+            &json!({ "stashes": [ { "id": "A", "name": "A", "type": "PremiumStash", "index": 0 } ] }),
+            acquisition_store::now() - 60,
+        )
+        .unwrap();
+    drop(store);
+    let reason = "not sent: the stash listing stored for pc \"Standard\" names no tab \"F\"";
+    let alices = |row: JobRow| JobRow {
+        account: Some(ALICE_ID.into()),
+        ..row
+    };
+    {
+        let seed = JobDb::open(&daemon_db_path(&dir)).unwrap();
+        for row in [
+            alices(JobRow {
+                deferred: Some(json!({ "outcome": "success", "payload": {} })),
+                ..disk_row(1, "apply", "running", None)
+            }),
+            alices(JobRow {
+                params: json!({ "league": "Standard", "id": "F" }),
+                outcome: Some(json!({ "outcome": "skipped", "reason": reason })),
+                ..disk_row(2, "stash", "skipped", Some(1))
+            }),
+            alices(JobRow {
+                params: json!({ "league": "Standard", "id": "G" }),
+                ..disk_row(3, "stash", "waiting", Some(1))
+            }),
+        ] {
+            seed.upsert(&row).unwrap();
+        }
+    }
+    let clock = Arc::new(ParkingClock::new());
+    let sessions = live_sessions(&clock);
+    Door::open(
+        Server::Script(Vec::new()),
+        clock,
+        Arc::new(RecordingCredentialStore::default()),
+    )
+    .sessions(sessions)
+    .store_dir(store_dir.to_path_buf())
+    .jobs_db(JobDb::open(&daemon_db_path(&dir)).unwrap())
+    .restore_jobs(Retention::default())
+    .run(move |mut door| async move {
+        let (job, outcome) = door.await_terminal(3).await;
+        assert_eq!(job.state, JobState::Skipped, "{outcome:?}");
+        let (job, outcome) = door.await_terminal(1).await;
+        assert_eq!(job.state, JobState::Done, "{outcome:?}");
+        let Outcome::Success { payload } = &outcome else {
+            panic!("the apply ended done: {outcome:?}")
+        };
+        assert_eq!(
+            payload["children"],
+            json!({ "done": 0, "failed": 0, "cancelled": 0, "failed_ids": [],
+                    "skipped": 2, "skipped_ids": [2, 3] }),
+            "{payload}"
+        );
+        match door.request(Request::Status { id: 2 }).await {
+            Response::Status { job } => assert_eq!(job.state, JobState::Skipped),
+            other => panic!("the skipped row's status answered {other:?}"),
+        }
+        match door.request(Request::Result { id: 2 }).await {
+            Response::Result {
+                outcome: Outcome::Skipped { reason: read },
+                ..
+            } => assert_eq!(read, reason),
+            other => panic!("the skipped row's result answered {other:?}"),
+        }
+        let Response::Jobs { jobs, counts, .. } = door
+            .request(Request::List {
+                state: ListState::Finished,
+                limit: LIST_LIMIT_MAX,
+                after: None,
+            })
+            .await
+        else {
+            panic!("the list did not answer")
+        };
+        let mut listed: Vec<(JobId, JobState)> = jobs.iter().map(|j| (j.id, j.state)).collect();
+        listed.sort_unstable_by_key(|(id, _)| *id);
+        assert_eq!(
+            listed,
+            [
+                (1, JobState::Done),
+                (2, JobState::Skipped),
+                (3, JobState::Skipped)
+            ]
+        );
+        assert_eq!(
+            (counts.done, counts.skipped, counts.total),
+            (1, 2, 3),
+            "{counts:?}"
         );
         assert!(door.journal().is_empty(), "{:?}", door.journal());
         door.finish().await;
@@ -2870,6 +3019,7 @@ fn c225_a_restore_fails_a_running_send_and_finishes_a_parent_whose_children_are_
                     failed: 0,
                     cancelled: 1,
                     failed_ids: vec![],
+                    ..Children::default()
                 }),
                 "the interrupted parent carries its children's tally as a field"
             );

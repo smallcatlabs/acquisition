@@ -672,8 +672,7 @@ async fn apply_plan(
     // for a success, stderr for a failure or a cancel, which left nothing
     // on stdout to use; a failure's way on after it, as `acq
     // result` says it. What the store took is stdout either way.
-    let mut report =
-        crate::jobs_cmd::job_report(id, &landed.result.outcome, &landed.result.failed_children);
+    let mut report = crate::jobs_cmd::job_report(&landed.result);
     report.push_str(&crate::jobs_cmd::way_on_line(&landed.result));
     match landed.result.outcome {
         Outcome::Success { .. } => {
@@ -692,7 +691,9 @@ async fn apply_plan(
             }
             Err(crate::terminal::AlreadyReported.into())
         }
-        Outcome::Cancelled => {
+        // an apply sends, so the stored facts never make it moot (C231):
+        // its end is reported as a cancellation's is, as no success
+        Outcome::Cancelled | Outcome::Skipped { .. } => {
             eprint!("{report}");
             println!("{}", changes_line(&landed.store_changes, &account));
             Err(crate::terminal::AlreadyReported.into())

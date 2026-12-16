@@ -130,17 +130,29 @@ fn success_with_tally(pid: JobId, mut payload: Value, tally: Children) -> Outcom
 /// added to memory's; `false`, `tally` unchanged, where a count would
 /// pass what a count can hold, which only a row can give (C47).
 fn add_held(tally: &mut Children, held: Children) -> bool {
-    let (Some(done), Some(failed), Some(cancelled)) = (
+    let (Some(done), Some(failed), Some(cancelled), Some(skipped)) = (
         tally.done.checked_add(held.done),
         tally.failed.checked_add(held.failed),
         tally.cancelled.checked_add(held.cancelled),
+        tally.skipped.checked_add(held.skipped),
     ) else {
         return false;
     };
-    (tally.done, tally.failed, tally.cancelled) = (done, failed, cancelled);
+    (tally.done, tally.failed, tally.cancelled, tally.skipped) = (done, failed, cancelled, skipped);
     tally.failed_ids.extend(held.failed_ids);
     tally.failed_ids.sort_unstable();
+    tally.skipped_ids.extend(held.skipped_ids);
+    tally.skipped_ids.sort_unstable();
     true
+}
+
+/// C231 (a moot job ends skipped): what a parent's failure sentence adds
+/// for its skipped children, with why in words; nothing where none was.
+fn skipped_words(skipped: u64) -> String {
+    match skipped {
+        0 => String::new(),
+        n => format!(", {n} skipped, which the account's stored listing does not name"),
+    }
 }
 
 /// C47: parent `pid`'s held result, as its row gave it, cannot be read
@@ -615,8 +627,8 @@ impl Daemon {
             if children.iter().any(|e| !e.info().state.is_terminal()) {
                 return;
             }
-            let (mut done, mut failed, mut cancelled) = (0, 0, 0);
-            let mut failed_ids = Vec::new();
+            let (mut done, mut failed, mut cancelled, mut skipped) = (0, 0, 0, 0);
+            let (mut failed_ids, mut skipped_ids) = (Vec::new(), Vec::new());
             for c in &children {
                 match c.info().state {
                     JobState::Done => done += 1,
@@ -624,18 +636,28 @@ impl Daemon {
                         failed += 1;
                         failed_ids.push(c.info().id);
                     }
-                    _ => cancelled += 1,
+                    JobState::Cancelled => cancelled += 1,
+                    // C231: no failure, so it fails no parent
+                    JobState::Skipped => {
+                        skipped += 1;
+                        skipped_ids.push(c.info().id);
+                    }
+                    // every child is terminal here (the return above)
+                    JobState::Waiting | JobState::Running => {}
                 }
             }
             let total = children.len();
             // Sorted for every reader: the ids are the remedy's handles
             // (`acq result <id>`), and a HashMap's order is noise.
             failed_ids.sort_unstable();
+            skipped_ids.sort_unstable();
             let tally = Children {
                 done,
                 failed,
                 cancelled,
                 failed_ids,
+                skipped,
+                skipped_ids,
             };
             let deferred = s.jobs.get_mut(&pid).unwrap().take_deferred().unwrap();
             // C23: every parent failure carries the tally as a field, the
@@ -648,7 +670,10 @@ impl Daemon {
                 // Cancelled children mean the work was not completed; a
                 // parent must not call that success.
                 Outcome::Success { .. } if failed == 0 => Outcome::Failure {
-                    error: format!("{cancelled} of {total} child jobs were cancelled"),
+                    error: format!(
+                        "{cancelled} of {total} child jobs were cancelled{}",
+                        skipped_words(skipped)
+                    ),
                     kind: Some(FailureKind::Children),
                     children: Some(tally),
                     payload: None,
@@ -657,12 +682,13 @@ impl Daemon {
                 // never as prose a client reads back (C23).
                 Outcome::Success { .. } => Outcome::Failure {
                     error: format!(
-                        "{failed} of {total} child jobs failed, {done} done{}",
+                        "{failed} of {total} child jobs failed, {done} done{}{}",
                         if cancelled > 0 {
                             format!(", {cancelled} cancelled")
                         } else {
                             String::new()
-                        }
+                        },
+                        skipped_words(skipped)
                     ),
                     kind: Some(FailureKind::Children),
                     children: Some(tally),
@@ -692,6 +718,9 @@ impl Daemon {
                     }
                 }
                 Outcome::Cancelled => Outcome::Cancelled,
+                // C231: only a stash job is judged moot, and a stash job
+                // holds no result for children; it stands as it is
+                skipped @ Outcome::Skipped { .. } => skipped,
             }
         };
         self.finish(pid, final_outcome);

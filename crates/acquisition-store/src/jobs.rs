@@ -41,7 +41,7 @@ const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS jobs (
     id               INTEGER PRIMARY KEY AUTOINCREMENT,
     kind             TEXT    NOT NULL,
-    state            TEXT    NOT NULL,   -- waiting|running|done|failed|cancelled
+    state            TEXT    NOT NULL,   -- waiting|running|done|failed|cancelled|skipped
     priority         INTEGER NOT NULL,
     submitted_by     TEXT    NOT NULL,
     parent           INTEGER,
@@ -386,7 +386,7 @@ impl JobDb {
     /// range of the primary key, read without the bulk columns.
     pub fn listed_finished_from(&self, first: u64, limit: usize) -> Result<Vec<ListedJob>> {
         self.list_where(
-            "id >= ?1 AND state IN ('done', 'failed', 'cancelled') ORDER BY id LIMIT ?2",
+            "id >= ?1 AND state NOT IN ('waiting', 'running') ORDER BY id LIMIT ?2",
             params![first, limit],
         )
     }
@@ -406,7 +406,7 @@ impl JobDb {
     ) -> Result<Vec<ListedJob>> {
         let below = below.min(i64::MAX as u64);
         self.list_where(
-            "id >= ?1 AND id < ?2 AND state IN ('done', 'failed', 'cancelled')
+            "id >= ?1 AND id < ?2 AND state NOT IN ('waiting', 'running')
              ORDER BY id DESC LIMIT ?3",
             params![first, below, limit],
         )
@@ -423,7 +423,7 @@ impl JobDb {
     ) -> Result<Vec<ListedSize>> {
         let below = below.min(i64::MAX as u64);
         self.sizes_where(
-            "id >= ?1 AND id < ?2 AND state IN ('done', 'failed', 'cancelled')
+            "id >= ?1 AND id < ?2 AND state NOT IN ('waiting', 'running')
              ORDER BY id DESC LIMIT ?3",
             params![first, below, limit],
         )
@@ -435,7 +435,7 @@ impl JobDb {
         let mut rows = Vec::new();
         for &id in ids {
             rows.extend(self.sizes_where(
-                "id = ?1 AND state IN ('done', 'failed', 'cancelled')",
+                "id = ?1 AND state NOT IN ('waiting', 'running')",
                 params![id],
             )?);
         }
@@ -469,7 +469,7 @@ impl JobDb {
         let mut stmt = self.conn.prepare_cached(
             "SELECT id, kind, state, priority, submitted_by, parent, retries, account, params,
                     submitted_at, started_at, finished_at
-             FROM jobs WHERE id = ?1 AND state IN ('done', 'failed', 'cancelled')",
+             FROM jobs WHERE id = ?1 AND state NOT IN ('waiting', 'running')",
         )?;
         let mut rows = Vec::new();
         for &id in ids {
@@ -506,15 +506,17 @@ impl JobDb {
     }
 
     /// Delete terminal rows older than the retention for their state, as
-    /// of `now` (unix seconds). A finished child of a still-open parent is
-    /// live state, not history, and stays. Returns how many went.
+    /// of `now` (unix seconds): a skipped row (C231, a moot job ends
+    /// skipped) as long as a done one, a failed one longer. A finished
+    /// child of a still-open parent is live state, not history, and
+    /// stays. Returns how many went.
     pub fn prune(&self, retention: Retention, now: i64) -> Result<usize> {
         let day = 86_400i64;
         let done_before = now - i64::from(retention.done_days) * day;
         let failed_before = now - i64::from(retention.failed_days) * day;
         let n = self.conn.execute(
             "DELETE FROM jobs
-             WHERE ((state IN ('done', 'cancelled') AND updated_at < ?1)
+             WHERE ((state IN ('done', 'cancelled', 'skipped') AND updated_at < ?1)
                  OR (state = 'failed' AND updated_at < ?2))
                AND (parent IS NULL
                     OR parent NOT IN (SELECT id FROM jobs WHERE state IN ('waiting', 'running')))",

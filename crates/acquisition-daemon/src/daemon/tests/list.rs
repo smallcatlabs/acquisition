@@ -466,6 +466,7 @@ async fn c166_a_page_is_one_state_newest_first_and_the_counts_are_the_whole_list
         done: 3,
         failed: 1,
         cancelled: 1,
+        skipped: 0,
         // a sleep sends nothing: it starts now, which is no wait
         soonest_eta_seconds: None,
         latest_eta_seconds: None,

@@ -370,6 +370,7 @@ fn responses() -> Vec<Response> {
                 done: 1,
                 failed: 0,
                 cancelled: 0,
+                skipped: 0,
                 soonest_eta_seconds: Some(17),
                 latest_eta_seconds: Some(17),
             },
@@ -463,18 +464,28 @@ fn responses() -> Vec<Response> {
 /// sample above is a success, so a failure's fields are pinned here —
 /// a parent's, carrying its children's tally (C23, a parent job submits
 /// children), the shape a plain failure shares with `children` absent.
+/// The success is a parent's whose tally counts a skipped child (C231, a
+/// moot job ends skipped); the failure's tally has none, and carries
+/// neither key.
 fn outcome_name(o: &Outcome) -> &'static str {
     match o {
         Outcome::Success { .. } => "success",
         Outcome::Failure { .. } => "failure",
         Outcome::Cancelled => "cancelled",
+        Outcome::Skipped { .. } => "skipped",
     }
 }
 
 fn outcomes() -> Vec<Outcome> {
+    let tally = Children {
+        done: 2,
+        skipped: 1,
+        skipped_ids: vec![45],
+        ..Children::default()
+    };
     vec![
         Outcome::Success {
-            payload: json!({ "tabs_listed": 3, "children": { "done": 3, "failed": 0, "cancelled": 0, "failed_ids": [] } }),
+            payload: json!({ "tabs_listed": 3, "children": tally }),
         },
         Outcome::Failure {
             error: "1 of 3 child jobs failed, 2 done".into(),
@@ -484,10 +495,18 @@ fn outcomes() -> Vec<Outcome> {
                 failed: 1,
                 cancelled: 0,
                 failed_ids: vec![44],
+                ..Children::default()
             }),
             payload: None,
         },
         Outcome::Cancelled,
+        Outcome::Skipped {
+            reason:
+                "not sent: the stash listing stored for pc \"Standard\" (fetched 3m ago) names \
+                     no tab \"t9\" that stands; a stashes job for pc \"Standard\" fetches the \
+                     listing again"
+                    .into(),
+        },
     ]
 }
 
@@ -530,6 +549,43 @@ fn c85_every_outcome_variant_has_a_pinned_wire_shape() {
         &variants_of::<Outcome>(json!({ "outcome": "__none__" })),
         &samples,
     );
+}
+
+/// C231 (a moot job ends skipped): the job states are a closed set whose
+/// wire names a fixture pins, each spelled by `Display` as on the wire,
+/// which is the word a ledger row records and [`JobState::from_word`]
+/// reads back; `skipped` is terminal. A tally with no skipped child
+/// reads and writes without either of their keys, as one from before
+/// them did.
+#[test]
+fn c231_the_job_states_are_pinned_and_a_tally_without_skipped_is_unchanged() {
+    let names: Vec<Value> = JobState::ALL
+        .iter()
+        .map(|s| serde_json::to_value(s).unwrap())
+        .collect();
+    let listed: BTreeSet<String> = names
+        .iter()
+        .map(|n| n.as_str().unwrap().to_string())
+        .collect();
+    assert_eq!(
+        listed,
+        variants_of::<JobState>(json!("__none__")),
+        "JobState::ALL is not the type's variants"
+    );
+    assert_eq!(listed.len(), JobState::ALL.len(), "a state listed twice");
+    for (state, name) in JobState::ALL.iter().zip(&names) {
+        assert_eq!(name, &json!(state.to_string()), "{state:?}");
+        assert_eq!(JobState::from_word(&state.to_string()), Some(*state));
+    }
+    assert_eq!(JobState::from_word("unlisted"), None);
+    assert!(JobState::Skipped.is_terminal());
+    if let Some(problem) = check("job_states", &Value::Array(names)) {
+        panic!("the job-state set changed — a protocol change, reviewed as this diff:\n{problem}");
+    }
+    let old = json!({ "done": 2, "failed": 1, "cancelled": 0, "failed_ids": [44] });
+    let read: Children = serde_json::from_value(old.clone()).expect("an old tally reads");
+    assert_eq!((read.skipped, read.skipped_ids.len()), (0, 0));
+    assert_eq!(serde_json::to_value(&read).expect("serializable"), old);
 }
 
 /// C165 (a job's record says when, and a failed job says what kind of

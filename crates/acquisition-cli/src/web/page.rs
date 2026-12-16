@@ -4821,6 +4821,10 @@ impl<'a> JobRow<'a> {
                 "cancelled".to_string(),
                 format!("finished {}", age(&job.times.finished_at_age)),
             ),
+            JobState::Skipped => (
+                "skipped".to_string(),
+                format!("finished {}", age(&job.times.finished_at_age)),
+            ),
         };
         JobRow {
             id: job.id,
@@ -4959,6 +4963,9 @@ fn result_words(result: &acquisition_verbs::jobs::JobResult, spell: Spell) -> St
     let mut out = String::new();
     match &result.outcome {
         Outcome::Cancelled => out.push_str("<p>It was cancelled.</p>\n"),
+        Outcome::Skipped { reason } => {
+            out.push_str(&format!("<p>It was skipped: {}.</p>\n", esc(reason)))
+        }
         Outcome::Success { .. } => out.push_str("<p>It finished.</p>\n"),
         Outcome::Failure { kind, children, .. } => {
             out.push_str(&format!("<p>{}</p>\n", esc(failure_words(*kind))));
@@ -5199,6 +5206,9 @@ fn live_counts(listed: &acquisition_verbs::jobs::Listed) -> String {
     }
     if by.cancelled > 0 {
         parts.push(format!("{} cancelled", by.cancelled));
+    }
+    if by.skipped > 0 {
+        parts.push(format!("{} skipped", by.skipped));
     }
     let mut out = format!(
         "{}: {}.",

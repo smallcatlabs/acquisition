@@ -307,24 +307,35 @@ fn the_plan_apply_replan_loop_closes_against_the_mock() {
 }
 
 /// A failed apply prints in the daemon's own words, its count sentence,
-/// and the rows of the failed children its tally lists (C23): a plan
-/// naming a tab the stored listing does not name fails that one child,
-/// unsent (C227), through the real pair of binaries.
+/// and the rows of the failed children its tally lists (C23), through
+/// the real pair of binaries. The failure is one GGG gave, sent and in
+/// the journal: the plan's fetch of the plain tab `dump` is edited into
+/// one of a substash under it, which the stored rows cannot refuse (a
+/// plain tab names none, C164) and the mock answers 404.
 #[test]
 fn a_failed_apply_counts_its_failed_requests_from_the_daemons_own_words() {
     let scratch = harness::scratch("af");
     let base = scratch.0.clone();
 
-    let _daemon = login_as_mock(&base, &[]);
+    let (knob, journal) = harness::journal_on(&base);
+    let _daemon = login_as_mock(&base, &[(knob, journal.as_str())]);
     let policy = r#"{"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":"all","max_age_seconds":3600}}}}}"#;
     assert!(acq(&base, &["policy", "set", policy]).status.success());
     assert!(acq(&base, &["stashes"]).status.success());
     let mut plan = sole_json(&acq(&base, &["refresh", "--plan", "--json"]))["plan"].clone();
     let planned = plan["logical_requests"].as_u64().expect("a count");
     assert!(planned > 1, "{plan}");
+    let dump = plan["actions"]
+        .as_array_mut()
+        .expect("actions")
+        .iter_mut()
+        .find(|action| action["id"] == "dump")
+        .expect("the plain tab's fetch");
+    dump["action"] = json!("fetch_substash");
+    dump["parent"] = json!("dump");
+    dump["id"] = json!("no-such-substash");
     // The quote names each job it priced, and a plan whose actions no
     // longer match it is refused as malformed: it goes with the edit.
-    plan["actions"][0]["id"] = json!("no-such-tab");
     plan.as_object_mut().unwrap().shift_remove("quote");
     let file = base.join("plan.json");
     std::fs::write(&file, plan.to_string()).unwrap();
@@ -349,8 +360,15 @@ fn a_failed_apply_counts_its_failed_requests_from_the_daemons_own_words() {
     assert!(said.contains("daemon log: "), "{said}");
     assert!(!stdout.contains("failed"), "{stdout}");
     assert!(stop.status.success(), "{stop:?}");
-    // The failed child's row, under the daemon's sentence.
-    assert!(said.contains("no-such-tab"), "{said}");
+    // The failed child's row, under the daemon's sentence: GGG's 404,
+    // the one request the journal holds for it.
+    assert!(said.contains("dump/no-such-substash"), "{said}");
+    let sent: Vec<_> = harness::sends(&base)
+        .into_iter()
+        .filter(|send| send.method == "GET" && send.path.ends_with("/dump/no-such-substash"))
+        .collect();
+    assert_eq!(sent.len(), 1, "{sent:?}");
+    assert_eq!(sent[0].status, Some(404), "{sent:?}");
 
     // With the daemon stopped, the parent's result read from the ledger
     // prints the same: the daemon's sentence and the failed child's row
@@ -366,7 +384,7 @@ fn a_failed_apply_counts_its_failed_requests_from_the_daemons_own_words() {
         planned - 1
     );
     let mut t = Transcript::new(&base);
-    let out = t.run(&["result", &parent], &[&read_back, "no-such-tab"]);
+    let out = t.run(&["result", &parent], &[&read_back, "dump/no-such-substash"]);
     assert_eq!(out.status.code(), Some(1), "{out:?}");
     let told = String::from_utf8_lossy(&out.stderr).into_owned();
     assert!(
@@ -376,7 +394,7 @@ fn a_failed_apply_counts_its_failed_requests_from_the_daemons_own_words() {
         )),
         "{told}"
     );
-    assert!(told.contains("no-such-tab"), "{told}");
+    assert!(told.contains("dump/no-such-substash"), "{told}");
     golden(file!(), "a_failed_applys_result_from_the_ledger", &t);
     let doc = sole_json(&acq(&base, &["result", &parent, "--json"]));
     let failed = doc["failed_children"].as_array().expect("failed_children");
@@ -386,6 +404,178 @@ fn a_failed_apply_counts_its_failed_requests_from_the_daemons_own_words() {
         "{doc}"
     );
     assert!(failed[0]["error"].is_string(), "{doc}");
+}
+
+/// C231 (a moot job ends skipped), through the real pair of binaries
+/// over the ordinary mock: a saved plan names a tab and a substash the
+/// account's stored facts named when it was compiled, an old listing and
+/// an old body of the map tab seeded through the store crate. The
+/// listing and the map tab are then fetched again, and name neither.
+/// The saved plan applies: its fetches of the two are skipped, never
+/// sent, and the apply ends done, exit 0, its report naming both with
+/// why (the golden); its JSON carries them as `skipped_children` beside
+/// the tally. `acq jobs` counts them skipped, and `acq result`, of the
+/// apply and of a skipped child, reads the same once the daemon stops.
+#[test]
+fn c231_an_apply_whose_stored_facts_dropped_a_tab_and_a_substash_ends_done_naming_them() {
+    use acquisition_store::{Endpoint, FactsWriter};
+    let scratch = harness::scratch("sk");
+    let base = scratch.0.clone();
+    let (knob, journal) = harness::journal_on(&base);
+    let daemon = login_as_mock(&base, &[(knob, journal.as_str())]);
+    let policy = r#"{"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":"all","max_age_seconds":3600}}}}}"#;
+    assert!(acq(&base, &["policy", "set", policy]).status.success());
+
+    // what the account's facts said weeks ago: a tab `gone`, and a
+    // substash `m-gone` under the map tab, neither of which the mock
+    // serves
+    let dir = base.join("store").join("mock");
+    let mut store =
+        FactsWriter::open(&acquisition_store::index::account_path(&dir, "ExileTester")).unwrap();
+    let at = harness::now() - 23 * 86_400;
+    let tab = |id: &str, kind: &str, index: usize| json!({ "id": id, "name": id, "type": kind, "index": index });
+    store
+        .record(
+            &Endpoint::Stashes {
+                realm: "pc".into(),
+                league: "Standard".into(),
+            },
+            &json!({ "league": "Standard" }),
+            200,
+            &json!({ "stashes": [ tab("cur1", "CurrencyStash", 0), tab("maps", "MapStash", 1),
+                                  tab("gone", "PremiumStash", 2) ] }),
+            at,
+        )
+        .unwrap();
+    let sub = |id: &str| json!({ "id": id, "name": "", "type": "MapStash", "parent": "maps", "metadata": { "items": 1 } });
+    store
+        .record(
+            &Endpoint::Stash {
+                realm: "pc".into(),
+                league: "Standard".into(),
+                id: "maps".into(),
+                sub: None,
+            },
+            &json!({ "league": "Standard", "id": "maps" }),
+            200,
+            &json!({ "stash": { "id": "maps", "name": "Maps", "type": "MapStash", "items": [],
+                                "children": [sub("m001"), sub("m-gone")] } }),
+            at,
+        )
+        .unwrap();
+    drop(store);
+
+    // the saved plan names both
+    let plan = sole_json(&acq(&base, &["refresh", "--plan", "--json"]))["plan"].clone();
+    let named = |id: &str| {
+        plan["actions"]
+            .as_array()
+            .expect("actions")
+            .iter()
+            .any(|action| action["id"] == id)
+    };
+    assert!(named("gone") && named("m-gone"), "{plan}");
+    let file = base.join("plan.json");
+    std::fs::write(&file, plan.to_string()).unwrap();
+
+    // the listing and the map tab fetched again: GGG names neither now
+    let out = acq(&base, &["refresh", "--tabs", "maps", "--json"]);
+    assert!(out.status.success(), "{out:?}");
+
+    let mut t = Transcript::new(&base);
+    let reason = "names no tab \"gone\" that stands";
+    let apply = format!("--apply={}", file.display());
+    let out = t.run(
+        &["refresh", &apply],
+        &[
+            "2 skipped, which the account's stored listing does not name",
+            "Standard/gone",
+            "Standard/maps/m-gone",
+            reason,
+        ],
+    );
+    assert!(out.status.success(), "{out:?}");
+    let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
+    let parent = stdout
+        .split("as job ")
+        .nth(1)
+        .and_then(|rest| rest.split_whitespace().next())
+        .expect("the applying line names the job")
+        .to_string();
+    // the table names each client's pid, so it is read here, not held
+    // by the golden
+    let jobs = acq(&base, &["jobs"]);
+    assert!(jobs.status.success(), "{jobs:?}");
+    let table = String::from_utf8_lossy(&jobs.stdout);
+    assert!(table.contains(" done, 2 skipped\n"), "{table}");
+
+    // the listing landed, and nothing was asked of either target
+    let sends = harness::sends(&base);
+    assert!(
+        sends.iter().any(|send| send.method == "GET"
+            && send.path.ends_with("/stash/Standard")
+            && send.status == Some(200)),
+        "{sends:?}"
+    );
+    for unsent in ["/gone", "/m-gone"] {
+        assert!(
+            sends.iter().all(|send| !send.path.ends_with(unsent)),
+            "{unsent} was sent: {sends:?}"
+        );
+    }
+
+    // the JSON: the tally counts and names them, and `skipped_children`
+    // details each with its reason
+    let doc = sole_json(&acq(&base, &["result", &parent, "--json"]));
+    assert_eq!(doc["outcome"], json!("success"), "{doc}");
+    let tally = &doc["payload"]["children"];
+    assert_eq!(tally["skipped"], json!(2), "{doc}");
+    let skipped = doc["skipped_children"]
+        .as_array()
+        .expect("skipped_children");
+    let ids: Vec<&Value> = skipped.iter().map(|row| &row["job_id"]).collect();
+    assert_eq!(
+        Value::Array(ids.into_iter().cloned().collect()),
+        tally["skipped_ids"],
+        "{doc}"
+    );
+    let gone = skipped
+        .iter()
+        .find(|row| row["target"] == "Standard/gone")
+        .expect("the tab's row");
+    assert!(gone["reason"].as_str().unwrap().contains(reason), "{doc}");
+    let child = gone["job_id"].to_string();
+    let listed = sole_json(&acq(&base, &["jobs", "--json"]));
+    assert_eq!(listed["by_state"]["skipped"], json!(2), "{listed}");
+
+    // a skipped child's own result: its reason, exit 0
+    let own = t.run(&["result", &child], &["skipped: not sent: ", reason]);
+    assert!(own.status.success(), "{own:?}");
+    let child_doc = sole_json(&acq(&base, &["result", &child, "--json"]));
+    assert_eq!(child_doc["outcome"], json!("skipped"), "{child_doc}");
+    assert!(
+        child_doc["reason"].as_str().unwrap().contains(reason),
+        "{child_doc}"
+    );
+
+    // read the same from the ledger once the daemon has stopped
+    let live = [
+        acq(&base, &["result", &parent]),
+        acq(&base, &["result", &child]),
+    ];
+    let stop = acq(&base, &["daemon", "stop"]);
+    assert!(stop.status.success(), "{stop:?}");
+    drop(daemon);
+    for (args, live) in [[&parent], [&child]].iter().zip(live) {
+        let read = acq(&base, &["result", args[0]]);
+        assert_eq!(read.status.code(), Some(0), "{read:?}");
+        assert_eq!(read.stdout, live.stdout, "acq result {}", args[0]);
+    }
+    golden(
+        file!(),
+        "an_apply_that_skipped_a_dropped_tab_and_substash",
+        &t,
+    );
 }
 
 /// C190 (a run of failed answers closes its lane) with C216 (the ladder):

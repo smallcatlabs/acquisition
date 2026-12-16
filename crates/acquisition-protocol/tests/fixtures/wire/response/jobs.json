@@ -28,6 +28,7 @@
     "done": 1,
     "failed": 0,
     "cancelled": 0,
+    "skipped": 0,
     "soonest_eta_seconds": 17,
     "latest_eta_seconds": 17
   }

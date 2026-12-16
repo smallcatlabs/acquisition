@@ -432,7 +432,9 @@ async fn a_plan_held_whole_by_a_queued_job_has_no_remaining_count() {
 /// C23 (a parent job submits child jobs; retired, its rule and reason at
 /// `crates/acquisition-daemon/src/daemon/tests/parents.rs`): a parent
 /// whose child failed carries the tally as a field, read back as the
-/// daemon wrote it.
+/// daemon wrote it. The failure is one GGG gave: the plan's fetch of the
+/// plain tab `dump` becomes one of a substash under it, which the stored
+/// rows cannot refuse (a plain tab names none) and the mock answers 404.
 #[tokio::test]
 async fn a_parent_whose_child_failed_carries_its_childrens_tally() {
     let s = session("children");
@@ -441,15 +443,31 @@ async fn a_parent_whose_child_failed_carries_its_childrens_tally() {
         .compile(Realm::Pc, "Standard", harness::now(), None)
         .unwrap();
     let total = plan.actions.len() as u64;
-    let bogus = plan
+    let tab = plan
         .actions
         .iter_mut()
-        .find_map(|a| match a {
-            RefreshAction::FetchTab { id, .. } => Some(id),
-            _ => None,
-        })
-        .expect("a tab to fetch");
-    *bogus = "no-such-tab".into();
+        .find(|a| matches!(a, RefreshAction::FetchTab { id, .. } if id == "dump"))
+        .expect("the plain tab's fetch");
+    let RefreshAction::FetchTab {
+        realm,
+        league,
+        id,
+        name,
+        tab_type,
+        reason,
+    } = tab.clone()
+    else {
+        unreachable!("found above")
+    };
+    *tab = RefreshAction::FetchSubstash {
+        realm,
+        league,
+        parent: id,
+        id: "no-such-substash".into(),
+        name,
+        tab_type,
+        reason,
+    };
     // The quote names each job it priced; a plan edited after it carries
     // none.
     plan.quote = None;
@@ -494,11 +512,8 @@ async fn a_parent_whose_child_failed_carries_its_childrens_tally() {
     assert_eq!(landed.result.way_on, live.way_on);
     let row = &live.failed_children[0];
     assert_eq!((row.job_id, row.kind.as_str()), (child, "stash"), "{row:?}");
-    assert!(row.target.contains("no-such-tab"), "{row:?}");
-    assert!(
-        !row.error.is_empty() && row.error != "no result retained for this job",
-        "{row:?}"
-    );
+    assert!(row.target.contains("dump/no-such-substash"), "{row:?}");
+    assert!(row.error.contains("404"), "GGG's answer, sent: {row:?}");
     // ... and from the ledger once the daemon has stopped, the same (C45:
     // the ledger prints as the daemon would).
     Client::stop_any()
@@ -635,6 +650,63 @@ async fn a_failed_childs_unreadable_result_says_why_and_absence_alone_is_no_resu
     );
 }
 
+/// C231 (a moot job ends skipped) under the read economy's bound: a done
+/// apply whose tally counts more skipped children than a result details
+/// keeps the count and every id whole, and details the first ten, each
+/// with its target and its own reason; a child whose row is gone keeps
+/// its handle. Read from the ledger, as with no daemon.
+#[tokio::test]
+async fn skipped_children_past_the_bound_are_counted_whole_and_detailed_to_it() {
+    let s = session("child-skips");
+    let ids: Vec<u64> = (11..=22).collect();
+    let reason = |id: u64| format!("not sent: the stash listing names no tab \"tab{id}\"");
+    let mut rows = vec![JobRow {
+        kind: "apply".into(),
+        params: json!({ "jobs": [] }),
+        outcome: Some(json!({ "outcome": "success", "payload": { "requests": 13,
+            "children": { "done": 1, "failed": 0, "cancelled": 0, "failed_ids": [],
+                          "skipped": ids.len(), "skipped_ids": ids } } })),
+        ..row(10, "done", None)
+    }];
+    // 11 has no row
+    rows.extend(ids[1..].iter().map(|&id| JobRow {
+        parent: Some(10),
+        ..row(
+            id,
+            "skipped",
+            Some(json!({ "outcome": "skipped", "reason": reason(id) })),
+        )
+    }));
+    ledger(&s, &rows);
+    let frontend = Frontend::agent("test").unwrap();
+    let result = frontend.result(10).await.unwrap();
+    let Outcome::Success { payload } = &result.outcome else {
+        panic!("{result:?}")
+    };
+    assert_eq!(payload["children"]["skipped"], json!(12), "{payload}");
+    assert_eq!(payload["children"]["skipped_ids"], json!(ids), "{payload}");
+    let detailed = acquisition_verbs::jobs::FAILED_CHILDREN_DETAILED;
+    assert_eq!(result.skipped_children.len(), detailed, "{result:?}");
+    let rows: Vec<(u64, &str, &str)> = result
+        .skipped_children
+        .iter()
+        .map(|c| (c.job_id, c.target.as_str(), c.reason.as_str()))
+        .collect();
+    assert_eq!(rows[0], (11, "", NO_RESULT), "{rows:?}");
+    for (row, &id) in rows[1..].iter().zip(&ids[1..detailed]) {
+        assert_eq!(
+            *row,
+            (
+                id,
+                format!("Standard/tab{id}").as_str(),
+                reason(id).as_str()
+            )
+        );
+    }
+    assert!(result.failed_children.is_empty(), "{result:?}");
+    assert_eq!(result.way_on, None, "a done apply offers no way on");
+}
+
 /// Live, the daemon's word for an id it does not know is confirmed
 /// absence; the child keeps its handle.
 #[tokio::test]
@@ -649,6 +721,7 @@ async fn a_failed_child_the_daemon_does_not_know_is_no_result_live() {
             failed: 1,
             cancelled: 0,
             failed_ids: vec![987_654],
+            ..Default::default()
         }),
         payload: None,
     };

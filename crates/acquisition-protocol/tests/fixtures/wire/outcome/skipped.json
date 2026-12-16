@@ -1,0 +1,4 @@
+{
+  "outcome": "skipped",
+  "reason": "not sent: the stash listing stored for pc \"Standard\" (fetched 3m ago) names no tab \"t9\" that stands; a stashes job for pc \"Standard\" fetches the listing again"
+}

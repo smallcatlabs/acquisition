@@ -118,11 +118,18 @@ fn rows_round_trip_and_replace_in_place() {
 
 /// C6, the table answers for a concluded tree: the listed reads name
 /// a row by its leading columns, and the finished range starts at the
-/// first id asked and leaves out the open rows.
+/// first id asked and leaves out the open rows; a skipped row (C231, a
+/// moot job ends skipped) is a finished one.
 #[test]
 fn listed_reads_name_the_finished_rows_from_an_id_on() {
     let db = JobDb::open_memory().unwrap();
-    for (id, state) in [(1, "done"), (2, "failed"), (3, "running"), (4, "cancelled")] {
+    for (id, state) in [
+        (1, "done"),
+        (2, "failed"),
+        (3, "running"),
+        (4, "cancelled"),
+        (5, "skipped"),
+    ] {
         db.upsert(&row(id, state, 100)).unwrap();
     }
     let listed = db.listed(2).unwrap().expect("row 2");
@@ -147,7 +154,7 @@ fn listed_reads_name_the_finished_rows_from_an_id_on() {
         .iter()
         .map(|j| j.id)
         .collect();
-    assert_eq!(ids, [2, 4], "from id 2 on, terminal rows only");
+    assert_eq!(ids, [2, 4, 5], "from id 2 on, terminal rows only");
     let ids: Vec<u64> = db
         .listed_finished_from(1, 2)
         .unwrap()
@@ -164,17 +171,17 @@ fn listed_reads_name_the_finished_rows_from_an_id_on() {
     };
     assert_eq!(
         below(1, u64::MAX, 10),
-        [4, 2, 1],
+        [5, 4, 2, 1],
         "newest first, terminal rows only"
     );
     assert_eq!(below(1, 4, 1), [2], "below the id given, the last `limit`");
     assert_eq!(below(2, 4, 10), [2], "from `first` on");
     // the sizes read the same rows, the bytes of their text and none of it
     let sized = db.finished_sizes_below(1, u64::MAX, 10).unwrap();
-    assert_eq!(sized.iter().map(|r| r.id).collect::<Vec<_>>(), [4, 2, 1]);
+    assert_eq!(sized.iter().map(|r| r.id).collect::<Vec<_>>(), [5, 4, 2, 1]);
     let two = db.listed(2).unwrap().unwrap();
     assert_eq!(
-        sized[1],
+        sized[2],
         ListedSize {
             id: 2,
             params: two.params.to_string().len() as u64,
@@ -182,14 +189,14 @@ fn listed_reads_name_the_finished_rows_from_an_id_on() {
                 as u64,
         }
     );
-    assert_eq!(db.finished_sizes(&[1, 3, 4]).unwrap(), [sized[0], sized[2]]);
+    assert_eq!(db.finished_sizes(&[1, 3, 4]).unwrap(), [sized[1], sized[3]]);
     let ids: Vec<u64> = db
-        .listed_finished(&[4, 3, 1, 9])
+        .listed_finished(&[5, 4, 3, 1, 9])
         .unwrap()
         .iter()
         .map(|j| j.id)
         .collect();
-    assert_eq!(ids, [1, 4], "the ids asked, terminal rows only, by id");
+    assert_eq!(ids, [1, 4, 5], "the ids asked, terminal rows only, by id");
 }
 
 #[test]
@@ -304,11 +311,14 @@ fn prune_keeps_failures_longer_than_successes() {
     let mut child = row(7, "done", now - 40 * day);
     child.parent = Some(6);
     db.upsert(&child).unwrap();
-    assert_eq!(db.prune(Retention::default(), now).unwrap(), 3);
+    // C231: a skipped row is kept as long as a done one
+    db.upsert(&row(8, "skipped", now - 8 * day)).unwrap();
+    db.upsert(&row(9, "skipped", now - 6 * day)).unwrap();
+    assert_eq!(db.prune(Retention::default(), now).unwrap(), 4);
     let left: Vec<u64> = db.load().unwrap().iter().map(|r| r.id).collect();
     assert_eq!(
         left,
-        [3, 5, 6, 7],
+        [3, 5, 6, 7, 9],
         "a waiting row is never pruned by age, nor an open parent's child"
     );
 }
