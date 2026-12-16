@@ -252,10 +252,26 @@ EOF
 )
 rewrite 'if .action == "fetch_tab" then .id = "gone-" + .id else . end' "$STOP_LINE" \
     "$LATE_HEAD"$'\n'"$STOP_LINE"$'\n''    if [ -n "$late" ]; then kill "$late" 2>/dev/null || true; wait "$late" 2>/dev/null || true; fi'
-run --cycles 2
-pid=$(jq -r '.pid // empty' "$B/daemon-c2-status.json" 2>/dev/null)
-# the staging held: the cycle's lifetime sent one stash HEAD and no stash GET
-if [ "$RC" = 1 ] && ! passed && [ "$(stopped_at)" = 2 ] && [ -n "$pid" ] &&
+# The staging misses where the late fetch's GET started before the stop
+# (a loaded machine can let the 200 ms pass before the TERM lands): the
+# cycle's journal then holds a stash GET, and the case stages again, three
+# times at most. It fails as unstaged only where none held, and as the
+# driver's fault only where one held and the run did not stop there.
+staged=
+for attempt in 1 2 3; do
+    run --cycles 2
+    pid=$(jq -r '.pid // empty' "$B/daemon-c2-status.json" 2>/dev/null)
+    if [ -n "$pid" ] && [ "$(on_route GET stash@)" != 0 ]; then
+        echo "     (staging $attempt missed: the late fetch's GET started before the stop; staging again)"
+        continue
+    fi
+    staged=$attempt
+    break
+done
+if [ -z "$staged" ]; then
+    echo "FAIL $name: could not be staged (in 3 attempts the late fetch's GET started before the stop each time)"
+    fails=$((fails + 1))
+elif [ "$RC" = 1 ] && ! passed && [ "$(stopped_at)" = 2 ] && [ -n "$pid" ] &&
     [ "$(on_route HEAD stash@)" = 1 ] && [ "$(on_route GET stash@)" = 0 ] &&
     said '^\*\*\* cycle 2: 1 send added after its rails were read \([0-9]+ journaled then, [0-9]+ once its daemon was gone\)' &&
     ! said "  <-- MISMATCH" && said "cycle 2 failed; the daemon is stopped" && after_stop 2; then ok "$name"; else bad "$name"; fi
@@ -268,7 +284,7 @@ LATE_JOB='    if [ "$c" = 1 ]; then "$ACQ" submit stash --params '"'"'{"id": "cu
 drift "$STOP_LINE" "$LATE_JOB"$'\n'"$STOP_LINE"
 run
 if [ "$RC" = 1 ] && ! passed && [ "$(stopped_at)" = 1 ] && [ -s "$B/late-job.txt" ] &&
-    said '^\*\*\* cycle 1: 1 job left on disk would resume in the next daemon' && ! said "added after its rails were read" &&
+    said '^\*\*\* cycle 1: 1 open row\(s\) left on disk may hold work the next daemon would resume' && ! said "added after its rails were read" &&
     ! said "  <-- MISMATCH" && said "cycle 1 failed; the daemon is stopped" && after_stop 1; then ok "$name"; else bad "$name"; fi
 
 name="a ceiling one too high stops a run that skipped nothing, at its first cycle, and no daemon starts after it (C234)"

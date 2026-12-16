@@ -228,10 +228,17 @@ added_after_rails() { # <what> <journal offset at its start>
 }
 
 # nothing_waiting <what>: with its daemon gone, the queue on disk holds
-# no open job for the next daemon to resume (refuse_queue's read, asked
-# again between lifetimes). Another client's job, submitted while the
-# daemon was up and unsent at its stop, would go out under a ceiling
-# planned for none of it.
+# no open row, which may hold work the next daemon would resume: another
+# client's job, submitted while the daemon was up and unsent at its
+# stop, would go out under a ceiling planned for none of it (a row
+# recorded running is failed at restore, not replayed, and is counted
+# all the same). The read says what the departing daemon left at the
+# instant it is made, and no more: a job another client leaves in the
+# gap before the next launch (its own daemon started and stopped there)
+# is inherited by that launch and sent under its cycle's ceiling, and
+# closing that needs the run to own the world through each launch
+# (#590). The same read is refuse_queue's in tools/preflight.sh, which
+# this is to become when the preflight is next open.
 nothing_waiting() { # <what>
     local open
     open=$("$ACQ" jobs --json 2>/dev/null | jq -e 'if .running == false and has("persisted") then (.persisted.total // 0) else error("no offline answer") end' 2>/dev/null) || {
@@ -239,7 +246,7 @@ nothing_waiting() { # <what>
         return 1
     }
     [ "$open" = 0 ] && return 0
-    echo "*** $1: $(some "$open" job) left on disk would resume in the next daemon, under a ceiling planned for none of it; a lifetime passes where its stop leaves no work waiting:" >&2
+    echo "*** $1: $open open row(s) left on disk may hold work the next daemon would resume, under a ceiling planned for none of it; a lifetime passes where its stop leaves no open row:" >&2
     "$ACQ" jobs >&2 || true
     return 1
 }
