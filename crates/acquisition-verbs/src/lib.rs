@@ -20,9 +20,10 @@
 //! - [`frontend`]: [`Frontend`] (the channel, the door, the world),
 //!   [`Account`] (C121, resolved per verb) and [`Opened`] (the facts and
 //!   intent), the doors (C10, C13) and the policy read and write (C52).
-//! - [`refresh`]: compile, quote, apply and what landed (C38, C44, C111).
-//! - [`jobs`]: submit, wait, and the queue's reads, live or from the
-//!   ledger on disk (C45).
+//! - [`refresh`]: compile, quote, apply and what landed (C38, C44, C111),
+//!   and one [`Round`] of it for a frontend that does not wait (C232).
+//! - [`jobs`]: submit, wait and its one reading, and the queue's reads,
+//!   live or from the ledger on disk (C45).
 //! - [`daemon`]: the daemon's four observed states, one document.
 //! - [`diagnose`]: one redacted document for a bug report, composed of
 //!   the others.
@@ -89,6 +90,7 @@ pub use jobs::{
 };
 pub use leagues::{Held, LeagueListShown, LeaguesHeld};
 pub use refresh::{
-    Apply, Landed, Planned, QuoteNote, Skipped, StoreChanges, Submitted, UncoveredTabs,
+    Apply, Landed, Planned, QuoteNote, Round, RoundDocument, Skipped, StoreChanges, Submitted,
+    UncoveredTabs,
 };
 pub use refused::RefusedBodies;

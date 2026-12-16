@@ -139,39 +139,90 @@ pub async fn wait(
 ) -> Result<Outcome, Fault> {
     let mut strand = Strand::default();
     loop {
-        let job = client.status(id).await.map_err(Fault::from_client)?;
-        let terminal = job.state.is_terminal();
-        if let Some(report) = progress.as_deref_mut() {
-            let children = if job.kind == "apply" && job.state != JobState::Waiting {
-                Some(tally(client, job.id).await?)
-            } else {
-                None
-            };
-            let closures = if terminal {
-                Vec::new()
-            } else {
-                closures_over(client, job.account.as_deref()).await
-            };
-            report(&Progress {
-                job,
-                children,
-                closures,
-            });
+        let read = reading(client, id, progress.is_some()).await?;
+        if let (Some(report), Some(line)) = (progress.as_deref_mut(), &read.progress) {
+            report(line);
         }
-        if terminal {
-            return outcome_live(client, id).await;
+        if let Some(outcome) = read.outcome {
+            return Ok(outcome);
         }
-        if let Some(halt) = strand.read(stranded(client, id).await?) {
-            return Err(Fault::Daemon(DaemonError {
-                kind: ErrorKind::Upstream,
-                message: format!(
-                    "the daemon halted ({halt}), and nothing sends until the next daemon: \
-                     job {id} waits on disk for it, and `jobs` reads it"
-                ),
-            }));
+        if let Some(halt) = strand.read(read.stranded) {
+            return Err(halted(id, &halt));
         }
         tokio::time::sleep(POLL).await;
     }
+}
+
+/// One reading of a job, all [`wait`]'s loop reads each time round, in
+/// its order: the job's [`Progress`] where `progress` is asked (a
+/// parent's children counted, and the closures that can hold a job not
+/// yet ended), its outcome where it is terminal, and where it is not, the
+/// halt it is stranded under (`stranded`), if any. A terminal reading
+/// carries its progress and its outcome together, so the last line is
+/// drawn before the end is said. With no progress asked it reads what a
+/// wait with no callback reads: no tally and no closure. It judges
+/// nothing across readings: its caller feeds the halt to its own
+/// `Strand`, or a round's `Watch`.
+pub async fn reading(client: &mut Client, id: u64, progress: bool) -> Result<Reading, Fault> {
+    let job = client.status(id).await.map_err(Fault::from_client)?;
+    let terminal = job.state.is_terminal();
+    let progress = if progress {
+        let children = if job.kind == "apply" && job.state != JobState::Waiting {
+            Some(tally(client, job.id).await?)
+        } else {
+            None
+        };
+        let closures = if terminal {
+            Vec::new()
+        } else {
+            closures_over(client, job.account.as_deref()).await
+        };
+        Some(Progress {
+            job,
+            children,
+            closures,
+        })
+    } else {
+        None
+    };
+    if terminal {
+        return Ok(Reading {
+            progress,
+            outcome: Some(outcome_live(client, id).await?),
+            stranded: None,
+        });
+    }
+    Ok(Reading {
+        progress,
+        outcome: None,
+        stranded: stranded(client, id).await?,
+    })
+}
+
+/// What one [`reading`] of a job found.
+#[derive(Clone, Debug)]
+pub struct Reading {
+    /// The job's progress, where it was asked.
+    pub progress: Option<Progress>,
+    /// The job's outcome, where it is terminal.
+    pub outcome: Option<Outcome>,
+    /// Where the job is not terminal, the daemon's halt it is stranded
+    /// under, if any: one reading's, which ends nothing alone.
+    pub stranded: Option<String>,
+}
+
+/// C25 and C218: the refusal a wait ends on when job `id` is stranded
+/// under the daemon's halt `halt`, read so twice a poll apart: the
+/// daemon's `upstream` kind, naming the halt. The job waits on disk for
+/// the next daemon, and nothing sends until then.
+pub(crate) fn halted(id: u64, halt: &str) -> Fault {
+    Fault::Daemon(DaemonError {
+        kind: ErrorKind::Upstream,
+        message: format!(
+            "the daemon halted ({halt}), and nothing sends until the next daemon: \
+             job {id} waits on disk for it, and `jobs` reads it"
+        ),
+    })
 }
 
 /// The wait's judgement of a halt across its readings: a job is stranded
@@ -192,6 +243,32 @@ impl Strand {
         let again = self.seen;
         self.seen = halt.is_some();
         halt.filter(|_| again)
+    }
+}
+
+/// [`Strand`] for readings that come at a caller's pace, not a poll's:
+/// a round read by a page, stopped right after a reading, or read by a
+/// second page. A reading sooner than [`POLL`] after the last one fed
+/// neither counts toward a halt nor clears one, so two stranded readings
+/// end a round only a poll apart, as they end a wait.
+#[derive(Debug, Default)]
+pub(crate) struct Watch {
+    strand: Strand,
+    fed: Option<std::time::Instant>,
+}
+
+impl Watch {
+    /// This reading's halt, or none, taken `at`; the halt to end on, as
+    /// [`Strand::read`] judges it, where the reading is fed.
+    pub(crate) fn read(&mut self, halt: Option<String>, at: std::time::Instant) -> Option<String> {
+        if self
+            .fed
+            .is_some_and(|fed| at.saturating_duration_since(fed) < POLL)
+        {
+            return None;
+        }
+        self.fed = Some(at);
+        self.strand.read(halt)
     }
 }
 
@@ -1409,6 +1486,48 @@ mod tests {
         let mut strand = Strand::default();
         assert_eq!(strand.read(None), None);
         assert_eq!(strand.read(None), None, "no halt, no end");
+    }
+
+    /// A round's readings come at a page's pace (C233): two stranded
+    /// readings a poll apart end it with the halt's refusal, the one the
+    /// wait ends on; two closer than a poll do not, and a reading that
+    /// close neither counts toward a halt nor clears one.
+    #[test]
+    fn a_round_ends_on_a_halt_read_twice_a_poll_apart_and_never_closer() {
+        let halt = || Some("ceiling: 2 of 2".to_string());
+        let start = std::time::Instant::now();
+        let close = POLL / 5;
+
+        let mut watch = Watch::default();
+        assert_eq!(watch.read(halt(), start), None, "the first reading waits");
+        assert_eq!(watch.read(halt(), start + POLL), halt(), "a poll apart");
+        let refusal = halted(7, &halt().unwrap());
+        assert_eq!(refusal.kind(), "upstream");
+        assert_eq!(
+            refusal.to_string(),
+            "the daemon halted (ceiling: 2 of 2), and nothing sends until the next daemon: \
+             job 7 waits on disk for it, and `jobs` reads it"
+        );
+
+        let mut watch = Watch::default();
+        assert_eq!(watch.read(halt(), start), None);
+        assert_eq!(
+            watch.read(halt(), start + close),
+            None,
+            "a stop right after"
+        );
+        assert_eq!(watch.read(None, start + 2 * close), None, "a second page");
+        assert_eq!(
+            watch.read(halt(), start + POLL),
+            halt(),
+            "the close readings neither counted nor cleared the first"
+        );
+
+        let mut watch = Watch::default();
+        assert_eq!(watch.read(halt(), start), None);
+        assert_eq!(watch.read(None, start + POLL), None, "the job ran again");
+        assert_eq!(watch.read(halt(), start + POLL + close), None);
+        assert_eq!(watch.read(halt(), start + 2 * POLL), None, "a first again");
     }
 
     /// C216 (the ladder): a job's progress names the closures that can

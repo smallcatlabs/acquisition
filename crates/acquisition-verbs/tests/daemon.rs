@@ -1,7 +1,8 @@
 //! The layer against a daemon, or against its absence (C10, C45, C111,
 //! C23): the quote with no daemon and with a wedged peer, the ledger's
 //! answers when no daemon runs, and the apply flow over the mock daemon —
-//! applied twice, held by a queued job, a parent whose child failed; and
+//! applied twice, held by a queued job, a parent whose child failed; one
+//! round of a refresh read by a frontend that does not wait (C232); and
 //! the diagnosis with and without a daemon.
 //!
 //! The harness is the one every crate's process tests share (C122),
@@ -38,8 +39,11 @@ use acquisition_store::world::{World, default_root, intended_root};
 use acquisition_verbs::fault::FactsWrite;
 use acquisition_verbs::jobs::{NO_RESULT, submit, wait};
 use acquisition_verbs::refresh::{quote, quote_within};
-use acquisition_verbs::{Apply, Fault, Frontend, Job, Opened};
-use harness::{Proc, Session, acqd_built, login_in_process, session, start_daemon_in_process};
+use acquisition_verbs::{Apply, Fault, Frontend, Job, Opened, Round, RoundDocument};
+use harness::{
+    Proc, Session, acqd_built, login_in_process, session, start_daemon_in_process,
+    start_daemon_in_process_with,
+};
 use serde_json::json;
 
 // ---- the fixtures -------------------------------------------------------
@@ -47,7 +51,12 @@ use serde_json::json;
 /// A daemon with `alice` logged in, her stash listing fetched and a
 /// policy over Standard's tabs: the account opened, and a client.
 async fn world(s: &Session) -> (Proc, Frontend, Opened, Client) {
-    let daemon = start_daemon_in_process(s, &acqd_built()).await;
+    world_with(s, &[]).await
+}
+
+/// [`world`], its daemon started with `env` set on its own command.
+async fn world_with(s: &Session, env: &[(&str, &str)]) -> (Proc, Frontend, Opened, Client) {
+    let daemon = start_daemon_in_process_with(s, &acqd_built(), env).await;
     let frontend = Frontend::agent("test").expect("the scratch environment");
     let mut client = frontend.connect().await.expect("the daemon");
     login_in_process(&mut client, Some("alice")).await;
@@ -429,6 +438,527 @@ async fn a_plan_held_whole_by_a_queued_job_has_no_remaining_count() {
     );
 }
 
+// ---- one round of a refresh, read by a frontend that does not wait (C232) --
+
+/// The sends a [`world`]'s setup takes (the login's three and the stash
+/// listing): a daemon started under this ceiling halts on the listing's
+/// send, and every job after it waits (C25), held whole.
+const SETUP_SENDS: &str = "4";
+
+/// A spelling for a fault's words with no command of any surface's: a
+/// way is never spelled, and a person's act is said without the line
+/// that takes it, whose shell and world vary by run.
+struct Plain;
+
+impl acquisition_verbs::ways::Spelling for Plain {
+    fn way(&self, _: &acquisition_verbs::refusal::Way) -> Option<String> {
+        None
+    }
+
+    fn verb(&self, _: &acquisition_verbs::ways::Verb) -> String {
+        String::new()
+    }
+
+    fn field(&self, _: &acquisition_verbs::ways::Field) -> String {
+        "the league".into()
+    }
+
+    fn act(&self, act: &acquisition_verbs::ways::Act<'_>) -> String {
+        use acquisition_verbs::ways::Act;
+        match act {
+            Act::ResumeJob { .. } => "a daemon started resumes it".into(),
+            _ => " (a person's act)".into(),
+        }
+    }
+}
+
+/// The daemon's halt, as its status says it.
+async fn halt(client: &mut Client) -> Option<String> {
+    match client
+        .request(&acquisition_protocol::protocol::Request::DaemonStatus {})
+        .await
+        .expect("the status")
+    {
+        acquisition_protocol::protocol::Response::DaemonStatus { rails, .. } => rails.halted,
+        other => panic!("{other:?}"),
+    }
+}
+
+/// Wait until job `id` holds its `children` requests whole: every child
+/// listed and waiting, none sent, the parent running for them. The stage
+/// a held round is read in, asserted before it is read.
+async fn held(client: &mut Client, id: u64, children: usize) {
+    let deadline = Instant::now() + harness::HANG;
+    loop {
+        let jobs = harness::every_job(client).await;
+        let parent = jobs
+            .iter()
+            .find(|job| job.id == id)
+            .expect("the round's job");
+        let kids: Vec<_> = jobs.iter().filter(|job| job.parent == Some(id)).collect();
+        assert!(
+            kids.iter()
+                .all(|job| job.state == acquisition_protocol::job::JobState::Waiting),
+            "a child of job {id} moved under the halt: {kids:?}"
+        );
+        if kids.len() == children {
+            assert_eq!(
+                parent.state,
+                acquisition_protocol::job::JobState::Running,
+                "{parent:?}"
+            );
+            return;
+        }
+        assert!(Instant::now() < deadline, "job {id} did not fan out");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+}
+
+/// Stop the daemon running and wait until none answers.
+async fn stopped(frontend: &Frontend) {
+    Client::stop_any()
+        .await
+        .expect("a stop")
+        .expect("a daemon acknowledged it");
+    let deadline = Instant::now() + harness::HANG;
+    while !matches!(frontend.observe().await, Ok(None)) {
+        assert!(Instant::now() < deadline, "the daemon did not stop");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+}
+
+/// Read `round` until it is over, each reading without a fault.
+async fn to_its_end(round: &mut Round) -> RoundDocument {
+    let deadline = Instant::now() + harness::HANG;
+    loop {
+        round.read().await;
+        let said = round.document(&Plain);
+        assert_eq!(said.fault, None, "{said:?}");
+        if !said.open {
+            return said;
+        }
+        assert_eq!(said.again, Some(1), "{said:?}");
+        assert!(Instant::now() < deadline, "the round did not end: {said:?}");
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+}
+
+/// C232: a round over an account it opens read-only lands as `acq
+/// refresh --apply` does: submitted, read while open, then the job's
+/// report and this submitter's landing (the changes, and what is left
+/// after a success), and nothing more to read.
+#[tokio::test]
+async fn a_round_over_a_read_only_account_lands() {
+    let s = session("round-lands");
+    let (_daemon, frontend, _opened, client) = world(&s).await;
+    drop(client);
+    let account = frontend.account(None).unwrap();
+    let mut round = account.round("pc", "Standard").await.unwrap();
+    let started = round.document(&Plain);
+    let id = started.job_id.expect("the round submitted its plan");
+    assert_eq!(
+        (started.open, started.again),
+        (true, Some(1)),
+        "{started:?}"
+    );
+    assert!(
+        started.applied.contains(&format!("job {id}")),
+        "{started:?}"
+    );
+
+    let end = to_its_end(&mut round).await;
+    assert_eq!(end.job_id, Some(id), "{end:?}");
+    assert_eq!(end.again, None, "{end:?}");
+    assert!(end.progress.is_some() && end.report.is_some(), "{end:?}");
+    let landed = end.landed.as_deref().expect("the landing");
+    assert_eq!(
+        landed.lines().count(),
+        2,
+        "the changes, then what is left: {end:?}"
+    );
+    let result = frontend.result(id).await.unwrap();
+    assert!(
+        matches!(result.outcome, Outcome::Success { .. }),
+        "{result:?}"
+    );
+}
+
+/// C111 and C232: while a first round's job holds its requests, a second
+/// round is spent, names the first's job and has none of its own; its
+/// Stop stops nothing, the first's job open as it was.
+#[tokio::test]
+async fn a_second_round_while_the_first_holds_its_requests_is_spent_and_stops_nothing() {
+    let s = session("round-spent");
+    let (_daemon, frontend, opened, mut client) =
+        world_with(&s, &[("ACQ_MAX_SENDS", SETUP_SENDS)]).await;
+    assert!(
+        halt(&mut client).await.is_some(),
+        "the setup met the ceiling"
+    );
+    let requests = opened
+        .compile(Realm::Pc, "Standard", harness::now(), None)
+        .unwrap()
+        .actions
+        .len();
+    let account = frontend.account(None).unwrap();
+    let mut first = account.round("pc", "Standard").await.unwrap();
+    let id = first
+        .document(&Plain)
+        .job_id
+        .expect("the first round submitted");
+    held(&mut client, id, requests).await;
+    first.read().await;
+    let reading = first.document(&Plain);
+    assert!(reading.open && reading.fault.is_none(), "{reading:?}");
+
+    let mut second = account.round("pc", "Standard").await.unwrap();
+    let spent = second.document(&Plain);
+    assert_eq!(
+        (spent.job_id, spent.open, spent.again),
+        (None, false, None),
+        "{spent:?}"
+    );
+    assert!(spent.applied.contains(&format!("job {id}")), "{spent:?}");
+    second.stop().await;
+    assert_eq!(second.document(&Plain), spent);
+    held(&mut client, id, requests).await;
+}
+
+/// C232 (Stop is `acq cancel` of the round's job): a round whose job
+/// reads open is stopped and ends cancelled, its end said; a round
+/// stopped after its end contacts nothing and says its end again.
+#[tokio::test]
+async fn a_stopped_round_ends_cancelled_and_one_stopped_after_its_end_says_its_end() {
+    let s = session("round-stop");
+    let (_daemon, frontend, opened, mut client) =
+        world_with(&s, &[("ACQ_MAX_SENDS", SETUP_SENDS)]).await;
+    assert!(
+        halt(&mut client).await.is_some(),
+        "the setup met the ceiling"
+    );
+    let requests = opened
+        .compile(Realm::Pc, "Standard", harness::now(), None)
+        .unwrap()
+        .actions
+        .len();
+    let account = frontend.account(None).unwrap();
+    let mut round = account.round("pc", "Standard").await.unwrap();
+    let id = round.document(&Plain).job_id.expect("the round submitted");
+    held(&mut client, id, requests).await;
+    round.read().await;
+    assert!(round.document(&Plain).open, "{:?}", round.document(&Plain));
+
+    round.stop().await;
+    let end = round.document(&Plain);
+    assert_eq!(
+        (end.open, end.again, end.fault.as_deref()),
+        (false, None, None),
+        "{end:?}"
+    );
+    assert!(end.report.is_some() && end.landed.is_some(), "{end:?}");
+    let result = frontend.result(id).await.unwrap();
+    assert!(matches!(result.outcome, Outcome::Cancelled), "{result:?}");
+
+    round.stop().await;
+    assert_eq!(round.document(&Plain), end);
+}
+
+/// C45 (the ledger answers) and C27: with the daemon stopped and the
+/// round's job unfinished, a reading says the ledger's words and the
+/// round stays open, read again in five seconds; once a daemon runs
+/// again, a reading has no fault.
+#[tokio::test]
+async fn a_round_whose_daemon_stopped_says_the_ledgers_words_until_one_runs_again() {
+    let s = session("round-ledger");
+    let (_daemon, frontend, opened, mut client) =
+        world_with(&s, &[("ACQ_MAX_SENDS", SETUP_SENDS)]).await;
+    assert!(
+        halt(&mut client).await.is_some(),
+        "the setup met the ceiling"
+    );
+    let requests = opened
+        .compile(Realm::Pc, "Standard", harness::now(), None)
+        .unwrap()
+        .actions
+        .len();
+    let account = frontend.account(None).unwrap();
+    let mut round = account.round("pc", "Standard").await.unwrap();
+    let id = round.document(&Plain).job_id.expect("the round submitted");
+    held(&mut client, id, requests).await;
+    round.read().await;
+    assert!(round.document(&Plain).open, "{:?}", round.document(&Plain));
+    drop(client);
+    stopped(&frontend).await;
+    let unfinished = match frontend.result_on_disk(id) {
+        Err(fault @ Fault::Unfinished { .. }) => fault,
+        other => panic!(
+            "the ledger holds job {id} finished: {:?}",
+            other.map(|r| r.outcome)
+        ),
+    };
+
+    round.read().await;
+    let said = round.document(&Plain);
+    assert_eq!((said.open, said.again), (true, Some(5)), "{said:?}");
+    assert_eq!(
+        said.fault,
+        Some(acquisition_verbs::ways::fault_words(&unfinished, &Plain))
+    );
+
+    let _again = start_daemon_in_process(&s, &acqd_built()).await;
+    round.read().await;
+    let said = round.document(&Plain);
+    assert_eq!(said.fault, None, "{said:?}");
+}
+
+/// C45: a round whose job ended, then whose daemon stopped before the
+/// round read it, has its end from the ledger at its first reading.
+#[tokio::test]
+async fn a_round_whose_job_ended_before_its_daemon_stopped_reads_its_end_from_the_ledger() {
+    let s = session("round-ended");
+    let (_daemon, frontend, _opened, mut client) = world(&s).await;
+    let account = frontend.account(None).unwrap();
+    let mut round = account.round("pc", "Standard").await.unwrap();
+    let id = round.document(&Plain).job_id.expect("the round submitted");
+    let outcome = wait(&mut client, id, None).await.expect("the apply");
+    assert!(matches!(outcome, Outcome::Success { .. }), "{outcome:?}");
+    drop(client);
+    stopped(&frontend).await;
+
+    round.read().await;
+    let end = round.document(&Plain);
+    assert_eq!(
+        (end.open, end.again, end.fault.as_deref()),
+        (false, None, None),
+        "{end:?}"
+    );
+    assert!(end.report.is_some() && end.landed.is_some(), "{end:?}");
+}
+
+/// C58 (the realm above the league): a word that names no realm is
+/// refused in the sentence every frontend's reader says, kind `refused`,
+/// before anything is opened or any daemon started.
+#[tokio::test]
+async fn a_round_refuses_a_word_that_names_no_realm() {
+    let _s = session("round-realm");
+    let frontend = Frontend::agent("test").unwrap();
+    acquisition_store::Index::load(&frontend.dir())
+        .unwrap()
+        .record_login("Alice#1234", "u-r", false, 1)
+        .unwrap();
+    let account = frontend.account(None).unwrap();
+    let Err(fault) = account.round("ps5", "Standard").await else {
+        panic!("a round for a word that names no realm")
+    };
+    assert_eq!(fault.kind(), "refused", "{fault}");
+    assert_eq!(
+        fault.to_string(),
+        acquisition_verbs::realm("ps5").unwrap_err()
+    );
+    assert!(matches!(frontend.observe().await, Ok(None)), "no daemon");
+}
+
+/// C3 and C233: a round that is over contacts no daemon, so one whose
+/// idle exit is a few seconds exits while the round is read again and
+/// again, each reading the same end. A round that kept reaching it
+/// would hold it past any deadline.
+#[tokio::test]
+async fn a_daemon_exits_idle_while_a_round_that_is_over_is_read() {
+    let s = session("round-idle");
+    let (mut daemon, frontend, _opened, client) =
+        world_with(&s, &[("ACQ_IDLE_SHUTDOWN", "3")]).await;
+    drop(client);
+    let account = frontend.account(None).unwrap();
+    let mut round = account.round("pc", "Standard").await.unwrap();
+    let end = to_its_end(&mut round).await;
+    assert!(
+        daemon.0.try_wait().unwrap().is_none(),
+        "the daemon left early"
+    );
+
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while daemon.0.try_wait().unwrap().is_none() {
+        round.read().await;
+        round.stop().await;
+        assert_eq!(round.document(&Plain), end);
+        assert!(
+            Instant::now() < deadline,
+            "the daemon did not exit idle while a round that is over was read"
+        );
+        tokio::time::sleep(Duration::from_millis(250)).await;
+    }
+}
+
+/// C4 and C165: the wait hands its callback the terminal reading, the
+/// line that says the job's times, before it returns the outcome.
+#[tokio::test]
+async fn the_wait_hands_its_callback_the_terminal_reading_before_its_end() {
+    let s = session("wait-terminal");
+    let _daemon = start_daemon_in_process(&s, &acqd_built()).await;
+    let frontend = Frontend::agent("test").unwrap();
+    let mut client = frontend.connect().await.expect("the daemon");
+    let id = submit(
+        &frontend,
+        &mut client,
+        "sleep",
+        json!({ "seconds": 0.0 }),
+        0,
+        None,
+    )
+    .await
+    .expect("a submit");
+    let mut readings = Vec::new();
+    let mut kept = |p: &acquisition_verbs::Progress| readings.push(p.job.state);
+    let outcome = wait(&mut client, id, Some(&mut kept)).await.unwrap();
+    assert!(matches!(outcome, Outcome::Success { .. }), "{outcome:?}");
+    assert!(
+        readings.last().is_some_and(|state| state.is_terminal()),
+        "{readings:?}"
+    );
+}
+
+/// The round's document at each state, one golden
+/// (`tests/fixtures/round.txt`), over one daemon whose ceiling lets the
+/// setup and a first round land and halts every send after: submitted;
+/// landed; a held job read; a second round spent; the held round
+/// stopped; a round over on the halt; and a round whose daemon stopped
+/// with its job unfinished. Regenerate with `ACQ_UPDATE_FIXTURES=1
+/// cargo nextest run -p acquisition-verbs --test daemon
+/// the_rounds_document_at_each_state`, then read the diff.
+#[tokio::test]
+async fn the_rounds_document_at_each_state() {
+    let s = session("round-golden");
+    // the setup's sends, and the first round's: its requests and the
+    // limiter's first look at their policy
+    let (_daemon, frontend, opened, mut client) = world_with(&s, &[("ACQ_MAX_SENDS", "12")]).await;
+    assert_eq!(
+        halt(&mut client).await,
+        None,
+        "the setup left the first round its sends"
+    );
+    let account = frontend.account(None).unwrap();
+    let mut states: Vec<(&str, RoundDocument)> = Vec::new();
+
+    let mut first = account.round("pc", "Standard").await.unwrap();
+    let a = first.document(&Plain);
+    let a_id = a.job_id.expect("the first round submitted");
+    states.push(("submitted", a));
+    let end = to_its_end(&mut first).await;
+    assert!(
+        halt(&mut client).await.is_some(),
+        "the first round met the ceiling"
+    );
+    assert!(
+        matches!(
+            frontend.result(a_id).await.unwrap().outcome,
+            Outcome::Success { .. }
+        ),
+        "the first round landed whole"
+    );
+    states.push(("landed", end));
+
+    // what the first revealed, held whole under the halt
+    let requests = opened
+        .compile(Realm::Pc, "Standard", harness::now(), None)
+        .unwrap()
+        .actions
+        .len();
+    let mut held_round = account.round("pc", "Standard").await.unwrap();
+    let b_id = held_round
+        .document(&Plain)
+        .job_id
+        .expect("the second round submitted");
+    held(&mut client, b_id, requests).await;
+    held_round.read().await;
+    states.push(("open, read", held_round.document(&Plain)));
+
+    let mut spent = account.round("pc", "Standard").await.unwrap();
+    states.push(("spent", spent.document(&Plain)));
+    spent.stop().await;
+    assert_eq!(spent.document(&Plain), states.last().unwrap().1);
+
+    held_round.stop().await;
+    states.push(("stopped", held_round.document(&Plain)));
+
+    let mut halted = account.round("pc", "Standard").await.unwrap();
+    let d_id = halted
+        .document(&Plain)
+        .job_id
+        .expect("a round after the stop submitted");
+    held(&mut client, d_id, requests).await;
+    halted.read().await;
+    assert!(
+        halted.document(&Plain).open,
+        "one stranded reading ends nothing"
+    );
+    tokio::time::sleep(Duration::from_millis(600)).await;
+    halted.read().await;
+    states.push(("over on the halt", halted.document(&Plain)));
+
+    // the halted round's job freed, so the next submits
+    frontend.cancel(d_id).await.expect("the cancel");
+    let mut unfinished = account.round("pc", "Standard").await.unwrap();
+    let e_id = unfinished
+        .document(&Plain)
+        .job_id
+        .expect("a round after the cancel submitted");
+    held(&mut client, e_id, requests).await;
+    unfinished.read().await;
+    drop(client);
+    stopped(&frontend).await;
+    unfinished.read().await;
+    states.push(("no daemon, the job unfinished", unfinished.document(&Plain)));
+
+    // the facts a reader must find, so a blind regeneration fails
+    let doc = |name: &str| &states.iter().find(|(n, _)| *n == name).unwrap().1;
+    let has = |text: &Option<String>, words: &str| {
+        text.as_deref().is_some_and(|text| text.contains(words))
+    };
+    assert!(doc("submitted").applied.contains(&format!("as job {a_id}")));
+    assert!(has(&doc("landed").report, &format!("job {a_id} done")));
+    assert!(has(&doc("landed").landed, "changed: ") && has(&doc("landed").landed, "left: "));
+    assert!(has(
+        &doc("open, read").progress,
+        &format!("{requests} waiting")
+    ));
+    assert!(doc("spent").applied.contains(&format!("job {b_id}")));
+    assert!(has(
+        &doc("stopped").report,
+        &format!("job {b_id} was cancelled")
+    ));
+    assert!(has(
+        &doc("over on the halt").fault,
+        &format!("job {d_id} waits")
+    ));
+    assert!(has(
+        &doc("no daemon, the job unfinished").fault,
+        &format!("job {e_id} is recorded")
+    ));
+
+    let actual: String = states
+        .iter()
+        .map(|(name, said)| {
+            format!(
+                "== {name} ==\n{}\n",
+                serde_json::to_string_pretty(said).unwrap()
+            )
+        })
+        .collect();
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/round.txt");
+    if std::env::var_os("ACQ_UPDATE_FIXTURES").is_some() {
+        std::fs::write(&path, &actual).unwrap();
+        return;
+    }
+    let expected = std::fs::read_to_string(&path).unwrap_or_default();
+    harness::same_text(
+        &expected,
+        &actual,
+        "crates/acquisition-verbs/tests/fixtures/round.txt",
+        "ACQ_UPDATE_FIXTURES=1 cargo nextest run -p acquisition-verbs --test daemon \
+         the_rounds_document_at_each_state",
+    );
+}
+
 /// C23 (a parent job submits child jobs; retired, its rule and reason at
 /// `crates/acquisition-daemon/src/daemon/tests/parents.rs`): a parent
 /// whose child failed carries the tally as a field, read back as the
@@ -516,15 +1046,7 @@ async fn a_parent_whose_child_failed_carries_its_childrens_tally() {
     assert!(row.error.contains("404"), "GGG's answer, sent: {row:?}");
     // ... and from the ledger once the daemon has stopped, the same (C45:
     // the ledger prints as the daemon would).
-    Client::stop_any()
-        .await
-        .expect("a stop")
-        .expect("a daemon acknowledged it");
-    let deadline = Instant::now() + Duration::from_secs(120);
-    while !matches!(frontend.observe().await, Ok(None)) {
-        assert!(Instant::now() < deadline, "the daemon did not stop");
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
+    stopped(&frontend).await;
     let from_disk = frontend.result(landed.result.job_id).await.unwrap();
     assert_eq!(from_disk.failed_children, live.failed_children);
 }
@@ -566,15 +1088,7 @@ async fn a_cancel_is_one_document_and_a_finished_jobs_is_refused() {
     let fault = frontend.cancel(done).await.unwrap_err();
     assert_eq!(fault.kind(), "wrong_state", "{fault}");
 
-    Client::stop_any()
-        .await
-        .expect("a stop")
-        .expect("a daemon acknowledged it");
-    let deadline = Instant::now() + Duration::from_secs(120);
-    while !matches!(frontend.observe().await, Ok(None)) {
-        assert!(Instant::now() < deadline, "the daemon did not stop");
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
+    stopped(&frontend).await;
     let fault = frontend.cancel(sleeping).await.unwrap_err();
     assert!(matches!(fault, Fault::NoDaemon { .. }), "{fault}");
 }

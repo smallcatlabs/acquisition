@@ -1156,8 +1156,17 @@ impl Session {
 /// `daemon status` says a keyring word other than `restoring`); the
 /// sibling link is placed first.
 pub async fn start_daemon_in_process(s: &Session, acqd: &Path) -> Proc {
+    start_daemon_in_process_with(s, acqd, &[]).await
+}
+
+/// [`start_daemon_in_process`] with `env` set last on the daemon's own
+/// command (a ceiling, an idle knob), as [`start_daemon_with`] sets it:
+/// this process and every other child keep the isolation list unchanged.
+pub async fn start_daemon_in_process_with(s: &Session, acqd: &Path, env: &[(&str, &str)]) -> Proc {
     link_beside_this_test(acqd);
-    let (daemon, said) = spawn_drained(daemon_command(acqd, &s.base), acqd);
+    let mut cmd = daemon_command(acqd, &s.base);
+    cmd.envs(env.iter().copied());
+    let (daemon, said) = spawn_drained(cmd, acqd);
     let deadline = Instant::now() + HANG;
     loop {
         match Client::observe().await {

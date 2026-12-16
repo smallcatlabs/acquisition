@@ -15,6 +15,7 @@ use acquisition_plan::{
     PlanError, PlanNotes, PlanSelection, RefreshPlan, Spent, SpentBy, SyncPolicy, apply_params_of,
     plan_notes, plan_refresh, plan_selection,
 };
+use acquisition_protocol::job::Outcome;
 use acquisition_protocol::protocol::{ErrorKind, ListState, QuoteJob};
 use acquisition_protocol::realm::Realm;
 use acquisition_store::{RefreshSnapshot, Selector, Status, Store};
@@ -23,7 +24,7 @@ use serde_json::Value;
 
 use crate::fault::Fault;
 use crate::frontend::Opened;
-use crate::jobs::{JobResult, Progress, result_live, submit, wait};
+use crate::jobs::{JobResult, Progress, Watch, result_live, submit, wait};
 
 /// The quote attempt's bound: the plan in hand is the deliverable, and a
 /// wedged daemon or socket peer must not keep an offline plan from
@@ -980,16 +981,310 @@ impl Opened {
         progress: Option<&mut (dyn FnMut(&Progress) + Send)>,
     ) -> Result<Landed, Fault> {
         wait(client, submitted.job_id, progress).await?;
-        let mut result = result_live(client, submitted.job_id).await?;
+        let result = result_live(client, submitted.job_id).await?;
+        self.landing(plan, &submitted, &before, result)
+    }
+
+    /// What follows the wait in [`Opened::landed`], for a caller that read
+    /// the end itself (a [`Round`]): `result`, the submitted apply's end
+    /// as the daemon or the ledger gave it, said as the account it was
+    /// submitted as, then the store's changes since `before` and what the
+    /// plan's (realm, league) still wants.
+    pub fn landing(
+        &self,
+        plan: &RefreshPlan,
+        submitted: &Submitted,
+        before: &Watermark,
+        mut result: JobResult,
+    ) -> Result<Landed, Fault> {
         // the account the apply was submitted as, whatever the status says
-        result.account = Some(submitted.account);
+        result.account = Some(submitted.account.clone());
         let store_changes = StoreChanges::since(&self.facts, &before.0)?;
         Ok(Landed {
             result,
             store_changes,
             remaining_requests: self.remaining(plan),
-            spent: aged(submitted.spent, acquisition_store::now()),
+            spent: aged(submitted.spent.clone(), acquisition_store::now()),
             left_out: submitted.left_out,
         })
+    }
+}
+
+// ---- one round of a refresh, for a frontend that does not wait -------------
+
+/// One round of `acq refresh --apply` for a frontend that does not wait
+/// on it (C232, a click in the desktop window is a command typed at the
+/// terminal: Update is one round a click): started, read, stopped and its
+/// end read, each one call, in the terminal's sentences. It computes
+/// nothing the apply, the wait and the cancel do not: it calls them.
+///
+/// It holds no connection between calls (C233, a window asks the daemon
+/// nothing while it watches no refresh): a reading observes the daemon,
+/// never starts one, and a round that is over, or that submitted nothing,
+/// contacts none. Its job is the daemon's, which outlives the round
+/// (C27, a client that disappears leaves its jobs running).
+pub struct Round {
+    opened: Opened,
+    plan: RefreshPlan,
+    /// What the terminal prints before it waits.
+    applied: String,
+    /// The job this round submitted, whatever came of it.
+    job_id: Option<u64>,
+    /// While the round's job is open: what its end is said from.
+    watched: Option<Watched>,
+    /// The last progress line a daemon gave.
+    progress: Option<String>,
+    /// The last reading's fault alone; a halt the wait would end on, once
+    /// the round is over.
+    fault: Option<Fault>,
+    /// The job's report and its way on, at its end.
+    report: Option<String>,
+    /// This submitter's: the changes, and what is left after a success.
+    landed: Option<String>,
+}
+
+/// What a round watching its job holds to say its end.
+struct Watched {
+    submitted: Submitted,
+    before: Watermark,
+    watch: Watch,
+}
+
+/// The seconds to a round's next reading while its job is open, as the
+/// terminal's wait reads on.
+const AGAIN: u64 = 1;
+/// The seconds to the next reading after one that met a fault: no
+/// daemon, another daemon, a stalled peer.
+const AGAIN_AFTER_A_FAULT: u64 = 5;
+
+/// All a page is handed of a [`Round`] ([`Round::document`]): each key
+/// absent where it has nothing to say, the texts in the order a page
+/// draws them.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct RoundDocument {
+    /// The job this round submitted.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub job_id: Option<u64>,
+    /// Whether the round still watches its job.
+    pub open: bool,
+    /// What the terminal prints before it waits: the line of the job
+    /// submitted, a spent plan's note and what is left, or the empty
+    /// plan's words.
+    pub applied: String,
+    /// The last progress line a daemon gave, which stays above the end.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub progress: Option<String>,
+    /// The last reading's fault, in the spelling's words.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fault: Option<String>,
+    /// The job's report and its way on.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub report: Option<String>,
+    /// What changed since the click, and after a success, what is left.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub landed: Option<String>,
+    /// The seconds to the next reading, while the round is open.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub again: Option<u64>,
+}
+
+impl crate::frontend::Account {
+    /// C232: one round of `acq refresh --apply` for the league `league`
+    /// on the realm the word `realm` names, as the terminal starts one
+    /// with no plan file: the stored policy compiled now, its unspent
+    /// requests submitted as one job through the use door, or the
+    /// nothing a spent or empty plan says. A word that names no realm is
+    /// refused in the one sentence every frontend's reader says, kind
+    /// `refused`, before anything is opened. The account is opened
+    /// read-only, so no ask of a frontend waits behind it, and the
+    /// connection the submit took is dropped before this returns.
+    pub async fn round(&self, realm: &str, league: &str) -> Result<Round, Fault> {
+        let realm = crate::frontend::realm(realm).map_err(|e| Fault::Other(anyhow::anyhow!(e)))?;
+        let mut opened = self.open_read_only()?;
+        let plan = opened.compile(realm, league, acquisition_store::now(), None)?;
+        let mut slot = None;
+        let (applied, before) = opened.apply_to_land(&plan, &mut slot).await?;
+        drop(slot);
+        let now = acquisition_store::now();
+        let (said, watched) = match (applied, before) {
+            (Apply::Submitted(submitted), Some(before)) => (
+                crate::words::applying_line(&submitted, &plan, now, ""),
+                Some(Watched {
+                    submitted,
+                    before,
+                    watch: Watch::default(),
+                }),
+            ),
+            (Apply::Submitted(_), None) => {
+                return Err(Fault::Other(anyhow::anyhow!(
+                    "the apply was submitted with no store watermark to say what landed from"
+                )));
+            }
+            (
+                Apply::Spent {
+                    note,
+                    remaining_requests,
+                    ..
+                },
+                _,
+            ) => {
+                let left = crate::words::remaining_said(remaining_requests, &plan, None);
+                (
+                    [Some(note), left]
+                        .into_iter()
+                        .flatten()
+                        .collect::<Vec<_>>()
+                        .join("\n"),
+                    None,
+                )
+            }
+            (Apply::Nothing { .. }, _) => {
+                (crate::words::render_nothing_to_do(&plan, now, true), None)
+            }
+        };
+        Ok(Round {
+            opened,
+            plan,
+            applied: said.trim_end().to_string(),
+            job_id: watched.as_ref().map(|w| w.submitted.job_id),
+            watched,
+            progress: None,
+            fault: None,
+            report: None,
+            landed: None,
+        })
+    }
+}
+
+impl Round {
+    /// One reading of the round's job, on a connection of its own that is
+    /// dropped before this returns: the daemon observed, never started
+    /// (C10), and the job read as the wait reads it, its progress asked.
+    /// Its end, by the daemon or, with none running, by the ledger, is
+    /// said and the round is over; so is a halt the wait would end on.
+    /// Any other fault is this reading's, and the round stays open. A
+    /// round that is over, or that submitted nothing, contacts nothing.
+    pub async fn read(&mut self) {
+        if self.watched.is_none() {
+            return;
+        }
+        self.fault = self.reading().await.err();
+    }
+
+    async fn reading(&mut self) -> Result<(), Fault> {
+        let Some(id) = self.watched.as_ref().map(|w| w.submitted.job_id) else {
+            return Ok(());
+        };
+        let frontend = self.opened.account.frontend.clone();
+        let Some(mut client) = frontend.observe().await? else {
+            let result = frontend.result_on_disk(id)?;
+            return self.ended(result);
+        };
+        let read = crate::jobs::reading(&mut client, id, true).await?;
+        if let Some(progress) = &read.progress {
+            self.progress = Some(crate::words::progress_line(
+                progress,
+                acquisition_store::now(),
+            ));
+        }
+        if read.outcome.is_some() {
+            let result = result_live(&mut client, id).await?;
+            return self.ended(result);
+        }
+        let halt = self
+            .watched
+            .as_mut()
+            .and_then(|w| w.watch.read(read.stranded, std::time::Instant::now()));
+        if let Some(halt) = halt {
+            self.watched = None;
+            return Err(crate::jobs::halted(id, &halt));
+        }
+        Ok(())
+    }
+
+    /// The round's end, said from `result` as the terminal says it with
+    /// no command and the result never offered, and the round over.
+    fn ended(&mut self, result: JobResult) -> Result<(), Fault> {
+        let Some(watched) = &self.watched else {
+            return Ok(());
+        };
+        let landed =
+            self.opened
+                .landing(&self.plan, &watched.submitted, &watched.before, result)?;
+        let report = crate::words::job_report(&landed.result, None)
+            + &crate::words::way_on_said(&landed.result);
+        let mut said = crate::words::changes_line(&landed.store_changes, None);
+        if matches!(landed.result.outcome, Outcome::Success { .. })
+            && let Some(left) =
+                crate::words::remaining_said(landed.remaining_requests, &self.plan, None)
+        {
+            said = format!("{said}\n{left}");
+        }
+        self.report = Some(report.trim_end().to_string());
+        self.landed = Some(said);
+        self.watched = None;
+        Ok(())
+    }
+
+    /// Stop the round's job, as `acq cancel` of it, then one reading: only
+    /// a job this round submitted that it still watches. The job ended
+    /// between the last reading and the cancel (the daemon's
+    /// `wrong_state`), or no daemon running, is no fault of the stop: the
+    /// reading says what stands. Anything else (nothing submitted, a
+    /// spent plan, whose note can name another's job, a round that is
+    /// over) contacts nothing and leaves the round as it stands.
+    pub async fn stop(&mut self) {
+        let Some(id) = self.watched.as_ref().map(|w| w.submitted.job_id) else {
+            return;
+        };
+        match self.opened.account.frontend.cancel(id).await {
+            Ok(_) | Err(Fault::NoDaemon { .. }) => {}
+            Err(Fault::Daemon(refused)) if refused.kind == ErrorKind::WrongState => {}
+            Err(fault) => {
+                self.fault = Some(fault);
+                return;
+            }
+        }
+        self.read().await;
+    }
+
+    /// The round as it stands, all a page is handed: `spelling` makes the
+    /// fault's words alone, every other text being made with no command.
+    pub fn document(&self, spelling: &dyn crate::ways::Spelling) -> RoundDocument {
+        let open = self.watched.is_some();
+        RoundDocument {
+            job_id: self.job_id,
+            open,
+            applied: self.applied.clone(),
+            progress: self.progress.clone(),
+            fault: self
+                .fault
+                .as_ref()
+                .map(|fault| crate::ways::fault_words(fault, spelling)),
+            report: self.report.clone(),
+            landed: self.landed.clone(),
+            again: open.then_some(match self.fault {
+                Some(_) => AGAIN_AFTER_A_FAULT,
+                None => AGAIN,
+            }),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A round stands behind a lock a server's handler holds across its
+    /// calls, so the round and each call's future move between threads.
+    #[test]
+    fn a_round_and_its_calls_are_send() {
+        fn send<T: Send>(_: &T) {}
+        let _ = |account: &crate::frontend::Account, round: &mut Round| {
+            send(&account.round("pc", "Standard"));
+            send(&round.read());
+            send(&round.stop());
+            send(round);
+        };
     }
 }

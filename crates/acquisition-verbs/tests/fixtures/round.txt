@@ -1,0 +1,55 @@
+== submitted ==
+{
+  "job_id": 3,
+  "open": true,
+  "applied": "applying 7 requests as job 3",
+  "again": 1
+}
+== landed ==
+{
+  "job_id": 3,
+  "open": false,
+  "applied": "applying 7 requests as job 3",
+  "progress": "job 3 (00000000-0000-4000-8000-000005899680): 7/7 done; submitted 0s ago, started 0s ago, finished 0s ago",
+  "report": "job 3 done: 7 requests (jobs 4–10), 7 done",
+  "landed": "changed: +18 added at 4 locations since the apply started; 7 responses recorded\nleft: 7 requests more are planned now (what this apply revealed, such as a map or unique tab's substashes, what it left undone, or what went stale since)"
+}
+== open, read ==
+{
+  "job_id": 11,
+  "open": true,
+  "applied": "applying 7 requests as job 11",
+  "progress": "job 11 (00000000-0000-4000-8000-000005899680): 0/7 done, 7 waiting",
+  "again": 1
+}
+== spent ==
+{
+  "open": false,
+  "applied": "nothing to do: every request of this plan is spent — 7 waiting or running in job 11"
+}
+== stopped ==
+{
+  "job_id": 11,
+  "open": false,
+  "applied": "applying 7 requests as job 11",
+  "progress": "job 11 (00000000-0000-4000-8000-000005899680): 0/7 done, 7 cancelled; submitted 0s ago, started 0s ago, finished 0s ago",
+  "report": "job 11 was cancelled",
+  "landed": "changed: no items — 0 responses recorded, nothing added, changed, moved, or removed"
+}
+== over on the halt ==
+{
+  "job_id": 19,
+  "open": false,
+  "applied": "applying 7 requests as job 19",
+  "progress": "job 19 (00000000-0000-4000-8000-000005899680): 0/7 done, 7 waiting",
+  "fault": "the daemon halted (ceiling: 12 of 12 sends used this daemon lifetime), and nothing sends until the next daemon: job 19 waits on disk for it, and `jobs` reads it"
+}
+== no daemon, the job unfinished ==
+{
+  "job_id": 27,
+  "open": true,
+  "applied": "applying 7 requests as job 27",
+  "progress": "job 27 (00000000-0000-4000-8000-000005899680): 0/7 done, 7 waiting",
+  "fault": "job 27 is recorded running on disk and the daemon is not running: a daemon started resumes it",
+  "again": 5
+}
