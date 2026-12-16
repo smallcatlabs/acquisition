@@ -84,6 +84,9 @@ skill apply. What a builder adds:
 - A draft the brief gives (a registry line, a wording) is taken as
   written unless the tree disproves a sentence of it; the report names
   each correction.
+- A decision the brief gives is read against the code before it is
+  built. Where the code disproves its reason, stop on that decision
+  and say so before building it; the rest of the step goes on.
 - An id names its rule in words the first time a brief, a report or a
   commit message uses it ("C84, the artifact mismatch"): the reader
   outside the area has no registry open.
