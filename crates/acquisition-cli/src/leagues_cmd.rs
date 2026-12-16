@@ -111,14 +111,17 @@ pub(crate) fn policy_held_line(held: &[LeaguesHeld]) -> String {
 
 /// `acq leagues --stored`'s text: the list's age, then each league, the
 /// newest start first, with its realm, when it started, the policy's word
-/// and what the store holds of it, "on disk" said once.
-pub(crate) fn list_text(l: &LeagueListShown) -> String {
+/// and what the store holds of it, "on disk" said once; the fetch it
+/// names where the list holds none is `acq leagues` as `account`, a job
+/// that needs one.
+pub(crate) fn list_text(l: &LeagueListShown, account: &str) -> String {
+    let fetch = format!("acq leagues {}", crate::price_cmd::write_flags(account));
     if l.fetched_at.is_none() {
-        return "no league list on record; `acq leagues` fetches it\n".into();
+        return format!("no league list on record; `{fetch}` fetches it\n");
     }
     if l.leagues.is_empty() {
         return format!(
-            "league list fetched {}: no leagues; `acq leagues` fetches it again\n",
+            "league list fetched {}: no leagues; `{fetch}` fetches it again\n",
             l.fetched_at_age
         );
     }
@@ -162,11 +165,12 @@ pub(crate) fn list_text(l: &LeagueListShown) -> String {
 
 /// `acq leagues --stored`: the stored list read with no daemon.
 pub fn stored(cx: &Ctx, expand: bool, json: bool) -> Result<()> {
-    let shown = cx.account()?.league_list(expand)?;
+    let account = cx.account()?;
+    let shown = account.league_list(expand)?;
     if json {
         println!("{}", serde_json::to_string_pretty(&shown)?);
     } else {
-        print!("{}", list_text(&shown));
+        print!("{}", list_text(&shown, account.selector()));
     }
     Ok(())
 }

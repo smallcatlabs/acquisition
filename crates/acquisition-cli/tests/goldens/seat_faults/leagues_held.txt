@@ -10,9 +10,9 @@ sides: nothing priced
 next: `acq price list --account 'Alice#1234' --realm pc --league Standard` groups the listed items by tab; `acq price show --account 'Alice#1234' --realm pc --league Standard <target>` is one listing
 
 $ acq leagues --stored
-# holds "no league list on record; `acq leagues` fetches it"
+# holds "no league list on record; `acq leagues --account 'Alice#1234'` fetches it"
 --- stdout
-no league list on record; `acq leagues` fetches it
+no league list on record; `acq leagues --account 'Alice#1234'` fetches it
 
 $ acq price status --league Allflame
 # holds "leagues: Allflame (this); also held: Rehearsal (3 tabs, 2 characters, named), Standard (1 tab, named), no league (1 character)"

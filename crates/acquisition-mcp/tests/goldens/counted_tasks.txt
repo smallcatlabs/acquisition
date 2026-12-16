@@ -99,7 +99,7 @@ task  door  calls  refused  bytes    polled  answer
 
 ## 6 cli: Bring my stash up to date wanted: a plan that names no request
   refused    250  acq refresh --plan
-             240  acq policy set --account ExileTester --if-revision 0 '{"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":"all","characters":"all","max_age_seconds":3600}}}}}'
+             260  acq policy set --account ExileTester --if-revision 0 '{"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":"all","characters":"all","max_age_seconds":3600}}}}}'
              430  acq refresh --plan --account ExileTester --realm pc --league Standard
              560  acq refresh --apply --account ExileTester --realm pc --league Standard
              700  acq refresh --plan --account ExileTester --realm pc --league Standard

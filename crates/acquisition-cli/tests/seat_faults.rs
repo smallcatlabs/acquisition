@@ -2969,7 +2969,7 @@ fn store_status_says_what_its_league_and_tab_counts_count() {
     t.run(
         &["store", "status"],
         &[
-            "league ids seen across every league fetch: 0 (never fetched: `acq leagues`)",
+            "league ids seen across every league fetch: 0 (never fetched: `acq leagues --account 'Alice#1234'`)",
             "tabs 2 (every realm and league)",
         ],
     );
@@ -3082,7 +3082,7 @@ fn an_answer_about_one_league_says_what_else_the_store_holds() {
     );
     t.run(
         &["leagues", "--stored"],
-        &["no league list on record; `acq leagues` fetches it"],
+        &["no league list on record; `acq leagues --account 'Alice#1234'` fetches it"],
     );
     let out = acq(
         &base,
@@ -4605,7 +4605,9 @@ fn a_price_set_in_a_substash_says_the_shop_blocks_it() {
 /// #479: in a world where a second account has the logged-in one's name,
 /// with facts of its own, the plan's text prints its apply naming the
 /// account by its id, and the apply, run as printed against the mock,
-/// fetches into that account's facts and none of the twin's.
+/// fetches into that account's facts and none of the twin's. The fetch
+/// an empty league list offers, stored or in the status, names it too,
+/// and run as printed lands that account's list alone.
 #[test]
 fn a_twins_refresh_plan_prints_an_apply_that_runs_as_its_account() {
     let scratch = harness::scratch("seat-twin-apply");
@@ -4644,6 +4646,29 @@ fn a_twins_refresh_plan_prints_an_apply_that_runs_as_its_account() {
         sole_json(&acq(&base, &args))["tabs"].clone()
     };
     assert_eq!(tabs(&uuid), json!(0));
+
+    // an empty league list's fetch, as the stored list and the status
+    // print it, names the account: `leagues` is a job that needs one
+    let fetched = |account: &str| {
+        let args = ["leagues", "--stored", "--account", account, "--json"];
+        sole_json(&acq(&base, &args))["fetched_at"].clone()
+    };
+    let backticked = |args: &[&str]| {
+        let out = acq(&base, args);
+        assert!(out.status.success(), "{}", text(&out));
+        let said = stdout(&out);
+        said.split('`')
+            .find(|part| part.starts_with("acq leagues"))
+            .unwrap_or_else(|| panic!("no fetch offered: {said}"))
+            .to_string()
+    };
+    let fetch = backticked(&["leagues", "--stored", "--account", &uuid]);
+    assert_eq!(fetch, format!("acq leagues --account {uuid}"));
+    assert_eq!(backticked(&["store", "status", "--account", &uuid]), fetch);
+    let run = run_as_printed(&base, &fetch);
+    assert!(run.status.success(), "`{fetch}`: {}", text(&run));
+    assert!(fetched(&uuid).is_i64(), "{}", fetched(&uuid));
+    assert_eq!(fetched("u-twin"), Value::Null);
 
     let out = acq(
         &base,

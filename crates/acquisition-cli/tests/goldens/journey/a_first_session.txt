@@ -4,7 +4,7 @@ $ acq policy set '{"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":"al
 # holds "revision 1"
 --- stdout
 sync policy written (revision 1) — preview the work with `acq refresh --plan --account ExileTester --realm pc --league Standard`
-note: the league list was never fetched, so Standard is not read against it (`acq leagues` fetches it)
+note: the league list was never fetched, so Standard is not read against it (`acq leagues --account ExileTester` fetches it)
 
 $ acq refresh --plan
 # holds "2 requests"

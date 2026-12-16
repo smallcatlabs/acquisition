@@ -207,7 +207,7 @@ $ acq policy set '{"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":"al
 # holds "note: Typo is not among the leagues fetched"
 --- stdout
 sync policy written (revision 3) — preview the work with `acq refresh --plan --account ExileTester --realm pc --league Rehearsal`, `acq refresh --plan --account ExileTester --realm pc --league Standard`, `acq refresh --plan --account ExileTester --realm pc --league Typo`
-note: Typo is not among the leagues fetched <age> ago (`acq leagues`)
+note: Typo is not among the leagues fetched <age> ago (`acq leagues --account ExileTester`)
 
 $ acq refresh --plan --league Typo
 # holds "note: Typo is not among the leagues fetched"
@@ -219,7 +219,7 @@ facts: stash never listed; plan made <age> ago
 1 request:
   list stashes
 reason: stash never listed
-note: Typo is not among the leagues fetched <age> ago (`acq leagues`)
+note: Typo is not among the leagues fetched <age> ago (`acq leagues --account ExileTester`)
 
 quote (<age> ago):
   stash-list-request-limit  1 request — ready

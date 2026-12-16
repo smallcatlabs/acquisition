@@ -174,7 +174,11 @@ pub fn policy_set(
         );
         print!(
             "{}",
-            league_note_lines(&written.league_notes, acquisition_store::now())
+            league_note_lines(
+                &written.league_notes,
+                acquisition_store::now(),
+                &written.target.selector
+            )
         );
     }
     Ok(())
@@ -263,8 +267,10 @@ fn preview_line(written: &acquisition_verbs::frontend::PolicyWritten) -> String 
 
 /// C126 (a league the list lacks is a note): one line for each league
 /// the fetched league list does not hold, or one line naming every
-/// league when no list was ever fetched. Nothing refuses on it.
-fn league_note_lines(notes: &[LeagueNote], now: i64) -> String {
+/// league when no list was ever fetched. Nothing refuses on it. The
+/// fetch it names is `acq leagues` as `account`, a job that needs one.
+fn league_note_lines(notes: &[LeagueNote], now: i64, account: &str) -> String {
+    let fetch = format!("acq leagues {}", crate::price_cmd::write_flags(account));
     let mut out = String::new();
     let unread: Vec<String> = notes
         .iter()
@@ -279,7 +285,7 @@ fn league_note_lines(notes: &[LeagueNote], now: i64) -> String {
         .collect();
     if !unread.is_empty() {
         out.push_str(&format!(
-            "note: the league list was never fetched, so {} {} not read against it (`acq leagues` fetches it)\n",
+            "note: the league list was never fetched, so {} {} not read against it (`{fetch}` fetches it)\n",
             unread.join(", "),
             if unread.len() == 1 { "is" } else { "are" }
         ));
@@ -287,7 +293,7 @@ fn league_note_lines(notes: &[LeagueNote], now: i64) -> String {
     for note in notes {
         if let Some(at) = note.list_fetched_at {
             out.push_str(&format!(
-                "note: {}{} is not among the leagues fetched {} (`acq leagues`)\n",
+                "note: {}{} is not among the leagues fetched {} (`{fetch}`)\n",
                 acquisition_verbs::words::realm_prefix(note.realm),
                 note.league,
                 acquisition_store::age::ago(now, Some(at))
@@ -299,8 +305,8 @@ fn league_note_lines(notes: &[LeagueNote], now: i64) -> String {
 
 /// The compile's notes under a plan (C126; a covered league with no
 /// character listed in it).
-fn plan_note_lines(plan: &RefreshPlan, notes: &PlanNotes, now: i64) -> String {
-    let mut out = league_note_lines(notes.league.as_slice(), now);
+fn plan_note_lines(plan: &RefreshPlan, notes: &PlanNotes, now: i64, account: &str) -> String {
+    let mut out = league_note_lines(notes.league.as_slice(), now, account);
     if notes.no_characters_listed {
         let listed = plan
             .basis
@@ -1100,7 +1106,7 @@ fn render_observed(
     account: &str,
     uncovered: Option<&UncoveredTabs>,
 ) -> String {
-    let mut out = plan_note_lines(plan, notes, now);
+    let mut out = plan_note_lines(plan, notes, now, account);
     out.push_str(&uncovered_line(uncovered, account));
     let quote = match (&plan.quote, quote_note) {
         (Some(quote), _) if expand => render_quote(quote, now, true),

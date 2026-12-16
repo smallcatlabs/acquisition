@@ -1221,7 +1221,8 @@ fn render_write(
             if in_facts == Some(false) {
                 out.push_str(&format!(
                     "note: the facts hold no {target} (not fetched yet, or a typo); the row stands, \
-                     and `acq price status` counts it under \"name nothing in this league's facts\"\n"
+                     and `{}` counts it under \"name nothing in this league's facts\"\n",
+                    price_verb("status", account)
                 ));
             }
             if let Some(note) = note {
@@ -2117,7 +2118,7 @@ mod tests {
             render_write(&created, Some(false), None, None, &Selector::typed("a")),
             "item/i1: 12.5 chaos (revision 1), was unset\n\
              note: the facts hold no item/i1 (not fetched yet, or a typo); the row stands, \
-             and `acq price status` counts it under \"name nothing in this league's facts\"\n\
+             and `acq price status --account a` counts it under \"name nothing in this league's facts\"\n\
              next: `acq price show --account a item/i1` reads it beside the game side; \
              `acq price clear --account a item/i1 --if-revision 1` undoes it\n"
         );

@@ -659,7 +659,7 @@ pub(crate) fn status_text(st: &acquisition_store::Status, account: Option<&str>)
         st.responses,
         st.leagues,
         match latest.count {
-            None => "never fetched: `acq leagues`".to_string(),
+            None => format!("never fetched: `acq leagues{flags}`"),
             Some(n) => format!(
                 "the latest fetch: {}, {}",
                 counted(n as i64, "league", "leagues"),
@@ -1364,7 +1364,7 @@ mod tests {
         // the kept count names its set, beside the latest list (C146)
         assert!(
             text.contains(
-                "league ids seen across every league fetch: 0 (never fetched: `acq leagues`)"
+                "league ids seen across every league fetch: 0 (never fetched: `acq leagues --account a`)"
             ),
             "{text}"
         );
