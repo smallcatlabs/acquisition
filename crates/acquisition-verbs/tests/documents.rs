@@ -400,21 +400,30 @@ fn c51_every_way_naming_an_account_resolves_to_the_one_of_two_of_one_name_it_was
     let mut made: Vec<(&str, Way, &str)> = Vec::new();
 
     // its intent not made yet: a reader's refusal names the act a person
-    // takes, as the account (`Act::FirstRead`)
-    // (the CLI runs that command in its twin world:
+    // takes, as the account, in this world (`Act::FirstRead`): its line
+    // sets this world's provider and store root before `acq policy`, so
+    // a terminal whose own environment names another world runs it here
+    // (the CLI runs that line whole under another ambient world:
     // `the_first_policy_a_show_offers_is_the_create_as_its_account`)
     let next = match twin.open_read_only() {
         Err(Fault::NotMadeYet { next, .. }) => next,
         other => panic!("not a file not made yet: {:?}", other.err()),
     };
-    let command: Vec<&str> = next
+    let line = next
         .split('`')
         .nth(1)
-        .unwrap_or_else(|| panic!("no command: {next}"))
-        .split(' ')
-        .skip_while(|word| *word != "acq")
-        .collect();
-    let [_, "policy", "--account", named] = command[..] else {
+        .unwrap_or_else(|| panic!("no command: {next}"));
+    let root = f.root.display().to_string();
+    let shell = acquisition_search::answer::Shell::of_environment();
+    let (settings, command) = line
+        .split_once("acq ")
+        .unwrap_or_else(|| panic!("no acq: {line}"));
+    assert_eq!(
+        settings,
+        shell.with_environment(&[("ACQ_PROVIDER", "mock"), ("ACQ_STORE_DIR", &root)], ""),
+        "{next}"
+    );
+    let ["policy", "--account", named] = command.split(' ').collect::<Vec<_>>()[..] else {
         panic!("not `acq policy` as an account: {next}")
     };
     assert_eq!(

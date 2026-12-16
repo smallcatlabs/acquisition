@@ -4863,15 +4863,44 @@ fn the_first_policy_a_show_offers_is_the_create_as_its_account() {
         &["policy", "show", "--account", "u-seat", "--json"],
     ));
     assert_eq!(shown["policy"]["revision"], json!(1), "{shown}");
-    // the twin's files not made yet, the act a reader's refusal names
-    // (`Act::FirstRead`, as the verbs make it for the twin) makes its
-    // own, and shows it no policy: hers stands at 1
+    // the twin's files not made yet: the line a reader's refusal emits
+    // for it (`Act::FirstRead`, taken whole from the verbs, its world
+    // settings and all), run as printed from a terminal whose own
+    // environment names another world holding the same twin, makes this
+    // world's twin's files and none of the other's, and shows it no
+    // policy: hers stands at 1
     let intent = acquisition_store::annotations_path(&base.join("store").join("mock"), "u-twin");
     assert!(!intent.exists(), "{}", intent.display());
-    let act = "acq policy --account u-twin";
-    let run = run_as_printed(&base, act);
-    assert!(run.status.success(), "`{act}`: {}", text(&run));
+    let frontend = acquisition_verbs::Frontend {
+        via: "cli",
+        door: acquisition_verbs::Door::Human,
+        provider: "mock",
+        root: base.join("store"),
+        journal: acquisition_verbs::JournalKnob::Default,
+    };
+    let next = match frontend.account(Some("u-twin")).unwrap().open_read_only() {
+        Err(acquisition_verbs::Fault::NotMadeYet { next, .. }) => next,
+        other => panic!("not a file not made yet: {:?}", other.err()),
+    };
+    let line = next
+        .split('`')
+        .nth(1)
+        .unwrap_or_else(|| panic!("no command: {next}"));
+    let other = base.join("other");
+    seed_two_leagues(&other);
+    seed_twin(&other);
+    let theirs = acquisition_store::annotations_path(&other.join("store").join("mock"), "u-twin");
+    let mut cmd = harness::line_in_shell(
+        acquisition_search::answer::Shell::of_environment(),
+        line,
+        &base,
+    );
+    harness::isolate(&mut cmd, &other);
+    cmd.env("ACQ_NO_SPAWN", "1");
+    let run = cmd.output().unwrap();
+    assert!(run.status.success(), "`{line}`: {}", text(&run));
     assert!(intent.exists(), "{}", intent.display());
+    assert!(!theirs.exists(), "{}", theirs.display());
     let twin = sole_json(&acq(
         &base,
         &["policy", "show", "--account", "u-twin", "--json"],
