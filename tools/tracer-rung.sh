@@ -61,7 +61,9 @@
 #   verifier's function judges them (`tracer-verify.py --cycle`, the
 #   one a saved bundle's verify.sh asks again), and one send more or
 #   fewer stops the run, judged once the cycle's daemon is gone so that
-#   nothing it sends goes unjudged, and before any later daemon starts.
+#   nothing it sends goes unjudged, and before any later daemon starts;
+#   and the daemon's stop adds no send to the count the rails read, nor
+#   leaves a job on disk for the next daemon to resume.
 #   The daemon's count agrees with the journal; a cycle whose sends
 #   reached its ceiling ends halted on it, and one that skipped ends
 #   under it with no halt, its line naming what it skipped.
@@ -152,6 +154,8 @@ some() { if [ "$1" = 1 ]; then echo "1 $2"; else echo "$1 $2s"; fi; }
 stop() { echo "*** $*" >&2; exit 1; }
 
 COMPLETED=0
+# The sends the last rails check read (check_rails, added_after_rails).
+RAILS_SENT=
 cleanup() {
     [ "$COMPLETED" = 1 ] && return 0
     echo ""
@@ -174,7 +178,8 @@ trap cleanup EXIT
 
 # The daemon's own report, saved per lifetime after its sends: the socket
 # it was reached on, its world, contract and artifact (C83, C84), the
-# rails at the halt. A report that names no socket is no daemon's.
+# rails as read before the daemon's stop, a halt in force or not. A
+# report that names no socket is no daemon's.
 save_status() { # <tag>
     status_json >"$RUN_DIR/daemon-$1-status.json"
     [ -n "$(jq -r '.socket // empty' "$RUN_DIR/daemon-$1-status.json")" ] ||
@@ -207,6 +212,36 @@ check_rails() { # <what> <journal offset at its start> <ceiling>
         echo "*** $1: the daemon halted at $journaled send(s) of its ceiling of $3: $halted" >&2; ok=0
     fi
     [ "$ok" = 1 ] || { echo "*** $1: the daemon's rails do not agree with its sends; read $JOURNAL, and \`acq jobs\` for what was refused" >&2; return 1; }
+    RAILS_SENT=$journaled
+}
+
+# The daemon's stop adds no send: once it is gone, the sends journaled
+# since the offset are the count the rails check read (RAILS_SENT). A
+# send made after the driver last looked (another client's, while the
+# daemon drained) is said by how many were added, and fails.
+added_after_rails() { # <what> <journal offset at its start>
+    local now
+    now=$(sends_since "$2")
+    [ "$now" = "$RAILS_SENT" ] && return 0
+    echo "*** $1: $(some $((now - RAILS_SENT)) send) added after its rails were read ($RAILS_SENT journaled then, $now once its daemon was gone); a lifetime passes where its daemon's stop adds no send" >&2
+    return 1
+}
+
+# nothing_waiting <what>: with its daemon gone, the queue on disk holds
+# no open job for the next daemon to resume (refuse_queue's read, asked
+# again between lifetimes). Another client's job, submitted while the
+# daemon was up and unsent at its stop, would go out under a ceiling
+# planned for none of it.
+nothing_waiting() { # <what>
+    local open
+    open=$("$ACQ" jobs --json 2>/dev/null | jq -e 'if .running == false and has("persisted") then (.persisted.total // 0) else error("no offline answer") end' 2>/dev/null) || {
+        echo "*** $1: the queue on disk could not be read with its daemon gone, so it may hold work the next daemon would resume; \`acq jobs --all\` says why" >&2
+        return 1
+    }
+    [ "$open" = 0 ] && return 0
+    echo "*** $1: $(some "$open" job) left on disk would resume in the next daemon, under a ceiling planned for none of it; a lifetime passes where its stop leaves no work waiting:" >&2
+    "$ACQ" jobs >&2 || true
+    return 1
 }
 
 # A failed apply ends the run with what a passing one keeps: the jobs
@@ -239,6 +274,8 @@ if [ "$MODE" = mock ]; then
     save_status login
     stop_daemon || stop "the login's lifetime stopped the run"
     # Its count over its whole lifetime, the daemon gone.
+    added_after_rails "the login" "$login_offset" || stop "the run stops at the login; its evidence is in $RUN_DIR"
+    nothing_waiting "the login" || stop "the run stops at the login; its evidence is in $RUN_DIR"
     [ "$(sends_since "$login_offset")" = 2 ] || stop "the login: $(sends_since "$login_offset") send(s) journaled, not its 2"
     LOGIN_LIFETIME=1
     # stashes are PoE1 only: a poe2 entry covers characters alone
@@ -389,6 +426,7 @@ for c in $(seq 1 "$CYCLES"); do
         # lifetime in the journal.
         stop_daemon || stop "cycle $c: the token read's lifetime stopped the run"
         [ "$(sends_since "$cycle_offset")" = 0 ] || stop "the token read sent something"
+        nothing_waiting "cycle $c's token read" || stop "the run stops at cycle $c's token read; its evidence is in $RUN_DIR"
         mv "$RUN_DIR/daemon-$tag.out" "$RUN_DIR/daemon-$tag-read.out"
         if [ -n "$left" ] && [ "$left" -gt 3 ]; then
             echo ""
@@ -516,15 +554,24 @@ for c in $(seq 1 "$CYCLES"); do
     check_rails "cycle $c" "$cycle_offset" "$ceiling"
     save_status "$tag"
     stop_daemon || stop "cycle $c: its lifetime stopped the run"
-    # The sends, by the verifier's function (C234), over the cycle's whole
-    # lifetime: a cycle that skipped ends with sends to spare, so its
-    # journal is complete only once its daemon is gone, and no row is kept
-    # and no daemon starts before this passes. The row is built once, its
-    # skipped counted from the daemon's own rows, and kept as judged.
+    # Three judgments, the daemon gone, and no row is kept and no daemon
+    # starts before each passes. Its stop added no send to what the rails
+    # read, and left no job on disk for the next daemon; and its sends
+    # over its whole lifetime are the plan's, by the verifier's function
+    # (C234). The function alone cannot tell a
+    # late send from a planned one where it moves the sum: a stash HEAD
+    # sent after every stash fetch was skipped raises what is observed
+    # and what is expected alike. The row is built once, its skipped
+    # counted from the daemon's own rows, and kept as judged.
+    added_after_rails "cycle $c" "$cycle_offset" || judged=stop
+    nothing_waiting "cycle $c" || judged=stop
     row=$(printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s' "$c" "$LIFETIMES" "$logical" "$probes" "$ceiling" "$posts" "$skipped_n" "$stashes" "$quote")
     if ! sends_judged=$(python3 "$here/tools/tracer-verify.py" --cycle "$JOURNAL" "$cycle_offset" "$row"); then
         printf '%s\n' "$sends_judged" >&2
         echo "*** cycle $c: a cycle passes where every send is accounted for: its sends are its ceiling less what its skipped fetches would have sent" >&2
+        judged=stop
+    fi
+    if [ "$judged" != pass ]; then
         if [ -n "$(daemon_log)" ]; then cp "$(daemon_log)" "$RUN_DIR/daemon.log"; fi
         stop "cycle $c failed; the daemon is stopped and its evidence is in $RUN_DIR"
     fi

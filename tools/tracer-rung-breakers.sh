@@ -11,8 +11,11 @@
 # accounted for); a cycle whose requests are not each done or skipped,
 # whose skipped fetches are not each named, or whose ceiling is one too
 # high, skip or none, stops, its sentence counting the failed, the
-# cancelled or the skipped, and no daemon starts after it; the
-# verifier's self-test holds; and a run
+# cancelled or the skipped, and no daemon starts after it; so does a
+# send made after the rails were read (a GET, or a stash HEAD alone that
+# the verifier's sum cannot tell from a planned one) and a job left
+# waiting on disk when the daemon stopped; the verifier's self-test
+# holds; and a run
 # whose cycle would pass its stated bound starts no daemon for it, while
 # a live run with no terminal and no bound is refused before anything is
 # made (C228). A fault is one text changed in a copy of the driver
@@ -224,7 +227,49 @@ n=$(skipped_one Standard/gone)
 line=$(printf '%s\n' "$OUT" | grep -E '^  - [0-9]+ send\(s\), not [0-9]+ = ceiling ' | tail -1)
 re='^  - ([0-9]+) send\(s\), not ([0-9]+) = ceiling [0-9]+ .* less 1 skipped$'
 if [ "$RC" = 1 ] && ! passed && [ "$n" = 2 ] && [ "$(stopped_at)" = 2 ] && accounted_stop &&
+    said '^\*\*\* cycle 2: 1 send added after its rails were read ' &&
     [[ $line =~ $re ]] && [ $((BASH_REMATCH[2] + 1)) = "${BASH_REMATCH[1]}" ] && after_stop 2; then ok "$name"; else bad "$name"; fi
+
+name="a stash HEAD alone, made after the rails were read in a cycle whose every stash fetch was skipped, stops the run there, the function alone passing it (C234)"
+# every tab of cycle 2 renamed, so no stash HEAD goes in the apply; then,
+# the rails read, a fetch of `cur1` submitted through the mock, and the
+# daemon told to stop (SIGTERM: it drains) as soon as that fetch's
+# opening HEAD is journaled, before its GET may start (no two starts
+# within 200 ms): the HEAD raises what the function observes and what it
+# expects alike, so only the count the rails read can tell it was late
+LATE_HEAD=$(cat <<'EOF'
+    late=
+    if [ "$c" = 2 ]; then
+        "$ACQ" stash cur1 --league Standard >"$RUN_DIR/late-send.txt" 2>&1 &
+        late=$!
+        for _ in $(seq 1 1000); do
+            j=$(tail -c +$((cycle_offset + 1)) "$JOURNAL")
+            if [[ $j == *'"method":"HEAD","route":"stash@'* ]]; then kill -TERM "$DAEMON_PID" || true; break; fi
+            sleep 0.005
+        done
+    fi
+EOF
+)
+rewrite 'if .action == "fetch_tab" then .id = "gone-" + .id else . end' "$STOP_LINE" \
+    "$LATE_HEAD"$'\n'"$STOP_LINE"$'\n''    if [ -n "$late" ]; then kill "$late" 2>/dev/null || true; wait "$late" 2>/dev/null || true; fi'
+run --cycles 2
+pid=$(jq -r '.pid // empty' "$B/daemon-c2-status.json" 2>/dev/null)
+# the staging held: the cycle's lifetime sent one stash HEAD and no stash GET
+if [ "$RC" = 1 ] && ! passed && [ "$(stopped_at)" = 2 ] && [ -n "$pid" ] &&
+    [ "$(on_route HEAD stash@)" = 1 ] && [ "$(on_route GET stash@)" = 0 ] &&
+    said '^\*\*\* cycle 2: 1 send added after its rails were read \([0-9]+ journaled then, [0-9]+ once its daemon was gone\)' &&
+    ! said "  <-- MISMATCH" && said "cycle 2 failed; the daemon is stopped" && after_stop 2; then ok "$name"; else bad "$name"; fi
+
+name="a job another client left waiting when a cycle's daemon stopped stops the run before the next daemon resumes it"
+# cycle 1 ends halted on its ceiling; then, the rails read, a fetch of
+# `cur1` submitted through the mock, which the halted daemon cannot send,
+# so it waits on disk when the daemon stops
+LATE_JOB='    if [ "$c" = 1 ]; then "$ACQ" submit stash --params '"'"'{"id": "cur1"}'"'"' --detach >"$RUN_DIR/late-job.txt" 2>&1; fi'
+drift "$STOP_LINE" "$LATE_JOB"$'\n'"$STOP_LINE"
+run
+if [ "$RC" = 1 ] && ! passed && [ "$(stopped_at)" = 1 ] && [ -s "$B/late-job.txt" ] &&
+    said '^\*\*\* cycle 1: 1 job left on disk would resume in the next daemon' && ! said "added after its rails were read" &&
+    ! said "  <-- MISMATCH" && said "cycle 1 failed; the daemon is stopped" && after_stop 1; then ok "$name"; else bad "$name"; fi
 
 name="a ceiling one too high stops a run that skipped nothing, at its first cycle, and no daemon starts after it (C234)"
 drift "${ONE_MORE[@]}"
