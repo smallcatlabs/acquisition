@@ -19,12 +19,15 @@
 // (`find`) goes beside all this and moves no address: the newest ask of
 // one finder is the only one answered, an older one and one let go
 // (`unfind`) being retired, their replies read by nobody. The refresh's
-// asks (`update`) go beside them too, and move no address; what waits
-// for the address to settle (`settled`) is given it once no ask is in
-// flight. As its
-// script starts, the page says it is there (`here`), and as it leaves,
-// that it leaves (`bye`), and decides nothing from either: what they mean
-// is the program's.
+// asks (`update`) go beside them too, and move no address. The page
+// shows what its address holds (`current`) only while no ask is in
+// flight, no act waits, and the last answer was drawn whole: before the
+// first answer, while an act waits (a choice made, a failed ask's acts
+// waiting again) and after an answer that could not be drawn, a control
+// may show what the address does not hold; those who watch (`watch`) are
+// told each time this may change. As its script starts, the page says
+// it is there (`here`), and as it leaves, that it leaves (`bye`), and
+// decides nothing from either: what they mean is the program's.
 'use strict';
 
 const Asker = (() => {
@@ -39,8 +42,10 @@ const Asker = (() => {
   }
   let waiting = [];
   let flying = false;
-  // what waits for no ask to be in flight, given the address then
-  let settling = [];
+  // the last answer was drawn whole, so the controls show its address
+  let whole = false;
+  // those told when what the page shows may have changed
+  const watching = [];
   let rowsAsked = false;
   // the next ask wants the rows around the pick: the first, one
   // carrying a move, and one that adds, shows or closes a search, whose
@@ -105,7 +110,7 @@ const Asker = (() => {
         flying = false;
         if (!ok) {
           failed(body.words);
-          settle();
+          changed();
           return;
         }
         address = body.address;
@@ -114,25 +119,27 @@ const Asker = (() => {
           history.replaceState(null, '', '#' + encodeURIComponent(address));
           Drawer.failed(null);
           Drawer.draw(body, editing(shown));
+          whole = true;
         } catch (e) {
           console.error(e);
+          whole = false;
           Drawer.failed(`The page could not draw the last answer (${e.message}).`);
         }
         if (waiting.length > 0 || rowsAsked) send();
-        settle();
+        changed();
       }, () => {
         flying = false;
         failed(NOT_ANSWERING);
-        settle();
+        changed();
       });
+    changed();
   }
 
-  // with no ask in flight, the address to everything waiting for it
-  function settle() {
-    if (flying) return;
-    const done = settling;
-    settling = [];
-    for (const give of done) give(address);
+  // whether the page shows what its address holds
+  const current = () => whole && !flying && waiting.length === 0;
+
+  function changed() {
+    for (const told of watching) told();
   }
 
   // each finder's ask in flight, by the finder
@@ -158,12 +165,14 @@ const Asker = (() => {
     act(act) {
       queue([act]);
       send();
+      changed();
     },
     // an act made on what the search drawn holds
     on(act) {
       if (shown === null) return;
       queue([{ on: { search: shown, act } }]);
       send();
+      changed();
     },
     rows() {
       rowsAsked = true;
@@ -190,13 +199,14 @@ const Asker = (() => {
         });
     },
     unfind,
-    // a promise of the address the page holds once no ask is in
-    // flight: the one the last answer gave
-    settled() {
-      return new Promise((give) => {
-        settling.push(give);
-        settle();
-      });
+    current,
+    // `told` is called each time what the page shows may have changed
+    watch(told) {
+      watching.push(told);
+    },
+    // the address the page holds, as the next ask sends it
+    address() {
+      return address;
     },
     // an ask of the refresh's (`update.js`): `route` read with no
     // `body`, or sent `body`; a promise of whether it was answered and

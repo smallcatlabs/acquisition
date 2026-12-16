@@ -14,9 +14,8 @@
 // again. A refusal's words stand under the lines until the next answer.
 // Its asks go through the asker, which alone speaks to the program.
 //
-// A click on Update is sent once no ask of the window is unanswered,
-// with the address the last answer gave, so it refreshes the league the
-// page shows.
+// Update is clickable, and a click on it is sent, only while what the
+// page shows is what its address holds (`Asker.current`).
 //
 // An answer of the round is drawn only where it was asked after the
 // answer last drawn was asked and no click was made since it was asked.
@@ -28,6 +27,8 @@
   const lines = $('refresh');
   let drawn = {};
   let timer = null;
+  // the round is not read yet, or a click on the button is unanswered
+  let unanswered = true;
   // the number of the last ask of the round sent, and the number an
   // answer's ask must pass to be drawn
   let sent = 0;
@@ -51,7 +52,8 @@
     }
     lines.hidden = lines.childElementCount === 0;
     button.textContent = doc.open ? 'Stop' : 'Update';
-    button.disabled = false;
+    unanswered = false;
+    clickable();
     clearTimeout(timer);
     timer = doc.again === undefined ? null : setTimeout(read, doc.again * 1000);
   }
@@ -71,19 +73,28 @@
     });
   }
 
+  // Stop whenever the button waits on no answer; Update only where the page
+  // shows what its address holds
+  function clickable() {
+    button.disabled = unanswered || (!drawn.open && !Asker.current());
+  }
+
   function read() {
     timer = null;
     ask(Asker.update('update'), false);
   }
 
   button.addEventListener('click', () => {
+    if (unanswered || (!drawn.open && !Asker.current())) return;
+    unanswered = true;
     button.disabled = true;
     clearTimeout(timer);
     timer = null;
     ask(drawn.open
       ? Asker.update('update/stop', { job_id: drawn.job_id })
-      : Asker.settled().then((address) => Asker.update('update', { address })), true);
+      : Asker.update('update', { address: Asker.address() }), true);
   });
 
+  Asker.watch(clickable);
   read();
 })();

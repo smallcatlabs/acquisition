@@ -2965,7 +2965,7 @@ fn draws(page: &mut Page, document: &Value) {
     );
 }
 
-/// How many times the page has asked the program for the round.
+/// How many of the page's asks of the round have been answered.
 fn rounds_asked(page: &mut Page) -> Value {
     page.cdp.eval(
         "performance.getEntriesByType('resource').filter((e) => /\\/update(\\/stop)?$/.test(e.name)).length",
@@ -3032,6 +3032,7 @@ fn the_refresh_draws_the_rounds_lines_and_its_button_is_stop_while_the_round_is_
         .until("document.getElementById('league').options.length > 0");
     page.cdp.until(&format!("!{UPDATE}.disabled"));
     draws(&mut page, &json!({}));
+    page.cdp.eval(COUNT_STARTS);
 
     page.cdp.hold("*/update*");
     page.cdp.click(UPDATE);
@@ -3081,10 +3082,10 @@ fn the_refresh_draws_the_rounds_lines_and_its_button_is_stop_while_the_round_is_
     );
     draws(&mut page, &end);
 
-    let asked = rounds_asked(&mut page);
+    let asked = started(&mut page);
     std::thread::sleep(std::time::Duration::from_millis(2500));
     assert_eq!(
-        rounds_asked(&mut page),
+        started(&mut page),
         asked,
         "the page asked again after the round was over"
     );
@@ -3112,6 +3113,22 @@ fn next_round(page: &mut Page) -> Value {
     }
 }
 
+/// From here on, the page keeps each ask of the round it starts, held or
+/// not, as its method and route (`started`).
+const COUNT_STARTS: &str = "(() => { window.started = []; const sent = window.fetch; \
+    window.fetch = (route, made) => { if (/^update(\\/stop)?$/.test(String(route))) \
+    window.started.push(`${(made && made.method) || 'GET'} ${route}`); return sent(route, made); }; })()";
+
+/// The asks of the round the page has started since [`COUNT_STARTS`].
+fn started(page: &mut Page) -> Value {
+    page.cdp.eval("window.started")
+}
+
+/// The page's league chosen as a person chooses it.
+const CHOOSE_HARDCORE: &str = "(() => { const s = document.getElementById('league'); \
+    s.selectedIndex = Array.from(s.options).findIndex((o) => o.dataset.name === 'Hardcore'); \
+    s.dispatchEvent(new Event('change')); })()";
+
 /// The page once the answer to its ask of the round has landed and had
 /// time to be drawn: its button's label and whether it is disabled.
 fn after_answer(page: &mut Page, asked: Value) -> Value {
@@ -3124,10 +3141,14 @@ fn after_answer(page: &mut Page, asked: Value) -> Value {
         .eval(&format!("[{UPDATE}.textContent, {UPDATE}.disabled]"))
 }
 
-/// C232 and C187: a click on Update refreshes the league the page shows.
-/// The league is chosen while the page's ask of the list is held; the
-/// click made before that ask's answer sends nothing until it lands, and
-/// then sends the address that answer gave, the league chosen. An answer
+/// C232 and C187: a click on Update refreshes the league the page shows,
+/// so Update is clickable only while the page shows what its address
+/// holds. A league chosen, its ask unanswered: the button is not
+/// clickable, and a click sends nothing. That ask failed: the failure is
+/// said, the league chosen still shows, the address is the old league's,
+/// and the button is still not clickable and a click sends nothing. The
+/// league chosen again and answered: a click sends the address that
+/// answer gave, the league chosen. An answer
 /// of the round asked before a click is never drawn, in either order: a
 /// reading the page sent before Stop, answered open while Stop is
 /// unanswered, leaves the button as the click left it; one answered open
@@ -3165,22 +3186,52 @@ fn a_click_refreshes_the_league_shown_and_no_older_answer_of_the_round_is_drawn(
         .until("document.getElementById('league').options.length > 2");
     page.cdp.until(&format!("!{UPDATE}.disabled"));
     let standing = address(&mut page);
+    page.cdp.eval(COUNT_STARTS);
+    let not_clickable = format!("[{UPDATE}.textContent, {UPDATE}.disabled]");
 
-    // the league chosen, its ask held across the click
+    // the league chosen, its ask unanswered: a click sends nothing
     page.cdp.hold("*/ask");
-    page.cdp.hold("*/update*");
-    page.cdp.eval(
-        "(() => { const s = document.getElementById('league'); \
-           s.selectedIndex = Array.from(s.options).findIndex((o) => o.dataset.name === 'Hardcore'); \
-           s.dispatchEvent(new Event('change')); })()",
+    page.cdp.eval(CHOOSE_HARDCORE);
+    let (chosen, acts) = held_ask(&mut page);
+    let hardcore = json!([{ "league": { "realm": "pc", "name": "Hardcore" } }]);
+    assert_eq!(acts, hardcore);
+    assert_eq!(page.cdp.eval(&not_clickable), json!(["Update", true]));
+    page.cdp.click(UPDATE);
+
+    // that ask failed: the league chosen shows, the address does not
+    // hold it, and a click sends nothing
+    page.expects_wrong("ERR_CONNECTION_RESET");
+    page.cdp.fail(&chosen, "ConnectionReset");
+    page.cdp
+        .until("document.getElementById('failed').textContent !== ''");
+    page.cdp.click(UPDATE);
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    assert_eq!(
+        page.cdp.eval(&format!(
+            "[{UPDATE}.disabled, document.getElementById('league').selectedOptions[0].dataset.name]"
+        )),
+        json!([true, "Hardcore"])
     );
+    assert_eq!(address(&mut page), standing);
+    assert_eq!(
+        started(&mut page),
+        json!([]),
+        "a click left while the page showed a league its address does not hold"
+    );
+
+    // chosen again and answered: the click sends the league shown
+    page.cdp.eval(CHOOSE_HARDCORE);
     let (chosen, acts) = held_ask(&mut page);
     assert_eq!(
         acts,
-        json!([{ "league": { "realm": "pc", "name": "Hardcore" } }])
+        json!([hardcore[0], hardcore[0]]),
+        "the failed choice, then this one"
     );
-    page.cdp.click(UPDATE);
+    page.cdp.hold_no_more();
     page.cdp.let_go(&chosen);
+    page.cdp.until(&format!("!{UPDATE}.disabled"));
+    page.cdp.hold("*/update*");
+    page.cdp.click(UPDATE);
     let held = next_round(&mut page);
     let shown = address(&mut page);
     assert_ne!(shown, standing, "the league's ask was answered");
@@ -3258,10 +3309,10 @@ fn a_click_refreshes_the_league_shown_and_no_older_answer_of_the_round_is_drawn(
         "a reading sent before Stop was drawn after Stop's answer"
     );
     draws(&mut page, &end);
-    let asked = rounds_asked(&mut page);
+    let asked = started(&mut page);
     std::thread::sleep(std::time::Duration::from_millis(2500));
     assert_eq!(
-        rounds_asked(&mut page),
+        started(&mut page),
         asked,
         "the page asked again after the round was over"
     );
