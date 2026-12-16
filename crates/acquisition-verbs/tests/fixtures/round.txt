@@ -53,3 +53,17 @@
   "fault": "job 27 is recorded running on disk and the daemon is not running: a daemon started resumes it",
   "again": 5
 }
+== failed ==
+{
+  "job_id": 27,
+  "open": false,
+  "applied": "applying 7 requests as job 27",
+  "progress": "job 27 (00000000-0000-4000-8000-000005899680): 0/7 done, 7 failed; submitted 0s ago, started 0s ago, finished 0s ago",
+  "report": "job 27 failed: 7 of 7 child jobs failed, 0 done\n  job 28  stash Standard/uniq/u001  no session for account \"00000000-0000-4000-8000-000005899680\" — run `acq auth`\n  job 29  stash Standard/uniq/u002  no session for account \"00000000-0000-4000-8000-000005899680\" — run `acq auth`\n  job 30  stash Standard/uniq/u003  no session for account \"00000000-0000-4000-8000-000005899680\" — run `acq auth`\n  job 31  stash Standard/maps/m001  no session for account \"00000000-0000-4000-8000-000005899680\" — run `acq auth`\n  job 32  stash Standard/maps/m002  no session for account \"00000000-0000-4000-8000-000005899680\" — run `acq auth`\n  job 33  stash Standard/maps/m003  no session for account \"00000000-0000-4000-8000-000005899680\" — run `acq auth`\n  job 34  stash Standard/maps/m004  no session for account \"00000000-0000-4000-8000-000005899680\" — run `acq auth`\n  its children failed; each failed child's own result says why",
+  "landed": "changed: no items — 0 responses recorded, nothing added, changed, moved, or removed"
+}
+== nothing to do ==
+{
+  "open": false,
+  "applied": "nothing to do in Standard: 1 tab is fresh (under 1h)\nfacts: stash listed 0s before the plan; plan made 0s ago"
+}

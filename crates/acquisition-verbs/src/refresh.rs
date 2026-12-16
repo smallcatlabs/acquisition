@@ -1180,16 +1180,24 @@ impl Round {
             let result = frontend.result_on_disk(id)?;
             return self.ended(result);
         };
-        let read = crate::jobs::reading(&mut client, id, true).await?;
-        if let Some(progress) = &read.progress {
-            self.progress = Some(crate::words::progress_line(
-                progress,
-                acquisition_store::now(),
-            ));
+        let mut line = None;
+        let mut keep = |p: &Progress| {
+            line = Some(crate::words::progress_line(p, acquisition_store::now()));
+        };
+        let read = crate::jobs::reading(&mut client, id, Some(&mut keep)).await;
+        // the line the daemon gave stands, whatever failed after it
+        if let Some(line) = line {
+            self.progress = Some(line);
         }
+        let read = read?;
         if read.outcome.is_some() {
             let result = result_live(&mut client, id).await?;
             return self.ended(result);
+        }
+        // a status the reading went on without is this reading's fault:
+        // no halt is judged from it, and the round is read again later
+        if let Some(unread) = read.unread {
+            return Err(unread);
         }
         let halt = self
             .watched

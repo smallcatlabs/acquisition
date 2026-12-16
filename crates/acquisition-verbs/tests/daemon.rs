@@ -759,9 +759,10 @@ async fn a_round_refuses_a_word_that_names_no_realm() {
 }
 
 /// C3 and C233: a round that is over contacts no daemon, so one whose
-/// idle exit is a few seconds exits while the round is read again and
-/// again, each reading the same end. A round that kept reaching it
-/// would hold it past any deadline.
+/// idle exit is a few seconds leaves by that exit while the round is read
+/// and stopped again and again, each reading the same end. A round that
+/// kept reaching it would hold it past any deadline; one whose reading
+/// broke it would leave it by another way than its idle exit.
 #[tokio::test]
 async fn a_daemon_exits_idle_while_a_round_that_is_over_is_read() {
     let s = session("round-idle");
@@ -771,22 +772,199 @@ async fn a_daemon_exits_idle_while_a_round_that_is_over_is_read() {
     let account = frontend.account(None).unwrap();
     let mut round = account.round("pc", "Standard").await.unwrap();
     let end = to_its_end(&mut round).await;
-    assert!(
-        daemon.0.try_wait().unwrap().is_none(),
-        "the daemon left early"
-    );
 
     let deadline = Instant::now() + Duration::from_secs(30);
-    while daemon.0.try_wait().unwrap().is_none() {
+    let mut readings = 0;
+    let exit = loop {
+        let running = daemon.0.try_wait().unwrap().is_none();
         round.read().await;
         round.stop().await;
         assert_eq!(round.document(&Plain), end);
+        if running {
+            readings += 1;
+        } else if readings > 0 {
+            break daemon.0.try_wait().unwrap().expect("the daemon's exit");
+        }
+        assert!(
+            readings > 0,
+            "the daemon left before the round that is over was read"
+        );
         assert!(
             Instant::now() < deadline,
             "the daemon did not exit idle while a round that is over was read"
         );
         tokio::time::sleep(Duration::from_millis(250)).await;
+    };
+    let log = daemon_log(&s.base.join("logs")).expect("the daemon wrote its log");
+    let said = std::fs::read_to_string(&log).unwrap_or_default();
+    assert_eq!(exit.code(), Some(0), "the daemon left by its exit:\n{said}");
+    assert!(
+        said.contains("idle timeout; exiting"),
+        "the daemon left by its idle exit:\n{said}"
+    );
+}
+
+/// The daemon log under `dir`, wherever the world's id put it.
+fn daemon_log(dir: &Path) -> Option<std::path::PathBuf> {
+    for entry in std::fs::read_dir(dir).ok()?.filter_map(Result::ok) {
+        let path = entry.path();
+        if path.is_dir() {
+            if let Some(found) = daemon_log(&path) {
+                return Some(found);
+            }
+        } else if path.file_name().is_some_and(|n| n == "daemon.log") {
+            return Some(path);
+        }
     }
+    None
+}
+
+/// Replace the session's `daemon` with a peer at its socket that answers
+/// one connection's handshake as the daemon answered it, then each
+/// request in turn with the next of `answers`: a response, or `None`,
+/// which holds the connection and never answers. Past the last answer it
+/// closes the connection.
+async fn scripted(daemon: Proc, answers: Vec<Option<acquisition_protocol::protocol::Response>>) {
+    use tokio::io::{AsyncBufReadExt as _, AsyncWriteExt as _, BufReader};
+
+    let world = World::observe().unwrap();
+    let socket = world.socket_path().unwrap();
+    let mut hello = serde_json::to_string(&acquisition_protocol::protocol::Bootstrap::Hello {
+        version: acquisition_protocol::VERSION.to_string(),
+        contract: acquisition_protocol::CONTRACT_REVISION.to_string(),
+        world: world.name(),
+    })
+    .unwrap();
+    hello.push('\n');
+    let reply = {
+        let stream = acquisition_client::endpoint::connect(&socket)
+            .await
+            .unwrap();
+        let (read, mut write) = tokio::io::split(stream);
+        write.write_all(hello.as_bytes()).await.unwrap();
+        let mut reply = String::new();
+        BufReader::new(read).read_line(&mut reply).await.unwrap();
+        reply
+    };
+    drop(daemon);
+    let mut listener = acquisition_client::endpoint::Listener::bind(&socket).unwrap();
+    tokio::spawn(async move {
+        let stream = listener.accept().await.unwrap();
+        let (read, mut write) = tokio::io::split(stream);
+        let mut lines = BufReader::new(read).lines();
+        let _hello = lines.next_line().await.unwrap();
+        write.write_all(reply.as_bytes()).await.unwrap();
+        for answer in answers {
+            let _asked = lines.next_line().await.unwrap();
+            let Some(answer) = answer else {
+                std::future::pending::<()>().await;
+                return;
+            };
+            let mut line = serde_json::to_string(&answer).unwrap();
+            line.push('\n');
+            write.write_all(line.as_bytes()).await.unwrap();
+        }
+    });
+}
+
+/// A job's status as a daemon answers it: `kind` in `state`, submitted,
+/// started and, where it ended, finished at the harness's now.
+fn status_of(
+    id: u64,
+    kind: &str,
+    state: acquisition_protocol::job::JobState,
+) -> acquisition_protocol::protocol::Response {
+    let at = harness::now();
+    acquisition_protocol::protocol::Response::Status {
+        job: acquisition_protocol::job::JobInfo {
+            id,
+            kind: kind.into(),
+            state,
+            priority: Default::default(),
+            submitted_by: "test".into(),
+            eta_seconds: None,
+            parent: None,
+            retries: 0,
+            account: None,
+            params: json!({}),
+            times: acquisition_protocol::job::JobTimes {
+                submitted_at: Some(at),
+                started_at: Some(at),
+                finished_at: state.is_terminal().then_some(at),
+                ..Default::default()
+            },
+        },
+    }
+}
+
+/// C4 and C165: a terminal reading's line, its times included, reaches
+/// the wait's callback before the request for the outcome is sent, so a
+/// result request that fails after it leaves the line drawn and returns
+/// the failure.
+#[tokio::test]
+async fn a_wait_draws_the_last_line_before_a_result_request_that_fails() {
+    let s = session("wait-last-line");
+    let daemon = start_daemon_in_process(&s, &acqd_built()).await;
+    scripted(
+        daemon,
+        vec![Some(status_of(
+            7,
+            "sleep",
+            acquisition_protocol::job::JobState::Done,
+        ))],
+    )
+    .await;
+    let frontend = Frontend::agent("test").unwrap();
+    let mut client = frontend.attach().await.expect("the peer");
+    let mut lines = Vec::new();
+    let mut kept = |p: &acquisition_verbs::Progress| {
+        lines.push(acquisition_verbs::words::progress_line(p, harness::now()));
+    };
+    let fault = wait(&mut client, 7, Some(&mut kept))
+        .await
+        .expect_err("the result request met a closed connection");
+    assert_eq!(fault.kind(), "transport", "{fault}");
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    assert!(
+        lines[0].contains("done") && lines[0].contains("finished 0s ago"),
+        "{lines:?}"
+    );
+}
+
+/// C233: a reading whose daemon answers the job and then stalls on its
+/// own status is that reading's fault, in the stall's words: the round
+/// stays open, read again in five seconds, and judges no halt from it.
+#[tokio::test]
+async fn a_rounds_reading_whose_daemon_stalls_on_its_status_says_the_stall() {
+    let s = session("round-stall");
+    let (daemon, frontend, _opened, client) = world(&s).await;
+    drop(client);
+    let account = frontend.account(None).unwrap();
+    let mut round = account.round("pc", "Standard").await.unwrap();
+    let id = round.document(&Plain).job_id.expect("the round submitted");
+    scripted(
+        daemon,
+        vec![
+            Some(status_of(
+                id,
+                "apply",
+                acquisition_protocol::job::JobState::Waiting,
+            )),
+            None,
+        ],
+    )
+    .await;
+    s.set_knob("ACQ_HELLO_WITHIN", Some("1"));
+
+    round.read().await;
+    let said = round.document(&Plain);
+    assert_eq!((said.open, said.again), (true, Some(5)), "{said:?}");
+    let fault = said.fault.as_deref().expect("the stall, said");
+    assert!(fault.contains("its status"), "{said:?}");
+    assert!(
+        said.progress.is_some(),
+        "the job's own line stands: {said:?}"
+    );
 }
 
 /// C4 and C165: the wait hands its callback the terminal reading, the
@@ -821,8 +999,9 @@ async fn the_wait_hands_its_callback_the_terminal_reading_before_its_end() {
 /// (`tests/fixtures/round.txt`), over one daemon whose ceiling lets the
 /// setup and a first round land and halts every send after: submitted;
 /// landed; a held job read; a second round spent; the held round
-/// stopped; a round over on the halt; and a round whose daemon stopped
-/// with its job unfinished. Regenerate with `ACQ_UPDATE_FIXTURES=1
+/// stopped; a round over on the halt; a round whose daemon stopped with
+/// its job unfinished, then failed under a daemon with no session; and an
+/// empty plan. Regenerate with `ACQ_UPDATE_FIXTURES=1
 /// cargo nextest run -p acquisition-verbs --test daemon
 /// the_rounds_document_at_each_state`, then read the diff.
 #[tokio::test]
@@ -909,6 +1088,31 @@ async fn the_rounds_document_at_each_state() {
     unfinished.read().await;
     states.push(("no daemon, the job unfinished", unfinished.document(&Plain)));
 
+    // a daemon again, with no session: the restored job sends nothing as
+    // an account that is not logged in, and fails
+    let _again = start_daemon_in_process(&s, &acqd_built()).await;
+    let failed = to_its_end(&mut unfinished).await;
+    assert!(
+        matches!(
+            frontend.result(e_id).await.unwrap().outcome,
+            Outcome::Failure { .. }
+        ),
+        "the restored job failed: {failed:?}"
+    );
+    states.push(("failed", failed));
+
+    // a policy whose one tab the first round fetched: nothing to do
+    account
+        .set_policy(
+            &json!({ "version": 3, "realms": { "pc": { "leagues": { "Standard":
+                { "tabs": ["cur1"], "max_age_seconds": 3600 } } } } }),
+            Expect::Current,
+            PolicyWrite::Replace,
+        )
+        .expect("the policy");
+    let nothing = account.round("pc", "Standard").await.unwrap();
+    states.push(("nothing to do", nothing.document(&Plain)));
+
     // the facts a reader must find, so a blind regeneration fails
     let doc = |name: &str| &states.iter().find(|(n, _)| *n == name).unwrap().1;
     let has = |text: &Option<String>, words: &str| {
@@ -934,6 +1138,19 @@ async fn the_rounds_document_at_each_state() {
         &doc("no daemon, the job unfinished").fault,
         &format!("job {e_id} is recorded")
     ));
+    let failed = doc("failed");
+    assert!(has(&failed.report, &format!("job {e_id} failed: ")));
+    assert!(has(
+        &failed.report,
+        "each failed child's own result says why"
+    ));
+    assert!(
+        has(&failed.landed, "changed: ") && !has(&failed.landed, "left: "),
+        "a failure's landing says no left line: {failed:?}"
+    );
+    let nothing = doc("nothing to do");
+    assert_eq!((nothing.job_id, nothing.open), (None, false));
+    assert!(nothing.applied.starts_with("nothing to do in Standard: "));
 
     let actual: String = states
         .iter()

@@ -15,7 +15,7 @@ use acquisition_protocol::job::{
 use acquisition_protocol::protocol::{
     ErrorKind, LIST_LIMIT_MAX, ListCounts, ListState, Request, Response,
 };
-use acquisition_protocol::status::Closure;
+use acquisition_protocol::status::{Closure, RailsStatus};
 use acquisition_store::Selector;
 use acquisition_store::bound::{LISTED, bounded};
 use acquisition_store::jobs::{Persisted, PersistedJob, PersistedRecord};
@@ -139,10 +139,9 @@ pub async fn wait(
 ) -> Result<Outcome, Fault> {
     let mut strand = Strand::default();
     loop {
-        let read = reading(client, id, progress.is_some()).await?;
-        if let (Some(report), Some(line)) = (progress.as_deref_mut(), &read.progress) {
-            report(line);
-        }
+        // a status the reading went on without is a hint missed, never the
+        // wait's answer: a stalled connection fails its next reading
+        let read = reading(client, id, progress.as_deref_mut()).await?;
         if let Some(outcome) = read.outcome {
             return Ok(outcome);
         }
@@ -154,19 +153,25 @@ pub async fn wait(
 }
 
 /// One reading of a job, all [`wait`]'s loop reads each time round, in
-/// its order: the job's [`Progress`] where `progress` is asked (a
-/// parent's children counted, and the closures that can hold a job not
-/// yet ended), its outcome where it is terminal, and where it is not, the
-/// halt it is stranded under (`stranded`), if any. A terminal reading
-/// carries its progress and its outcome together, so the last line is
-/// drawn before the end is said. With no progress asked it reads what a
-/// wait with no callback reads: no tally and no closure. It judges
-/// nothing across readings: its caller feeds the halt to its own
-/// `Strand`, or a round's `Watch`.
-pub async fn reading(client: &mut Client, id: u64, progress: bool) -> Result<Reading, Fault> {
+/// its order: the job's status; where `progress` is given, its
+/// [`Progress`] (a parent's children counted, and the closures that can
+/// hold a job not yet ended), handed to it before anything that can fail
+/// after it is asked, so a terminal reading's line, its times included,
+/// is drawn whatever follows; then the outcome where the job is
+/// terminal, and where it is not, the halt it is stranded under
+/// (`stranded`), if any. With no progress given it reads what a wait with
+/// no callback reads: no tally and no closure. It judges nothing across
+/// readings: its caller feeds the halt to its own `Strand`, or a round's
+/// `Watch`.
+pub async fn reading(
+    client: &mut Client,
+    id: u64,
+    progress: Option<&mut (dyn FnMut(&Progress) + Send + '_)>,
+) -> Result<Reading, Fault> {
     let job = client.status(id).await.map_err(Fault::from_client)?;
     let terminal = job.state.is_terminal();
-    let progress = if progress {
+    let mut unread = None;
+    if let Some(report) = progress {
         let children = if job.kind == "apply" && job.state != JobState::Waiting {
             Some(tally(client, job.id).await?)
         } else {
@@ -175,40 +180,56 @@ pub async fn reading(client: &mut Client, id: u64, progress: bool) -> Result<Rea
         let closures = if terminal {
             Vec::new()
         } else {
-            closures_over(client, job.account.as_deref()).await
+            match rails(client).await {
+                Ok(rails) => of_account(rails.closures, job.account.as_deref()),
+                Err(fault) => {
+                    unread = Some(fault);
+                    Vec::new()
+                }
+            }
         };
-        Some(Progress {
+        report(&Progress {
             job,
             children,
             closures,
-        })
-    } else {
-        None
-    };
-    if terminal {
-        return Ok(Reading {
-            progress,
-            outcome: Some(outcome_live(client, id).await?),
-            stranded: None,
         });
     }
+    if terminal {
+        return Ok(Reading {
+            outcome: Some(outcome_live(client, id).await?),
+            stranded: None,
+            unread,
+        });
+    }
+    let stranded = match rails(client).await {
+        Ok(rails) => stranded(client, id, rails.halted).await?,
+        Err(fault) => {
+            unread.get_or_insert(fault);
+            None
+        }
+    };
     Ok(Reading {
-        progress,
         outcome: None,
-        stranded: stranded(client, id).await?,
+        stranded,
+        unread,
     })
 }
 
-/// What one [`reading`] of a job found.
-#[derive(Clone, Debug)]
+/// What one [`reading`] of a job found beside the progress it handed on.
+#[derive(Debug)]
 pub struct Reading {
-    /// The job's progress, where it was asked.
-    pub progress: Option<Progress>,
     /// The job's outcome, where it is terminal.
     pub outcome: Option<Outcome>,
     /// Where the job is not terminal, the daemon's halt it is stranded
     /// under, if any: one reading's, which ends nothing alone.
     pub stranded: Option<String>,
+    /// The daemon's status, where the reading could not read it and went
+    /// on without it (no closures on the line, no halt judged): its
+    /// fault, the first where both reads missed. The wait goes on as it
+    /// always has, its next reading on the same connection failing where
+    /// the connection stalled; a round, which reads each time on a
+    /// connection of its own, shows it.
+    pub unread: Option<Fault>,
 }
 
 /// C25 and C218: the refusal a wait ends on when job `id` is stranded
@@ -273,20 +294,20 @@ impl Watch {
 }
 
 /// C25 (a halt leaves jobs waiting for the lifetime) and C218 (a live
-/// run's ceiling halts at its first 429 or block): the daemon's halt, if
-/// it is halted and job `id` can no longer finish under it. A halted
-/// daemon picks no waiting job, so the job is stranded when nothing in its
-/// tree runs: no job of it is running with no unfinished child of its own
-/// (a parent holding its result for its children reads as running,
-/// C23). A send that met the halt still runs its job to its end, so the
-/// last send of a ceiling met exactly strands nothing. None when the
-/// daemon is not halted, or its status cannot be read: the wait goes on.
-async fn stranded(client: &mut Client, id: u64) -> Result<Option<String>, Fault> {
-    let Ok(Response::DaemonStatus { rails, .. }) = client.request(&Request::DaemonStatus {}).await
-    else {
-        return Ok(None);
-    };
-    let Some(halt) = rails.halted else {
+/// run's ceiling halts at its first 429 or block): the daemon's `halt`,
+/// as its status said it, if job `id` can no longer finish under it. A
+/// halted daemon picks no waiting job, so the job is stranded when
+/// nothing in its tree runs: no job of it is running with no unfinished
+/// child of its own (a parent holding its result for its children reads
+/// as running, C23). A send that met the halt still runs its job to its
+/// end, so the last send of a ceiling met exactly strands nothing. None
+/// when the daemon is not halted.
+async fn stranded(
+    client: &mut Client,
+    id: u64,
+    halt: Option<String>,
+) -> Result<Option<String>, Fault> {
+    let Some(halt) = halt else {
         return Ok(None);
     };
     let below = |jobs: &[JobInfo]| jobs.last().is_some_and(|job| job.id < id);
@@ -322,17 +343,19 @@ fn nothing_runs(mut jobs: Vec<JobInfo>, id: u64) -> bool {
     })
 }
 
-/// C216: the closures the daemon's status lists that can hold a job of
-/// `account`, a job's own, so an id ([`of_account`]): one more request
-/// for each progress line drawn, since neither the job's status nor the
-/// list carries them. None when the status cannot be read: a progress
-/// line is a hint, never the wait's answer.
-async fn closures_over(client: &mut Client, account: Option<&str>) -> Vec<Closure> {
-    let Ok(Response::DaemonStatus { rails, .. }) = client.request(&Request::DaemonStatus {}).await
-    else {
-        return Vec::new();
-    };
-    of_account(rails.closures, account)
+/// The daemon's rails, as its status gives them: the one place a closure
+/// (C216) and a halt (C25) are facts, neither carried by the job's status
+/// or the list, so one more request for each that a reading needs.
+async fn rails(client: &mut Client) -> Result<RailsStatus, Fault> {
+    match client
+        .request(&Request::DaemonStatus {})
+        .await
+        .map_err(Fault::from_client)?
+    {
+        Response::DaemonStatus { rails, .. } => Ok(rails),
+        Response::Error { kind, message } => Err(Fault::Daemon(DaemonError { kind, message })),
+        other => Err(unexpected(other)),
+    }
 }
 
 /// The closures among `closures` that can hold a job of `account`: one
