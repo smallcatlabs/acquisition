@@ -28,7 +28,7 @@ mod seeded;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use acquisition_client::client::{Client, Observed};
+use acquisition_client::client::{Client, ConnectError, Observed};
 use acquisition_client::locator::ACQD;
 use acquisition_plan::pricing::Expect;
 use acquisition_plan::{PolicyWrite, RefreshAction};
@@ -42,7 +42,7 @@ use acquisition_verbs::fault::FactsWrite;
 use acquisition_verbs::jobs::{NO_RESULT, submit, wait};
 use acquisition_verbs::refresh::{quote, quote_within};
 use acquisition_verbs::ways::fault_words;
-use acquisition_verbs::{Apply, Door, Fault, Frontend, Job, Opened, Round, RoundDocument};
+use acquisition_verbs::{Apply, Beside, Door, Fault, Frontend, Job, Opened, Round, RoundDocument};
 use harness::{
     Proc, Session, acqd_built, login_in_process, session, start_daemon_in_process,
     start_daemon_in_process_with,
@@ -1231,7 +1231,8 @@ async fn the_rounds_document_at_each_state() {
 
 // ---- a window from before an update (C233) --------------------------------
 
-/// Marks the run of a test from an installation of its own ([`installed`]).
+/// Names the installation a test runs from, when it runs from one of
+/// its own ([`installed`]).
 const OWN_INSTALLATION: &str = "ACQUISITION_TEST_OWN_INSTALLATION";
 
 /// Whether this process runs the test `name` from an installation of its
@@ -1240,35 +1241,56 @@ const OWN_INSTALLATION: &str = "ACQUISITION_TEST_OWN_INSTALLATION";
 /// and the caller returns. An update replaces the `acqd` beside the
 /// program, and the one beside this test executable is the build's,
 /// beside which every test executable of the build runs; so the test
-/// runs again from a copy of this executable in `<scratch>/deps/`, beside
-/// a copy of the build's `acqd` at `<scratch>/acqd`, the layout the
-/// harness reads a test executable's daemon from (`acqd_built`,
-/// `link_beside_this_test`).
+/// runs again from this executable linked (or copied, where a link
+/// cannot be made) into `<installation>/deps/`, beside the build's
+/// `acqd` at `<installation>/acqd`, the layout the harness reads a test
+/// executable's daemon from (`acqd_built`, `link_beside_this_test`). The
+/// installation is a directory beside the build's `acqd`, on the build's
+/// disk, removed after the run.
 fn installed(name: &str) -> bool {
-    if std::env::var_os(OWN_INSTALLATION).is_some() {
+    if own_installation().is_some() {
         return true;
     }
-    let scratch = harness::scratch("install");
-    let deps = scratch.0.join("deps");
+    static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let built = acqd_built();
+    let dir = built
+        .parent()
+        .expect("the build's directory")
+        .join("own-installations")
+        .join(format!(
+            "{}-{}",
+            std::process::id(),
+            N.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        ));
+    let _ = std::fs::remove_dir_all(&dir);
+    let installation = harness::Scratch(dir);
+    let deps = installation.0.join("deps");
     std::fs::create_dir_all(&deps).expect("the installation's directory");
+    let place = |from: &Path, to: &Path| {
+        if std::fs::hard_link(from, to).is_err() {
+            std::fs::copy(from, to).unwrap_or_else(|e| panic!("{}: {e}", to.display()));
+        }
+    };
     let this = std::env::current_exe().expect("this test executable");
-    let copy = deps.join(this.file_name().expect("its name"));
-    std::fs::copy(&this, &copy).expect("a copy of this test executable");
-    std::fs::copy(acqd_built(), scratch.0.join(ACQD)).expect("a copy of the daemon");
+    let exe = deps.join(this.file_name().expect("its name"));
+    place(&this, &exe);
+    place(&built, &installation.0.join(ACQD));
     // the harness's spawner of a workspace binary, which applies the one
-    // isolation list (C122); the copy's own session applies it again,
-    // under a scratch of its own, and keeps the golden switch, which the
-    // list removes from a child and this run hands on
-    let mut run = harness::daemon_command(&copy, &scratch.0);
+    // isolation list (C122), its temp directory in a scratch of the
+    // temp's, where a daemon's socket path fits; the run's own session
+    // applies it again, under a scratch of its own, and keeps the golden
+    // switch, which the list removes from a child and this run hands on
+    let scratch = harness::scratch("install");
+    let mut run = harness::daemon_command(&exe, &scratch.0);
     if let Some(update) = std::env::var_os("ACQ_UPDATE_FIXTURES") {
         run.env("ACQ_UPDATE_FIXTURES", update);
     }
     let out = run
         .args(["--exact", name, "--test-threads=1"])
-        .env(OWN_INSTALLATION, "1")
+        .env(OWN_INSTALLATION, &installation.0)
         .stdout(std::process::Stdio::piped())
         .output()
-        .expect("running the copy");
+        .expect("running the installation's test");
     let said = format!(
         "{}{}",
         String::from_utf8_lossy(&out.stdout),
@@ -1281,9 +1303,31 @@ fn installed(name: &str) -> bool {
     false
 }
 
+/// The installation this process runs from, where [`installed`] made
+/// one: none where the variable is unset, and a setup failure where it
+/// names a directory this executable does not run from, so nothing is
+/// ever renamed beside the build.
+fn own_installation() -> Option<std::path::PathBuf> {
+    let named = std::env::var_os(OWN_INSTALLATION)?;
+    let dir = acquisition_store::world::canonical(Path::new(&named)).unwrap_or_else(|e| {
+        panic!("setup: {OWN_INSTALLATION} names {named:?}, no installation: {e}")
+    });
+    let exe =
+        acquisition_store::world::canonical(&std::env::current_exe().expect("this executable"))
+            .expect("this executable, resolved");
+    assert!(
+        exe.starts_with(&dir),
+        "setup: {OWN_INSTALLATION} names the installation {}, and this executable runs from {}",
+        dir.display(),
+        exe.display()
+    );
+    Some(dir)
+}
+
 /// An update as an installer makes one, in a test's own installation
-/// ([`installed`]): the `acqd` beside this executable moved aside and
-/// another build put in its place, while a daemon started from it runs
+/// ([`installed`]): the `acqd` beside this executable moved aside and a
+/// later build put in its place (this one's bytes and one more, so it
+/// runs and is another artifact), while a daemon started from it runs
 /// on. Undone, the file it was stands there again.
 struct Update {
     sibling: std::path::PathBuf,
@@ -1292,16 +1336,27 @@ struct Update {
 
 impl Update {
     fn made() -> Update {
-        assert!(
-            std::env::var_os(OWN_INSTALLATION).is_some(),
-            "an update is made in a test's own installation, never beside the build"
+        let dir = own_installation().expect(
+            "setup: an update is made in a test's own installation, never beside the build",
         );
         let sibling = acquisition_client::locator::acqd().expect("the acqd beside this test");
+        assert!(
+            sibling.starts_with(&dir),
+            "setup: the acqd beside this test, {}, is outside its installation {}",
+            sibling.display(),
+            dir.display()
+        );
         let aside = sibling.with_file_name("acqd-before-the-update");
         std::fs::rename(&sibling, &aside).expect("the acqd moved aside");
-        // never started: a door that started it would fail the test as
-        // surely as one that replaced the daemon running
-        std::fs::write(&sibling, b"a later build of acqd").expect("another build in its place");
+        std::fs::copy(acqd_built(), &sibling).expect("a later build in its place");
+        std::io::Write::write_all(
+            &mut std::fs::OpenOptions::new()
+                .append(true)
+                .open(&sibling)
+                .expect("the later build"),
+            b"\0",
+        )
+        .expect("the later build's one byte more");
         Update { sibling, aside }
     }
 
@@ -1375,7 +1430,9 @@ async fn still_open(window: &Frontend, id: u64) {
 /// round read and one stopped, each round over with nothing to read
 /// again. The same daemon runs on with the job open, nothing started or
 /// stopped; and with the file it opened beside put back, the same window
-/// reaches the same daemon again. Staged so that a check after contact
+/// reaches the same daemon again. A window opened after the update
+/// replaces that daemon, as `acq` would, where an agent's door refuses
+/// it (C13, the MCP never replaces a daemon). Staged so that a check after contact
 /// fails: after the update the daemon running is another artifact than
 /// the `acqd` beside the window, so a use door would replace it and an
 /// observer would say to stop it.
@@ -1385,7 +1442,7 @@ async fn a_window_from_before_an_update_replaces_nothing() {
         return;
     }
     let s = session("stale");
-    let (mut daemon, _agent, opened, mut client) =
+    let (mut daemon, agent, opened, mut client) =
         world_with(&s, &[("ACQ_MAX_SENDS", SETUP_SENDS)]).await;
     assert!(
         halt(&mut client).await.is_some(),
@@ -1400,7 +1457,7 @@ async fn a_window_from_before_an_update_replaces_nothing() {
 
     let window = Frontend::window("test").expect("the scratch environment");
     let Door::Window {
-        sibling: Some(kept),
+        sibling: Beside::File(kept),
     } = window.door.clone()
     else {
         panic!("the window found no acqd beside it: {:?}", window.door)
@@ -1469,6 +1526,37 @@ async fn a_window_from_before_an_update_replaces_nothing() {
     still_open(&window, stopped_id).await;
     assert_eq!(client.daemon().pid(), pid);
     assert!(daemon.0.try_wait().unwrap().is_none(), "the daemon runs on");
+    drop(client);
+
+    // a window opened since an update reaches the daemon of the build
+    // before it as `acq` does, by replacing it, where an agent's door
+    // refuses it and leaves it running
+    let _update = Update::made();
+    let fresh = Frontend::window("test").expect("the scratch environment");
+    let refused = agent
+        .connect()
+        .await
+        .err()
+        .expect("an agent's door refused");
+    assert!(
+        matches!(refused, Fault::Door(ConnectError::Incompatible { .. })),
+        "{refused:?}"
+    );
+    match Client::observe().await.expect("an observation") {
+        Observed::Incompatible(found) => assert_eq!(found.pid(), pid, "{found}"),
+        _ => panic!("the daemon of the build before is not left running"),
+    }
+    let used = fresh.connect().await.expect("the fresh window's door");
+    assert!(
+        used.spawned() && used.daemon().pid() != pid,
+        "the daemon of the build before was not replaced: {}",
+        used.daemon().pid()
+    );
+    drop(used);
+    Client::stop_any()
+        .await
+        .expect("a stop")
+        .expect("the replacement acknowledged it");
 }
 
 /// C23 (a parent job submits child jobs; retired, its rule and reason at

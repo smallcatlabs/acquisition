@@ -24,7 +24,9 @@
 use acquisition_search::answer::Shell;
 use std::path::PathBuf;
 
+use acquisition_client::artifact::SiblingError;
 use acquisition_client::client::{Client, ConnectError, ConnectOptions, Observed};
+use acquisition_client::locator::LocateError;
 use acquisition_plan::pricing::Expect;
 use acquisition_plan::{
     LeagueNote, PolicyWrite, PutPolicyError, SyncPolicy, league_notes, put_sync_policy_over,
@@ -57,25 +59,40 @@ pub enum Door {
     Agent,
     /// A person's click in the desktop window (C232, a click is a command
     /// typed at the terminal): the human's door whole, while the `acqd`
-    /// beside the program is still `sibling`, the file it was when the
-    /// window opened, or there was none then and is none now (C233, a
-    /// window from before an update opens no door). `acq` may replace a
-    /// daemon because it is always the installed build; a window stays
-    /// open across an update, so it checks that premise before each
-    /// contact, and is otherwise [`Fault::Updated`].
-    Window {
-        sibling: Option<acquisition_protocol::artifact::FileIdentity>,
-    },
+    /// beside the program is still the file it was when the window
+    /// opened, or was missing then and is missing now (C233, a window
+    /// from before an update opens no door). `acq` may replace a daemon
+    /// because it is always the installed build; a window stays open
+    /// across an update, so it checks that premise before each contact,
+    /// and is otherwise [`Fault::Updated`].
+    Window { sibling: Beside },
 }
 
-/// The `acqd` beside this program as the filesystem identifies it now
-/// (C82, a frontend starts only the `acqd` beside it), or none where
-/// the locator finds none or it cannot be read: what a window's door
-/// keeps when it opens and compares at each contact (C233).
-fn sibling() -> Option<acquisition_protocol::artifact::FileIdentity> {
-    acquisition_client::artifact::sibling()
-        .ok()
-        .map(|found| found.identity)
+/// The `acqd` beside this program at one look (C82, a frontend starts
+/// only the `acqd` beside it): what a window's door keeps when it opens
+/// and compares at each contact (C233).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Beside {
+    /// A file, as the filesystem identifies it.
+    File(acquisition_protocol::artifact::FileIdentity),
+    /// No file of that name.
+    Missing,
+    /// One the look could not identify: unreadable, or this program's own
+    /// path unresolved. Never taken for missing: the client's use door
+    /// judges a daemon against an `acqd` it cannot read as another build,
+    /// and replaces it.
+    Unreadable,
+}
+
+impl Beside {
+    /// The `acqd` beside this program now.
+    pub fn now() -> Beside {
+        match acquisition_client::artifact::sibling() {
+            Ok(found) => Beside::File(found.identity),
+            Err(SiblingError::Absent(LocateError { io: None, .. })) => Beside::Missing,
+            Err(_) => Beside::Unreadable,
+        }
+    }
 }
 
 /// Who is asking, and in what world (C46). Built once per process or
@@ -207,11 +224,15 @@ impl Frontend {
     }
 
     /// C232 and C233: the desktop window's frontend, from this process's
-    /// environment, its door keeping the `acqd` beside this program as
-    /// the filesystem identifies it now, or none where none is found. A
-    /// window builds it once, when it opens.
+    /// environment, its door keeping the `acqd` beside this program as one
+    /// look finds it now. A window builds it once, when it opens.
     pub fn window(via: &'static str) -> Result<Frontend, Fault> {
-        Frontend::from_environment(via, Door::Window { sibling: sibling() })
+        Frontend::from_environment(
+            via,
+            Door::Window {
+                sibling: Beside::now(),
+            },
+        )
     }
 
     fn from_environment(via: &'static str, door: Door) -> Result<Frontend, Fault> {
@@ -401,10 +422,12 @@ impl Frontend {
 
     /// C233 (a window from before an update opens no door): a window's
     /// door goes on while the `acqd` beside the program is the file it
-    /// kept, or there was none then and is none now, and is otherwise
-    /// [`Fault::Updated`]; every other door goes on. The sibling is
-    /// identified at this call, as the client identifies it at a
-    /// comparison (never cached), and by its identity alone, never its
+    /// kept, or was missing then and is missing now, and is otherwise
+    /// [`Fault::Updated`]; every other door goes on. A look that could not
+    /// identify the file at either time goes on to no daemon: the client's
+    /// use door would replace one over an `acqd` it cannot read. The
+    /// sibling is identified at this call, as the client identifies it at
+    /// a comparison (never cached), and by its identity alone, never its
     /// hash: a reinstall of the same bytes costs one reopen and stops
     /// nothing. It contacts no daemon, so it stands first in
     /// [`Frontend::connect`] and [`Frontend::observe`], the doors a
@@ -414,9 +437,9 @@ impl Frontend {
         let Door::Window { sibling: kept } = &self.door else {
             return Ok(());
         };
-        match (kept, sibling()) {
-            (Some(kept), Some(now)) if kept.same_file_as(&now) => Ok(()),
-            (None, None) => Ok(()),
+        match (kept, Beside::now()) {
+            (Beside::File(kept), Beside::File(now)) if kept.same_file_as(&now) => Ok(()),
+            (Beside::Missing, Beside::Missing) => Ok(()),
             _ => Err(Fault::Updated),
         }
     }
