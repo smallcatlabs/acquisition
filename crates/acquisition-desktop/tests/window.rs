@@ -3095,3 +3095,174 @@ fn the_refresh_draws_the_rounds_lines_and_its_button_is_stop_while_the_round_is_
     assert_eq!(reading(&desk).0, end);
     draws(&mut page, &end);
 }
+
+/// The page's next ask of the round that is held, every ask of the list
+/// held before it let go.
+fn next_round(page: &mut Page) -> Value {
+    loop {
+        let held = page.cdp.held();
+        let url = held["params"]["request"]["url"]
+            .as_str()
+            .unwrap_or_default();
+        if url.ends_with("/ask") {
+            page.cdp.let_go(&held);
+            continue;
+        }
+        return held;
+    }
+}
+
+/// The page once the answer to its ask of the round has landed and had
+/// time to be drawn: its button's label and whether it is disabled.
+fn after_answer(page: &mut Page, asked: Value) -> Value {
+    let landed = asked.as_u64().expect("a count") + 1;
+    page.cdp.until(&format!(
+        "performance.getEntriesByType('resource').filter((e) => /\\/update(\\/stop)?$/.test(e.name)).length >= {landed}"
+    ));
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    page.cdp
+        .eval(&format!("[{UPDATE}.textContent, {UPDATE}.disabled]"))
+}
+
+/// C232 and C187: a click on Update refreshes the league the page shows.
+/// The league is chosen while the page's ask of the list is held; the
+/// click made before that ask's answer sends nothing until it lands, and
+/// then sends the address that answer gave, the league chosen. An answer
+/// of the round asked before a click is never drawn, in either order: a
+/// reading the page sent before Stop, answered open while Stop is
+/// unanswered, leaves the button as the click left it; one answered open
+/// after Stop's answer leaves the round's end drawn, and the page asks
+/// nothing more. Two leagues are listed, both under the policy, and the
+/// round is held open by a daemon that sends no more after the setup
+/// (C25), each round read once before its Stop.
+#[test]
+fn a_click_refreshes_the_league_shown_and_no_older_answer_of_the_round_is_drawn() {
+    let scratch = harness::scratch("refreshorder");
+    let base = scratch.0.clone();
+    // the setup's sends: the login's three and a listing of each league
+    let _daemon = harness::daemon(&base, &[("ACQ_MAX_SENDS", "5")]);
+    harness::login(&harness::acq_exe(), &base, Some("alice"), &[]);
+    harness::acq(
+        &base,
+        &[
+            "policy",
+            "set",
+            "--account",
+            "alice",
+            r#"{"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":"all","max_age_seconds":3600},"Hardcore":{"tabs":"all","max_age_seconds":3600}}}}}"#,
+        ],
+    );
+    harness::acq(&base, &["stashes", "--account", "alice"]);
+    harness::acq(
+        &base,
+        &["stashes", "--account", "alice", "--league", "Hardcore"],
+    );
+    let desk = harness::start_clicking(harness::exe(), &base, "alice", &["--league", "Standard"]);
+    let mut page = Page::blank_holding(&harness::profile_of(&scratch));
+    size(&mut page, 1000, 600);
+    page.navigate(&desk.url);
+    page.cdp
+        .until("document.getElementById('league').options.length > 2");
+    page.cdp.until(&format!("!{UPDATE}.disabled"));
+    let standing = address(&mut page);
+
+    // the league chosen, its ask held across the click
+    page.cdp.hold("*/ask");
+    page.cdp.hold("*/update*");
+    page.cdp.eval(
+        "(() => { const s = document.getElementById('league'); \
+           s.selectedIndex = Array.from(s.options).findIndex((o) => o.dataset.name === 'Hardcore'); \
+           s.dispatchEvent(new Event('change')); })()",
+    );
+    let (chosen, acts) = held_ask(&mut page);
+    assert_eq!(
+        acts,
+        json!([{ "league": { "realm": "pc", "name": "Hardcore" } }])
+    );
+    page.cdp.click(UPDATE);
+    page.cdp.let_go(&chosen);
+    let held = next_round(&mut page);
+    let shown = address(&mut page);
+    assert_ne!(shown, standing, "the league's ask was answered");
+    assert_eq!(
+        (&held["params"]["request"]["url"], sent(&held)),
+        (
+            &json!(format!("{}update", desk.root())),
+            json!({ "address": shown })
+        ),
+        "the click sent the league shown"
+    );
+    page.cdp.let_go(&held);
+    page.cdp.until(&format!(
+        "{UPDATE}.textContent === 'Stop' && !{UPDATE}.disabled"
+    ));
+
+    // a reading sent before Stop, answered open while Stop is unanswered
+    let reading_held = held_round(&mut page, &desk, "GET", "update");
+    let (open, body) = reading(&desk);
+    assert_eq!(open["open"], true, "{open}");
+    page.cdp.click(UPDATE);
+    let stopping = next_round(&mut page);
+    assert_eq!(
+        stopping["params"]["request"]["url"],
+        json!(format!("{}update/stop", desk.root()))
+    );
+    let asked = rounds_asked(&mut page);
+    page.cdp
+        .fulfil(&reading_held, "application/json", body.as_bytes());
+    assert_eq!(
+        after_answer(&mut page, asked),
+        json!(["Stop", true]),
+        "a reading sent before Stop was drawn while Stop was unanswered"
+    );
+    page.cdp.let_go(&stopping);
+    page.cdp
+        .until(&format!("{UPDATE}.textContent === 'Update'"));
+    let (end, _) = reading(&desk);
+    assert_eq!(
+        (&end["job_id"], &end["open"]),
+        (&open["job_id"], &json!(false)),
+        "{end}"
+    );
+    draws(&mut page, &end);
+
+    // another round; a reading sent before Stop, answered open after it
+    page.cdp.click(UPDATE);
+    let held = next_round(&mut page);
+    assert_eq!(sent(&held), json!({ "address": shown }));
+    page.cdp.let_go(&held);
+    page.cdp.until(&format!(
+        "{UPDATE}.textContent === 'Stop' && !{UPDATE}.disabled"
+    ));
+    let reading_held = held_round(&mut page, &desk, "GET", "update");
+    let (open, body) = reading(&desk);
+    assert_eq!(open["open"], true, "{open}");
+    page.cdp.click(UPDATE);
+    let stopping = next_round(&mut page);
+    page.cdp.let_go(&stopping);
+    page.cdp
+        .until(&format!("{UPDATE}.textContent === 'Update'"));
+    let (end, _) = reading(&desk);
+    assert_eq!(
+        (&end["job_id"], &end["open"]),
+        (&open["job_id"], &json!(false)),
+        "{end}"
+    );
+    draws(&mut page, &end);
+    let asked = rounds_asked(&mut page);
+    page.cdp
+        .fulfil(&reading_held, "application/json", body.as_bytes());
+    assert_eq!(
+        after_answer(&mut page, asked),
+        json!(["Update", false]),
+        "a reading sent before Stop was drawn after Stop's answer"
+    );
+    draws(&mut page, &end);
+    let asked = rounds_asked(&mut page);
+    std::thread::sleep(std::time::Duration::from_millis(2500));
+    assert_eq!(
+        rounds_asked(&mut page),
+        asked,
+        "the page asked again after the round was over"
+    );
+}

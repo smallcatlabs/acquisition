@@ -19,7 +19,9 @@
 // (`find`) goes beside all this and moves no address: the newest ask of
 // one finder is the only one answered, an older one and one let go
 // (`unfind`) being retired, their replies read by nobody. The refresh's
-// asks (`update`) go beside them too, and move no address. As its
+// asks (`update`) go beside them too, and move no address; what waits
+// for the address to settle (`settled`) is given it once no ask is in
+// flight. As its
 // script starts, the page says it is there (`here`), and as it leaves,
 // that it leaves (`bye`), and decides nothing from either: what they mean
 // is the program's.
@@ -37,6 +39,8 @@ const Asker = (() => {
   }
   let waiting = [];
   let flying = false;
+  // what waits for no ask to be in flight, given the address then
+  let settling = [];
   let rowsAsked = false;
   // the next ask wants the rows around the pick: the first, one
   // carrying a move, and one that adds, shows or closes a search, whose
@@ -101,6 +105,7 @@ const Asker = (() => {
         flying = false;
         if (!ok) {
           failed(body.words);
+          settle();
           return;
         }
         address = body.address;
@@ -114,10 +119,20 @@ const Asker = (() => {
           Drawer.failed(`The page could not draw the last answer (${e.message}).`);
         }
         if (waiting.length > 0 || rowsAsked) send();
+        settle();
       }, () => {
         flying = false;
         failed(NOT_ANSWERING);
+        settle();
       });
+  }
+
+  // with no ask in flight, the address to everything waiting for it
+  function settle() {
+    if (flying) return;
+    const done = settling;
+    settling = [];
+    for (const give of done) give(address);
   }
 
   // each finder's ask in flight, by the finder
@@ -175,9 +190,13 @@ const Asker = (() => {
         });
     },
     unfind,
-    // the address the page holds, as the next ask sends it
-    address() {
-      return address;
+    // a promise of the address the page holds once no ask is in
+    // flight: the one the last answer gave
+    settled() {
+      return new Promise((give) => {
+        settling.push(give);
+        settle();
+      });
     },
     // an ask of the refresh's (`update.js`): `route` read with no
     // `body`, or sent `body`; a promise of whether it was answered and
