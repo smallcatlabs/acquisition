@@ -1,81 +1,79 @@
-# pricing-491 — A tab whose visibility is not known: one value, and a price left unresolved
+# pricing-491 — A tab's visibility: one function of the report, read by every reader
 
 ## Goal
-A tab's visibility (public, not public, no stash to publish, a folder, not known) travels today as `Option<bool>`, whose `None` means the last three, and each reader tells them apart its own way. When this step is done, one value made by one function carries the states and every reader matches it with no wildcard arm. An item whose tab's visibility is not known is no longer priced as if the tab were known not public: where text the site may see could decide, the price is `unresolved`, and its words name a refresh of the stash list as what settles it. This closes #491.
+A tab's visibility travels as `GameSide.public: Option<bool>`, whose `None` means a character, a folder or "not known", and ten-odd readers in the plan, the search and the CLI each work out which. After this step:
+- one pure function in the plan returns the visibility from what the listing report already serializes;
+- every reader matches its value with no wildcard arm;
+- the CLI's second derivation is gone.
+
+Nothing a person or a test can observe changes, and nothing new is serialized. This step does not close #491: `pricing-491-price` follows and changes the behaviour.
 
 ## Inputs
-- Issue #491, and `listing-audit-2fdf33a9.md`, sections 2 and 5: why the flag's readers drifted.
+- `roadmap/reviews/listing-audit-2fdf33a9.md`, sections 2 and 5: the readers and the ways each reads `None`.
 - Rulings:
-  - C81, the most specific statement wins and only a public tab's game side is one; retired, its reason in the module doc of `crates/acquisition-plan/src/listing.rs`.
-  - C80, a substash reads its parent's name and `public`; C117, GGG's tab facts are search fields; C93, absent and undecided are never one count; C53, JSON changes only by adding; C122, a behaviour is pinned once, lowest; C153, one golden per wording.
-  - C1, the crate edges: the search links the plan, the CLI both, so the value lives in the plan.
-- Read the module doc of `listing.rs` (the precedent: "never the game's by default"), `Facts::of` in `crates/acquisition-plan/src/site.rs`, and `crates/acquisition-plan/unit/tests/listing_before.rs`, the reference copy a property holds equal to the maker.
-- The last CI run on `main`: run `gh run list --branch main --workflow "Gate (Linux)" --limit 1`, then the same for `Gate (Windows)`. Name each run by id and conclusion in the report.
+  - C81, the most specific statement wins, the game's on a tie, and only a public tab's game side is a statement. It is retired; its reason sits in `crates/acquisition-plan/src/listing.rs`'s module doc.
+  - C80, a substash reads its parent's name and `public`.
+  - C117, GGG's tab facts are search fields, and an item on a character lacks `tab.public`.
+  - C93, absent and undecided are never one count.
+  - C1, the crate edges: the search links the plan and the CLI links both, so the function lives in the plan.
+- Code to read:
+  - in `listing.rs`: `GameSide`, `tab_game_side`, `Frame::container` and `Container::seen`;
+  - `Facts::of` in `crates/acquisition-plan/src/site.rs`;
+  - `Joined` and both joins in `crates/acquisition-search/src/price.rs`;
+  - `public_word` and the "no tab name read" branch in `crates/acquisition-cli/src/price_cmd.rs`.
+- CI: run `gh run list --branch main --workflow "Gate (Linux)" --limit 1`, and the same for `Gate (Windows)`.
 
 ## Decisions
-1. **The value.**
-   - One enum lives in the plan crate beside `GameSide`. One pure function makes it from the place's target and its `GameSide`.
-   - Every reader in the plan, the search and the CLI matches it with no wildcard arm.
-   - `GameSide.public` keeps its shape. The listing report's schema stays at version 3.
-2. **The causes of "not known".** "Not known" carries its cause, where the function can derive it:
-   - the tab was fetched but no listing of it was received: a tab or substash place with a `tab_name` and no `public`;
-   - a substash whose parent is not on record: a substash place with no `tab_name`;
-   - a tab the frame does not hold: a tab place with no `tab_name`.
+1. **The function** lives beside `GameSide` and takes the place, its game side, and the subject's tab type where the subject is a tab. `Listing` has a method that passes in its subject's location (or its own target, for a container) and its tab type. The live join calls the function with the container's location.
+2. **The states, each with the input it is read from:**
+   - `NoStash`: the place is a character.
+   - `Folder`: the tab type is the folder type.
+   - `Public` or `NotPublic`: a `tab_name` with `public` true or false.
+   - `NotKnown(NotListed)`: a `tab_name` and no `public`.
+   - `NotKnown(ParentNotOnRecord)`: a substash place with no `tab_name`.
+   - `NotKnown(NotHeld)`: a tab place with no `tab_name` that is not a folder, or an item target given as a place.
 
-   A folder's own listing also has a tab target and no `tab_name`, so it cannot be told from the third cause by those two inputs. The function therefore also takes the subject's tab type, and a folder is its own state: a folder's name is never a price. The CLI's second derivation of the same thing, `price show`'s "no tab name read" branch in `price_cmd.rs`, goes. Its words come from the value.
-3. **The effective price.**
-   - Where the visibility is not known and a note or the tab's name reads as a price or `~skip`, and that text could decide, the effective price is `unresolved`.
-   - Its words say no listing of the tab was received, name a refresh of the realm's stash list as what settles it, and never say the site cannot see the text.
-   - The relation's sentence follows the same rule and never says "the game states nothing" of such a text.
-   - The new rule is written into the module doc beside the unread-note paragraph.
-4. **What could decide.** The rule follows the chain's levels, as for a row that cannot be read:
-   - A hand row more specific than the unseen text still decides. A row on the item, or on its substash, outranks the tab's name.
-   - A note is the most specific statement and wins a tie, so a note that speaks always leaves the price unresolved.
-   - Every sentence that says `unresolved` means "a row that cannot be read could decide" is reworded once, by one rule, wherever it stands.
-5. **The reference copy.** `listing_before.rs` takes the new rule in its own `judged`, in the same commit as the maker.
-6. **The search.**
-   - For a stash item in a never-listed tab, `tab.public` is undecided, not lacked. Its reason comes from the value, not from the price, and its hint names the refresh of the stash list.
-   - A price left open this way gets its own `PriceGap` variant, kept at the next free byte.
-   - `-has:priced` no longer answers a known absence there.
-7. **The counts.**
-   - `by_game_statement` counts a not-known item under its own key, so the map still sums to the items. The fixture holds no such item, so it does not move.
-   - `priced_tabs_public` and `price status`'s "(N public)" match the value.
-8. **Three commits, one range:** (a) the type and its readers, no behaviour change; (b) the effective price, the relation, the reference copy, the CLI's and the shop's words; (c) the search. The full gate runs on the last tree.
-9. **Tests** stay in the plan's listing tests, the search's tests and the CLI's seat-faults test, which builds its own world: no new seeded row and no new test file.
+   An item's subject carries no tab type, so for an item the function cannot tell a folder from a tab the frame does not hold. Neither is a place a live item has: the planner never fetches a folder, and `Frame::container` says a snapshot's items sit at its tabs. The function's doc says so.
+3. **The readers**, each matching the value:
+   - in `listing.rs`: `Container::seen`, `unseen`, the unread-note gate in `judged`, and the `priced_tabs_public` count;
+   - `site::Facts::of`, which maps the value onto its own `Place`; `Place` keeps its shape;
+   - in the search: the gate in `Priced::read`;
+   - in the CLI: `public_word`, and the "no tab name read" branch, whose three sentences become arms of the value. `NotHeld` keeps today's sentence, "the parent tab is not on record".
+4. **The search stores what the function returned.**
+   - `Joined.public` becomes an enum: `Listed(visibility)`, `Removed` and `Uncovered`. The corpus's place, already skipped by serde, holds it.
+   - Today's outcomes are kept, matched explicitly:
+     - `tab.public` is true for `Public` and false for `NotPublic`;
+     - it is lacked for `NoStash`, `Folder` and `Removed`;
+     - `Uncovered` takes the price's reason, as now;
+     - `NotKnown` takes the price's reason where the price is open and is lacked otherwise, which is today's outcome. That arm is the one `pricing-491-price` changes.
+5. **The reference copy** (`crates/acquisition-plan/unit/tests/listing_before.rs`) is not touched. It reads no visibility, and the property must keep holding it equal to the maker unchanged.
+6. **One commit.**
 
 ## Find first
-- Every reader of a tab's visibility, the reference copy included:
-  `git grep -n -E 'game\.public|\.public\b|public\(\)|public_word|Place::Tab \{ public|no tab name read' -- crates/acquisition-plan crates/acquisition-search/src crates/acquisition-cli/src`
-- Every place the "could decide" sentence stands, generated references and fixtures included:
-  `git grep -n -E 'cannot be read could decide|could decide cannot be read|a row that could decide' -- crates CLI-REFERENCE.md MCP-REFERENCE.md README.md`
-- The tests that pin "not known" equal to "not public":
-  `git grep -n -E 'no listing of the tab was received|not known whether public|never in a listing|has:tab\.public|has:priced' -- 'crates/*/tests/*.rs' 'crates/*/unit/tests/*.rs'`
-- The goldens and references that would move:
-  `git grep -l -E 'could decide|not known whether public|no listing of the tab' -- 'crates/*/tests/goldens' 'crates/*/reference' CLI-REFERENCE.md MCP-REFERENCE.md`
+- The readers:
+  `git grep -nE 'game\.public|\.public\b|public\(\)|public_word|Place::Tab \{ public|match (seen|public) \{|fn (unseen|with_note|tab_game_side|no_game_side|seen)\b|Joined::(removed|uncovered)|no tab name read' -- crates/acquisition-plan/src crates/acquisition-search/src crates/acquisition-cli/src`
+- The function's inputs are serialized:
+  `git grep -nB2 -E 'pub (public|tab_name|location|tab_type|target): ' -- crates/acquisition-plan/src/listing.rs`
+- Every constructor of `Joined`, test modules included: `git grep -n 'Joined {' -- crates/acquisition-search/src`
+- The CLI's derivation: `git grep -n -B25 'no tab name read' -- crates/acquisition-cli/src`
 
 ## Done when
-- Commit (a) moves no golden, fixture or reference. Its diff touches no file under `tests/goldens/` or `reference/`.
-- No reader matches the value with `_`.
-- `c117_price_text_in_a_tab_no_listing_was_received_for_is_neither_statement_nor_residue` (or its renamed successor), in the plan crate's listing tests, asserts that in a tab whose visibility is not known:
-  - a note or tab name that speaks leaves the effective price `unresolved`, its words naming the missing listing and the refresh of the stash list;
-  - a hand row on the item decides over the tab's name;
-  - nothing says the site cannot see the text.
-- The issue's done-when holds, over the value's states: no reader has a wildcard arm, and such an item's price is as the line above says.
-- The search's seat-faults test asserts `undecided(tab.public)` and `undecided(price)` for the never-listed ring, and asserts that `-has:tab.public` does not return it.
-- The CLI's seat-faults test pins the `effective:` and `relation` lines of `price show` for that ring by equality.
-- `LISTING_SCHEMA` is still 3.
-- `tools/gate.sh` exits 0 on the last commit's tree.
+- This range's diff is empty for `'crates/*/tests/*' 'crates/*/unit/tests/*' 'crates/*/reference/*' CLI-REFERENCE.md MCP-REFERENCE.md`: no assertion, golden, fixture, schema or reference differs.
+- The diff of `listing.rs` adds no field and no serde attribute to a serialized type.
+- Outside `GameSide`'s definition, its constructors and the function, `git grep -nE '\.public\b' -- crates/acquisition-plan/src crates/acquisition-search/src crates/acquisition-cli/src` shows no reader of `GameSide.public`.
+- The CLI's "no tab name read" branch derives nothing: it matches the value.
+- No `match` on the value has a `_` arm.
+- `tools/gate.sh` exits 0.
 
 ## Not in scope
-- The wire, and the listing report's schema version.
+- Any change in behaviour or words: that is `pricing-491-price`.
+- The listing report's schema.
+- The reference copy.
 - The daemon.
-- The refresh planner: it reads no effective price.
-- What the shop posts: only the words of an item's left-out reason move.
-- These files, which another session owns today: `crates/acquisition-daemon/`, `.cargo/mutants.toml`, `crates/acquisition-client/tests/harness/`, `crates/acquisition-cli/tests/browser.rs`, `crates/acquisition-desktop/tests/window.rs`, `.config/nextest.toml`, `.github/workflows/gate-windows.yml`, `.github/workflows/weekly.yml`.
+- Files another session owns today: `crates/acquisition-daemon/`, `.cargo/mutants.toml`, `crates/acquisition-client/tests/harness/`, `crates/acquisition-cli/tests/browser.rs`, `crates/acquisition-desktop/tests/window.rs`, `.config/nextest.toml`, `.github/workflows/gate-windows.yml`, `.github/workflows/weekly.yml`.
 
 ## Rules
-`TEMPLATE.md`, and:
-- The search crate changes, and CI draws its generated cases in full while the local gate draws a share. Before the gate, run `ACQ_CASES=full PROPTEST_RNG_SEED=<n> cargo nextest run -p acquisition-search --all-targets` with two different seeds. Name both seeds in the report.
+`TEMPLATE.md`, and: CI draws the search's generated cases in full, so before the gate run `ACQ_CASES=full PROPTEST_RNG_SEED=<n> cargo nextest run -p acquisition-search --all-targets` with two seeds, and name them in the report.
 
 ## Report
 `TEMPLATE.md`.
