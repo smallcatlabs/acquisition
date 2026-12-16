@@ -3120,15 +3120,30 @@ fn next_round(page: &mut Page) -> Value {
 }
 
 /// From here on, the page keeps each ask of the round it starts, held or
-/// not, as its method and route (`started`).
-const COUNT_STARTS: &str = "(() => { window.started = []; const sent = window.fetch; \
+/// not, as its method and route (`started`), and counts each `POST /ask`
+/// it starts (`asks_started`).
+const COUNT_STARTS: &str = "(() => { window.started = []; window.asks = 0; const sent = window.fetch; \
     window.fetch = (route, made) => { if (/^update(\\/stop)?$/.test(String(route))) \
-    window.started.push(`${(made && made.method) || 'GET'} ${route}`); return sent(route, made); }; })()";
+    window.started.push(`${(made && made.method) || 'GET'} ${route}`); \
+    if (String(route) === 'ask') window.asks += 1; return sent(route, made); }; })()";
 
 /// The asks of the round the page has started since [`COUNT_STARTS`].
 fn started(page: &mut Page) -> Value {
     page.cdp.eval("window.started")
 }
+
+/// How many `POST /ask` the page has started since [`COUNT_STARTS`].
+fn asks_started(page: &mut Page) -> u64 {
+    page.cdp.eval("window.asks").as_u64().expect("a count")
+}
+
+/// Where Try again stands: inside the window, with the failure's words,
+/// and the element a click at its centre hits.
+const AGAIN_IN_REACH: &str = "(() => { const b = document.getElementById('again').getBoundingClientRect(); \
+    const f = document.getElementById('failed').getBoundingClientRect(); \
+    const inside = (r) => r.width > 0 && r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; \
+    return [inside(f), inside(b), document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2) \
+    === document.getElementById('again')]; })()";
 
 /// The league `letter` begins, chosen at the league select by a key, as a
 /// person chooses it: the select focused afresh, so its type-ahead starts
@@ -3165,10 +3180,12 @@ fn after_answer(page: &mut Page, asked: Value) -> Value {
 /// said with a Try again beside it, which no page without a failure
 /// shows; the league chosen still shows, the address is the old
 /// league's, and the button is still not clickable and a click sends
-/// nothing. Try again clicked sends the choice again; failed again, the
-/// line stands as it was and a click on Update still sends nothing. Try
-/// again reached from the list by the Tab key and pressed with Enter
-/// sends the choice once more; answered, the line and Try again are gone, the address is
+/// nothing; and nothing asks again by itself. At a narrow window, the
+/// failure's words and Try again stand inside it, and a click at the
+/// button's centre hits it. Try again clicked sends the choice again, one
+/// ask; failed again, the line stands as it was and a click on Update
+/// still sends nothing. Try again reached from the list by the Tab key
+/// and pressed with Enter sends the choice once more, one ask; answered, the line and Try again are gone, the address is
 /// Hardcore's, and a click on Update sends it. An answer
 /// of the round asked before a click is never drawn, in either order: a
 /// reading the page sent before Stop, answered open while Stop is
@@ -3253,19 +3270,41 @@ fn a_click_refreshes_the_league_shown_and_no_older_answer_of_the_round_is_drawn(
             "a click left while the page showed a league its address does not hold"
         );
     };
+    let asks = asks_started(&mut page);
     shows_not_holds(&mut page);
+    assert_eq!(
+        asks_started(&mut page),
+        asks,
+        "the page asked again by itself"
+    );
 
-    // Try again clicked sends the choice again; failed again, the line
-    // stands as it was, and a click sends nothing
+    // at a narrow window, Try again stands in reach; clicked, it sends
+    // the choice again, one ask; failed again, the line stands as it was,
+    // and a click sends nothing
+    size(&mut page, 480, 600);
+    page.cdp
+        .until("document.documentElement.clientWidth === 480");
+    assert_eq!(
+        page.cdp.eval(AGAIN_IN_REACH),
+        json!([true, true, true]),
+        "at a narrow window, the failure's words and Try again stand in reach"
+    );
     page.cdp.click(AGAIN);
     let (again, acts) = held_ask(&mut page);
     assert_eq!(acts, hardcore, "Try again sends the choice that waits");
+    assert_eq!(asks_started(&mut page), asks + 1, "a click, one ask");
     page.cdp.fail(&again, "ConnectionReset");
+    size(&mut page, 1000, 600);
     shows_not_holds(&mut page);
     assert_eq!(
         page.cdp.eval(&said),
         failure,
         "failed again, the line stands"
+    );
+    assert_eq!(
+        asks_started(&mut page),
+        asks + 1,
+        "the page asked again by itself"
     );
 
     // Try again reached by the Tab key and pressed with Enter sends the
@@ -3283,9 +3322,15 @@ fn a_click_refreshes_the_league_shown_and_no_older_answer_of_the_round_is_drawn(
         page.cdp.press("Tab");
         presses += 1;
     }
+    assert_eq!(
+        asks_started(&mut page),
+        asks + 1,
+        "the page asked again by itself"
+    );
     page.cdp.keys("\r");
     let (again, acts) = held_ask(&mut page);
     assert_eq!(acts, hardcore, "Try again sends the choice that waits");
+    assert_eq!(asks_started(&mut page), asks + 2, "Enter, one ask");
     page.cdp.hold_no_more();
     page.cdp.let_go(&again);
     page.cdp.until(&format!(
