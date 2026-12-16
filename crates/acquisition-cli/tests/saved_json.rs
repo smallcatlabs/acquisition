@@ -688,3 +688,45 @@ impl acquisition_store::IntentValue for NewerSaved {
         Ok(NewerSaved(value.clone()))
     }
 }
+
+/// A saved search written with no account and no realm, many accounts
+/// known, reads the realms every account's facts hold, one store at a
+/// time: with the process's descriptors capped below what every store
+/// held open at once would take, the write lands over the realm they
+/// all hold.
+#[cfg(unix)]
+#[test]
+fn a_realm_read_across_every_account_opens_one_store_at_a_time() {
+    use acquisition_store::{Endpoint, FactsWriter, Index};
+    let scratch = harness::scratch("savedscan");
+    let base = scratch.0.clone();
+    let mock = world(&base);
+    let mut index = Index::load(&mock).unwrap();
+    for n in 0..60 {
+        let (name, uuid) = (format!("Many#{n}"), format!("u-many-{n}"));
+        index.record_login(&name, &uuid, false, 1).unwrap();
+        let path = index.resolve(Some(&uuid)).unwrap().facts_path(&mock);
+        FactsWriter::open(&path)
+            .unwrap()
+            .record(
+                &Endpoint::Profile,
+                &json!({}),
+                200,
+                &json!({ "uuid": uuid, "name": name }),
+                1,
+            )
+            .unwrap();
+    }
+    let mut capped = harness::offline_command_capped(
+        &base,
+        &["saved", "set", "--name", "many", "rarity=rare"],
+        48,
+    );
+    let out = capped.output().unwrap();
+    assert!(out.status.success(), "{}", stderr(&out));
+    let id = id_named(&base, "many");
+    assert_eq!(
+        json_of(&base, &["saved", "show", &id])["scope"]["realm"],
+        "pc"
+    );
+}

@@ -1102,27 +1102,29 @@ fn resolved_realm(
     set: &Set,
     now: i64,
 ) -> anyhow::Result<String> {
-    let (facts, whose) = match frontend.account(account) {
+    // each store's realms read, and the store dropped before the next
+    // opens: a scan over every account holds one connection at a time
+    let mut held = std::collections::BTreeSet::new();
+    let whose = match frontend.account(account) {
         Ok(one) => {
-            let whose = format!("the facts of {}", one.entry.username);
-            (vec![one.facts()?], whose)
+            held.extend(one.facts()?.coverage(None, None, false, now)?.realms_held);
+            format!("the facts of {}", one.entry.username)
         }
         Err(Fault::NoAccounts { .. }) => return Ok(corpus::Realm::All.as_str().to_string()),
         Err(Fault::AmbiguousAccount { .. }) if account.is_none() => {
             let every = frontend.every_account()?;
-            let whose = format!("the facts of the {} accounts known", every.len());
-            let facts = every
-                .iter()
-                .map(|account| account.facts())
-                .collect::<Result<Vec<_>, _>>()?;
-            (facts, whose)
+            for account in &every {
+                held.extend(
+                    account
+                        .facts()?
+                        .coverage(None, None, false, now)?
+                        .realms_held,
+                );
+            }
+            format!("the facts of the {} accounts known", every.len())
         }
         Err(fault) => return Err(fault.into()),
     };
-    let mut held = std::collections::BTreeSet::new();
-    for facts in &facts {
-        held.extend(facts.coverage(None, None, false, now)?.realms_held);
-    }
     let held: Vec<String> = held.into_iter().collect();
     match held.as_slice() {
         [] => Ok(corpus::Realm::All.as_str().to_string()),

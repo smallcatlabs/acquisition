@@ -97,6 +97,22 @@ pub fn offline_command(world: &Path, args: &[&str]) -> Command {
     cmd
 }
 
+/// [`offline_command`] with at most `files` descriptors open (`sh`'s
+/// `ulimit -n`, which the binary inherits): a fault that holds a file per
+/// account open at once fails under it, where one at a time does not.
+#[cfg(unix)]
+pub fn offline_command_capped(world: &Path, args: &[&str], files: u32) -> Command {
+    let mut cmd = Command::new("sh");
+    cmd.arg("-c")
+        .arg(format!("ulimit -n {files} && exec \"$PROGRAM\" \"$@\""))
+        .arg("sh")
+        .args(args)
+        .env("PROGRAM", acq_exe());
+    isolate_at(&mut cmd, world, world);
+    cmd.env("ACQ_NO_SPAWN", "1");
+    cmd
+}
+
 /// A command a text prints, run as a person pastes it: through the shell
 /// it is printed for (C156), `sh`, or PowerShell 7 on Windows
 /// ([`shell_printed`]), its `acq` the binary under test, under the
