@@ -1,0 +1,47 @@
+fid	review_path	key	round	reviews	priority	added_date	named_commit	cited_path_line	path_class
+process-240-8be3a57d#1	roadmap/reviews/process-240-8be3a57d.md	process-240	1	build	P1	2026-11-10	8be3a57d		
+daemon-209-44139af6#1	roadmap/reviews/daemon-209-44139af6.md	daemon-209	1	build	P1	2026-11-11	44139af6	crates/acquisition-daemon/src/daemon/queue.rs:352	product source
+daemon-209-fixes-cc8db92f#1	roadmap/reviews/daemon-209-fixes-cc8db92f.md	daemon-209	3	fixes	P1	2026-11-11	cc8db92f	crates/acquisition-daemon/src/daemon/queue.rs:452	product source
+daemon-209-fixes-dd5d3937#1	roadmap/reviews/daemon-209-fixes-dd5d3937.md	daemon-209	2	fixes	P1	2026-11-11	dd5d3937	crates/acquisition-daemon/src/daemon/queue.rs:74	product source
+daemon-261-de4a3814#1	roadmap/reviews/daemon-261-de4a3814.md	daemon-261	1	build	P1	2026-11-11	de4a3814	crates/acquisition-daemon/src/daemon/queue.rs:473	product source
+frontends-246-a3bc5c38#1	roadmap/reviews/frontends-246-a3bc5c38.md	frontends-246	1	build	P1	2026-11-11	a3bc5c38	crates/acquisition-verbs/src/frontend.rs:353	product source
+frontends-246-a3bc5c38#2	roadmap/reviews/frontends-246-a3bc5c38.md	frontends-246	1	build	P1	2026-11-11	a3bc5c38	crates/acquisition-mcp/src/server.rs:900	product source
+frontends-246-a3bc5c38#3	roadmap/reviews/frontends-246-a3bc5c38.md	frontends-246	1	build	P1	2026-11-11	a3bc5c38	crates/acquisition-verbs/src/main_account.rs:236	product source
+frontends-246-fixes-f1f9cade#1	roadmap/reviews/frontends-246-fixes-f1f9cade.md	frontends-246	2	fixes	P1	2026-11-11	f1f9cade	crates/acquisition-mcp/src/server.rs:191	product source
+trade-150-b1bdc4dc#1	roadmap/reviews/trade-150-b1bdc4dc.md	trade-150	1	build	P1	2026-11-11	b1bdc4dc	crates/acquisition-search/src/trade/translate.rs:1655	product source
+273-4d0f824e#1	roadmap/reviews/273-4d0f824e.md	273	1	build	P1	2026-11-12	4d0f824e	crates/acquisition-search/src/parse.rs:1479	product source
+4-full-1-step6-sort-4a1e21c3#1	roadmap/reviews/4-full-1-step6-sort-4a1e21c3.md	4-full-1-step6-sort	1	build	P1	2026-11-12	4a1e21c3	crates/acquisition-search/src/show.rs:342	product source
+4-full-1-step6-sort-fixes-9fe51220#1	roadmap/reviews/4-full-1-step6-sort-fixes-9fe51220.md	4-full-1-step6-sort	2	fixes	P1	2026-11-12	9fe51220	crates/acquisition-search/src/trade/stats.rs:337	product source
+4-full-1-step6-sort-fixes-9fe51220#2	roadmap/reviews/4-full-1-step6-sort-fixes-9fe51220.md	4-full-1-step6-sort	2	fixes	P1	2026-11-12	9fe51220	crates/acquisition-search/src/trade/stats.rs:359	product source
+search-276-3409c037#1	roadmap/reviews/search-276-3409c037.md	search-276	1	build	P1	2026-11-17	3409c037	crates/acquisition-search/tests/trade_forms.rs:434	test
+process-286-882d7a66#1	roadmap/reviews/process-286-882d7a66.md	process-286	1	build	P1	2026-11-18	882d7a66	tools/tracer-rung.sh:312	tool or script
+process-286-fixes-a387d438#1	roadmap/reviews/process-286-fixes-a387d438.md	process-286	3	fixes	P1	2026-11-18	a387d438	tools/tracer-rung.sh:170	tool or script
+process-286-fixes-aef881ea#1	roadmap/reviews/process-286-fixes-aef881ea.md	process-286	2	fixes	P1	2026-11-18	aef881ea	tools/tracer-rung.sh:344	tool or script
+4-full-1-step6-grouped-f36033f5#1	roadmap/reviews/4-full-1-step6-grouped-f36033f5.md	4-full-1-step6-grouped	1	build	P1	2026-11-19	f36033f5	crates/acquisition-cli/src/web/mod.rs:1875	product source
+next-b6-88949f60#1	roadmap/reviews/next-b6-88949f60.md	next-b6	1	build	P1	2026-11-28	88949f60	crates/acquisition-daemon/src/daemon/refresh.rs:616	product source
+next-b6-88949f60#2	roadmap/reviews/next-b6-88949f60.md	next-b6	1	build	P1	2026-11-28	88949f60	crates/acquisition-store/src/index.rs:447	product source
+account-id-design-de8080d8#1	roadmap/reviews/account-id-design-de8080d8.md	account-id-design	1	design	P1	2026-12-02	de8080d8	crates/acquisition-store/src/index.rs:539	product source
+account-id-design-fixes-4b9332af#1	roadmap/reviews/account-id-design-fixes-4b9332af.md	account-id-design	1	fixes	P1	2026-12-02	4b9332af	crates/acquisition-daemon/src/auth.rs:577	product source
+daemon-448-289a9d53#1	roadmap/reviews/daemon-448-289a9d53.md	daemon-448	1	build	P1	2026-12-02	289a9d53	crates/acquisition-daemon/src/daemon/server.rs:79	product source
+frontends-300-1b53a9ed#1	roadmap/reviews/frontends-300-1b53a9ed.md	frontends-300	2	build	P1	2026-12-02	1b53a9ed	crates/acquisition-verbs/src/jobs.rs:74	product source
+frontends-300-f634853e#1	roadmap/reviews/frontends-300-f634853e.md	frontends-300	1	build	P1	2026-12-02	f634853e	crates/acquisition-verbs/src/jobs.rs:71	product source
+process-470-c38e66e2#1	roadmap/reviews/process-470-c38e66e2.md	process-470	1	build	P1	2026-12-06	c38e66e2	tools/road.py:99	tool or script
+process-470-c38e66e2#2	roadmap/reviews/process-470-c38e66e2.md	process-470	1	build	P1	2026-12-06	c38e66e2	tools/docs-check-breakers.sh:110	tool or script
+process-470-fixes-13f92e68#1	roadmap/reviews/process-470-fixes-13f92e68.md	process-470	3	fixes	P1	2026-12-06	13f92e68	roadmap/README.md:8	document
+process-470-fixes-8b28220e#1	roadmap/reviews/process-470-fixes-8b28220e.md	process-470	2	fixes	P1	2026-12-06	8b28220e	tools/road.py:92	tool or script
+process-470-fixes-8b28220e#2	roadmap/reviews/process-470-fixes-8b28220e.md	process-470	2	fixes	P1	2026-12-06	8b28220e	tools/road.py:107	tool or script
+facts-door-c942482c#1	roadmap/reviews/facts-door-c942482c.md	facts-door	1	build	P1	2026-12-07	c942482c	crates/acquisition-store/src/world.rs:376	product source
+facts-door-c942482c#2	roadmap/reviews/facts-door-c942482c.md	facts-door	1	build	P1	2026-12-07	c942482c	crates/acquisition-verbs/src/facts_door.rs:89	product source
+facts-door-c942482c#3	roadmap/reviews/facts-door-c942482c.md	facts-door	1	build	P1	2026-12-07	c942482c	crates/acquisition-verbs/src/facts_door.rs:106	product source
+frontends-480-3eaf1e62#1	roadmap/reviews/frontends-480-3eaf1e62.md	frontends-480	1	build	P1	2026-12-07	3eaf1e62	crates/acquisition-window/src/window.rs:187	product source
+trade-rows-8d32c878#1	roadmap/reviews/trade-rows-8d32c878.md	trade-rows	1	build	P1	2026-12-07	8d32c878	trade-translate.toml:216	test
+trade-rows-8d32c878#2	roadmap/reviews/trade-rows-8d32c878.md	trade-rows	1	build	P1	2026-12-07	8d32c878	translate.rs:924	product source
+trade-rows-fixes-7196902e#1	roadmap/reviews/trade-rows-fixes-7196902e.md	trade-rows	3	fixes	P1	2026-12-07	7196902e	crates/acquisition-search/src/trade/translate.rs:1625	product source
+values-1-d50e9d93#1	roadmap/reviews/values-1-d50e9d93.md	values-1	1	build	P1	2026-12-07	d50e9d93	eval.rs:888	product source
+values-1-d50e9d93#2	roadmap/reviews/values-1-d50e9d93.md	values-1	1	build	P1	2026-12-07	d50e9d93	eval.rs:1694	product source
+values-1-d50e9d93#3	roadmap/reviews/values-1-d50e9d93.md	values-1	1	build	P1	2026-12-07	d50e9d93	tree.rs:978	product source
+values-1-d50e9d93#4	roadmap/reviews/values-1-d50e9d93.md	values-1	1	build	P1	2026-12-07	d50e9d93	eval.rs:1589	product source
+values-1-d50e9d93#5	roadmap/reviews/values-1-d50e9d93.md	values-1	1	build	P1	2026-12-07	d50e9d93	counts.rs:429	product source
+values-1-fixes-bfa29c60#1	roadmap/reviews/values-1-fixes-bfa29c60.md	values-1	2	fixes	P1	2026-12-07	bfa29c60	eval.rs:891	product source
+values-2-0455dd03#1	roadmap/reviews/values-2-0455dd03.md	values-2	1	build	P1	2026-12-07	0455dd03	crates/acquisition-search/src/trade/translate.rs:2813	product source
+values-2-fixes-011e819b#1	roadmap/reviews/values-2-fixes-011e819b.md	values-2	2	fixes	P1	2026-12-07	011e819b	crates/acquisition-search/src/trade/translate.rs:2264	product source

@@ -1,0 +1,63 @@
+# Hand tally by the cross-reader: every sentence the seven attacks flagged in their flattery check (too_kind)
+# or severity check (too_harsh), and whom the sentence is about. Source: the two checks in each attack.md.
+# about: owner | agents | method (the project's machinery or way of working) | study (part one or the case itself)
+case	sentence	kind	about
+forgetting	the replacement is stronger than the check	too_kind	agents
+forgetting	retire means relocate, and the project holds to it	too_kind	method
+forgetting	checks never go down	too_kind	method
+forgetting	the reasons survived the move	too_kind	method
+forgetting	removal happens when you ask for it	too_kind	owner
+forgetting	he is also a force for keeping	too_kind	owner
+rebuilds	honest itemised counts	too_kind	agents
+rebuilds	the outside attacks were mostly fair	too_kind	method
+rebuilds	named the right measurement	too_kind	agents
+rebuilds	had full authority and still handed the choice back	too_kind	agents
+rebuilds	the number then decided four days	too_harsh	owner
+rebuilds	the saving shrank about seven times	too_harsh	agents
+rebuilds	the looks took 23 of 27 clock hours	too_harsh	owner
+delegation	a yes in 16 seconds is a signature	too_harsh	owner
+delegation	nobody looked until an agent noticed a day later	too_harsh	owner
+delegation	the 40-hour stop cost more than either option	too_harsh	owner
+delegation	granting frequent, checking barely visible	too_harsh	owner
+delegation	share rose from 8% to 27%	too_harsh	agents
+delegation	asked permission for each of 21 steps	too_harsh	agents
+delegation	where he spent time, he changed something	too_kind	owner
+delegation	the real stop is the agents' own caution	too_kind	agents
+delegation	the caution's answer stood	too_kind	agents
+review	one outside read is worth its two minutes	too_kind	method
+review	your trust in "reviewed" is earned	too_kind	method
+review	remove the extension rather than fix again	too_kind	method
+review	the serious mark overstates harm seven times in eight	too_harsh	method
+review	the rate of serious marks rose sixfold	too_harsh	method
+review	although a medium mark is defined as what a user will meet	too_harsh	method
+review	4c holds	too_harsh	method
+review	a third of what fix rounds added was gone in a month	too_harsh	method
+delivery	the player paragraphs are honest	too_kind	agents
+delivery	the window was quick because the engine was there	too_kind	method
+delivery	the owner's own use produced most of the window's direction	too_kind	owner
+delivery	the trade of 18 November was reasonable on its premise	too_kind	owner
+delivery	the decision not to release was explicit	too_kind	owner
+delivery	the release sinks, 19th of 21	too_harsh	method
+delivery	45% of his hours went to the project's own machinery	too_harsh	owner
+delivery	he has not sat at the finished window	too_harsh	owner
+delivery	production per hour was not the problem	too_harsh	method
+delivery	change only the project's own rules, tests, checks and records	too_harsh	method
+trade	structure beats discipline holds	too_kind	method
+trade	held best	too_kind	method
+trade	taking criticism produced the moves	too_kind	method
+trade	his step-back messages became more frequent	too_kind	owner
+trade	firm on findings 2, 3 and 4	too_kind	study
+trade	the rules cost less clock time than part one implied	too_kind	method
+trade	go-aheads quoted as his that were buttons	too_kind	owner
+trade	three of part one's claims reversed	too_harsh	study
+trade	contradicted in three items	too_harsh	study
+trade	six weeks of steady work produced no release	too_harsh	owner
+self-study	those agreements were mostly right	too_kind	owner
+self-study	your studies are honest and mostly acted on	too_kind	method
+self-study	the check is real	too_kind	owner
+self-study	the useful studies were the ones that counted	too_kind	method
+self-study	what protects it: counts anyone can rerun	too_kind	study
+self-study	twice it reversed the headline	too_kind	method
+self-study	about half of all commits touch only rule documents	too_harsh	method
+self-study	no study has changed the numbers behind it	too_harsh	method
+self-study	the shrunken hopes read as the owner's own	too_harsh	owner

@@ -1,0 +1,1329 @@
+date	run	job	step	seconds	run_duration_s	event	branch
+2026-10-22	39817351416	breakers	Complete job	0.0	389	push	2f-round-a
+2026-10-22	39817351416	breakers	Install the pinned toolchain	9.0	389	push	2f-round-a
+2026-10-22	39817351416	breakers	Post Run actions/checkout@v6	0.0	389	push	2f-round-a
+2026-10-22	39817351416	breakers	Run actions/checkout@v6	6.0	389	push	2f-round-a
+2026-10-22	39817351416	breakers	Set up job	0.0	389	push	2f-round-a
+2026-10-22	39817351416	breakers	The architecture check's breakers	93.0	389	push	2f-round-a
+2026-10-22	39817351416	breakers	The docs check's breakers	54.0	389	push	2f-round-a
+2026-10-22	39817351416	breakers	The preflight's breakers	0.0	389	push	2f-round-a
+2026-10-22	39817351416	breakers	The registry check's breakers	2.0	389	push	2f-round-a
+2026-10-22	39817351416	gate	Build	21.0	389	push	2f-round-a
+2026-10-22	39817351416	gate	Build EmbarkStudios/cargo-deny-action@v2	12.0	389	push	2f-round-a
+2026-10-22	39817351416	gate	Clippy	18.0	389	push	2f-round-a
+2026-10-22	39817351416	gate	Complete job	0.0	389	push	2f-round-a
+2026-10-22	39817351416	gate	Dependencies	29.0	389	push	2f-round-a
+2026-10-22	39817351416	gate	Format	1.0	389	push	2f-round-a
+2026-10-22	39817351416	gate	Install a Secret Service	14.0	389	push	2f-round-a
+2026-10-22	39817351416	gate	Install the pinned toolchain	10.0	389	push	2f-round-a
+2026-10-22	39817351416	gate	Post Run Swatinem/rust-cache@v2	1.0	389	push	2f-round-a
+2026-10-22	39817351416	gate	Post Run actions/checkout@v6	0.0	389	push	2f-round-a
+2026-10-22	39817351416	gate	Run Swatinem/rust-cache@v2	6.0	389	push	2f-round-a
+2026-10-22	39817351416	gate	Run actions/checkout@v6	6.0	389	push	2f-round-a
+2026-10-22	39817351416	gate	Run taiki-e/install-action@v2	0.0	389	push	2f-round-a
+2026-10-22	39817351416	gate	Set up job	2.0	389	push	2f-round-a
+2026-10-22	39817351416	gate	Test, with the keyring round trip against an unlocked gnome-keyring	247.0	389	push	2f-round-a
+2026-10-22	39817351416	gate	The architecture check	3.0	389	push	2f-round-a
+2026-10-22	39817351416	gate	The docs check	3.0	389	push	2f-round-a
+2026-10-22	39817351416	gate	The registry check	0.0	389	push	2f-round-a
+2026-10-22	39817351416	gate	The trade check	7.0	389	push	2f-round-a
+2026-10-22	39832202625	breakers	Complete job	0.0	297	pull_request	2f-round-a
+2026-10-22	39832202625	breakers	Install the pinned toolchain	10.0	297	pull_request	2f-round-a
+2026-10-22	39832202625	breakers	Post Run actions/checkout@v6	1.0	297	pull_request	2f-round-a
+2026-10-22	39832202625	breakers	Run actions/checkout@v6	5.0	297	pull_request	2f-round-a
+2026-10-22	39832202625	breakers	Set up job	0.0	297	pull_request	2f-round-a
+2026-10-22	39832202625	breakers	The architecture check's breakers	127.0	297	pull_request	2f-round-a
+2026-10-22	39832202625	breakers	The docs check's breakers	75.0	297	pull_request	2f-round-a
+2026-10-22	39832202625	breakers	The preflight's breakers	0.0	297	pull_request	2f-round-a
+2026-10-22	39832202625	breakers	The registry check's breakers	2.0	297	pull_request	2f-round-a
+2026-10-22	39832202625	gate	Build	14.0	297	pull_request	2f-round-a
+2026-10-22	39832202625	gate	Build EmbarkStudios/cargo-deny-action@v2	16.0	297	pull_request	2f-round-a
+2026-10-22	39832202625	gate	Clippy	10.0	297	pull_request	2f-round-a
+2026-10-22	39832202625	gate	Complete job	0.0	297	pull_request	2f-round-a
+2026-10-22	39832202625	gate	Dependencies	37.0	297	pull_request	2f-round-a
+2026-10-22	39832202625	gate	Format	1.0	297	pull_request	2f-round-a
+2026-10-22	39832202625	gate	Install a Secret Service	28.0	297	pull_request	2f-round-a
+2026-10-22	39832202625	gate	Install the pinned toolchain	8.0	297	pull_request	2f-round-a
+2026-10-22	39832202625	gate	Post Run Swatinem/rust-cache@v2	0.0	297	pull_request	2f-round-a
+2026-10-22	39832202625	gate	Post Run actions/checkout@v6	0.0	297	pull_request	2f-round-a
+2026-10-22	39832202625	gate	Run Swatinem/rust-cache@v2	7.0	297	pull_request	2f-round-a
+2026-10-22	39832202625	gate	Run actions/checkout@v6	5.0	297	pull_request	2f-round-a
+2026-10-22	39832202625	gate	Run taiki-e/install-action@v2	0.0	297	pull_request	2f-round-a
+2026-10-22	39832202625	gate	Set up job	2.0	297	pull_request	2f-round-a
+2026-10-22	39832202625	gate	Test, with the keyring round trip against an unlocked gnome-keyring	152.0	297	pull_request	2f-round-a
+2026-10-22	39832202625	gate	The architecture check	2.0	297	pull_request	2f-round-a
+2026-10-22	39832202625	gate	The docs check	2.0	297	pull_request	2f-round-a
+2026-10-22	39832202625	gate	The registry check	0.0	297	pull_request	2f-round-a
+2026-10-22	39832202625	gate	The trade check	4.0	297	pull_request	2f-round-a
+2026-10-22	39834036150	breakers	Complete job	0.0	472	push	2f-round-a
+2026-10-22	39834036150	breakers	Install the pinned toolchain	8.0	472	push	2f-round-a
+2026-10-22	39834036150	breakers	Post Run actions/checkout@v6	0.0	472	push	2f-round-a
+2026-10-22	39834036150	breakers	Run actions/checkout@v6	5.0	472	push	2f-round-a
+2026-10-22	39834036150	breakers	Set up job	1.0	472	push	2f-round-a
+2026-10-22	39834036150	breakers	The architecture check's breakers	104.0	472	push	2f-round-a
+2026-10-22	39834036150	breakers	The docs check's breakers	63.0	472	push	2f-round-a
+2026-10-22	39834036150	breakers	The preflight's breakers	0.0	472	push	2f-round-a
+2026-10-22	39834036150	breakers	The registry check's breakers	2.0	472	push	2f-round-a
+2026-10-22	39834044471	breakers	Complete job	0.0	399	pull_request	2f-round-a
+2026-10-22	39834044471	breakers	Install the pinned toolchain	9.0	399	pull_request	2f-round-a
+2026-10-22	39834044471	breakers	Post Run actions/checkout@v6	0.0	399	pull_request	2f-round-a
+2026-10-22	39834044471	breakers	Run actions/checkout@v6	5.0	399	pull_request	2f-round-a
+2026-10-22	39834044471	breakers	Set up job	0.0	399	pull_request	2f-round-a
+2026-10-22	39834044471	breakers	The architecture check's breakers	128.0	399	pull_request	2f-round-a
+2026-10-22	39834044471	breakers	The docs check's breakers	77.0	399	pull_request	2f-round-a
+2026-10-22	39834044471	breakers	The preflight's breakers	0.0	399	pull_request	2f-round-a
+2026-10-22	39834044471	breakers	The registry check's breakers	2.0	399	pull_request	2f-round-a
+2026-10-23	39881427090	breakers	Complete job	0.0	405	push	2f-round-c
+2026-10-23	39881427090	breakers	Install the pinned toolchain	9.0	405	push	2f-round-c
+2026-10-23	39881427090	breakers	Post Run actions/checkout@v6	0.0	405	push	2f-round-c
+2026-10-23	39881427090	breakers	Run actions/checkout@v6	6.0	405	push	2f-round-c
+2026-10-23	39881427090	breakers	Set up job	1.0	405	push	2f-round-c
+2026-10-23	39881427090	breakers	The architecture check's breakers	104.0	405	push	2f-round-c
+2026-10-23	39881427090	breakers	The docs check's breakers	63.0	405	push	2f-round-c
+2026-10-23	39881427090	breakers	The preflight's breakers	1.0	405	push	2f-round-c
+2026-10-23	39881427090	breakers	The registry check's breakers	1.0	405	push	2f-round-c
+2026-10-23	39881427090	gate	Build	19.0	405	push	2f-round-c
+2026-10-23	39881427090	gate	Build EmbarkStudios/cargo-deny-action@v2	15.0	405	push	2f-round-c
+2026-10-23	39881427090	gate	Clippy	16.0	405	push	2f-round-c
+2026-10-23	39881427090	gate	Complete job	0.0	405	push	2f-round-c
+2026-10-23	39881427090	gate	Dependencies	28.0	405	push	2f-round-c
+2026-10-23	39881427090	gate	Format	1.0	405	push	2f-round-c
+2026-10-23	39881427090	gate	Install a Secret Service	13.0	405	push	2f-round-c
+2026-10-23	39881427090	gate	Install the pinned toolchain	10.0	405	push	2f-round-c
+2026-10-23	39881427090	gate	Post Run Swatinem/rust-cache@v2	6.0	405	push	2f-round-c
+2026-10-23	39881427090	gate	Post Run actions/checkout@v6	0.0	405	push	2f-round-c
+2026-10-23	39881427090	gate	Run Swatinem/rust-cache@v2	6.0	405	push	2f-round-c
+2026-10-23	39881427090	gate	Run actions/checkout@v6	5.0	405	push	2f-round-c
+2026-10-23	39881427090	gate	Run taiki-e/install-action@v2	0.0	405	push	2f-round-c
+2026-10-23	39881427090	gate	Set up job	2.0	405	push	2f-round-c
+2026-10-23	39881427090	gate	Test, with the keyring round trip against an unlocked gnome-keyring	264.0	405	push	2f-round-c
+2026-10-23	39881427090	gate	The architecture check	3.0	405	push	2f-round-c
+2026-10-23	39881427090	gate	The docs check	3.0	405	push	2f-round-c
+2026-10-23	39881427090	gate	The registry check	1.0	405	push	2f-round-c
+2026-10-23	39881427090	gate	The trade check	5.0	405	push	2f-round-c
+2026-10-23	39941870944	breakers	Complete job	0.0	265	push	2f-close
+2026-10-23	39941870944	breakers	Install the pinned toolchain	10.0	265	push	2f-close
+2026-10-23	39941870944	breakers	Post Run actions/checkout@v6	0.0	265	push	2f-close
+2026-10-23	39941870944	breakers	Run actions/checkout@v6	5.0	265	push	2f-close
+2026-10-23	39941870944	breakers	Set up job	0.0	265	push	2f-close
+2026-10-23	39941870944	breakers	The architecture check's breakers	106.0	265	push	2f-close
+2026-10-23	39941870944	breakers	The docs check's breakers	66.0	265	push	2f-close
+2026-10-23	39941870944	breakers	The preflight's breakers	0.0	265	push	2f-close
+2026-10-23	39941870944	breakers	The registry check's breakers	2.0	265	push	2f-close
+2026-10-23	39941870944	gate	Build	13.0	265	push	2f-close
+2026-10-23	39941870944	gate	Build EmbarkStudios/cargo-deny-action@v2	13.0	265	push	2f-close
+2026-10-23	39941870944	gate	Clippy	10.0	265	push	2f-close
+2026-10-23	39941870944	gate	Complete job	0.0	265	push	2f-close
+2026-10-23	39941870944	gate	Dependencies	35.0	265	push	2f-close
+2026-10-23	39941870944	gate	Format	1.0	265	push	2f-close
+2026-10-23	39941870944	gate	Install a Secret Service	12.0	265	push	2f-close
+2026-10-23	39941870944	gate	Install the pinned toolchain	6.0	265	push	2f-close
+2026-10-23	39941870944	gate	Post Run Swatinem/rust-cache@v2	0.0	265	push	2f-close
+2026-10-23	39941870944	gate	Post Run actions/checkout@v6	0.0	265	push	2f-close
+2026-10-23	39941870944	gate	Run Swatinem/rust-cache@v2	5.0	265	push	2f-close
+2026-10-23	39941870944	gate	Run actions/checkout@v6	4.0	265	push	2f-close
+2026-10-23	39941870944	gate	Run taiki-e/install-action@v2	1.0	265	push	2f-close
+2026-10-23	39941870944	gate	Set up job	1.0	265	push	2f-close
+2026-10-23	39941870944	gate	Test, with the keyring round trip against an unlocked gnome-keyring	149.0	265	push	2f-close
+2026-10-23	39941870944	gate	The architecture check	1.0	265	push	2f-close
+2026-10-23	39941870944	gate	The docs check	2.0	265	push	2f-close
+2026-10-23	39941870944	gate	The registry check	1.0	265	push	2f-close
+2026-10-23	39941870944	gate	The trade check	3.0	265	push	2f-close
+2026-10-27	40428110639	breakers	Complete job	0.0	735	push	main
+2026-10-27	40428110639	breakers	Install the pinned toolchain	9.0	735	push	main
+2026-10-27	40428110639	breakers	Post Run actions/checkout@v6	0.0	735	push	main
+2026-10-27	40428110639	breakers	Run actions/checkout@v6	5.0	735	push	main
+2026-10-27	40428110639	breakers	Set up job	1.0	735	push	main
+2026-10-27	40428110639	breakers	The architecture check's breakers	131.0	735	push	main
+2026-10-27	40428110639	breakers	The docs check's breakers	105.0	735	push	main
+2026-10-27	40428110639	breakers	The preflight's breakers	0.0	735	push	main
+2026-10-27	40428110639	breakers	The registry check's breakers	2.0	735	push	main
+2026-10-27	40428110639	gate	Build	53.0	735	push	main
+2026-10-27	40428110639	gate	Build EmbarkStudios/cargo-deny-action@v2	15.0	735	push	main
+2026-10-27	40428110639	gate	Clippy	11.0	735	push	main
+2026-10-27	40428110639	gate	Complete job	1.0	735	push	main
+2026-10-27	40428110639	gate	Dependencies	36.0	735	push	main
+2026-10-27	40428110639	gate	Format	1.0	735	push	main
+2026-10-27	40428110639	gate	Install a Secret Service	371.0	735	push	main
+2026-10-27	40428110639	gate	Install the pinned toolchain	8.0	735	push	main
+2026-10-27	40428110639	gate	Post Run Swatinem/rust-cache@v2	0.0	735	push	main
+2026-10-27	40428110639	gate	Post Run actions/checkout@v6	0.0	735	push	main
+2026-10-27	40428110639	gate	Run Swatinem/rust-cache@v2	7.0	735	push	main
+2026-10-27	40428110639	gate	Run actions/checkout@v6	5.0	735	push	main
+2026-10-27	40428110639	gate	Run taiki-e/install-action@v2	0.0	735	push	main
+2026-10-27	40428110639	gate	Set up job	2.0	735	push	main
+2026-10-27	40428110639	gate	Test, with the keyring round trip against an unlocked gnome-keyring	210.0	735	push	main
+2026-10-27	40428110639	gate	The architecture check	2.0	735	push	main
+2026-10-27	40428110639	gate	The docs check	2.0	735	push	main
+2026-10-27	40428110639	gate	The registry check	0.0	735	push	main
+2026-10-27	40428110639	gate	The trade check	3.0	735	push	main
+2026-10-29	40886442792	breakers	Complete job	1.0	561	push	dependabot/github_actions/actions-646988e673
+2026-10-29	40886442792	breakers	Install the pinned toolchain	9.0	561	push	dependabot/github_actions/actions-646988e673
+2026-10-29	40886442792	breakers	Post Run actions/checkout@v7	0.0	561	push	dependabot/github_actions/actions-646988e673
+2026-10-29	40886442792	breakers	Run actions/checkout@v7	6.0	561	push	dependabot/github_actions/actions-646988e673
+2026-10-29	40886442792	breakers	Set up job	1.0	561	push	dependabot/github_actions/actions-646988e673
+2026-10-29	40886442792	breakers	The architecture check's breakers	164.0	561	push	dependabot/github_actions/actions-646988e673
+2026-10-29	40886442792	breakers	The docs check's breakers	114.0	561	push	dependabot/github_actions/actions-646988e673
+2026-10-29	40886442792	breakers	The gate's breakers	14.0	561	push	dependabot/github_actions/actions-646988e673
+2026-10-29	40886442792	breakers	The preflight's breakers	1.0	561	push	dependabot/github_actions/actions-646988e673
+2026-10-29	40886442792	breakers	The registry check's breakers	2.0	561	push	dependabot/github_actions/actions-646988e673
+2026-10-29	40886442792	gate	Build	85.0	561	push	dependabot/github_actions/actions-646988e673
+2026-10-29	40886442792	gate	Build EmbarkStudios/cargo-deny-action@v2	9.0	561	push	dependabot/github_actions/actions-646988e673
+2026-10-29	40886442792	gate	Clippy	20.0	561	push	dependabot/github_actions/actions-646988e673
+2026-10-29	40886442792	gate	Complete job	1.0	561	push	dependabot/github_actions/actions-646988e673
+2026-10-29	40886442792	gate	Dependencies	27.0	561	push	dependabot/github_actions/actions-646988e673
+2026-10-29	40886442792	gate	Format	2.0	561	push	dependabot/github_actions/actions-646988e673
+2026-10-29	40886442792	gate	Install a Secret Service	13.0	561	push	dependabot/github_actions/actions-646988e673
+2026-10-29	40886442792	gate	Install the pinned toolchain	9.0	561	push	dependabot/github_actions/actions-646988e673
+2026-10-29	40886442792	gate	Post Run Swatinem/rust-cache@v2	0.0	561	push	dependabot/github_actions/actions-646988e673
+2026-10-29	40886442792	gate	Post Run actions/checkout@v7	0.0	561	push	dependabot/github_actions/actions-646988e673
+2026-10-29	40886442792	gate	Run Swatinem/rust-cache@v2	5.0	561	push	dependabot/github_actions/actions-646988e673
+2026-10-29	40886442792	gate	Run actions/checkout@v7	6.0	561	push	dependabot/github_actions/actions-646988e673
+2026-10-29	40886442792	gate	Run taiki-e/install-action@v2	0.0	561	push	dependabot/github_actions/actions-646988e673
+2026-10-29	40886442792	gate	Set up job	1.0	561	push	dependabot/github_actions/actions-646988e673
+2026-10-29	40886442792	gate	Test, with the keyring round trip against an unlocked gnome-keyring	364.0	561	push	dependabot/github_actions/actions-646988e673
+2026-10-29	40886442792	gate	The architecture check	3.0	561	push	dependabot/github_actions/actions-646988e673
+2026-10-29	40886442792	gate	The docs check	3.0	561	push	dependabot/github_actions/actions-646988e673
+2026-10-29	40886442792	gate	The registry check	0.0	561	push	dependabot/github_actions/actions-646988e673
+2026-10-29	40886442792	gate	The trade check	7.0	561	push	dependabot/github_actions/actions-646988e673
+2026-10-29	40886442792	gate	The tree after the tests	0.0	561	push	dependabot/github_actions/actions-646988e673
+2026-10-29	40919920399	breakers	Complete job	0.0	520	push	dependabot/cargo/ratatui-0.30.2
+2026-10-29	40919920399	breakers	Install the pinned toolchain	9.0	520	push	dependabot/cargo/ratatui-0.30.2
+2026-10-29	40919920399	breakers	Post Run actions/checkout@v7	0.0	520	push	dependabot/cargo/ratatui-0.30.2
+2026-10-29	40919920399	breakers	Run actions/checkout@v7	6.0	520	push	dependabot/cargo/ratatui-0.30.2
+2026-10-29	40919920399	breakers	Set up job	0.0	520	push	dependabot/cargo/ratatui-0.30.2
+2026-10-29	40919920399	breakers	The architecture check's breakers	176.0	520	push	dependabot/cargo/ratatui-0.30.2
+2026-10-29	40919920399	breakers	The docs check's breakers	132.0	520	push	dependabot/cargo/ratatui-0.30.2
+2026-10-29	40919920399	breakers	The gate's breakers	15.0	520	push	dependabot/cargo/ratatui-0.30.2
+2026-10-29	40919920399	breakers	The preflight's breakers	0.0	520	push	dependabot/cargo/ratatui-0.30.2
+2026-10-29	40919920399	breakers	The registry check's breakers	2.0	520	push	dependabot/cargo/ratatui-0.30.2
+2026-10-29	40919920399	gate	Build	97.0	520	push	dependabot/cargo/ratatui-0.30.2
+2026-10-29	40919920399	gate	Build EmbarkStudios/cargo-deny-action@v2	14.0	520	push	dependabot/cargo/ratatui-0.30.2
+2026-10-29	40919920399	gate	Clippy	20.0	520	push	dependabot/cargo/ratatui-0.30.2
+2026-10-29	40919920399	gate	Complete job	0.0	520	push	dependabot/cargo/ratatui-0.30.2
+2026-10-29	40919920399	gate	Dependencies	39.0	520	push	dependabot/cargo/ratatui-0.30.2
+2026-10-29	40919920399	gate	Format	1.0	520	push	dependabot/cargo/ratatui-0.30.2
+2026-10-29	40919920399	gate	Install a Secret Service	12.0	520	push	dependabot/cargo/ratatui-0.30.2
+2026-10-29	40919920399	gate	Install the pinned toolchain	8.0	520	push	dependabot/cargo/ratatui-0.30.2
+2026-10-29	40919920399	gate	Post Run Swatinem/rust-cache@v2	7.0	520	push	dependabot/cargo/ratatui-0.30.2
+2026-10-29	40919920399	gate	Post Run actions/checkout@v7	0.0	520	push	dependabot/cargo/ratatui-0.30.2
+2026-10-29	40919920399	gate	Run Swatinem/rust-cache@v2	7.0	520	push	dependabot/cargo/ratatui-0.30.2
+2026-10-29	40919920399	gate	Run actions/checkout@v7	4.0	520	push	dependabot/cargo/ratatui-0.30.2
+2026-10-29	40919920399	gate	Run taiki-e/install-action@v2	1.0	520	push	dependabot/cargo/ratatui-0.30.2
+2026-10-29	40919920399	gate	Set up job	2.0	520	push	dependabot/cargo/ratatui-0.30.2
+2026-10-29	40919920399	gate	Test, with the keyring round trip against an unlocked gnome-keyring	292.0	520	push	dependabot/cargo/ratatui-0.30.2
+2026-10-29	40919920399	gate	The architecture check	2.0	520	push	dependabot/cargo/ratatui-0.30.2
+2026-10-29	40919920399	gate	The docs check	3.0	520	push	dependabot/cargo/ratatui-0.30.2
+2026-10-29	40919920399	gate	The registry check	0.0	520	push	dependabot/cargo/ratatui-0.30.2
+2026-10-29	40919920399	gate	The trade check	4.0	520	push	dependabot/cargo/ratatui-0.30.2
+2026-10-29	40919920399	gate	The tree after the tests	0.0	520	push	dependabot/cargo/ratatui-0.30.2
+2026-10-31	41201511540	breakers	Complete job	0.0	278	push	main
+2026-10-31	41201511540	breakers	Install the pinned toolchain	0.0	278	push	main
+2026-10-31	41201511540	breakers	Post Run actions/checkout@v7	1.0	278	push	main
+2026-10-31	41201511540	breakers	Run actions/checkout@v7	1.0	278	push	main
+2026-10-31	41201511540	breakers	Set up job	0.0	278	push	main
+2026-10-31	41201511540	breakers	The architecture check's breakers	137.0	278	push	main
+2026-10-31	41201511540	breakers	The docs check's breakers	94.0	278	push	main
+2026-10-31	41201511540	breakers	The gate's breakers	17.0	278	push	main
+2026-10-31	41201511540	breakers	The preflight's breakers	0.0	278	push	main
+2026-10-31	41201511540	breakers	The registry check's breakers	2.0	278	push	main
+2026-10-31	41201511540	breakers	The trade check's breakers	20.0	278	push	main
+2026-10-31	41201511540	doc	Complete job	0.0	278	push	main
+2026-10-31	41201511540	doc	Install the pinned toolchain	9.0	278	push	main
+2026-10-31	41201511540	doc	Post Run Swatinem/rust-cache@v2	0.0	278	push	main
+2026-10-31	41201511540	doc	Post Run actions/checkout@v7	1.0	278	push	main
+2026-10-31	41201511540	doc	Run Swatinem/rust-cache@v2	4.0	278	push	main
+2026-10-31	41201511540	doc	Run actions/checkout@v7	3.0	278	push	main
+2026-10-31	41201511540	doc	Set up job	1.0	278	push	main
+2026-10-31	41201511540	doc	The doc stage	9.0	278	push	main
+2026-10-31	41201511540	gate	Build	0.0	278	push	main
+2026-10-31	41201511540	gate	Clippy	1.0	278	push	main
+2026-10-31	41201511540	gate	Complete job	0.0	278	push	main
+2026-10-31	41201511540	gate	Dependencies	1.0	278	push	main
+2026-10-31	41201511540	gate	Format	1.0	278	push	main
+2026-10-31	41201511540	gate	Install a Secret Service	0.0	278	push	main
+2026-10-31	41201511540	gate	Install the pinned toolchain	0.0	278	push	main
+2026-10-31	41201511540	gate	Post Run actions/checkout@v7	0.0	278	push	main
+2026-10-31	41201511540	gate	Run Swatinem/rust-cache@v2	0.0	278	push	main
+2026-10-31	41201511540	gate	Run actions/checkout@v7	1.0	278	push	main
+2026-10-31	41201511540	gate	Run taiki-e/install-action@v2	0.0	278	push	main
+2026-10-31	41201511540	gate	Run taiki-e/install-action@v2	1.0	278	push	main
+2026-10-31	41201511540	gate	Set up job	2.0	278	push	main
+2026-10-31	41201511540	gate	Test, with the keyring round trip against an unlocked gnome-keyring	111.0	278	push	main
+2026-10-31	41201511540	gate	The architecture check	1.0	278	push	main
+2026-10-31	41201511540	gate	The docs check	2.0	278	push	main
+2026-10-31	41201511540	gate	The feature graphs	2.0	278	push	main
+2026-10-31	41201511540	gate	The registry check	1.0	278	push	main
+2026-10-31	41201511540	gate	The trade check	4.0	278	push	main
+2026-10-31	41201511540	gate	The tree after the tests	0.0	278	push	main
+2026-10-31	41241134192	breakers	Complete job	0.0	281	push	main
+2026-10-31	41241134192	breakers	Install the pinned toolchain	0.0	281	push	main
+2026-10-31	41241134192	breakers	Post Run actions/checkout@v7	0.0	281	push	main
+2026-10-31	41241134192	breakers	Run actions/checkout@v7	1.0	281	push	main
+2026-10-31	41241134192	breakers	Set up job	1.0	281	push	main
+2026-10-31	41241134192	breakers	The architecture check's breakers	139.0	281	push	main
+2026-10-31	41241134192	breakers	The docs check's breakers	96.0	281	push	main
+2026-10-31	41241134192	breakers	The gate's breakers	17.0	281	push	main
+2026-10-31	41241134192	breakers	The preflight's breakers	0.0	281	push	main
+2026-10-31	41241134192	breakers	The registry check's breakers	1.0	281	push	main
+2026-10-31	41241134192	breakers	The trade check's breakers	20.0	281	push	main
+2026-10-31	41241134192	doc	Complete job	0.0	281	push	main
+2026-10-31	41241134192	doc	Install the pinned toolchain	9.0	281	push	main
+2026-10-31	41241134192	doc	Post Run Swatinem/rust-cache@v2	0.0	281	push	main
+2026-10-31	41241134192	doc	Post Run actions/checkout@v7	0.0	281	push	main
+2026-10-31	41241134192	doc	Run Swatinem/rust-cache@v2	3.0	281	push	main
+2026-10-31	41241134192	doc	Run actions/checkout@v7	3.0	281	push	main
+2026-10-31	41241134192	doc	Set up job	1.0	281	push	main
+2026-10-31	41241134192	doc	The doc stage	9.0	281	push	main
+2026-10-31	41241134192	gate	Build	0.0	281	push	main
+2026-10-31	41241134192	gate	Clippy	1.0	281	push	main
+2026-10-31	41241134192	gate	Complete job	0.0	281	push	main
+2026-10-31	41241134192	gate	Dependencies	1.0	281	push	main
+2026-10-31	41241134192	gate	Format	1.0	281	push	main
+2026-10-31	41241134192	gate	Install a Secret Service	0.0	281	push	main
+2026-10-31	41241134192	gate	Install the pinned toolchain	0.0	281	push	main
+2026-10-31	41241134192	gate	Post Run actions/checkout@v7	0.0	281	push	main
+2026-10-31	41241134192	gate	Run Swatinem/rust-cache@v2	0.0	281	push	main
+2026-10-31	41241134192	gate	Run actions/checkout@v7	1.0	281	push	main
+2026-10-31	41241134192	gate	Run taiki-e/install-action@v2	0.0	281	push	main
+2026-10-31	41241134192	gate	Run taiki-e/install-action@v2	1.0	281	push	main
+2026-10-31	41241134192	gate	Set up job	2.0	281	push	main
+2026-10-31	41241134192	gate	Test, with the keyring round trip against an unlocked gnome-keyring	112.0	281	push	main
+2026-10-31	41241134192	gate	The architecture check	2.0	281	push	main
+2026-10-31	41241134192	gate	The docs check	2.0	281	push	main
+2026-10-31	41241134192	gate	The feature graphs	2.0	281	push	main
+2026-10-31	41241134192	gate	The registry check	0.0	281	push	main
+2026-10-31	41241134192	gate	The trade check	4.0	281	push	main
+2026-10-31	41241134192	gate	The tree after the tests	0.0	281	push	main
+2026-11-01	41321161488	doc	Complete job	0.0	183	push	main
+2026-11-01	41321161488	doc	Install the pinned toolchain	7.0	183	push	main
+2026-11-01	41321161488	doc	Post Run Swatinem/rust-cache@v2	0.0	183	push	main
+2026-11-01	41321161488	doc	Post Run actions/checkout@v7	0.0	183	push	main
+2026-11-01	41321161488	doc	Run Swatinem/rust-cache@v2	3.0	183	push	main
+2026-11-01	41321161488	doc	Run actions/checkout@v7	3.0	183	push	main
+2026-11-01	41321161488	doc	Set up job	0.0	183	push	main
+2026-11-01	41321161488	doc	The doc stage	7.0	183	push	main
+2026-11-02	41465828045	breakers	Complete job	1.0	442	push	main
+2026-11-02	41465828045	breakers	Install the pinned toolchain	0.0	442	push	main
+2026-11-02	41465828045	breakers	Post Run actions/checkout@v7	0.0	442	push	main
+2026-11-02	41465828045	breakers	Run actions/checkout@v7	1.0	442	push	main
+2026-11-02	41465828045	breakers	Set up job	1.0	442	push	main
+2026-11-02	41465828045	breakers	The architecture check's breakers	295.0	442	push	main
+2026-11-02	41465828045	breakers	The docs check's breakers	95.0	442	push	main
+2026-11-02	41465828045	breakers	The gate's breakers	18.0	442	push	main
+2026-11-02	41465828045	breakers	The mutants comparison's breakers	0.0	442	push	main
+2026-11-02	41465828045	breakers	The preflight's breakers	0.0	442	push	main
+2026-11-02	41465828045	breakers	The registry check's breakers	2.0	442	push	main
+2026-11-02	41465828045	breakers	The trade check's breakers	20.0	442	push	main
+2026-11-02	41465828045	doc	Complete job	0.0	442	push	main
+2026-11-02	41465828045	doc	Install the pinned toolchain	8.0	442	push	main
+2026-11-02	41465828045	doc	Post Run Swatinem/rust-cache@v2	1.0	442	push	main
+2026-11-02	41465828045	doc	Post Run actions/checkout@v7	0.0	442	push	main
+2026-11-02	41465828045	doc	Run Swatinem/rust-cache@v2	6.0	442	push	main
+2026-11-02	41465828045	doc	Run actions/checkout@v7	3.0	442	push	main
+2026-11-02	41465828045	doc	Set up job	1.0	442	push	main
+2026-11-02	41465828045	doc	The doc stage	9.0	442	push	main
+2026-11-02	41465828045	gate	Build	12.0	442	push	main
+2026-11-02	41465828045	gate	Clippy	5.0	442	push	main
+2026-11-02	41465828045	gate	Complete job	0.0	442	push	main
+2026-11-02	41465828045	gate	Dependencies	1.0	442	push	main
+2026-11-02	41465828045	gate	Format	1.0	442	push	main
+2026-11-02	41465828045	gate	Install a Secret Service	0.0	442	push	main
+2026-11-02	41465828045	gate	Install the pinned toolchain	0.0	442	push	main
+2026-11-02	41465828045	gate	Post Run actions/checkout@v7	0.0	442	push	main
+2026-11-02	41465828045	gate	Run Swatinem/rust-cache@v2	0.0	442	push	main
+2026-11-02	41465828045	gate	Run actions/checkout@v7	1.0	442	push	main
+2026-11-02	41465828045	gate	Run taiki-e/install-action@v2	0.0	442	push	main
+2026-11-02	41465828045	gate	Run taiki-e/install-action@v2	1.0	442	push	main
+2026-11-02	41465828045	gate	Set up job	2.0	442	push	main
+2026-11-02	41465828045	gate	Test, with the keyring round trip against an unlocked gnome-keyring	156.0	442	push	main
+2026-11-02	41465828045	gate	The architecture check	3.0	442	push	main
+2026-11-02	41465828045	gate	The docs check	2.0	442	push	main
+2026-11-02	41465828045	gate	The feature graphs	2.0	442	push	main
+2026-11-02	41465828045	gate	The registry check	0.0	442	push	main
+2026-11-02	41465828045	gate	The trade check	5.0	442	push	main
+2026-11-02	41465828045	gate	The tree after the tests	0.0	442	push	main
+2026-11-03	41702812745	breakers	Complete job	0.0	537	pull_request	dependabot/cargo/cargo-d690f41eca
+2026-11-03	41702812745	breakers	Install the pinned toolchain	8.0	537	pull_request	dependabot/cargo/cargo-d690f41eca
+2026-11-03	41702812745	breakers	Post Run actions/checkout@v7	0.0	537	pull_request	dependabot/cargo/cargo-d690f41eca
+2026-11-03	41702812745	breakers	Run actions/checkout@v7	67.0	537	pull_request	dependabot/cargo/cargo-d690f41eca
+2026-11-03	41702812745	breakers	Set up job	0.0	537	pull_request	dependabot/cargo/cargo-d690f41eca
+2026-11-03	41702812745	breakers	The architecture check's breakers	183.0	537	pull_request	dependabot/cargo/cargo-d690f41eca
+2026-11-03	41702812745	breakers	The docs check's breakers	73.0	537	pull_request	dependabot/cargo/cargo-d690f41eca
+2026-11-03	41702812745	breakers	The gate's breakers	16.0	537	pull_request	dependabot/cargo/cargo-d690f41eca
+2026-11-03	41702812745	breakers	The mutants comparison's breakers	1.0	537	pull_request	dependabot/cargo/cargo-d690f41eca
+2026-11-03	41702812745	breakers	The preflight's breakers	0.0	537	pull_request	dependabot/cargo/cargo-d690f41eca
+2026-11-03	41702812745	breakers	The registry check's breakers	1.0	537	pull_request	dependabot/cargo/cargo-d690f41eca
+2026-11-03	41702812745	breakers	The trade check's breakers	19.0	537	pull_request	dependabot/cargo/cargo-d690f41eca
+2026-11-03	41702812745	doc	Complete job	0.0	537	pull_request	dependabot/cargo/cargo-d690f41eca
+2026-11-03	41702812745	doc	Install the pinned toolchain	8.0	537	pull_request	dependabot/cargo/cargo-d690f41eca
+2026-11-03	41702812745	doc	Post Run Swatinem/rust-cache@v2	0.0	537	pull_request	dependabot/cargo/cargo-d690f41eca
+2026-11-03	41702812745	doc	Post Run actions/checkout@v7	0.0	537	pull_request	dependabot/cargo/cargo-d690f41eca
+2026-11-03	41702812745	doc	Run Swatinem/rust-cache@v2	26.0	537	pull_request	dependabot/cargo/cargo-d690f41eca
+2026-11-03	41702812745	doc	Run actions/checkout@v7	14.0	537	pull_request	dependabot/cargo/cargo-d690f41eca
+2026-11-03	41702812745	doc	Set up job	1.0	537	pull_request	dependabot/cargo/cargo-d690f41eca
+2026-11-03	41702812745	doc	The doc stage	9.0	537	pull_request	dependabot/cargo/cargo-d690f41eca
+2026-11-03	41702812745	gate	Build	79.0	537	pull_request	dependabot/cargo/cargo-d690f41eca
+2026-11-03	41702812745	gate	Clippy	19.0	537	pull_request	dependabot/cargo/cargo-d690f41eca
+2026-11-03	41702812745	gate	Complete job	1.0	537	pull_request	dependabot/cargo/cargo-d690f41eca
+2026-11-03	41702812745	gate	Dependencies	3.0	537	pull_request	dependabot/cargo/cargo-d690f41eca
+2026-11-03	41702812745	gate	Format	2.0	537	pull_request	dependabot/cargo/cargo-d690f41eca
+2026-11-03	41702812745	gate	Install a Secret Service	26.0	537	pull_request	dependabot/cargo/cargo-d690f41eca
+2026-11-03	41702812745	gate	Install the pinned toolchain	9.0	537	pull_request	dependabot/cargo/cargo-d690f41eca
+2026-11-03	41702812745	gate	Post Run Swatinem/rust-cache@v2	0.0	537	pull_request	dependabot/cargo/cargo-d690f41eca
+2026-11-03	41702812745	gate	Post Run actions/checkout@v7	0.0	537	pull_request	dependabot/cargo/cargo-d690f41eca
+2026-11-03	41702812745	gate	Run Swatinem/rust-cache@v2	12.0	537	pull_request	dependabot/cargo/cargo-d690f41eca
+2026-11-03	41702812745	gate	Run actions/checkout@v7	7.0	537	pull_request	dependabot/cargo/cargo-d690f41eca
+2026-11-03	41702812745	gate	Run taiki-e/install-action@v2	0.0	537	pull_request	dependabot/cargo/cargo-d690f41eca
+2026-11-03	41702812745	gate	Run taiki-e/install-action@v2	1.0	537	pull_request	dependabot/cargo/cargo-d690f41eca
+2026-11-03	41702812745	gate	Set up job	2.0	537	pull_request	dependabot/cargo/cargo-d690f41eca
+2026-11-03	41702812745	gate	Test, with the keyring round trip against an unlocked gnome-keyring	354.0	537	pull_request	dependabot/cargo/cargo-d690f41eca
+2026-11-03	41702812745	gate	The architecture check	3.0	537	pull_request	dependabot/cargo/cargo-d690f41eca
+2026-11-03	41702812745	gate	The docs check	2.0	537	pull_request	dependabot/cargo/cargo-d690f41eca
+2026-11-03	41702812745	gate	The feature graphs	3.0	537	pull_request	dependabot/cargo/cargo-d690f41eca
+2026-11-03	41702812745	gate	The registry check	0.0	537	pull_request	dependabot/cargo/cargo-d690f41eca
+2026-11-03	41702812745	gate	The trade check	5.0	537	pull_request	dependabot/cargo/cargo-d690f41eca
+2026-11-03	41702812745	gate	The tree after the tests	1.0	537	pull_request	dependabot/cargo/cargo-d690f41eca
+2026-11-04	41782439433	doc	Complete job	0.0	260	push	main
+2026-11-04	41782439433	doc	Install the pinned toolchain	7.0	260	push	main
+2026-11-04	41782439433	doc	Post Run Swatinem/rust-cache@v2	1.0	260	push	main
+2026-11-04	41782439433	doc	Post Run actions/checkout@v7	0.0	260	push	main
+2026-11-04	41782439433	doc	Run Swatinem/rust-cache@v2	5.0	260	push	main
+2026-11-04	41782439433	doc	Run actions/checkout@v7	3.0	260	push	main
+2026-11-04	41782439433	doc	Set up job	1.0	260	push	main
+2026-11-04	41782439433	doc	The doc stage	9.0	260	push	main
+2026-11-04	41789050526	doc	Complete job	0.0	83	push	main
+2026-11-04	41789050526	doc	Install the pinned toolchain	9.0	83	push	main
+2026-11-04	41789050526	doc	Post Run Swatinem/rust-cache@v2	1.0	83	push	main
+2026-11-04	41789050526	doc	Post Run actions/checkout@v7	0.0	83	push	main
+2026-11-04	41789050526	doc	Run Swatinem/rust-cache@v2	4.0	83	push	main
+2026-11-04	41789050526	doc	Run actions/checkout@v7	3.0	83	push	main
+2026-11-04	41789050526	doc	Set up job	1.0	83	push	main
+2026-11-04	41789050526	doc	The doc stage	9.0	83	push	main
+2026-11-05	41967709868	doc	Complete job	1.0	141	push	main
+2026-11-05	41967709868	doc	Install the pinned toolchain	8.0	141	push	main
+2026-11-05	41967709868	doc	Post Run Swatinem/rust-cache@v2	0.0	141	push	main
+2026-11-05	41967709868	doc	Post Run actions/checkout@v7	0.0	141	push	main
+2026-11-05	41967709868	doc	Run Swatinem/rust-cache@v2	4.0	141	push	main
+2026-11-05	41967709868	doc	Run actions/checkout@v7	3.0	141	push	main
+2026-11-05	41967709868	doc	Set up job	1.0	141	push	main
+2026-11-05	41967709868	doc	The doc stage	10.0	141	push	main
+2026-11-08	42516071391	breakers	Complete job	0.0	469	push	main
+2026-11-08	42516071391	breakers	Install the pinned toolchain	0.0	469	push	main
+2026-11-08	42516071391	breakers	Post Run actions/checkout@v7	0.0	469	push	main
+2026-11-08	42516071391	breakers	Run actions/checkout@v7	1.0	469	push	main
+2026-11-08	42516071391	breakers	Set up job	0.0	469	push	main
+2026-11-08	42516071391	breakers	The architecture check's breakers	286.0	469	push	main
+2026-11-08	42516071391	breakers	The docs check's breakers	116.0	469	push	main
+2026-11-08	42516071391	breakers	The gate's breakers	19.0	469	push	main
+2026-11-08	42516071391	breakers	The mutants comparison's breakers	1.0	469	push	main
+2026-11-08	42516071391	breakers	The preflight's breakers	0.0	469	push	main
+2026-11-08	42516071391	breakers	The registry check's breakers	2.0	469	push	main
+2026-11-08	42516071391	breakers	The trade check's breakers	22.0	469	push	main
+2026-11-08	42516071391	doc	Complete job	0.0	469	push	main
+2026-11-08	42516071391	doc	Install the pinned toolchain	8.0	469	push	main
+2026-11-08	42516071391	doc	Post Run Swatinem/rust-cache@v2	0.0	469	push	main
+2026-11-08	42516071391	doc	Post Run actions/checkout@v7	0.0	469	push	main
+2026-11-08	42516071391	doc	Run Swatinem/rust-cache@v2	5.0	469	push	main
+2026-11-08	42516071391	doc	Run actions/checkout@v7	3.0	469	push	main
+2026-11-08	42516071391	doc	Set up job	1.0	469	push	main
+2026-11-08	42516071391	doc	The doc stage	8.0	469	push	main
+2026-11-09	42699267976	breakers	Complete job	0.0	824	pull_request	dependabot/cargo/cargo-aa68e2db90
+2026-11-09	42699267976	breakers	Install the pinned toolchain	8.0	824	pull_request	dependabot/cargo/cargo-aa68e2db90
+2026-11-09	42699267976	breakers	Post Run actions/checkout@v7	0.0	824	pull_request	dependabot/cargo/cargo-aa68e2db90
+2026-11-09	42699267976	breakers	Run actions/checkout@v7	8.0	824	pull_request	dependabot/cargo/cargo-aa68e2db90
+2026-11-09	42699267976	breakers	Set up job	0.0	824	pull_request	dependabot/cargo/cargo-aa68e2db90
+2026-11-09	42699267976	breakers	The architecture check's breakers	281.0	824	pull_request	dependabot/cargo/cargo-aa68e2db90
+2026-11-09	42699267976	breakers	The docs check's breakers	86.0	824	pull_request	dependabot/cargo/cargo-aa68e2db90
+2026-11-09	42699267976	breakers	The gate's breakers	20.0	824	pull_request	dependabot/cargo/cargo-aa68e2db90
+2026-11-09	42699267976	breakers	The mutants comparison's breakers	1.0	824	pull_request	dependabot/cargo/cargo-aa68e2db90
+2026-11-09	42699267976	breakers	The preflight's breakers	0.0	824	pull_request	dependabot/cargo/cargo-aa68e2db90
+2026-11-09	42699267976	breakers	The registry check's breakers	2.0	824	pull_request	dependabot/cargo/cargo-aa68e2db90
+2026-11-09	42699267976	breakers	The trade check's breakers	24.0	824	pull_request	dependabot/cargo/cargo-aa68e2db90
+2026-11-09	42699267976	doc	Complete job	0.0	824	pull_request	dependabot/cargo/cargo-aa68e2db90
+2026-11-09	42699267976	doc	Install the pinned toolchain	9.0	824	pull_request	dependabot/cargo/cargo-aa68e2db90
+2026-11-09	42699267976	doc	Post Run Swatinem/rust-cache@v2	6.0	824	pull_request	dependabot/cargo/cargo-aa68e2db90
+2026-11-09	42699267976	doc	Post Run actions/checkout@v7	0.0	824	pull_request	dependabot/cargo/cargo-aa68e2db90
+2026-11-09	42699267976	doc	Run Swatinem/rust-cache@v2	4.0	824	pull_request	dependabot/cargo/cargo-aa68e2db90
+2026-11-09	42699267976	doc	Run actions/checkout@v7	4.0	824	pull_request	dependabot/cargo/cargo-aa68e2db90
+2026-11-09	42699267976	doc	Set up job	0.0	824	pull_request	dependabot/cargo/cargo-aa68e2db90
+2026-11-09	42699267976	doc	The doc stage	23.0	824	pull_request	dependabot/cargo/cargo-aa68e2db90
+2026-11-09	42699267976	gate	Build	319.0	824	pull_request	dependabot/cargo/cargo-aa68e2db90
+2026-11-09	42699267976	gate	Clippy	47.0	824	pull_request	dependabot/cargo/cargo-aa68e2db90
+2026-11-09	42699267976	gate	Complete job	1.0	824	pull_request	dependabot/cargo/cargo-aa68e2db90
+2026-11-09	42699267976	gate	Dependencies	4.0	824	pull_request	dependabot/cargo/cargo-aa68e2db90
+2026-11-09	42699267976	gate	Format	2.0	824	pull_request	dependabot/cargo/cargo-aa68e2db90
+2026-11-09	42699267976	gate	Install a Secret Service	13.0	824	pull_request	dependabot/cargo/cargo-aa68e2db90
+2026-11-09	42699267976	gate	Install the pinned toolchain	9.0	824	pull_request	dependabot/cargo/cargo-aa68e2db90
+2026-11-09	42699267976	gate	Post Run Swatinem/rust-cache@v2	10.0	824	pull_request	dependabot/cargo/cargo-aa68e2db90
+2026-11-09	42699267976	gate	Post Run actions/checkout@v7	0.0	824	pull_request	dependabot/cargo/cargo-aa68e2db90
+2026-11-09	42699267976	gate	Run Swatinem/rust-cache@v2	8.0	824	pull_request	dependabot/cargo/cargo-aa68e2db90
+2026-11-09	42699267976	gate	Run actions/checkout@v7	6.0	824	pull_request	dependabot/cargo/cargo-aa68e2db90
+2026-11-09	42699267976	gate	Run taiki-e/install-action@v2	0.0	824	pull_request	dependabot/cargo/cargo-aa68e2db90
+2026-11-09	42699267976	gate	Run taiki-e/install-action@v2	1.0	824	pull_request	dependabot/cargo/cargo-aa68e2db90
+2026-11-09	42699267976	gate	Set up job	0.0	824	pull_request	dependabot/cargo/cargo-aa68e2db90
+2026-11-09	42699267976	gate	Test, with the keyring round trip against an unlocked gnome-keyring	384.0	824	pull_request	dependabot/cargo/cargo-aa68e2db90
+2026-11-09	42699267976	gate	The architecture check	4.0	824	pull_request	dependabot/cargo/cargo-aa68e2db90
+2026-11-09	42699267976	gate	The docs check	2.0	824	pull_request	dependabot/cargo/cargo-aa68e2db90
+2026-11-09	42699267976	gate	The feature graphs	3.0	824	pull_request	dependabot/cargo/cargo-aa68e2db90
+2026-11-09	42699267976	gate	The registry check	0.0	824	pull_request	dependabot/cargo/cargo-aa68e2db90
+2026-11-09	42699267976	gate	The trade check	5.0	824	pull_request	dependabot/cargo/cargo-aa68e2db90
+2026-11-09	42699267976	gate	The tree after the tests	0.0	824	pull_request	dependabot/cargo/cargo-aa68e2db90
+2026-11-09	42703079665	breakers	Complete job	0.0	566	push	claude/funny-hamilton-g33l0g
+2026-11-09	42703079665	breakers	Install the pinned toolchain	8.0	566	push	claude/funny-hamilton-g33l0g
+2026-11-09	42703079665	breakers	Post Run actions/checkout@v7	0.0	566	push	claude/funny-hamilton-g33l0g
+2026-11-09	42703079665	breakers	Run actions/checkout@v7	5.0	566	push	claude/funny-hamilton-g33l0g
+2026-11-09	42703079665	breakers	Set up job	1.0	566	push	claude/funny-hamilton-g33l0g
+2026-11-09	42703079665	breakers	The architecture check's breakers	280.0	566	push	claude/funny-hamilton-g33l0g
+2026-11-09	42703079665	breakers	The docs check's breakers	85.0	566	push	claude/funny-hamilton-g33l0g
+2026-11-09	42703079665	breakers	The gate's breakers	20.0	566	push	claude/funny-hamilton-g33l0g
+2026-11-09	42703079665	breakers	The mutants comparison's breakers	1.0	566	push	claude/funny-hamilton-g33l0g
+2026-11-09	42703079665	breakers	The preflight's breakers	1.0	566	push	claude/funny-hamilton-g33l0g
+2026-11-09	42703079665	breakers	The registry check's breakers	2.0	566	push	claude/funny-hamilton-g33l0g
+2026-11-09	42703079665	breakers	The trade check's breakers	27.0	566	push	claude/funny-hamilton-g33l0g
+2026-11-09	42703079665	doc	Complete job	0.0	566	push	claude/funny-hamilton-g33l0g
+2026-11-09	42703079665	doc	Install the pinned toolchain	11.0	566	push	claude/funny-hamilton-g33l0g
+2026-11-09	42703079665	doc	Post Run Swatinem/rust-cache@v2	0.0	566	push	claude/funny-hamilton-g33l0g
+2026-11-09	42703079665	doc	Post Run actions/checkout@v7	0.0	566	push	claude/funny-hamilton-g33l0g
+2026-11-09	42703079665	doc	Run Swatinem/rust-cache@v2	15.0	566	push	claude/funny-hamilton-g33l0g
+2026-11-09	42703079665	doc	Run actions/checkout@v7	3.0	566	push	claude/funny-hamilton-g33l0g
+2026-11-09	42703079665	doc	Set up job	1.0	566	push	claude/funny-hamilton-g33l0g
+2026-11-09	42703079665	doc	The doc stage	10.0	566	push	claude/funny-hamilton-g33l0g
+2026-11-09	42703079665	gate	Build	94.0	566	push	claude/funny-hamilton-g33l0g
+2026-11-09	42703079665	gate	Clippy	19.0	566	push	claude/funny-hamilton-g33l0g
+2026-11-09	42703079665	gate	Complete job	0.0	566	push	claude/funny-hamilton-g33l0g
+2026-11-09	42703079665	gate	Dependencies	4.0	566	push	claude/funny-hamilton-g33l0g
+2026-11-09	42703079665	gate	Format	2.0	566	push	claude/funny-hamilton-g33l0g
+2026-11-09	42703079665	gate	Install a Secret Service	17.0	566	push	claude/funny-hamilton-g33l0g
+2026-11-09	42703079665	gate	Install the pinned toolchain	10.0	566	push	claude/funny-hamilton-g33l0g
+2026-11-09	42703079665	gate	Post Run Swatinem/rust-cache@v2	1.0	566	push	claude/funny-hamilton-g33l0g
+2026-11-09	42703079665	gate	Post Run actions/checkout@v7	0.0	566	push	claude/funny-hamilton-g33l0g
+2026-11-09	42703079665	gate	Run Swatinem/rust-cache@v2	8.0	566	push	claude/funny-hamilton-g33l0g
+2026-11-09	42703079665	gate	Run actions/checkout@v7	7.0	566	push	claude/funny-hamilton-g33l0g
+2026-11-09	42703079665	gate	Run taiki-e/install-action@v2	0.0	566	push	claude/funny-hamilton-g33l0g
+2026-11-09	42703079665	gate	Run taiki-e/install-action@v2	0.0	566	push	claude/funny-hamilton-g33l0g
+2026-11-09	42703079665	gate	Set up job	1.0	566	push	claude/funny-hamilton-g33l0g
+2026-11-09	42703079665	gate	Test, with the keyring round trip against an unlocked gnome-keyring	383.0	566	push	claude/funny-hamilton-g33l0g
+2026-11-09	42703079665	gate	The architecture check	3.0	566	push	claude/funny-hamilton-g33l0g
+2026-11-09	42703079665	gate	The docs check	2.0	566	push	claude/funny-hamilton-g33l0g
+2026-11-09	42703079665	gate	The feature graphs	2.0	566	push	claude/funny-hamilton-g33l0g
+2026-11-09	42703079665	gate	The registry check	0.0	566	push	claude/funny-hamilton-g33l0g
+2026-11-09	42703079665	gate	The trade check	6.0	566	push	claude/funny-hamilton-g33l0g
+2026-11-09	42703079665	gate	The tree after the tests	0.0	566	push	claude/funny-hamilton-g33l0g
+2026-11-09	42712558733	breakers	Complete job	0.0	467	push	main
+2026-11-09	42712558733	breakers	Install the pinned toolchain	0.0	467	push	main
+2026-11-09	42712558733	breakers	Post Run actions/checkout@v7	1.0	467	push	main
+2026-11-09	42712558733	breakers	Run actions/checkout@v7	1.0	467	push	main
+2026-11-09	42712558733	breakers	Set up job	1.0	467	push	main
+2026-11-09	42712558733	breakers	The architecture check's breakers	304.0	467	push	main
+2026-11-09	42712558733	breakers	The docs check's breakers	113.0	467	push	main
+2026-11-09	42712558733	breakers	The gate's breakers	19.0	467	push	main
+2026-11-09	42712558733	breakers	The mutants comparison's breakers	0.0	467	push	main
+2026-11-09	42712558733	breakers	The preflight's breakers	0.0	467	push	main
+2026-11-09	42712558733	breakers	The registry check's breakers	1.0	467	push	main
+2026-11-09	42712558733	breakers	The trade check's breakers	21.0	467	push	main
+2026-11-09	42712558733	doc	Complete job	0.0	467	push	main
+2026-11-09	42712558733	doc	Install the pinned toolchain	8.0	467	push	main
+2026-11-09	42712558733	doc	Post Run Swatinem/rust-cache@v2	0.0	467	push	main
+2026-11-09	42712558733	doc	Post Run actions/checkout@v7	0.0	467	push	main
+2026-11-09	42712558733	doc	Run Swatinem/rust-cache@v2	3.0	467	push	main
+2026-11-09	42712558733	doc	Run actions/checkout@v7	4.0	467	push	main
+2026-11-09	42712558733	doc	Set up job	0.0	467	push	main
+2026-11-09	42712558733	doc	The doc stage	9.0	467	push	main
+2026-11-09	42712558733	gate	Build	0.0	467	push	main
+2026-11-09	42712558733	gate	Clippy	0.0	467	push	main
+2026-11-09	42712558733	gate	Complete job	0.0	467	push	main
+2026-11-09	42712558733	gate	Dependencies	1.0	467	push	main
+2026-11-09	42712558733	gate	Format	2.0	467	push	main
+2026-11-09	42712558733	gate	Install a Secret Service	0.0	467	push	main
+2026-11-09	42712558733	gate	Install the pinned toolchain	0.0	467	push	main
+2026-11-09	42712558733	gate	Post Run actions/checkout@v7	0.0	467	push	main
+2026-11-09	42712558733	gate	Run Swatinem/rust-cache@v2	0.0	467	push	main
+2026-11-09	42712558733	gate	Run actions/checkout@v7	1.0	467	push	main
+2026-11-09	42712558733	gate	Run taiki-e/install-action@v2	0.0	467	push	main
+2026-11-09	42712558733	gate	Run taiki-e/install-action@v2	1.0	467	push	main
+2026-11-09	42712558733	gate	Set up job	2.0	467	push	main
+2026-11-09	42712558733	gate	Test, with the keyring round trip against an unlocked gnome-keyring	122.0	467	push	main
+2026-11-09	42712558733	gate	The architecture check	3.0	467	push	main
+2026-11-09	42712558733	gate	The docs check	2.0	467	push	main
+2026-11-09	42712558733	gate	The feature graphs	2.0	467	push	main
+2026-11-09	42712558733	gate	The registry check	0.0	467	push	main
+2026-11-09	42712558733	gate	The trade check	4.0	467	push	main
+2026-11-09	42712558733	gate	The tree after the tests	0.0	467	push	main
+2026-11-10	42908208031	breakers	Complete job	0.0	615	push	main
+2026-11-10	42908208031	breakers	Install the pinned toolchain	0.0	615	push	main
+2026-11-10	42908208031	breakers	Post Run actions/checkout@v7	0.0	615	push	main
+2026-11-10	42908208031	breakers	Run actions/checkout@v7	1.0	615	push	main
+2026-11-10	42908208031	breakers	Set up job	1.0	615	push	main
+2026-11-10	42908208031	breakers	The architecture check's breakers	411.0	615	push	main
+2026-11-10	42908208031	breakers	The commit hooks' breakers	9.0	615	push	main
+2026-11-10	42908208031	breakers	The docs check's breakers	133.0	615	push	main
+2026-11-10	42908208031	breakers	The gate's breakers	29.0	615	push	main
+2026-11-10	42908208031	breakers	The mutants comparison's breakers	1.0	615	push	main
+2026-11-10	42908208031	breakers	The preflight's breakers	0.0	615	push	main
+2026-11-10	42908208031	breakers	The registry check's breakers	3.0	615	push	main
+2026-11-10	42908208031	breakers	The trade check's breakers	21.0	615	push	main
+2026-11-10	42908208031	doc	Complete job	0.0	615	push	main
+2026-11-10	42908208031	doc	Install the pinned toolchain	9.0	615	push	main
+2026-11-10	42908208031	doc	Post Run Swatinem/rust-cache@v2	1.0	615	push	main
+2026-11-10	42908208031	doc	Post Run actions/checkout@v7	0.0	615	push	main
+2026-11-10	42908208031	doc	Run Swatinem/rust-cache@v2	4.0	615	push	main
+2026-11-10	42908208031	doc	Run actions/checkout@v7	4.0	615	push	main
+2026-11-10	42908208031	doc	Set up job	1.0	615	push	main
+2026-11-10	42908208031	doc	The doc stage	10.0	615	push	main
+2026-11-10	42908208031	gate	Build	11.0	615	push	main
+2026-11-10	42908208031	gate	Clippy	7.0	615	push	main
+2026-11-10	42908208031	gate	Complete job	0.0	615	push	main
+2026-11-10	42908208031	gate	Dependencies	1.0	615	push	main
+2026-11-10	42908208031	gate	Format	3.0	615	push	main
+2026-11-10	42908208031	gate	Install a Secret Service	0.0	615	push	main
+2026-11-10	42908208031	gate	Install the pinned toolchain	0.0	615	push	main
+2026-11-10	42908208031	gate	Post Run actions/checkout@v7	0.0	615	push	main
+2026-11-10	42908208031	gate	Run Swatinem/rust-cache@v2	0.0	615	push	main
+2026-11-10	42908208031	gate	Run actions/checkout@v7	1.0	615	push	main
+2026-11-10	42908208031	gate	Run taiki-e/install-action@v2	0.0	615	push	main
+2026-11-10	42908208031	gate	Run taiki-e/install-action@v2	1.0	615	push	main
+2026-11-10	42908208031	gate	Set up job	2.0	615	push	main
+2026-11-10	42908208031	gate	Test, with the keyring round trip against an unlocked gnome-keyring	175.0	615	push	main
+2026-11-10	42908208031	gate	The architecture check	4.0	615	push	main
+2026-11-10	42908208031	gate	The docs check	2.0	615	push	main
+2026-11-10	42908208031	gate	The feature graphs	3.0	615	push	main
+2026-11-10	42908208031	gate	The registry check	0.0	615	push	main
+2026-11-10	42908208031	gate	The trade check	5.0	615	push	main
+2026-11-10	42908208031	gate	The tree after the tests	0.0	615	push	main
+2026-11-11	43055460878	doc	Complete job	0.0	113	push	main
+2026-11-11	43055460878	doc	Install the pinned toolchain	9.0	113	push	main
+2026-11-11	43055460878	doc	Post Run Swatinem/rust-cache@v2	0.0	113	push	main
+2026-11-11	43055460878	doc	Post Run actions/checkout@v7	0.0	113	push	main
+2026-11-11	43055460878	doc	Run Swatinem/rust-cache@v2	3.0	113	push	main
+2026-11-11	43055460878	doc	Run actions/checkout@v7	3.0	113	push	main
+2026-11-11	43055460878	doc	Set up job	1.0	113	push	main
+2026-11-11	43055460878	doc	The doc stage	11.0	113	push	main
+2026-11-11	43084508445	breakers	Complete job	0.0	600	push	main
+2026-11-11	43084508445	breakers	Install the pinned toolchain	0.0	600	push	main
+2026-11-11	43084508445	breakers	Post Run actions/checkout@v7	0.0	600	push	main
+2026-11-11	43084508445	breakers	Run actions/checkout@v7	0.0	600	push	main
+2026-11-11	43084508445	breakers	Set up job	1.0	600	push	main
+2026-11-11	43084508445	breakers	The architecture check's breakers	402.0	600	push	main
+2026-11-11	43084508445	breakers	The commit hooks' breakers	4.0	600	push	main
+2026-11-11	43084508445	breakers	The docs check's breakers	131.0	600	push	main
+2026-11-11	43084508445	breakers	The gate's breakers	29.0	600	push	main
+2026-11-11	43084508445	breakers	The mutants comparison's breakers	0.0	600	push	main
+2026-11-11	43084508445	breakers	The preflight's breakers	1.0	600	push	main
+2026-11-11	43084508445	breakers	The registry check's breakers	3.0	600	push	main
+2026-11-11	43084508445	breakers	The trade check's breakers	22.0	600	push	main
+2026-11-11	43084508445	doc	Complete job	0.0	600	push	main
+2026-11-11	43084508445	doc	Install the pinned toolchain	9.0	600	push	main
+2026-11-11	43084508445	doc	Post Run Swatinem/rust-cache@v2	0.0	600	push	main
+2026-11-11	43084508445	doc	Post Run actions/checkout@v7	1.0	600	push	main
+2026-11-11	43084508445	doc	Run Swatinem/rust-cache@v2	3.0	600	push	main
+2026-11-11	43084508445	doc	Run actions/checkout@v7	4.0	600	push	main
+2026-11-11	43084508445	doc	Set up job	0.0	600	push	main
+2026-11-11	43084508445	doc	The doc stage	11.0	600	push	main
+2026-11-11	43084508445	gate	Build	1.0	600	push	main
+2026-11-11	43084508445	gate	Clippy	0.0	600	push	main
+2026-11-11	43084508445	gate	Complete job	0.0	600	push	main
+2026-11-11	43084508445	gate	Dependencies	0.0	600	push	main
+2026-11-11	43084508445	gate	Format	1.0	600	push	main
+2026-11-11	43084508445	gate	Install a Secret Service	0.0	600	push	main
+2026-11-11	43084508445	gate	Install the pinned toolchain	1.0	600	push	main
+2026-11-11	43084508445	gate	Post Run actions/checkout@v7	0.0	600	push	main
+2026-11-11	43084508445	gate	Run Swatinem/rust-cache@v2	0.0	600	push	main
+2026-11-11	43084508445	gate	Run actions/checkout@v7	0.0	600	push	main
+2026-11-11	43084508445	gate	Run taiki-e/install-action@v2	0.0	600	push	main
+2026-11-11	43084508445	gate	Run taiki-e/install-action@v2	1.0	600	push	main
+2026-11-11	43084508445	gate	Set up job	2.0	600	push	main
+2026-11-11	43084508445	gate	Test, with the keyring round trip against an unlocked gnome-keyring	125.0	600	push	main
+2026-11-11	43084508445	gate	The architecture check	3.0	600	push	main
+2026-11-11	43084508445	gate	The docs check	2.0	600	push	main
+2026-11-11	43084508445	gate	The feature graphs	2.0	600	push	main
+2026-11-11	43084508445	gate	The registry check	0.0	600	push	main
+2026-11-11	43084508445	gate	The trade check	5.0	600	push	main
+2026-11-11	43084508445	gate	The tree after the tests	0.0	600	push	main
+2026-11-17	44114839146	breakers	Complete job	0.0	559	push	main
+2026-11-17	44114839146	breakers	Install the pinned toolchain	7.0	559	push	main
+2026-11-17	44114839146	breakers	Post Run actions/checkout@v7	0.0	559	push	main
+2026-11-17	44114839146	breakers	Run actions/checkout@v7	6.0	559	push	main
+2026-11-17	44114839146	breakers	Set up job	0.0	559	push	main
+2026-11-17	44114839146	breakers	The architecture check's breakers	280.0	559	push	main
+2026-11-17	44114839146	breakers	The commit hooks' breakers	4.0	559	push	main
+2026-11-17	44114839146	breakers	The docs check's breakers	74.0	559	push	main
+2026-11-17	44114839146	breakers	The gate's breakers	28.0	559	push	main
+2026-11-17	44114839146	breakers	The mutants comparison's breakers	1.0	559	push	main
+2026-11-17	44114839146	breakers	The preflight's breakers	0.0	559	push	main
+2026-11-17	44114839146	breakers	The registry check's breakers	3.0	559	push	main
+2026-11-17	44114839146	breakers	The trade check's breakers	33.0	559	push	main
+2026-11-17	44114839146	doc	Complete job	0.0	559	push	main
+2026-11-17	44114839146	doc	Install the pinned toolchain	8.0	559	push	main
+2026-11-17	44114839146	doc	Post Run Swatinem/rust-cache@v2	0.0	559	push	main
+2026-11-17	44114839146	doc	Post Run actions/checkout@v7	1.0	559	push	main
+2026-11-17	44114839146	doc	Run Swatinem/rust-cache@v2	5.0	559	push	main
+2026-11-17	44114839146	doc	Run actions/checkout@v7	5.0	559	push	main
+2026-11-17	44114839146	doc	Set up job	1.0	559	push	main
+2026-11-17	44114839146	doc	The doc stage	11.0	559	push	main
+2026-11-17	44114839146	gate	Build	78.0	559	push	main
+2026-11-17	44114839146	gate	Clippy	17.0	559	push	main
+2026-11-17	44114839146	gate	Complete job	0.0	559	push	main
+2026-11-17	44114839146	gate	Dependencies	4.0	559	push	main
+2026-11-17	44114839146	gate	Format	2.0	559	push	main
+2026-11-17	44114839146	gate	Install a Secret Service	29.0	559	push	main
+2026-11-17	44114839146	gate	Install the pinned toolchain	10.0	559	push	main
+2026-11-17	44114839146	gate	Post Run Swatinem/rust-cache@v2	0.0	559	push	main
+2026-11-17	44114839146	gate	Post Run actions/checkout@v7	1.0	559	push	main
+2026-11-17	44114839146	gate	Run Swatinem/rust-cache@v2	13.0	559	push	main
+2026-11-17	44114839146	gate	Run actions/checkout@v7	7.0	559	push	main
+2026-11-17	44114839146	gate	Run taiki-e/install-action@v2	1.0	559	push	main
+2026-11-17	44114839146	gate	Run taiki-e/install-action@v2	1.0	559	push	main
+2026-11-17	44114839146	gate	Set up job	1.0	559	push	main
+2026-11-17	44114839146	gate	Test, with the keyring round trip against an unlocked gnome-keyring	376.0	559	push	main
+2026-11-17	44114839146	gate	The architecture check	3.0	559	push	main
+2026-11-17	44114839146	gate	The docs check	2.0	559	push	main
+2026-11-17	44114839146	gate	The feature graphs	2.0	559	push	main
+2026-11-17	44114839146	gate	The registry check	0.0	559	push	main
+2026-11-17	44114839146	gate	The trade check	5.0	559	push	main
+2026-11-17	44114839146	gate	The tree after the tests	0.0	559	push	main
+2026-11-17	44168016328	doc	Complete job	0.0	361	push	main
+2026-11-17	44168016328	doc	Install the pinned toolchain	9.0	361	push	main
+2026-11-17	44168016328	doc	Post Run Swatinem/rust-cache@v2	0.0	361	push	main
+2026-11-17	44168016328	doc	Post Run actions/checkout@v7	0.0	361	push	main
+2026-11-17	44168016328	doc	Run Swatinem/rust-cache@v2	20.0	361	push	main
+2026-11-17	44168016328	doc	Run actions/checkout@v7	8.0	361	push	main
+2026-11-17	44168016328	doc	Set up job	4.0	361	push	main
+2026-11-17	44168016328	doc	The doc stage	8.0	361	push	main
+2026-11-19	44528554802	breakers	Complete job	1.0	647	push	main
+2026-11-19	44528554802	breakers	Install the pinned toolchain	7.0	647	push	main
+2026-11-19	44528554802	breakers	Post Run actions/checkout@v7	0.0	647	push	main
+2026-11-19	44528554802	breakers	Run actions/checkout@v7	5.0	647	push	main
+2026-11-19	44528554802	breakers	Set up job	1.0	647	push	main
+2026-11-19	44528554802	breakers	The architecture check's breakers	278.0	647	push	main
+2026-11-19	44528554802	breakers	The commit hooks' breakers	5.0	647	push	main
+2026-11-19	44528554802	breakers	The docs check's breakers	78.0	647	push	main
+2026-11-19	44528554802	breakers	The gate's breakers	25.0	647	push	main
+2026-11-19	44528554802	breakers	The mutants comparison's breakers	0.0	647	push	main
+2026-11-19	44528554802	breakers	The preflight's breakers	0.0	647	push	main
+2026-11-19	44528554802	breakers	The registry check's breakers	3.0	647	push	main
+2026-11-19	44528554802	breakers	The trade check's breakers	18.0	647	push	main
+2026-11-19	44528554802	doc	Complete job	0.0	647	push	main
+2026-11-19	44528554802	doc	Install the pinned toolchain	9.0	647	push	main
+2026-11-19	44528554802	doc	Post Run Swatinem/rust-cache@v2	0.0	647	push	main
+2026-11-19	44528554802	doc	Post Run actions/checkout@v7	0.0	647	push	main
+2026-11-19	44528554802	doc	Run Swatinem/rust-cache@v2	6.0	647	push	main
+2026-11-19	44528554802	doc	Run actions/checkout@v7	3.0	647	push	main
+2026-11-19	44528554802	doc	Set up job	1.0	647	push	main
+2026-11-19	44528554802	doc	The doc stage	8.0	647	push	main
+2026-11-19	44528554802	gate	Build	97.0	647	push	main
+2026-11-19	44528554802	gate	Clippy	21.0	647	push	main
+2026-11-19	44528554802	gate	Complete job	0.0	647	push	main
+2026-11-19	44528554802	gate	Dependencies	3.0	647	push	main
+2026-11-19	44528554802	gate	Format	3.0	647	push	main
+2026-11-19	44528554802	gate	Install a Secret Service	17.0	647	push	main
+2026-11-19	44528554802	gate	Install the pinned toolchain	9.0	647	push	main
+2026-11-19	44528554802	gate	Post Run Swatinem/rust-cache@v2	0.0	647	push	main
+2026-11-19	44528554802	gate	Post Run actions/checkout@v7	1.0	647	push	main
+2026-11-19	44528554802	gate	Run Swatinem/rust-cache@v2	9.0	647	push	main
+2026-11-19	44528554802	gate	Run actions/checkout@v7	7.0	647	push	main
+2026-11-19	44528554802	gate	Run taiki-e/install-action@v2	1.0	647	push	main
+2026-11-19	44528554802	gate	Run taiki-e/install-action@v2	1.0	647	push	main
+2026-11-19	44528554802	gate	Set up job	2.0	647	push	main
+2026-11-19	44528554802	gate	Test, with the keyring round trip against an unlocked gnome-keyring	453.0	647	push	main
+2026-11-19	44528554802	gate	The architecture check	4.0	647	push	main
+2026-11-19	44528554802	gate	The docs check	2.0	647	push	main
+2026-11-19	44528554802	gate	The feature graphs	3.0	647	push	main
+2026-11-19	44528554802	gate	The registry check	0.0	647	push	main
+2026-11-19	44528554802	gate	The trade check	6.0	647	push	main
+2026-11-19	44528554802	gate	The tree after the tests	1.0	647	push	main
+2026-11-19	44537913430	breakers	Complete job	0.0	657	push	main
+2026-11-19	44537913430	breakers	Install the pinned toolchain	8.0	657	push	main
+2026-11-19	44537913430	breakers	Post Run actions/checkout@v7	0.0	657	push	main
+2026-11-19	44537913430	breakers	Run actions/checkout@v7	7.0	657	push	main
+2026-11-19	44537913430	breakers	Set up job	0.0	657	push	main
+2026-11-19	44537913430	breakers	The architecture check's breakers	411.0	657	push	main
+2026-11-19	44537913430	breakers	The commit hooks' breakers	5.0	657	push	main
+2026-11-19	44537913430	breakers	The docs check's breakers	99.0	657	push	main
+2026-11-19	44537913430	breakers	The gate's breakers	31.0	657	push	main
+2026-11-19	44537913430	breakers	The mutants comparison's breakers	1.0	657	push	main
+2026-11-19	44537913430	breakers	The preflight's breakers	0.0	657	push	main
+2026-11-19	44537913430	breakers	The registry check's breakers	3.0	657	push	main
+2026-11-19	44537913430	breakers	The trade check's breakers	27.0	657	push	main
+2026-11-19	44537913430	doc	Complete job	0.0	657	push	main
+2026-11-19	44537913430	doc	Install the pinned toolchain	8.0	657	push	main
+2026-11-19	44537913430	doc	Post Run Swatinem/rust-cache@v2	0.0	657	push	main
+2026-11-19	44537913430	doc	Post Run actions/checkout@v7	1.0	657	push	main
+2026-11-19	44537913430	doc	Run Swatinem/rust-cache@v2	4.0	657	push	main
+2026-11-19	44537913430	doc	Run actions/checkout@v7	3.0	657	push	main
+2026-11-19	44537913430	doc	Set up job	1.0	657	push	main
+2026-11-19	44537913430	doc	The doc stage	9.0	657	push	main
+2026-11-19	44537913430	gate	Build	102.0	657	push	main
+2026-11-19	44537913430	gate	Clippy	21.0	657	push	main
+2026-11-19	44537913430	gate	Complete job	0.0	657	push	main
+2026-11-19	44537913430	gate	Dependencies	3.0	657	push	main
+2026-11-19	44537913430	gate	Format	2.0	657	push	main
+2026-11-19	44537913430	gate	Install a Secret Service	20.0	657	push	main
+2026-11-19	44537913430	gate	Install the pinned toolchain	9.0	657	push	main
+2026-11-19	44537913430	gate	Post Run Swatinem/rust-cache@v2	1.0	657	push	main
+2026-11-19	44537913430	gate	Post Run actions/checkout@v7	0.0	657	push	main
+2026-11-19	44537913430	gate	Run Swatinem/rust-cache@v2	7.0	657	push	main
+2026-11-19	44537913430	gate	Run actions/checkout@v7	7.0	657	push	main
+2026-11-19	44537913430	gate	Run taiki-e/install-action@v2	0.0	657	push	main
+2026-11-19	44537913430	gate	Run taiki-e/install-action@v2	1.0	657	push	main
+2026-11-19	44537913430	gate	Set up job	1.0	657	push	main
+2026-11-19	44537913430	gate	Test, with the keyring round trip against an unlocked gnome-keyring	462.0	657	push	main
+2026-11-19	44537913430	gate	The architecture check	4.0	657	push	main
+2026-11-19	44537913430	gate	The docs check	2.0	657	push	main
+2026-11-19	44537913430	gate	The feature graphs	2.0	657	push	main
+2026-11-19	44537913430	gate	The registry check	0.0	657	push	main
+2026-11-19	44537913430	gate	The trade check	6.0	657	push	main
+2026-11-19	44537913430	gate	The tree after the tests	1.0	657	push	main
+2026-11-19	44604602332	doc	Complete job	0.0	183	push	main
+2026-11-19	44604602332	doc	Install the pinned toolchain	8.0	183	push	main
+2026-11-19	44604602332	doc	Post Run Swatinem/rust-cache@v2	0.0	183	push	main
+2026-11-19	44604602332	doc	Post Run actions/checkout@v7	0.0	183	push	main
+2026-11-19	44604602332	doc	Run Swatinem/rust-cache@v2	4.0	183	push	main
+2026-11-19	44604602332	doc	Run actions/checkout@v7	2.0	183	push	main
+2026-11-19	44604602332	doc	Set up job	1.0	183	push	main
+2026-11-19	44604602332	doc	The doc stage	9.0	183	push	main
+2026-11-21	44858147203	breakers	Complete job	0.0	607	pull_request	dependabot/cargo/cargo-7144770bb6
+2026-11-21	44858147203	breakers	Install the pinned toolchain	9.0	607	pull_request	dependabot/cargo/cargo-7144770bb6
+2026-11-21	44858147203	breakers	Post Run actions/checkout@v7	0.0	607	pull_request	dependabot/cargo/cargo-7144770bb6
+2026-11-21	44858147203	breakers	Run actions/checkout@v7	6.0	607	pull_request	dependabot/cargo/cargo-7144770bb6
+2026-11-21	44858147203	breakers	Set up job	0.0	607	pull_request	dependabot/cargo/cargo-7144770bb6
+2026-11-21	44858147203	breakers	The architecture check's breakers	271.0	607	pull_request	dependabot/cargo/cargo-7144770bb6
+2026-11-21	44858147203	breakers	The commit hooks' breakers	4.0	607	pull_request	dependabot/cargo/cargo-7144770bb6
+2026-11-21	44858147203	breakers	The docs check's breakers	91.0	607	pull_request	dependabot/cargo/cargo-7144770bb6
+2026-11-21	44858147203	breakers	The gate's breakers	23.0	607	pull_request	dependabot/cargo/cargo-7144770bb6
+2026-11-21	44858147203	breakers	The mutants comparison's breakers	1.0	607	pull_request	dependabot/cargo/cargo-7144770bb6
+2026-11-21	44858147203	breakers	The preflight's breakers	0.0	607	pull_request	dependabot/cargo/cargo-7144770bb6
+2026-11-21	44858147203	breakers	The registry check's breakers	3.0	607	pull_request	dependabot/cargo/cargo-7144770bb6
+2026-11-21	44858147203	breakers	The trade check's breakers	19.0	607	pull_request	dependabot/cargo/cargo-7144770bb6
+2026-11-21	44858147203	doc	Complete job	0.0	607	pull_request	dependabot/cargo/cargo-7144770bb6
+2026-11-21	44858147203	doc	Install the pinned toolchain	8.0	607	pull_request	dependabot/cargo/cargo-7144770bb6
+2026-11-21	44858147203	doc	Post Run Swatinem/rust-cache@v2	3.0	607	pull_request	dependabot/cargo/cargo-7144770bb6
+2026-11-21	44858147203	doc	Post Run actions/checkout@v7	0.0	607	pull_request	dependabot/cargo/cargo-7144770bb6
+2026-11-21	44858147203	doc	Run Swatinem/rust-cache@v2	5.0	607	pull_request	dependabot/cargo/cargo-7144770bb6
+2026-11-21	44858147203	doc	Run actions/checkout@v7	5.0	607	pull_request	dependabot/cargo/cargo-7144770bb6
+2026-11-21	44858147203	doc	Set up job	1.0	607	pull_request	dependabot/cargo/cargo-7144770bb6
+2026-11-21	44858147203	doc	The doc stage	52.0	607	pull_request	dependabot/cargo/cargo-7144770bb6
+2026-11-21	44858147203	gate	Build	143.0	607	pull_request	dependabot/cargo/cargo-7144770bb6
+2026-11-21	44858147203	gate	Clippy	22.0	607	pull_request	dependabot/cargo/cargo-7144770bb6
+2026-11-21	44858147203	gate	Complete job	0.0	607	pull_request	dependabot/cargo/cargo-7144770bb6
+2026-11-21	44858147203	gate	Dependencies	2.0	607	pull_request	dependabot/cargo/cargo-7144770bb6
+2026-11-21	44858147203	gate	Format	1.0	607	pull_request	dependabot/cargo/cargo-7144770bb6
+2026-11-21	44858147203	gate	Install a Secret Service	30.0	607	pull_request	dependabot/cargo/cargo-7144770bb6
+2026-11-21	44858147203	gate	Install the pinned toolchain	9.0	607	pull_request	dependabot/cargo/cargo-7144770bb6
+2026-11-21	44858147203	gate	Post Run Swatinem/rust-cache@v2	27.0	607	pull_request	dependabot/cargo/cargo-7144770bb6
+2026-11-21	44858147203	gate	Post Run actions/checkout@v7	0.0	607	pull_request	dependabot/cargo/cargo-7144770bb6
+2026-11-21	44858147203	gate	Run Swatinem/rust-cache@v2	10.0	607	pull_request	dependabot/cargo/cargo-7144770bb6
+2026-11-21	44858147203	gate	Run actions/checkout@v7	8.0	607	pull_request	dependabot/cargo/cargo-7144770bb6
+2026-11-21	44858147203	gate	Run taiki-e/install-action@v2	0.0	607	pull_request	dependabot/cargo/cargo-7144770bb6
+2026-11-21	44858147203	gate	Run taiki-e/install-action@v2	1.0	607	pull_request	dependabot/cargo/cargo-7144770bb6
+2026-11-21	44858147203	gate	Set up job	2.0	607	pull_request	dependabot/cargo/cargo-7144770bb6
+2026-11-21	44858147203	gate	Test, with the keyring round trip against an unlocked gnome-keyring	334.0	607	pull_request	dependabot/cargo/cargo-7144770bb6
+2026-11-21	44858147203	gate	The architecture check	2.0	607	pull_request	dependabot/cargo/cargo-7144770bb6
+2026-11-21	44858147203	gate	The docs check	2.0	607	pull_request	dependabot/cargo/cargo-7144770bb6
+2026-11-21	44858147203	gate	The feature graphs	1.0	607	pull_request	dependabot/cargo/cargo-7144770bb6
+2026-11-21	44858147203	gate	The registry check	1.0	607	pull_request	dependabot/cargo/cargo-7144770bb6
+2026-11-21	44858147203	gate	The trade check	4.0	607	pull_request	dependabot/cargo/cargo-7144770bb6
+2026-11-21	44858147203	gate	The tree after the tests	0.0	607	pull_request	dependabot/cargo/cargo-7144770bb6
+2026-11-23	45181813674	doc	Complete job	0.0	395	push	main
+2026-11-23	45181813674	doc	Install the pinned toolchain	8.0	395	push	main
+2026-11-23	45181813674	doc	Post Run Swatinem/rust-cache@v2	0.0	395	push	main
+2026-11-23	45181813674	doc	Post Run actions/checkout@v7	0.0	395	push	main
+2026-11-23	45181813674	doc	Run Swatinem/rust-cache@v2	6.0	395	push	main
+2026-11-23	45181813674	doc	Run actions/checkout@v7	6.0	395	push	main
+2026-11-23	45181813674	doc	Set up job	2.0	395	push	main
+2026-11-23	45181813674	doc	The doc stage	8.0	395	push	main
+2026-11-23	45191013050	doc	Complete job	0.0	244	push	main
+2026-11-23	45191013050	doc	Install the pinned toolchain	8.0	244	push	main
+2026-11-23	45191013050	doc	Post Run Swatinem/rust-cache@v2	0.0	244	push	main
+2026-11-23	45191013050	doc	Post Run actions/checkout@v7	0.0	244	push	main
+2026-11-23	45191013050	doc	Run Swatinem/rust-cache@v2	3.0	244	push	main
+2026-11-23	45191013050	doc	Run actions/checkout@v7	3.0	244	push	main
+2026-11-23	45191013050	doc	Set up job	0.0	244	push	main
+2026-11-23	45191013050	doc	The doc stage	8.0	244	push	main
+2026-11-23	45280936553	doc	Complete job	0.0	257	push	main
+2026-11-23	45280936553	doc	Install the pinned toolchain	9.0	257	push	main
+2026-11-23	45280936553	doc	Post Run Swatinem/rust-cache@v2	0.0	257	push	main
+2026-11-23	45280936553	doc	Post Run actions/checkout@v7	0.0	257	push	main
+2026-11-23	45280936553	doc	Run Swatinem/rust-cache@v2	4.0	257	push	main
+2026-11-23	45280936553	doc	Run actions/checkout@v7	3.0	257	push	main
+2026-11-23	45280936553	doc	Set up job	1.0	257	push	main
+2026-11-23	45280936553	doc	The doc stage	11.0	257	push	main
+2026-11-25	45520710054	breakers	Complete job	0.0	655	push	main
+2026-11-25	45520710054	breakers	Install the pinned toolchain	0.0	655	push	main
+2026-11-25	45520710054	breakers	Post Run actions/checkout@v7	1.0	655	push	main
+2026-11-25	45520710054	breakers	Run actions/checkout@v7	8.0	655	push	main
+2026-11-25	45520710054	breakers	Set up job	1.0	655	push	main
+2026-11-25	45520710054	breakers	The architecture check's breakers	381.0	655	push	main
+2026-11-25	45520710054	breakers	The commit hooks' breakers	5.0	655	push	main
+2026-11-25	45520710054	breakers	The docs check's breakers	142.0	655	push	main
+2026-11-25	45520710054	breakers	The gate's breakers	78.0	655	push	main
+2026-11-25	45520710054	breakers	The mutants comparison's breakers	0.0	655	push	main
+2026-11-25	45520710054	breakers	The preflight's breakers	0.0	655	push	main
+2026-11-25	45520710054	breakers	The registry check's breakers	3.0	655	push	main
+2026-11-25	45520710054	breakers	The trade check's breakers	30.0	655	push	main
+2026-11-25	45520710054	doc	Complete job	1.0	655	push	main
+2026-11-25	45520710054	doc	Install the pinned toolchain	9.0	655	push	main
+2026-11-25	45520710054	doc	Post Run Swatinem/rust-cache@v2	0.0	655	push	main
+2026-11-25	45520710054	doc	Post Run actions/checkout@v7	0.0	655	push	main
+2026-11-25	45520710054	doc	Run Swatinem/rust-cache@v2	3.0	655	push	main
+2026-11-25	45520710054	doc	Run actions/checkout@v7	3.0	655	push	main
+2026-11-25	45520710054	doc	Set up job	1.0	655	push	main
+2026-11-25	45520710054	doc	The doc stage	9.0	655	push	main
+2026-11-25	45520710054	gate	Build	44.0	655	push	main
+2026-11-25	45520710054	gate	Clippy	12.0	655	push	main
+2026-11-25	45520710054	gate	Complete job	0.0	655	push	main
+2026-11-25	45520710054	gate	Dependencies	1.0	655	push	main
+2026-11-25	45520710054	gate	Format	2.0	655	push	main
+2026-11-25	45520710054	gate	Install a Secret Service	0.0	655	push	main
+2026-11-25	45520710054	gate	Install the pinned toolchain	0.0	655	push	main
+2026-11-25	45520710054	gate	Post Run actions/checkout@v7	0.0	655	push	main
+2026-11-25	45520710054	gate	Run Swatinem/rust-cache@v2	0.0	655	push	main
+2026-11-25	45520710054	gate	Run actions/checkout@v7	9.0	655	push	main
+2026-11-25	45520710054	gate	Run taiki-e/install-action@v2	0.0	655	push	main
+2026-11-25	45520710054	gate	Run taiki-e/install-action@v2	1.0	655	push	main
+2026-11-25	45520710054	gate	Set up job	2.0	655	push	main
+2026-11-25	45520710054	gate	Test, with the keyring round trip against an unlocked gnome-keyring	147.0	655	push	main
+2026-11-25	45520710054	gate	The architecture check	3.0	655	push	main
+2026-11-25	45520710054	gate	The docs check	2.0	655	push	main
+2026-11-25	45520710054	gate	The feature graphs	2.0	655	push	main
+2026-11-25	45520710054	gate	The registry check	0.0	655	push	main
+2026-11-25	45520710054	gate	The trade check	4.0	655	push	main
+2026-11-25	45520710054	gate	The tree after the tests	0.0	655	push	main
+2026-11-25	45539750373	breakers	Complete job	0.0	845	push	main
+2026-11-25	45539750373	breakers	Install the pinned toolchain	0.0	845	push	main
+2026-11-25	45539750373	breakers	Post Run actions/checkout@v7	0.0	845	push	main
+2026-11-25	45539750373	breakers	Run actions/checkout@v7	8.0	845	push	main
+2026-11-25	45539750373	breakers	Set up job	1.0	845	push	main
+2026-11-25	45539750373	breakers	The architecture check's breakers	425.0	845	push	main
+2026-11-25	45539750373	breakers	The commit hooks' breakers	3.0	845	push	main
+2026-11-25	45539750373	breakers	The docs check's breakers	93.0	845	push	main
+2026-11-25	45539750373	breakers	The gate's breakers	88.0	845	push	main
+2026-11-25	45539750373	breakers	The mutants comparison's breakers	1.0	845	push	main
+2026-11-25	45539750373	breakers	The preflight's breakers	1.0	845	push	main
+2026-11-25	45539750373	breakers	The registry check's breakers	3.0	845	push	main
+2026-11-25	45539750373	breakers	The trade check's breakers	40.0	845	push	main
+2026-11-25	45539750373	doc	Complete job	0.0	845	push	main
+2026-11-25	45539750373	doc	Install the pinned toolchain	9.0	845	push	main
+2026-11-25	45539750373	doc	Post Run Swatinem/rust-cache@v2	0.0	845	push	main
+2026-11-25	45539750373	doc	Post Run actions/checkout@v7	0.0	845	push	main
+2026-11-25	45539750373	doc	Run Swatinem/rust-cache@v2	8.0	845	push	main
+2026-11-25	45539750373	doc	Run actions/checkout@v7	7.0	845	push	main
+2026-11-25	45539750373	doc	Set up job	2.0	845	push	main
+2026-11-25	45539750373	doc	The doc stage	8.0	845	push	main
+2026-11-25	45539750373	gate	Build	44.0	845	push	main
+2026-11-25	45539750373	gate	Clippy	18.0	845	push	main
+2026-11-25	45539750373	gate	Complete job	0.0	845	push	main
+2026-11-25	45539750373	gate	Dependencies	1.0	845	push	main
+2026-11-25	45539750373	gate	Format	2.0	845	push	main
+2026-11-25	45539750373	gate	Install a Secret Service	0.0	845	push	main
+2026-11-25	45539750373	gate	Install the pinned toolchain	0.0	845	push	main
+2026-11-25	45539750373	gate	Post Run actions/checkout@v7	1.0	845	push	main
+2026-11-25	45539750373	gate	Run Swatinem/rust-cache@v2	0.0	845	push	main
+2026-11-25	45539750373	gate	Run actions/checkout@v7	243.0	845	push	main
+2026-11-25	45539750373	gate	Run taiki-e/install-action@v2	0.0	845	push	main
+2026-11-25	45539750373	gate	Run taiki-e/install-action@v2	1.0	845	push	main
+2026-11-25	45539750373	gate	Set up job	4.0	845	push	main
+2026-11-25	45539750373	gate	Test, with the keyring round trip against an unlocked gnome-keyring	147.0	845	push	main
+2026-11-25	45539750373	gate	The architecture check	4.0	845	push	main
+2026-11-25	45539750373	gate	The docs check	3.0	845	push	main
+2026-11-25	45539750373	gate	The feature graphs	2.0	845	push	main
+2026-11-25	45539750373	gate	The registry check	0.0	845	push	main
+2026-11-25	45539750373	gate	The trade check	8.0	845	push	main
+2026-11-25	45539750373	gate	The tree after the tests	0.0	845	push	main
+2026-11-27	45945632343	breakers	Complete job	0.0	632	push	main
+2026-11-27	45945632343	breakers	Install the pinned toolchain	0.0	632	push	main
+2026-11-27	45945632343	breakers	Post Run actions/checkout@v7	0.0	632	push	main
+2026-11-27	45945632343	breakers	Run actions/checkout@v7	8.0	632	push	main
+2026-11-27	45945632343	breakers	Set up job	1.0	632	push	main
+2026-11-27	45945632343	breakers	The architecture check's breakers	431.0	632	push	main
+2026-11-27	45945632343	breakers	The commit hooks' breakers	4.0	632	push	main
+2026-11-27	45945632343	breakers	The docs check's breakers	104.0	632	push	main
+2026-11-27	45945632343	breakers	The gate's breakers	33.0	632	push	main
+2026-11-27	45945632343	breakers	The mutants comparison's breakers	1.0	632	push	main
+2026-11-27	45945632343	breakers	The preflight's breakers	0.0	632	push	main
+2026-11-27	45945632343	breakers	The registry check's breakers	3.0	632	push	main
+2026-11-27	45945632343	breakers	The trade check's breakers	35.0	632	push	main
+2026-11-27	45945632343	doc	Complete job	0.0	632	push	main
+2026-11-27	45945632343	doc	Install the pinned toolchain	9.0	632	push	main
+2026-11-27	45945632343	doc	Post Run Swatinem/rust-cache@v2	0.0	632	push	main
+2026-11-27	45945632343	doc	Post Run actions/checkout@v7	1.0	632	push	main
+2026-11-27	45945632343	doc	Run Swatinem/rust-cache@v2	3.0	632	push	main
+2026-11-27	45945632343	doc	Run actions/checkout@v7	3.0	632	push	main
+2026-11-27	45945632343	doc	Set up job	1.0	632	push	main
+2026-11-27	45945632343	doc	The doc stage	11.0	632	push	main
+2026-11-27	45945632343	gate	Build	34.0	632	push	main
+2026-11-27	45945632343	gate	Clippy	12.0	632	push	main
+2026-11-27	45945632343	gate	Complete job	0.0	632	push	main
+2026-11-27	45945632343	gate	Dependencies	1.0	632	push	main
+2026-11-27	45945632343	gate	Format	2.0	632	push	main
+2026-11-27	45945632343	gate	Install a Secret Service	0.0	632	push	main
+2026-11-27	45945632343	gate	Install the pinned toolchain	0.0	632	push	main
+2026-11-27	45945632343	gate	Post Run actions/checkout@v7	0.0	632	push	main
+2026-11-27	45945632343	gate	Run Swatinem/rust-cache@v2	0.0	632	push	main
+2026-11-27	45945632343	gate	Run actions/checkout@v7	8.0	632	push	main
+2026-11-27	45945632343	gate	Run taiki-e/install-action@v2	0.0	632	push	main
+2026-11-27	45945632343	gate	Run taiki-e/install-action@v2	1.0	632	push	main
+2026-11-27	45945632343	gate	Set up job	2.0	632	push	main
+2026-11-27	45945632343	gate	Test, with the keyring round trip against an unlocked gnome-keyring	128.0	632	push	main
+2026-11-27	45945632343	gate	The architecture check	3.0	632	push	main
+2026-11-27	45945632343	gate	The docs check	2.0	632	push	main
+2026-11-27	45945632343	gate	The feature graphs	2.0	632	push	main
+2026-11-27	45945632343	gate	The registry check	0.0	632	push	main
+2026-11-27	45945632343	gate	The trade check	4.0	632	push	main
+2026-11-27	45945632343	gate	The tree after the tests	0.0	632	push	main
+2026-12-02	46979144701	doc	Complete job	0.0	291	push	main
+2026-12-02	46979144701	doc	Install the pinned toolchain	9.0	291	push	main
+2026-12-02	46979144701	doc	Post Run Swatinem/rust-cache@v2	0.0	291	push	main
+2026-12-02	46979144701	doc	Post Run actions/checkout@v7	0.0	291	push	main
+2026-12-02	46979144701	doc	Run Swatinem/rust-cache@v2	3.0	291	push	main
+2026-12-02	46979144701	doc	Run actions/checkout@v7	4.0	291	push	main
+2026-12-02	46979144701	doc	Set up job	1.0	291	push	main
+2026-12-02	46979144701	doc	The doc stage	11.0	291	push	main
+2026-12-02	46979144701	gate	Build	36.0	291	push	main
+2026-12-02	46979144701	gate	Clippy	13.0	291	push	main
+2026-12-02	46979144701	gate	Complete job	0.0	291	push	main
+2026-12-02	46979144701	gate	Dependencies	1.0	291	push	main
+2026-12-02	46979144701	gate	Format	2.0	291	push	main
+2026-12-02	46979144701	gate	Install a Secret Service	0.0	291	push	main
+2026-12-02	46979144701	gate	Install the pinned toolchain	2.0	291	push	main
+2026-12-02	46979144701	gate	Post Run actions/checkout@v7	0.0	291	push	main
+2026-12-02	46979144701	gate	Run Swatinem/rust-cache@v2	0.0	291	push	main
+2026-12-02	46979144701	gate	Run actions/checkout@v7	7.0	291	push	main
+2026-12-02	46979144701	gate	Run taiki-e/install-action@v2	0.0	291	push	main
+2026-12-02	46979144701	gate	Run taiki-e/install-action@v2	1.0	291	push	main
+2026-12-02	46979144701	gate	Set up job	3.0	291	push	main
+2026-12-02	46979144701	gate	Test, with the keyring round trip against an unlocked gnome-keyring	155.0	291	push	main
+2026-12-02	46979144701	gate	The architecture check	5.0	291	push	main
+2026-12-02	46979144701	gate	The docs check	1.0	291	push	main
+2026-12-02	46979144701	gate	The feature graphs	2.0	291	push	main
+2026-12-02	46979144701	gate	The registry check	0.0	291	push	main
+2026-12-02	46979144701	gate	The trade check	4.0	291	push	main
+2026-12-02	46979144701	gate	The tree after the tests	1.0	291	push	main
+2026-12-03	47090404626	doc	Complete job	0.0	620	push	hindsight
+2026-12-03	47090404626	doc	Install the pinned toolchain	10.0	620	push	hindsight
+2026-12-03	47090404626	doc	Post Run Swatinem/rust-cache@v2	0.0	620	push	hindsight
+2026-12-03	47090404626	doc	Post Run actions/checkout@v7	0.0	620	push	hindsight
+2026-12-03	47090404626	doc	Run Swatinem/rust-cache@v2	5.0	620	push	hindsight
+2026-12-03	47090404626	doc	Run actions/checkout@v7	4.0	620	push	hindsight
+2026-12-03	47090404626	doc	Set up job	1.0	620	push	hindsight
+2026-12-03	47090404626	doc	The doc stage	12.0	620	push	hindsight
+2026-12-03	47090404626	gate	Build	71.0	620	push	hindsight
+2026-12-03	47090404626	gate	Clippy	22.0	620	push	hindsight
+2026-12-03	47090404626	gate	Complete job	0.0	620	push	hindsight
+2026-12-03	47090404626	gate	Dependencies	2.0	620	push	hindsight
+2026-12-03	47090404626	gate	Format	2.0	620	push	hindsight
+2026-12-03	47090404626	gate	Install a Secret Service	21.0	620	push	hindsight
+2026-12-03	47090404626	gate	Install the pinned toolchain	9.0	620	push	hindsight
+2026-12-03	47090404626	gate	Post Run Swatinem/rust-cache@v2	0.0	620	push	hindsight
+2026-12-03	47090404626	gate	Post Run actions/checkout@v7	1.0	620	push	hindsight
+2026-12-03	47090404626	gate	Run Swatinem/rust-cache@v2	4.0	620	push	hindsight
+2026-12-03	47090404626	gate	Run actions/checkout@v7	8.0	620	push	hindsight
+2026-12-03	47090404626	gate	Run taiki-e/install-action@v2	1.0	620	push	hindsight
+2026-12-03	47090404626	gate	Run taiki-e/install-action@v2	1.0	620	push	hindsight
+2026-12-03	47090404626	gate	Set up job	1.0	620	push	hindsight
+2026-12-03	47090404626	gate	Test, with the keyring round trip against an unlocked gnome-keyring	332.0	620	push	hindsight
+2026-12-03	47090404626	gate	The architecture check	4.0	620	push	hindsight
+2026-12-03	47090404626	gate	The docs check	1.0	620	push	hindsight
+2026-12-03	47090404626	gate	The feature graphs	2.0	620	push	hindsight
+2026-12-03	47090404626	gate	The registry check	0.0	620	push	hindsight
+2026-12-03	47090404626	gate	The trade check	8.0	620	push	hindsight
+2026-12-03	47090404626	gate	The tree after the tests	0.0	620	push	hindsight
+2026-12-04	47232671214	breakers	Complete job	0.0	1582	push	hindsight
+2026-12-04	47232671214	breakers	Install the pinned toolchain	10.0	1582	push	hindsight
+2026-12-04	47232671214	breakers	Post Run actions/checkout@v7	0.0	1582	push	hindsight
+2026-12-04	47232671214	breakers	Run actions/checkout@v7	8.0	1582	push	hindsight
+2026-12-04	47232671214	breakers	Set up job	1.0	1582	push	hindsight
+2026-12-04	47232671214	breakers	The architecture check's breakers	1195.0	1582	push	hindsight
+2026-12-04	47232671214	breakers	The commit hooks' breakers	5.0	1582	push	hindsight
+2026-12-04	47232671214	breakers	The docs check's breakers	110.0	1582	push	hindsight
+2026-12-04	47232671214	breakers	The gate's breakers	197.0	1582	push	hindsight
+2026-12-04	47232671214	breakers	The mutants comparison's breakers	1.0	1582	push	hindsight
+2026-12-04	47232671214	breakers	The preflight's breakers	0.0	1582	push	hindsight
+2026-12-04	47232671214	breakers	The registry check's breakers	6.0	1582	push	hindsight
+2026-12-04	47232671214	breakers	The trade check's breakers	42.0	1582	push	hindsight
+2026-12-04	47232671214	doc	Complete job	1.0	1582	push	hindsight
+2026-12-04	47232671214	doc	Install the pinned toolchain	11.0	1582	push	hindsight
+2026-12-04	47232671214	doc	Post Run Swatinem/rust-cache@v2	0.0	1582	push	hindsight
+2026-12-04	47232671214	doc	Post Run actions/checkout@v7	0.0	1582	push	hindsight
+2026-12-04	47232671214	doc	Run Swatinem/rust-cache@v2	6.0	1582	push	hindsight
+2026-12-04	47232671214	doc	Run actions/checkout@v7	4.0	1582	push	hindsight
+2026-12-04	47232671214	doc	Set up job	1.0	1582	push	hindsight
+2026-12-04	47232671214	doc	The doc stage	11.0	1582	push	hindsight
+2026-12-04	47232671214	gate	Build	90.0	1582	push	hindsight
+2026-12-04	47232671214	gate	Clippy	25.0	1582	push	hindsight
+2026-12-04	47232671214	gate	Complete job	0.0	1582	push	hindsight
+2026-12-04	47232671214	gate	Dependencies	3.0	1582	push	hindsight
+2026-12-04	47232671214	gate	Format	3.0	1582	push	hindsight
+2026-12-04	47232671214	gate	Install a Secret Service	21.0	1582	push	hindsight
+2026-12-04	47232671214	gate	Install the pinned toolchain	12.0	1582	push	hindsight
+2026-12-04	47232671214	gate	Post Run Swatinem/rust-cache@v2	0.0	1582	push	hindsight
+2026-12-04	47232671214	gate	Post Run actions/checkout@v7	0.0	1582	push	hindsight
+2026-12-04	47232671214	gate	Run Swatinem/rust-cache@v2	8.0	1582	push	hindsight
+2026-12-04	47232671214	gate	Run actions/checkout@v7	10.0	1582	push	hindsight
+2026-12-04	47232671214	gate	Run taiki-e/install-action@v2	0.0	1582	push	hindsight
+2026-12-04	47232671214	gate	Run taiki-e/install-action@v2	1.0	1582	push	hindsight
+2026-12-04	47232671214	gate	Set up job	3.0	1582	push	hindsight
+2026-12-04	47232671214	gate	Test, with the keyring round trip against an unlocked gnome-keyring	437.0	1582	push	hindsight
+2026-12-04	47232671214	gate	The architecture check	7.0	1582	push	hindsight
+2026-12-04	47232671214	gate	The docs check	2.0	1582	push	hindsight
+2026-12-04	47232671214	gate	The feature graphs	2.0	1582	push	hindsight
+2026-12-04	47232671214	gate	The registry check	1.0	1582	push	hindsight
+2026-12-04	47232671214	gate	The trade check	6.0	1582	push	hindsight
+2026-12-04	47232671214	gate	The tree after the tests	0.0	1582	push	hindsight
+2026-12-05	47582333566	breakers	Complete job	0.0	1162	push	main
+2026-12-05	47582333566	breakers	Install the pinned toolchain	2.0	1162	push	main
+2026-12-05	47582333566	breakers	Post Run actions/checkout@v7	0.0	1162	push	main
+2026-12-05	47582333566	breakers	Run actions/checkout@v7	9.0	1162	push	main
+2026-12-05	47582333566	breakers	Set up job	1.0	1162	push	main
+2026-12-05	47582333566	breakers	The architecture check's breakers	927.0	1162	push	main
+2026-12-05	47582333566	breakers	The commit hooks' breakers	6.0	1162	push	main
+2026-12-05	47582333566	breakers	The docs check's breakers	132.0	1162	push	main
+2026-12-05	47582333566	breakers	The gate's breakers	42.0	1162	push	main
+2026-12-05	47582333566	breakers	The mutants comparison's breakers	1.0	1162	push	main
+2026-12-05	47582333566	breakers	The preflight's breakers	1.0	1162	push	main
+2026-12-05	47582333566	breakers	The registry check's breakers	5.0	1162	push	main
+2026-12-05	47582333566	breakers	The trade check's breakers	30.0	1162	push	main
+2026-12-05	47582333566	doc	Complete job	0.0	1162	push	main
+2026-12-05	47582333566	doc	Install the pinned toolchain	9.0	1162	push	main
+2026-12-05	47582333566	doc	Post Run Swatinem/rust-cache@v2	0.0	1162	push	main
+2026-12-05	47582333566	doc	Post Run actions/checkout@v7	0.0	1162	push	main
+2026-12-05	47582333566	doc	Run Swatinem/rust-cache@v2	6.0	1162	push	main
+2026-12-05	47582333566	doc	Run actions/checkout@v7	5.0	1162	push	main
+2026-12-05	47582333566	doc	Set up job	2.0	1162	push	main
+2026-12-05	47582333566	doc	The doc stage	9.0	1162	push	main
+2026-12-05	47582333566	gate	Build	54.0	1162	push	main
+2026-12-05	47582333566	gate	Clippy	15.0	1162	push	main
+2026-12-05	47582333566	gate	Complete job	0.0	1162	push	main
+2026-12-05	47582333566	gate	Dependencies	2.0	1162	push	main
+2026-12-05	47582333566	gate	Format	2.0	1162	push	main
+2026-12-05	47582333566	gate	Install a Secret Service	0.0	1162	push	main
+2026-12-05	47582333566	gate	Install the pinned toolchain	2.0	1162	push	main
+2026-12-05	47582333566	gate	Post Run actions/checkout@v7	0.0	1162	push	main
+2026-12-05	47582333566	gate	Run Swatinem/rust-cache@v2	0.0	1162	push	main
+2026-12-05	47582333566	gate	Run actions/checkout@v7	7.0	1162	push	main
+2026-12-05	47582333566	gate	Run taiki-e/install-action@v2	0.0	1162	push	main
+2026-12-05	47582333566	gate	Run taiki-e/install-action@v2	1.0	1162	push	main
+2026-12-05	47582333566	gate	Set up job	2.0	1162	push	main
+2026-12-05	47582333566	gate	Test, with the keyring round trip against an unlocked gnome-keyring	176.0	1162	push	main
+2026-12-05	47582333566	gate	The architecture check	4.0	1162	push	main
+2026-12-05	47582333566	gate	The docs check	2.0	1162	push	main
+2026-12-05	47582333566	gate	The feature graphs	1.0	1162	push	main
+2026-12-05	47582333566	gate	The registry check	1.0	1162	push	main
+2026-12-05	47582333566	gate	The trade check	5.0	1162	push	main
+2026-12-05	47582333566	gate	The tree after the tests	1.0	1162	push	main
+2026-12-06	47589126079	breakers	Complete job	0.0	1160	push	main
+2026-12-06	47589126079	breakers	Install the pinned toolchain	2.0	1160	push	main
+2026-12-06	47589126079	breakers	Post Run actions/checkout@v7	0.0	1160	push	main
+2026-12-06	47589126079	breakers	Run actions/checkout@v7	7.0	1160	push	main
+2026-12-06	47589126079	breakers	Set up job	1.0	1160	push	main
+2026-12-06	47589126079	breakers	The architecture check's breakers	929.0	1160	push	main
+2026-12-06	47589126079	breakers	The commit hooks' breakers	6.0	1160	push	main
+2026-12-06	47589126079	breakers	The docs check's breakers	132.0	1160	push	main
+2026-12-06	47589126079	breakers	The gate's breakers	42.0	1160	push	main
+2026-12-06	47589126079	breakers	The mutants comparison's breakers	1.0	1160	push	main
+2026-12-06	47589126079	breakers	The preflight's breakers	0.0	1160	push	main
+2026-12-06	47589126079	breakers	The registry check's breakers	5.0	1160	push	main
+2026-12-06	47589126079	breakers	The trade check's breakers	29.0	1160	push	main
+2026-12-06	47589126079	doc	Complete job	0.0	1160	push	main
+2026-12-06	47589126079	doc	Install the pinned toolchain	9.0	1160	push	main
+2026-12-06	47589126079	doc	Post Run Swatinem/rust-cache@v2	0.0	1160	push	main
+2026-12-06	47589126079	doc	Post Run actions/checkout@v7	0.0	1160	push	main
+2026-12-06	47589126079	doc	Run Swatinem/rust-cache@v2	3.0	1160	push	main
+2026-12-06	47589126079	doc	Run actions/checkout@v7	2.0	1160	push	main
+2026-12-06	47589126079	doc	Set up job	1.0	1160	push	main
+2026-12-06	47589126079	doc	The doc stage	9.0	1160	push	main
+2026-12-06	47589126079	gate	Build	55.0	1160	push	main
+2026-12-06	47589126079	gate	Clippy	15.0	1160	push	main
+2026-12-06	47589126079	gate	Complete job	0.0	1160	push	main
+2026-12-06	47589126079	gate	Dependencies	2.0	1160	push	main
+2026-12-06	47589126079	gate	Format	2.0	1160	push	main
+2026-12-06	47589126079	gate	Install a Secret Service	0.0	1160	push	main
+2026-12-06	47589126079	gate	Install the pinned toolchain	3.0	1160	push	main
+2026-12-06	47589126079	gate	Post Run actions/checkout@v7	1.0	1160	push	main
+2026-12-06	47589126079	gate	Run Swatinem/rust-cache@v2	0.0	1160	push	main
+2026-12-06	47589126079	gate	Run actions/checkout@v7	7.0	1160	push	main
+2026-12-06	47589126079	gate	Run taiki-e/install-action@v2	0.0	1160	push	main
+2026-12-06	47589126079	gate	Run taiki-e/install-action@v2	1.0	1160	push	main
+2026-12-06	47589126079	gate	Set up job	1.0	1160	push	main
+2026-12-06	47589126079	gate	Test, with the keyring round trip against an unlocked gnome-keyring	174.0	1160	push	main
+2026-12-06	47589126079	gate	The architecture check	5.0	1160	push	main
+2026-12-06	47589126079	gate	The docs check	1.0	1160	push	main
+2026-12-06	47589126079	gate	The feature graphs	2.0	1160	push	main
+2026-12-06	47589126079	gate	The registry check	0.0	1160	push	main
+2026-12-06	47589126079	gate	The trade check	4.0	1160	push	main
+2026-12-06	47589126079	gate	The tree after the tests	1.0	1160	push	main
+2026-12-06	47590627228	doc	Complete job	0.0	357	push	claude/jolly-cori-0pvz69
+2026-12-06	47590627228	doc	Install the pinned toolchain	10.0	357	push	claude/jolly-cori-0pvz69
+2026-12-06	47590627228	doc	Post Run Swatinem/rust-cache@v2	0.0	357	push	claude/jolly-cori-0pvz69
+2026-12-06	47590627228	doc	Post Run actions/checkout@v7	0.0	357	push	claude/jolly-cori-0pvz69
+2026-12-06	47590627228	doc	Run Swatinem/rust-cache@v2	7.0	357	push	claude/jolly-cori-0pvz69
+2026-12-06	47590627228	doc	Run actions/checkout@v7	6.0	357	push	claude/jolly-cori-0pvz69
+2026-12-06	47590627228	doc	Set up job	2.0	357	push	claude/jolly-cori-0pvz69
+2026-12-06	47590627228	doc	The doc stage	8.0	357	push	claude/jolly-cori-0pvz69
+2026-12-07	47743436127	breakers	Complete job	0.0	1147	push	main
+2026-12-07	47743436127	breakers	Install the pinned toolchain	0.0	1147	push	main
+2026-12-07	47743436127	breakers	Post Run actions/checkout@v7	0.0	1147	push	main
+2026-12-07	47743436127	breakers	Run actions/checkout@v7	8.0	1147	push	main
+2026-12-07	47743436127	breakers	Set up job	1.0	1147	push	main
+2026-12-07	47743436127	breakers	The architecture check's breakers	920.0	1147	push	main
+2026-12-07	47743436127	breakers	The commit hooks' breakers	4.0	1147	push	main
+2026-12-07	47743436127	breakers	The docs check's breakers	136.0	1147	push	main
+2026-12-07	47743436127	breakers	The gate's breakers	37.0	1147	push	main
+2026-12-07	47743436127	breakers	The mutants comparison's breakers	1.0	1147	push	main
+2026-12-07	47743436127	breakers	The preflight's breakers	0.0	1147	push	main
+2026-12-07	47743436127	breakers	The registry check's breakers	5.0	1147	push	main
+2026-12-07	47743436127	breakers	The trade check's breakers	29.0	1147	push	main
+2026-12-07	47743436127	doc	Complete job	0.0	1147	push	main
+2026-12-07	47743436127	doc	Install the pinned toolchain	9.0	1147	push	main
+2026-12-07	47743436127	doc	Post Run Swatinem/rust-cache@v2	0.0	1147	push	main
+2026-12-07	47743436127	doc	Post Run actions/checkout@v7	0.0	1147	push	main
+2026-12-07	47743436127	doc	Run Swatinem/rust-cache@v2	4.0	1147	push	main
+2026-12-07	47743436127	doc	Run actions/checkout@v7	3.0	1147	push	main
+2026-12-07	47743436127	doc	Set up job	0.0	1147	push	main
+2026-12-07	47743436127	doc	The doc stage	11.0	1147	push	main
+2026-12-07	47743436127	gate	Build	38.0	1147	push	main
+2026-12-07	47743436127	gate	Clippy	14.0	1147	push	main
+2026-12-07	47743436127	gate	Complete job	0.0	1147	push	main
+2026-12-07	47743436127	gate	Dependencies	1.0	1147	push	main
+2026-12-07	47743436127	gate	Format	2.0	1147	push	main
+2026-12-07	47743436127	gate	Install a Secret Service	0.0	1147	push	main
+2026-12-07	47743436127	gate	Install the pinned toolchain	0.0	1147	push	main
+2026-12-07	47743436127	gate	Post Run actions/checkout@v7	0.0	1147	push	main
+2026-12-07	47743436127	gate	Run Swatinem/rust-cache@v2	0.0	1147	push	main
+2026-12-07	47743436127	gate	Run actions/checkout@v7	8.0	1147	push	main
+2026-12-07	47743436127	gate	Run taiki-e/install-action@v2	0.0	1147	push	main
+2026-12-07	47743436127	gate	Run taiki-e/install-action@v2	1.0	1147	push	main
+2026-12-07	47743436127	gate	Set up job	2.0	1147	push	main
+2026-12-07	47743436127	gate	Test, with the keyring round trip against an unlocked gnome-keyring	174.0	1147	push	main
+2026-12-07	47743436127	gate	The architecture check	5.0	1147	push	main
+2026-12-07	47743436127	gate	The docs check	1.0	1147	push	main
+2026-12-07	47743436127	gate	The feature graphs	1.0	1147	push	main
+2026-12-07	47743436127	gate	The registry check	1.0	1147	push	main
+2026-12-07	47743436127	gate	The trade check	5.0	1147	push	main
+2026-12-07	47743436127	gate	The tree after the tests	0.0	1147	push	main
+2026-12-07	47763055153	doc	Complete job	0.0	319	push	main
+2026-12-07	47763055153	doc	Install the pinned toolchain	11.0	319	push	main
+2026-12-07	47763055153	doc	Post Run Swatinem/rust-cache@v2	1.0	319	push	main
+2026-12-07	47763055153	doc	Post Run actions/checkout@v7	0.0	319	push	main
+2026-12-07	47763055153	doc	Run Swatinem/rust-cache@v2	3.0	319	push	main
+2026-12-07	47763055153	doc	Run actions/checkout@v7	2.0	319	push	main
+2026-12-07	47763055153	doc	Set up job	0.0	319	push	main
+2026-12-07	47763055153	doc	The doc stage	10.0	319	push	main
+2026-12-07	47772492493	breakers	Complete job	0.0	1180	push	main
+2026-12-07	47772492493	breakers	Install the pinned toolchain	0.0	1180	push	main
+2026-12-07	47772492493	breakers	Post Run actions/checkout@v7	0.0	1180	push	main
+2026-12-07	47772492493	breakers	Run actions/checkout@v7	6.0	1180	push	main
+2026-12-07	47772492493	breakers	Set up job	1.0	1180	push	main
+2026-12-07	47772492493	breakers	The architecture check's breakers	980.0	1180	push	main
+2026-12-07	47772492493	breakers	The commit hooks' breakers	4.0	1180	push	main
+2026-12-07	47772492493	breakers	The docs check's breakers	95.0	1180	push	main
+2026-12-07	47772492493	breakers	The gate's breakers	36.0	1180	push	main
+2026-12-07	47772492493	breakers	The mutants comparison's breakers	1.0	1180	push	main
+2026-12-07	47772492493	breakers	The preflight's breakers	0.0	1180	push	main
+2026-12-07	47772492493	breakers	The registry check's breakers	5.0	1180	push	main
+2026-12-07	47772492493	breakers	The trade check's breakers	30.0	1180	push	main
+2026-12-07	47772492493	doc	Complete job	0.0	1180	push	main
+2026-12-07	47772492493	doc	Install the pinned toolchain	11.0	1180	push	main
+2026-12-07	47772492493	doc	Post Run Swatinem/rust-cache@v2	0.0	1180	push	main
+2026-12-07	47772492493	doc	Post Run actions/checkout@v7	0.0	1180	push	main
+2026-12-07	47772492493	doc	Run Swatinem/rust-cache@v2	4.0	1180	push	main
+2026-12-07	47772492493	doc	Run actions/checkout@v7	3.0	1180	push	main
+2026-12-07	47772492493	doc	Set up job	0.0	1180	push	main
+2026-12-07	47772492493	doc	The doc stage	12.0	1180	push	main
+2026-12-07	47772492493	gate	Build	38.0	1180	push	main
+2026-12-07	47772492493	gate	Clippy	14.0	1180	push	main
+2026-12-07	47772492493	gate	Complete job	0.0	1180	push	main
+2026-12-07	47772492493	gate	Dependencies	2.0	1180	push	main
+2026-12-07	47772492493	gate	Format	2.0	1180	push	main
+2026-12-07	47772492493	gate	Install a Secret Service	0.0	1180	push	main
+2026-12-07	47772492493	gate	Install the pinned toolchain	0.0	1180	push	main
+2026-12-07	47772492493	gate	Post Run actions/checkout@v7	0.0	1180	push	main
+2026-12-07	47772492493	gate	Run Swatinem/rust-cache@v2	0.0	1180	push	main
+2026-12-07	47772492493	gate	Run actions/checkout@v7	8.0	1180	push	main
+2026-12-07	47772492493	gate	Run taiki-e/install-action@v2	0.0	1180	push	main
+2026-12-07	47772492493	gate	Run taiki-e/install-action@v2	1.0	1180	push	main
+2026-12-07	47772492493	gate	Set up job	2.0	1180	push	main
+2026-12-07	47772492493	gate	Test, with the keyring round trip against an unlocked gnome-keyring	173.0	1180	push	main
+2026-12-07	47772492493	gate	The architecture check	5.0	1180	push	main
+2026-12-07	47772492493	gate	The docs check	2.0	1180	push	main
+2026-12-07	47772492493	gate	The feature graphs	1.0	1180	push	main
+2026-12-07	47772492493	gate	The registry check	1.0	1180	push	main
+2026-12-07	47772492493	gate	The trade check	4.0	1180	push	main
+2026-12-07	47772492493	gate	The tree after the tests	0.0	1180	push	main
+2026-12-07	47781220095	doc	Complete job	0.0	914	push	main
+2026-12-07	47781220095	doc	Install the pinned toolchain	9.0	914	push	main
+2026-12-07	47781220095	doc	Post Run Swatinem/rust-cache@v2	0.0	914	push	main
+2026-12-07	47781220095	doc	Post Run actions/checkout@v7	0.0	914	push	main
+2026-12-07	47781220095	doc	Run Swatinem/rust-cache@v2	3.0	914	push	main
+2026-12-07	47781220095	doc	Run actions/checkout@v7	3.0	914	push	main
+2026-12-07	47781220095	doc	Set up job	0.0	914	push	main
+2026-12-07	47781220095	doc	The doc stage	11.0	914	push	main
+2026-12-07	47781220095	gate	Build	38.0	914	push	main
+2026-12-07	47781220095	gate	Clippy	14.0	914	push	main
+2026-12-07	47781220095	gate	Complete job	0.0	914	push	main
+2026-12-07	47781220095	gate	Dependencies	1.0	914	push	main
+2026-12-07	47781220095	gate	Format	2.0	914	push	main
+2026-12-07	47781220095	gate	Install a Secret Service	0.0	914	push	main
+2026-12-07	47781220095	gate	Install the pinned toolchain	1.0	914	push	main
+2026-12-07	47781220095	gate	Post Run actions/checkout@v7	1.0	914	push	main
+2026-12-07	47781220095	gate	Run Swatinem/rust-cache@v2	0.0	914	push	main
+2026-12-07	47781220095	gate	Run actions/checkout@v7	6.0	914	push	main
+2026-12-07	47781220095	gate	Run taiki-e/install-action@v2	0.0	914	push	main
+2026-12-07	47781220095	gate	Run taiki-e/install-action@v2	1.0	914	push	main
+2026-12-07	47781220095	gate	Set up job	2.0	914	push	main
+2026-12-07	47781220095	gate	Test, with the keyring round trip against an unlocked gnome-keyring	175.0	914	push	main
+2026-12-07	47781220095	gate	The architecture check	5.0	914	push	main
+2026-12-07	47781220095	gate	The docs check	1.0	914	push	main
+2026-12-07	47781220095	gate	The feature graphs	2.0	914	push	main
+2026-12-07	47781220095	gate	The registry check	0.0	914	push	main
+2026-12-07	47781220095	gate	The trade check	4.0	914	push	main
+2026-12-07	47781220095	gate	The tree after the tests	1.0	914	push	main
+2026-12-07	47783549391	doc	Complete job	0.0	550	push	main
+2026-12-07	47783549391	doc	Install the pinned toolchain	10.0	550	push	main
+2026-12-07	47783549391	doc	Post Run Swatinem/rust-cache@v2	0.0	550	push	main
+2026-12-07	47783549391	doc	Post Run actions/checkout@v7	1.0	550	push	main
+2026-12-07	47783549391	doc	Run Swatinem/rust-cache@v2	4.0	550	push	main
+2026-12-07	47783549391	doc	Run actions/checkout@v7	3.0	550	push	main
+2026-12-07	47783549391	doc	Set up job	1.0	550	push	main
+2026-12-07	47783549391	doc	The doc stage	11.0	550	push	main
+2026-12-07	47783549391	gate	Build	37.0	550	push	main
+2026-12-07	47783549391	gate	Clippy	14.0	550	push	main
+2026-12-07	47783549391	gate	Complete job	0.0	550	push	main
+2026-12-07	47783549391	gate	Dependencies	1.0	550	push	main
+2026-12-07	47783549391	gate	Format	2.0	550	push	main
+2026-12-07	47783549391	gate	Install a Secret Service	0.0	550	push	main
+2026-12-07	47783549391	gate	Install the pinned toolchain	0.0	550	push	main
+2026-12-07	47783549391	gate	Post Run actions/checkout@v7	1.0	550	push	main
+2026-12-07	47783549391	gate	Run Swatinem/rust-cache@v2	0.0	550	push	main
+2026-12-07	47783549391	gate	Run actions/checkout@v7	6.0	550	push	main
+2026-12-07	47783549391	gate	Run taiki-e/install-action@v2	0.0	550	push	main
+2026-12-07	47783549391	gate	Run taiki-e/install-action@v2	1.0	550	push	main
+2026-12-07	47783549391	gate	Set up job	2.0	550	push	main
+2026-12-07	47783549391	gate	Test, with the keyring round trip against an unlocked gnome-keyring	168.0	550	push	main
+2026-12-07	47783549391	gate	The architecture check	5.0	550	push	main
+2026-12-07	47783549391	gate	The docs check	2.0	550	push	main
+2026-12-07	47783549391	gate	The feature graphs	2.0	550	push	main
+2026-12-07	47783549391	gate	The registry check	0.0	550	push	main
+2026-12-07	47783549391	gate	The trade check	4.0	550	push	main
+2026-12-07	47783549391	gate	The tree after the tests	0.0	550	push	main
+2026-12-07	47890633609	breakers	Complete job	0.0	1164	push	main
+2026-12-07	47890633609	breakers	Install the pinned toolchain	0.0	1164	push	main
+2026-12-07	47890633609	breakers	Post Run actions/checkout@v7	0.0	1164	push	main
+2026-12-07	47890633609	breakers	Run actions/checkout@v7	7.0	1164	push	main
+2026-12-07	47890633609	breakers	Set up job	1.0	1164	push	main
+2026-12-07	47890633609	breakers	The architecture check's breakers	929.0	1164	push	main
+2026-12-07	47890633609	breakers	The commit hooks' breakers	5.0	1164	push	main
+2026-12-07	47890633609	breakers	The docs check's breakers	144.0	1164	push	main
+2026-12-07	47890633609	breakers	The gate's breakers	37.0	1164	push	main
+2026-12-07	47890633609	breakers	The mutants comparison's breakers	1.0	1164	push	main
+2026-12-07	47890633609	breakers	The preflight's breakers	0.0	1164	push	main
+2026-12-07	47890633609	breakers	The registry check's breakers	5.0	1164	push	main
+2026-12-07	47890633609	breakers	The trade check's breakers	30.0	1164	push	main
+2026-12-07	47890633609	doc	Complete job	0.0	1164	push	main
+2026-12-07	47890633609	doc	Install the pinned toolchain	11.0	1164	push	main
+2026-12-07	47890633609	doc	Post Run Swatinem/rust-cache@v2	0.0	1164	push	main
+2026-12-07	47890633609	doc	Post Run actions/checkout@v7	0.0	1164	push	main
+2026-12-07	47890633609	doc	Run Swatinem/rust-cache@v2	5.0	1164	push	main
+2026-12-07	47890633609	doc	Run actions/checkout@v7	3.0	1164	push	main
+2026-12-07	47890633609	doc	Set up job	1.0	1164	push	main
+2026-12-07	47890633609	doc	The doc stage	13.0	1164	push	main

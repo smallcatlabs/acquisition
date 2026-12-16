@@ -1,0 +1,59 @@
+at 2db7dc95; ncnb = non-blank, not starting with '/'; phys = every line
+group                                            prod_ncnb prod_phys test_ncnb test_phys
+daemon                                               12186     17714     26541     32982
+client                                                2052      3293      5173      6713
+protocol                                               838      1667      1064      1236
+transport                                               72       169        55        71
+store: jobs.rs + world.rs + world_windows.rs          1513      2397         0         0
+three crates (daemon+client+protocol)                15076     22674     32778     40931
+all five groups                                      16661     25240     32833     41002
+block-comment openers seen: 0
+
+per file, production ncnb (phys), sorted:
+    1416 (  2261)  crates/acquisition-client/src/client.rs
+    1338 (  1982)  crates/acquisition-daemon/src/daemon/queue.rs
+    1051 (  1836)  crates/acquisition-daemon/src/daemon.rs
+    1043 (  1379)  crates/acquisition-daemon/src/daemon/kinds.rs
+     944 (  1269)  crates/acquisition-daemon/src/daemon/server.rs
+     925 (  1197)  crates/acquisition-daemon/src/mockggg.rs
+     881 (  1222)  crates/acquisition-daemon/src/ratelimit/choke.rs
+     783 (  1034)  crates/acquisition-daemon/src/daemon/login.rs
+     777 (  1326)  crates/acquisition-store/src/world.rs
+     757 (  1080)  crates/acquisition-daemon/src/ratelimit/limiter.rs
+     707 (  1098)  crates/acquisition-daemon/src/rails.rs
+     659 (   954)  crates/acquisition-daemon/src/daemon/start.rs
+     559 (   792)  crates/acquisition-store/src/jobs.rs
+     508 (   727)  crates/acquisition-daemon/src/daemon/refresh.rs
+     477 (   599)  crates/acquisition-daemon/src/ratelimit/policy.rs
+     439 (   713)  crates/acquisition-daemon/src/auth.rs
+     431 (   587)  crates/acquisition-daemon/src/daemon/dispatch.rs
+     397 (   805)  crates/acquisition-protocol/src/protocol.rs
+     311 (   483)  crates/acquisition-client/src/door.rs
+     199 (   338)  crates/acquisition-protocol/src/job.rs
+     187 (   271)  crates/acquisition-daemon/src/gate.rs
+     177 (   279)  crates/acquisition-store/src/world_windows.rs
+     169 (   212)  crates/acquisition-daemon/src/daemon/quote.rs
+     152 (   240)  crates/acquisition-daemon/src/daemon/entry.rs
+     125 (   226)  crates/acquisition-daemon/src/daemon/routes.rs
+     123 (   184)  crates/acquisition-daemon/src/daemon/endpoint.rs
+     116 (   229)  crates/acquisition-daemon/src/daemon/life.rs
+     107 (   169)  crates/acquisition-client/src/artifact.rs
+      94 (   196)  crates/acquisition-protocol/src/realm.rs
+      93 (   136)  crates/acquisition-client/src/endpoint.rs
+      84 (   174)  crates/acquisition-daemon/src/ratelimit.rs
+      81 (   131)  crates/acquisition-daemon/src/ratelimit/session.rs
+      72 (   169)  crates/acquisition-transport/src/lib.rs
+      64 (   117)  crates/acquisition-protocol/src/status.rs
+      61 (   106)  crates/acquisition-daemon/src/frame.rs
+      61 (   106)  crates/acquisition-client/src/frame.rs
+      55 (   107)  crates/acquisition-client/src/locator.rs
+      46 (    75)  crates/acquisition-daemon/src/provider.rs
+      43 (    86)  crates/acquisition-protocol/src/artifact.rs
+      26 (    43)  crates/acquisition-daemon/src/artifact.rs
+      26 (    68)  crates/acquisition-protocol/src/provider.rs
+      23 (    46)  crates/acquisition-daemon/src/main.rs
+      20 (    25)  crates/acquisition-daemon/src/daemon/tests.rs
+      18 (    46)  crates/acquisition-daemon/src/lib.rs
+      15 (    57)  crates/acquisition-protocol/src/lib.rs
+      12 (    29)  crates/acquisition-daemon/src/daemon/held.rs
+       9 (    31)  crates/acquisition-client/src/lib.rs

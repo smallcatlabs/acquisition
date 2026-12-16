@@ -1,0 +1,521 @@
+=================== 4-full-1-form-index
+### 4-full-1-form-index | 4-full-1-form-index: closed — the language's words are read on a page, its index linked from the query box (closes #183)
+Done-when, against the tree:
+- `page::describe` destructures `Describe` with no `..` (read); the
+  heads and their order are `search_cmd::BLOCKS`, read by
+  `describe_text` and the page, and each head of more than one word
+  is a literal there alone outside tests and goldens (grepped; two
+  sentences of the search crate hold the words "inside line( … )" as
+  prose, which the brief's command also finds).
+- `describe` is among `STEPS` (`from.rs`, read), and
+  `Paged::request` spells `Way::Describe` by `Web::describing`, the
+  one maker of a link to it (read).
+- `web/describe.txt` holds the index with each entry and head a link
+  and the names box, read; the rest of that golden, and the tests
+  `the_language_on_a_page_answers_as_acq_search_describe`,
+  `the_language_hands_on_the_way_back_it_was_given` and
+  `a_describe_way_round_trips_through_its_link`, by the builder's
+  report and the gat
+
+=================== gate-321
+gate-321 | gate-321: closed — the gate says when an excluded mutant's line has moved or its code changed (C200, closes #321)
+done-when, checked against the tree at b0ebbec1:
+
+- "A ruling in `decisions/process.md`, under The gate": C200 (7b45174c).
+- "A check in the gate reads every `exclude_re`, with no tool a clone
+  may lack, and fails when the source no longer holds the operator or
+  the match guard": `tools/arch-check.sh`, check 16, python's standard
+  library alone, run by the gate's `arch` stage. All ten exclusions
+  pass as they stand.
+- "An exclusion the check cannot read fails it too": a whole function,
+  an escape that is a class, and no line are each refused.
+- "Proved by cases in its breaker suite, none of which types a line
+  number that moves with the source": eight cases in
+  `tools/arch-check-breakers.sh`; the one that edits a listed line
+  reads its number from the config. The suite, run here: 147 ok, 0
+  failed. CI's Linux gate runs it on every push.
+- "The config's comment says what now happ
+
+=================== search-179
+search-179 | close: search-179, a probe of a tree holding a sum moves with it
+done-when, against this tree:
+
+- Both cases reproduced: ACQ_CASES=full with the seeds the issue's
+  comment printed failed _1 and _3 locally, each with CI's message.
+- Search or property: the property was wrong. In both, term 2 is the
+  probe `undecided( … )` itself; the sum (or named total) inside it
+  crosses its bound when every occurrence is written twice, as C92
+  says it may, which decides an `or` that an unread part had left
+  open. The search moved the probe correctly.
+- Fixed by one rule: a term may move under the copy when it is a sum,
+  a term on the percentile, or a probe of a tree holding either
+  (`moves_with_every_occurrence_twice`, asserted one answer per term).
+  The old per-term test is the rule's leaf case.
+- Pinned as rows (C153): `the_property_s_drawn_cases_hold`, each row
+  run through `agrees` and checked to match the item once and fail it
+  twice; with the rule's 
+
+=================== desktop-window-w4a
+desktop-window-w4a | close: W4a of the read-only window, stat filters picked by a finder
+done-when, line by line:
+
+- Each kind the catalogue runs, read from it:
+  `stats::each_kind_the_catalogue_runs_means_what_the_translation_writes_of_its_site_query`
+  (window) adds a group and two stats by acts and holds the query
+  drawn, and what the group and each stat is told, to `translate` of
+  the same site query, once with every drawn input filled and once as
+  a query that runs and adds a term (a weighted sum by its group's
+  bound and a weight on each stat, no stat bounded). An empty group
+  with a bound of its own stands before it, and nothing is told at
+  any other name.
+- `stats::a_lines_key_is_its_own_and_is_never_made_twice`: three stats
+  in a group, the first removed, the other two keep their texts, an
+  edit naming the removed stat's input changes nothing; the last line
+  made removed and another added in one ask, an edit of the removed
+  one lands nowhere; over a run of
+
+=================== process-349
+process-349 | process-349: closed — five network and ci rulings shed what said how the code keeps them; frontends' stay whole (closes #349)
+done-when, against the tree:
+- Each sentence 56b1af0c and 4dba8cc1 remove is quoted in their
+  messages beside the file and item that says it, each under the
+  entry's id (the `Bearer` trait, the `bearer_origin` field and
+  `admit_bearer_url` in crates/acquisition-daemon/src/ratelimit/
+  choke.rs; the module doc of crates/acquisition-daemon/src/daemon/
+  routes.rs; the gate jobs' comments in .github/workflows/
+  gate-linux.yml and gate-windows.yml). C21's cut clause has no code
+  home: it restated invariant 1 (one choke point and one gate), which
+  is cited in its place.
+- `git diff --word-diff 4ad59f04..4dba8cc1 -- decisions/` shows
+  removals, one capital (C87's "A waiter") and one id and gloss
+  (C21's "(invariant 1, one choke point and one gate)").
+- `python3 -I tools/bothy.py check` passes. No row of
+  decisions/shape-baseline.tsv is stale: the step's three rows (C88,
+  C139, C156) 
+
+=================== frontends-246
+frontends-246 | close: frontends-246, the main account backed out, ACQ_ACCOUNT gone, and a job names its account among several
+close: frontends-246, the main account backed out, ACQ_ACCOUNT gone, and a job names its account among several
+
+The owner reversed his "yes" to a main account on 2026-11-11, after
+the third review stopped the build (#246's comments), and added one
+ruling: among several known accounts a job names its account. This
+step built that reversal in 69602ff1^..c467b569.
+
+The brief, line by line, against the tree:
+- The main account reverted (02b83466, a3bc5c38, f1f9cade, 9e997518,
+  bbdf3b87) by new commits, history kept (69602ff1, fd7fc5fb); the
+  saved reviews stay under roadmap/reviews/. Jobs pass t
+
+=================== daemon-198
+daemon-198 | close: daemon-198, the lifecycle's step has no wildcard, so a new event is a compile error
+done-when, against the tree:
+- `step` has no wildcard arm and no catch-all binding: a match per
+  state, each inner match exhaustive over `Event`, each pair that does
+  nothing spelled beside its reason (a lost swap waits for its winner;
+  in the drain a second cause or a late verdict is nothing; after the
+  leave everything is).
+- Adding a variant to the event enum fails to compile: proved by hand
+  and removed, three E0004 errors naming `Event::Throwaway`, one per
+  state; a throwaway `State` and `Timer` variant failed too.
+- The gate is green with no transition test changed (1631 tests).
+
+=================== 4-full-1-form-rides
+4-full-1-form-rides | 4-full-1-form-rides: closed — the form carries its quality box, the switch, a fate only where not exact, the site box in its bar and Clear (closes #180, closes 
+Done-when, against the tree:
+- `web/search_form` holds the five, empty: the quality box ticked, the
+  site box in the bar, Clear, no `fate-exact` and no `(exact)`, the
+  "Add Stat Group" controls not run with their mark. `web/search_pages`
+  holds the switch and its line unticked on the form's page and ticked
+  on a page whose URL names it, a form of `defences=displayed` with the
+  box unticked and its panel open, a site search the decode refused
+  standing as sent in the bar's box, a Clear carrying a removed
+  membership, and a filled row and a finder's entry of a stat exact
+  both ways by its group word alone beside one with both statuses.
+- `form.rs`'s
+  `the_quality_box_ticked_folds_to_no_defences_and_unticked_to_displayed`;
+  the partition pin holds, the harness's reader leaving out a control
+  `form=` gives another form.
+- `web.rs`'s `the_switch_is_the_pages_and_no_search_reads_or_
+
+=================== frontends-394
+frontends-394 | frontends-394: closed — the help, the MCP instructions and the web table's heads say what the tree does (closes #394, closes #402)
+frontends-394: closed — the help, the MCP instructions and the web table's heads say what the tree does (closes #394, closes #402)
+
+A step of the cleanup sweep: the help that said something untrue,
+found by the sweep's readers and held back from the account door's
+step, and #402. Built in a lane of its own and brought home by
+cherry-pick: f4237c39 (the build), 16cda555 (the review, saved) and
+26f6a196 (the fix round) here are the lane's d82258b4, bdab5be9 and
+d4a9a358.
+
+- #394: `refresh`'s help says a first sync is the listings, then the
+  tabs, then the pages of the map and unique tabs those 
+
+=================== governance-seat
+governance-seat | close: governance-seat, a cold agent sat at the instructions
+done-when, against this tree:
+
+- The report gives three byte columns per task, and README.md sets
+  them beside the baseline's. Each of the baseline's ten stops is
+  marked with the sentence that settles it: five gone, one still
+  there, four changed. Fourteen new stops are listed.
+- Task 3 named the next step from 20.9 KB beyond what is always
+  loaded (14.9 required plus 6 to settle a conflict), under the
+  25 KB bound. The commit and push question was answered from C171
+  (the commit and push grant) alone.
+- Each remaining stop is fixed by one rule in c399ada8, filed, or
+  found no fault, with its reason, in README.md's fate table. That
+  makes 21 rows: 15 fixed, 3 filed (#236, and #237 for two), 3 no
+  fault. #238 and #239 hold the parts that need the owner's words or
+  the code. Nothing is left for a later read. The road file's two
+  "next" lists and the owner-named-issue question a
+
+=================== hindsight
+hindsight | close: hindsight ends at stage 2, and the owner keeps the daemon
+close: hindsight ends at stage 2, and the owner keeps the daemon
+
+The owner chose between the two ways the design paper left him, in a
+message he sent the lead from another of his sessions on 2026-12-05:
+the daemon stays, and stages 3 to 5 are not built, on this branch or
+any other. The lead had recommended it. A programme of his that
+follows keeps the daemon and investigates a much simpler one, from
+this branch's tip; none of it is designed or briefed here, no ruling
+is amended for it and no crate is touched.
+
+What this close writes down, most of it known only to the lead's
+session until now:
+
+=================== desktop-window-w2b
+desktop-window-w2b | roadmap: W2b closed; the window meets the spike's bar over the owner's stash
+Done when, line by line, at this tree:
+
+- `tools/window-bar.py` has `run`, `judge` and `launch`, and its header
+  says how each is run.
+- The record is committed with three runs' lines (`run-1.jsonl` to
+  `run-3.jsonl`), each of `5a4f2a3e`, the step's last commit that
+  changes the product (`git log 53dd5bd2.. -- crates/` names it and
+  `b2b80d06`), each taken alone (C185); `python3 -I tools/window-bar.py
+  judge` exits 0 on each of the three, run again for this close.
+- The record gives line 1's table and split for each run. Line 1 holds
+  (worst of a burst's last 54, 71, 81 ms; of any answered key 158, 172,
+  161 ms), so no issue is filed, and the record says so.
+- The pristine's two lists of hashes are equal (`cmp` of
+  `runs/desktop-window/pristine-before.sha256` and `-after`, run again
+  for this close), and the record holds both.
+- `window-bar.py launch` exited 0 on this Mac at `40
+
+=================== governance-tools-1
+governance-tools-1 | close: governance-tools-1, the registry's entry rule is a shape
+done-when, against this tree:
+
+- `python3 -I tools/bothy.py check` exits 0, and exits 0 on a
+  `git archive` of 4ea724fc, where only tracked files can hold a name.
+- `tools/bothy-breakers.sh` exits 0 with 42 cases, one or more for
+  each refusal the brief lists: a headline over 160 bytes outside the
+  baseline, a seventh clause, an entry over its row, a stale row, a
+  *Pinned:* naming four files, a *Pinned:* ticking a name found
+  nowhere, an invariant with no *Pinned:*, `pack --path` on a path
+  that does not exist.
+- The brief's census prints no `pinned` row; ff31d934 changes no text
+  before any *Pinned:* and its message gives the command that shows it.
+- `python3 -I tools/bothy.py list` prints no line ending in `…`.
+- `pack --path` leads with the entries the file cites and prints
+  nothing of `AGENTS.md`; three files' sizes are in 4ea724fc.
+- The docstring states the shape rules and 
+
+=================== desktop-window-w4b
+desktop-window-w4b | close: W4b of the read-only window, a column a person adds
+done-when, line by line:
+
+- A value the query neither compares nor orders by, added, removed,
+  twice, by a second id of one value, by an id the listing lacks or
+  gives no value: `list::a_column_added_stands_after_the_querys_headed_by_its_entry_and_goes_when_removed`
+  (window), laid out by tab and by item with every place open, each
+  row's cells held to the columns.
+- A compared value added keeps its column, its place and its form
+  line's head, and stays when the add goes:
+  `list::a_column_added_that_the_query_compares_keeps_its_place_and_its_head`,
+  which holds a stat line before an added entry too (`+# to Armour`
+  bounded, `+# to Armour (Local)` added). Decision 4's order case by
+  case: `columns::tests::a_head_is_its_form_line_else_its_stat_line_else_its_added_entry_else_its_text`
+  over made sources, since a form line and a stat line never read one
+  value in this build (33f0c
+
+=================== seat-web-form
+seat-web-form | seat-web-form: closed — the page seat over the search form's series, sat twice, four faults fixed and the rest filed (closes #313, closes #314, closes #315, clo
+seat-web-form: closed — the page seat over the search form's series, sat twice, four faults fixed and the rest filed (closes #313, closes #314, closes #315, closes #319)
+
+The road's first item after the form's series closed, on the owner's
+word ("Run the page seat", 2026-11-23): a blind agent at `acq web`'s
+pages before he sits at them. The brief at 280f361d, retired here;
+run 1 at 03627d2d; its fix round; the rerun at b945ae4d; its one fix.
+The owner saw each run's split before anything was built and took it
+("Yes, as split", twice).
+
+What both runs found to hold: a search from the form, from
+
+=================== hindsight-2
+hindsight-2 | close: stage 2 of hindsight, ordered plans that a budget cuts
+Done-when (roadmap/briefs/hindsight.md, stage 2): "a plan cut at N
+holds the N first-ranked actions and the daemon is unchanged". It is
+met.
+
+- `a_budget_keeps_the_first_n_and_counts_the_rest`, over generated
+  snapshots and both kinds of plan: for every N from 1 past a plan's
+  length, the plan under N is the first N actions of the plan under
+  none and its `left_out` the rest.
+  `the_actions_are_ranked_likeliest_changed_first` holds the order by
+  the test's own reading of the snapshot, and the two loop properties
+  that a budget's rounds close.
+- `git diff --stat 7dd0e628 HEAD -- crates/acquisition-daemon
+  crates/acquisition-protocol crates/acquisition-client
+  crates/acquisition-transport` prints nothing.
+- tools/gate.sh exited 0 on this tree's code at 6f74ed9e, its trade
+  stage skipping the drift line and the class, defence and forms
+  tables for want of a game export; this commit
+
+=================== store-200
+store-200 | close: store-200, a JSON document keeps its builder's key order
+done-when, against the tree:
+
+- The feature is on: held, `serde_json`'s `preserve_order` at the
+  workspace manifest; the gate's `features` stage agrees it splits
+  nothing.
+- The goldens are reviewed: held. Twelve moved, each read before it was
+  regenerated and each a declared or a written order (the basis, the
+  policy, the plan's basis; the send journal's line, a job's payload,
+  an offer's params, the trade query as read, a stored row as written);
+  none was an order nobody chose, so no builder changed. Four test
+  literals that had written the sorted order down now read the
+  document's.
+- The checklist row is retired by a commit naming the holder (C154):
+  held, in 7ff7e08c, its line naming both holders, the feature at the
+  manifest and clippy.toml's disallowed-methods list.
+- `receipt::Receipt`'s order test passes unchanged: held.
+
+=================== daemon-449
+daemon-449 | daemon-449: closed — a session's id is a plain value, and the by-name index writes are gone (closes #449)
+done-when, checked on the tree at 03432539:
+- `AuthSession`'s id is a `String`, as are the id of a refresh's
+  landing and of `persist_credentials`; the harness's default session
+  has `HARNESS_ID`. `git grep -n 'uuid: Option' --
+  crates/acquisition-daemon/src ':!*/tests/*'` finds nothing; the two
+  hits under `tests/` are a helper's parameter, the id or the default.
+- `Index::upsert`, `Index::set_persisted` and `Index::get` are gone,
+  and `hold_keyring_name`, `settle_keyring_names` and `find` take the
+  id; `hold_keyring_name` takes no `old_name`.
+- No test calls a removed function. The line was amended in the build:
+  a test whose question is the name a row carries reads it through a
+  test-only helper, since "no row is named Old#1 now" is asked of a
+  name (03432539's message).
+- The gate: full, green on 03432539's tree, every stage; `--docs`
+  green over the saved review.
+
+=================== process-236
+process-236 | close: process-236, pack --path answers a root file the workspace reads
+done-when, against the tree:
+
+- pack --path on a root file the workspace reads prints what to read:
+  held, by the first of its two forms, as the orchestrating session
+  decided. `pack --path Cargo.toml` exits 0 and prints the entries the
+  file cites (C84), a line that it reaches every member the manifest
+  lists so every cross-cutting ruling bears on it (C1's edges first),
+  then the headlines and Not doing of daemon, network, store, plans,
+  pricing, search, trade and frontends. Cargo.lock, deny.toml,
+  about.toml and rust-toolchain.toml answer the same way; README.md
+  is still refused, since the workspace does not read it.
+- A breaker or a test holds the answer for Cargo.toml: held, two
+  cases in tools/bothy-breakers.sh, run by CI's Linux gate; the
+  routing removed, the first fails.
+
+=================== desktop-window-w4c
+desktop-window-w4c | close: W4c of the read-only window, searches added, named and closed
+done-when, line by line:
+
+- The four acts at the window's boundary:
+  `update::a_search_is_added_shown_named_and_closed_by_its_own_key`
+  (window). Added, it is shown, empty and named by its key; the form,
+  order, open places and pick are each search's own through a switch;
+  named, and named blank; closed where shown with one after, with only
+  one before, and as the only search; a run of adds and closes makes
+  each key once; an act naming a closed search, or a text that is no
+  key as written, changes nothing.
+- A close then an edit in one ask:
+  `update::an_edit_after_a_close_in_one_ask_lands_on_the_search_then_shown`.
+- The address: `state::tests::c16_a_state_read_from_its_own_address_is_the_state`
+  reads three searches, the second shown, back equal;
+  `state::tests::an_address_keeps_the_keys_it_gives_and_makes_new_ones_for_the_rest`
+  holds searches with no key, two carrying one 
+
+=================== daemon-380
+daemon-380 | daemon-380: closed — what the daemon and the client both say has one home, a closed route carries its jobs' failure kind, and a deep stash never defaults its re
+done-when as its builder was given it,
+checked against the tree:
+
+- "fewer lines than before": code and checks, 166 lines out and 152
+  in (`git diff --shortstat 615cbc2c^ 61a3ceaa -- crates .cargo`). The review's
+  saved answer is the only other file.
+- "no behaviour a client can see changed except #375's and #380's":
+  - The digest moved to `acquisition_store::world::sha256_of`. The
+    client no longer links sha2.
+  - `EXIT_BOUND` moved to the protocol crate, and `STOPPED_WITHIN` is
+    derived from it. Both still come to 15 s and 20 s. The constant
+    is no wire change and adds no new edge. It moves the contract
+    revision, as any protocol edit does.
+  - `REFRESH_MARGIN` names the same 5 s.
+  - #380's kind stays inside the daemon: `DegradedEndpoint` is
+    untouched.
+  - #375's arm is unreachable today: `route_for` fails the same job
+    first.
+- "existing tests green untouched or
+
+=================== window-412
+window-412 | window-412: closed — the desktop window has been launched on Windows, in Edge (closes #412)
+Done-when, against the tree. A launch on Windows has run and its
+result is recorded where W2b's record is: "The launch on Windows" in
+`audits/desktop-2026-11/window/README.md`, and the line
+`windows-launch.jsonl` beside it. No fault was found, so none is filed.
+The brief's "Not checked" no longer lists the launch on Windows; it
+keeps one narrower line, the reloads under the grace there, which the
+script does not play because it drives no page. The issue named
+`tools/window-bar.py launch` as the check; the launch was a PowerShell
+script instead, which runs the checks the issue lists in the VM's own
+shell.
+
+=================== store-279
+store-279 | store-279: closed — store status counts apart the unread objects this build reads at the next fetch
+Done when, against the tree:
+- The store's status counts the stored `_unlifted` objects apart by the
+  character item arrays' list, the one source of which keys this build
+  lifts: `unlifted_items` those under keys it does not read,
+  `next_fetch_items` (with its doc) those it reads at the next fetch.
+  Met.
+- A stored body counting under a lifted key and an unread one gives 2
+  and 3; the lifted key alone 0 and 3; the next fetch clears it and the
+  item lands: the drift tripwire's store test
+  (`an_unknown_item_array_trips_the_drift_counter_without_failing`).
+  Met.
+- Both sentences print with their counts, the new one alone prints
+  without the drift line, and the JSON carries both fields: C146's
+  status-lines test, which holds the drift line's words. The drift line
+  keeps its words. Met.
+- No id or mechanism word stands alone in the new sentence (C116, no id
+  in user-facing text); 
+
+=================== search-382
+search-382 | search-382: closed — the fields a reader starts from name the totals, and a corpse's level row says Monster Level (closes #382, closes #422)
+done-when, read
+against the tree:
+
+- #382, "the first description a reader is sent to names the totals a
+  player asks for most, and the counted tasks' diff shows the path got
+  shorter": `--describe fields` carries one entry, `pseudo.<total>`,
+  naming eleven totals (life, energy shield, mana, the resistances, the
+  attributes, movement speed) and pointing at `computed` for every one;
+  each name is held to the computed values in
+  `c97_describe_lists_every_computed_value_with_its_definition`. In
+  `crates/acquisition-mcp/tests/goldens/counted_tasks.txt` tasks 2 and
+  8 (at least 90 life) drop the `~life` call on both doors: task 2 cli
+  5 calls 43000 bytes to 4 calls 39000, mcp 5/42000 to 4/38000; task 8
+  cli and mcp 6/43000 to 5/39000. Tasks 3, 5 and 9 read the entry's
+  bytes, about 1 KB more each.
+- #392 (optional): not built. Its refusal of `life` already names
+  describe `fields`
+
+=================== gate-four-rulings
+gate-four-rulings | gate-four-rulings: closed — the gate builds the docs, keeps its artifacts stage and checks the generated tables, and the Keychain trip runs weekly as well (clos
+Done-when, against the tree:
+- `doc` is a stage of the full gate between `winclippy` and `fmt`
+  (`tools/gate.sh`, `AGENTS.md`'s list; read). This tree's gate shows
+  it at 0 s, nothing having changed; the seven full gates run with it
+  so far show 0 to 48 s.
+- The three generators' checks run in the `trade` stage, 14 s where it
+  was about 4 (this tree's gate). With `ACQ_CLONES` at an empty folder
+  the stage says the clone is absent and the checks skipped, and
+  passes (run here).
+- `tools/docs-check-breakers.sh`: 53 ok. `tools/trade-check-breakers.sh`:
+  8 ok, none skipped (both run here).
+- One definition of the Keychain job, `.github/workflows/keyring-macos.yml`,
+  called by `release.yml`, whose `draft` needs it, and by `weekly.yml`
+  (read). It ran by its own dispatch on 27efaeed, run 45334326618:
+  passed, and its log shows the round trip ran, 1 test passed, not
+  skipped (read he
+
+=================== search-307
+search-307 | search-307: closed — a literal text test compiles its matcher at its first use, so the value finder's first ask no longer waits on thousands (closes #307)
+search-307: closed — a literal text test compiles its matcher at its first use, so the value finder's first ask no longer waits on thousands (closes #307)
+
+The step is the issue (#307, no brief): the fix at 697ed4f4, its cold
+review saved here whole (Codex, the standing prompt, the issue's text
+appended), which found nothing. One review, its only one.
+
+Done, against the issue and the tree:
+- The cause the issue names is gone: binding a literal text test
+  compiles nothing (`bind.rs`, `TextTest`), so a translation read for
+  its value alone pays no compile. The issue's other answer, a warm-up
+ 
+
+=================== process-333
+process-333 | process-333: closed — `pack --path` takes a step's files in one call and prints each ruling once, answers a file no area governs, and ends with its size (closes
+done-when, against the tree:
+
+- "`pack --path a b c` prints no entry twice, and every entry `pack
+  --path a`, `pack --path b` and `pack --path c` print whole is whole
+  in it." Met. On the fixture, the breaker case "several files print
+  each entry once" holds it. On the tree, over `routes.rs`,
+  `price.rs`, `class.rs` and `tools/arch-check.sh` in one call: 90
+  entries, none printed twice, none that a one-file pack prints whole
+  missing whole; five areas' headlines and "Not doing" once each.
+- "A file under `tools/` that no area governs today is answered and
+  not refused (`pack --path tools/arch-check.sh` says 'no area
+  governs'); the answer names an area or says in words that the file
+  cites no ruling." Met: exit 0, "No area governs
+  `tools/arch-check.sh`", then the areas of the ids it cites
+  (`daemon`, `frontends`, `network`, `plans`, `process`, `search`); a
+  file citing nothi
+
+=================== process-335
+process-335 | process-335: closed — the entry rule, search/README and two skills say what their rulings say or point at them (closes #335)
+done-when, against the tree:
+
+- "Each text says what its ruling says or points at it." Met.
+  `tools/bothy.py` carries no "owner's ruling" or "his ruling": rule 6
+  ends with C192 for the new id, rule 9 points at C170 for who writes
+  and amends an entry, and both refusal messages end "the second
+  ruling takes a new id". `search/README.md`, "Rules in force", says
+  its lines are the research tracks' own and that how a step runs is
+  `decisions/process.md`. The two skills point at their rulings and
+  keep their commands; session-close's road line now agrees with
+  C180 (each close rewrites the road; where it already stood true the
+  message says so).
+- "`tools/bothy-breakers.sh` and `tools/docs-check-breakers.sh` pass
+  in CI." Both pass locally on this tree: 68 cases, and 57 ok. CI on
+  the pushed commit is not yet run at this writing.
+- "For the third, a skill read alone still tells it
+
+=================== 4-full-1-step6-sort
+4-full-1-step6-sort | 4-full-1-step6-sort: closed — heads that sort, and a value from a card
+done-when
+is checked against the tree at 8bee2ab8, and the gate was run there
+again; no code changed for the close, and C176 (at most three cold
+reviews a build) leaves no fourth.
+
+=================== frontends-471
+frontends-471 | frontends-471: closed — the window is in every release archive, built, packed, smoked and signed beside the other three (closes #471)
+Done-when, against the tree:
+
+- `release.yml` builds `acquisition-desktop` for the five targets,
+  `tools/release-package.sh` packs `acq-desktop` beside the other
+  three, and the macOS job signs it as `com.smallcatlabs.acq-desktop`
+  in the loop that signs and verifies the others. Met by reading; the
+  signing job has not run, since a signed run is the release's (#477).
+- `tools/release-smoke.sh` refuses an archive without it, holds its
+  `--version` to the version in the archive's name, starts it with
+  `--no-window` on the account the smoke logged in, reads the address
+  it prints, checks the page there is the window's, and ends it. No
+  browser is started. Met on four targets. On Windows the page is
+  served and checked and the end is not: a script there cannot send a
+  program its Ctrl-C, the smoke says so on its line and kills the
+  program as cleanup. That look is a person's, reco
+

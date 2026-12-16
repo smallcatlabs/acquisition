@@ -1,0 +1,6 @@
+before all: n=94 over 8000: 68; 6000-8000: 10; 7000-8000: 5; median 13117
+before opus: n=50 over 8000: 29; 6000-8000: 8; 7000-8000: 3; median 9739
+before fable: n=44 over 8000: 39; 6000-8000: 2; 7000-8000: 2; median 17684
+after all: n=82 over 8000: 7; 6000-8000: 65; 7000-8000: 42; median 7227
+after opus: n=18 over 8000: 0; 6000-8000: 16; 7000-8000: 14; median 7592
+after fable: n=64 over 8000: 7; 6000-8000: 49; 7000-8000: 28; median 7117

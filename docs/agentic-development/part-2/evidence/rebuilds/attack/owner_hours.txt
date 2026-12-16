@@ -1,0 +1,6 @@
+rule 1: rust hours 27 | look hours 23 | both repos 33 | cpp 14
+  rust hours outside looks: [the hours withheld]
+  messages: rust 88 look 57 typed in look 48
+rule 2 (pre=5 min, typed only): rust 312 min, look 215 min, cpp 132 min
+rule 2 (pre=15 min, typed only): rust 670 min, look 493 min, cpp 303 min
+rule 2 (pre=30 min, typed only): rust 984 min, look 761 min, cpp 499 min

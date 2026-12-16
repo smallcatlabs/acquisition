@@ -1,0 +1,227 @@
+==========================================================================================
+C119 retired at 459dbba4
+HEADLINE: C119 — An ambiguous clause says what is at stake: its row may carry the other reading, and the answer counts the items in scope that reading would add or drop, with a route.
+WHY: the report (C99, the translation's report) should finish its sentence, and runs measured each ambiguity by hand.
+  HOLDER crates/acquisition-search/tests/trade_translate.rs:70:
+    /// (C119): the fragment, and the case's items it adds and drops — by
+    /// their ids, `m<n>` and `f<n>` — against the text as run.
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+  HOLDER crates/acquisition-search/tests/trade_catalogue.rs:533:
+    /// C119 (what an ambiguous clause risks; retired, its rule and reason at
+    /// `trade_translate.rs`): an other reading is an ambiguous row's alone, its placeholders
+    /// the ones the translation fills — a `lands` placeholder, the clause's
+    /// `{term}` and `{forms}`, never inside quotes — and a
+    /// `lands` may not write a reading's own.
+    #[test]
+==========================================================================================
+C199 retired at 51f2e4f9
+HEADLINE: C199 — The macOS Keychain round trip has one definition, run by the release before it drafts and by the weekly run.
+WHY: a bump of the keyring crate or a new runner image can break the Keychain between releases, and a job copied into two workflows drifts apart.
+  HOLDER .github/workflows/keyring-macos.yml:5:
+    # C199, one Keychain job run twice; retired, its reason is this
+    # comment), the one platform a release names
+    # that no gate runs it on: Linux's gate runs it against gnome-keyring,
+    # Windows's against Credential Manager. The runner user's login
+    # keychain, unsigned test binary: it proves the backend round-trips
+    # through a fresh Entry, not the signed archive's item ACL.
+    #
+    # Its one definition, since a job copied into two workflows drifts
+    # apart, run in three places:
+    # - `release.yml`, on every dispatch and tag, whose `draft` needs it, so
+    #   a tag's release is not drafted until the pass is earned on the tagged
+    #   commit;
+    # - `weekly.yml`, so a break between releases (a bump of the keyring
+    #   crate, a new runner image) is found before the next one;
+    # - a dispatch by hand, here.
+==========================================================================================
+C5 retired at c40c4569
+HEADLINE: C5 — The job queue is a priority queue from the start, though one level is in use.
+WHY: a reorder is a field write, not a data-structure migration.
+  HOLDER crates/acquisition-daemon/src/daemon/tests/dispatch.rs:2201:
+    // C5 (the job queue is a priority queue; retired, its reason is this
+    // comment): waiting jobs are ordered by priority, higher first, so a
+    // reorder is a field write, never a data-structure migration. A client
+    // submits at the level it names and `set-priority` moves a waiting
+    // job's; the daemon's own logins and probes take the top two levels.
+    // Here: on one scheduling key the higher priority goes out first,
+    // whatever the order of submission: two jobs queued together, the later
+    // at the higher priority, which holds the server's first answer.
+==========================================================================================
+C36 retired at be453853
+HEADLINE: C36 — The sync policy is the first annotation: a per-account declaration of desired coverage and freshness, compiled by the frontend's planner into minimal requests.
+WHY: the C++ tracked-set and clean-refresh semantics describe this one object.
+  HOLDER crates/acquisition-plan/unit/tests/lib.rs:100:
+    /// C36 (the sync policy; retired, its rule and reason are this
+    /// comment): the sync policy is the first annotation, a per-account
+    /// declaration of desired coverage and freshness, compiled by the
+    /// frontend's planner into minimal requests. It is not a scheduler (C34,
+    /// the daemon runs no schedule). A `metadata.items` count can prove a tab
+    /// changed, never that it did not. A `policy set` replaces only the
+    /// realms it names, and a realm named with no leagues is dropped;
+    /// `--replace` (MCP `replace`) replaces the whole; `policy clear` (MCP
+    /// `policy_clear`) leaves none, as before the first write; the MCP names
+    /// the revision it replaces or clears (C52, no blind replace). The
+    /// C++ app's tracked set and its clean refresh describe this one object.
+    /// This file holds the strict parse (this test: a value that half-parses
+    /// never lands), minimal requests under the window
+    /// (`fresh_facts_compile_to_an_empty_plan_that_still_cites_its_basis`,
+    /// `staleness_forces_fetches_and_a_stale_listing_relists`), the count
+    /// (`a_disagreeing_count_proves_change_and_an_agreeing_one_proves_nothing`)
+    /// and the write kinds (`a_poe2_policy_set_alone_leaves_the_pc_policy_standing`,
+    /// `a_first_merge_drops_a_realm_named_with_no_leagues`);
+    /// `acquisition-cli/tests/plan_json.rs` holds them through `policy set`
+    /// and `--replace`, `acquisition-mcp/tests/plan_loop.rs` through the MCP
+    /// tool, `replace` and the revision it names.
+    #[test]
+  HOLDER crates/acquisition-cli/tests/plan_json.rs:357:
+    /// C36 (the sync policy; retired, its rule and reason at
+    /// `acquisition-plan/unit/tests/lib.rs`): `policy set` writes the
+    /// realms it names and keeps the rest: a poe2 policy set alone leaves
+    /// the pc one standing, a realm named with no leagues is removed, and
+    /// `--replace` alone writes the whole policy.
+    #[test]
+  HOLDER crates/acquisition-mcp/tests/plan_loop.rs:10:
+    //! of a policy write (C36), a budget given where the plan is compiled
+    //! and applied as cut (C42), and the staleness refusal (C44). The offline
+    //! claims are proven offline (C41 — reads and plans never initiate
+    //! traffic): the daemon is stopped before the staleness and empty-plan
+    //! assertions, and the socket is checked afterwards so a regression that
+    //! contacted (or spawned) a daemon cannot pass.
+    //!
+    //! Loop *closure* (bootstrap listing + two reconciliation cycles) is
+    //! already pinned by the CLI's `apply_loop.rs`; this test pins the MCP
+    //! boundary, not the loop again.
+==========================================================================================
+C49 retired at c40c4569
+HEADLINE: C49 — Only the session layer interprets accounts.
+WHY: an `if account == …` outside the session layer is a second interpreter of what an account means.
+  HOLDER crates/acquisition-daemon/src/daemon.rs:60:
+    //! - **C49** (only the session layer interprets accounts; retired, its
+    //!   reason is this comment): everywhere else an account is data — a
+    //!   field on the job, a path segment for the store, an opaque key
+    //!   component for the limiter — since an `if account == …` outside the
+    //!   session layer is a second interpreter of what an account means. The
+    //!   limiter never reads the account in its key; scope comes from
+    //!   `X-Rate-Limit-Rules`.
+    //! - **C50** (the account key is the profile uuid): after token exchange
+    //!   the daemon submits a profile job — causal service of the client's
+    //!   `acq auth` — and the session is registered, the keyring written, and
+    //!   `accounts.json` updated only when the uuid lands. A retry repeats the
+    //!   token exchange, paced by the `Ip`-scoped token policy, so a retry
+    //!   loop is already bounded. The token response's `username`
+    //!   (`name#discriminator`) stays the display name, and what a person
+    //!   types at a frontend's door. An index entry without a uuid restores
+    //!   no session: one re-auth, no migration. The mock serves deterministic
+    //!   per-username uuids.
+    //! - **C51** (no default account): the index file is
+    //!   `store/<provider>/accounts.json` (username, uuid when known, last
+    //!   login); a frontend's door matches a name, with or without its
+    //!   discriminator, or a uuid there, and sends the account's id.
+    //!   GUI/MCP hold their own selection and pass it. One-off (non-persisted)
+    //!   sessions are accounts: listed, selectable, marked "not persisted".
+    //!   `account` is a protocol field on `Submit`/`JobInfo`, not a params
+    //!   entry; fixed at submit (resolved against the live session, refused
+    //!   before a job exists otherwise), checked again at the moment a token
+==========================================================================================
+C200 retired at 51f2e4f9
+HEADLINE: C200 — The gate refuses an excluded mutant whose named line no longer holds what its pattern names.
+WHY: an exclusion names its line so that a moved one is read again, and it came back only as a missed mutant in the weekly run, days after the edit and red for whoever read it next.
+  HOLDER tools/arch-check.sh:85:
+    #  16. An excluded mutant stands where its pattern says (C200): every
+    #      `exclude_re` of `.cargo/mutants.toml` names one examined file, a
+    #      line and a column, and the source there begins with the operator
+    #      or the match guard the pattern names.
+    #
+    #  17. A facts file is opened by its account's entry (C201): no
+    #      production source and no example outside the store's index module
+    #      names the file a username gives.
+    #
+    #  18. One program declares an allocator (C213): `#[global_allocator]`
+    #      stands once in the crates' sources, in the CLI's `main.rs`, over a
+    #      static of mimalloc's. Check 5's rows hold who links the crate;
+    #      this holds that the one program that links it allocates through
+    #      it, and that no other program declares another.
+    #
+    # Exit 1 on any failure; the report names each offender.
+==========================================================================================
+C86 retired at c40c4569
+HEADLINE: C86 — The handshake has a deadline: a peer that accepts and does not answer `hello` within 5 s is unresponsive, its own verdict on every door, never absence.
+WHY: a healthy daemon answers `hello` in milliseconds whatever the limiter holds, so a late `hello` is a wedged daemon, and an unbounded read hung every door on it.
+  HOLDER crates/acquisition-client/tests/contract.rs:340:
+    /// C86 (the handshake deadline; retired, its reason is this comment): a
+    /// peer that accepts and does not answer `hello` within 5 s is
+    /// unresponsive, its own verdict on every door, never absence; nothing
+    /// spawns or replaces over it, and the report names the world lock's
+    /// recorded holder for the hand that stops it. A healthy daemon answers
+    /// `hello` in milliseconds whatever the limiter holds, so a late `hello`
+    /// is a wedged daemon, and an unbounded read hung every door on it. The
+    /// verdict on every door, and the peer left in place, are the
+    /// `c137_the_handshake_deadline_at_zero_` test's below.
+    ///
+    /// Here, C86's words, as values: the default deadline, the holder the world
+    /// lock records, the platform's kill line, and on macOS the Keychain
+    /// clause before it (a healthy daemon misses the deadline at Keychain's
+    /// prompts too, so the sentence says to answer them before it says to
+    /// kill).
+    #[test]
+==========================================================================================
+C37 retired at be453853
+HEADLINE: C37 — A tab id in the sync policy covers that tab and its children.
+WHY: the intent behind naming a map tab is its contents, and an exact id match left its substashes uncovered.
+  HOLDER crates/acquisition-plan/unit/tests/lib.rs:667:
+    /// C37 (a tab id covers its children; retired, its rule and reason are
+    /// this comment): a tab id in the sync policy covers that tab and its
+    /// children. A map or unique tab's substashes are planned once their
+    /// stubs are on record, the cycle after the parent's first fetch; a
+    /// folder's children at once; a stub counting 0 over no item the store
+    /// holds is skipped with a named reason. The intent behind naming a map tab is its contents, and an
+    /// exact id match would leave its substashes uncovered. This test holds
+    /// a map tab and a unique tab, the next one a folder.
+    #[test]
+==========================================================================================
+C141 retired at 459dbba4
+HEADLINE: C141 — A trade query JSON may carry the league beside its query object, `{league, query, sort}`, read as a URL's league is: a term (C113, the third spelling).
+WHY: a form that emits the site's JSON must scope to one league, and the site's own JSON has no place for a league.
+  HOLDER crates/acquisition-search/tests/trade_decode.rs:237:
+    /// C141 (the league beside the JSON; retired, its reason is this comment):
+    /// a trade query JSON may carry the league beside its query object,
+    /// `{league, query, sort}`, read as a URL's league is: a term (C113, the
+    /// third spelling). The realm stands in the scope as before, never in the
+    /// envelope, and any other envelope key is still reported unsupported by
+    /// name. A form that emits the site's JSON must scope to one league, and
+    /// the site's own JSON has no place for a league. This file holds it
+    /// whole.
+    ///
+    /// Here, an envelope's `league` is a URL's league spelled in the JSON, a term the translation lands as that one;
+    /// the realm stays the scope's, so an envelope's `realm` is a key beside
+    /// it like any other, reported unsupported by name; a league that is no
+    /// text or is empty is refused, and one sent null is absent.
+    #[test]
+==========================================================================================
+C92 retired at 65fd28c8
+HEADLINE: C92 — A comparison on a line binds one occurrence; the item's total is asked for by name.
+WHY: a sum is built from occurrences by a word, and an occurrence cannot be recovered from a sum.
+  HOLDER crates/acquisition-search/tests/answer.rs:4:
+    //! C93's composition; C92's sort scalar; C96's scope; C98's basis at the
+    //! answer's boundary.
+    //!
+    //! C91 (one typed tree; retired, its rule and reason at `language.rs`):
+    //! this file holds the tree as evaluated — and, or, not and
+    //! at-least-N-of with both bounds composed over an undecided term (C93's
+    //! test) — and the canonical query each answer prints back (the worked
+    //! example's).
+  HOLDER crates/acquisition-search/tests/language.rs:30:
+    //! at `answer.rs`: C92's slot words (one occurrence bound; retired), the
+    //! `slots.` and `values.` cases — `low`, `high` and `avg` on a ranged
+    //! line alone, and a comparison, sum or sort naming no slot on a line with
+    //! several refused, whose listed slots are `seat_faults.rs`'s; and C96's
+    //! place (the realm is the scope; retired), the `item.place` and
+    //! `item.realm_is_scope` cases — league, tab, character and container
+    //! are terms, and a realm is no term, as text or as a tree.
+  HOLDER crates/acquisition-search/tests/seat_faults.rs:665:
+    /// one pair per slot the template has, each a query that binds. C92 (one
+    /// occurrence bound; retired, its rule and reason at `answer.rs`): a
+    /// comparison naming no slot on a line with several is refused, and the
+    /// refusal lists the slots.
+    #[test]

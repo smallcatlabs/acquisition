@@ -1,0 +1,212 @@
+session	class_by_rule	path	hand_class	reason
+S01	brief_own	roadmap/briefs/4-full-1-step6-design.md	own	rule: written, named in launch/first prompt, or step-key match
+S01	brief_own	roadmap/briefs/4-full-1-step6-sort.md	own	rule: written, named in launch/first prompt, or step-key match
+S01	brief_own	roadmap/briefs/4-full-1-step6-table.md	own	rule: written, named in launch/first prompt, or step-key match
+S01	brief_own	roadmap/briefs/REVIEW-PROMPT.md	own	rule: written, named in launch/first prompt, or step-key match
+S01	brief_own	roadmap/briefs/TEMPLATE.md	own	rule: written, named in launch/first prompt, or step-key match
+S01	review_own	roadmap/reviews/273-4d0f824e.md	own	rule: written, named in launch/first prompt, or step-key match
+S01	review_own	roadmap/reviews/273-fixes-270d3cb4.md	own	rule: written, named in launch/first prompt, or step-key match
+S01	review_own	roadmap/reviews/4-full-1-step6-sort-4a1e21c3.md	own	rule: written, named in launch/first prompt, or step-key match
+S01	review_own	roadmap/reviews/4-full-1-step6-sort-fixes-9fe51220.md	own	rule: written, named in launch/first prompt, or step-key match
+S01	review_own	roadmap/reviews/4-full-1-step6-sort-fixes-a11786a1.md	own	rule: written, named in launch/first prompt, or step-key match
+S01	review_own	roadmap/reviews/4-full-1-step6-table-3675cc7b.md	own	rule: written, named in launch/first prompt, or step-key match
+S02	audit	audits/retire-2026-11/	own	the census this retirement step was briefed to act on (its input)
+S02	audit	audits/retire-2026-11/*.md	own	the census this retirement step was briefed to act on (its input)
+S02	audit	audits/retire-2026-11/README.md	own	the census this retirement step was briefed to act on (its input)
+S02	audit	audits/retire-2026-11/reports/	own	the census this retirement step was briefed to act on (its input)
+S02	audit	audits/retire-2026-11/reports/*/*.md	own	the census this retirement step was briefed to act on (its input)
+S02	audit	audits/retire-2026-11/reports/first	own	the census this retirement step was briefed to act on (its input)
+S02	audit	audits/retire-2026-11/reports/first/*.md	own	the census this retirement step was briefed to act on (its input)
+S02	audit	audits/retire-2026-11/reports/first/search-*.md	own	the census this retirement step was briefed to act on (its input)
+S02	audit	audits/retire-2026-11/reports/first/trade.md	own	the census this retirement step was briefed to act on (its input)
+S02	audit	audits/retire-2026-11/reports/second	own	the census this retirement step was briefed to act on (its input)
+S02	brief_own	roadmap/briefs/REVIEW-PROMPT.md	own	rule: written, named in launch/first prompt, or step-key match
+S02	brief_own	roadmap/briefs/TEMPLATE.md	own	rule: written, named in launch/first prompt, or step-key match
+S02	brief_own	roadmap/briefs/process-343.md	own	rule: written, named in launch/first prompt, or step-key match
+S02	brief_own	roadmap/briefs/process-343.md.	own	rule: written, named in launch/first prompt, or step-key match
+S02	review_other	roadmap/reviews/process-340-c40c4569.md	other	the previous batch step's review, read as a model
+S02	review_own	roadmap/reviews/process-343-6f6b9d26.md	own	rule: written, named in launch/first prompt, or step-key match
+S03	brief_other	roadmap/briefs/*.md	other	another step's brief or review
+S03	brief_other	roadmap/briefs/2a-design.md	other	another step's brief or review
+S03	brief_other	roadmap/briefs/2g-build.md	other	another step's brief or review
+S03	brief_other	roadmap/briefs/2g-design.md	other	another step's brief or review
+S03	brief_other	roadmap/briefs/4a-design.md	other	another step's brief or review
+S03	brief_other	roadmap/briefs/REVIEW-PROMPT.md	process	the standing review prompt every step uses; on the step path, not another step's record
+S03	brief_other	roadmap/briefs/clock-tests.md	other	another step's brief or review
+S03	brief_other	roadmap/briefs/map-before-seam.md	other	another step's brief or review
+S03	brief_own	roadmap/briefs/	own	rule: written, named in launch/first prompt, or step-key match
+S03	brief_own	roadmap/briefs/4-0-design.md	own	rule: written, named in launch/first prompt, or step-key match
+S03	brief_own	roadmap/briefs/4-0-design.md.	own	rule: written, named in launch/first prompt, or step-key match
+S03	brief_own	roadmap/briefs/4-0-door.md	own	rule: written, named in launch/first prompt, or step-key match
+S03	brief_own	roadmap/briefs/4-0-life.md	own	rule: written, named in launch/first prompt, or step-key match
+S03	brief_own	roadmap/briefs/4-0-spike.md	own	rule: written, named in launch/first prompt, or step-key match
+S03	brief_own	roadmap/briefs/TEMPLATE.md	own	rule: written, named in launch/first prompt, or step-key match
+S03	brief_own	roadmap/briefs/t5-design.md	own	rule: written, named in launch/first prompt, or step-key match
+S03	brief_own	roadmap/briefs/t5-r1.md	own	rule: written, named in launch/first prompt, or step-key match
+S03	brief_own	roadmap/briefs/t5-r1.md.	own	rule: written, named in launch/first prompt, or step-key match
+S03	brief_own	roadmap/briefs/t5-r2.md	own	rule: written, named in launch/first prompt, or step-key match
+S03	brief_own	roadmap/briefs/t5-r3.md	own	rule: written, named in launch/first prompt, or step-key match
+S03	review_other	roadmap/reviews/2g-brief-dc075170-prompt.md	other	another step's brief or review
+S03	review_other	roadmap/reviews/2g-brief-dc075170.md	other	another step's brief or review
+S03	review_other	roadmap/reviews/2g-r1-08c1c571.md	other	another step's brief or review
+S03	review_other	roadmap/reviews/words-fd5f3d1f.md	other	another step's brief or review
+S03	review_own	roadmap/reviews/	own	rule: written, named in launch/first prompt, or step-key match
+S03	review_own	roadmap/reviews/4-0-door-a2f67417.md	own	rule: written, named in launch/first prompt, or step-key match
+S03	review_own	roadmap/reviews/4-0-door-brief-	own	rule: written, named in launch/first prompt, or step-key match
+S03	review_own	roadmap/reviews/4-0-door-brief-*.md	own	rule: written, named in launch/first prompt, or step-key match
+S03	review_own	roadmap/reviews/4-0-door-brief-19f771d4-prompt.md	own	rule: written, named in launch/first prompt, or step-key match
+S03	review_own	roadmap/reviews/4-0-door-brief-19f771d4.md	own	rule: written, named in launch/first prompt, or step-key match
+S03	review_own	roadmap/reviews/4-0-door-brief-4f4301dc-prompt.md	own	rule: written, named in launch/first prompt, or step-key match
+S03	review_own	roadmap/reviews/4-0-door-brief-71b89153-prompt.md	own	rule: written, named in launch/first prompt, or step-key match
+S03	review_own	roadmap/reviews/4-0-door-brief-71b89153.md	own	rule: written, named in launch/first prompt, or step-key match
+S03	review_own	roadmap/reviews/4-0-door-brief-e4e6b305-prompt.md	own	rule: written, named in launch/first prompt, or step-key match
+S03	review_own	roadmap/reviews/4-0-door-brief-e4e6b305.md	own	rule: written, named in launch/first prompt, or step-key match
+S03	review_own	roadmap/reviews/4-0-door-brief-e4e6b305.md.	own	rule: written, named in launch/first prompt, or step-key match
+S03	review_own	roadmap/reviews/4-0-door-brief-e8306c53-prompt.md	own	rule: written, named in launch/first prompt, or step-key match
+S03	review_own	roadmap/reviews/4-0-door-brief-e8306c53.md	own	rule: written, named in launch/first prompt, or step-key match
+S03	review_own	roadmap/reviews/4-0-door-brief-e8306c53.md.	own	rule: written, named in launch/first prompt, or step-key match
+S03	review_own	roadmap/reviews/4-0-life-8b7b10f5.md	own	rule: written, named in launch/first prompt, or step-key match
+S03	review_own	roadmap/reviews/4-0-life-brief-	own	rule: written, named in launch/first prompt, or step-key match
+S03	review_own	roadmap/reviews/4-0-life-brief-*.md	own	rule: written, named in launch/first prompt, or step-key match
+S03	review_own	roadmap/reviews/4-0-life-brief-09a777e4-prompt.md	own	rule: written, named in launch/first prompt, or step-key match
+S03	review_own	roadmap/reviews/4-0-life-brief-09a777e4.md	own	rule: written, named in launch/first prompt, or step-key match
+S03	review_own	roadmap/reviews/4-0-life-brief-0d3c16dc-prompt.md	own	rule: written, named in launch/first prompt, or step-key match
+S03	review_own	roadmap/reviews/4-0-life-brief-0d3c16dc.md	own	rule: written, named in launch/first prompt, or step-key match
+S03	review_own	roadmap/reviews/4-0-life-brief-10472714-prompt.md	own	rule: written, named in launch/first prompt, or step-key match
+S03	review_own	roadmap/reviews/4-0-life-brief-10472714.md	own	rule: written, named in launch/first prompt, or step-key match
+S03	review_own	roadmap/reviews/4-0-life-brief-5a2c1725-prompt.md	own	rule: written, named in launch/first prompt, or step-key match
+S03	review_own	roadmap/reviews/4-0-life-brief-5a2c1725.md	own	rule: written, named in launch/first prompt, or step-key match
+S03	review_own	roadmap/reviews/4-0-life-brief-5a2c1725.md.	own	rule: written, named in launch/first prompt, or step-key match
+S03	review_own	roadmap/reviews/4-0-life-brief-dfaa2b3c-prompt.md	own	rule: written, named in launch/first prompt, or step-key match
+S03	review_own	roadmap/reviews/4-0-life-brief-dfaa2b3c.md	own	rule: written, named in launch/first prompt, or step-key match
+S03	review_own	roadmap/reviews/4-0-life-fixes-d61997a9.md	own	rule: written, named in launch/first prompt, or step-key match
+S03	review_own	roadmap/reviews/t5-design-	own	rule: written, named in launch/first prompt, or step-key match
+S03	review_own	roadmap/reviews/t5-design-*.md	own	rule: written, named in launch/first prompt, or step-key match
+S03	review_own	roadmap/reviews/t5-design-189792f5-prompt.md	own	rule: written, named in launch/first prompt, or step-key match
+S03	review_own	roadmap/reviews/t5-design-189792f5.md	own	rule: written, named in launch/first prompt, or step-key match
+S03	review_own	roadmap/reviews/t5-design-6284d681-prompt.md	own	rule: written, named in launch/first prompt, or step-key match
+S03	review_own	roadmap/reviews/t5-design-6284d681.md	own	rule: written, named in launch/first prompt, or step-key match
+S03	review_own	roadmap/reviews/t5-design-6284d681.md.	own	rule: written, named in launch/first prompt, or step-key match
+S03	review_own	roadmap/reviews/t5-design-75c7690e-prompt.md	own	rule: written, named in launch/first prompt, or step-key match
+S03	review_own	roadmap/reviews/t5-design-75c7690e.md	own	rule: written, named in launch/first prompt, or step-key match
+S03	review_own	roadmap/reviews/t5-r1-*.md	own	rule: written, named in launch/first prompt, or step-key match
+S03	review_own	roadmap/reviews/t5-r1-5c75e380.md	own	rule: written, named in launch/first prompt, or step-key match
+S03	review_own	roadmap/reviews/t5-r1-brief-	own	rule: written, named in launch/first prompt, or step-key match
+S03	review_own	roadmap/reviews/t5-r1-brief-*.md	own	rule: written, named in launch/first prompt, or step-key match
+S03	review_own	roadmap/reviews/t5-r1-brief-5154fd1d.md	own	rule: written, named in launch/first prompt, or step-key match
+S03	review_own	roadmap/reviews/t5-r1-brief-61052e5a-prompt.md	own	rule: written, named in launch/first prompt, or step-key match
+S03	review_own	roadmap/reviews/t5-r1-brief-61052e5a.md	own	rule: written, named in launch/first prompt, or step-key match
+S03	review_own	roadmap/reviews/t5-r1-brief-7fcf56be-prompt.md	own	rule: written, named in launch/first prompt, or step-key match
+S03	review_own	roadmap/reviews/t5-r1-brief-7fcf56be.md	own	rule: written, named in launch/first prompt, or step-key match
+S03	review_own	roadmap/reviews/t5-r1-fixes-a0a85406.md	own	rule: written, named in launch/first prompt, or step-key match
+S03	review_own	roadmap/reviews/t5-r2-665e7203.md	own	rule: written, named in launch/first prompt, or step-key match
+S03	review_own	roadmap/reviews/t5-r2-brief-	own	rule: written, named in launch/first prompt, or step-key match
+S03	review_own	roadmap/reviews/t5-r2-brief-*.md	own	rule: written, named in launch/first prompt, or step-key match
+S03	review_own	roadmap/reviews/t5-r2-brief-437fec6d-prompt.md	own	rule: written, named in launch/first prompt, or step-key match
+S03	review_own	roadmap/reviews/t5-r2-brief-437fec6d.md	own	rule: written, named in launch/first prompt, or step-key match
+S03	review_own	roadmap/reviews/t5-r2-brief-8659ed6f-prompt.md	own	rule: written, named in launch/first prompt, or step-key match
+S03	review_own	roadmap/reviews/t5-r2-brief-8659ed6f.md	own	rule: written, named in launch/first prompt, or step-key match
+S03	review_own	roadmap/reviews/t5-r2-brief-f4e9d0ff-prompt.md	own	rule: written, named in launch/first prompt, or step-key match
+S03	review_own	roadmap/reviews/t5-r2-brief-f4e9d0ff.md	own	rule: written, named in launch/first prompt, or step-key match
+S03	review_own	roadmap/reviews/t5-r2-fixes-4b5118f8.md	own	rule: written, named in launch/first prompt, or step-key match
+S03	review_own	roadmap/reviews/t5-r3-771eb616.md	own	rule: written, named in launch/first prompt, or step-key match
+S03	review_own	roadmap/reviews/t5-r3-brief-	own	rule: written, named in launch/first prompt, or step-key match
+S03	review_own	roadmap/reviews/t5-r3-brief-*.md	own	rule: written, named in launch/first prompt, or step-key match
+S03	review_own	roadmap/reviews/t5-r3-brief-582e9569-prompt.md	own	rule: written, named in launch/first prompt, or step-key match
+S03	review_own	roadmap/reviews/t5-r3-brief-582e9569.md	own	rule: written, named in launch/first prompt, or step-key match
+S03	review_own	roadmap/reviews/t5-r3-brief-66086b68-prompt.md	own	rule: written, named in launch/first prompt, or step-key match
+S03	review_own	roadmap/reviews/t5-r3-brief-66086b68.md	own	rule: written, named in launch/first prompt, or step-key match
+S03	review_own	roadmap/reviews/t5-r3-brief-6e421f2c-prompt.md	own	rule: written, named in launch/first prompt, or step-key match
+S03	review_own	roadmap/reviews/t5-r3-brief-6e421f2c.md	own	rule: written, named in launch/first prompt, or step-key match
+S03	review_own	roadmap/reviews/t5-r3-fixes-1dc6145a.md	own	rule: written, named in launch/first prompt, or step-key match
+S04	brief_other	roadmap/briefs/96-tour-leak.md	other	another step's brief or review
+S04	brief_own	roadmap/briefs/REVIEW-PROMPT.md	own	rule: written, named in launch/first prompt, or step-key match
+S04	brief_own	roadmap/briefs/TEMPLATE.md	own	rule: written, named in launch/first prompt, or step-key match
+S04	brief_own	roadmap/briefs/daemon-safety.md	own	rule: written, named in launch/first prompt, or step-key match
+S04	brief_own	roadmap/briefs/daemon-safety.md.	own	rule: written, named in launch/first prompt, or step-key match
+S04	review_own	roadmap/reviews/daemon-safety-3b22e8d7.md	own	rule: written, named in launch/first prompt, or step-key match
+S04	review_own	roadmap/reviews/daemon-safety-fixes-95997a95.md	own	rule: written, named in launch/first prompt, or step-key match
+S04	review_own	roadmap/reviews/daemon-safety-fixes-b313662c.md	own	rule: written, named in launch/first prompt, or step-key match
+S04	review_own	roadmap/reviews/daemon-safety-fixes-ddf055ab.md	own	rule: written, named in launch/first prompt, or step-key match
+S04	review_own	roadmap/reviews/daemon-safety-fixes-f9bf220b.md	own	rule: written, named in launch/first prompt, or step-key match
+S05	brief_own	roadmap/briefs/103-observe-bound.md	own	rule: written, named in launch/first prompt, or step-key match
+S05	brief_own	roadmap/briefs/68-login-callback.md	own	rule: written, named in launch/first prompt, or step-key match
+S05	brief_own	roadmap/briefs/REVIEW-PROMPT.md	own	rule: written, named in launch/first prompt, or step-key match
+S05	brief_own	roadmap/briefs/TEMPLATE.md	own	rule: written, named in launch/first prompt, or step-key match
+S05	brief_own	roadmap/briefs/r4-diagnose.md	own	rule: written, named in launch/first prompt, or step-key match
+S05	review_other	roadmap/reviews/68-*.md	other	another step's brief or review
+S05	review_own	roadmap/reviews/	own	rule: written, named in launch/first prompt, or step-key match
+S05	review_own	roadmap/reviews/103-4be1714d.md	own	rule: written, named in launch/first prompt, or step-key match
+S05	review_own	roadmap/reviews/103-fixes-1812c6e5.md	own	rule: written, named in launch/first prompt, or step-key match
+S05	review_own	roadmap/reviews/103-fixes-371bb1bb.md	own	rule: written, named in launch/first prompt, or step-key match
+S05	review_own	roadmap/reviews/103-fixes-930084f8.md	own	rule: written, named in launch/first prompt, or step-key match
+S06	brief_own	roadmap/briefs/102-queue-leftovers.md	own	rule: written, named in launch/first prompt, or step-key match
+S06	brief_own	roadmap/briefs/44-folder-once.md	own	rule: written, named in launch/first prompt, or step-key match
+S06	brief_own	roadmap/briefs/56-frame-internals.md	own	rule: written, named in launch/first prompt, or step-key match
+S06	brief_own	roadmap/briefs/TEMPLATE.md	own	rule: written, named in launch/first prompt, or step-key match
+S07	audit	audits/web-2026-11/sitting/README.md	own	the owner sitting this fix round answers (its input)
+S07	brief_own	roadmap/briefs/4-full-1-form-design.md	own	rule: written, named in launch/first prompt, or step-key match
+S07	brief_own	roadmap/briefs/4-full-1-form-rows.md	own	rule: written, named in launch/first prompt, or step-key match
+S07	brief_own	roadmap/briefs/4-full-1-form-values.md	own	rule: written, named in launch/first prompt, or step-key match
+S07	brief_own	roadmap/briefs/REVIEW-PROMPT.md	own	rule: written, named in launch/first prompt, or step-key match
+S07	brief_own	roadmap/briefs/TEMPLATE.md	own	rule: written, named in launch/first prompt, or step-key match
+S07	review_other	roadmap/reviews/*form-rides-	other	another step's brief or review
+S07	review_other	roadmap/reviews/4-full-1-form-landing-	other	another step's brief or review
+S07	review_own	roadmap/reviews/4-full-1-form-values-911ed6eb.md	own	rule: written, named in launch/first prompt, or step-key match
+S09	brief_other	roadmap/briefs/REVIEW-PROMPT.md	process	the standing review prompt every step uses; on the step path, not another step's record
+S09	brief_own	roadmap/briefs/4-full-1-form-design.md	own	rule: written, named in launch/first prompt, or step-key match
+S09	brief_own	roadmap/briefs/4-full-1-form-place.md	own	rule: written, named in launch/first prompt, or step-key match
+S09	brief_own	roadmap/briefs/TEMPLATE.md	own	rule: written, named in launch/first prompt, or step-key match
+S09	review_own	roadmap/reviews/4-full-1-form-place-0e3a1dc0.md	own	rule: written, named in launch/first prompt, or step-key match
+S09	review_own	roadmap/reviews/4-full-1-form-place-fixes-f209f717.md	own	rule: written, named in launch/first prompt, or step-key match
+S10	brief_other	roadmap/briefs/r3-idle-and-eviction.md	other	another step's brief or review
+S10	brief_own	roadmap/briefs/REVIEW-PROMPT.md	own	rule: written, named in launch/first prompt, or step-key match
+S10	brief_own	roadmap/briefs/TEMPLATE.md	own	rule: written, named in launch/first prompt, or step-key match
+S10	brief_own	roadmap/briefs/r2-build.md	own	rule: written, named in launch/first prompt, or step-key match
+S10	brief_own	roadmap/briefs/r2-design.md	own	rule: written, named in launch/first prompt, or step-key match
+S10	review_other	roadmap/reviews/r1-de6ad867.md	other	another step's brief or review
+S10	review_own	roadmap/reviews/	own	rule: written, named in launch/first prompt, or step-key match
+S10	review_own	roadmap/reviews/r2-19c8a759.md	own	rule: written, named in launch/first prompt, or step-key match
+S10	review_own	roadmap/reviews/r2-fixes-344da98f.md	own	rule: written, named in launch/first prompt, or step-key match
+S11	audit	audits/retire-2026-11/	own	the census this retirement step was briefed to act on (its input)
+S11	audit	audits/retire-2026-11/README.md	own	the census this retirement step was briefed to act on (its input)
+S11	audit	audits/retire-2026-11/reports/*	own	the census this retirement step was briefed to act on (its input)
+S11	audit	audits/retire-2026-11/reports/first/daemon-*.md	own	the census this retirement step was briefed to act on (its input)
+S11	audit	audits/retire-2026-11/reports/rerun-*.md	own	the census this retirement step was briefed to act on (its input)
+S11	audit	audits/retire-2026-11/reports/second/*.md	own	the census this retirement step was briefed to act on (its input)
+S11	brief_own	roadmap/briefs/REVIEW-PROMPT.md	own	rule: written, named in launch/first prompt, or step-key match
+S11	brief_own	roadmap/briefs/TEMPLATE.md	own	rule: written, named in launch/first prompt, or step-key match
+S11	brief_own	roadmap/briefs/process-340.md	own	rule: written, named in launch/first prompt, or step-key match
+S11	review_own	roadmap/reviews/process-340-c40c4569.md	own	rule: written, named in launch/first prompt, or step-key match
+S12	brief_own	roadmap/briefs/4-full-1-design.md	own	rule: written, named in launch/first prompt, or step-key match
+S12	brief_own	roadmap/briefs/4-full-1-saved.md	own	rule: written, named in launch/first prompt, or step-key match
+S12	brief_own	roadmap/briefs/TEMPLATE.md	own	rule: written, named in launch/first prompt, or step-key match
+S12	review_own	roadmap/reviews/4-full-1-saved-39f3b7dc.md	own	rule: written, named in launch/first prompt, or step-key match
+S12	review_own	roadmap/reviews/4-full-1-saved-fixes-0ca39d50.md	own	rule: written, named in launch/first prompt, or step-key match
+S12	review_own	roadmap/reviews/4-full-1-saved-fixes-c0fb7673.md	own	rule: written, named in launch/first prompt, or step-key match
+S13	brief_own	roadmap/briefs/155-subject-block.md	own	rule: written, named in launch/first prompt, or step-key match
+S13	brief_own	roadmap/briefs/TEMPLATE.md	own	rule: written, named in launch/first prompt, or step-key match
+S13	review_own	roadmap/reviews/155-subject-block-21a8a28c.md	own	rule: written, named in launch/first prompt, or step-key match
+S14	brief_own	roadmap/briefs/REVIEW-PROMPT.md	own	rule: written, named in launch/first prompt, or step-key match
+S14	brief_own	roadmap/briefs/TEMPLATE.md	own	rule: written, named in launch/first prompt, or step-key match
+S14	brief_own	roadmap/briefs/t4-compile-cost.md	own	rule: written, named in launch/first prompt, or step-key match
+S14	review_other	roadmap/reviews/t2-8b02f38b.md	other	another step's brief or review
+S14	review_other	roadmap/reviews/t4-52fe428f.md	other	another step's brief or review
+S14	review_other	roadmap/reviews/zz-breaker.md	other	another step's brief or review
+S14	review_own	roadmap/reviews/t4-905df78e.md	own	rule: written, named in launch/first prompt, or step-key match
+S14	review_own	roadmap/reviews/t4-fixes-02935da8.md	own	rule: written, named in launch/first prompt, or step-key match
+S14	review_own	roadmap/reviews/t4-fixes-c520c88e.md	own	rule: written, named in launch/first prompt, or step-key match
+S15	brief_own	roadmap/briefs/277-tables-and-bodies.md	own	rule: written, named in launch/first prompt, or step-key match
+S15	brief_own	roadmap/briefs/REVIEW-PROMPT.md	own	rule: written, named in launch/first prompt, or step-key match
+S15	brief_own	roadmap/briefs/TEMPLATE.md	own	rule: written, named in launch/first prompt, or step-key match
+S15	review_own	roadmap/reviews/277-tables-and-bodies-brief-56b37ff1.md	own	rule: written, named in launch/first prompt, or step-key match
+S15	review_own	roadmap/reviews/277-tables-and-bodies-f1e06eec.md	own	rule: written, named in launch/first prompt, or step-key match
+S16	audit	audits/web-form/sitting/README.md	own	the owner sitting this fix round answers (its input)
+S16	brief_own	roadmap/briefs/	own	rule: written, named in launch/first prompt, or step-key match
+S16	brief_own	roadmap/briefs/4-full-1-sitting-round.md	own	rule: written, named in launch/first prompt, or step-key match
+S16	brief_own	roadmap/briefs/4-full-1-sitting-round.md.	own	rule: written, named in launch/first prompt, or step-key match
+S16	brief_own	roadmap/briefs/REVIEW-PROMPT.md	own	rule: written, named in launch/first prompt, or step-key match
+S16	brief_own	roadmap/briefs/TEMPLATE.md	own	rule: written, named in launch/first prompt, or step-key match
+S16	review_own	roadmap/reviews/4-full-1-sitting-round-49c70542.md	own	rule: written, named in launch/first prompt, or step-key match
+S16	review_own	roadmap/reviews/4-full-1-sitting-round-brief-da202f3a.md	own	rule: written, named in launch/first prompt, or step-key match
+S16	review_own	roadmap/reviews/4-full-1-sitting-round-fixes-a317c7ab.md	own	rule: written, named in launch/first prompt, or step-key match

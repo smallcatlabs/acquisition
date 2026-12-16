@@ -1,0 +1,26 @@
+Prior against verdict word, in the five cases that give one verdict word
+per hypothesis (hand tally by the cross-reader).
+
+Source of priors: sharpening/q1.md to q6.md, the "*Prior:*" line under
+each hypothesis. Source of verdict words: the "Verdict:" lines in
+cases/forgetting/case.md, cases/review/case.md, cases/delegation/case.md,
+and the "Case verdict" column of the tables in cases/rebuilds/attack.md,
+cases/delegation/attack.md and cases/trade/attack.md.
+
+case         hypotheses  holds  holds-in-part  cannot-tell  fails
+forgetting       5         1         3             0          1   (the one "fails" had the prior "weak")
+rebuilds         7         1         4             1          1   (the one "fails as stated, holds narrowly" had the prior "partly true")
+delegation       7         1         5             1          0
+review           7         2         4             1          0
+trade            7         2         5             0          0
+total           33         7        21             3          2
+
+No verdict word went against the prior written for it. 28 of 33 are
+"holds" or "holds in part". Delivery and self-study print their verdicts
+in other forms and are left out.
+
+Then the attacks (verdict-tally.tsv): of 46 verdicts an attack tested, it
+left 11 as written.
+
+Limits: "holds in part" can hardly fail. The writer of the priors had
+read the records, so agreement may mean the priors were right.

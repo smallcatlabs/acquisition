@@ -1,0 +1,6 @@
+P1 333 button 126 (38%)  other-kind 5 (2%)  other-typed 87 (26%)  plain-yes 45 (14%)  question-back 70 (21%)
+   yes-like replies: n 171 within 60 s: 42 (25%) median s 169
+P2 187 button 63 (34%)  other-kind 1 (1%)  other-typed 52 (28%)  plain-yes 25 (13%)  question-back 46 (25%)
+   yes-like replies: n 88 within 60 s: 14 (16%) median s 289.5
+P3 147 button 44 (30%)  other-kind 7 (5%)  other-typed 39 (27%)  plain-yes 29 (20%)  question-back 28 (19%)
+   yes-like replies: n 73 within 60 s: 6 (8%) median s 396

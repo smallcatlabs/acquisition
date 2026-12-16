@@ -1,0 +1,6 @@
+before 11-10 [all]: n=92 over 8000: 66; bins(2KB): 2-4K:1 4-6K:15 6-8K:10 8-10K:9 10-12K:7 12-14K:10 14-16K:8 16-18K:5 18-20K:4 20-22K:23; models {'Claude Opus 5.5': 50, 'Claude Fable 5.1': 40, 'Claude Fable 5.2': 2}
+before 11-10 [fable]: n=42 over 8000: 37; bins(2KB): 4-6K:3 6-8K:2 8-10K:3 10-12K:1 12-14K:4 14-16K:5 16-18K:5 18-20K:3 20-22K:16; models {'Claude Fable 5.1': 40, 'Claude Fable 5.2': 2}
+before 11-10 [opus]: n=50 over 8000: 29; bins(2KB): 2-4K:1 4-6K:12 6-8K:8 8-10K:6 10-12K:6 12-14K:6 14-16K:3 18-20K:1 20-22K:7; models {'Claude Opus 5.5': 50}
+from 11-10 [all]: n=82 over 8000: 7; bins(2KB): 4-6K:10 6-8K:65 8-10K:6 14-16K:1; models {'Claude Fable 5.2': 64, 'Claude Opus 5.5': 18}
+from 11-10 [fable]: n=64 over 8000: 7; bins(2KB): 4-6K:8 6-8K:49 8-10K:6 14-16K:1; models {'Claude Fable 5.2': 64}
+from 11-10 [opus]: n=18 over 8000: 0; bins(2KB): 4-6K:2 6-8K:16; models {'Claude Opus 5.5': 18}

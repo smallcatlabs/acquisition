@@ -1,0 +1,101 @@
+item	class	second	likely	reason
+001	BUILDER		LIKELY	A research tool's searches would leave the owner's trade-site session unable to tell two answers apart; costs his sitting time.
+002	GGG		UNLIKELY	After a 401 and a restart before refresh, one request goes out again with a token GGG already rejected.
+003	CONV	AGENT	LIKELY	Help text example fails when copied; anyone copying the example meets it.
+004	CONV		UNLIKELY	A saved plan's expanded audit shows an age without saying from when; few use --plan=FILE --expand.
+005	CONV		UNLIKELY	A stale URL naming a removed place hides another open place's rows.
+006	AGENT		UNLIKELY	Replay of an account-typo refusal from a request file drops a --routes flag.
+007	CONV		UNLIKELY	A malformed stored saved-search row shows as an empty query; needs a corrupt row.
+008	CONV		UNLIKELY	A fetch landing between two reads makes one page say "never fetched" beside a line naming the fetch; transient.
+009	DATA	AGENT	UNLIKELY	A trade search with links 0..0 is labelled exact while a socketless belt's reading is open.
+010	BUILDER		LIKELY	Research searches for the owner's sitting do not isolate the case they claim to test.
+011	AGENT		LIKELY	MCP refusal tells the agent to use CLI flags with no MCP spelling, for an ordinary removed-tab case.
+012	RECORD		UNLIKELY	A skill's handoff to a document pruner omits a protection; affects the project's planning file.
+013	AGENT	CONV	UNLIKELY	A failed job's kind misclassified for malformed rate-limit headers or a 429 during refresh.
+014	NOBODY		UNLIKELY	A log line copies an over-long Retry-After value; harmful only if GGG echoed a secret in that header.
+015	CONV		LIKELY	README promises four programs but its download commands fetch a release without the window.
+016	CONV		UNLIKELY	On a save conflict the submitted name cannot be edited.
+017	CONV		UNLIKELY	A corrupt store file's error gives no next step.
+018	BUILDER		UNLIKELY	A test panic leaves a read-only temp dir behind.
+019	BUILDER		LIKELY	A build tool's new guards have no test.
+020	RECORD	BUILDER	LIKELY	A drafted ruling's reasoning about league migration overstates what a first refresh shows.
+021	AGENT		UNLIKELY	Race: main account changed by a second client mid-call; failure attributed to the wrong account.
+022	NOBODY		UNLIKELY	Timestamp of minus 2^63 in the account index.
+023	BUILDER		LIKELY	A spike's measuring rig logs incomplete provenance.
+024	BUILDER		LIKELY	A test's time limit will fail on a slow CI runner.
+025	BUILDER		UNLIKELY	Build stamp not refreshed when a stray file is added to the source tree.
+026	BUILDER	GGG	UNLIKELY	Architecture check bypassed by an external crate impersonating the transport crate's name.
+027	BUILDER	GGG	UNLIKELY	Architecture check misses a multi-line re-export of the HTTP client.
+028	BUILDER	GGG	UNLIKELY	Architecture check misses a send path through a re-exported type; needs a builder to add such a method.
+029	BUILDER		LIKELY	A store test's time limit flakes under load.
+030	BUILDER		LIKELY	A test claimed to hold a behaviour checks only half of it.
+031	BUILDER		LIKELY	A spike's security policy flattens the tree being judged; skews a design judgement.
+032	CONV		LIKELY	A plan's age printed 2 s off from its JSON; trivial.
+033	CONV		UNLIKELY	Daemon stops mid-request; message blames retention instead of the connection.
+034	NOBODY	BUILDER	UNLIKELY	GH_REPO pointed at a fork with the same issue number; nobody here has one.
+035	CONV	AGENT	UNLIKELY	A submit racing daemon stop is told "submitted" for work that never runs.
+036	NOBODY		UNLIKELY	Sum overflow at 10^38 units.
+037	AGENT		UNLIKELY	Account-typo recovery from a request file differs by flag spelling.
+038	BUILDER	GGG	UNLIKELY	Architecture check misses timeout_at in the transport crate.
+039	CONV		LIKELY	With two accounts, a printed follow-up command omits --account and fails.
+040	CONV		UNLIKELY	After an account rename, a saved plan prints the old name.
+041	CONV		UNLIKELY	A stalled filesystem read can block the daemon's other requests.
+042	BUILDER		UNLIKELY	Test calls a helper directly, so a regression in the build boundary passes.
+043	BUILDER		UNLIKELY	A doc comment omits a condition the code holds.
+044	AGENT		UNLIKELY	Account-typo replay drops a count route.
+045	BUILDER		LIKELY	A spike's judge mixes phases, so a miss can pass; skews a design judgement.
+046	CONV		LIKELY	In a narrow window a long command is clipped.
+047	NOBODY		UNLIKELY	Daemon start deletes a user-made daemon.<x>.lock file; nothing makes one.
+048	CONV		UNLIKELY	Diagnose output can leak a private directory when shells differ.
+049	BUILDER		LIKELY	Test predicates check word presence, not the fact.
+050	BUILDER		UNLIKELY	Test fixture panics on a malformed token request.
+051	CONV		LIKELY	Ordinary navigation drops the carried search.
+052	AGENT		LIKELY	A JSON field removed from an answer an agent may read.
+053	CONV	AGENT	UNLIKELY	PoE2 character price receipt omits counts.
+054	BUILDER		LIKELY	A replacement test does not prove what the retired one did.
+055	BUILDER		LIKELY	A planning tool crashes where gh is not installed.
+056	NOBODY		UNLIKELY	Precision lost at 10^16.
+057	BUILDER		LIKELY	Test journals written and never checked.
+058	DATA		UNLIKELY	A corrupt stored price lets a tab price win instead of being flagged.
+059	CONV		UNLIKELY	A remedy command omits the provider; only someone exporting the mock provider meets it.
+060	BUILDER	GGG	UNLIKELY	A first-contact checklist orders a build during a live daemon's lifetime.
+061	CONV		UNLIKELY	Unreadable queue row lets a parent job report success.
+062	RECORD		LIKELY	An audit marks two stops fixed before the fix landed.
+063	AGENT		LIKELY	MCP refresh_plan returns PoE2 stash work the daemon will refuse.
+064	BUILDER		UNLIKELY	Architecture check misses an aliased tokio import.
+065	DATA	AGENT	LIKELY	Armour searches with a minimum put 20%-quality items on the wrong side.
+066	CONV		LIKELY	Backup to a bare filename reports failure after succeeding; the retry then fails.
+067	BUILDER		UNLIKELY	A check ignores single-quoted entries.
+068	BUILDER		UNLIKELY	Tests inherit a mock window divisor from the environment.
+069	BUILDER		LIKELY	A UI test scrolls programmatically, so a user-unscrollable strip passes.
+070	RECORD		UNLIKELY	A records check accepts prose after a holder list.
+071	CONV		LIKELY	A substash refusal recommends a refresh that cannot fix it.
+072	BUILDER		LIKELY	A memory test counts returned rows, not built rows.
+073	BUILDER		UNLIKELY	A release smoke fix has no regression check.
+074	DATA	AGENT	UNLIKELY	Two uniques missed by a search labelled exact.
+075	AGENT		UNLIKELY	Refusals lose main-account attribution.
+076	BUILDER		LIKELY	Owner's live-run driver leaves a temporary selection in his store when his policy is an old version.
+077	BUILDER		LIKELY	Test exemption hides a possible regression.
+078	BUILDER		UNLIKELY	Module doc contradicts the authoritative description.
+079	BUILDER		UNLIKELY	Test leaves a daemon running; Windows cleanup can fail.
+080	BUILDER		UNLIKELY	Spike measure compares names only.
+081	BUILDER		LIKELY	Assertions retired without a replacement holder.
+082	AGENT	CONV	LIKELY	Saving a search silently takes the main account.
+083	CONV		UNLIKELY	Printed remedy ambiguous with two same-name accounts.
+084	BUILDER		LIKELY	A rehearsal test does not establish the overlap it claims.
+085	BUILDER		UNLIKELY	Spike measure can miss a misplaced row.
+086	BUILDER		UNLIKELY	Spike measure can misattribute a reload.
+087	BUILDER		UNLIKELY	Test bypasses the build boundary (same as 042).
+088	BUILDER		LIKELY	Driver fixes have no repeatable test.
+089	RECORD		LIKELY	A skill contradicts the rule it restates.
+090	BUILDER		UNLIKELY	Driver reports pass after a failed restore of the owner's policy.
+091	RECORD		UNLIKELY	A skill's two-commit sequence is inconsistent.
+092	CONV		LIKELY	A second daemon's refusal lost its recovery instruction.
+093	BUILDER		UNLIKELY	Research tool's guard checks the wrong bytes.
+094	AGENT	CONV	UNLIKELY	A facts file from a newer version is reported as "holds nothing".
+095	DATA		UNLIKELY	Undo writes a reformatted price over a noncanonical prior; needs a hand-edited row.
+096	CONV		UNLIKELY	A failed local fetch leaves a table block pending forever.
+097	BUILDER		UNLIKELY	Spike runner can hang on a stuck browser.
+098	AGENT		UNLIKELY	A retired tab reported as not held while its pages match.
+099	CONV		UNLIKELY	Race between logout and auth check prints the wrong account.
+100	CONV		UNLIKELY	A pasted follow-up writes a policy into another store, only for someone with two stores.

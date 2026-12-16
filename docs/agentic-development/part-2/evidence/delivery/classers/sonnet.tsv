@@ -1,0 +1,41 @@
+unit	your_class	your_meets	your_reason
+gate-321	NONE	N	gate check internal
+56-frame-internals	NONE	N	internal refactor of frame reader
+desktop-window-w2b	WIN	Y	window reaches bar
+process-232	NONE	N	process records
+daemon-449	NONE	N	internal id handling
+process-347	NONE	N	ruling text cut
+window-412	WIN	Y	window launch on Windows verified
+frontends-480	WIN	Y	window message; login files (also CLI)
+frontends-260	NONE	N	test golden quoting
+4-full-1-step6-grouped	WIN	Y	grouped table in window
+87-gate-refuses	NONE	N	gate refusal
+frontends-408	WIN	Y	browser opens address on Windows
+4-full-1-step6-check	NONE	N	gate check
+frontends-433	WIN	Y	desktop browser shutdown
+44-folder-once	NONE	N	internal constant refactor
+process-470	NONE	N	road ordering
+94-journal-path	CLI	Y	journal path in diagnosis and rails line
+t5-r5a	NONE	N	test scenarios
+map-before-seam	NONE	N	doc cuts; internal
+process-241	NONE	N	CI check
+4-full-1-step6-spike	WIN	P	window script prototype in owner's browser
+hindsight-2	ANY	Y	ordered plans cut by budget
+4-full-1-step6-count	WIN	Y	count beside search button
+cut-293-3	ANY	Y	query ordering behaviour
+t2	NONE	N	gate trims
+4-full-1-form-index	WIN	Y	language index page
+process-220	NONE	N	governance measure
+83-mcp-trim	AGT	Y	MCP surface trimmed
+tree-answers	ANY	Y	search scope places
+156-facts-blocks	ANY	Y	answer facts blocks
+daemon-261	NONE	N	compile-time internal
+175-one-test-clock	NONE	N	test clock
+151-stuck-verdict	NONE	N	daemon clock internal (unsure SAFE)
+desktop-window-w5	WIN	Y	item card in window
+daemon-178	ANY	Y	refusals on all frontends
+search-382	ANY	Y	search field wording
+desktop-window-w4c	WIN	Y	searches in window
+125-windows-red	NONE	N	test fixes on Windows gate
+4-0-spike	NONE	P	spike on branch
+daemon-320	NONE	N	mutation tests

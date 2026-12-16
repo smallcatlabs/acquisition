@@ -1,0 +1,24 @@
+001	docs/agentic-development/08-playbook.md:12	Write a short entry file the agent reads first. Hold it to a budget. Put in it: what the product is, the three to five properties that must never break, who decides what, how to run things safely, and where everything else lives.
+002	docs/agentic-development/08-playbook.md:16	Make every rule you can into a check. A dependency edge, a lint, a test, a refusal in the binary. Keep the rules that cannot be mechanised few, and state them as properties.
+004	docs/agentic-development/08-playbook.md:21	Run a gate before every commit and paste its result into the commit message. Never retry a flaky test; a test that fails once is a finding.
+006	docs/agentic-development/08-playbook.md:26	Test the tool's words with a blind agent that has nothing else.
+010	docs/agentic-development/08-playbook.md:31	Keep anything that touches production, money, or a third party's terms of service behind a door only a human can open.
+011	docs/agentic-development/08-playbook.md:37	Start at stage 1, not stage 6.
+012	docs/agentic-development/08-playbook.md:48	Write it in plain sentences. The project's compressed register cost it a glossary and a ruling later.
+018	docs/agentic-development/08-playbook.md:75	No retries in CI.
+021	docs/agentic-development/08-playbook.md:89	every number in a brief is measured on the tree, not remembered
+022	docs/agentic-development/08-playbook.md:92	a done-when line is checkable from the commit alone;
+023	docs/agentic-development/08-playbook.md:93	the report ends with "what got in the way", and the reader answers every item.
+025	docs/agentic-development/08-playbook.md:111	The reviewer never sees the author's explanation. The commit is the evidence.
+028	docs/agentic-development/08-playbook.md:129	Start a fresh agent in an empty directory outside the repository, with the released build on its path and a script that logs every command, and give it the brief and the README.
+032	docs/agentic-development/08-playbook.md:136	Record the owner's word verbatim in the commit that acts on it
+034	docs/agentic-development/08-playbook.md:145	Keep a decision log with ids, but start lighter than the project did.
+035	docs/agentic-development/08-playbook.md:153	Do not require an entry before every change. The project tried "rulings first" for every class of change and moved most of it back within two weeks.
+039	docs/agentic-development/08-playbook.md:169	parallel workers collided three times in a week (shared scratch, a shared stash, a shared process table) before each got its own worktree, scratch directory and the rule "kill only the processes you started".
+042	docs/agentic-development/08-playbook.md:187	Numbered review rounds into the twenties. The daemon split ran about 24 rounds in two days. A startup should set the stopping rule first and keep rounds to two or three.
+043	docs/agentic-development/08-playbook.md:190	Commit messages as documents. They work here because the next session reads them. On a team with humans who read pull requests, put the story in the PR and keep the message short.
+044	docs/agentic-development/08-playbook.md:193	Seven kinds of ledger. One decision log, one run log for anything that touches production, and an issue tracker are enough.
+045	docs/agentic-development/08-playbook.md:195	A byte-budgeted context file at week one. Start with a page. Add the budget when the page becomes five.
+046	docs/agentic-development/08-playbook.md:198	the reviewer is never the author's own model with the author's own context.
+048	docs/agentic-development/08-playbook.md:207	Decision rights have to be written where the agent reads first, because the agent cannot learn them by watching.
+051	docs/agentic-development/08-playbook.md:237	Start with the first four and the gate. Add the rest when a fault asks for it, which is the principle the project states and, by its own account, found hardest to keep.

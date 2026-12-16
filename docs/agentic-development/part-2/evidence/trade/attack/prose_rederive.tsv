@@ -1,0 +1,8 @@
+week	commits	prod_lines_chg	prod_lines_moved	prod_lines_chg_nomove	tree_gross_add_kB	tree_net_kB	briefs_add_kB	reviews_add_kB	rulings_entry_add_kB	msg_kB	issue_body_kB	issue_comment_kB	tree_gross_B_per_line	tree_gross_B_per_line_nomove	all_gross_B_per_line	all_gross_B_per_line_nomove	msg_B_per_line_nomove	reread_B_per_line_nomove
+2026-W44	801	128978	55094	73884	2614	2160	1437	845	73	1331	80	67	20.3	35.4	31.7	55.4	18.0	0.99
+2026-W45	418	55154	4834	50320	1623	1378	763	695	63	578	32	36	29.4	32.2	41.1	45.1	11.5	1.25
+2026-W46	257	31487	10752	20735	425	232	122	137	96	421	131	55	13.5	20.5	32.8	49.7	20.3	4.64
+2026-W47	222	41023	1518	39505	331	234	145	118	33	346	58	73	8.1	8.4	19.7	20.5	8.8	0.85
+2026-W48	529	54729	5432	49297	781	550	393	263	79	853	141	49	14.3	15.8	33.3	37.0	17.3	1.61
+2026-W49	334	37801	2088	35713	591	358	288	157	91	609	72	43	15.6	16.5	34.8	36.8	17.0	2.54
+2026-W50	78	11019	514	10505	123	105	54	63	6	177	28	13	11.2	11.8	31.0	32.5	16.9	0.58
