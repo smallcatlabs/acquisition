@@ -415,15 +415,14 @@ fn c51_every_way_naming_an_account_resolves_to_the_one_of_two_of_one_name_it_was
         .unwrap_or_else(|| panic!("no command: {next}"));
     let root = f.root.display().to_string();
     let shell = acquisition_search::answer::Shell::of_environment();
-    let (settings, command) = line
-        .split_once("acq ")
-        .unwrap_or_else(|| panic!("no acq: {line}"));
-    assert_eq!(
-        settings,
-        shell.with_environment(&[("ACQ_PROVIDER", "mock"), ("ACQ_STORE_DIR", &root)], ""),
-        "{next}"
-    );
-    let ["policy", "--account", named] = command.split(' ').collect::<Vec<_>>()[..] else {
+    // the settings in the shell's own words, whatever the root holds,
+    // then the command
+    let settings =
+        shell.with_environment(&[("ACQ_PROVIDER", "mock"), ("ACQ_STORE_DIR", &root)], "");
+    let command = line
+        .strip_prefix(settings.as_str())
+        .unwrap_or_else(|| panic!("not this world's settings first: {next}"));
+    let ["acq", "policy", "--account", named] = command.split(' ').collect::<Vec<_>>()[..] else {
         panic!("not `acq policy` as an account: {next}")
     };
     assert_eq!(

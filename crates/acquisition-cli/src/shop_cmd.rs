@@ -57,20 +57,20 @@ pub struct RenderArgs<'a> {
 impl RenderArgs<'_> {
     /// The arguments given that decide what a page holds, as words a
     /// printed `acq shop render` carries (#479): the size where it is not
-    /// the default, and the template's path as it was given. `--expand`
-    /// and `--json` change what is said around a page, never the page.
-    fn page_words(&self) -> Vec<String> {
+    /// the default, and the template's path as it was given, one word
+    /// (`--template=<path>`) so a path that opens with a dash stays the
+    /// option's value. None where the path is not UTF-8: no printed line
+    /// can name that same file. `--expand` and `--json` change what is
+    /// said around a page, never the page.
+    fn page_words(&self) -> Option<Vec<String>> {
         let mut words = Vec::new();
         if self.size != acquisition_plan::shop::DEFAULT_PAGE_SIZE {
             words.extend(["--size".to_string(), self.size.to_string()]);
         }
         if let Some(path) = self.template {
-            words.extend([
-                "--template".to_string(),
-                path.to_string_lossy().into_owned(),
-            ]);
+            words.push(format!("--template={}", path.to_str()?));
         }
-        words
+        Some(words)
     }
 }
 
@@ -150,7 +150,7 @@ pub fn render_cmd(cx: &Ctx, realm: Realm, league: &str, args: &RenderArgs<'_>) -
             now,
             args.expand,
             opened.account.selector(),
-            &args.page_words(),
+            args.page_words().as_deref(),
             &crate::leagues_cmd::held_line(&held.leagues_held)
         )
     );
@@ -424,13 +424,14 @@ fn page_label(page: &Page) -> String {
 /// `leagues` is the `leagues:` line ([`crate::leagues_cmd::held_line`]),
 /// printed after the facts line, or after the head where none prints;
 /// `given` the words of the arguments that decided the pages
-/// ([`RenderArgs::page_words`]), which the one-page line carries.
+/// ([`RenderArgs::page_words`]), which the one-page line carries; none
+/// where no line can name them, and then no one-page line is printed.
 fn render_text(
     r: &ShopRender,
     now: i64,
     expand: bool,
     account: &Selector,
-    given: &[String],
+    given: Option<&[String]>,
     leagues: &str,
 ) -> String {
     let c = &r.counts;
@@ -450,11 +451,15 @@ fn render_text(
     let write = crate::price_cmd::write_flags(account);
     let next = if c.posted > 0 {
         format!(
-            "paste page 1 of {} into the shop thread and preview it before posting; `acq shop render {flags}{} --page N` prints one page alone{}",
+            "paste page 1 of {} into the shop thread and preview it before posting{}{}",
             c.pages,
             match given {
-                [] => String::new(),
-                given => format!(" {}", crate::terminal::printed_line(given)),
+                None => String::new(),
+                Some([]) => format!("; `acq shop render {flags} --page N` prints one page alone"),
+                Some(given) => format!(
+                    "; `acq shop render {flags} {} --page N` prints one page alone",
+                    crate::terminal::printed_line(given)
+                ),
             },
             if !expand && c.blocked > LIST_UP_TO {
                 "; `--expand` names each blocked item"
@@ -664,7 +669,7 @@ mod tests {
     fn c53_shop_render_opens_with_one_line_and_labels_every_page() {
         let r = rendered();
         let leagues = "leagues: Standard (this); none other\n";
-        let text = render_text(&r, 5000, false, &Selector::typed("a"), &[], leagues);
+        let text = render_text(&r, 5000, false, &Selector::typed("a"), Some(&[]), leagues);
         let lines: Vec<&str> = text.lines().collect();
         assert_eq!(
             lines[0],
@@ -725,8 +730,29 @@ mod tests {
         );
         assert_eq!(lines.len(), 18, "{text}");
         assert!(!text.contains("policy table"), "{text}");
+        // a template path no line can name (not UTF-8): no one-page
+        // line, the paste sentence alone (#479)
+        #[cfg(unix)]
+        {
+            use std::os::unix::ffi::OsStrExt as _;
+            let path = Path::new(std::ffi::OsStr::from_bytes(b"shop-\xff.txt"));
+            let args = RenderArgs {
+                size: DEFAULT_PAGE_SIZE,
+                template: Some(path),
+                page: None,
+                expand: false,
+                json: false,
+            };
+            assert_eq!(args.page_words(), None);
+            let text = render_text(&r, 5000, false, &Selector::typed("a"), None, leagues);
+            assert_eq!(
+                text.lines().last(),
+                Some("next: paste page 1 of 2 into the shop thread and preview it before posting"),
+                "{text}"
+            );
+        }
 
-        let text = render_text(&r, 5000, true, &Selector::typed("a"), &[], "");
+        let text = render_text(&r, 5000, true, &Selector::typed("a"), Some(&[]), "");
         assert!(
             text.contains("policy table (page size 200, template 7 characters):\n"),
             "{text}"
@@ -751,7 +777,7 @@ mod tests {
         none.counts.blocked = 5;
         none.posted_total = 0;
         none.freshness.facts = None;
-        let text = render_text(&none, 5000, false, &Selector::typed("a"), &[], "");
+        let text = render_text(&none, 5000, false, &Selector::typed("a"), Some(&[]), "");
         assert!(
             text.starts_with("nothing to paste for Standard: 13 items — 5 omitted"),
             "{text}"
@@ -769,7 +795,7 @@ mod tests {
         let mut broken = rendered();
         broken.freshness.refresh_requests = None;
         broken.freshness.refresh_problem = Some("no such league".into());
-        let text = render_text(&broken, 5000, false, &Selector::typed("a"), &[], "");
+        let text = render_text(&broken, 5000, false, &Selector::typed("a"), Some(&[]), "");
         assert!(
             text.contains("; `acq refresh --plan --account a --realm pc --league Standard` could not be compiled: no such league\n"),
             "{text}"
@@ -778,7 +804,7 @@ mod tests {
         // No policy: the one line names the remedy.
         let mut unset = rendered();
         unset.freshness.policy = "not_set".into();
-        let text = render_text(&unset, 5000, false, &Selector::typed("a"), &[], "");
+        let text = render_text(&unset, 5000, false, &Selector::typed("a"), Some(&[]), "");
         assert!(
             text.contains(&format!("\n{facts}\npolicy: none set")),
             "{text}"
@@ -794,7 +820,7 @@ mod tests {
             pages: vec![],
             ..rendered()
         };
-        let text = render_text(&empty, 5000, false, &Selector::typed("a"), &[], "");
+        let text = render_text(&empty, 5000, false, &Selector::typed("a"), Some(&[]), "");
         assert_eq!(
             text,
             "no items on record for Standard: nothing to render\nnext: `acq price status --account a --realm pc --league Standard` says what is on record\n"
@@ -828,7 +854,7 @@ mod tests {
         assert_eq!(r.left_out.len(), (1977 - 31) * 32);
 
         let t = Instant::now();
-        let text = render_text(&r, s.taken_at, true, &Selector::typed("a"), &[], "");
+        let text = render_text(&r, s.taken_at, true, &Selector::typed("a"), Some(&[]), "");
         let took = t.elapsed();
         eprintln!(
             "the expanded render took {took:?} over {} items",

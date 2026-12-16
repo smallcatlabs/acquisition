@@ -343,6 +343,29 @@ fn shop_render_json_is_the_document_the_text_and_the_page_read() {
     let out = harness::offline_printed(&base, &second).output().unwrap();
     assert!(out.status.success(), "`{second}`: {}", stderr(&out));
     assert_eq!(String::from_utf8_lossy(&out.stdout), r.pages[1].text);
+    // a template whose path opens with a dash, given relative as one
+    // word, rides as one word, `--template=<path>`, so it stays a value
+    std::fs::copy(&template, base.join("-shop")).unwrap();
+    let out = harness::offline_command(
+        &base,
+        &["shop", "render", "--size", "250", "--template=-shop"],
+    )
+    .current_dir(&base)
+    .output()
+    .unwrap();
+    assert!(out.status.success(), "{}", stderr(&out));
+    let shown = String::from_utf8_lossy(&out.stdout).to_string();
+    let line = shown
+        .split('`')
+        .find(|part| part.starts_with("acq shop render"))
+        .unwrap_or_else(|| panic!("no one-page line: {shown}"));
+    let second = line.replace(" --page N", " --page 2");
+    let out = harness::offline_printed(&base, &second)
+        .current_dir(&base)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "`{second}`: {}", stderr(&out));
+    assert_eq!(String::from_utf8_lossy(&out.stdout), r.pages[1].text);
     std::fs::write(&template, "no token\n").unwrap();
     let out = acq(
         &base,
