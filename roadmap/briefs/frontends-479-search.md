@@ -29,12 +29,9 @@ closes #479.
 ## Decisions
 
 1. **The request carries the naming.** `prepare` keeps the asking
-   request's account. Where it names none, it fills the account's id,
-   no longer the name the facts hold: a door judges by the index
-   (`frontends-479-door`), which may not know that name, and the id
-   picks the account alone. Routes, `next` and a continuation's start
-   take it from there, and `asked_by` already keeps it in a
-   realm-needed offer. *Why:* `answer` takes the corpus and the request
+   request's account and fills the account's id where it names none,
+   as `frontends-479-door` left it (35a11f5be). Routes, `next`, a
+   continuation's start and a realm-needed offer take it from there. *Why:* `answer` takes the corpus and the request
    alone, and a holder shares one corpus.
 2. **The answer's JSON holds the word**, as `scope.account.selector`:
    the word the request named the account by, absent where it named
@@ -62,9 +59,7 @@ closes #479.
      tool calls the function on its account.
 5. **The pages and the desktop window are not touched.** A page binds
    nothing, so its requests and tokens name the account by its id
-   (decision 1) and come back to the one account it serves. This
-   mends what the door step left: a page's own continuation on an
-   account renamed since its facts were written was refused. The pages are
+   (decision 1) and come back to the one account it serves. The pages are
    retired when the desktop window refreshes an account (#575). The
    desktop window takes no request that names an account and prints
    no command from an answer.
@@ -112,12 +107,11 @@ Each lists candidates, and the report says which are in scope.
   username; a second account is planted under it; a search by the
   first's id holds the id in each route and `next`, and each, sent back
   as printed, answers as that account.
-- A web test: on an account whose name in the index differs from the
-  name its facts hold, a page's own `next` is answered.
 - A golden or an existing assertion moves only by gaining
-  `scope.account.selector` or the `scope` entry's clause, or by an
-  id where an unbound request named the facts' name, and the commit
-  names each. `CLI-REFERENCE.md` and `MCP-REFERENCE.md` move
+  `scope.account.selector` or the `scope` entry's clause, or in the
+  word after `--account` and in a request's account, from the id the
+  door step left to the index's selector (the username again in a
+  world of one account), and the commit names each. `CLI-REFERENCE.md` and `MCP-REFERENCE.md` move
   only where they state a size of `describe` that changed.
 - `git show --stat` of each of the step's commits names no file under
   `crates/acquisition-protocol`, `-daemon`, `-desktop` or `-window`,
