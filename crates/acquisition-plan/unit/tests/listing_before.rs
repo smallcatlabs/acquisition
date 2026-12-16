@@ -3,11 +3,13 @@
 //! from, verbatim — with every helper the maker's text changed kept here
 //! as it reads without it: the tab helpers over a [`TabSnapshot`], and
 //! `listing`, whose manual side, relation and effective price the maker
-//! makes in its own `judged`. So the two share no rule the maker
+//! makes in its own `judged`; and `effective` with its `unseen`, as they
+//! read a game side's own fields before the module's took a place's
+//! [`Visibility`](super::Visibility). So the two share no rule the maker
 //! rewrote; the rows' index, a note in front of a tab, the manual side's
-//! walk, the relation and the effective price's chain are the module's
-//! own, which neither side changed. The property holds the two to one
-//! report. Retired once nothing is asked of the reference.
+//! walk and the relation are the module's own, which neither side
+//! changed. The property holds the two to one report. Retired once
+//! nothing is asked of the reference.
 
 use super::*;
 
@@ -179,6 +181,155 @@ fn listing(
         why,
         effective,
         basis,
+    }
+}
+
+/// Why a text that speaks is no statement, where one is, read off the
+/// game side's own fields: residue, or a text left aside under no
+/// source.
+fn unseen(game: &GameSide) -> Option<&'static str> {
+    let left_aside = game.source.is_none()
+        && [&game.note, &game.tab_name]
+            .into_iter()
+            .flatten()
+            .any(|text| speaks(&text.reading));
+    match (game.residue, left_aside) {
+        (true, _) => Some("the price text in game is not where the index can see it"),
+        (false, true) => Some(
+            "no listing of the tab was received, so whether the index sees its price text is not known",
+        ),
+        (false, false) => None,
+    }
+}
+
+/// The effective price (C81), as it read before the module's took a
+/// place's visibility.
+fn effective(
+    chain: &[PriceTarget],
+    manual: Option<&ManualSide>,
+    unreadable: Option<&Unreadable>,
+    game: &GameSide,
+    subject: &PriceTarget,
+) -> Effective {
+    let level_of = |t: &PriceTarget| chain.iter().position(|c| c == t).unwrap_or(chain.len());
+    let game_from: Option<PriceTarget> = match game.source {
+        None => None,
+        Some(Source::Note) => Some(subject.clone()),
+        Some(Source::TabName) => {
+            let id = game.tab.clone().unwrap_or_default();
+            chain
+                .iter()
+                .find(|t| matches!(t, PriceTarget::Tab { id: i, .. } if *i == id))
+                .cloned()
+        }
+    };
+    let game_level = game_from.as_ref().map(level_of);
+    let from_manual = |m: &ManualSide, why: String| Effective {
+        kind: m.value.kind().into(),
+        price: m.value.price().cloned(),
+        side: Some(Side::Manual),
+        from: Some(m.from.clone()),
+        why,
+    };
+    let from_game = |why: String| Effective {
+        kind: game.reading.kind().into(),
+        price: game.reading.price().cloned(),
+        side: Some(Side::Game),
+        from: game_from.clone(),
+        why,
+    };
+    let level_word = |t: &PriceTarget| match t {
+        PriceTarget::Item { .. } => "item",
+        PriceTarget::Substash { .. } => "substash",
+        PriceTarget::Tab { .. } => "tab",
+        PriceTarget::Character { .. } => "character",
+    };
+    // A row that cannot be read is a statement of unknown content: if it
+    // could beat the game's statement, nothing is decided here.
+    if let Some(u) = unreadable {
+        let ul = level_of(&u.target);
+        let could_decide = match game_level {
+            None => true,
+            Some(gl) => ul < gl,
+        };
+        if could_decide {
+            return Effective {
+                kind: "unresolved".into(),
+                price: None,
+                side: None,
+                from: Some(u.target.clone()),
+                why: format!(
+                    "unresolved: the row on {} cannot be read ({}) and would decide{}",
+                    u.target,
+                    u.why,
+                    match game_level {
+                        None => "",
+                        Some(_) => " over the game's less specific statement",
+                    }
+                ),
+            };
+        }
+    }
+    match (manual, game_level) {
+        (None, None) => Effective {
+            kind: "none".into(),
+            price: None,
+            side: None,
+            from: None,
+            why: match unseen(game) {
+                Some(unseen) => format!("nothing applies: {unseen}"),
+                None => "nothing applies".into(),
+            },
+        },
+        (Some(m), None) => from_manual(
+            m,
+            if let Some(unseen) = unseen(game) {
+                format!("{} by hand (row on {}); {unseen}", m.value, m.from)
+            } else {
+                format!(
+                    "{} by hand (row on {}); the game states nothing",
+                    m.value, m.from
+                )
+            },
+        ),
+        (None, Some(_)) => from_game(match unreadable {
+            Some(u) => format!(
+                "{} in game: the game wins against the row on {}, readable or not, at its level",
+                game.reading, u.target
+            ),
+            None => format!("{} in game; no row applies", game.reading),
+        }),
+        (Some(m), Some(gl)) => {
+            let ml = level_of(&m.from);
+            let gf = game_from.clone().unwrap_or_else(|| subject.clone());
+            if ml < gl {
+                from_manual(
+                    m,
+                    format!(
+                        "{} by hand: the row on the {} is more specific than the game's {} name",
+                        m.value,
+                        level_word(&m.from),
+                        level_word(&gf)
+                    ),
+                )
+            } else if gl < ml {
+                from_game(format!(
+                    "{} in game: the {} is more specific than the row on the {}",
+                    game.reading,
+                    match game.source {
+                        Some(Source::Note) => "note".to_string(),
+                        _ => format!("{} name", level_word(&gf)),
+                    },
+                    level_word(&m.from)
+                ))
+            } else {
+                from_game(format!(
+                    "{} in game: the game wins a tie with the row on the {}",
+                    game.reading,
+                    level_word(&m.from)
+                ))
+            }
+        }
     }
 }
 

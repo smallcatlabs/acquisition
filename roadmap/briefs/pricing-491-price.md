@@ -42,7 +42,7 @@ An item in a tab whose visibility is not known is priced today as if the tab wer
    - `reference/shop-render-schema-5.json`, made from that world, moves with it and with the reworded sentence: an addition, its diff read, no bump of `SHOP_SCHEMA`.
    - A hand-priced item there whose note could decide moves from `tab_unlisted` to `unresolved`, and stays blocked.
    - No page that rendered before is blocked: the store writes a tab's index only from a listing.
-7. **The reference copy** (`crates/acquisition-plan/unit/tests/listing_before.rs`, held equal to the maker by a property) takes the same rule and the new count in its own `listing`, in the maker's commit.
+7. **The reference copy** (`crates/acquisition-plan/unit/tests/listing_before.rs`, held equal to the maker by a property) takes the same rule and the new count in its own `listing`, `effective` and `unseen`, in the maker's commit.
 8. **Tests.**
    - In existing files. The plan asserts the outcome, the obstacle, `from` and the facts the words must carry, never a sentence.
    - The CLI's two `price show` lines for the ring are held by a golden under `goldens/seat_faults/`.

@@ -45,9 +45,9 @@ Nothing a person or a test can observe changes, and nothing new is serialized. T
    - Today's outcomes are kept, matched explicitly:
      - `tab.public` is true for `Public` and false for `NotPublic`;
      - it is lacked for `NoStash`, `Folder` and `Removed`;
-     - `Uncovered` takes the price's reason, as now;
+     - `Uncovered` takes the price's reason for a stash item, as now, and stays absent for a character's;
      - `NotKnown` takes the price's reason where the price is open and is lacked otherwise, which is today's outcome. That arm is the one `pricing-491-price` changes.
-5. **The reference copy** (`crates/acquisition-plan/unit/tests/listing_before.rs`) is not touched. It reads `public` and a tab's listed marks for itself, as the rule stood before, which is what makes it a reference: it never takes the new function, and since `GameSide` keeps its shape it compiles as it is. The property keeps holding it equal to the maker.
+5. **The reference copy** (`crates/acquisition-plan/unit/tests/listing_before.rs`) changes no assertion. It reads `public` and a tab's listed marks for itself, as the rule stood before, which is what makes it a reference: it never takes the new function, and since `GameSide` keeps its shape it compiles as it is. Where the maker's `effective` or `unseen` takes the function, the reference keeps its own copy of each as it read before (added after the build's review). The property keeps holding it equal to the maker.
 6. **One commit.**
 
 ## Find first
@@ -69,7 +69,7 @@ Nothing a person or a test can observe changes, and nothing new is serialized. T
 ## Not in scope
 - Any change in behaviour or words: that is `pricing-491-price`.
 - The listing report's schema.
-- The reference copy.
+- The reference copy's assertions.
 - The daemon.
 
 ## Rules

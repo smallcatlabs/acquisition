@@ -1687,8 +1687,7 @@ fn effective(
     subject: &PriceTarget,
 ) -> Effective {
     let level_of = |t: &PriceTarget| chain.iter().position(|c| c == t).unwrap_or(chain.len());
-    // its inputs are the reference's too (`unit/tests/listing_before.rs`),
-    // so the place is read off the chain
+    // the place is read off the chain, which every caller holds
     let visibility = Visibility::of(place_of(subject, chain), game, None);
     let game_from: Option<PriceTarget> = match game.source {
         None => None,
