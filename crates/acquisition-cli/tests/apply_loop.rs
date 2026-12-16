@@ -407,6 +407,31 @@ fn a_failed_apply_counts_its_failed_requests_from_the_daemons_own_words() {
     assert!(failed[0]["error"].is_string(), "{doc}");
 }
 
+/// An apply whose daemon is halted ends naming the halt (C25, C218), and
+/// at the terminal the command that reads the job it leaves on disk: the
+/// apply's own wait, beside `submit`'s (`world.rs`). The setup's four
+/// sends (the login's three and the listing) are the daemon's ceiling, so
+/// it halts on the last and the apply's fetches wait.
+#[test]
+fn an_apply_under_a_halted_daemon_ends_naming_the_halt_and_jobs() {
+    let scratch = harness::scratch("ah");
+    let base = scratch.0.clone();
+    let _daemon = login_as_mock(&base, &[("ACQ_MAX_SENDS", "4")]);
+    let policy = r#"{"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":"all","max_age_seconds":3600}}}}}"#;
+    assert!(acq(&base, &["policy", "set", policy]).status.success());
+    assert!(acq(&base, &["stashes"]).status.success());
+
+    let out = acq(&base, &["refresh", "--apply"]);
+    let said = String::from_utf8_lossy(&out.stderr).into_owned();
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    assert!(
+        said.contains("the daemon halted (ceiling: 4 of 4")
+            && said.contains("waits on disk for it, and `jobs` reads it"),
+        "{said}"
+    );
+    assert!(acq(&base, &["daemon", "stop"]).status.success());
+}
+
 /// C231's world for [`c231_an_apply_whose_stored_facts_dropped_a_tab_and_a_substash_ends_done_naming_them`]:
 /// a logged-in mock account, its daemon journaling, whose saved plan
 /// names a tab `gone` and a substash `m-gone` under the map tab, which

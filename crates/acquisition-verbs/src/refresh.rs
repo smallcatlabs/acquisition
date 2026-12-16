@@ -1222,7 +1222,7 @@ impl Round {
             .and_then(|w| w.watch.read(read.stranded, std::time::Instant::now()));
         if let Some(halt) = halt {
             self.watched = None;
-            // a round's every text is made with no command
+            // the halt's refusal names no command that reads the job here
             return Err(crate::jobs::halted(id, &halt, None));
         }
         Ok(())
