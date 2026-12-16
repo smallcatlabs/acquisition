@@ -15,18 +15,19 @@
 //!   resolves one (`Frontend::window`, `Frontend::account`, `--account`),
 //!   and opened by the verbs' read-only door (`Account::open_read_only`).
 //!   A refusal is printed before anything is bound. The program writes
-//!   nothing to the store, and reaches a daemon only at a click.
+//!   nothing to the store.
 //! - **Update is `acq refresh --apply`** (C232, a click in the window is a
 //!   command typed at the terminal): the league the window stands in
 //!   refreshed under the account's stored sync policy, one round a click
-//!   (`acquisition_verbs::Round`), in the terminal's sentences. Only a
-//!   click reaches a daemon, through the window's door
-//!   (`Frontend::window`, C233): `acq`'s use door whole, which starts
-//!   `acqd` where none runs, unless the `acqd` beside the program is no
-//!   longer the file it was when the window opened, which is said and
-//!   reaches none. The program holds no connection, and asks the daemon
-//!   nothing while it watches no refresh, so it never keeps one from its
-//!   idle exit (C3). Closing the window stops no refresh (C27).
+//!   (`acquisition_verbs::Round`), in the terminal's sentences. A click
+//!   starts a refresh; the window contacts the daemon to follow the
+//!   refresh it started, and a window that follows none makes no
+//!   contact, so it never keeps a daemon from its idle exit (C3). Every
+//!   contact is through the window's door (`Frontend::window`, C233):
+//!   `acq`'s use door whole, which starts `acqd` where none runs, unless
+//!   the `acqd` beside the program is no longer the file it was when the
+//!   window opened, which is said and reaches none. The program holds no
+//!   connection, and closing the window stops no refresh (C27).
 //! - **Nine routes under the token** (C138, the listener; C207, its one
 //!   guard): `GET /` the page, `GET /assets/<name>` its files, compiled
 //!   in ([`page`]), `POST /ask`, an [`Ask`] in and a
@@ -167,7 +168,10 @@ impl acquisition_verbs::ways::Spelling for Spelled {
     fn verb(&self, verb: &acquisition_verbs::ways::Verb) -> String {
         use acquisition_verbs::ways::Verb;
         match verb {
-            Verb::PolicySet { .. } | Verb::FirstPolicy { .. } => " with `acq policy set`".into(),
+            // each as its fault places it: the subject after a colon, a
+            // clause after "declare one first"
+            Verb::PolicySet { .. } => "a policy set with `acq policy set`".into(),
+            Verb::FirstPolicy { .. } => " with `acq policy set`".into(),
         }
     }
 
@@ -186,11 +190,12 @@ impl acquisition_verbs::ways::Spelling for Spelled {
             Act::FirstLogin { next } | Act::LoginAgain { next } | Act::MakeFile { next } => {
                 format!(" — {next}")
             }
-            Act::StartDaemon { next }
-            | Act::DaemonAbsent { next, .. }
-            | Act::ResumeJob { next }
-            | Act::ReplaceDaemon { next, .. }
-            | Act::FreeStore { next } => format!(" ({next})"),
+            Act::StartDaemon { next } | Act::FreeStore { next } => format!(" ({next})"),
+            // each as its fault places it: before the fault, after its
+            // colon, after its semicolon
+            Act::DaemonAbsent { next, .. } => format!("no daemon running ({next}): "),
+            Act::ResumeJob { next } => format!("a daemon resumes it ({next})"),
+            Act::ReplaceDaemon { next, .. } => (*next).to_string(),
         }
     }
 }
@@ -467,10 +472,11 @@ async fn read(State(desk): State<Desk>) -> Response {
 }
 
 /// `POST /update/stop`, a click on Stop (`acq cancel` of the round's
-/// job, named in the body's `job_id`): refused, nothing cancelled, unless
-/// it names the job of the round this window holds, so no page stops a
-/// job the window did not start; else `Round::stop`, which stops only
-/// that job while the round watches it, and says its end.
+/// job, named in the body's `job_id`): the window's own round's job is
+/// stopped while the round watches it and is otherwise answered with the
+/// round as it stands, its end, contacting nothing (`Round::stop`); any
+/// other job is refused and nothing is cancelled, so no page stops a job
+/// the window did not start.
 async fn stop(State(desk): State<Desk>, body: Bytes) -> Response {
     let Some(job) = field(&body, "job_id").and_then(|v| v.as_u64()) else {
         return failed(
@@ -522,6 +528,18 @@ fn failed(status: StatusCode, kind: &str, words: &str) -> Response {
 
 #[cfg(test)]
 mod tests {
+    /// Every fault's words in this program's spelling, over the verbs'
+    /// one table of them, read as a sentence: no space doubled, none at
+    /// either end.
+    #[test]
+    fn every_faults_words_are_spaced_as_one_sentence() {
+        for fault in acquisition_verbs::ways::remedy_rows() {
+            let words = acquisition_verbs::ways::fault_words(&fault, &super::Spelled);
+            assert!(!words.contains("  "), "{words:?}");
+            assert_eq!(words.trim(), words, "{words:?}");
+        }
+    }
+
     #[test]
     fn a_fragment_escapes_all_but_the_unreserved_bytes() {
         assert_eq!(super::fragment(""), "");

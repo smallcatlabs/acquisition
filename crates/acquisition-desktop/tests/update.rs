@@ -42,16 +42,6 @@ fn answer(reply: harness::Reply) -> (u16, Value) {
     (reply.status, said)
 }
 
-/// A document's keys, in its order.
-fn keys(document: &Value) -> Vec<&str> {
-    document
-        .as_object()
-        .expect("a document")
-        .keys()
-        .map(String::as_str)
-        .collect()
-}
-
 /// A refusal as the page reads it: a failing status, its kind and its
 /// words, which name no record's id (C116: a capital and one to three
 /// digits, a whole word).
@@ -79,13 +69,13 @@ fn state(base: &Path, id: u64) -> String {
 }
 
 /// C232: Update in a logged-in world answers the round it submitted,
-/// open, its job named, with no reading; a second click while that round
-/// is open starts nothing and answers the same round, as a terminal runs
-/// one command at a time; readings, one a request, come to the round's
-/// end as the round's golden has it landed (the job's report, then what
-/// changed and what is left), and the job succeeded in the daemon. Before
-/// the click the round is `{}`, and a round that is over reads the same
-/// end again.
+/// open, its job named; a second click while that round is open starts
+/// nothing and answers the same round, as a terminal runs one command at
+/// a time; readings, one a request, come to the round's end, no fault,
+/// and the job succeeded in the daemon. Before the click the round is
+/// `{}`, and a round that is over reads the same end again. The
+/// document's keys, their order and its interval are the verbs' golden's
+/// (C122).
 #[test]
 fn update_answers_its_round_and_readings_come_to_its_end() {
     let scratch = harness::scratch("update");
@@ -97,16 +87,8 @@ fn update_answers_its_round_and_readings_come_to_its_end() {
 
     let (status, started) = click(&desk);
     assert_eq!(status, 200, "{started}");
-    assert_eq!(
-        keys(&started),
-        ["job_id", "open", "applied", "again"],
-        "{started}"
-    );
     let id = started["job_id"].as_u64().expect("the round's job");
-    assert_eq!(
-        (&started["open"], &started["again"]),
-        (&json!(true), &json!(1))
-    );
+    assert_eq!(started["open"], true, "{started}");
     assert!(
         started["applied"]
             .as_str()
@@ -123,20 +105,9 @@ fn update_answers_its_round_and_readings_come_to_its_end() {
         if said["open"] == false {
             break said;
         }
-        assert_eq!(said["again"], 1, "{said}");
         assert!(Instant::now() < deadline, "the round did not end: {said}");
         std::thread::sleep(Duration::from_millis(200));
     };
-    assert_eq!(
-        keys(&end),
-        ["job_id", "open", "applied", "progress", "report", "landed"],
-        "{end}"
-    );
-    assert_eq!(
-        end["landed"].as_str().map(|said| said.lines().count()),
-        Some(2),
-        "what changed, then what is left: {end}"
-    );
     assert_eq!(state(&base, id), "done");
     assert_eq!(read(&desk), end, "a round that is over");
 }
@@ -228,9 +199,13 @@ fn stop_refuses_a_refresh_of_another_account() {
     }
 }
 
-/// C232: a Stop that reaches a round whose job ended in the daemon since
-/// the page last read it cancels nothing and answers the job's end, its
-/// report and what landed, no fault; the job is done, not cancelled.
+/// C232 (Stop is `acq cancel` of the window's own round): a Stop that
+/// reaches a round whose job ended in the daemon since the page last read
+/// it cancels nothing and answers the job's end, no fault, and the job is
+/// done, not cancelled; once the window holds its round's end, a Stop of
+/// its job answers that end and contacts nothing, so no daemon appears
+/// where the last one stopped; a Stop of any other job is refused and
+/// nothing is cancelled.
 #[test]
 fn stop_of_a_refresh_that_just_ended_answers_its_end() {
     let scratch = harness::scratch("stopended");
@@ -245,14 +220,31 @@ fn stop_of_a_refresh_that_just_ended_answers_its_end() {
 
     let (status, end) = stop(&desk, id);
     assert_eq!(status, 200, "{end}");
-    assert_eq!(
-        keys(&end),
-        ["job_id", "open", "applied", "progress", "report", "landed"],
-        "{end}"
-    );
-    assert_eq!(end["open"], false, "{end}");
+    assert_eq!((&end["job_id"], &end["open"]), (&json!(id), &json!(false)));
+    assert!(end.get("fault").is_none(), "{end}");
     assert_eq!(state(&base, id), "done");
     assert_eq!(read(&desk), end);
+
+    // the round over, no daemon running: its Stop is its end, contacting
+    // nothing; another job's is refused, and nothing is cancelled
+    harness::acq(&base, &["daemon", "stop"]);
+    let deadline = Instant::now() + harness::HANG;
+    while !harness::no_daemon_appeared(&base) {
+        assert!(Instant::now() < deadline, "the daemon did not stop");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert_eq!(stop(&desk, id), (200, end));
+    assert_eq!(
+        refused(&stop(&desk, id + 1), "refused"),
+        format!(
+            "this window is not refreshing as job {}: nothing was stopped",
+            id + 1
+        )
+    );
+    assert!(
+        harness::no_daemon_appeared(&base),
+        "a Stop of a round that is over reached a daemon"
+    );
 }
 
 /// C233 (the window asks the daemon nothing while it watches no

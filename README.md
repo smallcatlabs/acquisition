@@ -121,9 +121,11 @@ fetched into the store on this computer and writes nothing to it. Its
 Update button is `acq refresh --apply` for the league on screen: the
 account's sync policy compiled and applied, one refresh a click, its
 progress and its end said under the bar in the terminal's words, with
-Stop to cancel it. Only a click reaches the daemon, starting one where
-none runs as `acq` does; closing the window stops no refresh. It does
-not log in, set a sync policy, price or render the shop; `acq` does.
+Stop to cancel it. A click starts a refresh, and the daemon where none
+runs, as `acq` does; the window contacts the daemon to follow the
+refresh it started, and a window that follows none makes no contact.
+Closing the window stops no refresh. It does not log in, set a sync
+policy, price or render the shop; `acq` does.
 Log in and refresh a league first: where the store holds no league,
 the window says so and gives the command that shows the account's sync
 policy, the first step. A window left open across an update of
