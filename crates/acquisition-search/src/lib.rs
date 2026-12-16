@@ -287,7 +287,7 @@ pub use derive::{
 };
 pub use describe::{Describe, describe};
 pub use error::{ErrorKind, LanguageError, SearchError};
-pub use exact::{NUMBER_RULE, QUERY_RULE, read_number};
+pub use exact::{NUMBER_RULE, QUERY_RULE, read_box};
 pub use json::{from_json, to_json};
 pub use parse::{parse, parse_value};
 pub use price::{PriceGap, PriceOf, Priced};

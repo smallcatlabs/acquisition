@@ -890,31 +890,21 @@ fn query_box() -> &'static str {
 }
 
 /// A number input's text read as a person types one: one number with a
-/// point or a comma as its decimal separator, spaces around it allowed
-/// and an exponent read (`1e3` is 1000), held to the search's rule for a
-/// number through the search's reader (`acquisition_search::read_number`),
-/// asked of the literal the site's query object will hold, so the
-/// translation reads every number this reads. A comma before exactly
-/// three digits is no number, since it could mean a thousand or one.
+/// point or a comma as its decimal separator and spaces around it
+/// allowed, read by the search's reader of a form's number
+/// (`acquisition_search::read_box`), which holds the text typed to the
+/// rule the translation holds the site's query object to, before any
+/// float is made, and reads an exponent (`1e3` is 1000) as the float it
+/// denotes. A comma before exactly three digits is no number, since it
+/// could mean a thousand or one.
 pub fn number(text: &str) -> Option<Number> {
     let text = text.trim();
-    if text.is_empty()
-        || !text
-            .chars()
-            .all(|c| c.is_ascii_digit() || "+-.,eE".contains(c))
-    {
-        return None;
-    }
     if let Some((_, after)) = text.split_once(',')
         && (after.contains(',') || (after.len() == 3 && after.chars().all(|c| c.is_ascii_digit())))
     {
         return None;
     }
-    match text.replace(',', ".").parse::<f64>() {
-        Ok(read) if read.is_finite() => json_number(Number::from_f64(read))
-            .and_then(|written| acquisition_search::read_number(&written.to_string())),
-        _ => None,
-    }
+    acquisition_search::read_box(&text.replace(',', "."))
 }
 
 /// A number as the site's query object holds one.
@@ -947,11 +937,13 @@ mod tests {
         ] {
             assert_eq!(number(text), Some(is), "{text:?}");
         }
-        // and what the search does not read: eleven whole digits, five
-        // decimals, an exponent that leaves either
+        // and what the search does not read: digits past a float's, held
+        // as typed, eleven whole digits, five decimals, an exponent that
+        // leaves either
         for text in [
             "",
             "   ",
+            "84.000000000000001",
             "1,000",
             "5%",
             "abc",

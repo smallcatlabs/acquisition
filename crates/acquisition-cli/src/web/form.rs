@@ -773,8 +773,14 @@ pub(crate) fn steps(path: &str) -> Option<Vec<Step>> {
 }
 
 /// A field's value as the site's JSON spells it: a number where the key
-/// takes one and the text reads as one, a group's `disabled` a boolean,
-/// else the text.
+/// takes one and the search's reader of a form's number reads the text
+/// (`acquisition_search::read_box`, the window's too), held to the rule
+/// as typed before any float is made, a group's `disabled` a boolean,
+/// else the text. A number the rule refuses (`84.000000000000001`) stays
+/// the text typed, which the translation refuses in the rule's words, and
+/// which a box rendered from a site search's JSON number does not fold
+/// back to, so the fill does not hold it (`fill.rs`). A number the rule
+/// reads is spelled as before: whole where it parses whole, else a float.
 pub(crate) fn typed(key: &str, value: &str) -> Value {
     // the site's own `disabled` is a boolean
     if key == "disabled" {
@@ -786,7 +792,7 @@ pub(crate) fn typed(key: &str, value: &str) -> Value {
     }
     let numeric =
         matches!(key, "min" | "max" | "weight") || SOCKET_WORDS.iter().any(|s| s.key == key);
-    if numeric {
+    if numeric && acquisition_search::read_box(value).is_some() {
         if let Ok(n) = value.parse::<i64>() {
             return n.into();
         }
@@ -1055,16 +1061,29 @@ mod tests {
         // positional
         let indexed = fold(&form, &fields(&[("query.stats[0].type", "and")])).unwrap_err();
         assert!(indexed.contains("no field of this form"), "{indexed}");
-        // a number field that does not read as one is the text typed
-        let folded = fold(
-            &form,
-            &fields(&[("query.filters.misc_filters.filters.ilvl.min", "lots")]),
-        )
-        .unwrap();
-        assert_eq!(
-            folded.envelope["query"]["filters"]["misc_filters"]["filters"]["ilvl"]["min"],
-            "lots"
-        );
+        // a number field that does not read as one is the text typed:
+        // a word, a comma, and a number the rule refuses as typed, which
+        // a float would make 84
+        for typed in ["lots", "2,5", "84.000000000000001", "12345678901"] {
+            let folded = fold(
+                &form,
+                &fields(&[("query.filters.misc_filters.filters.ilvl.min", typed)]),
+            )
+            .unwrap();
+            assert_eq!(
+                folded.envelope["query"]["filters"]["misc_filters"]["filters"]["ilvl"]["min"],
+                typed
+            );
+        }
+        // one the rule reads is spelled as before: whole, or a float
+        for (key, typed, is) in [
+            ("min", "84", json!(84)),
+            ("min", "84.0", json!(84.0)),
+            ("max", ".5", json!(0.5)),
+            ("weight", "1e3", json!(1000.0)),
+        ] {
+            assert_eq!(super::typed(key, typed), is, "{key} {typed}");
+        }
     }
 
     /// The stat fields are positional (the module doc): `group.type` begins

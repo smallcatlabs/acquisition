@@ -298,7 +298,8 @@ fn sockets_by_colour_a_link_group_and_two_filters_mean_what_the_translation_writ
 /// A text an input of a site filter cannot read as its kind is a slip,
 /// whichever input holds it: the form makes no query, and the refusal
 /// names the input, with what it holds and no key of the site's query in
-/// its words. A number box reads a number the search reads and a choice
+/// its words, and a number box's the rule for a number, its text held to
+/// it as typed. A number box reads a number the search reads and a choice
 /// one of its choices, so the translation is handed no value of another
 /// kind and tells no line it holds none, and a slip is written nowhere,
 /// so the rest of the form is told as it is alone.
@@ -311,7 +312,17 @@ fn a_text_a_site_filter_cannot_read_as_its_kind_is_a_refusal_naming_its_input() 
             };
             for input in &line.inputs {
                 let slips: &[&str] = match input.takes {
-                    Takes::Number => &["abc", "-", "1,000", "1e999", "\"", "\\ (", "tr ue"],
+                    Takes::Number => &[
+                        "abc",
+                        "-",
+                        "1,000",
+                        "1e999",
+                        "\"",
+                        "\\ (",
+                        "tr ue",
+                        "84.000000000000001",
+                        "12345678901",
+                    ],
                     // a choice is read by its value, never its words
                     Takes::OneOf(_) => &["abc", "Yes", "\"", "tr ue"],
                     // a free text is read as itself (`Asks::Words`'s
@@ -332,6 +343,14 @@ fn a_text_a_site_filter_cannot_read_as_its_kind_is_a_refusal_naming_its_input() 
                         "{} {slip:?}: {words}",
                         input.name
                     );
+                    // a number box's slip says the rule its text is held to
+                    if matches!(input.takes, Takes::Number) {
+                        assert!(
+                            words.contains(acquisition_search::NUMBER_RULE),
+                            "{} {slip:?}: {words}",
+                            input.name
+                        );
+                    }
                     for key in path.iter().map(String::as_str).chain(input.key) {
                         assert!(
                             !words.contains(&format!("`{key}`")) && !words.contains(&line.name),
@@ -506,7 +525,14 @@ fn an_own_range_bounds_its_value_as_a_site_range_does() {
             (&min, &max, format!("{value}<=200")),
             (&max, &min, format!("{value}>=200")),
         ] {
-            for slip in ["abc", "-", "1,000", "1e999", "12345678901"] {
+            for slip in [
+                "abc",
+                "-",
+                "1,000",
+                "1e999",
+                "12345678901",
+                "84.000000000000001",
+            ] {
                 let folded = form(&[(slipped, slip), (other, "200")]);
                 assert_eq!(folded.meant.unwrap_err().input, *slipped, "{slip:?}");
                 assert!(folded.told.is_empty(), "{slipped} {slip:?}");

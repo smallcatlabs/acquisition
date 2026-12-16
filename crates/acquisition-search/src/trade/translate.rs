@@ -928,22 +928,26 @@ fn placeholders(text: &str) -> Vec<&str> {
 
 /// A number the site sent, as the search reads one written
 /// (`exact::read_number`, over the literal the JSON holds): none for a
-/// value absent or null, an error naming it for one outside the rule.
+/// value absent or null, and for any other value outside the rule, a
+/// number or not, one error naming what was sent and saying the rule. A
+/// form's box the rule refuses is sent as its text (`acq web`'s fold), so
+/// a person meets the rule beside what they typed.
 fn number(value: Option<&Map<String, Json>>, key: &str) -> Result<Option<Number>, String> {
-    match value.and_then(|v| v.get(key)) {
-        None | Some(Json::Null) => Ok(None),
+    let sent = match value.and_then(|v| v.get(key)) {
+        None | Some(Json::Null) => return Ok(None),
         Some(Json::Number(n)) => {
             let literal = n.to_string();
-            match exact::read_number(&literal) {
-                Some(read) => Ok(Some(read)),
-                None => Err(format!(
-                    "`{key}` is {literal}, no number the search reads: {}",
-                    exact::NUMBER_RULE
-                )),
+            if let Some(read) = exact::read_number(&literal) {
+                return Ok(Some(read));
             }
+            literal
         }
-        Some(other) => Err(format!("`{key}` is {other}, not a number")),
-    }
+        Some(other) => other.to_string(),
+    };
+    Err(format!(
+        "`{key}` is {sent}, no number the search reads: {}",
+        exact::NUMBER_RULE
+    ))
 }
 
 /// `{bounds}`, the one maker of a bound's text: `>=min`, `<=max` or

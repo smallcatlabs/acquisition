@@ -11,8 +11,10 @@
 //! - **A control holds a value by rendering it.** Each control takes the
 //!   value at its path only where that value folds back to itself exactly,
 //!   read by the fold's own typing ([`form::typed`]): a select's own
-//!   option, a number box's JSON number as serde writes it, a text box's
-//!   string equal to its trim, a box's `true` (or the quality box's
+//!   option, a number box's JSON number as serde writes it where the rule
+//!   for a number reads that text (one it refuses folds back as text, so
+//!   no box holds it and it is named, below), a text box's string equal
+//!   to its trim, a box's `true` (or the quality box's
 //!   `displayed`, which leaves it unticked). The taking marks the path
 //!   held. A listing control shows no value and holds nothing: a browser
 //!   sends nothing of a disabled control, and a value it showed read as one
@@ -356,9 +358,9 @@ mod tests {
 
     /// The fill's fallbacks (`page.rs`, the stat groups): a type no option
     /// names is named and its rows still sent; a stats list the form cannot
-    /// render whole is named whole; a number field holding text, an option
-    /// no select holds, a string a box would trim: each named, the rest
-    /// sent.
+    /// render whole is named whole; a number field holding text or a
+    /// number the rule for a number refuses, an option no select holds, a
+    /// string a box would trim: each named, the rest sent.
     #[test]
     fn what_no_control_can_hold_is_named_and_the_rest_sent() {
         let form = Form::load().unwrap();
@@ -387,6 +389,16 @@ mod tests {
                 json!({"query": {"filters": {"misc_filters": {"filters": {
                     "ilvl": {"min": "75", "max": 80}}}}}}),
                 vec!["query.filters.misc_filters.filters.ilvl.min"],
+            ),
+            // a JSON number the rule for a number refuses, which a box
+            // would send back as its text (`form::typed`)
+            (
+                json!({"query": {"filters": {"misc_filters": {"filters": {
+                    "ilvl": {"min": 12345678901_i64, "max": 0.00001}}}}}}),
+                vec![
+                    "query.filters.misc_filters.filters.ilvl.max",
+                    "query.filters.misc_filters.filters.ilvl.min",
+                ],
             ),
             (
                 json!({"query": {"filters": {"type_filters": {"filters": {

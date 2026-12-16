@@ -30,7 +30,11 @@
 //! game displays at most four decimals ([`reads`]), and the search's own
 //! values carry a fifth: a ranged pair's mean, a percent cut to the units
 //! (`properties.rs`). A number in a query is one of those typed back, so
-//! its rule is the units' own: ten whole digits and five decimals.
+//! its rule is the units' own: ten whole digits and five decimals. A
+//! number in a form's box ([`read_box`]) is held to the displayed rule:
+//! a form writes the trade site's query object, whose every number the
+//! translation holds to it, so a box reads exactly what the translation
+//! will.
 //!
 //! **Units are carried, never reconstructed.** A displayed number, or the
 //! mean of a ranged pair, becomes units once ([`Exact::of`]), read off the
@@ -177,14 +181,41 @@ pub const NUMBER_RULE: &str = "digits, at most ten whole and four decimal";
 
 /// A number as the search reads one written: `literal` under the rule
 /// (at most ten whole digits and four decimals, this module's doc), read
-/// as the parser reads a typed bound, and none for a literal outside it. The one reader of the rule outside this crate: a
-/// frontend that reads a person's text into a number holds what it read
-/// to the rule through this, so the rule is written once.
-pub fn read_number(literal: &str) -> Option<crate::tree::Number> {
+/// as the parser reads a typed bound, and none for a literal outside it:
+/// the translation's reader of a number the site sent, as its JSON prints
+/// it, and a form's through [`read_box`].
+pub(crate) fn read_number(literal: &str) -> Option<crate::tree::Number> {
     reads(literal)
         .then(|| literal.parse::<f64>().ok())
         .flatten()
         .map(crate::tree::Number::from_f64)
+}
+
+/// A number a person typed in a form's box, read under the displayed rule
+/// (`reads`, [`NUMBER_RULE`]) as the text typed, before any float is
+/// made: digits with a sign or none, and a point and digits or none, are
+/// held to the rule as written, so `84.000000000000001` is refused where
+/// its float would be 84. A box may leave either side of the point empty
+/// (`.5`, `1.`), which is nought there. An exponent form (`1e3`) is the
+/// exception: it is the float it denotes, and that float's text as a JSON
+/// number prints is held to the rule, as a pasted search's number is (the
+/// translation's module doc). None for any other text and any number
+/// outside the rule. The one reader of a form's number box, the window's
+/// and `acq web`'s, so both hold what was typed to the rule the
+/// translation holds the site's query object to (C46).
+pub fn read_box(text: &str) -> Option<crate::tree::Number> {
+    if text.contains(['e', 'E']) {
+        let float = text.parse::<f64>().ok()?;
+        return serde_json::Number::from_f64(float).and_then(|json| read_number(&json.to_string()));
+    }
+    let (sign, digits) = text.split_at(usize::from(text.starts_with(['+', '-'])));
+    let (whole, decimals) = digits.split_once('.').unwrap_or((digits, ""));
+    if whole.is_empty() && decimals.is_empty() {
+        return None;
+    }
+    let whole = if whole.is_empty() { "0" } else { whole };
+    let point = if decimals.is_empty() { "" } else { "." };
+    read_number(&format!("{sign}{whole}{point}{decimals}"))
 }
 
 /// A number in whole units: a displayed number, a mean, or a total of
@@ -425,7 +456,8 @@ pub(crate) fn mean(low: f64, high: f64) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::{
-        Exact, Ratio, mean, nearest_query_number, query_reads, read_back, read_number, reads,
+        Exact, Ratio, mean, nearest_query_number, query_reads, read_back, read_box, read_number,
+        reads,
     };
     use crate::tree::Number;
 
@@ -622,6 +654,43 @@ mod tests {
         assert_eq!(read_number("+95"), Some(Number::Int(95)));
         assert_eq!(read_number("7.50"), Some(Number::Float(7.5)));
         assert_eq!(read_number("1.0"), Some(Number::Int(1)));
+        // a form's box: its text is held to the rule as typed, before any
+        // float is made; an exponent form is the float it denotes, held
+        // by its printed text; a side of the point left empty is nought
+        for (typed, is) in [
+            ("84", Number::Int(84)),
+            ("+95", Number::Int(95)),
+            ("1.0000", Number::Int(1)),
+            ("-9999999999.9999", Number::Float(-9_999_999_999.999_9)),
+            (".5", Number::Float(0.5)),
+            ("-.5", Number::Float(-0.5)),
+            ("1.", Number::Int(1)),
+            ("1e3", Number::Int(1000)),
+            ("2.5E-1", Number::Float(0.25)),
+            ("1e-4", Number::Float(0.0001)),
+        ] {
+            assert_eq!(read_box(typed), Some(is), "{typed}");
+        }
+        for unread in [
+            "84.000000000000001",
+            "1.00000000000000001",
+            "1.00000",
+            "12345678901",
+            "1e10",
+            "1e-5",
+            "1e999",
+            "inf",
+            "NaN",
+            "",
+            ".",
+            "-",
+            "+-5",
+            "1..5",
+            "1 000",
+            "2,5",
+        ] {
+            assert_eq!(read_box(unread), None, "{unread}");
+        }
     }
 
     /// A number in a query has the units' fifth decimal beside the
