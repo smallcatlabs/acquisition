@@ -187,6 +187,16 @@ text = '''line("Adds # to -# Cold Damage" source=explicit)'''
 error = "signed_template"
 readings = ['''line("Adds # to # Cold Damage" arg2<0)''']
 
+# A template that still holds a number numbers its slots by the one scan:
+# the sign is the second number's, and the first is pinned as typed.
+[[case]]
+construct = "strings.template_negative"
+text = '''line("Adds 12 to -# Cold Damage")'''
+error = "signed_template"
+readings = ['''line("Adds # to # Cold Damage" arg2<0)''', '''line("Adds # to # Cold Damage" arg1=12 arg2<0)''']
+shown = ["Adds 12 to -5 Cold Damage", "Adds 12 to 5 Cold Damage", "Adds 13 to -5 Cold Damage"]
+selects = ["Adds 12 to -5 Cold Damage"]
+
 # ---- item-level -----------------------------------------------------------------
 
 [[case]]

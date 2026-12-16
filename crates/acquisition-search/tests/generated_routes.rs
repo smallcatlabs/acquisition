@@ -404,22 +404,29 @@ impl Expect {
     }
 }
 
-/// A displayed number in hundred-thousandths, read from its decimal text
-/// with no float between.
+/// A displayed number in hundred-thousandths, read from the text the
+/// bucket prints it as, which must first be one the query rule reads —
+/// signed digits, at most ten whole and five decimals, no exponent — so
+/// a printed number past the rule fails here, never rounded into it.
 fn units_of(value: &Value) -> Result<i128, String> {
-    let text = match value.as_f64() {
-        Some(f) if value.is_f64() => format!("{f:.5}"),
-        _ => value.to_string(),
-    };
+    let text = value.to_string();
     let (negative, digits) = match text.strip_prefix('-') {
         Some(rest) => (true, rest),
         None => (false, text.as_str()),
     };
     let (whole, fraction) = digits.split_once('.').unwrap_or((digits, ""));
-    let fraction = format!("{fraction:0<5}");
-    let units: i128 = format!("{whole}{}", &fraction[..5])
+    let digits_only = |s: &str| s.bytes().all(|b| b.is_ascii_digit());
+    let reads = !whole.is_empty()
+        && digits_only(whole)
+        && digits_only(fraction)
+        && whole.trim_start_matches('0').len() <= 10
+        && fraction.len() <= 5;
+    if !reads {
+        return Err(format!("a bucket prints `{text}`, no number a query reads"));
+    }
+    let units: i128 = format!("{whole}{fraction:0<5}")
         .parse()
-        .map_err(|_| format!("no number: {value}"))?;
+        .map_err(|_| format!("no number: {text}"))?;
     Ok(if negative { -units } else { units })
 }
 

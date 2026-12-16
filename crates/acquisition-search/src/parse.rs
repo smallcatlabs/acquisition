@@ -157,7 +157,10 @@ fn count_of(literal: &str) -> Option<u32> {
 fn not_a_count() -> LanguageError {
     LanguageError::new(
         ErrorKind::HoldsNeedsBound,
-        "`holds` counts queries: its bound is a whole number, zero or more",
+        format!(
+            "`holds` counts queries: its bound is a whole number from 0 to {}, and `>` and `<` keep the count they ask for within them",
+            u32::MAX
+        ),
     )
 }
 
@@ -421,6 +424,18 @@ impl<'a> Parser<'a> {
     /// range.
     fn value(&mut self, op: Op, operand: Operand<'_>) -> Result<Value, LanguageError> {
         let start = self.pos;
+        // a field that takes a text, asked with an ordering: the operator
+        // is the mistake, judged before any operand is read, as the tree's
+        // check judges it
+        if op.is_ordering()
+            && let Operand::Text(name) = operand
+        {
+            let end = self
+                .rest()
+                .find(|c: char| c.is_whitespace() || c == ')' || c == ',')
+                .map_or(self.src.len(), |n| start + n);
+            return Err(crate::bind::text_takes(name).at(start, end));
+        }
         let value = if self.peek() == Some('"') {
             Value::Text(self.string()?)
         } else if let Some((literal, end)) = self.number_text().filter(|(_, end)| {
@@ -485,14 +500,6 @@ impl<'a> Parser<'a> {
                 }));
         }
         match &value {
-            // a field that takes a text, asked with an ordering: its own
-            // words whatever the operand, as the tree's check says them
-            _ if op.is_ordering()
-                && let Operand::Text(name) = operand =>
-            {
-                let refused = crate::bind::text_takes(name);
-                Err(self.error(refused.kind, refused.message, start))
-            }
             Value::Range { .. } if op != Op::Eq => Err(self.error(
                 ErrorKind::RangeNeedsEquals,
                 "a range `a..b` takes `=`",

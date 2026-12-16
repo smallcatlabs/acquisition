@@ -661,7 +661,7 @@ fn a_number_in_a_query_is_held_to_one_rule_said_in_words() {
     }
     // a count: a whole number written with a fraction of zeros is one, and
     // what is no count says the count's rule, at the bound that is not
-    let count = "`holds` counts queries: its bound is a whole number, zero or more";
+    let count = "`holds` counts queries: its bound is a whole number from 0 to 4294967295, and `>` and `<` keep the count they ask for within them";
     assert_eq!(
         parse("holds(true())=1.000000"),
         parse("holds(true())=1"),
@@ -727,6 +727,16 @@ fn c104_a_number_for_a_field_that_takes_a_text_is_its_text() {
             "name",
             "name>=1..2",
             field("name", serde_json::json!({ "from": 1, "to": 2 })),
+        ),
+        // the operator first: an endpoint outside the number rule is
+        // never read before it
+        (
+            "name",
+            "name>=10000000000..2",
+            field(
+                "name",
+                serde_json::json!({ "from": 10000000000_i64, "to": 2 }),
+            ),
         ),
         ("id", "id>=5", field("id", serde_json::json!(5))),
         (

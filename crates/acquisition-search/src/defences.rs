@@ -428,7 +428,7 @@ impl DefenceTable {
             if row.text.is_empty() {
                 return Err(DefenceTableError::EmptyName);
             }
-            let numbers = row.text.matches('#').count();
+            let numbers = crate::template::slots(&row.text).count;
             let said = match row.does {
                 Does::Add | Does::Increase | Does::Reduce => numbers == 1 && !row.to.is_empty(),
                 Does::DropQuality => numbers == 0 && row.to.is_empty(),

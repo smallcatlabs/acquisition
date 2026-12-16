@@ -114,12 +114,15 @@ pub(crate) struct Slots {
 }
 
 pub(crate) fn slots(template: &str) -> Slots {
-    let count = template.matches('#').count();
+    // numbered by the one scan, so a template still holding a number
+    // counts it where it stands
+    let (template, numbered) = scan(template);
+    let count = numbered.len();
     let mut pairs = Vec::new();
     let mut from = 0;
     while let Some(at) = template[from..].find("# to #") {
         let start = from + at;
-        pairs.push(template[..start].matches('#').count() + 1);
+        pairs.push(scan(&template[..start]).1.len() + 1);
         // `# to # to #` is two pairs sharing a number: step past one `#`.
         from = start + "# to ".len();
     }
@@ -260,20 +263,45 @@ pub(crate) fn unsigned(template: &str) -> Result<String, LanguageError> {
         .filter(|(at, _)| !signs.iter().any(|(s, _)| s == at))
         .map(|(_, c)| c)
         .collect();
+    // each slot numbered by the one scan, a number the template still
+    // holds counted where it stands
     let negative: Vec<String> = signs
         .iter()
         .filter(|(_, c)| *c == '-')
-        .map(|(at, _)| format!("arg{}<0", template[..*at].matches('#').count() + 1))
+        .map(|(at, _)| format!("arg{}<0", scan(&template[..*at]).1.len() + 1))
         .collect();
     if negative.is_empty() {
         return Ok(bare);
     }
-    let quoted = crate::print::quoted_text(&bare);
+    // a template that still holds numbers is read as typed with them
+    // (`parse::typed_readings`): its template, and those numbers pinned
+    // where every one is one the search reads
+    let (hashed, numbered) = scan(&bare);
+    let quoted = crate::print::quoted_text(&hashed);
+    let line = |pins: &[String]| {
+        let conditions: Vec<&str> = pins.iter().chain(&negative).map(String::as_str).collect();
+        format!("line({quoted} {})", conditions.join(" "))
+    };
+    let pins: Option<Vec<String>> = numbered
+        .iter()
+        .enumerate()
+        .filter_map(|(at, slot)| slot.map(|(n, read)| (at, n, read)))
+        .map(|(at, n, read)| {
+            read.then(|| {
+                let n = crate::print::number_text(crate::tree::Number::from_f64(n));
+                format!("arg{}={n}", at + 1)
+            })
+        })
+        .collect();
+    let mut readings = vec![line(&[])];
+    if let Some(pins) = pins.filter(|p| !p.is_empty()) {
+        readings.push(line(&pins));
+    }
     Err(LanguageError::new(
         ErrorKind::SignedTemplate,
         format!("the sign is the number's, never the template's: \"{template}\" is the line {quoted} with a negative value"),
     )
-    .with_readings(vec![format!("line({quoted} {})", negative.join(" "))]))
+    .with_readings(readings))
 }
 
 /// What a tree may hold: a template with no sign before a `#`.
