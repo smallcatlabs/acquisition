@@ -4250,9 +4250,10 @@ async fn saved_set(
             realm: field("realm"),
             membership: field("membership"),
         };
-        // the served account by its id, as the page's refresh routes name
-        // it: its name may be another account's too (#479)
-        let account = web.served()?.id()?.to_string();
+        // the served account by what picks it alone, as every printed
+        // command names it (#479): its name may be another account's too,
+        // and an account recorded with no id is picked by its name
+        let account = web.served()?.selector().to_string();
         Ok(saved::set(
             &web.cx.frontend,
             Some(&account),

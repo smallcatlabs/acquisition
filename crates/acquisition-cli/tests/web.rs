@@ -6519,6 +6519,53 @@ fn c168_a_search_over_every_item_saves_opens_and_clears_through_the_forms() {
     assert_eq!(back["written"]["name"], "all of it");
 }
 
+/// #479: the page's save names the served account as every printed
+/// command does, by what picks it alone. An account an earlier build
+/// recorded with no id, which its name picks, is asked the realm its
+/// facts hold, saves over the first offered, and renames the search,
+/// through the saved list's write as a form posts it.
+#[test]
+fn an_account_recorded_with_no_id_saves_and_renames_from_the_page() {
+    let scratch = harness::scratch("webnoid");
+    seed(&scratch.0);
+    let index = scratch.0.join("mock").join("accounts.json");
+    let mut file: Value = serde_json::from_str(&std::fs::read_to_string(&index).unwrap()).unwrap();
+    file["accounts"][0]
+        .as_object_mut()
+        .unwrap()
+        .shift_remove("uuid")
+        .expect("the seed's id");
+    std::fs::write(&index, file.to_string()).unwrap();
+    let web = start_web(offline_command(&scratch.0, &["web", "--no-browser"]));
+    let world = scratch.0.clone();
+    let posted = |fields: &[(&str, &str)]| PageForm {
+        action: "saved".into(),
+        button: String::new(),
+        fields: fields
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect(),
+    };
+    // its facts hold two realms: the realm read from them, as the
+    // account, is asked of the writer, and its first offer lands
+    let (status, asked) = sent_json(&web, &posted(&[("name", "old"), ("text", "rarity=rare")]));
+    assert_eq!(
+        (status, &asked["kind"]),
+        (400, &json!("realm_needed")),
+        "{asked}"
+    );
+    let (status, created) = sent_json(&web, &offered_form(&asked["offers"][0]));
+    assert_eq!(status, 200, "{created}");
+    let id = created["target"]["id"].as_str().unwrap().to_string();
+    assert_eq!(saved_json(&world, &["show", &id])["scope"]["realm"], "pc");
+    let (status, renamed) = sent_json(
+        &web,
+        &posted(&[("id", &id), ("if_revision", "1"), ("name", "renamed")]),
+    );
+    assert_eq!(status, 200, "{renamed}");
+    assert_eq!(saved_json(&world, &["show", &id])["name"], "renamed");
+}
+
 /// A write's and an opening's malformed inputs, and a clear asked first
 /// with no row to ask about: each refused, nothing written.
 #[test]
