@@ -848,7 +848,12 @@ impl AcqMcp {
             realm: p.realm,
             membership: p.membership,
         };
-        match saved::set(&self.frontend, p.account.as_deref(), &set, &mut saved::mint) {
+        match saved::set(
+            &self.frontend,
+            saved::Whose::Typed(p.account.as_deref()),
+            &set,
+            &mut saved::mint,
+        ) {
             Ok(written) => told(&receipt::saved(&written, &Spoken { named: "account" })),
             Err(e) => failed(e),
         }

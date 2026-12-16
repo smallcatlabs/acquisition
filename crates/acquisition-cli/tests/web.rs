@@ -6519,6 +6519,71 @@ fn c168_a_search_over_every_item_saves_opens_and_clears_through_the_forms() {
     assert_eq!(back["written"]["name"], "all of it");
 }
 
+/// #479: an account the page holds is never resolved again by its
+/// words. The page opened for A as `Alice#1`, whose facts hold xbox
+/// alone; A renamed, and B logged in as `Alice#1` with facts in pc; a
+/// save that names no realm takes A's, read from A's own facts.
+#[test]
+fn a_held_accounts_save_reads_its_own_facts_after_its_name_moves_to_another() {
+    let scratch = harness::scratch("webheld");
+    let mock = scratch.0.join("mock");
+    std::fs::create_dir_all(&mock).unwrap();
+    let listed = |path: &Path, uuid: &str, realm: &str| {
+        let mut store = FactsWriter::open(path).unwrap();
+        store
+            .record(
+                &Endpoint::Profile,
+                &json!({}),
+                200,
+                &json!({ "uuid": uuid, "name": "Alice#1" }),
+                1,
+            )
+            .unwrap();
+        store
+            .record(
+                &Endpoint::Stashes {
+                    realm: realm.into(),
+                    league: "Standard".into(),
+                },
+                &json!({ "league": "Standard" }),
+                200,
+                &json!({ "stashes": [ { "id": "t1", "name": "One", "type": "PremiumStash", "index": 0 } ] }),
+                1,
+            )
+            .unwrap();
+    };
+    Index::load(&mock)
+        .unwrap()
+        .record_login("Alice#1", "u-a", false, 1)
+        .unwrap();
+    listed(&account_path(&mock, "Alice#1"), "u-a", "xbox");
+    let web = start_web(offline_command(&scratch.0, &["web", "--no-browser"]));
+    let opened = web.get("search?realm=xbox&text=");
+    assert_eq!(opened.status, 200, "{}", opened.body);
+
+    let mut index = Index::load(&mock).unwrap();
+    index.record_login("Alice#2", "u-a", false, 2).unwrap();
+    index.record_login("Alice#1", "u-b", false, 3).unwrap();
+    let theirs = index.resolve(Some("u-b")).unwrap().facts_path(&mock);
+    listed(&theirs, "u-b", "pc");
+
+    let save = PageForm {
+        action: "saved".into(),
+        button: String::new(),
+        fields: vec![
+            ("name".into(), "mine".into()),
+            ("text".into(), "rarity=rare".into()),
+        ],
+    };
+    let (status, created) = sent_json(&web, &save);
+    assert_eq!(status, 200, "{created}");
+    let id = created["target"]["id"].as_str().unwrap().to_string();
+    assert_eq!(
+        saved_json(&scratch.0, &["show", &id])["scope"]["realm"],
+        "xbox"
+    );
+}
+
 /// #479: the page's save names the served account as every printed
 /// command does, by what picks it alone. An account an earlier build
 /// recorded with no id, which its name picks, is asked the realm its

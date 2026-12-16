@@ -98,7 +98,12 @@ pub fn set(cx: &Ctx, typed: Written, json: bool) -> Result<()> {
         realm: typed.realm,
         membership: typed.membership,
     };
-    let written = saved::set(&cx.frontend, cx.account.as_deref(), &set, &mut saved::mint)?;
+    let written = saved::set(
+        &cx.frontend,
+        saved::Whose::Typed(cx.account.as_deref()),
+        &set,
+        &mut saved::mint,
+    )?;
     print_written(&written, cx.account.as_deref(), json)
 }
 

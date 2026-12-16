@@ -4250,13 +4250,13 @@ async fn saved_set(
             realm: field("realm"),
             membership: field("membership"),
         };
-        // the served account by what picks it alone, as every printed
-        // command names it (#479): its name may be another account's too,
-        // and an account recorded with no id is picked by its name
-        let account = web.served()?.selector().to_string();
+        // the served account as the page holds it, its facts read as they
+        // are (#479: an account resolved when the page opened is never
+        // resolved again by its words, which the index may since have
+        // given another; one recorded with no id saves too)
         Ok(saved::set(
             &web.cx.frontend,
-            Some(&account),
+            saved::Whose::Held(web.served()?),
             &set,
             &mut saved::mint,
         )?)

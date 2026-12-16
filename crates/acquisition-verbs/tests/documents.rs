@@ -3244,7 +3244,7 @@ fn every_refusal_is_one_shape_from_one_function() {
         acquisition_verbs::saved::show(&world, "twice").unwrap_err(),
         acquisition_verbs::saved::set(
             &world,
-            None,
+            acquisition_verbs::saved::Whose::Typed(None),
             &rename(&id, Expect::Exactly(9), "x"),
             &mut no_mint,
         )
@@ -4527,7 +4527,7 @@ async fn populated() -> Vec<(&'static str, Value)> {
         ));
         let replaced = saved::set(
             &world,
-            None,
+            saved::Whose::Typed(None),
             &rename(&id, Expect::Current, "amulets"),
             &mut no_mint,
         )
@@ -4538,7 +4538,7 @@ async fn populated() -> Vec<(&'static str, Value)> {
         ));
         let refused = saved::set(
             &world,
-            None,
+            saved::Whose::Typed(None),
             &rename(&id, Expect::Exactly(1), "x"),
             &mut no_mint,
         )
@@ -5111,7 +5111,7 @@ fn minting<'a>(
 fn saved_create(world: &Frontend, name: &str, text: &str) -> String {
     saved::set(
         world,
-        None,
+        saved::Whose::Typed(None),
         &Set {
             id: None,
             expect: Expect::Create,
@@ -5179,9 +5179,12 @@ fn dispatch(world: &Frontend, way: &Way) -> anyhow::Result<Value> {
         Way::SavedSearchRun { id, account } => {
             serde_json::to_value(saved::request_of(world, id, account.as_deref())?)?
         }
-        Way::SavedSearchSet(set) => {
-            serde_json::to_value(saved::set(world, None, set, &mut saved::mint)?)?
-        }
+        Way::SavedSearchSet(set) => serde_json::to_value(saved::set(
+            world,
+            saved::Whose::Typed(None),
+            set,
+            &mut saved::mint,
+        )?)?,
         Way::SavedSearchClear { id, if_revision } => {
             serde_json::to_value(saved::clear(world, id, Expect::Exactly(*if_revision))?)?
         }
@@ -5210,7 +5213,7 @@ fn c167_set_creates_replaces_and_renames_in_one_write_shape() {
     let world = frontend(&s.mock);
     let created = saved::set(
         &world,
-        None,
+        saved::Whose::Typed(None),
         &Set {
             id: None,
             expect: Expect::Create,
@@ -5246,7 +5249,7 @@ fn c167_set_creates_replaces_and_renames_in_one_write_shape() {
     let mut text = rename(&id, Expect::Exactly(1), "rings");
     text.name = None;
     text.query = Some(SavedQuery::Text("rarity=unique".into()));
-    let edited = saved::set(&world, None, &text, &mut no_mint).unwrap();
+    let edited = saved::set(&world, saved::Whose::Typed(None), &text, &mut no_mint).unwrap();
     assert_eq!(edited.revision, 2);
     assert_eq!(
         read_row(edited.prior.as_ref().unwrap()).text.as_deref(),
@@ -5271,7 +5274,7 @@ fn c167_set_creates_replaces_and_renames_in_one_write_shape() {
     let mut scope = rename(&id, Expect::Current, "rings");
     scope.name = None;
     scope.membership = Some("all".into());
-    let current = saved::set(&world, None, &scope, &mut no_mint).unwrap();
+    let current = saved::set(&world, saved::Whose::Typed(None), &scope, &mut no_mint).unwrap();
     assert_eq!(
         (current.revision, current.prior.as_ref().unwrap().revision()),
         (3, 2)
@@ -5279,7 +5282,7 @@ fn c167_set_creates_replaces_and_renames_in_one_write_shape() {
 
     let renamed = saved::set(
         &world,
-        None,
+        saved::Whose::Typed(None),
         &rename(&id, Expect::Current, "unique rings"),
         &mut no_mint,
     )
@@ -5303,7 +5306,7 @@ fn c167_set_creates_replaces_and_renames_in_one_write_shape() {
     );
 
     let refused = |set: Set| {
-        let e = saved::set(&world, None, &set, &mut no_mint).unwrap_err();
+        let e = saved::set(&world, saved::Whose::Typed(None), &set, &mut no_mint).unwrap_err();
         assert_eq!(document(&e, &Plain)["kind"], "arguments", "{set:?}: {e:#}");
     };
     let none = Set {
@@ -5357,7 +5360,7 @@ fn c167_a_write_naming_a_moved_revision_conflicts_and_one_naming_the_new_merges_
     for name in ["a", "b", "c"] {
         saved::set(
             &world,
-            None,
+            saved::Whose::Typed(None),
             &rename(&id, Expect::Current, name),
             &mut no_mint,
         )
@@ -5377,7 +5380,7 @@ fn c167_a_write_naming_a_moved_revision_conflicts_and_one_naming_the_new_merges_
         .unwrap();
     let e = saved::set(
         &world,
-        None,
+        saved::Whose::Typed(None),
         &rename(&id, Expect::Exactly(4), "mine"),
         &mut no_mint,
     )
@@ -5450,7 +5453,13 @@ fn c167_the_text_is_stored_canonical_and_a_refused_text_touches_no_file() {
         realm: Some("pc".into()),
         membership: None,
     };
-    let e = saved::set(&world, None, &create("rarity=="), &mut no_mint).unwrap_err();
+    let e = saved::set(
+        &world,
+        saved::Whose::Typed(None),
+        &create("rarity=="),
+        &mut no_mint,
+    )
+    .unwrap_err();
     let kind = document(&e, &Plain)["kind"].clone();
     assert!(
         kind != "arguments" && kind != "refused",
@@ -5460,12 +5469,26 @@ fn c167_the_text_is_stored_canonical_and_a_refused_text_touches_no_file() {
         !user_path(&s.mock).exists(),
         "a refused text opened the file"
     );
-    let written = saved::set(&world, None, &create(typed), &mut saved::mint).unwrap();
+    let written = saved::set(
+        &world,
+        saved::Whose::Typed(None),
+        &create(typed),
+        &mut saved::mint,
+    )
+    .unwrap();
     assert_eq!(
         read_row(written.written.as_ref().unwrap()).text.as_deref(),
         Some(canonical.as_str())
     );
-    assert!(saved::set(&world, None, &create("rarity=="), &mut no_mint).is_err());
+    assert!(
+        saved::set(
+            &world,
+            saved::Whose::Typed(None),
+            &create("rarity=="),
+            &mut no_mint
+        )
+        .is_err()
+    );
     assert_eq!(saved::list(&world, None, false).unwrap().revision, 1);
 }
 
@@ -5492,16 +5515,40 @@ fn c167_a_creates_realm_is_named_or_resolved_as_a_search_resolves_one() {
     };
     let s = scratch();
     let world = frontend(&s.mock);
-    let named = saved::set(&world, None, &create(Some("all")), &mut saved::mint).unwrap();
+    let named = saved::set(
+        &world,
+        saved::Whose::Typed(None),
+        &create(Some("all")),
+        &mut saved::mint,
+    )
+    .unwrap();
     assert_eq!(realm_of(&named), "all");
-    let nobody = saved::set(&world, None, &create(None), &mut saved::mint).unwrap();
+    let nobody = saved::set(
+        &world,
+        saved::Whose::Typed(None),
+        &create(None),
+        &mut saved::mint,
+    )
+    .unwrap();
     assert_eq!(realm_of(&nobody), "all", "no account is known");
     profiled(&s.mock);
-    let empty = saved::set(&world, Some(USER), &create(None), &mut saved::mint).unwrap();
+    let empty = saved::set(
+        &world,
+        saved::Whose::Typed(Some(USER)),
+        &create(None),
+        &mut saved::mint,
+    )
+    .unwrap();
     assert_eq!(realm_of(&empty), "all", "a store of no realm");
     let mut store = FactsWriter::open(&account_path(&s.mock, USER)).unwrap();
     three_leagues(&mut store, 1_000);
-    let e = saved::set(&world, Some(USER), &create(None), &mut no_mint).unwrap_err();
+    let e = saved::set(
+        &world,
+        saved::Whose::Typed(Some(USER)),
+        &create(None),
+        &mut no_mint,
+    )
+    .unwrap_err();
     assert_eq!(document(&e, &Plain)["kind"], "realm_needed");
     let offered = ways(&e);
     let realms: Vec<String> = offered
@@ -5558,14 +5605,14 @@ fn c167_a_create_among_several_accounts_settles_its_realm_over_the_world() {
     let world = frontend(&s.mock);
     login(&s.mock, USER, UUID);
     login(&s.mock, "Bob#9", "u-bob");
-    let none = saved::set(&world, None, &create, &mut saved::mint).unwrap();
+    let none = saved::set(&world, saved::Whose::Typed(None), &create, &mut saved::mint).unwrap();
     assert_eq!(realm_of(&none), "all", "accounts known, no realm held");
     held(&s.mock, USER, "pc", "a1");
     held(&s.mock, "Bob#9", "pc", "b1");
-    let one = saved::set(&world, None, &create, &mut saved::mint).unwrap();
+    let one = saved::set(&world, saved::Whose::Typed(None), &create, &mut saved::mint).unwrap();
     assert_eq!(realm_of(&one), "pc", "one realm across the accounts");
     held(&s.mock, "Bob#9", "xbox", "b2");
-    let e = saved::set(&world, None, &create, &mut no_mint).unwrap_err();
+    let e = saved::set(&world, saved::Whose::Typed(None), &create, &mut no_mint).unwrap_err();
     let refused = document(&e, &Plain);
     assert_eq!(refused["kind"], "realm_needed", "{refused}");
     let offered = ways(&e);
@@ -5579,17 +5626,35 @@ fn c167_a_create_among_several_accounts_settles_its_realm_over_the_world() {
     assert_eq!(realms, ["pc", "xbox", "all"]);
     let landed = dispatch(&world, &offered[1]).unwrap();
     assert_eq!(landed["written"]["scope"]["realm"], "xbox");
-    let narrowed = saved::set(&world, Some(USER), &create, &mut saved::mint).unwrap();
+    let narrowed = saved::set(
+        &world,
+        saved::Whose::Typed(Some(USER)),
+        &create,
+        &mut saved::mint,
+    )
+    .unwrap();
     assert_eq!(
         realm_of(&narrowed),
         "pc",
         "the account named holds pc alone"
     );
-    let e = saved::set(&world, Some("Bob#9"), &create, &mut no_mint).unwrap_err();
+    let e = saved::set(
+        &world,
+        saved::Whose::Typed(Some("Bob#9")),
+        &create,
+        &mut no_mint,
+    )
+    .unwrap_err();
     assert_eq!(document(&e, &Plain)["kind"], "realm_needed");
     // a name that matches two accounts is ambiguous, never every account
     login(&s.mock, "Bob#7", "u-bob7");
-    let e = saved::set(&world, Some("Bob"), &create, &mut no_mint).unwrap_err();
+    let e = saved::set(
+        &world,
+        saved::Whose::Typed(Some("Bob")),
+        &create,
+        &mut no_mint,
+    )
+    .unwrap_err();
     assert_eq!(document(&e, &Plain)["kind"], "ambiguous_account");
 }
 
@@ -5677,7 +5742,7 @@ fn c194_a_site_search_is_stored_as_given_and_its_text_derived_at_the_read() {
         let named = (realm == "pc").then_some("pc");
         let written = saved::set(
             &world,
-            None,
+            saved::Whose::Typed(None),
             &trade_create("t", sent, named),
             &mut saved::mint,
         )
@@ -5731,7 +5796,7 @@ fn c194_a_source_is_read_before_the_file_and_again_as_it_lands() {
     ] {
         let e = saved::set(
             &world,
-            None,
+            saved::Whose::Typed(None),
             &trade_create("t", trade.clone(), realm),
             &mut no_mint,
         )
@@ -5742,7 +5807,7 @@ fn c194_a_source_is_read_before_the_file_and_again_as_it_lands() {
     }
     let id = saved::set(
         &world,
-        None,
+        saved::Whose::Typed(None),
         &trade_create("t", json!(trade_url("pc")), None),
         &mut saved::mint,
     )
@@ -5757,13 +5822,13 @@ fn c194_a_source_is_read_before_the_file_and_again_as_it_lands() {
         realm: Some("xbox".into()),
         membership: None,
     };
-    let e = saved::set(&world, None, &moved, &mut no_mint).unwrap_err();
+    let e = saved::set(&world, saved::Whose::Typed(None), &moved, &mut no_mint).unwrap_err();
     assert_eq!(document(&e, &Plain)["kind"], "trade", "{e:#}");
     assert_eq!(saved::list(&world, None, false).unwrap().revision, 1);
     // a text, or JSON, names no realm: the row's moves with the write
     let both = saved::set(
         &world,
-        None,
+        saved::Whose::Typed(None),
         &Set {
             id: Some(id.clone()),
             expect: Expect::Exactly(1),
@@ -5901,7 +5966,7 @@ fn c167_a_later_versions_row_is_named_refused_when_run_and_cleared_at_its_revisi
     assert_eq!(document(&run, &Plain)["kind"], "refused");
     let blind = saved::set(
         &world,
-        None,
+        saved::Whose::Typed(None),
         &rename(&id, Expect::Current, "x"),
         &mut no_mint,
     )
@@ -5909,7 +5974,7 @@ fn c167_a_later_versions_row_is_named_refused_when_run_and_cleared_at_its_revisi
     assert_eq!(document(&blind, &Plain)["kind"], "refused");
     let partial = saved::set(
         &world,
-        None,
+        saved::Whose::Typed(None),
         &rename(&id, Expect::Exactly(1), "x"),
         &mut no_mint,
     )
@@ -5946,7 +6011,7 @@ fn c167_a_minted_id_meeting_one_standing_mints_once_more_and_never_a_third_time(
     let calls = std::cell::Cell::new(0);
     saved::set(
         &world,
-        None,
+        saved::Whose::Typed(None),
         &create,
         &mut minting(&["0000000000c1"], &calls),
     )
@@ -5954,7 +6019,7 @@ fn c167_a_minted_id_meeting_one_standing_mints_once_more_and_never_a_third_time(
     calls.set(0);
     let landed = saved::set(
         &world,
-        None,
+        saved::Whose::Typed(None),
         &create,
         &mut minting(&["0000000000c1", "0000000000c2"], &calls),
     )
@@ -5966,7 +6031,7 @@ fn c167_a_minted_id_meeting_one_standing_mints_once_more_and_never_a_third_time(
     calls.set(0);
     let e = saved::set(
         &world,
-        None,
+        saved::Whose::Typed(None),
         &create,
         &mut minting(&["0000000000c1", "0000000000c2", "0000000000c3"], &calls),
     )
@@ -5978,7 +6043,10 @@ fn c167_a_minted_id_meeting_one_standing_mints_once_more_and_never_a_third_time(
         doc["error"].as_str().unwrap().contains("two minted ids"),
         "{doc}"
     );
-    let e = saved::set(&world, None, &create, &mut || Err("no entropy".to_string())).unwrap_err();
+    let e = saved::set(&world, saved::Whose::Typed(None), &create, &mut || {
+        Err("no entropy".to_string())
+    })
+    .unwrap_err();
     let doc = document(&e, &Plain);
     assert_eq!(
         (&doc["kind"], &doc["error"]),
@@ -6113,7 +6181,7 @@ fn c167_a_name_none_holds_and_a_cleared_id_are_not_found() {
     }
     let e = saved::set(
         &world,
-        None,
+        saved::Whose::Typed(None),
         &rename(&id, Expect::Current, "x"),
         &mut no_mint,
     )
@@ -6153,7 +6221,7 @@ fn c167_a_user_file_holding_account_facts_is_refused_naming_the_move() {
         saved::show(&world, "rings").map(|_| ()).unwrap_err(),
         saved::set(
             &world,
-            None,
+            saved::Whose::Typed(None),
             &Set {
                 id: None,
                 expect: Expect::Create,
@@ -6212,7 +6280,7 @@ fn c167_a_recovery_write_is_offered_only_where_it_would_pass() {
     let id = saved_create(&world, "rings", "rarity=rare");
     saved::set(
         &world,
-        None,
+        saved::Whose::Typed(None),
         &rename(&id, Expect::Current, "amulets"),
         &mut no_mint,
     )
@@ -6230,7 +6298,7 @@ fn c167_a_recovery_write_is_offered_only_where_it_would_pass() {
         .unwrap();
     let e = saved::set(
         &world,
-        None,
+        saved::Whose::Typed(None),
         &rename(&id, Expect::Exactly(1), "x"),
         &mut no_mint,
     )
@@ -6252,7 +6320,7 @@ fn c167_a_recovery_write_is_offered_only_where_it_would_pass() {
         realm: Some("pc".into()),
         membership: Some("live".into()),
     };
-    let e = saved::set(&world, None, &whole, &mut no_mint).unwrap_err();
+    let e = saved::set(&world, saved::Whose::Typed(None), &whole, &mut no_mint).unwrap_err();
     let [again] = ways(&e).try_into().unwrap();
     assert!(matches!(&again, Way::SavedSearchSet(set) if set.expect == Expect::Exactly(2)));
     let landed = dispatch(&world, &again).unwrap();
@@ -6274,7 +6342,7 @@ fn c167_a_recovery_write_is_offered_only_where_it_would_pass() {
     }
     let mut replace = rename("0000000000d1", Expect::Exactly(1), "mended");
     replace.query = Some(SavedQuery::Text("rarity=rare".into()));
-    let replaced = saved::set(&world, None, &replace, &mut no_mint).unwrap();
+    let replaced = saved::set(&world, saved::Whose::Typed(None), &replace, &mut no_mint).unwrap();
     let cleared = saved::clear(&world, "0000000000d2", Expect::Exactly(1)).unwrap();
     for (written, said) in [
         (

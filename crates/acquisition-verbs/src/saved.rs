@@ -70,7 +70,7 @@ use serde::Serialize;
 use serde_json::{Map, Value, json};
 
 use crate::fault::Fault;
-use crate::frontend::Frontend;
+use crate::frontend::{Account, Frontend};
 use crate::refusal::{self, Arguments, Pointed, Way};
 
 /// The characters of an id: twelve lowercase hex digits.
@@ -370,7 +370,21 @@ pub fn request_of(
     }
 }
 
-/// Write a saved search ([`Set`]'s rule, the module doc). `account` is
+/// Whose facts a create reads its realm from, where neither its realm
+/// nor a site search's URL names one (#479: an account already resolved
+/// is never resolved again by its words).
+#[derive(Clone, Copy)]
+pub enum Whose<'a> {
+    /// The words a person or a request typed, or none, resolved at this
+    /// write as every selection is (C51, C121).
+    Typed(Option<&'a str>),
+    /// An account a surface holds, its facts opened as they are: a page
+    /// that resolved its account when it opened, whose name the index
+    /// may since have given another.
+    Held(&'a Account),
+}
+
+/// Write a saved search ([`Set`]'s rule, the module doc). `whose` is
 /// the account a create resolves its realm over where neither `set.realm`
 /// nor a site search's URL names one; `mint` makes a create's id, called
 /// at most twice.
@@ -381,7 +395,7 @@ pub fn request_of(
 /// among them, read once more before the write.
 pub fn set(
     frontend: &Frontend,
-    account: Option<&str>,
+    whose: Whose<'_>,
     set: &Set,
     mint: &mut dyn FnMut() -> Result<String, String>,
 ) -> anyhow::Result<SavedWritten> {
@@ -448,7 +462,7 @@ pub fn set(
     let Some(id) = &set.id else {
         let realm = match realm {
             Some(realm) => realm,
-            None => resolved_realm(frontend, account, set, now)?,
+            None => resolved_realm(frontend, whose, set, now)?,
         };
         let value = SavedSearch {
             version: SavedSearch::VERSION,
@@ -1087,7 +1101,7 @@ fn conflicted(
 
 /// The realm a create names none of, settled as a search settles one
 /// (C96) over the realms the facts hold, tabs or characters, live or
-/// retired: the realms of the account named, or of the one account
+/// retired: the realms of the account held, or of the account named, or of the one account
 /// known, or, among several known with none named, of every account
 /// known, since a saved search is the world's and no account's (C167).
 /// One realm held is taken; none held, or no account known, is `all`;
@@ -1098,32 +1112,41 @@ fn conflicted(
 /// matches several accounts is, as it is everywhere (C121).
 fn resolved_realm(
     frontend: &Frontend,
-    account: Option<&str>,
+    whose: Whose<'_>,
     set: &Set,
     now: i64,
 ) -> anyhow::Result<String> {
     // each store's realms read, and the store dropped before the next
     // opens: a scan over every account holds one connection at a time
     let mut held = std::collections::BTreeSet::new();
-    let whose = match frontend.account(account) {
-        Ok(one) => {
-            held.extend(one.facts()?.coverage(None, None, false, now)?.realms_held);
-            format!("the facts of {}", one.entry.username)
-        }
-        Err(Fault::NoAccounts { .. }) => return Ok(corpus::Realm::All.as_str().to_string()),
-        Err(Fault::AmbiguousAccount { .. }) if account.is_none() => {
-            let every = frontend.every_account()?;
-            for account in &every {
-                held.extend(
-                    account
-                        .facts()?
-                        .coverage(None, None, false, now)?
-                        .realms_held,
-                );
+    let realms_of = |account: &Account, held: &mut std::collections::BTreeSet<String>| {
+        held.extend(
+            account
+                .facts()?
+                .coverage(None, None, false, now)?
+                .realms_held,
+        );
+        anyhow::Ok(format!("the facts of {}", account.entry.username))
+    };
+    let whose = match whose {
+        Whose::Held(account) => realms_of(account, &mut held)?,
+        Whose::Typed(words) => match frontend.account(words) {
+            Ok(one) => realms_of(&one, &mut held)?,
+            Err(Fault::NoAccounts { .. }) => return Ok(corpus::Realm::All.as_str().to_string()),
+            Err(Fault::AmbiguousAccount { .. }) if words.is_none() => {
+                let every = frontend.every_account()?;
+                for account in &every {
+                    held.extend(
+                        account
+                            .facts()?
+                            .coverage(None, None, false, now)?
+                            .realms_held,
+                    );
+                }
+                format!("the facts of the {} accounts known", every.len())
             }
-            format!("the facts of the {} accounts known", every.len())
-        }
-        Err(fault) => return Err(fault.into()),
+            Err(fault) => return Err(fault.into()),
+        },
     };
     let held: Vec<String> = held.into_iter().collect();
     match held.as_slice() {
