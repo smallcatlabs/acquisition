@@ -43,9 +43,13 @@ tempfile = "3"
 # `decda84e`).
 # "packed" folds them into one .dSYM per executable at link time.
 split-debuginfo = "packed"
-# The workspace's own crates at opt-level 1: the search's derivation and
-# the listing loops are workspace code, so at opt-level 0 they would run
-# unoptimised while every dependency runs optimised (below).
+# The workspace's own crates unoptimised, but for the three below: an
+# edit is rebuilt far more often than the whole suite is run. Against
+# opt-level 1 for all of them, medians of four on one 4-core machine
+# (`audits/test-cost-2026-12/reports/levers.md`): a daemon test edit to
+# its module's result 40 s to 7.9 s, a store edit to every test binary
+# 81 s to 38 s, a cold build and its test binaries 455 s to 334 s; the
+# whole test run 5 to 15% slower, the same tests passing.
 #
 # Incremental on (the owner's ruling): the full gate after one store
 # touch takes 63 s wall against 146 to 168 s with it off.
@@ -58,7 +62,7 @@ split-debuginfo = "packed"
 # 124 GB without it. CI builds
 # without it: `Swatinem/rust-cache` sets CARGO_INCREMENTAL=0 in both
 # gate jobs.
-opt-level = 1
+opt-level = 0
 incremental = true
 # The workspace's own crates at debug level 1 (the owner's ruling): a
 # backtrace keeps its paths and line numbers and a debugger still stops
@@ -70,6 +74,20 @@ incremental = true
 # `CARGO_PROFILE_DEV_DEBUG=2` on one command brings the variables back
 # for a debugger session, and leaves an incremental set of its own.
 debug = 1
+
+# The crates the tests' CPU time is spent in stay optimised: the
+# search's derivation and matching, the store's reads and the planner's
+# listing loops are workspace code, and at opt-level 0 the capture
+# replays and the generated cases would run several times slower.
+# `[profile.test]` cannot do this instead: it applies to every
+# workspace unit of a test build, so a test run's executables would
+# differ from the plain build's (C84, the artifact mismatch).
+[profile.dev.package.acquisition-search]
+opt-level = 1
+[profile.dev.package.acquisition-store]
+opt-level = 1
+[profile.dev.package.acquisition-plan]
+opt-level = 1
 
 # Dependencies optimised and without debug info, the workspace's own
 # crates as above. Against dependencies unoptimised, measured from an
