@@ -19,7 +19,10 @@
 #      one HTTP client's crate
 #      (C161): the transport crate, which links no member and which no
 #      member but the daemon links, and no member reaching any HTTP
-#      client by another road; and the TLS stack that client
+#      client by another road; and the limiter's crate (C1, C15), which
+#      links the protocol crate and no other member, no runtime and no
+#      HTTP crate, and which no member but the daemon links; and the TLS
+#      stack the one HTTP client
 #      presents (C169), as far as a manifest, the graph and the source
 #      decide it: the two declared reqwest lines, the release line,
 #      source and resolved features of reqwest and rustls, the release
@@ -458,8 +461,9 @@ member_id() {  # member_id <member>: its package id, from its own closure row
     [[ $k == closure && $m == "$1" && $mi == "$di" ]] && { printf '%s\n' "$mi"; return; }
   done <<<"$table"
 }
-# The transport edges' helpers (`only_self`'s allow-list, `no_member`,
-# `linked_only_by`) identify a package by its id, never its name alone.
+# The transport edges' helpers (`only_self` and `no_member`, each with
+# its allow-list, and `linked_only_by`) identify a package by its id,
+# never its name alone.
 only_self() {  # only_self <package> <why> [<member>...]: no other member reaches it, at any depth, but those named
   local pkg=$1 why=$2 k m n mi di path bad='' seen=' ' id allowed=' ' a
   shift 2

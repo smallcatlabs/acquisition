@@ -27,7 +27,8 @@
 # declares and the daemon inherits, or through a non-member crate the
 # daemon links, one of them named as the transport crate is; a member but the daemon linking the transport crate; and
 # the transport crate linking a member; a member but the daemon linking
-# the pacing crate, and a runtime in it (C1, C15); the table's other rows refuse
+# the pacing crate, a runtime in it, and it linking a member the row does
+# not name (C1, C15); the table's other rows refuse
 # rusqlite declared by a member but the store, SQLite's own crate by a
 # member, keyring by a member but
 # the daemon, in its tests too, and mimalloc by a library or the daemon; the listener's edges (§5, C207)
@@ -252,7 +253,7 @@ run_case 'the transport crate links a member'                    refuse 'acquisi
 # The pacing crate (C1, C15): the daemon's alone, and no runtime in it.
 run_case 'the client links the pacing crate'                     refuse 'acquisition-pacing     is linked by acquisition-cli acquisition-client' adddep crates/acquisition-client/Cargo.toml 'acquisition-pacing = { path = "../acquisition-pacing" }'
 run_case 'the pacing crate links a runtime'                      refuse 'acquisition-pacing     links tokio —' adddep crates/acquisition-pacing/Cargo.toml 'tokio.workspace = true'
-run_case 'the pacing crate links another member'                   refuse 'acquisition-pacing     links acquisition-store' adddep crates/acquisition-pacing/Cargo.toml 'acquisition-store = { path = "../acquisition-store" }'
+run_case 'the pacing crate links another member'                 refuse 'acquisition-pacing     links acquisition-helper' member_links_helper acquisition-pacing ''
 # Any HTTP client, not reqwest alone: a client crate is named by a
 # local stand-in under its name, so the cases need no registry; hyper is
 # the real one, which axum already brings the CLI to serve its pages.
