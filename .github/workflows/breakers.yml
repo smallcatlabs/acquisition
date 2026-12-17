@@ -8,14 +8,20 @@ name: Breakers
 # session's edits.
 #
 # They run when what they test changes, and weekly (#592): on a push or a
-# pull request that touches a check or a tool, a hook, a workflow, the
-# mutation run's file or a manifest, on Mondays, and on request. As a
-# job of the Linux gate they had become the slowest part of every push,
-# and every red run of them on record was a case's own anchor gone stale
-# under a product change, never a check that had stopped refusing. Most
-# cases anchor on product lines the paths below do not watch, so a case
-# that goes stale that way shows red on Monday or at the next push that
-# does touch one, whichever is first.
+# pull request that touches a path listed below, on Mondays, and on
+# request. They take several times as long as the gate, and what
+# has turned them red is their own rot (a case's anchor gone stale under
+# a product change, the mutation run's list emptied), never a check that
+# had stopped refusing. Many cases anchor on product lines the paths
+# below do not watch, so a case that goes stale that way shows red on
+# Monday or at the next push that touches a listed path, whichever is
+# first. A brief's CI line reads this workflow's last run beside the
+# gates' (`roadmap/briefs/TEMPLATE.md`), so that red run has a reader.
+#
+# GitHub's path filter reads the first 300 changed files of a push and
+# no more: a larger push that changes a check runs this by hand
+# (`gh workflow run Breakers`), as does a file moved out of a listed
+# path, if the filter reads only its new name.
 #
 # No concurrency group, unlike the gates: a newer push must never cancel
 # the one run a change to a check gets.
