@@ -52,7 +52,7 @@ fn env(name: &str) -> Option<u64> {
     Some(
         value
             .parse()
-            .unwrap_or_else(|_| panic!("{name}={value} is no number")),
+            .unwrap_or_else(|_| panic!("{name}={value} is no whole number: give 0 or more")),
     )
 }
 
