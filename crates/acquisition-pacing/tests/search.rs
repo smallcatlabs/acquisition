@@ -50,67 +50,78 @@
 //! - **No other tool's hits and no reshape:** the interlock does not
 //!   hold them, and the remap is the search's one change of the
 //!   server's shape.
+//! - **The visited set keeps 128 bits of a state**, from a hasher of
+//!   the search's own: two states that collided would be one, and the
+//!   second's paths unsearched.
 //!
 //! # What is judged
 //!
 //! At each start the interlock allowed: no other start within 200 ms
 //! (rule 1); no open send on a counter that the last reports heard on
-//! both endpoints named (rule 3); a `check` that passed makes `start`
-//! pass. At each refusal: its instant is after the one asked about. At
-//! each arrival: the model does not refuse it, unless an excuse below
-//! covers it.
+//! both endpoints named (rule 3); on an endpoint no report has named,
+//! what rule 6 asks; a `check` that passed makes `start` pass. At each
+//! refusal: its instant is after the one asked about, and a `start` on
+//! a copy at the instant asked about refuses too, so forgetting
+//! changed no answer (rule 8). At each arrival: the model does not
+//! refuse it, unless an excuse below covers it.
+//!
+//! Rule 6, as the search keeps it: a probe with no send open on its
+//! endpoint; a counted send with no send open on its route, on a
+//! declared route or after a probe on the endpoint that ended with no
+//! report, and not within 60 s of a counted send on the route that
+//! ended with none (a policyless route by the first alone).
 //!
 //! # The excuses, from "What it does not hold"
 //!
-//! Each is counted by its name, in every world. An excused send's
-//! counters stay excused until a report is heard from a request that
-//! reached the server after it, and so is every send that started
-//! before that report was heard.
-//!
 //! - **unnamed counted**: a counted send on an endpoint no report had
-//!   named when it started, which rule 6 lets start (no send of its
-//!   route open; a declared route, or a probe on the endpoint that
-//!   ended with no report; not within 60 s of a counted send on the
-//!   route that ended with none; a policyless route by the first
-//!   alone). Its refusal, and an open send it turns out to share a
-//!   counter with (**unnamed counted beside an open send**). A blind
-//!   send rule 6 forbids is excused nothing.
-//! - **unnamed probe**: a probe on such an endpoint, with no send open
-//!   on it, refused inside a restriction.
-//! - **retry-after only**: a refusal whose `Retry-After` is longer than
-//!   every restriction its state shows.
+//!   named when it started. Its refusals are counted, and so are the
+//!   starts beside an open send it turns out to share a counter with.
 //! - **lost refusal**: a refusal answered with no headers or never
 //!   answered.
-//! - **dropped as older**: a report rule 7 drops (its request started
-//!   before the held one's) that the server made after the held one.
 //! - **remap**: a send on the moved route that reaches the server
 //!   before a report on its endpoint from after the move is heard.
 //!
+//! An excuse is by counter, not by cause. An excused send's counters
+//! stay excused until its own report is heard, or one is heard and
+//! held from a request that reached the server after it, and so is
+//! every send that started before then. That is wider than its line:
+//! it has no end in time, it covers a refusal on any counter the send
+//! shares whichever window refused, and a refused probe whose answer
+//! is lost writes one though it restricted nothing.
+//!
+//! A refusal is counted once, under its send's own excuse before one
+//! standing on its counters, and a count is of the transitions
+//! explored. The other lines excuse nothing here, and a refusal one
+//! would cover ends the search: no server here counts a probe, so
+//! none is refused; with no reshape, no restriction is one only
+//! `Retry-After` tells; and a report rule 7 drops tells of no hit but
+//! its own send's, which the interlock counts, and a blind send's
+//! whose own report was lost, which stays excused as that.
+//!
 //! # What it cannot see
 //!
-//! Sixteen of nineteen bugs put into the interlock alone, each written
-//! from a rule, end the search with a trace. Three do not, and the
-//! interlock's own tests (`interlock.rs`) and the simulation's
-//! adversaries (`sim/seeds.rs`) hold each:
+//! A bug put into the interlock alone, written from a rule, ends the
+//! search with a trace, two kinds aside, which the interlock's own
+//! tests (`interlock.rs`) and the simulation's adversaries
+//! (`sim/seeds.rs`) hold:
 //!
 //! - **The 100 ms past a period** (rule 4): the model's clock is the
 //!   interlock's and a hit counts from its arrival, never after the
 //!   interlock hears of it, so a window with no margin is never early.
-//! - **Rule 7's order**: with no other tool's hit and no reshape,
-//!   every hit a dropped report tells is a send the interlock counts
-//!   itself, and the older report standing changed no answer in any
-//!   state reached.
-//! - **A restriction forgotten with its report's hits**, before it
-//!   ends (rule 8): a check forgets nothing, so it shows only where
-//!   another call falls between the two instants and a start follows,
-//!   which no path of four starts reached. Forgotten at once, it ends
-//!   the cut.
+//! - **Rule 7's order**: with no other tool's hit and no reshape, the
+//!   older report standing in the newer one's place changed no answer
+//!   in any state reached.
 //!
 //! # What each world must reach
 //!
-//! Each world names the goals it must reach, at both speeds, and fails
-//! without them. It names none it cannot reach: a restriction needs a
-//! refusal, which only an excused send meets, and only the world of a
+//! Each world names the goals it must reach, under each bucket and at
+//! both speeds, and fails without them. A goal names its rule: a
+//! refusal until an instant is one past spacing; one until a send ends
+//! is on an endpoint a report has named; the hold's end and the probe
+//! with no report are met at a counted start on an endpoint still
+//! unnamed; the window's second fill is by a send the server took. A
+//! world names no goal it cannot reach: a restriction needs a refusal,
+//! which only an excused send meets, and only the world of a
 //! restriction longer than its period, its two routes declared, meets
 //! one within three starts; a report is dropped as older only where two
 //! open sends can share a counter; a probe brings no report only on an
@@ -161,21 +172,18 @@ const HOLD: Ms = 60_000;
 enum Excuse {
     Unnamed,
     UnnamedShared,
-    UnnamedProbe,
-    RetryAfter,
     LostRefusal,
-    Dropped,
     Remap,
 }
 
-const EXCUSES: [(Excuse, &str); 7] = [
-    (Excuse::Unnamed, "unnamed counted"),
-    (Excuse::UnnamedShared, "unnamed counted beside an open send"),
-    (Excuse::UnnamedProbe, "unnamed probe"),
-    (Excuse::RetryAfter, "retry-after only"),
-    (Excuse::LostRefusal, "lost refusal"),
-    (Excuse::Dropped, "dropped as older"),
-    (Excuse::Remap, "remap"),
+const EXCUSES: [(Excuse, &str); 4] = [
+    (Excuse::Unnamed, "refusals of an unnamed counted send"),
+    (
+        Excuse::UnnamedShared,
+        "unnamed counted sends started beside an open send on a counter of theirs",
+    ),
+    (Excuse::LostRefusal, "refusals after a lost refusal"),
+    (Excuse::Remap, "refusals after the remap"),
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -233,7 +241,6 @@ type C = u8;
 struct Answered {
     status: u16,
     report: Option<Policy>,
-    retry_after: Option<u64>,
     shown: String,
 }
 
@@ -250,7 +257,6 @@ struct Flight {
     steps: Vec<(Ms, Step)>,
     /// Its answer, by its place in the search's table.
     answer: Option<usize>,
-    arrived: Ms,
     /// The counters the server counted it on.
     counters: Vec<C>,
     /// The excused counters a report of its own would clear.
@@ -274,8 +280,8 @@ struct State {
     flights: Vec<Flight>,
     /// Each endpoint's counters as its last heard report named them.
     named: Vec<Option<Vec<C>>>,
-    /// A counter to the start and arrival of the newest report on it.
-    held: BTreeMap<C, (Ms, Ms)>,
+    /// A counter to the start of the request whose report rule 7 holds.
+    held: BTreeMap<C, Ms>,
     /// Excused counters: the excuse and its send's start.
     taint: BTreeSet<(C, Excuse, Ms)>,
     /// After the remap: the moved route's endpoints no report has
@@ -644,7 +650,16 @@ impl Search<'_> {
         // The client asks for every start.
         for e in 0..self.spec.endpoints.len() {
             for kind in [Kind::Probe, Kind::Counted] {
-                match s.lock.check(&self.keys[e], kind, self.at(now)) {
+                let asked = s.lock.check(&self.keys[e], kind, self.at(now));
+                let mut copy = s.lock.clone();
+                if asked.is_err() && copy.start(&self.keys[e], kind, self.at(now)).is_ok() {
+                    let trace = push(trace, now, Event::Start(e, kind));
+                    self.fail(
+                        &trace,
+                        "forgetting changed an answer (rule 8): a check refused this start",
+                    );
+                }
+                match asked {
                     Err(No::Until(until)) => {
                         let until = self.ms(until);
                         if until <= now {
@@ -654,12 +669,16 @@ impl Search<'_> {
                                 "a refusal's instant is not after the one asked about",
                             );
                         }
-                        self.reached.insert(Goal::UntilAnInstant);
+                        if s.last_start.is_none_or(|last| until > last + 200) {
+                            self.reached.insert(Goal::UntilAnInstant);
+                        }
                         jumps.insert(until);
                         jumps.insert(until - STEP);
                     }
                     Err(No::WhenASendEnds) => {
-                        self.reached.insert(Goal::UntilASendEnds);
+                        if s.named[e].is_some() {
+                            self.reached.insert(Goal::UntilASendEnds);
+                        }
                     }
                     Ok(()) if s.starts < self.speed.starts => self.start(s, trace, e, kind, out),
                     Ok(()) => {}
@@ -729,7 +748,7 @@ impl Search<'_> {
             }
         }
         let counted = permit.kind() == Kind::Counted;
-        // The excuse is for a send rule 6 lets start, and no other.
+        // Rule 6, on an endpoint no report has named.
         let route = self.spec.endpoints[e].0;
         let quiet = s.quiet.get(route).is_none_or(|&end| now >= end + HOLD);
         let opening = self
@@ -748,11 +767,19 @@ impl Search<'_> {
             .iter()
             .any(|f| self.spec.endpoints[f.endpoint].0 == route);
         let endpoint_open = s.flights.iter().any(|f| f.endpoint == e);
-        let blind = match (named, counted) {
+        let broken = match (named, counted) {
             (Some(_), _) => None,
-            (None, true) => (first && !route_open).then_some(Excuse::Unnamed),
-            (None, false) => (!endpoint_open).then_some(Excuse::UnnamedProbe),
+            (None, true) if first && !route_open => None,
+            (None, true) => Some(
+                "this counted send has a send open on its route, follows within 60 s one that brought no report, or has no probe that brought none",
+            ),
+            (None, false) if !endpoint_open => None,
+            (None, false) => Some("this probe has a send open on its endpoint"),
         };
+        if let Some(broken) = broken {
+            self.fail(&trace, &format!("an unlearned endpoint (rule 6): {broken}"));
+        }
+        let blind = (named.is_none() && counted).then_some(Excuse::Unnamed);
         let mine = self.counters_of(&s.server, e);
         if blind == Some(Excuse::Unnamed) {
             let open: Vec<usize> = s.flights.iter().map(|f| f.endpoint).collect();
@@ -774,10 +801,10 @@ impl Search<'_> {
                     self.reached.insert(Goal::RestrictionEnded);
                 }
             }
-            if s.quiet.get(route).is_some_and(|&end| now >= end + HOLD) {
+            if blind.is_some() && s.quiet.contains_key(route) {
                 self.reached.insert(Goal::HoldEnded);
             }
-            if s.silent.contains(&e) {
+            if blind.is_some() && s.silent.contains(&e) {
                 self.reached.insert(Goal::SilentProbe);
             }
         }
@@ -799,7 +826,6 @@ impl Search<'_> {
                 blind,
                 steps: fate.iter().map(|&(d, step)| (now + d, step)).collect(),
                 answer: None,
-                arrived: 0,
                 counters: Vec::new(),
                 covers: Vec::new(),
                 standing: standing.clone(),
@@ -861,13 +887,11 @@ impl Search<'_> {
             None => {
                 let headers = &key.1;
                 let report = Policy::parse(|h| header(headers, h).map(str::to_string)).ok();
-                let retry_after = header(headers, "Retry-After").and_then(|v| v.parse().ok());
                 let shown = headers.iter().filter(|(h, _)| h.ends_with("-State"));
                 let shown = shown.map(|(h, v)| format!(" {h} {v}")).collect();
                 self.answers.push(Answered {
                     status: key.0,
                     report,
-                    retry_after,
                     shown,
                 });
                 self.answer_ids.insert(key, self.answers.len() - 1);
@@ -908,7 +932,6 @@ impl Search<'_> {
         f.blind = blind;
         f.answer = Some(a);
         f.remapped = remapped;
-        f.arrived = now;
         f.counters = counters;
         f.covers = covers;
         trace
@@ -935,30 +958,18 @@ impl Search<'_> {
         }
         for &c in &f.counters {
             match n.held.get(&c) {
-                Some(&(start, arrived)) if f.start < start => {
+                // Rule 7 drops its hits and still counts the send
+                // itself and takes its restriction: its own excuse ends.
+                Some(&start) if f.start < start => {
                     self.reached.insert(Goal::Dropped);
-                    if f.arrived >= arrived {
-                        n.excuse_from((c, Excuse::Dropped, f.start));
-                    }
+                    n.taint.retain(|t| !(t.0 == c && t.2 == f.start));
                 }
                 _ => {
-                    n.held.insert(c, (f.start, f.arrived));
+                    n.held.insert(c, f.start);
                     for t in f.covers.iter().filter(|t| t.0 == c) {
                         n.taint.remove(t);
                     }
                 }
-            }
-        }
-        let answer = &self.answers[a];
-        let shown = report
-            .rules
-            .iter()
-            .flat_map(|r| &r.state)
-            .map(|w| w.restricted_secs)
-            .max();
-        if answer.status == 429 && answer.retry_after > shown {
-            for &c in &f.counters {
-                n.excuse_from((c, Excuse::RetryAfter, f.start));
             }
         }
         for r in &report.rules {
@@ -979,7 +990,9 @@ impl Search<'_> {
                 }
                 match n.fill {
                     None => n.fill = Some((c, 1, now)),
-                    Some((held, 2, since)) if held == c && f.start >= since => {
+                    Some((held, 2, since))
+                        if held == c && f.start >= since && self.answers[a].status < 400 =>
+                    {
                         self.reached.insert(Goal::Refilled);
                     }
                     Some(_) => {}
@@ -1018,6 +1031,13 @@ impl Search<'_> {
                 n.silent.insert(f.endpoint);
             }
         }
+    }
+}
+
+fn bucket_name((bucket, phase): (Ms, Ms)) -> String {
+    match bucket {
+        1 => "a sliding window".to_string(),
+        _ => format!("a one-second bucket at phase {phase} ms"),
     }
 }
 
@@ -1064,10 +1084,7 @@ fn search(
         states: 0,
         reached: BTreeSet::new(),
         excused: BTreeMap::new(),
-        bucket: match bucket {
-            1 => "a sliding window".to_string(),
-            _ => format!("a one-second bucket at phase {phase} ms"),
-        },
+        bucket: bucket_name((bucket, phase)),
     };
     let start = State {
         now: 0,
@@ -1136,9 +1153,17 @@ fn every_ordering_in_small_worlds_keeps_the_interlocks_rules() {
     let mut results = results.into_inner().expect("every job ended");
     results.sort_by_key(|(j, _)| *j);
     let mut found: Vec<Found> = worlds.iter().map(|_| Found::default()).collect();
+    let mut missed = Vec::new();
     for (j, result) in results {
-        let world = &mut found[jobs[j].0];
+        let (w, bucket) = jobs[j];
+        let world = &mut found[w];
         let job = result.unwrap_or_else(|trace| panic!("{trace}"));
+        for (goal, name) in GOALS {
+            if worlds[w].goals.contains(&goal) && !job.reached.contains(&goal) {
+                let (spec, bucket) = (worlds[w].name, bucket_name(bucket));
+                missed.push(format!("{spec}, {bucket}: {name}"));
+            }
+        }
         world.states += job.states;
         world.secs += job.secs;
         world.reached.extend(job.reached);
@@ -1146,7 +1171,6 @@ fn every_ordering_in_small_worlds_keeps_the_interlocks_rules() {
             *world.excused.entry(excuse).or_default() += count;
         }
     }
-    let mut missed = Vec::new();
     for (spec, found) in worlds.iter().zip(&found) {
         println!(
             "{}: {} states, {:.2} s",
@@ -1159,13 +1183,10 @@ fn every_ordering_in_small_worlds_keeps_the_interlocks_rules() {
                 "not reached"
             };
             println!("  {mark}: {name}");
-            if spec.goals.contains(&goal) && !found.reached.contains(&goal) {
-                missed.push(format!("{}: {name}", spec.name));
-            }
         }
         for (excuse, name) in EXCUSES {
             let count = found.excused.get(&excuse).copied().unwrap_or(0);
-            println!("  excused {count}: {name}");
+            println!("  {count} {name}");
         }
     }
     let total: u64 = found.iter().map(|f| f.states).sum();
