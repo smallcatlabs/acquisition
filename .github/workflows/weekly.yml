@@ -1,7 +1,8 @@
 name: Weekly
 
 # What runs without a push. The Linux gate's own weekly run is a
-# schedule on `gate-linux.yml`, not a copy here.
+# schedule on `gate-linux.yml`, and the breakers' on `breakers.yml`,
+# not a copy here.
 #
 # cargo-mutants over the files `.cargo/mutants.toml` names, the code of
 # invariants 1 to 5: each mutant is a deliberate break of one that the
