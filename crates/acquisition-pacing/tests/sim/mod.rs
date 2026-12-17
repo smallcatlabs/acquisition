@@ -14,10 +14,11 @@
 //!
 //! The checkers, each a failure with its seed:
 //!
-//! - **spacing**: no start within 200 ms of another (invariant 1).
+//! - **spacing**: no start within 200 ms of another (invariant 1; C222,
+//!   a send's start).
 //! - **one send a lane**: no start while a send that counts on one of the
 //!   same server counters is unanswered, unless one of the two routes had
-//!   heard no report naming its policy (C219, the discovery).
+//!   heard no report naming its policy (C222; C219, the discovery).
 //! - **refused**: no 429 but one the limiter could not have foreseen: a
 //!   foreign hit, a reshape or a remap after the last report it had heard
 //!   when the send started, or the one over C219 names. A world with no
