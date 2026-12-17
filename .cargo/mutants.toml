@@ -50,10 +50,12 @@ test_tool = "nextest"
 # A mutant the tests can be made to tell apart is pinned as a test instead
 # (in `ratelimit/tests/spec.rs`, `auth.rs`, `rails.rs`,
 # `daemon/tests/responses.rs` and the knobs binary
-# `tests/environment.rs`). Each names its line: the same operator
-# elsewhere in the function is caught and must stay tested, so a pattern
-# for the function would hide it. A listed line that moves, or whose
-# code changes where it stands, fails the gate (C200, an excluded
+# `tests/environment.rs`; one of the pacing crate's first as a kept seed
+# of `acquisition-pacing/tests/sim/seeds.rs` or a timeline of
+# `acquisition-pacing/tests/timeline.rs`). Each names its line: the same
+# operator elsewhere in the function is caught and must stay tested, so a
+# pattern for the function would hide it. A listed line that moves, or
+# whose code changes where it stands, fails the gate (C200, an excluded
 # mutant's line; `tools/arch-check.sh`, check 16), to be read again by
 # the commit that moved it.
 #
