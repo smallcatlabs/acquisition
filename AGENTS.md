@@ -231,9 +231,10 @@ exit statuses. Its stages, in order: `build` `test` `clippy`
 `winclippy` `doc` `fmt` `diff` `docs` `arch` `trade` `bothy` `features`
 `artifacts` `tree`. `--docs` runs the five that build no Rust.
 
-No stage runs the breaker scripts under `tools/`, and CI runs most of
-them only after the push. A change to a check, a hook or a tool that
-has one runs it before its push.
+No stage runs the breaker scripts under `tools/`. CI runs most of
+them weekly, and after a push that touches a check or a tool, a hook
+or a workflow. A change to a check, a hook or a tool that has one
+runs it before its push.
 
 Once per clone: `git config core.hooksPath .githooks` (the commit
 hooks write Claude's trailer as `Assisted-by:`, and refuse a commit from
