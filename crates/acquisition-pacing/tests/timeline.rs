@@ -11,6 +11,7 @@ use std::collections::BTreeMap;
 
 use acquisition_pacing::endpoint_key;
 
+use crate::model::world::rule;
 use crate::model::{CounterId, Head, Method, Ms, Request, Route, Rule, Scope, Window, World};
 use crate::sim::{Fate, Faults, Job, Scenario, Sim, windows};
 
@@ -347,5 +348,39 @@ fn a_lane_no_report_has_reached_holds_a_minute() {
         "a_lane_no_report_has_reached_holds_a_minute",
         "a route sent no HEAD whose first GET a bare 503 answers; no report has reached its lane, which holds a minute from that send's end.",
         &render(&sim, 64_000),
+    );
+}
+
+#[test]
+fn a_loosened_limit_and_a_second_policy_start_with_no_wait() {
+    // `list` under p0, 2 per 10 s, which the server loosens to 4 per 10 s
+    // at 1.5 s (N9); `tab` under a policy of its own, p1 (N6, N7), its
+    // job submitted at 5 s.
+    let per_10_s = |hits| [Window::new(hits, 10, 60, 1)];
+    let account = |hits| vec![rule("Account", Scope::Account, &per_10_s(hits))];
+    let mut jobs = vec![("list", 0); 5];
+    jobs.push(("tab", 5_000));
+    let mut sc = scripted(&per_10_s(2), &["list", "tab"], &jobs);
+    sc.world.policies.insert("p1".into(), account(5));
+    sc.world.routes.get_mut("tab").expect("its route").policy = Some("p1".into());
+    sc.faults.reshape = Some((1_500, "p0".into(), account(4)));
+    let sim = run(sc, 250);
+    let at = starts(&sim);
+    let ended = |s: usize| sim.sends[s].ended.expect("it ended");
+    // The second GET's report is the first of the new limits, 2 of 4. The
+    // third starts as that GET ends: 2 of the old 2 would have held it a
+    // period and 100 ms from the report.
+    assert_eq!((ended(2), at[3]), (2_100, ('G', 2_100)));
+    // `tab`'s job comes at 5 s, on a policy of its own. Its HEAD starts as
+    // it comes and its GET as the HEAD ends: neither waits on p0.
+    assert_eq!(at[5..7], [('H', 5_000), ('G', 5_700)]);
+    // And p0 was full then: the fourth GET's report filled the new window
+    // at 3.4 s, and the fifth waits a period and 100 ms from it (C219).
+    assert_eq!((heard(&sim, 4), at[7]), (3_400, ('G', 13_500)));
+    golden(
+        file!(),
+        "a_loosened_limit_and_a_second_policy_start_with_no_wait",
+        "2 per 10 s loosened to 4 per 10 s, and a second policy beside it; the start after the loosened report does not wait, nor does a send on the second policy while the first is full.",
+        &render(&sim, 15_000),
     );
 }

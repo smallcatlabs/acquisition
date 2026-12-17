@@ -8,9 +8,9 @@
 //! `head_due`, `hand_off`; `heard` when its headers come; the ladder's
 //! answer and `end` when its exchange does. The ladder here is the least
 //! a 429 needs: its lane closed for the `Retry-After` it asked, and its
-//! job re-queued twice (C26, a 429's fate). The lane closed is the one
-//! the limiter names (`Limiter::lane_of`), read again at each start, so
-//! a route a later report puts on it meets the closure.
+//! job re-queued twice (C26, a 429's fate). A closure is over the lane
+//! the limiter names (`Limiter::lane_of`), read at each start, and so
+//! over every route on that lane then. The daemon's ladder differs: #601.
 //!
 //! The checkers, each a failure with its seed:
 //!
@@ -230,9 +230,7 @@ pub struct Sim {
     done: Vec<bool>,
     due: Vec<Ms>,
     /// The ladder's stand-in: each lane a 429 closed, by the limiter's
-    /// key for it, and until when. A lane, where the daemon's ladder
-    /// keeps the routes that were on it when the closure was made: a
-    /// route that joins the lane later is held here and not there.
+    /// key for it, and until when. The daemon's ladder differs: #601.
     closed: BTreeMap<String, Ms>,
     // The checkers' record of what the limiter was told, kept from the
     // model's answers alone.

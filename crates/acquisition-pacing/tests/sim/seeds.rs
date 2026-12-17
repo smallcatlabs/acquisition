@@ -71,6 +71,10 @@ fn batch(seeds: impl Iterator<Item = u64>, mixed: bool) -> BTreeMap<&'static str
 fn every_seed_holds_and_the_batch_reaches_every_state() {
     let from = env("SIM_FROM").unwrap_or(0);
     let count = env("SIM_SEEDS").unwrap_or(1000);
+    assert!(
+        count > 0,
+        "SIM_SEEDS=0 is a batch of no seed: give the number of seeds to run, 1 or more"
+    );
     let mixed = std::env::var_os("SIM_MIXED").is_some();
     let seen = batch(from..from + count, mixed);
     println!("seeds {from} to {}: {seen:#?}", from + count - 1);
