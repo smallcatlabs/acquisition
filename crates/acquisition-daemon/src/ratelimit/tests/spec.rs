@@ -1,6 +1,8 @@
-//! The limiter's spec (C33): the tables of reports and the sends since
-//! against the wait they must produce, and the choke point's sends against
-//! a local server.
+//! The limiter's spec (C33), the tables' half: the header grammar, the
+//! arithmetic of a wait as reports and the sends since against the wait
+//! they must produce, the cases no generated run reaches, and the choke
+//! point's sends against a local server. What a seeded run reaches is
+//! judged by the pacing crate's simulation (`acquisition-pacing/tests/sim/`).
 //!
 //! Rulings: `decisions/network.md`; the cross-cutting ones are `AGENTS.md`'s.
 
@@ -827,103 +829,6 @@ fn pacing_table() {
     }
 }
 
-#[test]
-fn n6_same_policy_name_shares_counters_across_endpoints() {
-    let now = far_future();
-    let mut l = Limiter::new();
-    let p = parse(&with_state(CHAR_LIST, "1:10:0,1:300:0"));
-    l.observe(
-        "/character",
-        p.clone(),
-        serde_json::Value::Null,
-        true,
-        now - Duration::from_secs(4),
-    )
-    .unwrap();
-    l.observe(
-        "/character/pc",
-        p,
-        serde_json::Value::Null,
-        true,
-        now - Duration::from_secs(2),
-    )
-    .unwrap();
-    // One lane: a send on the first route that brought no report joins
-    // the count the second route's report holds, 1 of 2, and fills it
-    // from its end.
-    let lost = l.issue("/character", true);
-    l.end(lost, now, true);
-    assert_wait("shared", l.wait_for("/character", now), 10.0 + 0.1);
-    assert_wait("shared", l.wait_for("/character/pc", now), 10.0 + 0.1);
-}
-
-#[test]
-fn n6_n7_different_policies_are_independent() {
-    let now = far_future();
-    let mut l = Limiter::new();
-    l.observe(
-        "/character",
-        parse(&with_state(CHAR_LIST, "2:10:0,2:300:0")),
-        serde_json::Value::Null,
-        true,
-        now,
-    )
-    .unwrap();
-    let stash = parse(&[
-        ("x-rate-limit-policy", "stash-list-request-limit"),
-        ("x-rate-limit-rules", "Account"),
-        ("x-rate-limit-account", "10:15:60,30:60:300"),
-        ("x-rate-limit-account-state", "1:15:0,1:60:0"),
-    ]);
-    l.observe("/stash/Standard", stash, serde_json::Value::Null, true, now)
-        .unwrap();
-    assert!(l.wait_for("/character", now) > Duration::ZERO);
-    assert_eq!(l.wait_for("/stash/Standard", now), Duration::ZERO);
-}
-
-#[test]
-fn n24_an_uncounted_send_is_no_send_since() {
-    let now = far_future();
-    let mut l = Limiter::new();
-    let p = parse(&with_state(CHAR_LIST, "1:10:0,1:300:0"));
-    l.observe("/character", p, serde_json::Value::Null, false, now)
-        .unwrap();
-    // A HEAD out, unanswered, on a window one send from full.
-    let _head = l.issue("/character", false);
-    assert_eq!(l.statuses(now)[0].sends_since, 0);
-    assert_eq!(l.wait_for("/character", now), Duration::ZERO);
-}
-
-#[test]
-fn n23_a_heads_full_report_holds_the_window_whoever_filled_it() {
-    // Our sends are all older than the window; a HEAD at `now` (N24:
-    // uncounted) reports the window saturated by someone else. The report
-    // is the count, and everything it counts had arrived by the time it
-    // came → full until one period after it.
-    let now = far_future();
-    let mut l = Limiter::new();
-    let p = parse(&with_state(CHAR_LIST, "2:10:0,2:300:0"));
-    l.observe(
-        "/character",
-        p.clone(),
-        serde_json::Value::Null,
-        true,
-        now - Duration::from_secs(30),
-    )
-    .unwrap();
-    l.observe(
-        "/character",
-        p.clone(),
-        serde_json::Value::Null,
-        true,
-        now - Duration::from_secs(25),
-    )
-    .unwrap();
-    l.observe("/character", p, serde_json::Value::Null, false, now)
-        .unwrap();
-    assert_wait("all unknown", l.wait_for("/character", now), 10.0 + 0.1);
-}
-
 /// C219: the limiter is live while a lane's wait runs or a send is
 /// unanswered, and not past either, the idle verdict's one clause from it.
 #[test]
@@ -953,31 +858,6 @@ fn c219_is_live_while_a_wait_runs_or_a_send_is_unanswered() {
     l.end(unreached, now, true);
     assert!(l.is_live(now + UNREACHED_WAIT - Duration::from_millis(1)));
     assert!(!l.is_live(now + UNREACHED_WAIT));
-}
-
-#[test]
-fn n9_new_definition_replaces_old() {
-    let now = far_future();
-    let mut l = Limiter::new();
-    l.observe(
-        "/character",
-        parse(&with_state(CHAR_LIST, "2:10:0,2:300:0")),
-        serde_json::Value::Null,
-        true,
-        now - Duration::from_secs(1),
-    )
-    .unwrap();
-    assert!(l.wait_for("/character", now) > Duration::ZERO);
-    // GGG loosens the policy: 4 per 10s now, and we've used 2.
-    let loosened = parse(&[
-        ("x-rate-limit-policy", "character-list-request-limit"),
-        ("x-rate-limit-rules", "Account"),
-        ("x-rate-limit-account", "4:10:60,5:300:300"),
-        ("x-rate-limit-account-state", "2:10:0,2:300:0"),
-    ]);
-    l.observe("/character", loosened, serde_json::Value::Null, true, now)
-        .unwrap();
-    assert_eq!(l.wait_for("/character", now), Duration::ZERO);
 }
 
 /// N9: a report of a new shape replaces the held one, and the sends since
@@ -1059,83 +939,6 @@ fn roomy(name: &str) -> Policy {
         ("x-rate-limit-account-state", "1:60:0"),
     ])
     .unwrap()
-}
-
-/// C222 (a send's start) at the limiter: a send out holds its lane, and
-/// only its lane. While a send on a route is unanswered, a send on that
-/// route is refused as busy, and a send on another route, its own lane,
-/// goes once the spacing allows; at its end its lane frees.
-#[test]
-fn c222_a_busy_lane_refuses_and_another_admits() {
-    let now = far_future();
-    let mut l = Limiter::new();
-    for (route, policy) in [("a", "p"), ("b", "q")] {
-        l.observe(
-            route,
-            Ok(roomy(policy)),
-            serde_json::Value::Null,
-            false,
-            now,
-        )
-        .unwrap();
-    }
-    let out = l.hand_off("a", true, now);
-    let later = now + SPACING;
-    assert_eq!(l.admit("a", later), Admission::Busy, "its own lane");
-    assert_eq!(l.admit("b", later), Admission::Go, "another lane");
-    l.end(out, later, true);
-    assert_eq!(l.admit("a", later), Admission::Go, "its lane freed");
-}
-
-/// C222: a send counts against the lane its route is on now. Route `x`
-/// and route `w` share policy `q`'s lane, `y` is on policy `p`'s; `x`'s
-/// send is out. Its report names `p`: from then `y`, on the lane `x`
-/// joined, is busy, and `w`, on the lane `x` left, goes.
-#[test]
-fn c222_a_report_that_moves_a_route_moves_its_send_with_it() {
-    let now = far_future();
-    let mut l = Limiter::new();
-    for (route, policy) in [("x", "q"), ("w", "q"), ("y", "p")] {
-        l.observe(
-            route,
-            Ok(roomy(policy)),
-            serde_json::Value::Null,
-            false,
-            now,
-        )
-        .unwrap();
-    }
-    let out = l.hand_off("x", true, now);
-    let later = now + SPACING;
-    assert_eq!(l.admit("w", later), Admission::Busy, "w shares x's lane");
-    assert_eq!(l.admit("y", later), Admission::Go, "y's lane is free");
-    l.heard(out, "x", Ok(roomy("p")), serde_json::Value::Null, later)
-        .unwrap_err();
-    assert_eq!(
-        l.admit("y", later),
-        Admission::Busy,
-        "x's send moved onto y's lane"
-    );
-    assert_eq!(l.admit("w", later), Admission::Go, "and off w's");
-}
-
-/// C222's spacing at the limiter: a start 199 ms after another, on
-/// another lane, waits the 1 ms left; at 200 ms it goes. The spacing is
-/// the wait every reader sees: `wait_for` and the ETA.
-#[test]
-fn c222_a_start_199_ms_after_another_waits_1_ms() {
-    let now = far_future();
-    let mut l = Limiter::new();
-    let out = l.hand_off("a", true, now);
-    l.end(out, now, true);
-    let soon = now + Duration::from_millis(199);
-    assert_eq!(
-        l.admit("b", soon),
-        Admission::Wait(Duration::from_millis(1))
-    );
-    assert_eq!(l.wait_for("b", soon), Duration::from_millis(1));
-    assert_eq!(l.eta_for("b", 0, soon), Duration::from_millis(1));
-    assert_eq!(l.admit("b", now + SPACING), Admission::Go);
 }
 
 /// Reported hits this daemon never sent — a restart probe reads counters
@@ -1596,45 +1399,6 @@ fn assert_report_kept_and_the_send_counted(state: &PolicyState, before: &Policy,
     assert_eq!(state.since.len(), since, "the send stays counted");
 }
 
-#[test]
-fn malformed_observation_never_erases_a_known_policy() {
-    let now = far_future();
-    let mut l = Limiter::new();
-    let raw = serde_json::json!({ "source": "established" });
-    l.observe(
-        "/character",
-        parse(&with_state(CHAR_LIST, "1:10:0,1:300:0")),
-        raw.clone(),
-        true,
-        now,
-    )
-    .unwrap();
-    let original = l
-        .policies
-        .get("character-list-request-limit")
-        .unwrap()
-        .policy
-        .clone();
-    let result = l.observe("/character", parse(&[]), serde_json::Value::Null, true, now);
-    assert!(matches!(result, Err(PolicyObservationError::Parse(_))));
-    assert_eq!(
-        l.endpoint_state("/character"),
-        EndpointState::Policy("character-list-request-limit".into())
-    );
-    let state = l.policies.get("character-list-request-limit").unwrap();
-    assert_eq!(
-        state.raw, raw,
-        "non-Full headers cannot replace observation"
-    );
-    // The definition is untouched; the send the server may have counted
-    // (N35's 503) is counted.
-    assert_report_kept_and_the_send_counted(state, &original, 1);
-
-    let result = l.observe("/token", parse(&[]), serde_json::Value::Null, true, now);
-    assert!(matches!(result, Err(PolicyObservationError::Parse(_))));
-    assert_eq!(l.endpoint_state("/token"), EndpointState::Unknown);
-}
-
 /// #474's row (C219): a counted send whose report names another policy
 /// than its route's. The route moves to the named policy's lane, whose
 /// report it is, and its next send waits by that lane; the send stays
@@ -1700,115 +1464,6 @@ fn c219_a_report_naming_another_policy_moves_its_route_and_counts_the_send_where
         limiter.wait_for("/character/pc", now),
         10.0 + 0.1,
     );
-}
-
-/// #504's first sequence (`audits/lanes-2026-12/main-limiter-f1.diff`),
-/// under C219 (a lane's count): an own hit answered at 5001 ms, fourteen
-/// foreign hits at 10000 ms the daemon never sees, and a second GET at
-/// 15000 ms whose report counts 15 of 15. The window is the report's,
-/// full until a period and the margin after it came, never anchored on
-/// the earlier own hit: refused at 25099 ms, admitted at 25100 ms.
-#[test]
-fn c219_a_full_report_holds_its_window_from_when_it_came() {
-    let t0 = far_future();
-    let at = |ms: u64| t0 + Duration::from_millis(ms);
-    let stash = |state: &'static str| {
-        parse(&[
-            ("x-rate-limit-policy", "stash-request-limit"),
-            ("x-rate-limit-rules", "Account"),
-            ("x-rate-limit-account", "15:10:60,30:300:300"),
-            ("x-rate-limit-account-state", state),
-        ])
-    };
-    let mut l = Limiter::new();
-    l.observe(
-        "/stash",
-        Ok(stash("0:10:0,0:300:0").unwrap()),
-        serde_json::Value::Null,
-        false,
-        at(0),
-    )
-    .unwrap();
-    // The GET handed off at 4999 ms, its report at 5001 ms.
-    assert_eq!(l.wait_for("/stash", at(4999)), Duration::ZERO);
-    let first = l.issue("/stash", true);
-    l.heard(
-        first,
-        "/stash",
-        stash("1:10:0,1:300:0"),
-        serde_json::Value::Null,
-        at(5001),
-    )
-    .unwrap();
-    l.end(first, at(5001), true);
-    assert_eq!(l.wait_for("/stash", at(15000)), Duration::ZERO);
-    let second = l.issue("/stash", true);
-    l.heard(
-        second,
-        "/stash",
-        stash("15:10:0,16:300:0"),
-        serde_json::Value::Null,
-        at(15000),
-    )
-    .unwrap();
-    l.end(second, at(15000), true);
-    assert!(l.wait_for("/stash", at(25099)) > Duration::ZERO);
-    assert_eq!(l.wait_for("/stash", at(25100)), Duration::ZERO);
-    assert_eq!(
-        l.eta_for("/stash", 0, at(15000)),
-        Duration::from_millis(10_100)
-    );
-}
-
-/// #504's second sequence under C219, on a 2:10 window: a counted GET
-/// handed off at 200 ms and cut at its deadline ends there, a send
-/// since the probe's report, 1 of 2. The next GET goes at 65137 ms, one
-/// foreign hit before it, and its report counts 2 of 2: that report
-/// replaces the count, the lost send in it, and holds the window from
-/// when it came: refused at 75236 ms, admitted at 75237 ms. With the
-/// foreign hit at 68000 ms and the GET at 69000 ms: 79100 ms.
-#[test]
-fn c219_a_lost_send_ends_at_its_cut_and_the_next_report_replaces_the_count() {
-    let t0 = far_future();
-    let at = |ms: u64| t0 + Duration::from_millis(ms);
-    let syn = |state: &'static str| {
-        parse(&[
-            ("x-rate-limit-policy", "syn-2-10"),
-            ("x-rate-limit-rules", "Account"),
-            ("x-rate-limit-account", "2:10:60"),
-            ("x-rate-limit-account-state", state),
-        ])
-    };
-    for (sent, admitted) in [(65137, 75237), (69000, 79100)] {
-        let mut l = Limiter::new();
-        l.observe(
-            "/syn",
-            Ok(syn("0:10:0").unwrap()),
-            serde_json::Value::Null,
-            false,
-            at(0),
-        )
-        .unwrap();
-        assert_eq!(l.wait_for("/syn", at(200)), Duration::ZERO);
-        let lost = l.issue("/syn", true);
-        l.end(lost, at(200) + REQUEST_TIMEOUT, true);
-        assert_eq!(l.wait_for("/syn", at(sent)), Duration::ZERO, "{sent}");
-        let next = l.issue("/syn", true);
-        l.heard(
-            next,
-            "/syn",
-            syn("2:10:0"),
-            serde_json::Value::Null,
-            at(sent),
-        )
-        .unwrap();
-        l.end(next, at(sent), true);
-        assert!(
-            l.wait_for("/syn", at(admitted - 1)) > Duration::ZERO,
-            "{sent}"
-        );
-        assert_eq!(l.wait_for("/syn", at(admitted)), Duration::ZERO, "{sent}");
-    }
 }
 
 #[test]
@@ -1908,30 +1563,6 @@ fn retryable_429_records_before_classification_despite_bad_policy() {
     );
 }
 
-/// An unknown route's 429 with unusable rate headers teaches it nothing.
-/// What it asks is its closure's, the ladder's (C216); the limiter holds
-/// the route, a lane no report has reached, a minute after the send's end
-/// (C219).
-#[test]
-fn a_429_with_bad_policy_headers_teaches_an_unknown_route_nothing_and_holds_it_a_minute() {
-    let now = far_future();
-    let mut limiter = Limiter::new();
-    let observation = limiter.observe(
-        "oauth-token",
-        parse(&[]),
-        serde_json::Value::Null,
-        true,
-        now,
-    );
-
-    assert!(observation.is_err());
-    assert_eq!(
-        limiter.endpoint_state("oauth-token"),
-        EndpointState::Unknown
-    );
-    assert_eq!(limiter.wait_for("oauth-token", now), UNREACHED_WAIT);
-}
-
 /// C26: a landed 429 whose `Retry-After` is missing, malformed, negative
 /// or over the cap is terminal, recorded and counted; the closure it makes
 /// is the ladder's (C216), and the limiter holds nothing for it.
@@ -1981,30 +1612,6 @@ fn every_landed_429_with_an_unusable_retry_after_is_terminal() {
         assert!(!retry_after.is_acceptable());
         assert_eq!(limiter.statuses(now)[0].sends_since, 1);
     }
-}
-
-/// C223: a HEAD's 429 carrying its policy's full report is a report
-/// like any other (C219): it teaches its route's lane and adds no send
-/// to the count (N24). The closure it makes is the ladder's (C216), as
-/// for a GET's.
-#[test]
-fn c223_a_heads_full_429_teaches_its_lane_and_counts_no_send() {
-    let now = far_future();
-    let mut limiter = Limiter::new();
-    limiter
-        .observe(
-            "/character",
-            parse(&with_state(CHAR_LIST, "0:10:0,0:300:0")),
-            serde_json::json!({ "retry-after": "0" }),
-            false,
-            now,
-        )
-        .unwrap();
-    assert_eq!(
-        limiter.endpoint_state("/character"),
-        EndpointState::Policy("character-list-request-limit".into())
-    );
-    assert_eq!(limiter.statuses(now)[0].sends_since, 0);
 }
 
 #[test]
@@ -2323,78 +1930,10 @@ async fn a_send_its_lane_held_is_refused_after_the_ceiling_is_met() {
     );
 }
 
-/// C19 (paced as counted; retired, its rule and reason at
-/// `ratelimit/limiter.rs`), now C219 (a lane's count): a landed response
-/// with no usable policy headers is a send since the last report, as a
-/// lost send is: the server may have counted it, and nothing says
-/// otherwise. Were it not counted, a run of headerless 503s would not be
-/// paced.
-#[test]
-fn headerless_counted_response_paces_as_if_counted() {
-    let mut limiter = Limiter::new();
-    let route = "stash";
-    let now = Instant::now();
-    // stash-request-limit at 14/15 in the 10 s window, as of now.
-    limiter
-        .observe(
-            route,
-            parse(&[
-                ("x-rate-limit-policy", "stash-request-limit"),
-                ("x-rate-limit-rules", "Account"),
-                ("x-rate-limit-account", "15:10:60,30:300:300"),
-                ("x-rate-limit-account-state", "14:10:0,20:300:0"),
-            ]),
-            serde_json::Value::Null,
-            true,
-            now,
-        )
-        .unwrap();
-    assert_eq!(limiter.wait_for(route, now), Duration::ZERO);
-
-    // The 15th send lands as a 503 with no headers at all.
-    let error = limiter
-        .observe(
-            route,
-            Policy::parse(|_| None),
-            serde_json::Value::Null,
-            true,
-            now,
-        )
-        .unwrap_err();
-    assert!(
-        matches!(error, PolicyObservationError::Parse(_)),
-        "{error:?}"
-    );
-    // Counted: 14 reported and 1 since, 15/15, so the next send waits
-    // one period and the margin from the send's end.
-    let wait = limiter.wait_for(route, now);
-    assert_eq!(wait, Duration::from_millis(10_100), "{wait:?}");
-    // A HEAD (uncounted) with no headers changes nothing.
-    let mut probe_only = Limiter::new();
-    probe_only
-        .observe(
-            route,
-            parse(&[
-                ("x-rate-limit-policy", "stash-request-limit"),
-                ("x-rate-limit-rules", "Account"),
-                ("x-rate-limit-account", "15:10:60,30:300:300"),
-                ("x-rate-limit-account-state", "14:10:0,20:300:0"),
-            ]),
-            serde_json::Value::Null,
-            true,
-            now,
-        )
-        .unwrap();
-    let _ = probe_only.observe(
-        route,
-        Policy::parse(|_| None),
-        serde_json::Value::Null,
-        false,
-        now,
-    );
-    assert_eq!(probe_only.wait_for(route, now), Duration::ZERO);
-}
-
+/// C19 (paced as counted; retired, its rule and reason at the pacing
+/// crate's `src/limiter.rs`), now C219 (a lane's count), through the
+/// choke point: a landed 503 with no policy headers is a send since the
+/// last report, as a lost send is.
 #[tokio::test]
 async fn headerless_503_on_an_established_policy_paces_as_if_counted() {
     let route = "origin-503";
@@ -4656,61 +4195,6 @@ fn account_rules_are_paced_per_account() {
             "character-list-request-limit@Alice#1234".to_string(),
             "character-list-request-limit@Bob#0001".to_string()
         ]
-    );
-}
-
-/// `Ip` rules are one counter for everyone behind this machine (N33's
-/// token endpoint): two accounts' sends share it.
-#[test]
-fn ip_rules_share_state_across_accounts() {
-    const TOKEN: &[(&str, &str)] = &[
-        ("x-rate-limit-policy", "token-request-limit"),
-        ("x-rate-limit-rules", "Ip"),
-        ("x-rate-limit-ip", "2:30:30"),
-        ("x-rate-limit-ip-state", "2:30:0"),
-    ];
-    // The daemon posts every account's token request on the bare
-    // `oauth-token` key (auth.rs): an accounted key on a probe-less Ip
-    // route would be Unknown — and unpaced — on its first use.
-    let now = far_future();
-    let mut l = Limiter::new();
-    run(&mut l, "oauth-token", TOKEN, &[2.0, 1.0], now);
-    assert!(
-        l.wait_for("oauth-token", now) > Duration::ZERO,
-        "Alice's two logins fill it"
-    );
-    run(&mut l, "oauth-token", TOKEN, &[0.5], now);
-    assert!(
-        l.wait_for("oauth-token", now) > Duration::ZERO,
-        "Bob's login shares the Ip counter"
-    );
-    assert_eq!(
-        l.statuses(now)
-            .into_iter()
-            .map(|p| p.policy)
-            .collect::<Vec<_>>(),
-        vec!["token-request-limit".to_string()],
-        "one shared state, no account suffix"
-    );
-    // Sends that do carry accounts, on a route whose policy is
-    // Ip-only: once each account's answer has named the policy there
-    // is one state for both, as for a mixed policy below. (Before an
-    // account's first answer its key is unknown and unpaced, which is
-    // why the token request goes on the bare key.)
-    let mut l = Limiter::new();
-    for account in ["Alice#1234", "Bob#0001"] {
-        run(
-            &mut l,
-            &endpoint_key("ip-route", Some(account)),
-            TOKEN,
-            &[1.0],
-            now,
-        );
-    }
-    assert_eq!(
-        l.statuses(now).len(),
-        1,
-        "an Ip-only policy is not split by the key's account"
     );
 }
 
