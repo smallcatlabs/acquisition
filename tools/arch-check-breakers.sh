@@ -252,6 +252,7 @@ run_case 'the transport crate links a member'                    refuse 'acquisi
 # The pacing crate (C1, C15): the daemon's alone, and no runtime in it.
 run_case 'the client links the pacing crate'                     refuse 'acquisition-pacing     is linked by acquisition-cli acquisition-client' adddep crates/acquisition-client/Cargo.toml 'acquisition-pacing = { path = "../acquisition-pacing" }'
 run_case 'the pacing crate links a runtime'                      refuse 'acquisition-pacing     links tokio —' adddep crates/acquisition-pacing/Cargo.toml 'tokio.workspace = true'
+run_case 'the pacing crate links another member'                   refuse 'acquisition-pacing     links acquisition-store' adddep crates/acquisition-pacing/Cargo.toml 'acquisition-store = { path = "../acquisition-store" }'
 # Any HTTP client, not reqwest alone: a client crate is named by a
 # local stand-in under its name, so the cases need no registry; hyper is
 # the real one, which axum already brings the CLI to serve its pages.
