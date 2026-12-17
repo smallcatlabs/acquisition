@@ -1,4 +1,8 @@
 //! The header-driven rate limiter and the choke point in front of it.
+//! The limiter's arithmetic and the header grammar that reads a string are
+//! the pacing crate's (`acquisition-pacing`), re-exported here; the choke
+//! point, the clock and the readers of an HTTP header map (`policy.rs`)
+//! are this module's.
 //!
 //! C17 (a custom limiter; retired, its rule and reason are this
 //! paragraph): the rate limiter is a custom policy layer that parses
@@ -36,21 +40,18 @@
 //!
 //! Rulings: `decisions/network.md`; the cross-cutting ones are `AGENTS.md`'s.
 
-use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
+use std::collections::VecDeque;
 use std::fmt;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
 
-use serde::{Deserialize, Serialize};
-
-use acquisition_protocol::status::{PolicyStatus, RuleStatus, SendRecord, WindowStatus};
+use acquisition_protocol::status::{PolicyStatus, SendRecord};
 
 use crate::rails::{Rails, SendReport, Verdict};
 
 mod choke;
-mod limiter;
 mod policy;
 mod session;
 pub(crate) use session::sets_session;
@@ -58,8 +59,8 @@ pub(crate) use session::sets_session;
 #[path = "ratelimit/tests/spec.rs"]
 mod spec;
 
+pub use acquisition_pacing::*;
 pub use choke::*;
-pub use limiter::*;
 pub use policy::*;
 
 /// The URL path, for logs.

@@ -569,6 +569,15 @@ for row in "${sole_links[@]}"; do
 done
 no_member acquisition-transport 'the transport crate links no workspace crate: the daemon gives it the user-agent and the timeouts (C1, C161)'
 only_self acquisition-transport 'no package but acquisition-daemon links the transport crate, whose one caller is the choke point (C1, C161)' acquisition-daemon
+# C1, C15: the limiter's arithmetic and the header grammar are a crate
+# with no I/O, so what a limiter answers is a function of the values and
+# the instants its caller gives it. It can send and serve nothing (no HTTP
+# crate), wait on nothing (no runtime) and reach no other state (no member
+# but the protocol crate, whose status types its views build). The daemon
+# alone links it, so its one caller is the choke point's lock.
+forbid acquisition-pacing 'the pacing crate links the protocol crate alone: never a runtime, an HTTP crate or another workspace crate (C1, C15)' \
+  acquisition-daemon acquisition-client acquisition-store acquisition-plan acquisition-search acquisition-verbs acquisition-loopback acquisition-window acquisition-cli acquisition-mcp acquisition-desktop acquisition-transport reqwest tokio axum hyper
+only_self acquisition-pacing 'no package but acquisition-daemon links the pacing crate: the limiter is called under the choke point'"'"'s lock alone (C1)' acquisition-daemon
 http_only_through() {  # http_only_through <why>: no member reaches an HTTP client but through the transport crate
   local why=$1 kind m n path read=0 members=0 k mi di bad=''
   while IFS=$'\t' read -r k _ _ mi di _; do [[ $k == closure && $mi == "$di" ]] && members=$((members + 1)); done <<<"$table"
@@ -668,7 +677,7 @@ if clock_hits=$(grep -rnE 'store::now|check_now|SystemTime|Instant::now' crates/
   fail=1; edge_bad=1
 fi
 if ((edge_bad == 0)); then
-  echo 'ok      dependencies  daemon ∌ client/planner/search/frontend, nothing ∌ daemon but itself, client ∌ daemon/planner, planner ∌ daemon/client/search/HTTP/async, search ∌ daemon/client/frontend/HTTP/async, store ∌ daemon/client/protocol/search/HTTP, daemon/protocol/client ∌ intent API, frontends ∌ the layer'"'"'s doors, protocol = serde only, reqwest only through transport, rusqlite only through the store, libsqlite3-sys only through rusqlite, keyring only through the daemon, mimalloc only through the programs that hold a corpus, no HTTP client but through transport, transport ∌ members, nothing ∌ transport but the daemon, the TLS stack as named, loopback ∌ members, nothing ∌ loopback but the CLI and the desktop, daemon/search ∌ loopback, window ∌ runtime/listener/HTTP/client/verbs/frontend, nothing ∌ window but the desktop, window ∌ doors/clock, frontends ∌ a listener of their own (C1, C34, C39, C41, C46, C48, C89, C161, C169, C207, C208, §2.1, invariant 5)'
+  echo 'ok      dependencies  daemon ∌ client/planner/search/frontend, nothing ∌ daemon but itself, client ∌ daemon/planner, planner ∌ daemon/client/search/HTTP/async, search ∌ daemon/client/frontend/HTTP/async, store ∌ daemon/client/protocol/search/HTTP, daemon/protocol/client ∌ intent API, frontends ∌ the layer'"'"'s doors, protocol = serde only, reqwest only through transport, rusqlite only through the store, libsqlite3-sys only through rusqlite, keyring only through the daemon, mimalloc only through the programs that hold a corpus, no HTTP client but through transport, transport ∌ members, nothing ∌ transport but the daemon, pacing ∌ runtime/HTTP/members but the protocol, nothing ∌ pacing but the daemon, the TLS stack as named, loopback ∌ members, nothing ∌ loopback but the CLI and the desktop, daemon/search ∌ loopback, window ∌ runtime/listener/HTTP/client/verbs/frontend, nothing ∌ window but the desktop, window ∌ doors/clock, frontends ∌ a listener of their own (C1, C15, C34, C39, C41, C46, C48, C89, C161, C169, C207, C208, §2.1, invariant 5)'
 fi
 
 # ---- 7. a group's meaning has one reader ---------------------------------
@@ -856,7 +865,7 @@ printf '%s\n' "$blocking"
 # ---- 11. the routes whose first send carries no probe, held in one set ----
 # C159: the routes whose first send in a lifetime carries no probe are the
 # daemon's declaration (`NO_HEAD_ROUTES`, `daemon/routes.rs`) and the
-# token endpoint (`TOKEN_ROUTE`, `ratelimit/limiter.rs`); the daemon
+# token endpoint (`TOKEN_ROUTE`, the pacing crate's `limiter.rs`); the daemon
 # harness's wire oracle reads the two constants. Three copies of the set
 # live where the daemon crate cannot be linked or read: the client
 # harness's journal oracle (a `matches!` of the route names), and the
@@ -943,7 +952,7 @@ def python_set(path, what):
         return refuse(path, what, f"has the member {strange[0]!r}, which is not a string")
     return set(value)
 ROUTES = "crates/acquisition-daemon/src/daemon/routes.rs"
-LIMITER = "crates/acquisition-daemon/src/ratelimit/limiter.rs"
+LIMITER = "crates/acquisition-pacing/src/limiter.rs"
 CLIENT = "crates/acquisition-client/tests/harness/mod.rs"
 declared = once(ROUTES, r"const NO_HEAD_ROUTES: &'static \[&'static str\] = &\[([^\]]*)\];", "NO_HEAD_ROUTES")
 token = once(LIMITER, r'^pub const TOKEN_ROUTE: &str = "([^"\\]*)";', "TOKEN_ROUTE")

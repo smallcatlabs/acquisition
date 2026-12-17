@@ -56,8 +56,8 @@
 //!   hint and every estimate see it as admission does.
 //!
 //! The limiter paces by the count and the spacing alone. What a 429 or a reported
-//! restriction asks is a closure's, the ladder's (`ladder.rs`, C216): no
-//! hold here waits on a `Retry-After` or a `restricted` time.
+//! restriction asks is a closure's, the ladder's (the daemon's `ladder.rs`,
+//! C216): no hold here waits on a `Retry-After` or a `restricted` time.
 
 use super::*;
 
@@ -72,6 +72,14 @@ pub const UNREACHED_WAIT: Duration = Duration::from_secs(60);
 /// C++ app's pace, which GGG has seen for years (N26), five starts a
 /// second across every lane.
 pub const SPACING: Duration = Duration::from_millis(200);
+/// How long a send waits before it asks again where a timer is the only
+/// thing there is (C226: every other wait at a start ends when told):
+/// after its own trial's write failed, which nothing tells, and in a
+/// window full of sends not yet answered (`window_at`), whose answers
+/// come when they come. A test's reading of a lane (`ChokePoint::check`)
+/// says it too while another's trial is out. The first and the last are
+/// the daemon's ladder's and its choke point's, which read it from here.
+pub const ASK_AGAIN: Duration = Duration::from_secs(1);
 /// The OAuth token endpoint's route: accountless (N33), and sent no HEAD
 /// first (C223, an excused route).
 pub const TOKEN_ROUTE: &str = "oauth-token";
@@ -136,7 +144,7 @@ pub(crate) fn policy_name_of(state_key: &str) -> &str {
 /// a later handoff has a greater id. A send refused before its start
 /// (a bearer bound off the API origin, C128) has none, and is no send.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub(crate) struct SendId(u64);
+pub struct SendId(u64);
 
 /// A send handed to the transport whose exchange has not ended.
 #[derive(Clone)]
@@ -153,18 +161,20 @@ struct Unanswered {
 }
 
 /// One of a lane's sends since its report.
+/// `pub` for the daemon's tests alone, until #594 narrows it.
 #[derive(Clone, Copy, Debug)]
-pub(super) struct Since {
+pub struct Since {
     id: SendId,
     answered: bool,
 }
 
 /// What the limiter remembers about one lane: its last report and the
 /// sends since (C219).
+/// `pub` with three fields for the daemon's tests alone, until #594 narrows it.
 #[derive(Clone)]
-pub(super) struct PolicyState {
+pub struct PolicyState {
     /// The report: the policy and each window's count as GGG gave them.
-    pub(super) policy: Policy,
+    pub policy: Policy,
     /// The request the report is of.
     report: SendId,
     /// When the report's headers came: the age a quote and the dashboard
@@ -176,9 +186,9 @@ pub(super) struct PolicyState {
     pacing_basis: Instant,
     /// The lane's counted sends handed off after the report's request, in
     /// handoff order.
-    pub(super) since: Vec<Since>,
+    pub since: Vec<Since>,
     /// The raw headers, for the dashboard.
-    pub(super) raw: serde_json::Value,
+    pub raw: serde_json::Value,
 }
 
 impl PolicyState {
@@ -240,7 +250,8 @@ impl std::error::Error for PolicyObservationError {}
 
 #[derive(Default)]
 pub struct Limiter {
-    pub(super) policies: HashMap<String, PolicyState>,
+    /// `pub` for the daemon's tests alone, until #594 narrows it.
+    pub policies: HashMap<String, PolicyState>,
     /// Endpoint key (URL path) → the lane a report put it on. Absent
     /// means `Unknown`.
     endpoints: HashMap<String, EndpointState>,
@@ -265,7 +276,7 @@ pub struct Limiter {
 
 /// C222: what [`Limiter::admit`] answers a send on a route now.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Admission {
+pub enum Admission {
     /// A send on a route its lane holds now is unanswered: the lane frees
     /// at a report that moves a route or at a send's end.
     Busy,
@@ -320,7 +331,7 @@ impl Limiter {
     /// C222: whether a send on `endpoint` may start at `now`. Busy first,
     /// since only a report or an end frees a lane and nothing says when;
     /// then the wait its count and the spacing ask.
-    pub(crate) fn admit(&self, endpoint: &str, now: Instant) -> Admission {
+    pub fn admit(&self, endpoint: &str, now: Instant) -> Admission {
         let lane = self.lane_of(endpoint);
         if self
             .unanswered
@@ -339,7 +350,7 @@ impl Limiter {
     /// once a report named it (same-name policies share counters across
     /// routes, N6), else the endpoint itself (C18, C222). The one
     /// derivation of a lane's name.
-    pub(crate) fn lane_of<'a>(&'a self, endpoint: &'a str) -> &'a str {
+    pub fn lane_of<'a>(&'a self, endpoint: &'a str) -> &'a str {
         match self.endpoints.get(endpoint) {
             Some(EndpointState::Policy(key)) => key,
             _ => endpoint,
@@ -348,7 +359,7 @@ impl Limiter {
 
     /// C222: the sends handed off whose exchange has not ended, on every
     /// lane: the status's `in_flight`.
-    pub(crate) fn in_flight(&self) -> usize {
+    pub fn in_flight(&self) -> usize {
         self.unanswered.len()
     }
 
@@ -468,7 +479,7 @@ impl Limiter {
     /// at `now`: its id, the next in handoff order. A counted one joins
     /// its lane's sends since, and the next start on any lane waits
     /// [`SPACING`] from `now` (C222).
-    pub(crate) fn hand_off(&mut self, endpoint: &str, counted: bool, now: Instant) -> SendId {
+    pub fn hand_off(&mut self, endpoint: &str, counted: bool, now: Instant) -> SendId {
         self.last_start = Some(now);
         self.issue(endpoint, counted)
     }
@@ -476,7 +487,8 @@ impl Limiter {
     /// The send of `endpoint` as the count holds it: its id, and its place
     /// among its lane's unanswered and its sends since, with no start the
     /// spacing reads: the spec's tables of the count hand off through it.
-    pub(super) fn issue(&mut self, endpoint: &str, counted: bool) -> SendId {
+    /// `pub` for the daemon's tests alone, until #594 narrows it.
+    pub fn issue(&mut self, endpoint: &str, counted: bool) -> SendId {
         let id = SendId(self.next_send);
         self.next_send = self.next_send.saturating_add(1);
         let lane = self.lane_of(endpoint).to_string();
@@ -501,7 +513,7 @@ impl Limiter {
     /// The headers of the send `id` on `endpoint` came at `now`. A usable
     /// report is taken (C219); an unusable one is the error the send's
     /// journal line names, and the send stays counted until its end (C220).
-    pub(crate) fn heard(
+    pub fn heard(
         &mut self,
         id: SendId,
         endpoint: &str,
@@ -602,7 +614,7 @@ impl Limiter {
     /// only for an answer that was a block or a 401: the end that frees
     /// its lane is the one that opens it, so the next send on the route
     /// meets it opened.
-    pub(crate) fn end(&mut self, id: SendId, now: Instant, opens: bool) {
+    pub fn end(&mut self, id: SendId, now: Instant, opens: bool) {
         let Some(send) = self.unanswered.remove(&id) else {
             return;
         };
@@ -721,7 +733,7 @@ impl Limiter {
     /// key its run is counted under (the policy's state key once known,
     /// as [`Limiter::admit`] reads it, else the route itself), and
     /// the endpoint keys the policy maps then, else the route alone.
-    pub(crate) fn lane(&self, endpoint: &str) -> crate::ladder::Lane {
+    pub fn lane(&self, endpoint: &str) -> Lane {
         let key = self.lane_of(endpoint);
         let mut routes: Vec<String> = match self.endpoints.get(endpoint) {
             Some(EndpointState::Policy(_)) => self
@@ -733,7 +745,7 @@ impl Limiter {
             _ => vec![endpoint.to_string()],
         };
         routes.sort();
-        crate::ladder::Lane {
+        Lane {
             key: key.to_string(),
             routes,
         }
@@ -755,11 +767,11 @@ impl Limiter {
 /// The spec's shorthands: each a send's three events at one instant, as
 /// the count holds them; none is a start the spacing reads (C222), so a
 /// table's waits are the count's alone.
-#[cfg(test)]
 impl Limiter {
     /// A send on `endpoint` handed off and answered at once at `now`, its
     /// headers `observation`.
-    pub(crate) fn observe(
+    /// `pub` for the daemon's tests alone, until #594 narrows it.
+    pub fn observe(
         &mut self,
         endpoint: &str,
         observation: Result<Policy, PolicyParseError>,
@@ -774,6 +786,26 @@ impl Limiter {
     }
 }
 
+/// The lane a send was on when it was answered, read from the limiter
+/// then: the key its run is counted under (`Limiter::lane_of`) and the
+/// endpoint keys on it, which a closure the answer makes is over.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Lane {
+    pub key: String,
+    pub routes: Vec<String>,
+}
+
+impl Lane {
+    /// A route no report has put on a shared lane: a lane of its own.
+    /// `pub` for the daemon's tests alone, until #594 narrows it.
+    pub fn alone(route: &str) -> Lane {
+        Lane {
+            key: route.to_string(),
+            routes: vec![route.to_string()],
+        }
+    }
+}
+
 /// A count of sends as a window's count, saturating.
 fn count_of(sends: usize) -> u32 {
     u32::try_from(sends).unwrap_or(u32::MAX)
@@ -784,7 +816,7 @@ fn count_of(sends: usize) -> u32 {
 /// and [`REPORT_MARGIN`] after `report_at` the window counts `count`, and
 /// from then only `unanswered`. Full by `count`, it frees at that instant;
 /// full by the unanswered alone, it asks again in a second
-/// ([`crate::ladder::ASK_AGAIN`], a choice: only their answers free it,
+/// ([`ASK_AGAIN`], a choice: only their answers free it,
 /// and nothing says when they come). Returns the window's count at `at`,
 /// as admission and the forward simulation read it, and when it frees if
 /// that is past `at`.
@@ -803,7 +835,7 @@ fn window_at(
         return if unanswered < limit.max_hits {
             (unanswered, None)
         } else {
-            (unanswered, at.checked_add(crate::ladder::ASK_AGAIN))
+            (unanswered, at.checked_add(ASK_AGAIN))
         };
     };
     if count < limit.max_hits {

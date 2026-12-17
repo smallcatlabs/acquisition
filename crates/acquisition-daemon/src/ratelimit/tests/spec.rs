@@ -16,6 +16,7 @@ use super::*;
 use crate::provider::Provider;
 use crate::testing::{HANG, ParkingClock};
 use crate::transport::{self, BASE, Hold, InProcess, Reply};
+use std::collections::HashMap;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 use tokio::sync::{mpsc, oneshot};

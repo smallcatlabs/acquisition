@@ -1,7 +1,7 @@
 //! The status documents the daemon reports on the wire — inside
 //! `Response::DaemonStatus`, `Response::Dashboard` and a `Quote` — as a
 //! frontend reads them. Documents, not state: the daemon builds each one
-//! from its limiter, its rails and its ladder (`ratelimit/limiter.rs`'s
+//! from its limiter, its rails and its ladder (the pacing crate's
 //! `rule_statuses`, `ChokePoint::policy_statuses`, `Rails::status`,
 //! `Ladder::closures`), and nothing here knows
 //! how. The fixtures under `tests/fixtures/wire/` pin their shape through

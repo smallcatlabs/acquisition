@@ -26,7 +26,8 @@
 # second member, by the daemon again, through an alias the workspace
 # declares and the daemon inherits, or through a non-member crate the
 # daemon links, one of them named as the transport crate is; a member but the daemon linking the transport crate; and
-# the transport crate linking a member; the table's other rows refuse
+# the transport crate linking a member; a member but the daemon linking
+# the pacing crate, and a runtime in it (C1, C15); the table's other rows refuse
 # rusqlite declared by a member but the store, SQLite's own crate by a
 # member, keyring by a member but
 # the daemon, in its tests too, and mimalloc by a library or the daemon; the listener's edges (§5, C207)
@@ -87,7 +88,7 @@ files=(Cargo.toml Cargo.lock crates/acquisition-plan/Cargo.toml crates/acquisiti
        crates/acquisition-client/tests/harness/mod.rs crates/acquisition-daemon/src/daemon/routes.rs tools/persist-verify.py tools/tracer-verify.py
        crates/acquisition-daemon/src/ratelimit.rs crates/acquisition-daemon/src/auth.rs crates/acquisition-daemon/src/daemon/kinds.rs
        crates/acquisition-transport/Cargo.toml crates/acquisition-daemon/src/ratelimit/choke.rs crates/acquisition-daemon/src/daemon.rs
-       .cargo/mutants.toml crates/acquisition-daemon/src/ratelimit/limiter.rs crates/acquisition-loopback/Cargo.toml
+       .cargo/mutants.toml crates/acquisition-pacing/src/limiter.rs crates/acquisition-pacing/Cargo.toml crates/acquisition-loopback/Cargo.toml
        crates/acquisition-window/Cargo.toml crates/acquisition-desktop/Cargo.toml crates/acquisition-cli/src/main.rs
        crates/acquisition-mcp/src/main.rs crates/acquisition-desktop/src/main.rs)
 for f in "${files[@]}"; do mkdir -p "$scratch/keep/$(dirname "$f")"; cp "$f" "$scratch/keep/$f"; done
@@ -248,6 +249,9 @@ run_case 'the daemon declares mimalloc'                          refuse 'mimallo
 run_case 'a frontend links the transport crate'                  refuse 'acquisition-transport  is linked by acquisition-cli' adddep crates/acquisition-cli/Cargo.toml "$TP"
 run_case 'the client links the transport crate'                  refuse 'acquisition-transport  is linked by acquisition-cli acquisition-client' adddep crates/acquisition-client/Cargo.toml "$TP"
 run_case 'the transport crate links a member'                    refuse 'acquisition-transport  links acquisition-protocol' adddep crates/acquisition-transport/Cargo.toml 'acquisition-protocol = { path = "../acquisition-protocol" }'
+# The pacing crate (C1, C15): the daemon's alone, and no runtime in it.
+run_case 'the client links the pacing crate'                     refuse 'acquisition-pacing     is linked by acquisition-cli acquisition-client' adddep crates/acquisition-client/Cargo.toml 'acquisition-pacing = { path = "../acquisition-pacing" }'
+run_case 'the pacing crate links a runtime'                      refuse 'acquisition-pacing     links tokio —' adddep crates/acquisition-pacing/Cargo.toml 'tokio.workspace = true'
 # Any HTTP client, not reqwest alone: a client crate is named by a
 # local stand-in under its name, so the cases need no registry; hyper is
 # the real one, which axum already brings the CLI to serve its pages.

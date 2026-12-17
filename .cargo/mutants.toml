@@ -10,8 +10,11 @@
 # both run the same set. A run is hours, never the gate's.
 #
 # Each mutant is judged by the daemon package's own tests, the lowest crate
-# that holds the limiter and the choke point (C122, a behaviour pinned once at the
-# lowest crate that holds it). A mutant those tests miss is pinned there as
+# that holds the choke point (C122, a behaviour pinned once at the
+# lowest crate that holds it); the limiter and the header grammar are the
+# pacing crate's (`crates/acquisition-pacing`), whose spec is still the
+# daemon's `ratelimit/tests/spec.rs` and which has no test of its own
+# (#594). A mutant those tests miss is pinned there as
 # a test, or listed below with its reason or issue; where it lives because
 # nothing reads the code it changes, that code is removed. A mutant that hangs the
 # suite (a step that never starts a send) is reported as a timeout, and counts as
@@ -22,11 +25,12 @@
 # holds its real-wiring tests (the seam's table on the wire, the 3xx, the
 # truncated bodies). `test_package`, cargo-mutants 27.1.0's option for
 # testing other packages, runs both packages' tests for the baseline and
-# for every mutant, the daemon's mutants included.
+# for every mutant, the daemon's and the pacing crate's mutants included.
 
 examine_globs = [
     "crates/acquisition-daemon/src/ratelimit.rs",
     "crates/acquisition-daemon/src/ratelimit/*.rs",
+    "crates/acquisition-pacing/src/*.rs",
     "crates/acquisition-transport/src/lib.rs",
     "crates/acquisition-daemon/src/rails.rs",
     "crates/acquisition-daemon/src/ladder.rs",
@@ -60,7 +64,7 @@ exclude_re = [
     # production caller of `Limiter::heard`) and each send id is issued
     # once, so no lane is offered a second report from the send whose
     # report it already holds, and the tie is never met.
-    'limiter\.rs:580:23: replace > with >= in Limiter::take$',
+    'limiter\.rs:592:23: replace > with >= in Limiter::take$',
     # A landing that unjudges more jobs than it could change (C227): the
     # first makes it every waiting job of any account, realm or league,
     # and every matching job of the account whatever its state; the

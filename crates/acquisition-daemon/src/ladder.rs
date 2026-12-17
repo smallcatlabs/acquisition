@@ -59,12 +59,9 @@ pub(crate) const FLOOR: Duration = Duration::from_secs(60);
 /// for as long again: one trial an hour.
 pub(crate) const CAP: Duration = Duration::from_secs(3600);
 /// How long a send waits before it asks again where a timer is the only
-/// thing there is (C226: every other wait at a start ends when told):
-/// after its own trial's write failed, which nothing tells, and in a
-/// window full of sends not yet answered (`window_at`), whose answers
-/// come when they come. A test's reading of a lane (`ChokePoint::check`)
-/// says it too while another's trial is out.
-pub(crate) const ASK_AGAIN: Duration = Duration::from_secs(1);
+/// thing there is, and the lane a send was on when it was answered: the
+/// limiter's, whose docs say each.
+pub(crate) use acquisition_pacing::{ASK_AGAIN, Lane};
 
 /// C190: what a run's closure leaves to do once its routes reopen.
 pub(crate) const RELIST: &str =
@@ -325,26 +322,6 @@ pub(crate) fn next_secs(kind: Kind, secs: u64, heard: &Heard) -> Option<u64> {
         Step::Again => Some(secs),
     }
     .map(|secs| secs.min(CAP.as_secs()))
-}
-
-/// The lane a send was on when it was answered, read from the limiter
-/// then: the key its run is counted under (`Limiter::lane_of`) and the
-/// endpoint keys on it, which a closure the answer makes is over.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Lane {
-    pub(crate) key: String,
-    pub(crate) routes: Vec<String>,
-}
-
-impl Lane {
-    /// A route no report has put on a shared lane: a lane of its own.
-    #[cfg(test)]
-    pub(crate) fn alone(route: &str) -> Lane {
-        Lane {
-            key: route.to_string(),
-            routes: vec![route.to_string()],
-        }
-    }
 }
 
 /// What holds a send on a route, as a read ([`Ladder::hold`]).
