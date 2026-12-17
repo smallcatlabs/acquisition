@@ -1,10 +1,10 @@
-//! The interlock (#595): a second judge of every start, which can only
+//! The interlock (C235): a second judge of every start, which can only
 //! refuse. It shares the parsed report ([`Policy`]) with the limiter and
 //! nothing else: it knows what GGG's headers have said and what it has
 //! itself let start, and answers from those alone. A caller that is
 //! wrong then costs a wait, and a request GGG would refuse only where
 //! "What it does not hold" says so. It fails no job, sends nothing and
-//! keeps no file, and no production code calls it yet.
+//! keeps no file.
 //!
 //! An endpoint is a route and its account, `route@account`. A send is a
 //! probe (a HEAD) or counted (anything else); on a declared route every
@@ -194,19 +194,31 @@ fn split(endpoint: &str) -> (&str, Option<&str>) {
 }
 
 impl Interlock {
-    /// `declared`: a route and how it opens, an input it trusts.
+    /// `declared`: a route and how it opens, an input it trusts, each
+    /// taken as [`Interlock::declare`] takes it.
     pub fn new(declared: &[(&str, Opening)]) -> Interlock {
-        let declared = declared
-            .iter()
-            .map(|(route, how)| (route.to_string(), *how));
-        Interlock {
-            declared: declared.collect(),
+        let mut new = Interlock {
+            declared: BTreeMap::new(),
             last_start: None,
             next: 0,
             sends: BTreeMap::new(),
             learned: BTreeMap::new(),
             probed: BTreeSet::new(),
             lanes: BTreeMap::new(),
+        };
+        for (route, how) in declared {
+            new.declare(route, *how);
+        }
+        new
+    }
+
+    /// One more declared route, the same trusted input: the daemon's own
+    /// table, told a route at a time (C159). A route declared both ways
+    /// is policyless.
+    pub fn declare(&mut self, route: &str, how: Opening) {
+        let held = self.declared.entry(route.to_string()).or_insert(how);
+        if how == Opening::Policyless {
+            *held = how;
         }
     }
 

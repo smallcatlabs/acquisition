@@ -566,6 +566,24 @@ fn a_start_on_a_declared_route_is_permitted_as_counted() {
 }
 
 #[test]
+fn a_route_declared_both_ways_is_policyless_in_either_order() {
+    for table in [
+        [Opening::Policyless, Opening::NoProbe],
+        [Opening::NoProbe, Opening::Policyless],
+    ] {
+        let mut run = Run::new(&[]);
+        for how in table {
+            run.lock.declare("profile", how);
+        }
+        let first = run.start("profile@a", Probe, 0);
+        assert_eq!(first.kind(), Counted);
+        run.ended(&first, 100);
+        // No report was owed, so no 60 s follow its end.
+        assert_eq!(run.check("profile@a", Counted, 200), Ok(()));
+    }
+}
+
+#[test]
 fn heard_or_ended_on_a_permit_already_ended_does_nothing() {
     let mut run = Run::new(&[("leagues", Opening::NoProbe)]);
     let blind = run.start("leagues@a", Counted, 0);
