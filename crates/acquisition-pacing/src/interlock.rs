@@ -51,6 +51,9 @@
 //!   declared route, or after a probe that brought no report. It may
 //!   meet a counter another endpoint filled, or share one with an open
 //!   send (C219's one over).
+//! - A probe on an endpoint no report has named, where a counter it
+//!   turns out to count against is under a restriction: no report had
+//!   placed the endpoint under it.
 //! - A lifetime's start: it keeps no file, so every lifetime begins
 //!   unlearned.
 //! - Other tools' hits (N24), a reshape or a remap before the next
@@ -58,6 +61,9 @@
 //!   wrong.
 //! - A restriction only `Retry-After` tells: that header never reaches
 //!   it, and the closure it asks is the ladder's (C216).
+//! - What a refusal restricted when its answer never came (N35, or a
+//!   send cut or lost): the next start on its counters meets it, until
+//!   the report of a later request shows it.
 //! - A report rule 7 drops that the server made after the held one. A
 //!   probe on an unlearned endpoint may be open beside a counted send
 //!   on a counter the two turn out to share, and their reports come in

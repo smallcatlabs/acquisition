@@ -110,7 +110,7 @@ the caller's.
   a declared route, or after a probe that brought no report. It may
   meet a counter another endpoint filled, or share one with an open
   send (C219's one over). The simulation and the search excuse this
-  and nothing wider, and count it.
+  and the four below, each by name, and count them.
 - **A lifetime's start.** It keeps no file and the daemon exits when
   idle, so every lifetime begins unlearned. A probe relearns what
   GGG holds; a declared route's first send goes on the limiter's
@@ -118,6 +118,17 @@ the caller's.
 - Cloudflare's answers: the ladder's, as now.
 - Other tools' hits, a reshape or a remap before the next report,
   and a claim about GGG that is wrong.
+
+Step 1's build found four more, which the file's doc lists and the
+simulation excuses by name. The owner accepts each with step 3's
+entry, or the judge is strengthened until its excuse goes:
+
+- A probe on an unnamed endpoint, inside a restriction on a counter
+  it turns out to share.
+- A restriction only `Retry-After` tells (the ladder's, C216).
+- What a refusal restricted when its answer never came.
+- A report rule 7 drops that the server made after the held one:
+  two sends open at discovery answer in either order.
 
 ## Steps
 

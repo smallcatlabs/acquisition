@@ -34,7 +34,8 @@
 //! The interlock (#595) is tried in the same worlds by a second pacer
 //! ([`Pacer`]). As a veto on the limiter's starts it must leave every
 //! checker holding, each job's end among them, and its refusals are
-//! counted by rule and by what the model would have answered the send.
+//! counted by its answer and by what the model would have answered the
+//! send.
 //! Under an adversary the limiter and the ladder are told nothing and
 //! the interlock alone decides each start: the spacing and the refusals
 //! are judged, and no job is owed its end. An adversary's lane is judged
@@ -43,17 +44,20 @@
 //! counted send on an endpoint no report had named when it started. A
 //! refusal is excused, and counted apart from the limiter's one over,
 //! where that send is its cause (itself, or a send beside it) and in
-//! three places where the interlock is told less than GGG knows:
+//! four more places, each a line of the interlock's own "What it does
+//! not hold" and nothing wider:
 //!
 //! - a probe on an unlearned endpoint, which the model refuses inside a
 //!   restriction (its reading 5) that no report had placed the endpoint
 //!   under;
-//! - a restriction no state shows: a 429 whose report has no third field
-//!   above zero (the model's reading 10) tells its length by
-//!   `Retry-After` alone, which is the ladder's (C216) and no adversary
-//!   has one;
+//! - a restriction no state shows: after a reshape of its policy, a 429
+//!   whose report has no third field above zero (the model's reading
+//!   10) tells its length by `Retry-After` alone, which is the ladder's
+//!   (C216) and no adversary has one;
 //! - a refusal whose answer never came (N35, or none at all), until a
-//!   report of a later request shows what it restricted.
+//!   report of a later request shows what it restricted;
+//! - a report its rule 7 dropped: a foreign hit or a reshape that only
+//!   the report of an older request told, heard after the held one.
 //!
 //! Time is whole milliseconds; the one instant read is the origin the
 //! limiter's and the interlock's `Instant`s are offsets from, which no
@@ -238,6 +242,9 @@ pub struct Sent {
     /// When this send started: for each counter, the arrival of the
     /// request whose report was the last the limiter had heard.
     known: BTreeMap<CounterId, Ms>,
+    /// The same of the report the interlock's rule 7 held: the one whose
+    /// request started last.
+    kept: BTreeMap<CounterId, Ms>,
     /// When this send started, the policy its endpoint's last report had
     /// named.
     taught: Option<String>,
@@ -309,6 +316,9 @@ pub struct Sim {
     taught: BTreeMap<String, String>,
     /// Each counter's last report: when its request arrived.
     known: BTreeMap<CounterId, Ms>,
+    /// Each counter's report of the request that started last, as the
+    /// interlock's rule 7 holds it: its send, and when it arrived.
+    kept: BTreeMap<CounterId, (usize, Ms)>,
     /// Each counter's sends that its count may leave out (C219).
     left_out: BTreeMap<CounterId, BTreeSet<usize>>,
     /// Under an adversary: each counter's last send that the server
@@ -325,11 +335,8 @@ pub struct Sim {
     pub seen: BTreeMap<&'static str, u64>,
     /// Each wait the limiter asked of an endpoint: from, until.
     pub waits: Vec<(String, Ms, Ms)>,
-    /// The instants the restrictions the interlock was told of end, as
-    /// its rule 5 counts them.
-    told: BTreeSet<Ms>,
     /// The interlock's refusals of a start the limiter would have made:
-    /// by its rule, and by whether the model would have refused the send.
+    /// by its answer, and by whether the model would have refused the send.
     pub vetoes: BTreeMap<(&'static str, bool), u64>,
     /// How long each job that ended took, from its submission.
     pub took: Vec<Ms>,
@@ -422,6 +429,7 @@ impl Sim {
             last_start: None,
             taught: BTreeMap::new(),
             known: BTreeMap::new(),
+            kept: BTreeMap::new(),
             left_out: BTreeMap::new(),
             untold: BTreeMap::new(),
             foreign: before,
@@ -429,7 +437,6 @@ impl Sim {
             counts: BTreeMap::new(),
             seen: BTreeMap::new(),
             waits: Vec::new(),
-            told: BTreeSet::new(),
             vetoes: BTreeMap::new(),
             took: Vec::new(),
             trace: trace.then(Vec::new),
@@ -625,10 +632,10 @@ impl Sim {
     }
 
     /// The interlock's word on a start the limiter would make: its
-    /// permit, or `None` with the refusal counted by its rule and by what
-    /// the model would have answered the send. `No` names no rule, so the
-    /// rule is read from what the interlock had been told: a restriction's
-    /// end, the spacing, or whether its endpoint had heard a report.
+    /// permit, or `None` with the refusal counted by its answer and by
+    /// what the model would have answered the send. `No` names no rule,
+    /// so no count here is a rule's: a refusal is filed by what it said
+    /// and by whether its endpoint had heard a report.
     fn veto(&mut self, endpoint: &str, j: usize, head: bool) -> Result<Option<Permit>, Failure> {
         let kind = if head { Kind::Probe } else { Kind::Counted };
         let no = match self.ask(endpoint, kind)? {
@@ -640,14 +647,11 @@ impl Sim {
             }
             Err(no) => no,
         };
-        let learned = self.taught.contains_key(endpoint);
-        let spaced = self.last_start.map(|last| last + SPACING_MS);
-        let rule = match no {
-            No::Until(t) if self.told.contains(&self.ms(t)) => "rule 5, a restriction",
-            No::Until(t) if Some(self.ms(t)) == spaced => "rule 1, the spacing",
-            No::Until(_) if learned => "rule 4, a full window",
-            No::WhenASendEnds if learned => "rule 3, a lane",
-            _ => "rule 6, an unlearned endpoint",
+        let rule = match (self.taught.contains_key(endpoint), no) {
+            (true, No::Until(_)) => "a learned endpoint, until an instant",
+            (true, No::WhenASendEnds) => "a learned endpoint, until a send ends",
+            (false, No::Until(_)) => "an unlearned endpoint, until an instant",
+            (false, No::WhenASendEnds) => "an unlearned endpoint, until a send ends",
         };
         // The model's word: a copy of the server, every send on its way
         // arrived, and then this one.
@@ -870,6 +874,11 @@ impl Sim {
             start: self.now,
             fate,
             known: self.known.clone(),
+            kept: self
+                .kept
+                .iter()
+                .map(|(c, (_, at))| (c.clone(), *at))
+                .collect(),
             taught: self.taught.get(endpoint).cloned(),
             one_over,
             unlearned,
@@ -963,6 +972,17 @@ impl Sim {
             let after = |c: &CounterId| c.policy == *policy && *t > since(c);
             counters.iter().any(after)
         };
+        // The same since the report the interlock's rule 7 held, and a
+        // reshape of one of its policies at any time.
+        let kept = |c: &CounterId| sent.kept.get(c).copied().unwrap_or(Ms::MIN);
+        let dropped = self
+            .foreign
+            .iter()
+            .any(|(t, c)| counters.contains(c) && *t > kept(c))
+            || (self.reshaped.iter())
+                .any(|(t, p)| counters.iter().any(|c| c.policy == *p && *t > kept(c)));
+        let ever_reshaped =
+            (self.reshaped.iter()).any(|(_, p)| counters.iter().any(|c| c.policy == *p));
         let excuse = if self.sc.strict() {
             None
         } else if moved {
@@ -971,7 +991,7 @@ impl Sim {
             Some("excused: a foreign hit")
         } else if self.reshaped.iter().any(reshaped) {
             Some("excused: a reshape")
-        } else if self.pacer.adversary() && restrictions(answer).is_empty() {
+        } else if self.pacer.adversary() && ever_reshaped && restrictions(answer).is_empty() {
             // The model's reading 10: a restriction whose window a reshape
             // took away refuses until it ends, and no state shows it. Its
             // `Retry-After` tells it, which is the ladder's to hold (C216)
@@ -987,6 +1007,10 @@ impl Sim {
                 (true, true) => "excused: a blind send",
                 (true, false) => "excused: beside an unnamed send",
             })
+        } else if self.pacer.adversary() && dropped {
+            // The interlock's rule 7: the report that told of it was of
+            // an older request than the held one's, and was dropped.
+            Some("excused: a report dropped as older told it")
         } else {
             None
         };
@@ -1019,6 +1043,9 @@ impl Sim {
             for counter in &counters {
                 let known = self.known.entry(counter.clone()).or_insert(Ms::MIN);
                 *known = (*known).max(arrived);
+                if self.kept.get(counter).is_none_or(|(o, _)| *o < s) {
+                    self.kept.insert(counter.clone(), (s, arrived));
+                }
                 // The sends its count may have left out are in it once a
                 // report of a request that started and arrived after each
                 // of them is heard.
@@ -1062,11 +1089,6 @@ impl Sim {
         let now = self.instant();
         if let Some(permit) = &self.sends[s].permit {
             self.interlock.heard(permit, parsed.as_ref().ok(), now);
-            // The restrictions it was told of, each to its seconds and
-            // 100 ms from now.
-            for secs in restrictions(&answer) {
-                self.told.insert(self.now + secs * 1000 + 100);
-            }
         }
         if let Some(id) = id {
             let raw = serde_json::Value::Object(raw);

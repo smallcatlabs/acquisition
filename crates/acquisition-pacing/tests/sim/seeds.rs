@@ -169,7 +169,7 @@ fn the_random_adversary_gets_nothing_past_the_interlock_in_the_mixed_world() {
 
 /// Seeds 0 to 999 with the limiter as the pacer and the interlock a veto
 /// on each start it would make (#595): every checker holds, every job's
-/// end among them. Printed: the refusals by rule, each by what the model
+/// end among them. Printed: the refusals by answer, each by what the model
 /// would have answered the send, and a job's mean time to its end with
 /// the veto off and on.
 #[test]
@@ -216,15 +216,20 @@ fn the_limiter_holds_every_seed_under_the_interlocks_veto() {
 /// their reports then come in either order. The interlock keeps the one
 /// whose request started later. Here the server made that one first, a
 /// foreign hit came between the two, and the report that showed the
-/// window full is the one dropped: the next start is refused. This test
-/// fails when rule 7 holds such a report.
+/// window full is the one dropped: the next start is refused, and
+/// excused by that name. This test fails when rule 7 holds such a
+/// report: the excuse and the interlock's line on it then go.
 #[test]
 fn a_fresher_report_of_an_older_request_is_dropped_on_record() {
     for mixed in [false, true] {
-        let failure = run_seed(CROSSED, mixed, Pacer::Eager)
-            .err()
-            .expect("the adversary is refused on this seed");
-        assert!(failure.contains("refused: "), "{failure}");
+        let sim =
+            run_seed(CROSSED, mixed, Pacer::Eager).unwrap_or_else(|failure| panic!("{failure}"));
+        assert!(
+            sim.seen
+                .contains_key("excused: a report dropped as older told it"),
+            "seed {CROSSED}, mixed {mixed}: no refusal follows a report rule 7 dropped: {:#?}",
+            sim.seen
+        );
     }
 }
 
