@@ -4,8 +4,11 @@
 //! is the caller's `now`. The daemon alone links this crate (C1): its
 //! choke point calls the limiter under its own lock and on its own clock,
 //! and its `ratelimit/policy.rs` reads an HTTP header map into these
-//! types. The limiter's spec is the daemon's
-//! `ratelimit/tests/spec.rs` (C33, the spec is tables).
+//! types. The limiter's spec is this crate's simulation (`tests/sim/`,
+//! and its runs drawn in `tests/timeline.rs`), judged by a model of the
+//! server written from the claims (`tests/model/`), and the tables of the
+//! daemon's `ratelimit/tests/spec.rs` (C33, the spec is tables and a
+//! simulation).
 //!
 //! This crate links the protocol crate, whose status types the limiter's
 //! views build ([`Limiter::statuses`], [`Limiter::project`]), and no other

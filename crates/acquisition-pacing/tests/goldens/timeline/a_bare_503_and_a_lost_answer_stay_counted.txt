@@ -1,0 +1,9 @@
+# golden timeline/a_bare_503_and_a_lost_answer_stay_counted: 3 per 6 s; a GET answered by a bare 503 and a GET never answered are each counted from their end. Regenerate under ACQ_UPDATE_FIXTURES=1 and read the diff.
+                        0s                  10s                 20s                 30s                 40s                 50s                 60s                 70s
+                        |   '   '   '   '   |   '   '   '   '   |   '   '   '   '   |   '   '   '   '   |   '   '   '   '   |   '   '   '   '   |   '   '   '   '   |   '   '   '   '
+stash@a out             HGG=G=~~~~~~~~~~~G========================================================================================================================~~~~~~~~~~~G=GG==
+    in                   ++ ?+                                                                                                                                   x             +++
+p0 Account a 3/6s       ___12#########221__111111111111________________________________________________________________________________________________________________________122#
+out: H HEAD sent  G GET sent  = unanswered  . job waiting  ~ the limiter says wait
+in:  + headers came  ! 429  ? 503 with no header  x no answer, cut at its deadline
+a window: the server's own count as each column starts, _ none, # full

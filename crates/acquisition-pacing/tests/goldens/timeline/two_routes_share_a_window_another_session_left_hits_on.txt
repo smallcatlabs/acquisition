@@ -1,0 +1,11 @@
+# golden timeline/two_routes_share_a_window_another_session_left_hits_on: two routes under one policy of 4 per 10 s, in 5 s buckets, with two hits an earlier session left; the routes share one lane once each has heard its policy. Regenerate under ACQ_UPDATE_FIXTURES=1 and read the diff.
+                        0s                  5s                  10s                 15s                 20s                 25s
+                        |   '   '   '   '   |   '   '   '   '   |   '   '   '   '   |   '   '   '   '   |   '   '   '   '   |   '
+list@a out              H=G===..~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~G===..G==
+    in                    +  +                                            +     +
+tab@a out               H===.G===~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~...G===
+    in                     +    +                                            +
+p0 Account a 4/10s      2222233#############22222222222222222222__________1112223
+out: H HEAD sent  G GET sent  = unanswered  . job waiting  ~ the limiter says wait
+in:  + headers came  ! 429  ? 503 with no header  x no answer, cut at its deadline
+a window: the server's own count as each column starts, _ none, # full

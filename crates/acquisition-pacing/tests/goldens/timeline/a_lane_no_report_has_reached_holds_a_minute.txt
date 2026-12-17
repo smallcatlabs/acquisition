@@ -1,0 +1,9 @@
+# golden timeline/a_lane_no_report_has_reached_holds_a_minute: a route sent no HEAD whose first GET a bare 503 answers; no report has reached its lane, which holds a minute from that send's end. Regenerate under ACQ_UPDATE_FIXTURES=1 and read the diff.
+                        0s                  20s                 40s                 60s
+                        |   '   '   '   '   |   '   '   '   '   |   '   '   '   '   |   '
+leagues@a out           G~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~G=
+    in                  ?                                                            +
+p0 Account a 5/10s      _1111111111___________________________________________________
+out: H HEAD sent  G GET sent  = unanswered  . job waiting  ~ the limiter says wait
+in:  + headers came  ! 429  ? 503 with no header  x no answer, cut at its deadline
+a window: the server's own count as each column starts, _ none, # full
