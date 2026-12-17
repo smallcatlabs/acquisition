@@ -1,9 +1,11 @@
 # interlock-2 — Every ordering in small worlds, written unseen
 
 Step 2 of `interlock-design.md` (#595), and a blind one: its author
-reads the interlock's interface and never its body. The second cut:
+reads the interlock's interface and never its body. The third cut:
 the first (`b40ccaa6b`) was reviewed cold
-(`roadmap/reviews/interlock-2-brief-b40ccaa6.md`).
+(`roadmap/reviews/interlock-2-brief-b40ccaa6.md`), and decision 5
+follows what step 1's build found
+(`roadmap/reviews/interlock-1-ad019b95.md`, finding 1).
 
 ## Goal
 
@@ -11,7 +13,7 @@ A search in the pacing crate's tests takes the interlock through
 every ordering of events in a few small worlds and finds no state
 where it let a send start within 200 ms of another, beside an open
 send on a counter a report had named for both, or that the model
-refuses outside the one excuse below. Bugs put into the interlock
+refuses outside the excuses below. Bugs put into the interlock
 are each found by it. The simulation samples; this counts.
 
 ## What you read, and what you do not
@@ -62,12 +64,18 @@ its results, never the source.
    after the server counted it; it is lost before. Where the fates
    outgrow the time allowed, the cut is named in the module's doc
    with what it leaves out.
-5. **The one excuse** is the design's: a counted send started on an
-   endpoint for which no report had been heard, which the search
-   knows since it makes every `heard` call. It is excused a refusal
-   and a shared counter, and each world's count of it is printed. A
-   remap or a reshape the search itself makes excuses the sends it
-   reaches before the next report, and nothing after.
+5. **The excuses** are the lines of the judge's own "What it does
+   not hold" (its module doc; the design's list), each written here
+   from its line and the model, never from the simulation's code. A
+   send on an endpoint for which no report had been heard, which the
+   search knows since it makes every `heard` call: counted, it is
+   excused a refusal and a shared counter; a probe, a refusal inside
+   a restriction. A restriction only `Retry-After` told. What a
+   refusal whose answer never came restricted, until a later
+   request's report. A report rule 7 dropped. Each world prints its
+   count of each by name. A remap or a reshape the search itself
+   makes excuses the sends it reaches before the next report, and
+   nothing after.
 6. **The worlds**, each with every way a bucket can start that the
    model allows: one route under an `Account` rule; two routes
    sharing a policy with two windows; two accounts under an `Ip`
