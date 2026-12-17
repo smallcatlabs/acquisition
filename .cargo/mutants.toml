@@ -12,9 +12,10 @@
 # Each mutant is judged by the daemon package's own tests, the lowest crate
 # that holds the choke point (C122, a behaviour pinned once at the
 # lowest crate that holds it); the limiter and the header grammar are the
-# pacing crate's (`crates/acquisition-pacing`), whose spec is still the
-# daemon's `ratelimit/tests/spec.rs` and which has no test of its own
-# (#594). A mutant those tests miss is pinned there as
+# pacing crate's (`crates/acquisition-pacing`), judged by its simulation
+# (`tests/sim/`) beside the tables of the daemon's
+# `ratelimit/tests/spec.rs` (C33, the spec is tables and a simulation).
+# A mutant those tests miss is pinned there as
 # a test, or listed below with its reason or issue; where it lives because
 # nothing reads the code it changes, that code is removed. A mutant that hangs the
 # suite (a step that never starts a send) is reported as a timeout, and counts as
@@ -24,8 +25,8 @@
 # too, and judged by the daemon's tests beside its own: the daemon's spec
 # holds its real-wiring tests (the seam's table on the wire, the 3xx, the
 # truncated bodies). `test_package`, cargo-mutants 27.1.0's option for
-# testing other packages, runs both packages' tests for the baseline and
-# for every mutant, the daemon's and the pacing crate's mutants included.
+# testing other packages, runs the three packages' tests for the baseline
+# and for every mutant, whichever crate's file it is in.
 
 examine_globs = [
     "crates/acquisition-daemon/src/ratelimit.rs",
@@ -38,7 +39,11 @@ examine_globs = [
     "crates/acquisition-daemon/src/provider.rs",
     "crates/acquisition-daemon/src/auth.rs",
 ]
-test_package = ["acquisition-daemon", "acquisition-transport"]
+test_package = [
+    "acquisition-daemon",
+    "acquisition-pacing",
+    "acquisition-transport",
+]
 test_tool = "nextest"
 
 # The mutants the daemon's tests cannot tell apart, each with its reason.

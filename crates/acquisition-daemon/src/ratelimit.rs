@@ -10,7 +10,8 @@
 //! header-driven limits are too specific for an off-the-shelf policy; no
 //! rate-limit crate stands in for it. What it promises is invariant 2's
 //! (the headers are the source of truth), held by the tables of
-//! `ratelimit/tests/spec.rs` (C33, the spec is tables).
+//! `ratelimit/tests/spec.rs` and the pacing crate's simulation (C33, the
+//! spec is tables and a simulation).
 //!
 //! Source of truth for every rule here is `docs/design/network-ground-truth.md`,
 //! cited by claim number (N…/Q…/P-…). The limiter learns from GGG's

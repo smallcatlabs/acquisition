@@ -1,0 +1,10 @@
+# golden timeline/steady_pacing_against_two_windows: eight jobs against 3 per 4 s and 5 per 15 s; a full window is waited out from its report, and the server frees it sooner. Regenerate under ACQ_UPDATE_FIXTURES=1 and read the diff.
+                        0s                  5s                  10s                 15s                 20s                 25s                 30s                 35s
+                        |   '   '   '   '   |   '   '   '   '   |   '   '   '   '   |   '   '   '   '   |   '   '   '   '   |   '   '   '   '   |   '   '   '   '   |   '
+stash@a out             H=G==G==G===~~~~~~~~~~~~~~~G==G==~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~G==G==G===
+    in                    +  +  + +                  +  +                                                              +  + +
+p0 Account a 3/4s       _____11222##########222111___1112222222222222111_______________________________________________11222##
+p0 Account a 5/15s      _____112223333333333333333333444################################4443332222222222222222222111___1122233
+out: H HEAD sent  G GET sent  = unanswered  . job waiting  ~ the limiter says wait
+in:  + headers came  ! 429  ? 503 with no header  x no answer, cut at its deadline
+a window: the server's own count as each column starts, _ none, # full

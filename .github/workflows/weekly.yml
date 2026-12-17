@@ -15,6 +15,13 @@ name: Weekly
 # uploaded whatever the outcome. Nothing here talks to GGG: the daemon's
 # tests send to local servers only.
 #
+# The pacing simulation's seeds past the gate's thousand, on the first
+# shard's runner once its mutants are done: 100,000 from this run's
+# number times 100,000, so no two runs share a seed, optimized, since
+# nextest cuts an unoptimized batch of that size at its two minutes. A
+# seed that fails prints itself and the command that reruns it; it is
+# filed `trigger:ci` and kept in `tests/sim/seeds.rs`.
+#
 # The breakers of `tools/sign-acqd.sh`, which every live driver's
 # preflight runs, on the one platform with `codesign`: no runner has the
 # owner's identity, so they stage the refusals and skip the
@@ -78,6 +85,12 @@ jobs:
           name: mutants-shard-${{ matrix.shard }}
           path: mutants.out
           if-no-files-found: error
+
+      - name: The pacing simulation, 100,000 seeds from this run's number
+        if: ${{ !cancelled() && matrix.shard == 0 }}
+        run: |
+          export SIM_FROM=$(( GITHUB_RUN_NUMBER * 100000 )) SIM_SEEDS=100000
+          cargo test --locked --release -p acquisition-pacing --test main every_seed_holds -- --nocapture
 
   sign-acqd:
     runs-on: macos-latest

@@ -5,6 +5,9 @@ edition.workspace = true
 license.workspace = true
 publish.workspace = true
 repository.workspace = true
+# One test binary of modules (`tests/main.rs`, C122), named below, never
+# discovered.
+autotests = false
 
 # The rate limiter's arithmetic and the header grammar, with no I/O (C1):
 # every input is a value and every instant is the caller's. It links the
@@ -16,3 +19,7 @@ repository.workspace = true
 acquisition-protocol = { path = "../acquisition-protocol" }
 serde.workspace = true
 serde_json.workspace = true
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
