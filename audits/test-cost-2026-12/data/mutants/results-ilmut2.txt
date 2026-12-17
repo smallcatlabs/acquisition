@@ -1,0 +1,8 @@
+## I10
+  exhaustive: NOT CAUGHT
+  wall 187.5s
+  sim (correct limiter, interlock on, 10k seeds): {} {} | 429-unchanged 0
+## I8+I9
+  exhaustive: EXH 0 W1 one route, Account 2 per 1 s bucket 1 offset 0: 13432 states, 7100 leaves, 9644 starts tried, depth 16 ticks, 67.74ms FAIL 429: send #7 r@a GET arrived at tick 13 with 2 of 2 per 1s on (0, Account, "a")
+  wall 8.2s
+  sim (correct limiter, interlock on, 10k seeds): {} {} | 429-unchanged 0

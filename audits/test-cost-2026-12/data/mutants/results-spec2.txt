@@ -1,0 +1,27 @@
+## M6 count HEADs
+  spec: HUNG (killed at 300 s; tests finished before the hang are not reported)
+## M7 busy by the lane a send started on, not its route's lane now
+  spec: HUNG (killed at 300 s; tests finished before the hang are not reported)
+## M8 headerless answer treated as uncounted
+  spec.rs: 7 of 78 failed: ['c219_a_held_bodys_report_is_dated_at_its_headers_and_its_lost_report_at_its_end', 'c219_a_pair_at_one_instant_is_counted_once_and_a_maximum_count_saturates', 'c219_a_report_naming_another_policy_moves_its_route_and_counts_the_send_where_it_started', 'c219_the_rules_age_from_their_report_and_a_send_with_none_moves_only_the_wait', 'n6_same_policy_name_shares_counters_across_endpoints', 'n9_a_new_shape_replaces_the_report_and_keeps_the_sends_since', 'pacing_table']
+  wall incl. build 8.7s
+## M8b headerless answer dropped from the count
+  spec.rs: 15 of 78 failed: ['c219_a_held_bodys_report_is_dated_at_its_headers_and_its_lost_report_at_its_end', 'c219_a_pair_at_one_instant_is_counted_once_and_a_maximum_count_saturates', 'c219_a_report_naming_another_policy_moves_its_route_and_counts_the_send_where_it_started', 'c219_is_live_while_a_wait_runs_or_a_send_is_unanswered', 'c219_the_rules_age_from_their_report_and_a_send_with_none_moves_only_the_wait', 'c220_a_2xx_with_unusable_headers_keeps_its_body_and_names_its_failure', 'every_landed_429_with_an_unusable_retry_after_is_terminal', 'headerless_503_on_an_established_policy_paces_as_if_counted', 'headerless_counted_response_paces_as_if_counted', 'malformed_observation_never_erases_a_known_policy', 'n6_same_policy_name_shares_counters_across_endpoints', 'n9_a_new_shape_replaces_the_report_and_keeps_the_sends_since', 'pacing_table', 'retryable_429_records_before_classification_despite_bad_policy', 'transport_failure_on_an_established_policy_paces_as_if_counted']
+  wall incl. build 8.6s
+## M9 an older report replaces a newer
+  spec.rs: 0 of 78 failed: []
+  wall incl. build 7.3s
+## M10 no busy rule
+  spec.rs: 7 of 78 failed: ['c222_a_busy_lane_refuses_and_another_admits', 'c222_a_moved_route_holds_its_new_lane_until_its_body_ends', 'c222_a_report_that_moves_a_route_moves_its_send_with_it', 'c222_each_send_holds_its_lane_until_its_body_completes', 'c222_the_next_send_on_a_lane_meets_the_closure_its_predecessor_made', 'c223_a_heads_report_holds_its_lane_until_its_body_ends', 'c223_two_sends_on_one_route_behind_a_held_head_body_go_head_get_get']
+  wall incl. build 6.6s
+## M11 after the window's period, unanswered not counted
+  spec.rs: 1 of 78 failed: ['pacing_table']
+  wall incl. build 6.2s
+## M12 report dated at handoff not headers (pacing basis = report's send)
+  spec.rs: 13 of 78 failed: ['account_rules_are_paced_per_account', 'c219_a_full_report_holds_its_window_from_when_it_came', 'c219_a_held_bodys_report_is_dated_at_its_headers_and_its_lost_report_at_its_end', 'c219_a_lost_send_ends_at_its_cut_and_the_next_report_replaces_the_count', 'c219_the_discovery_overlap_admits_at_most_one_send_over', 'c219_the_eta_lets_a_below_limit_count_expire_before_a_simulated_send', 'eta_counts_reported_hits_the_local_history_never_saw', 'eta_follows_a_lower_reported_count_down', 'eta_simulates_the_pacing_rule_forward', 'n23_a_heads_full_report_holds_the_window_whoever_filled_it', 'observe_and_wait_for_are_total_at_and_above_deadline_bounds', 'pacing_table', 'the_eta_frees_a_full_window_at_its_report_time_plus_period_and_margin']
+  wall incl. build 6.4s
+## M13 Ip rules keyed per account
+  spec.rs: 2 of 78 failed: ['ip_rules_share_state_across_accounts', 'mixed_scope_and_accountless_sends_use_the_shared_state']
+  wall incl. build 7.0s
+## M14 a 2xx route's report not followed when the policy name changes
+  spec: HUNG (killed at 300 s; tests finished before the hang are not reported)

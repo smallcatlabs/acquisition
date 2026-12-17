@@ -1,0 +1,28 @@
+[package]
+name = "acquisition-pacing"
+version = "0.0.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+autotests = false
+
+# The rate-limit kernel as a prototype: the header grammar, the
+# limiter's arithmetic and an interlock, with no I/O. Every input is a
+# value and every instant is the caller's `now`; no runtime, no HTTP
+# client, no store.
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+# the dashboard's view types (`statuses`, `project`) only
+acquisition-protocol = { path = "../../../../crates/acquisition-protocol" }
+
+[dev-dependencies]
+expect-test = "1"
+
+[[test]]
+name = "main"
+path = "tests/main.rs"
+
+# Stands alone: never a member of the workspace above it.
+[workspace]

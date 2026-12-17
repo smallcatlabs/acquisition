@@ -1,0 +1,45 @@
+## M1 ignore sends-since in the wait
+  mixed=0 interlock=1: {} {} | 429-unchanged 0 | spacing 0 lane 115 full 22541 unlearned 0 head-instead 2962
+  mixed=1 interlock=1: {} {} | 429-unchanged 0 | spacing 0 lane 161 full 23429 unlearned 0 head-instead 3471
+## M2 off-by-one on a window's max
+  mixed=0 interlock=1: {} {} | 429-unchanged 0 | spacing 0 lane 109 full 448428 unlearned 0 head-instead 2949
+  mixed=1 interlock=1: {} {} | 429-unchanged 0 | spacing 0 lane 155 full 493590 unlearned 0 head-instead 3483
+## M3 drop REPORT_MARGIN
+  mixed=0 interlock=1: {} {} | 429-unchanged 0 | spacing 0 lane 86 full 130913 unlearned 0 head-instead 2937
+  mixed=1 interlock=1: {} {} | 429-unchanged 0 | spacing 0 lane 125 full 134358 unlearned 0 head-instead 3468
+## M4 spacing 199 ms
+  mixed=0 interlock=1: {} {} | 429-unchanged 0 | spacing 182303 lane 99 full 7313 unlearned 0 head-instead 3023
+  mixed=1 interlock=1: {} {} | 429-unchanged 0 | spacing 231275 lane 129 full 9266 unlearned 0 head-instead 3619
+## M5 ignore a lower reported count
+  mixed=0 interlock=1: {"liveness": 643} {"liveness": 18} | 429-unchanged 0 | spacing 0 lane 85 full 5719 unlearned 0 head-instead 2943
+  mixed=1 interlock=1: {"liveness": 570} {"liveness": 18} | 429-unchanged 0 | spacing 0 lane 151 full 6552 unlearned 0 head-instead 3484
+## M6 count HEADs
+  mixed=0 interlock=1: {} {} | 429-unchanged 0 | spacing 0 lane 98 full 8251 unlearned 0 head-instead 2952
+  mixed=1 interlock=1: {} {} | 429-unchanged 0 | spacing 0 lane 134 full 9666 unlearned 0 head-instead 3473
+## M7 busy by the lane a send started on, not its route's lane now
+  mixed=0 interlock=1: {} {} | 429-unchanged 0 | spacing 0 lane 34960 full 7822 unlearned 0 head-instead 2976
+  mixed=1 interlock=1: {} {} | 429-unchanged 0 | spacing 0 lane 40661 full 9682 unlearned 0 head-instead 3495
+## M8 headerless answer treated as uncounted
+  mixed=0 interlock=1: {} {} | 429-unchanged 0 | spacing 0 lane 100 full 19532 unlearned 0 head-instead 2957
+  mixed=1 interlock=1: {} {} | 429-unchanged 0 | spacing 0 lane 137 full 21788 unlearned 0 head-instead 3481
+## M8b headerless answer dropped from the count
+  mixed=0 interlock=1: {} {} | 429-unchanged 0 | spacing 0 lane 103 full 32357 unlearned 0 head-instead 2955
+  mixed=1 interlock=1: {} {} | 429-unchanged 0 | spacing 0 lane 135 full 33585 unlearned 0 head-instead 3473
+## M9 an older report replaces a newer
+  mixed=0 interlock=1: {} {} | 429-unchanged 0 | spacing 0 lane 97 full 9210 unlearned 0 head-instead 2950
+  mixed=1 interlock=1: {} {} | 429-unchanged 0 | spacing 0 lane 138 full 10844 unlearned 0 head-instead 3463
+## M10 no busy rule
+  mixed=0 interlock=1: {} {} | 429-unchanged 0 | spacing 0 lane 824609 full 10817 unlearned 0 head-instead 3000
+  mixed=1 interlock=1: {} {} | 429-unchanged 0 | spacing 0 lane 919765 full 12083 unlearned 0 head-instead 3568
+## M11 after the window's period, unanswered not counted
+  mixed=0 interlock=1: {} {} | 429-unchanged 0 | spacing 0 lane 113 full 8266 unlearned 0 head-instead 2952
+  mixed=1 interlock=1: {} {} | 429-unchanged 0 | spacing 0 lane 176 full 9681 unlearned 0 head-instead 3473
+## M13 Ip rules keyed per account
+  mixed=0 interlock=1: {} {} | 429-unchanged 0 | spacing 0 lane 96660 full 49705 unlearned 0 head-instead 2975
+  mixed=1 interlock=1: {} {} | 429-unchanged 0 | spacing 0 lane 200939 full 96994 unlearned 0 head-instead 3499
+## M14 a 2xx route's report not followed when the policy name changes
+  mixed=0 interlock=1: {} {} | 429-unchanged 0 | spacing 0 lane 1107 full 8657 unlearned 0 head-instead 2952
+  mixed=1 interlock=1: {} {} | 429-unchanged 0 | spacing 0 lane 1215 full 10231 unlearned 0 head-instead 3473
+## M12 report dated at handoff not headers (pacing basis = report's send)
+  mixed=0 interlock=1: {} {} | 429-unchanged 0 | spacing 0 lane 97 full 195597 unlearned 0 head-instead 2935
+  mixed=1 interlock=1: {} {} | 429-unchanged 0 | spacing 0 lane 136 full 205194 unlearned 0 head-instead 3457

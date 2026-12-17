@@ -1,0 +1,60 @@
+## M1 ignore sends-since in the wait
+  sim: seed 19: 429: #45 on r1 went over a limit the client had been told of (at 323642 ms) | after 20 seeds, 10.520741ms
+  timelines failing: []
+  wall incl. build 0.8s
+## M2 off-by-one on a window's max
+  sim: seed 0: 429: #9 on r0 went over a limit the client had been told of (at 33892 ms) | after 1 seeds, 297.476µs
+  timelines failing: ['a_headerless_503_and_a_lost_answer_stay_counted', 'steady_pacing_against_two_windows', 'two_routes_share_a_window_that_fills_and_reopens']
+  wall incl. build 1.2s
+## M3 drop REPORT_MARGIN
+  sim: NOT CAUGHT (all seeds pass)
+  timelines failing: ['steady_pacing_against_two_windows', 'a_headerless_503_and_a_lost_answer_stay_counted', 'two_routes_share_a_window_that_fills_and_reopens']
+  wall incl. build 40.9s
+## M4 spacing 199 ms
+  sim: seed 1: spacing: a start at 82851 ms, 199 ms after the last (at 82851 ms) | after 2 seeds, 280.762µs
+  timelines failing: ['two_routes_share_a_window_that_fills_and_reopens']
+  wall incl. build 1.0s
+## M5 ignore a lower reported count
+  sim: seed 18: liveness: job 0 not sent by its bound 160137 ms (at 161339 ms) | after 19 seeds, 9.042164ms
+  timelines failing: ['steady_pacing_against_two_windows', 'two_routes_share_a_window_that_fills_and_reopens']
+  wall incl. build 2.3s
+## M6 count HEADs
+  sim: NOT CAUGHT (all seeds pass)
+  timelines failing: []
+  wall incl. build 42.6s
+## M7 busy by the lane a send started on, not its route's lane now
+  sim: seed 0: one send per lane: #1 on r0@a starts while #0 on r0@a is unanswered on lane p1@a (at 21459 ms) | after 1 seeds, 128.352µs
+  timelines failing: ['a_headerless_503_and_a_lost_answer_stay_counted', 'two_routes_share_a_window_that_fills_and_reopens', 'steady_pacing_against_two_windows']
+  wall incl. build 1.3s
+## M8 headerless answer treated as uncounted
+  sim: seed 3: 429: #7 on r2 went over a limit the client had been told of (at 60867 ms) | after 4 seeds, 1.194697ms
+  timelines failing: ['a_headerless_503_and_a_lost_answer_stay_counted']
+  wall incl. build 1.7s
+## M8b headerless answer dropped from the count
+  sim: seed 3: 429: #7 on r2 went over a limit the client had been told of (at 60867 ms) | after 4 seeds, 1.184125ms
+  timelines failing: ['a_headerless_503_and_a_lost_answer_stay_counted']
+  wall incl. build 1.6s
+## M9 an older report replaces a newer
+  sim: seed 56441: strict: #3 on r1 answered 429 in a run with no fault (at 20927 ms) | after 56442 seeds, 22.358574188s
+  timelines failing: []
+  wall incl. build 23.6s
+## M10 no busy rule
+  sim: seed 0: one send per lane: #5 on r0@a starts while #4 on r0@a is unanswered on lane p1@a (at 20832 ms) | after 1 seeds, 170.612µs
+  timelines failing: ['a_headerless_503_and_a_lost_answer_stay_counted', 'steady_pacing_against_two_windows', 'two_routes_share_a_window_that_fills_and_reopens']
+  wall incl. build 1.1s
+## M11 after the window's period, unanswered not counted
+  sim: NOT CAUGHT (all seeds pass)
+  timelines failing: []
+  wall incl. build 40.4s
+## M13 Ip rules keyed per account
+  sim: seed 10: one send per lane: #9 on r0@c starts while #6 on r1 is unanswered on lane p0 (at 38668 ms) | after 11 seeds, 9.19708ms
+  timelines failing: []
+  wall incl. build 1.4s
+## M14 a 2xx route's report not followed when the policy name changes
+  sim: seed 346: one send per lane: #25 on r1@a starts while #24 on r0@a is unanswered on lane p1@a (at 80309 ms) | after 347 seeds, 185.098657ms
+  timelines failing: []
+  wall incl. build 1.6s
+## M12 report dated at handoff not headers (pacing basis = report's send)
+  sim: seed 3: 429: #5 on r0 went over a limit the client had been told of (at 57214 ms) | after 4 seeds, 1.14605ms
+  timelines failing: ['a_headerless_503_and_a_lost_answer_stay_counted', 'two_routes_share_a_window_that_fills_and_reopens', 'steady_pacing_against_two_windows']
+  wall incl. build 1.3s
