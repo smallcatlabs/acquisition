@@ -1,0 +1,97 @@
+name: Breakers
+
+# The checks' own breakers: each breaks what a check guards and requires
+# the check to refuse it by name, so a check that stopped refusing — one
+# that passes everything — fails here. Not in the gate: they change
+# rarely, and arch-check-breakers.sh edits the working tree's manifests
+# and restores them on exit, safe in a clean checkout and not under a
+# session's edits.
+#
+# They run when what they test changes, and weekly (#592): on a push or a
+# pull request that touches a check or a tool, a hook, a workflow, the
+# mutation run's file or a manifest, on Mondays, and on request. As a
+# job of the Linux gate they had become the slowest part of every push,
+# and every red run of them on record was a case's own anchor gone stale
+# under a product change, never a check that had stopped refusing. Most
+# cases anchor on product lines the paths below do not watch, so a case
+# that goes stale that way shows red on Monday or at the next push that
+# does touch one, whichever is first.
+#
+# No concurrency group, unlike the gates: a newer push must never cancel
+# the one run a change to a check gets.
+#
+# sign-acqd-breakers.sh is not here: it needs macOS's codesign, and runs
+# weekly on macOS (weekly.yml, `sign-acqd`).
+on:
+  push:
+    paths:
+      - "tools/**"
+      - ".githooks/**"
+      - ".github/**"
+      - ".cargo/mutants.toml"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "crates/*/Cargo.toml"
+  pull_request:
+    paths:
+      - "tools/**"
+      - ".githooks/**"
+      - ".github/**"
+      - ".cargo/mutants.toml"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "crates/*/Cargo.toml"
+  workflow_dispatch:
+  schedule:
+    - cron: "0 5 * * 1"
+
+jobs:
+  # As the gate job (C155), on the pool's second runner, so the two run
+  # side by side and the gate's target directory stays the gate's.
+  breakers:
+    runs-on: ${{ (vars.SELF_HOSTED_LINUX == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main') && fromJSON('["self-hosted", "linux", "x64", "acq-breakers"]') || 'ubuntu-latest' }}
+    steps:
+      # The whole history: docs-check.sh refuses a cited commit it cannot
+      # find, and a shallow clone holds one commit.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      # cargo metadata reads the graph the dependency guard checks; nothing
+      # is built.
+      - name: Install the pinned toolchain
+        run: rustup toolchain install
+
+      # Every breaker after the first runs after a red one too
+      # (`!cancelled()`), as in the gate job, so one red breaker hides
+      # none; any red step still fails the job.
+      - name: The registry check's breakers
+        run: tools/bothy-breakers.sh
+
+      - name: The preflight's breakers
+        if: ${{ !cancelled() }}
+        run: tools/preflight-breakers.sh
+
+      - name: The docs check's breakers
+        if: ${{ !cancelled() }}
+        run: tools/docs-check-breakers.sh
+
+      - name: The commit hooks' breakers
+        if: ${{ !cancelled() }}
+        run: tools/githooks-breakers.sh
+
+      - name: The architecture check's breakers
+        if: ${{ !cancelled() }}
+        run: tools/arch-check-breakers.sh
+
+      - name: The trade check's breakers
+        if: ${{ !cancelled() }}
+        run: tools/trade-check-breakers.sh
+
+      - name: The gate's breakers
+        if: ${{ !cancelled() }}
+        run: tools/gate-breakers.sh
+
+      - name: The mutants comparison's breakers
+        if: ${{ !cancelled() }}
+        run: tools/mutants-compare-breakers.sh

@@ -16,7 +16,7 @@
 # signal it gets) and a stand-in `acq` (it answers `daemon status --json`
 # with that pid, records each `daemon stop` and carries it to the
 # stand-in, and reads a case's queue); and the queue a run's first
-# daemon would resume. CI runs this (gate-linux.yml); a few seconds.
+# daemon would resume. CI runs this (breakers.yml); a few seconds.
 set -uo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)
 work=$(mktemp -d)

@@ -27,8 +27,8 @@
 # as a refusal.
 #
 # Run it by hand when tools/mutants-compare.py, weekly.yml's shard split
-# or cargo-mutants' version changes; CI runs it in the gate workflow's
-# breakers job. Reads only the tree; writes only its scratch directory.
+# or cargo-mutants' version changes; CI runs it in the breakers
+# workflow. Reads only the tree; writes only its scratch directory.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
