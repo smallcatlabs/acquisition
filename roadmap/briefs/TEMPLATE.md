@@ -23,8 +23,8 @@ registry line passes `python3 -I tools/bothy.py check` first.
 
 The last push's CI: each gate's run on `main` (`gh run list --branch
 main --workflow "Gate (Linux)" --limit 1`, the same for `Gate
-(Windows)`) and the last `Breakers` run, which not every push has, by
-its id and conclusion. A red run is this step's first
+(Windows)` and for `Breakers`, which not every push runs), by its id
+and conclusion. A red run is this step's first
 concern or is filed, and the brief says which; a run still in progress
 is named, and the step goes on.
 
