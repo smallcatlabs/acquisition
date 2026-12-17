@@ -34,6 +34,9 @@ serde.workspace = true
 serde_json.workspace = true
 anyhow.workspace = true
 acquisition-protocol = { path = "../acquisition-protocol" }
+# The limiter's arithmetic and the header grammar, with no I/O (C1): the
+# choke point calls it under its lock and on its clock.
+acquisition-pacing = { path = "../acquisition-pacing" }
 acquisition-store = { path = "../acquisition-store" }
 # The one production transport, which alone links an HTTP client (C1,
 # C161): the daemon names no reqwest in its production build.

@@ -10,6 +10,7 @@ use crate::daemon::*;
 /// The check of a send no test cancels (C25).
 pub(super) use crate::ratelimit::ALWAYS;
 use crate::ratelimit::Clock;
+use crate::ratelimit::PolicyFromHeaders;
 use acquisition_transport::Transport;
 use std::collections::HashSet;
 use std::future::Future;
