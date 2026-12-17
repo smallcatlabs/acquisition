@@ -442,6 +442,11 @@ are.
 Decisions 3 to 8 change rulings, which are his; `reports/root.md`
 section (d) lists each ruling a shift touches.
 
+Each is filed as an issue labelled `trigger:ruling`, in the table's
+order: [#591](https://github.com/smallcatlabs/acquisition/issues/591), [#592](https://github.com/smallcatlabs/acquisition/issues/592), [#594](https://github.com/smallcatlabs/acquisition/issues/594), [#595](https://github.com/smallcatlabs/acquisition/issues/595), [#596](https://github.com/smallcatlabs/acquisition/issues/596), [#597](https://github.com/smallcatlabs/acquisition/issues/597),
+[#598](https://github.com/smallcatlabs/acquisition/issues/598), and the eighth as two, [#599](https://github.com/smallcatlabs/acquisition/issues/599) for the surface pins and
+[#600](https://github.com/smallcatlabs/acquisition/issues/600) for the budget. The mixed-scope defect below is [#593](https://github.com/smallcatlabs/acquisition/issues/593).
+
 ## What this did not establish
 
 - The deletion figures are a census by reading and counting, with one
@@ -465,9 +470,8 @@ section (d) lists each ruling a shift touches.
 
 ## Found in passing
 
-- **The mixed-scope defect** above. Latent today. It wants an issue
-  labelled `trigger:ruling`, since the fix is a choice about how state
-  is keyed. Reproduce in `poc/acquisition-pacing`:
+- **The mixed-scope defect** above. Latent today. It is filed as
+  [#593](https://github.com/smallcatlabs/acquisition/issues/593), since the fix is a choice about how state is keyed. Reproduce in `poc/acquisition-pacing`:
   `SIM_MIXED=1 SIM_SEED=47 cargo test simulation`.
 - **AGENTS.md's invariant 3 cites two names that are not test
   functions.** `a_cloudflare_block_admits_nothing_and_survives_a_restart`
