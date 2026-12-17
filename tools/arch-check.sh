@@ -475,13 +475,15 @@ only_self() {  # only_self <package> <why> [<member>...]: no other member reache
     fail=1; edge_bad=1
   fi
 }
-no_member() {  # no_member <package> <why>: it reaches no other workspace member, at any depth
-  local pkg=$1 why=$2 k m n mi di path members=' ' bad='' id
+no_member() {  # no_member <package> <why> [<member>...]: it reaches no other workspace member, at any depth, but those named
+  local pkg=$1 why=$2 k m n mi di path members=' ' bad='' id allowed=' ' a
+  shift 2
   named "$pkg"
   id=$(member_id "$pkg")
+  for a in "$@"; do named "$a"; allowed+="$(member_id "$a") "; done
   while IFS=$'\t' read -r k m n mi di _; do [[ $k == closure && $mi == "$di" ]] && members+="$mi "; done <<<"$table"
   while IFS=$'\t' read -r k m n mi di path; do
-    [[ $k == closure && $mi == "$id" && $di != "$id" && $members == *" $di "* && " $bad" != *" $n "* ]] && bad+="$n "
+    [[ $k == closure && $mi == "$id" && $di != "$id" && $members == *" $di "* && $allowed != *" $di "* && " $bad" != *" $n "* ]] && bad+="$n "
   done <<<"$table"
   if [[ -n $bad ]]; then
     printf 'EDGE    %-22s links %s— %s\n' "$pkg" "$bad" "$why"
@@ -575,8 +577,8 @@ only_self acquisition-transport 'no package but acquisition-daemon links the tra
 # crate), wait on nothing (no runtime) and reach no other state (no member
 # but the protocol crate, whose status types its views build). The daemon
 # alone links it, so its one caller is the choke point's lock.
-forbid acquisition-pacing 'the pacing crate links the protocol crate alone: never a runtime, an HTTP crate or another workspace crate (C1, C15)' \
-  acquisition-daemon acquisition-client acquisition-store acquisition-plan acquisition-search acquisition-verbs acquisition-loopback acquisition-window acquisition-cli acquisition-mcp acquisition-desktop acquisition-transport reqwest tokio axum hyper
+no_member acquisition-pacing 'the pacing crate links the protocol crate alone, and no other workspace crate (C1)' acquisition-protocol
+forbid acquisition-pacing 'the pacing crate links no runtime and no HTTP crate (C1, C15)' reqwest tokio axum hyper
 only_self acquisition-pacing 'no package but acquisition-daemon links the pacing crate: the limiter is called under the choke point'"'"'s lock alone (C1)' acquisition-daemon
 http_only_through() {  # http_only_through <why>: no member reaches an HTTP client but through the transport crate
   local why=$1 kind m n path read=0 members=0 k mi di bad=''

@@ -61,9 +61,9 @@ test_tool = "nextest"
 exclude_re = [
     # A lane's report replaced by a send's equal to the one it holds:
     # each send's headers are heard once (`ChokePoint::observe`, the one
-    # production caller of `Limiter::heard`) and each send id is issued
-    # once, so no lane is offered a second report from the send whose
-    # report it already holds, and the tie is never met.
+    # caller of `Limiter::heard` a production path reaches) and each send
+    # id is issued once, so no lane is offered a second report from the
+    # send whose report it already holds, and the tie is never met.
     'limiter\.rs:592:23: replace > with >= in Limiter::take$',
     # A landing that unjudges more jobs than it could change (C227): the
     # first makes it every waiting job of any account, realm or league,
