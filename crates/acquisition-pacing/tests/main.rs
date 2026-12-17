@@ -2,5 +2,6 @@
 
 mod interlock;
 mod model;
+mod search;
 mod sim;
 mod timeline;
