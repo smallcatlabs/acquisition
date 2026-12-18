@@ -42,12 +42,7 @@ use serde_json::{Value, json};
 /// An answer with what a rewrite may change set aside: each path replaced
 /// by its term's key, the authored texts dropped, each route replaced by
 /// the ids it returns, and the blocks a reordering reorders sorted.
-fn normalized(
-    corpus: &Corpus,
-    scope: &Ids,
-    answer: &Value,
-    keys: &[String],
-) -> Result<Value, String> {
+fn normalized(corpus: &Corpus, answer: &Value, keys: &[String]) -> Result<Value, String> {
     let paths: Vec<&str> = answer["terms"]
         .as_array()
         .ok_or("an answer with no terms block")?
@@ -99,14 +94,13 @@ fn normalized(
     if let Some(zero) = fields.get_mut("zero").and_then(Value::as_object_mut) {
         zero.shift_remove("offers");
     }
-    walk(&mut out, corpus, scope, &by_path, &mut cache)?;
+    walk(&mut out, corpus, &by_path, &mut cache)?;
     Ok(out)
 }
 
 fn walk(
     value: &mut Value,
     corpus: &Corpus,
-    scope: &Ids,
     by_path: &HashMap<&str, &str>,
     cache: &mut HashMap<String, Ids>,
 ) -> Result<(), String> {
@@ -120,7 +114,7 @@ fn walk(
                 fields.shift_remove("term");
             }
             if fields.contains_key("count") {
-                let ids = members(corpus, &Value::Object(fields.clone()), scope, cache)?;
+                let ids = followed(corpus, &Value::Object(fields.clone()), cache)?;
                 fields.shift_remove("request");
                 fields.insert("ids".into(), json!(ids));
             }
@@ -138,7 +132,7 @@ fn walk(
                 fields.insert("name".into(), json!(folded));
             }
             for (name, child) in fields.iter_mut() {
-                walk(child, corpus, scope, by_path, cache)?;
+                walk(child, corpus, by_path, cache)?;
                 // what follows the order the terms were written in
                 let Value::Array(entries) = child else {
                     continue;
@@ -159,7 +153,7 @@ fn walk(
         }
         Value::Array(entries) => {
             for entry in entries {
-                walk(entry, corpus, scope, by_path, cache)?;
+                walk(entry, corpus, by_path, cache)?;
             }
         }
         _ => {}
@@ -171,7 +165,6 @@ fn walk(
 /// error.
 fn asked(
     corpus: &Corpus,
-    scope: &Ids,
     q: &Q,
     sort: &Sort,
     desc: bool,
@@ -181,7 +174,7 @@ fn asked(
     let sort = sort_text(sort, spelling);
     let request = request(&text, sort.as_deref(), desc, 50);
     match run(corpus, &request) {
-        Err(error) => refusal(corpus, scope, &error, desc).map(Err),
+        Err(error) => refusal(corpus, &error, desc).map(Err),
         Ok(answer) => {
             // transformation 11: the returned tree, sent back, is the same
             // request — the whole answer, text and paths too
@@ -195,7 +188,7 @@ fn asked(
                 ));
             }
             let keys: Vec<String> = terms(q).into_iter().map(|(key, _)| key).collect();
-            normalized(corpus, scope, &answer, &keys)
+            normalized(corpus, &answer, &keys)
                 .map(Ok)
                 .map_err(|e| format!("`{text}`: {e}"))
         }
@@ -208,7 +201,7 @@ fn asked(
 /// written with (invariant 1): each is followed — as the query it is, or
 /// as what the rows are sorted by — and compared by what it says. A
 /// reading this build refuses fails the case.
-fn refusal(corpus: &Corpus, scope: &Ids, error: &Value, desc: bool) -> Result<Value, String> {
+fn refusal(corpus: &Corpus, error: &Value, desc: bool) -> Result<Value, String> {
     if error["kind"] != "slot_of_two_rows" {
         return Ok(error.clone());
     }
@@ -218,7 +211,7 @@ fn refusal(corpus: &Corpus, scope: &Ids, error: &Value, desc: bool) -> Result<Va
         let answer = run(corpus, &request(text, None, desc, 50))
             .or_else(|_| run(corpus, &request("", Some(text), desc, 50)))
             .map_err(|e| format!("`{text}` is offered, and refused: {e}"))?;
-        followed.push(said_of(corpus, scope, &answer, true)?);
+        followed.push(said_of(corpus, &answer, true)?);
     }
     let mut out = error.clone();
     out["readings"] = json!(followed);
@@ -236,29 +229,15 @@ fn differs(a: &Value, b: &Value) -> String {
         .join("\n")
 }
 
-fn check(
-    corpus: &Corpus,
-    scope: &Ids,
-    q: &Q,
-    sort: &Sort,
-    desc: bool,
-    seed: u64,
-) -> Result<(), String> {
-    let written = asked(corpus, scope, q, sort, desc, Spelling::Authored)?;
+fn check(corpus: &Corpus, q: &Q, sort: &Sort, desc: bool, seed: u64) -> Result<(), String> {
+    let written = asked(corpus, q, sort, desc, Spelling::Authored)?;
     let text = q_text(q, Spelling::Authored);
 
     // parentheses, a doubled not, a shorthand: the same answer or the same
     // error, word for word
     let plain = normal(q);
     let plain_text = q_text(&plain, Spelling::Explicit);
-    let flattened = asked(
-        corpus,
-        scope,
-        &plain,
-        &sort_normal(sort),
-        desc,
-        Spelling::Explicit,
-    )?;
+    let flattened = asked(corpus, &plain, &sort_normal(sort), desc, Spelling::Explicit)?;
     match (&written, &flattened) {
         (Ok(a), Ok(b)) if a == b => {}
         (Err(a), Err(b)) if a == b => {}
@@ -285,7 +264,6 @@ fn check(
     let moved_text = q_text(&moved, Spelling::Authored);
     let reordered = asked(
         corpus,
-        scope,
         &moved,
         &sort_shuffled(sort, seed),
         desc,
@@ -324,7 +302,7 @@ fn check(
         let sort = sort_text(sort, Spelling::Authored);
         let request = request(&q_text(q, Spelling::Authored), sort.as_deref(), desc, 50);
         let answer = run(corpus, &request).map_err(|e| format!("refused: {request}: {e}"))?;
-        said_of(corpus, scope, &answer, false)
+        said_of(corpus, &answer, false)
     };
     let (one, two) = (ask(q, sort)?, ask(&beside, &sort_padded(sort, seed))?);
     if one != two {
@@ -345,8 +323,8 @@ proptest! {
     ) {
         let mut all = if anchored { anchors() } else { Vec::new() };
         all.extend(bodies.iter().map(Body::json));
-        let (corpus, scope) = fixture(all);
-        check(&corpus, &scope, &q, &sort, desc, seed).map_err(TestCaseError::fail)?;
+        let (corpus, _) = fixture(all);
+        check(&corpus, &q, &sort, desc, seed).map_err(TestCaseError::fail)?;
     }
 }
 
@@ -389,11 +367,11 @@ fn invariant_7_holds_where_a_block_is_cut() {
     for flag in flags {
         body[flag] = serde_json::json!("unread");
     }
-    let (corpus, scope) = fixture(vec![body]);
+    let (corpus, _) = fixture(vec![body]);
     let terms: Vec<Q> = flags.iter().map(|f| Q::Plain(format!("is:{f}"))).collect();
     for q in [Q::Undecided(Box::new(Q::And(terms.clone()))), Q::And(terms)] {
         for seed in 1..6 {
-            check(&corpus, &scope, &q, &Sort::None, false, seed).unwrap();
+            check(&corpus, &q, &Sort::None, false, seed).unwrap();
         }
     }
 }
@@ -427,10 +405,10 @@ fn invariant_7_holds_beside_a_padding_that_changes_the_values_compared() {
             Q::Line(G::And(vec![leaf(&format!("\"{LIFE}\"")), leaf("arg1>=3")])),
         ]),
     ];
-    let (corpus, scope) = fixture(anchors());
+    let (corpus, _) = fixture(anchors());
     for q in &cases {
         for seed in (1..6).chain([2475793989686853974]) {
-            check(&corpus, &scope, q, &Sort::None, false, seed)
+            check(&corpus, q, &Sort::None, false, seed)
                 .unwrap_or_else(|e| panic!("seed {seed}: {e}"));
         }
     }

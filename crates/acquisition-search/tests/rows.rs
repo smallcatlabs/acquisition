@@ -15,6 +15,7 @@ use acquisition_search::{
 };
 use acquisition_store::{FactsWriter, Store};
 use common::answer;
+use common::routes::{members, set};
 use common::*;
 use serde_json::{Value, json};
 
@@ -110,20 +111,6 @@ fn counts(term: &Value) -> [u64; 4] {
     ["matched", "failed", "lacked", "undecided"].map(|k| term[k]["count"].as_u64().unwrap())
 }
 
-/// The ids a count's route returns, which must be as many as it counted.
-fn follow(s: &Store, count: &Value) -> Vec<String> {
-    let mut route = count["request"].clone();
-    route["view"]["rows"]["limit"] = json!(100);
-    let request = serde_json::from_value(route).unwrap();
-    let routed = as_json(&answer(&load(s, Some("pc")), &request).unwrap());
-    assert_eq!(routed["total"]["matched"], count["count"], "{count}");
-    ids(&routed)
-}
-
-fn set(ids: &[&str]) -> BTreeSet<String> {
-    ids.iter().map(|id| id.to_string()).collect()
-}
-
 fn bucket<'a>(table: &'a Value, value: &str) -> &'a Value {
     table["buckets"]
         .as_array()
@@ -205,10 +192,10 @@ fn c90_an_exact_template_names_a_mod_by_its_whole_text_or_by_a_row() {
     let a = asked(&s, &format!("\"{LIFE}\">=40"));
     let term = &a["terms"][0];
     assert_eq!(counts(term), [2, 1, 2, 2]);
-    assert_eq!(follow(&s, &term["matched"]), ["pair", "plain"]);
-    assert_eq!(follow(&s, &term["failed"]), ["ring"]);
-    assert_eq!(follow(&s, &term["lacked"]), ["taken", "thread"]);
-    assert_eq!(follow(&s, &term["undecided"]), ["long", "twice"]);
+    assert_eq!(members(&s, &term["matched"]), set(&["pair", "plain"]));
+    assert_eq!(members(&s, &term["failed"]), set(&["ring"]));
+    assert_eq!(members(&s, &term["lacked"]), set(&["taken", "thread"]));
+    assert_eq!(members(&s, &term["undecided"]), set(&["long", "twice"]));
 }
 
 /// C90 (a line's identity; retired, its rule and reason at `derive.rs`):
@@ -341,7 +328,10 @@ fn c92_a_slot_names_the_numbers_of_the_row_named() {
     let either = format!("line((\"{LIFE}\" or \"#% to Cold Resistance\") arg1>=40)");
     let a = asked(&s, &either);
     assert_eq!(ids(&a), ["pair", "plain"]);
-    assert_eq!(follow(&s, &a["terms"][0]["undecided"]), ["long", "twice"]);
+    assert_eq!(
+        members(&s, &a["terms"][0]["undecided"]),
+        set(&["long", "twice"])
+    );
 
     // the item's sum: 40 and 25
     assert_eq!(found(&format!("sum(\"{LIFE}\")=65")), ["pair"]);
@@ -350,9 +340,9 @@ fn c92_a_slot_names_the_numbers_of_the_row_named() {
     let a = asked(&s, &format!("\"{LIFE}\">=60"));
     let term = &a["terms"][0];
     assert_eq!(counts(term), [1, 2, 2, 2]);
-    assert_eq!(follow(&s, &term["failed"]), ["pair", "ring"]);
+    assert_eq!(members(&s, &term["failed"]), set(&["pair", "ring"]));
     assert_eq!(term["together"]["count"], 1);
-    assert_eq!(follow(&s, &term["together"]), ["pair"]);
+    assert_eq!(members(&s, &term["together"]), set(&["pair"]));
 
     // the largest: plain 95, pair's row 40, ring 30; long's and twice's
     // are not established, and the two others have none
@@ -874,7 +864,7 @@ fn c93_a_not_is_of_what_it_holds_read_as_it_is_read_there() {
     assert_eq!(counts(term)[3], 0);
     for kind in ["failed", "lacked"] {
         if term[kind]["count"] != 0 {
-            follow(&s, &term[kind]);
+            members(&s, &term[kind]);
         }
     }
 }
@@ -914,7 +904,7 @@ fn c95_a_number_two_alternatives_read_is_added_once() {
     assert_eq!(a["terms"][0]["together"]["count"], 0);
     let a = asked(&s, &format!("line(({either}) arg1>=42)"));
     assert_eq!(a["terms"][0]["together"]["count"], 1);
-    assert_eq!(follow(&s, &a["terms"][0]["together"]), ["two"]);
+    assert_eq!(members(&s, &a["terms"][0]["together"]), set(&["two"]));
     // what a row sorts by is the number, once
     let sorted = view(
         &s,
@@ -994,7 +984,7 @@ fn c93_a_number_that_is_either_rows_is_no_number_added_already() {
     let a = asked(&s, &format!("line((\"{LIFE}\" or template:life) arg1>=5)"));
     let term = &a["terms"][0];
     assert_eq!(counts(term), [3, 0, 2, 2]);
-    assert_eq!(follow(&s, &term["undecided"]), ["long", "twice"]);
+    assert_eq!(members(&s, &term["undecided"]), set(&["long", "twice"]));
     assert_eq!(term["together"]["count"], 0);
 }
 
@@ -1142,23 +1132,26 @@ fn c97_the_vocabulary_counts_a_template_as_its_term_matches() {
     );
     // every row's route returns what it counted, its kinds' too
     for b in table["buckets"].as_array().unwrap() {
-        follow(&s, b);
+        members(&s, b);
         for kind in b["sources"].as_array().into_iter().flatten() {
-            follow(&s, kind);
+            members(&s, kind);
         }
         for kind in b["flags"].as_array().into_iter().flatten() {
-            follow(&s, kind);
+            members(&s, kind);
         }
     }
     let all = bucket(table, ALL_RES);
     assert_eq!(all["term"], format!("line(\"{ALL_RES}\")"));
-    assert_eq!(follow(&s, all), ["ring", "thread"]);
+    assert_eq!(members(&s, all), set(&["ring", "thread"]));
     assert_eq!(
         all["slots"],
         json!([{ "slot": "arg1", "min": -17, "max": 12 }])
     );
     let life = bucket(table, LIFE);
-    assert_eq!(follow(&s, life), ["long", "pair", "plain", "ring", "twice"]);
+    assert_eq!(
+        members(&s, life),
+        set(&["long", "pair", "plain", "ring", "twice"])
+    );
     // pair's 25 and plain's 95, a row's 40 between; long's and twice's
     // were not read
     assert_eq!(
@@ -1166,7 +1159,7 @@ fn c97_the_vocabulary_counts_a_template_as_its_term_matches() {
         json!([{ "slot": "arg1", "min": 25, "max": 95, "incomplete": true }])
     );
     assert_eq!(life["flags"][0]["kind"], "crafted");
-    assert_eq!(follow(&s, &life["flags"][0]), ["pair"]);
+    assert_eq!(members(&s, &life["flags"][0]), set(&["pair"]));
     assert_eq!(life["sources"][0]["count"], 5);
     // a mod's own row reads the mod's numbers in order
     assert_eq!(
@@ -1192,7 +1185,7 @@ fn c97_the_vocabulary_counts_a_template_as_its_term_matches() {
     );
     for b in table["buckets"].as_array().unwrap() {
         if b["bucket"] != "computed" {
-            follow(&s, b);
+            members(&s, b);
         }
     }
     // narrowed by a pattern whose ends are the whole text's: the template
@@ -1201,7 +1194,10 @@ fn c97_the_vocabulary_counts_a_template_as_its_term_matches() {
     let a = view(&s, "", json!({ "counts": { "keys": ["line~^#% to all"] } }));
     let table = &a["view"]["counts"]["tables"][0];
     assert_eq!(shape(table), shaped(&[(ALL_RES, 2), ("(none)", 6)]));
-    assert_eq!(follow(&s, bucket(table, ALL_RES)), ["ring", "thread"]);
+    assert_eq!(
+        members(&s, bucket(table, ALL_RES)),
+        set(&["ring", "thread"])
+    );
 }
 
 /// C100, invariant 2: a quoted template resolves to itself and lists

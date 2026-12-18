@@ -19,6 +19,7 @@ use acquisition_search::price::SiteGap;
 use acquisition_search::{Request, describe, parse_query};
 use acquisition_store::{FactsWriter, Store};
 use common::answer;
+use common::routes::members;
 use common::*;
 use serde_json::{Value, json};
 
@@ -50,24 +51,6 @@ fn counts(a: &Value, path: &str) -> (u64, u64, u64, u64) {
         .unwrap();
     let n = |k: &str| t[k]["count"].as_u64().unwrap();
     (n("matched"), n("failed"), n("lacked"), n("undecided"))
-}
-
-/// The ids a count's route returns, over the realm it names: as many as
-/// it counted (invariant 4).
-fn members(s: &Store, counted: &Value) -> BTreeSet<String> {
-    let n = counted["count"].as_u64().unwrap();
-    let Some(route) = counted.get("request") else {
-        assert_eq!(n, 0, "a count with no route: {counted}");
-        return BTreeSet::new();
-    };
-    let mut route = route.clone();
-    route["view"]["rows"]["limit"] = json!(100);
-    let realm = route["scope"]["realm"].as_str().unwrap().to_string();
-    let request: Request = serde_json::from_value(route.clone()).unwrap();
-    let routed = as_json(&answer(&load(s, Some(&realm)), &request).unwrap());
-    let ids: BTreeSet<String> = ids(&routed).into_iter().collect();
-    assert_eq!(ids.len() as u64, n, "{route}");
-    ids
 }
 
 fn bucket<'a>(table: &'a Value, value: &str) -> Vec<&'a Value> {

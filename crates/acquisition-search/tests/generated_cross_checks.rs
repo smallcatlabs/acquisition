@@ -60,25 +60,6 @@ use common::generated::*;
 use proptest::prelude::*;
 use serde_json::{Value, json};
 
-fn term_members(
-    corpus: &Corpus,
-    scope: &Ids,
-    answer: &Value,
-) -> Result<Vec<BTreeMap<&'static str, Ids>>, String> {
-    let mut cache = HashMap::new();
-    answer["terms"]
-        .as_array()
-        .ok_or("no terms block")?
-        .iter()
-        .map(|term| {
-            ["matched", "failed", "lacked", "undecided"]
-                .into_iter()
-                .map(|kind| Ok((kind, members(corpus, &term[kind], scope, &mut cache)?)))
-                .collect()
-        })
-        .collect()
-}
-
 /// `id → sort` of every item, by the empty query: the scalar alone — what
 /// a row shows of its sort is in the item's order, which the reorderings
 /// below change.
@@ -209,8 +190,8 @@ fn a_reading_is_what_its_totals_make(corpus: &Corpus, scope: &Ids) -> Result<(),
                 common::ids(&b)
             ));
         }
-        let open = members(corpus, &a["total"]["undecided"], scope, &mut cache)?;
-        let open_other = members(corpus, &b["total"]["undecided"], scope, &mut cache)?;
+        let open = followed(corpus, &a["total"]["undecided"], &mut cache)?;
+        let open_other = followed(corpus, &b["total"]["undecided"], &mut cache)?;
         if !open_other.is_subset(&open) || (same_open && open != open_other) {
             return Err(format!(
                 "`{other}` is undecided on {open_other:?} and `{reading}` on {open:?}"
@@ -326,7 +307,7 @@ fn a_ranged_total_is_what_its_rows_make(corpus: &Corpus, scope: &Ids) -> Result<
             common::ids(&a).into_iter().collect(),
             common::ids(&b).into_iter().collect(),
         );
-        let open = members(corpus, &a["total"]["undecided"], scope, &mut cache)?;
+        let open = followed(corpus, &a["total"]["undecided"], &mut cache)?;
         let had_or_open: Ids = had.union(&open).cloned().collect();
         if !had.is_subset(&lined) || !lined.is_subset(&had_or_open) {
             return Err(format!(
@@ -341,7 +322,7 @@ fn a_ranged_total_is_what_its_rows_make(corpus: &Corpus, scope: &Ids) -> Result<
                 common::ids(&a).into_iter().collect(),
                 common::ids(&b).into_iter().collect(),
             );
-            let open = members(corpus, &b["total"]["undecided"], scope, &mut cache)?;
+            let open = followed(corpus, &b["total"]["undecided"], &mut cache)?;
             let second_or_open: Ids = second.union(&open).cloned().collect();
             if !second.is_subset(&said) || !said.is_subset(&second_or_open) {
                 return Err(format!(
@@ -357,8 +338,8 @@ fn a_ranged_total_is_what_its_rows_make(corpus: &Corpus, scope: &Ids) -> Result<
                 common::ids(&b)
             ));
         }
-        let open = members(corpus, &a["total"]["undecided"], scope, &mut cache)?;
-        let open_other = members(corpus, &b["total"]["undecided"], scope, &mut cache)?;
+        let open = followed(corpus, &a["total"]["undecided"], &mut cache)?;
+        let open_other = followed(corpus, &b["total"]["undecided"], &mut cache)?;
         if !open_other.is_subset(&open) || (same_open && open != open_other) {
             return Err(format!(
                 "`{other}` is undecided on {open_other:?} and `{total}` on {open:?}"
@@ -424,7 +405,7 @@ fn a_count_by_what_the_base_decides_accounts_for_every_match(
     for table in tables {
         let (mut listed, mut counts) = (Ids::new(), 0);
         for bucket in table["buckets"].as_array().ok_or("no buckets")? {
-            let ids = members(corpus, bucket, scope, &mut cache)
+            let ids = followed(corpus, bucket, &mut cache)
                 .map_err(|e| format!("under `{text}`: {bucket}: {e}"))?;
             counts += ids.len();
             listed.extend(ids);
@@ -658,8 +639,8 @@ fn every_occurrence_in_another_order(
     let ask = |corpus: &Corpus| run(corpus, &request(&text, None, false, scope.len().max(1)));
     if let (Ok(a), Ok(b)) = (ask(&as_given), ask(&other)) {
         let (a, b) = (
-            term_members(&as_given, &scope, &a)?,
-            term_members(&other, &scope, &b)?,
+            fours(&as_given, &a, &mut HashMap::new())?,
+            fours(&other, &b, &mut HashMap::new())?,
         );
         if a != b {
             return Err(format!(
@@ -722,8 +703,8 @@ fn every_occurrence_twice(
         let moves = moves_with_every_occurrence_twice(q);
         assert_eq!(moves.len(), terms(q).len(), "`{text}`: one rule per term");
         let (a, b) = (
-            term_members(&once, &scope, &a)?,
-            term_members(&twice, &scope, &b)?,
+            fours(&once, &a, &mut HashMap::new())?,
+            fours(&twice, &b, &mut HashMap::new())?,
         );
         for (i, moves) in moves.into_iter().enumerate() {
             if !moves && a.get(i) != b.get(i) {

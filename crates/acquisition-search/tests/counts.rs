@@ -36,6 +36,7 @@ use acquisition_search::counts::count_keys;
 use acquisition_search::{Request, describe};
 use acquisition_store::{Endpoint, FactsWriter, Store};
 use common::answer;
+use common::routes::{members, set};
 use common::*;
 use serde_json::{Value, json};
 
@@ -221,29 +222,6 @@ fn view(s: &Store, realm: &str, text: &str, view: Value) -> Result<Value, Value>
 
 fn counted(s: &Store, text: &str, keys: &[&str]) -> Value {
     view(s, "pc", text, json!({ "counts": { "keys": keys } })).unwrap()
-}
-
-fn set(ids: &[&str]) -> BTreeSet<String> {
-    ids.iter().map(|id| id.to_string()).collect()
-}
-
-/// The ids a count's route returns — run as the request it is, over the
-/// realm it names — which must be as many as it counted.
-fn members(s: &Store, counted: &Value) -> BTreeSet<String> {
-    let n = counted["count"].as_u64().unwrap();
-    let Some(route) = counted.get("request") else {
-        assert_eq!(n, 0, "a count with no route: {counted}");
-        return BTreeSet::new();
-    };
-    assert_eq!(counted["denominator"], "scope");
-    let mut route = route.clone();
-    route["view"]["rows"]["limit"] = json!(100);
-    let realm = route["scope"]["realm"].as_str().unwrap().to_string();
-    let request: Request = serde_json::from_value(route.clone()).unwrap();
-    let routed = as_json(&answer(&load(s, Some(&realm)), &request).unwrap());
-    let ids: BTreeSet<String> = ids(&routed).into_iter().collect();
-    assert_eq!(ids.len() as u64, n, "{route}");
-    ids
 }
 
 fn bucket<'a>(table: &'a Value, value: &str) -> &'a Value {
