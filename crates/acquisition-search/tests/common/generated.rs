@@ -2690,8 +2690,34 @@ pub fn fixture_with_store(bodies: Vec<Value>) -> (FactsWriter, Corpus, Ids) {
         vec![super::item("outside", "", "Iron Ring", "Rare", json!({}))],
         5,
     );
-    let corpus = super::load_with(&store, &fixture_intent(), Some("pc"));
+    // a generated world is held in full: its load to the reference, and
+    // from here on each answer the test asks for to the answer read afresh
+    let intent = fixture_intent();
+    hold_asks();
+    let corpus = super::held_to_fresh(
+        super::load_with(&store, &intent, Some("pc")),
+        &store,
+        &intent,
+    );
     (store, corpus, ids)
+}
+
+thread_local! {
+    /// Whether this test holds its asks ([`hold_asks`]).
+    static ASKS_HELD: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// From here on, each answer this test asks for through the tests' door
+/// is held whole to the answer read afresh (`super::held_afresh`). A test
+/// is one thread, under nextest and under `cargo test` alike, so one
+/// test's word holds no other's asks.
+pub fn hold_asks() {
+    ASKS_HELD.set(true);
+}
+
+/// Whether this test holds its asks ([`hold_asks`]).
+pub fn asks_held() -> bool {
+    ASKS_HELD.get()
 }
 
 /// A request in, an answer out, as JSON; an error as the JSON `--json`

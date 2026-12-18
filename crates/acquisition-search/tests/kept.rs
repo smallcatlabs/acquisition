@@ -1,10 +1,11 @@
 //! The kept form's oracle (`kept.rs`, `acquisition_store::derived`): a
 //! load through what an earlier reader kept is the load that derives
 //! every row, and reads of the store only the rows of the locations
-//! whose key moved. Every corpus any test loads is held to the reference
-//! where it is loaded (`common::held_to_fresh`: first, second and
-//! reopened); what stands here is what no other test's world reaches —
-//! the rows a load is handed, the states a kept file can be left in, and
+//! whose key moved. A corpus is held to the reference where a test holds
+//! it by name (`common::held_to_fresh`: first, second and reopened), as
+//! every generated world is and, here, each world the tests share, once;
+//! what else stands here is what no other test's world reaches — the
+//! rows a load is handed, the states a kept file can be left in, and
 //! generated sequences of ingests with a reader that skips steps.
 //!
 //! An answer is a function of the corpus and the request alone, so two
@@ -1549,5 +1550,26 @@ proptest! {
             }
         }
         read_every_way(&s, &intent, &mut held);
+    }
+}
+
+/// Each world the tests share (`common::worked`, in memory and in a file,
+/// and `common::orders`), held whole, once: its live load and its load
+/// under `all` to the reference in full (`held_to_fresh`), and over the
+/// live one the worked query and the query of everything to the answer
+/// read afresh. The tests that load these worlds for a question of their
+/// own do not hold them again
+/// (`roadmap/briefs/search-reference-check.md`, decision 5).
+#[test]
+fn each_world_the_tests_share_is_held_whole_once() {
+    generated::hold_asks();
+    let dir = tempfile::tempdir().unwrap();
+    for world in [worked(), worked_in(&dir), orders()] {
+        let intent = intent(&world);
+        let live = held_to_fresh(load_with(&world, &intent, Some("pc")), &world, &intent);
+        for query in [WORKED, ""] {
+            ask(&live, query).unwrap();
+        }
+        all_of(&world);
     }
 }
