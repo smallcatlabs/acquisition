@@ -17,9 +17,19 @@ Last brought up to date on 2026-12-18.
 - **A draft plan exists:** `plan.md`, four tracks from the inventory
   to building, with what is the owner's to decide. It is a draft, not
   a ruling, and nothing in it is on the road.
-- **Read in this order:** this file; then the two latest findings,
-  `reports/inventory-buckets.md` (what the tests do) and
-  `reports/support-code.md` (what stands beside them);
+- **Building happens in other sessions, each from a brief, each on a
+  branch of its own from `main`** (the owner, 2026-12-18). The first
+  two briefs are `roadmap/briefs/search-routes.md` and
+  `roadmap/briefs/search-reference-check.md`. Their results are on
+  their own branches, not this one.
+- **In a cloud container the gate needs a user who is not root.**
+  `tools/as-dev.sh` in this directory runs any command as one:
+  `audits/test-cost-2026-12/tools/as-dev.sh tools/gate.sh --docs`.
+- **Read in this order:** this file; `plan.md`; then the latest
+  findings, `reports/inventory-buckets.md` (what the tests do),
+  `reports/support-code.md` (what stands beside them) and
+  `reports/design-input.md` (what a world and a case as data must
+  say);
   then `reports/disclosure.md`; then `notes/` for the reasoning in
   full; then `README.md` for the first audit.
 - **The branch is green.** The full gate passed at `1b44abc64`
@@ -48,6 +58,8 @@ verified?
 | Stage three | The owner turned the question round: reason forward from the product, the code and the tests as they are, by an inventory of what the test code does. Counted by script, then every test read and sorted into six buckets by sixteen readers, a seventeenth reading a sample again | `reports/inventory-first-cut.md`, `reports/inventory-buckets.md`, `data/inventory/` |
 | Stage four | The owner on the support code: "a blind spot, and I have no intuition about what it contains and what we might do to reduce or eliminate it." Seven readers read all of it; one of its hidden costs was measured | `notes/support-code-first-thoughts.md`, `reports/support-code.md`, `reports/support/`, `data/inventory/support.csv` |
 
+| Stage five | The owner asked to move to planning and building. A draft plan; three readers on what a world file and a case file must say; briefs for the first two steps, to be built in sessions of their own | `plan.md`, `reports/design-input.md`, `reports/format/`, `roadmap/briefs/search-routes.md`, `roadmap/briefs/search-reference-check.md` |
+
 **The interlock is left as it is, by the owner's word.** It is wired
 on the branch. It is neither landed on `main` nor removed, and no work
 on it is owed unless he asks.
@@ -58,6 +70,8 @@ exists for that. Then, the same day, after the inventory: "I'd like us
 to start building this out, or fleshing out the investigation so we
 can move to planning or design. Many of these changes make good
 engineering sense regardless of their impact." `plan.md` answers it.
+Asked whether to build in this session or in new ones, he took the
+split: finish the thinking and the hand-off here, build elsewhere.
 
 ## 3. The ideas
 
@@ -197,6 +211,19 @@ A new idea should be weighed against these before it is tried.
     30,300 lines, 150 of them in the daemon. Of the 409-test lump
     that fits cases-as-data, 60 are named that way; the other 349 can
     fold without touching a ruling. (`plan.md` track 3)
+26. **A world is a log of what GGG said and when, not what an account
+    holds.** Three readers reached this apart. The tests depend on
+    order, so one statement can serve a test and a fake GGG only as
+    exchanges, never as a snapshot. A small second layer holds what
+    GGG never sends: the owner's prices and policy, a login, and the
+    daemon's own state. (`reports/design-input.md` sections 1 to 3)
+27. **The world is the easy half and the case is the hard half.** One
+    world format covers four in five worlds or more. But only 2 of the
+    CLI's 76 transcript tests are a transcript and nothing else, about
+    6 in 10 of search's hand-world tests are rows as they stand, and
+    about a third of the daemon's free-standing tests. These are
+    readers' estimates; no file has been converted.
+    (`reports/design-input.md` section 1)
 
 ## 5. What is open
 
@@ -232,12 +259,13 @@ described. `plan.md` puts the newer ones in order.
 - The six attacks on the support code, in order: a rule in the one
   place every answer passes; retiring what was kept to prove a
   rewrite; the small things the product lacks; a world as data; a
-  case as data; one fake GGG. None is started.
-  (`reports/support-code.md` section 7)
-- Running search's reference check once per world and not once per
-  load: about 130 of 737 summed seconds, with nothing deleted. What
-  the check has caught was not looked up.
-  (`reports/support-code.md` section 8)
+  case as data; one fake GGG. The first two have briefs and are being
+  built in sessions of their own (`plan.md` section 4); the rest are
+  not started. (`reports/support-code.md` section 7)
+- The trial of a world and a case as data, on search's
+  `acceptance.rs` and on the shared seeded world with ten seat-fault
+  tests, and the design note after it. (`reports/design-input.md`
+  section 5; `plan.md` steps 3.2 and 3.3)
 - Asking of the 302 tests that reach inside on an ordinary path
   whether the boundary could answer.
   (`reports/inventory-buckets.md` section 5)
@@ -264,7 +292,9 @@ idea 12 as it was stated, and the whole of 8.
 | `ideas.md` | This ledger |
 | `plan.md` | The draft plan: the aim and its three numbers, four tracks with what each removes, the order, and what is the owner's |
 | `README.md` | The first audit: what is being decided, the measurements, the decisions filed |
-| `reports/` | The audit's nine reports; `types-and-proofs.md`; `disclosure.md` and the ten analysts' reports under `disclosure/`; `inventory-first-cut.md` and `inventory-buckets.md`; `support-code.md` and the seven readers' reports under `support/` |
+| `reports/` | The audit's nine reports; `types-and-proofs.md`; `disclosure.md` and the ten analysts' reports under `disclosure/`; `inventory-first-cut.md` and `inventory-buckets.md`; `support-code.md` and the seven readers' reports under `support/`; `design-input.md` and the three readers' reports under `format/` |
+| `tools/as-dev.sh` | Runs a command in the checkout as a user who is not root, which the gate needs in a cloud container |
+| `roadmap/briefs/search-routes.md`, `search-reference-check.md` | The briefs of the plan's first two steps, each built in a session of its own on a branch from `main` |
 | `data/inventory/` | One row per test (`tests.csv`, made by `inventory.py`); each test's six buckets (`judged.csv`), the sample read twice (`second-reading.csv`), the readers' brief (`rubric.md`) and the script that prints the tables (`pivot.py`); one row per helper function (`support.csv`) |
 | `notes/big-picture.md` | What was added, removed, gained and lost, and what was left untouched, before the interlock was wired |
 | `notes/interlock-outcome.md` | What wiring the interlock bought, the mutation measurement in detail, the review's points left open |

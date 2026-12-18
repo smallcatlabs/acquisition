@@ -76,9 +76,9 @@ the mock already serves a world from a data file.
 
 | step | what it is |
 | --- | --- |
-| 3.1 Requirements | Three readers are finding, from the code, what a world file and a case file would have to say. Running now |
-| 3.2 A trial on two different consumers | One search test file and the CLI's seat-fault file, converted on this branch. Measured before and after: lines, build time, and planted faults caught |
-| 3.3 A design note | The format; where its one writer lives; one runner per boundary; how a failure reads (it must name the row and show the difference); how a ruling cites a row |
+| 3.1 Requirements | Done: three readers found, from the code, what a world file and a case file would have to say (`reports/design-input.md`). A world is a log of what GGG said and when, with a small second layer for what GGG never sends. The world is the easy half and the case the hard half |
+| 3.2 A trial on two different consumers | Search's `acceptance.rs` (16 tests, 1,246 lines) as a world file and a case table; the shared seeded world as a world file with its tests unchanged, then ten of the CLI's seat-fault tests as case files. Measured before and after: lines, build time, and planted faults caught. Each reader's own rule for a failed trial is in the design input, section 5 |
+| 3.3 A design note | The format; where its one writer lives; one runner per boundary; how a failure reads (it must name the row and show the difference); how a ruling cites a row. And the three choices the readers split on: the syntax, whether an item has defaults, and how a time is written |
 | 3.4 Crate by crate | Search first (half of the 409-test lump), then the planner, the CLI, the verbs and MCP; the daemon's tables last |
 
 Stop rule for 3.2: if the two files do not lose at least a third of
@@ -99,13 +99,27 @@ settled before anything is built.
 
 ## 4. Order
 
-1. Now, needing nothing from the owner: 3.1 (running), the fault
+1. Now, needing nothing from the owner: 3.1 (done), the fault
    planting for 1.1, step 2.1, and the edit-loop measurement.
 2. On the owner's word (section 5): 2.2 to 2.4, and 1.2.
 3. Then 3.2 and 3.3; then 3.4 once he has read the design.
 
 When he accepts a track, each step becomes an issue and a brief, as
-the repository does it. None is filed yet.
+the repository does it. No issue is filed yet.
+
+**How the first steps run.** The owner, 2026-12-18, agreed to finish
+the thinking in the investigating session and build in sessions of
+their own, each from a brief and each on a branch of its own from
+`main`:
+
+| step | brief | what comes back |
+| --- | --- | --- |
+| 2.1 | `roadmap/briefs/search-routes.md` | eighteen route helpers in thirteen files become one; whether the rule can sit in the tests' one door, by a measured time |
+| 1.1 | `roadmap/briefs/search-reference-check.md` | which planted faults only the reference check catches, the cheapest form that still catches them, and the edit-loop time in search |
+
+A session in a cloud container runs as root, and the gate needs a
+user who is not: `tools/as-dev.sh` beside this file runs any command
+as one.
 
 ## 5. What is the owner's
 
