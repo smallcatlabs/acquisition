@@ -16,6 +16,7 @@ use acquisition_search::answer::{Membership, Request, ScopePlace};
 use acquisition_search::{Corpus, Realm};
 use acquisition_store::{FactsWriter, Store};
 use common::answer;
+use common::routes::{FOUR, members, partitioned, set};
 use common::*;
 use serde_json::{Value, json};
 
@@ -23,19 +24,6 @@ const LIFE: &str = "+# to maximum Life";
 
 fn counts(term: &Value) -> [u64; 4] {
     ["matched", "failed", "lacked", "undecided"].map(|k| term[k]["count"].as_u64().unwrap())
-}
-
-/// Run a count's route as the request it is.
-fn follow(corpus: &Corpus, count: &Value) -> Vec<String> {
-    let request = serde_json::from_value(count["request"].clone()).unwrap();
-    let routed = as_json(&answer(corpus, &request).unwrap());
-    assert_eq!(
-        routed["total"]["matched"], count["count"],
-        "{}",
-        count["request"]
-    );
-    assert_eq!(count["denominator"], "scope");
-    ids(&routed)
 }
 
 #[test]
@@ -163,16 +151,19 @@ fn c100_the_worked_example_whole_counts_as_printed_there() {
     assert!(a.get("zero").is_none());
 
     // the routes the example names, by their members
-    assert_eq!(follow(&corpus, &terms[3]["failed"]), ["r2"]);
+    assert_eq!(members(&corpus, &terms[3]["failed"]), set(&["r2"]));
     assert_eq!(
         terms[3]["failed"]["request"]["query"]["text"],
         r##"line("# to maximum Life") -line("# to maximum Life" arg1>=90)"##
     );
-    assert_eq!(follow(&corpus, &terms[3]["together"]), ["r2"]);
-    assert_eq!(follow(&corpus, &terms[3]["lacked"]), ["r7"]);
-    assert_eq!(follow(&corpus, &terms[1]["undecided"]), ["r5"]);
-    assert_eq!(follow(&corpus, &terms[4]["undecided"]), ["r6"]);
-    assert_eq!(follow(&corpus, &a["total"]["undecided"]), ["r5", "r6"]);
+    assert_eq!(members(&corpus, &terms[3]["together"]), set(&["r2"]));
+    assert_eq!(members(&corpus, &terms[3]["lacked"]), set(&["r7"]));
+    assert_eq!(members(&corpus, &terms[1]["undecided"]), set(&["r5"]));
+    assert_eq!(members(&corpus, &terms[4]["undecided"]), set(&["r6"]));
+    assert_eq!(
+        members(&corpus, &a["total"]["undecided"]),
+        set(&["r5", "r6"])
+    );
     // the basis is stated once, on the answer (B3)
     assert!(terms[3]["failed"].get("counted_at").is_none());
 }
@@ -203,30 +194,15 @@ fn the_route_property_every_count_routes_to_exactly_its_members() {
     ] {
         let a = as_json(&ask(&corpus, text).unwrap());
         for term in a["terms"].as_array().unwrap() {
-            let mut all: Vec<String> = Vec::new();
-            for kind in ["matched", "failed", "lacked", "undecided"] {
-                let count = &term[kind];
-                if count["count"] == 0 {
-                    assert!(count.get("request").is_none());
-                    continue;
-                }
-                all.extend(follow(&corpus, count));
-            }
-            all.sort();
-            let whole: Vec<String> = ["r1", "r2", "r3", "r4", "r5", "r6", "r7"]
-                .map(String::from)
-                .to_vec();
-            assert_eq!(
-                all, whole,
-                "`{}` in `{text}`: its four routes partition the scope",
-                term["term"]
-            );
-            if term["together"]["count"].as_u64().is_some_and(|n| n > 0) {
-                follow(&corpus, &term["together"]);
+            for count in FOUR.map(|kind| &term[kind]) {
+                assert_eq!(count["count"] == 0, count.get("request").is_none());
             }
         }
-        if a["total"]["undecided"]["count"] != 0 {
-            follow(&corpus, &a["total"]["undecided"]);
+        // every count's route returns what it counted, and a term's four
+        // partition the scope; the empty query has no term
+        match text {
+            "" => drop(members(&corpus, &a["total"]["undecided"])),
+            _ => partitioned(&corpus, &a, &["r1", "r2", "r3", "r4", "r5", "r6", "r7"]),
         }
         // every command an answer would print is one the parser takes
         let text = a["query"]["text"].as_str().unwrap();
@@ -1011,7 +987,7 @@ fn c115_an_answer_unasked_carries_only_the_routes_a_next_step_hangs_on() {
             assert_eq!(routed(&all[k]), all[k]["count"] != 0, "{k}: {}", all[k]);
         }
     }
-    assert_eq!(follow(&corpus, &every["terms"][2]["failed"]), ["r4"]);
+    assert_eq!(members(&corpus, &every["terms"][2]["failed"]), set(&["r4"]));
 
     // where nothing matched, what each term matched alone is the way on
     let none = asked("rarity=rare rarity=magic", json!({ "rows": {} }));

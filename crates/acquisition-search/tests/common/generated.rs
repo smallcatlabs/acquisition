@@ -73,7 +73,7 @@
 //! crate would be a new dependency edge, none ruled. A change of the
 //! shape here is made in both.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::HashMap;
 
 use acquisition_plan::price::{Buyout, Price, PriceTarget, set_buyout};
 use acquisition_search::{Corpus, Request};
@@ -83,7 +83,7 @@ use acquisition_store::{Annotations, Endpoint, FactsWriter, Provenance};
 use proptest::prelude::*;
 use serde_json::{Map, Value, json};
 
-pub type Ids = BTreeSet<String>;
+pub use super::routes::{Ids, followed, fours};
 
 // ---- the templates every generator shares -------------------------------------------------
 
@@ -1146,26 +1146,23 @@ fn g_padded(g: &G, rng: &mut Lcg) -> G {
 /// every count followed to its members, and what every row sorts by:
 /// what stays when a group is written another way that changes what is
 /// said of its syntax, or when what a row shows is another text.
-pub fn said(corpus: &Corpus, scope: &Ids, request: &Value) -> Result<Value, String> {
+pub fn said(corpus: &Corpus, request: &Value) -> Result<Value, String> {
     let a = run(corpus, request).map_err(|e| format!("refused: {request}: {e}"))?;
-    said_of(corpus, scope, &a, true)
+    said_of(corpus, &a, true)
 }
 
 /// [`said`] of an answer in hand; `together` with the together counts,
 /// which a rewrite of a group's conjuncts may take away.
-pub fn said_of(corpus: &Corpus, scope: &Ids, a: &Value, together: bool) -> Result<Value, String> {
+pub fn said_of(corpus: &Corpus, a: &Value, together: bool) -> Result<Value, String> {
     let mut cache = HashMap::new();
     let mut terms = Vec::new();
     for term in a["terms"].as_array().ok_or("no terms block")? {
         let mut counted: std::collections::BTreeMap<&str, Ids> = Default::default();
         for kind in ["matched", "failed", "lacked", "undecided"] {
-            counted.insert(kind, members(corpus, &term[kind], scope, &mut cache)?);
+            counted.insert(kind, followed(corpus, &term[kind], &mut cache)?);
         }
         if together && term.get("together").is_some_and(|t| !t.is_null()) {
-            counted.insert(
-                "together",
-                members(corpus, &term["together"], scope, &mut cache)?,
-            );
+            counted.insert("together", followed(corpus, &term["together"], &mut cache)?);
         }
         terms.push(json!(counted));
     }
@@ -2761,44 +2758,6 @@ pub fn request(query: &str, sort: Option<&str>, desc: bool, limit: usize) -> Val
         rows["sort"] = json!(sort);
     }
     json!({ "scope": { "realm": "pc" }, "query": { "text": query }, "view": { "rows": rows } })
-}
-
-/// The ids a count's route returns, every row of it; none for a zero.
-pub fn members(
-    corpus: &Corpus,
-    counted: &Value,
-    scope: &Ids,
-    cache: &mut HashMap<String, Ids>,
-) -> Result<Ids, String> {
-    let Some(route) = counted.get("request") else {
-        return if counted["count"] == 0 {
-            Ok(Ids::new())
-        } else {
-            Err(format!("a count with no route: {counted}"))
-        };
-    };
-    let mut route = route.clone();
-    route["view"]["rows"]["limit"] = json!(scope.len().max(1));
-    let key = route.to_string();
-    if let Some(ids) = cache.get(&key) {
-        return Ok(ids.clone());
-    }
-    let routed = run(corpus, &route).map_err(|e| format!("route refused: {route}: {e}"))?;
-    let ids: Ids = routed["rows"]
-        .as_array()
-        .ok_or("a route's answer has no rows")?
-        .iter()
-        .filter_map(|row| row["id"].as_str().map(str::to_string))
-        .collect();
-    if ids.len() as u64 != counted["count"].as_u64().unwrap_or(u64::MAX) {
-        return Err(format!(
-            "a route returned {} of the {} it counted: {route}",
-            ids.len(),
-            counted["count"]
-        ));
-    }
-    cache.insert(key, ids.clone());
-    Ok(ids)
 }
 
 // ---- a site query (the trade translation) -----------------------------------------------------

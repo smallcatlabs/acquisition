@@ -13,7 +13,7 @@
 //! What could not be read is never a no: the uncertainty follows the
 //! evidence a predicate needs, no further and no less. Each case below is
 //! one a build answered definitely, and a term's four routes partition
-//! the scope (`routes_partition`). The worked example's four counts, and
+//! the scope (`common::routes::partitioned`). The worked example's four counts, and
 //! composition over an undecided term, are `answer.rs`'s; a total the
 //! item lacks, false under every comparison and never zero, is
 //! `pseudo.rs`'s.
@@ -23,6 +23,7 @@ use crate::common;
 use acquisition_search::Corpus;
 use acquisition_store::FactsWriter;
 use common::answer;
+use common::routes::partitioned;
 use common::*;
 use serde_json::{Value, json};
 
@@ -44,31 +45,6 @@ fn of(corpus: &Corpus, id: &str, query: &str) -> (u64, u64) {
         a["total"]["matched"].as_u64().unwrap(),
         a["total"]["undecided"]["count"].as_u64().unwrap(),
     )
-}
-
-/// Every count's route returns as many as it counted, and a term's four
-/// routes partition the scope.
-fn routes_partition(corpus: &Corpus, query: &str, scope: &[&str]) {
-    let a = as_json(&ask(corpus, query).unwrap());
-    for term in a["terms"].as_array().unwrap() {
-        let mut all: Vec<String> = Vec::new();
-        for kind in ["matched", "failed", "lacked", "undecided"] {
-            let count = &term[kind];
-            if count["count"] == 0 {
-                continue;
-            }
-            let request = serde_json::from_value(count["request"].clone()).unwrap();
-            let routed = as_json(&answer(corpus, &request).unwrap());
-            assert_eq!(
-                routed["total"]["matched"], count["count"],
-                "{kind} of {} in `{query}`",
-                term["term"]
-            );
-            all.extend(ids(&routed));
-        }
-        all.sort();
-        assert_eq!(all, scope, "{} in `{query}`", term["term"]);
-    }
 }
 
 /// A line whose flags could not be read is a witness to its text and its
@@ -160,7 +136,7 @@ fn c93_a_line_with_unread_flags_is_no_witness_that_it_is_not_crafted() {
         "line(template:life -is:crafted)",
         "line(template:life is:crafted arg1>=10)",
     ] {
-        routes_partition(&corpus, query, &scope);
+        partitioned(&corpus, &as_json(&ask(&corpus, query).unwrap()), &scope);
     }
     let a = as_json(&ask(&corpus, "line(template:life -is:crafted arg1>=90)").unwrap());
     // whole, one and plain failed; yes is crafted, so it lacked such a line
@@ -204,7 +180,11 @@ fn c93_an_items_flag_follows_its_own_key() {
     assert_eq!(of(&corpus, "yes", "-is:shaper"), (0, 1));
     // a flag holds no displayed string: a phrase is not left open by one
     assert_eq!(of(&corpus, "odd", "\"chaos\""), (0, 0));
-    routes_partition(&corpus, "-is:corrupted", &["no", "odd", "yes"]);
+    partitioned(
+        &corpus,
+        &as_json(&ask(&corpus, "-is:corrupted").unwrap()),
+        &["no", "odd", "yes"],
+    );
 }
 
 /// A vaal gem's base skill that could not be read is no absence of its
@@ -397,7 +377,7 @@ fn c92_a_selector_is_the_groups_meaning_wherever_its_comparisons_sit() {
         "line((template:life arg1>=60) or (template:resistance arg1>=90))",
         "line(-(template:life arg1<=50))",
     ] {
-        routes_partition(&corpus, query, &scope);
+        partitioned(&corpus, &as_json(&ask(&corpus, query).unwrap()), &scope);
     }
     // `open` has no explicit line and an unread implicit array, which the
     // group rules out: it lacked the line, and the route says so of it
@@ -669,7 +649,7 @@ fn rule_5_no_group_is_accepted_whose_route_would_be_refused() {
         r##"line(("# to maximum Life" or false()) arg3>=0)"##,
     ] {
         let a = as_json(&ask(&corpus, query).unwrap());
-        routes_partition(&corpus, query, &["r"]);
+        partitioned(&corpus, &as_json(&ask(&corpus, query).unwrap()), &["r"]);
         if let Some(request) = a["terms"][0]["together"].get("request") {
             answer(&corpus, &serde_json::from_value(request.clone()).unwrap()).unwrap();
         }
@@ -775,9 +755,6 @@ fn c90_a_quoted_template_finds_both_spellings_of_a_line_and_says_so() {
     assert_eq!(ids(&exact), ["old"]);
     // every other text comparison is any-case by the same rule
     assert_eq!(ids(&as_json(&ask(&corpus, "name=NEW").unwrap())), ["new"]);
-    routes_partition(
-        &corpus,
-        "\"Gain # Life per Enemy Killed\">=5",
-        &["new", "none", "old"],
-    );
+    let a = as_json(&ask(&corpus, "\"Gain # Life per Enemy Killed\">=5").unwrap());
+    partitioned(&corpus, &a, &["new", "none", "old"]);
 }

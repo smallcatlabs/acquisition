@@ -18,6 +18,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use acquisition_search::{Corpus, Request, describe};
 use acquisition_store::{FactsWriter, Store};
 use common::answer;
+use common::routes::{members, set};
 use common::*;
 use serde_json::{Value, json};
 
@@ -550,15 +551,6 @@ fn counts(term: &Value) -> [u64; 4] {
     ["matched", "failed", "lacked", "undecided"].map(|k| term[k]["count"].as_u64().unwrap())
 }
 
-/// The items a count's route returns, which are as many as it counted
-/// (invariant 4 of the surface).
-fn follow(s: &Store, count: &Value) -> Vec<String> {
-    let request = serde_json::from_value(count["request"].clone()).unwrap();
-    let routed = as_json(&answer(&load(s, Some("pc")), &request).unwrap());
-    assert_eq!(routed["total"]["matched"], count["count"]);
-    ids(&routed)
-}
-
 fn property(name: &str, value: &str) -> Value {
     json!({ "name": name, "values": [[value, 0]], "displayMode": 0 })
 }
@@ -650,8 +642,8 @@ fn c101_the_worked_cases_by_comparison_by_has_sorted_and_summed() {
     assert_eq!(ids(&a), ["flat", "half"]);
     // two matched, two failed, the ring lacks it, none undecided
     assert_eq!(counts(&a["terms"][0]), [2, 2, 1, 0]);
-    assert_eq!(follow(&s, &a["terms"][0]["failed"]), ["one", "two"]);
-    assert_eq!(follow(&s, &a["terms"][0]["lacked"]), ["ring"]);
+    assert_eq!(members(&s, &a["terms"][0]["failed"]), set(&["one", "two"]));
+    assert_eq!(members(&s, &a["terms"][0]["lacked"]), set(&["ring"]));
     assert_eq!(a["query"]["text"], "pseudo.defence_pct>=53");
     assert_eq!(found("pseudo.defence_pct=19..50"), ["one", "two"]);
 
@@ -770,7 +762,7 @@ fn c93_an_undecided_percentile_under_not_and_or() {
     // helm fails at 50, the ring lacks it, the hat is undecided
     assert_eq!(counts(&a["terms"][0]), [0, 1, 1, 1]);
     assert_eq!(a["total"]["undecided"]["count"], 1);
-    assert_eq!(follow(&s, &a["terms"][0]["undecided"]), ["hat"]);
+    assert_eq!(members(&s, &a["terms"][0]["undecided"]), set(&["hat"]));
     let why = a["total"]["undecided_reasons"].as_array().unwrap();
     assert_eq!(why.len(), 1);
     assert_eq!(why[0]["example"]["id"], "hat");
