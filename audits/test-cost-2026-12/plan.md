@@ -101,7 +101,8 @@ settled before anything is built.
 
 1. Now, needing nothing from the owner: 3.1 (done), the fault
    planting for 1.1, step 2.1, and the edit-loop measurement.
-2. On the owner's word (section 5): 2.2 to 2.4, and 1.2.
+2. On the owner's word, given 2026-12-18 (section 5): 2.2 to 2.4,
+   and 1.2. Not yet briefed.
 3. Then 3.2 and 3.3; then 3.4 once he has read the design.
 
 When he accepts a track, each step becomes an issue and a brief, as
@@ -122,6 +123,27 @@ user who is not: `tools/as-dev.sh` beside this file runs any command
 as one.
 
 ## 5. What is the owner's
+
+**Answered, 2026-12-18.** The four questions below were put to him
+with a recommendation each, and he answered: "i accept all your
+suggestions". What that settles, in the words recommended:
+
+| question | the answer |
+| --- | --- |
+| 1. How finished steps reach `main` | One at a time, as each reports green. Each session's close gives what to judge it by: lines removed against lines added, the gate's result, the outside review's answer. Whether `main` is open at that moment is still his to say when a step is ready |
+| 2. Small product additions for the tests' sake | A session may take constructors and defaults, and read-only accessors that change no wire shape, no stored format and no dependency edge, and lists each in its close so he sees the surface grow. A type for a line of the send journal comes to him as a short design first |
+| 3. Scaffolds | The planner's copy of its old resolver (`listing_before.rs`) and the store's older-build writers go once a fault-planting run names what else holds what they hold, and not before. And one question is added to the session-close procedure: what was put up to prove this change, and does it come down? A question, not an automatic removal |
+| 4. The world format | A tool of the tests alone until a second real consumer asks. The design note proceeds on that and says what would change if the tool were to offer it |
+
+None of the four is written into `decisions/` as a ruling: he was
+offered that and has not asked for it. What follows from them and is
+not yet briefed: steps 2.2 and 2.3; a short design for 2.4; the
+fault-planting run for 1.2 and 1.3; the one line for the
+session-close skill, which is a change to a workflow and so wants an
+outside review; and the design note, which he set aside for a session
+of its own.
+
+The questions as they were put:
 
 1. **Where this is built and how it lands.** `main` has not moved
    since this branch left it (`0f8eb5888`). The branch is 52 commits

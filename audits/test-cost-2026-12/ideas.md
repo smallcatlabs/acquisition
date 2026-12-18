@@ -72,6 +72,10 @@ can move to planning or design. Many of these changes make good
 engineering sense regardless of their impact." `plan.md` answers it.
 Asked whether to build in this session or in new ones, he took the
 split: finish the thinking and the hand-off here, build elsewhere.
+He then accepted the plan's four recommendations, on landing, on small
+product additions, on scaffolds and on the world format
+(`plan.md` section 5, which also lists what follows and is not yet
+briefed).
 
 ## 3. The ideas
 
