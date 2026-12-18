@@ -1,7 +1,7 @@
 # search-reference-check — What the reference check on every load and every ask catches, and the cheapest form that still catches it
 
 Not on the road. Step 1.1 of `audits/test-cost-2026-12/plan.md`, a
-draft plan on the branch `claude/elegant-fermat-2nhy15`. The owner
+draft plan on the branch `test-cost`. The owner
 agreed on 2026-12-18 to run the plan's first two steps as sessions of
 their own. A measurement first; a change only if the measurement
 allows it.
@@ -62,7 +62,7 @@ catches every one.
   2693: the generated worlds load through `load_with` and ask through
   `answer`, so they pass the same door.
 - The record, on the other branch, for why:
-  `git fetch origin claude/elegant-fermat-2nhy15`, then
+  `git fetch origin test-cost`, then
   `git show FETCH_HEAD:audits/test-cost-2026-12/reports/support-code.md`
   (sections 6 to 8).
 

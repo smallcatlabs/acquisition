@@ -11,9 +11,9 @@ plan, so two sessions never edit the same record.
 ```
 You are continuing an investigation for the owner of this repository into making its tests cheaper to hold. Read `AGENTS.md` first, and the first section of `decisions/process.md`.
 
-The record is on the branch `claude/elegant-fermat-2nhy15`, not on main. Start your own branch from it:
+The record is on the branch `test-cost`, not on main. Start your own branch from it:
 
-git fetch origin claude/elegant-fermat-2nhy15
+git fetch origin test-cost
 git checkout -b <your branch> FETCH_HEAD
 
 Read, in this order: `audits/test-cost-2026-12/ideas.md` (the ledger); `audits/test-cost-2026-12/plan.md` (sections 3 to 5; section 5 holds the owner's answers of 2026-12-18); `audits/test-cost-2026-12/reports/support-code.md` (sections 5 to 7); and the two briefs already written, as the model for form: `roadmap/briefs/search-routes.md` and `roadmap/briefs/search-reference-check.md`.
@@ -41,9 +41,9 @@ End with a report in plain words, the answer first: the owner reads on a phone a
 ```
 You are continuing an investigation for the owner of this repository into making its tests cheaper to hold. Read `AGENTS.md` first, and the first section of `decisions/process.md`.
 
-The record is on the branch `claude/elegant-fermat-2nhy15`, not on main. Start your own branch from it:
+The record is on the branch `test-cost`, not on main. Start your own branch from it:
 
-git fetch origin claude/elegant-fermat-2nhy15
+git fetch origin test-cost
 git checkout -b <your branch> FETCH_HEAD
 
 Read, in this order: `audits/test-cost-2026-12/ideas.md` (the ledger); `audits/test-cost-2026-12/plan.md` (track 3 and section 5, which holds the owner's answers of 2026-12-18); `audits/test-cost-2026-12/reports/design-input.md`; then the three readers' reports under `audits/test-cost-2026-12/reports/format/`.

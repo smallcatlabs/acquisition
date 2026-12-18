@@ -9,7 +9,11 @@ Last brought up to date on 2026-12-18.
 
 ## 1. How to come back
 
-- **Everything is on one branch:** `claude/elegant-fermat-2nhy15`.
+- **Everything is on one branch:** `test-cost`.
+  It was replayed there from the cloud session's branch, each commit
+  re-committed and signed by the owner, and every hash this record
+  cites, in its commit messages, files and file names, was rewritten
+  to the replay's own.
   None of it is on `main`, which stood at `0f8eb5888` throughout: not
   this directory, not the build and CI changes, not the pacing crate,
   not the interlock. A session that starts from `main` sees none of it
@@ -312,7 +316,7 @@ idea 12 as it was stated, and the whole of 8.
 | `poc/`, `data/` | The audit's prototype and its raw timings and mutation results |
 | `roadmap/briefs/pacing-1.md` to `pacing-4.md`, `interlock-design.md`, `interlock-1.md` to `interlock-3.md` | The briefs the build followed |
 | `roadmap/reviews/pacing-*`, `interlock-*` | Every cold review of that build, saved whole |
-| `git log origin/main..claude/elegant-fermat-2nhy15` | The build itself, one story per commit |
+| `git log origin/main..origin/test-cost` | The build itself, one story per commit |
 
 ## 7. Keeping this ledger
 
