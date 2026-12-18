@@ -472,6 +472,17 @@ fn the_route_checker_rejects_refusal_miscounts_missing_routes_and_overlap() {
     let mut bad = document.clone();
     bad["terms"][0]["matched"]["count"] = json!(2);
     assert!(check(&bad).unwrap_err().contains("count mismatch"));
+    // a route that returns more than it counted, sent with the basis it
+    // was counted at: the crate's reading says nothing moved, and the
+    // rows are cut at the count
+    let mut bad = document.clone();
+    bad["terms"][0]["matched"]["request"]["query"] = json!({"text": "true()"});
+    bad["terms"][0]["matched"]["counted_at"] = document["basis"].clone();
+    assert!(check(&bad).unwrap_err().contains("count mismatch"));
+    // a count of none that carries a route
+    let mut bad = document.clone();
+    bad["terms"][0]["matched"]["count"] = json!(0);
+    assert!(check(&bad).unwrap_err().contains("a count of none"));
     let mut bad = document.clone();
     bad["terms"][0]["matched"]
         .as_object_mut()
