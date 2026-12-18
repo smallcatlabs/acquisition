@@ -504,6 +504,8 @@ order: [#591](https://github.com/smallcatlabs/acquisition/issues/591), [#592](ht
 | `reports/types-and-proofs.md` | What types, tables and model checking would delete: about 400 lines of scripted checks, under 1% of the tests |
 | `reports/disclosure.md` | Progressive disclosure of testing, part by part: where a thin stored layer is safe, where it is not, and the first trial |
 | `reports/disclosure/` | The ten analysts' reports behind it, one per part of the workspace, with their brief and the per-crate numbers |
+| `reports/inventory-first-cut.md` | An inventory of the tests: what a script can count of all 2,173, and the buckets proposed for the part that needs a reader |
+| `data/inventory/` | One row per test, and the script that makes it |
 | `ideas.md` | The ledger: where the investigation stands, every idea with its verdict and evidence, what has been learned, what is open |
 | `notes/` | The lead's longer answers to the owner, saved whole: the big picture, the interlock's outcome, the thirteen ideas, the first analysis of progressive disclosure |
 | `poc/acquisition-pacing/` | The prototype crate, standing alone; its README says how to run it |

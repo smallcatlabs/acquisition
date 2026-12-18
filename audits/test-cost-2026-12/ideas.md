@@ -40,6 +40,7 @@ verified?
 | The step back | The owner, 2026-12-18: "it seems the result is another layer of complexity that protects the GGG relationship, which is already very effectively guarded. Let's leave it be and take a left turn." He asked for radical ideas, then took them in stages | `notes/thirteen-ideas.md` |
 | Stage one | Types, tables and model checking, reported by one agent: a tidy-up, under 1% of the tests | `reports/types-and-proofs.md` |
 | Stage two | The owner's own concept, progressive disclosure, thought through and then read against every crate by ten analysts: a tool for named parts, about an eighth of the tests | `notes/disclosure-first-thoughts.md`, `reports/disclosure.md`, `reports/disclosure/` |
+| Stage three | The owner turned the question round: reason forward from the product, the code and the tests as they are, by an inventory of what the test code does. A first cut is counted; the buckets that need a reader are proposed and not yet filled | `reports/inventory-first-cut.md`, `data/inventory/` |
 
 **The interlock is left as it is, by the owner's word.** It is wired
 on the branch. It is neither landed on `main` nor removed, and no work
@@ -51,7 +52,7 @@ of the research or thinking so far. This file exists for that.
 ## 3. The ideas
 
 The numbers are those of `notes/thirteen-ideas.md`, where each is
-described. Fourteen is the owner's.
+described. Fourteen and fifteen are the owner's.
 
 | # | Idea | State | What is known | Evidence |
 | --- | --- | --- | --- | --- |
@@ -69,6 +70,7 @@ described. Fourteen is the owner's.
 | 12 | Keep the rulings, throw away the tests | not tested; one finding bears on it | The right answers of the search and pricing code live in examples, not in the rulings, and some rulings' reasons live only in tests. An agent writing tests from the rulings and a diff would not recover those | `reports/disclosure.md` section 2 |
 | 13 | Cut surface | not explored | #597 (`acq web`: freeze, delete or keep) is one case of it | `README.md` |
 | 14 | Progressive disclosure of testing (the owner's) | read against every crate | As the project's way of testing, no; for named parts, yes. About 23,000 of 179,000 lines could go or fold, about 94,000 stay, about 60,000 were not judged. Nothing was measured | `notes/disclosure-first-thoughts.md`; `reports/disclosure.md` |
+| 15 | Reason forward from an inventory of what the tests do (the owner's) | first cut counted; the reading not done | 2,173 tests, 130,500 lines, and 58,500 lines of support code beside them. The suite is about 2,000 medium tests (median 46 lines), not many small and a few large. 155 tests take 77% of the time. Half cite a ruling. Six judged buckets are proposed: what a test protects, what it holds still, how it knows the answer, how it gets there, why it exists, and whether the same thing is held elsewhere | `reports/inventory-first-cut.md`; `data/inventory/tests.csv` |
 
 ## 4. What has been learned
 
@@ -126,6 +128,16 @@ A new idea should be weighed against these before it is tried.
     the unimportant ones less strictly. (`reports/disclosure.md`
     section 6)
 
+14. **The suite is about 2,000 medium tests.** The median is 46
+    lines and nine in ten are under 115; nearly every one is built by
+    hand, one at a time. (`reports/inventory-first-cut.md`)
+15. **A third of the test code is support code**, 58,500 lines of
+    harnesses, builders and models that no report has examined.
+    (`reports/inventory-first-cut.md`)
+16. **Time and volume are two populations.** About 150 tests take
+    three quarters of the time; the other 2,000 hold the lines.
+    (`reports/inventory-first-cut.md`)
+
 ## 5. What is open
 
 **The owner's to decide.**
@@ -150,6 +162,9 @@ described.
 - Taking about 100 summed seconds off the per-change gate.
 - The lint trial: two scripted checks moved into a lint list, half a
   day. (`reports/types-and-proofs.md` section 4)
+- The reading that fills the inventory's judged buckets: about
+  fifteen readers over every test, then the pivots.
+  (`reports/inventory-first-cut.md` section 5)
 
 **Not yet explored.** Ideas 3, 5, 6, 7, 10, 11 and 13 of section 3,
 idea 12 as it was stated, and the whole of 8.
@@ -170,7 +185,8 @@ idea 12 as it was stated, and the whole of 8.
 | --- | --- |
 | `ideas.md` | This ledger |
 | `README.md` | The first audit: what is being decided, the measurements, the decisions filed |
-| `reports/` | The audit's nine reports; `types-and-proofs.md`; `disclosure.md` and the ten analysts' reports under `disclosure/` |
+| `reports/` | The audit's nine reports; `types-and-proofs.md`; `disclosure.md` and the ten analysts' reports under `disclosure/`; `inventory-first-cut.md` |
+| `data/inventory/` | One row per test (`tests.csv`) and the script that makes it |
 | `notes/big-picture.md` | What was added, removed, gained and lost, and what was left untouched, before the interlock was wired |
 | `notes/interlock-outcome.md` | What wiring the interlock bought, the mutation measurement in detail, the review's points left open |
 | `notes/thirteen-ideas.md` | The thirteen ideas, mild to wild, and the pattern they attack |
