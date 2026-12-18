@@ -497,6 +497,8 @@ order: [#591](https://github.com/smallcatlabs/acquisition/issues/591), [#592](ht
 | `reports/research.md` | What practitioners do: sans-I/O cores, deterministic simulation, expect tests, and the rest |
 | `reports/poc-kernel.md` | The prototype: extraction, simulation, timelines, mutants, the interlock |
 | `reports/types-and-proofs.md` | What types, tables and model checking would delete: about 400 lines of scripted checks, under 1% of the tests |
+| `reports/disclosure.md` | Progressive disclosure of testing, part by part: where a thin stored layer is safe, where it is not, and the first trial |
+| `reports/disclosure/` | The ten analysts' reports behind it, one per part of the workspace, with their brief and the per-crate numbers |
 | `poc/acquisition-pacing/` | The prototype crate, standing alone; its README says how to run it |
 | `poc/daemon-uses-kernel.patch` | The daemon's side of the extraction, against `cc7541aba` |
 | `data/per-test-timings.csv` | Every test's time in the baseline run |
