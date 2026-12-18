@@ -11,7 +11,7 @@ tests do not already catch for themselves. Of 148 planted faults that
 ran, two were caught only by the check, and both are still caught when
 the check runs only on the generated worlds, on the worlds the tests
 share and where a test asks for it by name. That form is now on the
-branch. The search crate's tests take 45 seconds in place of 80.**
+branch. The search crate's tests take about 45 seconds in place of 80.**
 
 Nothing was deleted from the check itself. It runs in fewer places.
 
@@ -36,7 +36,7 @@ of it is the compiler; the test itself takes 0.1 seconds.
 | R0 | generated worlds, shared worlds once, by-name sites | 45.1 s | 171 s |
 | R1 | R0, and the reference alone on every load | 48.3 s | 178 s |
 | R2 | R1, and every ask answered twice | 58.0 s | 208 s |
-| **what is now on the branch** (R0) | as R0 | **45.2 s** | **169 s** |
+| **what is now on the branch** (R0) | as R0, and the generated routes' own world | **43.6 s** | **162 s** |
 
 The load's check is where the time goes: about 34 of the 43 seconds
 the two checks cost. Answering every ask twice costs about 10. This
@@ -142,8 +142,9 @@ file beside the data, applied to nothing.
 Checked after the change: the crate's 556 tests pass, and `m061` and
 `h12` planted against the committed form fail, in the tests R0 failed
 and, for `h12`, one test of the generated routes as well (15 and 12
-tests). Timed again after the review's fix, three runs: 47.5, 43.6
-and 40.5 seconds by the clock, 174, 162 and 155 summed.
+tests). Before the review's fix the committed form took 45.2 seconds, 169
+summed; after it, three runs: 47.5, 43.6 and 40.5 seconds by the
+clock, 174, 162 and 155 summed, which is the table's row.
 
 ## Product entries that only the tests call
 
