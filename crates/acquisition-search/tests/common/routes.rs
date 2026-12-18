@@ -4,6 +4,16 @@
 //! Every test that follows a route follows it here, read back as the
 //! crate reads one (`acquisition_search::answer::Asked`, through
 //! [`read_back`]) and asked for every row, its limit its count.
+//!
+//! The rule is held where a test calls this and in the generated
+//! properties, never in the tests' door (`common::answer`). Two counts
+//! cannot be read from there: under all realms a vocabulary row's route
+//! names one realm, which the door's corpus of every realm refuses
+//! ([`members`] loads the realm a route names), and a kind outside a
+//! closed list is counted with no route and says what it `needs`. And a
+//! followed route is an answer held to its fresh reading in its turn:
+//! every route of every answer made the crate's tests more than a third
+//! slower.
 
 use std::collections::{BTreeSet, HashMap};
 
