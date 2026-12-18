@@ -505,9 +505,12 @@ order: [#591](https://github.com/smallcatlabs/acquisition/issues/591), [#592](ht
 | `reports/disclosure.md` | Progressive disclosure of testing, part by part: where a thin stored layer is safe, where it is not, and the first trial |
 | `reports/disclosure/` | The ten analysts' reports behind it, one per part of the workspace, with their brief and the per-crate numbers |
 | `reports/inventory-first-cut.md` | An inventory of the tests: what a script can count of all 2,173, and the buckets proposed for the part that needs a reader |
-| `data/inventory/` | One row per test, and the script that makes it |
+| `reports/inventory-buckets.md` | Every test sorted into six buckets by a reader: what it protects, what it holds still, where its answer comes from, its path, its origin; and how far two readers agree |
+| `reports/support-code.md` | The 58,000 lines beside the tests: what they are, what is written again and again, what the product does not provide, six ways to attack it, and one measurement |
+| `reports/support/` | The seven readers' reports behind it, one per part of the workspace, with their brief |
+| `data/inventory/` | One row per test and the script that makes it; each test's buckets, the sample read twice, the readers' brief and the script that prints the tables; one row per helper function |
 | `ideas.md` | The ledger: where the investigation stands, every idea with its verdict and evidence, what has been learned, what is open |
-| `notes/` | The lead's longer answers to the owner, saved whole: the big picture, the interlock's outcome, the thirteen ideas, the first analysis of progressive disclosure |
+| `notes/` | The lead's longer answers to the owner, saved whole: the big picture, the interlock's outcome, the thirteen ideas, the first analysis of progressive disclosure, the first picture of the support code |
 | `poc/acquisition-pacing/` | The prototype crate, standing alone; its README says how to run it |
 | `poc/daemon-uses-kernel.patch` | The daemon's side of the extraction, against `cc7541aba` |
 | `data/per-test-timings.csv` | Every test's time in the baseline run |

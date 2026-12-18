@@ -14,9 +14,11 @@ Last brought up to date on 2026-12-18.
   this directory, not the build and CI changes, not the pacing crate,
   not the interlock. A session that starts from `main` sees none of it
   until it fetches the branch.
-- **Read in this order:** this file; then `reports/disclosure.md` (the
-  latest finding); then `notes/` for the reasoning in full; then
-  `README.md` for the first audit.
+- **Read in this order:** this file; then the two latest findings,
+  `reports/inventory-buckets.md` (what the tests do) and
+  `reports/support-code.md` (what stands beside them);
+  then `reports/disclosure.md`; then `notes/` for the reasoning in
+  full; then `README.md` for the first audit.
 - **The branch is green.** The full gate passed at `1b44abc64`
   (2,194 tests) and CI passed there. The commits since add records
   only, under the documentation checks.
@@ -40,7 +42,8 @@ verified?
 | The step back | The owner, 2026-12-18: "it seems the result is another layer of complexity that protects the GGG relationship, which is already very effectively guarded. Let's leave it be and take a left turn." He asked for radical ideas, then took them in stages | `notes/thirteen-ideas.md` |
 | Stage one | Types, tables and model checking, reported by one agent: a tidy-up, under 1% of the tests | `reports/types-and-proofs.md` |
 | Stage two | The owner's own concept, progressive disclosure, thought through and then read against every crate by ten analysts: a tool for named parts, about an eighth of the tests | `notes/disclosure-first-thoughts.md`, `reports/disclosure.md`, `reports/disclosure/` |
-| Stage three | The owner turned the question round: reason forward from the product, the code and the tests as they are, by an inventory of what the test code does. A first cut is counted; the buckets that need a reader are proposed and not yet filled | `reports/inventory-first-cut.md`, `data/inventory/` |
+| Stage three | The owner turned the question round: reason forward from the product, the code and the tests as they are, by an inventory of what the test code does. Counted by script, then every test read and sorted into six buckets by sixteen readers, a seventeenth reading a sample again | `reports/inventory-first-cut.md`, `reports/inventory-buckets.md`, `data/inventory/` |
+| Stage four | The owner on the support code: "a blind spot, and I have no intuition about what it contains and what we might do to reduce or eliminate it." Seven readers read all of it; one of its hidden costs was measured | `notes/support-code-first-thoughts.md`, `reports/support-code.md`, `reports/support/`, `data/inventory/support.csv` |
 
 **The interlock is left as it is, by the owner's word.** It is wired
 on the branch. It is neither landed on `main` nor removed, and no work
@@ -52,14 +55,14 @@ of the research or thinking so far. This file exists for that.
 ## 3. The ideas
 
 The numbers are those of `notes/thirteen-ideas.md`, where each is
-described. Fourteen and fifteen are the owner's.
+described. Fourteen, fifteen and sixteen are the owner's.
 
 | # | Idea | State | What is known | Evidence |
 | --- | --- | --- | --- | --- |
 | 1 | Run what a change can reach; the rest overnight | part built, part found | CI already runs the checks' self-tests only when a tool changes (#592, on the branch). About 100 of 737 summed test seconds could leave the per-change gate with nothing deleted: search's capture checks (65 s), the pacing seeds (25 s), the MCP's counted-tasks file (14 s). The idea as a whole is not explored | `reports/disclosure.md` section 4; `reports/timing.md` |
 | 2 | Tests earn their place by measurement | done once | A mutation run over the limiter turned an estimate of 2,500–3,500 removable lines into about 430. The tool works and an afternoon is enough for one file. The weekly run covers the rate-limit and token code only | `notes/interlock-outcome.md` |
 | 3 | A budget per crate | filed, not explored | #600 asks the owner | `README.md` |
-| 4 | Scenarios as data | found to be the real move | The disclosure reading ended here: what is on offer is folding one-scenario tests into tables and transcripts. Strong for the MCP crate, the store's re-fetchable reads, the verbs' documents, the CLI's seat-fault tests and the desktop's drawing tests. A trial on the MCP crate is designed and not started | `reports/disclosure.md` sections 2, 3 and 6; `reports/disclosure/mcp.md` |
+| 4 | Scenarios as data | found to be the real move, twice | The disclosure reading ended here: what is on offer is folding one-scenario tests into tables and transcripts. Strong for the MCP crate, the store's re-fetchable reads, the verbs' documents, the CLI's seat-fault tests and the desktop's drawing tests. A trial on the MCP crate is designed and not started. The inventory then found the lump it fits (409 tests, 24,294 lines: an ordinary question at a boundary with a typed answer) and that the suite already runs cases from data in three places, each found alone: search's 1,322-row CSV, the daemon's 58-scenario wire table, the CLI's 82 transcripts. What it needs first is a world as data and typed answers | `reports/disclosure.md` sections 2, 3 and 6; `reports/disclosure/mcp.md`; `reports/inventory-buckets.md` section 5; `reports/support-code.md` section 7 |
 | 5 | Tier by blast radius | not explored as such | Two inputs exist: the audit found the five invariants held by a few thousand lines, and the disclosure reading sorted the test code into three kinds, of which one (absences and forced orderings) is where a mistake cannot be undone | `reports/disclosure.md` section 2; `README.md`; `reports/constraints.md` |
 | 6 | Stop the factory | filed in part, not explored | #599 asks whether a ruling's pin may name a surface. Evidence that the process makes tests: the registry's check blocked a retirement because a ruling named the test; fifteen retired rulings' reasons live only in search's test files; the CLI has a 71-test ledger with one test per fault and 168 tests checking wording by substring | `reports/constraints.md`; `reports/disclosure/search.md`, `cli.md` |
 | 7 | Boundary-only tests, enforced by visibility | not explored as such | Most tests already drive a boundary. The exceptions are where the lock is: about 77 store tests run SQL on the private connection, and the limiter's tests reached through its lock | `reports/disclosure.md` section 4; `reports/anatomy-daemon.md` |
@@ -70,7 +73,8 @@ described. Fourteen and fifteen are the owner's.
 | 12 | Keep the rulings, throw away the tests | not tested; one finding bears on it | The right answers of the search and pricing code live in examples, not in the rulings, and some rulings' reasons live only in tests. An agent writing tests from the rulings and a diff would not recover those | `reports/disclosure.md` section 2 |
 | 13 | Cut surface | not explored | #597 (`acq web`: freeze, delete or keep) is one case of it | `README.md` |
 | 14 | Progressive disclosure of testing (the owner's) | read against every crate | As the project's way of testing, no; for named parts, yes. About 23,000 of 179,000 lines could go or fold, about 94,000 stay, about 60,000 were not judged. Nothing was measured | `notes/disclosure-first-thoughts.md`; `reports/disclosure.md` |
-| 15 | Reason forward from an inventory of what the tests do (the owner's) | first cut counted; the reading not done | 2,173 tests, 130,500 lines, and 58,500 lines of support code beside them. The suite is about 2,000 medium tests (median 46 lines), not many small and a few large. 155 tests take 77% of the time. Half cite a ruling. Six judged buckets are proposed: what a test protects, what it holds still, how it knows the answer, how it gets there, why it exists, and whether the same thing is held elsewhere | `reports/inventory-first-cut.md`; `data/inventory/tests.csv` |
+| 15 | Reason forward from an inventory of what the tests do (the owner's) | counted and read | 2,173 tests, 130,500 lines, and 58,500 lines of support code beside them. The suite is about 2,000 medium tests (median 46 lines). 155 tests take 77% of the time. Every test is sorted into six buckets; two readers agree on 84% to 92% of rows in five of them, and the sixth (overlap) is not usable as a count. By lines: 45% protects the right answer, 22% GGG and the user's secrets and data, 15% keeps the tool working, 14% wording, 4% the tests' own machinery. 75% has its expected answer typed in by hand. 40% holds still something no user meets. 57% comes from a ruling and 13% from a fault. 39% is a forced path or a refusal | `reports/inventory-first-cut.md`; `reports/inventory-buckets.md`; `data/inventory/` |
+| 16 | Attack the support code (the owner's) | read whole; one cost measured; nothing built | It is three things: test content written as Rust (about 10,000 lines of code), the strongest checks in the repository (about 16,000) and glue for what the product does not offer (about 12,000). Six attacks are ordered by what each lets go. An always-on reference check in search's test door is 54% of that crate's test time | `notes/support-code-first-thoughts.md`; `reports/support-code.md`; `reports/support/`; `data/inventory/support.csv` |
 
 ## 4. What has been learned
 
@@ -131,12 +135,50 @@ A new idea should be weighed against these before it is tried.
 14. **The suite is about 2,000 medium tests.** The median is 46
     lines and nine in ten are under 115; nearly every one is built by
     hand, one at a time. (`reports/inventory-first-cut.md`)
-15. **A third of the test code is support code**, 58,500 lines of
-    harnesses, builders and models that no report has examined.
-    (`reports/inventory-first-cut.md`)
+15. **A third of the test code is support code**, 58,500 lines, and
+    it is three different things: cases and worlds written as Rust,
+    the strongest checks in the repository (models, generators,
+    oracles, the door), and glue for what the product does not
+    offer. Half of it is right where it is.
+    (`reports/inventory-first-cut.md`, `reports/support-code.md`)
 16. **Time and volume are two populations.** About 150 tests take
     three quarters of the time; the other 2,000 hold the lines.
     (`reports/inventory-first-cut.md`)
+17. **Nearly half the test code protects the right answer**, a fifth
+    the things that cannot be undone (GGG, secrets, the user's data).
+    Search is a book of worked examples, the daemon a book of rules
+    about what must never happen, the CLI where real use left its
+    marks. (`reports/inventory-buckets.md` sections 2 and 3)
+18. **Three quarters of the test code is examples with the answer
+    typed in.** The strong oracles (a second statement, a rule, a
+    capture, generated input) are a quarter of the lines and three
+    fifths of the time. Cutting time means running those less often,
+    never deleting them. (`reports/inventory-buckets.md` section 5)
+19. **The slow tests and the locking tests are different tests.**
+    The 40% of lines that hold the inside or exact text take 21% of
+    the time. Half of the tests that reach inside do so to stage a
+    fault that cannot be staged from outside; the other half (302
+    tests) have no such excuse. (`reports/inventory-buckets.md`
+    section 5)
+20. **The suite grows from rulings, not from faults:** 57% of lines
+    against 13%, and in the daemon 83% against 1%. Where it learned
+    from real use, it learned about answers and words.
+    (`reports/inventory-buckets.md` section 5)
+21. **The support code and the test bodies are one problem.** A world
+    built by hand, a question asked and a value dug out of the answer
+    are written partly in helpers and partly inline, about 1,650
+    times. Seven readers named the same gaps in the product: no way
+    to state a world, no typed reading of an answer or of the send
+    journal, no constructors, no scriptable fake GGG.
+    (`reports/support-code.md` sections 4 and 5)
+22. **The suite has already found cases-as-data three times** and
+    never named it: one test over a 1,322-row CSV in search, one over
+    a 58-scenario table in the daemon, 82 transcripts in the CLI.
+    (`reports/support-code.md` section 7)
+23. **A check that runs on every test is a cost nobody sees.** The
+    reference check inside search's test door is 54% of that crate's
+    test time, about a sixth of the whole suite's, measured.
+    (`reports/support-code.md` section 8)
 
 ## 5. What is open
 
@@ -149,7 +191,14 @@ A new idea should be weighed against these before it is tried.
 - One more limiter test meets the bar for retirement
   (`account_rules_are_paced_per_account`), but a ruling names it as
   its pin.
-- Whether any of this record should be on `main`.
+- Whether any of this record should be on `main`. (2026-12-18:
+  "keep it on this branch for now.")
+- Three things the support-code reading leaves to him: small
+  additions to the protocol and the core API so tests stop digging
+  (his boundary; #598 asks part of it); a test-support crate in place
+  of files included by path (a new dependency edge); and whether
+  hand-written stand-ins for a browser driver and a snapshot tool are
+  a rule or a habit. (`reports/support-code.md` section 7)
 
 **Designed and not started.** Each has its stop rule where it is
 described.
@@ -162,9 +211,20 @@ described.
 - Taking about 100 summed seconds off the per-change gate.
 - The lint trial: two scripted checks moved into a lint list, half a
   day. (`reports/types-and-proofs.md` section 4)
-- The reading that fills the inventory's judged buckets: about
-  fifteen readers over every test, then the pivots.
-  (`reports/inventory-first-cut.md` section 5)
+- The six attacks on the support code, in order: a rule in the one
+  place every answer passes; retiring what was kept to prove a
+  rewrite; the small things the product lacks; a world as data; a
+  case as data; one fake GGG. None is started.
+  (`reports/support-code.md` section 7)
+- Running search's reference check once per world and not once per
+  load: about 130 of 737 summed seconds, with nothing deleted. What
+  the check has caught was not looked up.
+  (`reports/support-code.md` section 8)
+- Asking of the 302 tests that reach inside on an ordinary path
+  whether the boundary could answer.
+  (`reports/inventory-buckets.md` section 5)
+- Redrawing the buckets where they did not fit, if the table is to be
+  used again. (`reports/inventory-buckets.md` section 6)
 
 **Not yet explored.** Ideas 3, 5, 6, 7, 10, 11 and 13 of section 3,
 idea 12 as it was stated, and the whole of 8.
@@ -185,12 +245,13 @@ idea 12 as it was stated, and the whole of 8.
 | --- | --- |
 | `ideas.md` | This ledger |
 | `README.md` | The first audit: what is being decided, the measurements, the decisions filed |
-| `reports/` | The audit's nine reports; `types-and-proofs.md`; `disclosure.md` and the ten analysts' reports under `disclosure/`; `inventory-first-cut.md` |
-| `data/inventory/` | One row per test (`tests.csv`) and the script that makes it |
+| `reports/` | The audit's nine reports; `types-and-proofs.md`; `disclosure.md` and the ten analysts' reports under `disclosure/`; `inventory-first-cut.md` and `inventory-buckets.md`; `support-code.md` and the seven readers' reports under `support/` |
+| `data/inventory/` | One row per test (`tests.csv`, made by `inventory.py`); each test's six buckets (`judged.csv`), the sample read twice (`second-reading.csv`), the readers' brief (`rubric.md`) and the script that prints the tables (`pivot.py`); one row per helper function (`support.csv`) |
 | `notes/big-picture.md` | What was added, removed, gained and lost, and what was left untouched, before the interlock was wired |
 | `notes/interlock-outcome.md` | What wiring the interlock bought, the mutation measurement in detail, the review's points left open |
 | `notes/thirteen-ideas.md` | The thirteen ideas, mild to wild, and the pattern they attack |
 | `notes/disclosure-first-thoughts.md` | The first analysis of progressive disclosure: the four jobs of a test, what other fields know, the hazards, the rules that would make it work, and what the later reading changed |
+| `notes/support-code-first-thoughts.md` | The first picture of the support code and the idea underneath it (the suite's own language for the product), and what the reading changed |
 | `poc/`, `data/` | The audit's prototype and its raw timings and mutation results |
 | `roadmap/briefs/pacing-1.md` to `pacing-4.md`, `interlock-design.md`, `interlock-1.md` to `interlock-3.md` | The briefs the build followed |
 | `roadmap/reviews/pacing-*`, `interlock-*` | Every cold review of that build, saved whole |

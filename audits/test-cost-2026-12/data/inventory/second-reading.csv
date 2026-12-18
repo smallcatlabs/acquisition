@@ -1,0 +1,113 @@
+file,line,name,protects,holds_still,oracle,path,origin,overlap,sure,note
+crates/acquisition-cli/src/daemon_cmd.rs,237,c216_a_closures_trial_and_cap_are_said_from_its_facts,words,inside,typed,ordinary,ruling,none-seen,n,words or right-answer: countdown value and sentences both asserted
+crates/acquisition-cli/src/daemon_cmd.rs,289,c133_a_stopping_daemon_says_so_before_any_halt,words,inside,typed,ordinary,ruling,none-seen,y,
+crates/acquisition-cli/src/plan_cmd.rs,2023,small_groups_list_every_entity_with_its_reason,words,inside,typed,ordinary,feature,none-seen,y,
+crates/acquisition-cli/tests/browser.rs,1136,a_value_picked_from_the_form_keeps_its_unsent_edit_and_its_head_flips,right-answer,boundary,typed,ordinary,feature,none-seen,n,right-answer or secrets-and-data: unsent form edit kept
+crates/acquisition-cli/tests/error_kind.rs,62,c144_logout_json_says_what_the_keyring_did,right-answer,exact-text,typed,ordinary,ruling,none-seen,n,right-answer or words; JSON fields plus exact sentence
+crates/acquisition-cli/tests/normaliser.rs,391,the_drawn_rule_reads_a_word_the_same_however_its_shell_quoted_it,nothing,inside,typed,ordinary,feature,none-seen,n,ordinary or generated: walks every declared shell
+crates/acquisition-cli/tests/plan_json.rs,397,a_poe2_policy_set_alone_leaves_the_pc_policy_standing,secrets-and-data,boundary,typed,ordinary,feature,none-seen,y,
+crates/acquisition-cli/tests/price_json.rs,446,price_list_is_bounded_by_a_limit_and_says_how_many_of_how_many,right-answer,boundary,typed,ordinary,feature,none-seen,n,boundary or exact-text: one starts_with on printed line
+crates/acquisition-cli/tests/price_json.rs,884,a_rows_refusal_in_another_league_prints_the_show_that_displays_it,right-answer,exact-text,typed,refusal,feature,none-seen,n,right-answer or keeps-working: offered command must run
+crates/acquisition-cli/tests/search_json.rs,1098,c11_a_failure_is_structured_and_a_later_steps_flag_is_refused_by_name,right-answer,boundary,typed,refusal,ruling,none-seen,n,error kinds: right-answer or keeps-working; one table as function
+crates/acquisition-cli/tests/search_json.rs,1181,step_10_explain_context_and_against_at_a_terminal,right-answer,exact-text,typed,ordinary,feature,none-seen,n,mostly JSON values; transcript golden makes it exact-text
+crates/acquisition-cli/tests/search_json.rs,2306,step_10_next_request_and_print_request_at_a_terminal,right-answer,boundary,second-statement,ordinary,feature,none-seen,n,boundary or exact-text: one exact more-line prefix
+crates/acquisition-cli/tests/seat_faults.rs,552,c165_a_failed_fetch_offers_the_listing_that_names_its_target,keeps-working,exact-text,typed,refusal,fault,none-seen,n,keeps-working or ggg: later job refused before sending
+crates/acquisition-cli/tests/seat_faults.rs,1220,shows_price_line_says_why_none,words,exact-text,recorded,ordinary,fault,none-seen,n,typed or recorded: contains facts plus transcript golden
+crates/acquisition-cli/tests/seat_faults.rs,1803,the_tabs_pointer_names_the_league_its_never_fetched_tabs_are_in,right-answer,exact-text,typed,ordinary,fault,none-seen,y,
+crates/acquisition-cli/tests/seat_faults.rs,3816,the_trade_headers_over_line_never_reads_as_full_coverage,words,exact-text,typed,ordinary,fault,none-seen,y,
+crates/acquisition-cli/tests/store_answers.rs,70,store_characters_lists_ten_beside_its_counts_and_prints_the_command_for_all,right-answer,exact-text,typed,ordinary,ruling,none-seen,n,right-answer or words: counts pinned inside exact sentences
+crates/acquisition-cli/tests/web.rs,5267,the_jobs_page_opens_a_job_the_list_leaves_out_by_its_url,words,exact-text,typed,forced,feature,none-seen,n,words or right-answer; forced: unknown-kind rows planted in ledger
+crates/acquisition-cli/tests/web.rs,7120,the_saved_pages_are_a_wording_golden,words,exact-text,recorded,forced,ruling,none-seen,n,words or secrets-and-data: also checks reloads write nothing
+crates/acquisition-client/src/client.rs,2606,c147_a_winner_found_on_the_last_poll_is_handshaken,keeps-working,inside,typed,forced,ruling,none-seen,y,
+crates/acquisition-client/src/frame.rs,134,an_oversize_line_cut_off_by_the_close_is_a_close,keeps-working,inside,typed,forced,feature,none-seen,y,
+crates/acquisition-daemon/src/daemon/tests/bearer.rs,867,a_token_rejected_is_not_restored_after_a_restart,ggg,boundary,typed,forced,feature,none-seen,y,three-row table written as one loop
+crates/acquisition-daemon/src/daemon/tests/door.rs,1758,c160_a_wait_the_daemon_will_never_answer_fails_at_the_park,nothing,inside,typed,forced,ruling,none-seen,y,
+crates/acquisition-daemon/src/daemon/tests/door.rs,2111,c160_a_wait_behind_its_own_holds_fails_where_they_are_all_that_is_pending,nothing,inside,typed,forced,ruling,none-seen,y,
+crates/acquisition-daemon/src/daemon/tests/exit.rs,758,exit_waits_for_a_login_code_exchange,keeps-working,boundary,typed,forced,feature,none-seen,y,
+crates/acquisition-daemon/src/daemon/tests/exit.rs,2069,a_run_of_listener_errors_logs_a_bounded_number_of_lines,keeps-working,inside,typed,forced,ruling,none-seen,y,
+crates/acquisition-daemon/src/daemon/tests/login.rs,340,an_aborted_relogin_keeps_the_old_session_and_reports_the_failure,right-answer,boundary,typed,forced,feature,none-seen,n,right-answer or secrets-and-data: old session tokens untouched
+crates/acquisition-daemon/src/daemon/tests/login.rs,1412,a_logout_clears_the_keyring_entry_and_acks,secrets-and-data,boundary,typed,ordinary,ruling,none-seen,y,
+crates/acquisition-daemon/src/daemon/tests/login.rs,1439,c144_forget_clears_an_unmarked_entry_and_reports_a_failed_clear,secrets-and-data,boundary,typed,forced,ruling,none-seen,y,
+crates/acquisition-daemon/src/daemon/tests/login.rs,1953,c144_forget_and_logout_say_what_the_index_write_did,right-answer,exact-text,typed,forced,ruling,none-seen,n,right-answer or secrets-and-data; message fragments pinned
+crates/acquisition-daemon/src/daemon/tests/queue.rs,3145,a_held_result_on_a_row_that_is_not_running_is_dropped_at_the_restore,right-answer,inside,typed,forced,feature,none-seen,n,right-answer or keeps-working: job states after restore
+crates/acquisition-daemon/src/daemon/tests/queue.rs,3340,an_outcome_with_no_json_form_is_a_failed_queue_write,keeps-working,inside,typed,forced,ruling,none-seen,n,keeps-working or right-answer: refuses rather than misreport landed
+crates/acquisition-daemon/src/daemon/tests/refresh.rs,760,c224_a_refresh_that_renames_saves_under_its_id_and_clears_nothing,secrets-and-data,boundary,typed,ordinary,ruling,none-seen,y,
+crates/acquisition-daemon/src/daemon/tests/sessions.rs,1130,c121_a_string_that_is_no_known_id_is_unknown_account_and_a_held_id_not_logged_in,right-answer,inside,typed,refusal,ruling,none-seen,n,right-answer or ggg: account resolution guards wrong-account sends
+crates/acquisition-daemon/src/rails.rs,843,a_block_is_a_4xx_that_is_not_gggs,ggg,inside,typed,forced,ruling,none-seen,y,one table as one loop
+crates/acquisition-daemon/src/rails.rs,1528,c211_a_rails_file_filed_under_names_closes_no_route_and_marks_no_login_dead,keeps-working,inside,typed,forced,ruling,none-seen,n,keeps-working or secrets-and-data: older fields preserved
+crates/acquisition-daemon/src/ratelimit/tests/spec.rs,270,n5_header_contract_parses,ggg,boundary,typed,ordinary,feature,none-seen,n,named for ground-truth claim N5; no origin value fits
+crates/acquisition-daemon/src/ratelimit/tests/spec.rs,309,retry_after_is_independent_of_full_policy_validity,ggg,boundary,typed,forced,feature,none-seen,y,
+crates/acquisition-daemon/src/tests/ladder.rs,323,each_kind_is_made_by_its_answer_for_what_it_asked_plus_a_minute,ggg,inside,typed,forced,feature,none-seen,y,six-row table in one loop
+crates/acquisition-daemon/src/tests/ladder.rs,543,a_trial_out_over_a_route_leaves_nothing_over_it_a_known_end,ggg,inside,typed,forced,feature,none-seen,y,
+crates/acquisition-daemon/src/tests/transport.rs,1132,the_account_transport_answers_by_account_and_holds_the_named_request,nothing,inside,typed,ordinary,feature,none-seen,y,
+crates/acquisition-desktop/tests/window.rs,806,text_typed_while_an_ask_is_held_is_never_rewritten,keeps-working,boundary,typed,forced,feature,none-seen,n,keeps-working or secrets-and-data: typed text is user's writing
+crates/acquisition-desktop/tests/window.rs,1182,a_group_opens_at_its_heading_and_a_site_filter_draws_the_rows_the_window_answers,words,boundary,second-statement,ordinary,feature,none-seen,n,words or right-answer: page drawn versus document answered
+crates/acquisition-loopback/tests/listener.rs,207,brave_on_linux_is_known_as_its_binary_never_its_script,keeps-working,boundary,typed,ordinary,fault,none-seen,y,
+crates/acquisition-mcp/src/transport.rs,390,another_method_nested_past_the_limit_is_an_invalid_request_and_a_notification_none,keeps-working,inside,typed,refusal,feature,none-seen,y,
+crates/acquisition-mcp/tests/mcp_reference.rs,101,mcp8_the_readmes_tool_count_and_list_are_the_servers,words,boundary,second-statement,ordinary,feature,none-seen,n,mcp8 prefix: fault id or ruling unclear
+crates/acquisition-mcp/tests/saved_tools.rs,104,each_saved_read_is_the_document_the_cli_prints,right-answer,boundary,second-statement,ordinary,ruling,says-other-frontend,y,
+crates/acquisition-mcp/tests/saved_tools.rs,442,each_saved_refusal_is_the_one_the_cli_prints,right-answer,boundary,second-statement,refusal,feature,says-other-frontend,n,right-answer or words: refusal documents compared whole
+crates/acquisition-mcp/tests/tool_refusals.rs,910,a_continuation_offered_as_another_account_is_its_request_from_its_start,keeps-working,boundary,typed,refusal,feature,none-seen,n,keeps-working or right-answer: offers must answer
+crates/acquisition-pacing/tests/interlock.rs,260,rule_4_a_send_started_before_the_held_reports_request_and_heard_after_it_counts,ggg,boundary,typed,forced,feature,none-seen,n,rule_4 is interlock's own rule; feature or ruling
+crates/acquisition-pacing/tests/model/tests.rs,192,n62_the_grid_is_utc_so_moving_model_zero_moves_the_drop,nothing,inside,typed,ordinary,feature,none-seen,n,tests the GGG server model; named for claim N62
+crates/acquisition-pacing/tests/sim/seeds.rs,223,a_fresher_report_of_an_older_request_is_dropped_on_record,ggg,boundary,rule,generated,feature,none-seen,n,oracle rule or typed: asserts a named state was reached
+crates/acquisition-plan/unit/tests/currency.rs,35,c68_the_active_rows_are_the_dialog_words_and_display_names,right-answer,boundary,recorded,ordinary,ruling,none-seen,n,fixture is owner's reading of game dialog; recorded or capture
+crates/acquisition-plan/unit/tests/currency.rs,68,c68_the_legacy_tags_resolve_as_aliases,right-answer,boundary,typed,ordinary,ruling,none-seen,y,
+crates/acquisition-plan/unit/tests/lib.rs,873,folders_are_never_fetched_and_their_children_go_by_own_id,right-answer,boundary,typed,ordinary,feature,none-seen,y,
+crates/acquisition-plan/unit/tests/lib.rs,1096,a_quote_enriches_a_plan_optionally_and_must_speak_about_it,right-answer,boundary,typed,refusal,ruling,none-seen,n,right-answer or ggg: quote misleads review of authorized sends
+crates/acquisition-plan/unit/tests/lib.rs,3695,every_covered_target_is_fetched_or_skipped_once_and_fetched_where_due,right-answer,boundary,rule,generated,ruling,none-seen,n,rule or second-statement: test's own due reading
+crates/acquisition-plan/unit/tests/price.rs,759,c67_any_amount_round_trips_through_its_canonical_text,secrets-and-data,boundary,rule,generated,ruling,none-seen,n,secrets-and-data or right-answer: stored price corrupted on round trip
+crates/acquisition-plan/unit/tests/shop.rs,1428,the_default_shop_document_lists_a_bound_of_what_is_left_out_and_counts_it_all,right-answer,boundary,typed,ordinary,ruling,none-seen,y,
+crates/acquisition-plan/unit/tests/site.rs,402,c117_each_row_of_the_rule_decides_its_own_cases,right-answer,boundary,typed,ordinary,ruling,none-seen,n,also a coverage check that every table row has a case
+crates/acquisition-protocol/tests/wire.rs,899,c85_the_error_kind_set_is_closed_and_pinned,keeps-working,boundary,recorded,ordinary,ruling,none-seen,y,
+crates/acquisition-search/src/answer.rs,5685,the_crates_lints_carry_every_path_the_workspace_disallows,nothing,inside,rule,ordinary,feature,none-seen,y,
+crates/acquisition-search/src/category.rs,1418,an_id_brings_its_parents_its_groupings_and_what_its_row_names,right-answer,inside,typed,ordinary,feature,none-seen,n,cites owner judgments J2 J4; feature or ruling
+crates/acquisition-search/src/kept.rs,1000,every_part_and_every_class_comes_back,right-answer,inside,rule,generated,feature,none-seen,n,cache encoding round trip; right-answer or keeps-working
+crates/acquisition-search/src/show.rs,1081,a_crafted_or_fractured_line_is_valued_as_the_explicit_stat,right-answer,inside,typed,ordinary,feature,none-seen,y,
+crates/acquisition-search/src/totals.rs,1226,the_loader_refuses_a_reading_a_reviewer_would,nothing,inside,typed,refusal,feature,none-seen,n,guards shipped table authors; nothing or right-answer
+crates/acquisition-search/tests/acceptance.rs,811,aq5_life_at_ninety_or_more_counted_and_sorted_across_every_mod_array,right-answer,boundary,typed,ordinary,feature,none-seen,y,
+crates/acquisition-search/tests/answer.rs,1216,a_touched_term_on_a_row_is_its_path_its_lines_and_what_it_left_out,words,boundary,typed,ordinary,ruling,none-seen,n,answer's slim shape: words (size) or right-answer
+crates/acquisition-search/tests/answer.rs,1592,c162_a_retired_places_fetch_is_its_locations_last_or_none,right-answer,boundary,typed,ordinary,ruling,none-seen,y,
+crates/acquisition-search/tests/category.rs,1305,wrong_grain_a_class_both_readings_give_is_left_open_by_the_bestiary_line,right-answer,boundary,typed,ordinary,ruling,none-seen,y,
+crates/acquisition-search/tests/counts.rs,1359,a_crossed_table_past_its_limit_names_the_field_that_lists_the_rest,right-answer,boundary,typed,ordinary,ruling,none-seen,y,
+crates/acquisition-search/tests/kept.rs,473,a_tab_renamed_names_its_items_anew_and_leaves_the_others,right-answer,inside,typed,ordinary,feature,none-seen,n,also pins cache internals: counts read/derived/asked and pointer reuse
+crates/acquisition-search/tests/kept.rs,558,a_tab_whose_name_starts_and_stops_being_a_price_prices_its_items_by_it,right-answer,boundary,typed,ordinary,feature,none-seen,y,
+crates/acquisition-search/tests/kept.rs,868,tables_grown_to_twice_a_whole_loads_make_the_next_corpus_whole,keeps-working,inside,typed,ordinary,feature,none-seen,n,mostly internal cache counts; no user-visible effect but memory
+crates/acquisition-search/tests/kept.rs,1145,kept_bytes_that_cannot_be_read_and_a_file_that_cannot_be_opened_are_misses,keeps-working,inside,typed,forced,feature,none-seen,y,
+crates/acquisition-search/tests/language.rs,377,invariant_1_the_printer_never_reorders_flattens_merges_deduplicates_or_simplifies,right-answer,boundary,rule,ordinary,feature,none-seen,n,right-answer or words; named for crate's own invariant
+crates/acquisition-search/tests/price.rs,494,c98_the_basis_names_the_intent_revision_and_a_price_write_moves_it,right-answer,boundary,typed,ordinary,ruling,none-seen,y,
+crates/acquisition-search/tests/properties.rs,725,c114_every_field_is_asked_every_way_a_number_is,right-answer,boundary,typed,ordinary,ruling,none-seen,n,ordinary or generated: exhaustive walk of 44 hand specs
+crates/acquisition-search/tests/properties.rs,1059,rule_8_a_known_enchant_settles_q20_whatever_else_is_unread,right-answer,boundary,typed,ordinary,feature,none-seen,n,cites S26 and crate rule 8; ordinary or forced
+crates/acquisition-search/tests/ranged.rs,663,j29_no_total_reads_a_crucible_nodes_lines_or_a_flasks_own,right-answer,boundary,typed,ordinary,ruling,none-seen,n,J29 is owner's word not a C ruling
+crates/acquisition-search/tests/rows.rs,1053,c93_a_row_is_open_by_its_own_number_and_no_other,right-answer,boundary,typed,ordinary,ruling,none-seen,y,
+crates/acquisition-search/tests/seat_faults.rs,1463,an_items_place_says_when_its_location_was_fetched,right-answer,boundary,typed,ordinary,fault,none-seen,y,
+crates/acquisition-search/tests/sockets.rs,263,c101_s59_a_link_group_holds_every_count_named_together,right-answer,boundary,typed,ordinary,ruling,none-seen,y,
+crates/acquisition-search/tests/surface_faults.rs,444,c92_nothing_reaches_a_bound_together_without_an_occurrence_that_counts,right-answer,boundary,typed,ordinary,fault,none-seen,y,
+crates/acquisition-search/tests/surface_faults.rs,768,c53_a_pattern_answers_ten_matches_whole_and_eleven_at_one_line,words,boundary,typed,ordinary,ruling,none-seen,n,size bound: words or right-answer
+crates/acquisition-search/tests/tabs.rs,654,under_a_query_each_place_counts_what_its_request_matches,right-answer,boundary,typed,ordinary,feature,none-seen,n,mentions a seat_faults case; feature or fault
+crates/acquisition-search/tests/trade_stats.rs,266,the_picker_lists_the_stat_vocabulary_with_each_fate,right-answer,boundary,typed,ordinary,fault,none-seen,y,
+crates/acquisition-search/tests/trade_translate.rs,600,c119_an_ambiguous_clause_says_what_its_other_reading_adds_and_drops,right-answer,boundary,typed,ordinary,fault,none-seen,n,names trade seat T5; fault or ruling; cases maybe captured
+crates/acquisition-search/tests/trade_translate.rs,700,c119_an_other_reading_on_several_workers_is_the_one_pass,right-answer,boundary,second-statement,ordinary,ruling,none-seen,y,
+crates/acquisition-store/unit/tests/age.rs,26,c53_an_epoch_reads_as_its_age_at_a_moment_or_never,words,exact-text,typed,ordinary,ruling,same-slice,n,words or right-answer; same as c53_an_account_row_says_its_last_login_as_an_age
+crates/acquisition-store/unit/tests/annotations.rs,1076,simultaneous_exports_to_one_destination_publish_exactly_one,secrets-and-data,boundary,typed,forced,ruling,none-seen,y,
+crates/acquisition-store/unit/tests/annotations.rs,1341,a_newer_schema_is_refused_not_guessed_at,secrets-and-data,inside,typed,forced,ruling,same-slice,n,secrets-or keeps-working; c124_a_read_only_open_refuses_another_version_and_leaves_the_file_unchanged
+crates/acquisition-store/unit/tests/annotations.rs,1370,c124_a_read_only_open_refuses_another_version_and_leaves_the_file_unchanged,secrets-and-data,inside,typed,forced,ruling,none-seen,n,secrets-and-data or words: remedy sentences pinned too
+crates/acquisition-store/unit/tests/annotations.rs,1594,c124_a_read_only_open_of_a_file_holding_no_uuid_opens_it_with_none_and_stamps_none,secrets-and-data,boundary,typed,forced,ruling,none-seen,n,forced or ordinary: uuid-less file from raw open
+crates/acquisition-store/unit/tests/annotations.rs,1706,c167_the_saved_search_kind_reads_its_shape_strictly,secrets-and-data,boundary,typed,refusal,ruling,none-seen,n,secrets-and-data or keeps-working; one table as one loop
+crates/acquisition-store/unit/tests/coverage.rs,95,c162_one_never_fetched_tab_is_its_type_never_fetched,right-answer,boundary,typed,ordinary,ruling,none-seen,y,
+crates/acquisition-store/unit/tests/derived.rs,413,anothers_database_left_mid_write_is_not_recovered_by_a_reader,secrets-and-data,inside,typed,forced,ruling,none-seen,n,another program's file written; secrets-and-data or keeps-working
+crates/acquisition-store/unit/tests/lib.rs,654,c145_an_absent_key_is_the_documented_empty,right-answer,boundary,typed,ordinary,ruling,none-seen,y,
+crates/acquisition-store/unit/tests/lib.rs,2781,removal_events_come_from_the_update_not_the_clock,secrets-and-data,inside,typed,forced,feature,none-seen,n,reads SQL table directly; forced or ordinary
+crates/acquisition-transport/src/lib.rs,209,the_production_transport_sends_the_prepared_user_agent_not_its_default,ggg,boundary,typed,ordinary,ruling,none-seen,y,
+crates/acquisition-verbs/src/diagnose.rs,931,a_path_under_another_takes_the_nearer_placeholder,secrets-and-data,inside,typed,ordinary,feature,none-seen,n,redaction of diagnose report; secrets-and-data or words
+crates/acquisition-verbs/src/words.rs,981,failed_children_past_the_rows_are_counted_with_where_every_id_is,words,inside,typed,ordinary,feature,none-seen,y,
+crates/acquisition-verbs/tests/daemon.rs,1903,a_failed_childs_unreadable_result_says_why_and_absence_alone_is_no_result,right-answer,boundary,typed,forced,feature,none-seen,y,
+crates/acquisition-verbs/tests/daemon.rs,1950,skipped_children_past_the_bound_are_counted_whole_and_detailed_to_it,right-answer,boundary,typed,ordinary,ruling,none-seen,y,
+crates/acquisition-verbs/tests/documents.rs,671,c53_an_account_row_says_its_last_login_as_an_age,right-answer,boundary,typed,ordinary,ruling,same-slice,n,right-answer or words; c53_an_epoch_reads_as_its_age_at_a_moment_or_never
+crates/acquisition-verbs/tests/documents.rs,972,an_entry_without_a_uuid_asked_for_intent_is_refused,secrets-and-data,boundary,typed,forced,feature,none-seen,n,secrets-and-data or keeps-working: old index entry lacks uuid
+crates/acquisition-verbs/tests/documents.rs,1855,the_spent_phrase_names_the_jobs_holding_a_request,words,exact-text,typed,ordinary,ruling,none-seen,y,
+crates/acquisition-verbs/tests/documents.rs,1941,a_ledger_row_maps_to_the_live_shape_and_an_unknown_state_is_a_fault,right-answer,boundary,typed,forced,feature,none-seen,n,right-answer or keeps-working: unknown state from another build
+crates/acquisition-window/src/kept.rs,165,c206_a_maker_that_fails_keeps_nothing,right-answer,inside,typed,ordinary,ruling,none-seen,n,internal cache rule; right-answer or nothing
+crates/acquisition-window/src/outline.rs,689,every_row_the_outline_counts_is_one_row_of_one_stretch,words,inside,rule,generated,feature,none-seen,n,layout rule over exhaustive from/count walk; words or right-answer
+crates/acquisition-window/src/state.rs,1222,an_address_keeps_the_keys_it_gives_and_makes_new_ones_for_the_rest,keeps-working,boundary,typed,ordinary,feature,none-seen,n,address is a boundary; keeps-working or right-answer
+crates/acquisition-window/tests/list.rs,566,a_league_that_holds_no_place_asks_no_list_and_heads_the_orders_value_alone,words,boundary,typed,ordinary,feature,none-seen,n,column heads and order words: words or right-answer
