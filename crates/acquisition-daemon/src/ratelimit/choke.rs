@@ -350,7 +350,9 @@ pub(crate) enum Step {
     /// The send started: its request is to be carried at once.
     Go(Box<Leaving>),
     /// Its lane is busy, or a closure's trial over it is out: try again
-    /// once a report or an end frees it.
+    /// once an end frees it. A report frees no lane a send holds: the
+    /// interlock keeps an open send on every lane a report has put it on
+    /// (C235).
     Busy,
     /// Try again after this long.
     Wait(Duration),
@@ -674,7 +676,8 @@ impl ChokePoint {
     }
 
     /// C226 — tell whoever waits at a start that its step's answer may
-    /// have changed: a report and a send's end (each may free a lane), a
+    /// have changed: a report (which may show a window room) and a
+    /// send's end (which frees its lane), a
     /// trial's leave given back unsent, the exit's beginning (a halt), a
     /// job's cancel (which calls off its refresh) and a login superseded.
     /// The ceiling is met only by a send's record, before its end tells
@@ -812,8 +815,9 @@ impl ChokePoint {
 
     /// Every response comes through here, as its headers land: the send
     /// keeps the instant for its journal line's `heard`, the limiter
-    /// learns from it, and a send its lane held tries its step again, as
-    /// the report may have moved a route off it (C222).
+    /// and the interlock learn from it (C235), and a send that waited
+    /// tries its step again, as the report may show its window room
+    /// (C219).
     fn observe(
         &self,
         started: &mut Started,
@@ -882,9 +886,14 @@ impl ChokePoint {
     /// C223: `route` opened as a headerless HEAD's answer opens it,
     /// teaching nothing and counting nothing: a test whose subject is a
     /// GET starts from here. To the interlock its route is one sent no
-    /// HEAD first (C235), which is what such a test means by it.
+    /// HEAD first (C235), which is what such a test means by it, on
+    /// every account: so `route` is a bare route, never an account's.
     #[cfg(test)]
     pub(crate) fn opened(&self, route: &str) {
+        assert!(
+            split_endpoint_key(route).1.is_none(),
+            "a test opens a bare route: the interlock is told the route, for every account"
+        );
         let none = Policy::parse(|_| None);
         let now = self.now();
         let mut limiter = self.limiter.lock().unwrap();

@@ -2690,6 +2690,9 @@ async fn c161_a_dropped_send_releases_its_hold_its_lane_and_its_deadline() {
         assert_eq!(hold.count(), 0, "{name}: the hold");
         assert_eq!(choke.in_flight(), 0, "{name}: the send in flight");
         assert_eq!(clock.sleepers(), 0, "{name}: the deadline's sleep");
+        // The interlock was told its end too (C235): its lane is free.
+        spaced(&choke);
+        assert_eq!(choke.check("dropped"), Ok(()), "{name}: its lane");
     }
 }
 

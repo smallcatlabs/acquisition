@@ -391,8 +391,8 @@ impl Sim {
         for route in &sc.policyless {
             limiter.declare_policyless(route);
         }
-        // The same table, as the interlock takes it: a policyless route
-        // named last, so that its opening stands.
+        // The same table, as the interlock takes it: a route named both
+        // ways is policyless, in either order.
         let mut declared = vec![(TOKEN_ROUTE, Opening::NoProbe)];
         declared.extend(sc.excused.iter().map(|r| (r.as_str(), Opening::NoProbe)));
         declared.extend(

@@ -1034,8 +1034,9 @@ impl Connections {
 /// after it: `credentials` → `store` → `shared` → `jobs_db` →
 /// `queue_failure` → `news`. `credentials` is taken only on a blocking
 /// thread, and nothing holding `shared` takes it (C148).
-/// Under `shared`, the choke point's `limiter` (and under it, in a send's
-/// step, the rails' `state` and the ladder's `state`), the ladder's
+/// Under `shared`, the choke point's `limiter` (and under it its
+/// `interlock`, taken nowhere else (C235), and in a send's step, the
+/// rails' `state` and the ladder's `state`), the ladder's
 /// `state`, the choke point's `sends` and the rails' `state` are leaves:
 /// none takes a daemon lock but `news`'s, and none of the last four takes
 /// the `limiter`. `news`'s two locks (its errors, then its log, never
