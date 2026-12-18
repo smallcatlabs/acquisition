@@ -1,5 +1,10 @@
 # What the tests cost, and what would remove the cost
 
+> This is the first audit's own account, as it was written. The
+> investigation went on after it: `ideas.md` beside this file is the
+> ledger of every idea raised since, its verdict and where its evidence
+> is, and it is the file to read first when coming back.
+
 The record of an investigation the owner asked for on 2026-12-16. Its
 question: the test suite slows the edit loop and makes design changes
 expensive; what would relieve that while the application stays
@@ -499,6 +504,8 @@ order: [#591](https://github.com/smallcatlabs/acquisition/issues/591), [#592](ht
 | `reports/types-and-proofs.md` | What types, tables and model checking would delete: about 400 lines of scripted checks, under 1% of the tests |
 | `reports/disclosure.md` | Progressive disclosure of testing, part by part: where a thin stored layer is safe, where it is not, and the first trial |
 | `reports/disclosure/` | The ten analysts' reports behind it, one per part of the workspace, with their brief and the per-crate numbers |
+| `ideas.md` | The ledger: where the investigation stands, every idea with its verdict and evidence, what has been learned, what is open |
+| `notes/` | The lead's longer answers to the owner, saved whole: the big picture, the interlock's outcome, the thirteen ideas, the first analysis of progressive disclosure |
 | `poc/acquisition-pacing/` | The prototype crate, standing alone; its README says how to run it |
 | `poc/daemon-uses-kernel.patch` | The daemon's side of the extraction, against `cc7541aba` |
 | `data/per-test-timings.csv` | Every test's time in the baseline run |
