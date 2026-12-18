@@ -649,7 +649,7 @@ fn rule_5_no_group_is_accepted_whose_route_would_be_refused() {
         r##"line(("# to maximum Life" or false()) arg3>=0)"##,
     ] {
         let a = as_json(&ask(&corpus, query).unwrap());
-        partitioned(&corpus, &as_json(&ask(&corpus, query).unwrap()), &["r"]);
+        partitioned(&corpus, &a, &["r"]);
         if let Some(request) = a["terms"][0]["together"].get("request") {
             answer(&corpus, &serde_json::from_value(request.clone()).unwrap()).unwrap();
         }

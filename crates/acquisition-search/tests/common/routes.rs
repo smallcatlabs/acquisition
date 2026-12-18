@@ -12,8 +12,8 @@
 //! ([`members`] loads the realm a route names), and a kind outside a
 //! closed list is counted with no route and says what it `needs`. And a
 //! followed route is an answer held to its fresh reading in its turn:
-//! every route of every answer made the crate's tests more than a third
-//! slower.
+//! with every route of every answer followed, the time summed over the
+//! crate's tests was more than a third longer.
 
 use std::collections::{BTreeSet, HashMap};
 
@@ -46,7 +46,7 @@ pub fn followed(corpus: &Corpus, counted: &Value, seen: &mut Followed) -> Result
     let Shape::Rows(rows) = &mut asked.request.view.shape else {
         return Err(format!("a route that asks for no rows: {counted}"));
     };
-    rows.limit = Some(n.max(1));
+    rows.limit = Some(n);
     let key = serde_json::to_string(&asked.request).map_err(|e| e.to_string())?;
     if let Some(ids) = seen.get(&key) {
         return Ok(ids.clone());
@@ -54,7 +54,8 @@ pub fn followed(corpus: &Corpus, counted: &Value, seen: &mut Followed) -> Result
     let routed = read_back(corpus, &asked)
         .map_err(|e| format!("route refused: {counted}: {}", e.to_json()))?;
     let ids: Ids = routed.rows.iter().map(|row| row.id.clone()).collect();
-    if routed.before.is_some() || routed.rows.len() != n || ids.len() != n {
+    let returned = [routed.total.matched, routed.rows.len(), ids.len()];
+    if routed.before.is_some() || returned != [n; 3] {
         return Err(format!(
             "route count mismatch: {} matched and {} rows of {} items, where it counted {n}: {counted}",
             routed.total.matched,
@@ -66,13 +67,14 @@ pub fn followed(corpus: &Corpus, counted: &Value, seen: &mut Followed) -> Result
     Ok(ids)
 }
 
-/// The number a count's route is to return; none where a count of none
-/// carries no route.
+/// The number a count's route is to return: none where a count of none
+/// carries no route, as every count of none does.
 fn expected(counted: &Value) -> Result<Option<usize>, String> {
     let n = counted["count"]
         .as_u64()
         .ok_or_else(|| format!("not a count: {counted}"))? as usize;
     match (counted.get("request"), n) {
+        (Some(_), 0) => Err(format!("a count of none with a route: {counted}")),
         (Some(_), n) => Ok(Some(n)),
         (None, 0) => Ok(None),
         (None, _) => Err(format!("a count with no route: {counted}")),
