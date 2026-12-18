@@ -249,7 +249,7 @@ fn a_vocabulary_row_counts_what_its_term_returns(
     let mut cache = HashMap::new();
     let mut by_a_row = 0;
     for bucket in buckets(&a) {
-        // `members` refuses a route that returns another number than was
+        // `followed` refuses a route that returns another number than was
         // counted
         let ids = followed(corpus, bucket, &mut cache)
             .map_err(|e| format!("under `{query}`: {bucket}: {e}"))?;
