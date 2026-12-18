@@ -1,0 +1,22 @@
+# crates/acquisition-search/src/corpus/form.rs:1146:29: replace != with == in Body::seen
+--- a/crates/acquisition-search/src/corpus/form.rs
++++ b/crates/acquisition-search/src/corpus/form.rs
+@@ -1138,17 +1138,17 @@
+     #[inline]
+     pub(crate) fn frame(&self, tables: &Tables, row: u32) -> Option<Str<WORD>> {
+         self.word(tables, row, self.fixed[row as usize].frame, 2)
+     }
+ 
+     /// When the item at `row` was first seen and last seen.
+     pub(crate) fn seen(&self, tables: &Tables, row: u32) -> (i64, i64) {
+         let fixed = &self.fixed[row as usize];
+-        if fixed.first_seen != SPILLED && fixed.last_seen != SPILLED {
++        if fixed.first_seen == /* ~ changed by cargo-mutants ~ */ SPILLED && fixed.last_seen != SPILLED {
+             return (i64::from(fixed.first_seen), i64::from(fixed.last_seen));
+         }
+         let words = self
+             .rare(row)
+             .spilled
+             .map_or(&[0u32; 7][..], |list| tables.list(list));
+         let time = |at: usize| (u64::from(words[at]) | u64::from(words[at + 1]) << 32) as i64;
+         (time(3), time(5))

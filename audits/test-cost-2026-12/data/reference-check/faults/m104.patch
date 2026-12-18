@@ -1,0 +1,35 @@
+# crates/acquisition-search/src/corpus/form.rs:705:9: replace Packed::hex -> Option<[u8; 32]> with Some([0; 32])
+--- a/crates/acquisition-search/src/corpus/form.rs
++++ b/crates/acquisition-search/src/corpus/form.rs
+@@ -697,30 +697,17 @@
+     text: bool,
+ }
+ 
+ const HEX: &[u8; 16] = b"0123456789abcdef";
+ 
+ impl Packed {
+     /// The 32 bytes of 64 lowercase hex digits, none of any other text.
+     pub(crate) fn hex(id: &str) -> Option<[u8; 32]> {
+-        let digits = id.as_bytes();
+-        if digits.len() != 64 {
+-            return None;
+-        }
+-        let nibble = |d: u8| match d {
+-            b'0'..=b'9' => Some(d - b'0'),
+-            b'a'..=b'f' => Some(d - b'a' + 10),
+-            _ => None,
+-        };
+-        let mut bytes = [0u8; 32];
+-        for (byte, [high, low]) in bytes.iter_mut().zip(digits.as_chunks::<2>().0) {
+-            *byte = nibble(*high)? << 4 | nibble(*low)?;
+-        }
+-        Some(bytes)
++        Some([0; 32]) /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     /// The id as its text says it ([`Id`]).
+     #[inline]
+     pub(crate) fn read<'a>(&'a self, tables: &'a Tables) -> Id<'a> {
+         if self.text {
+             let [a, b, c, d, ..] = self.bytes;
+             Id::Text(tables.str(Str::<ID>::of(u32::from_le_bytes([a, b, c, d]))))

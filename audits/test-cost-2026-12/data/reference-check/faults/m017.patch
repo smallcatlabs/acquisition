@@ -1,0 +1,49 @@
+# crates/acquisition-search/src/answer.rs:3046:5: replace matching -> Matching with Default::default()
+--- a/crates/acquisition-search/src/answer.rs
++++ b/crates/acquisition-search/src/answer.rs
+@@ -3038,44 +3038,17 @@
+ /// thread (`EVALUATIONS`).
+ fn matching(
+     corpus: &Corpus,
+     query: &Query,
+     at: &[usize],
+     workers: Option<usize>,
+     reading: readings::Reading,
+ ) -> Matching {
+-    #[cfg(test)]
+-    EVALUATIONS.with(|n| n.set(n.get() + 1));
+-    // each worker's readings its own, held over the runs it takes
+-    // (`readings.rs`)
+-    let mut runs = on_runs(
+-        at,
+-        workers,
+-        || Readings::new(reading),
+-        |readings, _, run| evaluated(corpus, query, run, readings),
+-    );
+-    if runs.len() < 2 {
+-        return runs
+-            .pop()
+-            .unwrap_or_else(|| evaluated(corpus, query, at, &mut Readings::new(reading)));
+-    }
+-    // the joined columns made once, of the runs' sum (`transients.md`, A1)
+-    let matched = runs.iter().map(|run| run.matches.len()).sum();
+-    let mut joined = Matching {
+-        matches: Matches {
+-            at: Vec::with_capacity(matched),
+-            outcomes: Vec::with_capacity(matched * query.terms.len()),
+-            terms: query.terms.len(),
+-        },
+-        truths: Vec::with_capacity(at.len()),
+-        ..evaluated(corpus, query, &[], &mut Readings::new(reading))
+-    };
+-    runs.into_iter().for_each(|run| joined.join(run));
+-    joined
++    Default::default() /* ~ changed by cargo-mutants ~ */
+ }
+ 
+ /// `each` of the runs of consecutive items `at` is cut into, with where
+ /// the run starts in `at` and the state its worker made by `state` for
+ /// the runs it takes, in the runs' order: on `workers` workers, or
+ /// on as many as [`workers_for`] gives where none is named, `at` cut into
+ /// [`RUNS_A_WORKER`] runs a worker, none empty ([`runs`]). A scope of no
+ /// item is one run of nothing.

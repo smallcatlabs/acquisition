@@ -1,0 +1,22 @@
+# crates/acquisition-search/src/answer.rs:1540:39: replace - with / in BoundView::filled
+--- a/crates/acquisition-search/src/answer.rs
++++ b/crates/acquisition-search/src/answer.rs
+@@ -1532,17 +1532,17 @@
+                     };
+                     return Err(LanguageError::new(crate::error::ErrorKind::View, message));
+                 }
+                 let sort_text = sort
+                     .as_ref()
+                     .filter(|(_, order)| matches!(order, Order::Value(_)))
+                     .map(|(text, _)| text.clone());
+                 let mut kept = Vec::with_capacity(VALUES);
+-                let mut room = VALUES - usize::from(sort_text.is_some());
++                let mut room = VALUES / /* ~ changed by cargo-mutants ~ */ usize::from(sort_text.is_some());
+                 for (text, key) in values.drain(..) {
+                     if Some(&text) == sort_text.as_ref() {
+                         kept.push((text, key));
+                     } else if room > 0 {
+                         room -= 1;
+                         kept.push((text, key));
+                     }
+                 }

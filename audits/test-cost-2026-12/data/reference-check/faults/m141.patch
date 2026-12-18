@@ -1,0 +1,22 @@
+# crates/acquisition-search/src/corpus/handle.rs:245:9: replace BodyRef<'a>::note -> Option<&'a str> with Some("")
+--- a/crates/acquisition-search/src/corpus/handle.rs
++++ b/crates/acquisition-search/src/corpus/handle.rs
+@@ -237,17 +237,17 @@
+ 
+     #[inline]
+     pub fn frame(self) -> Option<&'a str> {
+         self.tables.opt(self.body.frame(self.tables, self.row))
+     }
+ 
+     #[inline]
+     pub fn note(self) -> Option<&'a str> {
+-        self.tables.opt(self.body.rare(self.row).note)
++        Some("") /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     #[inline]
+     pub fn ilvl(self) -> Option<i64> {
+         self.small(0)
+     }
+ 
+     #[inline]

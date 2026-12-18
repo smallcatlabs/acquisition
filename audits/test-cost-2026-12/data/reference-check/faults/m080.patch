@@ -1,0 +1,22 @@
+# crates/acquisition-search/src/kept.rs:340:9: replace Writer::into_bytes -> Vec<u8> with vec![0]
+--- a/crates/acquisition-search/src/kept.rs
++++ b/crates/acquisition-search/src/kept.rs
+@@ -332,17 +332,17 @@
+ }
+ 
+ impl Writer {
+     pub(crate) fn new() -> Writer {
+         Writer::default()
+     }
+ 
+     pub(crate) fn into_bytes(self) -> Vec<u8> {
+-        self.bytes
++        vec![0] /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     pub(crate) fn byte(&mut self, byte: u8) {
+         self.bytes.push(byte);
+     }
+ 
+     /// An unsigned integer, seven bits to a byte, the low ones first.
+     pub(crate) fn unsigned(&mut self, mut n: u64) {

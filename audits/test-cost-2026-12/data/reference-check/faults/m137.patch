@@ -1,0 +1,22 @@
+# crates/acquisition-search/src/corpus/form.rs:2505:25: replace == with != in Making::tables
+--- a/crates/acquisition-search/src/corpus/form.rs
++++ b/crates/acquisition-search/src/corpus/form.rs
+@@ -2497,17 +2497,17 @@
+         if after != starts {
+             earlier.push(Arc::new(new.freeze(starts)));
+         }
+         let mut tables = Tables {
+             segments: earlier,
+             whole,
+         };
+         // a whole load is the lineage's measure from here on
+-        if tables.whole == 0 {
++        if tables.whole != /* ~ changed by cargo-mutants ~ */ 0 {
+             tables.whole = tables.bytes();
+         }
+         Some(tables)
+     }
+ }
+ 
+ // ---- reading a body back ---------------------------------------------------------------------
+ 

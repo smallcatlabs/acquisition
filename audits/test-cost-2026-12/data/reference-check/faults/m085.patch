@@ -1,0 +1,22 @@
+# crates/acquisition-search/src/kept.rs:479:9: replace <impl Keep for u128>::keep with ()
+--- a/crates/acquisition-search/src/kept.rs
++++ b/crates/acquisition-search/src/kept.rs
+@@ -471,17 +471,17 @@
+     fn kept(r: &mut Reader<'_>) -> Option<i64> {
+         let n = r.unsigned()?;
+         Some(((n >> 1) as i64) ^ -((n & 1) as i64))
+     }
+ }
+ 
+ impl Keep for u128 {
+     fn keep(&self, w: &mut Writer) {
+-        w.fixed(&self.to_le_bytes());
++        () /* ~ changed by cargo-mutants ~ */
+     }
+     fn kept(r: &mut Reader<'_>) -> Option<u128> {
+         Some(u128::from_le_bytes(r.fixed(16)?.try_into().ok()?))
+     }
+ }
+ 
+ impl Keep for String {
+     fn keep(&self, w: &mut Writer) {

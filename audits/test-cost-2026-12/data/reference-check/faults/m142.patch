@@ -1,0 +1,28 @@
+# crates/acquisition-search/src/corpus/handle.rs:265:9: replace BodyRef<'a>::small -> Option<i64> with Some(0)
+--- a/crates/acquisition-search/src/corpus/handle.rs
++++ b/crates/acquisition-search/src/corpus/handle.rs
+@@ -257,23 +257,17 @@
+ 
+     #[inline]
+     pub fn reqlevel(self) -> Option<i64> {
+         self.small(2)
+     }
+ 
+     #[inline]
+     fn small(self, at: usize) -> Option<i64> {
+-        match self.fixed.small {
+-            form::Small::Narrow(narrow) => form::Small::NARROW[at]
+-                .map(|at| narrow[at])
+-                .filter(|n| *n != form::Small::NONE)
+-                .map(i64::from),
+-            form::Small::Wide(_) => self.fixed.six(self.tables)[at],
+-        }
++        Some(0) /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     /// Where its place gives it a cell, from its own facts alone
+     /// ([`cell_of`](super::cell_of)).
+     pub(crate) fn cell(self) -> Option<Cell> {
+         let cell = match (self.small(4), self.small(5)) {
+             (Some(x), Some(y)) => Some(Cell { x, y }),
+             _ => None,

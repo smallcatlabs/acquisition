@@ -1,0 +1,11 @@
+# by hand: a second load on more than one worker that differs: a slot's bytes are not cleared before the next hit's are copied in
+--- a/crates/acquisition-search/src/kept.rs
++++ b/crates/acquisition-search/src/kept.rs
+@@ -232,7 +232,6 @@
+                 taken(given, &mut spare);
+             }
+             let mut slot = spare.pop().unwrap_or_default();
+-            slot.bytes.clear();
+             slot.bytes.extend_from_slice(bytes);
+             if let Err(mpsc::SendError((place, mut slot))) = hand.send((place, slot)) {
+                 let read = make(place, &slot.bytes, &mut slot.made);

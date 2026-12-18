@@ -1,0 +1,22 @@
+# crates/acquisition-search/src/corpus/form.rs:156:12: replace + with * in word
+--- a/crates/acquisition-search/src/corpus/form.rs
++++ b/crates/acquisition-search/src/corpus/form.rs
+@@ -148,17 +148,17 @@
+     #[inline]
+     fn at(self) -> u32 {
+         self.0.get() - 1
+     }
+ }
+ 
+ /// A number as a list's word, and back: a word is never zero.
+ fn word<N: Number>(n: N) -> u32 {
+-    n.at() + 1
++    n.at() * /* ~ changed by cargo-mutants ~ */ 1
+ }
+ 
+ /// A word of a list as the number it holds, none where it is zero.
+ fn number<N: Number>(word: u32) -> Option<N> {
+     word.checked_sub(1).map(N::of)
+ }
+ 
+ /// An optional number as a word: zero where there is none.

@@ -1,0 +1,22 @@
+# crates/acquisition-search/src/answer.rs:3490:58: replace match guard *asked != of with false in placed
+--- a/crates/acquisition-search/src/answer.rs
++++ b/crates/acquisition-search/src/answer.rs
+@@ -3482,17 +3482,17 @@
+     let asked = request.realm()?;
+     let mut out: Vec<ScopePlace> = Vec::with_capacity(request.scope.places.len());
+     for place in &request.scope.places {
+         if let Some(fault) = place.fault(asked.as_ref()) {
+             return Err(LanguageError::new(crate::error::ErrorKind::Tree, fault).into());
+         }
+         let named = place.realm.as_deref().map(Realm::parse).transpose()?;
+         let realm = match (&corpus.realm, named) {
+-            (Realm::One(asked), Some(Realm::One(of))) if *asked != of => {
++            (Realm::One(asked), Some(Realm::One(of))) if false /* ~ changed by cargo-mutants ~ */ => {
+                 return Err(SearchError::scope(
+                     "realm_mismatch",
+                     format!(
+                         "this corpus holds `{asked}` and the place `{}` is of `{of}`",
+                         place.id
+                     ),
+                 ));
+             }

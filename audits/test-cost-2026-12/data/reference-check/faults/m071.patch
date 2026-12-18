@@ -1,0 +1,22 @@
+# crates/acquisition-search/src/corpus.rs:2899:64: replace + with * in Corpus::bytes
+--- a/crates/acquisition-search/src/corpus.rs
++++ b/crates/acquisition-search/src/corpus.rs
+@@ -2891,17 +2891,17 @@
+     pub fn bytes(&self) -> Vec<(&'static str, usize)> {
+         let mut bytes = self.form.bytes();
+         let ids = self
+             .ids
+             .get()
+             .map_or(0, |ids| std::mem::size_of_val(&**ids));
+         bytes.push(("index of ids", ids));
+         let gone = self.gone.0.iter().map(|(id, left)| {
+-            std::mem::size_of::<(Box<str>, Left)>() + id.len() + left.kind.capacity()
++            std::mem::size_of::<(Box<str>, Left)>() + id.len() * /* ~ changed by cargo-mutants ~ */ left.kind.capacity()
+         });
+         bytes.push(("what left", gone.sum()));
+         bytes
+     }
+ 
+     /// Whether it holds no item.
+     #[inline]
+     pub fn is_empty(&self) -> bool {

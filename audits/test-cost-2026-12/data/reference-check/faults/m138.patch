@@ -1,0 +1,22 @@
+# crates/acquisition-search/src/corpus/handle.rs:143:44: replace | with ^ in Shown<'a>::key
+--- a/crates/acquisition-search/src/corpus/handle.rs
++++ b/crates/acquisition-search/src/corpus/handle.rs
+@@ -135,17 +135,17 @@
+     pub(crate) text: &'a str,
+     /// Its role, whether it is tested row by row, and its number in the
+     /// role: one for every item that displays the string so.
+     pub(crate) key: u64,
+ }
+ 
+ impl<'a> Shown<'a> {
+     fn key(role: usize, split: bool, n: u32) -> u64 {
+-        u64::from(n) | (role as u64) << 32 | u64::from(split) << 40
++        u64::from(n) | (role as u64) << 32 ^ /* ~ changed by cargo-mutants ~ */ u64::from(split) << 40
+     }
+ 
+     /// The rows a phrase is tested against: each of a property's or a
+     /// line's, the rest whole.
+     pub(crate) fn rows(self) -> impl Iterator<Item = &'a str> + 'a {
+         let split = self.key >> 40 == 1;
+         self.text.split(move |c| split && c == '\n')
+     }

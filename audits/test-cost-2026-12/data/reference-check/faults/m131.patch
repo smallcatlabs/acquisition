@@ -1,0 +1,49 @@
+# crates/acquisition-search/src/corpus/form.rs:2059:9: replace Making::property -> PropN with Default::default()
+--- a/crates/acquisition-search/src/corpus/form.rs
++++ b/crates/acquisition-search/src/corpus/form.rs
+@@ -2051,44 +2051,17 @@
+                 .numbers
+                 .push((is != 0).then(|| f64::from_bits(bits)));
+         }
+         Span { start, len }
+     }
+ 
+     /// The number of the property, entered where it is not.
+     fn property(&mut self, property: &Property) -> PropN {
+-        let array = self.string::<WORD>(&property.array);
+-        let name = self.string::<SHOWN>(&property.name);
+-        let values = self.strings::<SHOWN>(property.values.iter().map(String::as_str));
+-        let text = self.string::<SHOWN>(&property.text);
+-        let pieces: Vec<PieceRec> = property
+-            .pieces
+-            .iter()
+-            .map(|piece| PieceRec {
+-                text: self.string::<SHOWN>(&piece.text),
+-                value: piece.value.map(|v| v as u32),
+-            })
+-            .collect();
+-        let mut words = std::mem::take(&mut self.words);
+-        words.clear();
+-        words.extend([
+-            word(array),
+-            word(name),
+-            word_of(values),
+-            word(text),
+-            u32::from(property.divided),
+-            pieces.len() as u32,
+-        ]);
+-        for piece in &pieces {
+-            words.extend([word(piece.text), piece.value.map_or(0, |v| v + 1)]);
+-        }
+-        let n = self.property_of_words(&words);
+-        self.words = words;
+-        n
++        Default::default() /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     /// The number of the property whose words ([`property_words`]) are
+     /// `words`, entered where it is not, as [`Making::line_of_words`].
+     fn property_of_words(&mut self, words: &[u32]) -> PropN {
+         let hash = hash_of(words);
+         let mut held = std::mem::take(&mut self.held);
+         let found = self.index.properties.find(hash, |n| {

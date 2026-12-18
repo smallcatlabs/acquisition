@@ -1,0 +1,22 @@
+# crates/acquisition-search/src/corpus/form.rs:1886:15: replace >= with < in Making::local
+--- a/crates/acquisition-search/src/corpus/form.rs
++++ b/crates/acquisition-search/src/corpus/form.rs
+@@ -1878,17 +1878,17 @@
+                 .insert(hash_of(&seg.unreads[at]), starts.unreads + at as u32);
+         }
+         self.words = words;
+     }
+ 
+     /// The segment a number of the kind `start` reads lies in, carried or
+     /// new, and its place there.
+     fn local(&self, at: u32, start: impl Fn(&Starts) -> u32) -> (&dyn Local, usize) {
+-        if at >= start(&self.starts) {
++        if at < /* ~ changed by cargo-mutants ~ */ start(&self.starts) {
+             return (&self.new, (at - start(&self.starts)) as usize);
+         }
+         let s = self.earlier.partition_point(|seg| start(&seg.starts) <= at) - 1;
+         let seg = &self.earlier[s];
+         (&**seg, (at - start(&seg.starts)) as usize)
+     }
+ 
+     fn string_at(&self, role: usize, at: u32) -> &[u8] {

@@ -1,0 +1,12 @@
+# by hand: a total's cut row that is read: a row is cut where its selector may hold
+--- a/crates/acquisition-search/src/pseudo.rs
++++ b/crates/acquisition-search/src/pseudo.rs
+@@ -927,7 +927,7 @@
+ /// the line reads nothing of it, read whole or by row
+ /// (`group::Asked::may_hold`). Held by [`cut_reads_nothing`].
+ fn cut(row: &totals::Row, line: LineRef<'_>) -> bool {
+-    row.group.selects_only && !row.group.selector.may_hold(line)
++    row.group.selects_only && row.group.selector.may_hold(line)
+ }
+ 
+ /// Over every line of `corpus` and every row of every shipped total, a

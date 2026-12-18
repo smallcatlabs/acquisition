@@ -1,0 +1,22 @@
+# crates/acquisition-search/src/answer.rs:1716:35: replace match guard is_place_order(text) with true in Shape::bound
+--- a/crates/acquisition-search/src/answer.rs
++++ b/crates/acquisition-search/src/answer.rs
+@@ -1708,17 +1708,17 @@
+             Shape::Counts(counts)
+         })
+     }
+ 
+     fn bound(&self) -> Result<BoundView, LanguageError> {
+         Ok(match self {
+             Shape::Rows(rows) => BoundView::Rows {
+                 sort: match &rows.sort {
+-                    Some(text) if is_place_order(text) => None,
++                    Some(text) if true /* ~ changed by cargo-mutants ~ */ => None,
+                     Some(text) => match order_word(text) {
+                         Some(word) => Some((word.word.to_string(), Order::Word(word))),
+                         None => {
+                             let value = parse::parse_value(text)?;
+                             Some((
+                                 print::print_value(&value),
+                                 Order::Value(Box::new(bind::bind_sort(&value)?)),
+                             ))

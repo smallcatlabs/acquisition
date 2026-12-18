@@ -1,0 +1,46 @@
+# crates/acquisition-search/src/answer.rs:4112:5: replace parted -> (Option<Vec<Node>>, Option<Vec<Node>>) with (None, Some(vec![Default::default()]))
+--- a/crates/acquisition-search/src/answer.rs
++++ b/crates/acquisition-search/src/answer.rs
+@@ -4104,41 +4104,17 @@
+ }
+ 
+ /// What tells a conjunct and its other reading apart, as the conjuncts
+ /// that stand in for it: the items the reading adds, then those it drops;
+ /// none where the reading cannot change it that way — a reading that is
+ /// the conjunct or more adds alone, one that is the conjunct and more
+ /// drops alone, and the shared conjunct is said once.
+ fn parted(conjunct: &Node, reading: &Node) -> (Option<Vec<Node>>, Option<Vec<Node>>) {
+-    let not = |n: &Node| match n {
+-        Node::Not(inner) => (**inner).clone(),
+-        other => Node::Not(Box::new(other.clone())),
+-    };
+-    let rest = |members: &[Node], or: bool| {
+-        let mut rest: Vec<Node> = members.iter().filter(|m| *m != conjunct).cloned().collect();
+-        match (rest.len(), or) {
+-            (1, _) => rest.remove(0),
+-            (_, true) => Node::Any(rest),
+-            (_, false) => Node::All(rest),
+-        }
+-    };
+-    match reading {
+-        Node::Any(members) if members.contains(conjunct) => {
+-            (Some(vec![rest(members, true), not(conjunct)]), None)
+-        }
+-        Node::All(members) if members.contains(conjunct) => (
+-            None,
+-            Some(vec![conjunct.clone(), not(&rest(members, false))]),
+-        ),
+-        _ => (
+-            Some(vec![reading.clone(), not(conjunct)]),
+-            Some(vec![conjunct.clone(), not(reading)]),
+-        ),
+-    }
++    (None, Some(vec![Default::default()])) /* ~ changed by cargo-mutants ~ */
+ }
+ 
+ /// The root's counts of a transformed query: the query bound and answered
+ /// as any query is, by the one evaluator — this function asks it as the
+ /// request it is, and reads its total (the module doc, "Explain is a view").
+ fn forced(
+     corpus: &Corpus,
+     router: &Router<'_>,

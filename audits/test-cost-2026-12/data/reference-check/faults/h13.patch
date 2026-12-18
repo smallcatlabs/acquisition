@@ -1,0 +1,12 @@
+# by hand: a total's cut row that is read: a row of alternatives is cut unless every alternative names the line
+--- a/crates/acquisition-search/src/group.rs
++++ b/crates/acquisition-search/src/group.rs
+@@ -592,7 +592,7 @@
+         fn may(member: &BMember, line: LineRef<'_>) -> bool {
+             match member {
+                 BMember::All(children) => children.iter().all(|c| may(c, line)),
+-                BMember::Any(children) => children.iter().any(|c| may(c, line)),
++                BMember::Any(children) => children.iter().all(|c| may(c, line)),
+                 BMember::Named(test) => line.names().any(|name| test.holds(name)),
+                 _ => true,
+             }

@@ -1,0 +1,22 @@
+# crates/acquisition-search/src/corpus/form.rs:1352:40: replace >= with <
+--- a/crates/acquisition-search/src/corpus/form.rs
++++ b/crates/acquisition-search/src/corpus/form.rs
+@@ -1344,17 +1344,17 @@
+             len: 0,
+         }
+     }
+ }
+ 
+ impl<T> Grow<T> {
+     const EACH: usize = if std::mem::size_of::<T>() == 0 {
+         CHUNK
+-    } else if std::mem::size_of::<T>() >= CHUNK {
++    } else if std::mem::size_of::<T>() < /* ~ changed by cargo-mutants ~ */ CHUNK {
+         1
+     } else {
+         CHUNK / std::mem::size_of::<T>()
+     };
+ 
+     fn push(&mut self, value: T) {
+         match self.chunks.last_mut() {
+             Some(chunk) if chunk.len() < Self::EACH => chunk.push(value),

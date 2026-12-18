@@ -1,0 +1,22 @@
+# crates/acquisition-search/src/corpus.rs:1007:54: replace != with == in Table::of
+--- a/crates/acquisition-search/src/corpus.rs
++++ b/crates/acquisition-search/src/corpus.rs
+@@ -999,17 +999,17 @@
+             };
+             // a tab's parent is its folder: only a substash's parent is
+             // where an item sits
+             let tab = table
+                 .number(&l.realm, "stash", parent, l.league.as_deref())
+                 .filter(|&tab| !is_folder(&table.rows[tab].row));
+             // each tab's pages: a stash location whose parent, not itself,
+             // is a stash location of its league that is no folder
+-            if let Some(tab) = tab.filter(|_| parent != l.id) {
++            if let Some(tab) = tab.filter(|_| parent == /* ~ changed by cargo-mutants ~ */ l.id) {
+                 let pages = &mut table.rows[tab].pages;
+                 if !pages.contains(&number) {
+                     pages.push(number);
+                 }
+             }
+             table.rows[number].tab = tab;
+         }
+         for number in 0..table.rows.len() {

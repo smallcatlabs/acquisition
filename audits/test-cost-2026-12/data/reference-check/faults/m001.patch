@@ -1,0 +1,22 @@
+# crates/acquisition-search/src/answer.rs:446:18: replace match guard word.eq_ignore_ascii_case("corpus") with false in Context::parse
+--- a/crates/acquisition-search/src/answer.rs
++++ b/crates/acquisition-search/src/answer.rs
+@@ -438,17 +438,17 @@
+     fn is_matches(&self) -> bool {
+         *self == Context::Matches
+     }
+ 
+     /// The word an adapter's flag carries.
+     pub fn parse(word: &str) -> Result<Context, LanguageError> {
+         match word {
+             _ if word.eq_ignore_ascii_case("matches") => Ok(Context::Matches),
+-            _ if word.eq_ignore_ascii_case("corpus") => Ok(Context::Corpus),
++            _ if false /* ~ changed by cargo-mutants ~ */ => Ok(Context::Corpus),
+             _ => Err(LanguageError::new(
+                 crate::error::ErrorKind::View,
+                 format!(
+                     "`{word}` is no context: `matches`, what every answer is of, or `corpus`, the empty query over the same scope with the query typed set aside"
+                 ),
+             )
+             .with_readings(vec!["matches".to_string(), "corpus".to_string()])),
+         }

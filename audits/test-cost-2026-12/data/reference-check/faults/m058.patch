@@ -1,0 +1,23 @@
+# crates/acquisition-search/src/corpus.rs:1166:9: replace Table::listed -> Option<&LocationRow> with None
+--- a/crates/acquisition-search/src/corpus.rs
++++ b/crates/acquisition-search/src/corpus.rs
+@@ -1158,18 +1158,17 @@
+             rest = after;
+             Some((number, run))
+         })
+     }
+ 
+     /// The header's row of the location `number`, where it lists one.
+     #[inline]
+     fn listed(&self, number: usize) -> Option<&LocationRow> {
+-        let location = &self.rows[number];
+-        location.listed.then_some(&location.row)
++        None /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     /// The location's name as GGG gives it ([`Place::name`]).
+     #[inline]
+     pub(crate) fn name(&self, number: usize) -> Option<&str> {
+         self.listed(number)
+             .filter(|l| location_name(&l.name).is_some())
+             .map(|l| l.name.as_str())

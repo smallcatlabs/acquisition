@@ -1,0 +1,22 @@
+# crates/acquisition-search/src/corpus.rs:2250:27: replace == with != in gather_rows
+--- a/crates/acquisition-search/src/corpus.rs
++++ b/crates/acquisition-search/src/corpus.rs
+@@ -2242,17 +2242,17 @@
+             // the live items at each location, for the scope's never
+             // fetched by type (C118), whatever the membership
+             if let Some(at) = table
+                 .number(key.0, key.1, key.2, row.league.as_deref())
+                 .filter(|&at| table.rows[at].listed)
+             {
+                 table.rows[at].items += 1;
+             }
+-            if membership == Membership::Removed {
++            if membership != /* ~ changed by cargo-mutants ~ */ Membership::Removed {
+                 passed_over += 1;
+                 continue;
+             }
+         }
+         let same_run = run.first().is_some_and(|(first, _)| {
+             let l = &table.rows[*first].row;
+             (&l.realm, &l.kind, &l.id) == key
+         });

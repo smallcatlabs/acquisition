@@ -1,0 +1,22 @@
+# crates/acquisition-search/src/corpus.rs:2047:31: replace || with && in gather_kept
+--- a/crates/acquisition-search/src/corpus.rs
++++ b/crates/acquisition-search/src/corpus.rs
+@@ -2039,17 +2039,17 @@
+             // one rule at any number of workers, so a spawn the system
+             // refused changes no bucket's meaning
+             let read = reading.saturating_sub(handing);
+             split.kept_read += read;
+             split.kept_decode += from.elapsed().saturating_sub(read);
+         }
+     }
+     for (n, at) in holdings.iter().enumerate() {
+-        if found[n].is_some() || carried[n].is_some() {
++        if found[n].is_some() && /* ~ changed by cargo-mutants ~ */ carried[n].is_some() {
+             continue;
+         }
+         let rows = timed(split, |s| &mut s.rows, || located.items(at))?;
+         if let Some(split) = split.as_deref_mut() {
+             split.rows_read += rows.len();
+             split.locations_derived += 1;
+         }
+         let mut derived = Vec::with_capacity(rows.len());

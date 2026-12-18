@@ -1,0 +1,28 @@
+# crates/acquisition-search/src/answer.rs:4528:14: replace match guard !matches!( &term.atom, Atom::Text { thing: Thing::Text, .. } | Atom::Id(_) ) with true in resolves
+--- a/crates/acquisition-search/src/answer.rs
++++ b/crates/acquisition-search/src/answer.rs
+@@ -4520,23 +4520,17 @@
+     if let Atom::Lines(group) | Atom::Sum { group, .. } = &term.atom {
+         return group.names_a_template().then(|| "template".to_string());
+     }
+     match &term.node {
+         Node::Test {
+             field,
+             op: Op::Contains | Op::Match,
+             ..
+-        } if !matches!(
+-            &term.atom,
+-            Atom::Text {
+-                thing: Thing::Text,
+-                ..
+-            } | Atom::Id(_)
+-        ) =>
++        } if true /* ~ changed by cargo-mutants ~ */ =>
+         {
+             Some(field.clone())
+         }
+         _ => None,
+     }
+ }
+ 
+ /// The count that lists everything a term's selector resolved to: the

@@ -1,0 +1,57 @@
+# crates/acquisition-search/src/answer.rs:4591:5: replace resolved_values -> Vec<String> with vec!["xyzzy".into()]
+--- a/crates/acquisition-search/src/answer.rs
++++ b/crates/acquisition-search/src/answer.rs
+@@ -4583,52 +4583,17 @@
+ /// template found it by, a row's among them (`Group::resolved`). A
+ /// field's is the value that matched.
+ fn resolved_values<'q>(
+     term: &'q Term,
+     held: ItemRef<'_>,
+     outcome: Outcome,
+     readings: &mut Readings<'q>,
+ ) -> Vec<String> {
+-    let mut values: Vec<String> = match &term.atom {
+-        Atom::Lines(group) | Atom::Sum { group, .. } => eval::selected_in(held, group, readings)
+-            .flat_map(|l| group.resolved(l))
+-            .map(str::to_string)
+-            .collect(),
+-        Atom::Text { thing, test } if outcome == Outcome::Matched => eval::texts(held, *thing)
+-            .into_iter()
+-            .filter(|v| test.holds(v))
+-            .map(str::to_string)
+-            .collect(),
+-        // the picked ids that hold on the item (`category.rs`)
+-        Atom::Closed {
+-            thing: Thing::Category,
+-            ids,
+-            ..
+-        } if outcome == Outcome::Matched => crate::category::tables()
+-            .map(|tables| tables.holding(held.category(), *ids))
+-            .unwrap_or_default()
+-            .into_iter()
+-            .map(str::to_string)
+-            .collect(),
+-        // what the closed set's selector picked of the item's values — an
+-        // item that is each of two classes carries one the term did not
+-        // pick (`class.rs`)
+-        Atom::Closed { thing, values, .. } if outcome == Outcome::Matched => {
+-            eval::texts(held, *thing)
+-                .into_iter()
+-                .filter(|v| values.iter().any(|legal| legal.eq_ignore_ascii_case(v)))
+-                .map(str::to_string)
+-                .collect()
+-        }
+-        _ => Vec::new(),
+-    };
+-    values.sort();
+-    values.dedup();
+-    values
++    vec!["xyzzy".into()] /* ~ changed by cargo-mutants ~ */
+ }
+ 
+ // ---- a selector nothing carries ------------------------------------------------------------------
+ 
+ fn words(text: &str) -> Vec<String> {
+     text.split(|c: char| !c.is_alphanumeric())
+         .filter(|w| w.chars().count() >= 3)
+         .map(str::to_lowercase)

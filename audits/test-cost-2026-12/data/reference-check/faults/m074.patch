@@ -1,0 +1,30 @@
+# crates/acquisition-search/src/corpus.rs:3172:5: replace tab_type_unread_at -> Option<Unread> with Some(Default::default())
+--- a/crates/acquisition-search/src/corpus.rs
++++ b/crates/acquisition-search/src/corpus.rs
+@@ -3164,25 +3164,17 @@
+ /// string is stored as none, and every stash tab has one, so none on a
+ /// stash tab is unread — never the known absence a character's item has.
+ pub(crate) fn tab_type_unread(place: &Place) -> Option<Unread> {
+     tab_type_unread_at(&place.kind, place.tab_type.as_deref(), &place.id)
+ }
+ 
+ /// [`tab_type_unread`] of a place's kind, tab type and id: the one rule.
+ fn tab_type_unread_at(kind: &str, tab_type: Option<&str>, id: &str) -> Option<Unread> {
+-    (kind == "stash" && tab_type.is_none()).then(|| Unread {
+-        part: Part::TabType,
+-        problem: format!(
+-            "the store holds no type for tab {id}: GGG's `type` was no string when it was listed"
+-        ),
+-        line: None,
+-        name: None,
+-        socket: None,
+-    })
++    Some(Default::default()) /* ~ changed by cargo-mutants ~ */
+ }
+ 
+ /// The corpus's order, the one an answer's rows stand in where no sort
+ /// is named (the module doc, "The order"): by the item's location, in
+ /// the order the store's read first hands it over, then by the cell its
+ /// place gives it, row then column, an item with no cell after those
+ /// with one, then by id. A total order, so a continuation's offset is a
+ /// place in it (C98).

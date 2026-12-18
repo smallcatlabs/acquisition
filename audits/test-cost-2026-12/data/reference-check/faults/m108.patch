@@ -1,0 +1,22 @@
+# crates/acquisition-search/src/corpus/form.rs:1019:27: replace == with != in Fixed::six
+--- a/crates/acquisition-search/src/corpus/form.rs
++++ b/crates/acquisition-search/src/corpus/form.rs
+@@ -1011,17 +1011,17 @@
+                 at.map(|at| narrow[at])
+                     .filter(|n| *n != Small::NONE)
+                     .map(i64::from)
+             }),
+             Small::Wide(list) => {
+                 let words = tables.list(list);
+                 std::array::from_fn(|at| {
+                     let w = &words[at * 3..at * 3 + 3];
+-                    (w[0] == 1).then(|| (u64::from(w[1]) | u64::from(w[2]) << 32) as i64)
++                    (w[0] != /* ~ changed by cargo-mutants ~ */ 1).then(|| (u64::from(w[1]) | u64::from(w[2]) << 32) as i64)
+                 })
+             }
+         }
+     }
+ 
+     /// Where its lines lie in the body's run, then its properties, then
+     /// its requirements.
+     #[inline]

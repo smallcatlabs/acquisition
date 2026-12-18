@@ -1,0 +1,23 @@
+# crates/acquisition-search/src/answer.rs:2594:5: replace snapshot_age -> String with "xyzzy".into()
+--- a/crates/acquisition-search/src/answer.rs
++++ b/crates/acquisition-search/src/answer.rs
+@@ -2586,18 +2586,17 @@
+         }
+         self
+     }
+ }
+ 
+ /// C163: a basis's snapshot time in words at `now`, `never` before any
+ /// response landed (a revision's `at` is 0 then).
+ pub fn snapshot_age(basis: &Basis, now: i64) -> String {
+-    let at = basis.snapshot.at;
+-    age::ago(now, (at > 0).then_some(at))
++    "xyzzy".into() /* ~ changed by cargo-mutants ~ */
+ }
+ 
+ /// The answer's subject (C162: every answer applies the one derivation
+ /// to the set it is about): the matches at `at` in `corpus`, in order,
+ /// counted by their places, each once and the first kept, and their fetch
+ /// span over those places and the listing bases that name them, none
+ /// where nothing matched.
+ fn subject(corpus: &Corpus, at: &[usize]) -> (usize, Option<FetchSpan>) {

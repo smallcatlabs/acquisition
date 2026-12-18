@@ -1,0 +1,22 @@
+# crates/acquisition-search/src/corpus/form.rs:547:52: replace * with + in Segment::bytes
+--- a/crates/acquisition-search/src/corpus/form.rs
++++ b/crates/acquisition-search/src/corpus/form.rs
+@@ -539,17 +539,17 @@
+         const ROLE: [&str; ROLES] = [
+             "strings, words",
+             "strings, headers",
+             "strings, templates",
+             "strings, shown",
+             "strings, texts",
+             "strings, ids",
+         ];
+-        let size = |slice: usize, of: usize| slice * of;
++        let size = |slice: usize, of: usize| slice + /* ~ changed by cargo-mutants ~ */ of;
+         let mut bytes: Vec<(&'static str, usize)> = ROLE
+             .iter()
+             .zip(&self.strings)
+             .map(|(name, strings)| (*name, strings.bytes()))
+             .collect();
+         bytes.extend([
+             (
+                 "lines",

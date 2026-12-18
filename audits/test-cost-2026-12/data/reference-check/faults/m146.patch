@@ -1,0 +1,22 @@
+# crates/acquisition-search/src/corpus/handle.rs:613:13: replace && with || in ItemRef<'a>::is
+--- a/crates/acquisition-search/src/corpus/handle.rs
++++ b/crates/acquisition-search/src/corpus/handle.rs
+@@ -605,17 +605,17 @@
+ 
+     /// Whether this is the very item `other` is: the same row of one
+     /// body, with one placement, as one corpus holds it and the next
+     /// carries it where nothing of it moved.
+     #[inline]
+     pub fn is(self, other: ItemRef<'_>) -> bool {
+         std::ptr::eq(&*self.holding.body, &*other.holding.body)
+             && std::ptr::eq(&*self.holding.placement, &*other.holding.placement)
+-            && self.row == other.row
++            || /* ~ changed by cargo-mutants ~ */ self.row == other.row
+     }
+ 
+     /// The item read back as a held item: its document, its place made,
+     /// and what the corpus holds beside them. What a corpus is compared
+     /// by (`Corpus::unlike`), and nothing that answers.
+     pub(crate) fn held(self) -> Held {
+         let joined = self.joined();
+         Held::new(

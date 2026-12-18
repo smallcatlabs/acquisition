@@ -1,0 +1,11 @@
+# by hand: an advanced corpus that misses what moved: a location is carried though its items' digest moved
+--- a/crates/acquisition-search/src/corpus.rs
++++ b/crates/acquisition-search/src/corpus.rs
+@@ -1956,7 +1956,6 @@
+             };
+             // two holdings whose digest is not settled are never equal
+             let keyed = then.digest.is_some()
+-                && then.digest == digests[n]
+                 && table.keyed_alike(number, &earlier.table, then_at);
+             if !(keyed && then.within) {
+                 return (None, None);

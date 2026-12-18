@@ -1,0 +1,12 @@
+# by hand: the id index handing over another item: the place in the index is read as the place in the corpus
+--- a/crates/acquisition-search/src/corpus.rs
++++ b/crates/acquisition-search/src/corpus.rs
+@@ -2933,7 +2933,7 @@
+         let ids = self.ids.get_or_init(|| ids_of(self.items()));
+         let first = ids.partition_point(|&at| self.item(at as usize).id().cmp_text(id).is_lt());
+         let at = *ids.get(first)? as usize;
+-        (self.item(at).id() == id).then(|| self.item(at))
++        (self.item(at).id() == id).then(|| self.item(first))
+     }
+ 
+     /// The item at `at` in the corpus's order: what an answer's

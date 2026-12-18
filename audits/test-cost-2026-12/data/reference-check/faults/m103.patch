@@ -1,0 +1,23 @@
+# crates/acquisition-search/src/corpus/form.rs:630:9: replace Tables::list -> &[u32] with Vec::leak(vec![0])
+--- a/crates/acquisition-search/src/corpus/form.rs
++++ b/crates/acquisition-search/src/corpus/form.rs
+@@ -622,18 +622,17 @@
+     #[inline]
+     pub(crate) fn property(&self, n: PropN) -> (&Segment, &PropRec) {
+         let (seg, at) = self.find(n.at(), |starts| starts.properties);
+         (seg, &seg.properties[at])
+     }
+ 
+     #[inline]
+     pub(crate) fn list(&self, n: ListN) -> &[u32] {
+-        let (seg, at) = self.find(n.at(), |starts| starts.lists);
+-        seg.lists.get(at)
++        Vec::leak(vec![0]) /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     /// A list, or none where there is none.
+     #[inline]
+     pub(crate) fn list_or_none(&self, n: Option<ListN>) -> &[u32] {
+         n.map_or(&[], |n| self.list(n))
+     }
+ 

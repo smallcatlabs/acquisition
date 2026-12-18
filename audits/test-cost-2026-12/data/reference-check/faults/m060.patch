@@ -1,0 +1,26 @@
+# crates/acquisition-search/src/corpus.rs:1257:5: replace locations -> Locations<'_> with Default::default()
+--- a/crates/acquisition-search/src/corpus.rs
++++ b/crates/acquisition-search/src/corpus.rs
+@@ -1249,21 +1249,17 @@
+     fn places_alike(&self, number: usize, earlier: &Table, then: usize) -> bool {
+         self.place_key(number) == earlier.place_key(then)
+     }
+ }
+ 
+ pub(crate) type Locations<'a> = HashMap<Coordinate, &'a LocationRow>;
+ 
+ pub(crate) fn locations(header: &CorpusHeader) -> Locations<'_> {
+-    header
+-        .locations
+-        .iter()
+-        .map(|l| (coordinate(&l.realm, &l.kind, &l.id, l.league.as_deref()), l))
+-        .collect()
++    Default::default() /* ~ changed by cargo-mutants ~ */
+ }
+ 
+ /// The cell an item's place gives it, from the item's own facts alone: a
+ /// tab's, or a character's inventory's; a worn or socketed item's place
+ /// is its slot or its holder, and has none. So a location's items are put
+ /// in the order they lie in before any header is read (`gather_kept`).
+ pub(crate) fn cell_of(item: &crate::derive::Item) -> Option<crate::derive::Cell> {
+     let facts = &item.facts;

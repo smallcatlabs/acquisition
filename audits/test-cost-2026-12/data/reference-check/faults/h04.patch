@@ -1,0 +1,13 @@
+# by hand: a kept block that does not come back as it went: the note and the raw note are written in each other's place
+--- a/crates/acquisition-search/src/corpus/form/block.rs
++++ b/crates/acquisition-search/src/corpus/form/block.rs
+@@ -808,8 +808,8 @@
+                     *row,
+                     word_of(r.socketed_in),
+                     r.holder.map_or(0, |h| h.row() + 1),
+-                    word_of(r.note),
+                     word_of(r.raw_note),
++                    word_of(r.note),
+                     u32::from(r.note_unread),
+                     word_of(r.ages),
+                     word_of(r.sockets),

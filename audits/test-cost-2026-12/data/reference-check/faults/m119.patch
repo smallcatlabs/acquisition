@@ -1,0 +1,22 @@
+# crates/acquisition-search/src/corpus/form.rs:1372:42: replace % with + in Grow<T>::get
+--- a/crates/acquisition-search/src/corpus/form.rs
++++ b/crates/acquisition-search/src/corpus/form.rs
+@@ -1364,17 +1364,17 @@
+                 self.chunks.push(chunk);
+             }
+         }
+         self.len += 1;
+     }
+ 
+     #[inline]
+     fn get(&self, at: usize) -> &T {
+-        &self.chunks[at / Self::EACH][at % Self::EACH]
++        &self.chunks[at / Self::EACH][at + /* ~ changed by cargo-mutants ~ */ Self::EACH]
+     }
+ 
+     /// The table whole, made once at its size.
+     fn freeze(self) -> Box<[T]> {
+         let mut whole = Vec::with_capacity(self.len);
+         for chunk in self.chunks {
+             whole.extend(chunk);
+         }

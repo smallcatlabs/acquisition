@@ -1,0 +1,22 @@
+# crates/acquisition-search/src/answer.rs:5332:9: delete field trade from struct crate::answer::QueryInput expression in trade_realm
+--- a/crates/acquisition-search/src/answer.rs
++++ b/crates/acquisition-search/src/answer.rs
+@@ -5324,17 +5324,17 @@
+ }
+ 
+ /// The realm a site search names, as the request reads it: a URL's,
+ /// and none for a bare id, the query JSON, or an input that does not read
+ /// (the request refuses that in its own words). The terminal's `--realm`
+ /// beside one and the page's carried realm are read against it.
+ pub fn trade_realm(trade: &str) -> Option<String> {
+     crate::answer::QueryInput {
+-        trade: Some(serde_json::Value::String(trade.to_string())),
++         /* ~ changed by cargo-mutants ~ */
+         ..Default::default()
+     }
+     .read(None)
+     .ok()
+     .and_then(|read| read.realm)
+     .map(|realm| realm.as_str().to_string())
+ }
+ 

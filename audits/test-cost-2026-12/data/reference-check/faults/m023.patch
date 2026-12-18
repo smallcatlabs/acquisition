@@ -1,0 +1,22 @@
+# crates/acquisition-search/src/answer.rs:3629:33: delete match arm "item" in matched_on
+--- a/crates/acquisition-search/src/answer.rs
++++ b/crates/acquisition-search/src/answer.rs
+@@ -3621,17 +3621,17 @@
+         .map(|(i, term)| {
+             let routes = routes(term);
+             let tally = tallies[i];
+             TermOut {
+                 removed: match &term.atom {
+                     Atom::Id(id) if tally[Outcome::Matched as usize] == 0 => {
+                         corpus.gone.get(id).map(|left| Removed {
+                             what: match left.kind.as_str() {
+-                                "item" => "item",
++                                 /* ~ changed by cargo-mutants ~ */
+                                 "stash" => "tab",
+                                 _ => "character",
+                             },
+                             removed_at: left.removed_at,
+                             removed_at_age: None,
+                             route: (corpus.membership == Membership::Live).then(|| {
+                                 let mut route = router.route(&term.node, None);
+                                 route.request.scope.membership = Membership::All;

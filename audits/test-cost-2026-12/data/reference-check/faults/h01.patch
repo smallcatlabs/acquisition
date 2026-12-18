@@ -1,0 +1,17 @@
+# by hand: an item priced otherwise than the reference: a removed item is priced as a live one by a load
+--- a/crates/acquisition-search/src/price.rs
++++ b/crates/acquisition-search/src/price.rs
+@@ -1103,12 +1103,7 @@
+                             b,
+                             Some(Column::of(block.range.clone().map(|at| {
+                                 let asked = asked(at);
+-                                // an item not in the stash has no listing state
+-                                if asked.removed {
+-                                    Joined::removed()
+-                                } else {
+-                                    taker.price(asked, &container)
+-                                }
++                                taker.price(asked, &container)
+                             }))),
+                         );
+                     }

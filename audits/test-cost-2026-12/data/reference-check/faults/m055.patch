@@ -1,0 +1,23 @@
+# crates/acquisition-search/src/corpus.rs:936:9: replace Location::key -> (&str, &str, &str, Option<&str>) with ("xyzzy", "", "", None)
+--- a/crates/acquisition-search/src/corpus.rs
++++ b/crates/acquisition-search/src/corpus.rs
+@@ -928,18 +928,17 @@
+         kind,
+         id,
+         (kind == "stash").then(|| league.unwrap_or_default()),
+     )
+ }
+ 
+ impl Location {
+     fn key(&self) -> (&str, &str, &str, Option<&str>) {
+-        let l = &self.row;
+-        key_of(&l.realm, &l.kind, &l.id, l.league.as_deref())
++        ("xyzzy", "", "", None) /* ~ changed by cargo-mutants ~ */
+     }
+ }
+ 
+ /// A tab's id and its name as a place names it ([`PlaceRef::parent`]).
+ #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+ pub struct TabRef<'a> {
+     pub id: &'a str,
+     pub name: Option<&'a str>,

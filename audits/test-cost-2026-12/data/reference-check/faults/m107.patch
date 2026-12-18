@@ -1,0 +1,23 @@
+# crates/acquisition-search/src/corpus/form.rs:850:9: replace <impl Hash for Id<'_>>::hash with ()
+--- a/crates/acquisition-search/src/corpus/form.rs
++++ b/crates/acquisition-search/src/corpus/form.rs
+@@ -842,18 +842,17 @@
+     fn partial_cmp(&self, other: &Id<'_>) -> Option<std::cmp::Ordering> {
+         Some(self.cmp(other))
+     }
+ }
+ 
+ /// As its text hashes, as `str` writes itself to a hasher.
+ impl Hash for Id<'_> {
+     fn hash<H: Hasher>(&self, state: &mut H) {
+-        state.write(self.text().as_bytes());
+-        state.write_u8(0xff);
++        () /* ~ changed by cargo-mutants ~ */
+     }
+ }
+ 
+ // ---- a body ---------------------------------------------------------------------------------
+ 
+ /// An item's small numbers, each an `i32` where it is one and not
+ /// [`Small::NONE`]: its item level, stack, level requirement,
+ /// unidentified tier and cell. An item with one that is not is

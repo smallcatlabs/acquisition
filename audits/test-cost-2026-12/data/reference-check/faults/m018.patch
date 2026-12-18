@@ -1,0 +1,22 @@
+# crates/acquisition-search/src/answer.rs:3165:20: replace / with % in workers_for
+--- a/crates/acquisition-search/src/answer.rs
++++ b/crates/acquisition-search/src/answer.rs
+@@ -3157,17 +3157,17 @@
+ 
+ /// How many workers evaluate a query over `items` items in scope
+ /// ([`matching`]): the lesser of what a load decodes that many places on
+ /// (`kept::workers_for`) and the runs of [`LEAST_RUN`] the items fill,
+ /// and never under one. Every evaluation takes this but one a test or the
+ /// measurement gives its own count ([`answer_on`]).
+ fn workers_for(items: usize) -> usize {
+     crate::kept::workers_for(items)
+-        .min(items / LEAST_RUN)
++        .min(items % /* ~ changed by cargo-mutants ~ */ LEAST_RUN)
+         .max(1)
+ }
+ 
+ /// `at` cut into `runs` runs of consecutive items, clamped to one run
+ /// an item and to one run at least: the first runs one item longer than
+ /// the rest where the items do not divide evenly, none empty but the one
+ /// run of a scope of no item.
+ fn runs(at: &[usize], runs: usize) -> Vec<&[usize]> {

@@ -1,0 +1,22 @@
+# crates/acquisition-search/src/corpus.rs:885:9: replace <impl std::hash::Hasher for FxHasher>::finish -> u64 with 1
+--- a/crates/acquisition-search/src/corpus.rs
++++ b/crates/acquisition-search/src/corpus.rs
+@@ -877,17 +877,17 @@
+ /// against it.
+ pub(crate) type Fx = std::hash::BuildHasherDefault<FxHasher>;
+ 
+ #[derive(Default)]
+ pub(crate) struct FxHasher(u64);
+ 
+ impl std::hash::Hasher for FxHasher {
+     fn finish(&self) -> u64 {
+-        self.0
++        1 /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     fn write(&mut self, bytes: &[u8]) {
+         for chunk in bytes.chunks(8) {
+             let mut word = [0u8; 8];
+             word[..chunk.len()].copy_from_slice(chunk);
+             self.word(u64::from_le_bytes(word));
+         }

@@ -1,0 +1,25 @@
+# crates/acquisition-search/src/corpus/form.rs:799:9: replace <impl PartialEq<str> for Id<'_>>::eq -> bool with false
+--- a/crates/acquisition-search/src/corpus/form.rs
++++ b/crates/acquisition-search/src/corpus/form.rs
+@@ -791,20 +791,17 @@
+         }
+     }
+ }
+ 
+ impl Eq for Id<'_> {}
+ 
+ impl PartialEq<str> for Id<'_> {
+     fn eq(&self, other: &str) -> bool {
+-        match self {
+-            Id::Packed(bytes) => Packed::hex(other).is_some_and(|other| other == **bytes),
+-            Id::Text(text) => *text == other,
+-        }
++        false /* ~ changed by cargo-mutants ~ */
+     }
+ }
+ 
+ impl PartialEq<&str> for Id<'_> {
+     fn eq(&self, other: &&str) -> bool {
+         *self == **other
+     }
+ }

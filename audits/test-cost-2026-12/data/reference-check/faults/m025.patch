@@ -1,0 +1,22 @@
+# crates/acquisition-search/src/answer.rs:3868:46: replace && with || in matched_on
+--- a/crates/acquisition-search/src/answer.rs
++++ b/crates/acquisition-search/src/answer.rs
+@@ -3860,17 +3860,17 @@
+                     // matches (`values.rs`), which the basis fixes (C98)
+                     view: View {
+                         shape: Shape::Rows(Rows {
+                             limit: Some(limit),
+                             sort: match *place_order {
+                                 true => Some(PLACE_ORDER.to_string()),
+                                 false => sort.map(|(text, _)| text.clone()),
+                             },
+-                            desc: named.sort && desc,
++                            desc: named.sort || /* ~ changed by cargo-mutants ~ */ desc,
+                             // the values named, without the sort that joined
+                             // them: it joins them again
+                             values: match named.values {
+                                 true => values[..values.len() - usize::from(*sort_joined)]
+                                     .iter()
+                                     .map(|(text, _)| text.clone())
+                                     .collect(),
+                                 false => Vec::new(),

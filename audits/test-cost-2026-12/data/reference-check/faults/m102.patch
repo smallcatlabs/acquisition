@@ -1,0 +1,22 @@
+# crates/acquisition-search/src/corpus/form.rs:596:29: replace match guard at >= start(&second.starts) with false in Tables::find
+--- a/crates/acquisition-search/src/corpus/form.rs
++++ b/crates/acquisition-search/src/corpus/form.rs
+@@ -588,17 +588,17 @@
+ impl Tables {
+     /// The segment a number of the kind `start` reads lies in, and its
+     /// place there: the first segment's where it holds it, the fast way,
+     /// and the last whose tables begin at or before it otherwise.
+     #[inline]
+     fn find(&self, at: u32, start: impl Fn(&Starts) -> u32) -> (&Segment, usize) {
+         let segments = &self.segments;
+         let s = match segments.get(1) {
+-            Some(second) if at >= start(&second.starts) => {
++            Some(second) if false /* ~ changed by cargo-mutants ~ */ => {
+                 segments.partition_point(|seg| start(&seg.starts) <= at) - 1
+             }
+             _ => 0,
+         };
+         let seg = &segments[s];
+         (seg, (at - start(&seg.starts)) as usize)
+     }
+ 

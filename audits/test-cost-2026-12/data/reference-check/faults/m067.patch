@@ -1,0 +1,22 @@
+# crates/acquisition-search/src/corpus.rs:2371:23: replace match guard e.kind() == "basis_moved" with true in reread
+--- a/crates/acquisition-search/src/corpus.rs
++++ b/crates/acquisition-search/src/corpus.rs
+@@ -2363,17 +2363,17 @@
+ /// between them is read again whole and no part is kept of the move. A
+ /// `read` that itself reads through `reread` multiplies the reads where
+ /// the store never settles, `REREADS` within `REREADS`: bounded, and
+ /// met only under a store that moves at every read, so nothing marks or
+ /// counts the depth.
+ pub fn reread<T>(mut read: impl FnMut() -> Result<T, SearchError>) -> Result<T, SearchError> {
+     for _ in 0..REREADS {
+         match read() {
+-            Err(e) if e.kind() == "basis_moved" => continue,
++            Err(e) if true /* ~ changed by cargo-mutants ~ */ => continue,
+             answered => return answered,
+         }
+     }
+     Err(moved())
+ }
+ 
+ impl Corpus {
+     /// Read and derive every live item of `realm` under one snapshot, and

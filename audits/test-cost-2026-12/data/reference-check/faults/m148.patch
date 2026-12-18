@@ -1,0 +1,22 @@
+# crates/acquisition-search/src/corpus/handle.rs:705:9: replace PlaceRef<'a>::parent -> Option<TabRef<'a>> with None
+--- a/crates/acquisition-search/src/corpus/handle.rs
++++ b/crates/acquisition-search/src/corpus/handle.rs
+@@ -697,17 +697,17 @@
+     #[inline]
+     pub fn tab_type(self) -> Option<&'a str> {
+         self.item.table.tab_type(self.location())
+     }
+ 
+     /// A substash's tab.
+     #[inline]
+     pub fn parent(self) -> Option<TabRef<'a>> {
+-        self.item.table.parent(self.location())
++        None /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     #[inline]
+     pub fn container(self) -> Option<&'a str> {
+         self.item.tables.opt(
+             self.item
+                 .holding
+                 .body

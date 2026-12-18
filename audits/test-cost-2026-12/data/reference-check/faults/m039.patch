@@ -1,0 +1,22 @@
+# crates/acquisition-search/src/answer.rs:5143:9: replace Shell::keeps_environment -> bool with true
+--- a/crates/acquisition-search/src/answer.rs
++++ b/crates/acquisition-search/src/answer.rs
+@@ -5135,17 +5135,17 @@
+         }
+         out.push_str(command);
+         out
+     }
+ 
+     /// Whether a variable [`Shell::with_environment`] sets outlives the
+     /// command, as in PowerShell and cmd.exe.
+     pub fn keeps_environment(self) -> bool {
+-        self != Shell::Posix
++        true /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     /// One word quoted for this shell.
+     pub fn quoted(self, text: &str) -> String {
+         match self {
+             Shell::Posix => posix_quoted(text),
+             Shell::Pwsh => powershell_quoted(text),
+             Shell::PowerShell5 => powershell5_quoted(text),

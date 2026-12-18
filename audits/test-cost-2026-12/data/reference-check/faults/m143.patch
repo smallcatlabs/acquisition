@@ -1,0 +1,23 @@
+# crates/acquisition-search/src/corpus/handle.rs:365:9: replace BodyRef<'a>::displayed -> impl Iterator<Item =(Where<'a>, &'a str)>+'a with ::std::iter::once((Default::default(), ""))
+--- a/crates/acquisition-search/src/corpus/handle.rs
++++ b/crates/acquisition-search/src/corpus/handle.rs
+@@ -357,18 +357,17 @@
+     #[inline]
+     pub fn unread(self) -> impl Iterator<Item = &'a Unread> + Clone + 'a {
+         form::unread(self.tables, self.body.rare(self.row)).chain(self.tab)
+     }
+ 
+     /// Every displayed string a phrase is tested against, row by row
+     /// ([`Item::displayed`] is this over the document).
+     pub fn displayed(self) -> impl Iterator<Item = (Where<'a>, &'a str)> + 'a {
+-        self.shown()
+-            .flat_map(|shown| shown.rows().map(move |row| (shown.at, row)))
++        ::std::iter::once((Default::default(), "")) /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     /// Every displayed string whole, each a string of the corpus's tables
+     /// by its number: a header's, each property's text, the item level and
+     /// the requirements, each line's text. A property's and a line's are
+     /// tested row by row, and the rest whole ([`Shown::rows`]).
+     pub(crate) fn shown(self) -> impl Iterator<Item = Shown<'a>> + 'a {
+         use form::Number as _;

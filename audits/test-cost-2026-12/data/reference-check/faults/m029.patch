@@ -1,0 +1,35 @@
+# crates/acquisition-search/src/answer.rs:4319:9: replace Router<'_>::under -> Count with Default::default()
+--- a/crates/acquisition-search/src/answer.rs
++++ b/crates/acquisition-search/src/answer.rs
+@@ -4311,30 +4311,17 @@
+         }
+     }
+ 
+     /// A count of the answer's matches: its route is the query and the
+     /// terms that select it — the old query, parenthesised, and new terms
+     /// (C91) — never a fragment, and under one realm where a vocabulary row
+     /// is one realm's (C97).
+     pub(crate) fn under(&self, n: usize, terms: Vec<Node>, realm: Option<&str>) -> Count {
+-        let mut all = match self.root {
+-            Node::All(children) if children.is_empty() => Vec::new(),
+-            root => vec![root.clone()],
+-        };
+-        all.extend(terms);
+-        let node = if all.len() == 1 {
+-            all.remove(0)
+-        } else {
+-            Node::All(all)
+-        };
+-        Count {
+-            count: n,
+-            route: (n > 0).then(|| self.route(&node, realm)),
+-        }
++        Default::default() /* ~ changed by cargo-mutants ~ */
+     }
+ }
+ 
+ struct Routes {
+     failed: Option<Node>,
+     lacked: Option<Node>,
+     undecided: Node,
+     together: Option<(Node, group::LowerBound)>,

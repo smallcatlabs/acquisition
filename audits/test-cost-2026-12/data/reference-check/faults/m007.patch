@@ -1,0 +1,39 @@
+# crates/acquisition-search/src/answer.rs:1458:5: replace bound_values -> Result<Vec<(String, bind::SortKey)>, LanguageError> with Ok(vec![("xyzzy".into(), Default::default())])
+--- a/crates/acquisition-search/src/answer.rs
++++ b/crates/acquisition-search/src/answer.rs
+@@ -1450,34 +1450,17 @@
+ 
+ /// What a row's value says of a number not read, and a row an order word
+ /// stands last for the same reason ([`Row::order_status`]).
+ const INCOMPLETE: &str = "incomplete";
+ 
+ /// The values a request names, each by its canonical text and once;
+ /// their bound is held on the resolved list ([`BoundView::filled`]).
+ fn bound_values(texts: &[String]) -> Result<Vec<(String, bind::SortKey)>, LanguageError> {
+-    let mut out: Vec<(String, bind::SortKey)> = Vec::new();
+-    for text in texts {
+-        if let Some(word) = order_word(text) {
+-            return Err(LanguageError::new(
+-                crate::error::ErrorKind::View,
+-                format!(
+-                    "`{0}` orders the rows and is no value a row carries: name it as `sort`, and name values a row carries as `values`",
+-                    word.word
+-                ),
+-            ));
+-        }
+-        let value = parse::parse_value(text)?;
+-        let printed = print::print_value(&value);
+-        if !out.iter().any(|(seen, _)| *seen == printed) {
+-            out.push((printed, bind::bind_sort(&value)?));
+-        }
+-    }
+-    Ok(out)
++    Ok(vec![("xyzzy".into(), Default::default())]) /* ~ changed by cargo-mutants ~ */
+ }
+ 
+ /// One node of a query, and the query with it forced each way.
+ struct Explained {
+     node: crate::tree::Pathed,
+     forced: [Node; 2],
+ }
+ 

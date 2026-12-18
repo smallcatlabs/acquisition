@@ -1,0 +1,22 @@
+# crates/acquisition-search/src/corpus/form.rs:1300:51: replace + with * in Form::bytes
+--- a/crates/acquisition-search/src/corpus/form.rs
++++ b/crates/acquisition-search/src/corpus/form.rs
+@@ -1292,17 +1292,17 @@
+                     None => bytes.push((name, n)),
+                 }
+             }
+         }
+         let (mut fixed, mut run, mut apart, mut prices, mut placements) = (0, 0, 0, 0, 0);
+         for holding in &self.holdings {
+             let (f, r, a) = holding.body.bytes();
+             let (p, rest) = holding.placement.bytes();
+-            (fixed, run, apart) = (fixed + f, run + r, apart + a);
++            (fixed, run, apart) = (fixed + f, run * /* ~ changed by cargo-mutants ~ */ r, apart + a);
+             (prices, placements) = (prices + p, placements + rest);
+         }
+         bytes.extend([
+             ("bodies, fixed rows", fixed),
+             ("bodies, runs", run),
+             ("bodies, what their location and some items say", apart),
+             ("placements, price columns", prices),
+             ("placements, the rest", placements),

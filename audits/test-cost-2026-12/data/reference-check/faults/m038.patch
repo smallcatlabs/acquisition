@@ -1,0 +1,22 @@
+# crates/acquisition-search/src/answer.rs:5017:12: delete ! in listed_text
+--- a/crates/acquisition-search/src/answer.rs
++++ b/crates/acquisition-search/src/answer.rs
+@@ -5009,17 +5009,17 @@
+     }
+ }
+ 
+ /// A text of the count list, quoted in the list's grammar when the list
+ /// would read part of it as syntax, with the language's three escapes.
+ fn listed_text(text: &str) -> String {
+     let plain = !text.is_empty()
+         && !text.contains([',', '"', '\\', '\n'])
+-        && !text.starts_with('~')
++        &&  /* ~ changed by cargo-mutants ~ */text.starts_with('~')
+         && text.trim() == text;
+     if plain {
+         return text.to_string();
+     }
+     let mut out = String::from("\"");
+     for c in text.chars() {
+         match c {
+             '"' => out.push_str("\\\""),

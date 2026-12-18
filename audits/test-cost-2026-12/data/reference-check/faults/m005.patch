@@ -1,0 +1,34 @@
+# crates/acquisition-search/src/answer.rs:1055:9: replace Request::place -> Result<Option<(usize, &Basis)>, LanguageError> with Ok(Some((1, Box::leak(Box::new(Default::default())))))
+--- a/crates/acquisition-search/src/answer.rs
++++ b/crates/acquisition-search/src/answer.rs
+@@ -1047,29 +1047,17 @@
+                 translation,
+             },
+         })
+     }
+ 
+     /// A continuation's place, where the request is one: a place names
+     /// the basis it is a place in.
+     fn place(&self) -> Result<Option<(usize, &Basis)>, LanguageError> {
+-        match (&self.view.shape, &self.basis) {
+-            (
+-                Shape::Rows(Rows {
+-                    after: Some(after), ..
+-                }),
+-                Some(basis),
+-            ) => Ok(Some((*after, basis))),
+-            (Shape::Rows(Rows { after: Some(_), .. }), None) => Err(LanguageError::new(
+-                crate::error::ErrorKind::View,
+-                "a place in the rows is a place at a basis: a continuation names the basis its answer was counted at, as an answer's `next` does",
+-            )),
+-            _ => Ok(None),
+-        }
++        Ok(Some((1, Box::leak(Box::new(Default::default()))))) /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     /// The request as a token a terminal carries: `--next` takes it.
+     pub fn token(&self) -> String {
+         use base64::Engine as _;
+         let json = serde_json::to_vec(self).unwrap_or_default();
+         format!(
+             "{TOKEN_PREFIX}{}",

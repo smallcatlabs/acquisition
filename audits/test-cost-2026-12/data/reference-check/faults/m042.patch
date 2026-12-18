@@ -1,0 +1,25 @@
+# crates/acquisition-search/src/answer.rs:5247:5: replace powershell5_quoted -> String with "xyzzy".into()
+--- a/crates/acquisition-search/src/answer.rs
++++ b/crates/acquisition-search/src/answer.rs
+@@ -5239,20 +5239,17 @@
+ 
+ /// One Windows PowerShell 5.1 word (C156). 5.1 hands a native program
+ /// the string it read, wrapped in double quotes when it holds
+ /// whitespace, an inner double quote unescaped; the program splits its
+ /// command line by the C runtime's rules. So the string is written for
+ /// those rules and then quoted as PowerShell 7.3's
+ /// word is. An empty word, which 5.1 drops, is two double quotes.
+ pub fn powershell5_quoted(text: &str) -> String {
+-    if text.is_empty() {
+-        return "'\"\"'".to_string();
+-    }
+-    powershell_quoted(&crt_escaped(text, text.contains([' ', '\t'])))
++    "xyzzy".into() /* ~ changed by cargo-mutants ~ */
+ }
+ 
+ /// One cmd.exe word (C156). cmd reads no single quote, and the program
+ /// splits its command line by the C runtime's rules: a word that needs
+ /// it is double-quoted by those rules, and every character cmd reads
+ /// specially, the double quotes included, is escaped with `^`, so cmd
+ /// never enters a quote state an escaped quote would flip. A `%` is
+ /// escaped too: the caret ends a would-be variable's name, so `%PATH%`

@@ -1,0 +1,65 @@
+# crates/acquisition-search/src/totals.rs:842:9: replace Total::own_definition -> String with String::new()
+--- a/crates/acquisition-search/src/totals.rs
++++ b/crates/acquisition-search/src/totals.rs
+@@ -834,60 +834,17 @@
+     }
+ 
+     /// What this total is defined as, and no other: each row's weight,
+     /// slot and line, and where it reads what the item is; then what the
+     /// rows that do so mean, and the total's limit. What a vocabulary
+     /// narrowing is matched against (`pseudo::matching`): the table's
+     /// rule of every total names none.
+     pub fn own_definition(&self) -> String {
+-        let rows: Vec<String> = self
+-            .rows
+-            .iter()
+-            .map(|row| {
+-                let weight = if row.halves % 2 == 0 {
+-                    (row.halves / 2).to_string()
+-                } else {
+-                    format!("{}", row.halves as f64 / 2.0)
+-                };
+-                let line = match &row.slot {
+-                    Some(slot) => format!("{weight} × {slot} of {}", print::print(&row.term)),
+-                    None if self.ranged => {
+-                        format!("{weight} × low and high of {}", print::print(&row.term))
+-                    }
+-                    None => format!("{weight} per {}", print::print(&row.term)),
+-                };
+-                match &row.not_on {
+-                    Some(not_on) => format!("{line} where {}", not_category(&not_on.id)),
+-                    None => line,
+-                }
+-            })
+-            .collect();
+-        let reads = if self.reads_category() {
+-            "; a row with `where` counts its line only on an item that term holds on, and its contribution is unread — the total undecided — where the item has such a line and its category is not established"
+-        } else {
+-            ""
+-        };
+-
+-        let what = if self.ranged {
+-            "the sum over the item's lines, low with low and high with high — a range taking low, high and avg, the bare name its avg"
+-        } else {
+-            "the sum over the item's lines"
+-        };
+-        let site = match (&self.site, &self.text) {
+-            (Some(site), Some(text)) => format!("the trade site's {site} (`{text}`): "),
+-            (Some(site), None) => format!("the trade site's {site}: "),
+-            (None, Some(text)) => format!("`{text}`: "),
+-            (None, None) => String::new(),
+-        };
+-        let limit = match &self.limit {
+-            Some(limit) => format!("; {limit}"),
+-            None => String::new(),
+-        };
+-        format!("{site}{what} of {}{reads}{limit}", rows.join(" + "))
++        String::new() /* ~ changed by cargo-mutants ~ */
+     }
+ }
+ 
+ /// `-category=<id>`, as the language writes it: what a row that reads
+ /// the item's category asks, printed by the printer.
+ /// A name the language takes, spelled as it spells one: a segment, in
+ /// lowercase, since the parser reads every name in lowercase.
+ fn is_name(name: &str) -> bool {

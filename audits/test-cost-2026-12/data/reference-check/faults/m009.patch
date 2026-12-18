@@ -1,0 +1,22 @@
+# crates/acquisition-search/src/answer.rs:1579:29: replace < with > in BoundView::stacked
+--- a/crates/acquisition-search/src/answer.rs
++++ b/crates/acquisition-search/src/answer.rs
+@@ -1571,17 +1571,17 @@
+     ) -> Result<BoundView, LanguageError> {
+         if let BoundView::Rows {
+             values,
+             named,
+             values_from_query,
+             ..
+         } = &mut self
+             && !named.values
+-            && values.len() < VALUES
++            && values.len() > /* ~ changed by cargo-mutants ~ */ VALUES
+             && !values.iter().any(|(text, _)| text == STACK)
+         {
+             let key = bind::bind_sort(&parse::parse_value(STACK)?)?;
+             if carries(&key) {
+                 values.push((STACK.to_string(), key));
+                 *values_from_query = true;
+             }
+         }

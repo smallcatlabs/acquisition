@@ -1,0 +1,27 @@
+# crates/acquisition-search/src/corpus.rs:926:5: replace key_of -> (&'a str, &'a str, &'a str, Option<&'a str>) with ("xyzzy", "xyzzy", "xyzzy", Some(""))
+--- a/crates/acquisition-search/src/corpus.rs
++++ b/crates/acquisition-search/src/corpus.rs
+@@ -918,22 +918,17 @@
+ /// A location's coordinate as a key (C54): a tab's carries its league, a
+ /// character's is its realm's.
+ fn key_of<'a>(
+     realm: &'a str,
+     kind: &'a str,
+     id: &'a str,
+     league: Option<&'a str>,
+ ) -> (&'a str, &'a str, &'a str, Option<&'a str>) {
+-    (
+-        realm,
+-        kind,
+-        id,
+-        (kind == "stash").then(|| league.unwrap_or_default()),
+-    )
++    ("xyzzy", "xyzzy", "xyzzy", Some("")) /* ~ changed by cargo-mutants ~ */
+ }
+ 
+ impl Location {
+     fn key(&self) -> (&str, &str, &str, Option<&str>) {
+         let l = &self.row;
+         key_of(&l.realm, &l.kind, &l.id, l.league.as_deref())
+     }
+ }

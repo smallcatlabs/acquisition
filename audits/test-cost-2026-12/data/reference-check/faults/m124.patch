@@ -1,0 +1,22 @@
+# crates/acquisition-search/src/corpus/form.rs:1622:60: replace >> with << in number_words
+--- a/crates/acquisition-search/src/corpus/form.rs
++++ b/crates/acquisition-search/src/corpus/form.rs
+@@ -1614,17 +1614,17 @@
+         self.unreads.get(at)
+     }
+ }
+ 
+ /// A number as three words: whether it is, then its bits' halves, so
+ /// that two are one only where they are bit for bit.
+ fn number_words(n: Option<f64>, out: &mut Vec<u32>) {
+     let bits = n.map_or(0, f64::to_bits);
+-    out.extend([u32::from(n.is_some()), bits as u32, (bits >> 32) as u32]);
++    out.extend([u32::from(n.is_some()), bits as u32, (bits << /* ~ changed by cargo-mutants ~ */ 32) as u32]);
+ }
+ 
+ /// A line's words: the one form an index hashes and compares, of a line
+ /// made or held alike.
+ fn line_words(local: &dyn Local, rec: &LineRec, out: &mut Vec<u32>) {
+     out.extend([
+         word(rec.source),
+         word(rec.template),

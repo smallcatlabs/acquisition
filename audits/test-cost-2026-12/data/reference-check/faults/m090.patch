@@ -1,0 +1,22 @@
+# crates/acquisition-search/src/totals.rs:776:46: replace == with != in TotalsTable::reading
+--- a/crates/acquisition-search/src/totals.rs
++++ b/crates/acquisition-search/src/totals.rs
+@@ -768,17 +768,17 @@
+ 
+     /// The readings, in the file's order.
+     pub fn readings(&self) -> &[Reading] {
+         &self.readings
+     }
+ 
+     /// A reading by name, in any case, as a total is found.
+     pub fn reading(&self, name: &str) -> Option<&Reading> {
+-        self.readings.iter().find(|r| r.name == name).or_else(|| {
++        self.readings.iter().find(|r| r.name != /* ~ changed by cargo-mutants ~ */ name).or_else(|| {
+             self.readings
+                 .iter()
+                 .find(|r| r.name.eq_ignore_ascii_case(name))
+         })
+     }
+ 
+     /// The totals a reading reads, in its order.
+     pub(crate) fn read_by<'a>(&'a self, reading: &'a Reading) -> impl Iterator<Item = &'a Total> {

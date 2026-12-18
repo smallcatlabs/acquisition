@@ -1,0 +1,22 @@
+# crates/acquisition-search/src/corpus/handle.rs:758:9: replace PlaceRef<'a>::fetched_at -> Option<i64> with Some(0)
+--- a/crates/acquisition-search/src/corpus/handle.rs
++++ b/crates/acquisition-search/src/corpus/handle.rs
+@@ -750,17 +750,17 @@
+     #[inline]
+     pub fn cell(self) -> Option<Cell> {
+         self.item.body().cell()
+     }
+ 
+     /// When the location was last fetched ([`Place::fetched_at`]).
+     #[inline]
+     pub fn fetched_at(self) -> Option<i64> {
+-        self.item.table.fetched_at(self.location())
++        Some(0) /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     /// Whether the tab is public ([`Place::public`]).
+     #[inline]
+     pub fn public(self) -> Option<bool> {
+         self.item.joined().public.flag()
+     }
+ 

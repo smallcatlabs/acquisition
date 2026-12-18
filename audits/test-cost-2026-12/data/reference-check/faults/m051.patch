@@ -1,0 +1,22 @@
+# crates/acquisition-search/src/corpus.rs:749:18: delete ! in Corpus::unlike
+--- a/crates/acquisition-search/src/corpus.rs
++++ b/crates/acquisition-search/src/corpus.rs
+@@ -741,17 +741,17 @@
+                 items.len()
+             ));
+         }
+         self.items()
+             .zip(items)
+             .enumerate()
+             .find_map(|(at, (item, other))| {
+                 let read = item.held();
+-                (!read.same(&other)).then(|| {
++                ( /* ~ changed by cargo-mutants ~ */read.same(&other)).then(|| {
+                     format!("its item at {at} reads back as\n{read:#?}\nwhere the other holds\n{other:#?}")
+                 })
+             })
+     }
+ }
+ 
+ /// Two corpora are equal where everything they hold is, each item read
+ /// back (`Corpus::unlike`).

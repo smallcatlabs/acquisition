@@ -1,0 +1,24 @@
+# crates/acquisition-search/src/corpus.rs:1740:5: replace table_of -> Table with Default::default()
+--- a/crates/acquisition-search/src/corpus.rs
++++ b/crates/acquisition-search/src/corpus.rs
+@@ -1732,19 +1732,17 @@
+ }
+ 
+ /// The location table of a read's header (the corpus layout's decision
+ /// 11): each location it lists, said once, the live ones of the scope's
+ /// realm numbered among the live; ranges and live items laid by the read.
+ fn table_of(header: &CorpusHeader, realm: &Realm) -> Table {
+     // coverage and the listing states are the live locations': a retired
+     // one is in the header only to name what left
+-    Table::of(header.locations.iter().cloned(), |l| {
+-        l.removed_at.is_none() && in_realm(realm, &l.realm)
+-    })
++    Default::default() /* ~ changed by cargo-mutants ~ */
+ }
+ 
+ /// The corpus of what a read gathered, its items apart: everything made
+ /// from the header the rows were read under, and so made again at every
+ /// read, the kept form's included (`kept.rs`), and the leagues its
+ /// prices are read for. It reads none of the items: what is said of
+ /// them the read gathered, and laid in `table`. The items are handed to
+ /// it once priced (`Corpus::read`).

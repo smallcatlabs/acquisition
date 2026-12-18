@@ -1,0 +1,25 @@
+# crates/acquisition-search/src/answer.rs:846:9: replace RowField::word -> &'static str with "xyzzy"
+--- a/crates/acquisition-search/src/answer.rs
++++ b/crates/acquisition-search/src/answer.rs
+@@ -838,20 +838,17 @@
+ }
+ 
+ impl RowField {
+     /// Every field, in the order a reader is told them.
+     pub const ALL: [RowField; 2] = [RowField::Icon, RowField::Item];
+ 
+     /// The field's word, as a request spells it.
+     pub fn word(self) -> &'static str {
+-        match self {
+-            RowField::Icon => "icon",
+-            RowField::Item => "item",
+-        }
++        "xyzzy" /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     /// A field by its word, in any case; any other word is refused naming
+     /// both fields (the frontends' one reader of a typed list).
+     pub fn parse(word: &str) -> Result<RowField, LanguageError> {
+         RowField::ALL
+             .into_iter()
+             .find(|field| field.word().eq_ignore_ascii_case(word))

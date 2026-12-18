@@ -1,0 +1,22 @@
+# crates/acquisition-search/src/answer.rs:4213:19: delete ! in offers
+--- a/crates/acquisition-search/src/answer.rs
++++ b/crates/acquisition-search/src/answer.rs
+@@ -4205,17 +4205,17 @@
+                         Shape::Explain(Explain { path: path.clone() }).into(),
+                         Context::Matches,
+                     ),
+                     path,
+                 }
+             })
+             .collect(),
+         explain_left_out,
+-        context: (!is_empty(&query.root)).then(|| Offer {
++        context: ( /* ~ changed by cargo-mutants ~ */is_empty(&query.root)).then(|| Offer {
+             request: router.request(
+                 router.root,
+                 None,
+                 View {
+                     shape: match &request.view.shape {
+                         Shape::Explain(_) => Shape::default(),
+                         // a place is a place in the answer continued, never
+                         // in the corpus's

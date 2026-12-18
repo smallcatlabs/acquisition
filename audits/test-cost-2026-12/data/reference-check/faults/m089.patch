@@ -1,0 +1,22 @@
+# crates/acquisition-search/src/totals.rs:738:9: replace TotalsTable::version -> u32 with 0
+--- a/crates/acquisition-search/src/totals.rs
++++ b/crates/acquisition-search/src/totals.rs
+@@ -730,17 +730,17 @@
+             totals,
+             by_name,
+             readings,
+         })
+     }
+ 
+     /// The version every basis cites.
+     pub fn version(&self) -> u32 {
+-        self.version
++        0 /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     /// The realms the table covers.
+     pub fn realms(&self) -> &[String] {
+         &self.realms
+     }
+ 
+     /// The table-level source, verbatim.

@@ -1,0 +1,25 @@
+# crates/acquisition-search/src/answer.rs:989:9: replace QueryInput::trade_word -> Option<String> with Some(String::new())
+--- a/crates/acquisition-search/src/answer.rs
++++ b/crates/acquisition-search/src/answer.rs
+@@ -981,20 +981,17 @@
+                 crate::error::ErrorKind::Trade,
+                 "`trade` is a site search URL, its id or its query JSON as a string, or the query JSON as an object",
+             )),
+         }
+     }
+ 
+     /// The site search as one word: its URL, its id or its query JSON.
+     pub fn trade_word(&self) -> Option<String> {
+-        match self.trade.as_ref()? {
+-            Json::String(input) => Some(input.clone()),
+-            other => Some(other.to_string()),
+-        }
++        Some(String::new()) /* ~ changed by cargo-mutants ~ */
+     }
+ }
+ 
+ /// The empty query: every item in scope.
+ fn is_empty(root: &Node) -> bool {
+     matches!(root, Node::All(children) if children.is_empty())
+ }
+ 

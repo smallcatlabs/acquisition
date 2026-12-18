@@ -1,0 +1,26 @@
+# crates/acquisition-search/src/corpus.rs:3310:9: replace lie_in_place::lies -> ((bool, i64, i64), &str) with ((false, -1, 1), "")
+--- a/crates/acquisition-search/src/corpus.rs
++++ b/crates/acquisition-search/src/corpus.rs
+@@ -3302,21 +3302,17 @@
+ }
+ 
+ /// A location's items in the order they lie in (the module doc, "The
+ /// order"): by the cell each one's own facts give it ([`cell_of`]), top
+ /// row first and left to right, those with none after, then by id. What
+ /// [`as_they_lie`] does within one location, before its items are kept.
+ fn lie_in_place(block: &mut [Kept]) {
+     fn lies(kept: &Kept) -> ((bool, i64, i64), &str) {
+-        let cell = match cell_of(&kept.item) {
+-            Some(cell) => (false, cell.y, cell.x),
+-            None => (true, 0, 0),
+-        };
+-        (cell, kept.item.facts.id.as_str())
++        ((false, -1, 1), "") /* ~ changed by cargo-mutants ~ */
+     }
+     block.sort_by(|a, b| lies(a).cmp(&lies(b)));
+ }
+ 
+ /// The reference's passes over every item it read, in the read's order:
+ /// each socketed item's holder named, the corpus's order made by one
+ /// sort, each location's range and each id's place read from it, and the
+ /// removed counted with the leagues they sit in.

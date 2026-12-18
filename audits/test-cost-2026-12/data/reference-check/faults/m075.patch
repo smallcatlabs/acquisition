@@ -1,0 +1,27 @@
+# crates/acquisition-search/src/corpus.rs:3211:5: replace ids_of -> Box<[u32]> with Box::new(Vec::leak(Vec::new()))
+--- a/crates/acquisition-search/src/corpus.rs
++++ b/crates/acquisition-search/src/corpus.rs
+@@ -3203,22 +3203,17 @@
+             .or_insert(at..at + 1);
+     }
+     ranges
+ }
+ 
+ /// Each item's place among `items`, sorted by its id and then by its
+ /// place, so the first of an id held twice comes first.
+ fn ids_of<'a>(items: impl ExactSizeIterator<Item = ItemRef<'a>>) -> Box<[u32]> {
+-    let mut ids: Vec<(Id<'a>, u32)> = items
+-        .enumerate()
+-        .map(|(at, held)| (held.id(), at as u32))
+-        .collect();
+-    ids.sort_unstable();
+-    ids.into_iter().map(|(_, at)| at).collect()
++    Box::new(Vec::leak(Vec::new())) /* ~ changed by cargo-mutants ~ */
+ }
+ 
+ fn as_they_lie(items: &mut [Held]) {
+     // a location's index: where its first row stands in the read, the
+     // location by its full coordinate (C54), so a tab's id in two leagues
+     // is two locations
+     let mut first: HashMap<Coordinate, usize> = HashMap::new();
+     let ranks: Vec<usize> = items

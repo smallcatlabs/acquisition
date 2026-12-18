@@ -1,0 +1,22 @@
+# crates/acquisition-search/src/corpus.rs:527:23: replace && with || in Held::same
+--- a/crates/acquisition-search/src/corpus.rs
++++ b/crates/acquisition-search/src/corpus.rs
+@@ -519,17 +519,17 @@
+                 item: held.item.clone(),
+                 class: held.class.clone(),
+                 category: held.category.clone(),
+                 note: held.note.clone(),
+                 note_unread: held.note_unread,
+             };
+             (kept::encode(&[kept]), amount)
+         };
+-        self == other && bits(self) == bits(other)
++        self == other || /* ~ changed by cargo-mutants ~ */ bits(self) == bits(other)
+     }
+ 
+     /// What the join made of the item set in place: its price, its tab's
+     /// `public` and what the item search shows of it.
+     pub(crate) fn joined(&mut self, joined: price::Joined) {
+         let price::Joined {
+             price,
+             public,

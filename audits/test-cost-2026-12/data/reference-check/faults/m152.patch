@@ -1,0 +1,22 @@
+# crates/acquisition-search/src/corpus/handle.rs:956:9: replace PropRef<'a>::text -> &'a str with "xyzzy"
+--- a/crates/acquisition-search/src/corpus/handle.rs
++++ b/crates/acquisition-search/src/corpus/handle.rs
+@@ -948,17 +948,17 @@
+     #[inline]
+     pub fn value(self, at: usize) -> Option<&'a str> {
+         self.values().nth(at)
+     }
+ 
+     /// The string the player sees.
+     #[inline]
+     pub fn text(self) -> &'a str {
+-        self.tables.str(self.rec.text)
++        "xyzzy" /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     /// Whether this is the very element `other` is.
+     #[inline]
+     pub fn is(self, other: PropRef<'_>) -> bool {
+         std::ptr::eq(self.slot, other.slot)
+     }
+ }

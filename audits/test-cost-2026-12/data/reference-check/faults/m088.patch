@@ -1,0 +1,22 @@
+# crates/acquisition-search/src/totals.rs:621:75: replace != with == in TotalsTable::parse
+--- a/crates/acquisition-search/src/totals.rs
++++ b/crates/acquisition-search/src/totals.rs
+@@ -613,17 +613,17 @@
+                         return Err(refuse(
+                             "a ranged total's rows are ranged lines: a template with exactly one `# to #`"
+                                 .to_string(),
+                         ));
+                     }
+                     (None, true) => {}
+                 }
+                 let halves = row.weight * 2.0;
+-                if !halves.is_finite() || halves == 0.0 || halves.fract() != 0.0 {
++                if !halves.is_finite() || halves == 0.0 || halves.fract() == /* ~ changed by cargo-mutants ~ */ 0.0 {
+                     return Err(refuse(format!(
+                         "a weight is a whole number or a half, never {}",
+                         row.weight
+                     )));
+                 }
+                 let halves = halves as i64;
+                 if halves % 2 != 0 && (total.ranged || row.slot.as_deref() == Some("avg")) {
+                     return Err(refuse(

@@ -1,0 +1,12 @@
+# by hand: an advanced corpus that misses what moved: a location's prices are carried though the intent's rows moved
+--- a/crates/acquisition-search/src/price.rs
++++ b/crates/acquisition-search/src/price.rs
+@@ -1045,7 +1045,7 @@
+             let block = &blocks[b];
+             match joining.rested[b] {
+                 None => open.push(b),
+-                Some(now) if stand && block.was == Some(Some(now)) => {
++                Some(now) if block.was == Some(Some(now)) => {
+                     joining.carried[b] = true;
+                     put(b, None);
+                 }

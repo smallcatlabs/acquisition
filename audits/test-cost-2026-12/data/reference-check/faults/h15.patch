@@ -1,0 +1,12 @@
+# by hand: an answer that differs on more than one worker: the runs are joined last first
+--- a/crates/acquisition-search/src/answer.rs
++++ b/crates/acquisition-search/src/answer.rs
+@@ -3142,7 +3142,7 @@
+         }
+         taken
+     });
+-    taken.sort_unstable_by_key(|(n, _)| *n);
++    taken.sort_unstable_by_key(|(n, _)| std::cmp::Reverse(*n));
+     taken.into_iter().map(|(_, run)| run).collect()
+ }
+ 

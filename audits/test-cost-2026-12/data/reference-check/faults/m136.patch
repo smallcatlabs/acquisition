@@ -1,0 +1,22 @@
+# crates/acquisition-search/src/corpus/form.rs:2491:13: replace && with || in Making::tables
+--- a/crates/acquisition-search/src/corpus/form.rs
++++ b/crates/acquisition-search/src/corpus/form.rs
+@@ -2483,17 +2483,17 @@
+         let fits = |n: u32, plus: u32| u64::from(n) + u64::from(plus) < most;
+         let all_fit = (0..ROLES).all(|r| fits(starts.strings[r], counts.strings[r]))
+             && fits(starts.lines, counts.lines)
+             && fits(starts.properties, counts.properties)
+             && fits(starts.lists, counts.lists)
+             && fits(starts.sockets, counts.sockets)
+             && fits(starts.classes, counts.classes)
+             && fits(starts.categories, counts.categories)
+-            && fits(starts.unreads, counts.unreads)
++            || /* ~ changed by cargo-mutants ~ */ fits(starts.unreads, counts.unreads)
+             && new.strings.iter().all(|s| (s.total as u64) < most)
+             && (new.lists.total as u64) < most;
+         if !all_fit {
+             return None;
+         }
+         if after != starts {
+             earlier.push(Arc::new(new.freeze(starts)));
+         }

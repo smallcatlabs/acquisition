@@ -1,0 +1,22 @@
+# crates/acquisition-search/src/answer.rs:3282:49: replace == with != in evaluated
+--- a/crates/acquisition-search/src/answer.rs
++++ b/crates/acquisition-search/src/answer.rs
+@@ -3274,17 +3274,17 @@
+     // orders its offers by, counted while nothing has matched
+     let parts = eval::parts(&query.bound);
+     let mut part_matched = vec![0usize; parts.len()];
+     for &at in at {
+         let held = corpus.item(at);
+         eval::asked(&query.terms, held, readings, &mut outcomes);
+         if matches.is_empty() {
+             for (n, part) in parts.iter().enumerate() {
+-                if eval::truth(part, &outcomes) == Truth::True {
++                if eval::truth(part, &outcomes) != /* ~ changed by cargo-mutants ~ */ Truth::True {
+                     part_matched[n] += 1;
+                 }
+             }
+         }
+         for (i, term) in query.terms.iter().enumerate() {
+             let outcome = outcomes[i];
+             tallies[i][outcome as usize] += 1;
+             if let (Atom::Lines(group), Outcome::Failed) = (&term.atom, outcome)

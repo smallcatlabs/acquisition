@@ -1,0 +1,22 @@
+# crates/acquisition-search/src/corpus/handle.rs:904:9: replace LineRef<'a>::row -> Option<Numbers<'a>> with None
+--- a/crates/acquisition-search/src/corpus/handle.rs
++++ b/crates/acquisition-search/src/corpus/handle.rs
+@@ -896,17 +896,17 @@
+                 row.first.map(|f| f as usize),
+             )
+         })
+     }
+ 
+     /// The row at `at` of [`LineRef::rows`].
+     #[inline]
+     pub fn row(self, at: usize) -> Option<Numbers<'a>> {
+-        self.rows().nth(at)
++        None /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     /// Whether this is the very occurrence `other` is.
+     #[inline]
+     pub fn is(self, other: LineRef<'_>) -> bool {
+         std::ptr::eq(self.slot, other.slot)
+     }
+ 

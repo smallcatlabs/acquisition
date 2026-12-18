@@ -1,0 +1,22 @@
+# crates/acquisition-search/src/corpus/form.rs:1693:57: replace ^ with | in hash_of
+--- a/crates/acquisition-search/src/corpus/form.rs
++++ b/crates/acquisition-search/src/corpus/form.rs
+@@ -1685,17 +1685,17 @@
+         std::array::from_fn(|_| self.next())
+     }
+ }
+ 
+ /// The hash of words or bytes, its bits mixed so that every one of them
+ /// may pick a shard and a bucket.
+ fn hash_of(value: impl Hash) -> u64 {
+     let x = Fx::default().hash_one(value);
+-    (x ^ (x >> 29)).wrapping_mul(0xbf58_476d_1ce4_e5b9) ^ (x >> 32)
++    (x ^ (x >> 29)).wrapping_mul(0xbf58_476d_1ce4_e5b9) | /* ~ changed by cargo-mutants ~ */ (x >> 32)
+ }
+ 
+ /// A hasher that passes on the hash it is given ([`hash_of`]'s).
+ #[derive(Default)]
+ struct Passed(u64);
+ 
+ impl Hasher for Passed {
+     fn finish(&self) -> u64 {

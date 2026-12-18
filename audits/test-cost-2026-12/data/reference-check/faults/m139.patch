@@ -1,0 +1,24 @@
+# crates/acquisition-search/src/corpus/handle.rs:183:9: replace BodyRef<'a>::document -> Cow<'a, Item> with Cow::Owned(Default::default().to_owned())
+--- a/crates/acquisition-search/src/corpus/handle.rs
++++ b/crates/acquisition-search/src/corpus/handle.rs
+@@ -175,19 +175,17 @@
+             tab: table.unread(holding.location as usize),
+         }
+     }
+ 
+     /// The item as a document, as `show`, a row, the panel and the window
+     /// print it: the printing's door, and no other reader's. Made from
+     /// the normal form, with what its place adds to its unread.
+     pub fn document(self) -> Cow<'a, Item> {
+-        let mut item = form::item(self.tables, self.body, self.row);
+-        item.unread.extend(self.tab.cloned());
+-        Cow::Owned(item)
++        Cow::Owned(Default::default().to_owned()) /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     /// What is kept of it (`kept.rs`): its document without what its
+     /// place adds, its class, its category and its raw note.
+     pub(crate) fn kept(self) -> Kept {
+         form::kept(self.tables, self.body, self.row)
+     }
+ 

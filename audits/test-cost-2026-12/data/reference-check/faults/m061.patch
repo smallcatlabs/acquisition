@@ -1,0 +1,22 @@
+# crates/acquisition-search/src/corpus.rs:1358:25: delete ! in LocationPlace::of
+--- a/crates/acquisition-search/src/corpus.rs
++++ b/crates/acquisition-search/src/corpus.rs
+@@ -1350,17 +1350,17 @@
+         let at = |kind: &str, id: &str| index.get(&coordinate(realm, kind, id, league)).copied();
+         let location = at(kind, id);
+         let tab = location
+             .filter(|l| l.kind == "stash")
+             .and_then(|l| l.parent.as_deref())
+             .and_then(|parent| at("stash", parent))
+             // a tab's parent is its folder: only a substash's parent is
+             // where an item sits
+-            .filter(|p| !is_folder(p));
++            .filter(|p|  /* ~ changed by cargo-mutants ~ */is_folder(p));
+         LocationPlace {
+             realm: realm.to_string(),
+             league: league.map(str::to_string),
+             kind: kind.to_string(),
+             id: id.to_string(),
+             name: location.and_then(|l| location_name(&l.name)),
+             tab_type: location
+                 .filter(|l| l.kind == "stash")

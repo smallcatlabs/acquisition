@@ -1,0 +1,125 @@
+# crates/acquisition-search/src/answer.rs:2661:5: replace ordered -> Vec<usize> with vec![]
+--- a/crates/acquisition-search/src/answer.rs
++++ b/crates/acquisition-search/src/answer.rs
+@@ -2653,120 +2653,17 @@
+ /// corpus: by `sort`'s value, largest first where `desc`, or by an order
+ /// word ([`ORDER_WORDS`]), turned round where `desc`; an item lacking the
+ /// value, or what the word compares, after every item that has it either
+ /// way, ties in the corpus's order; with none, the corpus's order, as
+ /// items lie in their places (`corpus.rs`, "The order"). A text word
+ /// ranks its distinct texts and sorts the matches by their ranks
+ /// ([`ranked`]).
+ fn ordered(corpus: &Corpus, matches: &[usize], sort: Option<&Order>, desc: bool) -> Vec<usize> {
+-    let mut order: Vec<usize> = (0..matches.len()).collect();
+-    let held = |m: usize| corpus.item(matches[m]);
+-    match sort {
+-        None => {}
+-        Some(Order::Value(key)) => {
+-            let scalars: Vec<Option<crate::exact::Exact>> = (0..matches.len())
+-                .map(
+-                    |m| match eval::scalar(key, held(m), &mut Readings::afresh()) {
+-                        Scalar::Value(x) => Some(x),
+-                        Scalar::None | Scalar::Incomplete(_) => None,
+-                    },
+-                )
+-                .collect();
+-            lacking_last(&mut order, &scalars, desc);
+-        }
+-        Some(Order::Word(word)) => match word.by {
+-            By::Name => {
+-                let keys: Vec<Option<u64>> = (0..matches.len())
+-                    .map(|m| held(m).body().header_key(false))
+-                    .collect();
+-                let names = ranked(&keys, |m| {
+-                    let body = held(m).body();
+-                    Written::of(match (body.name(), body.typeline()) {
+-                        (Some(name), Some(typeline)) => format!("{name} {typeline}"),
+-                        (name, typeline) => name.or(typeline).unwrap_or("").to_string(),
+-                    })
+-                });
+-                lacking_last(&mut order, &names, desc);
+-            }
+-            By::Base => {
+-                let keys: Vec<Option<u64>> = (0..matches.len())
+-                    .map(|m| held(m).body().header_key(true))
+-                    .collect();
+-                let bases = ranked(&keys, |m| {
+-                    Written::of(held(m).body().base().unwrap_or("").to_string())
+-                });
+-                lacking_last(&mut order, &bases, desc);
+-            }
+-            By::Place => {
+-                // whether it has no league, then the league and the parts a
+-                // row prints after it (`words::place_parts`), part by part,
+-                // each settled before the next is looked at: the items of
+-                // one location and one league alike, so a place is ranked
+-                // by the two (a removed character item keeps the league it
+-                // left in)
+-                let keys: Vec<Option<u64>> = (0..matches.len())
+-                    .map(|m| Some(held(m).place().order_key()))
+-                    .collect();
+-                let places = ranked(&keys, |m| {
+-                    let place = held(m).place();
+-                    let parts: Vec<Written> = place
+-                        .league()
+-                        .map(str::to_string)
+-                        .into_iter()
+-                        .chain(crate::words::parts_of(
+-                            place.parent(),
+-                            place.name(),
+-                            place.id(),
+-                        ))
+-                        .map(Written::of)
+-                        .collect();
+-                    (place.league().is_none(), parts)
+-                });
+-                let keys: Vec<(bool, Option<u32>)> = (0..matches.len())
+-                    .map(|m| (held(m).place().league().is_none(), places[m]))
+-                    .collect();
+-                directed(
+-                    &mut order,
+-                    &keys,
+-                    |(x, _), (y, _)| x.cmp(y),
+-                    |(_, x), (_, y)| x.cmp(y),
+-                    desc,
+-                );
+-            }
+-            By::Fetched => {
+-                let fetched: Vec<Option<i64>> = (0..matches.len())
+-                    .map(|m| held(m).place().fetched_at())
+-                    .collect();
+-                lacking_last(&mut order, &fetched, desc);
+-            }
+-            By::Price => {
+-                use crate::price::PriceRank;
+-                let prices: Vec<PriceRank> =
+-                    (0..matches.len()).map(|m| held(m).price().rank()).collect();
+-                // the currencies in the table's order either way, an
+-                // unpriced and an unread price after them all
+-                let currency = |rank: &PriceRank| match rank {
+-                    PriceRank::Read(price) => (false, price.currency()),
+-                    PriceRank::Unpriced | PriceRank::Unread => (true, 0),
+-                };
+-                directed(
+-                    &mut order,
+-                    &prices,
+-                    |x, y| currency(x).cmp(&currency(y)),
+-                    |x, y| match (x, y) {
+-                        (PriceRank::Read(x), PriceRank::Read(y)) => x.amount_cmp(y),
+-                        _ => std::cmp::Ordering::Equal,
+-                    },
+-                    desc,
+-                );
+-            }
+-        },
+-    }
+-    order
++    vec![] /* ~ changed by cargo-mutants ~ */
+ }
+ 
+ /// The ids a rows request lists, in [`ordered`]'s order made plainly:
+ /// each match's whole key, compared match by match, no group and no
+ /// rank, as the order was before it ranked groups. The reference a
+ /// grouped order is held to (`tests`, `every_order_is_its_plain_comparison`).
+ #[cfg(test)]
+ fn ordered_plainly(corpus: &Corpus, request: &Request) -> Vec<String> {

@@ -1,0 +1,26 @@
+# crates/acquisition-search/src/corpus/form.rs:753:9: replace <impl std::ops::Deref for IdText<'_>>::deref -> &str with ""
+--- a/crates/acquisition-search/src/corpus/form.rs
++++ b/crates/acquisition-search/src/corpus/form.rs
+@@ -745,21 +745,17 @@
+ pub enum IdText<'a> {
+     Packed([u8; 64]),
+     Text(&'a str),
+ }
+ 
+ impl std::ops::Deref for IdText<'_> {
+     type Target = str;
+     fn deref(&self) -> &str {
+-        match self {
+-            // hex digits are ASCII, so this is the text whole
+-            IdText::Packed(digits) => std::str::from_utf8(digits).unwrap_or_default(),
+-            IdText::Text(text) => text,
+-        }
++        "" /* ~ changed by cargo-mutants ~ */
+     }
+ }
+ 
+ impl<'a> Id<'a> {
+     /// The id's text.
+     #[inline]
+     pub fn text(self) -> IdText<'a> {
+         match self {

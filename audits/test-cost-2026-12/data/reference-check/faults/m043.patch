@@ -1,0 +1,41 @@
+# crates/acquisition-search/src/answer.rs:5304:5: replace crt_escaped -> String with "xyzzy".into()
+--- a/crates/acquisition-search/src/answer.rs
++++ b/crates/acquisition-search/src/answer.rs
+@@ -5296,36 +5296,17 @@
+     out
+ }
+ 
+ /// `text` as the C runtime's command-line split reads it back: an inner
+ /// `"` is `\"`, the backslashes before it doubled, and where the word
+ /// will stand inside double quotes (`wrapped`) the backslashes that end
+ /// it are doubled too, so the closing quote stays a quote.
+ fn crt_escaped(text: &str, wrapped: bool) -> String {
+-    let mut out = String::new();
+-    let mut slashes = 0;
+-    for c in text.chars() {
+-        match c {
+-            '\\' => slashes += 1,
+-            '"' => {
+-                out.push_str(&"\\".repeat(slashes * 2 + 1));
+-                slashes = 0;
+-            }
+-            _ => {
+-                out.push_str(&"\\".repeat(slashes));
+-                slashes = 0;
+-            }
+-        }
+-        if c != '\\' {
+-            out.push(c);
+-        }
+-    }
+-    out.push_str(&"\\".repeat(if wrapped { slashes * 2 } else { slashes }));
+-    out
++    "xyzzy".into() /* ~ changed by cargo-mutants ~ */
+ }
+ 
+ /// The realm a site search names, as the request reads it: a URL's,
+ /// and none for a bare id, the query JSON, or an input that does not read
+ /// (the request refuses that in its own words). The terminal's `--realm`
+ /// beside one and the page's carried realm are read against it.
+ pub fn trade_realm(trade: &str) -> Option<String> {
+     crate::answer::QueryInput {

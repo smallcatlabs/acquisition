@@ -1,0 +1,26 @@
+# crates/acquisition-search/src/totals.rs:907:5: replace listed -> String with String::new()
+--- a/crates/acquisition-search/src/totals.rs
++++ b/crates/acquisition-search/src/totals.rs
+@@ -899,21 +899,17 @@
+         field: category::FIELD.to_string(),
+         op: tree::Op::Eq,
+         value: tree::Value::Text(id.to_string()),
+     })))
+ }
+ 
+ /// `a, b and c`, as a definition lists what it reads.
+ fn listed(names: &[String]) -> String {
+-    let names: Vec<String> = names.iter().map(|n| format!("pseudo.{n}")).collect();
+-    match names.split_last() {
+-        Some((last, rest)) if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
+-        _ => names.join(""),
+-    }
++    String::new() /* ~ changed by cargo-mutants ~ */
+ }
+ 
+ impl Reading {
+     /// The definition, as `--describe` prints it (C101: listed with its
+     /// definition).
+     pub fn definition(&self) -> String {
+         let site = match (&self.site, &self.text) {
+             (Some(site), Some(text)) => format!("the trade site's {site} (`{text}`): "),

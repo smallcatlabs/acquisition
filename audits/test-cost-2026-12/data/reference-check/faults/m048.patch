@@ -1,0 +1,22 @@
+# crates/acquisition-search/src/corpus.rs:296:40: replace + with * in utc
+--- a/crates/acquisition-search/src/corpus.rs
++++ b/crates/acquisition-search/src/corpus.rs
+@@ -288,17 +288,17 @@
+     let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+     let month_from_march = (5 * day_of_year + 2) / 153;
+     let day = day_of_year - (153 * month_from_march + 2) / 5 + 1;
+     let month = if month_from_march < 10 {
+         month_from_march + 3
+     } else {
+         month_from_march - 9
+     };
+-    let year = year_of_era + era * 400 + i64::from(month <= 2);
++    let year = year_of_era + era * 400 * /* ~ changed by cargo-mutants ~ */ i64::from(month <= 2);
+     format!(
+         "{year:04}-{month:02}-{day:02} {:02}:{:02}:{:02} UTC",
+         second / 3_600,
+         second % 3_600 / 60,
+         second % 60
+     )
+ }
+ 

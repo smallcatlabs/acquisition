@@ -1,0 +1,26 @@
+# crates/acquisition-search/src/answer.rs:4074:5: replace conjunct_at -> Option<&'a Node> with None
+--- a/crates/acquisition-search/src/answer.rs
++++ b/crates/acquisition-search/src/answer.rs
+@@ -4066,21 +4066,17 @@
+         adds: route(adds, added),
+         drops: route(drops, dropped),
+     })
+ }
+ 
+ /// The conjunct of the query at a path: the root's child, or the root
+ /// itself, `""` or the one path a root that is no and has.
+ fn conjunct_at<'a>(root: &'a Node, path: &str) -> Option<&'a Node> {
+-    match root {
+-        _ if path.is_empty() => Some(root),
+-        Node::All(children) => children.get(path.parse::<usize>().ok()?),
+-        other => (path == crate::tree::child_path("", 0)).then_some(other),
+-    }
++    None /* ~ changed by cargo-mutants ~ */
+ }
+ 
+ /// The query with the conjunct at a path replaced by the nodes given,
+ /// each a conjunct in its place (invariant 7: the grouping alone moves).
+ fn replaced(root: &Node, path: &str, with: Vec<Node>) -> Node {
+     let one = |mut with: Vec<Node>| match with.len() {
+         1 => with.remove(0),
+         _ => Node::All(with),

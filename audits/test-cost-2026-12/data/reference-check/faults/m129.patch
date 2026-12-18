@@ -1,0 +1,28 @@
+# crates/acquisition-search/src/corpus/form.rs:1910:9: replace Making::string_hashed -> u32 with 0
+--- a/crates/acquisition-search/src/corpus/form.rs
++++ b/crates/acquisition-search/src/corpus/form.rs
+@@ -1902,23 +1902,17 @@
+         Str::of(self.string_hashed(R, text.as_bytes(), hash_of(text)))
+     }
+ 
+     /// The number of the text `bytes` hashes to `hash` in the table of
+     /// `role`, entered where it is not: what [`Making::string`] does once
+     /// it has hashed a text, and a kept block's string, whose hash is
+     /// trusted (`block.rs`), does as it stands. `bytes` are UTF-8.
+     fn string_hashed(&mut self, role: usize, bytes: &[u8], hash: u64) -> u32 {
+-        if let Some(n) = self.index.strings[role].find(hash, |n| self.string_at(role, n) == bytes) {
+-            return n;
+-        }
+-        let n = self.starts.strings[role] + self.new.strings[role].len() as u32;
+-        self.new.strings[role].push(bytes);
+-        self.index.strings[role].insert(hash, n);
+-        n
++        0 /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     fn opt<const R: usize>(&mut self, text: Option<&str>) -> Option<Str<R>> {
+         text.map(|text| self.string(text))
+     }
+ 
+     /// The number of the list `words`, entered where it is not.
+     fn list(&mut self, words: &[u32]) -> ListN {

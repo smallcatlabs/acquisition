@@ -1,0 +1,22 @@
+# crates/acquisition-search/src/answer.rs:4669:51: replace == with != in nothing
+--- a/crates/acquisition-search/src/answer.rs
++++ b/crates/acquisition-search/src/answer.rs
+@@ -4661,17 +4661,17 @@
+             {
+                 ("template".to_string(), group.wanted(), None)
+             }
+             (
+                 Node::Test {
+                     field, op, value, ..
+                 },
+                 Atom::Text { thing, .. },
+-            ) if *thing != Thing::Text && matched == 0 => {
++            ) if *thing != Thing::Text && matched != /* ~ changed by cargo-mutants ~ */ 0 => {
+                 let wanted = match (op, value) {
+                     (Op::Contains | Op::Eq, Value::Text(wanted)) => Some(wanted.clone()),
+                     _ => None,
+                 };
+                 (field.clone(), wanted, Some(*thing))
+             }
+             // a closed set's `:` or `~` picks among legal values, and the
+             // answer says what it resolved to: nothing, here

@@ -1,0 +1,24 @@
+# crates/acquisition-search/src/kept.rs:115:5: replace encode -> Vec<u8> with vec![0]
+--- a/crates/acquisition-search/src/kept.rs
++++ b/crates/acquisition-search/src/kept.rs
+@@ -107,19 +107,17 @@
+     Some(w.into_bytes())
+ }
+ 
+ /// A location's items as the bytes kept of them: their body made over
+ /// no tables, and its block (`corpus/form/block.rs`), as a load that
+ /// derives them writes it. What a test and the reference compare items
+ /// by (`Held::same`).
+ pub fn encode(items: &[Kept]) -> Vec<u8> {
+-    let mut making = Making::over(&Tables::default());
+-    let body = making.body(items);
+-    block::encode(&making, body.as_ref())
++    vec![0] /* ~ changed by cargo-mutants ~ */
+ }
+ 
+ /// The items a block holds, or `None` where the bytes are no block: a
+ /// miss. Made a body over no tables, as a load makes one, and read back
+ /// item by item. What [`encode`] wrote reads back as it was; bytes it
+ /// would not have written may read as items too, which is why they are
+ /// found by a key and never trusted for themselves.
+ pub fn decode(bytes: &[u8]) -> Option<Vec<Kept>> {

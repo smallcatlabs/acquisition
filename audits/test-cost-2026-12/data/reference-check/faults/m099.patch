@@ -1,0 +1,27 @@
+# crates/acquisition-search/src/corpus/form.rs:399:9: replace <impl Owns for Joined>::owned -> usize with 0
+--- a/crates/acquisition-search/src/corpus/form.rs
++++ b/crates/acquisition-search/src/corpus/form.rs
+@@ -391,22 +391,17 @@
+             Sited::Open(why) => why.owned(),
+             Sited::Search | Sited::None | Sited::Removed => 0,
+         }
+     }
+ }
+ 
+ impl Owns for Joined {
+     fn owned(&self) -> usize {
+-        let Joined {
+-            price,
+-            public: _,
+-            site,
+-        } = self;
+-        price.owned() + site.owned()
++        0 /* ~ changed by cargo-mutants ~ */
+     }
+ }
+ 
+ impl Owns for (u32, Option<String>) {
+     fn owned(&self) -> usize {
+         self.1.owned()
+     }
+ }

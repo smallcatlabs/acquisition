@@ -1,0 +1,22 @@
+# crates/acquisition-search/src/corpus/form.rs:1140:9: replace Body::frame -> Option<Str<WORD>> with None
+--- a/crates/acquisition-search/src/corpus/form.rs
++++ b/crates/acquisition-search/src/corpus/form.rs
+@@ -1132,17 +1132,17 @@
+     #[inline]
+     pub(crate) fn rarity(&self, tables: &Tables, row: u32) -> Option<Str<WORD>> {
+         self.word(tables, row, self.fixed[row as usize].rarity, 1)
+     }
+ 
+     /// The frame of the item at `row`.
+     #[inline]
+     pub(crate) fn frame(&self, tables: &Tables, row: u32) -> Option<Str<WORD>> {
+-        self.word(tables, row, self.fixed[row as usize].frame, 2)
++        None /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     /// When the item at `row` was first seen and last seen.
+     pub(crate) fn seen(&self, tables: &Tables, row: u32) -> (i64, i64) {
+         let fixed = &self.fixed[row as usize];
+         if fixed.first_seen != SPILLED && fixed.last_seen != SPILLED {
+             return (i64::from(fixed.first_seen), i64::from(fixed.last_seen));
+         }

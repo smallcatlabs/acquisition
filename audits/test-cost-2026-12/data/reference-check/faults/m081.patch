@@ -1,0 +1,24 @@
+# crates/acquisition-search/src/kept.rs:389:9: replace Reader<'a>::byte -> Option<u8> with Some(0)
+--- a/crates/acquisition-search/src/kept.rs
++++ b/crates/acquisition-search/src/kept.rs
+@@ -381,19 +381,17 @@
+     }
+ 
+     /// Whether every byte was read: a decode that leaves some is a miss.
+     pub(crate) fn is_spent(&self) -> bool {
+         self.rest.is_empty()
+     }
+ 
+     pub(crate) fn byte(&mut self) -> Option<u8> {
+-        let (first, rest) = self.rest.split_first()?;
+-        self.rest = rest;
+-        Some(*first)
++        Some(0) /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     /// The next byte, left where it is.
+     pub(crate) fn peek(&self) -> Option<u8> {
+         self.rest.first().copied()
+     }
+ 
+     pub(crate) fn unsigned(&mut self) -> Option<u64> {

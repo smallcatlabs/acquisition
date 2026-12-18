@@ -1,0 +1,22 @@
+# crates/acquisition-search/src/corpus.rs:2859:13: replace || with && in Corpus::is_current
+--- a/crates/acquisition-search/src/corpus.rs
++++ b/crates/acquisition-search/src/corpus.rs
+@@ -2851,17 +2851,17 @@
+     ///
+     /// It compares each component of the basis that can differ — the
+     /// store's name, made from its path; the account the file records;
+     /// the revision's one row (`Store::revision`); the intent's revision
+     /// — and never reads the header a corpus is read with (#381): every
+     /// other component is this build's own constant.
+     pub fn is_current(&self, store: &Store, intent: &Annotations) -> Result<bool, SearchError> {
+         if store_name(store) != self.basis.store
+-            || store.account_uuids().map_err(SearchError::store)? != [self.basis.account.as_str()]
++            && /* ~ changed by cargo-mutants ~ */ store.account_uuids().map_err(SearchError::store)? != [self.basis.account.as_str()]
+         {
+             return Ok(false);
+         }
+         still_at(store, intent, &self.basis)
+     }
+ 
+     /// Each item, in the corpus's order (`corpus.rs`, "The order").
+     pub fn items(

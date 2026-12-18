@@ -1,0 +1,22 @@
+# crates/acquisition-search/src/answer.rs:4633:39: replace >= with < in words
+--- a/crates/acquisition-search/src/answer.rs
++++ b/crates/acquisition-search/src/answer.rs
+@@ -4625,17 +4625,17 @@
+     values.dedup();
+     values
+ }
+ 
+ // ---- a selector nothing carries ------------------------------------------------------------------
+ 
+ fn words(text: &str) -> Vec<String> {
+     text.split(|c: char| !c.is_alphanumeric())
+-        .filter(|w| w.chars().count() >= 3)
++        .filter(|w| w.chars().count() < /* ~ changed by cargo-mutants ~ */ 3)
+         .map(str::to_lowercase)
+         .collect()
+ }
+ 
+ /// A term whose selector nothing in scope carries, with the values
+ /// sharing its words. Exact execution, tolerant suggestion: nothing here
+ /// is matched for the author (S107). A group is read as the rest of the
+ /// answer reads it — by its bound selector, a `sum`'s too — so one that

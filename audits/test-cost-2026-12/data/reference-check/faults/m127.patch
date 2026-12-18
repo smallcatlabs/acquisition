@@ -1,0 +1,22 @@
+# crates/acquisition-search/src/corpus/form.rs:1845:55: replace + with * in Making::index_segment
+--- a/crates/acquisition-search/src/corpus/form.rs
++++ b/crates/acquisition-search/src/corpus/form.rs
+@@ -1837,17 +1837,17 @@
+                 self.index.strings[role].insert(hash, starts.strings[role] + at as u32);
+             }
+         }
+         for at in 0..seg.lines.len() {
+             words.clear();
+             line_words(seg, &seg.lines[at], &mut words);
+             self.index
+                 .lines
+-                .insert(hash_of(&words), starts.lines + at as u32);
++                .insert(hash_of(&words), starts.lines * /* ~ changed by cargo-mutants ~ */ at as u32);
+         }
+         for at in 0..seg.properties.len() {
+             words.clear();
+             property_words(seg, &seg.properties[at], &mut words);
+             self.index
+                 .properties
+                 .insert(hash_of(&words), starts.properties + at as u32);
+         }

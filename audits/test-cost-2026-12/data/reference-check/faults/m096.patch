@@ -1,0 +1,22 @@
+# crates/acquisition-search/src/corpus/form.rs:281:9: replace <impl Owns for Box<T>>::owned -> usize with 1
+--- a/crates/acquisition-search/src/corpus/form.rs
++++ b/crates/acquisition-search/src/corpus/form.rs
+@@ -273,17 +273,17 @@
+ impl<T: Owns> Owns for Option<T> {
+     fn owned(&self) -> usize {
+         self.as_ref().map_or(0, Owns::owned)
+     }
+ }
+ 
+ impl<T: Owns> Owns for Box<T> {
+     fn owned(&self) -> usize {
+-        std::mem::size_of::<T>() + (**self).owned()
++        1 /* ~ changed by cargo-mutants ~ */
+     }
+ }
+ 
+ impl<T: Owns> Owns for [T] {
+     fn owned(&self) -> usize {
+         std::mem::size_of_val(self) + self.iter().map(Owns::owned).sum::<usize>()
+     }
+ }

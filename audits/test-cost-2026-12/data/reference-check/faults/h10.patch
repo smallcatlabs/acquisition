@@ -1,0 +1,12 @@
+# by hand: an answer that differs on more than one worker: a run is told its place in the queue for where its items start
+--- a/crates/acquisition-search/src/answer.rs
++++ b/crates/acquisition-search/src/answer.rs
+@@ -3120,7 +3120,7 @@
+             let Some(&(start, run)) = runs.get(n) else {
+                 return taken;
+             };
+-            taken.push((n, each(&mut own, start, run)));
++            taken.push((n, each(&mut own, n, run)));
+         }
+     };
+     let mut taken = std::thread::scope(|scope| {

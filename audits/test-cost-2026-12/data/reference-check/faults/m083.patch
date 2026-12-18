@@ -1,0 +1,27 @@
+# crates/acquisition-search/src/kept.rs:429:9: replace Reader<'a>::fixed -> Option<&'a[u8]> with Some(Vec::leak(vec![0]))
+--- a/crates/acquisition-search/src/kept.rs
++++ b/crates/acquisition-search/src/kept.rs
+@@ -421,22 +421,17 @@
+     }
+ 
+     pub(crate) fn run(&mut self) -> Option<&'a [u8]> {
+         let len = self.count()?;
+         self.fixed(len)
+     }
+ 
+     pub(crate) fn fixed(&mut self, len: usize) -> Option<&'a [u8]> {
+-        if len > self.rest.len() {
+-            return None;
+-        }
+-        let (run, rest) = self.rest.split_at(len);
+-        self.rest = rest;
+-        Some(run)
++        Some(Vec::leak(vec![0])) /* ~ changed by cargo-mutants ~ */
+     }
+ }
+ 
+ /// A value the kept form holds: how it is written, and how it is read
+ /// back, `None` where the bytes are not one.
+ pub(crate) trait Keep: Sized {
+     fn keep(&self, w: &mut Writer);
+     fn kept(r: &mut Reader<'_>) -> Option<Self>;

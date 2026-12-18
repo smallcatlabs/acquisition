@@ -1,0 +1,22 @@
+# crates/acquisition-search/src/corpus/form.rs:2376:23: delete ! in Making::fixed
+--- a/crates/acquisition-search/src/corpus/form.rs
++++ b/crates/acquisition-search/src/corpus/form.rs
+@@ -2368,17 +2368,17 @@
+             })
+             .collect();
+         let texts = (!texts.is_empty()).then(|| self.list(&texts));
+         let sockets = item.sockets.as_ref().map(|sockets| {
+             let words: Vec<u32> = sockets.iter().map(|s| word(self.socket(s))).collect();
+             self.list(&words)
+         });
+         let unread: Vec<u32> = item.unread.iter().map(|u| word(self.unread(u))).collect();
+-        let unread = (!unread.is_empty()).then(|| self.list(&unread));
++        let unread = ( /* ~ changed by cargo-mutants ~ */unread.is_empty()).then(|| self.list(&unread));
+         let at = run.len() as u32;
+         for line in &item.lines {
+             run.push(self.line(line).0);
+         }
+         for property in &item.properties {
+             run.push(self.property(property).0);
+         }
+         for requirement in &item.requirements {

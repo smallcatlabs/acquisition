@@ -1,0 +1,27 @@
+# crates/acquisition-search/src/answer.rs:4858:9: replace Answer::account_named -> String with "xyzzy".into()
+--- a/crates/acquisition-search/src/answer.rs
++++ b/crates/acquisition-search/src/answer.rs
+@@ -4850,22 +4850,17 @@
+     pub fn fixed_league(&self) -> Option<&str> {
+         fixed_league(&self.query.tree)
+     }
+ 
+     /// The account this answer was made for, as a request names it: the
+     /// words the request named it by (`scope.account.selector`), else its
+     /// name, or its uuid where the facts hold none.
+     pub fn account_named(&self) -> String {
+-        let account = &self.scope.account;
+-        account
+-            .selector
+-            .clone()
+-            .or_else(|| account.name.clone())
+-            .unwrap_or_else(|| account.uuid.clone())
++        "xyzzy".into() /* ~ changed by cargo-mutants ~ */
+     }
+ }
+ 
+ /// Where a `league=` term stands in a query's tree.
+ #[derive(Clone, Copy, PartialEq, Eq)]
+ enum Reach {
+     /// And-ed into the root, through every nested conjunction.
+     Fixed,

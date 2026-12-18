@@ -1,0 +1,22 @@
+# crates/acquisition-search/src/answer.rs:3317:64: replace == with != in evaluated
+--- a/crates/acquisition-search/src/answer.rs
++++ b/crates/acquisition-search/src/answer.rs
+@@ -3309,17 +3309,17 @@
+             Truth::True => matches.push(at, &outcomes),
+             Truth::Undecided => {
+                 n_undecided += 1;
+                 // one entry per kind of reason, the first item met its
+                 // example (V8): the whole list, so the rest can be counted
+                 let mut blamed = Vec::new();
+                 eval::blame(&query.bound, &outcomes, &mut blamed);
+                 for reason in eval::distinct_reasons(&query.terms, &blamed, held) {
+-                    if !reasons.iter().any(|r| r.reason.unread == reason.unread) {
++                    if !reasons.iter().any(|r| r.reason.unread != /* ~ changed by cargo-mutants ~ */ reason.unread) {
+                         reasons.push(UndecidedReason {
+                             reason,
+                             example: Example {
+                                 id: held.id().to_string(),
+                                 name: label(held),
+                             },
+                         });
+                     }

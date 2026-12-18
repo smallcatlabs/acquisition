@@ -1,0 +1,22 @@
+# crates/acquisition-search/src/corpus/form.rs:1093:17: replace + with - in Body::bytes
+--- a/crates/acquisition-search/src/corpus/form.rs
++++ b/crates/acquisition-search/src/corpus/form.rs
+@@ -1085,17 +1085,17 @@
+     pub(crate) fn bytes(&self) -> (usize, usize, usize) {
+         (
+             std::mem::size_of_val(&*self.fixed),
+             std::mem::size_of_val(&*self.run),
+             std::mem::size_of::<At>()
+                 + std::mem::size_of_val(&*self.removed)
+                 + std::mem::size_of_val(&*self.leagues)
+                 + std::mem::size_of_val(&*self.words)
+-                + std::mem::size_of_val(&*self.rare),
++                - /* ~ changed by cargo-mutants ~ */ std::mem::size_of_val(&*self.rare),
+         )
+     }
+ 
+     /// What few items have of the item at `row` ([`Rare`]).
+     #[inline]
+     pub(crate) fn rare(&self, row: u32) -> &Rare {
+         if self.fixed[row as usize].container & HAS_RARE == 0 {
+             return &Rare::NONE;

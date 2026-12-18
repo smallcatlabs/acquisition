@@ -1,0 +1,28 @@
+# crates/acquisition-search/src/corpus.rs:1127:9: replace Table::lay with ()
+--- a/crates/acquisition-search/src/corpus.rs
++++ b/crates/acquisition-search/src/corpus.rs
+@@ -1119,23 +1119,17 @@
+         self.enter(number);
+         number
+     }
+ 
+     /// The rows' ranges laid: each location that holds items with where
+     /// they lie, in the corpus's order, so a row the header does not list
+     /// follows its own by where its items start.
+     fn lay(&mut self, ranges: impl IntoIterator<Item = (usize, std::ops::Range<usize>)>) {
+-        for (number, range) in ranges {
+-            self.rows[number].range = range;
+-        }
+-        let mut lying: Vec<usize> = Vec::with_capacity(self.rows.len());
+-        lying.extend((0..self.rows.len()).filter(|&n| !self.rows[n].range.is_empty()));
+-        lying.sort_by_key(|&n| self.rows[n].range.start);
+-        self.lying = lying;
++        () /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     /// The number of the location the item at `at` lies in: every item
+     /// lies in one row's range.
+     pub(crate) fn lying_in(&self, at: usize) -> usize {
+         self.lying[self
+             .lying
+             .partition_point(|&n| self.rows[n].range.end <= at)]

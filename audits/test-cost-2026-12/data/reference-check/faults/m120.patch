@@ -1,0 +1,23 @@
+# crates/acquisition-search/src/corpus/form.rs:1415:9: replace Runs<T>::get -> &[T] with Vec::leak(vec![Default::default()])
+--- a/crates/acquisition-search/src/corpus/form.rs
++++ b/crates/acquisition-search/src/corpus/form.rs
+@@ -1407,18 +1407,17 @@
+         let start = chunk.len();
+         chunk.extend_from_slice(run);
+         self.at.push((c as u32, start as u32, run.len() as u32));
+         self.total += run.len();
+     }
+ 
+     #[inline]
+     fn get(&self, at: usize) -> &[T] {
+-        let (c, start, len) = *self.at.get(at);
+-        &self.chunks[c as usize][start as usize..(start + len) as usize]
++        Vec::leak(vec![Default::default()]) /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     fn len(&self) -> usize {
+         self.at.len
+     }
+ 
+     /// The runs whole, one after another, and where each ends.
+     fn freeze(self) -> (Vec<T>, Box<[u32]>) {

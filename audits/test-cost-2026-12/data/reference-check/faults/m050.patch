@@ -1,0 +1,67 @@
+# crates/acquisition-search/src/corpus.rs:707:9: replace Corpus::unlike -> Option<String> with None
+--- a/crates/acquisition-search/src/corpus.rs
++++ b/crates/acquisition-search/src/corpus.rs
+@@ -699,62 +699,17 @@
+     /// compiles. The items are equal where each reads back as the other
+     /// says, in order ([`Held::same`]), whatever tables hold them (the
+     /// corpus layout's decision 8).
+     fn unlike<'h>(
+         &self,
+         other: &Corpus,
+         items: impl ExactSizeIterator<Item = Cow<'h, Held>>,
+     ) -> Option<String> {
+-        let Corpus {
+-            basis,
+-            account_name,
+-            realm,
+-            coverage,
+-            membership,
+-            gone,
+-            form: _,
+-            listings,
+-            games,
+-            table,
+-            ids: _,
+-            locations,
+-            made: _,
+-        } = self;
+-        let beside = [
+-            ("basis", *basis == other.basis),
+-            ("account name", *account_name == other.account_name),
+-            ("realm", *realm == other.realm),
+-            ("coverage", *coverage == other.coverage),
+-            ("membership", *membership == other.membership),
+-            ("what left", *gone == other.gone),
+-            ("listings", *listings == other.listings),
+-            ("games", *games == other.games),
+-            ("location table", *table == other.table),
+-            ("locations", *locations == other.locations),
+-        ];
+-        if let Some((name, _)) = beside.iter().find(|(_, same)| !same) {
+-            return Some(format!("its {name} differs"));
+-        }
+-        if self.items().len() != items.len() {
+-            return Some(format!(
+-                "it holds {} items where the other holds {}",
+-                self.items().len(),
+-                items.len()
+-            ));
+-        }
+-        self.items()
+-            .zip(items)
+-            .enumerate()
+-            .find_map(|(at, (item, other))| {
+-                let read = item.held();
+-                (!read.same(&other)).then(|| {
+-                    format!("its item at {at} reads back as\n{read:#?}\nwhere the other holds\n{other:#?}")
+-                })
+-            })
++        None /* ~ changed by cargo-mutants ~ */
+     }
+ }
+ 
+ /// Two corpora are equal where everything they hold is, each item read
+ /// back (`Corpus::unlike`).
+ impl PartialEq for Corpus {
+     fn eq(&self, other: &Corpus) -> bool {
+         self.unlike(other, other.items().map(|item| Cow::Owned(item.held())))

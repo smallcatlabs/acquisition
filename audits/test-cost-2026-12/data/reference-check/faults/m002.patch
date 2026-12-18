@@ -1,0 +1,22 @@
+# crates/acquisition-search/src/answer.rs:602:48: replace match guard *asked != of with false in ScopePlace::fault
+--- a/crates/acquisition-search/src/answer.rs
++++ b/crates/acquisition-search/src/answer.rs
+@@ -594,17 +594,17 @@
+         }
+         match (realm, &self.realm) {
+             (Some(Realm::All), None) => Some(format!(
+                 "{} names no realm, and the search is of all realms: under all realms each place names its own",
+                 named()
+             )),
+             (_, Some(word)) => match Realm::parse(word) {
+                 Ok(Realm::One(of)) => match realm {
+-                    Some(Realm::One(asked)) if *asked != of => Some(format!(
++                    Some(Realm::One(asked)) if false /* ~ changed by cargo-mutants ~ */ => Some(format!(
+                         "{} is of `{of}`, and the search is of `{asked}`: a place is searched in its own realm — ask in `{of}`, or of all realms",
+                         named()
+                     )),
+                     _ => None,
+                 },
+                 _ => Some(format!(
+                     "{} names the realm `{word}`: a place names one of {}",
+                     named(),

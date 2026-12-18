@@ -1,0 +1,22 @@
+# crates/acquisition-search/src/corpus/form.rs:2167:29: replace == with != in Making::class_hashed
+--- a/crates/acquisition-search/src/corpus/form.rs
++++ b/crates/acquisition-search/src/corpus/form.rs
+@@ -2159,17 +2159,17 @@
+         self.class_hashed(class, hash_of(class))
+     }
+ 
+     /// [`Making::class`] of a value whose hash is `hash`: a kept block's,
+     /// which is trusted (`block.rs`).
+     fn class_hashed(&mut self, class: &Classed, hash: u64) -> ClassN {
+         let found = self.index.classes.find(hash, |n| {
+             let (local, at) = self.local(n, |s| s.classes);
+-            local.class(at) == class
++            local.class(at) != /* ~ changed by cargo-mutants ~ */ class
+         });
+         if let Some(n) = found {
+             return ClassN::of(n);
+         }
+         let n = self.starts.classes + self.new.classes.len as u32;
+         self.new.classes.push(class.clone());
+         self.index.classes.insert(hash, n);
+         ClassN::of(n)

@@ -1,0 +1,294 @@
+# crates/acquisition-search/src/corpus.rs:1919:5: replace gather_kept -> anyhow::Result<(Gathered, Laid)> with Ok((Default::default(), Default::default()))
+--- a/crates/acquisition-search/src/corpus.rs
++++ b/crates/acquisition-search/src/corpus.rs
+@@ -1911,289 +1911,17 @@
+     categories: &category::Tables,
+     earlier: Option<&Corpus>,
+     workers: Option<usize>,
+     split: &mut Option<&mut Split>,
+     keep: &mut Vec<acquisition_store::derived::Kept>,
+ ) -> anyhow::Result<(Gathered, Laid)> {
+     // no realm named over a store holding one reads every realm, which is
+     // that one: the filter then drops nothing
+-    let mut kept_holdings: Vec<&Holding> = Vec::with_capacity(holdings.len());
+-    kept_holdings.extend(holdings.iter().filter(|at| in_realm(realm, &at.realm)));
+-    let holdings = kept_holdings;
+-    // each location's number, and the earlier corpus's body and placement
+-    // where they stand for it
+-    let from = started(split);
+-    // each holding's location, none where the header lists none: a
+-    // holding of no items it does not list has no row, and one of items
+-    // follows the header's, by where its items start
+-    let mut numbers: Vec<Option<usize>> = holdings
+-        .iter()
+-        .map(|at| table.number(&at.realm, &at.kind, &at.id, at.league.as_deref()))
+-        .collect();
+-    let digests: Vec<Option<Digest>> = holdings
+-        .iter()
+-        .map(|at| at.items_digest.as_deref().and_then(form::Packed::hex))
+-        .collect();
+-    let made = earlier.and_then(|earlier| Some((earlier, earlier.made.as_ref()?)));
+-    // carried: the earlier body, with its placement where the place reads
+-    // alike; none where it held no items
+-    type Carried = Option<Option<(Arc<form::Body>, Option<Arc<form::Placement>>)>>;
+-    type Was = Option<Option<price::Rested>>;
+-    let (mut carried, mut was): (Vec<Carried>, Vec<Was>) = (0..holdings.len())
+-        .map(|n| {
+-            let (Some((earlier, made)), Some(number)) = (made, numbers[n]) else {
+-                return (None, None);
+-            };
+-            let at = holdings[n];
+-            let Some(then_at) =
+-                earlier
+-                    .table
+-                    .number(&at.realm, &at.kind, &at.id, at.league.as_deref())
+-            else {
+-                return (None, None);
+-            };
+-            let Some(then) = made.holdings.get(then_at).copied().flatten() else {
+-                return (None, None);
+-            };
+-            // two holdings whose digest is not settled are never equal
+-            let keyed = then.digest.is_some()
+-                && then.digest == digests[n]
+-                && table.keyed_alike(number, &earlier.table, then_at);
+-            if !(keyed && then.within) {
+-                return (None, None);
+-            }
+-            let alike = table.places_alike(number, &earlier.table, then_at);
+-            let range = earlier.table.rows[then_at].range.clone();
+-            let holding = (!range.is_empty()).then(|| {
+-                let holding = earlier.form.at(range.start).0;
+-                let placement = alike.then(|| holding.placement.clone());
+-                (holding.body.clone(), placement)
+-            });
+-            (Some(holding), alike.then_some(then.priced))
+-        })
+-        .unzip();
+-    // each location carried has no key: it is asked of nothing
+-    let keys: Vec<Option<Vec<u8>>> = holdings
+-        .iter()
+-        .zip(&carried)
+-        .map(|(at, carried)| carried.is_none().then(|| kept::key(at)).flatten())
+-        .collect();
+-    let none = form::Tables::default();
+-    let mut making = form::Making::over(made.map_or(&none, |(earlier, _)| &earlier.form.tables));
+-    stopped(split, |s| &mut s.placing, from);
+-    // what each location found of its items: its body, none where it holds
+-    // none
+-    let mut found: Vec<Option<Option<Arc<form::Body>>>> = holdings.iter().map(|_| None).collect();
+-    {
+-        // each location that has a key and no carried items is asked for
+-        // by its slot and that key: the store hands over the bytes kept
+-        // under both, and reads no other location's
+-        let mut slots: Vec<(usize, String)> =
+-            Vec::with_capacity(keys.iter().filter(|key| key.is_some()).count());
+-        slots.extend(
+-            keys.iter()
+-                .enumerate()
+-                .filter(|(_, key)| key.is_some())
+-                .map(|(n, _)| (n, kept::slot(holdings[n]))),
+-        );
+-        if let Some(split) = split.as_deref_mut() {
+-            split.holdings_asked += slots.len();
+-        }
+-        let asked = slots
+-            .iter()
+-            .filter_map(|(n, slot)| Some((slot.as_str(), keys[*n].as_deref()?)));
+-        let workers = workers.unwrap_or_else(|| kept::workers_for(slots.len()));
+-        let from = started(split);
+-        // the store's call by its own ends, and the time inside each hit:
+-        // the decode and the making on the caller's thread, the copy and
+-        // the hand-over on workers
+-        let mut handing = Duration::ZERO;
+-        let mut reading = Duration::ZERO;
+-        let decode = |_: usize, bytes: &[u8], block: &mut form::Block| {
+-            form::block::decode(bytes, block).is_some()
+-        };
+-        // a hit is made a body of the holding its slot was asked for:
+-        // where a holding before it is carried, the hit's place among the
+-        // slots is not that holding's
+-        let took = |asked: usize, block: Option<&form::Block>| {
+-            if let Some(block) = block {
+-                found[slots[asked].0] = Some(making.body_of(block).map(Arc::new));
+-            }
+-        };
+-        let workers = kept::decode_each(
+-            slots.len(),
+-            workers,
+-            decode,
+-            |hit| {
+-                let read_from = from.map(|_| Instant::now());
+-                store.kept(kept::KIND, asked, |asked, value| {
+-                    let from = from.map(|_| Instant::now());
+-                    hit(asked, value);
+-                    handing += from.map_or(Duration::ZERO, |from| from.elapsed());
+-                });
+-                reading = read_from.map_or(Duration::ZERO, |from| from.elapsed());
+-            },
+-            took,
+-        );
+-        if let (Some(split), Some(from)) = (split.as_deref_mut(), from) {
+-            split.workers = split.workers.max(workers);
+-            // one rule at any number of workers, so a spawn the system
+-            // refused changes no bucket's meaning
+-            let read = reading.saturating_sub(handing);
+-            split.kept_read += read;
+-            split.kept_decode += from.elapsed().saturating_sub(read);
+-        }
+-    }
+-    for (n, at) in holdings.iter().enumerate() {
+-        if found[n].is_some() || carried[n].is_some() {
+-            continue;
+-        }
+-        let rows = timed(split, |s| &mut s.rows, || located.items(at))?;
+-        if let Some(split) = split.as_deref_mut() {
+-            split.rows_read += rows.len();
+-            split.locations_derived += 1;
+-        }
+-        let mut derived = Vec::with_capacity(rows.len());
+-        for mut row in rows {
+-            let from = started(split);
+-            let body = std::mem::take(&mut row.body);
+-            let note = std::mem::take(&mut row.note);
+-            let note_unread = row.note_unread;
+-            let item = derive(facts_of(row), &body);
+-            stopped(split, |s| &mut s.derive, from);
+-            let from = started(split);
+-            let class = classes.classify(&item);
+-            let category = categories.of(&item, &class);
+-            stopped(split, |s| &mut s.class, from);
+-            derived.push(Kept {
+-                item,
+-                class,
+-                category,
+-                note,
+-                note_unread,
+-            });
+-        }
+-        // kept in the order the location's items lie in, which each
+-        // item's own facts give, so no load sorts them again
+-        timed(split, |s| &mut s.derive, || lie_in_place(&mut derived));
+-        let from = started(split);
+-        let body = making.body(&derived);
+-        drop(derived);
+-        // its block is written from its body, and a location whose digest
+-        // is not settled has no key, and nothing of it is kept
+-        if let Some(key) = &keys[n] {
+-            keep.push(acquisition_store::derived::Kept {
+-                slot: kept::slot(at),
+-                key: key.clone(),
+-                value: form::block::encode(&making, body.as_ref()),
+-            });
+-        }
+-        found[n] = Some(body.map(Arc::new));
+-        stopped(split, |s| &mut s.kept_decode, from);
+-    }
+-    drop(keys);
+-    let from = started(split);
+-    let tables = making.tables().ok_or_else(|| {
+-        anyhow::anyhow!("the corpus holds more distinct values than it can number")
+-    })?;
+-    // the whole read's order: by location and realm, and where one id is
+-    // a tab in two leagues, the one whose least item id is the lesser,
+-    // which is read only there
+-    let mut lying: Vec<(usize, Arc<form::Body>, Option<Arc<form::Placement>>)> =
+-        Vec::with_capacity(holdings.len());
+-    lying.extend(
+-        (0..holdings.len()).filter_map(|n| match (carried[n].take(), found[n].take()) {
+-            // a carried body: made, ordered and named by the read that
+-            // made it, with its placement where the header reads it alike
+-            (Some(holding), _) => holding.map(|(body, placement)| (n, body, placement)),
+-            (None, Some(body)) => body.map(|body| (n, body, None)),
+-            // each location is carried, found or derived
+-            (None, None) => None,
+-        }),
+-    );
+-    drop(found);
+-    drop(carried);
+-    fn least<'t>(tables: &'t form::Tables, body: &'t form::Body) -> Option<handle::Id<'t>> {
+-        body.fixed.iter().map(|f| f.id.read(tables)).min()
+-    }
+-    lying.sort_by(|(a, a_body, _), (b, b_body, _)| {
+-        let (a, b) = (holdings[*a], holdings[*b]);
+-        (&a.kind, &a.id, &a.realm)
+-            .cmp(&(&b.kind, &b.id, &b.realm))
+-            .then_with(|| least(&tables, a_body).cmp(&least(&tables, b_body)))
+-    });
+-    // where each holding's items lie, and whether each named its own
+-    // socketed items from within; a holding of none, as it stands
+-    let mut range_of: Vec<std::ops::Range<usize>> = vec![0..0; holdings.len()];
+-    let mut lying_of: Vec<Option<usize>> = vec![None; holdings.len()];
+-    let mut within: Vec<bool> = vec![true; holdings.len()];
+-    let mut count = 0;
+-    let mut ranges: Vec<(usize, std::ops::Range<usize>)> = Vec::with_capacity(lying.len());
+-    let lying: Vec<Lying> = lying
+-        .into_iter()
+-        .enumerate()
+-        .map(|(at, (n, body, carried))| {
+-            let first = count;
+-            count += body.fixed.len();
+-            range_of[n] = first..count;
+-            lying_of[n] = Some(at);
+-            within[n] = carried.is_some()
+-                || (0..body.fixed.len() as u32).all(|row| {
+-                    body.rare(row).holder.is_some()
+-                        || handle::socketed_in(&tables, &body, row).is_none()
+-                });
+-            let h = holdings[n];
+-            let location = *numbers[n].get_or_insert_with(|| {
+-                table.number_or_add(&h.realm, &h.kind, &h.id, h.league.as_deref())
+-            });
+-            ranges.push((location, first..count));
+-            if table.rows[location].listed {
+-                table.rows[location].items = body.fixed.len() as i64;
+-            }
+-            Lying {
+-                body,
+-                carried,
+-                location,
+-                elsewhere: Box::new([]),
+-            }
+-        })
+-        .collect();
+-    table.lay(ranges);
+-    let mut placed = Vec::with_capacity(holdings.len());
+-    placed.extend((0..holdings.len()).filter_map(|n| {
+-        Some(Placed {
+-            location: numbers[n]?,
+-            digest: digests[n],
+-            within: within[n],
+-            range: range_of[n].clone(),
+-            lying: lying_of[n],
+-            was: was[n].take(),
+-        })
+-    }));
+-    let mut laid = Laid {
+-        tables,
+-        lying,
+-        placed: Some(placed),
+-    };
+-    // an item whose holder lies at another location is named from the
+-    // whole corpus: a carried location named every socket within
+-    laid.name_elsewhere(false);
+-    stopped(split, |s| &mut s.placing, from);
+-    Ok((
+-        Gathered {
+-            count,
+-            passed_over: 0,
+-            ids: OnceLock::new(),
+-            // a live read holds no removed item
+-            removed: 0,
+-            removed_leagues: Vec::new(),
+-        },
+-        laid,
+-    ))
++    Ok((Default::default(), Default::default())) /* ~ changed by cargo-mutants ~ */
+ }
+ 
+ /// The items of the scope under `all` or `removed` in the normal form,
+ /// derived from the store's rows as they are read (`form.rs`): the rows
+ /// come in the store's order, a location's together, so each location's
+ /// items are made into a body and dropped once the read moves past it,
+ /// and no read holds the structs of more than one run of rows of a
+ /// location's id. A location's items lie as the reference lays them

@@ -1,0 +1,22 @@
+# crates/acquisition-search/src/corpus/form.rs:196:35: replace + with * in Starts::after
+--- a/crates/acquisition-search/src/corpus/form.rs
++++ b/crates/acquisition-search/src/corpus/form.rs
+@@ -188,17 +188,17 @@
+         for (at, n) in strings.iter_mut().zip(counts.strings) {
+             *at += n;
+         }
+         Starts {
+             strings,
+             lines: self.lines + counts.lines,
+             properties: self.properties + counts.properties,
+             lists: self.lists + counts.lists,
+-            sockets: self.sockets + counts.sockets,
++            sockets: self.sockets * /* ~ changed by cargo-mutants ~ */ counts.sockets,
+             classes: self.classes + counts.classes,
+             categories: self.categories + counts.categories,
+             unreads: self.unreads + counts.unreads,
+         }
+     }
+ }
+ 
+ /// The strings of one role: one text, and where each ends in it.

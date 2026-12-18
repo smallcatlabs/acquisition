@@ -1,0 +1,22 @@
+# crates/acquisition-search/src/corpus/handle.rs:669:40: replace | with ^ in PlaceRef<'a>::order_key
+--- a/crates/acquisition-search/src/corpus/handle.rs
++++ b/crates/acquisition-search/src/corpus/handle.rs
+@@ -661,17 +661,17 @@
+     pub(crate) fn order_key(self) -> u64 {
+         use super::form::Number as _;
+         let league = self
+             .item
+             .holding
+             .body
+             .league(self.item.row)
+             .map_or(0, |s| u64::from(s.at()) + 1);
+-        (self.location() as u64) << 32 | league
++        (self.location() as u64) << 32 ^ /* ~ changed by cargo-mutants ~ */ league
+     }
+ 
+     #[inline]
+     pub fn league(self) -> Option<&'a str> {
+         self.item
+             .tables
+             .opt(self.item.holding.body.league(self.item.row))
+     }

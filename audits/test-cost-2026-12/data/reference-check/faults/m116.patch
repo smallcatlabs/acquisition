@@ -1,0 +1,32 @@
+# crates/acquisition-search/src/corpus/form.rs:1247:9: replace Form::of -> Form with Default::default()
+--- a/crates/acquisition-search/src/corpus/form.rs
++++ b/crates/acquisition-search/src/corpus/form.rs
+@@ -1239,27 +1239,17 @@
+     pub(crate) holdings: Vec<Holding>,
+     pub(crate) of_item: Box<[u32]>,
+ }
+ 
+ impl Form {
+     /// The form of `holdings`, laid in that order from the first item:
+     /// each one's start set where it lies.
+     pub(crate) fn of(tables: Tables, mut holdings: Vec<Holding>) -> Form {
+-        let count: usize = holdings.iter().map(|h| h.body.fixed.len()).sum();
+-        let mut of_item = Vec::with_capacity(count);
+-        for (n, holding) in holdings.iter_mut().enumerate() {
+-            holding.start = of_item.len() as u32;
+-            of_item.extend(std::iter::repeat_n(n as u32, holding.body.fixed.len()));
+-        }
+-        Form {
+-            tables,
+-            holdings,
+-            of_item: of_item.into_boxed_slice(),
+-        }
++        Default::default() /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     /// The form of `holdings` whose starts are set and of `of_item`, the
+     /// holding each item lies in, made by the read that laid them
+     /// ([`Form::of`]'s column, made once: `transients.md`, L9).
+     pub(crate) fn laid(tables: Tables, holdings: Vec<Holding>, of_item: Box<[u32]>) -> Form {
+         debug_assert!(holdings.iter().enumerate().all(|(n, h)| {
+             h.body.fixed.is_empty() || of_item.get(h.start as usize) == Some(&(n as u32))

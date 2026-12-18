@@ -1,0 +1,22 @@
+# crates/acquisition-search/src/corpus.rs:2972:29: delete ! in Corpus::within
+--- a/crates/acquisition-search/src/corpus.rs
++++ b/crates/acquisition-search/src/corpus.rs
+@@ -2964,17 +2964,17 @@
+             })
+             .collect();
+         // in the store's order, each once
+         named.sort_unstable();
+         named.dedup();
+         let mut ranges: Vec<std::ops::Range<usize>> = named
+             .iter()
+             .map(|&at| rows[at].range.clone())
+-            .filter(|range| !range.is_empty())
++            .filter(|range|  /* ~ changed by cargo-mutants ~ */range.is_empty())
+             .collect();
+         ranges.sort_unstable_by_key(|r| r.start);
+         Within {
+             at: ranges.into_iter().flatten().collect(),
+             locations: named.iter().filter_map(|&at| rows[at].live).collect(),
+             held,
+         }
+     }

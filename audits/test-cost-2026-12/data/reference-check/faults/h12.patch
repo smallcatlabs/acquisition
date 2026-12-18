@@ -1,0 +1,13 @@
+# by hand: an item displayed otherwise through its handle than as its document: the requirements come before the item level
+--- a/crates/acquisition-search/src/corpus/handle.rs
++++ b/crates/acquisition-search/src/corpus/handle.rs
+@@ -407,8 +407,8 @@
+         });
+         header
+             .chain(properties)
+-            .chain(item_level)
+             .chain(requires)
++            .chain(item_level)
+             .chain(lines)
+     }
+ 

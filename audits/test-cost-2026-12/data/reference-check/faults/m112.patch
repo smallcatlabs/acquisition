@@ -1,0 +1,28 @@
+# crates/acquisition-search/src/corpus/form.rs:1111:9: replace Body::word -> Option<Str<WORD>> with Some(Str::new(Default::default()))
+--- a/crates/acquisition-search/src/corpus/form.rs
++++ b/crates/acquisition-search/src/corpus/form.rs
+@@ -1103,23 +1103,17 @@
+         match self.rare.binary_search_by_key(&row, |(at, _)| *at) {
+             Ok(at) => &self.rare[at].1,
+             Err(_) => &Rare::NONE,
+         }
+     }
+ 
+     /// The word a fixed row names by `n`, the `at`th of its spilled.
+     fn word(&self, tables: &Tables, row: u32, n: u8, at: usize) -> Option<Str<WORD>> {
+-        match n {
+-            SPILLED_WORD => self
+-                .rare(row)
+-                .spilled
+-                .and_then(|list| number(tables.list(list)[at])),
+-            n => self.words[usize::from(n)],
+-        }
++        Some(Str::new(Default::default())) /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     /// The container of the item at `row`.
+     #[inline]
+     pub(crate) fn container(&self, tables: &Tables, row: u32) -> Option<Str<WORD>> {
+         self.word(
+             tables,
+             row,

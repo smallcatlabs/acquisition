@@ -1,0 +1,22 @@
+# crates/acquisition-search/src/corpus/form.rs:372:13: replace + with * in <impl Owns for PriceOf>::owned
+--- a/crates/acquisition-search/src/corpus/form.rs
++++ b/crates/acquisition-search/src/corpus/form.rs
+@@ -364,17 +364,17 @@
+             why,
+             order: _,
+         } = self;
+         kind.owned()
+             + amount_unread.owned()
+             + lot_unread.owned()
+             + currency.owned()
+             + text.owned()
+-            + side.owned()
++            * /* ~ changed by cargo-mutants ~ */ side.owned()
+             + from.owned()
+             + why.owned()
+     }
+ }
+ 
+ impl Owns for Priced {
+     fn owned(&self) -> usize {
+         match self {

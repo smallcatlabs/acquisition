@@ -1,0 +1,46 @@
+# crates/acquisition-search/src/answer.rs:4821:9: replace Answer::tabs_pointer -> Option<TabsPointer> with None
+--- a/crates/acquisition-search/src/answer.rs
++++ b/crates/acquisition-search/src/answer.rs
+@@ -4813,41 +4813,17 @@
+     /// the query names (`league_terms`, and-ed or through an or) the first
+     /// in the scope's order (the most never-fetched tabs first) that holds
+     /// a never-fetched tab, the rest of the named that hold one counted;
+     /// where the query names none, the league holding the most, every
+     /// other counted; never a league the query excludes; none where no
+     /// league it may name holds one (else, under two `league=` terms, the
+     /// pointer would name the realm's most, which may be neither).
+     pub fn tabs_pointer(&self) -> Option<TabsPointer> {
+-        let Realm::One(realm) = &self.scope.realm else {
+-            return None;
+-        };
+-        let terms = league_terms(&self.query.tree);
+-        // `=` is any-case: the command carries the store's spelling
+-        let among = |l: &str, excluded: bool| {
+-            terms.iter().any(|(n, reach)| {
+-                (*reach == Reach::Excluded) == excluded && bind::folded(l) == bind::folded(n)
+-            })
+-        };
+-        let named = terms.iter().any(|(_, reach)| *reach != Reach::Excluded);
+-        let mut held = self
+-            .scope
+-            .coverage
+-            .never_fetched_leagues
+-            .iter()
+-            .filter(|l| !among(l, true) && (!named || among(l, false)));
+-        let league = held.next()?;
+-        let other_leagues = held.count();
+-        Some(TabsPointer {
+-            account: self.account_named(),
+-            realm: realm.clone(),
+-            league: league.clone(),
+-            other_leagues,
+-        })
++        None /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     /// The one league the answer's query fixes (`fixed_league`'s
+     /// rule): a page's way to that league's places.
+     pub fn fixed_league(&self) -> Option<&str> {
+         fixed_league(&self.query.tree)
+     }
+ 

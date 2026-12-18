@@ -1,0 +1,22 @@
+# crates/acquisition-search/src/answer.rs:5183:48: replace || with && in powershell_quoted
+--- a/crates/acquisition-search/src/answer.rs
++++ b/crates/acquisition-search/src/answer.rs
+@@ -5175,17 +5175,17 @@
+ /// than a POSIX shell's: `@` opens a splat and `,` an array, so both are
+ /// quoted, and a word PowerShell would read as a number it prints
+ /// another way (`0123`, `1.50`, `1e3`, `5d`, `0x10`) is quoted, since a
+ /// bare number reaches the program as PowerShell prints it.
+ pub fn powershell_quoted(text: &str) -> String {
+     let plain = !text.is_empty()
+         && text
+             .chars()
+-            .all(|c| c.is_ascii_alphanumeric() || "-_./:=".contains(c))
++            .all(|c| c.is_ascii_alphanumeric() && /* ~ changed by cargo-mutants ~ */ "-_./:=".contains(c))
+         && !(powershell_number(text) && !canonical_number(text));
+     if plain {
+         return text.to_string();
+     }
+     powershell_string(text)
+ }
+ 
+ /// Whether PowerShell's argument mode reads a bare word as a number: a

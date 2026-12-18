@@ -1,0 +1,12 @@
+# by hand: a reading found once that differs from the same read afresh: two groups of one ask share what they make of a line
+--- a/crates/acquisition-search/src/readings.rs
++++ b/crates/acquisition-search/src/readings.rs
+@@ -107,7 +107,7 @@
+         *found(
+             self.reading,
+             &mut self.lines,
+-            (who(group), u64::from(line.number())),
++            (0, u64::from(line.number())),
+             || OnLine {
+                 whole: group.whole.of(line),
+                 selector: group.selector.of(line),

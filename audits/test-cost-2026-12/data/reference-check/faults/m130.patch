@@ -1,0 +1,26 @@
+# crates/acquisition-search/src/corpus/form.rs:1944:9: replace Making::strings -> Option<ListN> with Some(Default::default())
+--- a/crates/acquisition-search/src/corpus/form.rs
++++ b/crates/acquisition-search/src/corpus/form.rs
+@@ -1936,21 +1936,17 @@
+         ListN::of(n)
+     }
+ 
+     /// A list of strings of the role `R`, none where there are none.
+     fn strings<'s, const R: usize>(
+         &mut self,
+         texts: impl IntoIterator<Item = &'s str>,
+     ) -> Option<ListN> {
+-        let words: Vec<u32> = texts
+-            .into_iter()
+-            .map(|text| word(self.string::<R>(text)))
+-            .collect();
+-        (!words.is_empty()).then(|| self.list(&words))
++        Some(Default::default()) /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     /// The number of the line, entered where it is not.
+     fn line(&mut self, line: &Line) -> LineN {
+         let source = self.string::<WORD>(&line.source);
+         let template = self.string::<TEMPLATE>(&line.template);
+         let text = self.string::<SHOWN>(&line.text);
+         let flags = self.strings::<WORD>(line.flags.iter().map(String::as_str));

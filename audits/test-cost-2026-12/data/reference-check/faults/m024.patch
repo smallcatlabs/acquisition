@@ -1,0 +1,22 @@
+# crates/acquisition-search/src/answer.rs:3787:33: delete ! in matched_on
+--- a/crates/acquisition-search/src/answer.rs
++++ b/crates/acquisition-search/src/answer.rs
+@@ -3779,17 +3779,17 @@
+                         let term = &query.terms[i];
+                         let (shows, left_out) = eval::evidence(&query.terms, term, held, outcomes);
+                         Touched {
+                             path: term.path.clone(),
+                             shows,
+                             left_out,
+                         }
+                     })
+-                    .filter(|t| !t.shows.is_empty())
++                    .filter(|t|  /* ~ changed by cargo-mutants ~ */t.shows.is_empty())
+                     .collect(),
+                 values: values
+                     .iter()
+                     .map(|(_, key)| Valued::of(key, held))
+                     .collect(),
+                 order_status: match sort {
+                     Some((_, Order::Word(word))) if word.unread(held) => Some(INCOMPLETE),
+                     _ => None,

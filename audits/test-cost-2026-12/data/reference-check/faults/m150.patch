@@ -1,0 +1,22 @@
+# crates/acquisition-search/src/corpus/handle.rs:835:9: replace LineRef<'a>::flags_unread -> bool with false
+--- a/crates/acquisition-search/src/corpus/handle.rs
++++ b/crates/acquisition-search/src/corpus/handle.rs
+@@ -827,17 +827,17 @@
+     #[inline]
+     pub fn flags(self) -> impl ExactSizeIterator<Item = &'a str> + Clone + 'a {
+         self.tables.strs::<{ form::WORD }>(self.rec.flags)
+     }
+ 
+     /// The line's `flags` is no object.
+     #[inline]
+     pub fn flags_unread(self) -> bool {
+-        self.rec.flags_unread
++        false /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     /// The flags whose value was no boolean.
+     #[inline]
+     pub fn flags_unknown(self) -> impl ExactSizeIterator<Item = &'a str> + Clone + 'a {
+         self.tables.strs::<{ form::WORD }>(self.rec.flags_unknown)
+     }
+ 

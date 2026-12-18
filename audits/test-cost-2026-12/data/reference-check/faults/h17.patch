@@ -1,0 +1,12 @@
+# by hand: a total's cut row that is read: a row is cut unless the first template that names the line is the one it quotes
+--- a/crates/acquisition-search/src/group.rs
++++ b/crates/acquisition-search/src/group.rs
+@@ -593,7 +593,7 @@
+             match member {
+                 BMember::All(children) => children.iter().all(|c| may(c, line)),
+                 BMember::Any(children) => children.iter().any(|c| may(c, line)),
+-                BMember::Named(test) => line.names().any(|name| test.holds(name)),
++                BMember::Named(test) => line.names().next().is_some_and(|name| test.holds(name)),
+                 _ => true,
+             }
+         }

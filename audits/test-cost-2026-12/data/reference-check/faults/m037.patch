@@ -1,0 +1,22 @@
+# crates/acquisition-search/src/answer.rs:4929:52: replace > with < in Answer::shed_routes
+--- a/crates/acquisition-search/src/answer.rs
++++ b/crates/acquisition-search/src/answer.rs
+@@ -4921,17 +4921,17 @@
+     }
+ }
+ 
+ impl Answer {
+     /// The routes an answer carries unasked (C115): the module doc, "The
+     /// routes an answer carries". Every other count keeps its number and
+     /// drops its request.
+     fn shed_routes(&mut self) {
+-        let matched_something = self.total.matched > 0;
++        let matched_something = self.total.matched < /* ~ changed by cargo-mutants ~ */ 0;
+         for term in &mut self.terms {
+             if matched_something {
+                 term.matched.route = None;
+             }
+             term.failed.route = None;
+             term.lacked.route = None;
+         }
+         // `none` and `undecided` are what a key could not place; every

@@ -1,0 +1,22 @@
+# crates/acquisition-search/src/corpus/form.rs:1739:56: replace % with / in Index::find
+--- a/crates/acquisition-search/src/corpus/form.rs
++++ b/crates/acquisition-search/src/corpus/form.rs
+@@ -1731,17 +1731,17 @@
+             shards: (0..SHARDS).map(|_| HashMap::default()).collect(),
+             collided: Vec::new(),
+         }
+     }
+ }
+ 
+ impl Index {
+     fn find(&self, hash: u64, mut is: impl FnMut(u32) -> bool) -> Option<u32> {
+-        let shard = &self.shards[(hash >> 58) as usize % SHARDS];
++        let shard = &self.shards[(hash >> 58) as usize / /* ~ changed by cargo-mutants ~ */ SHARDS];
+         shard.get(&hash).copied().filter(|&n| is(n)).or_else(|| {
+             self.collided
+                 .iter()
+                 .find(|(h, n)| *h == hash && is(*n))
+                 .map(|(_, n)| *n)
+         })
+     }
+ 

@@ -1,0 +1,84 @@
+# crates/acquisition-search/src/corpus/form.rs:2232:9: replace Making::body_named -> Option<Body> with None
+--- a/crates/acquisition-search/src/corpus/form.rs
++++ b/crates/acquisition-search/src/corpus/form.rs
+@@ -2224,79 +2224,17 @@
+     pub(crate) fn body(&mut self, items: &[Kept]) -> Option<Body> {
+         self.body_named(items, true)
+     }
+ 
+     /// [`Making::body`], what each socketed item is socketed in found
+     /// among the body's own items where `within` says so, and left to the
+     /// whole corpus where it does not.
+     pub(crate) fn body_named(&mut self, items: &[Kept], within: bool) -> Option<Body> {
+-        let first = &items.first()?.item.facts;
+-        self.index();
+-        let at = At {
+-            realm: self.string(&first.realm),
+-            league: self.opt(first.league.as_deref()),
+-            kind: self.string(&first.location_kind),
+-            id: self.string(&first.location_id),
+-        };
+-        let run_len: usize = items
+-            .iter()
+-            .map(|k| k.item.lines.len() + k.item.properties.len() + k.item.requirements.len())
+-            .sum();
+-        let mut run: Vec<NonZeroU32> = Vec::with_capacity(run_len);
+-        let mut fixed: Vec<Fixed> = Vec::with_capacity(items.len());
+-        let removed = items
+-            .iter()
+-            .filter(|k| k.item.facts.removed_at.is_some())
+-            .count();
+-        let mut removed: Vec<(u32, i64)> = Vec::with_capacity(removed);
+-        let mut leagues: Vec<(u32, Option<Str<WORD>>)> = Vec::new();
+-        let mut words: Vec<Option<Str<WORD>>> = Vec::new();
+-        let mut rare: Vec<(u32, Rare)> = Vec::new();
+-        for (row, kept) in items.iter().enumerate() {
+-            let facts = &kept.item.facts;
+-            let (made, made_rare) = self.fixed(kept, &mut run, &mut words);
+-            fixed.push(made);
+-            if made_rare != Rare::NONE {
+-                rare.push((row as u32, made_rare));
+-            }
+-            if let Some(left) = facts.removed_at {
+-                removed.push((row as u32, left));
+-            }
+-            let league = self.opt(facts.league.as_deref());
+-            if league != at.league {
+-                leagues.push((row as u32, league));
+-            }
+-        }
+-        // what each socketed item is socketed in, among the body's own:
+-        // the last of that id, as a location's names are read
+-        if within && items.iter().any(|k| k.item.facts.socketed_in.is_some()) {
+-            let mut by_id: HashMap<&str, u32> = HashMap::with_capacity(items.len());
+-            for (at, kept) in items.iter().enumerate() {
+-                by_id.insert(&kept.item.facts.id, at as u32);
+-            }
+-            for (row, rare) in &mut rare {
+-                rare.holder = items[*row as usize]
+-                    .item
+-                    .facts
+-                    .socketed_in
+-                    .as_deref()
+-                    .and_then(|holder| by_id.get(holder).copied())
+-                    .map(Holder::of);
+-            }
+-        }
+-        Some(Body {
+-            at,
+-            fixed: fixed.into_boxed_slice(),
+-            run: run.into_boxed_slice(),
+-            removed: removed.into_boxed_slice(),
+-            leagues: leagues.into_boxed_slice(),
+-            words: words.into_boxed_slice(),
+-            rare: rare.into_boxed_slice(),
+-        })
++        None /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     /// One item's fixed row and what few items have, its lines and
+     /// properties put on `run` and its words on its body's `words`.
+     fn fixed(
+         &mut self,
+         kept: &Kept,
+         run: &mut Vec<NonZeroU32>,

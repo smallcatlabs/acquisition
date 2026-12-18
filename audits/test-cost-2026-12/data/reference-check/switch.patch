@@ -1,0 +1,135 @@
+diff --git a/crates/acquisition-search/tests/common/generated.rs b/crates/acquisition-search/tests/common/generated.rs
+index 3282a01..0f5a857 100644
+--- a/crates/acquisition-search/tests/common/generated.rs
++++ b/crates/acquisition-search/tests/common/generated.rs
+@@ -2690,6 +2690,7 @@ pub fn fixture_with_store(bodies: Vec<Value>) -> (FactsWriter, Corpus, Ids) {
+         vec![super::item("outside", "", "Iron Ring", "Rare", json!({}))],
+         5,
+     );
++    super::GENERATED.store(true, std::sync::atomic::Ordering::SeqCst);
+     let corpus = super::load_with(&store, &fixture_intent(), Some("pc"));
+     (store, corpus, ids)
+ }
+diff --git a/crates/acquisition-search/tests/common/mod.rs b/crates/acquisition-search/tests/common/mod.rs
+index 896b11e..708ce77 100644
+--- a/crates/acquisition-search/tests/common/mod.rs
++++ b/crates/acquisition-search/tests/common/mod.rs
+@@ -166,6 +166,45 @@ pub fn ask(corpus: &Corpus, text: &str) -> Result<Answer, SearchError> {
+     answer(corpus, &request(text))
+ }
+ 
++// ---- the experiment's switch (search-reference-check, decision 1): never committed to stay ----
++
++/// Set by `generated::fixture_with_store` before it loads: this process
++/// (one test, under nextest) holds a generated world.
++pub static GENERATED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
++
++fn generated() -> bool {
++    GENERATED.load(std::sync::atomic::Ordering::SeqCst)
++}
++
++/// `ACQ_REFCHECK`: `full` (unset), `off`, `load` (the load's check alone),
++/// `ask` (the ask's check alone), `r0`, `r1`, `r2`.
++fn form() -> &'static str {
++    static FORM: std::sync::OnceLock<String> = std::sync::OnceLock::new();
++    let form = FORM.get_or_init(|| std::env::var("ACQ_REFCHECK").unwrap_or_else(|_| "full".into()));
++    assert!(
++        ["full", "off", "load", "ask", "r0", "r1", "r2"].contains(&form.as_str()),
++        "ACQ_REFCHECK={form}"
++    );
++    form
++}
++
++/// Whether an ask is held to the answer read afresh under the form.
++fn ask_held() -> bool {
++    match form() {
++        "full" | "ask" | "r2" => true,
++        "r0" | "r1" => generated(),
++        _ => false,
++    }
++}
++
++/// The reference alone: R1's check on every load.
++fn held_to_reference(held: &Corpus, s: &Store, intent: &Annotations) {
++    let reference = Corpus::derived_fresh(s, intent, Some(&held.realm), held.membership).unwrap();
++    if let Some(unlike) = reference.unlike(held) {
++        panic!("the corpus is not the reference's: {unlike}");
++    }
++}
++
+ pub fn request(text: &str) -> Request {
+     serde_json::from_value(json!({ "query": { "text": text } })).unwrap()
+ }
+@@ -231,6 +270,9 @@ fn said(answered: Result<Answer, &SearchError>) -> Value {
+ /// `found`, an answer to `request` said at [`WORKERS_NOW`] ([`said`]),
+ /// held equal to the answer read afresh.
+ fn held_afresh(corpus: &Corpus, request: &Request, found: Value) {
++    if !ask_held() {
++        return;
++    }
+     let fresh = said(
+         acquisition_search::answer::answer_afresh(corpus, request, WORKERS_NOW)
+             .as_ref()
+@@ -289,7 +331,16 @@ pub fn load(s: &Store, realm: Option<&str>) -> Corpus {
+ 
+ pub fn load_with(s: &Store, intent: &Annotations, realm: Option<&str>) -> Corpus {
+     let realm = realm.map(|r| Realm::parse(r).unwrap());
+-    held_to_fresh(Corpus::load(s, intent, realm.as_ref()).unwrap(), s, intent)
++    let corpus = Corpus::load(s, intent, realm.as_ref()).unwrap();
++    match form() {
++        "full" | "load" => held_to_fresh(corpus, s, intent),
++        "r0" | "r1" | "r2" if generated() => held_to_fresh(corpus, s, intent),
++        "r1" | "r2" => {
++            held_to_reference(&corpus, s, intent);
++            corpus
++        }
++        _ => corpus,
++    }
+ }
+ 
+ /// A read an entry point refused — `Corpus::load`, a request's, a
+@@ -337,6 +388,9 @@ pub fn held_to_fresh<C: std::borrow::Borrow<Corpus>>(
+     s: &Store,
+     intent: &Annotations,
+ ) -> C {
++    if matches!(form(), "off" | "ask") {
++        return corpus;
++    }
+     let held: &Corpus = corpus.borrow();
+     let reference = Corpus::derived_fresh(s, intent, Some(&held.realm), held.membership).unwrap();
+     // the reference keeps each item as deriving gave it, and the corpus
+diff --git a/crates/acquisition-search/tests/main.rs b/crates/acquisition-search/tests/main.rs
+index 49276c2..fd5afe7 100644
+--- a/crates/acquisition-search/tests/main.rs
++++ b/crates/acquisition-search/tests/main.rs
+@@ -37,6 +37,7 @@ mod ranged;
+ mod refusal;
+ mod rows;
+ mod seat_faults;
++mod shared_worlds;
+ mod sockets;
+ mod surface_faults;
+ mod tabs;
+diff --git a/crates/acquisition-search/tests/shared_worlds.rs b/crates/acquisition-search/tests/shared_worlds.rs
+new file mode 100644
+index 0000000..9b6e4eb
+--- /dev/null
++++ b/crates/acquisition-search/tests/shared_worlds.rs
+@@ -0,0 +1,17 @@
++//! The worlds tests share, each held whole once (search-reference-check,
++//! R0): the load's full check under both memberships, and the worked
++//! query's answer read afresh.
++
++use crate::common::*;
++
++#[test]
++fn each_shared_world_is_held_to_the_reference_once() {
++    // the experiment's mark: this test's loads and asks are held in full
++    GENERATED.store(true, std::sync::atomic::Ordering::SeqCst);
++    for world in [worked(), orders()] {
++        let live = load(&world, Some("pc"));
++        ask(&live, WORKED).unwrap();
++        ask(&live, "").unwrap();
++        all_of(&world);
++    }
++}

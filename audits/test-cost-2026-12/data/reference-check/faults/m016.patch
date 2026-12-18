@@ -1,0 +1,22 @@
+# crates/acquisition-search/src/answer.rs:2958:57: replace == with != in indices
+--- a/crates/acquisition-search/src/answer.rs
++++ b/crates/acquisition-search/src/answer.rs
+@@ -2950,17 +2950,17 @@
+         corpus,
+         &matches.at,
+         sort.as_ref().map(|(_, key)| key),
+         *desc,
+     );
+     let mut at: HashMap<&str, usize> = HashMap::with_capacity(ids.len());
+     for (n, m) in order.iter().enumerate() {
+         let id = corpus.item(matches.at[*m]).id();
+-        if let Some(asked) = ids.iter().find(|asked| id == **asked) {
++        if let Some(asked) = ids.iter().find(|asked| id != /* ~ changed by cargo-mutants ~ */ **asked) {
+             at.insert(asked, n);
+         }
+     }
+     Ok(ids.iter().map(|id| at.get(id).copied()).collect())
+ }
+ 
+ /// The matches of a [`Matching`], in the corpus's order: each one's place
+ /// in the corpus, and its terms' outcomes, `terms` a match, in one column

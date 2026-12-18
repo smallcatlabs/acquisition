@@ -1,0 +1,22 @@
+# crates/acquisition-search/src/answer.rs:2111:48: replace && with || in ScopeOut::releases_words
+--- a/crates/acquisition-search/src/answer.rs
++++ b/crates/acquisition-search/src/answer.rs
+@@ -2103,17 +2103,17 @@
+             })
+             .collect()
+     }
+ 
+     /// C188: a sentence for each of [`ScopeOut::releases_apart`], its age
+     /// said at `now`, opening with its realm where the scope holds more
+     /// than one: what every text surface prints under the total.
+     pub fn releases_words(&self, now: i64) -> Vec<String> {
+-        let several = self.realm == Realm::All && self.coverage.realms_held.len() > 1;
++        let several = self.realm == Realm::All || /* ~ changed by cargo-mutants ~ */ self.coverage.realms_held.len() > 1;
+         self.releases_apart()
+             .into_iter()
+             .map(|(game, apart)| {
+                 let sentence = match apart {
+                     Apart::StoreAhead => STORE_AHEAD,
+                     Apart::StoreBehind => STORE_BEHIND,
+                 }
+                 .replace("{r}", &release_text(&self.tables_game))

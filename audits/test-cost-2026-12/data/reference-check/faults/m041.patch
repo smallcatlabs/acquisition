@@ -1,0 +1,22 @@
+# crates/acquisition-search/src/answer.rs:5219:10: delete ! in powershell_number
+--- a/crates/acquisition-search/src/answer.rs
++++ b/crates/acquisition-search/src/answer.rs
+@@ -5211,17 +5211,17 @@
+             return digits(bin, |c| c == '0' || c == '1');
+         }
+         let (mantissa, exponent) = match body.split_once('e') {
+             Some((m, e)) => (m, Some(e.trim_start_matches(['+', '-']))),
+             None => (body, None),
+         };
+         let (whole, fraction) = mantissa.split_once('.').unwrap_or((mantissa, ""));
+         let decimal = |s: &str| s.chars().all(|c| c.is_ascii_digit());
+-        (!whole.is_empty() || !fraction.is_empty())
++        ( /* ~ changed by cargo-mutants ~ */whole.is_empty() || !fraction.is_empty())
+             && decimal(whole)
+             && decimal(fraction)
+             && exponent.is_none_or(|e| digits(e, |c| c.is_ascii_digit()))
+     })
+ }
+ 
+ /// A number PowerShell prints back as written: no sign, no leading zero
+ /// but a lone one, a fraction that ends in a digit other than zero.

@@ -1,0 +1,22 @@
+# crates/acquisition-search/src/corpus.rs:2686:65: replace += with -= in Corpus::read
+--- a/crates/acquisition-search/src/corpus.rs
++++ b/crates/acquisition-search/src/corpus.rs
+@@ -2678,17 +2678,17 @@
+         if !still_at(store, intent, &corpus.basis)? {
+             return Ok(None);
+         }
+         if let (Some(split), Some(placed)) = (split.as_deref_mut(), &placed) {
+             for (placed, carried) in placed.iter().zip(&joining.carried) {
+                 match (&placed.was, carried) {
+                     (None, _) => {}
+                     (Some(_), true) => split.holdings_carried += 1,
+-                    (Some(_), false) => split.holdings_repriced += 1,
++                    (Some(_), false) => split.holdings_repriced -= /* ~ changed by cargo-mutants ~ */ 1,
+                 }
+             }
+         }
+         let price::Joining {
+             rested,
+             carried: _,
+             rows,
+         } = joining;

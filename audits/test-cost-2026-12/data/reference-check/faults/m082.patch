@@ -1,0 +1,22 @@
+# crates/acquisition-search/src/kept.rs:408:15: replace |= with &= in Reader<'a>::unsigned
+--- a/crates/acquisition-search/src/kept.rs
++++ b/crates/acquisition-search/src/kept.rs
+@@ -400,17 +400,17 @@
+         let mut n: u64 = 0;
+         for shift in (0..64).step_by(7) {
+             let byte = self.byte()?;
+             let bits = u64::from(byte & 0x7f);
+             // the tenth byte holds one bit: more is no u64
+             if shift == 63 && bits > 1 {
+                 return None;
+             }
+-            n |= bits << shift;
++            n &= /* ~ changed by cargo-mutants ~ */ bits << shift;
+             if byte & 0x80 == 0 {
+                 return Some(n);
+             }
+         }
+         None
+     }
+ 
+     /// A count of elements to come, refused where the bytes left could

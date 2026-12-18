@@ -1,0 +1,22 @@
+# crates/acquisition-search/src/corpus/handle.rs:452:9: replace Sockets<'a>::is_empty -> bool with false
+--- a/crates/acquisition-search/src/corpus/handle.rs
++++ b/crates/acquisition-search/src/corpus/handle.rs
+@@ -444,17 +444,17 @@
+         match self.of {
+             SocketsOf::Form { list, .. } => list.len(),
+             SocketsOf::Plain(sockets) => sockets.len(),
+         }
+     }
+ 
+     #[inline]
+     pub fn is_empty(self) -> bool {
+-        self.len() == 0
++        false /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     /// The socket at `at`.
+     #[inline]
+     pub fn get(self, at: usize) -> Option<SocketRead<'a>> {
+         match self.of {
+             SocketsOf::Form { tables, list } => list
+                 .get(at)

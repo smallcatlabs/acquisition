@@ -1,0 +1,25 @@
+# crates/acquisition-search/src/corpus/form.rs:1169:9: replace Body::league -> Option<Str<WORD>> with Some(Str::from(Default::default()))
+--- a/crates/acquisition-search/src/corpus/form.rs
++++ b/crates/acquisition-search/src/corpus/form.rs
+@@ -1161,20 +1161,17 @@
+             .binary_search_by_key(&row, |(at, _)| *at)
+             .ok()
+             .map(|at| self.removed[at].1)
+     }
+ 
+     /// The league of the item at `row`.
+     #[inline]
+     pub(crate) fn league(&self, row: u32) -> Option<Str<WORD>> {
+-        match self.leagues.binary_search_by_key(&row, |(at, _)| *at) {
+-            Ok(at) => self.leagues[at].1,
+-            Err(_) => self.at.league,
+-        }
++        Some(Str::from(Default::default())) /* ~ changed by cargo-mutants ~ */
+     }
+ }
+ 
+ /// What a corpus adds to a body at a load (the module doc). Its place
+ /// is no part of it: the location table says it ([`Holding::location`]).
+ #[derive(Debug)]
+ pub(crate) struct Placement {
+     /// The items socketed in an item of another location, each by where

@@ -1,0 +1,24 @@
+# crates/acquisition-search/src/answer.rs:1982:9: replace ClauseOut::matches_nothing -> bool with false
+--- a/crates/acquisition-search/src/answer.rs
++++ b/crates/acquisition-search/src/answer.rs
+@@ -1974,19 +1974,17 @@
+     #[serde(skip)]
+     reading: Option<Reading>,
+ }
+ 
+ impl ClauseOut {
+     /// Whether the clause matches nothing, a range that runs backwards:
+     /// known by its row, never by its term's spelling.
+     pub fn matches_nothing(&self) -> bool {
+-        self.rows
+-            .iter()
+-            .any(|r| r == crate::trade::translate::INVERTED)
++        false /* ~ changed by cargo-mutants ~ */
+     }
+ }
+ 
+ impl From<Clause> for ClauseOut {
+     fn from(c: Clause) -> ClauseOut {
+         // slimmed only where the text states it: exact, with a term of
+         // its own — a filter inside a weighted sum, or a group, has none —
+         // and not one that matches nothing, whatever its term's spelling

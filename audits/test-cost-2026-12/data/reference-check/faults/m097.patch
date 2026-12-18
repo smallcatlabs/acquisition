@@ -1,0 +1,22 @@
+# crates/acquisition-search/src/corpus/form.rs:331:22: replace + with - in <impl Owns for Unread>::owned
+--- a/crates/acquisition-search/src/corpus/form.rs
++++ b/crates/acquisition-search/src/corpus/form.rs
+@@ -323,17 +323,17 @@
+     fn owned(&self) -> usize {
+         let Unread {
+             part,
+             problem,
+             line: _,
+             name,
+             socket: _,
+         } = self;
+-        part.owned() + problem.owned() + name.owned()
++        part.owned() - /* ~ changed by cargo-mutants ~ */ problem.owned() + name.owned()
+     }
+ }
+ 
+ impl Owns for Classed {
+     fn owned(&self) -> usize {
+         match self {
+             Classed::Is(name) => name.owned(),
+             Classed::All(names) => names.owned(),

@@ -1,0 +1,12 @@
+# by hand: a second live load that reads a row: a location of no items is never kept, so every load derives it
+--- a/crates/acquisition-search/src/corpus.rs
++++ b/crates/acquisition-search/src/corpus.rs
+@@ -2080,7 +2080,7 @@
+         drop(derived);
+         // its block is written from its body, and a location whose digest
+         // is not settled has no key, and nothing of it is kept
+-        if let Some(key) = &keys[n] {
++        if let (Some(key), true) = (&keys[n], body.is_some()) {
+             keep.push(acquisition_store::derived::Kept {
+                 slot: kept::slot(at),
+                 key: key.clone(),

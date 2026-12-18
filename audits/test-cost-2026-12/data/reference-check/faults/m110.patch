@@ -1,0 +1,23 @@
+# crates/acquisition-search/src/corpus/form.rs:1041:9: replace Fixed::requirements_at -> std::ops::Range<usize> with Range::from(1)
+--- a/crates/acquisition-search/src/corpus/form.rs
++++ b/crates/acquisition-search/src/corpus/form.rs
+@@ -1033,18 +1033,17 @@
+     #[inline]
+     pub(crate) fn properties_at(&self) -> std::ops::Range<usize> {
+         let start = (self.run + self.lines) as usize;
+         start..start + self.properties as usize
+     }
+ 
+     #[inline]
+     pub(crate) fn requirements_at(&self) -> std::ops::Range<usize> {
+-        let start = (self.run + self.lines + self.properties) as usize;
+-        start..start + self.requirements as usize
++        Range::from(1) /* ~ changed by cargo-mutants ~ */
+     }
+ }
+ 
+ /// What a location says of every item it holds (the corpus layout's
+ /// decision 11): their realm, its kind and id, and the league of each
+ /// but those its body names apart ([`Body::leagues`]). Said once, on its
+ /// body.
+ #[derive(Debug, Clone, Copy, PartialEq, Eq)]

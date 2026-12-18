@@ -1,0 +1,31 @@
+# crates/acquisition-search/src/answer.rs:1251:9: replace Asked::answer -> Result<Answer, SearchError> with Ok(Default::default())
+--- a/crates/acquisition-search/src/answer.rs
++++ b/crates/acquisition-search/src/answer.rs
+@@ -1243,26 +1243,17 @@
+         }
+     }
+ 
+     /// The answer, and beside it what the route said when it was
+     /// printed: where its basis was sent, wherever the basis has moved
+     /// since, the count the same or not; where none was, wherever the
+     /// count has.
+     pub fn answer(&self, corpus: &Corpus) -> Result<Answer, SearchError> {
+-        let mut answered = unaged(corpus, &self.request)?;
+-        let matched = answered.total.matched;
+-        answered.before = self
+-            .before
+-            .clone()
+-            .filter(|before| match &before.counted_at {
+-                Some(basis) => *basis != corpus.basis,
+-                None => before.count != matched,
+-            });
+-        Ok(answered.aged(acquisition_store::now()))
++        Ok(Default::default()) /* ~ changed by cargo-mutants ~ */
+     }
+ }
+ 
+ /// A view with its names bound.
+ enum BoundView {
+     Rows {
+         sort: Option<(String, Order)>,
+         desc: bool,

@@ -1,0 +1,35 @@
+# crates/acquisition-search/src/answer.rs:4447:9: delete match arm (Atom::Scalar{..}, Node::Compare{value:ValueRef::WeighedSum(terms), ..},) in routes
+--- a/crates/acquisition-search/src/answer.rs
++++ b/crates/acquisition-search/src/answer.rs
+@@ -4439,30 +4439,17 @@
+                 Some(not(has)),
+                 None,
+             )
+         }
+         // a sum of several values (C215) is had where a term is, each as
+         // its own route asks it, and lacked where none is; a term that is
+         // never lacked — a line's sum, which sums nothing to zero — leaves
+         // the sum never lacked
+-        (
+-            Atom::Scalar { .. },
+-            Node::Compare {
+-                value: ValueRef::WeighedSum(terms),
+-                ..
+-            },
+-        ) => match had(terms) {
+-            Some(has) => (
+-                Some(Node::All(vec![has.clone(), not(node.clone())])),
+-                Some(not(has)),
+-                None,
+-            ),
+-            None => (Some(not(node.clone())), None, None),
+-        },
++         /* ~ changed by cargo-mutants ~ */
+         (
+             Atom::Text { thing, .. } | Atom::Closed { thing, .. } | Atom::Number { thing, .. },
+             Node::Test { field, .. },
+         ) if *thing != Thing::Text => {
+             let has = Node::Has(field.clone());
+             (
+                 Some(Node::All(vec![has.clone(), not(node.clone())])),
+                 Some(not(has)),

@@ -1,0 +1,22 @@
+# crates/acquisition-search/src/corpus/form.rs:2421:24: replace >> with << in Making::fixed
+--- a/crates/acquisition-search/src/corpus/form.rs
++++ b/crates/acquisition-search/src/corpus/form.rs
+@@ -2413,17 +2413,17 @@
+             (placed.contains(&SPILLED_WORD) || first == SPILLED || last == SPILLED).then(|| {
+                 let [a, b, c] = spelled.map(word_of);
+                 let (f, l) = (*first_seen as u64, *last_seen as u64);
+                 self.list(&[
+                     a,
+                     b,
+                     c,
+                     f as u32,
+-                    (f >> 32) as u32,
++                    (f << /* ~ changed by cargo-mutants ~ */ 32) as u32,
+                     l as u32,
+                     (l >> 32) as u32,
+                 ])
+             });
+         let mut fixed = Fixed {
+             id: packed,
+             container: placed[0],
+             first_seen: first,

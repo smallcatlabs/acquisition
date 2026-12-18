@@ -1,0 +1,22 @@
+# crates/acquisition-search/src/corpus/handle.rs:554:9: replace ItemRef<'a>::unread -> impl Iterator<Item =&'a Unread>+Clone +'a with ::std::iter::once(Box::leak(Box::new(Default::default())))
+--- a/crates/acquisition-search/src/corpus/handle.rs
++++ b/crates/acquisition-search/src/corpus/handle.rs
+@@ -546,17 +546,17 @@
+     pub fn id(self) -> Id<'a> {
+         self.body().id()
+     }
+ 
+     /// What is unread of the item: its body's, and the reason its place
+     /// adds (`corpus::tab_type_unread`).
+     #[inline]
+     pub fn unread(self) -> impl Iterator<Item = &'a Unread> + Clone + 'a {
+-        self.body().unread()
++        ::std::iter::once(Box::leak(Box::new(Default::default()))) /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     #[inline]
+     pub fn place(self) -> PlaceRef<'a> {
+         PlaceRef { item: self }
+     }
+ 
+     #[inline]

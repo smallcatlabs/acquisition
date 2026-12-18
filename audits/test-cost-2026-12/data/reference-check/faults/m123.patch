@@ -1,0 +1,22 @@
+# crates/acquisition-search/src/corpus/form.rs:1590:9: replace <impl Local for Building>::row -> &RowRec with Box::leak(Box::new(Default::default()))
+--- a/crates/acquisition-search/src/corpus/form.rs
++++ b/crates/acquisition-search/src/corpus/form.rs
+@@ -1582,17 +1582,17 @@
+     }
+     fn string_bytes(&self, role: usize, at: usize) -> &[u8] {
+         self.strings[role].get(at)
+     }
+     fn line(&self, at: usize) -> &LineRec {
+         self.lines.get(at)
+     }
+     fn row(&self, at: usize) -> &RowRec {
+-        self.rows.get(at)
++        Box::leak(Box::new(Default::default())) /* ~ changed by cargo-mutants ~ */
+     }
+     fn number(&self, at: usize) -> Option<f64> {
+         *self.numbers.get(at)
+     }
+     fn property(&self, at: usize) -> &PropRec {
+         self.properties.get(at)
+     }
+     fn piece(&self, at: usize) -> &PieceRec {

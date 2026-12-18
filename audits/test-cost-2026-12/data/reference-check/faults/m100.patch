@@ -1,0 +1,32 @@
+# crates/acquisition-search/src/corpus/form.rs:504:9: replace Segment::counts -> Starts with Default::default()
+--- a/crates/acquisition-search/src/corpus/form.rs
++++ b/crates/acquisition-search/src/corpus/form.rs
+@@ -496,27 +496,17 @@
+     pub(crate) classes: Box<[Classed]>,
+     pub(crate) categories: Box<[Category]>,
+     pub(crate) unreads: Box<[Unread]>,
+ }
+ 
+ impl Segment {
+     /// What its tables hold, each counted.
+     fn counts(&self) -> Starts {
+-        let n = |len: usize| len as u32;
+-        Starts {
+-            strings: std::array::from_fn(|role| n(self.strings[role].len())),
+-            lines: n(self.lines.len()),
+-            properties: n(self.properties.len()),
+-            lists: n(self.lists.len()),
+-            sockets: n(self.sockets.len()),
+-            classes: n(self.classes.len()),
+-            categories: n(self.categories.len()),
+-            unreads: n(self.unreads.len()),
+-        }
++        Default::default() /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     /// A line's numbers, or a row's.
+     #[inline]
+     pub(crate) fn numbers(&self, span: Span) -> &[Option<f64>] {
+         &self.numbers[span.range()]
+     }
+ 

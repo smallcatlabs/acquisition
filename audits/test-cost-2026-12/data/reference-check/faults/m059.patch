@@ -1,0 +1,25 @@
+# crates/acquisition-search/src/corpus.rs:1213:9: replace Table::remove_only -> Option<bool> with None
+--- a/crates/acquisition-search/src/corpus.rs
++++ b/crates/acquisition-search/src/corpus.rs
+@@ -1205,20 +1205,17 @@
+     pub(crate) fn fetched_at(&self, number: usize) -> Option<i64> {
+         self.listed(number).and_then(|l| l.fetched_at)
+     }
+ 
+     /// Whether the tab's name carries the remove-only mark
+     /// ([`Place::remove_only`]).
+     #[inline]
+     pub(crate) fn remove_only(&self, number: usize) -> Option<bool> {
+-        self.listed(number).filter(|l| l.kind == "stash").map(|l| {
+-            let named = self.rows[number].tab.map_or(l, |tab| &self.rows[tab].row);
+-            named.name.trim_end().ends_with(REMOVE_ONLY)
+-        })
++        None /* ~ changed by cargo-mutants ~ */
+     }
+ 
+     /// The reason an unreadable tab type adds to each item's unread.
+     #[inline]
+     pub(crate) fn unread(&self, number: usize) -> Option<&Unread> {
+         self.rows[number].unread.as_deref()
+     }
+ 

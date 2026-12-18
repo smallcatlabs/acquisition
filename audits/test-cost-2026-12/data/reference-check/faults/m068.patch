@@ -1,0 +1,22 @@
+# crates/acquisition-search/src/corpus.rs:2500:40: replace == with != in Corpus::advanced
+--- a/crates/acquisition-search/src/corpus.rs
++++ b/crates/acquisition-search/src/corpus.rs
+@@ -2492,17 +2492,17 @@
+         store: &Store,
+         intent: &Annotations,
+         realm: Option<&Realm>,
+         split: &mut Option<&mut Split>,
+     ) -> Result<Corpus, SearchError> {
+         // tables that hold twice what the lineage's last whole load made
+         // them hold are not carried: the next corpus is a whole load
+         // (the corpus layout's decision 2)
+-        let earlier = (self.membership == Membership::Live
++        let earlier = (self.membership != /* ~ changed by cargo-mutants ~ */ Membership::Live
+             && self.made.is_some()
+             && store_name(store) == self.basis.store
+             && !self.form.tables.doubled())
+         .then_some(self);
+         reread(|| {
+             Self::read(store, intent, realm, self.membership, split, earlier, None)?
+                 .ok_or_else(moved)
+         })
