@@ -513,6 +513,7 @@ order: [#591](https://github.com/smallcatlabs/acquisition/issues/591), [#592](ht
 | `reports/format/` | The three readers' reports behind it, with their brief |
 | `tools/as-dev.sh` | Runs a command in the checkout as a user who is not root, which the gate needs in a cloud container |
 | `plan.md` | A draft plan from the inventory to building: four tracks, what each removes, the order, and what is the owner's to decide |
+| `prompts.md` | Paste-ready prompts for the next sessions: the briefs for the next steps, and the trial and design note for worlds and cases as data |
 | `ideas.md` | The ledger: where the investigation stands, every idea with its verdict and evidence, what has been learned, what is open |
 | `notes/` | The lead's longer answers to the owner, saved whole: the big picture, the interlock's outcome, the thirteen ideas, the first analysis of progressive disclosure, the first picture of the support code |
 | `poc/acquisition-pacing/` | The prototype crate, standing alone; its README says how to run it |

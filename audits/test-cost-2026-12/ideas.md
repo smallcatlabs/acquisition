@@ -22,6 +22,10 @@ Last brought up to date on 2026-12-18.
   two briefs are `roadmap/briefs/search-routes.md` and
   `roadmap/briefs/search-reference-check.md`. Their results are on
   their own branches, not this one.
+- **Prompts for the next sessions are in `prompts.md`.** A session
+  started from one leaves a `handoff-*.md` in this directory in place
+  of editing this ledger or the plan. Fold those in when this ledger
+  is next brought up to date.
 - **In a cloud container the gate needs a user who is not root.**
   `tools/as-dev.sh` in this directory runs any command as one:
   `audits/test-cost-2026-12/tools/as-dev.sh tools/gate.sh --docs`.
