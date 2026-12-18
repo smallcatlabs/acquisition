@@ -2690,11 +2690,8 @@ pub fn fixture_with_store(bodies: Vec<Value>) -> (FactsWriter, Corpus, Ids) {
         vec![super::item("outside", "", "Iron Ring", "Rare", json!({}))],
         5,
     );
-    // a generated world is held in full: its load to the reference, and
-    // from here on each answer the test asks for to the answer read afresh
     let intent = fixture_intent();
-    hold_asks();
-    let corpus = super::held_to_fresh(
+    let corpus = held_whole(
         super::load_with(&store, &intent, Some("pc")),
         &store,
         &intent,
@@ -2702,15 +2699,26 @@ pub fn fixture_with_store(bodies: Vec<Value>) -> (FactsWriter, Corpus, Ids) {
     (store, corpus, ids)
 }
 
+/// A world held whole (C98): its corpus to the reference in full
+/// (`super::held_to_fresh`), and from here to the test's end each answer
+/// the test asks for, of this corpus or any other, to the answer read
+/// afresh ([`hold_asks`]). What every generated world's fixture hands
+/// its corpus through, this one and a file's own.
+pub fn held_whole(corpus: Corpus, s: &acquisition_store::Store, intent: &Annotations) -> Corpus {
+    hold_asks();
+    super::held_to_fresh(corpus, s, intent)
+}
+
 thread_local! {
     /// Whether this test holds its asks ([`hold_asks`]).
     static ASKS_HELD: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-/// From here on, each answer this test asks for through the tests' door
-/// is held whole to the answer read afresh (`super::held_afresh`). A test
-/// is one thread, under nextest and under `cargo test` alike, so one
-/// test's word holds no other's asks.
+/// From here to the test's end, each answer this test asks for through
+/// the tests' door is held whole to the answer read afresh
+/// (`super::held_afresh`), whatever corpus it is asked of. A test is one
+/// thread, under nextest and under `cargo test` alike, so one test's word
+/// holds no other's asks.
 pub fn hold_asks() {
     ASKS_HELD.set(true);
 }
