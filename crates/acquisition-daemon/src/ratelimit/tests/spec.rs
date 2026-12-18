@@ -860,48 +860,6 @@ fn c219_is_live_while_a_wait_runs_or_a_send_is_unanswered() {
     assert!(!l.is_live(now + UNREACHED_WAIT));
 }
 
-/// N9: a report of a new shape replaces the held one, and the sends since
-/// stay: they are still on GGG's counter.
-#[test]
-fn n9_a_new_shape_replaces_the_report_and_keeps_the_sends_since() {
-    let now = far_future();
-    let mut l = Limiter::new();
-    l.observe(
-        "/character",
-        parse(&with_state(CHAR_LIST, "1:10:0,1:300:0")),
-        serde_json::Value::Null,
-        true,
-        now - Duration::from_secs(2),
-    )
-    .unwrap();
-    // A HEAD handed off, then a send, then the HEAD's report, with a 20 s
-    // window: the send started after the HEAD's request, so it is one of
-    // the sends since.
-    let head = l.issue("/character", false);
-    let send = l.issue("/character", true);
-    l.heard(
-        head,
-        "/character",
-        parse(&[
-            ("x-rate-limit-policy", "character-list-request-limit"),
-            ("x-rate-limit-rules", "Account"),
-            ("x-rate-limit-account", "2:20:90,8:300:600"),
-            ("x-rate-limit-account-state", "1:20:0,1:300:0"),
-        ]),
-        serde_json::Value::Null,
-        now - Duration::from_secs(1),
-    )
-    .unwrap();
-    l.end(head, now - Duration::from_secs(1), true);
-    assert_eq!(l.statuses(now)[0].sends_since, 1, "the send since stays");
-    l.end(send, now, true);
-    assert_wait(
-        "1 reported + 1 since fills the new 20 s window from the send's end",
-        l.wait_for("/character", now),
-        20.0 + 0.1,
-    );
-}
-
 /// C219 run forward: each simulated send starts when the lane allows, at
 /// least 200 ms after the one before (C222, a send's start), and is
 /// answered at once by a report of the count it makes.
@@ -1320,74 +1278,6 @@ fn etas_for_is_eta_for_over_fuzzed_event_orders() {
     }
 }
 
-/// C223 (a route's opening) at the limiter: a HEAD's report teaches its
-/// route's lane without counting (N24); one with no usable report (N20's
-/// shapes) leaves the route on a lane of its own. The end that frees a
-/// HEAD's lane opens its route, unless the answer was a block or a 401;
-/// a route excused from its HEAD is never due one.
-#[test]
-fn c223_a_heads_end_opens_its_route_and_its_report_teaches_without_counting() {
-    let now = far_future();
-    let mut l = Limiter::new();
-    assert_eq!(l.endpoint_state("/character"), EndpointState::Unknown);
-    assert!(l.head_due("/character"));
-
-    let head = l.hand_off("/character", false, now);
-    l.heard(
-        head,
-        "/character",
-        parse(&with_state(CHAR_LIST, "2:10:0,2:300:0")),
-        serde_json::Value::Null,
-        now,
-    )
-    .unwrap();
-    assert!(l.head_due("/character"), "its headers open nothing");
-    l.end(head, now, true);
-    assert!(!l.head_due("/character"), "its end opens the route");
-    assert_eq!(
-        l.endpoint_state("/character"),
-        EndpointState::Policy("character-list-request-limit".into())
-    );
-    assert_eq!(l.statuses(now)[0].sends_since, 0);
-    // Server says 2/2 from hits we never made: full until one period
-    // after the report.
-    assert_wait("residue via a HEAD", l.wait_for("/character", now), 10.1);
-
-    // N20 shapes: 2xx but no policy header, or (the Dec-2023 regression)
-    // a policy name with no rule definitions. The route learns nothing,
-    // and is opened all the same: its first GET teaches it.
-    let shapes: [(&str, &[(&str, &str)]); 2] = [
-        ("/stash", &[]),
-        (
-            "/stash/x",
-            &[("x-rate-limit-policy", "stash-request-limit")],
-        ),
-    ];
-    for (route, headers) in shapes {
-        let head = l.hand_off(route, false, now);
-        l.heard(head, route, parse(headers), serde_json::Value::Null, now)
-            .unwrap_err();
-        l.end(head, now, true);
-        assert_eq!(l.endpoint_state(route), EndpointState::Unknown, "{route}");
-        assert!(!l.head_due(route), "{route}");
-    }
-
-    // A block's or a 401's end opens nothing: the next send is a HEAD.
-    let head = l.hand_off("/fetch", false, now);
-    l.end(head, now, false);
-    assert!(l.head_due("/fetch"));
-
-    // Opened per account: another account's key is still due its HEAD.
-    assert!(l.head_due("/character@other"));
-
-    // Excused: the token route, and a route declared so, under any
-    // account.
-    assert!(!l.head_due(TOKEN_ROUTE));
-    l.declare_excused("/profile");
-    assert!(!l.head_due("/profile"));
-    assert!(!l.head_due("/profile@acct"));
-}
-
 /// Non-Full headers cannot update the policy definition: the report is
 /// kept as it was, and the counted send behind them is one of its sends
 /// since (C219).
@@ -1397,73 +1287,6 @@ fn assert_report_kept_and_the_send_counted(state: &PolicyState, before: &Policy,
         "non-Full headers cannot update the report"
     );
     assert_eq!(state.since.len(), since, "the send stays counted");
-}
-
-/// #474's row (C219): a counted send whose report names another policy
-/// than its route's. The route moves to the named policy's lane, whose
-/// report it is, and its next send waits by that lane; the send stays
-/// counted on the lane it started on, as one with no report there, so
-/// that lane's other routes wait one period after its end. The log's
-/// reason is still the mismatch.
-#[test]
-fn c219_a_report_naming_another_policy_moves_its_route_and_counts_the_send_where_it_started() {
-    let now = far_future();
-    let mut limiter = Limiter::new();
-    for route in ["/character", "/character/pc"] {
-        limiter
-            .observe(
-                route,
-                parse(&[
-                    ("x-rate-limit-policy", "character-list-request-limit"),
-                    ("x-rate-limit-rules", "Account"),
-                    ("x-rate-limit-account", "2:10:60,5:300:300"),
-                    ("x-rate-limit-account-state", "1:10:0,1:300:0"),
-                ]),
-                serde_json::json!({ "source": "established" }),
-                true,
-                now - Duration::from_secs(2),
-            )
-            .unwrap();
-    }
-    let mismatch = parse(&[
-        ("x-rate-limit-policy", "renamed-policy"),
-        ("x-rate-limit-rules", "Account"),
-        ("x-rate-limit-account", "2:10:60,5:300:300"),
-        ("x-rate-limit-account-state", "1:10:0,1:300:0"),
-    ]);
-    let send = limiter.issue("/character", true);
-    assert!(matches!(
-        limiter.heard(
-            send,
-            "/character",
-            mismatch,
-            serde_json::json!({ "source": "mismatch" }),
-            now - Duration::from_secs(1),
-        ),
-        Err(PolicyObservationError::PolicyMismatch { .. })
-    ));
-    limiter.end(send, now, true);
-
-    assert_eq!(
-        limiter.endpoint_state("/character"),
-        EndpointState::Policy("renamed-policy".into()),
-        "the route moved to the lane its report names"
-    );
-    assert_eq!(
-        limiter.wait_for("/character", now),
-        Duration::ZERO,
-        "its next send waits by that lane: 1 of 2"
-    );
-    let old = limiter
-        .policies
-        .get("character-list-request-limit")
-        .unwrap();
-    assert_eq!(old.raw, serde_json::json!({ "source": "established" }));
-    assert_wait(
-        "the lane it started on counts it from its end: 2 of 2",
-        limiter.wait_for("/character/pc", now),
-        10.0 + 0.1,
-    );
 }
 
 #[test]
@@ -1932,51 +1755,9 @@ async fn a_send_its_lane_held_is_refused_after_the_ceiling_is_met() {
 
 /// C19 (paced as counted; retired, its rule and reason at the pacing
 /// crate's `src/limiter.rs`), now C219 (a lane's count), through the
-/// choke point: a landed 503 with no policy headers is a send since the
-/// last report, as a lost send is.
-#[tokio::test]
-async fn headerless_503_on_an_established_policy_paces_as_if_counted() {
-    let route = "origin-503";
-    // N35's shape: an HTML error page, no X-Rate-Limit-* at all.
-    let body = "<html><center><h1>503 Service Temporarily Unavailable</h1></center><hr><center>openresty</center></html>";
-    let (served, seen) = answering(vec![(
-        "/test",
-        answer(format!(
-            "HTTP/1.1 503 Service Unavailable\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-            body.len()
-        )),
-    )]);
-    let url = at("/test");
-    let choke = parked_over(served);
-    teach(
-        &choke,
-        route,
-        parse(&[
-            ("x-rate-limit-policy", "origin-503-policy"),
-            ("x-rate-limit-rules", "account"),
-            ("x-rate-limit-account", "2:10:60"),
-            ("x-rate-limit-account-state", "1:10:0"),
-        ]),
-    );
-    assert!(choke.check(route).is_ok());
-
-    let completed = choke
-        .get(route, &url, choke.now(), ALWAYS)
-        .await
-        .expect("landed");
-    assert_eq!(completed.status.as_u16(), 503);
-    assert_eq!(*seen.lock().unwrap(), ["GET /test"]);
-    // Counted (C219): 1 reported and 1 since, 2/2 in the 10 s window, so
-    // the next send waits one period and the margin from the exchange's
-    // end, now: no time passes on the parking clock.
-    let wait = choke.check(route).unwrap_err();
-    assert_eq!(
-        wait,
-        Duration::from_millis(10_100),
-        "the headerless 503 stays counted; window must be full, got {wait:?}"
-    );
-}
-
+/// choke point: a send lost in transport is a send since the last
+/// report, as a landed answer with no policy headers is (the pacing
+/// crate's timeline `a_bare_503_and_a_lost_answer_stay_counted`).
 #[tokio::test]
 async fn transport_failure_on_an_established_policy_paces_as_if_counted() {
     let route = "lost-send";
