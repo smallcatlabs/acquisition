@@ -2719,7 +2719,7 @@ thread_local! {
 /// (`super::held_afresh`), whatever corpus it is asked of. A test is one
 /// thread, under nextest and under `cargo test` alike, so one test's word
 /// holds no other's asks.
-pub fn hold_asks() {
+fn hold_asks() {
     ASKS_HELD.set(true);
 }
 

@@ -231,8 +231,8 @@ fn said(answered: Result<Answer, &SearchError>) -> Value {
 
 /// `found`, an answer to `request` said at [`WORKERS_NOW`] ([`said`]),
 /// held equal to the answer read afresh, in a test that holds its asks
-/// (`generated::hold_asks`, C98): from where it is handed a world held
-/// whole (`generated::held_whole`) to its end, whatever corpus it asks.
+/// (C98): from where it is handed a world held whole
+/// (`generated::held_whole`) to its end, whatever corpus it asks.
 /// In a test that holds no world whole nothing is held, and `found` is
 /// not asked for.
 fn held_afresh(corpus: &Corpus, request: &Request, found: impl FnOnce() -> Value) {
