@@ -231,13 +231,10 @@ fn said(answered: Result<Answer, &SearchError>) -> Value {
 
 /// `found`, an answer to `request` said at [`WORKERS_NOW`] ([`said`]),
 /// held equal to the answer read afresh, in a test that holds its asks
-/// (`generated::hold_asks`): one over a generated world, which holds them
-/// from its fixture on, and the one that holds each world the tests share
-/// (`tests/kept.rs`, `each_world_the_tests_share_is_held_whole_once`). A
-/// hand-written test's asks over a world of its own are not held, and
-/// `found` is not asked for: of the faults planted to measure the check,
-/// none was caught by a hand-written test's ask alone
-/// (`audits/test-cost-2026-12/reports/search-reference-check.md`).
+/// (`generated::hold_asks`, C98): from where it is handed a world held
+/// whole (`generated::held_whole`) to its end, whatever corpus it asks.
+/// In a test that holds no world whole nothing is held, and `found` is
+/// not asked for.
 fn held_afresh(corpus: &Corpus, request: &Request, found: impl FnOnce() -> Value) {
     if !generated::asks_held() {
         return;
@@ -301,8 +298,8 @@ pub fn load(s: &Store, realm: Option<&str>) -> Corpus {
 }
 
 /// The live corpus of `s` beside `intent`, as `Corpus::load` gives it. It
-/// is not held to the reference here: a test whose subject is the load
-/// holds what it loads by name ([`held_to_fresh`]).
+/// is not held to the reference here: [`held_to_fresh`] holds a corpus
+/// where a test names it.
 pub fn load_with(s: &Store, intent: &Annotations, realm: Option<&str>) -> Corpus {
     let realm = realm.map(|r| Realm::parse(r).unwrap());
     Corpus::load(s, intent, realm.as_ref()).unwrap()
@@ -347,14 +344,11 @@ static LAST_LIVE: std::sync::Mutex<BTreeMap<(String, String), Corpus>> =
 /// its prices joined from whole pricing snapshots), and handed back as
 /// it came, an `Arc` the same `Arc`. An item priced otherwise than the
 /// reference prices it fails the test that holds it, naming the first
-/// item that differs. Called by name, and by no load of its own accord:
-/// by every generated world (`generated::fixture_with_store`, and the
-/// generated sequences of `tests/kept.rs`), by the tests whose subject is
-/// a load, an advance, a holder or an offer, and once for each world the
-/// tests share (`tests/kept.rs`,
-/// `each_world_the_tests_share_is_held_whole_once`). Of the faults
-/// planted to measure it, each one it alone caught was caught there
-/// (`audits/test-cost-2026-12/reports/search-reference-check.md`).
+/// item that differs. Called by name, and by no load of its own accord
+/// (C98): by every world held whole (`generated::held_whole`), which each
+/// generated world's fixture is and each world the tests share is once
+/// (`tests/kept.rs`, `each_world_the_tests_share_is_held_whole_once`),
+/// and by each test that names it.
 pub fn held_to_fresh<C: std::borrow::Borrow<Corpus>>(
     corpus: C,
     s: &Store,

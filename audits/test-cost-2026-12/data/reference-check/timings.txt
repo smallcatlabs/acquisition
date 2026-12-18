@@ -22,3 +22,6 @@ r2 rc=0 wall=60.090071287 summed=213.298
 committed rc=0 wall=46.050806128 summed=169.870
 committed rc=0 wall=44.843645451 summed=165.796
 committed rc=0 wall=45.222681180 summed=168.916
+committed-after-review rc=0 wall=47.470581292 summed=173.601
+committed-after-review rc=0 wall=43.610566622 summed=162.412
+committed-after-review rc=0 wall=40.527043144 summed=155.064

@@ -1,10 +1,10 @@
 //! The kept form's oracle (`kept.rs`, `acquisition_store::derived`): a
 //! load through what an earlier reader kept is the load that derives
 //! every row, and reads of the store only the rows of the locations
-//! whose key moved. A corpus is held to the reference where a test holds
-//! it by name (`common::held_to_fresh`: first, second and reopened), as
-//! every generated world is and, here, each world the tests share, once;
-//! what else stands here is what no other test's world reaches — the
+//! whose key moved. A corpus is held to the reference where a test names
+//! it (`common::held_to_fresh`: first, second and reopened; C98), and
+//! here each world the tests share is, once; what else stands here is
+//! what no other test's world reaches — the
 //! rows a load is handed, the states a kept file can be left in, and
 //! generated sequences of ingests with a reader that skips steps.
 //!
@@ -864,7 +864,7 @@ fn priced(intent: &mut Annotations, target: &str, amount: &str) {
 /// what its lineage's last whole load made them hold; the next corpus is
 /// then a whole load, every location asked of the kept file and none
 /// carried, and the advance after it carries again (the corpus layout's
-/// decision 2). Every corpus is the reference's.
+/// decision 2). Every corpus advanced is the reference's.
 #[test]
 fn tables_grown_to_twice_a_whole_loads_make_the_next_corpus_whole() {
     let mut s = landing_world(store());
@@ -1558,15 +1558,13 @@ proptest! {
 /// under `all` to the reference in full (`held_to_fresh`), and over the
 /// live one the worked query and the query of everything to the answer
 /// read afresh. The tests that load these worlds for a question of their
-/// own do not hold them again
-/// (`roadmap/briefs/search-reference-check.md`, decision 5).
+/// own do not hold them again (C98).
 #[test]
 fn each_world_the_tests_share_is_held_whole_once() {
-    generated::hold_asks();
     let dir = tempfile::tempdir().unwrap();
     for world in [worked(), worked_in(&dir), orders()] {
         let intent = intent(&world);
-        let live = held_to_fresh(load_with(&world, &intent, Some("pc")), &world, &intent);
+        let live = generated::held_whole(load_with(&world, &intent, Some("pc")), &world, &intent);
         for query in [WORKED, ""] {
             ask(&live, query).unwrap();
         }

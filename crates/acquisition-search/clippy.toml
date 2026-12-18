@@ -5,9 +5,8 @@
 # door, `tests/common/mod.rs`'s `answered` (`read_back` for a route,
 # `on_workers` for a count of workers): the one place an answer is held
 # to the answer read afresh (`roadmap/briefs/layout-5.md`, decision 6),
-# which it is in a test over a generated world and in the one that holds
-# the worlds the tests share (`roadmap/briefs/search-reference-check.md`,
-# decision 5). The crate's own callers allow it where they call one.
+# which it is in a test that holds a world whole (C98). The crate's own
+# callers allow it where they call one.
 #
 # C115 and #200: serde_json's `preserve_order` keeps an object's keys in
 # the order it was built or read, and a removal that swaps the last key

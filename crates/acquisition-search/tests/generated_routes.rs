@@ -229,7 +229,9 @@ fn fixture(bodies: Vec<Value>) -> (Corpus, Ids) {
         vec![common::item("outside", "", "Ring", "Rare", json!({}))],
         5,
     );
-    (common::load(&store, Some("pc")), ids)
+    let intent = common::intent(&store);
+    let corpus = common::load_with(&store, &intent, Some("pc"));
+    (common::generated::held_whole(corpus, &store, &intent), ids)
 }
 
 fn run(corpus: &Corpus, request: &Value) -> Result<Value, String> {

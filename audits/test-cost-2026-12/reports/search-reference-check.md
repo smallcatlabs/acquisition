@@ -115,8 +115,9 @@ In the tests and one configuration file. No product code.
   without the check. `answered`, `read_back` and `on_workers` answer a
   second time only in a test that holds its asks. `held_to_fresh` is
   unchanged and is called by name.
-- `tests/common/generated.rs`: every generated world is held in full
-  where it is built. Its load goes through `held_to_fresh` by name, and
+- `tests/common/generated.rs` and `tests/generated_routes.rs`: every
+  generated world is held in full where it is built
+  (`generated::held_whole`). Its load goes through `held_to_fresh`, and
   from there on every answer that test asks for is answered twice.
 - `tests/kept.rs`: one new test,
   `each_world_the_tests_share_is_held_whole_once`, holds the worked
@@ -139,8 +140,10 @@ by name; every generated world; the experiment's switch as a patch
 file beside the data, applied to nothing.
 
 Checked after the change: the crate's 556 tests pass, and `m061` and
-`h12` planted against the committed form fail the same 15 and 11
-tests as under R0.
+`h12` planted against the committed form fail, in the tests R0 failed
+and, for `h12`, one test of the generated routes as well (15 and 12
+tests). Timed again after the review's fix, three runs: 47.5, 43.6
+and 40.5 seconds by the clock, 174, 162 and 155 summed.
 
 ## Product entries that only the tests call
 
@@ -170,8 +173,16 @@ all stay; whether they should is the owner's question.
 - **Decision 4's "any other builder used across tests".** I took the
   builders that tests in different files share (`worked`, `worked_in`,
   `orders`). Builders private to one test file are not held once each:
-  that would open about thirty-five of them to another file. The form
-  measured is the form committed.
+  that would open about thirty-five of them to another file.
+- **The form committed is R0 as the brief defines it, a little wider
+  than R0 as measured.** The experiment's switch marked a whole test
+  process and held every later load in it; the committed form marks
+  the test and holds the generated world's own load. The committed
+  form also holds two things the switch did not: the worked example in
+  a file, and the generated world that `tests/generated_routes.rs`
+  builds for itself, which the outside review found unheld. The two
+  faults only the checks caught were planted again against the
+  committed form and fail there.
 - **Decision 3's three passes** were run fault by fault, not sweep by
   sweep: one build of a fault served the pass with the checks off,
   then the full form if that missed, then the reduced forms. Same
@@ -198,6 +209,7 @@ In `audits/test-cost-2026-12/data/reference-check/`:
   few.
 - `results.csv`: the driver's raw rows, with the seconds each fault
   took.
-- `timings.txt`: the three timing rounds.
+- `timings.txt`: the three timing rounds, and the committed form
+  timed again after the review's fix.
 - `switch.patch`: the experiment's switch, never committed to the
   tests. `run-faults.sh`: the driver.
