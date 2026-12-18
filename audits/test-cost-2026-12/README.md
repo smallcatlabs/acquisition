@@ -509,6 +509,7 @@ order: [#591](https://github.com/smallcatlabs/acquisition/issues/591), [#592](ht
 | `reports/support-code.md` | The 58,000 lines beside the tests: what they are, what is written again and again, what the product does not provide, six ways to attack it, and one measurement |
 | `reports/support/` | The seven readers' reports behind it, one per part of the workspace, with their brief |
 | `data/inventory/` | One row per test and the script that makes it; each test's buckets, the sample read twice, the readers' brief and the script that prints the tables; one row per helper function |
+| `plan.md` | A draft plan from the inventory to building: four tracks, what each removes, the order, and what is the owner's to decide |
 | `ideas.md` | The ledger: where the investigation stands, every idea with its verdict and evidence, what has been learned, what is open |
 | `notes/` | The lead's longer answers to the owner, saved whole: the big picture, the interlock's outcome, the thirteen ideas, the first analysis of progressive disclosure, the first picture of the support code |
 | `poc/acquisition-pacing/` | The prototype crate, standing alone; its README says how to run it |

@@ -14,6 +14,9 @@ Last brought up to date on 2026-12-18.
   this directory, not the build and CI changes, not the pacing crate,
   not the interlock. A session that starts from `main` sees none of it
   until it fetches the branch.
+- **A draft plan exists:** `plan.md`, four tracks from the inventory
+  to building, with what is the owner's to decide. It is a draft, not
+  a ruling, and nothing in it is on the road.
 - **Read in this order:** this file; then the two latest findings,
   `reports/inventory-buckets.md` (what the tests do) and
   `reports/support-code.md` (what stands beside them);
@@ -49,8 +52,12 @@ verified?
 on the branch. It is neither landed on `main` nor removed, and no work
 on it is owed unless he asks.
 
-**The owner's direction now:** keep exploring concepts, and lose none
-of the research or thinking so far. This file exists for that.
+**The owner's direction now.** First, 2026-12-18: keep exploring
+concepts, and lose none of the research or thinking so far; this file
+exists for that. Then, the same day, after the inventory: "I'd like us
+to start building this out, or fleshing out the investigation so we
+can move to planning or design. Many of these changes make good
+engineering sense regardless of their impact." `plan.md` answers it.
 
 ## 3. The ideas
 
@@ -179,6 +186,17 @@ A new idea should be weighed against these before it is tried.
     reference check inside search's test door is 54% of that crate's
     test time, about a sixth of the whole suite's, measured.
     (`reports/support-code.md` section 8)
+24. **A rewrite's scaffold does not come down when the rewrite
+    closes.** Search's per-load reference check was added for the
+    corpus layout work (#202, closed 2026-12-15). The planner's
+    1,003-line copy of its old resolver stays under a not-doing line
+    whose trigger #491 appears to have met. Nothing asks, at a close,
+    what was put up to prove the change. (`plan.md` track 1)
+25. **Rulings name a quarter of the tests by function.** 184 Pinned
+    lines name 112 tests exactly and 50 name prefixes: 485 tests,
+    30,300 lines, 150 of them in the daemon. Of the 409-test lump
+    that fits cases-as-data, 60 are named that way; the other 349 can
+    fold without touching a ruling. (`plan.md` track 3)
 
 ## 5. What is open
 
@@ -201,7 +219,7 @@ A new idea should be weighed against these before it is tried.
   a rule or a habit. (`reports/support-code.md` section 7)
 
 **Designed and not started.** Each has its stop rule where it is
-described.
+described. `plan.md` puts the newer ones in order.
 
 - The trial of folding tests into rows, on the MCP crate: one to two
   days and about five hours of machine time. (`reports/disclosure.md`
@@ -244,6 +262,7 @@ idea 12 as it was stated, and the whole of 8.
 | Where | What it holds |
 | --- | --- |
 | `ideas.md` | This ledger |
+| `plan.md` | The draft plan: the aim and its three numbers, four tracks with what each removes, the order, and what is the owner's |
 | `README.md` | The first audit: what is being decided, the measurements, the decisions filed |
 | `reports/` | The audit's nine reports; `types-and-proofs.md`; `disclosure.md` and the ten analysts' reports under `disclosure/`; `inventory-first-cut.md` and `inventory-buckets.md`; `support-code.md` and the seven readers' reports under `support/` |
 | `data/inventory/` | One row per test (`tests.csv`, made by `inventory.py`); each test's six buckets (`judged.csv`), the sample read twice (`second-reading.csv`), the readers' brief (`rubric.md`) and the script that prints the tables (`pivot.py`); one row per helper function (`support.csv`) |
