@@ -1111,7 +1111,9 @@ fn a_write_naming_a_containers_revision_is_a_conflict_naming_the_targets_own() {
 
 /// A price row at the
 /// last revision an `i64` holds is refused in the price's words,
-/// never the store's, and nothing is written.
+/// never the store's, and nothing is written. A write refused there for
+/// the revision it names, over a row or over what a clear left, is
+/// offered no write again, and its words say that none can follow.
 #[test]
 fn a_price_at_the_last_revision_is_refused_in_the_prices_words() {
     let (store, _) = priced();
@@ -1166,6 +1168,55 @@ fn a_price_at_the_last_revision_is_refused_in_the_prices_words() {
         (row.revision, row.value),
         (i64::MAX, json!({ "version": 1, "type": "skip" }))
     );
+
+    let plant = |change: &str| {
+        rusqlite::Connection::open(acquisition_store::annotations_path(dir.path(), "u-1"))
+            .unwrap()
+            .execute(&format!("UPDATE annotations SET {change}"), [])
+            .unwrap();
+    };
+    let refused = |a: &mut Annotations, word: Option<&str>, expect: Expect| {
+        let who = account();
+        let e = match word {
+            Some(word) => set(&store, a, "item/i1", word, None, None, expect, &via, &who).err(),
+            None => clear(Ok(&store), a, "item/i1", expect, &via, &who).err(),
+        };
+        Refused::find(&e.unwrap()).cloned().unwrap()
+    };
+    let none_follows = |r: Refused| {
+        let why = format!("revision {} is the last a row can take", i64::MAX);
+        assert!(r.message.contains(&why), "{}", r.message);
+        assert!(!r.message.contains("if_revision"), "{}", r.message);
+        assert!(
+            !matches!(r.kind, RefusedKind::Conflict { retry: Some(_), .. }),
+            "{r:?}"
+        );
+    };
+    let stale = Expect::Exactly(7);
+    let price = Some("no_price");
+    for (word, expect) in [(price, stale), (price, Expect::Create), (None, stale)] {
+        none_follows(refused(&mut a, word, expect));
+    }
+    // a newer build's row, named at another revision and at none, and one
+    // that is not JSON
+    plant("value = '{\"version\":99}'");
+    none_follows(refused(&mut a, price, stale));
+    none_follows(refused(&mut a, price, Expect::Current));
+    plant("value = '{nope'");
+    none_follows(refused(&mut a, None, stale));
+    // what a clear left at the last revision takes no create
+    plant("value = '{\"version\":1,\"type\":\"skip\"}', revision = 1");
+    clear(
+        Err("no facts"),
+        &mut a,
+        "item/i1",
+        Expect::Exactly(1),
+        &via,
+        &account(),
+    )
+    .unwrap();
+    plant(&format!("revision = {}", i64::MAX));
+    none_follows(refused(&mut a, price, stale));
 }
 
 /// C146 (a count says what it counts, on every surface it stands): the

@@ -3705,6 +3705,8 @@ fn c235_a_place_no_request_settles_is_refused_with_what_is_held() {
     wrote("a write, held in eleven", eleven, set);
     wrote("a write, no league to read it in", "character/s", set);
     wrote("a write, held nowhere", nowhere, set);
+    let stale = Expect::Exactly(7);
+    wrote("a stale write", one, Tried::Set(stale));
     let clear = Tried::Clear(Expect::Create);
     wrote("a clear of no row, held nowhere", "item/never", clear);
     wrote("a clear, no facts to read", one, Tried::ClearWithNoFacts);
@@ -3717,8 +3719,13 @@ fn c235_a_place_no_request_settles_is_refused_with_what_is_held() {
     wrote("a blind write, held in eleven", eleven, blind);
     wrote("a blind write, held nowhere", nowhere, blind);
     planted(&s.mock, nowhere, "value = '{nope'");
-    let stale = Tried::Clear(Expect::Exactly(7));
-    wrote("a stale clear, a row not JSON", nowhere, stale);
+    wrote(
+        "a stale clear, a row not JSON",
+        nowhere,
+        Tried::Clear(stale),
+    );
+    cleared(&account, one);
+    wrote("a stale write over a clear", one, Tried::Set(stale));
     assert!(broken.is_empty(), "{}", broken.join("\n"));
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/place.txt");
     if std::env::var_os("ACQ_UPDATE_FIXTURES").is_some() {
@@ -3807,6 +3814,15 @@ fn write_refused(account: &Account, target: &str, tried: Tried) -> anyhow::Error
         Tried::ClearWithNoFacts => (Err("no facts file"), Expect::Create),
     };
     pricing::clear(store, intent, target, expect, &via, &who).unwrap_err()
+}
+
+/// `target`'s price row, at revision 1, cleared.
+fn cleared(account: &Account, target: &str) {
+    let mut opened = account.open().unwrap();
+    let (via, who) = (Provenance::via("test"), Selector::typed(USER));
+    let facts = Ok(&opened.facts);
+    let first = Expect::Exactly(1);
+    acquisition_plan::pricing::clear(facts, &mut opened.intent, target, first, &via, &who).unwrap();
 }
 
 /// `target`'s price row changed as no door of this build would write it.
