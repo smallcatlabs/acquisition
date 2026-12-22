@@ -23,8 +23,9 @@ The entry rule. An entry is one bullet,
 
 1. Plain declaratives: a subject, a verb, one idea per sentence.
 2. One *Why:*, the reason and nothing else.
-3. *Pinned:* names the file and the test name or prefix that holds the
-   property; a ruling nothing holds says `nothing yet`. There is no
+3. *Pinned:* names the file and the test name, prefix or table row's
+   label that holds the property; a file alone serves where no one
+   name does, and a ruling nothing holds says `nothing yet`. There is no
    *Details:* (`show` lists where the code names the id) and no
    *Evidence:* (a claim is cited in the ruling or the *Why:* with its
    gloss).
@@ -67,10 +68,15 @@ The entry rule. An entry is one bullet,
    row whose entry now meets both is stale and is removed.
 9. Who writes and amends an entry, and which changes wait for the
    owner, is C170 (who decides). Its *Pinned:* is kept true by whoever
-   moves a holder.
+   moves a holder: a pin follows its holder and is no reason to keep a
+   test, so a session that folds, renames or retires a pinned test
+   writes the new holder here in the same commit, under C154 (the
+   retirement line) where a test goes.
 
 The invariants are held like entries: each numbered item of `AGENTS.md`
-carries one *Pinned:*, under rule 7.
+carries one *Pinned:*, under rule 7. An invariant's words are the
+owner's; its *Pinned:* follows its holder as an entry's does, and the
+session that moves it names the move in its close.
 
 The not-doing rule. "Not doing" at the foot of an area file is one
 bullet per thing someone would propose and the project declines:
