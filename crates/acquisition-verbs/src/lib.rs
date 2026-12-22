@@ -70,6 +70,7 @@ pub mod fault;
 pub mod frontend;
 pub mod jobs;
 pub mod leagues;
+pub mod login;
 pub mod receipt;
 pub mod refresh;
 pub mod refreshes;
@@ -92,6 +93,7 @@ pub use jobs::{
     Progress, SkippedChild,
 };
 pub use leagues::{Held, LeagueListShown, LeaguesHeld};
+pub use login::{SignIn, SignInDocument, SignedIn};
 pub use refresh::{
     Apply, Landed, Planned, QuoteNote, Round, RoundDocument, Skipped, StoreChanges, Submitted,
     UncoveredTabs,

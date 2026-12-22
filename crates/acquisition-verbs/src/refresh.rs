@@ -1371,8 +1371,9 @@ impl Round {
     }
 
     /// The round as it stands, all a page is handed: `spelling` makes the
-    /// fault's words and the way to what a found refresh left, every other
-    /// text being made with no command.
+    /// fault's words, the way to what a found refresh left and how to
+    /// sign in where the report says to, every other text being made with
+    /// no command.
     pub fn document(&self, spelling: &dyn crate::ways::Spelling) -> RoundDocument {
         let open = self.watched.is_some();
         RoundDocument {
@@ -1384,7 +1385,10 @@ impl Round {
                 .fault
                 .as_ref()
                 .map(|fault| crate::ways::fault_words(fault, spelling)),
-            report: self.report.clone(),
+            report: self
+                .report
+                .as_ref()
+                .map(|report| crate::ways::login_spelled(report, spelling)),
             landed: self.landed.clone().or_else(|| {
                 let (way, league) = self.left.as_ref()?;
                 let way = spelling.way(way)?;

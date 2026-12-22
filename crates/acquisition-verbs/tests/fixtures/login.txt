@@ -1,0 +1,45 @@
+== waiting ==
+{
+  "pending": true,
+  "link": "To log in, open: <link>",
+  "handed": "(asked your system to open it in your default browser; if no page appears, open the link above yourself)",
+  "waiting": "waiting for login to complete...",
+  "again": 1
+}
+== denied in the browser ==
+{
+  "pending": false,
+  "ended": "login failed: auth callback failed: the login was denied in the browser (access_denied); click Sign in to try again"
+}
+== waiting, no browser started ==
+{
+  "pending": true,
+  "link": "To log in, open: <link>",
+  "handed": "(no browser could be started: open the link above in your browser)",
+  "waiting": "waiting for login to complete...",
+  "again": 1
+}
+== given up ==
+{
+  "pending": false,
+  "ended": "stopped waiting for the login. A page already open for it still works until the daemon stops waiting too, and this window will not say how it ends; click Sign in to start another"
+}
+== waiting, none opened ==
+{
+  "pending": true,
+  "link": "To log in, open: <link>",
+  "handed": "(this window opens no browser: open the link above in your browser)",
+  "waiting": "waiting for login to complete...",
+  "again": 1
+}
+== signed in ==
+{
+  "pending": false,
+  "ended": "the login succeeded: alice signed in",
+  "note": "warning: keyring unavailable: disabled by ACQ_NO_KEYRING; session will not survive a daemon restart"
+}
+== the daemon stopped ==
+{
+  "pending": false,
+  "ended": "login did not complete: the daemon that waited for it is gone"
+}

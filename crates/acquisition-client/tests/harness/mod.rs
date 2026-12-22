@@ -1038,6 +1038,27 @@ pub fn approve(authorize_url: &str, user: Option<&str>) {
     assert_eq!(status, 200, "callback refused: {body}");
 }
 
+/// The login at `authorize_url` denied in the browser, as GGG's page
+/// sends one back: its redirect made with an `error` and no code, the
+/// state its own.
+pub fn deny(authorize_url: &str) {
+    let of = |name: &str| {
+        let query = authorize_url.split_once('?').expect("a query").1;
+        let pair = query
+            .split('&')
+            .find_map(|pair| pair.strip_prefix(&format!("{name}=")));
+        pair.unwrap_or_else(|| panic!("no {name} in {authorize_url}"))
+            .replace("%3A", ":")
+            .replace("%2F", "/")
+    };
+    let (status, _, body) = http_get(&format!(
+        "{}?error=access_denied&state={}",
+        of("redirect_uri"),
+        of("state")
+    ));
+    assert_eq!(status, 200, "callback refused: {body}");
+}
+
 /// The scripted mock login through a frontend binary (the mock-session
 /// skill's recipe): `acq auth --no-browser --json` under the isolation of
 /// `base` with `env` set last (a knob the daemon it starts reads), the

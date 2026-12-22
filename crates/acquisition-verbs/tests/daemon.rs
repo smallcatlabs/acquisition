@@ -43,7 +43,8 @@ use acquisition_verbs::jobs::{NO_RESULT, submit, wait};
 use acquisition_verbs::refresh::{quote, quote_within};
 use acquisition_verbs::ways::fault_words;
 use acquisition_verbs::{
-    Apply, Beside, Door, Fault, Frontend, Job, Opened, Refreshes, Round, RoundDocument,
+    Apply, Beside, Door, Fault, Frontend, Job, Opened, Refreshes, Round, RoundDocument, SignIn,
+    SignInDocument, SignedIn,
 };
 use harness::{
     Proc, Session, acqd_built, login_in_process, session, start_daemon_in_process,
@@ -841,6 +842,190 @@ async fn exits_idle(s: &Session, daemon: &mut Proc, mut reading: impl AsyncFnMut
     );
 }
 
+// ---- a window's login (C13, C232, C233) -------------------------------------
+
+/// [`Plain`], on a surface with a login of its own, as the window spells it.
+struct SignsIn;
+
+impl acquisition_verbs::ways::Spelling for SignsIn {
+    fn way(&self, way: &acquisition_verbs::refusal::Way) -> Option<String> {
+        Plain.way(way)
+    }
+    fn verb(&self, verb: &acquisition_verbs::ways::Verb) -> String {
+        Plain.verb(verb)
+    }
+    fn field(&self, field: &acquisition_verbs::ways::Field) -> Option<String> {
+        Plain.field(field)
+    }
+    fn act(&self, act: &acquisition_verbs::ways::Act<'_>) -> String {
+        Plain.act(act)
+    }
+    fn login(&self) -> Option<String> {
+        Some("click Sign in".into())
+    }
+}
+
+/// A click on Sign in, its link handed to an opener that says `handed`:
+/// the link, handed once.
+async fn sign_in(login: &mut SignIn, handed: Option<bool>) -> String {
+    let mut links = Vec::new();
+    login
+        .start(|link| {
+            links.push(link.to_string());
+            handed
+        })
+        .await
+        .expect("a login started");
+    assert_eq!(links.len(), 1, "{links:?}");
+    links.remove(0)
+}
+
+/// The login read until it is over: the account it signed in, where it
+/// did.
+async fn login_over(login: &mut SignIn) -> Option<SignedIn> {
+    let deadline = Instant::now() + harness::HANG;
+    loop {
+        let signed = login.read().await;
+        if !login.pending() {
+            return signed;
+        }
+        assert!(Instant::now() < deadline, "the login did not end");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+}
+
+/// A window's login at each state, one golden (`tests/fixtures/login.txt`),
+/// over one daemon, through the window's door from a world with no
+/// account: waiting, its link handed to a browser, to none that started
+/// and to none at all; denied in the browser; given up; signed in; and
+/// waiting on a daemon that stopped. Around it: a click while one waits
+/// starts and opens nothing; one given up is asked after no more, whatever
+/// becomes of its page; the one that succeeds answers the account, opened
+/// as a window reads one, its files made (C124), though nothing else ever
+/// opened it. The daemon's words for a denied login name the terminal's
+/// command and the window's reader is told theirs (C143). Regenerate with
+/// `ACQ_UPDATE_FIXTURES=1 cargo nextest run -p acquisition-verbs --test
+/// daemon a_windows_login_at_each_state`, then read the diff.
+#[tokio::test]
+async fn a_windows_login_at_each_state() {
+    let s = session("login-golden");
+    let _daemon = start_daemon_in_process(&s, &acqd_built()).await;
+    let window = window_door();
+    let mut login = window.sign_in();
+    assert_eq!(login.document(&SignsIn), None);
+    let mut states: Vec<(&str, SignInDocument)> = Vec::new();
+    let said = |login: &SignIn, link: &str| {
+        let mut said = login.document(&SignsIn).expect("a login to say");
+        if let Some(shown) = &mut said.link {
+            assert!(shown.contains(link), "{shown}");
+            *shown = shown.replace(link, "<link>");
+        }
+        said
+    };
+
+    let link = sign_in(&mut login, Some(true)).await;
+    states.push(("waiting", said(&login, &link)));
+    login
+        .start(|again| panic!("a second login was started: {again}"))
+        .await
+        .expect("the one that waits stands");
+    assert!(login.read().await.is_none());
+    assert_eq!(said(&login, &link), states[0].1);
+    harness::deny(&link);
+    assert!(login_over(&mut login).await.is_none());
+    states.push(("denied in the browser", said(&login, &link)));
+    login.clear();
+    assert_eq!(login.document(&SignsIn), None);
+
+    let link = sign_in(&mut login, Some(false)).await;
+    states.push(("waiting, no browser started", said(&login, &link)));
+    login.stop();
+    states.push(("given up", said(&login, &link)));
+    harness::approve(&link, Some("bob"));
+    assert!(login.read().await.is_none(), "a login given up is over");
+    assert_eq!(said(&login, &link), states.last().unwrap().1);
+
+    let link = sign_in(&mut login, None).await;
+    states.push(("waiting, none opened", said(&login, &link)));
+    harness::approve(&link, Some("alice"));
+    let signed = login_over(&mut login).await.expect("the account opened");
+    assert_eq!(signed.account.username(), "alice");
+    assert_eq!(signed.opened.account.username(), "alice");
+    states.push(("signed in", said(&login, &link)));
+
+    let link = sign_in(&mut login, Some(true)).await;
+    stopped(&window).await;
+    assert!(login_over(&mut login).await.is_none());
+    states.push(("the daemon stopped", said(&login, &link)));
+
+    // the facts a reader must find, so a blind regeneration fails
+    let doc = |name: &str| &states.iter().find(|(n, _)| *n == name).unwrap().1;
+    let ended = |name: &str| doc(name).ended.as_deref().unwrap_or_default();
+    assert_eq!(
+        ended("denied in the browser"),
+        "login failed: auth callback failed: the login was denied in the browser \
+         (access_denied); click Sign in to try again"
+    );
+    assert!(ended("given up").contains("still works until the daemon stops waiting"));
+    assert!(ended("signed in").ends_with("alice signed in"));
+    for (name, said) in &states {
+        let waits = name.starts_with("waiting");
+        assert_eq!(
+            (said.pending, said.link.is_some(), said.again.is_some()),
+            (waits, waits, waits),
+            "{name}: {said:?}"
+        );
+        let whole = serde_json::to_string(said).unwrap();
+        assert!(!whole.contains("acq auth"), "{name}: {whole}");
+    }
+    let actual: String = states
+        .iter()
+        .map(|(name, said)| {
+            format!(
+                "== {name} ==\n{}\n",
+                serde_json::to_string_pretty(said).unwrap()
+            )
+        })
+        .collect();
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/login.txt");
+    if std::env::var_os("ACQ_UPDATE_FIXTURES").is_some() {
+        std::fs::write(&path, &actual).unwrap();
+        return;
+    }
+    let expected = std::fs::read_to_string(&path).unwrap_or_default();
+    harness::same_text(
+        &expected,
+        &actual,
+        "crates/acquisition-verbs/tests/fixtures/login.txt",
+        "ACQ_UPDATE_FIXTURES=1 cargo nextest run -p acquisition-verbs --test daemon a_windows_login_at_each_state",
+    );
+}
+
+/// C233 and C3: a login nobody finishes, read at its pace by a window
+/// that stands open, ends at the daemon's own deadline, which the window
+/// says as the daemon does; from then on no reading contacts the daemon,
+/// and it exits idle.
+#[tokio::test]
+async fn a_daemon_exits_idle_while_a_window_whose_login_was_abandoned_is_read() {
+    let s = session("login-idle");
+    let env = [("ACQ_IDLE_SHUTDOWN", "3"), ("ACQ_LOGIN_WITHIN", "1")];
+    let mut daemon = start_daemon_in_process_with(&s, &acqd_built(), &env).await;
+    let mut login = window_door().sign_in();
+    sign_in(&mut login, Some(true)).await;
+    exits_idle(&s, &mut daemon, async || {
+        assert!(login.read().await.is_none());
+    })
+    .await;
+    let said = login.document(&SignsIn).expect("its end");
+    assert_eq!(
+        said.ended.as_deref(),
+        Some(
+            "login failed: the browser did not complete the login within 1 s; start the login again"
+        ),
+        "{said:?}"
+    );
+}
+
 // ---- the refreshes a window shows, those started elsewhere too (C233) ------
 
 /// An apply of two of the mock's tabs in Standard, submitted as `account`
@@ -1527,6 +1712,14 @@ async fn the_rounds_document_at_each_state() {
     // an account that is not logged in, and fails
     let _again = start_daemon_in_process(&s, &acqd_built()).await;
     let failed = to_its_end(&mut unfinished).await;
+    // where the surface has a login of its own, its way is said (C143)
+    let spelled = unfinished.document(&SignsIn).report.expect("a report");
+    assert_eq!(
+        Some(spelled.replace("click Sign in", "run `acq auth`")),
+        failed.report
+    );
+    assert!(spelled.contains("no session for account"), "{spelled}");
+    assert!(!spelled.contains("acq auth"), "{spelled}");
     let failure = frontend.result(e_id).await.unwrap();
     assert!(
         matches!(failure.outcome, Outcome::Failure { .. }),

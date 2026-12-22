@@ -151,6 +151,35 @@ pub trait Spelling {
     fn field(&self, field: &Field) -> Option<String>;
     /// `act` as this surface says it, joined to the cause before it.
     fn act(&self, act: &Act<'_>) -> String;
+    /// How this surface's reader signs in, where the surface has a login
+    /// of its own that is not the terminal's command, as a clause that
+    /// starts with its verb ("click ..."); none where a text's own command
+    /// is the reader's way, or a person's to be told ([`login_spelled`]).
+    fn login(&self) -> Option<String> {
+        None
+    }
+}
+
+/// The terminal's command that signs a person in, as a text of the
+/// daemon's or of this layer's names it, in the two forms they use: told
+/// to run it, and named alone.
+const LOGIN_COMMAND: [&str; 2] = ["run `acq auth`", "`acq auth`"];
+
+/// `text` with the terminal's login command as `spelling` says it (C143, a
+/// way on is a value each surface spells); whole where the surface has no
+/// login of its own. The daemon's refusals and a job's error are text on
+/// the wire with the command in them, so the command is what is found: a
+/// text that comes to name it otherwise is shown as written, and
+/// `a_login_is_spelled_as_the_windows_own` meets the daemon's real words.
+pub fn login_spelled(text: &str, spelling: &dyn Spelling) -> String {
+    let Some(way) = spelling.login() else {
+        return text.to_string();
+    };
+    LOGIN_COMMAND
+        .iter()
+        .fold(text.to_string(), |text, command| {
+            text.replace(command, &way)
+        })
 }
 
 /// A layer fault's words (C11, C116): the cause the fault says, and its
@@ -169,8 +198,8 @@ pub fn fault_words(fault: &Fault, spelling: &dyn Spelling) -> String {
         | Fault::Unresponsive(_)
         | Fault::Transport(_)
         | Fault::Other(_)
-        | Fault::Spend(_)
-        | Fault::Daemon(_) => fault.to_string(),
+        | Fault::Spend(_) => fault.to_string(),
+        Fault::Daemon(_) => login_spelled(&fault.to_string(), spelling),
         Fault::NoAccounts { next, .. } => {
             format!("{fault}{}", spelling.act(&Act::FirstLogin { next }))
         }
@@ -400,6 +429,9 @@ pub fn asked(fault: &Fault, spelling: &dyn Spelling) -> (String, Asked) {
         fn act(&self, act: &Act<'_>) -> String {
             self.asked.borrow_mut().acts += 1;
             self.inner.act(act)
+        }
+        fn login(&self) -> Option<String> {
+            self.inner.login()
         }
     }
     let recording = Recording {
