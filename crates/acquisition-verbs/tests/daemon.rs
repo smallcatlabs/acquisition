@@ -1004,16 +1004,21 @@ async fn a_windows_login_at_each_state() {
 /// C233 and C3: a login nobody finishes, read at its pace by a window
 /// that stands open, ends at the daemon's own deadline, which the window
 /// says as the daemon does; from then on no reading contacts the daemon,
-/// and it exits idle.
+/// nor does one of a login given up, read beside it, and it exits idle.
 #[tokio::test]
 async fn a_daemon_exits_idle_while_a_window_whose_login_was_abandoned_is_read() {
     let s = session("login-idle");
     let env = [("ACQ_IDLE_SHUTDOWN", "3"), ("ACQ_LOGIN_WITHIN", "1")];
     let mut daemon = start_daemon_in_process_with(&s, &acqd_built(), &env).await;
-    let mut login = window_door().sign_in();
+    let window = window_door();
+    let mut given_up = window.sign_in();
+    sign_in(&mut given_up, Some(true)).await;
+    given_up.stop();
+    let mut login = window.sign_in();
     sign_in(&mut login, Some(true)).await;
     exits_idle(&s, &mut daemon, async || {
         assert!(login.read().await.is_none());
+        assert!(given_up.read().await.is_none());
     })
     .await;
     let said = login.document(&SignsIn).expect("its end");

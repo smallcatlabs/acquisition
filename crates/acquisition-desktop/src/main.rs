@@ -36,8 +36,8 @@
 //!   its Stop, and at its end its report until it is dismissed
 //!   (`acquisition_verbs::Refreshes`). The window contacts the daemon at a
 //!   click, to follow an open refresh or a pending login, and to look for
-//!   a refresh as it opens and when the facts move; at no other time, so it never keeps a daemon
-//!   from its idle exit (C3). Every contact is through the window's door
+//!   a refresh as it opens and when the facts move; at no other time, so
+//!   it never keeps a daemon from its idle exit (C3). Every contact is through the window's door
 //!   (`Frontend::window`, C233): `acq`'s use door whole, which starts
 //!   `acqd` where none runs, unless the `acqd` beside the program is no
 //!   longer the file it was when the window opened, which is said and
