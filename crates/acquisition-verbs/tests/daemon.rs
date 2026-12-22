@@ -1580,7 +1580,9 @@ async fn the_rounds_document_at_each_state() {
     assert_eq!(seen.report, doc("landed").report);
     assert_eq!(
         seen.landed.as_deref(),
-        Some("left: Update, with Standard (pc) chosen, says what is left")
+        Some(
+            "left: this window cannot say, as it did not start this refresh; to refresh what is left, choose Standard (pc) and click Update"
+        )
     );
     let seen = doc("started elsewhere, open");
     assert_eq!(seen.progress, doc("open, read").progress);

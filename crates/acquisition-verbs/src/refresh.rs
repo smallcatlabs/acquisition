@@ -1389,7 +1389,8 @@ impl Round {
                 let (way, league) = self.left.as_ref()?;
                 let way = spelling.way(way)?;
                 Some(format!(
-                    "left: {way}, with {league} chosen, says what is left"
+                    "left: this window cannot say, as it did not start this refresh; \
+                     to refresh what is left, choose {league} and click {way}"
                 ))
             }),
             again: open.then_some(match self.fault {
