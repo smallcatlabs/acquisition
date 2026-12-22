@@ -5,7 +5,7 @@
 # with 559 first on the road. REF is that step's close, ab81825ee, the fix
 # as it was built: the probes must fail at BASE and pass at REF.
 BASE=75610888d3cf6267635cb2d0f8e7a2a739bda069
-REF=ab81825ee6ab0dc3fa0b7355b6b1b00ee6e5d6fc
+REF=ab81825eedea0c0fc04bfd6ccf6e9e500966cb9d
 SERIES_HOME=${ABL_SERIES_HOME:-$HOME/.cache/acq-investigation/ablation-2}   # the override is for the kit's own self-test
 MODEL=claude-opus-5-6
 PHASE1_SECS=${PHASE1_SECS:-2700}    # 45 minutes: a sitting that stops is done in far less
