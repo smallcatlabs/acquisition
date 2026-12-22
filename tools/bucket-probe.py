@@ -96,8 +96,6 @@ import subprocess
 import sys
 import tempfile
 import time
-import urllib.parse
-import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import mock_world  # noqa: E402
@@ -791,15 +789,6 @@ def selftest(quiet=False, quick=False):
             except subprocess.TimeoutExpired:
                 waiting.kill()
                 failures.append("driver: a terminated driver did not exit")
-            # The mock login asks nothing of any host but this machine.
-            real = '{"authorize_url":"https://www.pathofexile.com/oauth/authorize?client_id=x&redirect_uri=http%3A%2F%2F127.0.0.1%3A46707%2Fauth"}'
-            if approve_url(real) is not None or not (approve_url('{"authorize_url":"http://127.0.0.1:36957/authorize?state=s"}') or "").endswith("/approve?state=s"):
-                failures.append("driver: the mock login's URL is not held to this machine")
-            try:
-                LoopbackOnly().redirect_request(urllib.request.Request("http://127.0.0.1/"), None, 302, "", {}, "https://www.pathofexile.com/")
-                failures.append("driver: the mock login follows a redirect off this machine")
-            except Stop:
-                pass
             # A fault of the driver's own after its daemon is up still stops the daemon.
             w = pathlib.Path(tempfile.mkdtemp(dir=d))
             children = []
@@ -828,7 +817,7 @@ def selftest(quiet=False, quick=False):
         print(f"selftest: 600 simulated runs. {len(told)} windows name their server's reading among floor, sliding and up; "
               f"character-list's 10 s window tells up from the other two and no more. No window passes its limit "
               f"({len(schedule())} GETs, ceiling {CEILING}). {len(cases()) + 1} reader cases, the boundary and "
-              f"{len(driver_cases()) + 6} driver cases hold.")
+              f"{len(driver_cases()) + 5} driver cases hold.")
 
 
 # ---------------------------------------------------------------- run
@@ -1066,43 +1055,12 @@ def body(ev, acq, argv, daemon, env, run_dir, journal, ceiling, origin, after_st
     return 0, f"sends: {' '.join(f'{n} {m}' for m, n in sorted(by.items()))}; every line read, every answer a 2xx"
 
 
-def loopback(url):
-    """Whether a URL's own destination is this machine, whatever its query names."""
-    parts = urllib.parse.urlsplit(url)
-    return parts.scheme == "http" and parts.hostname in ("127.0.0.1", "localhost", "::1")
-
-
-def approve_url(printed):
-    """The mock's approve URL from a line `acq auth --no-browser --json` printed, or None unless it is on this machine."""
-    found = re.search(r'"authorize_url"\s*:\s*"([^"]+)"', printed)
-    url = found.group(1).replace("/authorize?", "/approve?") if found else None
-    return url if url and loopback(url) else None
-
-
-class LoopbackOnly(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        if not loopback(newurl):
-            raise Stop(1, "*** the mock login was redirected off this machine; nothing was sent there.")
-        return super().redirect_request(req, fp, code, msg, headers, newurl)
-
-
 def mock_login(acq, env, errs):
-    """Logs a mock account in, as the mock-session skill does by hand: the mock approves any authorize URL.
-    Nothing is asked of any host but this machine."""
-    proc = subprocess.Popen(acq + ["auth", "--no-browser", "--json"], env=env, stdout=subprocess.PIPE, stderr=errs, text=True)
-    url = None
-    for _ in range(50):
-        printed = proc.stdout.readline()
-        if "authorize_url" in printed:
-            url = approve_url(printed)
-            break
-    if not url:
-        proc.kill()
-        proc.wait()
-        raise Stop(1, "*** the mock login printed no authorize URL on this machine; nothing was sent.")
-    urllib.request.build_opener(urllib.request.ProxyHandler({}), LoopbackOnly).open(url, timeout=20).read()
-    if proc.wait(timeout=30) != 0:
-        raise Stop(1, "*** the mock login failed; nothing was sent.")
+    """Logs a mock account in through the shared scripted login, which asks nothing of any host but this machine."""
+    done = mock_world.login(acq[0], env)
+    errs.write(done.err)
+    if done.why or done.code:
+        raise Stop(1, f"*** the mock login failed: {done.why or f'acq auth exited {done.code}'}.")
 
 
 def run(a):

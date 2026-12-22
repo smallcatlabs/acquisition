@@ -167,21 +167,9 @@ if [ -z "$windows" ]; then
     echo "release-smoke: symlinked acq ok"
 fi
 
-# 4. Mock login → status → stop. The login prints its URL and waits for
-# the mock's approval, which redirects to the daemon's callback (-L).
-"$dir/acq$exe" auth --no-browser --json >"$work/auth.out" 2>"$work/auth.err" &
-auth=$!
-url=
-for _ in $(seq 100); do
-    url=$(head -n 1 "$work/auth.out" 2>/dev/null | jq -r '.authorize_url // empty' 2>/dev/null || true)
-    [ -n "$url" ] && break
-    kill -0 "$auth" 2>/dev/null || break
-    sleep 0.1
-done
-[ -n "$url" ] || fail "acq auth printed no authorize_url: $(cat "$work/auth.out" "$work/auth.err")"
-approve=$(sed 's#/authorize?#/approve?#' <<<"$url")
-curl -sfL --max-time 20 "$approve" >/dev/null || fail "the mock's approval did not complete"
-wait "$auth" || fail "acq auth exited non-zero: $(cat "$work/auth.out" "$work/auth.err")"
+# 4. Mock login → status → stop.
+python3 -I "$mock_world" login "$dir/acq$exe" >"$work/auth.out" 2>"$work/auth.err" \
+    || fail "the mock login: $(cat "$work/auth.out" "$work/auth.err")"
 status=$("$dir/acq$exe" daemon status --json)
 jq -e '.running == true and .compatible == true and .provider == "mock"' >/dev/null <<<"$status" \
     || fail "after the login the daemon is not a running, compatible mock: $status"

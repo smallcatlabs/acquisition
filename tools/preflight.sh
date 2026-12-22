@@ -395,29 +395,10 @@ stop_daemon() {
     end_lifetime
 }
 
-# mock_login <user>: the scripted mock login (the mock-session skill), its
-# answer in auth.json and auth.err. The caller owns the lifetime it runs
+# mock_login <user>: the scripted mock login (`tools/mock_world.py`), its
+# output in auth.json and auth.err. The caller owns the lifetime it runs
 # under.
 mock_login() {
-    local auth_pid url= approve
-    "$ACQ" auth --no-browser --json >"$RUN_DIR/auth.json" 2>"$RUN_DIR/auth.err" &
-    auth_pid=$!
-    for _ in $(seq 1 50); do
-        url=$(jq -r '.authorize_url // empty' "$RUN_DIR/auth.json" 2>/dev/null | head -1 || true)
-        [ -n "$url" ] && break
-        sleep 0.1
-    done
-    if [ -z "$url" ]; then
-        kill "$auth_pid" 2>/dev/null || true
-        echo "the mock login printed no authorize_url (auth.json, auth.err)" >&2
-        return 1
-    fi
-    # unquoted on purpose: bash 3.2 keeps a quoted replacement's backslash
-    approve=${url/\/authorize?/\/approve?}
-    if ! curl -sL "$approve&user=$1" >/dev/null; then
-        kill "$auth_pid" 2>/dev/null || true
-        echo "the mock login's approval was refused ($approve)" >&2
-        return 1
-    fi
-    wait "$auth_pid" || { echo "the mock login did not complete (auth.json, auth.err)" >&2; return 1; }
+    python3 -I "$here/tools/mock_world.py" login "$ACQ" --user "$1" >"$RUN_DIR/auth.json" 2>"$RUN_DIR/auth.err" ||
+        { echo "the mock login did not complete (auth.json, auth.err)" >&2; return 1; }
 }

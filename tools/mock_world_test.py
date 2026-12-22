@@ -5,6 +5,7 @@ says what environment it was given. No daemon and no build; under a second.
 
     python3 -I tools/mock_world_test.py        # `tools/arch-check.sh` runs it (check 19)
 """
+import http.server
 import importlib.util
 import json
 import os
@@ -12,6 +13,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import threading
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SEAT = os.path.join(HERE, "..", ".claude", "skills", "seat")
@@ -98,6 +100,67 @@ def the_tools(work):
           "a leftover reaches no server of a seat's MCP door, and a host's configuration moves no world")
 
 
+# ---- the login -----------------------------------------------------------------
+
+ACQ = """
+import urllib.request
+mode, url = os.environ["ZZ_MODE"], os.environ["ZZ_URL"]
+if mode == "ends":
+    sys.exit("no daemon")
+print(json.dumps({"authorize_url": url}), flush=True)
+if mode == "waits":
+    sys.stdin.close()
+    import time
+    time.sleep(30)
+print(json.dumps({"username": "u"}))
+"""
+
+
+def the_login(work):
+    asked = []
+
+    class Mock(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            asked.append(self.path)
+            self.send_response(302 if "off=1" in self.path else 200)
+            if "off=1" in self.path:
+                self.send_header("Location", "https://elsewhere.invalid/")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        def log_message(self, *_):
+            pass
+
+    mock = http.server.HTTPServer(("127.0.0.1", 0), Mock)
+    threading.Thread(target=mock.serve_forever, daemon=True).start()
+    acq = program(os.path.join(work, "acq"), ACQ)
+    here = f"http://127.0.0.1:{mock.server_port}/authorize?state=s"
+
+    def login(mode, url=here, **more):
+        asked.clear()
+        return mock_world.login(acq, dict(os.environ, ZZ_MODE=mode, ZZ_URL=url), **more)
+
+    done = login("ok", user="Alice#1234")
+    check(done.code == 0 and not done.why and '"username"' in done.out and asked == ["/approve?state=s&user=Alice%231234"],
+          "a login is approved at the mock for the user it names, and says what acq said")
+    done = login("ends")
+    check(done.code == 1 and "ended without printing" in done.why and "no daemon" in done.err,
+          "a login whose acq ends first says so, with acq's own words")
+    done = login("waits", deadline=0.5)
+    check("did not finish" in done.why and done.code != 0, "a login that never finishes is ended at its deadline")
+    done = login("waits", "https://www.pathofexile.com/oauth/authorize?redirect_uri=http%3A%2F%2F127.0.0.1%3A1%2F")
+    check("not on this machine" in done.why and not asked, "an authorize URL off this machine is asked nothing")
+    done = login("waits", here + "&off=1")
+    check("redirected off this machine" in done.why and len(asked) == 1, "a redirect off this machine is not followed")
+    told = subprocess.run([sys.executable, "-I", os.path.join(HERE, "mock_world.py"), "login", acq, "--user", "u"],
+                          env=dict(os.environ, ZZ_MODE="ok", ZZ_URL=here), capture_output=True, text=True)
+    failed = subprocess.run([sys.executable, "-I", os.path.join(HERE, "mock_world.py"), "login", acq],
+                            env=dict(os.environ, ZZ_MODE="ends", ZZ_URL=here), capture_output=True, text=True)
+    check(told.returncode == 0 and told.stdout.count("\n") == 2 and failed.returncode == 1 and "ended without" in failed.stderr,
+          "a shell's login has acq's output and exit")
+    mock.shutdown()
+
+
 if __name__ == "__main__":
     for name in [k for k in os.environ if k.startswith("ACQ_")]:
         del os.environ[name]
@@ -105,4 +168,5 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory(prefix="mock-world-") as scratch:
         the_environment(scratch)
         the_tools(scratch)
+        the_login(scratch)
     sys.exit(f"mock_world_test: {len(fails)} failed" if fails else 0)

@@ -24,7 +24,7 @@ head is printed and the row says `head`. `--out NAME` also writes stdout to WORL
 the one knob a README line puts before a command, the daemon's idle time, on that command alone.
 The MCP door, seat-mcp.py, takes the same WORLD and BIN and runs in a world this script made.
 """
-import argparse, csv, datetime, hashlib, json, os, re, shutil, sqlite3, subprocess, sys, time, urllib.parse, urllib.request
+import argparse, csv, datetime, hashlib, json, os, re, shutil, sqlite3, subprocess, sys, time, urllib.parse
 
 # The mock world's definition: beside this door in a world, where `setup` puts it, else the repository's.
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -178,57 +178,15 @@ LOGIN_DEADLINE = 60.0
 
 def login(user, extra=(), task="login"):
     """The scripted login, logged as a call of its own: the command as a person would type it, the knob
-    it carried, its exit and output, so a report can cite it. One deadline covers the wait for the
-    authorize URL and, after the approval, the login's finish; a reader thread feeds the lines, so half a
-    line or no line ends the same way — the login killed, and the row saying why."""
+    it carried, its exit and output, so a report can cite it. One that does not finish by LOGIN_DEADLINE is
+    killed, and the row says why."""
     if not daemon():
         sys.exit("seat: this world has no daemon (setup without --daemon), so it has no login")
-    import queue, threading
     words = list(extra) + ["acq", "auth", "--no-browser", "--json"]
     t0 = time.perf_counter()
-    p = subprocess.Popen([exe("acq"), "auth", "--no-browser", "--json"], env=env(extra), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-    lines = queue.Queue()
-
-    def pump():
-        for line in p.stdout:
-            lines.put(line)
-        lines.put(None)
-
-    threading.Thread(target=pump, daemon=True).start()
-    deadline = time.monotonic() + LOGIN_DEADLINE
-    url, out, why, ended = None, "", "", False
-    while url is None and not ended:
-        try:
-            line = lines.get(timeout=max(0.0, deadline - time.monotonic()))
-        except queue.Empty:
-            why = f"no authorize_url within {LOGIN_DEADLINE:g} s; killed"
-            break
-        if line is None:
-            ended, why = True, "acq auth ended without printing an authorize_url"
-            break
-        out += line
-        m = re.search(r'"authorize_url"\s*:\s*"([^"]+)"', line)
-        if m:
-            url = m.group(1)
-    if url:
-        try:
-            urllib.request.urlopen(url.replace("/authorize?", "/approve?") + f"&user={user}", timeout=30).read()
-            p.wait(timeout=LOGIN_DEADLINE)
-        except (OSError, subprocess.TimeoutExpired) as e:
-            why = f"the login did not finish ({e}); killed"
-    if p.poll() is None:
-        p.kill()
-        p.wait()
-    while True:  # the rest of stdout, which the pump ends with None once the process has exited
-        try:
-            line = lines.get(timeout=5)
-        except queue.Empty:
-            break
-        if line is None:
-            break
-        out += line
-    err = p.stderr.read() + (f"\nseat: {why}" if why else "")
-    code = "timeout" if why else p.returncode
+    done = mock_world.login(exe("acq"), env(extra), user, LOGIN_DEADLINE)
+    out, err = done.out, done.err + (f"\nseat: {done.why}" if done.why else "")
+    code = "timeout" if done.why else done.code
     wall = round((time.perf_counter() - t0) * 1000)
     ob, eb = len(out.encode()), len(err.encode())
     n = log([task, json.dumps(list(extra) + ["auth", "--no-browser", "--json"]), code, ob, eb, wall, "whole", f"login {user}: the door approved the mock's page"],

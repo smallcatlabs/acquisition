@@ -55,14 +55,12 @@ and an apply runs over the mock's own world. Its table is
 ## Log in without a browser
 
 ```sh
-acq auth --no-browser --json > "$ACQ_STORE_DIR.auth.json" &   # writes {"authorize_url": …}; wait until it does
-curl -sL "$(sed -n 's/.*"authorize_url":"\([^"]*\)".*/\1/p' "$ACQ_STORE_DIR.auth.json" | sed 's|/authorize?|/approve?|')"   # add &user=NAME for a second account
+python3 -I tools/mock_world.py login ./target/debug/acq   # --user NAME for a second account
 ```
 
-`-L` is required: approve 302-redirects to the daemon's callback, and
-without following it the login never completes (the login's own
-profile job must land the account uuid). Any username is accepted;
-policies count per username, so two accounts are one login apart.
+It runs `acq auth`, approves its URL at the mock and exits as `acq`
+does. Any username is accepted; policies count per username, so two
+accounts are one login apart.
 
 ## Open the web UI
 
