@@ -1,5 +1,5 @@
-// The account's name, the login and the refreshes: their lines, their buttons and the
-// page's one timer (`page.rs`, each script owns one thing). Sign in is
+// The account's name, the login and the refreshes: their lines, their
+// buttons and the page's one timer (`page.rs`, each script owns one thing). Sign in is
 // the program's `acq auth`, whose link the program opens in the
 // person's own browser, never this page. Update is its `acq refresh
 // --apply` for the league the window stands in (one round a click),
