@@ -1022,11 +1022,12 @@ impl Opened {
 /// end read, each one call, in the terminal's sentences. It computes
 /// nothing the apply, the wait and the cancel do not: it calls them.
 ///
-/// It holds no connection between calls (C233, a window asks the daemon
-/// nothing while it watches no refresh): a reading observes the daemon,
-/// never starts one, and a round that is over, or that submitted nothing,
-/// contacts none. Its job is the daemon's, which outlives the round
-/// (C27, a client that disappears leaves its jobs running).
+/// It holds no connection between calls (C233, a window holds none): a
+/// reading observes the daemon, never starts one, and a round that is
+/// over, or that submitted nothing, contacts none; when a window looks for
+/// a round it did not submit is [`crate::refreshes`]'s. Its job is the
+/// daemon's, which outlives the round (C27, a client that disappears
+/// leaves its jobs running).
 ///
 /// One it did not submit ([`Round::found`]) is read, stopped and ended the
 /// same, and leaves out what only its submitter knows.

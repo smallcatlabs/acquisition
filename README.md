@@ -123,11 +123,12 @@ account's sync policy compiled and applied, one refresh a click, its
 progress and its end said under the bar in the terminal's words, with
 Stop to cancel it. A click starts a refresh, and the daemon where none
 runs, as `acq` does. A refresh your agent or a terminal started shows
-there too, with its own Stop, and its report until you dismiss it: as
-the window opens, once something it fetched lands, or when you click
-Update. The window contacts the daemon at those times and while a
-refresh it shows is open, and at no other, so it never keeps an unused
-daemon running. Closing the window stops no refresh. The list redraws by
+there too, with its own Stop. The window looks for one as it opens, when
+something new lands in the store, at each click on Update, and while a
+refresh it shows is open; one that begins and ends between two looks
+shows only as changes in the list. Its report stays until you dismiss it
+or an Update is accepted. The window contacts the daemon at those times
+and no other, so it never keeps an unused daemon running. Closing the window stops no refresh. The list redraws by
 itself within seconds of the store changing, whoever changed it: it
 stays scrolled where you left it, though items that come or go above
 move the rows you see, and your pick stays while the item is still in
