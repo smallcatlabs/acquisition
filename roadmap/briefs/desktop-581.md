@@ -45,10 +45,10 @@ no account on disk the window opens on Sign in where it refused.
    page already open still works until the daemon's deadline.
 4. **One answer shape, one timer.** `POST /login`, `POST /login/stop` and
    the reading answer the shape the update routes answer, with `login`
-   and the account's name in it; `again` is the soonest of either. So
-   the reading is `GET /update`, and the design's `GET /login` is not
-   built: a second timer would need its own copy of the rules on late
-   and lost answers, which took #578 and #579 their reviews to settle.
+   and the account's name in it. So the reading is `GET /update`, which
+   departs from the design's section 2.7 and its `GET /login`: a second
+   timer would need its own copy of the rules on late and lost answers,
+   which took #578 and #579 their reviews to settle.
 5. **Sign in is always in the bar.** Whether a session lives is the
    daemon's to know, and C233 forbids asking; a list of the refusals
    that offer it would miss a login that died under a refresh. The
@@ -67,27 +67,20 @@ no account on disk the window opens on Sign in where it refused.
    named that the store does not hold, and several with none named, are
    refused at the start as today.
 
-**Open: the design does not settle these, and a player would notice.**
-The build waits on them.
-
-9. **A login as another account than the window's.** Recommended: the
-   window stands in it. The address names no account, so the league and
-   the searches stay and the list is the new account's; the pick goes
-   with its item. The bar lets go of the old account's refreshes, which
-   run on (C27), and the line says who is logged in. The other answer
-   keeps the window where it is and says the login was another's.
-10. **The next launch, with two accounts on disk**, is refused at a
-    terminal for want of `--account`, whichever answer 9 has: a person
-    with no terminal is shut out by a second login. Recommended: this
-    step leaves it, says it at the close, and files it; a chooser is the
-    account switcher the design declines, and a remembered account is
-    declined in `decisions/frontends.md`.
-11. **The deadline's words are the daemon's** and end "run `acq auth`
-    again", which a window's reader cannot do. The verbs are handed text
-    with no kind, so only the daemon can fix it. Recommended: its words
-    become "start the login again", one string, no change to the flow or
-    the wire, and the tests that pin them follow. Else the window
-    shows them as they are.
+9. **A login as another account moves the window to it.** The address
+   names no account, so the league and the searches stay and the list is
+   the new account's; the pick goes with its item. The bar lets go of
+   the old account's refreshes, which run on (C27). A line says who
+   signed in, from the login's own success, and never that they still
+   are.
+10. **How to sign in is a value each surface spells** (C143, reworded
+    before the code). The verbs' ways on carry it typed. The daemon's
+    refusals are text that names the terminal's command: where a surface
+    has a login of its own, one function in the verbs puts its spelling
+    in that command's place; every other surface shows the text whole.
+11. **The daemon's words at the login's deadline** end "start the login
+    again": that string alone, in a commit of its own; the flow and the
+    wire stay.
 
 ## Find first
 
@@ -111,6 +104,9 @@ The build waits on them.
   `a_daemon_exits_idle_while_a_window_whose_login_was_abandoned_is_read`,
   for a deadline met and for a login given up.
 - `acq auth`'s tests and goldens pass unchanged but for decision 11.
+- An Update refused for no session, a refresh that failed for none and a
+  login denied in the browser say Sign in at the window, and the
+  terminal's command at the terminal.
 - Program tests: each route's answer; a window with no account opens,
   reaches no daemon before a click, and stands in the account after; a
   login as the window's own account changes nothing drawn; decision 9;
@@ -131,6 +127,7 @@ The build waits on them.
 
 ## Not in scope
 
+- The next launch with two accounts on disk, refused as today: #612.
 - A logout, an account switcher, anything that stops a daemon.
 - The policy editor (#302): after a first login the window still names
   `acq policy` as the first step.
