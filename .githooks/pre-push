@@ -26,6 +26,12 @@
 # history only). A shallow clone cannot read every commit it pushes, so
 # a push to `main` from one is refused until it fetches the whole
 # history. Each name in a printed command is quoted for the shell.
+#
+# It also refuses a push to `main` that adds a step's close which does not
+# name its reviews, by the commit-msg hook's own rule
+# (`unreviewed-closes`): `git commit-tree` runs no hook, and commits are
+# made again with it here. Only what the push adds to a tip this clone
+# holds is read, since a close older than the rule is history.
 # Enable with: git config core.hooksPath .githooks
 
 remote="$1"
@@ -40,6 +46,7 @@ q() {
 shallow=$(git rev-parse --is-shallow-repository 2>/dev/null)
 bad=''
 ways=''
+closes=''
 while read -r local_ref local_sha remote_ref remote_sha; do
   [ "$remote_ref" = refs/heads/main ] || continue
   zero_only "$local_sha" && continue  # a deletion carries no commit
@@ -64,7 +71,18 @@ while read -r local_ref local_sha remote_ref remote_sha; do
   # refused, never passed as clean.
   found=$("$(dirname "$0")/claude-committers" "$range")
   case $? in
-    0) continue ;;
+    0)
+      [ -n "$base" ] || continue
+      found=$("$(dirname "$0")/unreviewed-closes" "$range")
+      case $? in
+        0) ;;
+        1) closes="$closes$found
+" ;;
+        *)
+          echo "pre-push: a step's close names its outside reviews, and the commits this push adds to main could not be read for them, for the reason printed above. Put that right, then push again." >&2
+          exit 1 ;;
+      esac
+      continue ;;
     1) ;;
     *)
       {
@@ -96,7 +114,15 @@ while read -r local_ref local_sha remote_ref remote_sha; do
   fi
 done
 
-[ -z "$bad" ] && exit 0
+if [ -n "$closes" ]; then
+  {
+    echo "pre-push: a step's close names its outside reviews, and this push to main carries one that does not:"
+    printf '%s' "$closes"
+    echo "Write that commit's message again with the line (git commit --amend where it is the last commit), then push again."
+  } >&2
+fi
+[ -z "$bad$closes" ] && exit 0
+[ -z "$bad" ] && exit 1
 {
   echo "pre-push: main takes no commit whose committer is Claude, and this push to main carries:"
   printf '%s' "$bad"

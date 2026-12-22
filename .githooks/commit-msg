@@ -24,10 +24,11 @@
 # cherry-pick and a rebase's replay, where a sha that the replay changed
 # is refused. Under `--amend` `HEAD` is the commit being replaced, and git
 # does not tell this hook so: a close that names the commit it amends
-# passes here. That one, a commit made by `git commit-tree`, which runs no
-# hook, and one made past the hooks are seen by CI's committer check
-# (`tools/committer-check.sh`), by `unreviewed-closes`, which runs this
-# file with the commit's parent as the second argument.
+# passes here, and `git commit-tree` runs no hook. The pre-push hook
+# refuses both on their way to `main`, and CI's committer check
+# (`tools/committer-check.sh`) reports one pushed past the hooks. Each
+# reads by `unreviewed-closes`, which runs this file with the commit's
+# parent as the second argument.
 # Enable with: git config core.hooksPath .githooks
 
 msg_file="$1"

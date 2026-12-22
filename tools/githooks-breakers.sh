@@ -12,7 +12,8 @@
 # written as `Assisted-by:`. In a person's shell (`CLAUDECODE` unset) the
 # hooks only rewrite that line, and a commit naming no assistant lands.
 # In either shell a step's close that names no saved review, and gives no
-# reason for having none, is refused.
+# reason for having none, is refused; one made by `git commit-tree`, which
+# runs no hook, is refused at its push to `main`.
 #
 # git runs `commit-msg` for a commit and a merge but never for a revert
 # or a cherry-pick, which `prepare-commit-msg` holds, so the revert's
@@ -225,6 +226,16 @@ push_case 'on main: the way on lands'                     landed  refs/heads/mai
 push_case 'from another checkout: the way on lands'       landed  refs/heads/main "git checkout -qb cloud && echo x >>f && $CLOUD git commit -qam 'a cloud change' && git checkout -q main && bash -c '$WAY' _ cloud:main && [[ \$(git log -1 --format=%cn) == breaker ]]"
 push_case 'to a remote path with a space: the way on lands'  landed  refs/heads/main "ln -s \"\$PWD.git\" \"\$PWD sp.git\" && echo x >>f && $CLOUD git commit -qam 'a cloud change' && bash -c '$WAY' _ main \"\$PWD sp.git\" && grep -qF \"'\$PWD sp.git'\" \"\$HOME_OUT.sh\" && [[ \$(git log -1 --format=%cn) == breaker ]]"
 push_case 'to a remote with no main: the way on lands'    landed  refs/heads/main "echo x >>f && $CLOUD git commit -qam 'a cloud change' && bash -c '$WAY' _ main && [[ \$(git log -1 --format=%cn) == breaker ]]" 'git push -q origin :main'
+
+echo '== a push to main: a step'"'"'s close made where no hook ran'
+# git commit-tree runs no hook, so the push is the first to read its close.
+REFUSAL="pre-push: a step's close names its outside reviews"
+PUSH_TREE='c=$(git commit-tree -p HEAD -m "close: a step" -m "$line" -m "Step: a-step" "HEAD^{tree}") && git update-ref refs/heads/main "$c" &&'
+push_case 'a close by commit-tree naming no review'       refused refs/heads/main "line=reviewed && $PUSH_TREE git push -q origin main" true 'Review: <sha>'
+push_case 'the refusal names the close'                   refused refs/heads/main "line=reviewed && $PUSH_TREE git push -q origin main" true ' close: a step'
+push_case 'an unnamed close under a later commit'         refused refs/heads/main "line=reviewed && $PUSH_TREE echo x >>f && git commit -qam after && git push -q origin main" true ' close: a step'
+push_case 'a close by commit-tree naming its review'      landed  refs/heads/main "$SAVE && line=\"Review: \$(git rev-parse HEAD)\" && $PUSH_TREE git push -q origin main"
+push_case 'a push whose messages cannot be read'          refused refs/heads/main 'echo x >>f && git commit -qam "a person" && TMPDIR=/nonexistent git push -q origin main' true 'could not be read'
 
 # ---- CI's committer check (C186: what slips past the hook) ----------------
 # `tools/committer-check.sh <before> <after>`, as the Committer workflow
