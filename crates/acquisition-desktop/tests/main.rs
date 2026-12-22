@@ -5,6 +5,7 @@
 mod harness;
 
 mod launch;
+mod login;
 mod served;
 mod update;
 mod window;

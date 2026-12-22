@@ -117,28 +117,40 @@ that reads an account's store or submits a job need `--account`.
 `acq-desktop` shows one account's items in a window of their own, laid
 out as acquisition-qt lays them out: the search form, the items listed
 by tab or by item, and the picked item's card. It reads what has been
-fetched into the store on this computer and writes nothing to it. Its
-Update button is `acq refresh --apply` for the league on screen: the
-account's sync policy compiled and applied, one refresh a click, its
-progress and its end said under the bar in the terminal's words, with
-Stop to cancel it. A click starts a refresh, and the daemon where none
-runs, as `acq` does. A refresh your agent or a terminal started shows
-there too, with its own Stop. The window looks for one as it opens, when
-something new lands in the store, at each click on Update, and while a
-refresh it shows is open; one that begins and ends between two looks
-shows only as changes in the list. Its report stays until you dismiss it
-or an Update is accepted. The window contacts the daemon at those times
-and no other, so it never keeps an unused daemon running. Closing the window stops no refresh. The list redraws by
-itself within seconds of the store changing, whoever changed it: it
-stays scrolled where you left it, though items that come or go above
-move the rows you see, and your pick stays while the item is still in
-the league. The window does not log in, set a sync policy, price or
-render the shop; `acq` does.
-Log in and refresh a league first: where the store holds no league,
-the window says so and gives the command that shows the account's sync
-policy, the first step. A window left open across an update of
-Acquisition says to close it and open it again before it reaches a
-daemon.
+fetched into the store on this computer, and writes to it only the
+files a login needs. Its Update button is `acq refresh --apply` for the
+league on screen: the account's sync policy compiled and applied, one
+refresh a click, its progress and its end said under the bar in the
+terminal's words, with Stop to cancel it. A click starts a refresh, and
+the daemon where none runs, as `acq` does.
+
+Its Sign in button is `acq auth`: it asks your system to open GGG's
+login page in your own browser, shows the link in case no page appears,
+and says it is waiting. When the login succeeds the window says who
+signed in and shows that account, whichever it showed before; a refresh
+of the other account runs on. Stop waiting gives the login up, though a
+page already open for it still works until the daemon stops waiting,
+five minutes after the click. With no account on this computer the
+window opens on Sign in.
+
+A refresh your agent or a terminal started shows there too, with its
+own Stop. The window looks for one as it opens, when something new
+lands in the store, at each click on Update, and while a refresh it
+shows is open; one that begins and ends between two looks shows only as
+changes in the list. Its report stays until you dismiss it or an Update
+is accepted. The window contacts the daemon at those times and while a
+login waits, and at no other, so it never keeps an unused daemon
+running. Closing the window stops no refresh.
+
+The list redraws by itself within seconds of the store changing,
+whoever changed it: it stays scrolled where you left it, though items
+that come or go above move the rows you see, and your pick stays while
+the item is still in the league. The window does not set a sync policy,
+price or render the shop; `acq` does. Refresh a league from the
+terminal first: where the store holds no league, the window says so and
+gives the command that shows the account's sync policy, the first step.
+A window left open across an update of Acquisition says to close it and
+open it again before it reaches a daemon.
 
 Run `acq-desktop` and it opens on the leagues the store holds;
 `--league <name>` opens it in one, and `--account` names the account
@@ -150,7 +162,8 @@ ends. Closing the window ends the program. With none of those browsers
 found, it asks your system to open the window in your default browser,
 and serves it until Ctrl-C. `--no-window` opens nothing: it prints the
 window's address, for a browser of your own on this computer, and
-serves it until Ctrl-C. `acq-desktop --help` lists its options.
+serves it until Ctrl-C; a login's link is then shown and opened
+nowhere. `acq-desktop --help` lists its options.
 
 ## Your agent
 

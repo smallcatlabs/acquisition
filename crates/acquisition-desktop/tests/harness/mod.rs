@@ -195,7 +195,54 @@ pub fn command(world: &Path, args: &[&str]) -> Command {
     cmd.args(args);
     isolate_at(&mut cmd, world, world);
     cmd.env("ACQ_NO_SPAWN", "1");
+    no_real_browser(&mut cmd, world);
     cmd
+}
+
+/// The program finds the system's opener for the person's own browser by
+/// its name on the path (`acquisition_loopback::open_browser`), so every
+/// program a test starts is given a path of stand-ins alone: an opener
+/// that writes what it was handed to a file ([`handed`]), under each name
+/// a system gives it, and the two commands the launch and its stand-in
+/// browsers run. No test opens a real browser window, whatever the program
+/// does. On Windows the opener is the system's own and is not found by the
+/// path: no test there may start a login without `--no-window`.
+fn no_real_browser(cmd: &mut Command, base: &Path) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{PermissionsExt as _, symlink};
+        let bin = base.join("bin");
+        if !bin.exists() {
+            std::fs::create_dir_all(&bin).expect("the stand-ins' directory");
+            for name in ["xdg-open", "open"] {
+                let path = bin.join(name);
+                let said = format!(
+                    "#!/bin/sh\nprintf '%s\\n' \"$1\" >> '{}'\n",
+                    base.join("handed.txt").display()
+                );
+                std::fs::write(&path, said).expect("writing the stand-in opener");
+                std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))
+                    .expect("making the stand-in executable");
+            }
+            for name in ["kill", "sleep"] {
+                let real = std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
+                    .map(|dir| dir.join(name))
+                    .find(|path| path.is_file())
+                    .unwrap_or_else(|| panic!("no {name} on the path"));
+                symlink(real, bin.join(name)).expect("linking a command");
+            }
+        }
+        cmd.env("PATH", bin);
+    }
+    #[cfg(not(unix))]
+    let _ = (cmd, base);
+}
+
+/// The addresses the programs started under `base` handed the system's
+/// opener ([`no_real_browser`]), in order.
+pub fn handed(base: &Path) -> Vec<String> {
+    let said = std::fs::read_to_string(base.join("handed.txt")).unwrap_or_default();
+    said.lines().map(str::to_string).collect()
 }
 
 /// A whole line the window prints for a person to run, as they paste it
@@ -252,12 +299,31 @@ pub fn start_as(world: &Path, account: &str, more: &[&str], env: &[(&str, &str)]
 /// click reaches a daemon as `acq` does, starting one where none runs
 /// (no `ACQ_NO_SPAWN`; C233).
 pub fn start_clicking(program: &Path, base: &Path, account: &str, more: &[&str]) -> Desktop {
-    let mut args = vec!["--no-window", "--account", account];
+    let mut args = vec!["--account", account];
     args.extend(more);
+    start_with(program, base, &args)
+}
+
+/// [`start_clicking`] with `args` alone after `--no-window`: naming no
+/// account, as a person who has none starts it.
+pub fn start_with(program: &Path, base: &Path, args: &[&str]) -> Desktop {
     let mut cmd = Command::new(program);
-    cmd.args(&args);
+    cmd.arg("--no-window").args(args);
     isolate(&mut cmd, base);
+    no_real_browser(&mut cmd, base);
     started(cmd, program)
+}
+
+/// [`start_with`] as a window of `browser`, a stand-in for one: the
+/// program then opens a login's link in the person's own browser, which
+/// is another stand-in ([`handed`]).
+#[cfg(unix)]
+pub fn start_in(browser: &Path, base: &Path, args: &[&str]) -> Desktop {
+    let mut cmd = Command::new(exe());
+    cmd.arg("--browser").arg(browser).args(args);
+    isolate(&mut cmd, base);
+    no_real_browser(&mut cmd, base);
+    started(cmd, exe())
 }
 
 /// `cmd` spawned, and the URL it prints first read: no wait but the hang

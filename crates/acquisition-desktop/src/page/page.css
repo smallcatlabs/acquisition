@@ -23,7 +23,7 @@ html, body {
 
 body {
   display: grid;
-  grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+  grid-template-rows: auto auto auto auto minmax(0, 1fr) auto;
   font: 13px/1.35 system-ui, -apple-system, "Segoe UI", sans-serif;
   color: var(--ink);
   background: var(--ground);
@@ -38,20 +38,26 @@ body {
   overflow: hidden;
 }
 #bar { border-bottom: 1px solid var(--line); }
-/* the rows stand where they are placed, so the refreshes' lines, hidden
+/* the rows stand where they are placed, so the bar's lines, hidden
    while there are none, leave no row the panes move into */
 #bar { grid-row: 1; }
-#refresh { grid-row: 2; }
-#others { grid-row: 3; }
-main { grid-row: 4; }
-#status { grid-row: 5; }
+#login { grid-row: 2; }
+#refresh { grid-row: 3; }
+#others { grid-row: 4; }
+main { grid-row: 5; }
+#status { grid-row: 6; }
 /* Update, or Stop: at the bar's end */
 #update { margin-left: auto; font: inherit; }
+/* Sign in, or Stop waiting: the last */
+#signin { font: inherit; }
+/* with no account there is nothing to search, choose or refresh */
+.nobody main, .nobody #league, .nobody #by, .nobody #searches, .nobody #adds,
+.nobody #update { display: none; }
 /* the refresh's lines, the terminal's sentences as they are written, a
    line of a text on a line of its own: a pane, which scrolls itself past
    a few lines; and so the refreshes started elsewhere, each with its
    button at its end */
-#refresh, #others {
+#login, #refresh, #others {
   max-height: 9em;
   overflow: auto;
   padding: 4px 8px;
@@ -59,6 +65,10 @@ main { grid-row: 4; }
   background: var(--pane);
   border-bottom: 1px solid var(--line);
 }
+/* a login's link is one word of several lines, and the words under it
+   stand in view with it */
+#login { overflow-wrap: anywhere; max-height: 14em; }
+#login [data-key="fault"],
 #refresh [data-key="fault"], #refresh [data-key="refused"],
 #refresh [data-key="unanswered"], #others [data-key="fault"] { color: var(--fault-line); }
 #others .refresh { display: flex; align-items: flex-start; gap: 8px; }

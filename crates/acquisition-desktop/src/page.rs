@@ -17,7 +17,7 @@
 //!   itself it asks where the store stands at another basis than the last
 //!   answer's, an ask the program did not answer leaving none, and for
 //!   nothing else. A finder's ask goes beside them, the
-//!   newest of one finder alone answered, and so do the refresh's.
+//!   newest of one finder alone answered, and so do the bar's.
 //! - `draw.js` draws: a document in, the DOM out, by `textContent` and
 //!   attributes, never markup, a storage or a cookie. What an answer does
 //!   not change stays the node it was.
@@ -26,8 +26,12 @@
 //!   the column finder after the list's heads). It asks through the
 //!   asker, and its pick is an act.
 //! - `listen.js` listens: an event in, an act or the rows wanted out.
-//! - `update.js` is the refreshes (C232, Update is `acq refresh --apply`):
-//!   the program's last answer drawn, and nothing else kept of it. A
+//! - `update.js` is the bar's login and refreshes (C232, Update is `acq
+//!   refresh --apply`, Sign in `acq auth`): the program's last answer
+//!   drawn, and nothing else kept of it. The login's lines are its
+//!   document's texts, its link a text and no control, and its button is
+//!   Sign in, or Stop waiting while it waits; with no account to stand in
+//!   that button is all there is to click. A
 //!   refresh's lines are its document's texts in its order, whatever they
 //!   are, the window's own round's first with what the last click was
 //!   refused for; the bar's button is Update, or Stop while that round is

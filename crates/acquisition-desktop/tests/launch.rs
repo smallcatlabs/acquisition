@@ -186,7 +186,7 @@ fn the_window_opens_in_the_browser_named_and_ends_with_it_leaving_no_profile() {
 /// kill does not reach, so it could not be ended cleanly, and the exiting
 /// stand-in holds the launch on every platform.
 #[cfg(unix)]
-fn staying(dir: &Path, name: &str, record: &Path, heeds: bool) -> PathBuf {
+pub fn staying(dir: &Path, name: &str, record: &Path, heeds: bool) -> PathBuf {
     use std::os::unix::fs::PermissionsExt as _;
     let path = dir.join(name);
     let stays = if heeds {

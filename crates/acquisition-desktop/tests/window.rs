@@ -3898,7 +3898,9 @@ fn a_clicks_refusal_stands_until_the_next_click_whatever_the_readings_do() {
 /// as the page loads; a reading with no round; a click the program never
 /// got; one it refused; one it took; a reading of the open round; a
 /// Stop it took; of a refresh started elsewhere, a Stop and a Dismiss it
-/// took; and a finder's ask, which is no request of the bar's. Each refresh is held open by a daemon that sends no more after
+/// took; of a login, a click the program never got, one it took, a reading
+/// as it waits and a Stop waiting it took; and a finder's ask, which is no
+/// request of the bar's. Each refresh is held open by a daemon that sends no more after
 /// the setup (C25), and is read once before its Stop.
 #[test]
 fn the_bar_is_the_programs_last_answer_whichever_request_is_lost() {
@@ -4011,6 +4013,52 @@ fn the_bar_is_the_programs_last_answer_whichever_request_is_lost() {
         assert_eq!(draws_others(&mut page, &body).len(), over, "{body}");
     }
 
+    // a login: a click the program never got, one it took, a reading as it
+    // waits, and a Stop waiting it took
+    page.cdp.hold("*/login");
+    page.cdp.hold("*/login/stop");
+    page.cdp.click(SIGN_IN);
+    let click = held_click(&mut page);
+    page.cdp.fail(&click, "ConnectionReset");
+    unanswered(&mut page, &end, ["Update", "disabled"]);
+    let (_, body) = answers(&mut page, &desk);
+    assert_eq!(draws_login(&mut page, &body), Value::Null);
+    page.cdp.click(SIGN_IN);
+    let click = held_click(&mut page);
+    desk.post("login", &sent(&click).to_string());
+    page.cdp.fail(&click, "ConnectionReset");
+    unanswered(&mut page, &end, ["Update", "disabled"]);
+    let (_, body) = answers(&mut page, &desk);
+    assert_eq!(draws_login(&mut page, &body)["pending"], true, "{body}");
+    let read = held_round(&mut page, &desk, "GET", "update");
+    page.cdp.fail(&read, "ConnectionReset");
+    unanswered(&mut page, &end, ["Update", "enabled"]);
+    draws_login(&mut page, &body);
+    // an answer with no login in it, as after an Update accepted: gone
+    let read = held_round(&mut page, &desk, "GET", "update");
+    let mut cleared: Value = serde_json::from_str(&body).expect("JSON");
+    let login = cleared.as_object_mut().expect("an object");
+    login.shift_remove("login").expect("the login");
+    let cleared = cleared.to_string();
+    page.cdp
+        .fulfil(&read, "application/json", cleared.as_bytes());
+    draws_login(&mut page, &cleared);
+    let (_, body) = answers(&mut page, &desk);
+    draws_login(&mut page, &body);
+    page.cdp.click(SIGN_IN);
+    let click = held_click(&mut page);
+    assert!(
+        click["params"]["request"]["url"]
+            .as_str()
+            .is_some_and(|url| url.ends_with("/login/stop")),
+        "{click}"
+    );
+    desk.post("login/stop", &sent(&click).to_string());
+    page.cdp.fail(&click, "ConnectionReset");
+    unanswered(&mut page, &end, ["Update", "disabled"]);
+    let (_, body) = answers(&mut page, &desk);
+    assert_eq!(draws_login(&mut page, &body)["pending"], false, "{body}");
+
     // a finder's ask, said where its entries would be and nowhere else
     page.cdp.click(STATS);
     page.cdp
@@ -4029,6 +4077,129 @@ fn the_bar_is_the_programs_last_answer_whichever_request_is_lost() {
         "{LONE_FINDER}.querySelector('[role=listbox]').textContent === Asker.NOT_ANSWERING"
     ));
     draws(&mut page, &end);
+}
+
+/// The bar's last button, Sign in or Stop waiting.
+const SIGN_IN: &str = "document.getElementById('signin')";
+
+/// The page, once it has drawn the login the program's answer `body`
+/// says: its lines the login's texts in their order, then that no account
+/// stands, where the answer says so; its button Stop waiting exactly while
+/// the login waits, and Sign in otherwise. The login's document, null
+/// where there is none.
+fn draws_login(page: &mut Page, body: &str) -> Value {
+    let said: Value = serde_json::from_str(body).expect("JSON");
+    let login = said["login"].clone();
+    let mut lines = match login.is_null() {
+        true => json!([]),
+        false => refresh_lines(&login),
+    };
+    if let Some(nobody) = said.get("nobody") {
+        lines
+            .as_array_mut()
+            .expect("the lines")
+            .push(json!(["nobody", nobody]));
+    }
+    let label = match login["pending"] == true {
+        true => "Stop waiting",
+        false => "Sign in",
+    };
+    let hidden = lines.as_array().is_some_and(Vec::is_empty);
+    page.cdp.until(&format!(
+        "JSON.stringify([Array.from(document.querySelectorAll('#login > div'), \
+         (l) => [l.dataset.key, l.textContent]), {SIGN_IN}.textContent, \
+         document.getElementById('login').hidden]) === JSON.stringify({})",
+        json!([lines, label, hidden])
+    ));
+    login
+}
+
+/// C187, and C13's login in the window: with no account on disk the page
+/// shows Sign in, why, and nothing else to click. A click draws the
+/// login's lines, the link among them as text, a control of no kind, and
+/// the button is Stop waiting, which gives it up; a click again, and the
+/// login approved, the page draws the account's own document with no other
+/// act, says who signed in, and shows every control. The page of the
+/// login is never opened in this one, which stands at its own address.
+#[test]
+fn sign_in_is_all_a_window_with_no_account_shows_until_an_account_signs_in() {
+    let scratch = harness::scratch("signpage");
+    let base = scratch.0.clone();
+    let _daemon = harness::daemon(&base, &[]);
+    let desk = harness::start_with(harness::exe(), &base, &[]);
+    let mut page = Page::blank(&harness::profile_of(&scratch));
+    size(&mut page, 700, 600);
+    page.navigate(&desk.url);
+    page.cdp.until(&format!("!{SIGN_IN}.disabled"));
+    let (_, body) = reading(&desk);
+    draws_login(&mut page, &body);
+    const REACHED: &str = "Array.from(document.querySelectorAll('button, select, input, a, [tabindex]'))\
+        .filter((n) => n.getClientRects().length > 0).map((n) => n.id)";
+    assert_eq!(page.cdp.eval(REACHED), json!(["signin"]));
+    assert_eq!(
+        page.cdp
+            .eval("document.getElementById('failed').textContent"),
+        "",
+        "an ask with no account to ask over is no failure"
+    );
+    let fits = "document.documentElement.scrollWidth <= innerWidth \
+        && document.getElementById('login').scrollWidth <= document.getElementById('login').clientWidth";
+    assert_eq!(page.cdp.eval(fits), true);
+
+    page.cdp.click(SIGN_IN);
+    page.cdp.until(&format!(
+        "{SIGN_IN}.textContent === 'Stop waiting' && !{SIGN_IN}.disabled"
+    ));
+    let (_, body) = reading(&desk);
+    let login = draws_login(&mut page, &body);
+    assert_eq!(
+        page.cdp.eval(REACHED),
+        json!(["signin"]),
+        "the link is text"
+    );
+    assert_eq!(page.cdp.eval(fits), true, "the link wraps");
+    assert!(login["link"].is_string(), "{login}");
+    page.cdp.click(SIGN_IN);
+    page.cdp
+        .until(&format!("{SIGN_IN}.textContent === 'Sign in'"));
+    let (_, body) = reading(&desk);
+    let login = draws_login(&mut page, &body);
+    assert!(login["ended"].is_string(), "{login}");
+
+    page.cdp.click(SIGN_IN);
+    page.cdp
+        .until(&format!("{SIGN_IN}.textContent === 'Stop waiting'"));
+    let (_, body) = reading(&desk);
+    let login = draws_login(&mut page, &body);
+    let link = login["link"].as_str().expect("a link");
+    let link = link.strip_prefix("To log in, open: ").expect("its words");
+    harness::approve(link, Some(NEWCOMER));
+    page.cdp.until(
+        "!document.getElementById('choose').hidden \
+         && document.getElementById('choose').getClientRects().length > 0",
+    );
+    let (_, body) = reading(&desk);
+    let login = draws_login(&mut page, &body);
+    assert_eq!(
+        login["ended"],
+        format!("the login succeeded: {NEWCOMER} signed in")
+    );
+    let document = desk.ask(&json!({ "address": "" }));
+    assert_eq!(
+        page.cdp
+            .eval("document.querySelector('#choose p').textContent"),
+        document["notice"]
+    );
+    for control in ["league", "by", "adds", "update"] {
+        assert_eq!(
+            page.cdp.eval(&format!(
+                "document.getElementById('{control}').getClientRects().length > 0"
+            )),
+            true,
+            "{control}"
+        );
+    }
+    assert_eq!(page.cdp.eval("location.href.split('#')[0]"), desk.root());
 }
 
 /// The page, once it says a request went unanswered: that sentence alone

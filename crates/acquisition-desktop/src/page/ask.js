@@ -26,6 +26,9 @@
 // before its first, so the ask is made again the next time it is told, and
 // the failure's words go with its answer. A store that cannot be read is
 // told as null, the basis of no answer, so its ask is made and says why.
+// An ask while no account stands is answered with nothing (204): it is a
+// failed ask with no words, the bar saying why, made again as an account
+// stands and its basis is told.
 // Rows are asked for where the view lacks some (`viewed`): as it moves,
 // or, where it moved while an ask was in flight, once that ask's answer
 // is drawn, whose rows are those of the view as it stood when it was sent.
@@ -33,7 +36,7 @@
 // A finder's ask
 // (`find`) goes beside all this and moves no address: the newest ask of
 // one finder is the only one answered, an older one and one let go
-// (`unfind`) being retired, their replies read by nobody. The refresh's
+// (`unfind`) being retired, their replies read by nobody. The bar's
 // asks (`update`) go beside them too, and move no address. The page
 // shows what its address holds (`current`) only while no act is in
 // flight or waits, and the last answer was drawn whole: before the
@@ -126,7 +129,9 @@ const Asker = (() => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(ask),
     })
-      .then((reply) => reply.json().then((body) => ({ ok: reply.ok, body })))
+      .then((reply) => (reply.status === 204
+        ? { ok: false, body: { words: null } }
+        : reply.json().then((body) => ({ ok: reply.ok, body }))))
       .then(({ ok, body }) => {
         flying = null;
         if (!ok) {
@@ -249,7 +254,7 @@ const Asker = (() => {
     address() {
       return address;
     },
-    // an ask of the refresh's (`update.js`): `route` read with no
+    // an ask of the bar's (`update.js`): `route` read with no
     // `body`, or sent `body`; a promise of its answer, and of nothing
     // where the program gave none
     update(route, body) {

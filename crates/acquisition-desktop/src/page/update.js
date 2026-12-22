@@ -1,19 +1,24 @@
-// The refreshes: their lines, their buttons and the page's one timer
-// (`page.rs`, each script owns one thing). Update is the program's
+// The login and the refreshes: their lines, their buttons and the page's
+// one timer (`page.rs`, each script owns one thing). Sign in is the
+// program's `acq auth`, whose link the program opens in the person's own
+// browser, never this page, and Stop waiting gives it up. Update is its
 // `acq refresh --apply` for the league the window stands in (one round a
 // click), and Stop its cancel; the program answers each, and each
-// reading, with all there is to draw: the window's own round (`round`)
+// reading, with all there is to draw: the account the window stands in
+// (`account`), null with none, and then that there is none (`nobody`); the
+// login (`login`), where there is one; the window's own round (`round`)
 // and the refreshes started elsewhere (`others`), documents whose texts
 // are the terminal's sentences; when to read again (`again`); what the
 // last click was refused for (`refused`), until one is accepted; and the
 // basis the store stands at (`basis`).
 //
 // It decides nothing: it draws the program's last answer, which takes the
-// place of the one before it whole, and keeps nothing else of the
-// refreshes. A refresh's lines are its document's texts, every key whose
-// value is a text, in the document's order, so a text it gains is drawn
-// with no change here; the refusal stands under the round's. The bar's
-// button reads Stop while the round is `open` and Update otherwise; each
+// place of the one before it whole, and keeps nothing else. The lines of
+// each are its document's texts, every key whose value is a text, in the
+// document's order, so a text it gains is drawn with no change here; the refusal stands under the round's. The bar's
+// buttons read Stop while the round is `open` and Update otherwise, and
+// Stop waiting while the login is `pending` and Sign in otherwise; with no
+// account the panes and every other control are away; each
 // refresh started elsewhere has a button of its own, Stop while it is
 // `open` and Dismiss after. The basis is handed to the asker, which asks
 // again where the store moved past what the page shows. Lines equal to
@@ -22,10 +27,10 @@
 // so a press before an answer and its release after it are one click.
 //
 // It reads as it starts, so a reload draws what the program holds, and
-// again after each answer: when the program says (`again`) while a
-// refresh is open, else at the idle pace. What the program did not answer
-// changes nothing drawn. It is said under the round's lines only while a
-// person waits, a button on an answer or the lines on an open refresh,
+// again after each answer: when the program says (`again`) while a login
+// waits or a refresh is open, else at the idle pace. What the program did
+// not answer changes nothing drawn. It is said under the round's lines only while a
+// person waits, a button on an answer or the lines on what is open,
 // and an answer takes the words away. A reading that got no answer is made
 // again at the same pace. A click that got none is never sent again: the
 // page reads at once, the buttons waiting, and that reading says what the
@@ -37,22 +42,24 @@
 // Update is clickable, and a click on it is sent, only while what the
 // page shows is what its address holds (`Asker.current`).
 //
-// An answer of the refreshes is drawn only where it was asked after the
+// An answer is drawn only where it was asked after the
 // answer last drawn was asked and no click was made since it was asked.
 'use strict';
 
 (() => {
-  // the seconds to the next reading while no refresh is open: how late a
+  // the seconds to the next reading while nothing is open: how late a
   // window nobody touches draws what another program's refresh landed
   const IDLE = 5;
   const $ = (id) => document.getElementById(id);
   const button = $('update');
+  const signin = $('signin');
+  const login = $('login');
   const lines = $('refresh');
   const others = $('others');
   // the program's last answer, and the lines each node was drawn with, as
   // text
   let said = {};
-  const written = new WeakMap([[lines, '[]']]);
+  const written = new WeakMap([[lines, '[]'], [login, '[]']]);
   let timer = null;
   // the buttons wait on an answer: the first reading's, or a click's
   let unanswered = true;
@@ -70,12 +77,18 @@
     write(lines, texts);
     lines.hidden = texts.length === 0;
     button.textContent = said.round?.open ? 'Stop' : 'Update';
+    const signing = textsOf(said.login ?? {});
+    if (said.nobody) signing.push(['nobody', said.nobody]);
+    write(login, signing);
+    login.hidden = signing.length === 0;
+    signin.textContent = said.login?.pending ? 'Stop waiting' : 'Sign in';
+    document.body.classList.toggle('nobody', said.account === null);
     elsewhere(said.others ?? []);
     clickable();
   }
 
-  // a refresh's document's texts, with their keys
-  const textsOf = (refresh) => Object.entries(refresh).filter(([, text]) => typeof text === 'string');
+  // a login's or a refresh's document's texts, with their keys
+  const textsOf = (document) => Object.entries(document).filter(([, text]) => typeof text === 'string');
 
   // `texts` as the lines of `into`, left as they stand where they are
   // those it was drawn with
@@ -118,7 +131,7 @@
     return node;
   }
 
-  // an ask of the refresh, `click` where a person made it, and the next
+  // an ask of the bar's, `click` where a person made it, and the next
   // reading after it
   function ask(asked, click) {
     if (click) passed = sent;
@@ -138,10 +151,11 @@
     });
   }
 
-  // Stop and Dismiss whenever the buttons wait on no answer; Update only
+  // every button whenever they wait on no answer; Update only
   // where the page shows what its address holds
   function clickable() {
     button.disabled = unanswered || (!said.round?.open && !Asker.current());
+    signin.disabled = unanswered;
     for (const act of others.querySelectorAll('button')) act.disabled = unanswered;
   }
 
@@ -161,6 +175,11 @@
     if (unanswered || (!said.round?.open && !Asker.current())) return;
     if (said.round?.open) click('update/stop', { job_id: said.round.job_id });
     else click('update', { address: Asker.address() });
+  });
+
+  signin.addEventListener('click', () => {
+    if (unanswered) return;
+    click(said.login?.pending ? 'login/stop' : 'login', {});
   });
 
   others.addEventListener('click', (event) => {

@@ -185,7 +185,8 @@ fn update_is_refused_with_no_league_no_session_or_no_policy() {
         &["--league", "Standard"],
     );
     let clicked = click(&unsigned);
-    refused(&clicked, "not_logged_in");
+    let words = refused(&clicked, "not_logged_in");
+    assert!(words.ends_with("click Sign in"), "{words}");
     assert_eq!(read(&unsigned), clicked.1);
 
     // an account logged in whose files hold no sync policy
@@ -317,6 +318,7 @@ fn a_window_never_clicked_reaches_no_daemon() {
     assert_ne!(basis(&desk), before, "a response landed");
     let asked = desk.ask(&json!({ "address": address_of(&desk) }));
     assert_eq!(asked["basis"], basis(&desk));
+    assert_eq!(desk.post("login/stop", "{}").status, 200);
     let stopped = stop(&desk, 1);
     assert_eq!(
         refused(&stopped, "refused"),
