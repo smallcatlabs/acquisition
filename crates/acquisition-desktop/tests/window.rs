@@ -48,6 +48,17 @@ fn opened_as(
     (scratch, desk, page)
 }
 
+/// Take `page` off the program it shows, before the test ends that
+/// program. A page left on one reads its bar again within seconds (the
+/// idle reading), no program answers, and the browser logs the request
+/// that failed, which fails the test as it ends: only on a machine slow
+/// enough for a reading to fall due first (#620). At a test's end the
+/// page is dropped before its program for the same reason, by its
+/// place among the declarations or by name.
+fn leave(page: &mut Page) {
+    page.navigate("about:blank");
+}
+
 fn size(page: &mut Page, width: u32, height: u32) {
     page.cdp.call(
         "Emulation.setDeviceMetricsOverride",
@@ -512,6 +523,7 @@ fn a_login_alone_opens_the_window_saying_what_the_store_holds_and_the_first_step
         read,
         json!({ "text": sentence, "wraps": true, "wide": true, "inside": true, "scrolls": true })
     );
+    leave(&mut page);
     drop(desk);
 
     // a shell that keeps the variables a line sets is told so, in the
@@ -589,6 +601,7 @@ fn a_login_alone_opens_the_window_saying_what_the_store_holds_and_the_first_step
             .eval(&format!("{chooser}.querySelector('p').textContent")),
         json!("Choose a league:")
     );
+    drop(page);
 }
 
 /// The seeded world's hostile tab and its item's note, each drawn as its
@@ -4237,6 +4250,7 @@ fn sign_in_is_all_a_window_with_no_account_shows_until_an_account_signs_in() {
     }
     assert_eq!(page.cdp.eval("location.href.split('#')[0]"), desk.root());
 
+    leave(&mut page);
     drop(desk);
     let world = base.join("store").join("mock");
     let index = acquisition_store::Index::load(&world).expect("the accounts");
@@ -4254,6 +4268,7 @@ fn sign_in_is_all_a_window_with_no_account_shows_until_an_account_signs_in() {
     assert_eq!(page.cdp.eval(REACHED), json!(["signin"]));
     assert_eq!(page.cdp.eval(fits), true);
 
+    leave(&mut page);
     drop(desk);
     harness::login(&harness::acq_exe(), &base, Some("bob"), &[]);
     let desk = harness::start_with(harness::exe(), &base, &[]);
@@ -4284,6 +4299,7 @@ fn sign_in_is_all_a_window_with_no_account_shows_until_an_account_signs_in() {
         assert!(ended.contains(user), "{ended}");
         assert_eq!(page.cdp.eval(NAMED), "bob", "{user} signed in");
     }
+    drop(page);
 }
 
 /// The page, once it says a request went unanswered: that sentence alone
