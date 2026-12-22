@@ -25,7 +25,9 @@
 set -uo pipefail
 self=$(cd "$(dirname "$0")" && pwd)/$(basename "$0")
 hooks=$(cd "$(dirname "$0")/../.githooks" && pwd) || exit 2
-scratch=$(mktemp -d "${TMPDIR:-/tmp}/acq-githooks-breakers.XXXXXX") && scratch=$(cd "$scratch" && pwd) || exit 2
+TMPDIR=$(cd "${TMPDIR:-/tmp}" && pwd) || exit 2
+export TMPDIR   # absolute, for the hooks' own temporary files too
+scratch=$(mktemp -d "$TMPDIR/acq-githooks-breakers.XXXXXX") || exit 2
 trap 'rm -rf "$scratch"' EXIT
 # No case's git reads or writes this tree: the script leaves it here, and
 # the variables that would point git back at it are unset.
@@ -64,11 +66,12 @@ start() {
   failed=$((failed+1)); return 1
 }
 # A PATH ($SHIM) whose utilities count their calls in $CALLS and fail the
-# one numbered $FAIL_AT, saying nothing on stdout.
+# one numbered $FAIL_AT, saying nothing on stdout. A call takes the first
+# free number up to 200, and exits 3 where it can take none.
 export SHIM=$scratch/shim
 mkdir "$SHIM"
 for u in git grep sed awk cat mktemp mv dirname env; do
-  printf '#!/bin/bash\ni=1; until "%s" "$CALLS/$i" 2>/dev/null; do i=$((i+1)); done\n((i != FAIL_AT)) || { echo "%s $*" >"$CALLS.failed"; exit 2; }\nexec "%s" "$@"\n' \
+  printf '#!/bin/bash\ni=1; until "%s" "$CALLS/$i" 2>/dev/null; do [[ -d $CALLS/$i ]] && ((i < 200)) || exit 3; i=$((i+1)); done\n((i != FAIL_AT)) || { echo "%s $*" >"$CALLS.failed"; exit 2; }\nexec "%s" "$@"\n' \
     "$(command -v mkdir)" "$u" "$(command -v "$u")" >"$SHIM/$u"
 done
 chmod +x "$SHIM"/*
@@ -107,7 +110,7 @@ nl=$'\n'
 
 # With --one, a single case: what the last section runs from elsewhere.
 if [[ ${1-} == --one ]]; then
-  run_case 'a commit -m' refused agent 'echo x >>f && git commit -qam "a change"'
+  run_case 'a push the hook reads' landed person 'git init -q --bare "$repo.git" && git push -q "$repo.git" main && echo x >>f && git commit -qam "a change" && git push -q "$repo.git" main'
   ((failed == 0)); exit
 fi
 
@@ -204,6 +207,7 @@ push_case() {
     [[ $after == "$before" ]] || wrong+=" the remote's $ref moved;"
     [[ $out == *"$REFUSAL"* ]] || wrong+=' the refusal did not name the rule;'
     [[ $out == *"$way"* ]] || wrong+=" the refusal did not print the way on ($way);"
+    [[ $way == *--unshallow* || $out != *--unshallow* ]] || wrong+=' it offered --unshallow;'
     [[ $out != *--amend* ]] || wrong+=' it offered an amend, which edits whatever is checked out;'
     [[ $way == 'git rebase --force-rebase' || $out != *'git rebase'* ]] || wrong+=' it offered a rebase;'
   else
@@ -227,6 +231,7 @@ push_case 'a cloud branch pushed onto main'               refused refs/heads/mai
 push_case 'a cloud commit to a remote with no main'       refused refs/heads/main "echo x >>f && $CLOUD git commit -qam 'a cloud change' && git push -q origin main" 'git push -q origin :main'
 push_case 'a cloud branch on the remote, then onto no main'  refused refs/heads/main "git checkout -qb cloud && echo x >>f && $CLOUD git commit -qam 'a cloud change' && git push -q origin cloud && git push -q origin cloud:main" 'git push -q origin :main'
 push_case 'a shallow clone pushing onto main'              refused refs/heads/main "git checkout -qb cloud && echo x >>f && $CLOUD git commit -qam 'a cloud change' && echo y >>f && git commit -qam 'a person' && git push -q origin cloud && git clone -q --depth 1 --branch cloud \"file://\$PWD.git\" ../shallow && cd ../shallow && git config core.hooksPath \"$hooks\" && git push -q origin HEAD:main" 'git push -q origin :main' 'git fetch --unshallow'
+push_case 'a clone git cannot ask whether it is shallow'  refused refs/heads/main "echo x >>f && git commit -qam 'a person' && printf 'refs/heads/main %s refs/heads/main %s\n' \$(git rev-parse HEAD HEAD~1) | GIT_DIR=/nonexistent '$hooks/pre-push' origin url" true 'fatal: not a git repository'
 push_case 'a history git cannot read'                     refused refs/heads/main "git checkout -qb cloud && echo x >>f && $CLOUD git commit -qam 'a cloud change' && c=\$(git rev-parse HEAD) && echo y >>f && git commit -qam 'a person' && git push -q origin cloud && rm -f .git/objects/\${c:0:2}/\${c:2} && git push -q origin HEAD:main" 'git push -q origin :main' 'Repair the clone'
 push_case 'a cloud merge: no rebase is offered'           refused refs/heads/main "git checkout -qb cloud side && $CLOUD git merge -q --no-ff --no-commit main && echo merged-only >h && git add h && $CLOUD git commit -qm 'a cloud merge' && git push -q origin cloud:main" true 'carries a merge'
 
@@ -309,7 +314,7 @@ fault_case() {
     i=$((i+1)); export CALLS=$repo.calls$i; mkdir "$CALLS"
     out=$(PATH=$SHIM:$PATH FAIL_AT=$i bash -c "$cmd" 2>&1); status=$?
     ((status != 0)) || wrong+="${nl}          passed where this failed: $(cat "$CALLS.failed" 2>/dev/null || echo nothing)"
-    [[ -d $CALLS/$i ]] || break
+    [[ -d $CALLS/$i ]] || { mkdir "$CALLS/$i" || wrong+=' its calls could not be counted;'; break; }
   done
   ((i > 1 && i < 200)) || wrong+=" it met $((i-1)) calls;"
   if [[ -z $wrong ]]; then printf 'ok      %-52s refused: each of %d calls failed in turn\n' "$name" $((i-1)); pass=$((pass+1))
@@ -362,12 +367,22 @@ for f in $(compgen -A function | grep '_case$'); do
 done
 
 # Run with a relative TMPDIR, the script finds its scratch directory after
-# it has left the one it started in, and removes it.
-mkdir "$scratch/rel"
-out=$(cd "$scratch/rel" && TMPDIR=. "$self" --one 2>&1); status=$?
-left=$(ls -A "$scratch/rel")
+# it has left the one it started in, as the hooks it runs find theirs, and
+# removes it.
+mkdir -p "$scratch/rel/tmp"
+out=$(cd "$scratch/rel" && TMPDIR=./tmp "$self" --one 2>&1); status=$?
+left=$(ls -A "$scratch/rel/tmp")
 if ((status == 0)) && [[ -z $left ]]; then printf 'ok      %-52s works and is removed\n' 'a relative TMPDIR'; pass=$((pass+1))
 else printf 'FAIL    %-52s exit %d, left "%s", got:\n%s\n' 'a relative TMPDIR' "$status" "$left" "$out"; failed=$((failed+1)); fi
+
+# A shim that finds no slot to count its call in stops, and says so by 3:
+# where no slot can be made, and where every one is taken.
+mkdir "$scratch/full" "$scratch/full"/{1..200}
+for calls in none full; do
+  CALLS=$scratch/$calls FAIL_AT=0 python3 -Ic 'import subprocess, sys; sys.exit(subprocess.run(sys.argv[1:], timeout=5).returncode)' "$SHIM/cat" /dev/null 2>/dev/null; status=$?
+  if ((status == 3)); then printf 'ok      %-52s stops\n' "a shim with no slot to take ($calls)"; pass=$((pass+1))
+  else printf 'FAIL    %-52s exit %d\n' "a shim with no slot to take ($calls)" "$status"; failed=$((failed+1)); fi
+done
 
 echo
 printf '%d ok, %d failed\n' "$pass" "$failed"

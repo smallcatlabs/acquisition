@@ -50,13 +50,16 @@ closes=''
 while read -r local_ref local_sha remote_ref remote_sha; do
   [ "$remote_ref" = refs/heads/main ] || continue
   zero_only "$local_sha" && continue  # a deletion carries no commit
-  if [ "$shallow" != false ]; then
+  if [ "$shallow" = true ]; then
     {
-      echo "pre-push: main takes no commit whose committer is Claude, and this clone is shallow, or git could not say that it is not: it may not read every commit this push to main carries."
+      echo "pre-push: main takes no commit whose committer is Claude, and this clone is shallow: it cannot read every commit this push to main carries."
       echo "Fetch the whole history, then push again:"
       echo
       echo "  git fetch --unshallow $(q "$remote")"
     } >&2
+    exit 1
+  elif [ "$shallow" != false ]; then
+    echo "pre-push: main takes no commit whose committer is Claude, and git could not say whether this clone holds every commit this push to main carries, for the reason it printed above. Put that right, then push again." >&2
     exit 1
   fi
   if ! zero_only "$remote_sha" && git cat-file -e "$remote_sha^{commit}" 2>/dev/null; then
