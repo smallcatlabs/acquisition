@@ -4123,11 +4123,15 @@ fn the_bar_is_the_programs_last_answer_whichever_request_is_lost() {
     draws(&mut page, &end);
 }
 
+/// Whose items the bar says these are, as a person sees it.
+const NAMED: &str = "document.getElementById('account').innerText";
+
 /// The bar's last button.
 const SIGN_IN: &str = "document.getElementById('signin')";
 
 /// The page, once it has drawn the login the program's answer `body`
-/// says: its lines the login's texts in their order, then that no account
+/// says: the account the window stands in named in the bar, nothing with
+/// none; its lines the login's texts in their order, then that no account
 /// stands, where the answer says so; its button Sign in, off exactly while
 /// the login waits. The login's document, null where there is none.
 fn draws_login(page: &mut Page, body: &str) -> Value {
@@ -4151,6 +4155,8 @@ fn draws_login(page: &mut Page, body: &str) -> Value {
          document.getElementById('login').hidden]) === JSON.stringify({})",
         json!([lines, "Sign in", waits, hidden])
     ));
+    let named = said["account"].as_str().unwrap_or_default();
+    assert_eq!(page.cdp.eval(NAMED), named, "{body}");
     login
 }
 
@@ -4162,7 +4168,9 @@ fn draws_login(page: &mut Page, body: &str) -> Value {
 /// and shows every control. The page of the
 /// login is never opened in this one, which stands at its own address. A
 /// window over the account with its file of prices gone shows the same,
-/// and says that.
+/// and says that; and so does one over two accounts with none named, whose
+/// bar then names the one that signed in, and still does once the other
+/// has signed in too.
 #[test]
 fn sign_in_is_all_a_window_with_no_account_shows_until_an_account_signs_in() {
     let scratch = harness::scratch("signpage");
@@ -4213,6 +4221,7 @@ fn sign_in_is_all_a_window_with_no_account_shows_until_an_account_signs_in() {
         login["ended"],
         format!("the login succeeded: {NEWCOMER} signed in")
     );
+    assert_eq!(page.cdp.eval(NAMED), NEWCOMER);
     let document = desk.ask(&json!({ "address": "" }));
     assert_eq!(
         page.cdp
@@ -4246,6 +4255,33 @@ fn sign_in_is_all_a_window_with_no_account_shows_until_an_account_signs_in() {
     draws_login(&mut page, &body);
     assert_eq!(page.cdp.eval(REACHED), json!(["signin"]));
     assert_eq!(page.cdp.eval(fits), true);
+
+    drop(desk);
+    harness::login(&harness::acq_exe(), &base, Some("bob"), &[]);
+    let desk = harness::start_with(harness::exe(), &base, &[]);
+    page.navigate(&desk.url);
+    page.cdp.until(&format!("!{SIGN_IN}.disabled"));
+    let (_, body) = reading(&desk);
+    draws_login(&mut page, &body);
+    assert_eq!(page.cdp.eval(NAMED), "");
+    assert_eq!(page.cdp.eval(REACHED), json!(["signin"]));
+    for user in ["bob", NEWCOMER] {
+        page.cdp.click(SIGN_IN);
+        page.cdp
+            .until("document.querySelectorAll('#login > [data-key=link]').length === 1");
+        let (_, body) = reading(&desk);
+        let login = draws_login(&mut page, &body);
+        let link = login["link"].as_str().expect("a link");
+        let link = link.strip_prefix("To log in, open: ").expect("its words");
+        harness::approve(link, Some(user));
+        page.cdp
+            .until("document.querySelectorAll('#login > [data-key=ended]').length === 1");
+        let (_, body) = reading(&desk);
+        let login = draws_login(&mut page, &body);
+        let ended = login["ended"].as_str().expect("its end");
+        assert!(ended.contains(user), "{ended}");
+        assert_eq!(page.cdp.eval(NAMED), "bob", "{user} signed in");
+    }
 }
 
 /// The page, once it says a request went unanswered: that sentence alone

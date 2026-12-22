@@ -31,7 +31,8 @@
 //!   the program holds none (invariant 5), and it sends GGG nothing. A
 //!   login that succeeds stands a window with no account in the one it
 //!   signed in, the address kept; a window that stands in one says who
-//!   signed in and changes nothing.
+//!   signed in and changes nothing. The bar names the account the window
+//!   stands in, so whose items these are is never the login's to say.
 //! - **Update is `acq refresh --apply`** (C232, a click in the window is a
 //!   command typed at the terminal): the league the window stands in
 //!   refreshed under the account's stored sync policy, one round a click

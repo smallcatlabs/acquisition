@@ -1,4 +1,4 @@
-// The login and the refreshes: their lines, their buttons and the
+// The account's name, the login and the refreshes: their lines, their buttons and the
 // page's one timer (`page.rs`, each script owns one thing). Sign in is
 // the program's `acq auth`, whose link the program opens in the
 // person's own browser, never this page. Update is its `acq refresh
@@ -19,8 +19,9 @@
 // text, in the document's order, so a text it gains is drawn with no
 // change here; the refusal stands under the round's. The bar's button
 // reads Stop while the round is `open` and Update otherwise, and Sign
-// in is offered while no login is `pending`; with no account the panes
-// and every other control are away; each refresh started elsewhere has
+// in is offered while no login is `pending`; the bar names the account
+// the window stands in, and with none it names nothing and the panes and
+// every other control are away; each refresh started elsewhere has
 // a button of its own, Stop while it is `open` and Dismiss after. The
 // basis is handed to the asker, which asks again where the store moved
 // past what the page shows. Lines equal to those drawn are left as
@@ -56,6 +57,7 @@
   const $ = (id) => document.getElementById(id);
   const button = $('update');
   const signin = $('signin');
+  const account = $('account');
   const login = $('login');
   const lines = $('refresh');
   const others = $('others');
@@ -84,6 +86,8 @@
     if (said.nobody) signing.push(['nobody', said.nobody]);
     write(login, signing);
     login.hidden = signing.length === 0;
+    const name = said.account ?? '';
+    if (account.textContent !== name) account.textContent = name;
     document.body.classList.toggle('nobody', said.account === null);
     elsewhere(said.others ?? []);
     clickable();

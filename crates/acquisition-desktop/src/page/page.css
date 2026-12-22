@@ -46,6 +46,9 @@ body {
 #others { grid-row: 4; }
 main { grid-row: 5; }
 #status { grid-row: 6; }
+/* whose items these are: first, whole while the bar has the width */
+#account { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+#account:empty { display: none; }
 /* Update, or Stop: at the bar's end */
 #update { margin-left: auto; font: inherit; }
 /* Sign in: the last */

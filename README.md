@@ -127,7 +127,7 @@ the daemon where none runs, as `acq` does.
 Its Sign in button is `acq auth`: it asks your system to open GGG's
 login page in your own browser, shows the link in case no page appears,
 and says it is waiting, five minutes by default. A window shows one
-account for as long as it is open: with none on this computer, or with
+account for as long as it is open, named first in its bar: with none on this computer, or with
 several and none named by `--account`, it opens on Sign in, and stands
 in the first account that signs in. That is a login at each such start,
 in place of the one the account had. A login as

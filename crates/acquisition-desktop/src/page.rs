@@ -30,8 +30,9 @@
 //!   refresh --apply`, Sign in `acq auth`): the program's last answer
 //!   drawn, and nothing else kept of it. The login's lines are its
 //!   document's texts, its link a text and no control, and its button,
-//!   Sign in, is off while it waits; with no account to stand in
-//!   that button is all there is to click. A
+//!   Sign in, is off while it waits; the bar names the account the
+//!   window stands in, and with none that button is all there is to
+//!   click. A
 //!   refresh's lines are its document's texts in its order, whatever they
 //!   are, the window's own round's first with what the last click was
 //!   refused for; the bar's button is Update, or Stop while that round is
