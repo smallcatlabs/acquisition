@@ -30,7 +30,7 @@ use serde::Serialize;
 use crate::fault::{Fault, Unmade};
 use crate::frontend::{Account, Frontend, Opened};
 use crate::refreshes::Refreshes;
-use crate::ways::{Spelling, login_spelled};
+use crate::ways::{Spelling, login_spelled, rerun_spelled};
 
 /// Ask the daemon to start a login: the link a person opens.
 pub async fn start(client: &mut Client) -> Result<String> {
@@ -336,6 +336,7 @@ impl SignIn {
         if !self.pending() {
             return None;
         }
+        let stands_in_none = shows.is_none();
         let read = match self.frontend.observe().await {
             Ok(Some(mut client)) => standing(&mut client).await.map_err(Fault::from_client),
             Ok(None) => return self.over(End::Lost(None)),
@@ -350,28 +351,39 @@ impl SignIn {
             Ok(Standing::Pending) => self.met(None),
             Ok(Standing::Failed(words)) => self.over(End::Failed(words)),
             Ok(Standing::Done { user, keyring, .. }) => {
-                let opened = self
-                    .frontend
-                    .open_once(&user)
-                    .and_then(|account| match shows {
-                        Some(shown) => Ok((None, shown.id()? != account.id()?)),
-                        None => Ok((Some(WindowAccount::of(account)?), false)),
-                    });
-                let (stands, other, unopened) = match opened {
-                    Ok((stands, other)) => (stands, other, None),
-                    Err(fault) => (None, false, Some(fault)),
+                // whose login it was is told apart from whether their files
+                // open: a refusal of the one leaves the other said
+                let shows = shows
+                    .filter(|shown| self.another(shown, &user))
+                    .map(|shown| shown.username().to_string());
+                let opened = self.frontend.open_once(&user);
+                let opened = match stands_in_none {
+                    true => opened.and_then(WindowAccount::of).map(Some),
+                    false => opened.map(|_| None),
+                };
+                let (stands, unopened) = match opened {
+                    Ok(stands) => (stands, None),
+                    Err(fault) => (None, Some(fault)),
                 };
                 self.over(End::Done {
                     user,
-                    shows: shows
-                        .filter(|_| other)
-                        .map(|shown| shown.username().to_string()),
+                    shows,
                     warning: keyring_warning(&keyring),
                     unopened,
                 });
                 stands
             }
             Err(fault) => self.met(Some(fault)),
+        }
+    }
+
+    /// Whether the login of `user` was another account's than `shown`: by
+    /// the ids, and by the names where the index does not give `user`'s.
+    fn another(&self, shown: &Account, user: &str) -> bool {
+        let signed = self.frontend.account(Some(user));
+        match (shown.id(), signed.as_ref().map(Account::id)) {
+            (Ok(shown), Ok(Ok(signed))) => shown != signed,
+            _ => shown.username() != user,
         }
     }
 
@@ -385,6 +397,11 @@ impl SignIn {
     fn over(&mut self, end: End) -> Option<WindowAccount> {
         self.state = State::Over(end);
         None
+    }
+
+    /// Whether the last login ended, and succeeded.
+    pub fn succeeded(&self) -> bool {
+        matches!(self.state, State::Over(End::Done { .. }))
     }
 
     /// How the last login ended, shown no more.
@@ -436,9 +453,17 @@ impl SignIn {
                 // who signed in, never that they still are: the line
                 // stands on a page after the session may have gone
                 let stays = shows.as_ref().map(|shown| {
+                    // a window opened for `user` shows them only where
+                    // their files open
+                    let theirs = match unopened {
+                        Some(_) => String::new(),
+                        None => {
+                            format!(", and the items of {user} show in a window opened for {user}")
+                        }
+                    };
                     format!(
                         ". This window still shows {shown}: it shows one account for as long as \
-                         it is open, and the items of {user} show in a window opened for {user}"
+                         it is open{theirs}"
                     )
                 });
                 said.ended = Some(format!(
@@ -447,7 +472,7 @@ impl SignIn {
                 ));
                 let unopened = unopened
                     .as_ref()
-                    .map(|fault| unopened_note(user, &words(fault)));
+                    .map(|fault| unopened_note(user, &rerun_spelled(&words(fault), spelling)));
                 let notes: Vec<String> = warning.iter().cloned().chain(unopened).collect();
                 said.note = (!notes.is_empty()).then(|| notes.join("\n"));
             }

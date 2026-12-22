@@ -919,7 +919,8 @@ fn on_sign_in(window: &Frontend) -> String {
 /// that started and to none at all; denied in the browser; signed in,
 /// which answers the account to a window that shows none, its files made;
 /// signed in as the account the window shows, and as another, neither
-/// answering one; waiting on a daemon that stopped; and past the daemon's
+/// answering one; each of those three where the account's files do not
+/// open, which answers none; waiting on a daemon that stopped; and past the daemon's
 /// deadline. A click while one waits starts and opens nothing. The
 /// daemon's words for a denied login name the terminal's command and the
 /// window's reader is told theirs (C143). Regenerate with
@@ -1016,21 +1017,27 @@ async fn a_windows_login_at_each_state() {
     bob.open_read_only()
         .expect("bob's files, made by the login");
 
-    // the login stands though the account's files do not open, and a
-    // window that shows none still does
+    // the same three, the files of the account that signs in not opening:
+    // who signed in and what the window shows are said all the same
     let world = bob.facts_path().parent().expect("the world").to_path_buf();
     let file = acquisition_store::annotations_path(&world, bob.id().unwrap());
     for left in acquisition_store::backup::standing(&file) {
         std::fs::remove_file(left).expect("removing the file");
     }
     std::fs::write(&file, [b'x'; 4096]).expect("a file that is no store");
-    let link = sign_in(&mut login, Some(true)).await;
-    harness::approve(&link, Some("bob"));
-    assert!(login_over(&mut login, None).await.is_none());
-    let mut unopened = said(&login, &link);
-    let note = unopened.note.take().expect("why it did not open");
-    unopened.note = Some(note.replace(&store, "<store>"));
-    states.push(("signed in, its files not opened", unopened));
+    for (name, shows) in [
+        ("signed in, its files not opened", None),
+        (
+            "signed in as the account shown, its files not opened",
+            Some(&bob),
+        ),
+        ("signed in as another, its files not opened", Some(&alice)),
+    ] {
+        let link = sign_in(&mut login, Some(true)).await;
+        harness::approve(&link, Some("bob"));
+        assert!(login_over(&mut login, shows).await.is_none(), "{name}");
+        states.push((name, said(&login, &link)));
+    }
 
     let link = sign_in(&mut login, Some(true)).await;
     stopped(&window).await;
@@ -1049,20 +1056,43 @@ async fn a_windows_login_at_each_state() {
     assert!(opens[0].1.ends_with("click Sign in"));
     assert!(opens[1].1.contains("of alice were not found") && opens[1].1.contains("empty"));
     assert!(ended("denied in the browser").contains("click Sign in to try again"));
-    assert_eq!(
-        doc("signed in"),
-        doc("signed in as the account shown"),
-        "{states:?}"
-    );
-    assert!(ended("signed in").ends_with("alice signed in"));
-    let another = ended("signed in as another");
-    assert!(
-        another.contains("bob signed in") && another.contains("still shows alice"),
-        "{another}"
-    );
-    let unopened = doc("signed in, its files not opened");
-    let note = unopened.note.as_deref().unwrap_or_default();
-    assert!(note.contains("the store of bob was not opened"), "{note}");
+    // who stood ({none, the same, another}) by whether the files opened
+    let stays = "This window still shows alice";
+    for (name, user, another, opened) in [
+        ("signed in", "alice", false, true),
+        ("signed in as the account shown", "alice", false, true),
+        ("signed in as another", "bob", true, true),
+        ("signed in, its files not opened", "bob", false, false),
+        (
+            "signed in as the account shown, its files not opened",
+            "bob",
+            false,
+            false,
+        ),
+        (
+            "signed in as another, its files not opened",
+            "bob",
+            true,
+            false,
+        ),
+    ] {
+        let ended = ended(name);
+        let note = doc(name).note.as_deref().unwrap_or_default();
+        assert!(ended.contains(&format!("{user} signed in")), "{name}");
+        assert_eq!(ended.contains(stays), another, "{name}: {ended}");
+        assert_eq!(
+            ended.contains("show in a window opened for bob"),
+            another && opened,
+            "{name}: {ended}"
+        );
+        assert_eq!(
+            note.contains("the store of bob was not opened"),
+            !opened,
+            "{name}: {note}"
+        );
+        assert_eq!(note.contains("click Sign in again"), !opened, "{name}");
+        assert!(!note.contains("run the command"), "{name}: {note}");
+    }
     assert!(ended("past the daemon's deadline").contains("start the login again"));
     for (name, said) in &states {
         let waits = name.starts_with("waiting");
@@ -1113,15 +1143,14 @@ async fn a_daemon_exits_idle_while_a_window_whose_login_was_abandoned_is_read() 
     assert!(!login.pending(), "the login outlived its daemon");
 }
 
-/// C143: each text of the daemon's that tells a person to sign in names
-/// the terminal's command, and a window shows it with its own way in that
-/// command's place: the daemon's own refusals, from a daemon with no
-/// session, a denied login's among them; and, for those a mock cannot be
-/// brought to (a refresh token refused), every line of the daemon's
-/// source that names the command. A text that names it in another form
-/// would reach a window's reader as the terminal's.
+/// C143: where the daemon's refusals name the terminal's command to sign
+/// in, a window shows its own way in that command's place: a denied
+/// login's, and three from a daemon with no session, as the daemon says
+/// them. For those a mock is not brought to (a refresh token refused) the
+/// daemon's source is read, and what is found is the command written whole
+/// on one line: one split across lines, or made of parts, is not.
 #[tokio::test]
-async fn every_daemon_text_that_names_the_login_is_spelled() {
+async fn a_daemon_text_that_names_the_login_is_spelled() {
     let s = session("login-spelled");
     let _daemon = start_daemon_in_process(&s, &acqd_built()).await;
     let window = window_door();

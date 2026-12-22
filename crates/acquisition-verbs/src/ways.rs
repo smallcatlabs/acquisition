@@ -169,9 +169,10 @@ const LOGIN_COMMAND: [&str; 2] = ["run `acq auth`", "`acq auth`"];
 /// way on is a value each surface spells); whole where the surface has no
 /// login of its own. The daemon's refusals and a job's error are text on
 /// the wire with the command in them, so the command is what is found: a
-/// text that comes to name it otherwise would be shown as written:
-/// `every_daemon_text_that_names_the_login_is_spelled`
-/// (`tests/daemon.rs`) refuses it.
+/// text that names it otherwise is shown as written.
+/// `a_daemon_text_that_names_the_login_is_spelled` (`tests/daemon.rs`)
+/// reads some of the daemon's refusals and each line of its source that
+/// holds the command whole.
 pub fn login_spelled(text: &str, spelling: &dyn Spelling) -> String {
     let Some(way) = spelling.login() else {
         return text.to_string();
@@ -181,6 +182,17 @@ pub fn login_spelled(text: &str, spelling: &dyn Spelling) -> String {
         .fold(text.to_string(), |text, command| {
             text.replace(command, &way)
         })
+}
+
+/// `text`, why a login's account was not opened, with the store's "run the
+/// command again" as `spelling` says it (C143): where the surface has a
+/// login of its own no command was run, and signing in again is what opens
+/// the account once more; whole elsewhere.
+pub fn rerun_spelled(text: &str, spelling: &dyn Spelling) -> String {
+    match spelling.login() {
+        Some(way) => text.replace("run the command again", &format!("{way} again")),
+        None => text.to_string(),
+    }
 }
 
 /// A layer fault's words (C11, C116): the cause the fault says, and its

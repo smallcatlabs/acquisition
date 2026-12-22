@@ -53,7 +53,19 @@ the prices and the sync policy of alice were not found in this store. If you hav
 {
   "pending": false,
   "ended": "the login succeeded: bob signed in",
-  "note": "warning: keyring unavailable: disabled by ACQ_NO_KEYRING; session will not survive a daemon restart\nnote: the login stands, but the store of bob was not opened to make its files: the file that keeps what you set by hand (prices, the sync policy, saved searches) could not be read or written (file is not a database): run the command again, and if it fails the same way, keep the file as it is and report it"
+  "note": "warning: keyring unavailable: disabled by ACQ_NO_KEYRING; session will not survive a daemon restart\nnote: the login stands, but the store of bob was not opened to make its files: the file that keeps what you set by hand (prices, the sync policy, saved searches) could not be read or written (file is not a database): click Sign in again, and if it fails the same way, keep the file as it is and report it"
+}
+== signed in as the account shown, its files not opened ==
+{
+  "pending": false,
+  "ended": "the login succeeded: bob signed in",
+  "note": "warning: keyring unavailable: disabled by ACQ_NO_KEYRING; session will not survive a daemon restart\nnote: the login stands, but the store of bob was not opened to make its files: the file that keeps what you set by hand (prices, the sync policy, saved searches) could not be read or written (file is not a database): click Sign in again, and if it fails the same way, keep the file as it is and report it"
+}
+== signed in as another, its files not opened ==
+{
+  "pending": false,
+  "ended": "the login succeeded: bob signed in. This window still shows alice: it shows one account for as long as it is open",
+  "note": "warning: keyring unavailable: disabled by ACQ_NO_KEYRING; session will not survive a daemon restart\nnote: the login stands, but the store of bob was not opened to make its files: the file that keeps what you set by hand (prices, the sync policy, saved searches) could not be read or written (file is not a database): click Sign in again, and if it fails the same way, keep the file as it is and report it"
 }
 == the daemon stopped ==
 {
