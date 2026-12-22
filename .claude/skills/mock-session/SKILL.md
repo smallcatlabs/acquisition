@@ -19,23 +19,29 @@ Build before the session, as before any daemon; see
 
 ```sh
 cargo build --workspace && ./target/debug/acq --version       # builds acq and its sibling acqd (C82)
-eval "$(python3 -I tools/mock_world.py env <scratch>)"        # this shell in the mock world at <scratch>: its own, never the tree's shared `target/dev-world`
-alias acq=./target/debug/acq
-acq daemon status                                             # a fresh socket: "daemon is not running" (status never spawns, C10); after the login below it says provider mock
+python3 -I tools/mock_world.py run <scratch> -- ./target/debug/acq daemon status   # "daemon is not running" in a fresh world (status never spawns, C10)
 ```
 
-The one line unsets every `ACQ_*` the shell held, whatever left it (a
-live run's ceiling, another session's `ACQ_NO_SPAWN`), then names the
-mock provider, no keyring, and the world's store and logs
-(`tools/mock-world.txt`, which says all of it). It holds for the shell
-that evaluates it: an agent whose commands each start a new shell gives
-it again in each. Where it prints an error the shell is in no world: stop
-there. The provider is named though the tree's build defaults
-to it, since a released `acq` on the PATH wants the real one and the
-owner's store. The gate and the live drivers read `ACQ_*` variables of
-their own (`ACQ_CLONES`), so run them from another shell. A tool that
-starts a program of a mock world takes its environment from the same
-place, and `tools/arch-check.sh` refuses one that lists it by hand.
+Every command of the session starts so, with the same `<scratch>`: a
+directory of the session's own, never the tree's shared
+`target/dev-world`. `run` starts the command in the mock world there and
+in no other: no `ACQ_*` or `MIMALLOC_*` of the caller's reaches it,
+whatever left it, and the mock provider, no keyring, and the world's
+store and logs are named (`tools/mock-world.txt`, which says all of it).
+Where the definition cannot be read it runs nothing. The examples below
+write `in_world` for it:
+
+```sh
+in_world() { python3 -I tools/mock_world.py run <scratch> -- "$@"; }   # an agent whose calls each start a new shell writes it in each
+```
+
+A knob of one command's own goes after the `--`, by `env`: `in_world env
+ACQ_NO_SPAWN=1 ./target/debug/acq accounts`. A script that needs the
+variables in its own shell takes the lines first and stops without them:
+`lines=$(python3 -I tools/mock_world.py env <scratch>) || exit 1; eval
+"$lines"` (`tools/release-smoke.sh` does; on Windows too, where it now
+needs `python3`). `tools/arch-check.sh` refuses a tool or a skill that
+lists the variables by hand.
 
 ## Read work: a seeded world, no daemon
 
@@ -46,8 +52,7 @@ through the store's own ingest, and prints the directory it wrote.
 
 ```sh
 cargo run -q -p acquisition-verbs --example seeded-world -- <scratch>/store
-export ACQ_NO_SPAWN=1                                                    # after the set-up above; no daemon: any contact is an error
-acq accounts                                                             # Alice#1234, Bob#9, Carol#77; name one with --account
+in_world env ACQ_NO_SPAWN=1 ./target/debug/acq accounts   # no daemon: any contact is an error. Alice#1234, Bob#9, Carol#77; name one with --account
 ```
 
 It is for reads: a mock login over it orphans its prices and policy,
@@ -57,7 +62,7 @@ and an apply runs over the mock's own world. Its table is
 ## Log in without a browser
 
 ```sh
-python3 -I tools/mock_world.py login ./target/debug/acq   # --user NAME for a second account
+in_world python3 -I tools/mock_world.py login ./target/debug/acq   # --user NAME for a second account
 ```
 
 It runs `acq auth`, approves its URL at the mock and exits as `acq`
@@ -66,14 +71,17 @@ accounts are one login apart.
 
 ## Open the web UI
 
-`acq web --no-browser &` serves this world's pages on loopback and prints their URL, which a browser opens; `kill %1` (or Ctrl-C in the foreground) stops it.
+`in_world ./target/debug/acq web --no-browser &` serves this world's pages on loopback and prints their URL, which a browser opens; `kill %1` (or Ctrl-C in the foreground) stops it.
 
 ## Rehearse a rung
 
 `tools/tracer-rung.sh --mock` runs the identical flow the live run
 uses, exact ceilings included, in a scratch world of its own under
-`runs/mock/` (the driver refuses any `ACQ_*` left set and names it: run
-it from a shell that is in no mock world). The driver logs a mock account in and
+`runs/mock/`. It takes the shell as a live run does: it drops a leftover
+`ACQ_GGG`, `ACQ_PROVIDER`, `ACQ_MAX_SENDS` or `ACQ_IDLE_SHUTDOWN`, lets
+`ACQ_CODESIGN_IDENTITY`, `ACQ_CLONES` and `ACQ_TEST_BROWSER` stand, and
+refuses any other `ACQ_*` or `MIMALLOC_*` by name, so never start it
+through `run`. The driver logs a mock account in and
 stores a policy covering every tab and character of the league itself. After
 touching it, run `tools/tracer-rung-breakers.sh` too: it stages what a
 run must leave behind (the stored policy untouched, a failed apply's
@@ -81,6 +89,6 @@ words kept), some seconds of mock daemons that no gate stage runs.
 
 ## Tear down
 
-`acq daemon stop`. Mock access tokens live 60 s, so a daemon left up
+`in_world ./target/debug/acq daemon stop`. Mock access tokens live 60 s, so a daemon left up
 exercises silent refresh; it idles out on its own after an hour with no
 connections and no live jobs (C3), so stop it when the session ends.

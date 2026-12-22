@@ -53,7 +53,9 @@
 # and from the window, give the MCP server the system's, and declare one
 # in the daemon, a second in a program and one in an example; a comment
 # that names the attribute passes. Check 19's cases set a mock world's
-# variables by hand in a tool and in a skill, take a cleared prefix from
+# variables by hand in a tool, in a skill and in a file named like the
+# excepted rung, turn the keyring off with an empty value, evaluate the
+# generator's answer unread, take a cleared prefix from
 # the definition, and give a tool's program the caller's environment
 # whole. The TLS stack's cases (§5, C169)
 # give the one client another stack by each way the check reads: a
@@ -80,7 +82,7 @@ owned=(crates/acquisition-helper crates/acquisition-client/src/zz_breaker.rs cra
        crates/acquisition-daemon/src/zz_breaker.rs crates/acquisition-transport/src/zz_breaker.rs
        crates/acquisition-store/examples/zz_breaker.rs crates/acquisition-daemon/src/daemon/tests/zz_breaker.rs
        crates/acquisition-window/src/zz_breaker.rs crates/acquisition-desktop/src/zz_breaker.rs
-       crates/acquisition-search/examples/zz_breaker.rs tools/zz_breaker.py .claude/skills/mock-session/zz_breaker.md)
+       crates/acquisition-search/examples/zz_breaker.rs tools/zz_breaker.py tools/tracer-rung-zz_breaker.sh .claude/skills/mock-session/zz_breaker.md)
 for p in "${owned[@]}"; do
   if [[ -e $p || -L $p ]]; then
     echo "refusing to start: $p exists, and the suite would delete it on every restore"; exit 2
@@ -645,6 +647,10 @@ LEAK="the mock world's own test fails"
 run_case 'the definition as it stands'                           pass   'ok      mock world' none
 run_case 'a tool names the mock provider itself'                 refuse "$HAND" words tools/zz_breaker.py 'env = dict(os.environ, ACQ_PROVIDER="mock")\n'
 run_case 'a tool turns the keyring off in a mapping'             refuse "$HAND" words tools/zz_breaker.py 'MOCK = {"ACQ_NO_KEYRING": "1"}\n'
+run_case 'a tool turns the keyring off with an empty value'      refuse "$HAND" words tools/zz_breaker.py 'env["ACQ_NO_KEYRING"] = ""\n'
+run_case 'a shell tool turns the keyring off with an empty value' refuse "$HAND" words tools/zz_breaker.py 'export ACQ_NO_KEYRING=\n'
+run_case 'a file named like the tracer rung'"'"'s'               refuse "$HAND" words tools/tracer-rung-zz_breaker.sh 'export ACQ_PROVIDER=mock\n'
+run_case 'a shell that evaluates whatever the generator answers' refuse 'evaluates a failed answer' words .claude/skills/mock-session/zz_breaker.md 'eval "$(python3 -I tools/mock_world.py env W)"\n'
 run_case 'a skill lists the exports again'                       refuse "$HAND" words .claude/skills/mock-session/zz_breaker.md 'export ACQ_PROVIDER=mock\n'
 run_case 'a tool that names the real provider'                   pass   'ok      mock world' words tools/zz_breaker.py 'env.update(ACQ_PROVIDER="ggg")\n'
 run_case 'the definition clears no knob by prefix'               refuse "$LEAK" drift tools/mock-world.txt $'\nACQ_*\n' $'\n'

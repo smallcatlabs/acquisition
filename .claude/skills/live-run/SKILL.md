@@ -133,8 +133,9 @@ deterministic tests against the mock (`daemon/tests/rails.rs`).
 
 ## Before
 
-1. `unset $(python3 -I tools/mock_world.py leftovers)` (every `ACQ_*`
-   this shell holds but the ones a live run is meant to have):
+1. `left=$(python3 -I tools/mock_world.py leftovers) && unset $(echo $left)`
+   (every `ACQ_*` this shell holds but the ones a live run is meant to
+   have; an error means nothing was unset, so stop there):
    the shell you were launched from may still export a previous run's
    ceiling, a mock session's isolation or a journal turned off, and a
    leftover `ACQ_GGG` is refused by every binary (C88).

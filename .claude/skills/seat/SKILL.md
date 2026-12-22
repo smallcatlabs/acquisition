@@ -137,8 +137,9 @@ a session the app starts. What differs from the CLI and MCP doors:
 2. **One page server per account**: `acq web` serves one account, and
    a store with two (the facts copy with no session, the logged-in mock
    account that can refresh) needs two. Start each from the world with
-   the door's environment (`eval "$(python3 -I tools/mock_world.py env W)"`,
-   then `export ACQ_IDLE_SHUTDOWN=1800`, no `ACQ_NO_SPAWN`): `nohup W/bin/acq web --no-browser --json --account
+   the door's environment, which runs nothing where it cannot be made:
+   `nohup python3 -I tools/mock_world.py run W -- env
+   ACQ_IDLE_SHUTDOWN=1800 W/bin/acq web --no-browser --json --account
    <name> > W/web-<role>.out 2> W/web-<role>.err &`, and record the two
    in `W/web.json`. The brief names each `.out` file as the address's
    home. The servers are the maker's to stop (`pkill -f "W/bin/acq

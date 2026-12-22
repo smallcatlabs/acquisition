@@ -106,8 +106,9 @@
 #      `tools/mock-world.txt`, read by `tools/mock_world.py` and by the
 #      tests' harness. Under `tools/` and `.claude/skills/` nothing else
 #      names the mock provider or turns the keyring off for a program it
-#      starts, but the tracer rung, whose rehearsal keeps its login in the
-#      keyring as a live run does; and `tools/mock_world_test.py` passes:
+#      starts, but the tracer rung's two scripts, whose rehearsal keeps its
+#      login in the keyring as a live run does; no shell evaluates the
+#      generated lines without reading whether there are any; and `tools/mock_world_test.py` passes:
 #      no variable the caller's shell holds under a cleared prefix reaches
 #      a program started through it.
 #
@@ -1387,19 +1388,31 @@ fi
 # mapping or a skill's prose spells it: a copy kept by hand clears what
 # its author thought of, and a knob left in the caller's shell reaches
 # the programs it starts.
-hand_set=$(grep -rnIE --exclude=mock-world.txt --exclude='*tracer-rung*.sh' --exclude=arch-check-breakers.sh \
-  "ACQ_PROVIDER[\"']?\]?[[:space:]]*[=:,][[:space:]]*[\"']?mock|ACQ_NO_KEYRING[\"']?\]?[[:space:]]*[=:,][[:space:]]*[\"']?1" \
-  tools .claude/skills 2>/dev/null | LC_ALL=C sort || true)
+# The keyring's knob is any assignment of it: the daemon reads one set to
+# nothing as on. Left out by path: the definition, this check's own cases,
+# and the tracer rung's two scripts.
+hand_set=$(grep -rnIE \
+  "ACQ_PROVIDER[\"']?\]?[[:space:]]*[=:,][[:space:]]*[\"']?mock|ACQ_NO_KEYRING[\"']?\]?[[:space:]]*([:,]|=([^=]|$))" \
+  tools .claude/skills 2>/dev/null |
+  grep -vE '^tools/(mock-world\.txt|arch-check-breakers\.sh|tracer-rung\.sh|tracer-rung-breakers\.sh):' | LC_ALL=C sort || true)
 if [[ -n $hand_set ]]; then
   echo "WORLD   a mock world's variables are set by hand; \`tools/mock_world.py\` gives a program or a shell the whole environment, from \`tools/mock-world.txt\`:"
   printf '%s\n' "$hand_set" | cut -c1-160 | sed 's/^/          /'
+  fail=1
+fi
+# A generator that fails answers nothing, and `eval` of nothing succeeds.
+unread=$(grep -rnIE 'eval[[:space:]]+"?(\$\(|`).*mock_world' tools .claude/skills 2>/dev/null |
+  grep -v '^tools/arch-check-breakers\.sh:' | LC_ALL=C sort || true)
+if [[ -n $unread ]]; then
+  echo "WORLD   a shell evaluates a failed answer of \`tools/mock_world.py env\` as an empty one and goes on; take the lines first (\`lines=\$(…) || exit 1; eval \"\$lines\"\`), or \`run\` the command:"
+  printf '%s\n' "$unread" | cut -c1-160 | sed 's/^/          /'
   fail=1
 fi
 if ! told=$(python3 -I tools/mock_world_test.py 2>&1); then
   echo "WORLD   the mock world's own test fails (\`python3 -I tools/mock_world_test.py\`):"
   grep -v ': ok: ' <<<"$told" | sed 's/^/          /'
   fail=1
-elif [[ -z $hand_set ]]; then
+elif [[ -z $hand_set$unread ]]; then
   printf 'ok      %-13s one definition of a mock world, and no leftover reaches a program of one (C88, C122)\n' 'mock world'
 fi
 
