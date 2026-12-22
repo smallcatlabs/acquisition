@@ -33,9 +33,10 @@ knob_test=crates/acquisition-daemon/src/tests/zz_breaker.rs
 closed_brief=roadmap/briefs/process-537.md
 open_brief=roadmap/briefs/zz-breaker.md
 round_briefs=(roadmap/briefs/zz-breaker-{fixes,brief,fixes-2}.md)
+odd_briefs=(roadmap/briefs/zz{.breaker,_breaker,-Breaker}.md)
 reviews=()
-for r in process-537{,-brief,-fixes}-0000000 zz-breaker{,-brief,-fixes}-0000000 zz-breaker{,-fixes-2-0000000,-0000000000}; do reviews+=("roadmap/reviews/$r.md"); done
-for f in "$closed_brief" "$open_brief" "${round_briefs[@]}" "${reviews[@]}" "$golden_breaker" "$knob_src" "$knob_test"; do
+for r in process-537{,-brief,-fixes}-0000000 zz-breaker{,-brief,-fixes}-0000000 zz-breaker{,-fixes-2-0000000,-fixes2-0000000,-0000000000} zz.breaker-0000000; do reviews+=("roadmap/reviews/$r.md"); done
+for f in "$closed_brief" "$open_brief" "${round_briefs[@]}" "${odd_briefs[@]}" "${reviews[@]}" "$golden_breaker" "$knob_src" "$knob_test"; do
   if [[ -e $f ]]; then echo "refusing to start: $f exists, and the suite would delete it"; exit 2; fi
 done
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/acq-docs-breakers.XXXXXX")
@@ -48,7 +49,7 @@ restore() {
     cmp -s "$scratch/keep/$f" "$f" || { echo "RESTORE FAILED: $f"; exit 2; }
   done
   run_in=.
-  rm -f "$closed_brief" "$open_brief" "${round_briefs[@]}" "${reviews[@]}" "$golden_breaker" "$knob_src" "$knob_test"
+  rm -f "$closed_brief" "$open_brief" "${round_briefs[@]}" "${odd_briefs[@]}" "${reviews[@]}" "$golden_breaker" "$knob_src" "$knob_test"
   rmdir roadmap/reviews 2>/dev/null || true
 }
 trap 'restore; rm -rf "$scratch"' EXIT
@@ -282,7 +283,8 @@ for r in "${reviews[@]}"; do
     */process-537-*) run_case "a closed step's review, ${r##*/}"  refuse "$r: its step closed in 6d87ee6ed" paper "$r" ;;
     */zz-breaker.md|*-0000000000.md)
                      run_case "a name outside the grammar, ${r##*/}" refuse "$r names no step"    paper "$r" ;;
-    *-fixes-2-*)     run_case "a round with a number, ${r##*/}"   refuse "$r names the step \`zz-breaker-fixes-2\`" paper "$r" ;;
+    *-fixes*2-*)     run_case "a round with a number, ${r##*/}"   refuse "$r names the step \`$(basename "$r" -0000000.md)\`, and a step's id never ends" paper "$r" ;;
+    */zz.breaker-*)  run_case "a step's id with a dot, ${r##*/}"  refuse "$r names the step \`zz.breaker\`, and a step's id is lowercase" paper "$r" ;;
     *)               run_case "an open step's review, ${r##*/}"   pass   'ok      papers'         paper "$r" ;;
   esac
 done
@@ -306,6 +308,9 @@ no_reviews() {
     git -C "$run_in" rm -rq --ignore-unmatch roadmap/reviews && sed -i.bak '/^    REVIEWS + /d' "$run_in/tools/docs-check.sh" && [[ ! -e $run_in/roadmap/reviews ]]
 }
 run_case 'a tree with no roadmap/reviews/'                       pass   'ok      papers'         no_reviews
+for b in "${odd_briefs[@]}"; do
+  run_case "a step's id outside its alphabet, ${b##*/}"         refuse "a step's id is lowercase letters" paper "$b"
+done
 # History cut short: a closed step would look open, so nothing passes.
 shallow() {
   git clone -q --depth 1 "file://$PWD" "$scratch/shallow" && cp tools/docs-check.sh "$scratch/shallow/tools/" && run_in=$scratch/shallow

@@ -451,10 +451,12 @@ printf '%s\n' "$stages"
 #   <step>-fixes-<hex>.md   the review of a fix round
 #   <step>-brief-<hex>.md   the review of its brief
 #
-# <hex> is the reviewed commit, 7 to 9 digits. A step's id never ends in
-# `-fixes` or `-brief`, numbered or not: the review of such a step's build
-# would read as another step's round. A name outside the grammar is
-# refused, since its step could never be found closed.
+# <hex> is the reviewed commit, 7 to 9 digits. A step's id is lowercase
+# letters, digits and hyphens, so a pattern reads it as itself (the
+# skill's line takes it whole), and it never ends in `-fixes` or
+# `-brief`, numbered or not: the review of such a step's build would read
+# as another step's round. A name outside the grammar is refused, since
+# its step could never be found closed.
 #
 # KEPT holds what is no open step's own paper, or outlives its step: a
 # design that open issues are still to be built from, a draft that waits
@@ -502,7 +504,9 @@ for p in papers:
         bad.append(f"{p} names no step: a brief is `<step>.md`, a review `<step>-<hex>.md`, `<step>-fixes-<hex>.md` or `<step>-brief-<hex>.md`, <hex> 7 to 9 digits of the reviewed commit")
         continue
     step = m[1] or m[2]
-    if re.search(r"-(fixes|brief)(-?\d+)?$", step):
+    if not re.fullmatch(r"[a-z0-9-]+", step):
+        bad.append(f"{p} names the step `{step}`, and a step's id is lowercase letters, digits and hyphens alone: any other character may mean something to the pattern that lists a step's reviews; give the step another id")
+    elif re.search(r"-(fixes|brief)(-?\d+)?$", step):
         bad.append(f"{p} names the step `{step}`, and a step's id never ends in `-fixes` or `-brief`, numbered or not: a review of its build would read as another step's round; give the step another id, or the review its step's name and one round word")
     elif step in steps:
         bad.append(f"{p}: its step closed in {steps[step]} (`Step: {step}`): the close deletes it; {CITE}")

@@ -15,8 +15,8 @@ An open step's reviews stand in the tree, and this lists them:
 
 `git ls-files roadmap/reviews | grep -E '/<step>(-fixes|-brief)?-[0-9a-f]{7,9}\.md$'`
 
-The `-brief-` ones are its brief's, the rest its build's with the fix
-rounds: count the two apart.
+Those ending `-brief-<hex>.md` are its brief's, the rest its build's
+with the fix rounds: count the two apart.
 
 Hold the count against C176 (the count of reviews) in
 `decisions/process.md` before launching: it says how many reviews
