@@ -11,13 +11,14 @@ how.
 
 ## 1. Count first
 
-Count each artifact apart, by the step's whole name, and never count a
-saved prompt:
+Count each artifact apart, by the step's whole name:
 
-- a brief's reviews:
-  `ls roadmap/reviews | grep '^<step>-brief-' | grep -v -- '-prompt\.md$'`
+- a brief's reviews: `ls roadmap/reviews | grep '^<step>-brief-'`
 - a build's, with its fix rounds:
-  `ls roadmap/reviews | grep '^<step>-' | grep -v -e '-brief-' -e '-prompt\.md$'`
+  `ls roadmap/reviews | grep '^<step>-' | grep -v -e '-brief-'`
+
+A closed step's are in history alone:
+`git log --diff-filter=A --name-only --format= -- 'roadmap/reviews/<step>-*'`.
 
 Hold the count against C176 (the count of reviews) in
 `decisions/process.md` before launching: it says how many reviews
@@ -33,7 +34,7 @@ is a standing file, and you add only what names the artifact:
   `codex exec --sandbox read-only "$(cat roadmap/briefs/REVIEW-PROMPT.md) The commit: <sha>." < /dev/null`
   A range is written `<first>^..<last>`, so git includes the first.
   A step whose done-when lands in more than one commit is reviewed as
-  one range through its close, so a line the close meets is in view.
+  one range.
 - A round whose brief is an issue: the same, with the issue's own text
   appended after the commit (`gh issue view <n> --json title,body`),
   since the reviewer has no network.

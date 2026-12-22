@@ -65,6 +65,8 @@ what it does to the road is C180 (the road's order), both in
 - Beside it, a `Review: <sha>` line for each review, the commit that
   saved it, or `No review: <why>`; the commit-msg hook refuses a close
   with neither.
+- The close deletes the step's brief and its saved reviews;
+  `tools/docs-check.sh` refuses one left behind.
 - The step's issue, if it has one, is closed naming the close's
   commit: `(closes #<n>)` in the subject does it when the commit
   reaches `main`.
