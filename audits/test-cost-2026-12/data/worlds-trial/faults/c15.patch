@@ -1,0 +1,13 @@
+diff --git a/crates/acquisition-store/src/lib.rs b/crates/acquisition-store/src/lib.rs
+index f5b8f95a8..ce7c9a85c 100644
+--- a/crates/acquisition-store/src/lib.rs
++++ b/crates/acquisition-store/src/lib.rs
+@@ -2593,7 +2593,7 @@ impl Store {
+             league_list_latest: {
+                 let latest = league_list_in(&tx)?;
+                 LeagueListLatest {
+-                    count: latest.as_ref().map(|l| l.ids.len()),
++                    count: latest.as_ref().map(|l| l.ids.len() + 1),
+                     fetched_at: latest.as_ref().map(|l| l.fetched_at),
+                     fetched_at_age: age::ago(now, latest.map(|l| l.fetched_at)),
+                 }

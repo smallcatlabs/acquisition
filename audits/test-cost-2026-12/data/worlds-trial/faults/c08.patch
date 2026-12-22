@@ -1,0 +1,13 @@
+diff --git a/crates/acquisition-search/src/words.rs b/crates/acquisition-search/src/words.rs
+index a03f0e183..511f37e6c 100644
+--- a/crates/acquisition-search/src/words.rs
++++ b/crates/acquisition-search/src/words.rs
+@@ -482,7 +482,7 @@ pub fn undecided_words(n: usize) -> String {
+ pub fn never_fetched_sentence(n: usize) -> Option<String> {
+     match n {
+         0 => None,
+-        1 => Some("1 location was never fetched: nothing here says what it holds".to_string()),
++        1 => None,
+         n => Some(format!(
+             "{n} locations were never fetched: nothing here says what they hold"
+         )),

@@ -1,0 +1,13 @@
+diff --git a/crates/acquisition-plan/src/listing.rs b/crates/acquisition-plan/src/listing.rs
+index 6f39fe0f6..8c7228941 100644
+--- a/crates/acquisition-plan/src/listing.rs
++++ b/crates/acquisition-plan/src/listing.rs
+@@ -1930,7 +1930,7 @@ fn effective(
+             from: None,
+             why: match unseen(visibility, game) {
+                 Some(unseen) => format!("nothing applies: {unseen}"),
+-                None => "nothing applies".into(),
++                None => "none".into(),
+             },
+         },
+         (Some(m), None) => from_manual(

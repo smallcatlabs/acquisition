@@ -1,0 +1,13 @@
+diff --git a/crates/acquisition-cli/src/store_cmd.rs b/crates/acquisition-cli/src/store_cmd.rs
+index c9e0df799..39ccf77e5 100644
+--- a/crates/acquisition-cli/src/store_cmd.rs
++++ b/crates/acquisition-cli/src/store_cmd.rs
+@@ -55,7 +55,7 @@ pub fn auth_status_absent(cx: &Ctx, json: bool) -> Result<()> {
+             .accounts
+             .iter()
+             .map(|e| {
+-                json!({ "username": e.username, "persisted": e.persisted,
++                json!({ "username": e.username, "persisted": !e.persisted,
+                              "last_login": e.last_login, "uuid": e.uuid })
+             })
+             .collect();

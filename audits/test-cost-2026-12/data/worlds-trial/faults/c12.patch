@@ -1,0 +1,13 @@
+diff --git a/crates/acquisition-cli/src/price_cmd.rs b/crates/acquisition-cli/src/price_cmd.rs
+index ddf7010a0..fe3646b68 100644
+--- a/crates/acquisition-cli/src/price_cmd.rs
++++ b/crates/acquisition-cli/src/price_cmd.rs
+@@ -673,7 +673,7 @@ fn tab_word(visibility: Visibility) -> Result<String, &'static str> {
+         Visibility::Public => Ok("public".into()),
+         Visibility::NotPublic => Ok("not public".into()),
+         Visibility::NotKnown(why @ NotKnown::NotListed) => {
+-            Ok(format!("not known whether public: {}", why.words()))
++            Ok(format!("not public: {}", why.words()))
+         }
+         Visibility::Folder => Err("a folder's name is never a price"),
+         Visibility::NoStash => Err("no stash to publish"),

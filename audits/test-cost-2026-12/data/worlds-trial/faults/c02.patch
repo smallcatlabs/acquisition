@@ -1,0 +1,13 @@
+diff --git a/crates/acquisition-plan/src/pricing.rs b/crates/acquisition-plan/src/pricing.rs
+index 7687f6c0e..82eb0e8af 100644
+--- a/crates/acquisition-plan/src/pricing.rs
++++ b/crates/acquisition-plan/src/pricing.rs
+@@ -538,7 +538,7 @@ pub fn show(
+     // several refused naming each
+     let (realm, league) = match (realm, league) {
+         (None, None) => match held_places(store, &target)?.as_slice() {
+-            [(realm, league)] => (*realm, league.clone()),
++            [(realm, league)] => (*realm, if league.is_empty() { league.clone() } else { "Standard".into() }),
+             [] => (
+                 realm_of(&[&target], None)?,
+                 league_of(store, &[&target], None)?,

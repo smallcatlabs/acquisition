@@ -1,0 +1,13 @@
+diff --git a/crates/acquisition-cli/src/store_cmd.rs b/crates/acquisition-cli/src/store_cmd.rs
+index c9e0df799..13cb61c9b 100644
+--- a/crates/acquisition-cli/src/store_cmd.rs
++++ b/crates/acquisition-cli/src/store_cmd.rs
+@@ -79,7 +79,7 @@ pub fn auth_status_absent(cx: &Ctx, json: bool) -> Result<()> {
+             if e.persisted {
+                 "in the keyring — a job command restores the session"
+             } else {
+-                "not persisted — `acq auth` logs in again"
++                "not persisted"
+             }
+         );
+     }

@@ -1,0 +1,13 @@
+diff --git a/crates/acquisition-plan/src/listing.rs b/crates/acquisition-plan/src/listing.rs
+index 6f39fe0f6..6d667531f 100644
+--- a/crates/acquisition-plan/src/listing.rs
++++ b/crates/acquisition-plan/src/listing.rs
+@@ -1710,7 +1710,7 @@ fn with_note(
+                     side.source = Some(Source::Note);
+                 }
+                 Some(false) => side.residue = true,
+-                None => {}
++                None => side.residue = true,
+             }
+         }
+         side.note = Some(Reading {

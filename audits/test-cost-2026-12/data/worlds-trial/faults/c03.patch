@@ -1,0 +1,13 @@
+diff --git a/crates/acquisition-plan/src/listing.rs b/crates/acquisition-plan/src/listing.rs
+index 6f39fe0f6..5f12f63de 100644
+--- a/crates/acquisition-plan/src/listing.rs
++++ b/crates/acquisition-plan/src/listing.rs
+@@ -1190,7 +1190,7 @@ impl ListingReport {
+         mut elsewhere: impl FnMut(&PriceTarget) -> Result<bool, E>,
+     ) -> Result<(), E> {
+         for row in std::mem::take(&mut self.rows.unmatched) {
+-            if elsewhere(&row.from)? {
++            if elsewhere(&row.from)? && false {
+                 self.rows.other_league.push(row.from);
+             } else {
+                 self.rows.unmatched.push(row);

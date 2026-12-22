@@ -1,0 +1,13 @@
+diff --git a/crates/acquisition-cli/src/store_cmd.rs b/crates/acquisition-cli/src/store_cmd.rs
+index c9e0df799..fc3ccbec3 100644
+--- a/crates/acquisition-cli/src/store_cmd.rs
++++ b/crates/acquisition-cli/src/store_cmd.rs
+@@ -304,7 +304,7 @@ pub fn tabs(
+             if let Some(kind) = &selection.kind {
+                 expand.push_str(&format!(" --type {kind}"));
+             }
+-            if selection.never_fetched {
++            if selection.never_fetched && false {
+                 expand.push_str(" --never-fetched");
+             }
+             println!(

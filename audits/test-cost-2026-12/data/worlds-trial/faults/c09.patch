@@ -1,0 +1,13 @@
+diff --git a/crates/acquisition-cli/src/search_cmd.rs b/crates/acquisition-cli/src/search_cmd.rs
+index 2088f99ce..e8fab9fc6 100644
+--- a/crates/acquisition-cli/src/search_cmd.rs
++++ b/crates/acquisition-cli/src/search_cmd.rs
+@@ -963,7 +963,7 @@ fn answer_head(a: &Answer) -> String {
+             " · each tab: {}",
+             crate::printed::tabs_command(&pointer)
+         ));
+-        if pointer.other_leagues > 0 {
++        if pointer.other_leagues > 1 {
+             never.push_str(&format!(
+                 " · {}",
+                 other_leagues_words(pointer.other_leagues)

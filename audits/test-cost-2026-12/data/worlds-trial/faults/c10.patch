@@ -1,0 +1,13 @@
+diff --git a/crates/acquisition-search/src/answer.rs b/crates/acquisition-search/src/answer.rs
+index de40ff9df..bfa86b2eb 100644
+--- a/crates/acquisition-search/src/answer.rs
++++ b/crates/acquisition-search/src/answer.rs
+@@ -4834,7 +4834,7 @@ impl Answer {
+             .coverage
+             .never_fetched_leagues
+             .iter()
+-            .filter(|l| !among(l, true) && (!named || among(l, false)));
++            .filter(|l| !among(l, true) && (!named || !among(l, true)));
+         let league = held.next()?;
+         let other_leagues = held.count();
+         Some(TabsPointer {

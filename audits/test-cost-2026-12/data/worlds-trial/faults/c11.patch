@@ -1,0 +1,13 @@
+diff --git a/crates/acquisition-search/src/words.rs b/crates/acquisition-search/src/words.rs
+index a03f0e183..805fcf849 100644
+--- a/crates/acquisition-search/src/words.rs
++++ b/crates/acquisition-search/src/words.rs
+@@ -528,7 +528,7 @@ pub fn span_words(
+             )
+         })
+     };
+-    if span.oldest_fetch_location == span.newest_fetch_location {
++    if span.oldest_fetch_location != span.newest_fetch_location {
+         format!("fetched {oldest}{}", at(&span.oldest_fetch_location))
+     } else {
+         format!(

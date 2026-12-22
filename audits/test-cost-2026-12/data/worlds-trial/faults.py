@@ -117,14 +117,14 @@ def edited(fault, text):
         at = text.index('"#% to Fire and Cold Resistances", slot = "arg1", weight = 2', at)
         return text[:at] + text[at:].replace('weight = 2', 'weight = 1', 1)
     if fid == 'c02':
-        old = '[(realm, league)] => (*realm, league.clone()),'
-        new = '[(realm, league)] => (*realm, if league.is_empty() { league.clone() } else { "Standard".into() }),'
+        old = '[(realm, league)] => (*realm, league.clone()),\n            [] => ('
+        new = '[(realm, league)] => (*realm, if league.is_empty() { league.clone() } else { "Standard".into() }),\n            [] => ('
     assert text.count(old) == 1, f'{fid}: its text stands {text.count(old)} times'
     return text.replace(old, new)
 
 
 def write():
-    git('diff', '--quiet')
+    git('diff', '--quiet', '--', 'crates')
     (HERE / 'faults').mkdir(exist_ok=True)
     for fault in FAULTS:
         path = ROOT / fault[2]

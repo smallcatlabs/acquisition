@@ -1,0 +1,13 @@
+diff --git a/crates/acquisition-cli/src/store_cmd.rs b/crates/acquisition-cli/src/store_cmd.rs
+index c9e0df799..607574559 100644
+--- a/crates/acquisition-cli/src/store_cmd.rs
++++ b/crates/acquisition-cli/src/store_cmd.rs
+@@ -655,7 +655,7 @@ pub(crate) fn status_text(st: &acquisition_store::Status, account: Option<&str>)
+     // the latest list's count and age (C146)
+     let latest = &st.league_list_latest;
+     out.push_str(&format!(
+-        "responses {}  league ids seen across every league fetch: {} ({})  characters {}  tabs {} (every realm and league)  items {} (+{} removed)  events {}\n",
++        "responses {}  league ids seen across every league fetch: {} ({})  characters {}  tabs {}  items {} (+{} removed)  events {}\n",
+         st.responses,
+         st.leagues,
+         match latest.count {
