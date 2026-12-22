@@ -20,13 +20,20 @@
 
 use std::path::{Path, PathBuf};
 
-use acquisition_plan::price::Buyout;
-use acquisition_plan::{PolicyWrite, put_sync_policy};
-use acquisition_store::index::account_path;
-use acquisition_store::{
-    Annotations, Endpoint, FactsWriter, Index, Provenance, SAVED_SEARCH_SCOPE, SavedSearch, User,
-};
+use acquisition_store::Endpoint;
 use serde_json::{Value, json};
+
+#[path = "world.rs"]
+pub mod world;
+pub use world::{Account, Response};
+
+/// The table: a world read from its file, and the variations below.
+pub type Seeded = world::World;
+
+/// The process tests' world files, from whichever crate includes this one.
+pub fn worlds() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../acquisition-client/tests/worlds")
+}
 
 /// The owner: two realms, three leagues, prices and a sync policy.
 pub const ALICE: &str = "Alice#1234";
@@ -114,65 +121,6 @@ pub const EXPLICIT_LIFE_70: usize = 3;
 /// Bob's items, all in one pc Standard tab.
 pub const BOB_ITEMS: usize = 3;
 
-/// One response as GGG would have answered it: recorded `age` seconds
-/// before the writer's time.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Response {
-    pub endpoint: Endpoint,
-    pub body: Value,
-    pub age: i64,
-}
-
-/// One account's rows: its facts in the order they are recorded, and its
-/// intent.
-#[derive(Clone, Debug)]
-pub struct Account {
-    pub name: String,
-    pub uuid: String,
-    pub responses: Vec<Response>,
-    /// Buyout rows: scope, key and the value as the plan crate types it.
-    pub prices: Vec<(String, String, Value)>,
-    pub policy: Option<Value>,
-}
-
-/// The table: the accounts, and the world's saved searches by id.
-#[derive(Clone, Debug)]
-pub struct Seeded {
-    pub accounts: Vec<Account>,
-    pub saved: Vec<(String, Value)>,
-}
-
-fn stashes(realm: &str, league: &str, tabs: Value, age: i64) -> Response {
-    Response {
-        endpoint: Endpoint::Stashes {
-            realm: realm.into(),
-            league: league.into(),
-        },
-        body: json!({ "stashes": tabs }),
-        age,
-    }
-}
-
-fn stash(
-    realm: &str,
-    league: &str,
-    id: &str,
-    sub: Option<&str>,
-    body: Value,
-    age: i64,
-) -> Response {
-    Response {
-        endpoint: Endpoint::Stash {
-            realm: realm.into(),
-            league: league.into(),
-            id: id.into(),
-            sub: sub.map(str::to_string),
-        },
-        body: json!({ "stash": body }),
-        age,
-    }
-}
-
 /// A currency stack, its note given.
 pub fn orb(id: &str, note: Option<&str>) -> Value {
     let mut v = json!({ "id": id, "name": "", "typeLine": "Chaos Orb", "baseType": "Chaos Orb",
@@ -183,36 +131,8 @@ pub fn orb(id: &str, note: Option<&str>) -> Value {
     v
 }
 
-/// An identified item of level 84, `more` merged over it.
-pub fn gear(id: &str, name: &str, base: &str, rarity: &str, more: Value) -> Value {
-    let mut v = json!({ "id": id, "name": name, "typeLine": base, "baseType": base, "rarity": rarity,
-                        "frameTypeId": rarity, "identified": true, "ilvl": 84, "x": 0, "y": 0 });
-    for (k, value) in more.as_object().into_iter().flatten() {
-        v[k] = value.clone();
-    }
-    v
-}
-
-/// Kaom's sockets as GGG writes them: [`KAOM_SOCKETS`], each a socket.
-fn kaom_sockets() -> Value {
-    let attr = |colour: &str| match colour {
-        "R" => "S",
-        "G" => "D",
-        _ => "I",
-    };
-    KAOM_SOCKETS
-        .iter()
-        .map(|(group, colour)| json!({ "group": group, "attr": attr(colour), "sColour": colour }))
-        .collect()
-}
-
-/// A rare Iron Ring of level 84 carrying `mods`.
-fn iron_ring(id: &str, mods: &[&str]) -> Value {
-    gear(id, "", "Iron Ring", "Rare", json!({ "explicitMods": mods }))
-}
-
 impl Seeded {
-    /// The owner's world.
+    /// The owner's world, `worlds/seeded.world`.
     ///
     /// Alice holds pc Standard, pc Hardcore and poe2 Standard, lists
     /// Settlers too, and prices and syncs:
@@ -234,14 +154,7 @@ impl Seeded {
     /// nowhere, skipped. The policy syncs pc Standard and Settlers.
     /// Bob holds one pc Standard tab of three items; Carol only logged in.
     pub fn owner() -> Seeded {
-        Seeded {
-            accounts: vec![alice(), bob(), carol()],
-            saved: vec![(
-                SAVED_ID.to_string(),
-                json!({ "version": 2, "name": SAVED_NAME, "query": { "text": SAVED_TEXT },
-                        "scope": { "realm": PC, "membership": "live" } }),
-            )],
-        }
+        Seeded::read(worlds(), "seeded")
     }
 
     /// The owner alone in her pc Standard, the league she plays: one
@@ -274,10 +187,10 @@ impl Seeded {
                 })
             })
             .collect();
-        Seeded {
-            accounts,
-            saved: Vec::new(),
-        }
+        let mut beyond = self.clone();
+        beyond.accounts = accounts;
+        beyond.saved.clear();
+        beyond
     }
 
     /// The accounts named, in the table's order; every other one dropped.
@@ -350,318 +263,21 @@ impl Seeded {
     }
 
     /// Alice's pc Standard tab `t3` fetched, holding what the category
-    /// tests ask for: a pair of boots, a gem with a damage line, a captured
-    /// Dune Hellion (yellow by the colour table), a captured Bleached
-    /// Crustacean (unknown there) and a breachstone with no frame.
+    /// tests ask for (`worlds/categories.world`).
     pub fn with_categories(self) -> Seeded {
-        let plain = |id: &str, base: &str, more: Value| {
-            let mut v = json!({ "id": id, "name": "", "typeLine": base, "baseType": base,
-                                "identified": true, "ilvl": 0, "x": 0, "y": 0 });
-            for (k, value) in more.as_object().into_iter().flatten() {
-                v[k] = value.clone();
-            }
-            v
-        };
-        let bestiary = "Right-click to add this to your bestiary.";
-        self.fetched(
-            ALICE,
-            stash(
-                PC,
-                STANDARD,
-                NEVER_FETCHED_TAB,
-                None,
-                json!({ "id": NEVER_FETCHED_TAB, "name": NEVER_FETCHED_NAME, "type": "PremiumStash", "items": [
-                    plain("boots", "Iron Greaves", json!({ "frameTypeId": "Rare", "rarity": "Rare",
-                        "requirements": [{ "name": "Level", "values": [["20", 0]], "displayMode": 0 }],
-                        "explicitMods": ["+30 to maximum Life"] })),
-                    plain("fire", "Fireball", json!({ "frameTypeId": "Gem",
-                        "explicitMods": ["Deals 9 to 14 Fire Damage"] })),
-                    plain("hellion", "Dune Hellion", json!({ "frameTypeId": "Rare", "descrText": bestiary })),
-                    plain("crab", "Bleached Crustacean", json!({ "frameTypeId": "Rare", "descrText": bestiary })),
-                    plain("stone", "Tul's Breachstone", json!({})),
-                ] }),
-                0,
-            ),
-        )
+        self.and("categories")
     }
 
     /// Alice's pc Standard tab `t3` fetched, holding `many`, a ring with
-    /// eight Spirit lines: more lines than a row shows.
+    /// eight Spirit lines: more lines than a row shows
+    /// (`worlds/many-lines.world`).
     pub fn with_many_lines(self) -> Seeded {
-        let lines: Vec<String> = (1..=8).map(|n| format!("+{n} to Spirit")).collect();
-        let lines: Vec<&str> = lines.iter().map(String::as_str).collect();
-        self.fetched(
-            ALICE,
-            stash(
-                PC,
-                STANDARD,
-                NEVER_FETCHED_TAB,
-                None,
-                json!({ "id": NEVER_FETCHED_TAB, "name": NEVER_FETCHED_NAME, "type": "PremiumStash",
-                        "items": [iron_ring("many", &lines)] }),
-                0,
-            ),
-        )
+        self.and("many-lines")
     }
 
-    /// A response added to the account's facts, recorded last.
-    fn fetched(mut self, account: &str, response: Response) -> Seeded {
-        if let Some(a) = self.accounts.iter_mut().find(|a| a.name == account) {
-            a.responses.push(response);
-        }
+    /// The world, then what the file `<name>.world` says, recorded last.
+    fn and(mut self, name: &str) -> Seeded {
+        self.add(&format!("use {name}"));
         self
-    }
-
-    /// Write the world under `dir`, what `ACQ_STORE_DIR` names, at `at`:
-    /// the mock provider's directory, which it returns, holds the index,
-    /// each account's facts and intent, and the world's saved searches.
-    /// Every write goes through the store's door, the intent through the
-    /// plan crate's typed puts.
-    pub fn write(&self, dir: &Path, at: i64) -> PathBuf {
-        let mock = dir.join("mock");
-        std::fs::create_dir_all(&mock).unwrap();
-        let mut index = Index::load(&mock).unwrap();
-        let via = Provenance::via("test");
-        for a in &self.accounts {
-            index.record_login(&a.name, &a.uuid, false, at).unwrap();
-            let mut store = FactsWriter::open(&account_path(&mock, &a.name)).unwrap();
-            store
-                .record(
-                    &Endpoint::Profile,
-                    &json!({}),
-                    200,
-                    &json!({ "uuid": a.uuid, "name": a.name }),
-                    at,
-                )
-                .unwrap();
-            for r in &a.responses {
-                store
-                    .record(&r.endpoint, &params(&r.endpoint), 200, &r.body, at - r.age)
-                    .unwrap();
-            }
-            drop(store);
-            if a.prices.is_empty() && a.policy.is_none() {
-                continue;
-            }
-            let mut intent = Annotations::open_for(&mock, &a.uuid).unwrap();
-            for (scope, key, value) in &a.prices {
-                intent.put::<Buyout>(scope, key, value, None, &via).unwrap();
-            }
-            if let Some(policy) = &a.policy {
-                put_sync_policy(&mut intent, policy, None, PolicyWrite::Replace, &via).unwrap();
-            }
-        }
-        if !self.saved.is_empty() {
-            let mut user = User::open_for(&mock).unwrap();
-            for (id, value) in &self.saved {
-                user.put::<SavedSearch>(SAVED_SEARCH_SCOPE, id, value, None, &via)
-                    .unwrap();
-            }
-        }
-        mock
-    }
-}
-
-/// The request's parameters as the daemon would have sent them.
-fn params(endpoint: &Endpoint) -> Value {
-    match endpoint {
-        Endpoint::Leagues | Endpoint::Profile => json!({}),
-        Endpoint::Characters { realm } => json!({ "realm": realm }),
-        Endpoint::Character { realm, name } => json!({ "realm": realm, "name": name }),
-        Endpoint::Stashes { realm, league } | Endpoint::Stash { realm, league, .. } => {
-            json!({ "realm": realm, "league": league })
-        }
-    }
-}
-
-fn alice() -> Account {
-    let tab = |id: &str, name: &str, index: u64| json!({ "id": id, "name": name, "type": "PremiumStash", "index": index });
-    let life = |n: u64| format!("+{n} to maximum Life");
-    let responses = vec![
-        Response {
-            endpoint: Endpoint::Leagues,
-            body: json!({ "leagues": [
-                { "id": STANDARD, "realm": PC }, { "id": HARDCORE, "realm": PC },
-                { "id": SETTLERS, "realm": PC }, { "id": STANDARD, "realm": POE2 } ] }),
-            age: 0,
-        },
-        stashes(
-            PC,
-            STANDARD,
-            json!([
-                { "id": "f1", "name": "Sale", "type": "Folder", "index": 0,
-                  "children": [ { "id": "c1", "name": "~price 3 chaos", "type": "PremiumStash", "index": 1, "metadata": { "public": true } } ] },
-                { "id": "m1", "name": "Maps", "type": "MapStash", "index": 2 },
-                tab("t1", RINGS_TAB_NAME, 3),
-                tab("t2", "Dump", 4),
-                tab(NEVER_FETCHED_TAB, NEVER_FETCHED_NAME, 5),
-            ]),
-            0,
-        ),
-        stash(
-            PC,
-            STANDARD,
-            "c1",
-            None,
-            json!({ "id": "c1", "name": "~price 3 chaos", "type": "PremiumStash",
-                    "items": [ orb("i-noted", Some("~price 5 chaos")), orb(PRICED_ITEM, None) ] }),
-            0,
-        ),
-        stash(
-            PC,
-            STANDARD,
-            "m1",
-            None,
-            json!({ "id": "m1", "name": "Maps", "type": "MapStash", "items": [],
-                    "children": [ { "id": "s1", "name": "1", "type": "MapStash", "metadata": { "items": 1 } } ] }),
-            0,
-        ),
-        stash(
-            PC,
-            STANDARD,
-            "m1",
-            Some("s1"),
-            json!({ "id": "s1", "name": "1", "type": "MapStash", "items": [ orb("i-map", None) ] }),
-            0,
-        ),
-        stash(
-            PC,
-            STANDARD,
-            "t1",
-            None,
-            json!({ "id": "t1", "name": RINGS_TAB_NAME, "type": "PremiumStash", "items": [
-                gear("r1", DOOM_LOOP, "Two-Stone Ring", "Rare", json!({ "explicitMods":
-                    [life(DOOM_LOOP_LIFE), "+65% to Fire Resistance".to_string()] })),
-                gear("r2", RUNE_COIL, "Two-Stone Ring", "Rare", json!({ "implicitMods": [life(20)],
-                    "explicitMods": [life(RUNE_COIL_LIFE - 20), "+40% to Fire Resistance".to_string()] })),
-            ] }),
-            20,
-        ),
-        stash(
-            PC,
-            STANDARD,
-            "t2",
-            None,
-            json!({ "id": "t2", "name": "Dump", "type": "PremiumStash", "items": [
-                gear("kaom", KAOM, "Glorious Plate", "Unique", json!({ "explicitMods": [KAOM_LIFE_LINE],
-                    "sockets": kaom_sockets() })),
-                gear(HEX_BAND_ID, HEX_BAND, "Two-Stone Ring", "Rare", json!({ "implicitMods": "unreadable", "explicitMods": ["+40 to maximum Life"] })),
-                gear("plain", "Dull Turn", "Iron Ring", "Rare", json!({ "explicitMods": ["+20 to maximum Mana"] })),
-                gear("str", "Grim Knot", "Iron Ring", "Rare", json!({ "explicitMods": ["+25 to Strength"] })),
-            ] }),
-            10,
-        ),
-        Response {
-            endpoint: Endpoint::Characters { realm: PC.into() },
-            body: json!({ "characters": [ { "id": "ch1", "name": "Exile", "league": STANDARD } ] }),
-            age: 0,
-        },
-        Response {
-            endpoint: Endpoint::Character {
-                realm: PC.into(),
-                name: "Exile".into(),
-            },
-            body: json!({ "character": { "id": "ch1", "name": "Exile", "league": STANDARD,
-                                         "equipment": [ orb("i-worn", Some("~b/o 2 divine")) ], "inventory": [] } }),
-            age: 0,
-        },
-        stashes(POE2, STANDARD, json!([tab("p1", "Rings", 0)]), 0),
-        stash(
-            POE2,
-            STANDARD,
-            "p1",
-            None,
-            json!({ "id": "p1", "name": "Rings", "type": "PremiumStash", "items": [
-                iron_ring("two", &["+30 to Spirit"]),
-                iron_ring("twin", &["+10 to maximum Life", "+20 to maximum Life", "+10 to maximum Life"]),
-            ] }),
-            0,
-        ),
-        stash(
-            PC,
-            HARDCORE,
-            GONE_TAB,
-            None,
-            json!({ "id": GONE_TAB, "name": "Old", "type": "PremiumStash", "items": [
-                { "id": GONE_ITEM, "name": "", "typeLine": "Chaos Orb", "baseType": "Chaos Orb",
-                  "x": 0, "y": 0, "stackSize": 1 } ] }),
-            60,
-        ),
-        stashes(
-            PC,
-            HARDCORE,
-            json!([tab(HOSTILE_TAB, HOSTILE_TAB_NAME, 0)]),
-            0,
-        ),
-        stash(
-            PC,
-            HARDCORE,
-            HOSTILE_TAB,
-            None,
-            json!({ "id": HOSTILE_TAB, "name": HOSTILE_TAB_NAME, "type": "PremiumStash",
-                    "items": [ orb(HOSTILE_ITEM, Some(HOSTILE_NOTE)) ] }),
-            0,
-        ),
-    ];
-    let price = |scope: &str, key: &str, value: Value| (scope.to_string(), key.to_string(), value);
-    Account {
-        name: ALICE.into(),
-        uuid: ALICE_UUID.into(),
-        responses,
-        prices: vec![
-            price(
-                "item",
-                PRICED_ITEM,
-                json!({ "version": 1, "type": "exact", "amount": PRICED_AMOUNT, "currency": PRICED_CURRENCY }),
-            ),
-            price("tab", PRICED_TAB, json!({ "version": 1, "type": "skip" })),
-            price(
-                "item",
-                PRICED_NOWHERE,
-                json!({ "version": 1, "type": "skip" }),
-            ),
-        ],
-        policy: Some(json!({ "version": 3, "realms": { PC: { "leagues": {
-            STANDARD: { "tabs": "all", "characters": "all", "max_age_seconds": 86400 },
-            SETTLERS: { "tabs": "all", "max_age_seconds": 86400 } } } } })),
-    }
-}
-
-fn bob() -> Account {
-    Account {
-        name: BOB.into(),
-        uuid: BOB_UUID.into(),
-        responses: vec![
-            stashes(
-                PC,
-                STANDARD,
-                json!([{ "id": "b1", "name": "Bobs", "type": "PremiumStash", "index": 0 }]),
-                10,
-            ),
-            stash(
-                PC,
-                STANDARD,
-                "b1",
-                None,
-                json!({ "id": "b1", "name": "Bobs", "type": "PremiumStash", "items": [
-                    gear("bob1", "Lone Band", "Iron Ring", "Rare", json!({})),
-                    gear("bob2", "Cold Ring", "Iron Ring", "Rare", json!({ "explicitMods": ["+30% to Cold Resistance"] })),
-                    orb("bob3", None),
-                ] }),
-                0,
-            ),
-        ],
-        prices: Vec::new(),
-        policy: None,
-    }
-}
-
-fn carol() -> Account {
-    Account {
-        name: CAROL.into(),
-        uuid: CAROL_UUID.into(),
-        responses: Vec::new(),
-        prices: Vec::new(),
-        policy: None,
     }
 }

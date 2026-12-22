@@ -1,0 +1,11 @@
+# One account's facts in two leagues of pc, a tab and an orb in each.
+use shapes
+login "Alice#1234" u-seat
+stashes pc/Standard
+  tab a1 Gear {"index":0}
+stash pc/Standard/a1 tab a1 Gear
+  orb i-std
+stashes pc/Allflame
+  tab b1 Gear {"index":0}
+stash pc/Allflame/b1 tab b1 Gear
+  orb i-all
