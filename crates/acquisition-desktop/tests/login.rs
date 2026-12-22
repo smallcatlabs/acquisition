@@ -6,7 +6,8 @@
 //! stands in, the browser its link is handed to, and that no token comes
 //! its way.
 
-use std::io::Write as _;
+#[cfg(target_os = "linux")]
+use std::io::{Read as _, Write as _};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
@@ -307,45 +308,112 @@ fn a_window_over_an_account_whose_login_no_window_ended_opens_on_sign_in() {
     assert_eq!(answer(next.get("update"), &mut heard)["account"], "alice");
 }
 
-/// What a request of the bar's does is done whole though its connection is
-/// gone before the answer: a click on Sign in cut as it starts the daemon
-/// is a login that waits, as the next reading says; and readings cut as a
-/// login ends leave the bar and the list on the one account it signed in.
+/// `daemon` sent `sig`, and seen `stopped` or not: a signal is sent before
+/// it is acted on.
+#[cfg(target_os = "linux")]
+fn signal(daemon: &harness::Proc, sig: &str, stopped: bool) {
+    let pid = daemon.id().to_string();
+    let sent = std::process::Command::new("kill")
+        .args([sig, &pid])
+        .status()
+        .expect("kill");
+    assert!(sent.success(), "kill {sig}");
+    let deadline = Instant::now() + harness::HANG;
+    loop {
+        let seen = std::process::Command::new("ps")
+            .args(["-o", "stat=", "-p", &pid])
+            .output()
+            .expect("ps");
+        assert!(seen.status.success(), "ps: {seen:?}");
+        if String::from_utf8_lossy(&seen.stdout).starts_with('T') == stopped {
+            return;
+        }
+        assert!(Instant::now() < deadline, "{sig} was not acted on");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+/// The connections and listeners on a socket of `base`'s, by the kernel's
+/// list: one a stopped daemon has not taken up is among them.
+#[cfg(target_os = "linux")]
+fn on_its_socket(base: &Path) -> usize {
+    let base = base.display().to_string();
+    let sockets = std::fs::read_to_string("/proc/net/unix").expect("the kernel's sockets");
+    sockets.lines().filter(|line| line.contains(&base)).count()
+}
+
+/// A click on Sign in, and the reading that finds a login over, are each
+/// done whole though the connection is gone before the answer. The daemon
+/// each asks is the test's, stopped before the request is sent, so the
+/// work cannot be done; the page goes once the program is seen connected
+/// to that daemon, so the work is begun; and the daemon runs on once the
+/// program has closed the page's connection, unanswered. What the bar
+/// then holds is told by a click on Dismiss, which waits for the work in
+/// hand, asks no daemon and reads no login: the login waits, and the
+/// account stands. Linux only, for the kernel's list and the stop signal:
+/// the program's code is one on every platform.
+#[cfg(target_os = "linux")]
 #[test]
-fn a_request_cut_before_its_answer_is_done_whole() {
+fn a_sign_in_and_a_reading_cut_before_their_answers_are_done_whole() {
     let scratch = harness::scratch("cut");
     let base = scratch.0.clone();
     let mut heard = Vec::new();
+    let daemon = harness::daemon(&base, &[]);
     let desk = harness::start_with(harness::exe(), &base, &[]);
-    let cut = |method: &str, route: &str| {
+    let mut cut = |method: &str, route: &str| {
+        signal(&daemon, "-STOP", true);
+        let before = on_its_socket(&base);
         let mut stream = std::net::TcpStream::connect(&desk.addr).expect("the window");
+        stream
+            .set_read_timeout(Some(harness::HANG))
+            .expect("a bound");
         let ask = format!(
             "{method} /{}/{route} HTTP/1.1\r\nHost: {addr}\r\nOrigin: http://{addr}\r\nContent-Length: 0\r\n\r\n",
             desk.token,
             addr = desk.addr
         );
         stream.write_all(ask.as_bytes()).expect("the request");
-        // sent and taken up, then gone
-        std::thread::sleep(Duration::from_millis(5));
-    };
-    cut("POST", "login");
-    let deadline = Instant::now() + harness::HANG;
-    let link = loop {
-        let said = answer(desk.get("update"), &mut heard);
-        if let Some(link) = said["login"]["link"].as_str() {
-            break link.replace("To log in, open: ", "");
+        let deadline = Instant::now() + harness::HANG;
+        while on_its_socket(&base) == before {
+            assert!(Instant::now() < deadline, "{route} asked no daemon");
+            std::thread::sleep(Duration::from_millis(10));
         }
-        assert!(Instant::now() < deadline, "the click was lost: {said}");
-        std::thread::sleep(Duration::from_millis(50));
+        stream
+            .shutdown(std::net::Shutdown::Write)
+            .expect("the page gone");
+        let mut told = Vec::new();
+        stream
+            .read_to_end(&mut told)
+            .expect("the program closes the connection");
+        assert!(
+            told.is_empty(),
+            "answered: {}",
+            String::from_utf8_lossy(&told)
+        );
+        signal(&daemon, "-CONT", false);
+        answer(desk.post("update/dismiss", r#"{"job_id": 1}"#), &mut heard)
     };
-    harness::approve(&link, Some("alice"));
-    for _ in 0..20 {
-        cut("GET", "update");
+
+    let clicked = cut("POST", "login");
+    let link = clicked["login"]["link"].as_str();
+    let link = link.unwrap_or_else(|| panic!("the click was dropped: {clicked}"));
+    let link = link.strip_prefix("To log in, open: ").expect("its words");
+    harness::approve(link, Some("alice"));
+    let deadline = Instant::now() + harness::HANG;
+    loop {
+        let told = harness::acq(&base, &["auth", "status", "--json"]);
+        let told: Value = serde_json::from_str(&told).expect("JSON");
+        if told["pending"] == false {
+            break;
+        }
+        assert!(Instant::now() < deadline, "the login did not end: {told}");
+        std::thread::sleep(Duration::from_millis(20));
     }
-    let said = over(&desk, &mut heard);
-    assert_eq!(said["account"], "alice", "{said}");
+    let read = cut("GET", "update");
+    assert_eq!(read["account"], "alice", "the reading was dropped: {read}");
+    assert_eq!(read["login"]["pending"], false, "{read}");
     let list = desk.ask(&json!({ "address": "" }));
-    assert_eq!(list["basis"], said["basis"], "one account for both");
+    assert_eq!(list["basis"], read["basis"], "one account for both");
 }
 
 /// The link is handed to the person's own browser, once, as the click

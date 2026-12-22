@@ -3899,14 +3899,17 @@ fn a_clicks_refusal_stands_until_the_next_click_whatever_the_readings_do() {
 /// got; one it refused; one it took; a reading of the open round; a
 /// Stop it took; of a refresh started elsewhere, a Stop and a Dismiss it
 /// took; of a login, a click the program never got, one it took and a
-/// reading as it waits; and a finder's ask, which is no request of the
-/// bar's. Each refresh is held open by a daemon that sends no more after
-/// the setup (C25), and is read once before its Stop.
+/// reading as it waits; an Update refused while a login waits, and the
+/// reading that finds that login succeeded, after which the refusal is
+/// gone; and a finder's ask, which is no request of the bar's. Each
+/// refresh is held open by a daemon that sends no more after the setup
+/// (C25), and is read once before its Stop; the login that succeeds is
+/// another daemon's, which sends.
 #[test]
 fn the_bar_is_the_programs_last_answer_whichever_request_is_lost() {
     let scratch = harness::scratch("lost");
     let base = scratch.0.clone();
-    let _daemon = harness::daemon(&base, &[("ACQ_MAX_SENDS", "4")]);
+    let mut daemon = harness::daemon(&base, &[("ACQ_MAX_SENDS", "4")]);
     harness::logged_in(&base, "alice");
     let desk = harness::start_clicking(harness::exe(), &base, "alice", &["--league", "Standard"]);
     let mut page = Page::blank_holding(&harness::profile_of(&scratch));
@@ -4055,6 +4058,45 @@ fn the_bar_is_the_programs_last_answer_whichever_request_is_lost() {
         }
         assert!(std::time::Instant::now() < deadline, "{body}");
     }
+
+    // an Update refused while a login waits, and the reading that finds
+    // the login succeeded: a later answer, which takes the refusal away
+    harness::acq(&base, &["daemon", "stop"]);
+    daemon.wait_exit(harness::HANG);
+    let _sends = harness::daemon(&base, &[]);
+    page.cdp.click(SIGN_IN);
+    let click = held_click(&mut page);
+    let body = desk.post("login", &sent(&click).to_string()).body;
+    page.cdp.fulfil(&click, "application/json", body.as_bytes());
+    let login = draws_login(&mut page, &body);
+    page.cdp.click(UPDATE);
+    let click = held_click(&mut page);
+    desk.post("update", r#"{"address": ""}"#);
+    page.cdp.fail(&click, "ConnectionReset");
+    unanswered(&mut page, &end, ["Update", "disabled"]);
+    let (refused, body) = answers(&mut page, &desk);
+    assert!(refused["refused"].is_string(), "{refused}");
+    assert_eq!(draws_login(&mut page, &body)["pending"], true, "{body}");
+    let link = login["link"].as_str().expect("a link");
+    let link = link.strip_prefix("To log in, open: ").expect("its words");
+    harness::approve(link, Some("alice"));
+    let read = held_round(&mut page, &desk, "GET", "update");
+    let deadline = std::time::Instant::now() + harness::HANG;
+    while serde_json::from_str::<Value>(&reading(&desk).1).expect("JSON")["login"]["pending"]
+        == true
+    {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the login did not end"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    page.cdp.fail(&read, "ConnectionReset");
+    unanswered(&mut page, &refused, ["Update", "enabled"]);
+    let (said, body) = answers(&mut page, &desk);
+    assert!(said.get("refused").is_none(), "{said}");
+    let ended = draws_login(&mut page, &body)["ended"].clone();
+    assert_eq!(ended, "the login succeeded: alice signed in");
 
     // a finder's ask, said where its entries would be and nowhere else
     page.cdp.click(STATS);

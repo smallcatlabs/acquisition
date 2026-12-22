@@ -67,8 +67,8 @@
 //!   `others` and `again`, the seconds to the next reading, the login's
 //!   where that is sooner);
 //!   `refused`, what the last click was refused for, until one is
-//!   accepted; and `basis`, the one the store stands at, the feed line
-//!   that says only that a basis moved (C16).
+//!   accepted or a login succeeds; and `basis`, the one the store stands
+//!   at, the feed line that says only that a basis moved (C16).
 //!   The ask and the find are POSTs for their bodies and write
 //!   nothing. A body that is no ask, no find or no click, or an ask or a
 //!   find that fails, answers `{"kind", "words"}` with a failing
@@ -336,7 +336,7 @@ struct Shared {
 struct Bar {
     login: SignIn,
     /// What the last click was refused for, its `kind` and its `words`;
-    /// none once a click is accepted.
+    /// none once a click is accepted or a login succeeds.
     refused: Option<serde_json::Value>,
     /// Why no account stands, said while none does and no login waits;
     /// none where the window opened in one.
@@ -609,16 +609,21 @@ async fn update(State(desk): State<Desk>, body: Bytes) -> Response {
 }
 
 /// `GET /update`: one reading of a pending login, whose success stands a
-/// window with no account in the one it signed in, then one of the
+/// window with no account in the one it signed in and is a later answer
+/// than what a click was refused for, which it takes away; then one of the
 /// refreshes, and the bar as it stands; which readings contact a daemon is
 /// [`SignIn::read`]'s and [`Refreshes::read`]'s.
 async fn read(State(desk): State<Desk>) -> Response {
     whole(async move {
         let mut bar = desk.bar.lock().await;
         let shows = desk.stood.get().map(|stood| &stood.account);
+        let waited = bar.login.pending();
         if let Some(stands) = bar.login.read(shows).await {
             // under the bar's lock, and answered only where none stood
             let _ = desk.stood.set(Stood::of(&desk.frontend, stands));
+        }
+        if waited && bar.login.succeeded() {
+            bar.refused = None;
         }
         if let Some(stood) = desk.stood.get() {
             stood.refreshes.lock().await.read().await;
@@ -720,8 +725,8 @@ impl Bar {
 /// ([`acquisition_verbs::SignInDocument`]), absent where there is nothing
 /// to say of one; `nobody`, why no account stands, while none does and no
 /// login waits; and `refused`, what the last click was refused for, absent
-/// once a click is accepted. `again` is the sooner of the login's and the
-/// refreshes'. And `basis`, the one the store stands at,
+/// once a click is accepted or a login succeeds. `again` is the sooner of
+/// the login's and the refreshes'. And `basis`, the one the store stands at,
 /// read after them, so a refresh's end is never told ahead of its last
 /// landing; null where the store cannot be read, the basis of no answer,
 /// so the page asks and that ask's refusal says why; absent where an ask

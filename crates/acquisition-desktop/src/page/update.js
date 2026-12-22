@@ -10,7 +10,8 @@
 // (`round`) and the refreshes started elsewhere (`others`), documents
 // whose texts are the terminal's sentences; when to read again
 // (`again`); what the last click was refused for (`refused`), until
-// one is accepted; and the basis the store stands at (`basis`).
+// one is accepted or a login succeeds; and the basis the store stands
+// at (`basis`).
 //
 // It decides nothing: it draws the program's last answer, which takes
 // the place of the one before it whole, and keeps nothing else. The
