@@ -9,6 +9,9 @@
         `ACQ auth`, approved at the mock with no browser, in the
         environment as it stands; its output and its exit are this
         command's
+    python3 -I tools/mock_world.py leftovers
+        the variables set here that would redirect a live run, a name a
+        line: the live drivers refuse one, and clear nothing for it
 
 The definition is `mock-world.txt`, beside this file, read here and by the
 tests' harness; nothing else lists it (`tools/arch-check.sh`, check 19). A
@@ -30,6 +33,9 @@ import urllib.parse
 import urllib.request
 
 DEFINITION = os.path.join(os.path.dirname(os.path.abspath(__file__)), "mock-world.txt")
+# Under a cleared prefix and no redirection of a run: the daemon's signing
+# identity, and what the gate and the tests read.
+LIVE_KEEPS = ("ACQ_CODESIGN_IDENTITY", "ACQ_CLONES", "ACQ_TEST_BROWSER")
 
 
 def definition():
@@ -61,6 +67,13 @@ def env(world, **more):
     """The whole environment of a program of the mock world at `world`:
     the caller's, cleared, then the world's, then `more`."""
     return {**cleared(), **values(world), **more}
+
+
+def leftovers(environ=None):
+    """The variables a live run must not inherit: all the definition would
+    clear but the ones a live run is meant to have."""
+    environ = os.environ if environ is None else environ
+    return sorted(set(environ) - set(cleared(environ)) - set(LIVE_KEEPS))
 
 
 def shell(world):
@@ -162,6 +175,9 @@ def main(args):
     sys.stdout.reconfigure(encoding="utf-8", newline="\n")
     if args[:1] == ["env"] and len(args) == 2 and args[1]:
         print("\n".join(shell(args[1])))
+    elif args == ["leftovers"]:
+        for name in leftovers():
+            print(name)
     elif args[:1] == ["login"] and (len(args) == 2 or len(args) == 4 and args[2] == "--user"):
         done = login(args[1], dict(os.environ), args[3] if len(args) == 4 else None)
         sys.stdout.write(done.out)

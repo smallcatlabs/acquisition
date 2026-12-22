@@ -133,7 +133,8 @@ deterministic tests against the mock (`daemon/tests/rails.rs`).
 
 ## Before
 
-1. `unset ACQ_GGG ACQ_PROVIDER ACQ_MAX_SENDS ACQ_IDLE_SHUTDOWN ACQ_STORE_DIR ACQ_LOG_DIR ACQ_NO_KEYRING ACQ_JOURNAL ACQ_NO_SPAWN`:
+1. `unset $(python3 -I tools/mock_world.py leftovers)` (every `ACQ_*`
+   this shell holds but the ones a live run is meant to have):
    the shell you were launched from may still export a previous run's
    ceiling, a mock session's isolation or a journal turned off, and a
    leftover `ACQ_GGG` is refused by every binary (C88).

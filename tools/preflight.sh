@@ -171,18 +171,19 @@ name_the_live_world() {
     fi
 }
 
-# refuse_leftovers: isolation knobs left over from other work would
-# silently redirect a run, so a set one refuses it; the knobs the driver
-# sets per daemon are dropped. Before the preflight.
+# refuse_leftovers: a variable left over from other work would silently
+# redirect a run, so a set one refuses it, whatever its name
+# (`tools/mock_world.py` says which: all a mock world clears, less what a
+# live run is meant to have); the knobs the driver sets per daemon are
+# dropped. Before the preflight.
 refuse_leftovers() {
-    local v
-    for v in ACQ_STORE_DIR ACQ_LOG_DIR ACQ_NO_KEYRING ACQ_NO_SPAWN ACQ_JOURNAL; do
-        if [ -n "${!v:-}" ]; then
-            echo "refusing: $v is set in this shell (leftover from other work); unset it first" >&2
-            exit 2
-        fi
-    done
+    local left
     unset ACQ_GGG ACQ_PROVIDER ACQ_MAX_SENDS ACQ_IDLE_SHUTDOWN   # ACQ_GGG is refused by every binary (C88)
+    left=$(python3 -I "$here/tools/mock_world.py" leftovers) || { echo "refusing: tools/mock_world.py could not say what is left over in this shell" >&2; exit 2; }
+    if [ -n "$left" ]; then
+        echo "refusing: $(echo $left) is set in this shell (leftover from other work); unset it first" >&2
+        exit 2
+    fi
 }
 
 # ceiling_ok <n>: a send ceiling is a whole number from 1 to 999999. The

@@ -15,8 +15,9 @@
 # writes its header and the lines a case gives it, and records each
 # signal it gets) and a stand-in `acq` (it answers `daemon status --json`
 # with that pid, records each `daemon stop` and carries it to the
-# stand-in, and reads a case's queue); and the queue a run's first
-# daemon would resume. CI runs this (breakers.yml); a few seconds.
+# stand-in, and reads a case's queue); the queue a run's first
+# daemon would resume; and what other work left in the shell
+# (`refuse_leftovers`). CI runs this (breakers.yml); a few seconds.
 set -uo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)
 work=$(mktemp -d)
@@ -361,5 +362,22 @@ queue_case "an empty queue on disk: the run goes on" '{"running":false,"persiste
 queue_case "work left on disk: refused" '{"running":false,"persisted":{"total":2}}' 2 "2 job(s) an earlier daemon left on disk"
 queue_case "a queue that cannot be read: refused" none 2 "could not be read"
 queue_case "a daemon's live answer, which names no queue on disk: refused" '{"running":true,"total":0,"rows":[]}' 2 "could not be read"
+
+# ---- what other work left in the shell -----------------------------------------
+
+leftover_case() { # <name> <0|2> <needle> <NAME=value>...
+    local name=$1 want=$2 needle=$3 rc=0
+    shift 3
+    OUT=$(env "$@" bash -c 'here=$1; . "$2/tools/preflight.sh"; refuse_leftovers; echo "went on with ${ACQ_MAX_SENDS:-no ceiling}"' bash "${SAID_BY:-$here}" "$here" 2>&1) || rc=$?
+    verdict "$name" "$(is '[ $rc = $want ] && [[ $OUT == *"$needle"* ]]')" "rc $rc"
+}
+for v in $(python3 -I "$here/tools/mock_world.py" leftovers); do unset "$v"; done
+leftover_case "a shell with nothing left over: the run goes on" 0 "went on" ZZ=1
+leftover_case "a mock world's store left set: refused" 2 "refusing: ACQ_STORE_DIR is set" ACQ_STORE_DIR=/x
+leftover_case "a knob no list here names left set: refused" 2 "refusing: ACQ_ZZ_NOT_YET is set" ACQ_ZZ_NOT_YET=1
+leftover_case "the keyring turned off by a name set to nothing: refused" 2 "refusing: ACQ_NO_KEYRING is set" ACQ_NO_KEYRING=
+leftover_case "the signing identity: the run goes on" 0 "went on" ACQ_CODESIGN_IDENTITY=x
+leftover_case "an earlier run's ceiling: dropped" 0 "went on with no ceiling" ACQ_MAX_SENDS=9
+SAID_BY=$work leftover_case "nothing that can say what is left over: refused" 2 "could not say" ZZ=1
 
 if [ $fails -eq 0 ]; then echo "breakers green"; else echo "breakers RED ($fails)"; exit 1; fi

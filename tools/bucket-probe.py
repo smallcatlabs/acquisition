@@ -103,8 +103,6 @@ import mock_world  # noqa: E402
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 ACQ = ROOT / "target" / "debug" / "acq"
 ACQD = ROOT / "target" / "debug" / "acqd"
-LEFTOVER = ["ACQ_GGG", "ACQ_MAX_SENDS", "ACQ_IDLE_SHUTDOWN", "ACQ_JOURNAL", "ACQ_NO_SPAWN"]
-ISOLATION = ["ACQ_PROVIDER", "ACQ_STORE_DIR", "ACQ_LOG_DIR", "ACQ_NO_KEYRING"]
 AUXILIARY = ("oauth-token", "profile")  # routes a run's daemon uses beside the five: a token, and a login's profile
 VERBS = {"character-list": "characters", "league": "leagues", "stash-list": "stashes", "character": "character", "stash": "stash"}
 LATE = 1.0  # a verb started this many seconds after its instant ends the run
@@ -1069,7 +1067,7 @@ def run(a):
         sys.exit("*** name a stash tab and a character: --tab <id> --character <name>")
     env = dict(os.environ)
     if not a.mock:
-        for v in (v for v in LEFTOVER + ISOLATION if v in env):
+        for v in mock_world.leftovers(env):
             sys.exit(f"*** {v} is set in this shell; unset it (the live-run skill, \"Before\")")
         if not (sys.stdin.isatty() and sys.stderr.isatty()):
             sys.exit("*** a live run is started from a terminal, by the owner")

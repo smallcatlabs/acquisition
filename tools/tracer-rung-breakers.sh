@@ -33,7 +33,8 @@ ACQ="$here/target/debug/acq"
 # The copy runs from tools/, where the driver finds the workspace.
 copy="$here/tools/.tracer-rung-case.sh"
 trap 'rm -f "$copy"' EXIT
-for v in ACQ_STORE_DIR ACQ_LOG_DIR ACQ_NO_KEYRING ACQ_NO_SPAWN ACQ_JOURNAL ACQ_PROVIDER; do unset "$v"; done
+left=$(python3 -I "$here/tools/mock_world.py" leftovers) || exit 1
+for v in $left; do unset "$v"; done
 
 fails=0
 ok() { echo "ok   $1"; }

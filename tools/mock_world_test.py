@@ -64,6 +64,10 @@ def the_environment(work):
                            os.path.join(HERE, "mock_world.py"), world], capture_output=True, text=True)
     check(told.returncode == 0 and not in_the_world(json.loads(told.stdout), world),
           "a leftover reaches no program of a shell that evaluated its lines, a space in the world's path or not")
+    # The live drivers': what they refuse is every name the definition clears, but the ones a live run has.
+    live = {**LEFT, "ACQ_CODESIGN_IDENTITY": "x", "ACQ_CLONES": "x", "ACQ_NO_KEYRING": "", "HOME": "x"}
+    check(mock_world.leftovers(live) == sorted([*LEFT, "ACQ_NO_KEYRING"]),
+          "a leftover is any name the definition clears, one set to nothing too, but what a live run has")
 
 
 def the_tools(work):
