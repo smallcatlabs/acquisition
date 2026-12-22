@@ -351,8 +351,8 @@ fn what_comes_back_is_live_again() {
 }
 
 /// `show` reads the row of the item it names and no other's (C108):
-/// beside a stored row no read of the corpus gets past, the live item,
-/// the removed one, the item at no place and the id of nothing are each
+/// beside a stored row no read of the corpus gets past, which stands
+/// before every other in its order, the live item, the removed one, the item at no place and the id of nothing are each
 /// answered.
 #[test]
 fn show_reads_no_other_items_row() {
@@ -364,12 +364,12 @@ fn show_reads_no_other_items_row() {
         "Standard",
         "t1",
         "Rings",
-        vec![ring("a", "Rare", 95), ring("damaged", "Rare", 80)],
+        vec![ring("a", "Rare", 95), ring("0-damaged", "Rare", 80)],
         70,
     );
     let whole = serde_json::to_value(show(&s, "a", true).unwrap().aged(100)).unwrap();
     let raw = rusqlite::Connection::open(s.path()).unwrap();
-    raw.execute("UPDATE items SET json = x'00' WHERE id = 'damaged'", [])
+    raw.execute("UPDATE items SET json = x'00' WHERE id = '0-damaged'", [])
         .unwrap();
     raw.execute("DELETE FROM tabs WHERE id = 't2'", []).unwrap();
     assert!(Corpus::load(&s, &intent(&s), None).is_err());
@@ -400,7 +400,7 @@ fn show_reads_no_other_items_row() {
             )
         )
     );
-    assert!(show(&s, "damaged", false).is_err());
+    assert!(show(&s, "0-damaged", false).is_err());
 }
 
 /// A tab a listing retired that held no item: the id left, and the term

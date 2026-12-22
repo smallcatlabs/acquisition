@@ -910,7 +910,7 @@ fn the_read_hands_each_items_note_as_the_pricing_read_does() {
 }
 
 /// C108 — one item's read reads no other item's row: beside a row the
-/// read of all cannot read, a good id is answered, as an id of nothing
+/// read of all meets first and cannot read, a good id is answered, as an id of nothing
 /// is with the count of the live; and an item whose location the file
 /// lost is said to be at none.
 #[test]
@@ -918,12 +918,12 @@ fn one_items_read_reads_no_other_items_row() {
     let mut s = FactsWriter::open_memory().unwrap();
     profile(&mut s);
     list_tabs(&mut s, "pc", "Standard", json!([tab("t1"), tab("t2")]), 10);
-    let held = vec![item("a", "Good"), item("b", "Damaged"), item("c", "Left")];
+    let held = vec![item("0", "Damaged"), item("a", "Good"), item("c", "Left")];
     fetch_tab(&mut s, "pc", "Standard", "t1", held.clone(), 20);
     fetch_tab(&mut s, "pc", "Standard", "t2", vec![item("d", "Lost")], 30);
     fetch_tab(&mut s, "pc", "Standard", "t1", held[..2].to_vec(), 40);
     s.conn
-        .execute("UPDATE items SET json = x'00' WHERE id = 'b'", [])
+        .execute("UPDATE items SET json = x'00' WHERE id = '0'", [])
         .unwrap();
     s.conn
         .execute("DELETE FROM tabs WHERE id = 't2'", [])
@@ -939,5 +939,5 @@ fn one_items_read_reads_no_other_items_row() {
     assert_eq!(found("c").unwrap().item.removed_at, Some(40));
     assert_eq!(found("d"), Err(Missed::Unplaced));
     assert_eq!(found("nothing"), Err(Missed::Nothing { live: 3 }));
-    assert!(s.read_corpus_item("b").is_err());
+    assert!(s.read_corpus_item("0").is_err());
 }

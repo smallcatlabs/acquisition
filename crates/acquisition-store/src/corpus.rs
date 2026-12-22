@@ -363,9 +363,11 @@ pub enum Missed {
     /// An item at no location the file holds, which no read of the
     /// corpus hands over.
     Unplaced,
-    /// Neither, beside how many live items the file holds, the count
-    /// `store status` gives.
-    Nothing { live: usize },
+    /// Neither. `live` is the count of live items `acq store status`
+    /// gives, by its one statement (`history_in`): every item not marked
+    /// removed, one whose location is retired or is held under another
+    /// realm among them, though no read of the live hands it over.
+    Nothing { live: i64 },
 }
 
 /// One item as [`Membership::All`] hands it over, and where it sits.
@@ -1018,11 +1020,7 @@ impl Store {
                     Err(Missed::Unplaced)
                 }
                 None => Err(Missed::Nothing {
-                    live: usize::try_from(tx.query_row(
-                        "SELECT count(*) FROM items WHERE removed_at IS NULL",
-                        [],
-                        |r| r.get::<_, i64>(0),
-                    )?)?,
+                    live: crate::history_in(&tx)?.items,
                 }),
             },
         };
