@@ -3688,20 +3688,34 @@ fn c235_a_place_no_request_settles_is_refused_with_what_is_held() {
     tell("no league to read it in, over twelve", target, xbox, None);
     // a write refused over the row that stands, or over none: its
     // read-back, the target's show wherever the facts hold it
-    let mut wrote = |case: &str, target: &str, facts: bool| {
-        let refused = write_refused(&account, target, facts);
+    let mut wrote = |case: &str, target: &str, tried: Tried| {
+        let refused = write_refused(&account, target, tried);
         let asked = (&[target][..], None, None);
         broken.extend(held_to_c235(&account, &mut told, case, &refused, asked));
     };
     for target in ["tab/pc/Settlers-1", "tab/pc/both", "character/s"] {
         priced_by_hand(&account, target);
     }
-    wrote("a write, held in one", "tab/pc/Settlers-1", true);
-    wrote("a write, held in eleven", "tab/pc/both", true);
-    wrote("a write, no league to read it in", "character/s", true);
-    wrote("a write, held nowhere", "tab/poe2/gone-tab", true);
-    wrote("a clear of no row, held nowhere", "item/never", true);
-    wrote("a clear, no facts to read", "tab/pc/Settlers-1", false);
+    let set = Tried::Set(Expect::Create);
+    let (one, eleven, nowhere) = ("tab/pc/Settlers-1", "tab/pc/both", "tab/poe2/gone-tab");
+    wrote("a write, held in one", one, set);
+    wrote("a write, held in eleven", eleven, set);
+    wrote("a write, no league to read it in", "character/s", set);
+    wrote("a write, held nowhere", nowhere, set);
+    let clear = Tried::Clear(Expect::Create);
+    wrote("a clear of no row, held nowhere", "item/never", clear);
+    wrote("a clear, no facts to read", one, Tried::ClearWithNoFacts);
+    // over a row this build cannot read: a newer build's, with no
+    // revision named and with another, and one that is not JSON
+    for target in [eleven, nowhere] {
+        planted(&s.mock, target, "value = '{\"version\":99}'");
+    }
+    let blind = Tried::Set(Expect::Current);
+    wrote("a blind write, held in eleven", eleven, blind);
+    wrote("a blind write, held nowhere", nowhere, blind);
+    planted(&s.mock, nowhere, "value = '{nope'");
+    let stale = Tried::Clear(Expect::Exactly(7));
+    wrote("a stale clear, a row not JSON", nowhere, stale);
     assert!(broken.is_empty(), "{}", broken.join("\n"));
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/place.txt");
     if std::env::var_os("ACQ_UPDATE_FIXTURES").is_some() {
@@ -3710,9 +3724,10 @@ fn c235_a_place_no_request_settles_is_refused_with_what_is_held() {
     assert_eq!(told, std::fs::read_to_string(&path).unwrap_or_default());
 }
 
-/// One refusal into the golden, and what of its offers breaks C235: each
-/// way on is sent ([`answers`]). A conflict's `current` is left out, its
-/// times the clock's.
+/// One refusal into the golden, and what of its offers breaks C235 or
+/// C53: each way on is sent ([`answers`]), and those made one a place are
+/// counted ([`counted`]). A conflict's `current` is left out, its times
+/// the clock's.
 fn held_to_c235(
     account: &Account,
     told: &mut String,
@@ -3733,25 +3748,76 @@ fn held_to_c235(
         let why = answers(account, asked, way, says).err()?;
         Some(format!("{case}: {why}: {way:?}, {says:?}"))
     });
-    broken.collect()
+    let miscounted = counted(&offers, &ways).err();
+    let miscounted = miscounted.map(|why| format!("{case}: {why}"));
+    broken.chain(miscounted).collect()
 }
 
-/// A create refused over the row `target` has, or with no `facts` to read
-/// or no row, a clear.
-fn write_refused(account: &Account, target: &str, facts: bool) -> anyhow::Error {
+/// C53 over a refusal's offers: those made one a place stand beside
+/// `total` and `left_out`, and past the bound the policy with every league
+/// on disk is offered too.
+fn counted(doc: &Value, ways: &[Way]) -> Result<(), String> {
+    let of_a_place = |way: &&Way| {
+        matches!(
+            way,
+            Way::Again { .. }
+                | Way::PriceShow { .. }
+                | Way::PriceStatus { .. }
+                | Way::RefreshPlan { .. }
+        )
+    };
+    let offered = ways.iter().filter(of_a_place).count() as u64;
+    let rest = ways
+        .iter()
+        .any(|way| matches!(way, Way::PolicyShow { expand: true, .. }));
+    match (doc["total"].as_u64(), doc["left_out"].as_u64()) {
+        (None, None) if offered == 0 => Ok(()),
+        // a place with no league to read it in is counted, and not offered
+        (Some(total), Some(0)) if offered == total || offered == 0 => Ok(()),
+        (Some(total), Some(left_out)) if offered + left_out == total && rest => Ok(()),
+        said => Err(format!("{offered} places offered beside {said:?}")),
+    }
+}
+
+/// A price write to refuse.
+#[derive(Clone, Copy)]
+enum Tried {
+    Set(Expect),
+    Clear(Expect),
+    ClearWithNoFacts,
+}
+
+/// The refusal of a write over the row `target` has, or over none.
+fn write_refused(account: &Account, target: &str, tried: Tried) -> anyhow::Error {
     use acquisition_plan::pricing;
     let mut opened = account.open().unwrap();
     let (via, who) = (Provenance::via("test"), Selector::typed(USER));
     let (store, intent) = (&opened.facts, &mut opened.intent);
-    if facts && target != "item/never" {
-        let expect = Expect::Create;
-        return pricing::set(
-            store, intent, target, "skip", None, None, expect, &via, &who,
+    let (store, expect) = match tried {
+        Tried::Set(expect) => {
+            return pricing::set(
+                store, intent, target, "skip", None, None, expect, &via, &who,
+            )
+            .unwrap_err();
+        }
+        Tried::Clear(expect) => (Ok(store), expect),
+        Tried::ClearWithNoFacts => (Err("no facts file"), Expect::Create),
+    };
+    pricing::clear(store, intent, target, expect, &via, &who).unwrap_err()
+}
+
+/// `target`'s price row changed as no door of this build would write it.
+fn planted(mock: &Path, target: &str, change: &str) {
+    let address = acquisition_plan::pricing::read_target(target).unwrap();
+    let (scope, key) = address.address().unwrap();
+    let changed = rusqlite::Connection::open(annotations_path(mock, UUID))
+        .unwrap()
+        .execute(
+            &format!("UPDATE annotations SET {change} WHERE scope = ?1 AND key = ?2"),
+            [scope, key.as_str()],
         )
-        .unwrap_err();
-    }
-    let store = facts.then_some(store).ok_or("no facts file");
-    pricing::clear(store, intent, target, Expect::Create, &via, &who).unwrap_err()
+        .unwrap();
+    assert_eq!(changed, 1, "{target}");
 }
 
 /// A surface that keeps the ways it is asked to spell.
@@ -3823,11 +3889,16 @@ fn answers(
         } => {
             kept(*r, l)?;
             let state = pricing::report(&opened.facts, &opened.intent, *r, l);
-            let rows = state.map_err(|e| format!("{e:#}"))?.rows.unmatched;
-            if !rows
-                .iter()
-                .any(|row| named.contains(&row.from.to_string().as_str()))
-            {
+            let rows = state.map_err(|e| format!("{e:#}"))?.rows;
+            // among those that name nothing here, or that cannot be read
+            let mut unmatched = rows.unmatched.iter().map(|row| row.from.address().unwrap());
+            let mut unreadable = rows.unreadable.iter();
+            let listed = named.iter().any(|target| {
+                let (scope, key) = pricing::read_target(target).unwrap().address().unwrap();
+                unmatched.any(|row| row == (scope, key.clone()))
+                    || unreadable.any(|row| row.scope == scope && row.key == key)
+            });
+            if !listed {
                 return Err("the row is not listed".into());
             }
             format!("{r} {l}")

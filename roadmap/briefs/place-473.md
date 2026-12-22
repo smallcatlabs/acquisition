@@ -86,7 +86,9 @@ league, and what it wears, is held in each league its realm holds.
    offer is the policy shown with every league on disk (`acq policy
    show --expand`, the MCP's `sync_policy`): `Way::PolicyShow` gains
    `expand`. One maker, `Places`, bounds every such list, in the words,
-   the fields and the offers, `not_found`'s included.
+   the fields and the offers, `not_found`'s and a refused write's
+   included: the offers made one a place are had only with their `total`
+   and `left_out`, and past ten with the offer that lists the rest.
 
 ## Find first
 

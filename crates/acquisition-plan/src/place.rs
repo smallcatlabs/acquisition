@@ -238,9 +238,26 @@ impl Places {
         self.0.iter().any(|p| p.league.is_none())
     }
 
-    /// The places listed, and how many are left out.
-    pub fn listed(&self) -> (Vec<Place>, usize) {
+    pub(crate) fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    /// The places listed, and how many are left out. Another crate has
+    /// them through [`Places::each`] alone, which keeps the count.
+    pub(crate) fn listed(&self) -> (Vec<Place>, usize) {
         acquisition_store::bound::bounded(self.0.clone(), None, false)
+    }
+
+    /// What `make` makes for each place listed: the one maker of a
+    /// refusal's offers over places. A place it makes nothing of, one with
+    /// no league for a request that needs it, is the words' to say (C235).
+    pub fn each<T>(&self, make: impl Fn(&Place) -> Option<T>) -> PerPlace<T> {
+        let (listed, left_out) = self.listed();
+        PerPlace {
+            made: listed.iter().filter_map(make).collect(),
+            total: self.len(),
+            left_out,
+        }
     }
 
     /// `pc Standard, xbox Standard, and 3 more`.
@@ -263,6 +280,37 @@ impl Places {
             out.insert("left_out".into(), json!(left_out));
         }
         out
+    }
+}
+
+/// One thing for each of a refusal's places, ten at most (C53). What it
+/// holds is had by [`PerPlace::counted`] alone, so no refusal lists some
+/// of its places and is silent about the rest.
+#[must_use]
+pub struct PerPlace<T> {
+    made: Vec<T>,
+    total: usize,
+    left_out: usize,
+}
+
+impl<T> PerPlace<T> {
+    /// What was made, its `total` and `left_out` written into the
+    /// refusal's `doc`, and past the bound `rest` after it, the request
+    /// that lists every place. No place, no count.
+    pub fn counted(
+        self,
+        doc: &mut serde_json::Map<String, Value>,
+        rest: impl FnOnce() -> T,
+    ) -> Vec<T> {
+        let mut made = self.made;
+        if self.total > 0 {
+            doc.insert("total".into(), json!(self.total));
+            doc.insert("left_out".into(), json!(self.left_out));
+        }
+        if self.left_out > 0 {
+            made.push(rest());
+        }
+        made
     }
 }
 

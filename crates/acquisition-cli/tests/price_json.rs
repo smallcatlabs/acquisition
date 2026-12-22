@@ -567,6 +567,10 @@ fn a_write_refused_for_its_revision_is_a_conflict_naming_it_in_the_verbs_words()
                       `if_revision` 2 writes over it as it stands (its show reads it)",
             "kind": "conflict",
             "revision": 2,
+            "places": [{ "realm": "pc", "league": "Standard", "tabs": 7, "characters": 1,
+                         "covered": true }],
+            "total": 1,
+            "left_out": 0,
             "offers": [{
                 "request": "acq price set --account 'Alice#1234' item/i-map exact 7 divine --if-revision 2",
                 "argv": ["acq", "price", "set", "--account", "Alice#1234", "item/i-map", "exact",

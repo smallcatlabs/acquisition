@@ -232,19 +232,25 @@ impl Refused {
     /// for a conflict `revision` (null when no row was ever written:
     /// C11's field, kept) and `current`, the stored row as it stands,
     /// `show`'s `manual` with its age words (C163) — absent, never null,
-    /// where none stands. For a target held elsewhere, those places, and
+    /// where none stands. For a target the facts hold, those places, and
     /// for a place left unnamed those that fit: `places`, `total` and
     /// `left_out` ([`Places`]).
     pub fn fields(&self) -> serde_json::Map<String, Value> {
         let mut out = serde_json::Map::new();
         match &self.kind {
             RefusedKind::Conflict {
-                revision, current, ..
+                revision,
+                current,
+                shown,
+                ..
             } => {
                 out.insert("kind".into(), json!("conflict"));
                 out.insert("revision".into(), json!(revision));
                 if let Some(current) = current {
                     out.insert("current".into(), json!(current));
+                }
+                if let Some(back) = shown {
+                    out.extend(back.elsewhere.fields());
                 }
             }
             RefusedKind::NotFound(missing) => {
@@ -255,7 +261,13 @@ impl Refused {
                 out.insert("kind".into(), json!(needed.kind()));
                 out.extend(needed.places.fields());
             }
-            RefusedKind::Blind(_) | RefusedKind::Currency => {
+            RefusedKind::Blind(back) => {
+                out.insert("kind".into(), json!("refused"));
+                if let Some(back) = back {
+                    out.extend(back.elsewhere.fields());
+                }
+            }
+            RefusedKind::Currency => {
                 out.insert("kind".into(), json!("refused"));
             }
         }
@@ -281,10 +293,21 @@ impl ReadBack {
         match &self.0 {
             Err(why) => format!("the facts could not be read ({why}), so no show {reads}"),
             Ok(back) if back.elsewhere.is_empty() => {
-                format!("no place holds it, so no show {reads}")
+                let none = format!("no place holds it, so no show {reads}");
+                match back.own_row.is_none() || back.listed_in.is_empty() {
+                    true => none,
+                    false => format!(
+                        "{none}: the pricing state of {} lists its row",
+                        back.listed_in.said()
+                    ),
+                }
             }
             Ok(back) if back.elsewhere.unread() => format!(
                 "its show {reads} with `realm` {} and a `league` you name, none being held there",
+                back.elsewhere.said()
+            ),
+            Ok(back) if back.elsewhere.len() > 1 => format!(
+                "its show {reads} in each place that holds it: {}",
                 back.elsewhere.said()
             ),
             Ok(_) => format!("its show {reads}"),

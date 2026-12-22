@@ -41,7 +41,7 @@
 use std::num::NonZeroU64;
 
 use acquisition_client::client::DaemonError;
-use acquisition_plan::place::{Place, PlaceNeeded, Places};
+use acquisition_plan::place::PlaceNeeded;
 use acquisition_plan::pricing::{Missing, Refused, RefusedKind, Retry};
 use acquisition_protocol::realm::Realm;
 use acquisition_search::answer::{Request, Scope};
@@ -273,14 +273,18 @@ pub fn document(e: &anyhow::Error, surface: &dyn Surface) -> Value {
     } else if let Some(refused) = Refused::find(e) {
         doc.extend(refused.fields());
         match &refused.kind {
-            RefusedKind::NotFound(missing) => offers.extend(finding(missing)),
-            RefusedKind::Place(needed) => offers.extend(placing(needed)),
+            RefusedKind::NotFound(missing) => offers.extend(finding(missing, &mut doc)),
+            RefusedKind::Place(needed) => offers.extend(placing(needed, &mut doc)),
             RefusedKind::Conflict { retry, shown, .. } => {
                 offers.extend(retry.as_deref().map(retrying));
-                offers.extend(shown.as_deref().into_iter().flat_map(showing));
+                if let Some(back) = shown {
+                    offers.extend(showing(back, &mut doc));
+                }
             }
             RefusedKind::Blind(shown) => {
-                offers.extend(shown.as_deref().into_iter().flat_map(showing));
+                if let Some(back) = shown {
+                    offers.extend(showing(back, &mut doc));
+                }
             }
             RefusedKind::Currency => offers.push((
                 Way::Currencies,
@@ -614,49 +618,31 @@ fn retrying(retry: &Retry) -> (Way, String) {
 
 /// A write's read-back, as the account it ran as: the target's `show` in
 /// each place the facts hold it, or held nowhere what finds it.
-fn showing(m: &Missing) -> Vec<(Way, String)> {
+fn showing(m: &Missing, doc: &mut Map<String, Value>) -> Vec<(Way, String)> {
     match m.elsewhere.is_empty() {
-        true => finding(m),
-        false => shows(m, "its row and what covers it"),
+        true => finding(m, doc),
+        false => shows(m, "its row and what covers it", doc),
     }
 }
 
 /// The target's `show` in each place the facts hold it, `why` closing
 /// what each says.
-fn shows(m: &Missing, why: &str) -> Vec<(Way, String)> {
-    each(&m.elsewhere, &m.account, |realm, league, place| {
+fn shows(m: &Missing, why: &str, doc: &mut Map<String, Value>) -> Vec<(Way, String)> {
+    let shows = m.elsewhere.each(|place| {
         let show = Way::PriceShow {
             target: m.target.to_string(),
             account: m.account.clone(),
-            realm: Some(realm),
-            league: Some(league?),
+            realm: Some(place.realm),
+            league: Some(place.league.clone()?),
         };
         let says = format!("the show of {} in {}, {why}", m.target, place.said());
         Some((show, says))
-    })
+    });
+    shows.counted(doc, || every_league(&m.account))
 }
 
-/// One way on for each of `places` as `way` makes it, the first ten, and
-/// past them the one that lists every league on disk (C53): the one maker
-/// of a refusal's offers over places, as [`Places`] is of its words. A
-/// place `way` makes nothing of, one with no league for a request that
-/// needs it, is the words' to say (C235).
-fn each(
-    places: &Places,
-    account: &Selector,
-    way: impl Fn(Realm, Option<String>, &Place) -> Option<(Way, String)>,
-) -> Vec<(Way, String)> {
-    let (listed, left_out) = places.listed();
-    let mut ways: Vec<(Way, String)> = listed
-        .iter()
-        .filter_map(|place| way(place.realm, place.league.clone(), place))
-        .collect();
-    if left_out > 0 {
-        ways.push(every_league(account));
-    }
-    ways
-}
-
+/// What follows the first ten of a refusal's places (C53): every league
+/// on disk.
 fn every_league(account: &Selector) -> (Way, String) {
     (
         Way::PolicyShow {
@@ -671,33 +657,35 @@ fn every_league(account: &Selector) -> (Way, String) {
 /// account the request ran as: the same request in each place that fits,
 /// or where none does the refresh plan of each the policy covers that the
 /// request could mean, and with none the policy.
-fn placing(needed: &PlaceNeeded) -> Vec<(Way, String)> {
+fn placing(needed: &PlaceNeeded, doc: &mut Map<String, Value>) -> Vec<(Way, String)> {
     let account = &needed.account;
-    let mut ways = each(&needed.places, account, |realm, league, place| {
+    let again = needed.places.each(|place| {
         let holds = match place.holds() {
             held if held.is_empty() => String::new(),
             held => format!(" ({held})"),
         };
         let again = Way::Again {
             account: account.clone(),
-            realm: Some(realm),
-            league,
+            realm: Some(place.realm),
+            league: place.league.clone(),
         };
         Some((
             again,
             format!("the same request in {}{holds}", place.said()),
         ))
     });
-    ways.extend(each(&needed.plans, account, |realm, league, place| {
+    let mut ways = again.counted(doc, || every_league(account));
+    let plans = needed.plans.each(|place| {
         let plan = Way::RefreshPlan {
             account: account.clone(),
-            realm,
-            league: league?,
+            realm: place.realm,
+            league: place.league.clone()?,
             max_requests: None,
         };
         let says = format!("the plan of {}, which the policy covers", place.said());
         Some((plan, says))
-    }));
+    });
+    ways.extend(plans.counted(doc, || every_league(account)));
     if ways.is_empty() {
         ways.push(every_league(account));
     }
@@ -712,18 +700,18 @@ fn placing(needed: &PlaceNeeded) -> Vec<(Way, String)> {
 /// was settled, whose rows carry their items' ids, and the tabs of the
 /// league looked in — the commands the refusal's words print, as
 /// requests.
-fn finding(m: &Missing) -> Vec<(Way, String)> {
+fn finding(m: &Missing, doc: &mut Map<String, Value>) -> Vec<(Way, String)> {
     let target = m.target.to_string();
     if !m.elsewhere.is_empty() {
-        return shows(m, "where the facts hold it, not the place asked");
+        return shows(m, "where the facts hold it, not the place asked", doc);
     }
     let mut ways = Vec::new();
     if let Some(revision) = m.own_row {
-        ways = each(&m.listed_in, &m.account, |realm, league, place| {
+        let statuses = m.listed_in.each(|place| {
             let status = Way::PriceStatus {
                 account: m.account.clone(),
-                realm,
-                league: league?,
+                realm: place.realm,
+                league: place.league.clone()?,
             };
             let says = format!(
                 "the pricing state of {}, every row listed: {target}'s own row, at revision {revision}, among them",
@@ -731,6 +719,7 @@ fn finding(m: &Missing) -> Vec<(Way, String)> {
             );
             Some((status, says))
         });
+        ways = statuses.counted(doc, || every_league(&m.account));
     }
     let (realm, said) = match m.realm {
         Some(realm) => (
