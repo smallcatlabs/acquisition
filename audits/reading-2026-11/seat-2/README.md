@@ -114,6 +114,8 @@ New, and about reading:
   (2 files before it, 28 after), and so undid #114. With the names put
   back in a scratch copy, 0 of 201 answer so, the pack for task 2 goes
   from 16.2 to 22.5 KB, and both rulings are among its headlines.
+  Closed under #476: `python3 -I tools/bothy.py check` refuses a file
+  under `crates/*/src` with no area.
 - **How much of `decisions/process.md`** (both). Its intro says a
   builder needs the first section only, and to read the rest before
   closing a step. A session that builds and closes alone is both.

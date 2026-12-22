@@ -1,6 +1,6 @@
 # Decisions — Frontends and output
 
-Part of the decision registry (`AGENTS.md`, "Cross-cutting rulings"): the rulings that bind the frontends, `dash`, rendering, `--json`, agent-boundary defaults, and the verbs every frontend shares, the listener a page is served on and a resident window's rules (the crates `AGENTS.md`'s workspace table gives this file). Read this before touching that code; the cross-cutting decisions and the invariants are in `AGENTS.md` and are always loaded. Same rules as there: one entry per ruling, in the form `tools/bothy.py`'s docstring states; the mechanism lives in the code's doc comments under the id.
+Part of the decision registry (`AGENTS.md`, "Cross-cutting rulings"): the rulings that bind the frontends, `dash`, rendering, `--json`, agent-boundary defaults, and the verbs every frontend shares, the listener a page is served on and a resident window's rules (`acquisition-cli`, `acquisition-mcp`, `acquisition-verbs`, `acquisition-loopback`, `acquisition-window`, `acquisition-desktop`: the crates `AGENTS.md`'s workspace table gives this file). Read this before touching that code; the cross-cutting decisions and the invariants are in `AGENTS.md` and are always loaded. Same rules as there: one entry per ruling, in the form `tools/bothy.py`'s docstring states; the mechanism lives in the code's doc comments under the id.
 
 ## Frontends and output
 

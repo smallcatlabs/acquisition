@@ -100,9 +100,9 @@ loaded, and each ends with a line saying its own size in bytes. It
 routes a file by the `decisions/<area>.md` its module doc names near
 the top; a file that names none is routed by the area intros
 with a ticked token its path ends with, whole path components, or one
-that starts with its crate, so a crate path in an intro routes every
-unrouted file of that crate there (plans' intro names `kinds.rs` bare
-for that reason). A token ending with the file's name is
+whose first component is its crate, so a crate in an intro routes
+every unrouted file of that crate there (plans' intro names `kinds.rs`
+bare for that reason). A token ending with the file's name is
 not one: `search/README.md` names no other `README.md`. A root
 file the workspace reads, a `.toml` or `.lock` at the root that nothing
 routes, reaches every member `Cargo.toml` lists, and is routed to the
@@ -118,7 +118,8 @@ baseline row; a *Pinned:*, an entry's or an invariant's, names at most
 three files and only names that exist; a not-doing line states its
 trigger or its refusal and is not struck through; a retired line keeps
 its form, and each file it names exists and cites its id; a path the registry
-names exists; a module doc that names an area names one that exists.
+names exists; a module doc that names an area names one that exists;
+a file under a crate's `src` has an area to be routed to.
 docs-check keeps the history markers, the citations from code, the
 uncited ids and the count of cross-cutting rulings. The two do not
 overlap; a fault has one reporter.
@@ -504,7 +505,7 @@ class Registry:
         crate = rel.split("/")[1] if rel.startswith("crates/") and rel.count("/") > 1 else None
         for area, meta in self.areas.items():
             toks = TICK_RE.findall(meta["intro"])
-            if any(rel == t or rel.endswith("/" + t) for t in toks) or (crate and any(t.startswith(crate) for t in toks)):
+            if any(rel == t or rel.endswith("/" + t) for t in toks) or (crate and any(t.split("/")[0] == crate for t in toks)):
                 found.append(area)
         return found
 
@@ -727,6 +728,12 @@ def check(reg, show_notes=True):
         if area not in reg.areas:
             for f in files:
                 reg.fail("routing", f, 1, f"names decisions/{area}.md, which does not exist; name the area's file")
+    # every file under a crate's src has an area, so `pack --path` prints its headlines
+    for full in reg._under(reg.path("crates")):
+        rel = os.path.relpath(full, reg.root).replace(os.sep, "/")
+        if rel.split("/")[2:3] == ["src"] and not reg.area_of_path(rel):
+            reg.fail("routing", rel, 1, "no area governs this file, so `pack --path` prints no area's other rulings for it; "
+                     f"name `{rel.split('/')[1]}` in the intro of its area's `decisions/<area>.md`, or that file in this one's module doc")
     # notes: soft shape, reported and never failed
     unrouted = [a for a in reg.areas if a not in code["moddoc"]]
     if unrouted:
@@ -745,7 +752,7 @@ def check(reg, show_notes=True):
           f"{len(set(reg.principles.values()))} principles folding {len(reg.principles)} ids, "
           f"{len(reg.invariants)} invariants: every cross-reference resolves, every entry has its Why and its Pinned and keeps its shape, "
           "every Pinned names at most three files and only names that exist, every not-doing line states its trigger, "
-          "every retired line names files that cite its id, every path named exists")
+          "every retired line names files that cite its id, every path named exists, every file under a crate's src has an area")
     return 0
 
 

@@ -179,6 +179,17 @@ n=$((n+1))
 if out=$(bothy show "$(ids <<<@2)") && [[ $out == *"$(ids <<<'Names: @1 (Every rule has one home.), @3 (retired: The store sends nothing.)')"* ]]; then echo "ok      show      an entry that names a retired id labels it"; else echo "MISSED  show      a retired id an entry names is not labelled:"; echo "$out"; bad=1; fi
 n=$((n+1))
 if out=$(bothy pack --path crates/acquisition-store/src/lib.rs) && [[ $out == *'- **C2 — Facts'* && $out != *'C3 —'* ]]; then echo "ok      pack      a retired line is no headline"; else echo "MISSED  pack      a retired line is printed:"; echo "$out"; bad=1; fi
+# Every file under a crate's src has an area. other.rs names none in its
+# doc, so it stands on the intro's naming its crate: it passes while the
+# intro does and is refused, named, once the intro loses the crate; and a
+# crate is not routed by a longer crate name it begins.
+OTHER='(root/"crates/acquisition-store/src/other.rs").write_text("//! More of the store.\n")'
+fixture
+printf '//! More of the store.\n' >"$tmp/crates/acquisition-store/src/other.rs"
+n=$((n+1))
+if out=$(run) && [[ $out == ok* ]]; then echo "ok      routing   a file with no area in its doc passes by its crate's name in an intro"; else echo "MISSED  routing   a file an intro routes by its crate was refused:"; echo "$out"; bad=1; fi
+expect routing "$OTHER"'; p=root/"decisions/store.md"; p.write_text(p.read_text().replace(" (`acquisition-store/src/lib.rs`)", "", 1))' 'crates/acquisition-store/src/other.rs:1  no area governs this file'
+expect routing '(root/"crates/acquisition-st/src").mkdir(parents=True); (root/"crates/acquisition-st/src/lib.rs").write_text("//! Another crate.\n")' 'crates/acquisition-st/src/lib.rs:1  no area governs this file'
 # pack's routing by an intro: a ticked path routes the file whose path
 # ends with it, whole components, and no file that merely shares its last
 # name (else `pack --path README.md` would print the search rulings, whose
