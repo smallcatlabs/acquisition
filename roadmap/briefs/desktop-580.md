@@ -65,6 +65,11 @@ exit.
 5. **C233 is reworded before the code**: it says "nothing while it
    watches no refresh", and the approved design's second moment is two
    looks made while it watches none.
+   Held by, in the verbs' `daemon.rs`,
+   `a_daemon_exits_idle_while_a_window_that_watches_nothing_is_read` (no
+   contact at any other reading, so at no idle pace), and in the desktop's
+   `update.rs`, `a_window_never_clicked_reaches_no_daemon` (a look starts
+   none).
 6. **What only the submitter knows, and a found refresh leaves out**:
    what of the plan was already spent; what changed since the click; what
    is left. In place of "applying N requests as job J" it says "job J:
