@@ -208,12 +208,35 @@ n=$((n+1))
 if out=$(pack notes/README.md) && [[ $out == *'rulings of `store`'* ]]; then echo "ok      routing   the path an intro names is routed"; else echo "MISSED  routing   notes/README.md not routed to store:"; echo "$out"; bad=1; fi
 n=$((n+1))
 if out=$(pack README.md) && [[ $out == *'No area governs `README.md`'* && $out != *'rulings of `store`'* ]]; then echo "ok      routing   a file sharing only its last name is not"; else echo "MISSED  routing   README.md routed by a basename:"; echo "$out"; bad=1; fi
-# A path is one name however its separators are written: a backslashed
-# one, as Windows writes it, packs what the `/` form does, headlines too.
+# A path is one name however it is spelled: each spelling packs what the
+# plain form does, headlines too, and one that leaves the root or names no
+# file is refused.
 fixture
 printf '//! More of the store.\n' >"$tmp/crates/acquisition-store/src/other.rs"
-n=$((n+1))
-if want=$(pack crates/acquisition-store/src/other.rs) && out=$(pack 'crates\acquisition-store\src\other.rs') && [[ $out == "$want" && $out == *'- C3 — The store sends nothing.'* ]]; then echo "ok      routing   a backslashed path packs what the / form does"; else echo "MISSED  routing   a backslashed path packs something else:"; echo "$out"; bad=1; fi
+want=$(pack crates/acquisition-store/src/other.rs) || want=""
+[[ $want == *'- C3 — The store sends nothing.'* ]] || { echo "MISSED  routing   the plain form prints no headline:"; echo "$want"; bad=1; }
+while IFS= read -r p; do
+  n=$((n+1))
+  if out=$(pack "$p") && [[ $out == "$want" ]]; then echo "ok      routing   ${p#"$tmp"/} packs what the plain form does"; else echo "MISSED  routing   $p packs something else:"; echo "$out"; bad=1; fi
+done <<ROWS
+crates\\acquisition-store\\src\\other.rs
+./crates/acquisition-store/src/other.rs
+.\\crates\\acquisition-store\\src\\other.rs
+crates//acquisition-store/src/other.rs
+crates\\\\acquisition-store\\src\\other.rs
+crates/acquisition-store/tests/../src/other.rs
+crates\\acquisition-store\\tests\\..\\src\\other.rs
+$tmp/crates/acquisition-store/src/other.rs
+ROWS
+while IFS= read -r p; do
+  n=$((n+1))
+  if ! out=$(pack "$p") && [[ $out == "no file $p in "* ]]; then echo "ok      routing   $p is refused"; else echo "MISSED  routing   $p was not refused:"; echo "$out"; bad=1; fi
+done <<'ROWS'
+../bothy-breakers-outside.rs
+..\bothy-breakers-outside.rs
+/etc/passwd
+crates\acquisition-store\src\gone.rs
+ROWS
 # pack --path leads with what the file cites and repeats nothing of
 # AGENTS.md; a path that does not exist is refused.
 fixture

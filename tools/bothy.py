@@ -201,8 +201,11 @@ class Registry:
         """A path's one name here: from the tree's root, with `/` between its
         components whatever the platform or the caller wrote. Every path a
         caller gives or a walk finds is named by this and nothing else, so
-        what reads a name may split it on `/`."""
-        return os.path.relpath(os.path.abspath(self.path(path)), self.root).replace("\\", "/")
+        what reads a name may split it on `/`. The caller's separators go
+        first, so that `.` and `..` between them resolve; the platform's
+        own, which the resolving writes, go last."""
+        full = os.path.abspath(self.path(path.replace("\\", "/")))
+        return os.path.relpath(full, self.root).replace(os.sep, "/")
 
     def fail(self, kind, file, line, msg):
         self.faults.append((kind, file, line, msg))
