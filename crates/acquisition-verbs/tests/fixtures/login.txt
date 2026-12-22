@@ -72,6 +72,24 @@ the prices and the sync policy of alice were not found in this store. If you hav
   "pending": false,
   "ended": "login did not complete: the daemon that waited for it is gone"
 }
+== signed in as another of the shown one's name ==
+{
+  "pending": false,
+  "ended": "the login succeeded: carol signed in. This window still shows the other account named carol, which it opened with: it shows one account for as long as it is open, and the items of the one that signed in show in a window opened for it",
+  "note": "warning: keyring unavailable: disabled by ACQ_NO_KEYRING; session will not survive a daemon restart"
+}
+== signed in as the account shown, one of two of its name ==
+{
+  "pending": false,
+  "ended": "the login succeeded: carol signed in",
+  "note": "warning: keyring unavailable: disabled by ACQ_NO_KEYRING; session will not survive a daemon restart"
+}
+== signed in, and logged out before the reading ==
+{
+  "pending": false,
+  "ended": "the login succeeded: alice signed in. This window shows carol",
+  "note": "warning: keyring unavailable: disabled by ACQ_NO_KEYRING; session will not survive a daemon restart"
+}
 == past the daemon's deadline ==
 {
   "pending": false,

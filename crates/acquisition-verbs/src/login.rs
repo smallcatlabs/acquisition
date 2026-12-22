@@ -41,6 +41,20 @@ pub async fn start(client: &mut Client) -> Result<String> {
     }
 }
 
+/// The id of the account `user` that a login signed in, by the `status`
+/// that says it did: the account that status is headed by, which is the
+/// last to sign in for as long as its session lives. None where it is
+/// headed by an account of another name, or by none. A name is no id: two
+/// accounts can have one (C210). Of two that do, one logged out between
+/// its login and this status leaves the other to head it where that is
+/// the sole session, and is taken for it: the status does not say.
+fn signed_in_id(user: &str, status: Response) -> Option<String> {
+    match status {
+        Response::Auth { username, uuid, .. } if username.as_deref() == Some(user) => uuid,
+        _ => None,
+    }
+}
+
 /// How the daemon's most recent login stands.
 #[derive(Debug)]
 pub enum Standing {
@@ -92,13 +106,13 @@ impl Standing {
 }
 
 impl Frontend {
-    /// Where a login ends, the account it logged in, named by the login's
-    /// own answer, opened once through the writing door, which makes each
-    /// of its two files that is missing (#480): the daemon's login makes
-    /// the facts file with its profile and not the file of prices and the
-    /// sync policy, and a reader (the desktop window) makes neither, so a
-    /// login alone would leave a reader refused. Every login ends here, so
-    /// this is the one place it is made.
+    /// Where a login ends, the account it logged in, by the name or the id
+    /// in the login's own answer, opened once through the writing door,
+    /// which makes each of its two files that is missing (#480): the
+    /// daemon's login makes the facts file with its profile and not the
+    /// file of prices and the sync policy, and a reader (the desktop
+    /// window) makes neither, so a login alone would leave a reader
+    /// refused. Every login ends here, so this is the one place it is made.
     pub fn open_once(&self, user: &str) -> Result<Account, Fault> {
         let account = self.account(Some(user))?;
         account.open()?;
@@ -251,12 +265,21 @@ enum State {
     Over(End),
 }
 
+/// The account a window shows, by its name, beside one that signed in.
+enum Shows {
+    /// Another account, by their ids.
+    Another(String),
+    /// The daemon gave no id for the login: an account logged out since.
+    Unknown(String),
+}
+
 /// How a login ended.
 enum End {
     Done {
         user: String,
-        /// The account the window shows, where it is another.
-        shows: Option<String>,
+        /// The account the window shows, where it is not the one that
+        /// signed in, or is not known to be.
+        shows: Option<Shows>,
         warning: Option<String>,
         /// Why the account was not opened.
         unopened: Option<Fault>,
@@ -350,13 +373,23 @@ impl SignIn {
         match read {
             Ok(Standing::Pending) => self.met(None),
             Ok(Standing::Failed(words)) => self.over(End::Failed(words)),
-            Ok(Standing::Done { user, keyring, .. }) => {
+            Ok(Standing::Done {
+                user,
+                keyring,
+                status,
+            }) => {
+                let id = signed_in_id(&user, *status);
                 // whose login it was is told apart from whether their files
                 // open: a refusal of the one leaves the other said
-                let shows = shows
-                    .filter(|shown| self.another(shown, &user))
-                    .map(|shown| shown.username().to_string());
-                let opened = self.frontend.open_once(&user);
+                let shows = shows.and_then(|shown| {
+                    let name = shown.username().to_string();
+                    match (shown.id().ok(), id.as_deref()) {
+                        (Some(shown), Some(signed)) if shown == signed => None,
+                        (Some(_), Some(_)) => Some(Shows::Another(name)),
+                        _ => Some(Shows::Unknown(name)),
+                    }
+                });
+                let opened = self.frontend.open_once(id.as_deref().unwrap_or(&user));
                 let opened = match stands_in_none {
                     true => opened.and_then(WindowAccount::of).map(Some),
                     false => opened.map(|_| None),
@@ -374,16 +407,6 @@ impl SignIn {
                 stands
             }
             Err(fault) => self.met(Some(fault)),
-        }
-    }
-
-    /// Whether the login of `user` was another account's than `shown`: by
-    /// the ids, and by the names where the index does not give `user`'s.
-    fn another(&self, shown: &Account, user: &str) -> bool {
-        let signed = self.frontend.account(Some(user));
-        match (shown.id(), signed.as_ref().map(Account::id)) {
-            (Ok(shown), Ok(Ok(signed))) => shown != signed,
-            _ => shown.username() != user,
         }
     }
 
@@ -452,19 +475,33 @@ impl SignIn {
             }) => {
                 // who signed in, never that they still are: the line
                 // stands on a page after the session may have gone
-                let stays = shows.as_ref().map(|shown| {
-                    // a window opened for `user` shows them only where
-                    // their files open
-                    let theirs = match unopened {
-                        Some(_) => String::new(),
-                        None => {
-                            format!(", and the items of {user} show in a window opened for {user}")
-                        }
-                    };
-                    format!(
-                        ". This window still shows {shown}: it shows one account for as long as \
-                         it is open{theirs}"
-                    )
+                let stays = shows.as_ref().map(|shows| match shows {
+                    Shows::Unknown(shown) => format!(". This window shows {shown}"),
+                    Shows::Another(shown) => {
+                        // two accounts of one name are not told apart by it
+                        let twins = acquisition_store::index::same_name(shown, user);
+                        let shown = match twins {
+                            true => {
+                                format!("the other account named {shown}, which it opened with")
+                            }
+                            false => shown.clone(),
+                        };
+                        // a window opened for the one that signed in shows
+                        // them only where their files open
+                        let theirs = match (unopened, twins) {
+                            (Some(_), _) => String::new(),
+                            (None, true) => ", and the items of the one that signed in show in \
+                                             a window opened for it"
+                                .to_string(),
+                            (None, false) => format!(
+                                ", and the items of {user} show in a window opened for {user}"
+                            ),
+                        };
+                        format!(
+                            ". This window still shows {shown}: it shows one account for as long \
+                             as it is open{theirs}"
+                        )
+                    }
                 });
                 said.ended = Some(format!(
                     "the login succeeded: {user} signed in{}",

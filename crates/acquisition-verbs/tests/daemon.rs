@@ -920,8 +920,11 @@ fn on_sign_in(window: &Frontend) -> String {
 /// which answers the account to a window that shows none, its files made;
 /// signed in as the account the window shows, and as another, neither
 /// answering one; each of those three where the account's files do not
-/// open, which answers none; waiting on a daemon that stopped; and past the daemon's
-/// deadline. A click while one waits starts and opens nothing. The
+/// open, which answers none; waiting on a daemon that stopped; signed in
+/// under the name of the account the window shows, as another account and
+/// as that one, told apart by their ids (C210); signed in and logged out
+/// before the reading, which leaves no id to tell by, so nothing is said
+/// of whether it is the one shown; and past the daemon's deadline. A click while one waits starts and opens nothing. The
 /// daemon's words for a denied login name the terminal's command and the
 /// window's reader is told theirs (C143). Regenerate with
 /// `ACQ_UPDATE_FIXTURES=1 cargo nextest run -p acquisition-verbs --test
@@ -1044,6 +1047,59 @@ async fn a_windows_login_at_each_state() {
     assert!(login_over(&mut login, None).await.is_none());
     states.push(("the daemon stopped", said(&login, &link)));
 
+    // an account another login left under the name of the next to sign in
+    acquisition_store::Index::load(&world)
+        .and_then(|mut index| index.record_login("carol", "u-twin", false, harness::now()))
+        .expect("the first of the two");
+    let twin = window.account(Some("u-twin")).expect("known by its id");
+    let _again = start_daemon_in_process(&s, &acqd_built()).await;
+    let link = sign_in(&mut login, Some(true)).await;
+    harness::approve(&link, Some("carol"));
+    assert!(login_over(&mut login, Some(&twin)).await.is_none());
+    states.push((
+        "signed in as another of the shown one's name",
+        said(&login, &link),
+    ));
+    let index = acquisition_store::Index::load(&world).expect("the accounts");
+    let ids = index.entries().iter().filter(|one| one.username == "carol");
+    let ids: Vec<&str> = ids.filter_map(|one| one.uuid.as_deref()).collect();
+    assert_eq!((ids.len(), ids[0]), (2, "u-twin"), "two accounts, one name");
+    let carol = window.account(Some(ids[1])).expect("known by its id");
+    carol
+        .open_read_only()
+        .expect("its files, made by the login");
+    let link = sign_in(&mut login, Some(true)).await;
+    harness::approve(&link, Some("carol"));
+    assert!(login_over(&mut login, Some(&carol)).await.is_none());
+    states.push((
+        "signed in as the account shown, one of two of its name",
+        said(&login, &link),
+    ));
+
+    let link = sign_in(&mut login, Some(true)).await;
+    harness::approve(&link, Some("alice"));
+    let mut client = window.connect().await.expect("the daemon");
+    let deadline = Instant::now() + harness::HANG;
+    while matches!(
+        acquisition_verbs::login::standing(&mut client).await,
+        Ok(Standing::Pending)
+    ) {
+        assert!(Instant::now() < deadline, "the login did not end");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let out = Request::AuthLogout {
+        account: Some(alice.id().unwrap().to_string()),
+    };
+    let out = client.request(&out).await.expect("the logout");
+    assert!(!matches!(out, Response::Error { .. }), "{out:?}");
+    drop(client);
+    assert!(login.read(Some(&twin)).await.is_none());
+    states.push((
+        "signed in, and logged out before the reading",
+        said(&login, &link),
+    ));
+    stopped(&window).await;
+
     let _hasty =
         start_daemon_in_process_with(&s, &acqd_built(), &[("ACQ_LOGIN_WITHIN", "0")]).await;
     let link = sign_in(&mut login, Some(true)).await;
@@ -1093,6 +1149,18 @@ async fn a_windows_login_at_each_state() {
         assert_eq!(note.contains("click Sign in again"), !opened, "{name}");
         assert!(!note.contains("run the command"), "{name}: {note}");
     }
+    let twins = ended("signed in as another of the shown one's name");
+    assert!(
+        twins.contains("carol signed in") && twins.contains("the other account named carol"),
+        "{twins}"
+    );
+    let one = ended("signed in as the account shown, one of two of its name");
+    assert!(one.ends_with("carol signed in"), "{one}");
+    let unknown = ended("signed in, and logged out before the reading");
+    assert!(
+        unknown.contains("alice signed in") && unknown.ends_with("This window shows carol"),
+        "{unknown}"
+    );
     assert!(ended("past the daemon's deadline").contains("start the login again"));
     for (name, said) in &states {
         let waits = name.starts_with("waiting");
