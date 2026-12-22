@@ -250,6 +250,8 @@ def main(args):
             environ = env(args[1])
             if hasattr(signal, "SIGPIPE"):
                 signal.signal(signal.SIGPIPE, signal.SIG_DFL)  # Python's own setting, which the command would inherit
+            if os.name == "nt":  # exec there returns to the shell with the command still running
+                return subprocess.call(args[3:], env=environ)
             os.execvpe(args[3], args[3:], environ)
         elif args == ["leftovers"]:
             for name in leftovers():
