@@ -1064,8 +1064,8 @@ impl ChokePoint {
             wait: started.wait,
             session_set,
         });
-        // The lane is read from the limiter first, its lock let go: the
-        // ladder's lock is taken under the limiter's only in the step.
+        // The lane is read from the limiter first and its lock let go, so
+        // the ladder's write of its file holds no other send's step up.
         let lane = self.limiter.lock().unwrap().lane(endpoint);
         let ticket = started
             .ticket
