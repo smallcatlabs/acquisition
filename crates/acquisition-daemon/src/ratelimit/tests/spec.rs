@@ -4122,6 +4122,77 @@ async fn c222_the_next_send_on_a_lane_meets_the_closure_its_predecessor_made() {
     second.abort();
 }
 
+/// C216 (a stop is a closure) where a lane grows after its 429 (#601): a
+/// closure holds the lane as its routes stand at each start. `late`'s
+/// GET, on a route no report has named a policy for, is out beside
+/// `closing`'s, the overlap a discovery allows (C219). `closing`'s is
+/// answered 429, a closure over the routes on its lane then, and
+/// `late`'s 200 names the same policy. `late`'s next GET is on the
+/// closed lane: it waits for the closure's end, goes as its trial, and,
+/// answered 429, closes the one closure again and makes no second.
+#[tokio::test]
+async fn c216_a_route_that_joins_a_lane_after_its_429_is_held_by_its_closure() {
+    let (closing_tx, closing_out) = oneshot::channel();
+    let (late_tx, late_out) = oneshot::channel();
+    let (refuse, refused) = oneshot::channel();
+    let (teach, taught) = oneshot::channel();
+    let limited = || {
+        let headers = full_rate_headers("closing-policy", Some(30));
+        raw_response("429 Too Many Requests", &headers, 2, "{}")
+    };
+    let ok = raw_response("200 OK", &roomy_headers("closing-policy"), 2, "{}");
+    let (served, hits) = answering(vec![
+        ("/closing", held_whole(limited(), closing_tx, refused)),
+        ("/late", held_whole(ok, late_tx, taught)),
+        ("/again", answer(limited())),
+    ]);
+    let clock = Arc::new(ParkingClock::new());
+    let choke = parked_on(&clock, served);
+    choke
+        .limiter
+        .lock()
+        .unwrap()
+        .observe(
+            "closing",
+            Ok(roomy("closing-policy")),
+            serde_json::Value::Null,
+            false,
+            clock.now(),
+        )
+        .unwrap();
+    choke.opened("late");
+
+    let closing = spawn_get(&choke, "closing", "/closing");
+    closing_out.await.unwrap();
+    spaced(&choke);
+    let late = spawn_get(&choke, "late", "/late");
+    late_out.await.unwrap();
+    refuse.send(()).unwrap();
+    assert_eq!(closing.await.unwrap(), Ok(429));
+    teach.send(()).unwrap();
+    assert_eq!(late.await.unwrap(), Ok(200));
+    assert_eq!(choke.lanes().key("late"), "closing-policy");
+    let [closure] = &choke.ladder().closures()[..] else {
+        panic!("one closure: {:?}", choke.ladder().closures())
+    };
+    assert_eq!(closure.routes, ["closing"], "over the lane as it was");
+
+    // Past every wait of the count's, inside the restriction.
+    clock.advance(Duration::from_secs(20));
+    let again = spawn_get(&choke, "late", "/again");
+    let_run().await;
+    assert_eq!(
+        *hits.lock().unwrap(),
+        ["GET /closing", "GET /late"],
+        "late was sent into the restriction"
+    );
+    clock.advance(Duration::from_secs(closure.secs));
+    assert_eq!(again.await.unwrap(), Ok(429), "it goes as the trial");
+    let closures = choke.ladder().closures();
+    assert_eq!(closures.len(), 1, "one closure, closed again: {closures:?}");
+    assert_eq!(closures[0].secs, 2 * closure.secs);
+}
+
 #[test]
 fn url_path_strips_host() {
     assert_eq!(

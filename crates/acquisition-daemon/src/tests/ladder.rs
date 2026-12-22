@@ -27,7 +27,7 @@ fn fresh() -> (Arc<Ladder>, Arc<ParkingClock>) {
 }
 
 fn go(ladder: &Arc<Ladder>, route: &str) -> Ticket {
-    match ladder.admit(route) {
+    match ladder.admit(&Lane::alone(route)) {
         Admit::Go(ticket) => ticket,
         Admit::Wait(wait) => panic!("{route} waits {wait:?}"),
         Admit::Trial => panic!("{route} waits for a trial that is out"),
@@ -35,7 +35,7 @@ fn go(ladder: &Arc<Ladder>, route: &str) -> Ticket {
 }
 
 fn waits(ladder: &Arc<Ladder>, route: &str) -> Duration {
-    match ladder.admit(route) {
+    match ladder.admit(&Lane::alone(route)) {
         Admit::Wait(wait) => wait,
         Admit::Trial => panic!("{route} waits for a trial that is out"),
         Admit::Go(ticket) => {
@@ -50,7 +50,7 @@ fn waits(ladder: &Arc<Ladder>, route: &str) -> Duration {
 /// Whether a send on `route` is held by a trial that is out, every
 /// closure over it otherwise ended: it asks again when a send ends.
 fn held_by_a_trial(ladder: &Arc<Ladder>, route: &str) -> bool {
-    match ladder.admit(route) {
+    match ladder.admit(&Lane::alone(route)) {
         Admit::Trial => true,
         Admit::Wait(_) => false,
         Admit::Go(ticket) => {
@@ -64,7 +64,7 @@ fn held_by_a_trial(ladder: &Arc<Ladder>, route: &str) -> bool {
 fn stash_lane() -> Lane {
     Lane {
         key: "stash-request-limit@id-1".to_string(),
-        routes: vec![STASH.to_string(), LIST.to_string()],
+        routes: vec![LIST.to_string(), STASH.to_string()],
     }
 }
 
@@ -449,18 +449,22 @@ fn a_trial_goes_alone_in_its_closures_scope() {
     send(&ladder, STASH, &limited(0));
     assert_eq!(waits(&ladder, STASH), secs(60));
     assert_eq!(waits(&ladder, LIST), secs(60));
-    assert_eq!(ladder.hold(LIST), Some(Hold::Until(secs(60))));
+    assert_eq!(ladder.hold(&Lane::alone(LIST)), Some(Hold::Until(secs(60))));
     assert!(!go(&ladder, CHARACTER).is_trial(), "another lane goes");
     clock.advance(secs(59));
     assert_eq!(waits(&ladder, STASH), secs(1));
     clock.advance(secs(1));
-    assert_eq!(ladder.hold(LIST), None, "a trial due holds nothing");
+    assert_eq!(
+        ladder.hold(&Lane::alone(LIST)),
+        None,
+        "a trial due holds nothing"
+    );
     let trial = go(&ladder, LIST);
     assert!(trial.is_trial());
     assert!(ladder.closures()[0].trial_out);
     assert!(held_by_a_trial(&ladder, STASH), "nothing else of its lane");
     assert!(held_by_a_trial(&ladder, LIST));
-    assert_eq!(ladder.hold(STASH), Some(Hold::Trial));
+    assert_eq!(ladder.hold(&Lane::alone(STASH)), Some(Hold::Trial));
     assert!(!go(&ladder, CHARACTER).is_trial());
     ladder.answer(trial, &ok(), &stash_lane());
     assert_eq!(ladder.closures(), vec![]);
@@ -498,7 +502,7 @@ fn a_trial_answered_the_same_closes_for_twice_as_long_up_to_an_hour() {
         assert_eq!(said, vec![again.words()]);
     }
     assert_eq!(lengths, [60, 120, 240, 480, 960, 1920, 3600, 3600]);
-    assert!(ladder.at_cap(STASH) && ladder.at_cap(CHARACTER));
+    assert!(ladder.at_cap(&Lane::alone(STASH)) && ladder.at_cap(&Lane::alone(CHARACTER)));
 
     // The longer of the answer's own first length and twice the last.
     let (ladder, clock) = fresh();
@@ -506,7 +510,7 @@ fn a_trial_answered_the_same_closes_for_twice_as_long_up_to_an_hour() {
     clock.advance(secs(60));
     send(&ladder, STASH, &limited(500));
     assert_eq!(ladder.closures()[0].secs, 560);
-    assert!(!ladder.at_cap(STASH));
+    assert!(!ladder.at_cap(&Lane::alone(STASH)));
 }
 
 #[test]
@@ -539,6 +543,30 @@ fn a_trial_answered_otherwise_or_by_nothing_closes_as_long_again() {
     assert_eq!((closures[0].kind, closures[0].secs), (Kind::Limited, 90));
 }
 
+/// #601: a closure is over the lane as its routes stand at each asking,
+/// by any one route it names, and every read agrees with the admission.
+#[test]
+fn a_closure_holds_a_route_that_joined_its_lane_after_it_was_made() {
+    let (ladder, clock) = fresh();
+    let mut joined = stash_lane();
+    joined.routes.push(CHARACTER.to_string());
+    let ticket = go(&ladder, STASH);
+    ladder.answer(ticket, &limited(3600), &stash_lane());
+    assert!(matches!(ladder.admit(&joined), Admit::Wait(CAP)));
+    assert_eq!(ladder.hold(&joined), Some(Hold::Until(CAP)));
+    assert!(ladder.standing(&joined).is_some());
+    assert!(ladder.at_cap(&joined));
+    clock.advance(CAP);
+    let Admit::Go(trial) = ladder.admit(&joined) else {
+        panic!("its trial is due")
+    };
+    assert!(trial.is_trial(), "the first of the lane is the trial");
+    assert_eq!(ladder.hold(&joined), Some(Hold::Trial));
+    assert!(held_by_a_trial(&ladder, STASH));
+    ladder.answer(trial, &limited(0), &joined);
+    assert_eq!(ladder.closures().len(), 1, "closed again, and no second");
+}
+
 #[test]
 fn a_trial_out_over_a_route_leaves_nothing_over_it_a_known_end() {
     let (ladder, clock) = fresh();
@@ -547,16 +575,22 @@ fn a_trial_out_over_a_route_leaves_nothing_over_it_a_known_end() {
     let limit = go(&ladder, STASH);
     ladder.answer(blocked, &block(), &Lane::alone(CHARACTER));
     ladder.answer(limit, &limited(100), &stash_lane());
-    assert_eq!(ladder.hold(STASH), Some(Hold::Until(secs(160))));
+    assert_eq!(
+        ladder.hold(&Lane::alone(STASH)),
+        Some(Hold::Until(secs(160)))
+    );
     clock.advance(secs(60));
     // The block's trial goes on another lane. The stash lane's own
     // closure has 100 s to run, and the trial's answer may close every
     // route again: the stash lane has no known end.
     let trial = go(&ladder, CHARACTER);
-    assert_eq!(ladder.hold(STASH), Some(Hold::Trial));
+    assert_eq!(ladder.hold(&Lane::alone(STASH)), Some(Hold::Trial));
     assert_eq!(waits(&ladder, STASH), secs(100));
     ladder.answer(trial, &ok(), &Lane::alone(CHARACTER));
-    assert_eq!(ladder.hold(STASH), Some(Hold::Until(secs(100))));
+    assert_eq!(
+        ladder.hold(&Lane::alone(STASH)),
+        Some(Hold::Until(secs(100)))
+    );
 }
 
 #[test]
@@ -791,7 +825,10 @@ fn an_end_read_is_at_most_the_cap_from_now() {
     assert_eq!(waits(&ladder, STASH), CAP);
     clock.advance(secs(3000));
     let second = at(Some(path), &clock);
-    assert_eq!(second.hold(STASH), Some(Hold::Until(secs(600))));
+    assert_eq!(
+        second.hold(&Lane::alone(STASH)),
+        Some(Hold::Until(secs(600)))
+    );
     assert_eq!(waits(&second, STASH), secs(600));
     // And in memory, where the wall clock is set back under a closure:
     // the end is moved once, at the read every send makes first, and
@@ -806,12 +843,15 @@ fn an_end_read_is_at_most_the_cap_from_now() {
         .get_mut(&0)
         .unwrap()
         .until += 86_400;
-    assert_eq!(ladder.hold(STASH), Some(Hold::Until(CAP)));
+    assert_eq!(ladder.hold(&Lane::alone(STASH)), Some(Hold::Until(CAP)));
     clock.advance(secs(600));
-    assert_eq!(ladder.hold(STASH), Some(Hold::Until(secs(3000))));
+    assert_eq!(
+        ladder.hold(&Lane::alone(STASH)),
+        Some(Hold::Until(secs(3000)))
+    );
     assert_eq!(waits(&ladder, STASH), secs(3000));
     clock.advance(secs(3000));
-    assert_eq!(ladder.hold(STASH), None);
+    assert_eq!(ladder.hold(&Lane::alone(STASH)), None);
     assert!(go(&ladder, STASH).is_trial());
     // An end the cap from now and a length of the cap, as a trial
     // answered the same leaves a closure at the top, is at the bound and
@@ -846,7 +886,7 @@ fn a_clock_set_back_between_two_readings_starts_no_trial_early() {
     clock.after_one_reading();
     assert_eq!(waits(&ladder, STASH), secs(60));
     // From then the closure is the cap from the clock as it reads.
-    assert_eq!(ladder.hold(STASH), Some(Hold::Until(CAP)));
+    assert_eq!(ladder.hold(&Lane::alone(STASH)), Some(Hold::Until(CAP)));
     assert_eq!(waits(&ladder, STASH), CAP);
 }
 
@@ -885,7 +925,10 @@ fn an_end_moved_whose_write_failed_is_written_at_the_next_read() {
     assert_eq!(read(&path).unwrap().unwrap().closures, vec![bounded]);
     inner.advance(secs(3000));
     let second = Ladder::open(Some(path), clock.clone(), News::scratch(clock.clone()));
-    assert_eq!(second.hold(STASH), Some(Hold::Until(secs(600))));
+    assert_eq!(
+        second.hold(&Lane::alone(STASH)),
+        Some(Hold::Until(secs(600)))
+    );
 }
 
 #[test]
@@ -936,18 +979,22 @@ fn c217_a_trial_whose_write_fails_does_not_start_and_an_answers_is_logged() {
 #[test]
 fn a_closure_refuses_a_login_until_its_end_and_holds_no_daemon_at_the_cap() {
     let (ladder, clock) = fresh();
-    assert_eq!(ladder.standing("oauth-token"), None);
+    assert_eq!(ladder.standing(&Lane::alone("oauth-token")), None);
     let ticket = go(&ladder, "oauth-token");
     ladder.answer(ticket, &limited(0), &Lane::alone("oauth-token"));
     assert_eq!(
-        ladder.standing("oauth-token"),
+        ladder.standing(&Lane::alone("oauth-token")),
         Some(ladder.closures()[0].words())
     );
-    assert_eq!(ladder.standing(STASH), None, "another lane's is not its");
-    assert!(!ladder.at_cap("oauth-token"));
+    assert_eq!(
+        ladder.standing(&Lane::alone(STASH)),
+        None,
+        "another lane's is not its"
+    );
+    assert!(!ladder.at_cap(&Lane::alone("oauth-token")));
     clock.advance(secs(60));
     // Ended, its trial not yet out: the login's own send is the trial.
-    assert_eq!(ladder.standing("oauth-token"), None);
+    assert_eq!(ladder.standing(&Lane::alone("oauth-token")), None);
     assert!(go(&ladder, "oauth-token").is_trial());
 }
 

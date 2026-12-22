@@ -24,7 +24,8 @@ impl Daemon {
         // words, while it has not ended. A read, reserving nothing: once
         // the closure has ended the login goes, and its code exchange is
         // the trial.
-        if let Some(words) = self.choke.ladder().standing(crate::ratelimit::TOKEN_ROUTE) {
+        let standing = self.choke.lanes().standing(crate::ratelimit::TOKEN_ROUTE);
+        if let Some(words) = standing {
             return Err(Refusal::new(
                 ErrorKind::Upstream,
                 format!("a login cannot start now: {words}"),

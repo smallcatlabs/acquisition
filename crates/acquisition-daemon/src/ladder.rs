@@ -3,9 +3,11 @@
 //! ended by one type under one lock (C216), and their file (C217).
 //!
 //! A closure has a kind, the routes it is over (none: every route), an
-//! end on the wall clock and a length. A send starts only when every
-//! closure over its route has ended, and the first then is the trial,
-//! alone in the closure's scope until it is answered. Only the trial's
+//! end on the wall clock and a length. A closure is over a lane when it
+//! names any route the limiter has on that lane at the asking, so a route
+//! that joins the lane after its 429 is held with it (#601). A send starts
+//! only when every closure over its lane has ended, and the first then is
+//! the trial, alone in the closure's scope until it is answered. Only the trial's
 //! answer changes a closure ([`step`], the one table). No verb and no
 //! person ends one.
 //!
@@ -101,8 +103,9 @@ pub(crate) struct Closure {
 }
 
 impl Closure {
-    fn over(&self, route: &str) -> bool {
-        self.routes.is_empty() || self.routes.iter().any(|named| named == route)
+    /// Whether it is over `lane`: it names a route on it, or every route.
+    fn over(&self, lane: &Lane) -> bool {
+        self.routes.is_empty() || self.routes.iter().any(|named| lane.routes.contains(named))
     }
 
     /// Whether its length is the cap: its waiting work no longer holds
@@ -324,7 +327,7 @@ pub(crate) fn next_secs(kind: Kind, secs: u64, heard: &Heard) -> Option<u64> {
     .map(|secs| secs.min(CAP.as_secs()))
 }
 
-/// What holds a send on a route, as a read ([`Ladder::hold`]).
+/// What holds a send on a lane, as a read ([`Ladder::hold`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Hold {
     /// A closure over it has this long to run.
@@ -340,7 +343,7 @@ pub(crate) enum Admit {
     Go(Ticket),
     /// Ask again after this long.
     Wait(Duration),
-    /// A closure's trial over the route is out, and every closure over
+    /// A closure's trial over the lane is out, and every closure over
     /// it has otherwise ended: nothing says when the trial is answered,
     /// so ask again when a send ends (C226, no task polls).
     Trial,
@@ -352,7 +355,6 @@ pub(crate) enum Admit {
 #[must_use = "a ticket is answered, or its drop is an answer of nothing"]
 pub(crate) struct Ticket {
     ladder: Arc<Ladder>,
-    route: String,
     trial_of: Vec<u64>,
     answered: bool,
 }
@@ -407,10 +409,10 @@ impl State {
         moved
     }
 
-    fn exists(&self, kind: Kind, route: &str) -> bool {
+    fn exists(&self, kind: Kind, lane: &Lane) -> bool {
         self.closures
             .values()
-            .any(|closure| closure.kind == kind && closure.over(route))
+            .any(|closure| closure.kind == kind && closure.over(lane))
     }
 
     fn make(
@@ -537,20 +539,21 @@ impl Ladder {
         (s, wall)
     }
 
-    /// Whether a send on `route` may start now. Every closure over it
+    /// Whether a send on `lane` may start now, the lane read from the
+    /// limiter in the step that starts it. Every closure over it
     /// must have ended with no trial out; the send is then the trial of
     /// each, written out before this returns. A closure still running is
     /// a wait for the longest left; with none running, a trial out is
     /// [`Admit::Trial`]. A trial whose write fails does not start, and
     /// asks again.
-    pub(crate) fn admit(self: &Arc<Self>, route: &str) -> Admit {
+    pub(crate) fn admit(self: &Arc<Self>, lane: &Lane) -> Admit {
         let (mut guard, wall) = self.state();
         let s = &mut *guard;
         let mut wait = Duration::ZERO;
         let mut trial_out = false;
         let mut trial_of = Vec::new();
         for (id, closure) in &mut s.closures {
-            if !closure.over(route) {
+            if !closure.over(lane) {
                 continue;
             }
             if closure.trial_out {
@@ -583,7 +586,6 @@ impl Ladder {
         }
         Admit::Go(Ticket {
             ladder: self.clone(),
-            route: route.to_string(),
             trial_of,
             answered: false,
         })
@@ -595,7 +597,6 @@ impl Ladder {
     /// it made or closed again, for the failure of the job it answered.
     pub(crate) fn answer(&self, mut ticket: Ticket, heard: &Heard, lane: &Lane) -> Vec<String> {
         ticket.answered = true;
-        let route = ticket.route.as_str();
         let (mut guard, wall) = self.state();
         let (now, at) = (wall_secs(wall), iso_utc(wall));
         let s = &mut *guard;
@@ -644,18 +645,13 @@ impl Ladder {
             }
             0
         };
-        let mut routes = lane.routes.clone();
-        if !routes.iter().any(|named| named == route) {
-            routes.push(route.to_string());
-        }
-        routes.sort();
         let makes = [
             (Kind::Block, heard.block, Vec::new()),
-            (Kind::Limited, heard.limited, routes.clone()),
-            (Kind::Run, run >= RUN_TO_CLOSE, routes),
+            (Kind::Limited, heard.limited, lane.routes.clone()),
+            (Kind::Run, run >= RUN_TO_CLOSE, lane.routes.clone()),
         ];
         for (kind, made, routes) in makes {
-            if made && !s.exists(kind, route) {
+            if made && !s.exists(kind, lane) {
                 said.push(s.make(kind, routes, heard, now, &at, &self.news));
                 changed = true;
             }
@@ -686,15 +682,15 @@ impl Ladder {
         self.write_logged(s);
     }
 
-    /// What holds a send on `route` now, for a pacing hint and an
+    /// What holds a send on `lane` now, for a pacing hint and an
     /// estimate: `None` when no closure does, a trial due included. A
-    /// trial out over the route comes first, whatever else has time to
-    /// run: its answer may close the route again, so nothing over it has
+    /// trial out over the lane comes first, whatever else has time to
+    /// run: its answer may close the lane again, so nothing over it has
     /// a known end. Else the longest closure still running.
     /// [`Ladder::admit`] decides.
-    pub(crate) fn hold(&self, route: &str) -> Option<Hold> {
+    pub(crate) fn hold(&self, lane: &Lane) -> Option<Hold> {
         let (s, wall) = self.state();
-        let over = || s.closures.values().filter(|closure| closure.over(route));
+        let over = || s.closures.values().filter(|closure| closure.over(lane));
         if over().any(|closure| closure.trial_out) {
             return Some(Hold::Trial);
         }
@@ -705,27 +701,27 @@ impl Ladder {
             .map(Hold::Until)
     }
 
-    /// The words of a closure over `route` that has not ended, if one
+    /// The words of a closure over `lane` that has not ended, if one
     /// stands: what a login is refused with at its start. One that has
     /// ended refuses nothing: the next send there is its trial.
-    pub(crate) fn standing(&self, route: &str) -> Option<String> {
+    pub(crate) fn standing(&self, lane: &Lane) -> Option<String> {
         let (s, wall) = self.state();
         s.closures
             .values()
-            .filter(|closure| closure.over(route) && !closure.left(wall).is_zero())
+            .filter(|closure| closure.over(lane) && !closure.left(wall).is_zero())
             .max_by_key(|closure| closure.until)
             .map(Closure::words)
     }
 
-    /// Whether a closure at the cap is over `route`, its trial not out:
+    /// Whether a closure at the cap is over `lane`, its trial not out:
     /// work that waits under one does not hold the daemon up (C217). A
     /// trial out is a send on the wire, whose job holds the daemon until
     /// it is answered.
-    pub(crate) fn at_cap(&self, route: &str) -> bool {
+    pub(crate) fn at_cap(&self, lane: &Lane) -> bool {
         let (s, _) = self.state();
         s.closures
             .values()
-            .any(|closure| closure.over(route) && closure.at_cap() && !closure.trial_out)
+            .any(|closure| closure.over(lane) && closure.at_cap() && !closure.trial_out)
     }
 
     /// The closures as they stand, for the status.

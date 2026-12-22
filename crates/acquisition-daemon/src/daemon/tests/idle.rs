@@ -272,7 +272,7 @@ fn a_daemon_whose_work_waits_under_a_closure_at_the_cap_idles_out() {
         routes: vec!["fetch".into()],
     };
     let limited = |asked| Heard::of(Some(429), false, false, Some(asked), None);
-    let Admit::Go(ticket) = ladder.admit("fetch") else {
+    let Admit::Go(ticket) = ladder.admit(&Lane::alone("fetch")) else {
         panic!("no closure yet")
     };
     ladder.answer(ticket, &limited(0), &lane);
@@ -282,11 +282,14 @@ fn a_daemon_whose_work_waits_under_a_closure_at_the_cap_idles_out() {
     );
 
     clock.advance(crate::ladder::FLOOR);
-    let Admit::Go(trial) = ladder.admit("fetch") else {
+    let Admit::Go(trial) = ladder.admit(&Lane::alone("fetch")) else {
         panic!("the closure's trial is due")
     };
     ladder.answer(trial, &limited(3600), &lane);
-    assert!(ladder.at_cap("fetch"), "closed again for the cap");
+    assert!(
+        ladder.at_cap(&Lane::alone("fetch")),
+        "closed again for the cap"
+    );
     assert!(
         daemon.is_idle(knob),
         "under a closure at the cap the waiting job holds nothing"
@@ -298,7 +301,7 @@ fn a_daemon_whose_work_waits_under_a_closure_at_the_cap_idles_out() {
     );
 
     clock.advance(crate::ladder::CAP);
-    let Admit::Go(out) = ladder.admit("fetch") else {
+    let Admit::Go(out) = ladder.admit(&Lane::alone("fetch")) else {
         panic!("the closure's trial is due")
     };
     assert!(
@@ -344,7 +347,7 @@ fn a_fan_out_whose_unfinished_children_wait_at_the_cap_idles_out() {
         key: "fetch".into(),
         routes: vec!["fetch".into()],
     };
-    let Admit::Go(ticket) = ladder.admit("fetch") else {
+    let Admit::Go(ticket) = ladder.admit(&Lane::alone("fetch")) else {
         panic!("no closure yet")
     };
     ladder.answer(
@@ -352,7 +355,7 @@ fn a_fan_out_whose_unfinished_children_wait_at_the_cap_idles_out() {
         &Heard::of(Some(429), false, false, Some(3600), None),
         &lane,
     );
-    assert!(ladder.at_cap("fetch"), "closed for the cap");
+    assert!(ladder.at_cap(&Lane::alone("fetch")), "closed for the cap");
     assert!(
         daemon.is_idle(knob),
         "a parent holding its result, its one unfinished child under a closure at the cap, holds nothing"

@@ -1123,7 +1123,7 @@ fn assert_paced(
         }
         let id = limiter.hand_off(&route, send["counted"] == true, at(start));
         move_to(start);
-        let Admit::Go(ticket) = ladder.admit(&route) else {
+        let Admit::Go(ticket) = ladder.admit(&limiter.lane(&route)) else {
             panic!("C216: {route} started inside a closure: {send}");
         };
         sent.insert(i, (id, ticket));

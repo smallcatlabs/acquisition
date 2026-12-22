@@ -8,9 +8,9 @@
 //! `head_due`, `hand_off`; `heard` when its headers come; the ladder's
 //! answer and `end` when its exchange does. The ladder here is the least
 //! a 429 needs: its lane closed for the `Retry-After` it asked, and its
-//! job re-queued twice (C26, a 429's fate). A closure is over the lane
-//! the limiter names (`Limiter::lane_of`), read at each start, and so
-//! over every route on that lane then. The daemon's ladder differs: #601.
+//! job re-queued twice (C26, a 429's fate). A closure names the routes on
+//! the lane at the answer, and is over any lane holding one of them at a
+//! start (`Limiter::lane`), as the daemon's is (C216).
 //!
 //! The checkers, each a failure with its seed:
 //!
@@ -230,9 +230,9 @@ pub struct Sim {
     tries: Vec<u32>,
     done: Vec<bool>,
     due: Vec<Ms>,
-    /// The ladder's stand-in: each lane a 429 closed, by the limiter's
-    /// key for it, and until when. The daemon's ladder differs: #601.
-    closed: BTreeMap<String, Ms>,
+    /// The ladder's stand-in: the routes on the lane each 429 closed, and
+    /// until when.
+    closed: Vec<(Vec<String>, Ms)>,
     // The checkers' record of what the limiter was told, kept from the
     // model's answers alone.
     last_start: Option<Ms>,
@@ -312,7 +312,7 @@ impl Sim {
             tries: vec![0; jobs],
             done: vec![false; jobs],
             due: vec![Ms::MAX; jobs],
-            closed: BTreeMap::new(),
+            closed: Vec::new(),
             last_start: None,
             taught: BTreeMap::new(),
             known: BTreeMap::new(),
@@ -461,13 +461,21 @@ impl Sim {
                     self.waits.push((endpoint, self.now, self.now + wait));
                     self.wake(self.now + wait);
                 }
-                Admission::Go => match self.closed.get(self.limiter.lane_of(&endpoint)) {
-                    Some(&until) if until > self.now => self.wake(until),
+                Admission::Go => match self.closed_until(&endpoint) {
+                    Some(until) if until > self.now => self.wake(until),
                     _ => self.start(&endpoint, j)?,
                 },
             }
         }
         Ok(())
+    }
+
+    /// When the last closure over `endpoint`'s lane, as it is now, ends.
+    fn closed_until(&self, endpoint: &str) -> Option<Ms> {
+        let lane = self.limiter.lane(endpoint).routes;
+        let over = |routes: &[String]| routes.iter().any(|route| lane.contains(route));
+        let ends = self.closed.iter().filter(|(routes, _)| over(routes));
+        ends.map(|(_, until)| *until).max()
     }
 
     /// Whether `endpoint`'s last report named the policy the server has
@@ -787,9 +795,8 @@ impl Sim {
         let refused = matches!(sent.heard, Some((_, 429, _)));
         if refused {
             let until = self.now + sent.retry_after * 1000;
-            let lane = self.limiter.lane(&endpoint).key;
-            let closed = self.closed.entry(lane).or_insert(until);
-            *closed = (*closed).max(until);
+            self.closed
+                .push((self.limiter.lane(&endpoint).routes, until));
             // A closure is time no world's deadline foresaw.
             let longer = sent.retry_after * 1000 + self.sc.world.memory_ms.min(self.cycle());
             for due in self.due.iter_mut().filter(|due| **due != Ms::MAX) {

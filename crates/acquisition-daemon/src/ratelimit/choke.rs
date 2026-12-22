@@ -590,13 +590,14 @@ impl ChokePoint {
     /// test's reading of what the step ([`Lanes::step`]) would say,
     /// and no production path's.
     ///
-    /// C216: a closure over the route is a wait here, for its remainder
+    /// C216: a closure over its lane is a wait here, for its remainder
     /// on the wall clock, so a send parked in admission waits it out too.
     #[cfg(test)]
     pub fn check(&self, route: &str) -> Result<(), Duration> {
-        let wait = self.limiter.lock().unwrap().wait_for(route, self.now());
+        let limiter = self.limiter.lock().unwrap();
+        let wait = limiter.wait_for(route, self.now());
         // A trial out says no time: the send asks again.
-        let wait = wait.max(match self.ladder.hold(route) {
+        let wait = wait.max(match self.ladder.hold(&limiter.lane(route)) {
             Some(Hold::Until(left)) => left,
             Some(Hold::Trial) => crate::ladder::ASK_AGAIN,
             None => Duration::ZERO,
@@ -609,16 +610,17 @@ impl ChokePoint {
     /// to, and no production path's. `None` as there.
     #[cfg(test)]
     pub(crate) fn eta_for(&self, route: &str, ahead: u32) -> Option<Duration> {
-        let (from, left) = self.estimated_from(route)?;
-        Some(self.limiter.lock().unwrap().eta_for(route, ahead, from) + left)
+        let limiter = self.limiter.lock().unwrap();
+        let (from, left) = self.estimated_from(&limiter.lane(route))?;
+        Some(limiter.eta_for(route, ahead, from) + left)
     }
 
-    /// C216: where an estimate on `route` starts, and how far that is from
+    /// C216: where an estimate on `lane` starts, and how far that is from
     /// now: the end of its closure, the limiter's simulation run from
     /// there, or now; none while a closure's trial over it is out.
-    fn estimated_from(&self, route: &str) -> Option<(Instant, Duration)> {
+    fn estimated_from(&self, lane: &Lane) -> Option<(Instant, Duration)> {
         let now = self.now();
-        let left = match self.ladder.hold(route) {
+        let left = match self.ladder.hold(lane) {
             Some(Hold::Until(left)) => left,
             Some(Hold::Trial) => return None,
             None => Duration::ZERO,
@@ -1202,6 +1204,22 @@ impl Lanes<'_> {
         self.limiter.head_due(route)
     }
 
+    /// C216: what holds a send on `route` now ([`Ladder::hold`]), by the
+    /// lane it is on.
+    pub(crate) fn hold(&self, route: &str) -> Option<Hold> {
+        self.choke.ladder.hold(&self.limiter.lane(route))
+    }
+
+    /// C217: whether a closure at the cap holds `route` ([`Ladder::at_cap`]).
+    pub(crate) fn at_cap(&self, route: &str) -> bool {
+        self.choke.ladder.at_cap(&self.limiter.lane(route))
+    }
+
+    /// The words of a closure that holds `route` ([`Ladder::standing`]).
+    pub(crate) fn standing(&self, route: &str) -> Option<String> {
+        self.choke.ladder.standing(&self.limiter.lane(route))
+    }
+
     /// One endpoint's quote-relevant state ([`Limiter::project`]). A
     /// closure is the quote's to say (C216): this projects the limiter
     /// alone.
@@ -1210,11 +1228,11 @@ impl Lanes<'_> {
     }
 
     /// Every queue position's ETA on `route` ([`Limiter::etas_for`]).
-    /// `None` while a closure's trial over the route is out: nothing says
+    /// `None` while a closure's trial over its lane is out: nothing says
     /// when it is answered, nor whether its answer reopens the route, so
     /// no position has an estimate (C216).
     pub(crate) fn etas_for(&self, route: &str, count: usize) -> Option<Vec<Duration>> {
-        let (from, left) = self.choke.estimated_from(route)?;
+        let (from, left) = self.choke.estimated_from(&self.limiter.lane(route))?;
         let etas = self.limiter.etas_for(route, count, from);
         Some(etas.into_iter().map(|eta| eta + left).collect())
     }
@@ -1256,7 +1274,7 @@ impl Lanes<'_> {
         match self.limiter.admit(route, choke.now()) {
             Admission::Busy => Step::Busy,
             Admission::Wait(wait) => Step::Wait(wait),
-            Admission::Go => match choke.ladder.admit(route) {
+            Admission::Go => match choke.ladder.admit(&self.limiter.lane(route)) {
                 Admit::Wait(wait) => Step::Wait(wait),
                 Admit::Trial => Step::Busy,
                 Admit::Go(ticket) => {

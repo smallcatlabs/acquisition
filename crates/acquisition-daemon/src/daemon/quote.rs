@@ -141,7 +141,7 @@ impl Daemon {
             let mut notes = notes;
             let mut eta_seconds = eta_seconds;
             for endpoint in &endpoints {
-                match self.choke.ladder().hold(endpoint) {
+                match lanes.hold(endpoint) {
                     Some(crate::ladder::Hold::Until(left)) => {
                         eta_seconds = None;
                         notes.push(format!(
