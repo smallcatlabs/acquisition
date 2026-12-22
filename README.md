@@ -127,8 +127,10 @@ the daemon where none runs, as `acq` does.
 Its Sign in button is `acq auth`: it asks your system to open GGG's
 login page in your own browser, shows the link in case no page appears,
 and says it is waiting, five minutes by default. A window shows one
-account for as long as it is open: with none on this computer it opens
-on Sign in, and stands in the first account that signs in. A login as
+account for as long as it is open: with none on this computer, or with
+several and none named by `--account`, it opens on Sign in, and stands
+in the first account that signs in. That is a login at each such start,
+in place of the one the account had. A login as
 another account says so and leaves the window as it was. An account
 whose prices and sync policy are not found in the store opens on Sign
 in too: signing in starts them empty, so put a backup back first if you
@@ -154,8 +156,8 @@ A window left open across an update of Acquisition says to close it and
 open it again before it reaches a daemon.
 
 Run `acq-desktop` and it opens on the leagues the store holds;
-`--league <name>` opens it in one, and `--account` names the account
-where more than one has logged in. The window is an app window of a
+`--league <name>` opens it in one, and `--account <name>` in one account
+of several with no login. The window is an app window of a
 Chromium-family browser (Chrome, Brave, Edge or Chromium; Windows has
 Edge): the first it finds where it looks, or the one `--browser <path>`
 names, on a browser profile made for the window and removed when it

@@ -2,6 +2,8 @@
 no account's store in <store> (provider mock) — click Sign in
 == opened over an account with no file of prices ==
 the prices and the sync policy of alice were not found in this store. If you have a backup of them, put it back before signing in: signing in starts them empty; click Sign in to do that
+== opened over several accounts ==
+2 accounts are in this store: alice, bob. This window shows the one that signs in; click Sign in
 == waiting ==
 {
   "pending": true,

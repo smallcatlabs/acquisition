@@ -27,7 +27,8 @@ use acquisition_protocol::protocol::{Request, Response};
 use anyhow::{Result, bail};
 use serde::Serialize;
 
-use crate::fault::{Fault, Unmade};
+use crate::AccountRow;
+use crate::fault::{Fault, Unmade, named};
 use crate::frontend::{Account, Frontend, Opened};
 use crate::refreshes::Refreshes;
 use crate::ways::{Spelling, login_spelled, rerun_spelled};
@@ -121,18 +122,22 @@ impl Frontend {
 
     /// Where a window over the account `selector` names, or the sole one,
     /// opens: in it, or on Sign in where there is no account to stand in,
-    /// which is a store that holds none, where none was named, and an
-    /// account whose file of prices and sync policy is missing. That file
+    /// which is a store that holds none or several, where none was named
+    /// (C202, what a window opens on), and an account whose file of prices
+    /// and sync policy is missing. That file
     /// is made by the login that ends ([`Frontend::open_once`]), so one
     /// approved after its frontend had gone leaves none, and the store
     /// does not tell that from a file lost: either way a login makes it,
     /// empty, as `acq auth` does. Nothing is written here. Any other
     /// refusal stands, an account named that an empty store does not hold
-    /// among them.
+    /// and a name that two accounts have among them.
     pub fn window_opens(&self, selector: Option<&str>) -> Result<Opens, Fault> {
         let account = match (self.account(selector), selector) {
             (Err(none @ Fault::NoAccounts { .. }), None) => {
                 return Ok(Opens::OnSignIn(NoAccount::Empty(none)));
+            }
+            (Err(Fault::AmbiguousAccount { candidates }), None) => {
+                return Ok(Opens::OnSignIn(NoAccount::Several(candidates)));
             }
             (Err(Fault::NoAccounts { .. }), Some(named)) => {
                 return Err(Fault::UnknownAccount {
@@ -201,6 +206,8 @@ pub enum Opens {
 pub enum NoAccount {
     /// The store holds no account: [`Fault::NoAccounts`].
     Empty(Fault),
+    /// The store holds several, and none was named.
+    Several(Vec<AccountRow>),
     /// The account's file of prices and sync policy is missing.
     Unmade { user: String },
 }
@@ -208,13 +215,20 @@ pub enum NoAccount {
 impl NoAccount {
     /// Why, and the way on.
     pub fn words(&self, spelling: &dyn Spelling) -> String {
+        let way = |then: &str| {
+            let way = spelling.login();
+            way.map(|way| format!("; {way}{then}")).unwrap_or_default()
+        };
         match self {
             NoAccount::Empty(none) => crate::ways::fault_words(none, spelling),
+            NoAccount::Several(accounts) => format!(
+                "{} accounts are in this store: {}. This window shows the one that signs in{}",
+                accounts.len(),
+                named(accounts),
+                way("")
+            ),
             NoAccount::Unmade { user } => {
-                let way = spelling
-                    .login()
-                    .map(|way| format!("; {way} to do that"))
-                    .unwrap_or_default();
+                let way = way(" to do that");
                 format!(
                     "the prices and the sync policy of {user} were not found in this store. If \
                      you have a backup of them, put it back before signing in: signing in \

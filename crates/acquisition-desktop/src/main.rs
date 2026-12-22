@@ -15,8 +15,9 @@
 //!   resolves one (`Frontend::window`, `Frontend::account`, `--account`),
 //!   and opened by the verbs' read-only door (`Account::open_read_only`).
 //!   A refusal is printed before anything is bound; no account on disk,
-//!   and one whose file of prices and sync policy is missing, are none,
-//!   and the window opens on Sign in (`Frontend::window_opens`). The
+//!   several with none named, and one whose file of prices and sync policy
+//!   is missing, are none to stand in, and the window opens on Sign in
+//!   (`Frontend::window_opens`). The
 //!   account is set once, at the start or by the first login that
 //!   succeeds, and never changes: the list, the bar and what Update is for
 //!   read it from one value ([`Shared::stood`]). The program writes
@@ -139,13 +140,15 @@ const NO_LEAGUE: &str = "Update refreshes the league the window stands in: choos
 /// this computer's store, and bring the league on screen up to date with
 /// Update, as `acq refresh --apply` does. Sign in logs an account in
 /// through your own browser, as `acq auth` does; with no account on this
-/// computer the window opens on it. A window shows one account for as long
+/// computer, or with several and none named, the window opens on it and
+/// shows the one that signs in. A window shows one account for as long
 /// as it is open.
 #[derive(Parser)]
 #[command(name = "acq-desktop", version)]
 struct Args {
-    /// The account whose items the window shows, by its name or uuid:
-    /// needed where more than one account has signed in.
+    /// The account whose items the window shows, by its name or uuid.
+    /// With none, the one on this computer; where there are several, the
+    /// window opens on Sign in and shows the one that signs in.
     #[arg(long)]
     account: Option<String>,
     /// The league the window opens in. With none, it opens on the leagues

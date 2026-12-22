@@ -355,7 +355,7 @@ pub fn door_word(door: &ConnectError) -> &'static str {
 /// Accounts as a refusal's sentence names them: the first of the
 /// store's bound (`acquisition_store::bound::LISTED`), the rest
 /// counted; the document's `accounts` lists them all.
-fn named(rows: &[AccountRow]) -> String {
+pub(crate) fn named(rows: &[AccountRow]) -> String {
     let names = rows.iter().map(|row| row.username.clone()).collect();
     let (shown, left) = acquisition_store::bound::bounded(names, None, false);
     match left {

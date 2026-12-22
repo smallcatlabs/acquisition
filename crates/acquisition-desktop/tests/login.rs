@@ -256,6 +256,52 @@ fn a_login_in_a_window_that_shows_an_account_changes_nothing_but_what_it_says() 
     assert!(mine, "Update after the logins is alice's: {told}");
 }
 
+/// C202, what a window opens on: over two accounts with none named it
+/// opens on Sign in, as with no account, naming both, and stands in the
+/// one that signs in. The other's files are as they were.
+#[test]
+fn a_window_over_two_accounts_with_none_named_stands_in_the_one_that_signs_in() {
+    let scratch = harness::scratch("several");
+    let base = scratch.0.clone();
+    let mut heard = Vec::new();
+    let _daemon = harness::daemon(&base, &[]);
+    harness::logged_in(&base, "alice");
+    harness::logged_in(&base, "bob");
+    let world = base.join("store").join("mock");
+    let index = acquisition_store::Index::load(&world).expect("the accounts");
+    let id = |user: &str| {
+        let mut entries = index.entries().iter();
+        let entry = entries.find(|one| one.username == user).expect("an entry");
+        entry.uuid.clone().expect("an id")
+    };
+    // the facts and the intent of alice, each with its write-ahead log
+    let hers = [
+        acquisition_store::index::account_path(&world, "alice"),
+        acquisition_store::annotations_path(&world, &id("alice")),
+    ];
+    let hers = || {
+        hers.each_ref().map(|path| {
+            let log = std::fs::read(format!("{}-wal", path.display())).unwrap_or_default();
+            (std::fs::read(path).expect("her file"), log)
+        })
+    };
+    let before = hers();
+
+    let desk = harness::start_with(harness::exe(), &base, &[]);
+    let said = answer(desk.get("update"), &mut heard);
+    assert_eq!(said["account"], Value::Null, "{said}");
+    let why = said["nobody"].as_str().expect("why");
+    assert!(why.contains("alice, bob"), "{why}");
+    assert_eq!(desk.post_ask(r#"{"address": ""}"#).status, 204);
+    let link = sign_in(&desk, &mut heard);
+    harness::approve(&link, Some("bob"));
+    let stands = over(&desk, &mut heard);
+    assert_eq!(stands["account"], "bob", "{stands}");
+    let list = desk.ask(&json!({ "address": "" }));
+    assert_eq!(list["basis"]["account"], id("bob"), "{list}");
+    assert!(hers() == before, "alice's files were written");
+}
+
 /// A login approved after its window closed leaves an account whose file
 /// of prices and sync policy no frontend made. A window over it is not
 /// refused: it opens on Sign in, as with no account, saying what was not
@@ -298,6 +344,7 @@ fn a_window_over_an_account_whose_login_no_window_ended_opens_on_sign_in() {
     );
     assert_eq!(desk.post_ask(r#"{"address": ""}"#).status, 204);
     assert!(!file.exists(), "opening the window made the file");
+    // a window of none stands in whoever signs in, the one named or not
     let link = sign_in(&desk, &mut heard);
     harness::approve(&link, Some("alice"));
     let stands = over(&desk, &mut heard);

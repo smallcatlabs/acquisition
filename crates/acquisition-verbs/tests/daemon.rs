@@ -900,7 +900,7 @@ async fn login_over(login: &mut SignIn, shows: Option<&Account>) -> Option<Windo
     }
 }
 
-/// Why a window over the sole account opens on Sign in.
+/// Why a window with no account named opens on Sign in.
 fn on_sign_in(window: &Frontend) -> String {
     match window.window_opens(None) {
         Ok(Opens::OnSignIn(why)) => why.words(&SignsIn),
@@ -912,8 +912,8 @@ fn on_sign_in(window: &Frontend) -> String {
 /// A window's login at each state, and why a window opens on Sign in, one
 /// golden (`tests/fixtures/login.txt`), through the window's door from a
 /// world with no account. A window opens on Sign in over a store with no
-/// account, where none was named, and over an account whose login ended
-/// with no frontend left to make its files: nothing is written, and every
+/// account or several, where none was named, and over an account whose
+/// login ended with no frontend left to make its files: nothing is written, and every
 /// other reader is refused as before. Over an account with its files it
 /// opens in it. A login: waiting, its link handed to a browser, to none
 /// that started and to none at all; denied in the browser; signed in,
@@ -1019,6 +1019,7 @@ async fn a_windows_login_at_each_state() {
     let bob = window.account(Some("bob")).unwrap();
     bob.open_read_only()
         .expect("bob's files, made by the login");
+    opens.push(("opened over several accounts", on_sign_in(&window)));
 
     // the same three, the files of the account that signs in not opening:
     // who signed in and what the window shows are said all the same
@@ -1064,6 +1065,13 @@ async fn a_windows_login_at_each_state() {
     let ids = index.entries().iter().filter(|one| one.username == "carol");
     let ids: Vec<&str> = ids.filter_map(|one| one.uuid.as_deref()).collect();
     assert_eq!((ids.len(), ids[0]), (2, "u-twin"), "two accounts, one name");
+    assert!(
+        matches!(
+            window.window_opens(Some("carol")),
+            Err(Fault::AmbiguousAccount { .. })
+        ),
+        "a name two accounts have is refused"
+    );
     let carol = window.account(Some(ids[1])).expect("known by its id");
     carol
         .open_read_only()
@@ -1111,6 +1119,7 @@ async fn a_windows_login_at_each_state() {
     let ended = |name: &str| doc(name).ended.as_deref().unwrap_or_default();
     assert!(opens[0].1.ends_with("click Sign in"));
     assert!(opens[1].1.contains("of alice were not found") && opens[1].1.contains("empty"));
+    assert!(opens[2].1.contains("alice, bob") && opens[2].1.ends_with("click Sign in"));
     assert!(ended("denied in the browser").contains("click Sign in to try again"));
     // who stood ({none, the same, another}) by whether the files opened
     let stays = "This window still shows alice";
