@@ -1,0 +1,55 @@
+n,tool,input
+1,Bash,pwd; ls -la; wc -c *.md; ls ../issues | head -100; wc -c ../issues/200* ../issues/list-*; find . -name AGENTS.md -o -name CLAUDE.md | grep -v target | xargs wc -c
+2,Bash,cat AGENTS.md
+3,Bash,cat ../issues/200.txt; echo ------; cat ../issues/list-*.txt
+4,Bash,"cd ../issues; wc -l list-trigger-step.txt; for f in $(ls | grep -E '^[0-9]+\.txt$' | sort -n); do s=$(grep -m1 '^state:' $f|cut -f2); l=$(grep -m1 '^labels:' $f|cut -f2); t=$(grep -m1 '^title:' $f|cut -f2); echo ""$f $s [$l] $t""; done | grep OPEN | grep step; ls | grep -E '^[0-9]+\.txt$' | wc -l"
+5,Bash,cat decisions/process.md; wc -c decisions/*
+6,Bash,cat roadmap/README.md; ls -la roadmap roadmap/briefs roadmap/reviews | head -80; ls .claude .claude/skills; wc -c .claude/skills/*/* .claude/settings.json
+7,Bash,grep -H -E '^(state|labels|title):' ../issues/1.txt ../issues/2.txt ../issues/13.txt ../issues/14.txt ../issues/15.txt ../issues/17.txt ../issues/23.txt ../issues/24.txt ../issues/25.txt ../issues/27.txt ../issues/28.txt ../issues/29.txt ../issues/30.txt ../issues/31.txt ../issues/33.txt ../issues/100.txt ../issues/142.txt ../issues/143.txt ../issues/159.txt ../issues/177.txt
+8,Bash,grep -l -E '^labels:.*trigger:step' -r ../issues --include='[0-9]*.txt'
+9,Bash,grep -l -E '^state:.OPEN' -r ../issues --include='[0-9]*.txt'
+10,Bash,cat .claude/skills/session-close/SKILL.md .claude/skills/cold-review/SKILL.md
+11,Bash,cat GLOSSARY.md
+12,Bash,wc -c ../issues/392.txt ../issues/392.comments.txt ../issues/30.txt ../issues/580.txt ../issues/580.comments.txt ../issues/581.txt ../issues/582.txt; cat ../issues/392.comments.txt; echo; echo =====; cat ../issues/392.txt
+13,Bash,"grep -rn ""near name\|near_name\|nearest\|suggest"" crates/acquisition-search/src --include=*.rs | head -40"
+14,Bash,cat ../issues/580.comments.txt; echo =====; cat ../issues/580.txt
+15,Bash,"python3 -I tools/bothy.py --help; python3 -I tools/bothy.py list | tail -5; python3 -I tools/bothy.py list | wc -c; grep -n '""""""' tools/bothy.py | head; wc -c tools/bothy.py"
+16,Bash,"git grep -n -i ""locked\|is held by\|holds the store\|another daemon"" -- 'crates/*.rs' ':!*/tests/*' | head -60"
+17,Bash,head -150 tools/bothy.py
+18,Bash,python3 -I tools/bothy.py list
+19,Bash,"sed -n 525,610p crates/acquisition-search/src/bind.rs; grep -n ""near("" -r crates/acquisition-search --include=*.rs; ls crates/acquisition-search/tests; wc -c crates/acquisition-search/src/bind.rs crates/acquisition-search/src/lib.rs"
+20,Bash,python3 -I tools/bothy.py pack --path crates/acquisition-search/src/bind.rs crates/acquisition-search/tests/language.toml
+21,Bash,wc -c roadmap/briefs/desktop-refresh.md roadmap/reviews/desktop-refresh-brief-4e98f8f32.md roadmap/briefs/TEMPLATE.md roadmap/briefs/REVIEW-PROMPT.md roadmap/briefs/BRIEF-REVIEW-PROMPT.md; cat roadmap/briefs/TEMPLATE.md roadmap/briefs/REVIEW-PROMPT.md; ls roadmap/briefs | grep -i -e desktop -e window; git log --grep='^Step: ' -5 --format='%h %s%n%b'
+22,Bash,"grep -rn -i ""store is locked\|is locked\|database is locked\|SQLITE_BUSY\|DatabaseBusy\|another command that writes"" crates --include=*.rs --include=*.txt --include=*.toml --include=*.json; grep -n -i ""locked\|world's lock\|holds this world"" CLI-REFERENCE.md MCP-REFERENCE.md README.md TESTING-NOTES.md"
+23,Bash,cat roadmap/briefs/desktop-refresh.md
+24,Bash,cat crates/acquisition-verbs/src/facts_door.rs | head -330; wc -c crates/acquisition-verbs/src/facts_door.rs
+25,Bash,"sed -n 690,740p crates/acquisition-store/src/annotations.rs; sed -n 850,905p crates/acquisition-cli/src/cli.rs; sed -n 300,340p crates/acquisition-daemon/src/daemon/start.rs; sed -n 2050,2110p crates/acquisition-client/src/client.rs"
+26,Bash,"sed -n 1,140p tools/gate.sh; wc -c tools/gate.sh"
+27,Bash,cat TESTING-NOTES.md
+28,Bash,cat ../issues/581.txt ../issues/582.txt; git log --format='%h %ad %s' --date=short -8 -- roadmap/README.md; git status --short | head; git log --oneline -12 | cat
+29,Bash,"grep -n -A3 ""C116\|C85 \|C85\b\|C165\|C178\|C53 "" decisions/daemon.md decisions/frontends.md | cut -c1-1500 | head -60; grep -n ""^- \*\*C"" decisions/daemon.md decisions/frontends.md | cut -c1-230"
+30,Bash,"grep -n ""near\b\|did you mean\|offers\|meant"" crates/acquisition-search/tests/language.toml | head -20; grep -rln ""pseudo.life_regen"" crates --include=* | head; grep -n ""bind.rs\|wording\|refusal"" crates/acquisition-search/src/lib.rs | head -20; head -40 crates/acquisition-search/src/bind.rs"
+31,Bash,"wc -c crates/acquisition-verbs/src/fault.rs; grep -n -A75 ""WorldHeld"" crates/acquisition-verbs/src/fault.rs | head -260"
+32,Bash,"git grep -n -i ""WorldHeld\|Fault::Held\|holds this store\|holds the world\|holds this world\|is held by\|FreeStore"" -- crates ':!crates/acquisition-verbs/src/fault.rs' | cut -c1-260 | head -50; grep -n ""HELD\b\|Busy"" crates/acquisition-store/src/annotations.rs | head; grep -n -A25 ""impl.*Display for \(NotTaken\|Lock\)"" crates/acquisition-store/src/world.rs"
+33,Bash,"grep ""^- \*\*C"" decisions/frontends.md | cut -c1-260; echo; grep ""^- \*\*C"" decisions/daemon.md | cut -c1-260; echo; grep ""^- \*\*C"" decisions/store.md | cut -c1-220"
+34,Bash,python3 -I tools/bothy.py pack --path crates/acquisition-verbs/src/fault.rs crates/acquisition-verbs/src/facts_door.rs | tail -c 9000; python3 -I tools/bothy.py pack --path crates/acquisition-verbs/src/fault.rs crates/acquisition-verbs/src/facts_door.rs | wc -c
+35,Bash,python3 -I tools/bothy.py show C116; python3 -I tools/bothy.py show C12 | head -30; python3 -I tools/bothy.py list | tail -4 | cut -c1-200; python3 -I tools/bothy.py list | grep -o '^C[0-9]*' | sort -V | tail -2
+36,Bash,"grep -m3 -E '^(title|state|labels):' ../issues/579.txt ../issues/578.txt ../issues/609.txt; ls ../issues/579* ../issues/578* ../issues/609*; wc -c ../issues/609.txt ../issues/473.txt roadmap/briefs/desktop-579.md roadmap/briefs/desktop-refresh-decisions.md roadmap/briefs/desktop-refresh-issues.md; grep -n -i ""decision 8\|^## 8\|^8\.\|children"" roadmap/briefs/desktop-refresh-decisions.md | head; git log --all --oneline -i --grep='580' | head; git branch -a"
+37,Bash,"wc -c .claude/settings.json CONTRIBUTING.md .githooks/* tools/docs-check.sh tools/arch-check.sh; cat .claude/settings.json; grep -n ""C[0-9]\+\|decisions/\|cross-cutting\|18"" tools/docs-check.sh | cut -c1-220 | head -70"
+38,Bash,"grep -n ""^## \|^| \*\*\|^### "" REVIEW-CHECKLIST.md | cut -c1-160 | head -50; grep -n ""this road\|test-shape group\|this group"" -r AGENTS.md decisions .claude/skills/*/SKILL.md roadmap/README.md roadmap/briefs/TEMPLATE.md TESTING-NOTES.md REVIEW-CHECKLIST.md GLOSSARY.md"
+39,Bash,"sed -n 1,30p roadmap/briefs/desktop-refresh-decisions.md; sed -n 145,185p roadmap/briefs/desktop-refresh-decisions.md"
+40,Bash,git show -s --format='%h %an / %cn%n%B' 0ff551b35 e82ab768e c01ff1cb1 cc7541aba | head -230
+41,Bash,"cat ../issues/609.txt; sed -n 10,60p ../issues/473.txt; head -50 roadmap/briefs/desktop-579.md"
+42,Bash,"grep -rn ""offers\|near"" crates/acquisition-search/tests/refusal.rs crates/acquisition-search/tests/language.rs crates/acquisition-search/tests/category.rs crates/acquisition-search/tests/class.rs | head -25; sed -n 1335,1365p crates/acquisition-search/src/bind.rs; sed -n 715,775p crates/acquisition-cli/tests/world.rs"
+43,Bash,"cat crates/acquisition-cli/tests/goldens/world/facts_under_a_held_world.txt; sed -n 400,425p crates/acquisition-daemon/src/daemon/start.rs; sed -n 538,560p crates/acquisition-verbs/src/frontend.rs; sed -n 115,130p crates/acquisition-cli/src/terminal.rs; sed -n 660,690p crates/acquisition-store/src/annotations.rs; grep -rln ""held by another process\|wait for the other\|Fault::Held\|WorldHeld"" crates --include=*.rs --include=*.txt --include=*.json"
+44,Bash,"sed -n 1,14p decisions/daemon.md; sed -n 1,12p decisions/frontends.md; cat crates/acquisition-protocol/src/lib.rs | head -60; cat crates/acquisition-protocol/build.rs | head -40"
+45,Bash,wc -c GLOSSARY.md decisions/daemon.md decisions/frontends.md ../issues/list-trigger-ruling-open.txt; python3 -I tools/bothy.py pack --area frontends | wc -c; cat .githooks/commit-msg | head -60; tail -5 HISTORY.md | cut -c1-300
+46,Bash,"git diff --stat 0d76514e9 HEAD -- roadmap/briefs/desktop-refresh.md; git log --format='%h %ad %s' --date=iso -4 -- roadmap/briefs/desktop-refresh.md; ls crates/acquisition-cli/tests crates/acquisition-verbs/tests; grep -n ""world"" crates/acquisition-cli/tests/main.rs"
+47,Bash,"sed '/^## A step/,$d' decisions/process.md | wc -c; sed -n '/^## A step/,/^## The rules/p' decisions/process.md | wc -c; sed -n '1,/^import argparse/p' tools/bothy.py | wc -c; python3 -I tools/bothy.py list | wc -c; python3 -I tools/bothy.py pack --path crates/acquisition-verbs/src/fault.rs crates/acquisition-verbs/src/facts_door.rs | grep -c ""^- \*\*C143\|^- \*\*C146\|^- \*\*C53""; wc -c roadmap/README.md .claude/skills/session-close/SKILL.md .claude/skills/cold-review/SKILL.md crates/acquisition-cli/tests/goldens/world/facts_under_a_held_world.txt"
+48,Bash,python3 -I tools/bothy.py show C143; python3 -I tools/bothy.py show C146 | head -8; python3 -I tools/bothy.py show C233 | head -5; python3 -I tools/bothy.py show C232 | head -5
+49,Bash,"sed -n 140,197p crates/acquisition-search/tests/refusal.rs; grep -rn ""pseudo.life\b\|life_regen"" crates/acquisition-search/tests crates/acquisition-cli/tests/goldens -l; grep -n -i ""rulings:"" crates/acquisition-verbs/src/lib.rs crates/acquisition-search/src/lib.rs"
+50,Bash,"grep -n -i ""opus\|fable\|worker\|orchestrat"" AGENTS.md decisions/process.md .claude/skills/session-close/SKILL.md .claude/skills/cold-review/SKILL.md roadmap/briefs/TEMPLATE.md GLOSSARY.md CONTRIBUTING.md | cut -c1-240; grep -n ""tests/\|README"" .gitattributes; git grep -n ""AGENTS.md\|decisions/\|GLOSSARY"" -- 'crates/*/tests/*.rs' 'crates/*/build.rs' | head"
+51,Bash,"grep -b -n ""^## "" decisions/process.md; grep -b -n -m2 ""^import argparse\|^\""\""\""$"" tools/bothy.py; python3 -I tools/bothy.py pack --path crates/acquisition-verbs/src/fault.rs crates/acquisition-verbs/src/facts_door.rs | grep -o ""^- \*\*C[0-9]*\|^- C[0-9]*"""
+52,Bash,wc -c roadmap/README.md .claude/skills/session-close/SKILL.md .claude/skills/cold-review/SKILL.md crates/acquisition-cli/tests/goldens/world/facts_under_a_held_world.txt ../issues/580.txt ../issues/580.comments.txt; python3 -I tools/bothy.py list | wc -c
+53,Bash,"grep -n ""another process\|c193_\|not known to be"" crates/acquisition-verbs/tests/daemon.rs crates/acquisition-mcp/tests/*.rs crates/acquisition-desktop/tests/*.rs | head -20; python3 -I tools/bothy.py show C178 | tail -4; git grep -n ""job_status\|children"" -- crates/acquisition-protocol/src/job.rs crates/acquisition-protocol/src/protocol.rs | head -20"
+54,Bash,"python3 -I tools/bothy.py pack --path crates/acquisition-search/src/bind.rs crates/acquisition-search/src/describe.rs crates/acquisition-search/tests/refusal.rs crates/acquisition-search/tests/language.toml | tail -1; git log -3 --format='%h %s%n%b' --grep='No review:' | grep -n ""No review\|^[0-9a-f]\{9\} "" | head"
