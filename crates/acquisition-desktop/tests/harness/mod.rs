@@ -456,14 +456,28 @@ pub fn logged_in(base: &Path, user: &str) {
 /// A refresh of `user` started elsewhere, two of the mock's tabs in
 /// Standard as one `apply` job submitted at a terminal: its job.
 pub fn elsewhere(base: &Path, user: &str) -> u64 {
-    let params = r#"{"jobs":[{"kind":"stash","params":{"realm":"pc","league":"Standard","id":"cur1"}},{"kind":"stash","params":{"realm":"pc","league":"Standard","id":"dump"}}]}"#;
+    elsewhere_of(base, user, 2)
+}
+
+/// [`elsewhere`], of `tabs` requests, the mock's two tabs in turn.
+pub fn elsewhere_of(base: &Path, user: &str, tabs: usize) -> u64 {
+    let jobs: Vec<Value> = ["cur1", "dump"]
+        .iter()
+        .cycle()
+        .take(tabs)
+        .map(|id| {
+            json!({ "kind": "stash",
+                    "params": { "realm": "pc", "league": "Standard", "id": id } })
+        })
+        .collect();
+    let params = json!({ "jobs": jobs }).to_string();
     let said = acq(
         base,
         &[
             "submit",
             "apply",
             "--params",
-            params,
+            &params,
             "--account",
             user,
             "--detach",

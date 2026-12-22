@@ -29,8 +29,8 @@
 //! - `update.js` is the bar's login and refreshes (C232, Update is `acq
 //!   refresh --apply`, Sign in `acq auth`): the program's last answer
 //!   drawn, and nothing else kept of it. The login's lines are its
-//!   document's texts, its link a text and no control, and its button is
-//!   Sign in, or Stop waiting while it waits; with no account to stand in
+//!   document's texts, its link a text and no control, and its button,
+//!   Sign in, is off while it waits; with no account to stand in
 //!   that button is all there is to click. A
 //!   refresh's lines are its document's texts in its order, whatever they
 //!   are, the window's own round's first with what the last click was

@@ -13,16 +13,21 @@
 //! C233, when a window's login contacts a daemon: at the click that starts
 //! it, and at each reading while it is pending. It is over once the daemon
 //! says so, its own deadline among the reasons, once the daemon that
-//! waited is gone, or once the person stops waiting; one that is over, or
-//! was never started, contacts none, so an abandoned login never keeps a
-//! daemon from its idle exit (C3).
+//! waited is gone; one that is over, or was never started, contacts none,
+//! so an abandoned login never keeps a daemon from its idle exit (C3).
+//! There is no giving one up: the daemon has no cancel for one, and its
+//! page works until the deadline whatever a frontend shows.
+//!
+//! A window's account is set once: as it opens ([`Frontend::window_opens`])
+//! or by the first login that succeeds where it opened with none. Every
+//! later login says who signed in and moves nothing.
 
 use acquisition_client::client::{Client, DaemonError};
 use acquisition_protocol::protocol::{Request, Response};
 use anyhow::{Result, bail};
 use serde::Serialize;
 
-use crate::fault::Fault;
+use crate::fault::{Fault, Unmade};
 use crate::frontend::{Account, Frontend, Opened};
 use crate::refreshes::Refreshes;
 use crate::ways::{Spelling, login_spelled};
@@ -100,6 +105,40 @@ impl Frontend {
         Ok(account)
     }
 
+    /// Where a window over the account `selector` names, or the sole one,
+    /// opens: in it, or on Sign in where there is no account to stand in,
+    /// which is a store that holds none, where none was named, and an
+    /// account whose file of prices and sync policy is missing. That file
+    /// is made by the login that ends ([`Frontend::open_once`]), so one
+    /// approved after its frontend had gone leaves none, and the store
+    /// does not tell that from a file lost: either way a login makes it,
+    /// empty, as `acq auth` does. Nothing is written here. Any other
+    /// refusal stands, an account named that an empty store does not hold
+    /// among them.
+    pub fn window_opens(&self, selector: Option<&str>) -> Result<Opens, Fault> {
+        let account = match (self.account(selector), selector) {
+            (Err(none @ Fault::NoAccounts { .. }), None) => {
+                return Ok(Opens::OnSignIn(NoAccount::Empty(none)));
+            }
+            (Err(Fault::NoAccounts { .. }), Some(named)) => {
+                return Err(Fault::UnknownAccount {
+                    selector: named.to_string(),
+                    known: Vec::new(),
+                });
+            }
+            (account, _) => account?,
+        };
+        let user = account.username().to_string();
+        match WindowAccount::of(account) {
+            Ok(stands) => Ok(Opens::In(Box::new(stands))),
+            Err(Fault::NotMadeYet {
+                file: Unmade::Intent,
+                ..
+            }) => Ok(Opens::OnSignIn(NoAccount::Unmade { user })),
+            Err(refused) => Err(refused),
+        }
+    }
+
     /// The desktop window's login, none started.
     pub fn sign_in(&self) -> SignIn {
         SignIn {
@@ -137,8 +176,61 @@ pub fn unopened_note(user: &str, refused: &str) -> String {
     )
 }
 
-/// The login of a frontend that does not wait on it: started, read and
-/// given up, each one call. It holds no connection between calls and no
+/// Where a window opens ([`Frontend::window_opens`]).
+pub enum Opens {
+    In(Box<WindowAccount>),
+    OnSignIn(NoAccount),
+}
+
+/// Why a window opens on Sign in.
+#[derive(Debug)]
+pub enum NoAccount {
+    /// The store holds no account: [`Fault::NoAccounts`].
+    Empty(Fault),
+    /// The account's file of prices and sync policy is missing.
+    Unmade { user: String },
+}
+
+impl NoAccount {
+    /// Why, and the way on.
+    pub fn words(&self, spelling: &dyn Spelling) -> String {
+        match self {
+            NoAccount::Empty(none) => crate::ways::fault_words(none, spelling),
+            NoAccount::Unmade { user } => {
+                let way = spelling
+                    .login()
+                    .map(|way| format!("; {way} to do that"))
+                    .unwrap_or_default();
+                format!(
+                    "the prices and the sync policy of {user} were not found in this store. If \
+                     you have a backup of them, put it back before signing in: signing in \
+                     starts them empty{way}"
+                )
+            }
+        }
+    }
+}
+
+/// An account opened as a window reads one (C124): its handles, and its
+/// refreshes, none yet known.
+pub struct WindowAccount {
+    pub account: Account,
+    pub opened: Opened,
+    pub refreshes: Refreshes,
+}
+
+impl WindowAccount {
+    fn of(account: Account) -> Result<WindowAccount, Fault> {
+        Ok(WindowAccount {
+            opened: account.open_read_only()?,
+            refreshes: account.refreshes()?,
+            account,
+        })
+    }
+}
+
+/// The login of a frontend that does not wait on it: started and read,
+/// each one call. It holds no connection between calls and no
 /// token at any time (the module doc).
 pub struct SignIn {
     frontend: Frontend,
@@ -163,6 +255,8 @@ enum State {
 enum End {
     Done {
         user: String,
+        /// The account the window shows, where it is another.
+        shows: Option<String>,
         warning: Option<String>,
         /// Why the account was not opened.
         unopened: Option<Fault>,
@@ -171,14 +265,6 @@ enum End {
     /// The daemon that waited for it is gone, or is no longer the
     /// window's to ask.
     Lost(Option<Fault>),
-    GivenUp,
-}
-
-/// An account a login just signed in, opened as a window reads one.
-pub struct SignedIn {
-    pub account: Account,
-    pub opened: Opened,
-    pub shown: Refreshes,
 }
 
 /// The seconds to the next reading of a pending login, and after one that
@@ -190,7 +276,7 @@ const AGAIN_AFTER_A_FAULT: u64 = 5;
 /// nothing to say, the texts in the order a page draws them.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct SignInDocument {
-    /// Whether the login still waits, so whether a click stops the waiting.
+    /// Whether the login still waits, so whether a click starts one.
     pub pending: bool,
     /// The link, while it waits.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -240,10 +326,13 @@ impl SignIn {
     }
 
     /// One reading of a pending login, on a connection of its own to the
-    /// daemon observed, never started (C10): the account it signed in,
-    /// where this reading finds it succeeded and the account opens. A
-    /// login not pending contacts nothing.
-    pub async fn read(&mut self) -> Option<SignedIn> {
+    /// daemon observed, never started (C10), by a window that `shows` an
+    /// account or none. Where this reading finds that the login succeeded,
+    /// the account it signed in is made whole by the writing door; and
+    /// where the window shows none, it is answered, for the window to
+    /// stand in. Nothing is awaited between the login's end kept here and
+    /// that answer. A login not pending contacts nothing.
+    pub async fn read(&mut self, shows: Option<&Account>) -> Option<WindowAccount> {
         if !self.pending() {
             return None;
         }
@@ -261,51 +350,41 @@ impl SignIn {
             Ok(Standing::Pending) => self.met(None),
             Ok(Standing::Failed(words)) => self.over(End::Failed(words)),
             Ok(Standing::Done { user, keyring, .. }) => {
-                let (signed, unopened) = match self.stand(&user) {
-                    Ok(signed) => (Some(signed), None),
-                    Err(fault) => (None, Some(fault)),
+                let opened = self
+                    .frontend
+                    .open_once(&user)
+                    .and_then(|account| match shows {
+                        Some(shown) => Ok((None, shown.id()? != account.id()?)),
+                        None => Ok((Some(WindowAccount::of(account)?), false)),
+                    });
+                let (stands, other, unopened) = match opened {
+                    Ok((stands, other)) => (stands, other, None),
+                    Err(fault) => (None, false, Some(fault)),
                 };
-                self.state = State::Over(End::Done {
+                self.over(End::Done {
                     user,
+                    shows: shows
+                        .filter(|_| other)
+                        .map(|shown| shown.username().to_string()),
                     warning: keyring_warning(&keyring),
                     unopened,
                 });
-                signed
+                stands
             }
             Err(fault) => self.met(Some(fault)),
         }
     }
 
-    /// The account `user` made whole by the writing door, then opened
-    /// read-only, as a window reads one (C124).
-    fn stand(&self, user: &str) -> Result<SignedIn, Fault> {
-        let account = self.frontend.open_once(user)?;
-        Ok(SignedIn {
-            opened: account.open_read_only()?,
-            shown: account.refreshes()?,
-            account,
-        })
-    }
-
-    fn met(&mut self, met: Option<Fault>) -> Option<SignedIn> {
+    fn met(&mut self, met: Option<Fault>) -> Option<WindowAccount> {
         if let State::Pending { fault, .. } = &mut self.state {
             *fault = met;
         }
         None
     }
 
-    fn over(&mut self, end: End) -> Option<SignedIn> {
+    fn over(&mut self, end: End) -> Option<WindowAccount> {
         self.state = State::Over(end);
         None
-    }
-
-    /// A click on Stop waiting: a pending login is asked after no more,
-    /// and nothing is contacted. The daemon has no cancel for one, so its
-    /// page works until the daemon stops waiting too, which the words say.
-    pub fn stop(&mut self) {
-        if self.pending() {
-            self.state = State::Over(End::GivenUp);
-        }
     }
 
     /// How the last login ended, shown no more.
@@ -350,12 +429,22 @@ impl SignIn {
             }
             State::Over(End::Done {
                 user,
+                shows,
                 warning,
                 unopened,
             }) => {
                 // who signed in, never that they still are: the line
                 // stands on a page after the session may have gone
-                said.ended = Some(format!("the login succeeded: {user} signed in"));
+                let stays = shows.as_ref().map(|shown| {
+                    format!(
+                        ". This window still shows {shown}: it shows one account for as long as \
+                         it is open, and the items of {user} show in a window opened for {user}"
+                    )
+                });
+                said.ended = Some(format!(
+                    "the login succeeded: {user} signed in{}",
+                    stays.unwrap_or_default()
+                ));
                 let unopened = unopened
                     .as_ref()
                     .map(|fault| unopened_note(user, &words(fault)));
@@ -370,17 +459,6 @@ impl SignIn {
                 said.ended = Some(
                     "login did not complete: the daemon that waited for it is gone".to_string(),
                 );
-            }
-            State::Over(End::GivenUp) => {
-                let again = spelling
-                    .login()
-                    .map(|way| format!("; {way} to start another"))
-                    .unwrap_or_default();
-                said.ended = Some(format!(
-                    "stopped waiting for the login. A page already open for it still works until \
-                     the daemon stops waiting too, and this window will not say how it \
-                     ends{again}"
-                ));
             }
         }
         Some(said)
@@ -411,7 +489,7 @@ mod tests {
         fn send<T: Send>(_: &T) {}
         let _ = |login: &mut SignIn| {
             send(&login.start(|_| None));
-            send(&login.read());
+            send(&login.read(None));
             send(login);
         };
     }

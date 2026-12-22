@@ -14,19 +14,23 @@
 //!   account is resolved once at the start, as every human frontend
 //!   resolves one (`Frontend::window`, `Frontend::account`, `--account`),
 //!   and opened by the verbs' read-only door (`Account::open_read_only`).
-//!   A refusal is printed before anything is bound; no account on disk is
-//!   none, and the window opens on Sign in. The program writes nothing to
-//!   the store, but where a login it made ends: the account opened once by
-//!   the verbs' writing door, which makes the files a reader needs.
+//!   A refusal is printed before anything is bound; no account on disk,
+//!   and one whose file of prices and sync policy is missing, are none,
+//!   and the window opens on Sign in (`Frontend::window_opens`). The
+//!   account is set once, at the start or by the first login that
+//!   succeeds, and never changes: the list, the bar and what Update is for
+//!   read it from one value ([`Shared::stood`]). The program writes
+//!   nothing to the store, but where a login it made ends: the account
+//!   opened once by the verbs' writing door, which makes the files a
+//!   reader needs.
 //! - **Sign in is `acq auth`** (C13, a person's act; C232): a login the
 //!   daemon makes and holds (`acquisition_verbs::SignIn`), its link handed
 //!   once to the person's own browser, never to the window's and to none
 //!   under `--no-window`. No answer of the daemon's carries a token, so
 //!   the program holds none (invariant 5), and it sends GGG nothing. A
-//!   login that succeeds stands the window in the account it signed in:
-//!   the address stays, naming no account, and another account's refreshes
-//!   leave the bar and run on. One that ends otherwise leaves the window
-//!   where it stood.
+//!   login that succeeds stands a window with no account in the one it
+//!   signed in, the address kept; a window that stands in one says who
+//!   signed in and changes nothing.
 //! - **Update is `acq refresh --apply`** (C232, a click in the window is a
 //!   command typed at the terminal): the league the window stands in
 //!   refreshed under the account's stored sync policy, one round a click
@@ -43,15 +47,15 @@
 //!   longer the file it was when the window opened, which is said and
 //!   reaches none. The program holds no connection, and closing the
 //!   window stops no refresh (C27).
-//! - **Twelve routes under the token** (C138, the listener; C207, its one
+//! - **Eleven routes under the token** (C138, the listener; C207, its one
 //!   guard): `GET /` the page, `GET /assets/<name>` its files, compiled
 //!   in ([`page`]), `POST /ask`, an [`Ask`] in and a
 //!   [`acquisition_window::Document`] out, `POST /find`, a finder's
 //!   words in and its entries out ([`acquisition_window::find`]),
 //!   `POST /here` and `POST /bye`, which the page sends as its script
-//!   starts and as it leaves ([`launch::Presence`]), and the bar's six:
-//!   `POST /login` (Sign in) and `POST /login/stop` (Stop waiting), whose
-//!   bodies are not read, and the refreshes' four, each one call of theirs: `POST /update`, the window's
+//!   starts and as it leaves ([`launch::Presence`]), and the bar's five:
+//!   `POST /login` (Sign in), whose body is not read, and the refreshes'
+//!   four, each one call of theirs: `POST /update`, the window's
 //!   address in (Update), `GET /update`, one reading, and `POST
 //!   /update/stop` and `POST /update/dismiss`, a refresh's job in (Stop,
 //!   and Dismiss of one started elsewhere that is over). One reading reads
@@ -98,11 +102,11 @@
 
 use std::path::PathBuf;
 use std::process::ExitCode;
-use std::sync::{Arc, Mutex, PoisonError, TryLockError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError, TryLockError};
 
 use acquisition_search::corpus::Basis;
 use acquisition_verbs::frontend::{Account, Frontend, Opened};
-use acquisition_verbs::{Fault, Refreshes, SignIn, SignedIn};
+use acquisition_verbs::{Fault, NoAccount, Opens, Refreshes, SignIn, WindowAccount};
 use acquisition_window::find::Find;
 use acquisition_window::{Act, Ask, League, Wanted, Window};
 use anyhow::{Context as _, Result};
@@ -135,13 +139,13 @@ const NO_LEAGUE: &str = "Update refreshes the league the window stands in: choos
 /// this computer's store, and bring the league on screen up to date with
 /// Update, as `acq refresh --apply` does. Sign in logs an account in
 /// through your own browser, as `acq auth` does; with no account on this
-/// computer the window opens on it.
+/// computer the window opens on it. A window shows one account for as long
+/// as it is open.
 #[derive(Parser)]
 #[command(name = "acq-desktop", version)]
 struct Args {
     /// The account whose items the window shows, by its name or uuid:
-    /// needed where more than one account has signed in. A login in the
-    /// window moves it to the account that signed in.
+    /// needed where more than one account has signed in.
     #[arg(long)]
     account: Option<String>,
     /// The league the window opens in. With none, it opens on the leagues
@@ -258,36 +262,66 @@ impl acquisition_verbs::ways::Spelling for Spelled {
     }
 }
 
-/// What every ask reads and keeps, behind one lock: the window, and the
-/// account it stands in, none until one has signed in.
-struct Held {
-    window: Window,
-    stood: Option<Stood>,
+/// The account the window stands in, whole: what an ask reads, what the
+/// bar shows of it and what Update is for, so none of them can be of
+/// another.
+struct Stood {
+    account: Account,
+    /// What every ask reads and keeps, behind one lock.
+    held: Mutex<Held>,
+    /// What a document says of the store where it lists no league of the
+    /// account's items (`Frontend::no_league_held`).
+    no_league_held: String,
+    /// The round the last accepted Update started and the refreshes
+    /// started elsewhere, taken under the bar's lock alone.
+    refreshes: tokio::sync::Mutex<Refreshes>,
 }
 
-/// The account the window stands in: its handles, and what a document says
-/// of its store where it lists no league of the account's items
-/// (`Frontend::no_league_held`).
-struct Stood {
+struct Held {
+    window: Window,
     opened: Opened,
-    no_league_held: String,
 }
 
 impl Stood {
-    fn of(frontend: &Frontend, account: &Account, opened: Opened) -> Stood {
-        Stood {
+    fn of(frontend: &Frontend, stands: WindowAccount) -> Stood {
+        let WindowAccount {
+            account,
             opened,
-            no_league_held: frontend.no_league_held(account),
+            refreshes,
+        } = stands;
+        Stood {
+            no_league_held: frontend.no_league_held(&account),
+            held: Mutex::new(Held {
+                window: Window::new(),
+                opened,
+            }),
+            refreshes: tokio::sync::Mutex::new(refreshes),
+            account,
         }
+    }
+
+    fn ask(
+        &self,
+        ask: &Ask,
+    ) -> Result<acquisition_window::Document, acquisition_search::SearchError> {
+        let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
+        let Held { window, opened } = &mut *held;
+        window.ask(
+            &opened.facts,
+            &opened.intent,
+            ask,
+            acquisition_store::now(),
+            &self.no_league_held,
+        )
     }
 }
 
-/// What the routes share: what every ask reads, whether a page is there
-/// ([`launch::Presence`]), and what the bar shows, behind a lock of its
-/// own that a reading holds across its contact with the daemon. Where both
-/// locks are held, the bar's was taken first.
+/// What the routes share: the account the window stands in, set once and
+/// never changed, none until then; whether a page is there
+/// ([`launch::Presence`]); and the bar, behind a lock that a reading holds
+/// across its contact with the daemon.
 struct Shared {
-    held: Mutex<Held>,
+    stood: OnceLock<Stood>,
     presence: launch::Presence,
     bar: tokio::sync::Mutex<Bar>,
     frontend: Frontend,
@@ -296,37 +330,17 @@ struct Shared {
     opens: bool,
 }
 
-/// What the program keeps of the login and of the account's refreshes,
-/// and every answer about them says: the page keeps none of it, so a page
-/// that lost an answer, or is loaded again, reads the same.
+/// What the program keeps of the login and of the last click, and every
+/// answer about them says: the page keeps none of it, so a page that lost
+/// an answer, or is loaded again, reads the same.
 struct Bar {
     login: SignIn,
-    /// The account the window stands in; none until one has signed in.
-    shown: Option<Shown>,
     /// What the last click was refused for, its `kind` and its `words`;
     /// none once a click is accepted.
     refused: Option<serde_json::Value>,
-    /// What the bar says while no account stands and no login waits.
-    nobody: String,
-}
-
-/// The account the window stands in, as the bar shows it: its name, the
-/// file its facts are kept in, which tells it from another, and the round
-/// the last accepted Update started with the refreshes started elsewhere.
-struct Shown {
-    name: String,
-    facts: PathBuf,
-    refreshes: Refreshes,
-}
-
-impl Shown {
-    fn of(account: &Account, refreshes: Refreshes) -> Shown {
-        Shown {
-            name: account.username().to_string(),
-            facts: account.facts_path(),
-            refreshes,
-        }
-    }
+    /// Why no account stands, said while none does and no login waits;
+    /// none where the window opened in one.
+    nobody: Option<NoAccount>,
 }
 
 type Desk = Arc<Shared>;
@@ -337,18 +351,10 @@ async fn run(args: Args) -> Result<()> {
     // in a finder waits for no table
     tokio::task::spawn_blocking(acquisition_window::find::warm);
     let frontend = Frontend::window(VIA)?;
-    let mut nobody = String::new();
-    let (mut stood, mut shown) = (None, None);
-    match frontend.account(args.account.as_deref()) {
-        Ok(account) => {
-            stood = Some(Stood::of(&frontend, &account, account.open_read_only()?));
-            shown = Some(Shown::of(&account, account.refreshes()?));
-        }
-        Err(none @ Fault::NoAccounts { .. }) => {
-            nobody = acquisition_verbs::ways::fault_words(&none, &Spelled::Window);
-        }
-        Err(refused) => return Err(refused.into()),
-    }
+    let (stood, nobody) = match frontend.window_opens(args.account.as_deref())? {
+        Opens::In(stands) => (OnceLock::from(Stood::of(&frontend, *stands)), None),
+        Opens::OnSignIn(nobody) => (OnceLock::new(), Some(nobody)),
+    };
     let league = match &args.league {
         Some(name) => Some(League::read(&args.realm, name).with_context(|| {
             format!(
@@ -360,31 +366,17 @@ async fn run(args: Args) -> Result<()> {
         None => None,
     };
     let opener = launch::Opener::chosen(args.no_window, args.browser.as_deref())?;
-    let mut window = Window::new();
     // the address the window opens at: the window's own, after it is
     // asked to stand in the league; with no account to ask over, the
     // league alone, which the first ask over one stands in
-    let address = match (league, &stood) {
-        (
-            Some(league),
-            Some(Stood {
-                opened,
-                no_league_held,
-            }),
-        ) => {
-            let ask = Ask {
-                address: String::new(),
-                acts: vec![Act::League(league)],
-                rows: Wanted::default(),
-            };
-            window
-                .ask(
-                    &opened.facts,
-                    &opened.intent,
-                    &ask,
-                    acquisition_store::now(),
-                    no_league_held,
-                )?
+    let address = match (league, stood.get()) {
+        (Some(league), Some(stood)) => {
+            stood
+                .ask(&Ask {
+                    address: String::new(),
+                    acts: vec![Act::League(league)],
+                    rows: Wanted::default(),
+                })?
                 .address
         }
         (Some(league), None) => {
@@ -394,11 +386,10 @@ async fn run(args: Args) -> Result<()> {
         (None, _) => String::new(),
     };
     let desk: Desk = Arc::new(Shared {
-        held: Mutex::new(Held { window, stood }),
+        stood,
         presence: launch::Presence::new(),
         bar: tokio::sync::Mutex::new(Bar {
             login: frontend.sign_in(),
-            shown,
             refused: None,
             nobody,
         }),
@@ -417,7 +408,6 @@ async fn run(args: Args) -> Result<()> {
         .route("/here", post(here))
         .route("/bye", post(bye))
         .route("/login", post(login))
-        .route("/login/stop", post(stop_login))
         .route("/update", get(read).post(update))
         .route("/update/stop", post(stop))
         .route("/update/dismiss", post(dismiss))
@@ -475,25 +465,8 @@ async fn ask(State(desk): State<Desk>, body: Bytes) -> Response {
             );
         }
     };
-    let answered = tokio::task::spawn_blocking(move || {
-        let mut held = desk.held.lock().unwrap_or_else(PoisonError::into_inner);
-        let Held { window, stood } = &mut *held;
-        stood.as_ref().map(
-            |Stood {
-                 opened,
-                 no_league_held,
-             }| {
-                window.ask(
-                    &opened.facts,
-                    &opened.intent,
-                    &ask,
-                    acquisition_store::now(),
-                    no_league_held,
-                )
-            },
-        )
-    })
-    .await;
+    let answered =
+        tokio::task::spawn_blocking(move || desk.stood.get().map(|stood| stood.ask(&ask))).await;
     match answered.map(Option::transpose) {
         Ok(Ok(None)) => StatusCode::NO_CONTENT.into_response(),
         Ok(Ok(Some(document))) => match serde_json::to_vec(&document) {
@@ -562,58 +535,38 @@ async fn bye(State(desk): State<Desk>) -> StatusCode {
     StatusCode::NO_CONTENT
 }
 
+/// The bar's `work` done whole and answered: on a task of its own, since a
+/// request's is dropped where its page goes or its connection falls, and a
+/// login started, or an account signed in, and not recorded would be
+/// neither the daemon's nor the window's to say.
+async fn whole(work: impl Future<Output = Response> + Send + 'static) -> Response {
+    tokio::spawn(work).await.unwrap_or_else(|e| {
+        failed(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "broken",
+            &format!("the window broke answering the bar: {e}"),
+        )
+    })
+}
+
 /// `POST /login`, a click on Sign in (C232: `acq auth`): a login started,
 /// its link handed to the person's own browser, and answered at once, as
 /// waiting; one that waits already stands, and nothing is opened again.
 async fn login(State(desk): State<Desk>) -> Response {
-    let mut bar = desk.bar.lock().await;
-    let opens = desk.opens;
-    let started = bar
-        .login
-        .start(|link| opens.then(|| acquisition_loopback::open_browser(link)))
-        .await;
-    match started {
-        Ok(()) => bar.refused = None,
-        Err(fault) => bar.refuse_for(&fault),
-    }
-    answered(&desk, bar.said()).await
-}
-
-/// `POST /login/stop`, a click on Stop waiting: the login is asked after
-/// no more, and nothing is contacted ([`SignIn::stop`]).
-async fn stop_login(State(desk): State<Desk>) -> Response {
-    let mut bar = desk.bar.lock().await;
-    bar.login.stop();
-    bar.refused = None;
-    answered(&desk, bar.said()).await
-}
-
-/// The window stood in the account a login signed in. The one it stands
-/// in already keeps its window and its refreshes, the login having changed
-/// nothing they read; another's take their place, the old one's refreshes
-/// running on unshown (C27).
-async fn stand(desk: &Desk, bar: &mut Bar, signed: SignedIn) {
-    let SignedIn {
-        account,
-        opened,
-        shown,
-    } = signed;
-    let facts = account.facts_path();
-    if bar.shown.as_ref().is_some_and(|stood| stood.facts == facts) {
-        return;
-    }
-    let stood = Stood::of(&desk.frontend, &account, opened);
-    let desk = Arc::clone(desk);
-    // an ask in flight ends over the account it was asked of
-    let moved = tokio::task::spawn_blocking(move || {
-        *desk.held.lock().unwrap_or_else(PoisonError::into_inner) = Held {
-            window: Window::new(),
-            stood: Some(stood),
-        };
-    });
-    if moved.await.is_ok() {
-        bar.shown = Some(Shown::of(&account, shown));
-    }
+    whole(async move {
+        let mut bar = desk.bar.lock().await;
+        let opens = desk.opens;
+        let started = bar
+            .login
+            .start(|link| opens.then(|| acquisition_loopback::open_browser(link)))
+            .await;
+        match started {
+            Ok(()) => bar.refused = None,
+            Err(fault) => bar.refuse_for(&fault),
+        }
+        answered(&desk, &bar).await
+    })
+    .await
 }
 
 /// `POST /update`, a click on Update (C232: `acq refresh --apply` for
@@ -630,43 +583,49 @@ async fn update(State(desk): State<Desk>, body: Bytes) -> Response {
              alone",
         );
     };
-    let mut bar = desk.bar.lock().await;
-    let state = acquisition_window::State::read(&address);
-    let league = state
-        .league()
-        .map(|league| (league.realm.as_str(), league.name.as_str()))
-        .ok_or_else(|| Fault::Other(anyhow::anyhow!(NO_LEAGUE)));
-    let clicked = match &mut bar.shown {
-        Some(shown) => shown.refreshes.update(league).await,
-        None => {
-            let nobody = bar.nobody.clone();
-            bar.refuse("not_logged_in", &nobody);
-            return answered(&desk, bar.said()).await;
+    whole(async move {
+        let mut bar = desk.bar.lock().await;
+        let state = acquisition_window::State::read(&address);
+        let league = state
+            .league()
+            .map(|league| (league.realm.as_str(), league.name.as_str()))
+            .ok_or_else(|| Fault::Other(anyhow::anyhow!(NO_LEAGUE)));
+        match desk.stood.get() {
+            Some(stood) => match stood.refreshes.lock().await.update(league).await {
+                Ok(()) => {
+                    bar.refused = None;
+                    bar.login.clear();
+                }
+                Err(fault) => bar.refuse_for(&fault),
+            },
+            None => {
+                let nobody = bar.nobody_words().unwrap_or_default();
+                bar.refuse("not_logged_in", &nobody);
+            }
         }
-    };
-    match clicked {
-        Ok(()) => {
-            bar.refused = None;
-            bar.login.clear();
-        }
-        Err(fault) => bar.refuse_for(&fault),
-    }
-    answered(&desk, bar.said()).await
+        answered(&desk, &bar).await
+    })
+    .await
 }
 
-/// `GET /update`: one reading of a pending login, whose success stands the
-/// window in the account, then one of the refreshes, and the bar as it
-/// stands; which readings contact a daemon is [`SignIn::read`]'s and
-/// [`Refreshes::read`]'s.
+/// `GET /update`: one reading of a pending login, whose success stands a
+/// window with no account in the one it signed in, then one of the
+/// refreshes, and the bar as it stands; which readings contact a daemon is
+/// [`SignIn::read`]'s and [`Refreshes::read`]'s.
 async fn read(State(desk): State<Desk>) -> Response {
-    let mut bar = desk.bar.lock().await;
-    if let Some(signed) = bar.login.read().await {
-        stand(&desk, &mut bar, signed).await;
-    }
-    if let Some(shown) = &mut bar.shown {
-        shown.refreshes.read().await;
-    }
-    answered(&desk, bar.said()).await
+    whole(async move {
+        let mut bar = desk.bar.lock().await;
+        let shows = desk.stood.get().map(|stood| &stood.account);
+        if let Some(stands) = bar.login.read(shows).await {
+            // under the bar's lock, and answered only where none stood
+            let _ = desk.stood.set(Stood::of(&desk.frontend, stands));
+        }
+        if let Some(stood) = desk.stood.get() {
+            stood.refreshes.lock().await.read().await;
+        }
+        answered(&desk, &bar).await
+    })
+    .await
 }
 
 /// `POST /update/stop`, a click on Stop (`acq cancel` of a refresh's job,
@@ -682,20 +641,23 @@ async fn stop(State(desk): State<Desk>, body: Bytes) -> Response {
             "the page sent something that is no click on Stop: it carries the job's number alone",
         );
     };
-    let mut bar = desk.bar.lock().await;
-    let stopped = match &mut bar.shown {
-        Some(shown) => shown.refreshes.stop(job).await,
-        None => false,
-    };
-    if stopped {
-        bar.refused = None;
-    } else {
-        bar.refuse(
-            "refused",
-            &format!("this window shows no refresh as job {job}: nothing was stopped"),
-        );
-    }
-    answered(&desk, bar.said()).await
+    whole(async move {
+        let mut bar = desk.bar.lock().await;
+        let stopped = match desk.stood.get() {
+            Some(stood) => stood.refreshes.lock().await.stop(job).await,
+            None => false,
+        };
+        if stopped {
+            bar.refused = None;
+        } else {
+            bar.refuse(
+                "refused",
+                &format!("this window shows no refresh as job {job}: nothing was stopped"),
+            );
+        }
+        answered(&desk, &bar).await
+    })
+    .await
 }
 
 /// `POST /update/dismiss`, a click on Dismiss under a refresh started
@@ -710,12 +672,15 @@ async fn dismiss(State(desk): State<Desk>, body: Bytes) -> Response {
              alone",
         );
     };
-    let mut bar = desk.bar.lock().await;
-    if let Some(shown) = &mut bar.shown {
-        shown.refreshes.dismiss(job);
-    }
-    bar.refused = None;
-    answered(&desk, bar.said()).await
+    whole(async move {
+        let mut bar = desk.bar.lock().await;
+        if let Some(stood) = desk.stood.get() {
+            stood.refreshes.lock().await.dismiss(job);
+        }
+        bar.refused = None;
+        answered(&desk, &bar).await
+    })
+    .await
 }
 
 /// The one field `name` of a body that is a JSON object of that field
@@ -740,58 +705,63 @@ impl Bar {
         );
     }
 
-    /// The bar as it stands, all that the page draws of it: the refreshes'
-    /// document ([`acquisition_verbs::RefreshesDocument`]); `account`, the
-    /// name of the one the window stands in, null with none; `login`
-    /// ([`acquisition_verbs::SignInDocument`]), absent where there is
-    /// nothing to say of one; `nobody`, that no account stands, while none
-    /// does and no login waits; and `refused`, what the last click was
-    /// refused for, absent once a click is accepted. `again` is the sooner
-    /// of the login's and the refreshes'.
-    fn said(&self) -> serde_json::Value {
-        let mut said = match &self.shown {
-            Some(shown) => serde_json::json!(shown.refreshes.document(&Spelled::Window)),
-            None => serde_json::json!({}),
-        };
-        let name = self.shown.as_ref().map(|shown| &shown.name);
-        said["account"] = serde_json::json!(name);
-        if let Some(login) = self.login.document(&Spelled::Window) {
-            if let Some(again) = login.again {
-                let sooner = said["again"]
-                    .as_u64()
-                    .map_or(again, |other| other.min(again));
-                said["again"] = sooner.into();
-            }
-            said["login"] = serde_json::json!(login);
-        }
-        if self.shown.is_none() && !self.login.pending() {
-            said["nobody"] = self.nobody.as_str().into();
-        }
-        if let Some(refused) = &self.refused {
-            said["refused"] = refused.clone();
-        }
-        said
+    fn nobody_words(&self) -> Option<String> {
+        self.nobody
+            .as_ref()
+            .map(|nobody| nobody.words(&Spelled::Window))
     }
 }
 
 /// What each of the bar's routes answers, a refused click too, whole, so
-/// that an answer takes the place of the one before: the bar as `said`
-/// ([`Bar::said`]), and `basis`, the one the store stands at,
+/// that an answer takes the place of the one before, all that the page
+/// draws of the bar: the refreshes' document
+/// ([`acquisition_verbs::RefreshesDocument`]); `account`, the name of the
+/// one the window stands in, null with none; `login`
+/// ([`acquisition_verbs::SignInDocument`]), absent where there is nothing
+/// to say of one; `nobody`, why no account stands, while none does and no
+/// login waits; and `refused`, what the last click was refused for, absent
+/// once a click is accepted. `again` is the sooner of the login's and the
+/// refreshes'. And `basis`, the one the store stands at,
 /// read after them, so a refresh's end is never told ahead of its last
 /// landing; null where the store cannot be read, the basis of no answer,
 /// so the page asks and that ask's refusal says why; absent where an ask
 /// holds the window, whose own answer carries one, and where no account
 /// stands.
-async fn answered(desk: &Desk, mut said: serde_json::Value) -> Response {
+async fn answered(desk: &Desk, bar: &Bar) -> Response {
+    let stood = desk.stood.get();
+    let mut said = match stood {
+        Some(stood) => {
+            serde_json::json!(stood.refreshes.lock().await.document(&Spelled::Window))
+        }
+        None => serde_json::json!({}),
+    };
+    said["account"] = serde_json::json!(stood.map(|stood| stood.account.username()));
+    if let Some(login) = bar.login.document(&Spelled::Window) {
+        if let Some(again) = login.again {
+            let sooner = said["again"]
+                .as_u64()
+                .map_or(again, |other| other.min(again));
+            said["again"] = sooner.into();
+        }
+        said["login"] = serde_json::json!(login);
+    }
+    if stood.is_none()
+        && !bar.login.pending()
+        && let Some(why) = bar.nobody_words()
+    {
+        said["nobody"] = why.into();
+    }
+    if let Some(refused) = &bar.refused {
+        said["refused"] = refused.clone();
+    }
     let desk = Arc::clone(desk);
     let basis = tokio::task::spawn_blocking(move || {
-        let held = match desk.held.try_lock() {
+        let held = match desk.stood.get()?.held.try_lock() {
             Ok(held) => held,
             Err(TryLockError::Poisoned(held)) => held.into_inner(),
             Err(TryLockError::WouldBlock) => return None,
         };
-        let opened = &held.stood.as_ref()?.opened;
-        Some(Basis::standing(&opened.facts, &opened.intent).ok())
+        Some(Basis::standing(&held.opened.facts, &held.opened.intent).ok())
     })
     .await
     .unwrap_or(Some(None));

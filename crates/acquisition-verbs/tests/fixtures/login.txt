@@ -1,3 +1,7 @@
+== opened over no account ==
+no account's store in <store> (provider mock) — click Sign in
+== opened over an account with no file of prices ==
+the prices and the sync policy of alice were not found in this store. If you have a backup of them, put it back before signing in: signing in starts them empty; click Sign in to do that
 == waiting ==
 {
   "pending": true,
@@ -19,10 +23,11 @@
   "waiting": "waiting for login to complete...",
   "again": 1
 }
-== given up ==
+== signed in ==
 {
   "pending": false,
-  "ended": "stopped waiting for the login. A page already open for it still works until the daemon stops waiting too, and this window will not say how it ends; click Sign in to start another"
+  "ended": "the login succeeded: alice signed in",
+  "note": "warning: keyring unavailable: disabled by ACQ_NO_KEYRING; session will not survive a daemon restart"
 }
 == waiting, none opened ==
 {
@@ -32,14 +37,31 @@
   "waiting": "waiting for login to complete...",
   "again": 1
 }
-== signed in ==
+== signed in as the account shown ==
 {
   "pending": false,
   "ended": "the login succeeded: alice signed in",
   "note": "warning: keyring unavailable: disabled by ACQ_NO_KEYRING; session will not survive a daemon restart"
 }
+== signed in as another ==
+{
+  "pending": false,
+  "ended": "the login succeeded: bob signed in. This window still shows alice: it shows one account for as long as it is open, and the items of bob show in a window opened for bob",
+  "note": "warning: keyring unavailable: disabled by ACQ_NO_KEYRING; session will not survive a daemon restart"
+}
+== signed in, its files not opened ==
+{
+  "pending": false,
+  "ended": "the login succeeded: bob signed in",
+  "note": "warning: keyring unavailable: disabled by ACQ_NO_KEYRING; session will not survive a daemon restart\nnote: the login stands, but the store of bob was not opened to make its files: the file that keeps what you set by hand (prices, the sync policy, saved searches) could not be read or written (file is not a database): run the command again, and if it fails the same way, keep the file as it is and report it"
+}
 == the daemon stopped ==
 {
   "pending": false,
   "ended": "login did not complete: the daemon that waited for it is gone"
+}
+== past the daemon's deadline ==
+{
+  "pending": false,
+  "ended": "login failed: the browser did not complete the login within 0 s; start the login again"
 }

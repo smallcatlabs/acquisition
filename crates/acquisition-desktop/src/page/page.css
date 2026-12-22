@@ -48,7 +48,7 @@ main { grid-row: 5; }
 #status { grid-row: 6; }
 /* Update, or Stop: at the bar's end */
 #update { margin-left: auto; font: inherit; }
-/* Sign in, or Stop waiting: the last */
+/* Sign in: the last */
 #signin { font: inherit; }
 /* with no account there is nothing to search, choose or refresh */
 .nobody main, .nobody #league, .nobody #by, .nobody #searches, .nobody #adds,

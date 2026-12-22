@@ -126,12 +126,13 @@ the daemon where none runs, as `acq` does.
 
 Its Sign in button is `acq auth`: it asks your system to open GGG's
 login page in your own browser, shows the link in case no page appears,
-and says it is waiting. When the login succeeds the window says who
-signed in and shows that account, whichever it showed before; a refresh
-of the other account runs on. Stop waiting gives the login up, though a
-page already open for it still works until the daemon stops waiting,
-five minutes after the click. With no account on this computer the
-window opens on Sign in.
+and says it is waiting, five minutes by default. A window shows one
+account for as long as it is open: with none on this computer it opens
+on Sign in, and stands in the first account that signs in. A login as
+another account says so and leaves the window as it was. An account
+whose prices and sync policy are not found in the store opens on Sign
+in too: signing in starts them empty, so put a backup back first if you
+have one.
 
 A refresh your agent or a terminal started shows there too, with its
 own Stop. The window looks for one as it opens, when something new
@@ -346,7 +347,7 @@ else every known account's.
 | `ACQ_SHELL=<shell>` | detected | the shell the commands acq prints are quoted for: `posix`, `pwsh` (PowerShell 7.3 or newer), `powershell5` (Windows PowerShell 5.1) or `cmd` (cmd.exe); unset, PowerShell 7.3 on Windows outside Git Bash and a POSIX shell elsewhere | [answer.rs][answer] |
 | `ACQ_NO_SPAWN=1` | off | never start or replace a daemon; for cron, ssh and headless shells | [client.rs][client]; keyring context: [auth.rs][auth] |
 | `ACQ_IDLE_SHUTDOWN=<s>` | 3600 | idle exit, this many seconds after the last connection, job submitted or job's end, once no login is under way, no job is sending or waiting to send, no lane's wait is still to run and no send is unanswered; a rails halt or a failed queue write parks the queue on disk, and nothing waiting then holds it, nor does work waiting under a closure at the hour's cap | [start.rs][daemon] |
-| `ACQ_LOGIN_WITHIN=<s>` | 300 | how long `acq auth` waits for the browser before the login fails; the CLI waits on the daemon's flow and has no bound of its own | [start.rs][daemon] |
+| `ACQ_LOGIN_WITHIN=<s>` | 300 | how long a login, `acq auth`'s or the desktop window's, waits for the browser before it fails; both wait on the daemon's flow and have no bound of their own | [start.rs][daemon] |
 | `ACQ_HELLO_WITHIN=<s>` | 5 | how long a daemon has to answer the handshake, and every read request after it, before it is reported unresponsive; the one exception is a quote, which the plan bounds on its own at 5 s and notes | [client.rs][client] |
 | `ACQ_STARTUP_WITHIN=<s>` | 5 | how long a daemon a command started has to bind its socket before the start is reported failed | [client.rs][client] |
 | `ACQ_STOP_WITHIN=<s>` | 20 | how long a stop waits for the daemon to be gone once it has acknowledged it, `acq daemon stop`'s and a job command's when it replaces a daemon; past it `acq daemon stop` says the exit was not confirmed and exits 1 | [client.rs][client] |

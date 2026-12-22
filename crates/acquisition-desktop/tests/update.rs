@@ -318,7 +318,6 @@ fn a_window_never_clicked_reaches_no_daemon() {
     assert_ne!(basis(&desk), before, "a response landed");
     let asked = desk.ask(&json!({ "address": address_of(&desk) }));
     assert_eq!(asked["basis"], basis(&desk));
-    assert_eq!(desk.post("login/stop", "{}").status, 200);
     let stopped = stop(&desk, 1);
     assert_eq!(
         refused(&stopped, "refused"),
