@@ -1404,6 +1404,22 @@ pub(crate) fn facts_of(row: CorpusItem) -> Facts {
 }
 
 impl Basis {
+    /// The basis `store` and `intent` stand at now: what a corpus read of
+    /// them as they are would carry, and no corpus is read. It names every
+    /// account the facts file records, which is one in any file a corpus
+    /// can be read from. What a consumer compares with the basis of an
+    /// answer it holds ([`Corpus::is_current`]; a window's feed, C16).
+    pub fn standing(store: &Store, intent: &Annotations) -> Result<Basis, SearchError> {
+        let account = store.account_uuids().map_err(SearchError::store)?.join(" ");
+        let snapshot = store.revision().map_err(SearchError::store)?;
+        Ok(Self::of(
+            store,
+            &account,
+            snapshot,
+            price::intent_revision(intent)?,
+        ))
+    }
+
     /// The basis of what one read of `store` handed over, with the intent
     /// revision the prices were read at.
     pub(crate) fn of(store: &Store, account: &str, snapshot: Revision, intent: i64) -> Basis {
@@ -2835,18 +2851,13 @@ impl Corpus {
     /// corpus was read from, its facts still stand at that revision, and
     /// the intent file at its.
     ///
-    /// It compares each component of the basis that can differ — the
-    /// store's name, made from its path; the account the file records;
-    /// the revision's one row (`Store::revision`); the intent's revision
-    /// — and never reads the header a corpus is read with (#381): every
-    /// other component is this build's own constant.
+    /// It compares the corpus's basis with the one that stands
+    /// ([`Basis::standing`]) — the store's name, made from its path; the
+    /// account the file records; the revision's one row
+    /// (`Store::revision`); the intent's revision; this build's constants
+    /// — and never reads the header a corpus is read with (#381).
     pub fn is_current(&self, store: &Store, intent: &Annotations) -> Result<bool, SearchError> {
-        if store_name(store) != self.basis.store
-            || store.account_uuids().map_err(SearchError::store)? != [self.basis.account.as_str()]
-        {
-            return Ok(false);
-        }
-        still_at(store, intent, &self.basis)
+        Ok(Basis::standing(store, intent)? == self.basis)
     }
 
     /// Each item, in the corpus's order (`corpus.rs`, "The order").

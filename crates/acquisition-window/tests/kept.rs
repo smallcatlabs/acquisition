@@ -60,7 +60,7 @@ fn c206_a_store_that_moved_is_answered_at_its_new_basis_with_nothing_kept_from_t
         "{}",
         list(&after)
     );
-    assert_ne!(drawn(&after).basis, drawn(&before).basis);
+    assert_ne!(after.basis, before.basis);
     assert_ne!(drawn(&after).list.key, drawn(&before).list.key);
     assert_eq!(drawn(&after).items, drawn(&before).items + 1);
 }
@@ -130,10 +130,21 @@ fn c206_the_leagues_offered_are_read_once_a_state_of_the_store_and_again_when_it
             crate::world::NOW - 60,
         )
         .unwrap();
-    let refused = names(&world.after(&standard(), unfinished));
+    let after = world.after(&standard(), unfinished);
+    let refused = names(&after);
     assert!(refused.contains(&"pc Landed".to_string()), "{refused:?}");
     let landed = world.after(&standard(), "[]");
-    assert_ne!(drawn(&landed).basis, drawn(&unmoved).basis);
+    // every body says the basis it was made at (C98), a list's its
+    // corpus's and any other's the store's as it stands: one for all
+    // three at one state of the store, and another once it moved
+    assert_ne!(landed.basis, unmoved.basis);
+    let chosen = world.ask("{}");
+    assert!(matches!(chosen.body, Body::Choose), "{:?}", chosen.body);
+    drawn(&landed);
+    assert_eq!(
+        (&chosen.basis, &after.basis),
+        (&landed.basis, &landed.basis)
+    );
     let landed = names(&landed);
     assert_eq!(landed, refused, "one state of the store, one list");
     assert!(landed.contains(&"pc Landed".to_string()), "{landed:?}");

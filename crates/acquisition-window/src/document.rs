@@ -13,7 +13,7 @@
 //! of this list.
 //!
 //! **A refused form draws no rows, by its type.** [`Body`] is one of
-//! three things, and only [`Body::Drawn`] has rows, a count or a basis.
+//! three things, and only [`Body::Drawn`] has rows or a count.
 //! A form that makes no query answers [`Body::Refused`]: the address
 //! still moves on (every act leaves a state), the form still says each
 //! text as typed, and there is nothing a page could draw in the list's
@@ -22,8 +22,9 @@
 //! It keeps it within one search: a document for another search than
 //! the one a page holds ([`Document::search`]) lets go all it held.
 //!
-//! Every [`Body::Drawn`] carries its basis (C98, one basis per answer);
-//! the other two are derived from no corpus and carry none.
+//! Every document carries its basis, whatever its body (C98, one basis
+//! per answer): what a page compares with the basis that stands, to know
+//! that the store has moved past what it shows (C16).
 
 use acquisition_search::corpus::Basis;
 pub use acquisition_search::panel::{Block, Drawn as CardLine};
@@ -39,6 +40,9 @@ pub struct Document {
     /// The state the acts left, as its address: the page writes it into
     /// its URL and sends it back with its next ask, unread.
     pub address: String,
+    /// The basis everything here was made at: the corpus's where the body
+    /// is a list, else the store's as it stood.
+    pub basis: Basis,
     /// The leagues the store lists, a realm's after another's, each in
     /// name order (`Store::leagues_held`): what a person chooses where
     /// the window stands from.
@@ -245,8 +249,6 @@ pub enum Ordered {
 /// The list, and the item picked.
 #[derive(Debug, Clone, Serialize)]
 pub struct Drawn {
-    /// The basis every row, count and card here was made at.
-    pub basis: Basis,
     /// The query the form means, as the search prints it: empty where
     /// nothing filters.
     pub query: String,

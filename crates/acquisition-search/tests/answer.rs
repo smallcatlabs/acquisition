@@ -13,6 +13,7 @@
 use crate::common;
 
 use acquisition_search::answer::{Membership, Request, ScopePlace};
+use acquisition_search::corpus::Basis;
 use acquisition_search::{Corpus, Realm};
 use acquisition_store::{FactsWriter, Store};
 use common::answer;
@@ -703,6 +704,7 @@ fn c98_a_held_corpus_answers_at_its_basis_and_the_check_sees_the_change() {
     let intent = intent(&s);
     let held = load_with(&s, &intent, Some("pc"));
     assert!(held.is_current(&s, &intent).unwrap());
+    assert_eq!(Basis::standing(&s, &intent).unwrap(), held.basis);
     let mut other = FactsWriter::open(&path).unwrap();
     fetch_tab(
         &mut other,
@@ -722,8 +724,9 @@ fn c98_a_held_corpus_answers_at_its_basis_and_the_check_sees_the_change() {
     assert_eq!(a["basis"], serde_json::to_value(&held.basis).unwrap());
     assert!(!held.is_current(&s, &intent).unwrap());
 
-    let next = load(&s, Some("pc"));
+    let next = load_with(&s, &intent, Some("pc"));
     assert!(next.basis.snapshot.response > held.basis.snapshot.response);
+    assert_eq!(Basis::standing(&s, &intent).unwrap(), next.basis);
     let a = as_json(&ask(&next, "").unwrap());
     assert_eq!(
         (&a["total"]["matched"], &a["scope"]["never_fetched"]),

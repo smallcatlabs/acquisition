@@ -72,9 +72,9 @@ impl Window {
     ///    `Drawn` at the basis of the corpus the holder finds current,
     ///    every part of it from that one corpus. An ask whose state is
     ///    refused throughout reads no corpus.
-    /// 4. The leagues a document offers are kept under the store's facts
-    ///    revision: the drawn list's corpus's, else the store's read at
-    ///    the ask (`Facts`). They are read once a state of the store,
+    /// 4. The document's basis is that corpus's, else the one the store
+    ///    stands at ([`Basis::standing`]). The leagues a document offers
+    ///    are kept under its facts revision (`Facts`). They are read once a state of the store,
     ///    whatever league is stood in or form typed between.
     ///
     /// **An act.** `League` changes where the window stands, and
@@ -193,11 +193,12 @@ impl Window {
         let folded = state.search().fold();
         let drawn_form = form(state.search(), &folded);
         let listed = lists.listed(&state, &folded)?;
-        // the store's state: the list's corpus's, else the store's now
-        let revision = match &listed {
-            Some(listed) => listed.corpus.basis.snapshot,
-            None => store.revision().map_err(SearchError::Store)?,
+        // the list's corpus's, else the store's as it stands
+        let basis = match &listed {
+            Some(listed) => listed.corpus.basis.clone(),
+            None => Basis::standing(store, intent)?,
         };
+        let revision = basis.snapshot;
         let leagues = choices(
             held.of(Facts { store, revision }, Facts::leagues)?,
             state.league(),
@@ -219,6 +220,7 @@ impl Window {
         };
         Ok(Document {
             address: state.address(),
+            basis,
             leagues,
             notice,
             searches: state
@@ -493,7 +495,6 @@ impl Listed<'_> {
         }
         let picked = self.picked(search);
         Ok(Drawn {
-            basis: self.corpus.basis.clone(),
             query: self.meant.text().to_string(),
             items: self.counted.items(),
             says: Vec::new(),
