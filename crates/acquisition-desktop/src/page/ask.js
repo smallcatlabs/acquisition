@@ -22,7 +22,9 @@
 // One thing is asked with no act: told the basis the store stands at
 // (`stands`), the page asks again where that is not the basis of the last
 // answer, and compares it with nothing else. An ask in flight is left to
-// land, and an ask that failed is made again the next time it is told.
+// land. After an ask the program did not answer the page holds no answer's
+// basis, as before its first, so the ask is made again the next time it is
+// told, and the failure's words go with its answer.
 // Rows are asked for where the view lacks some (`viewed`): as it moves,
 // or, where it moved while an ask was in flight, once that ask's answer
 // is drawn, whose rows are those of the view as it stood when it was sent.
@@ -56,7 +58,8 @@ const Asker = (() => {
   let waiting = [];
   // the acts of the ask in flight; null where none is
   let flying = null;
-  // the basis of the last answer, as text
+  // the basis of the last answer, as text; null before the first, and
+  // once an ask went unanswered
   let basis = null;
   // the last answer was drawn whole, so the controls show its address
   let whole = false;
@@ -147,6 +150,7 @@ const Asker = (() => {
         changed();
       }, () => {
         flying = null;
+        basis = null;
         failed(NOT_ANSWERING);
         changed();
       });
@@ -243,8 +247,8 @@ const Asker = (() => {
       return address;
     },
     // an ask of the refresh's (`update.js`): `route` read with no
-    // `body`, or sent `body`; a promise of whether it was answered and
-    // its answer, a program that does not answer being a refusal's words
+    // `body`, or sent `body`; a promise of its answer, and of nothing
+    // where the program gave none
     update(route, body) {
       const asked = body === undefined ? {} : {
         method: 'POST',
@@ -252,11 +256,9 @@ const Asker = (() => {
         body: JSON.stringify(body),
       };
       return fetch(route, asked)
-        .then((reply) => reply.json().then((answer) => ({ ok: reply.ok, body: answer })))
-        .catch(() => ({
-          ok: false,
-          body: { words: NOT_ANSWERING },
-        }));
+        .then((reply) => (reply.ok ? reply.json() : undefined))
+        .catch(() => undefined);
     },
+    NOT_ANSWERING,
   };
 })();

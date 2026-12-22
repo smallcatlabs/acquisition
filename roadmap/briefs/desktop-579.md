@@ -38,13 +38,16 @@ nothing.
    in the search is the one reading of it, no corpus read, and
    `Corpus::is_current` becomes its comparison with the corpus's own.
 2. **The feed is the poll the page already has.** The three `update`
-   routes answer one shape: `round` (the verbs' document, absent before
-   a click), `basis` (the store's, absent where an ask holds the window
-   or the store cannot be read: the next poll says it), and `again`, the
-   seconds to the next poll: the round's own while it is open, else
-   five. The basis is read after the round, so a round's end is never
-   ahead of its last landing. The round and the basis stay apart: a page
-   learns from the basis only that it moved. No route is added.
+   routes answer one shape, a refused click too: `round` (the verbs'
+   document, absent before a round), `refused` (what the last click was
+   refused for, absent once one is accepted) and `basis` (the store's,
+   absent where an ask holds the window or the store cannot be read: the
+   next poll says it). The next poll comes when the round's own `again`
+   says while it is open, else after five seconds, a number the page's
+   script alone holds. The basis is read after the round, so a round's
+   end is never ahead of its last landing. The round and the basis stay
+   apart: a page learns from the basis only that it moved. No route is
+   added.
 3. **The asker asks again where that basis is not the one its last
    answer carried, and compares it with nothing else.** One ask is in
    flight at a time, so a poll that finds one does nothing. What a
@@ -64,14 +67,17 @@ nothing.
 6. **A view scrolled while an ask flies is looked at again once its
    answer is drawn**: the answer's rows are those of the view as it was
    when the ask was sent.
-7. **A reading touches no word of a click's, and one that fails is made
-   again.** What a click was refused for, that the program did not answer
-   it included, stands until the next click's answer: no reading replaces
-   it, hides it or clears it. A failed reading, the page's first too, is
-   made again at the pace of the last answer, the idle one before any. It
-   is said only while a round is open and no click's words stand, and only
-   until the next reading: then a person waits on lines that stand still.
-   With no round open it says nothing.
+7. **The bar shows the program's last answer and nothing else the page
+   remembers.** The program keeps what the last click was refused for,
+   and every answer of the three routes carries it until a click is
+   accepted, so each answer takes the place of the one before it whole.
+   That a request went unanswered is never stored: it is said from that
+   outcome alone, only while the button waits on an answer or a round is
+   open, and the program's next answer removes it. A reading or an ask
+   that got no answer is made again: a lost ask leaves the page no
+   answer's basis, so the next poll sends it. A click that got none is
+   never sent again: the page reads at once, the button waiting, and
+   that reading says whether it took.
 
 ## Find first
 
@@ -89,9 +95,9 @@ nothing.
   the store's basis, one for all three, and another once a response
   lands.
 - Program tests, no browser: `GET /update` before a click answers the
-  basis an ask answers and five seconds; a response landed by another
-  handle moves it; no daemon appears; while a round is open it answers
-  the round's one second.
+  basis an ask answers; a response landed by another handle moves it;
+  no daemon appears; what a click was refused for is in every answer
+  until one is accepted.
 - Browser checks in `tests/window.rs`:
   - a landing is drawn with no act: the ask carries none and wants the
     rows of the view; the changed row is drawn; the scroll offset, the
@@ -101,7 +107,9 @@ nothing.
     stands, rides the next ask, and the view is filled;
   - an automatic ask that failed is asked again at a later poll, and a
     page whose store stands still asks for no list;
-  - a click on Update fills the list with no other act.
+  - a click on Update fills the list with no other act;
+  - each request of the bar lost in turn: what stands meanwhile, and
+    after one reading the program's last answer alone.
 - `python3 -I tools/bothy.py check` passes; `git show --stat` of the
   build names no `Cargo.toml` and nothing under
   `crates/acquisition-protocol`, `-daemon`, `-client` or `-verbs/src`.
