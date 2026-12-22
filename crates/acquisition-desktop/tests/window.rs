@@ -3011,15 +3011,19 @@ fn reading(desk: &Desktop) -> (Value, String) {
 
 /// The page keeps to the idle pace after a round that is over: two and a
 /// half seconds on, it has started at most one ask of the round more than
-/// `before`, a reading, where an open round is read each second.
+/// `before`, a reading, where an open round is read each second; and it
+/// reads on, another reading following those.
 fn reads_at_the_idle_pace(page: &mut Page, before: &Value) {
     std::thread::sleep(std::time::Duration::from_millis(2500));
     let (now, before) = (started(page), before.as_array().expect("a list").len());
     let since = &now.as_array().expect("a list")[before..];
     assert!(
         since.len() <= 1 && since.iter().all(|ask| ask == "GET update"),
-        "the page read on after the round was over: {since:?}"
+        "the page kept an open round's pace after it was over: {since:?}"
     );
+    let next = before + since.len();
+    page.cdp.until(&format!("window.started.length > {next}"));
+    assert_eq!(started(page)[next], "GET update");
 }
 
 /// C232 and C187: a click on Update sends the address the page stands
@@ -3065,6 +3069,32 @@ fn the_refresh_draws_the_rounds_lines_and_its_button_is_stop_while_the_round_is_
     let (open, body) = reading(&desk);
     assert_eq!(open["open"], true, "{open}");
     assert!(open["progress"].is_string(), "{open}");
+    page.cdp.fulfil(&held, "application/json", body.as_bytes());
+    draws(&mut page, &open);
+
+    // a reading that fails while the round is open is said under its
+    // lines, the button still Stop, and is made again: answered, the
+    // lines are the round's alone
+    page.expects_wrong("ERR_CONNECTION_RESET");
+    let held = held_round(&mut page, &desk, "GET", "update");
+    page.cdp.fail(&held, "ConnectionReset");
+    let lines = refresh_lines(&open);
+    let lines = lines.as_array().expect("the round's lines");
+    page.cdp
+        .until(&format!("{REFRESH_DRAWN}.length === {}", lines.len() + 1));
+    let drawn = page.cdp.eval(REFRESH_DRAWN);
+    assert_eq!(&drawn.as_array().unwrap()[..lines.len()], &lines[..]);
+    assert!(
+        drawn[lines.len()][1]
+            .as_str()
+            .is_some_and(|said| said.contains("not answering")),
+        "{drawn}"
+    );
+    assert_eq!(
+        page.cdp.eval(&format!("{UPDATE}.textContent")),
+        json!("Stop")
+    );
+    let held = held_round(&mut page, &desk, "GET", "update");
     page.cdp.fulfil(&held, "application/json", body.as_bytes());
     draws(&mut page, &open);
 
@@ -3410,6 +3440,7 @@ fn a_click_refreshes_the_league_shown_and_no_older_answer_of_the_round_is_drawn(
     let stopping = next_round(&mut page);
     // every ask the page starts from here is one after Stop
     let after_stop = started(&mut page);
+    page.cdp.hold_no_more();
     page.cdp.let_go(&stopping);
     page.cdp
         .until(&format!("{UPDATE}.textContent === 'Update'"));
@@ -3601,16 +3632,16 @@ fn a_click_on_update_fills_the_list_with_no_other_act() {
 }
 
 /// What a click was refused for stands under the bar until the next
-/// click, whatever the page reads meanwhile, and as the very node it was,
-/// so a selection in the lines outlives each reading. That the program did
-/// not answer a reading is said until it answers one.
+/// click, whatever the readings do: through one that is answered, one that
+/// fails and the one after it, it is the very node it was, a selection in
+/// it kept.
 #[test]
-fn a_clicks_refusal_outlives_the_readings_and_no_answer_is_said_until_one_comes() {
+fn a_clicks_refusal_stands_until_the_next_click_whatever_the_readings_do() {
     let (_scratch, desk, mut page) = opened_holding("refusal", &[], 1000, 600);
     page.cdp.until(&format!("!{UPDATE}.disabled"));
-    page.cdp.eval(COUNT_STARTS);
     page.cdp.hold("*/update");
     page.expects_wrong("409 (Conflict)");
+    page.expects_wrong("ERR_CONNECTION_RESET");
     page.cdp.click(UPDATE);
     let click = held_round(&mut page, &desk, "POST", "update");
     page.cdp.let_go(&click);
@@ -3621,27 +3652,43 @@ fn a_clicks_refusal_outlives_the_readings_and_no_answer_is_said_until_one_comes(
         "window.line = document.querySelector('#refresh > div'); \
          getSelection().selectAllChildren(window.line); true",
     );
+    for fails in [false, true, false] {
+        let asked = rounds_asked(&mut page);
+        let reading = held_round(&mut page, &desk, "GET", "update");
+        if fails {
+            page.cdp.fail(&reading, "ConnectionReset");
+        } else {
+            page.cdp.let_go(&reading);
+        }
+        after_answer(&mut page, asked);
+        assert_eq!(
+            page.cdp.eval(&format!(
+                "[{REFRESH_DRAWN}, window.line === document.querySelector('#refresh > div'), \
+                  getSelection().toString()]"
+            )),
+            json!([refused, true, refused[0][1]]),
+            "a reading touched the refusal (it failed: {fails})"
+        );
+    }
+}
 
-    let asked = rounds_asked(&mut page);
-    let reading = held_round(&mut page, &desk, "GET", "update");
-    page.cdp.let_go(&reading);
-    after_answer(&mut page, asked);
-    assert_eq!(
-        page.cdp.eval(
-            "[window.line === document.querySelector('#refresh > div'), getSelection().toString()]"
-        ),
-        json!([true, refused[0][1]]),
-        "a reading touched the refusal"
-    );
-
+/// A reading that fails is made again, the page's first too: its first
+/// lost as it loads, with no round open and no click, nothing is said, the
+/// page reads again by itself, and what landed meanwhile is asked for.
+#[test]
+fn a_first_reading_that_fails_says_nothing_and_is_made_again() {
+    let (scratch, desk, mut page) =
+        opened_holding("firstread", &["--league", "Standard"], 1000, 600);
     page.expects_wrong("ERR_CONNECTION_RESET");
-    let reading = held_round(&mut page, &desk, "GET", "update");
-    page.cdp.fail(&reading, "ConnectionReset");
-    page.cdp.until(&format!(
-        "{REFRESH_DRAWN}[0][1] !== {}",
-        json!(refused[0][1])
-    ));
-    let reading = held_round(&mut page, &desk, "GET", "update");
-    page.cdp.let_go(&reading);
-    page.cdp.until(&format!("{REFRESH_DRAWN}.length === 0"));
+    page.cdp.hold("*/update");
+    page.cdp.call("Page.reload", json!({}));
+    let first = held_round(&mut page, &desk, "GET", "update");
+    page.cdp.fail(&first, "ConnectionReset");
+    page.cdp.until(&format!("!{UPDATE}.disabled"));
+    assert_eq!(page.cdp.eval(REFRESH_DRAWN), json!([]));
+    page.cdp.eval(COUNT_STARTS);
+    harness::land_bulk(&scratch.0, "b0000", "Landed");
+    let again = held_round(&mut page, &desk, "GET", "update");
+    page.cdp.let_go(&again);
+    page.cdp.until("window.asks === 1");
 }

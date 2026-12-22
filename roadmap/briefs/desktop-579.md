@@ -64,9 +64,14 @@ nothing.
 6. **A view scrolled while an ask flies is looked at again once its
    answer is drawn**: the answer's rows are those of the view as it was
    when the ask was sent.
-7. **A click's refusal stands until the next click's answer.** Polls now
-   go on after it, and "until the next answer" would give it five
-   seconds. That the program does not answer stands until it does.
+7. **A reading touches no word of a click's, and one that fails is made
+   again.** What a click was refused for, that the program did not answer
+   it included, stands until the next click's answer: no reading replaces
+   it, hides it or clears it. A failed reading, the page's first too, is
+   made again at the pace of the last answer, the idle one before any. It
+   is said only while a round is open and no click's words stand, and only
+   until the next reading: then a person waits on lines that stand still.
+   With no round open it says nothing.
 
 ## Find first
 

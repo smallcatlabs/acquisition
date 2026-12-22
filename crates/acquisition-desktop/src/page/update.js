@@ -10,13 +10,17 @@
 // drawn with no change here; its button reads Stop while the document
 // says the round is `open` and Update otherwise; it hands the basis to
 // the asker, which asks again where the store moved past what the page
-// shows; and it reads again when `again` says, and never else. It reads
+// shows; and it reads again when `again` says, and never else, a reading
+// that fails as one that is answered. It reads
 // once as it starts, so a reload draws the round the program holds;
 // before any click there is no round, and nothing is drawn. Lines equal
 // to those drawn are left as they stand, so a selection in them stays.
 //
-// A click's refusal stands under the lines until the next click's answer;
-// that the program does not answer, until it does.
+// What a click was refused for stands under the lines until the next
+// click's answer, and no reading touches it. A reading that fails is said
+// there only while a round is open, whose lines then stand still, and only
+// until the next reading; with none open nobody waits on it, and it says
+// nothing.
 // Its asks go through the asker, which alone speaks to the program.
 //
 // Update is clickable, and a click on it is sent, only while what the
@@ -33,9 +37,11 @@
   // the round's document, and the lines drawn, as text
   let round = {};
   let written = '[]';
-  // the program's last refusal, or that it does not answer
-  let refusal = null;
-  let again = null;
+  // the words the last click was refused in, null where it was not
+  let refused = null;
+  // the seconds to the next reading: the program's word, and until its
+  // first the idle pace
+  let again = 5;
   let timer = null;
   // the round is not read yet, or a click on the button is unanswered
   let unanswered = true;
@@ -44,9 +50,12 @@
   let sent = 0;
   let passed = 0;
 
-  function draw() {
+  // the round's lines, and under them the last click's refusal or else
+  // `lost`, the words of a reading that failed
+  function draw(lost) {
     const texts = Object.entries(round).filter(([, text]) => typeof text === 'string');
-    if (refusal) texts.push(['refused', refusal.words]);
+    const under = refused ?? lost;
+    if (under !== null) texts.push(['refused', under]);
     if (JSON.stringify(texts) !== written) {
       written = JSON.stringify(texts);
       lines.replaceChildren(...texts.map(([key, text]) => {
@@ -61,13 +70,12 @@
     unanswered = false;
     clickable();
     clearTimeout(timer);
-    timer = again === null ? null : setTimeout(read, again * 1000);
+    timer = setTimeout(read, again * 1000);
   }
 
   // an ask of the round, `click` where a person made it: its answer, or
-  // the words of a refusal under the lines drawn before, drawn where it
-  // passes every answer drawn and every click since. A refusal the program
-  // made has a kind; where the program does not answer there is none
+  // the words it failed in under the lines drawn before, drawn where it
+  // passes every answer drawn and every click since
   function ask(answer, click) {
     if (click) passed = sent;
     sent += 1;
@@ -75,14 +83,12 @@
     answer.then(({ ok, body }) => {
       if (mine <= passed) return;
       passed = mine;
-      if (!ok) {
-        refusal = body;
-      } else {
+      if (ok) {
         round = body.round ?? {};
         again = body.again;
-        if (click || refusal?.kind === undefined) refusal = null;
       }
-      draw();
+      if (click) refused = ok ? null : body.words;
+      draw(!ok && round.open ? body.words : null);
       if (ok && body.basis !== undefined) Asker.stands(body.basis);
     });
   }
