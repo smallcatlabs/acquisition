@@ -30,8 +30,8 @@
 # It also refuses a push to `main` that adds a step's close which does not
 # name its reviews, by the commit-msg hook's own rule
 # (`unreviewed-closes`): `git commit-tree` runs no hook, and commits are
-# made again with it here. Only what the push adds to a tip this clone
-# holds is read, since a close older than the rule is history.
+# made again with it here. Only what the push adds is read, since a close
+# older than the rule is history; a push that makes `main` anew is not.
 # Enable with: git config core.hooksPath .githooks
 
 remote="$1"
@@ -43,16 +43,16 @@ q() {
     *) printf '%s' "$1" ;;
   esac
 }
-shallow=$(git rev-parse --is-shallow-repository 2>/dev/null)
+shallow=$(git rev-parse --is-shallow-repository)
 bad=''
 ways=''
 closes=''
 while read -r local_ref local_sha remote_ref remote_sha; do
   [ "$remote_ref" = refs/heads/main ] || continue
   zero_only "$local_sha" && continue  # a deletion carries no commit
-  if [ "$shallow" = true ]; then
+  if [ "$shallow" != false ]; then
     {
-      echo "pre-push: main takes no commit whose committer is Claude, and this clone is shallow: it cannot read every commit this push to main carries."
+      echo "pre-push: main takes no commit whose committer is Claude, and this clone is shallow, or git could not say that it is not: it may not read every commit this push to main carries."
       echo "Fetch the whole history, then push again:"
       echo
       echo "  git fetch --unshallow $(q "$remote")"
@@ -72,11 +72,16 @@ while read -r local_ref local_sha remote_ref remote_sha; do
   found=$("$(dirname "$0")/claude-committers" "$range")
   case $? in
     0)
-      [ -n "$base" ] || continue
+      zero_only "$remote_sha" && continue  # a new main: its closes may be older than the rule
+      if [ -z "$base" ]; then
+        echo "pre-push: a step's close names its outside reviews, and this clone could not read the remote's main to tell which commits this push adds: run git fetch $(q "$remote"), then push again." >&2
+        exit 1
+      fi
       found=$("$(dirname "$0")/unreviewed-closes" "$range")
       case $? in
         0) ;;
-        1) closes="$closes$found
+        1) closes="${closes}from ${local_ref#refs/heads/}:
+$found
 " ;;
         *)
           echo "pre-push: a step's close names its outside reviews, and the commits this push adds to main could not be read for them, for the reason printed above. Put that right, then push again." >&2
@@ -116,9 +121,9 @@ done
 
 if [ -n "$closes" ]; then
   {
-    echo "pre-push: a step's close names its outside reviews, and this push to main carries one that does not:"
+    echo "pre-push: a step's close names its outside reviews, and this push to main carries a close that does not:"
     printf '%s' "$closes"
-    echo "Write that commit's message again with the line (git commit --amend where it is the last commit), then push again."
+    echo "Write that commit's message again with the line, on the branch it was pushed from, then push again."
   } >&2
 fi
 [ -z "$bad$closes" ] && exit 0

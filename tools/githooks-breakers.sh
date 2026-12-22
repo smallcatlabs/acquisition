@@ -23,8 +23,9 @@
 # (`GIT_CONFIG_GLOBAL`), so a signing key or a global hooks path changes
 # nothing here. Run it when a hook changes; CI runs it beside the gate.
 set -uo pipefail
+self=$(cd "$(dirname "$0")" && pwd)/$(basename "$0")
 hooks=$(cd "$(dirname "$0")/../.githooks" && pwd) || exit 2
-scratch=$(mktemp -d "${TMPDIR:-/tmp}/acq-githooks-breakers.XXXXXX") || exit 2
+scratch=$(mktemp -d "${TMPDIR:-/tmp}/acq-githooks-breakers.XXXXXX") && scratch=$(cd "$scratch" && pwd) || exit 2
 trap 'rm -rf "$scratch"' EXIT
 # No case's git reads or writes this tree: the script leaves it here, and
 # the variables that would point git back at it are unset.
@@ -62,6 +63,15 @@ start() {
   printf 'FAIL    %-52s its scratch repository was not made: %s\n' "$1" "$(head -c 200 "$scratch/setup.err")"
   failed=$((failed+1)); return 1
 }
+# A PATH ($SHIM) whose utilities count their calls in $CALLS and fail the
+# one numbered $FAIL_AT, saying nothing on stdout.
+export SHIM=$scratch/shim
+mkdir "$SHIM"
+for u in git grep sed awk cat mktemp mv dirname env; do
+  printf '#!/bin/bash\ni=1; until "%s" "$CALLS/$i" 2>/dev/null; do i=$((i+1)); done\n((i != FAIL_AT)) || { echo "%s $*" >"$CALLS.failed"; exit 2; }\nexec "%s" "$@"\n' \
+    "$(command -v mkdir)" "$u" "$(command -v "$u")" >"$SHIM/$u"
+done
+chmod +x "$SHIM"/*
 clip() { python3 -Ic 'import sys; print(sys.stdin.readline().rstrip("\n")[:90])'; }
 # run_case <name> <refused|landed> <who: agent, agent-empty, person> <shell command> [<line the message must hold>...]
 # A commit's command makes its own change first: the fixture leaves none.
@@ -94,6 +104,12 @@ run_case() {
   fi
 }
 nl=$'\n'
+
+# With --one, a single case: what the last section runs from elsewhere.
+if [[ ${1-} == --one ]]; then
+  run_case 'a commit -m' refused agent 'echo x >>f && git commit -qam "a change"'
+  ((failed == 0)); exit
+fi
 
 echo '== an agent'"'"'s shell: a commit naming no assistant is refused (C184)'
 run_case 'a commit -m'                                    refused agent       'echo x >>f && git commit -qam "a change"'
@@ -188,6 +204,7 @@ push_case() {
     [[ $after == "$before" ]] || wrong+=" the remote's $ref moved;"
     [[ $out == *"$REFUSAL"* ]] || wrong+=' the refusal did not name the rule;'
     [[ $out == *"$way"* ]] || wrong+=" the refusal did not print the way on ($way);"
+    [[ $out != *--amend* ]] || wrong+=' it offered an amend, which edits whatever is checked out;'
     [[ $way == 'git rebase --force-rebase' || $out != *'git rebase'* ]] || wrong+=' it offered a rebase;'
   else
     ((status == 0)) || wrong+=" it exited $status;"
@@ -234,6 +251,7 @@ PUSH_TREE='c=$(git commit-tree -p HEAD -m "close: a step" -m "$line" -m "Step: a
 push_case 'a close by commit-tree naming no review'       refused refs/heads/main "line=reviewed && $PUSH_TREE git push -q origin main" true 'Review: <sha>'
 push_case 'the refusal names the close'                   refused refs/heads/main "line=reviewed && $PUSH_TREE git push -q origin main" true ' close: a step'
 push_case 'an unnamed close under a later commit'         refused refs/heads/main "line=reviewed && $PUSH_TREE echo x >>f && git commit -qam after && git push -q origin main" true ' close: a step'
+push_case 'a close on main, pushed from another checkout'  refused refs/heads/main "line=reviewed && $PUSH_TREE git checkout -q side && git push -q origin main" true 'from main'
 push_case 'a close by commit-tree naming its review'      landed  refs/heads/main "$SAVE && line=\"Review: \$(git rev-parse HEAD)\" && $PUSH_TREE git push -q origin main"
 push_case 'a push whose messages cannot be read'          refused refs/heads/main 'echo x >>f && git commit -qam "a person" && TMPDIR=/nonexistent git push -q origin main' true 'could not be read'
 
@@ -276,12 +294,48 @@ TREE_CLOSE='c=$(git commit-tree -p HEAD -m "close: a step" -m "$line" -m "Step: 
 check_case 'a close by commit-tree naming no review'       unnamed  "line=reviewed && $TREE_CLOSE HEAD \$c"
 check_case 'a close by commit-tree naming its review'      clean    "$SAVE && line=\"Review: \$(git rev-parse HEAD)\" && $TREE_CLOSE HEAD \$c"
 check_case 'a close naming itself, by an amend'            unnamed  "$SAVE && git commit -q --amend -m \"close: a step${nl}${nl}Review: \$(git rev-parse HEAD)$STEP\" && \"\$CHECK\" HEAD~1 HEAD"
-# A git that fails one command ($GIT_FAIL, its first words) and is git otherwise.
-mkdir "$scratch/shim" && printf '#!/bin/sh\ncase "$*" in "$GIT_FAIL"*) echo staged failure >&2; exit 128 ;; esac\nexec "%s" "$@"\n' "$(command -v git)" >"$scratch/shim/git" && chmod +x "$scratch/shim/git"
-export SHIM=$scratch/shim
-check_case 'the push'"'"'s commits cannot be listed'            unread   "PATH=\$SHIM:\$PATH GIT_FAIL=rev-list \"\$CHECK\" HEAD~1 HEAD"
-check_case 'a commit'"'"'s message cannot be read'              unread   "PATH=\$SHIM:\$PATH GIT_FAIL='log -1' \"\$CHECK\" HEAD~1 HEAD"
 check_case 'before is zeros: older closes are not read'    clean    "line=reviewed && $TREE_CLOSE 0000000000000000000000000000000000000000 \$c"
+
+# ---- a read that fails is a refusal -------------------------------------
+# fault_case <name> <fixture command> <command that must fail>
+# The command is run again and again, its utilities' calls failing one at
+# a time, until a run has no call left to fail; not one run may exit 0. So
+# a read whose failure passes for "nothing to refuse" is found wherever it
+# is written.
+fault_case() {
+  local name=$1 pre=$2 cmd=$3 i=0 out status wrong=''
+  start "$name" "$pre" || return
+  while ((i < 200)); do
+    i=$((i+1)); export CALLS=$repo.calls$i; mkdir "$CALLS"
+    out=$(PATH=$SHIM:$PATH FAIL_AT=$i bash -c "$cmd" 2>&1); status=$?
+    ((status != 0)) || wrong+="${nl}          passed where this failed: $(cat "$CALLS.failed" 2>/dev/null || echo nothing)"
+    [[ -d $CALLS/$i ]] || break
+  done
+  ((i > 1 && i < 200)) || wrong+=" it met $((i-1)) calls;"
+  if [[ -z $wrong ]]; then printf 'ok      %-52s refused: each of %d calls failed in turn\n' "$name" $((i-1)); pass=$((pass+1))
+  else printf 'FAIL    %-52s %s\n' "$name" "$wrong"; failed=$((failed+1)); fi
+}
+TREE='git commit-tree -p HEAD "HEAD^{tree}" -m "close: a step"'
+UNNAMED="git update-ref refs/heads/main \$($TREE -m 'Step: a-step')"
+MISNAMED="git update-ref refs/heads/main \$($TREE -m \"Review: \$(git rev-parse HEAD)\" -m 'Step: a-step')"
+CLAUDES="echo x >>f && $CLOUD git commit -qam 'a cloud change'"
+SHALLOW='git clone -q --depth 1 "file://$PWD" s'
+ZEROS=0000000000000000000000000000000000000000
+PUSHED='printf "refs/heads/main %s refs/heads/main %s\n" $(git rev-parse HEAD HEAD~1) >pushed'
+
+echo '== a read that fails is a refusal'
+fault_case 'commit-msg: a close naming no review'          "printf 'close\n\nStep: a-step\n' >m" "cp m m2 && '$hooks/commit-msg' m2"
+fault_case 'commit-msg: a close naming one that saved none' "printf 'close\n\nReview: %s\nStep: a-step\n' \$(git rev-parse HEAD) >m" "cp m m2 && '$hooks/commit-msg' m2"
+fault_case 'pre-push: a close naming no review'            "$UNNAMED && $PUSHED" "'$hooks/pre-push' origin url <pushed"
+fault_case 'pre-push: a close naming one that saved none'  "$MISNAMED && $PUSHED" "'$hooks/pre-push' origin url <pushed"
+fault_case 'pre-push: a Claude committer'                  "$CLAUDES && $PUSHED" "'$hooks/pre-push' origin url <pushed"
+fault_case 'pre-push: a shallow clone'                     "$SHALLOW && printf 'refs/heads/main %s refs/heads/main $ZEROS\n' \$(git rev-parse HEAD) >pushed" "cd s && '$hooks/pre-push' origin url <../pushed"
+fault_case 'CI: a close naming no review'                  "$UNNAMED" "'$checker' HEAD~1 HEAD"
+fault_case 'CI: a close naming one that saved none'        "$MISNAMED" "'$checker' HEAD~1 HEAD"
+fault_case 'CI: a Claude committer'                        "$CLAUDES" "'$checker' HEAD~1 HEAD"
+fault_case 'CI: a shallow clone'                           "$SHALLOW" "cd s && '$checker' $ZEROS HEAD"
+fault_case 'CI: before is gone'                            true "'$checker' 1111111111111111111111111111111111111111 HEAD"
+fault_case 'CI: before is empty'                           true "'$checker' '' HEAD"
 
 # The check runs only where a workflow runs it: Committer, on each push
 # to main, with the push's before and after, reading the whole history.
@@ -306,6 +360,14 @@ for f in $(compgen -A function | grep '_case$'); do
   if [[ $out == FAIL*'was not made'* && $out != *RAN* ]]; then printf 'ok      %-52s stops\n' "$f with no scratch repository"; pass=$((pass+1))
   else printf 'FAIL    %-52s went on:\n%s\n' "$f with no scratch repository" "$out"; failed=$((failed+1)); fi
 done
+
+# Run with a relative TMPDIR, the script finds its scratch directory after
+# it has left the one it started in, and removes it.
+mkdir "$scratch/rel"
+out=$(cd "$scratch/rel" && TMPDIR=. "$self" --one 2>&1); status=$?
+left=$(ls -A "$scratch/rel")
+if ((status == 0)) && [[ -z $left ]]; then printf 'ok      %-52s works and is removed\n' 'a relative TMPDIR'; pass=$((pass+1))
+else printf 'FAIL    %-52s exit %d, left "%s", got:\n%s\n' 'a relative TMPDIR' "$status" "$left" "$out"; failed=$((failed+1)); fi
 
 echo
 printf '%d ok, %d failed\n' "$pass" "$failed"

@@ -17,8 +17,12 @@ found=0
 for c in $commits; do
   git log -1 --format=%B "$c" >"$msg" || exit 2
   # CLAUDECODE unset: whether a commit names its assistant is not asked here.
-  why=$(unset CLAUDECODE; "$(dirname "$0")/commit-msg" "$msg" "$c^" 2>&1) && continue
-  found=1
+  why=$(unset CLAUDECODE; "$(dirname "$0")/commit-msg" "$msg" "$c^" 2>&1)
+  case $? in
+    0) continue ;;
+    1) found=1 ;;
+    *) printf '%s\n' "$why" >&2; exit 2 ;;
+  esac
   git log -1 --format='  %h %s' "$c" || exit 2
   printf '%s\n' "$why"
 done

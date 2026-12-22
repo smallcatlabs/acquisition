@@ -13,7 +13,7 @@
 log=$(git log --format='%H%x09%cn <%ce>%x09%s' "$@") || exit 2
 found=$(printf '%s\n' "$log" | awk -F '\t' '
   NF { c = $2; lc = tolower(c) }
-  lc ~ /^claude[ <]/ || lc ~ /@anthropic\.com>$/ { print "  " substr($1, 1, 12) "  committer " c "  " $3 }')
+  lc ~ /^claude[ <]/ || lc ~ /@anthropic\.com>$/ { print "  " substr($1, 1, 12) "  committer " c "  " $3 }') || exit 2
 [ -n "$found" ] || exit 0
 printf '%s\n' "$found"
 exit 1

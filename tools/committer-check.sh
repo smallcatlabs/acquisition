@@ -17,7 +17,8 @@
 # It then reports a step's close that names no outside review, by the
 # commit-msg hook's own rule (`.githooks/unreviewed-closes`), for a close
 # made where no hook ran. A close older than the rule is history, so
-# this reads only a push whose `before` the clone holds.
+# a push that makes `main` anew is not read for this, and one whose
+# `before` this clone does not hold fails.
 set -uo pipefail
 # The repository read is the one the check runs in; the matcher is this
 # tree's.
@@ -25,14 +26,14 @@ hooks=$(cd "$(dirname "$0")/.." && pwd)/.githooks
 matcher=$hooks/claude-committers
 if (($# != 2)); then echo "usage: tools/committer-check.sh <before> <after>" >&2; exit 2; fi
 before=$1 after=$2
-if [[ $(git rev-parse --is-shallow-repository) == true ]]; then
-  echo "committer-check: this clone is shallow and cannot read every commit the push carries; check out the whole history (fetch-depth: 0)"
+if [[ $(git rev-parse --is-shallow-repository) != false ]]; then
+  echo "committer-check: this clone is shallow, or git could not say that it is not, and cannot read every commit the push carries; check out the whole history (fetch-depth: 0)"
   exit 2
 fi
 if [[ $before == *[!0]* ]] && git cat-file -e "$before^{commit}" 2>/dev/null; then
-  range="$before..$after" closes=$range
+  range="$before..$after"
 else
-  range=$after closes=''
+  range=$after
 fi
 found=$("$matcher" "$range")
 case $? in
@@ -45,13 +46,14 @@ case $? in
   *) echo "committer-check: git could not read every commit in $range; nothing is passed as clean"; exit 2 ;;
 esac
 
-[[ -n $closes ]] || { echo "note    closes       the push's before is not in this clone, so no close was read for its reviews"; exit 0; }
-found=$("$hooks/unreviewed-closes" "$closes")
+if [[ $before =~ ^0+$ ]]; then echo "note    closes       a new main: no close was read for its reviews, since one may be older than the rule"; exit 0; fi
+if [[ $range == "$after" ]]; then echo "committer-check: the push's before is not in this clone, so its closes could not be read for their reviews; nothing is passed as clean"; exit 2; fi
+found=$("$hooks/unreviewed-closes" "$range")
 case $? in
-  0) echo "ok      closes       every step's close in $closes names its reviews, or why it has none"; exit 0 ;;
+  0) echo "ok      closes       every step's close in $range names its reviews, or why it has none"; exit 0 ;;
   1)
     echo "CLOSE   main took a step's close that does not name its reviews, made where no hook ran:"
     printf '%s\n' "$found"
     exit 1 ;;
-  *) echo "committer-check: the commits in $closes could not all be read for their reviews; nothing is passed as clean"; exit 2 ;;
+  *) echo "committer-check: the commits in $range could not all be read for their reviews; nothing is passed as clean"; exit 2 ;;
 esac
