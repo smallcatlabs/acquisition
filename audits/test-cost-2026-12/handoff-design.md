@@ -226,3 +226,76 @@ instant the runner names.
   cases'.
 - `ideas.md`, open: the harness is compiled once in every crate that
   includes it. The format does not change that.
+
+## After the design note
+
+`design-worlds-and-cases.md` is plan step 3.3, written 2026-12-22 by a
+session that built nothing. It recommends: adopt for search; keep one
+reader and let the process tests' shared world be a file it reads;
+build no case files for the CLI now. What follows is for whoever next
+brings `plan.md` and `ideas.md` up to date. Neither was edited.
+
+**Into `plan.md`.**
+
+- 3.2 and 3.3 are done. Search passed. The frontends failed the rule
+  as written, and by the fairer count are "not shown".
+- The stop rule must say which lines it counts. The trial's two bases
+  gave 6% and 34% for one change. Wording offered: "the tests
+  converted, the Rust that built their worlds, and every line added to
+  read or run them, named before converting; lines of code, with the
+  data's lines beside them."
+- 3.4, the order: search, file by file, each its own step under that
+  rule. Two more stops are offered: a new word of the format that
+  fewer than three rows use stays Rust, and an assertion with no row
+  stops the file. The shared world as a file goes with the first
+  search step or just after it. CLI case files leave the order until
+  one of the two pieces of evidence the note names (a count by script
+  of the CLI's plain command tests; the times).
+- Section 5, the owner's: the design moves no boundary of his (no
+  product code, no dependency edge, no new crate). Three things reach
+  him at landing: the recommendation itself; the pins of C102 and
+  C107, which must name the case file; one line in `tools/bothy.py`,
+  so `show` finds a ruling cited in a case file.
+- Section 6, not known: how a row's failure reads to an agent is
+  answered by its text and not by use; what a converted file costs to
+  build waits on the times below.
+
+**Into `ideas.md`, section 3.** Idea 4 was tried on two consumers;
+this file and the design note are its evidence.
+
+**Into `ideas.md`, section 4,** what held up against the code:
+
+- A count over whole files measures the neighbours: 83% of the
+  frontends' "before" was never in scope.
+- A converted table is one test to the test runner: 26 became 3.
+- A ruling's *Pinned:* can name a row today. It was tried: the check
+  passes on a row's name and fails on a name no row has. The check
+  also passes on a pin whose file no longer holds the property, as
+  C102 and C107 are on this branch.
+- In the CLI a golden transcript is already a case file that lacks its
+  world and its unrecorded commands. Nine of ten tests ran commands
+  whose words they did not record.
+- The rows hold what their tests held, and no more: no route followed,
+  no answer held to the reference.
+
+**Into `ideas.md`, section 5,** open, each small:
+
+- An agent that did not write the rows maps the old file's 141
+  assertions to the checks that hold them.
+- Two fresh agents read kept failures, the rows' and the Rust's.
+- The table is timed with routes followed and with its asks held.
+- The times.
+
+**Two things the sections above do not say.**
+
+- Two conversions say less than their tests did: `auth status`
+  (starts with, on stdout, is now holds, on either stream) and a row's
+  age (ends the `total` line is now ends some line). No planted fault
+  probes either.
+- The planted faults' whole outputs are kept outside the repository,
+  under `~/.cache/acq-investigation/worlds-trial/`. The design note
+  quotes two of them. They are gone if that directory is cleared.
+
+**Times.** Not yet measured when the note was written. Its section 11
+has the table they go in, and says which of its conclusions they could
+change.
