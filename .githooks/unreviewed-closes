@@ -1,0 +1,25 @@
+#!/bin/sh
+# unreviewed-closes <revision range>... — the commit-msg hook's rule for a
+# step's close (its comment has the rule) over commits already made, read
+# by the pre-push hook and by CI's committer check
+# (`tools/committer-check.sh`). It runs the hook itself on each commit's
+# message, with the commit's parent as the history the reviews stand in.
+# git never runs this file: it is no hook's name.
+#
+# It prints each close the hook refuses, with the hook's words, and exits
+# 1 when it printed any, 0 when none, and 2 when it could not read a
+# commit: a push that cannot be read is never passed as clean.
+
+commits=$(git rev-list --reverse "$@") || exit 2
+msg=$(mktemp) || exit 2
+trap 'rm -f "$msg"' EXIT
+found=0
+for c in $commits; do
+  git log -1 --format=%B "$c" >"$msg" || exit 2
+  # CLAUDECODE unset: whether a commit names its assistant is not asked here.
+  why=$(unset CLAUDECODE; "$(dirname "$0")/commit-msg" "$msg" "$c^" 2>&1) && continue
+  found=1
+  git log -1 --format='  %h %s' "$c" || exit 2
+  printf '%s\n' "$why"
+done
+exit $found

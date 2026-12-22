@@ -22,9 +22,13 @@
 # (`GIT_CONFIG_GLOBAL`), so a signing key or a global hooks path changes
 # nothing here. Run it when a hook changes; CI runs it beside the gate.
 set -uo pipefail
-hooks=$(cd "$(dirname "$0")/../.githooks" && pwd)
-scratch=$(mktemp -d "${TMPDIR:-/tmp}/acq-githooks-breakers.XXXXXX")
+hooks=$(cd "$(dirname "$0")/../.githooks" && pwd) || exit 2
+scratch=$(mktemp -d "${TMPDIR:-/tmp}/acq-githooks-breakers.XXXXXX") || exit 2
 trap 'rm -rf "$scratch"' EXIT
+# No case's git reads or writes this tree: the script leaves it here, and
+# the variables that would point git back at it are unset.
+unset $(git rev-parse --local-env-vars)
+cd "$scratch" || exit 2
 export GIT_CONFIG_GLOBAL=$scratch/gitconfig GIT_CONFIG_NOSYSTEM=1
 : >"$GIT_CONFIG_GLOBAL"
 unset CLAUDECODE GIT_EDITOR   # each case sets what it needs
@@ -38,7 +42,7 @@ HUMAN='Co-Authored-By: A Person <person@example.com>'
 # person's shell; the case runs in it.
 n=0
 fresh() {
-  n=$((n+1)); repo=$scratch/r$n
+  n=$((n+1)); export repo=$scratch/r$n
   git init -q -b main "$repo" && cd "$repo" &&
     git config user.name breaker && git config user.email breaker@example.com &&
     git config core.hooksPath "$hooks" &&
@@ -49,15 +53,21 @@ fresh() {
 
 # ---- the harness -----------------------------------------------------------
 pass=0; failed=0
+# start <name> [<command that finishes the fixture>]: every case function's
+# first line, with `|| return`. It leaves the shell in a fresh repository
+# ($repo), or counts the case failed and nothing else of it runs.
+start() {
+  { fresh && bash -c "${2:-true}"; } >"$scratch/setup.err" 2>&1 && return
+  printf 'FAIL    %-52s its scratch repository was not made: %s\n' "$1" "$(head -c 200 "$scratch/setup.err")"
+  failed=$((failed+1)); return 1
+}
 clip() { python3 -Ic 'import sys; print(sys.stdin.readline().rstrip("\n")[:90])'; }
 # run_case <name> <refused|landed> <who: agent, agent-empty, person> <shell command> [<line the message must hold>...]
 # A commit's command makes its own change first: the fixture leaves none.
 run_case() {
   local name=$1 want=$2 who=$3 cmd=$4; shift 4
   local out status before after msg wrong=''
-  if ! fresh >"$scratch/setup.err" 2>&1; then
-    printf 'FAIL    %-52s the scratch repository was not made: %s\n' "$name" "$(head -c 200 "$scratch/setup.err")"; failed=$((failed+1)); return
-  fi
+  start "$name" || return
   before=$(git rev-parse HEAD)
   case $who in
     agent)       out=$(CLAUDECODE=1 bash -c "$cmd" 2>&1); status=$? ;;
@@ -115,7 +125,7 @@ HIST="$SAVE && saved=\$(git rev-parse HEAD) && echo o >>f && git commit -qam oth
 close_case() {
   local name=$1 want=$2 body=$3 says=${4-} cmd=${5:-'git commit -qm "$m"'}
   local out status wrong=''
-  fresh >/dev/null 2>&1
+  start "$name" || return
   out=$(bash -c "$HIST || exit 9; m=\"close: a step${nl}${nl}$body\"; b=\$(git rev-parse HEAD); $cmd; s=\$?; [[ \$(git rev-parse HEAD) == \$b ]] && echo UNMOVED; exit \$s" 2>&1); status=$?
   if [[ $want == refused ]]; then
     ((status != 0 && status != 9)) || wrong+=" it exited $status;"
@@ -143,9 +153,13 @@ close_case 'neither'                                      refused "Reviewed cold
 close_case 'No review: with no reason'                    refused "No review:$STEP" 'It has no Review: line'
 close_case 'a sha that is no commit'                      refused "Review: 1234567$STEP" 'Review: 1234567 names no commit'
 close_case 'a name that moves, not a sha'                 refused "Review: HEAD~1$STEP" 'Review: HEAD~1 names no commit'
+close_case 'a branch whose name is hex, not a commit id'  refused "Review: deadbeef$STEP" 'names no commit' 'git branch deadbeef "$saved" && git commit -qm "$m"'
+close_case 'an abbreviated commit id'                     landed  "Review: \${saved:0:9}$STEP"
 close_case 'a review HEAD does not reach'                 refused "Review: \$aside$STEP" 'is not an earlier commit of this history'
 close_case 'a commit that saved no review'                refused "Review: \$other$STEP" 'added no file under roadmap/reviews/'
 close_case 'one good review and one bad'                  refused "Review: \$saved${nl}Review: \$other$STEP" 'added no file under roadmap/reviews/'
+close_case 'one good review and an empty line after it'   refused "Review: \$saved${nl}Review:$STEP" 'names no commit'
+close_case 'one good review and an empty line before it'  refused "Review:${nl}Review: \$saved$STEP" 'names no commit'
 close_case 'an amend into a close that names none'        refused "$STEP" 'It has no Review: line' 'git commit -q --amend -m "$m"'
 close_case 'a cherry-pick of a close whose review moved'  refused "Review: \$aside$STEP" 'is not an earlier commit of this history' 'c=$(git commit-tree -p HEAD -m "$m" "$(git write-tree)") && git reset -q --hard && git cherry-pick "$c"'
 close_case 'a rebase of a close whose review moved'       refused "Review: \$aside$STEP" 'is not an earlier commit of this history' 'git reset -q --hard && git checkout -q side && echo c >h && git add h && git commit -qm "$m" && git rebase -q --onto "$other~2" side~2 side; s=$?; [[ $(git log -1 --format=%s) == "a review" ]] && b=$(git rev-parse HEAD); (exit $s)'
@@ -163,9 +177,7 @@ CLOUD='GIT_COMMITTER_NAME=Claude GIT_COMMITTER_EMAIL=noreply@anthropic.com'
 push_case() {
   local name=$1 want=$2 ref=$3 cmd=$4 pre=${5:-true} way=${6:-git rebase --force-rebase}
   local out status before after local_tip wrong=''
-  if ! { fresh && git init -q --bare "$repo.git" && git remote add origin "$repo.git" && git push -q origin main && bash -c "$pre"; } >"$scratch/setup.err" 2>&1; then
-    printf 'FAIL    %-52s the scratch remote was not made: %s\n' "$name" "$(head -c 200 "$scratch/setup.err")"; failed=$((failed+1)); return
-  fi
+  start "$name" 'git init -q --bare "$repo.git" && git remote add origin "$repo.git" && git push -q origin main && '"$pre" || return
   before=$(git --git-dir="$repo.git" rev-parse -q --verify "$ref")
   out=$(bash -c "$cmd" 2>&1); status=$?
   after=$(git --git-dir="$repo.git" rev-parse -q --verify "$ref")
@@ -223,9 +235,7 @@ checker=$(cd "$(dirname "$hooks")" && pwd)/tools/committer-check.sh
 # check_case <name> <reported|clean|unread|unnamed> <shell command; $CHECK runs the check>
 check_case() {
   local name=$1 want=$2 cmd=$3 out status wrong=''
-  if ! fresh >"$scratch/setup.err" 2>&1; then
-    printf 'FAIL    %-52s the scratch repository was not made: %s\n' "$name" "$(head -c 200 "$scratch/setup.err")"; failed=$((failed+1)); return
-  fi
+  start "$name" || return
   out=$(CHECK=$checker bash -c "$cmd" 2>&1); status=$?
   case $want in
     reported) ((status == 1)) || wrong+=" it exited $status;"; [[ $out == *'COMMITTER main took a commit whose committer is Claude'* ]] || wrong+=' it did not name the rule;' ;;
@@ -255,6 +265,11 @@ TREE_CLOSE='c=$(git commit-tree -p HEAD -m "close: a step" -m "$line" -m "Step: 
 check_case 'a close by commit-tree naming no review'       unnamed  "line=reviewed && $TREE_CLOSE HEAD \$c"
 check_case 'a close by commit-tree naming its review'      clean    "$SAVE && line=\"Review: \$(git rev-parse HEAD)\" && $TREE_CLOSE HEAD \$c"
 check_case 'a close naming itself, by an amend'            unnamed  "$SAVE && git commit -q --amend -m \"close: a step${nl}${nl}Review: \$(git rev-parse HEAD)$STEP\" && \"\$CHECK\" HEAD~1 HEAD"
+# A git that fails one command ($GIT_FAIL, its first words) and is git otherwise.
+mkdir "$scratch/shim" && printf '#!/bin/sh\ncase "$*" in "$GIT_FAIL"*) echo staged failure >&2; exit 128 ;; esac\nexec "%s" "$@"\n' "$(command -v git)" >"$scratch/shim/git" && chmod +x "$scratch/shim/git"
+export SHIM=$scratch/shim
+check_case 'the push'"'"'s commits cannot be listed'            unread   "PATH=\$SHIM:\$PATH GIT_FAIL=rev-list \"\$CHECK\" HEAD~1 HEAD"
+check_case 'a commit'"'"'s message cannot be read'              unread   "PATH=\$SHIM:\$PATH GIT_FAIL='log -1' \"\$CHECK\" HEAD~1 HEAD"
 check_case 'before is zeros: older closes are not read'    clean    "line=reviewed && $TREE_CLOSE 0000000000000000000000000000000000000000 \$c"
 
 # The check runs only where a workflow runs it: Committer, on each push
@@ -271,6 +286,15 @@ if [[ -f $wf ]]; then
 fi
 if [[ -z $wrong ]]; then printf 'ok      %-52s %s\n' 'the Committer workflow runs the check on main' 'present'; pass=$((pass+1))
 else printf 'FAIL    %-52s%s\n' 'the Committer workflow runs the check on main' "$wrong"; failed=$((failed+1)); fi
+
+# ---- the harness itself --------------------------------------------------
+# With no scratch repository, a case function reports and runs neither git
+# nor a shell command: each one here is called where `fresh` fails.
+for f in $(compgen -A function | grep '_case$'); do
+  out=$(fresh() { false; }; git() { echo RAN; }; bash() { echo RAN; }; "$f" "$f" landed person true true 2>&1)
+  if [[ $out == FAIL*'was not made'* && $out != *RAN* ]]; then printf 'ok      %-52s stops\n' "$f with no scratch repository"; pass=$((pass+1))
+  else printf 'FAIL    %-52s went on:\n%s\n' "$f with no scratch repository" "$out"; failed=$((failed+1)); fi
+done
 
 echo
 printf '%d ok, %d failed\n' "$pass" "$failed"

@@ -15,9 +15,9 @@
 # history git cannot read, fails the run: it is never passed as clean.
 #
 # It then reports a step's close that names no outside review, by the
-# commit-msg hook itself (`.githooks/commit-msg`, whose comment has the
-# rule), for a close made where no hook ran. A close older than the rule
-# is history, so this reads only a push whose `before` the clone holds.
+# commit-msg hook's own rule (`.githooks/unreviewed-closes`), for a close
+# made where no hook ran. A close older than the rule is history, so
+# this reads only a push whose `before` the clone holds.
 set -uo pipefail
 # The repository read is the one the check runs in; the matcher is this
 # tree's.
@@ -46,15 +46,12 @@ case $? in
 esac
 
 [[ -n $closes ]] || { echo "note    closes       the push's before is not in this clone, so no close was read for its reviews"; exit 0; }
-msg=$(mktemp); trap 'rm -f "$msg"' EXIT
-bad=0
-while read -r c; do
-  git log -1 --format=%B "$c" >"$msg"
-  # CLAUDECODE unset: whether a commit names its assistant is not asked here.
-  why=$(env -u CLAUDECODE "$hooks/commit-msg" "$msg" "$c^" 2>&1) || {
-    bad=1
-    printf 'CLOSE   %s\n%s\n' "$(git log -1 --format='%h %s' "$c")" "$why"
-  }
-done < <(git rev-list "$closes")
-((bad == 0)) && echo "ok      closes       every step's close in $closes names its reviews, or why it has none"
-exit $bad
+found=$("$hooks/unreviewed-closes" "$closes")
+case $? in
+  0) echo "ok      closes       every step's close in $closes names its reviews, or why it has none"; exit 0 ;;
+  1)
+    echo "CLOSE   main took a step's close that does not name its reviews, made where no hook ran:"
+    printf '%s\n' "$found"
+    exit 1 ;;
+  *) echo "committer-check: the commits in $closes could not all be read for their reviews; nothing is passed as clean"; exit 2 ;;
+esac
