@@ -95,6 +95,17 @@ pub(crate) fn offers_alike(mut by_tool: Value, mut by_cli: Value) -> (Value, Val
     (by_tool, by_cli)
 }
 
+/// A price refusal's offers as this surface sends them, what each `says`
+/// left out: those words are the verbs' golden's (`fixtures/place.txt`).
+fn sent(refusal: &Value) -> Value {
+    let mut offers = refusal["offers"].clone();
+    for offer in offers.as_array_mut().into_iter().flatten() {
+        let says = offer.as_object_mut().unwrap().shift_remove("says");
+        assert!(says.is_some_and(|s| s.is_string()), "{refusal}");
+    }
+    offers
+}
+
 /// Two receipts for one write offer one undo, each spelled by its surface
 /// — the tool's a request naming the tool it goes to where another's, the
 /// CLI's a command line — saying the same, or both none, `no_undo` then
@@ -719,7 +730,7 @@ fn each_pricing_write_is_the_receipt_the_cli_prints() {
     assert!(
         shown["error"]
             .as_str()
-            .is_some_and(|e| e.contains("it has a price row of its own at revision 1")),
+            .is_some_and(|e| e.contains("at revision 1")),
         "{shown}"
     );
     let (_, status) = tool(&mut mcp, "price_status", json!({}));
@@ -759,6 +770,11 @@ fn a_blind_replace_and_a_blind_clear_are_refused_naming_the_current_revision() {
         assert!(ok, "{view}");
         view["listing"]["manual"].clone()
     };
+    let names_revision_1 = |refusal: &Value| {
+        let said = refusal["error"].as_str().unwrap_or_default();
+        assert_eq!(refusal["revision"], json!(1), "{refusal}");
+        assert!(said.contains("`if_revision` 1"), "{refusal}");
+    };
     let before = shown(&mut mcp);
     assert_eq!(before["revision"], json!(1), "{before}");
     assert_eq!(
@@ -773,12 +789,7 @@ fn a_blind_replace_and_a_blind_clear_are_refused_naming_the_current_revision() {
         json!({ "target": "item/i-plain", "type": "skip" }),
     );
     assert!(!ok, "a blind replace landed: {refusal}");
-    let said = refusal["error"].as_str().unwrap_or_default();
-    assert!(
-        said.contains("item/i-plain has a price row of its own at revision 1")
-            && said.contains("names the revision it replaces (1)"),
-        "{refusal}"
-    );
+    names_revision_1(&refusal);
     assert_eq!(
         shown(&mut mcp),
         before,
@@ -787,12 +798,7 @@ fn a_blind_replace_and_a_blind_clear_are_refused_naming_the_current_revision() {
 
     let (ok, refusal) = tool(&mut mcp, "price_clear", json!({ "target": "item/i-plain" }));
     assert!(!ok, "a blind clear landed: {refusal}");
-    let said = refusal["error"].as_str().unwrap_or_default();
-    assert!(
-        said.contains("item/i-plain has a price row of its own at revision 1")
-            && said.contains("names the revision it replaces (1)"),
-        "{refusal}"
-    );
+    names_revision_1(&refusal);
     assert_eq!(shown(&mut mcp), before, "the refused clear changed the row");
 
     // A target with no row of its own: a clear says which nothing, as the
@@ -955,18 +961,12 @@ fn a_pricing_refusal_names_each_argument_in_the_requests_words() {
     assert!(!ok, "{refusal}");
     assert_eq!(refusal["kind"], "conflict", "{refusal}");
     let said = refusal["error"].as_str().unwrap_or_default();
+    assert!(said.contains("`if_revision` 1"), "{refusal}");
     assert_eq!(
-        said,
-        "item/i-plain has a price row of its own at revision 1: a write over it names the \
-         revision it replaces (1) with `if_revision` 1, never a row it has not read — its show \
-         reads it"
-    );
-    assert_eq!(
-        refusal["offers"][1],
+        sent(&refusal)[1],
         json!({
             "request": { "target": "item/i-plain", "account": USER,
                          "realm": "pc", "league": "Standard" },
-            "says": "the show of item/i-plain in pc Standard, its row and what covers it",
             "tool": "price_show",
         }),
         "{refusal}"
@@ -1282,14 +1282,12 @@ fn a_price_conflict_offers_the_write_at_the_revision_it_names() {
     let (ok, refused) = tool(&mut mcp, "price_clear", created["undo"]["request"].clone());
     assert!(!ok, "{refused}");
     assert_eq!(
-        refused["offers"],
+        sent(&refused),
         json!([{
             "request": { "target": "item/i-map", "if_revision": 2, "account": USER },
-            "says": "the same clear at revision 2, the row as it stands",
         }, {
             "request": { "target": "item/i-map", "account": USER,
                          "realm": "pc", "league": "Standard" },
-            "says": "the show of item/i-map in pc Standard, its row and what covers it",
             "tool": "price_show",
         }]),
         "{refused}"
@@ -1311,11 +1309,10 @@ fn a_price_conflict_offers_the_write_at_the_revision_it_names() {
     );
     assert!(!ok, "{refused}");
     assert_eq!(
-        refused["offers"],
+        sent(&refused),
         json!([{
             "request": { "target": "item/i-map", "type": "exact", "amount": "4",
                          "currency": "divine", "if_revision": 0, "account": USER },
-            "says": "the same price as a create, which lands only where no price stands",
         }]),
         "{refused}"
     );

@@ -361,7 +361,7 @@ fn price_set_and_clear_print_the_receipt_and_show_reads_it_back() {
     let mut t = Transcript::offline(&base);
     let out = t.run(
         &["price", "set", "item/i-map", "skip", "--if-revision", "1"],
-        &["item/i-map has a price at revision 2, not the revision named: `if_revision` 2 writes over it as it stands"],
+        &["item/i-map", "`if_revision` 2"],
     );
     assert!(!out.status.success());
     let (value, revision) =
@@ -500,6 +500,18 @@ fn price_list_is_bounded_by_a_limit_and_says_how_many_of_how_many() {
     );
 }
 
+/// What this surface adds to a refused write: its kind, its revision and
+/// each offer as a command, what the offer `says` left out: those words,
+/// and the refusal's, are the verbs' golden's (`fixtures/place.txt`).
+fn sent(refusal: &Value) -> Value {
+    let mut offers = refusal["offers"].clone();
+    for offer in offers.as_array_mut().into_iter().flatten() {
+        let says = offer.as_object_mut().unwrap().shift_remove("says");
+        assert!(says.is_some_and(|s| s.is_string()), "{refusal}");
+    }
+    json!({ "kind": refusal["kind"], "revision": refusal["revision"], "offers": offers })
+}
+
 /// A write refused for its revision is no bare prose in the store's
 /// words — `annotation item/…/buyout is at revision 4`, and on a cleared
 /// row `annotation no longer exists`, which hides the clear and the
@@ -539,7 +551,7 @@ fn a_write_refused_for_its_revision_is_a_conflict_naming_it_in_the_verbs_words()
         "--if-revision",
         "1",
     ]);
-    let mut doc = refused(&[
+    let doc = refused(&[
         "price",
         "set",
         "item/i-map",
@@ -559,28 +571,19 @@ fn a_write_refused_for_its_revision_is_a_conflict_naming_it_in_the_verbs_words()
         shown["listing"]["manual"].clone(),
         "{doc}"
     );
-    doc.as_object_mut().unwrap().shift_remove("current");
     assert_eq!(
-        doc,
+        sent(&doc),
         json!({
-            "error": "item/i-map has a price at revision 2, not the revision named: \
-                      `if_revision` 2 writes over it as it stands (its show reads it)",
             "kind": "conflict",
             "revision": 2,
-            "places": [{ "realm": "pc", "league": "Standard", "tabs": 7, "characters": 1,
-                         "covered": true }],
-            "total": 1,
-            "left_out": 0,
             "offers": [{
                 "request": "acq price set --account 'Alice#1234' item/i-map exact 7 divine --if-revision 2",
                 "argv": ["acq", "price", "set", "--account", "Alice#1234", "item/i-map", "exact",
                          "7", "divine", "--if-revision", "2"],
-                "says": "the same price over revision 2, the row as it stands",
             }, {
                 "request": "acq price show item/i-map --account 'Alice#1234' --realm pc --league Standard",
                 "argv": ["acq", "price", "show", "item/i-map", "--account", "Alice#1234",
                          "--realm", "pc", "--league", "Standard"],
-                "says": "the show of item/i-map in pc Standard, its row and what covers it",
             }],
         })
     );
@@ -610,16 +613,14 @@ fn a_write_refused_for_its_revision_is_a_conflict_naming_it_in_the_verbs_words()
         "--json",
     ]);
     assert_eq!(
-        doc,
+        sent(&doc),
         json!({
-            "error": "item/i-map's price was cleared (revision 3); a new price names revision 0, or none",
             "kind": "conflict",
             "revision": 3,
             "offers": [{
                 "request": "acq price set --account 'Alice#1234' item/i-map exact 1 divine --if-revision 0",
                 "argv": ["acq", "price", "set", "--account", "Alice#1234", "item/i-map", "exact",
                          "1", "divine", "--if-revision", "0"],
-                "says": "the same price as a create, which lands only where no price stands",
             }],
         })
     );
@@ -681,8 +682,9 @@ fn price_set_and_clear_refuse_a_row_this_build_cannot_read_unless_the_revision_i
         let out = t.run(
             blind,
             &[
-                "item/i-map holds a value this build cannot read (revision 1: buyout declares version 2, newer than this build's v1)",
-                "`if_revision` 1 replaces it deliberately",
+                "item/i-map",
+                "buyout declares version 2, newer than this build's v1",
+                "`if_revision` 1",
             ],
         );
         assert!(!out.status.success(), "{blind:?} must refuse");

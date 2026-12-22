@@ -4544,14 +4544,7 @@ fn a_price_conflict_offers_the_write_at_the_revision_it_names() {
     // run as printed it is refused, naming the revision to write over
     let out = run_as_printed(&base, &stale);
     assert!(!out.status.success(), "{stale}");
-    assert!(
-        text(&out).contains(
-            "item/i-std has a price at revision 2, not the revision named: \
-             `if_revision` 2 clears it as it stands"
-        ),
-        "{}",
-        text(&out)
-    );
+    assert!(text(&out).contains("`if_revision` 2"), "{}", text(&out));
     // its document offers the clear at that revision, which lands, and
     // the read-back its words name
     let refused = sole_json(&run_as_printed(&base, &format!("{stale} --json")));
@@ -4564,8 +4557,10 @@ fn a_price_conflict_offers_the_write_at_the_revision_it_names() {
         "acq price show item/i-std --account 'Alice#1234' --realm pc --league Standard",
         "{refused}"
     );
-    assert_eq!(
-        offer["says"], "the same clear at revision 2, the row as it stands",
+    assert!(
+        offer["argv"]
+            .as_array()
+            .is_some_and(|w| w.ends_with(&[json!("--if-revision"), json!("2")])),
         "{refused}"
     );
     let line = harness::offered_line(offer);
@@ -4577,12 +4572,7 @@ fn a_price_conflict_offers_the_write_at_the_revision_it_names() {
     let out = set(&["exact", "4", "divine", "--if-revision", "7", "--json"]);
     assert!(!out.status.success());
     let refused = sole_json(&out);
-    assert!(
-        refused["error"]
-            .as_str()
-            .is_some_and(|e| e.contains("a new price names revision 0, or none")),
-        "{refused}"
-    );
+    assert_eq!(refused["kind"], "conflict", "{refused}");
     let [offer] = &refused["offers"].as_array().cloned().unwrap_or_default()[..] else {
         panic!("one offer: {refused}");
     };

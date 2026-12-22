@@ -1,7 +1,8 @@
 # golden price_json/a_write_walk_refused: acq's text, normalised (C122). Each `# holds` line is a fact checked in that command's own output; regenerate under ACQ_UPDATE_FIXTURES=1 and read the diff.
 
 $ acq price set item/i-map skip --if-revision 1
-# holds "item/i-map has a price at revision 2, not the revision named: `if_revision` 2 writes over it as it stands"
+# holds "item/i-map"
+# holds "`if_revision` 2"
 --- stderr
 Error: item/i-map has a price at revision 2, not the revision named: `if_revision` 2 writes over it as it stands (its show reads it)
     the same price over revision 2, the row as it stands: acq price set --account 'Alice#1234' item/i-map skip --if-revision 2

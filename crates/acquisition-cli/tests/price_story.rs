@@ -239,10 +239,7 @@ fn c35_two_blind_writers_on_one_row_never_clobber_and_the_receipts_chain() {
         );
         for err in outcomes.iter().filter_map(|o| o.as_ref().err()) {
             assert!(
-                err.contains(&format!(
-                    "item/i-b has a price at revision {0}, not the revision named: `if_revision` {0}",
-                    last.revision
-                )),
+                err.contains(&format!("`if_revision` {}", last.revision)),
                 "round {round}: {err}"
             );
             conflicts += 1;
@@ -303,12 +300,7 @@ fn c35_a_stale_revision_conflicts_and_changes_nothing() {
         let out = acq(&base, &stale);
         assert_eq!(out.status.code(), Some(1), "{stale:?}");
         let err = write_outcome(&out).unwrap_err();
-        assert!(
-            err.contains(
-                "item/i-a has a price at revision 2, not the revision named: `if_revision` 2"
-            ),
-            "{stale:?}: {err}"
-        );
+        assert!(err.contains("`if_revision` 2"), "{stale:?}: {err}");
         assert_eq!(
             manual(&base, "item/i-a"),
             Some(("6 chaos".into(), 2)),

@@ -4079,13 +4079,10 @@ fn a_pricing_refusals_ways_on_are_offers_never_commands_in_its_words() {
             .as_array()
             .unwrap()
             .iter()
-            .map(|o| (o["request"].clone(), o["says"].clone()))
+            .map(|o| o["request"].clone())
             .collect::<Vec<_>>()
     };
-    let read_back = (
-        json!(format!("{show:?}")),
-        json!("the show of item/x in pc Standard, its row and what covers it"),
-    );
+    let read_back = json!(format!("{show:?}"));
     let retried = offers(RefusedKind::Conflict {
         revision: Some(2),
         current: None,
@@ -4097,22 +4094,19 @@ fn a_pricing_refusals_ways_on_are_offers_never_commands_in_its_words() {
         })),
         shown: Some(Box::new(shown("item/x"))),
     });
-    assert_eq!(retried.len(), 2, "{retried:?}");
-    assert_eq!(
-        retried[0].1,
-        json!("the same clear at revision 2, the row as it stands")
-    );
-    assert_eq!(retried[1], read_back);
+    let clear = Way::PriceClear {
+        target: "item/x".into(),
+        account: Selector::typed(USER),
+        if_revision: 2,
+    };
+    assert_eq!(retried, [json!(format!("{clear:?}")), read_back.clone()]);
     assert_eq!(
         offers(RefusedKind::Blind(Some(Box::new(shown("item/x"))))),
-        vec![read_back]
+        [read_back]
     );
     assert_eq!(
         offers(RefusedKind::Currency),
-        vec![(
-            json!(format!("{:?}", Way::Currencies)),
-            json!("the currency table, every word listed")
-        )]
+        [json!(format!("{:?}", Way::Currencies))]
     );
 }
 
