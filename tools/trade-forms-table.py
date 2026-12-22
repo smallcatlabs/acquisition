@@ -174,14 +174,15 @@ def kind_of(text, form, shown_negated, count):
         return "opposite"
     if count(form) < count(text):
         return "numberless"
-    a, b = ([word(w) for w in key(t).split()] for t in (text, form))
-    # the form's words, and those less one article
+    a, b = key(text).split(), key(form).split()
+    # the form's words, and those less one article: found before `word`,
+    # which makes an `a` of `as`
     worded = [b] + [b[:i] + b[i + 1:] for i, w in enumerate(b) if w in ("a", "an")]
     # its numbers where the text's are: a `#` or a digit where the text has
     # a `#`, the text's own digit where it has one
     t, f = numbers(text), numbers(form)
     same = len(t) == len(f) and all(n == "#" or n == m for n, m in zip(t, f))
-    if same and a in worded:
+    if same and [word(w) for w in a] in [[word(w) for w in ws] for ws in worded]:
         return "plural"
     return "other"
 

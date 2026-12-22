@@ -78,7 +78,9 @@ pub(crate) const LOCAL: &str = " (Local)";
 /// What a form is to a bound on its stat (the file's header).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
-    /// The same numbers, a noun's plural or singular: summed with the text.
+    /// The same numbers in words of another grammatical number, a noun's
+    /// or its verb's or pronoun's, with at most one article added: summed
+    /// with the text.
     Plural,
     /// The number below nothing, spelled by another word.
     Opposite,
