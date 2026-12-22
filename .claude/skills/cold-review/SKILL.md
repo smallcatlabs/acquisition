@@ -59,7 +59,8 @@ from its first line to its end, and nothing else:
 - a fix round: `roadmap/reviews/<step>-fixes-<sha>.md`
 - a brief: `roadmap/reviews/<step>-brief-<sha>.md`
 
-Commit the file on its own, before the round that answers it. The
+Commit the file on its own, before the round that answers it: that
+commit is the one the step's close names in a `Review: <sha>` line. The
 prompt is not saved: it is the standing file at that commit.
 
 ## 4. Answer

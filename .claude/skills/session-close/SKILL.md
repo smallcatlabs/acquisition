@@ -62,6 +62,9 @@ what it does to the road is C180 (the road's order), both in
   brief's file name without `.md` (`governance-tools-2`), or for an
   issue with no brief its area and number (`search-179`), and the
   step's saved reviews carry the same id.
+- Beside it, a `Review: <sha>` line for each review, the commit that
+  saved it, or `No review: <why>`; the commit-msg hook refuses a close
+  with neither.
 - The step's issue, if it has one, is closed naming the close's
   commit: `(closes #<n>)` in the subject does it when the commit
   reaches `main`.

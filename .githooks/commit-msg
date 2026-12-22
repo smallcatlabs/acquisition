@@ -9,9 +9,53 @@
 # refuses a message with no line beginning "Assisted-by:" and prints the
 # line to add. git runs this hook for a commit and a merge, never for a
 # revert or a cherry-pick: `prepare-commit-msg` runs it for those.
+#
+# It also refuses a step's close that names no outside review (C175,
+# what is reviewed), since a session that skips the review is otherwise
+# silent about it. A message with a `Step: ` line carries a
+# `Review: <sha>` line for each review, the commit that saved its answer,
+# or a `No review: <why>` line. History is read and never the tree, so
+# deleting a saved review leaves its close true, and neither the
+# review's file name nor what it found is judged.
+#
+# The commit being made descends from `HEAD` in a commit, a revert, a
+# cherry-pick and a rebase's replay, where a sha that the replay changed
+# is refused. Under `--amend` `HEAD` is the commit being replaced, and git
+# does not tell this hook so: a close that names the commit it amends
+# passes here. That one, a commit made by `git commit-tree`, which runs no
+# hook, and one made past the hooks are seen by CI's committer check
+# (`tools/committer-check.sh`), which runs this file with the commit's
+# parent as the second argument.
 # Enable with: git config core.hooksPath .githooks
 
 msg_file="$1"
+parent="${2-HEAD}"
+
+# unreviewed: one line for each thing that keeps a step's close from
+# naming its reviews, and nothing when the message is held or is no close.
+unreviewed() {
+  grep -q '^Step: ' "$msg_file" || return 0
+  shas=$(sed -n 's/^Review:[[:space:]]*//p' "$msg_file")
+  if [ -z "$shas" ]; then
+    grep -q '^No review:[[:space:]]*[^[:space:]]' "$msg_file" ||
+      echo "It has no Review: line naming one, and no No review: line saying why none was owed."
+    return 0
+  fi
+  printf '%s\n' "$shas" | while read -r sha; do
+    commit=''
+    case "$sha" in
+      *[!0-9a-f]*) ;;
+      *) commit=$(git rev-parse -q --verify "$sha^{commit}" 2>/dev/null) ;;
+    esac
+    if [ -z "$commit" ]; then
+      echo "Review: $sha names no commit in this clone (one sha to a line, and nothing after it)."
+    elif ! git merge-base --is-ancestor "$commit" "$parent" 2>/dev/null; then
+      echo "Review: $sha is not an earlier commit of this history."
+    elif [ -z "$(git diff-tree --root -r --no-commit-id --name-only --diff-filter=A "$commit" -- ':(top)roadmap/reviews/')" ]; then
+      echo "Review: $sha added no file under roadmap/reviews/."
+    fi
+  done
+}
 tmp="$msg_file.tmp.$$"
 
 sed \
@@ -19,6 +63,7 @@ sed \
   -e 's/^[Cc]o-[Aa]uthored-[Bb]y:[[:space:]]*\(.*@anthropic\.com>.*\)$/Assisted-by: \1/' \
   "$msg_file" > "$tmp" && mv "$tmp" "$msg_file" || exit 1
 
+refused=0
 if [ -n "${CLAUDECODE+set}" ] && ! grep -q '^Assisted-by:' "$msg_file"; then
   {
     echo "commit-msg: a commit made from an agent's shell (CLAUDECODE is set) names its assistant, and this message names none."
@@ -28,5 +73,26 @@ if [ -n "${CLAUDECODE+set}" ] && ! grep -q '^Assisted-by:' "$msg_file"; then
     echo
     echo "A revert or a cherry-pick takes --no-commit, then git commit with the line."
   } >&2
-  exit 1
+  refused=1
 fi
+
+wrong=$(unreviewed)
+if [ -n "$wrong" ]; then
+  {
+    echo "commit-msg: this message closes a step (it has a Step: line), and a step's close names its outside reviews."
+    printf '%s\n' "$wrong"
+    echo "Add this line for each review, <sha> the commit that saved its answer:"
+    echo
+    echo "Review: <sha>"
+    echo
+    echo "This lists those commits; a rebase or a cherry-pick gives them new shas:"
+    echo
+    echo "  git log --diff-filter=A --format='%h %s' -- roadmap/reviews"
+    echo
+    echo "Where the step changed documents or tests alone and no review was owed, add this line instead:"
+    echo
+    echo "No review: <why>"
+  } >&2
+  refused=1
+fi
+exit $refused

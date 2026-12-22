@@ -11,6 +11,8 @@
 # add, and nothing is committed; Claude's `Co-Authored-By:` line is
 # written as `Assisted-by:`. In a person's shell (`CLAUDECODE` unset) the
 # hooks only rewrite that line, and a commit naming no assistant lands.
+# In either shell a step's close that names no saved review, and gives no
+# reason for having none, is refused.
 #
 # git runs `commit-msg` for a commit and a merge but never for a revert
 # or a cherry-pick, which `prepare-commit-msg` holds, so the revert's
@@ -101,6 +103,53 @@ run_case 'a commit naming no assistant'                   landed  person      'e
 run_case 'a human co-author kept, Claude'"'"'s line rewritten'  landed  person      "echo x >>f && git commit -qam 'a change${nl}${nl}${HUMAN}${nl}${CLAUDE}'" "$HUMAN" "$WRITTEN"
 run_case 'a revert naming no assistant'                   landed  person      'git revert --no-edit HEAD'
 
+# ---- a step's close names its reviews (the commit-msg hook) ---------------
+# Each case runs after a history of its own: $saved saved a review under a
+# name that is not the step's, $other saved none, and $aside saved one on
+# the branch `side`, which main does not reach. A change is left staged.
+SAVE='mkdir -p roadmap/reviews && echo a review >roadmap/reviews/other-name.md && git add roadmap && git commit -qm "a review"'
+HIST="$SAVE && saved=\$(git rev-parse HEAD) && echo o >>f && git commit -qam other && other=\$(git rev-parse HEAD) && git checkout -q side && ${SAVE/a review >/aside >} && aside=\$(git rev-parse HEAD) && git checkout -q main && echo x >>f && git add f"
+# close_case <name> <refused|landed> <the message after the subject> [<what a refusal says>] [<command in place of the commit>]
+# In a person's shell. A refusal prints what is wrong and both lines to
+# add, and HEAD stays where the history left it.
+close_case() {
+  local name=$1 want=$2 body=$3 says=${4-} cmd=${5:-'git commit -qm "$m"'}
+  local out status wrong=''
+  fresh >/dev/null 2>&1
+  out=$(bash -c "$HIST || exit 9; m=\"close: a step${nl}${nl}$body\"; b=\$(git rev-parse HEAD); $cmd; s=\$?; [[ \$(git rev-parse HEAD) == \$b ]] && echo UNMOVED; exit \$s" 2>&1); status=$?
+  if [[ $want == refused ]]; then
+    ((status != 0 && status != 9)) || wrong+=" it exited $status;"
+    [[ $out == *UNMOVED* ]] || wrong+=' HEAD moved;'
+    for l in "$says" 'Review: <sha>' 'No review: <why>'; do [[ $out == *"$l"* ]] || wrong+=" the refusal did not print '$l';"; done
+  else
+    ((status == 0)) || wrong+=" it exited $status;"
+    [[ $out != *UNMOVED* ]] || wrong+=' HEAD did not move;'
+  fi
+  if [[ -z $wrong ]]; then
+    printf 'ok      %-52s %s: %s\n' "$name" "$want" "$( ([[ $want == refused ]] && grep -m1 -F -- "$says" <<<"$out" || git log -1 --format=%s) | clip)"; pass=$((pass+1))
+  else
+    printf 'FAIL    %-52s wanted %s, but%s got:\n%s\n' "$name" "$want" "$wrong" "$(sed 's/^/          /' <<<"$out")"; failed=$((failed+1))
+  fi
+}
+STEP="${nl}${nl}Step: a-step"
+
+echo '== a step'"'"'s close names its saved reviews, or why it has none'
+close_case 'a review saved earlier'                       landed  "Review: \$saved$STEP"
+close_case 'a review since deleted from the tree'         landed  "Review: \$saved$STEP" '' 'git rm -q roadmap/reviews/other-name.md && git commit -qm "$m"'
+close_case 'a reason for no review'                       landed  "No review: documents alone.$STEP"
+close_case 'no Step: line, a review of nothing named'     landed  'Review: nothing'
+close_case 'an amend that keeps its review'               landed  "Review: \$saved$STEP" '' 'git commit -qm "$m" && git commit -q --amend --no-edit --date=now'
+close_case 'neither'                                      refused "Reviewed cold.$STEP" 'It has no Review: line'
+close_case 'No review: with no reason'                    refused "No review:$STEP" 'It has no Review: line'
+close_case 'a sha that is no commit'                      refused "Review: 1234567$STEP" 'Review: 1234567 names no commit'
+close_case 'a name that moves, not a sha'                 refused "Review: HEAD~1$STEP" 'Review: HEAD~1 names no commit'
+close_case 'a review HEAD does not reach'                 refused "Review: \$aside$STEP" 'is not an earlier commit of this history'
+close_case 'a commit that saved no review'                refused "Review: \$other$STEP" 'added no file under roadmap/reviews/'
+close_case 'one good review and one bad'                  refused "Review: \$saved${nl}Review: \$other$STEP" 'added no file under roadmap/reviews/'
+close_case 'an amend into a close that names none'        refused "$STEP" 'It has no Review: line' 'git commit -q --amend -m "$m"'
+close_case 'a cherry-pick of a close whose review moved'  refused "Review: \$aside$STEP" 'is not an earlier commit of this history' 'c=$(git commit-tree -p HEAD -m "$m" "$(git write-tree)") && git reset -q --hard && git cherry-pick "$c"'
+close_case 'a rebase of a close whose review moved'       refused "Review: \$aside$STEP" 'is not an earlier commit of this history' 'git reset -q --hard && git checkout -q side && echo c >h && git add h && git commit -qm "$m" && git rebase -q --onto "$other~2" side~2 side; s=$?; [[ $(git log -1 --format=%s) == "a review" ]] && b=$(git rev-parse HEAD); (exit $s)'
+
 # ---- the pre-push hook (C186, the committer on main) ---------------------
 # Each case pushes from a fresh repository to a bare remote that already
 # holds its main (pushed through the hook by a person's commits). A
@@ -171,7 +220,7 @@ push_case 'to a remote with no main: the way on lands'    landed  refs/heads/mai
 # carries a Claude committer fails the run by name, a person's passes, and
 # a history it cannot read in full fails rather than passing as clean.
 checker=$(cd "$(dirname "$hooks")" && pwd)/tools/committer-check.sh
-# check_case <name> <reported|clean|unread> <shell command; $CHECK runs the check>
+# check_case <name> <reported|clean|unread|unnamed> <shell command; $CHECK runs the check>
 check_case() {
   local name=$1 want=$2 cmd=$3 out status wrong=''
   if ! fresh >"$scratch/setup.err" 2>&1; then
@@ -180,6 +229,7 @@ check_case() {
   out=$(CHECK=$checker bash -c "$cmd" 2>&1); status=$?
   case $want in
     reported) ((status == 1)) || wrong+=" it exited $status;"; [[ $out == *'COMMITTER main took a commit whose committer is Claude'* ]] || wrong+=' it did not name the rule;' ;;
+    unnamed)  ((status == 1)) || wrong+=" it exited $status;"; [[ $out == *'CLOSE   '*'Review: <sha>'* ]] || wrong+=' it did not name the close;' ;;
     clean)    ((status == 0)) || wrong+=" it exited $status;"; [[ $out == 'ok      committer'* ]] || wrong+=' it did not say ok;' ;;
     unread)   ((status == 2)) || wrong+=" it exited $status;"; [[ $out == *'committer-check:'* ]] || wrong+=' it did not say why;' ;;
   esac
@@ -199,6 +249,13 @@ check_case 'a person'"'"'s commit in the push'                  clean    "b=\$(g
 check_case 'a cloud commit before the push is not read'    clean    "echo x >>f && $CLOUD git commit -qam 'a cloud change' && b=\$(git rev-parse HEAD) && echo y >>f && git commit -qam 'a person' && \"\$CHECK\" \$b HEAD"
 check_case 'a shallow clone'                               unread   "git clone -q --depth 1 \"file://\$PWD\" ../shallow-ci && cd ../shallow-ci && \"\$CHECK\" 0000000000000000000000000000000000000000 HEAD"
 check_case 'a history git cannot read'                     unread   "echo x >>f && $CLOUD git commit -qam 'a cloud change' && c=\$(git rev-parse HEAD) && echo y >>f && git commit -qam 'a person' && rm -f .git/objects/\${c:0:2}/\${c:2} && \"\$CHECK\" 0000000000000000000000000000000000000000 HEAD"
+
+# The same run reports a close made where no hook ran, here by commit-tree.
+TREE_CLOSE='c=$(git commit-tree -p HEAD -m "close: a step" -m "$line" -m "Step: a-step" "HEAD^{tree}") && "$CHECK"'
+check_case 'a close by commit-tree naming no review'       unnamed  "line=reviewed && $TREE_CLOSE HEAD \$c"
+check_case 'a close by commit-tree naming its review'      clean    "$SAVE && line=\"Review: \$(git rev-parse HEAD)\" && $TREE_CLOSE HEAD \$c"
+check_case 'a close naming itself, by an amend'            unnamed  "$SAVE && git commit -q --amend -m \"close: a step${nl}${nl}Review: \$(git rev-parse HEAD)$STEP\" && \"\$CHECK\" HEAD~1 HEAD"
+check_case 'before is zeros: older closes are not read'    clean    "line=reviewed && $TREE_CLOSE 0000000000000000000000000000000000000000 \$c"
 
 # The check runs only where a workflow runs it: Committer, on each push
 # to main, with the push's before and after, reading the whole history.
