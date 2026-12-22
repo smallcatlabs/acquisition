@@ -1571,7 +1571,7 @@ async fn the_rounds_document_at_each_state() {
     assert_eq!(seen.report, doc("landed").report);
     assert_eq!(
         seen.landed.as_deref(),
-        Some("left: Update says what is left in Standard")
+        Some("left: Update, with Standard (pc) chosen, says what is left")
     );
     let seen = doc("started elsewhere, open");
     assert_eq!(seen.progress, doc("open, read").progress);

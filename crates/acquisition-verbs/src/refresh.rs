@@ -1065,8 +1065,9 @@ enum Origin {
     /// The round submitted its job: what the changes and what is left are
     /// measured from.
     Submitted(Box<Began>),
-    /// The job was found: the way to what is left in its one league, in
-    /// words the league's name.
+    /// The job was found: the way to what is left in its one league, and
+    /// that league as a window's chooser names it, its realm always said:
+    /// the way acts on the league chosen, which may be another.
     Found(Option<(Way, String)>),
 }
 
@@ -1216,7 +1217,7 @@ impl Round {
                     plan: None,
                     max_requests: None,
                 },
-                format!("{}{league}", crate::words::realm_prefix(*realm)),
+                format!("{league} ({})", realm.as_str()),
             )),
             _ => None,
         };
@@ -1386,7 +1387,9 @@ impl Round {
             landed: self.landed.clone().or_else(|| {
                 let (way, league) = self.left.as_ref()?;
                 let way = spelling.way(way)?;
-                Some(format!("left: {way} says what is left in {league}"))
+                Some(format!(
+                    "left: {way}, with {league} chosen, says what is left"
+                ))
             }),
             again: open.then_some(match self.fault {
                 Some(_) => AGAIN_AFTER_A_FAULT,

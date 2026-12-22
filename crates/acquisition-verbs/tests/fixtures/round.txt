@@ -21,7 +21,7 @@
   "applied": "job 3: 7 requests in Standard, submitted by test:<pid>",
   "progress": "job 3 (00000000-0000-4000-8000-000005899680): 7/7 done; submitted 0s ago, started 0s ago, finished 0s ago",
   "report": "job 3 done: 7 requests (jobs 4–10), 7 done",
-  "landed": "left: Update says what is left in Standard"
+  "landed": "left: Update, with Standard (pc) chosen, says what is left"
 }
 == open, read ==
 {
