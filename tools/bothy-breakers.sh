@@ -208,6 +208,12 @@ n=$((n+1))
 if out=$(pack notes/README.md) && [[ $out == *'rulings of `store`'* ]]; then echo "ok      routing   the path an intro names is routed"; else echo "MISSED  routing   notes/README.md not routed to store:"; echo "$out"; bad=1; fi
 n=$((n+1))
 if out=$(pack README.md) && [[ $out == *'No area governs `README.md`'* && $out != *'rulings of `store`'* ]]; then echo "ok      routing   a file sharing only its last name is not"; else echo "MISSED  routing   README.md routed by a basename:"; echo "$out"; bad=1; fi
+# A path is one name however its separators are written: a backslashed
+# one, as Windows writes it, packs what the `/` form does, headlines too.
+fixture
+printf '//! More of the store.\n' >"$tmp/crates/acquisition-store/src/other.rs"
+n=$((n+1))
+if want=$(pack crates/acquisition-store/src/other.rs) && out=$(pack 'crates\acquisition-store\src\other.rs') && [[ $out == "$want" && $out == *'- C3 — The store sends nothing.'* ]]; then echo "ok      routing   a backslashed path packs what the / form does"; else echo "MISSED  routing   a backslashed path packs something else:"; echo "$out"; bad=1; fi
 # pack --path leads with what the file cites and repeats nothing of
 # AGENTS.md; a path that does not exist is refused.
 fixture

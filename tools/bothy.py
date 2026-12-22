@@ -197,6 +197,13 @@ class Registry:
     def path(self, rel):
         return os.path.join(self.root, rel)
 
+    def rel(self, path):
+        """A path's one name here: from the tree's root, with `/` between its
+        components whatever the platform or the caller wrote. Every path a
+        caller gives or a walk finds is named by this and nothing else, so
+        what reads a name may split it on `/`."""
+        return os.path.relpath(os.path.abspath(self.path(path)), self.root).replace("\\", "/")
+
     def fail(self, kind, file, line, msg):
         self.faults.append((kind, file, line, msg))
 
@@ -341,7 +348,7 @@ class Registry:
                 dirs[:] = [d for d in dirs if d not in ("target", "__pycache__")]
                 for name in names:
                     full = os.path.join(dirpath, name)
-                    rel = os.path.relpath(full, self.root)
+                    rel = self.rel(full)
                     files.append(rel)
                     if not name.endswith(CODE_EXT):
                         continue
@@ -471,7 +478,7 @@ class Registry:
             listed = tomllib.load(fh).get("workspace", {}).get("members", [])
         found = []
         for m in listed:
-            for d in sorted(glob.glob(m, root_dir=self.root)) if glob.has_magic(m) else [m]:
+            for d in map(self.rel, sorted(glob.glob(m, root_dir=self.root)) if glob.has_magic(m) else [m]):
                 if os.path.isfile(self.path(f"{d}/Cargo.toml")) and d not in found:
                     found.append(d)
         return found
@@ -730,7 +737,7 @@ def check(reg, show_notes=True):
                 reg.fail("routing", f, 1, f"names decisions/{area}.md, which does not exist; name the area's file")
     # every file under a crate's src has an area, so `pack --path` prints its headlines
     for full in reg._under(reg.path("crates")):
-        rel = os.path.relpath(full, reg.root).replace(os.sep, "/")
+        rel = reg.rel(full)
         if rel.split("/")[2:3] == ["src"] and not reg.area_of_path(rel):
             reg.fail("routing", rel, 1, "no area governs this file, so `pack --path` prints no area's other rulings for it; "
                      f"name `{rel.split('/')[1]}` in the intro of its area's `decisions/<area>.md`, or that file in this one's module doc")
@@ -909,16 +916,15 @@ def pack_path(reg, paths):
     once, then each area's "Not doing"."""
     rels, missing = [], []
     for path in paths:
-        full = path if os.path.isabs(path) else reg.path(path)
-        rel = os.path.relpath(os.path.abspath(full), reg.root)
-        if rel.startswith("..") or not os.path.exists(full):
+        rel = reg.rel(path)
+        if rel.startswith("..") or not os.path.exists(reg.path(rel)):
             missing.append(path)
         elif rel not in rels:
             rels.append(rel)
     if missing:
         for path in missing:
             print(f"no file {path} in {reg.root}: `pack --path` reads files that exist, named from the repository's root. "
-                  f"`git ls-files '*{os.path.basename(path)}'` finds one by its name; `pack --area <area>` needs no file.",
+                  f"`git ls-files '*{reg.rel(path).rsplit('/', 1)[-1]}'` finds one by its name; `pack --area <area>` needs no file.",
                   file=sys.stderr)
         return 2
     areas, reaching, unrouted, cites, holds = [], [], [], {}, {}
