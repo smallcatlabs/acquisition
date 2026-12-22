@@ -263,7 +263,7 @@ pub fn answer_keys() -> Vec<Named> {
         ),
         key(
             "scope.tables_game",
-            "`tables_game` is the game the reference tables were exported from, as their header writes it (`3.30.0.2.2`); its release is its first two numbers, 3.30",
+            "`tables_game` is the game the reference tables were exported from, as their header writes it; its release is its first two numbers",
         ),
         key(
             "scope.store_games",

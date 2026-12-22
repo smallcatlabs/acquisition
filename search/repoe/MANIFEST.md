@@ -15,7 +15,7 @@ Moved for 3.30 (#276), by the owner, who pulled each clone on 2026-11-17; the ro
 
 Moved within 3.30 (#281), a session checking out a commit the owner's fetch had brought (his word, 2026-12-15): `poe1` alone, from `poe1@52980e52` (2026-11-17, game 3.30.0.2.2), which gave no trade id to an entry whose strings carry markup.
 
-`poe1/version.txt` = `3.30.0.6`; `exported-version.txt` = `3.30.0.6` (the game version last exported, the fork's own lag marker: its workflow exports only when `version.txt` differs from it; the file exists since `poe1@3e1570f5`); `schema.txt` = `962b7e0d1c00e12582e4f6ae94eac215450d03fe refs/heads/main` (the schema commit the export was generated against). Its history: 590 commits since 2025-06-07, one `Version <v>` commit when the fork's poll sees a new game version and one `Export <v>` when the export runs (README F6 measures the lag from these).
+`poe1/version.txt` = `3.30.0.6`; `exported-version.txt` = `3.30.0.6` (the game version last exported, the fork's own lag marker: its workflow exports only when `version.txt` differs from it; the file exists since `poe1@3e1570f5`); `schema.txt` = `962b7e0d1c00e12582e4f6ae94eac215450d03fe refs/heads/main` (the schema commit the export was generated against). Its history: one `Version <v>` commit when the fork's poll sees a new game version and one `Export <v>` when the export runs (README F6 measures the lag from these).
 
 ## The PoE1 export's files read (`poe1/data/`)
 

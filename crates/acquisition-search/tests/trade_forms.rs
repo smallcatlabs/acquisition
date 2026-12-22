@@ -33,14 +33,14 @@ const BODIES: &str = include_str!("../../../search/pseudo-stats/data/bodies.json
 const UNJOINED: &str = include_str!("../../../search/repoe/data/trade-unjoined.toml");
 
 /// The choice before 7e: the shipped table loads at its version and the
-/// stat table's date; over the stat table's distinct texts, the game's
-/// forms reach 2,711 of the 6,639 the export joins, and the rules the texts
-/// it joins nowhere — the opposite words 596, `#% chance to` 22, `have #%
-/// chance to` 189, `have a` 22 — and the rows 13; and the refusals are
-/// exactly what the walk finds: 6 forms
-/// of the game's that are listed texts, 1 a row's, 5 by `have #% chance to`
-/// and 2 by `have a`, none by `#% chance to` and no text a rule meets with
-/// both words of a pair.
+/// stat table's date; over the texts as the site spells them, one with a
+/// ` (Local)` apart from the same text without, the game's forms reach
+/// 2,711, and the rules the texts the export joins nowhere — the opposite
+/// words 596, `#% chance to` 22, `have #% chance to` 189, `have a` 22 —
+/// and the rows 13; and the refusals are exactly what the walk finds: 6
+/// forms of the game's that are listed texts, 1 a row's, 5 by `have #%
+/// chance to` and 2 by `have a`, none by `#% chance to` and no text a rule
+/// meets with both words of a pair.
 #[test]
 fn the_choice_before_7e_every_collision_is_refused_by_name() {
     let stats = stats::table().unwrap();
