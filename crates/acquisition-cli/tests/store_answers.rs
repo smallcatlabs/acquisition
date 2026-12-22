@@ -388,7 +388,9 @@ fn accounts_json_is_the_layers_document_and_the_text_counts_what_it_left_out() {
 /// accounts the bare command prints a line that forgets each; an entry no
 /// request can name is refused; neither starts a daemon. A forget names
 /// the files that stand and the one the store never had, as text and as
-/// `--json`, and the name asked again is refused.
+/// `--json`, and the name asked again is refused. After the last one the
+/// refusal says none is listed, which is true over the files that stand,
+/// and how to sign in.
 #[test]
 fn accounts_forget_says_who_was_forgotten_and_which_files_stand() {
     let scratch = harness::scratch("forget");
@@ -439,6 +441,11 @@ fn accounts_forget_says_who_was_forgotten_and_which_files_stand() {
         &as_one(USER),
         &["no account listed here is named `Alice#1234`"],
     );
+    // the entry no forget can name taken out by hand, so Bob is the last
+    let mut doc: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    let listed = doc["accounts"].as_array_mut().unwrap();
+    listed.retain(|entry| entry["username"] != "Old#9");
+    std::fs::write(&path, doc.to_string()).unwrap();
     let args = [&["--json"][..], &as_one("Bob#5678")].concat();
     assert_eq!(
         sole_json(&harness::acq(&base, &args)),
@@ -449,6 +456,7 @@ fn accounts_forget_says_who_was_forgotten_and_which_files_stand() {
         })
     );
     assert!(facts.exists() && intent.exists());
+    t.run(&forget, &["Error: no account is listed in ", "`acq auth`"]);
     golden(file!(), "accounts_forget", &t);
 }
 

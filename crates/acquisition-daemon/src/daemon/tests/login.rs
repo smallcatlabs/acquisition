@@ -1601,13 +1601,25 @@ fn listed(store_dir: &std::path::Path) -> Vec<String> {
 /// index that cannot be written is the answer too, which claims neither
 /// that the account is listed nor that it is not. With the keyring off
 /// nothing is cleared, and the account is taken off the index all the same.
+/// The dead-grant mark of an account taken off goes with it, a session
+/// dropped or none, and stands while the account stays listed.
 #[test]
 fn c237_a_forget_logs_the_account_out_and_takes_it_off_the_index() {
     let store = Arc::new(RecordingCredentialStore::default());
     let store_dir = TestPath::dir();
     let dir = store_dir.to_path_buf();
     let credentials = store.clone();
-    let door = keyring_door(Server::None, &store, &store_dir, true);
+    // the one with no session carries a mark an earlier daemon left
+    let rails_file = TestPath::file("c237-rails.json");
+    let marked = acquisition_store::world::RailsState {
+        refresh_failed_by_id: HashMap::from([("u-other".into(), "rejected".into())]),
+        ..Default::default()
+    };
+    marked.write(&rails_file).unwrap();
+    let door = keyring_door(Server::None, &store, &store_dir, true).rails(RailsConfig {
+        state_path: Some(rails_file.to_path_buf()),
+        ..RailsConfig::default()
+    });
     let mut index = Index::load(&dir).unwrap();
     index.record_login("Other#1", "u-other", true, 2).unwrap();
     let entries = &store.entries;
@@ -1651,9 +1663,12 @@ fn c237_a_forget_logs_the_account_out_and_takes_it_off_the_index() {
         assert_eq!(listed(&dir), ["u-other"]);
         assert_eq!(saved(), ["u-other"]);
         assert!(!persisted(&dir, "Other#1"));
+        let mark = rails_status(&mut door).await.refresh_failed;
+        assert_eq!(mark.as_deref(), Some("u-other: rejected"));
         *credentials.fail_clear.lock().unwrap() = None;
         let answer = forget(&mut door, "u-other").await;
         assert!(cleared(&answer), "{answer:?}");
+        assert_eq!(rails_status(&mut door).await.refresh_failed, None);
         assert_eq!((listed(&dir).len(), saved().len()), (0, 0));
         let again = forget(&mut door, "u-other").await;
         assert_eq!(kind(&again), Some(ErrorKind::NotLoggedIn), "{again:?}");

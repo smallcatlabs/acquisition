@@ -18,11 +18,12 @@
 //! log: every token the daemon holds is its `auth::Secret`, whose text no
 //! log line can format, and the log has one writer. The token redaction here
 //! is a belt over both, never the one line; it also takes out what a public
-//! issue should not carry: the account names and uuids (from the index, the
-//! journal's route keys and the rails' marks), the store root, this world's
-//! log directory and the home directory. Each is replaced by a placeholder
-//! that tells instances apart (`<account 1>`, `<account 2>`, `<token 1>`),
-//! so a reader can still see that two sends were one account's. Character,
+//! issue should not carry: the account names and uuids (from the index,
+//! those it lists and those a person had it forget, the journal's route
+//! keys and the rails' marks), the store root, this world's log directory
+//! and the home directory. Each is replaced by a placeholder that tells
+//! instances apart (`<account 1>`, `<account 2>`, `<token 1>`), so a
+//! reader can still see that two sends were one account's. Character,
 //! league and tab names are kept: they are what a fault is usually about.
 
 use std::collections::BTreeMap;
@@ -180,7 +181,12 @@ impl Frontend {
             .map_err(|fault| format!("{fault}; the sections below are read from disk"));
         let world = World::observe_at(&self.root);
 
-        let known = self.accounts().map_err(|f| f.to_string());
+        // one read: the accounts listed and those forgotten (C237)
+        let index = self.index().map_err(|f| f.to_string());
+        let known = index
+            .as_ref()
+            .map(|index| self.accounts_of(index))
+            .map_err(Clone::clone);
         let store = known.as_ref().map_err(Clone::clone).map(|known| {
             known
                 .accounts
@@ -299,7 +305,8 @@ impl Frontend {
         });
 
         // Every account the document can carry: the index's, by name and
-        // id, and the owner of each of the journal's route keys
+        // id, those it lists and those forgotten, whom the log still
+        // names (C237), and the owner of each of the journal's route keys
         // (`stash@<account id>`, C211; a name in a line an earlier build
         // wrote) and of each of the rails' marks, so an account the index
         // no longer holds is still taken out. Each index row is an
@@ -317,6 +324,16 @@ impl Frontend {
                     .file_stem()
                     .map(|s| s.to_string_lossy().into_owned());
                 accounts.push((row.username.clone(), row.uuid.clone(), file));
+            }
+        }
+        if let Ok(index) = &index {
+            for (name, id, file) in index.forgotten().filter(|(name, ..)| !name.is_empty()) {
+                let file = Path::new(file).file_stem();
+                accounts.push((
+                    name.to_string(),
+                    Some(id.to_string()),
+                    file.map(|s| s.to_string_lossy().into_owned()),
+                ));
             }
         }
         let mut add = |name: &str| {

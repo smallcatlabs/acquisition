@@ -3043,11 +3043,15 @@ async fn c147_a_frontend_over_another_world_acts_in_its_world_not_the_environmen
 /// hold: an account's name and uuid, a second account the index holds
 /// under the same name (its own uuid and its own facts file), two tokens
 /// in the log, and a third account the index never knew, named only by
-/// the journal's route key.
+/// the journal's route key. Beside them, an account forgotten after a
+/// rename: its name, its uuid and its facts file, which its older name
+/// gave.
 const PLANTED_USER: &str = "Alice#1234";
 const PLANTED_UUID: &str = "u-diagnose-7d1e";
 const PLANTED_TWIN_UUID: &str = "u-diagnose-twin-2a9c";
 const PLANTED_OTHER: &str = "Bob#5678";
+const PLANTED_FORGOTTEN: &str = "Carol#9012";
+const PLANTED_FORGOTTEN_UUID: &str = "u-diagnose-gone-4b3f";
 const PLANTED_ACCESS: &str = "sentinel-access-55d0";
 const PLANTED_BEARER: &str = "sentinel-bearer-91c4";
 /// A quoted value after `=`, and a JSON body's spacing.
@@ -3066,7 +3070,8 @@ const PLANTED_TABBED_BEARER: &str = "sentinel-bearer-t2";
 /// the first's name (C210: two accounts can hold one name, and each is
 /// taken out), the facts file of the account the journal alone names
 /// (it has no index row, and its file is the one its name gives), the
-/// store root and the home directory written into the
+/// name, uuid and facts file of an account forgotten (C237), which the
+/// log alone still names, the store root and the home directory written into the
 /// log, and six tokens, four of them quoted, spaced or tabbed. A torn
 /// last journal line is reported, never pasted.
 #[tokio::test]
@@ -3089,6 +3094,14 @@ async fn a_diagnosis_with_no_daemon_reads_every_section_and_holds_nothing_plante
     let twin_file = index.facts_for(PLANTED_TWIN_UUID, PLANTED_USER);
     let twin_file = twin_file.trim_end_matches(".db").to_string();
     assert_ne!(twin_file, "Alice_1234", "the twin has a file of its own");
+    // an account renamed, its file the one its older name gave, and then
+    // forgotten
+    for name in ["Carla#9012", PLANTED_FORGOTTEN] {
+        index
+            .record_login(name, PLANTED_FORGOTTEN_UUID, false, 400)
+            .unwrap();
+    }
+    index.forget(PLANTED_FORGOTTEN_UUID).unwrap();
     let store_file = acquisition_store::index::account_path(&mock, PLANTED_USER);
     acquisition_store::FactsWriter::open(&store_file)
         .unwrap()
@@ -3117,7 +3130,9 @@ async fn a_diagnosis_with_no_daemon_reads_every_section_and_holds_nothing_plante
              [    6s] Authorization: Bearer\t{PLANTED_TABBED_BEARER}\n\
              [    7s] config read from {}\n\
              [    8s] store: {} checkpointed on exit\n\
-             [    9s] logged in as {PLANTED_USER} ({PLANTED_TWIN_UUID}), facts in {twin_file}.db\n",
+             [    9s] logged in as {PLANTED_USER} ({PLANTED_TWIN_UUID}), facts in {twin_file}.db\n\
+             [   10s] logged in as {PLANTED_FORGOTTEN} ({PLANTED_FORGOTTEN_UUID}), facts in Carla_9012.db\n\
+             [   11s] forgot {PLANTED_FORGOTTEN} (keyring entry cleared)\n",
             world.root().display(),
             store_file.display(),
             home.join(".config").display(),
@@ -3140,11 +3155,10 @@ async fn a_diagnosis_with_no_daemon_reads_every_section_and_holds_nothing_plante
     )
     .unwrap();
 
-    let document = frontend
-        .diagnose(acquisition_verbs::Tails::DEFAULT)
-        .await
-        .document();
+    let diagnosis = frontend.diagnose(acquisition_verbs::Tails::DEFAULT).await;
+    let document = diagnosis.document();
     let printed = document.to_string();
+    let (text, _) = diagnosis.redact_text(&std::fs::read_to_string(&log).unwrap());
     let bare_home = home.display().to_string();
     for planted in [
         PLANTED_USER,
@@ -3155,6 +3169,10 @@ async fn a_diagnosis_with_no_daemon_reads_every_section_and_holds_nothing_plante
         &twin_file,
         PLANTED_OTHER,
         "Bob_5678",
+        PLANTED_FORGOTTEN,
+        "Carol",
+        "Carla_9012",
+        PLANTED_FORGOTTEN_UUID,
         PLANTED_ACCESS,
         PLANTED_BEARER,
         PLANTED_QUOTED,
@@ -3165,11 +3183,11 @@ async fn a_diagnosis_with_no_daemon_reads_every_section_and_holds_nothing_plante
         &bare_home,
     ] {
         assert!(
-            !printed.contains(planted),
+            !printed.contains(planted) && !text.contains(planted),
             "the diagnosis holds {planted:?}, which the test planted in the index, the store \
              file's name, the log (the world root, the store file, the home directory, an \
              access token, a bearer token, a quoted refresh token, a JSON body's code, and \
-             the last two again with tabs) and the journal's route keys: {document:#}"
+             the last two again with tabs) and the journal's route keys: {document:#}\n{text}"
         );
     }
 
@@ -3194,7 +3212,7 @@ async fn a_diagnosis_with_no_daemon_reads_every_section_and_holds_nothing_plante
         ),
         (
             json!("stash@<account 1>"),
-            json!("stash@<account 3>"),
+            json!("stash@<account 4>"),
             json!("/stash/Standard/a1")
         ),
         "each account its own placeholder, the rest of the line kept: {document:#}"
@@ -3206,7 +3224,7 @@ async fn a_diagnosis_with_no_daemon_reads_every_section_and_holds_nothing_plante
         "the torn line reported: {document:#}"
     );
     let log_lines = document["log"]["lines"].as_array().unwrap();
-    assert_eq!(log_lines.len(), 12, "{document:#}");
+    assert_eq!(log_lines.len(), 14, "{document:#}");
     // A path is read with forward slashes: the log writes the platform's
     // separator, and Windows' is `\`.
     let shown = |line: &serde_json::Value| line.as_str().unwrap_or("").replace('\\', "/");
@@ -3236,13 +3254,22 @@ async fn a_diagnosis_with_no_daemon_reads_every_section_and_holds_nothing_plante
     // the file its name gives, and that spelling is taken out too
     assert_eq!(
         shown(&log_lines[10]),
-        "[    8s] store: <store>/mock/<account 3>.db checkpointed on exit"
+        "[    8s] store: <store>/mock/<account 4>.db checkpointed on exit"
     );
     // the second account under the first's name: the name is the first's
     // placeholder, its id and its facts file its own
     assert_eq!(
         log_lines[11],
         json!("[    9s] logged in as <account 1> (<account 2 uuid>), facts in <account 2>.db")
+    );
+    // the forgotten account is one account wherever the log names it
+    assert_eq!(
+        log_lines[12],
+        json!("[   10s] logged in as <account 3> (<account 3 uuid>), facts in <account 3>.db")
+    );
+    assert_eq!(
+        log_lines[13],
+        json!("[   11s] forgot <account 3> (keyring entry cleared)")
     );
     assert_eq!(
         document["redactions"]["tokens"],

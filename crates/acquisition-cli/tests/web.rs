@@ -2959,7 +2959,7 @@ fn the_form_renders_the_realm_it_is_asked_for() {
     pages.page(
         "GET <no account on disk>",
         &none,
-        &["no account&#39;s store in", "log in with `acq auth`"],
+        &["no account is listed in", "log in with `acq auth`"],
     );
     // the nav bar says no account is served yet
     assert!(

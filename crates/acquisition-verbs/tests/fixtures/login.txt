@@ -1,14 +1,14 @@
 == opened over no account ==
-no account's store in <store> (provider mock) — click Sign in
+no account is listed in <store> (provider mock) — click Sign in
 == opened over an account with no file of prices ==
 the prices and the sync policy of alice were not found in this store. If you have a backup of them, put it back before signing in: signing in as alice starts them empty; click Sign in to do that
 == opened over several accounts ==
 2 accounts are in this store: alice, bob. This window shows the one that signs in; click Sign in
-to stop listing an account that is not used here, a person forgets it from a terminal: `<forget>`, which lists the accounts and the line for each one a name or an id picks
+to stop listing an account that is not used here, a person forgets it from a terminal: `<forget>`, which over several accounts lists them and the line for each one a name or an id picks, and over a single account forgets it
 == opened over several accounts, one with no file of prices ==
 2 accounts are in this store: alice, bob. This window shows the one that signs in; click Sign in
 the prices and the sync policy of bob were not found in this store. If you have a backup of them, put it back before signing in: signing in as bob starts them empty
-to stop listing an account that is not used here, a person forgets it from a terminal: `<forget>`, which lists the accounts and the line for each one a name or an id picks
+to stop listing an account that is not used here, a person forgets it from a terminal: `<forget>`, which over several accounts lists them and the line for each one a name or an id picks, and over a single account forgets it
 == waiting ==
 {
   "pending": true,

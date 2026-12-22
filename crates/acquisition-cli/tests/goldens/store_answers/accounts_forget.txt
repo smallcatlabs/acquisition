@@ -35,3 +35,10 @@ Error: no account listed here is named `Alice#1234`; the names known: Bob#5678, 
   `acq --account 'Bob#5678' accounts forget`
   `acq --account 'Old#9' accounts forget`
 --- exit 1
+
+$ acq accounts forget
+# holds "Error: no account is listed in "
+# holds "`acq auth`"
+--- stderr
+Error: no account is listed in <scratch>/store/mock (provider mock) — log in with `acq auth`
+--- exit 1

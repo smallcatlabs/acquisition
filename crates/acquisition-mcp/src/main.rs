@@ -96,9 +96,9 @@
 //! key order stands (C115). Pinned by `tests/spoken.rs`.
 //!
 //! An account that cannot be picked is refused in the protocol's words
-//! (C121): `not_logged_in` when no account's store is found (naming the
+//! (C121): `not_logged_in` when no account is listed (naming the
 //! directory looked in), `unknown_account` when the selector names none
-//! the index ever held, `ambiguous_account` when it names several or
+//! the index holds, `ambiguous_account` when it names several or
 //! none among several, each with `accounts`, the accounts known or to
 //! pick from as `accounts` lists them; a job's tool is refused so before
 //! any daemon is asked. Arguments a tool does not take are this adapter's own refusal

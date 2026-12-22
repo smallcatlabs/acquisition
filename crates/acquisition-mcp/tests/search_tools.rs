@@ -466,7 +466,7 @@ fn describe_answers_the_pricing_model_and_the_daemon_by_name() {
     );
 }
 
-/// Where no account's store is found the refusal names the directory it looked
+/// Where no account is listed the refusal names the directory it looked
 /// in, on `search` and on `show`.
 #[test]
 fn a_missing_store_names_the_directory_it_looked_in() {

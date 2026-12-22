@@ -311,7 +311,7 @@ impl Frontend {
         })
     }
 
-    fn index(&self) -> Result<Index, Fault> {
+    pub(crate) fn index(&self) -> Result<Index, Fault> {
         Index::load(&self.dir()).map_err(Fault::Unopened)
     }
 
@@ -335,20 +335,24 @@ impl Frontend {
     /// C12: every account the index knows, each with its store path; an
     /// empty listing is an answer, never a fault.
     pub fn accounts(&self) -> Result<Accounts, Fault> {
-        let index = self.index()?;
+        Ok(self.accounts_of(&self.index()?))
+    }
+
+    /// [`Self::accounts`] of an index already read.
+    pub(crate) fn accounts_of(&self, index: &Index) -> Accounts {
         let now = acquisition_store::now();
         let accounts: Vec<AccountRow> = index
             .entries()
             .iter()
-            .map(|e| AccountRow::of(&index, e, &self.dir(), now))
+            .map(|e| AccountRow::of(index, e, &self.dir(), now))
             .collect();
-        Ok(Accounts {
+        Accounts {
             provider: self.provider.to_string(),
             total: accounts.len(),
             accounts,
             left_out: 0,
             left_out_needs: None,
-        })
+        }
     }
 
     /// C121 (an account that cannot be picked): the one account a
@@ -584,12 +588,14 @@ impl Frontend {
                  is stored the line that writes a first one",
             ),
             // no account named: the reader has several, and the command
-            // named alone answers with a line for each
+            // named alone answers with a line for each; an account
+            // forgotten since leaves one, which it forgets
             Act::Forget => (
                 "to stop listing an account that is not used here, ",
                 "forgets it",
                 "acq accounts forget".to_string(),
-                ", which lists the accounts and the line for each one a name or an id picks",
+                ", which over several accounts lists them and the line for each one a name or an \
+                 id picks, and over a single account forgets it",
             ),
         };
         format!(

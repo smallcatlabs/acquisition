@@ -370,7 +370,7 @@ impl fmt::Display for Fault {
             Fault::Environment(why) => f.write_str(why),
             Fault::NoAccounts { dir, provider, .. } => write!(
                 f,
-                "no account's store in {} (provider {provider})",
+                "no account is listed in {} (provider {provider})",
                 dir.display()
             ),
             // true of a typo and of an account forgotten (C237), and the

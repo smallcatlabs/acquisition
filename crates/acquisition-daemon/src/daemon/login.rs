@@ -494,7 +494,9 @@ impl Daemon {
     /// not persisted, the live sessions untouched. C237: with `forget`
     /// (`acq accounts forget`) the entry is taken off the index in place
     /// of the mark ([`Index::forget`]), unless the keyring refused the
-    /// clear: it is then marked and kept, so the retry can name it. C210:
+    /// clear: it is then marked and kept, so the retry can name it. An
+    /// account taken off loses its dead-grant mark, a session dropped or
+    /// none: nothing but a login would clear it after. C210:
     /// the account is named by its id, compared whole; a string that is no
     /// id the index holds is `unknown_account`. C144, one landing: the live-or-known
     /// decision, the index read, every clear and the index write happen
@@ -544,6 +546,8 @@ impl Daemon {
         if dropped {
             // C158: the live session dropped.
             self.auth_changed.notify_one();
+        }
+        if dropped || (forget && !refused && indexed.is_ok()) {
             self.rails().clear_refresh_failed(&id);
         }
         self.settle(Settled {

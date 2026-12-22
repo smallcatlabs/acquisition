@@ -26,9 +26,11 @@
 //!
 //! C237 (a forget deletes none of the account's files): a forgotten
 //! account leaves the list and its facts file stands, so the index keeps
-//! whose file it is on a second list, `forgotten`, which
-//! [`Index::facts_for`] and [`Index::record_login`] alone read: no verb,
-//! no door and no restore learns of an account there.
+//! whose file it is on a second list, `forgotten`. Three functions read
+//! it and no other does: [`Index::facts_for`], [`Index::record_login`],
+//! and [`Index::forgotten`], which a diagnosis takes the account's name
+//! out of a public report by. No door, no restore and no verb's answer
+//! learns of an account there.
 
 use std::path::{Path, PathBuf};
 
@@ -93,10 +95,13 @@ impl AccountEntry {
 }
 
 /// C237: a forgotten account's facts file, kept so that a login as the
-/// account finds it and no other account is given it.
+/// account finds it and no other account is given it, and the name the
+/// account had, which the daemon's log still holds.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 struct Forgotten {
     uuid: String,
+    /// [`AccountEntry::username`] as the account was forgotten.
+    username: String,
     /// [`AccountEntry::facts_name`] as the account was forgotten.
     facts_file: String,
 }
@@ -586,8 +591,9 @@ impl Index {
     }
 
     /// C237 — a forget: the entry that carries the id is taken off the
-    /// list, and which facts file is the account's is kept, in one
-    /// write. No entry needs no write. No file of the account is touched.
+    /// list, and its name and which facts file is the account's are kept,
+    /// in one write. No entry needs no write. No file of the account is
+    /// touched.
     pub fn forget(&mut self, uuid: &str) -> Result<()> {
         let Some(i) = self
             .entries
@@ -596,12 +602,24 @@ impl Index {
         else {
             return Ok(());
         };
-        let facts_file = self.entries.remove(i).facts_name();
+        let entry = self.entries.remove(i);
         self.forgotten.push(Forgotten {
             uuid: uuid.to_string(),
-            facts_file,
+            facts_file: entry.facts_name(),
+            username: entry.username,
         });
         self.save()
+    }
+
+    /// C237 — what a diagnosis takes out of a report for each account
+    /// forgotten and not signed in since: its name, its id and its facts
+    /// file's name, each as the account was forgotten. For the redaction
+    /// alone: whatever picks, lists or restores an account reads
+    /// [`Self::entries`].
+    pub fn forgotten(&self) -> impl Iterator<Item = (&str, &str, &str)> {
+        self.forgotten
+            .iter()
+            .map(|f| (f.username.as_str(), f.uuid.as_str(), f.facts_file.as_str()))
     }
 
     /// Accounts with a keyring entry, most recent login first: the order
