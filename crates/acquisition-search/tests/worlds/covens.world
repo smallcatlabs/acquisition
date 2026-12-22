@@ -1,0 +1,16 @@
+# 3.30 (Covens) as the owner's launch-day fetches carried it (N53).
+use shapes
+login A u-1 at=1
+characters pc at=10
+  {"id":"w1","name":"Witch","league":"Covens"}
+# `wickerman` is a container by its own name
+character pc/Witch at=11 {"id":"w1","name":"Witch","league":"Covens","metadata":{"version":"3.30.0b"},"equipment":[],
+    "wickerman":[
+    {"id":"furnace","name":"","typeLine":"Flaming Furnace","baseType":"Flaming Furnace","rarity":"Normal",
+    "frameType":15,"frameTypeId":"Viscera","identified":true,"ilvl":75,"inventoryId":"VisceraBody",
+    "x":0,"y":0,"w":2,"h":2,"properties":[{"name":"Torso","values":[],"displayMode":0}]},
+    {"id":"maw","name":"","typeLine":"Terrifying Maw","baseType":"Terrifying Maw","rarity":"Normal",
+    "frameType":15,"frameTypeId":"Viscera","identified":true,"ilvl":75,"inventoryId":"VisceraHead",
+    "x":0,"y":0,"w":2,"h":2,"properties":[{"name":"Head","values":[],"displayMode":0}]}]}
+stashes pc/Covens at=12
+  tab c1 "Covens loot"

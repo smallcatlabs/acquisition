@@ -1,0 +1,44 @@
+# Twelve pc items in Standard, one tab never fetched. Every count of
+# `acceptance.cases` is worked by hand from here.
+use shapes
+login A u-1 at=1
+stashes pc/Standard at=10
+  tab g1 Gear
+  tab o1 "Crucible leftovers"
+  {"id":"m1","name":"Maps","type":"MapStash"}
+  tab n1 Unopened
+
+# the unique amulet; five rare rings; a magic one
+stash pc/Standard/g1 at=20 tab g1 Gear
+  item ash "Ashes of the Stars" "Onyx Amulet" Unique {"implicitMods":["+16 to all Attributes"],
+    "explicitMods":["20% increased Reservation Efficiency of Skills"]}
+  # 12, 40 and 30 resistance, the 12 on a line of two; 95 life
+  item ring_res "Doom Loop" "Two-Stone Ring" Rare {"implicitMods":["+12% to Fire and Cold Resistances"],
+    "explicitMods":["+40% to Fire Resistance","+30% to Cold Resistance","+95 to maximum Life"]}
+  item ring_str "Rune Coil" "Iron Ring" Rare {"implicitMods":["Adds 1 to 4 Physical Damage to Attacks"],
+    "explicitMods":["+45 to Strength"]}
+  item ring_frac "Hex Band" "Amethyst Ring" Rare {"explicitMods":[
+    {"description":"+35% to Chaos Resistance","flags":{"fractured":true}},"+20 to maximum Mana"]}
+  item ring_none "Dull Turn" "Iron Ring" Rare {"explicitMods":["+20 to maximum Mana"]}
+  item ring_magic "" "Ruby Ring" Magic {"typeLine":"Seething Ruby Ring","explicitMods":["+30% to Fire Resistance"]}
+  item veil "Veil Knot" "Coral Ring" Rare {"explicitMods":["+50 to maximum Life"],"veiledMods":["Suffix01"],"veiled":true}
+
+# the only socketed item, B-B-R G, and a stack of 40
+stash pc/Standard/o1 at=21 tab o1 "Crucible leftovers"
+  item staff "Dread Spire" "Judgement Staff" Rare {"explicitMods":["+2 to Level of all Spell Skill Gems"],
+    "crucibleMods":["15% increased Spell Damage"],"sockets":[
+    {"group":0,"attr":"I","sColour":"B"},{"group":0,"attr":"I","sColour":"B"},
+    {"group":0,"attr":"S","sColour":"R"},{"group":1,"attr":"D","sColour":"G"}]}
+  {"id":"chaos","name":"","typeLine":"Chaos Orb","baseType":"Chaos Orb","frameTypeId":"Currency",
+    "identified":true,"ilvl":0,"stackSize":40,"x":1,"y":0}
+
+stash pc/Standard/m1 at=22 {"id":"m1","name":"Maps","type":"MapStash","items":[],
+    "children":[{"id":"s1","name":"Tier 1","type":"MapStash"}]}
+stash pc/Standard/m1/s1 at=23 {"id":"s1","name":"Tier 1","type":"MapStash"}
+  item map1 "" "Beach Map" Normal
+
+characters pc at=30
+  {"id":"c1","name":"Mover","league":"Standard"}
+character pc/Mover at=31 {"id":"c1","name":"Mover","league":"Standard"}
+  item belt "Grim Clasp" "Leather Belt" Rare {"implicitMods":["+32 to maximum Life"],"explicitMods":["+110 to maximum Life"]}
+  item amu "Pain Locket" "Jade Amulet" Rare {"implicitMods":["+92 to maximum Life"]}

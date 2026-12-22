@@ -1,0 +1,4 @@
+# The shorthands the search's worlds use, `item` as `common::item` fills one.
+shape tab {"id":"$1","name":"$2","type":"PremiumStash"}
+shape item {"id":"$1","name":"$2","typeLine":"$3","baseType":"$3","rarity":"$4","frameTypeId":"$4",
+    "identified":true,"ilvl":84,"x":0,"y":0}
