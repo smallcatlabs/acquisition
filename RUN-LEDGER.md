@@ -7,7 +7,7 @@ a daemon or teaches a fact about GGG (C189; the rows to 2026-11-17
 include his refreshes, which went through the driver then). The rule a
 run follows and its procedure are the live-run skill (the standing
 rule, the rails, the steps); a driver's row is written from its bundle
-(`tools/tracer-rung.sh`, `tools/persist-check.sh`) and a first
+(`tools/tracer-rung.sh`) and a first
 contact's row is written by hand. Evidence — journals, daemon logs, run
 logs, bodies — is copied to `runs/<date>-<name>/` (gitignored) and cited
 by the row, so the row is the committed record of the run. Rows stay as

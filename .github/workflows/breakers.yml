@@ -79,6 +79,11 @@ jobs:
         if: ${{ !cancelled() }}
         run: tools/preflight-breakers.sh
 
+      # A live run's verifier, over journals made here: no daemon, no build.
+      - name: The live-run verifier's self-test
+        if: ${{ !cancelled() }}
+        run: python3 -I tools/tracer-verify.py --self-test
+
       - name: The docs check's breakers
         if: ${{ !cancelled() }}
         run: tools/docs-check-breakers.sh
