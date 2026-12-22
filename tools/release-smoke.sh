@@ -41,7 +41,7 @@
 #
 # Mock only (C88): a mock world in a scratch directory
 # (`tools/mock_world.py`) — never the real provider, never a keychain.
-# Needs bash, curl, jq and python3 (all on GitHub's runners; Git Bash on
+# Needs bash, curl, jq and Python 3 (all on GitHub's runners; Git Bash on
 # Windows).
 #
 #   tools/release-smoke.sh <archive.tar.gz | archive.zip>
@@ -50,6 +50,12 @@ set -euo pipefail
 [ $# -eq 1 ] || { echo "usage: $0 <archive>" >&2; exit 2; }
 archive=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
 [ -f "$archive" ] || { echo "release-smoke: no archive at $1" >&2; exit 2; }
+# Tried and not only looked up: Windows has a `python3` that opens its shop.
+python=
+for name in python3 python; do
+    if "$name" -I -c 'import sys; sys.exit(sys.version_info < (3,))' 2>/dev/null; then python=$name; break; fi
+done
+[ -n "$python" ] || { echo "release-smoke: needs Python 3, and neither python3 nor python here is one" >&2; exit 2; }
 
 windows=
 case "${OSTYPE:-}" in msys* | cygwin*) windows=1 ;; esac
@@ -67,8 +73,8 @@ desktop=
 work=$(mktemp -d)
 mock_world=$(cd "$(dirname "$0")" && pwd)/mock_world.py
 # assigned first, so a definition that cannot be read ends the smoke
-world=$(python3 -I "$mock_world" env "$work")
-eval "$world"
+lines=$("$python" -I "$mock_world" env "$work")
+eval "$lines"
 cleanup() {
     # an acq-desktop the smoke started and has not seen end, killed and
     # given 5 s to be gone before its files are removed
@@ -106,11 +112,11 @@ case "$archive" in
         # file they describe and never shows them, but a `tar` elsewhere
         # and Python's `tarfile` unpack them as files of their own. A
         # macOS `tar` writes them unless COPYFILE_DISABLE=1 is set.
-        appledouble=$(python3 -I -c '
+        appledouble=$("$python" -I -c '
 import sys, tarfile
 with tarfile.open(sys.argv[1]) as t:
     print(" ".join(m.name for m in t if m.name.rsplit("/", 1)[-1].startswith("._")))
-' "$archive") || fail "python3 could not list $archive"
+' "$archive") || fail "$python could not list $archive"
         [ -z "$appledouble" ] || fail "the archive holds AppleDouble entries (a macOS tar without COPYFILE_DISABLE=1): $appledouble"
         ;;
     *) fail "not a .zip or .tar.gz: $archive" ;;
@@ -168,7 +174,7 @@ if [ -z "$windows" ]; then
 fi
 
 # 4. Mock login → status → stop.
-python3 -I "$mock_world" login "$dir/acq$exe" >"$work/auth.out" 2>"$work/auth.err" \
+"$python" -I "$mock_world" login "$dir/acq$exe" >"$work/auth.out" 2>"$work/auth.err" \
     || fail "the mock login: $(cat "$work/auth.out" "$work/auth.err")"
 status=$("$dir/acq$exe" daemon status --json)
 jq -e '.running == true and .compatible == true and .provider == "mock"' >/dev/null <<<"$status" \

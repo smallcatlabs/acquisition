@@ -8,6 +8,7 @@ name: Release
 # symlinked `acq` (macOS, Linux), a mock login → status → stop, and
 # between them `acq-mcp` over stdio and the window served with no
 # browser. Nothing here talks to GGG (C88: the smoke is mock-only).
+# The smoke needs Python 3, which every hosted image used here carries.
 #
 # Dispatched by hand, the archives are this run's artifacts; `sign`
 # also signs the macOS binaries. A `v*` tag always signs and drafts a
