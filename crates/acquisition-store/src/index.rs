@@ -1,7 +1,7 @@
 //! The account index: `store/<provider>/accounts.json`, a small non-secret
-//! list of the accounts this machine has logged into (GGG username,
-//! `name#discriminator`), maintained by the daemon at login/logout and
-//! read by frontends to resolve `--account` without a
+//! list of the accounts this machine has logged into and not forgotten
+//! (GGG username, `name#discriminator`), maintained by the daemon at login,
+//! logout and forget and read by frontends to resolve `--account` without a
 //! daemon. It is also how the daemon knows which keyring entries to load
 //! at start (the keyring crate cannot enumerate). Secrets never live here.
 //!
@@ -17,12 +17,18 @@
 //! username gives ([`account_path`]), and every door opens the file its
 //! entry names ([`AccountEntry::facts_path`]). One function says which
 //! file an account has ([`Index::facts_for`]): the one the uuid's entry
-//! has; else a uuid-less entry's under that username; else what the
-//! username gives; else, where another entry's file
-//! already has that name, one made from the uuid. The daemon binds each
-//! account it meets, by its id, to its file for its lifetime
-//! ([`FactsBinding`]), so a job in flight across a rename lands in the
-//! one file.
+//! has, or had when the account was forgotten; else a uuid-less entry's
+//! under that username; else what the username gives; else, where another
+//! account's file, listed or forgotten, already has that name, one made
+//! from the uuid. The daemon binds each account it meets, by its id, to
+//! its file for its lifetime ([`FactsBinding`]), so a job in flight
+//! across a rename lands in the one file.
+//!
+//! C237 (a forget deletes none of the account's files): a forgotten
+//! account leaves the list and its facts file stands, so the index keeps
+//! whose file it is on a second list, `forgotten`, which
+//! [`Index::facts_for`] and [`Index::record_login`] alone read: no verb,
+//! no door and no restore learns of an account there.
 
 use std::path::{Path, PathBuf};
 
@@ -45,7 +51,8 @@ pub struct AccountEntry {
     /// A refresh token for this account is in the keyring, under its
     /// `uuid` (C224). False for
     /// one-off sessions (`ACQ_NO_KEYRING`, a failed keyring save) and after
-    /// logout; the account stays listed because its store file remains.
+    /// logout; a logout leaves the account listed, and a forget
+    /// ([`Index::forget`]) takes it off.
     pub persisted: bool,
     /// From `GET /profile`; stable across name changes. Required at login
     /// (`record_login`) and the key that names the account's annotation
@@ -85,15 +92,27 @@ impl AccountEntry {
     }
 }
 
+/// C237: a forgotten account's facts file, kept so that a login as the
+/// account finds it and no other account is given it.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+struct Forgotten {
+    uuid: String,
+    /// [`AccountEntry::facts_name`] as the account was forgotten.
+    facts_file: String,
+}
+
 #[derive(Debug, Default, Serialize, Deserialize)]
 struct File {
     accounts: Vec<AccountEntry>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    forgotten: Vec<Forgotten>,
 }
 
 #[derive(Debug)]
 pub struct Index {
     path: PathBuf,
     entries: Vec<AccountEntry>,
+    forgotten: Vec<Forgotten>,
     /// A test's crash: the writes that still land; past them every save
     /// fails, as a process stopped there writes nothing more.
     #[cfg(test)]
@@ -389,18 +408,16 @@ impl Index {
     /// A missing file is an empty index.
     pub fn load(dir: &Path) -> Result<Index> {
         let path = index_path(dir);
-        let entries = match std::fs::read_to_string(&path) {
-            Ok(text) => {
-                serde_json::from_str::<File>(&text)
-                    .with_context(|| format!("parsing {}", path.display()))?
-                    .accounts
-            }
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+        let file = match std::fs::read_to_string(&path) {
+            Ok(text) => serde_json::from_str::<File>(&text)
+                .with_context(|| format!("parsing {}", path.display()))?,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => File::default(),
             Err(e) => return Err(e).with_context(|| format!("reading {}", path.display())),
         };
         Ok(Index {
             path,
-            entries,
+            entries: file.accounts,
+            forgotten: file.forgotten,
             #[cfg(test)]
             saves_left: std::cell::Cell::new(None),
         })
@@ -439,33 +456,36 @@ impl Index {
     }
 
     /// C201: the name of the facts file the account `uuid`, known as
-    /// `username` now, has: the one the uuid's entry has; else the one a
+    /// `username` now, has: the one the uuid's entry has; else the one it
+    /// had when it was forgotten (C237); else the one a
     /// uuid-less entry wearing `username` has (the same account, before
     /// uuids, which [`Self::record_login`] adopts); else what the username
-    /// gives, unless another entry's file already has that name, case
-    /// aside (an account renamed away from it keeps it, and a filesystem
-    /// that folds case holds `Old_1.db` and `old_1.db` as one file), and
-    /// then one made from the uuid. A pure function of the index: an
-    /// entry that has a file is never given another.
+    /// gives, unless another account's file already has that name, case
+    /// aside (an account renamed away from it keeps it, one forgotten
+    /// keeps it too, and a filesystem that folds case holds `Old_1.db`
+    /// and `old_1.db` as one file), and then one made from the uuid. A pure function of the index: an
+    /// account that has a file is never given another.
     pub fn facts_for(&self, uuid: &str, username: &str) -> String {
+        if let Some(e) = self.by_id(uuid) {
+            return e.facts_name();
+        }
+        if let Some(f) = self.forgotten.iter().find(|f| f.uuid == uuid) {
+            return f.facts_file.clone();
+        }
         if let Some(e) = self
             .entries
             .iter()
-            .find(|e| e.uuid.as_deref() == Some(uuid))
-            .or_else(|| {
-                self.entries
-                    .iter()
-                    .find(|e| e.uuid.is_none() && e.username == username)
-            })
+            .find(|e| e.uuid.is_none() && e.username == username)
         {
             return e.facts_name();
         }
         let given = facts_name_of(username);
-        match self
+        let mut taken = self
             .entries
             .iter()
-            .any(|e| e.facts_name().eq_ignore_ascii_case(&given))
-        {
+            .map(AccountEntry::facts_name)
+            .chain(self.forgotten.iter().map(|f| f.facts_file.clone()));
+        match taken.any(|file| file.eq_ignore_ascii_case(&given)) {
             true => uuid_facts_name(uuid),
             false => given,
         }
@@ -477,7 +497,9 @@ impl Index {
     /// account was renamed — the entry follows the new name (a mapping
     /// update; the uuid-named annotation file is untouched) and keeps the
     /// facts file it had, named in the entry ([`Self::facts_for`], C201).
-    /// The keyring item is the uuid's, so a rename moves none (C224).
+    /// The keyring item is the uuid's, so a rename moves none (C224). An
+    /// account that was forgotten is listed again with the file it had
+    /// (C237).
     pub fn record_login(
         &mut self,
         username: &str,
@@ -487,6 +509,7 @@ impl Index {
     ) -> Result<()> {
         // C201: the file the account has, read before the entry moves.
         let file = self.facts_for(uuid, username);
+        self.forgotten.retain(|f| f.uuid != uuid);
         // A rename would otherwise leave two entries for one uuid, which no
         // selector could tell apart.
         if let Some(e) = self
@@ -548,9 +571,10 @@ impl Index {
         }
     }
 
-    /// C144 — a logout's or a forget's mark: the account's entry, found
-    /// by [`Self::find`], is no longer persisted, so no start tries to
-    /// restore it. No entry, or one already marked, needs no write.
+    /// C144 — a logout's mark, and a forget's whose keyring clear was
+    /// refused: the account's entry, found by [`Self::find`], is no longer
+    /// persisted, so no start tries to restore it. No entry, or one
+    /// already marked, needs no write.
     pub fn mark_not_persisted(&mut self, uuid: &str, username: &str) -> Result<()> {
         let Some(i) = self.position(uuid, username) else {
             return Ok(());
@@ -559,6 +583,25 @@ impl Index {
             true => self.save(),
             false => Ok(()),
         }
+    }
+
+    /// C237 — a forget: the entry that carries the id is taken off the
+    /// list, and which facts file is the account's is kept, in one
+    /// write. No entry needs no write. No file of the account is touched.
+    pub fn forget(&mut self, uuid: &str) -> Result<()> {
+        let Some(i) = self
+            .entries
+            .iter()
+            .position(|e| e.uuid.as_deref() == Some(uuid))
+        else {
+            return Ok(());
+        };
+        let facts_file = self.entries.remove(i).facts_name();
+        self.forgotten.push(Forgotten {
+            uuid: uuid.to_string(),
+            facts_file,
+        });
+        self.save()
     }
 
     /// Accounts with a keyring entry, most recent login first: the order
@@ -648,6 +691,7 @@ impl Index {
         std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
         let file = File {
             accounts: self.entries.clone(),
+            forgotten: self.forgotten.clone(),
         };
         let tmp = dir.join(format!(
             ".accounts.json.{}.{}.tmp",

@@ -131,6 +131,15 @@ fn c201_two_accounts_never_share_a_facts_file_and_each_keeps_its_own() {
     // taken too
     assert_eq!(idx.facts_for("u-d", "old#1"), "~facts-u-d.db");
     idx.record_login("old#1", "u-d", true, 6).unwrap();
+    // a forgotten account's file is still its own (C237): another that
+    // logs in under the name it is spelled from, case aside, is given one
+    // of its own, and the account finds it again
+    idx.record_login("Gone#1", "u-gone", true, 7).unwrap();
+    idx.forget("u-gone").unwrap();
+    let mut idx = Index::load(dir).unwrap();
+    assert_eq!(idx.facts_for("u-e", "gone#1"), "~facts-u-e.db");
+    idx.record_login("Gone#1", "u-e", true, 8).unwrap();
+    idx.record_login("Gone#1", "u-gone", true, 9).unwrap();
     let idx = Index::load(dir).unwrap();
     let file = |uuid: &str| {
         idx.by_id(uuid)
@@ -145,8 +154,64 @@ fn c201_two_accounts_never_share_a_facts_file_and_each_keeps_its_own() {
         [file("u-a"), file("u-b"), file("u-c"), file("u-d")],
         ["Old_1.db", "New_2.db", "~facts-u-c.db", "~facts-u-d.db"]
     );
+    assert_eq!(
+        [file("u-gone"), file("u-e")],
+        ["Gone_1.db", "~facts-u-e.db"]
+    );
     assert_eq!(named(&idx, "New#2").unwrap().uuid.as_deref(), Some("u-a"));
     assert_eq!(named(&idx, "Old#1").unwrap().uuid.as_deref(), Some("u-c"));
+}
+
+/// C237 (a person forgets an account): a forget takes the one entry that
+/// carries the id off the list, though another wears its name, keeps
+/// which facts file it had, and writes nothing where no entry carries the
+/// id; the one account left is then picked with none named. A login as
+/// the account lists it again with that file, under the name it had or
+/// another, and the index is then written as if it was never forgotten.
+/// An index an earlier build wrote, with no second list, reads.
+#[test]
+fn c237_a_forget_unlists_one_account_and_a_login_lists_it_over_its_own_file() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path();
+    let earlier = r#"{"accounts":[
+        {"username":"Twin#1","last_login":1,"persisted":true,"uuid":"u-kept"},
+        {"username":"Twin#1","last_login":2,"persisted":true,"uuid":"u-gone","facts_file":"Old_1.db"}
+    ]}"#;
+    std::fs::write(index_path(dir), earlier).unwrap();
+    let on_disk = || std::fs::read_to_string(index_path(dir)).unwrap();
+
+    let mut idx = Index::load(dir).unwrap();
+    for id in ["u-nobody", "Twin#1"] {
+        idx.forget(id).unwrap();
+        assert_eq!(on_disk(), earlier, "nothing carries {id}");
+    }
+    assert!(matches!(idx.resolve(None), Err(Resolve::Ambiguous(_))));
+
+    idx.forget("u-gone").unwrap();
+    let kept = on_disk();
+    let mut idx = Index::load(dir).unwrap();
+    assert_eq!(idx.by_id("u-gone"), None);
+    let left = idx.resolve(None).unwrap();
+    assert_eq!(left.uuid.as_deref(), Some("u-kept"));
+    assert!(left.persisted, "the other's entry stands as it was");
+    assert_eq!(
+        idx.resolve(Some("u-gone")),
+        Err(Resolve::NotFound("u-gone".into()))
+    );
+    idx.forget("u-gone").unwrap();
+    assert_eq!(on_disk(), kept, "forgotten already: nothing to write");
+
+    for name in ["Twin#1", "Renamed#2"] {
+        std::fs::write(index_path(dir), &kept).unwrap();
+        let mut idx = Index::load(dir).unwrap();
+        idx.record_login(name, "u-gone", true, 3).unwrap();
+        let idx = Index::load(dir).unwrap();
+        let entry = idx.by_id("u-gone").unwrap();
+        assert_eq!((entry.username.as_str(), entry.persisted), (name, true));
+        assert_eq!(entry.facts_name(), "Old_1.db", "{name}");
+        assert_eq!(idx.entries().len(), 2, "{name}");
+        assert!(!on_disk().contains("forgotten"), "{name}: {}", on_disk());
+    }
 }
 
 /// C201: an index holding no renamed account is written byte for byte as
