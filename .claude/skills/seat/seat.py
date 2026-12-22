@@ -184,9 +184,8 @@ def login(user, extra=(), task="login"):
         sys.exit("seat: this world has no daemon (setup without --daemon), so it has no login")
     words = list(extra) + ["acq", "auth", "--no-browser", "--json"]
     t0 = time.perf_counter()
-    done = mock_world.login(exe("acq"), env(extra), user, LOGIN_DEADLINE)
-    out, err = done.out, done.err + (f"\nseat: {done.why}" if done.why else "")
-    code = "timeout" if done.why else done.code
+    code, out, err = mock_world.ask_login(exe("acq"), env(extra), user, LOGIN_DEADLINE)
+    code = "timeout" if code == 124 else code
     wall = round((time.perf_counter() - t0) * 1000)
     ob, eb = len(out.encode()), len(err.encode())
     n = log([task, json.dumps(list(extra) + ["auth", "--no-browser", "--json"]), code, ob, eb, wall, "whole", f"login {user}: the door approved the mock's page"],

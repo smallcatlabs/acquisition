@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """mock_world_test.py: what `tools/mock_world.py` promises, and the tools
 that start programs through it, each against a program written here that
-says what environment it was given. No daemon and no build; under a second.
+says what environment it was given. No daemon and no build; a few seconds,
+most of them deadlines waited out at the same time.
 
     python3 -I tools/mock_world_test.py        # `tools/arch-check.sh` runs it (check 19)
 """
+import concurrent.futures
 import http.server
 import importlib.util
 import json
@@ -78,12 +80,19 @@ def the_environment(work):
     told = subprocess.run([*tool, "env", world], env={**os.environ, odd: "1"}, capture_output=True, text=True)
     check(told.returncode != 0 and not told.stdout and odd in told.stderr and "Traceback" not in told.stderr,
           "a name no shell can clear gives a shell no lines, and is named")
-    # A definition that is not there, and one cut short after what it clears.
-    for what, text in [("missing", None), ("cut short", "ACQ_*\nMIMALLOC_*\n")]:
+    # A definition that is not there, and every way one can be cut: at the end of a line, each a valid one, and inside the last.
+    with open(mock_world.DEFINITION, encoding="utf-8") as f:
+        whole = f.read()
+    rows = whole.splitlines(keepends=True)
+    cuts = [("missing", None), ("empty", ""), ("cut inside its last line", whole.rstrip()[:-1]),
+            ("cut in its middle", "".join(row for row in rows if not row.startswith("ACQ_NO_KEYRING"))),
+            ("that goes on after its end", whole + "ACQ_ZZ=1\n")]
+    cuts += [(f"cut after `{row.partition('=')[0].strip()}`", "".join(rows[:n])) for n, row in enumerate(rows[:-1], 1) if row[0] != "#"]
+    for what, text in cuts:
         broken = os.path.join(work, what)
         os.mkdir(broken)
         alone = shutil.copy(tool[-1], broken)
-        if text:
+        if text is not None:
             with open(os.path.join(broken, "mock-world.txt"), "w", encoding="utf-8") as f:
                 f.write(text)
         started = os.path.join(broken, "started")
@@ -135,104 +144,212 @@ def the_tools(work):
 # ---- the login -----------------------------------------------------------------
 
 ACQ = """
-import urllib.request
+import time
 mode, url = os.environ["ZZ_MODE"], os.environ["ZZ_URL"]
-open(os.environ["ZZ_PID"], "w").write(str(os.getpid()))
+with open(os.environ["ZZ_PID"] + ".new", "w") as f:
+    f.write(f"{os.getpid()} {os.getppid()}")
+os.rename(os.environ["ZZ_PID"] + ".new", os.environ["ZZ_PID"])
 if mode == "ends":
     sys.exit("no daemon")
+if mode == "closes":
+    os.close(1)
+    time.sleep(30)
 print(json.dumps({"authorize_url": url}), flush=True)
 if mode == "waits":
-    sys.stdin.close()
-    import time
     time.sleep(30)
 print(json.dumps({"username": "u"}))
 """
+# A tool that logs in through the seat's door, to be killed while it waits.
+CALLER = """
+import importlib.util
+spec = importlib.util.spec_from_file_location("seat", sys.argv[1])
+door = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(door)
+door.place(sys.argv[2], os.path.join(sys.argv[2], "bin"))
+door.LOGIN_DEADLINE = 3.0
+door.login("u")
+"""
+
+
+def until(ready, seconds=20):
+    """Whether `ready` came to hold."""
+    end = time.monotonic() + seconds
+    while not ready() and time.monotonic() < end:
+        time.sleep(0.02)
+    return ready()
+
+
+def alive(pid):
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    return True
+
+
+class Mock(http.server.BaseHTTPRequestHandler):
+    """The mock's page: `/<case>/authorize`, whose requests are the case's own."""
+
+    def do_GET(self):
+        case = self.server.cases[self.path.split("/")[1]]
+        case.asked.append(self.path.removeprefix(f"/{case.name}"))
+        if "slow=1" in self.path:  # a redirect whose body comes a byte at a time until the case lets it end
+            try:
+                self.send_response(302)
+                self.send_header("Location", f"/{case.name}/next")
+                self.end_headers()
+                while not case.release.wait(0.05):
+                    self.wfile.write(b"x")
+            except OSError:
+                pass
+            return
+        self.send_response(302 if "off=1" in self.path else 200)
+        if "off=1" in self.path:
+            self.send_header("Location", "https://elsewhere.invalid/")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def log_message(self, *_):
+        pass
+
+
+class Case:
+    """One login: its acq, what the mock was asked, and whether it left anything."""
+
+    def __init__(self, mock, work, acq):
+        self.name = f"case{len(mock.cases)}"
+        mock.cases[self.name] = self
+        self.asked, self.release, self.acq = [], threading.Event(), acq
+        self.pid_file = os.path.join(work, self.name + ".pid")
+        self.here = f"http://127.0.0.1:{mock.server_port}/{self.name}/authorize?state=s"
+
+    def pids(self):
+        """The acq's process and its login's, once acq has said."""
+        if not os.path.exists(self.pid_file):
+            return []
+        with open(self.pid_file, encoding="utf-8") as f:
+            return [int(pid) for pid in f.read().split()]
+
+    def gone(self, seconds=0.0):
+        """Whether the acq and its login have ended; one that has not is ended here."""
+        until(lambda: not any(map(alive, self.pids())), seconds)
+        left = [p for p in self.pids() if alive(p)]
+        for pid in left:
+            os.kill(pid, signal.SIGKILL)
+        return bool(self.pids()) and not left
+
+    def start(self, command, mode, url):
+        return subprocess.Popen(command, env=dict(os.environ, ZZ_MODE=mode, ZZ_URL=url, ZZ_PID=self.pid_file),
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+
+    def command(self, *more):
+        return [sys.executable, "-I", os.path.join(HERE, "mock_world.py"), "login", self.acq, *more]
+
+    def login(self, mode, url, *more):
+        """The command's exit, both streams, and how long it took."""
+        began = time.monotonic()
+        p = self.start(self.command(*more), mode, url)
+        out, err = p.communicate()
+        return p.returncode, out, err, time.monotonic() - began
+
+
+def approved(c):
+    code, out, err, _ = c.login("ok", c.here, "--user", "Alice#1234")
+    check(code == 0 and not err and out.count("\n") == 2 and '"username"' in out and c.asked == ["/approve?state=s&user=Alice%231234"],
+          "a login is approved at the mock for the user it names, with acq's output and exit")
+
+
+def ends_first(c):
+    code, _, err, _ = c.login("ends", c.here)
+    check(code == 1 and "ended without printing" in err and "no daemon" in err and c.gone(),
+          "a login whose acq ends first says so, with acq's own words and exit")
+
+
+def never_finishes(c):
+    code, _, err, took = c.login("waits", c.here, "--within", "2")
+    check(code == 124 and "had not ended within 2 s" in err and took < 5 and c.gone(),
+          f"a login that never finishes is ended at its deadline ({took:.1f} s)")
+
+
+def closes_its_output(c):
+    code, _, err, took = c.login("closes", c.here, "--within", "0.5")
+    check(code == 124 and "no authorize_url within 0.5 s" in err and took < 3 and c.gone(),
+          f"an acq that closes its output and lingers is ended at the deadline ({took:.1f} s)")
+
+
+def off_this_machine(c):
+    code, _, err, _ = c.login("waits", "https://www.pathofexile.com/oauth/authorize?redirect_uri=" + c.here)
+    check(code == 124 and "not on this machine" in err and not c.asked and c.gone(), "an authorize URL off this machine is asked nothing")
+
+
+def redirected_off(c):
+    code, _, err, _ = c.login("waits", c.here + "&off=1")
+    check(code == 124 and "redirected off this machine" in err and len(c.asked) == 1 and c.gone(), "a redirect off this machine is not followed")
+
+
+def trickles(c):
+    code, _, err, took = c.login("waits", c.here + "&slow=1", "--within", "2")
+    c.release.set()
+    time.sleep(0.5)  # a request still held would now follow the redirect
+    check(code == 124 and "no whole answer from the mock within 2 s" in err and took < 5 and c.gone() and len(c.asked) == 1,
+          f"a mock that answers a byte at a time ends at the deadline, and no request follows the login's end ({took:.1f} s)")
+
+
+def no_url(c):
+    code, _, err, _ = c.login("waits", "http://[127.0.0.1/authorize?state=s")
+    check(code == 124 and "not on this machine" in err and c.gone(), "a login whose authorize URL is no URL is ended, and says so")
+
+
+def no_deadline(c):
+    code, _, err, _ = c.login("ok", c.here, "--within", "nan")
+    check(code == 1 and "--within" in err and "Traceback" not in err and not c.pids(), "a deadline that is no time starts nothing")
+
+
+def signalled(sig, what, mode, more, reached):
+    def case(c):
+        p = c.start(c.command(), mode, c.here + more)
+        until(lambda: reached(c))
+        p.send_signal(sig)
+        _, err = p.communicate()
+        check(p.returncode == 128 + sig and f"before {sig.name}" in err and c.gone(),
+              f"a login ended by {sig.name} while it waits for {what} leaves no acq behind")
+    return case
+
+
+def caller_ended(sig, caller, world):
+    """A tool that waits for its login is ended alone; the login ends by its own deadline."""
+    def case(c):
+        p = c.start([caller, os.path.join(SEAT, "seat.py"), world], "waits", c.here + "&slow=1")
+        until(lambda: c.asked)
+        p.send_signal(sig)
+        p.communicate()
+        check(p.returncode != 0 and len(c.asked) == 1 and c.gone(10),
+              f"a seat's door ended by {sig.name} during its login leaves nothing after the deadline")
+    return case
 
 
 def the_login(work):
-    asked = []
-
-    class Mock(http.server.BaseHTTPRequestHandler):
-        def do_GET(self):
-            asked.append(self.path)
-            if "slow=1" in self.path:
-                self.send_response(200)
-                self.send_header("Content-Length", "80")
-                self.end_headers()
-                try:
-                    for _ in range(80):  # eight seconds, never a tenth of one without a byte
-                        self.wfile.write(b"x")
-                        time.sleep(0.1)
-                except OSError:
-                    pass
-                return
-            self.send_response(302 if "off=1" in self.path else 200)
-            if "off=1" in self.path:
-                self.send_header("Location", "https://elsewhere.invalid/")
-            self.send_header("Content-Length", "0")
-            self.end_headers()
-
-        def log_message(self, *_):
-            pass
-
+    world = os.path.join(work, "login")
+    os.makedirs(os.path.join(world, "bin"))
+    with open(os.path.join(world, "world.json"), "w", encoding="utf-8") as f:
+        json.dump({"daemon": True}, f)
+    acq = program(os.path.join(world, "bin", "acq"), ACQ)
+    caller = program(os.path.join(work, "caller"), CALLER)
     mock = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Mock)
+    mock.cases = {}
     threading.Thread(target=mock.serve_forever, daemon=True).start()
-    acq = program(os.path.join(work, "acq"), ACQ)
-    here = f"http://127.0.0.1:{mock.server_port}/authorize?state=s"
-
-    pid_file = os.environ["ZZ_PID"] = os.path.join(work, "acq.pid")
-
-    def gone():
-        """Whether the last login's acq has ended; one that has not is ended here."""
-        try:
-            os.kill(int(open(pid_file).read()), signal.SIGKILL)
-        except ProcessLookupError:
-            return True
-        return False
-
-    def login(mode, url=here, **more):
-        asked.clear()
-        return mock_world.login(acq, dict(os.environ, ZZ_MODE=mode, ZZ_URL=url), **more)
-
-    done = login("ok", user="Alice#1234")
-    check(done.code == 0 and not done.why and '"username"' in done.out and asked == ["/approve?state=s&user=Alice%231234"],
-          "a login is approved at the mock for the user it names, and says what acq said")
-    done = login("ends")
-    check(done.code == 1 and "ended without printing" in done.why and "no daemon" in done.err,
-          "a login whose acq ends first says so, with acq's own words")
-    done = login("waits", deadline=0.5)
-    check("did not finish" in done.why and done.code != 0, "a login that never finishes is ended at its deadline")
-    done = login("waits", "https://www.pathofexile.com/oauth/authorize?redirect_uri=http%3A%2F%2F127.0.0.1%3A1%2F")
-    check("not on this machine" in done.why and not asked, "an authorize URL off this machine is asked nothing")
-    done = login("waits", here + "&off=1")
-    check("redirected off this machine" in done.why and len(asked) == 1, "a redirect off this machine is not followed")
-    began = time.monotonic()
-    done = login("waits", here + "&slow=1", deadline=0.5)
-    took = time.monotonic() - began
-    check("did not finish" in done.why and took < 3 and gone(),
-          f"a mock that answers a byte at a time does not carry a login past its deadline ({took:.1f} s)")
-    try:
-        why = login("waits", "http://[127.0.0.1/authorize?state=s").why
-    except ValueError as e:
-        why = f"raised {e!r}"
-    check("not on this machine" in why and gone(), "a login whose authorize URL is no URL is ended, and says so")
-    for sig in (signal.SIGINT, signal.SIGTERM):
-        if os.path.exists(pid_file):
-            os.remove(pid_file)
-        p = subprocess.Popen([sys.executable, "-I", os.path.join(HERE, "mock_world.py"), "login", acq],
-                             env=dict(os.environ, ZZ_MODE="waits", ZZ_URL=here), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        until = time.monotonic() + 10
-        while not (os.path.exists(pid_file) and open(pid_file).read()) and time.monotonic() < until:
-            time.sleep(0.02)
-        p.send_signal(sig)
-        code = p.wait(10)
-        check(code == 128 + sig and gone(), f"a login ended by {sig.name} leaves no acq behind")
-    told = subprocess.run([sys.executable, "-I", os.path.join(HERE, "mock_world.py"), "login", acq, "--user", "u"],
-                          env=dict(os.environ, ZZ_MODE="ok", ZZ_URL=here), capture_output=True, text=True)
-    failed = subprocess.run([sys.executable, "-I", os.path.join(HERE, "mock_world.py"), "login", acq],
-                            env=dict(os.environ, ZZ_MODE="ends", ZZ_URL=here), capture_output=True, text=True)
-    check(told.returncode == 0 and told.stdout.count("\n") == 2 and failed.returncode == 1 and "ended without" in failed.stderr,
-          "a shell's login has acq's output and exit")
+    closes_its_output(Case(mock, work, acq))  # alone: half a second is short on a busy machine
+    cases = [approved, ends_first, never_finishes, off_this_machine, redirected_off, trickles, no_url, no_deadline]
+    for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+        cases += [signalled(sig, "the URL", "closes", "", Case.pids),
+                  signalled(sig, "the approval", "waits", "&slow=1", lambda c: c.asked),
+                  signalled(sig, "acq's end", "waits", "", lambda c: c.asked)]
+    cases += [caller_ended(sig, caller, world) for sig in (signal.SIGTERM, signal.SIGINT)]
+    with concurrent.futures.ThreadPoolExecutor(len(cases)) as pool:
+        for ran in [pool.submit(case, Case(mock, work, acq)) for case in cases]:
+            ran.result()
+    for case in mock.cases.values():
+        case.release.set()
     mock.shutdown()
 
 

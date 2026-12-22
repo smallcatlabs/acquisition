@@ -10,10 +10,14 @@
         the same for a shell that needs the variables itself. Never
         `eval` of the command in place: a failed one is an empty answer,
         and the shell goes on in the world it was in
-    python3 -I tools/mock_world.py login ACQ [--user NAME]
+    python3 -I tools/mock_world.py login ACQ [--user NAME] [--within SECONDS]
         `ACQ auth`, approved at the mock with no browser, in the
-        environment as it stands; its output and its exit are this
-        command's
+        environment as it stands, all of it in SECONDS (60). Its output
+        and its exit are this command's; 124 is a login this command
+        ended, and stderr's last line says why
+    python3 -I tools/mock_world.py approve URL
+        the login's own child: ask URL and whatever it redirects to, on
+        this machine alone
     python3 -I tools/mock_world.py leftovers
         the variables set here that would redirect a live run, a name a
         line: the live drivers refuse one, and clear nothing for it
@@ -21,19 +25,17 @@
 Each runs or prints nothing where the definition cannot be read whole.
 The definition is `mock-world.txt`, beside this file, read here and by the
 tests' harness; nothing else lists it (`tools/arch-check.sh`, check 19). A
-Python tool imports this module and starts its programs with `env(world)`.
+Python tool imports this module, starts its programs with `env(world)` and
+logs in through `ask_login`, which runs the command above.
 `tools/mock_world_test.py` holds what is promised here.
 """
-import collections
 import os
-import queue
 import re
 import shlex
 import signal
 import subprocess
 import sys
 import tempfile
-import threading
 import time
 import urllib.parse
 import urllib.request
@@ -45,10 +47,13 @@ LIVE_KEEPS = ("ACQ_CODESIGN_IDENTITY", "ACQ_CLONES", "ACQ_TEST_BROWSER")
 
 
 def definition():
-    """The prefixes cleared, and the (name, value) pairs set, as written."""
+    """The prefixes cleared, and the (name, value) pairs set, as written.
+    Refused unless its last line says it is whole."""
     with open(DEFINITION, encoding="utf-8") as f:
         lines = [line.strip() for line in f]
     lines = [line for line in lines if line and not line.startswith("#")]
+    if not lines or lines.pop() != f"END {len(lines)}":
+        raise ValueError(f"{DEFINITION}: it does not end with `END` and the number of its lines, so it is not whole; restore it")
     cleared = tuple(line[:-1] for line in lines if line.endswith("*") and "=" not in line)
     pairs = [tuple(line.split("=", 1)) for line in lines if "=" in line]
     if not cleared or not pairs or len(cleared) + len(pairs) != len(lines):
@@ -97,9 +102,6 @@ def shell(world):
 
 # ---- the scripted login --------------------------------------------------------
 
-Login = collections.namedtuple("Login", "code out err why")
-
-
 def loopback(url):
     """Whether a URL's own destination is this machine, whatever its query names."""
     try:
@@ -125,93 +127,112 @@ def approve_url(printed, user=None):
     return found.group(1).replace("/authorize?", "/approve?") + (f"&user={urllib.parse.quote(user)}" if user else "")
 
 
-def approve(url, within):
-    """Ask `url` and read the answer whole, all of it `within` seconds:
-    why that failed, or nothing. In a thread, since a socket's own timeout
-    starts again at each byte."""
-    said = queue.Queue()
-
-    def ask():
-        try:
-            opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), LoopbackOnly)
-            opener.open(url, timeout=max(0.1, within)).read()
-            said.put("")
-        except Exception as e:  # any fault here is the login's to report
-            said.put(str(e) or repr(e))
-
-    threading.Thread(target=ask, daemon=True).start()
+def approve(url):
+    """Ask `url` and read the answer whole. Unbounded: the login that
+    started this command kills it."""
+    if not loopback(url):
+        raise ValueError(f"{url} is not on this machine; nothing was sent")
     try:
-        return said.get(timeout=max(0.0, within))
-    except queue.Empty:
-        return "the mock's answer was not whole by the deadline"
+        urllib.request.build_opener(urllib.request.ProxyHandler({}), LoopbackOnly).open(url).read()
+    except Exception as e:  # any fault here is the login's to report, in a line
+        raise OSError(str(e) or repr(e)) from e
 
 
-def login(acq, env, user=None, deadline=60.0):
-    """Log a mock account in through the program `acq`: the mock approves
-    any username, and a request goes to this machine alone. One deadline
-    covers the wait for the URL, the approval whole and the login's
-    finish; a thread reads the output, so half a line or none ends the
-    same way. `acq` has ended on every way out, an exception's too.
-    Returns the exit code, both streams, and `why` it failed:
-    empty where `acq` ended by itself after an approval."""
-    with tempfile.TemporaryFile() as errs:
-        p = subprocess.Popen([acq, "auth", "--no-browser", "--json"], env=env, stdin=subprocess.DEVNULL,
-                             stdout=subprocess.PIPE, stderr=errs, encoding="utf-8", errors="replace")
+def _login(acq, user, within):
+    """The `login` command: this process's exit code. It is run and never
+    called: it takes over the process's signals, which only record
+    themselves, so every way out passes one place.
+
+    One clock and one loop. `acq` and then the approval are child
+    processes writing to files, so nothing here can block on either; the
+    loop reads the files until the login is done, a signal has come or
+    `within` seconds are over. Both children have ended before this
+    returns, so no request follows it. What `acq` starts, the world's
+    daemon, is the world's.
+
+    A caller that is killed outright leaves this running to its own
+    deadline, and nothing outlives that. Killed outright itself, it leaves
+    `acq` to the daemon's own bound on a login, and the approval to the
+    mock's answer."""
+    if not 0 < within < float("inf"):
+        raise ValueError("--within takes a number of seconds above 0")
+    end, signals, children = time.monotonic() + within, [], []
+    for name in ("SIGINT", "SIGTERM", "SIGHUP"):
+        if hasattr(signal, name):
+            signal.signal(getattr(signal, name), lambda signum, _frame: signals.append(signum))
+
+    with tempfile.TemporaryDirectory(prefix="mock-login-", ignore_cleanup_errors=True) as streams:  # on Windows a daemon `acq` started may hold one open
+        def start(name, *command):
+            with open(os.path.join(streams, name + ".out"), "wb") as out, open(os.path.join(streams, name + ".err"), "wb") as err:
+                children.append(subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=out, stderr=err))
+            return children[-1]
+
+        def said(name):
+            with open(os.path.join(streams, name), encoding="utf-8", errors="replace") as f:
+                return f.read()
+
+        def cut_short(ready):
+            """Wait for `ready`: nothing, or what came first."""
+            while not signals:
+                if ready():
+                    return ""
+                left = end - time.monotonic()
+                if left <= 0:
+                    return f"within {within:g} s"
+                time.sleep(min(0.02, left))
+            return f"before {signal.Signals(signals[0]).name}"
+
+        def url_line():
+            """The whole line that names the URL, once there is one."""
+            whole = said("acq.out").rpartition("\n")[0]
+            return next((line for line in whole.split("\n") if "authorize_url" in line), "")
+
+        def work():
+            """Log in: nothing, or why that failed."""
+            run = start("acq", acq, "auth", "--no-browser", "--json")
+            cut = cut_short(lambda: url_line() or run.poll() is not None)
+            if cut:
+                return f"no authorize_url {cut}"
+            if not url_line():  # read again: `acq` may have printed it and ended since
+                return "acq auth ended without printing an authorize_url"
+            url = approve_url(url_line(), user)
+            if not url:
+                return "the authorize_url is not on this machine, so it is no mock's"
+            asks = start("approve", sys.executable, "-I", os.path.abspath(__file__), "approve", url)
+            cut = cut_short(lambda: asks.poll() is not None)
+            if cut:
+                return f"the login did not finish: no whole answer from the mock {cut}"
+            if asks.returncode:
+                return f"the login did not finish: {said('approve.err').strip().removeprefix('mock_world: ')}"
+            cut = cut_short(lambda: run.poll() is not None)
+            return cut and f"the login did not finish: acq auth had not ended {cut}"
+
+        killed = False
         try:
-            lines = queue.Queue()
-
-            def pump():
-                for line in p.stdout:
-                    lines.put(line)
-                lines.put(None)
-
-            threading.Thread(target=pump, daemon=True).start()
-            end = time.monotonic() + deadline
-            url, out, why, ended = None, "", "", False
-            while url is None and not why:
-                try:
-                    line = lines.get(timeout=max(0.0, end - time.monotonic()))
-                except queue.Empty:
-                    why = f"no authorize_url within {deadline:g} s; killed"
-                    break
-                if line is None:
-                    ended, why = True, "acq auth ended without printing an authorize_url"
-                    break
-                out += line
-                if "authorize_url" in line:
-                    url = approve_url(line, user)
-                    why = "" if url else "the authorize_url is not on this machine, so it is no mock's; killed"
-            if url:
-                why = approve(url, end - time.monotonic())
-                if not why:
-                    try:
-                        p.wait(timeout=max(0.0, end - time.monotonic()))
-                    except subprocess.TimeoutExpired:
-                        why = "acq auth still ran at the deadline"
-                why = why and f"the login did not finish ({why}); killed"
-            if ended:
-                try:
-                    p.wait(timeout=5)
-                except subprocess.TimeoutExpired:
-                    pass
+            why = work()
         finally:
-            if p.poll() is None:
-                p.kill()
-                p.wait()
-        while not ended:  # the rest of stdout, which the pump ends with None once the process has exited
-            try:
-                line = lines.get(timeout=5)
-            except queue.Empty:
-                break
-            if line is None:
-                break
-            out += line
-        errs.seek(0)
-        return Login(p.returncode, out, errs.read().decode("utf-8", "replace"), why)
+            for child in children:
+                if child.poll() is None:
+                    killed = killed or child is children[0]
+                    child.kill()
+                    child.wait()
+        sys.stdout.write(said("acq.out"))
+        sys.stderr.write(said("acq.err") + (f"mock_world: {why}{'; acq auth was killed' if killed else ''}\n" if why else ""))
+    if signals:
+        return 128 + signals[0]
+    return 124 if killed else children[0].returncode or (1 if why else 0)
 
 
-def stopped(signum, _frame):
-    raise SystemExit(128 + signum)
+def ask_login(acq, environ, user=None, within=60.0):
+    """Run the `login` command for a Python tool: its exit code and both
+    streams. Not `subprocess.run`, which kills its child outright when a
+    signal's exception interrupts it, and the command could then end
+    nothing; left alone, it ends by its own deadline."""
+    command = [sys.executable, "-I", os.path.abspath(__file__), "login", acq, "--within", str(within)]
+    child = subprocess.Popen(command + (["--user", user] if user else []), env=environ, stdin=subprocess.DEVNULL,
+                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding="utf-8", errors="replace")
+    out, err = child.communicate()
+    return child.returncode, out, err
 
 
 def main(args):
@@ -228,14 +249,11 @@ def main(args):
         elif args == ["leftovers"]:
             for name in leftovers():
                 print(name)
-        elif args[:1] == ["login"] and (len(args) == 2 or len(args) == 4 and args[2] == "--user"):
-            for name in ("SIGINT", "SIGTERM", "SIGHUP"):  # each ends the `acq` it started, then this
-                if hasattr(signal, name):
-                    signal.signal(getattr(signal, name), stopped)
-            done = login(args[1], dict(os.environ), args[3] if len(args) == 4 else None)
-            sys.stdout.write(done.out)
-            sys.stderr.write(done.err + (f"mock_world: {done.why}\n" if done.why else ""))
-            return done.code or (1 if done.why else 0)
+        elif args[:1] == ["approve"] and len(args) == 2:
+            approve(args[1])
+        elif args[:1] == ["login"] and len(args) % 2 == 0 and set(args[2::2]) <= {"--user", "--within"}:
+            more = dict(zip(args[2::2], args[3::2]))
+            return _login(args[1], more.get("--user"), float(more.get("--within", 60)))
         else:
             sys.exit(__doc__)
     except (OSError, ValueError) as e:

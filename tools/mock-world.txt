@@ -8,9 +8,13 @@
 # `{world}` begins a value that is a path under the world's own directory.
 # What one use needs beyond these (no daemon, an idle time, a test's
 # frozen clock) is that use's, set over them.
+#
+# The last line counts the lines above it that are not comments: a reader
+# that does not find it, or counts another number, refuses the file.
 ACQ_*
 MIMALLOC_*
 ACQ_PROVIDER=mock
 ACQ_NO_KEYRING=1
 ACQ_STORE_DIR={world}/store
 ACQ_LOG_DIR={world}/logs
+END 6

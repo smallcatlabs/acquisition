@@ -1738,6 +1738,30 @@ fn a_leftover_knob_reaches_no_program_of_a_test() {
     }
 }
 
+/// A definition of a mock world that has lost its end is refused by the
+/// harness as it is by the tools, though every line left is a valid one:
+/// what it lost would be the store or the keyring's knob.
+#[test]
+fn a_mock_worlds_definition_is_read_whole_or_refused() {
+    let whole = "# a comment\nACQ_*\nACQ_PROVIDER=mock\nACQ_NO_KEYRING=1\nEND 3\n";
+    assert_eq!(
+        harness::definition(whole),
+        Ok(vec!["ACQ_*", "ACQ_PROVIDER=mock", "ACQ_NO_KEYRING=1"])
+    );
+    for cut in [
+        "",
+        "ACQ_*\nACQ_PROVIDER=mock\n",
+        "ACQ_*\nACQ_PROVIDER=mock\nEND 3\n",
+        "ACQ_*\nACQ_PROVIDER=mock\nACQ_NO_KEYRING=1\nEND",
+        "ACQ_*\nACQ_PROVIDER=mock\nEND 2\nACQ_NO_KEYRING=1\n",
+    ] {
+        let refused = harness::definition(cut).expect_err(cut);
+        assert!(refused.contains("not whole"), "{cut:?}: {refused}");
+    }
+    let refused = harness::definition("ACQ_*\nACQ_PROVIDER\nEND 2\n").expect_err("a bare name");
+    assert!(refused.contains("ACQ_PROVIDER"), "{refused}");
+}
+
 /// Invariant 4, outside the daemon crate: the `acqd` the gate built
 /// carries the registration's user-agent, written out here, where no
 /// edit to the daemon reaches it. The daemon's mock refuses a request

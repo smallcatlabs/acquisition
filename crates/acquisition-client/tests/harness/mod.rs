@@ -187,27 +187,48 @@ pub fn scratch_tmp(base: &Path) -> PathBuf {
 /// values it sets, as the file itself says.
 const MOCK_WORLD: &str = include_str!("../../../../tools/mock-world.txt");
 
+/// The lines of `text`, a definition's, that are not comments: each
+/// clears a prefix or sets a value. Refused, as `tools/mock_world.py`
+/// refuses it, unless its last line counts the lines above it.
+pub fn definition(text: &str) -> Result<Vec<&str>, String> {
+    let mut lines: Vec<&str> = text
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .collect();
+    let last = lines.pop();
+    if last != Some(format!("END {}", lines.len()).as_str()) {
+        return Err(
+            "it does not end with `END` and the number of its lines, so it is not whole".into(),
+        );
+    }
+    match lines
+        .iter()
+        .find(|line| line.ends_with('*') == line.contains('='))
+    {
+        Some(line) => Err(format!("`{line}` is neither PREFIX* nor NAME=value")),
+        None => Ok(lines),
+    }
+}
+
 /// The world's part of [`isolation`], from [`MOCK_WORLD`]: each variable
 /// this process holds under a cleared prefix removed (`None`), then the
-/// world at `world` named.
+/// world at `world` named. A definition that is not whole fails the first
+/// test that asks; one that is missing fails the build.
 fn world_part(world: &Path) -> Vec<(OsString, Option<OsString>)> {
-    let lines = || {
-        MOCK_WORLD
-            .lines()
-            .map(str::trim)
-            .filter(|line| !line.is_empty() && !line.starts_with('#'))
-    };
+    let lines = definition(MOCK_WORLD).unwrap_or_else(|e| panic!("tools/mock-world.txt: {e}"));
     let mut list: Vec<(OsString, Option<OsString>)> = std::env::vars_os()
         .map(|(key, _)| key)
         .filter(|key| {
             let key = key.to_string_lossy();
-            lines()
+            lines
+                .iter()
                 .filter_map(|line| line.strip_suffix('*'))
                 .any(|prefix| key.starts_with(prefix))
         })
         .map(|key| (key, None))
         .collect();
-    for (key, value) in lines().filter_map(|line| line.split_once('=')) {
+    for (key, value) in lines.iter().filter_map(|line| line.split_once('=')) {
         let value = match value.strip_prefix("{world}/") {
             Some(under) => world.join(under).into_os_string(),
             None => value.into(),

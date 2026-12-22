@@ -1055,10 +1055,10 @@ def body(ev, acq, argv, daemon, env, run_dir, journal, ceiling, origin, after_st
 
 def mock_login(acq, env, errs):
     """Logs a mock account in through the shared scripted login, which asks nothing of any host but this machine."""
-    done = mock_world.login(acq[0], env)
-    errs.write(done.err)
-    if done.why or done.code:
-        raise Stop(1, f"*** the mock login failed: {done.why or f'acq auth exited {done.code}'}.")
+    code, _, err = mock_world.ask_login(acq[0], env)
+    errs.write(err)
+    if code:
+        raise Stop(1, f"*** the mock login failed ({code}): {err.strip()}")
 
 
 def run(a):

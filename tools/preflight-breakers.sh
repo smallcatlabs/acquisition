@@ -376,6 +376,7 @@ for v in $left; do unset "$v"; done
 leftover_case "a shell with nothing left over: the run goes on" 0 "went on" ZZ=1
 leftover_case "a mock world's store left set: refused" 2 "refusing: ACQ_STORE_DIR is set" ACQ_STORE_DIR=/x
 leftover_case "a knob no list here names left set: refused" 2 "refusing: ACQ_ZZ_NOT_YET is set" ACQ_ZZ_NOT_YET=1
+leftover_case "the keyring turned off by a knob set to nothing: refused" 2 "refusing: ACQ_NO_KEYRING is set" ACQ_NO_KEYRING=
 leftover_case "a knob set to nothing, which turns some on: refused" 2 "refusing: ACQ_JOURNAL is set" ACQ_JOURNAL=
 leftover_case "the signing identity: the run goes on" 0 "went on" ACQ_CODESIGN_IDENTITY=x
 leftover_case "an earlier run's ceiling: dropped" 0 "went on with no ceiling" ACQ_MAX_SENDS=9

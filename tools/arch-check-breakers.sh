@@ -649,11 +649,16 @@ run_case 'a tool names the mock provider itself'                 refuse "$HAND" 
 run_case 'a tool turns the keyring off in a mapping'             refuse "$HAND" words tools/zz_breaker.py 'MOCK = {"ACQ_NO_KEYRING": "1"}\n'
 run_case 'a tool turns the keyring off with an empty value'      refuse "$HAND" words tools/zz_breaker.py 'env["ACQ_NO_KEYRING"] = ""\n'
 run_case 'a shell tool turns the keyring off with an empty value' refuse "$HAND" words tools/zz_breaker.py 'export ACQ_NO_KEYRING=\n'
+run_case 'a shell tool sets the keyring off to a value that begins with =' refuse "$HAND" words tools/zz_breaker.py 'export ACQ_NO_KEYRING==disabled\n'
+run_case 'a shell tool appends to the keyring'"'"'s knob'        refuse "$HAND" words tools/zz_breaker.py 'ACQ_NO_KEYRING+=1\n'
+run_case 'a shell tool appends the mock provider'                refuse "$HAND" words tools/zz_breaker.py 'ACQ_PROVIDER+=mock\n'
+run_case 'a file that only names the keyring'"'"'s knob'         pass   'ok      mock world' words tools/zz_breaker.py '# ACQ_NO_KEYRING is the definition'"'"'s to set\n'
 run_case 'a file named like the tracer rung'"'"'s'               refuse "$HAND" words tools/tracer-rung-zz_breaker.sh 'export ACQ_PROVIDER=mock\n'
 run_case 'a shell that evaluates whatever the generator answers' refuse 'evaluates a failed answer' words .claude/skills/mock-session/zz_breaker.md 'eval "$(python3 -I tools/mock_world.py env W)"\n'
 run_case 'a skill lists the exports again'                       refuse "$HAND" words .claude/skills/mock-session/zz_breaker.md 'export ACQ_PROVIDER=mock\n'
 run_case 'a tool that names the real provider'                   pass   'ok      mock world' words tools/zz_breaker.py 'env.update(ACQ_PROVIDER="ggg")\n'
-run_case 'the definition clears no knob by prefix'               refuse "$LEAK" drift tools/mock-world.txt $'\nACQ_*\n' $'\n'
+run_case 'the definition clears no knob by prefix'               refuse "$LEAK" drift tools/mock-world.txt $'\nACQ_*\n' $'\nZZ_*\n'
+run_case 'the definition has lost a line'                        refuse "$LEAK" drift tools/mock-world.txt $'\nACQ_NO_KEYRING=1\n' $'\n'
 run_case 'a tool hands on the caller'"'"'s environment whole'    refuse "$LEAK" drift tools/window-bar.py 'env=mock_world.env(work, ACQ_NO_SPAWN="1")' 'env=dict(os.environ, **mock_world.values(work))'
 
 echo
