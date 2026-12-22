@@ -46,7 +46,7 @@ split-debuginfo = "packed"
 # The workspace's own crates unoptimised, but for the four below: an
 # edit is rebuilt far more often than the whole suite is run. Against
 # opt-level 1 for all of them, medians of four on one 4-core machine
-# (`audits/test-cost-2026-12/reports/levers.md`), taken with the CLI
+# (#591), taken with the CLI
 # unoptimised too: a daemon test edit to its module's result 40 s to
 # 7.9 s, a store edit to every test binary 81 s to 38 s, a cold build
 # and its test binaries 455 s to 334 s; the whole test run 5 to 15%
