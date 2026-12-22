@@ -3628,6 +3628,67 @@ fn a_list_whose_store_cannot_be_read_says_so_and_follows_it_once_it_reads() {
     shows_the_answer(&mut page, &desk, "following again");
 }
 
+/// A finder's ask that fails is said in its list, in place of the entries
+/// for the words before: in the program's words where it refused the ask
+/// (one spoiled on its way to it), in the page's one sentence where it did
+/// not answer. Enter then picks nothing. The next ask answered takes the
+/// words away, its entries in their place.
+#[test]
+fn a_finders_ask_that_fails_says_so_in_place_of_the_entries_before_it() {
+    let (_scratch, desk, mut page) =
+        opened_holding("unfound", &["--league", "Standard"], 1000, 700);
+    page.cdp.click(STATS);
+    page.cdp
+        .until(&format!("{LONE_FINDER} !== null && !{LONE_FINDER}.hidden"));
+    page.cdp
+        .click(&format!("{LONE_FINDER}.querySelector('input')"));
+    page.cdp.keys("li");
+    let li = json!(found(&desk, "stat", "li"));
+    page.cdp.until(&format!(
+        "{LONE_FINDER}.querySelectorAll('[role=option]').length > 0"
+    ));
+    assert_eq!(listed(&mut page, LONE_FINDER).0, li);
+    let list = format!("{LONE_FINDER}.querySelector('[role=listbox]')");
+    let says = |page: &mut Page, words: &Value| {
+        page.cdp.until(&format!("{list}.textContent === {words}"));
+        assert_eq!(
+            page.cdp.eval(&format!(
+                "[{list}.querySelectorAll('[role=option]').length, {list}.getAttribute('aria-busy')]"
+            )),
+            json!([0, null])
+        );
+    };
+
+    page.expects_wrong("ERR_CONNECTION_RESET");
+    page.cdp.hold("*/find");
+    page.cdp.keys("f");
+    let held = page.cdp.held();
+    page.cdp.fail(&held, "ConnectionReset");
+    says(
+        &mut page,
+        &json!("The window's program is not answering: it may have been stopped."),
+    );
+    page.cdp.hold_no_more();
+    page.cdp.keys("\r");
+    page.cdp.keys("e");
+    page.cdp.until(&format!(
+        "{LONE_FINDER}.querySelectorAll('[role=option]').length > 0"
+    ));
+    assert_eq!(
+        listed(&mut page, LONE_FINDER).0,
+        json!(found(&desk, "stat", "life"))
+    );
+
+    page.expects_wrong("400");
+    page.cdp.eval(
+        "(() => { const sent = window.fetch; window.fetch = (route, made) => { \
+           window.fetch = sent; return sent(route, { ...made, body: 'spoiled' }); }; })()",
+    );
+    page.cdp.keys(" ");
+    let refusal: Value = serde_json::from_str(&desk.post("find", "spoiled").body).expect("JSON");
+    says(&mut page, &refusal["words"]);
+}
+
 /// A click on Update is the only act a refresh needs: over a logged-in
 /// mock world whose tabs were never fetched, the list holds no item, and
 /// as the round lands its items are drawn, the list
@@ -3838,8 +3899,8 @@ fn a_clicks_refusal_stands_until_the_next_click_whatever_the_readings_do() {
 /// is asked for once a reading is answered, with no click. In turn are lost: the first reading
 /// as the page loads; a reading with no round; a click the program never
 /// got; one it refused; one it took; a reading of the open round; a
-/// Stop it took; and, of a refresh started elsewhere, a Stop and a Dismiss
-/// it took. Each refresh is held open by a daemon that sends no more after
+/// Stop it took; of a refresh started elsewhere, a Stop and a Dismiss it
+/// took; and a finder's ask, which is no request of the bar's. Each refresh is held open by a daemon that sends no more after
 /// the setup (C25), and is read once before its Stop.
 #[test]
 fn the_bar_is_the_programs_last_answer_whichever_request_is_lost() {
@@ -3951,6 +4012,25 @@ fn the_bar_is_the_programs_last_answer_whichever_request_is_lost() {
         let (_, body) = answers(&mut page, &desk);
         assert_eq!(draws_others(&mut page, &body).len(), over, "{body}");
     }
+
+    // a finder's ask, said where its entries would be and nowhere else
+    page.cdp.click(STATS);
+    page.cdp
+        .until(&format!("{LONE_FINDER} !== null && !{LONE_FINDER}.hidden"));
+    page.cdp.hold("*/find");
+    page.cdp
+        .click(&format!("{LONE_FINDER}.querySelector('input')"));
+    page.cdp.keys("li");
+    let find = page.cdp.held();
+    assert_eq!(
+        find["params"]["request"]["url"],
+        json!(format!("{}find", desk.root()))
+    );
+    page.cdp.fail(&find, "ConnectionReset");
+    page.cdp.until(&format!(
+        "{LONE_FINDER}.querySelector('[role=listbox]').textContent === Asker.NOT_ANSWERING"
+    ));
+    draws(&mut page, &end);
 }
 
 /// The page, once it says a request went unanswered: that sentence alone

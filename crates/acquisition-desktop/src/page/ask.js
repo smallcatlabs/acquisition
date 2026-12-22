@@ -218,8 +218,9 @@ const Asker = (() => {
     again() {
       send();
     },
-    // a finder's ask: a promise of its answer, of null where the ask
-    // failed, and of nothing where it was retired meanwhile
+    // a finder's ask: a promise of its answer, of why as `failed` where
+    // it has none, in the program's words where the program refused it, and
+    // of nothing where it was retired meanwhile
     find(finder, ask) {
       unfind(finder);
       const mine = new AbortController();
@@ -230,8 +231,8 @@ const Asker = (() => {
         body: JSON.stringify(ask),
         signal: mine.signal,
       })
-        .then((reply) => (reply.ok ? reply.json() : null))
-        .catch(() => null)
+        .then((reply) => reply.json().then((body) => (reply.ok ? body : { failed: body.words })))
+        .catch(() => ({ failed: NOT_ANSWERING }))
         .then((found) => {
           if (finding.get(finder) !== mine) return undefined;
           finding.delete(finder);

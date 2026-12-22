@@ -3,7 +3,9 @@
 // thing). It behaves as `acq web`'s does. Words typed ask the program
 // through the asker, two letters at least; a newer ask retires an older
 // and so does an emptying, so no late reply fills a list. The list is
-// busy from an ask until it is answered, fails or is retired. The first
+// busy from an ask until it is answered, fails or is retired. An ask that
+// fails is said in the list, in place of the entries for the words before
+// it, until the next is answered or the box is emptied. The first
 // entry is marked, the arrows move the mark, Enter or a click picks the
 // marked entry, and Escape empties the box and its list. An entry the
 // program says cannot be picked is listed with why and picks nothing. A
@@ -81,6 +83,14 @@ const Finder = (() => {
     return option;
   }
 
+  // a line of a finder's list that is no entry
+  function line(kind, words) {
+    const said = document.createElement('p');
+    said.className = kind;
+    said.textContent = words;
+    return said;
+  }
+
   function ask(finder) {
     const words = boxOf(finder).value.trim();
     if (words.length < 2) {
@@ -93,15 +103,12 @@ const Finder = (() => {
       // retired by a newer ask or an emptying: the list is theirs
       if (found === undefined) return;
       list.removeAttribute('aria-busy');
-      // failed: the list stands
-      if (found === null) return;
-      const drawn = found.entries.map(entry);
-      if (found.more > 0) {
-        const more = document.createElement('p');
-        more.className = 'more';
-        more.textContent = `${found.more} more: type more of its words`;
-        drawn.push(more);
+      if (found.failed !== undefined) {
+        list.replaceChildren(line('failed', found.failed));
+        return;
       }
+      const drawn = found.entries.map(entry);
+      if (found.more > 0) drawn.push(line('more', `${found.more} more: type more of its words`));
       list.replaceChildren(...drawn);
       mark(finder, list.querySelector('[role=option]'));
     });

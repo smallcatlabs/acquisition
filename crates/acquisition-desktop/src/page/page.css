@@ -220,7 +220,8 @@ main {
 .found [role="option"][aria-selected="true"] { background: var(--pick); }
 .found [role="option"][aria-disabled="true"] { color: var(--dim); cursor: default; }
 .found .why { display: block; font-size: 11px; }
-.found .more { margin: 0; padding: 1px 4px; font-size: 11px; color: var(--dim); }
+.found .more, .found .failed { margin: 0; padding: 1px 4px; font-size: 11px; color: var(--dim); }
+.found .failed { color: var(--fault-line); }
 
 /* the list */
 #list-pane { display: flex; flex-direction: column; overflow: hidden; }
