@@ -36,7 +36,8 @@ in_world() { python3 -I tools/mock_world.py run <scratch> -- "$@"; }   # an agen
 ```
 
 A knob of one command's own goes after the `--`, by `env`: `in_world env
-ACQ_NO_SPAWN=1 ./target/debug/acq accounts`. A script that needs the
+ACQ_NO_SPAWN=1 ./target/debug/acq accounts`. Typed before `in_world` it
+is cleared with the rest, and nothing says so. A script that needs the
 variables in its own shell takes the lines first and stops without them:
 `lines=$(python3 -I tools/mock_world.py env <scratch>) || exit 1; eval
 "$lines"` (`tools/release-smoke.sh` does, and needs Python 3 for it). `tools/arch-check.sh` refuses a tool or a skill that
