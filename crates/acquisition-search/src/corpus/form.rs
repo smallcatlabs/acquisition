@@ -10,7 +10,7 @@
 //!   location read from the kept file is no struct at any step: its block
 //!   ([`block`]) is decoded and made into its body ([`Making::body_of`])
 //!   directly, and a block is written from a body. The reference the
-//!   tests hold every corpus to keeps the structs
+//!   tests hold a corpus to (C98) keeps the structs
 //!   (`Corpus::derived_fresh`), so a table that loses anything shows
 //!   there.
 //! - **A segment** ([`Segment`]) is frozen tables of distinct values:

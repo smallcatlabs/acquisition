@@ -658,7 +658,7 @@ impl Corpus {
     }
 }
 
-/// The reference every corpus the tests are handed is held to
+/// The reference the tests hold a corpus to, where C98's pin says
 /// ([`Corpus::derived_fresh`]; the corpus layout's decision 1): a corpus
 /// but its items, and each item as the structs deriving gave it, its
 /// place, class, category, price and what the site shows beside it. It
@@ -1881,8 +1881,8 @@ fn assemble(
 /// is made a body, and the block written from that body
 /// (`form/block.rs`) is pushed onto `keep` under its key, where it has
 /// one, for the caller to keep once the facts read has ended; the next
-/// read makes the same body of it, which the corpus a test loads from
-/// what was kept holds it to (`common::held_to_fresh`). Each location's
+/// read makes the same body of it, which the tests' reference check
+/// holds it to (`common::held_to_fresh`, C98). Each location's
 /// block is decoded on the workers and made a body on the caller's thread
 /// as each is handed back (`kept::decode_each`): no load holds more
 /// blocks than the locations in hand. What is left here is the
@@ -2404,7 +2404,7 @@ impl Corpus {
         })
     }
 
-    /// The reference every corpus the tests are handed is held to:
+    /// The reference the tests hold a corpus to, where C98's pin says:
     /// [`Corpus::load_of`] whole, read fresh, its prices from one whole
     /// pricing snapshot and one `resolve` per league, joined by item id
     /// (`price::join_by_snapshots`), where a load asks the plan's maker of

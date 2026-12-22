@@ -55,8 +55,8 @@
 //!   read again after them (`corpus.rs`): a corpus whose facts or intent
 //!   moved between is read again, never labelled with a basis its prices
 //!   do not belong to (C98). A join of whole pricing snapshots, one
-//!   `resolve` each, stands beside it as the reference every test's corpus
-//!   is held to (`join_by_snapshots`, `Corpus::derived_fresh`).
+//!   `resolve` each, stands beside it as the reference the tests hold a
+//!   corpus to (C98; `join_by_snapshots`, `Corpus::derived_fresh`).
 //! - **A live corpus is priced a location at a time** (`join_blocks`): a
 //!   location's items are taken by one frame, read there as one container
 //!   (`listing::Container`), and each priced through it. What a location's
@@ -1228,7 +1228,7 @@ pub(crate) struct Listed {
     table: &'static acquisition_plan::currency::CurrencyTable,
 }
 
-/// The reference the tests hold every corpus to (`Corpus::derived_fresh`):
+/// The reference the tests hold a corpus to (C98, `Corpus::derived_fresh`):
 /// the prices of every item the listing state of these leagues covers, by
 /// item id, each with its tab's `public` and its listing's reading of its
 /// place, from one whole pricing snapshot and one `resolve` per pair, read

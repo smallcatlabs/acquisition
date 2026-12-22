@@ -3,8 +3,8 @@
 //! every row, and reads of the store only the rows of the locations
 //! whose key moved. A corpus is held to the reference where a test names
 //! it (`common::held_to_fresh`: first, second and reopened; C98), and
-//! here each world the tests share is, once; what else stands here is
-//! what no other test's world reaches — the
+//! here the worlds more than one test file loads are, once; what else
+//! stands here is what no other test's world reaches — the
 //! rows a load is handed, the states a kept file can be left in, and
 //! generated sequences of ingests with a reader that skips steps.
 //!
@@ -1553,14 +1553,16 @@ proptest! {
     }
 }
 
-/// Each world the tests share (`common::worked`, in memory and in a file,
-/// and `common::orders`), held whole, once: its live load and its load
-/// under `all` to the reference in full (`held_to_fresh`), and over the
-/// live one the worked query and the query of everything to the answer
-/// read afresh. The tests that load these worlds for a question of their
-/// own do not hold them again (C98).
+/// The worlds more than one test file loads (`common::worked`, in memory
+/// and in a file, and `common::orders`), each held whole, once: its live
+/// load and its load under `all` to the reference in full
+/// (`held_to_fresh`), and over the live one the worked query and the
+/// query of everything to the answer read afresh. Any other load of a
+/// hand-written world, one a file's own tests share among them, is held
+/// only where a test calls `held_to_fresh`, itself or through a helper
+/// (`common::all_of`; C98).
 #[test]
-fn each_world_the_tests_share_is_held_whole_once() {
+fn each_world_test_files_share_is_held_whole_once() {
     let dir = tempfile::tempdir().unwrap();
     for world in [worked(), worked_in(&dir), orders()] {
         let intent = intent(&world);

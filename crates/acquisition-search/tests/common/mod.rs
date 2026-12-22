@@ -347,9 +347,10 @@ static LAST_LIVE: std::sync::Mutex<BTreeMap<(String, String), Corpus>> =
 /// reference prices it fails the test that holds it, naming the first
 /// item that differs. Called by name, and by no load of its own accord
 /// (C98): by every world held whole (`generated::held_whole`), which each
-/// generated world's fixture is and each world the tests share is once
-/// (`tests/kept.rs`, `each_world_the_tests_share_is_held_whole_once`),
-/// and by each test that names it.
+/// generated world's fixture is and the worlds more than one test file
+/// loads are once (`tests/kept.rs`,
+/// `each_world_test_files_share_is_held_whole_once`), and by each test
+/// that names it.
 pub fn held_to_fresh<C: std::borrow::Borrow<Corpus>>(
     corpus: C,
     s: &Store,
