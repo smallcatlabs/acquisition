@@ -154,7 +154,12 @@ fn bulk_body(named: Option<(&str, &str)>) -> Value {
 /// the window's, as a daemon lands it: the item `id` is named `name`, and
 /// every other is as the world wrote it.
 pub fn land_bulk(world: &Path, id: &str, name: &str) {
-    let facts = acquisition_store::index::account_path(&world.join("mock"), ACCOUNT);
+    land_bulk_of(world, ACCOUNT, id, name);
+}
+
+/// [`land_bulk`], in the store of `account`.
+pub fn land_bulk_of(world: &Path, account: &str, id: &str, name: &str) {
+    let facts = acquisition_store::index::account_path(&world.join("mock"), account);
     acquisition_store::FactsWriter::open(&facts)
         .expect("the account's facts")
         .record(

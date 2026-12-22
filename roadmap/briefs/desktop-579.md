@@ -77,7 +77,9 @@ nothing.
    that got no answer is made again: a lost ask leaves the page no
    answer's basis, so the next poll sends it. A click that got none is
    never sent again: the page reads at once, the button waiting, and
-   that reading says whether it took.
+   that reading says what the program recorded: whether the click took,
+   but where the connection fell between the daemon's taking the job and
+   the program's recording it.
 
 ## Find first
 

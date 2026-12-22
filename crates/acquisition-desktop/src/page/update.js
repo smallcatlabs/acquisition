@@ -24,7 +24,9 @@
 // the button on an answer or the lines on an open round, and an answer
 // takes the words away. A reading that got no answer is made again at the
 // same pace. A click that got none is never sent again: the page reads at
-// once, and that reading says whether it took; the button waits for it.
+// once, the button waiting, and that reading says what the program
+// recorded: whether the click took, but where the connection fell between
+// the daemon's taking the job and the program's recording it.
 //
 // Its asks go through the asker, which alone speaks to the program.
 //

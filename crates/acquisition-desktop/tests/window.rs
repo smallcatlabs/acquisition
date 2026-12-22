@@ -3678,7 +3678,8 @@ fn a_clicks_refusal_stands_until_the_next_click_whatever_the_readings_do() {
 /// one went unanswered is said under the lines only while the button
 /// waits on an answer or a round is open, and the next reading, which the
 /// page makes by itself, leaves what the program says and nothing else.
-/// A lost click is never sent again. In turn are lost: the first reading
+/// A lost click is never sent again. What landed while the first was lost
+/// is asked for once a reading is answered, with no click. In turn are lost: the first reading
 /// as the page loads; a reading with no round; a click the program never
 /// got; one it refused; one it took; a reading of the open round; and a
 /// Stop it took. The round is held open by a daemon that sends no more
@@ -3704,7 +3705,13 @@ fn the_bar_is_the_programs_last_answer_whichever_request_is_lost() {
     let first = held_round(&mut page, &desk, "GET", "update");
     page.cdp.fail(&first, "ConnectionReset");
     unanswered(&mut page, &none, ["Update", "disabled"]);
+    // what lands before the reading that recovers is asked for with it
+    page.cdp.until("Asker.current()");
+    page.cdp.eval(COUNT_STARTS);
+    harness::land_bulk_of(&base.join("store"), "alice", "b0000", "Landed");
+    assert_eq!(asks_started(&mut page), 0, "no reading said it yet");
     assert_eq!(answers(&mut page, &desk).0, none);
+    page.cdp.until("window.asks === 1");
 
     let idle = held_round(&mut page, &desk, "GET", "update");
     let asked = rounds_asked(&mut page);
@@ -3713,7 +3720,7 @@ fn the_bar_is_the_programs_last_answer_whichever_request_is_lost() {
     draws(&mut page, &none);
     assert_eq!(answers(&mut page, &desk).0, none);
 
-    page.cdp.eval(COUNT_STARTS);
+    page.cdp.eval("window.started = []; true");
     page.cdp.click(UPDATE);
     let click = held_click(&mut page);
     page.cdp.fail(&click, "ConnectionReset");
