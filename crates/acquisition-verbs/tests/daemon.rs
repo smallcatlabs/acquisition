@@ -735,7 +735,9 @@ async fn a_round_whose_daemon_stopped_says_the_ledgers_words_until_one_runs_agai
 }
 
 /// C45: a round whose job ended, then whose daemon stopped before the
-/// round read it, has its end from the ledger at its first reading.
+/// round read it, has its end from the ledger at its first reading; and
+/// the daemon after it answers for that job from the record with no
+/// children, whose jobs it does not list.
 #[tokio::test]
 async fn a_round_whose_job_ended_before_its_daemon_stopped_reads_its_end_from_the_ledger() {
     let s = session("round-ended");
@@ -756,6 +758,13 @@ async fn a_round_whose_job_ended_before_its_daemon_stopped_reads_its_end_from_th
         "{end:?}"
     );
     assert!(end.report.is_some() && end.landed.is_some(), "{end:?}");
+
+    let _again = start_daemon_in_process(&s, &acqd_built()).await;
+    let job = frontend.job(id).await.expect("the record's job");
+    assert!(
+        matches!(&job, Job::Live { job, children: None } if job.state == acquisition_protocol::job::JobState::Done),
+        "{job:?}"
+    );
 }
 
 /// C58 (the realm above the league): a word that names no realm is

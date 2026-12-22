@@ -430,7 +430,8 @@ summary.")]
         state: ListState,
     },
     /// One job's state and ETA, an apply's requests counted by state
-    /// (`--json`: `children`), and when it was submitted, started and
+    /// while the daemon running still lists them (`--json`: `children`),
+    /// and when it was submitted, started and
     /// finished, as ages. A large ETA is GGG's pace or a closure, not a
     /// hang: a Cloudflare block, a rate limit (a 429, or a restriction GGG
     /// reported), or five sends in a row that failed. Each of its waits is
