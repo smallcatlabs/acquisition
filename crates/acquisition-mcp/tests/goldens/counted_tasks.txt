@@ -82,7 +82,7 @@ task  door  calls  refused  bytes    polled  answer
 ## 4 mcp: Are the plain Chaos Orbs in my tab "~price 3 chaos" priced? wanted: 3 chaos on i-plain
   refused    960  price_status {}
             2200  price_status {"account":"Alice#1234"}
-  refused   1000  price_list {"account":"Alice#1234"}
+  refused   1100  price_list {"account":"Alice#1234"}
             5400  price_list {"account":"Alice#1234","realm":"pc","league":"Standard"}
 
 ## 5 cli: Show me my Kaom's Heart whole wanted: Kaom's Heart, +500 to maximum Life; Kaom's Heart, its sockets R-R-G B

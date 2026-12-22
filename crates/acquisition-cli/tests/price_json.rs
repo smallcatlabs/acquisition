@@ -760,27 +760,14 @@ fn a_row_on_a_target_the_facts_do_not_hold_is_listed_whole_and_show_says_where()
     );
 
     // The refusal's offer, run as printed, prints the row's line.
-    for (target, said_where, line) in [
-        (
-            "item/i-elsewhere",
-            "item/i-elsewhere is not in the facts for Standard",
-            "  item/i-elsewhere: skip, revision 1\n",
-        ),
-        (
-            "tab/xbox/orphan",
-            "tab/xbox/orphan is not in the facts for xbox; ",
-            "  tab/xbox/orphan: skip, revision 1\n",
-        ),
+    for (target, line) in [
+        ("item/i-elsewhere", "  item/i-elsewhere: skip, revision 1\n"),
+        ("tab/xbox/orphan", "  tab/xbox/orphan: skip, revision 1\n"),
     ] {
         let out = acq(&base, &["price", "show", target, "--json"]);
         assert!(!out.status.success());
         let doc = sole_json(&out);
-        let said = doc["error"].as_str().unwrap_or_default().to_string();
-        assert!(
-            said.contains(said_where)
-                && said.contains("it has a price row of its own at revision 1"),
-            "{said}"
-        );
+        assert_eq!(doc["kind"], "not_found", "{doc}");
         let (command, words) = offered_words(&doc, "acq price status");
         let out = acq(&base, &words.iter().map(String::as_str).collect::<Vec<_>>());
         let text = String::from_utf8_lossy(&out.stdout);
@@ -799,26 +786,19 @@ fn a_row_on_a_target_the_facts_do_not_hold_is_listed_whole_and_show_says_where()
     );
     assert!(!out.status.success());
     let doc = sole_json(&out);
-    let said = doc["error"].as_str().unwrap_or_default().to_string();
-    assert!(
-        said.contains("tab/xbox/orphan is not in the facts for xbox; ")
-            && said.contains(
-                "it has a price row of its own at revision 1: the pricing state of xbox \
-                 Standard, every row listed, lists it"
-            ),
-        "{said}"
-    );
+    assert_eq!(doc["kind"], "not_found", "{doc}");
     assert_eq!(
         offered_words(&doc, "acq price status").0,
         "acq price status --expand --account 'Alice#1234' --realm xbox --league Standard"
     );
     // A target with no row of its own is refused as before.
     let out = acq(&base, &["price", "show", "item/i-nowhere", "--json"]);
-    let said = sole_json(&out)["error"]
-        .as_str()
-        .unwrap_or_default()
-        .to_string();
-    assert!(!said.contains("price row of its own"), "{said}");
+    let doc = sole_json(&out);
+    assert_eq!(doc["kind"], "not_found", "{doc}");
+    assert!(
+        !doc["offers"].to_string().contains("acq price status"),
+        "{doc}"
+    );
 }
 
 /// With two accounts known, the command a refusal names for a row of
@@ -922,16 +902,8 @@ fn a_rows_refusal_in_another_league_prints_the_show_that_displays_it() {
         let out = acq(&base, &args);
         assert!(!out.status.success());
         let doc = sole_json(&out);
-        let said = doc["error"].as_str().unwrap_or_default().to_string();
-        assert!(
-            said.contains("tab/xbox/t is not in the facts for xbox/Standard")
-                && said.contains(
-                    "the facts hold it in Allflame: `league` reads it there; \
-                     it has a price row of its own at revision 1 in Allflame: "
-                )
-                && !said.contains("pricing state"),
-            "{args:?}: {said}"
-        );
+        assert_eq!(doc["kind"], "not_found", "{args:?}: {doc}");
+        assert_eq!(doc["places"][0]["league"], "Allflame", "{args:?}: {doc}");
         let (command, words) = offered_words(&doc, "acq price show");
         assert_eq!(
             command,
@@ -956,8 +928,7 @@ fn a_rows_refusal_in_another_league_prints_the_show_that_displays_it() {
 
 /// C146, a count says what it counts: an item asked for in the wrong
 /// realm is refused with the realm and league the facts hold it in, not
-/// the league alone, and the read those flags name shows the item. This
-/// runs the remedy the refusal prints.
+/// the league alone, and the read they name shows the item.
 #[test]
 fn an_item_asked_for_in_the_wrong_realm_is_shown_where_the_refusal_says() {
     let scratch = harness::scratch("price-wrong-realm");
@@ -969,20 +940,11 @@ fn an_item_asked_for_in_the_wrong_realm_is_shown_where_the_refusal_says() {
         &["price", "show", "item/i-plain", "--realm", "xbox", "--json"],
     );
     assert!(!out.status.success());
-    let said = sole_json(&out)["error"]
-        .as_str()
-        .unwrap_or_default()
-        .to_string();
-    let (realm, league) = said
-        .split_once("the facts hold it in ")
-        .and_then(|(_, rest)| rest.split_once(':'))
-        .and_then(|(place, _)| place.split_once('/'))
-        .unwrap_or_else(|| panic!("a realm and league in {said}"));
-    assert_eq!((realm, league), ("pc", "Standard"), "{said}");
-    assert!(
-        said.contains("`realm` and `league` read it there"),
-        "{said}"
-    );
+    let doc = sole_json(&out);
+    let held = &doc["places"][0];
+    let (realm, league) = (&held["realm"], &held["league"]);
+    let (realm, league) = (realm.as_str().unwrap(), league.as_str().unwrap());
+    assert_eq!((realm, league), ("pc", "Standard"), "{doc}");
 
     let out = acq(
         &base,
@@ -1849,10 +1811,6 @@ fn every_offer_a_refusal_prints_runs_as_printed() {
     // the words say each way on in the request's words, and print none
     // (C143): the offers are the commands
     let words = doc["error"].as_str().unwrap();
-    assert!(
-        words.ends_with("a search of xbox finds an item's id, the tabs of xbox Allflame a tab's"),
-        "{words}"
-    );
     assert!(!words.contains("acq "), "{words}");
 
     // an item where the facts do not hold it, the scope named whole and
@@ -1886,6 +1844,40 @@ fn every_offer_a_refusal_prints_runs_as_printed() {
         );
         assert_eq!(harness::run_argv(&base, &offers[0], &["--json"]), shown);
         assert_eq!(shown["listing"]["subject"]["target"]["id"], "ix", "{shown}");
+    }
+
+    // a row on an item no place holds, over two held: the pricing state of
+    // each lists it, at its revision; and a tab's, its own realm's alone
+    for (target, places) in [
+        ("item/gone", &[("pc", "Standard"), ("xbox", "Allflame")][..]),
+        ("tab/xbox/gone", &[("xbox", "Allflame")]),
+    ] {
+        let out = acq(&base, &["price", "set", target, "skip", "--account", UUID]);
+        assert!(out.status.success(), "{}", stderr(&out));
+        let asked = ["--json", "price", "show", target, "--account", UUID];
+        let doc = refused(&asked, "not_found");
+        let offers = doc["offers"].as_array().unwrap();
+        let statuses: Vec<String> = offers
+            .iter()
+            .filter(|offer| offer["argv"][2] == "status")
+            .map(harness::offered_line)
+            .collect();
+        assert_eq!(statuses.len(), places.len(), "{doc}");
+        for (line, (realm, league)) in statuses.iter().zip(places) {
+            let status = run_offered(&base, &format!("{line} --json"));
+            assert_eq!(
+                (&status["realm"], &status["league"]),
+                (&json!(realm), &json!(league)),
+                "{line}"
+            );
+            let rows = status["rows"]["unmatched"].as_array().unwrap();
+            let id = target.rsplit('/').next().unwrap();
+            assert!(
+                rows.iter()
+                    .any(|row| row["from"]["id"] == id && row["revision"] == 1),
+                "{line}: {status}"
+            );
+        }
     }
 
     // no place named, over two held: the list again in each, as her and
@@ -2554,8 +2546,9 @@ fn held_elsewhere(mock: &Path) {
 ///   `counts_unavailable` names why and offers the bare read, which
 ///   refuses with one command per place, each running as printed; the
 ///   text's `next:` read is the same command.
-/// - A poe2 character, and a pc character the listing gave no league
-///   each wearing one item: their set and clear count it.
+/// - A poe2 character wearing one item: its set and clear count it. A pc
+///   character the listing gave no league is held in each league pc
+///   holds, two, so its set is the tab's case.
 /// - Recovery: a clear while the facts cannot be read offers
 ///   the bare read; run once the facts are back, it counts the poe2
 ///   character's item, and refuses the tab per place as above.
@@ -2647,14 +2640,15 @@ fn a_receipts_read_is_the_bare_price_show_and_runs_after_recovery() {
     }
     golden(file!(), "a_receipt_uncounted", &t);
 
-    // one place: the counts, a character's realm the facts' (poe2) and a
-    // league-less character's league the one `show` reads it in
-    for target in ["character/ch2", "character/ch3"] {
-        let set = write(&["price", "set", target, "exact", "1", "chaos"]);
-        assert_eq!(set["items_here_counts"]["total"], json!(1), "{set}");
-        let cleared = write(&["price", "clear", target, "--if-revision", "1"]);
-        assert_eq!(cleared["items_here_counts"]["total"], json!(1), "{cleared}");
-    }
+    // one place: the counts, in the facts' realm (poe2)
+    let target = "character/ch2";
+    let set = write(&["price", "set", target, "exact", "1", "chaos"]);
+    assert_eq!(set["items_here_counts"]["total"], json!(1), "{set}");
+    let cleared = write(&["price", "clear", target, "--if-revision", "1"]);
+    assert_eq!(cleared["items_here_counts"]["total"], json!(1), "{cleared}");
+    // a character with no league is in both its realm holds, as the tab is
+    let set = write(&["price", "set", "character/ch3", "exact", "1", "chaos"]);
+    assert_eq!(counted_through(&read_of(&set)), 2);
 
     // recovery: clears while the facts cannot be read, their reads run
     // once the facts are back
@@ -2703,9 +2697,9 @@ fn a_receipts_read_is_the_bare_price_show_and_runs_after_recovery() {
 /// The rule beneath the receipts' reads: `price show <target>` with neither
 /// `--realm` nor `--league` reads where the facts hold the target live, by the
 /// one reader the receipts count with. Held in one place it answers there: a
-/// poe2 character in poe2, a pc character the listing gave no league in
-/// Standard, the league `show` reads it in. Held in several, it refuses with
-/// one command per place, each running as printed. Named, a scope reads as
+/// poe2 character in poe2. Held in several, as a pc character the listing
+/// gave no league is in every league pc holds (C236), it refuses with one
+/// command per place, each running as printed. Named, a scope reads as
 /// named.
 #[test]
 fn a_bare_price_show_reads_where_the_facts_hold_its_target() {
@@ -2720,29 +2714,20 @@ fn a_bare_price_show_reads_where_the_facts_hold_its_target() {
         "{poe2}"
     );
     assert_eq!(poe2["items_here_counts"]["total"], json!(1), "{poe2}");
-    let leagueless = shown("character/ch3");
-    assert_eq!(
-        (&leagueless["realm"], &leagueless["league"]),
-        (&json!("pc"), &json!("Standard")),
-        "{leagueless}"
-    );
-    assert_eq!(
-        leagueless["items_here_counts"]["total"],
-        json!(1),
-        "{leagueless}"
-    );
     // held in two leagues: one command per place, each run as printed
-    let refused = shown("tab/pc/tw");
-    assert_eq!(refused["kind"], json!("several_places"), "{refused}");
-    let offers = refused["offers"]
-        .as_array()
-        .unwrap_or_else(|| panic!("{refused}"));
-    assert_eq!(offers.len(), 2, "{refused}");
-    for (offer, league) in offers.iter().zip(["Big", "Standard"]) {
-        let line = harness::offered_line(offer);
-        assert!(line.contains(&format!("--league {league}")), "{line}");
-        let read = run_offered(&base, &format!("{line} --json"));
-        assert_eq!(read["items_here_counts"]["total"], json!(1), "{read}");
+    for target in ["tab/pc/tw", "character/ch3"] {
+        let refused = shown(target);
+        assert_eq!(refused["kind"], json!("several_places"), "{refused}");
+        let offers = refused["offers"]
+            .as_array()
+            .unwrap_or_else(|| panic!("{refused}"));
+        assert_eq!(offers.len(), 2, "{refused}");
+        for (offer, league) in offers.iter().zip(["Big", "Standard"]) {
+            let line = harness::offered_line(offer);
+            let read = run_offered(&base, &format!("{line} --json"));
+            assert_eq!(read["league"], league, "{line}: {read}");
+            assert_eq!(read["items_here_counts"]["total"], json!(1), "{read}");
+        }
     }
     // a scope named reads as before
     let named = sole_json(&acq(
@@ -2750,12 +2735,6 @@ fn a_bare_price_show_reads_where_the_facts_hold_its_target() {
         &["price", "show", "tab/pc/tw", "--league", "Big", "--json"],
     ));
     assert_eq!(named["league"], json!("Big"), "{named}");
-    let mut t = Transcript::offline(&base);
-    t.run(
-        &["price", "show", "tab/pc/tw"],
-        &["tab/pc/tw is held in several places (pc Big, pc Standard)"],
-    );
-    golden(file!(), "price_show_several_places", &t);
 }
 
 /// The receipt shape: every write's `--json` receipt carries `revision`,

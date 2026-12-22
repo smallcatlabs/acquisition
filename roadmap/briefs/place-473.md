@@ -9,8 +9,8 @@ the issue. Builder: Opus.
 One resolver settles the realm or the league a request leaves unnamed:
 the only one held, else a refusal that lists what is held, each place
 the same request again, runnable as printed. `price show` and `price
-list` read by it. One exception stands and is named: a character the
-listing gave no league, and what it wears, is priced in Standard.
+list` read by it, with no exception: a character the listing gave no
+league, and what it wears, is held in each league its realm holds.
 
 ## Inputs
 
@@ -41,9 +41,12 @@ listing gave no league, and what it wears, is priced in Standard.
 2. **What is named is never changed.** Only places that agree with it
    are candidates, are listed and are offered. A league named and held
    nowhere is read in the only realm held; several realms held, each is
-   listed with that league. Where places are held and none agrees, the
-   refusal (kind `refused`) says in words what is held and offers no
-   request. A price verb answers `not_found` there (6).
+   listed with that league. Where none agrees, the refusal (kind
+   `refused`) says in words what is held and what the policy covers. A
+   way on that is another request (a status, a refresh plan) serves the
+   request as named: a plan is offered only for a place that agrees,
+   else the policy shown. One way on crosses, and its words say so: the
+   `show` of a target where the facts hold it, not the place asked.
 3. **A request that takes no league** resolves over the distinct
    realms of its candidates, each once, what holds it summed.
 4. **Targets narrow together, and never refuse.** The places that
@@ -53,20 +56,22 @@ listing gave no league, and what it wears, is priced in Standard.
    taken is answered as it is today.
 5. **No new kind, none renamed.** `several_places` is the kind
    wherever several fit, from every verb, and gains `places` (`realm`,
-   `league`, `tabs`, `characters`, `named`), `total` and `left_out`. A
+   `league`, `tabs`, `characters`, `covered`), `total` and `left_out`. A
    job sent by hand with nothing held to name its realm is
    `realm_needed`, the searches' word: it offers each realm its route
    takes, or, lacking a league too, says so in words. A read with
    nothing held is `refused`: it answers an empty Standard today, so
    it has no kind to keep. It says what fills the store and offers the
-   plan of each place the policy names, or the policy shown.
+   plan of each place the policy covers (2), or the policy shown.
    `Several`, `placing` and `league_of` go as code; `realm_of` keeps
    its check that an address and a realm agree.
 6. **A price target held nowhere is `not_found`.** With one place to
    look in, today's answer and ways on. With several or none it says
    that no place holds it, offers the search for its id, and where it
-   has a row of its own the price status of each place held, whose
-   every one lists an orphan's row and revision. Letting
+   has a row of its own the price status that lists the row, in each
+   place the request could mean: a tab's row is listed by its own
+   realm's states alone. A character with no league, in a realm that
+   holds none, is `refused`: `league` names one to read it in. Letting
    `several_places` stand is no smaller: a named realm that holds
    nothing needs the same scope-free `not_found`.
 7. **The way is `Way::Again` with the realm and the league to fill.**
@@ -76,7 +81,8 @@ listing gave no league, and what it wears, is priced in Standard.
 8. **Ten places are listed and offered (C53)**; past them, one more
    offer is the policy shown with every league on disk (`acq policy
    show --expand`, the MCP's `sync_policy`): `Way::PolicyShow` gains
-   `expand`.
+   `expand`. One maker, `Places`, bounds every such list, in the words,
+   the fields and the offers, `not_found`'s included.
 
 ## Find first
 
@@ -99,9 +105,8 @@ listing gave no league, and what it wears, is priced in Standard.
   `left_out` 1, and the offer that lists every one.
 - An orphan price row over two places held is `not_found` with each
   place's price status offered, which lists the row.
-- `price_json.rs`'s
-  `a_bare_price_show_reads_where_the_facts_hold_its_target` still holds
-  the league-less character in Standard.
+- A character with no league is read in the league named, in the only
+  one its realm holds, and over several is refused with each.
 - The refusal's words have one golden, in the verbs' tests.
 - C235 and C236 name what pins them. The gate is green.
 

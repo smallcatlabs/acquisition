@@ -63,7 +63,7 @@ use crate::listing::{
     GameText, ListFilter, ListView, ListingReport, ManualSide, Relation, SetCounts, ShowView,
     resolve,
 };
-use crate::place::{self, Found, Place, PlaceNeeded};
+use crate::place::{self, Found, Place, PlaceNeeded, Places};
 use crate::price::{
     BUYOUT_KIND, BUYOUT_VERSION, Buyout, PriceTarget, PriceWrite, PriceWriteError, clear_buyout,
     set_buyout,
@@ -161,16 +161,13 @@ pub struct Missing {
     /// The realms and leagues the facts hold the target in, if any, this
     /// scope apart: an item's or a character's address names no realm, so
     /// one held in another realm is found there too.
-    pub elsewhere: Vec<(Realm, String)>,
+    pub elsewhere: Places,
     /// The revision of a row of the target's own, which no listing
     /// carries.
     pub own_row: Option<i64>,
     /// The places whose pricing state lists that row: the one looked in,
-    /// else every place held, since each lists every row of its realm (an
-    /// item's or a character's, of any) whose target the facts do not
-    /// hold. In a realm that holds nothing any league does, and those held
-    /// in another realm are the ones there are to name.
-    pub listed_in: Vec<(Realm, String)>,
+    /// else each the request could mean.
+    pub listed_in: Places,
 }
 
 impl Refused {
@@ -250,7 +247,9 @@ impl Refused {
     /// for a conflict `revision` (null when no row was ever written:
     /// C11's field, kept) and `current`, the stored row as it stands,
     /// `show`'s `manual` with its age words (C163) — absent, never null,
-    /// where none stands.
+    /// where none stands. For a target held elsewhere, those places, and
+    /// for a place left unnamed those that fit: `places`, `total` and
+    /// `left_out` ([`Places`]).
     pub fn fields(&self) -> serde_json::Map<String, Value> {
         let mut out = serde_json::Map::new();
         match &self.kind {
@@ -263,18 +262,13 @@ impl Refused {
                     out.insert("current".into(), json!(current));
                 }
             }
-            RefusedKind::NotFound(_) => {
+            RefusedKind::NotFound(missing) => {
                 out.insert("kind".into(), json!("not_found"));
+                out.extend(missing.elsewhere.fields());
             }
             RefusedKind::Place(needed) => {
-                out.insert("kind".into(), json!(needed.kind));
-                if !needed.places.is_empty() {
-                    let (listed, left_out) =
-                        acquisition_store::bound::bounded(needed.places.clone(), None, false);
-                    out.insert("places".into(), json!(listed));
-                    out.insert("total".into(), json!(needed.places.len()));
-                    out.insert("left_out".into(), json!(left_out));
-                }
+                out.insert("kind".into(), json!(needed.kind()));
+                out.extend(needed.places.fields());
             }
             RefusedKind::Blind(_) | RefusedKind::Currency => {
                 out.insert("kind".into(), json!("refused"));
@@ -308,9 +302,7 @@ impl std::fmt::Display for Refused {
 
 impl std::error::Error for Refused {}
 
-/// The league `status` and `shop render` read when none is given, and the
-/// one a character the listing gave no league is priced in
-/// ([`held_places`]).
+/// The league `status` and `shop render` read when none is given.
 pub const DEFAULT_LEAGUE: &str = "Standard";
 
 /// The state of one (realm, league), from one account's facts and intent.
@@ -330,27 +322,46 @@ pub fn report(
     Ok(report)
 }
 
-/// Where the facts hold `target` live, as `(realm, league)`, sorted: the
-/// one reader of it, for the place a verb is not given, a receipt's
-/// counts, and the refusals that name where a target is. A character
-/// the listing gave no league, and an
-/// item it wears, is held in its realm under [`DEFAULT_LEAGUE`], the
-/// league `show` reads it in, since every league's report carries it.
-pub fn held_places(store: &Store, target: &PriceTarget) -> Result<Vec<(Realm, String)>> {
-    let mut places: Vec<(Realm, String)> = store
+/// Where the facts hold `target` live, sorted: the one reader of it, for
+/// the place a verb is not given, a receipt's counts, and the refusals
+/// that name where a target is. A character the listing gave no league,
+/// and an item it wears, is in every league's report of its realm: it is
+/// held in the league `named`, else in each its realm holds
+/// ([`Store::leagues_read`]); with none of either, in the realm alone.
+fn held_places(store: &Store, target: &PriceTarget, named: Option<&str>) -> Result<Vec<Place>> {
+    let mut places: Vec<(Realm, Option<String>)> = Vec::new();
+    for (word, league) in store
         .places_of(&FactAddress::from(target))
         .context("reading where the facts hold the target")?
-        .into_iter()
-        .filter_map(|(realm, league)| {
-            Some((
-                Realm::parse(&realm)?,
-                league.unwrap_or_else(|| DEFAULT_LEAGUE.to_string()),
-            ))
-        })
-        .collect();
+    {
+        let Some(realm) = Realm::parse(&word) else {
+            continue;
+        };
+        let leagues = store.leagues_read(&word, league.as_deref().or(named))?;
+        match leagues.is_empty() {
+            true => places.push((realm, None)),
+            false => places.extend(leagues.into_iter().map(|league| (realm, Some(league)))),
+        }
+    }
     places.sort();
     places.dedup();
-    Ok(places)
+    Ok(places
+        .iter()
+        .map(|(realm, league)| Place::at(*realm, league.as_deref()))
+        .collect())
+}
+
+/// Every place the facts hold, and the policy that covers some of them:
+/// none where none is stored or this build cannot read it.
+fn held_and_covered(
+    store: &Store,
+    annotations: &Annotations,
+) -> Result<(Vec<Place>, Option<crate::SyncPolicy>)> {
+    let policy = match stored_policy(annotations)? {
+        StoredPolicy::Set { policy, .. } => Some(policy),
+        StoredPolicy::NotSet | StoredPolicy::Unreadable { .. } => None,
+    };
+    Ok((place::of_facts(store, policy.as_ref())?, policy))
 }
 
 /// A target address as one word, or the grammar to type — and, for a
@@ -392,7 +403,9 @@ pub fn realm_of(targets: &[&PriceTarget], given: Option<Realm>) -> Result<Option
 /// their targets' addresses carry is named, and the places the facts hold
 /// every target in narrow the rest (C236). Where no one place settles, a
 /// target the facts hold nowhere, or nowhere that agrees with what is
-/// named, is `not_found`: which place was meant is not the mistake.
+/// named, is `not_found`: which place was meant is not the mistake. A
+/// character with no league, in a realm that holds none, is refused for
+/// the league: with one named, that league's report carries it.
 fn placed(
     store: &Store,
     annotations: &Annotations,
@@ -405,22 +418,25 @@ fn placed(
     if let (Some(realm), Some(league)) = (realm, league) {
         return Ok((realm, league.to_string()));
     }
-    let stored = crate::stored_policy(annotations)?;
-    let policy = match &stored {
-        StoredPolicy::Set { policy, .. } => Some(policy),
-        StoredPolicy::NotSet | StoredPolicy::Unreadable { .. } => None,
-    };
-    let held = place::of_facts(store, policy)?;
+    let (held, policy) = held_and_covered(store, annotations)?;
+    let policy = policy.as_ref();
     let held_in = targets
         .iter()
-        .map(|t| {
-            let places = held_places(store, t)?;
-            Ok(places
-                .iter()
-                .map(|(realm, league)| Place::at(*realm, Some(league)))
-                .collect())
-        })
+        .map(|t| held_places(store, t, league))
         .collect::<Result<Vec<Vec<Place>>>>()?;
+    let unplaced = held_in
+        .iter()
+        .flatten()
+        .find(|p| p.league.is_none() && realm.is_none_or(|r| r == p.realm));
+    if let Some(unplaced) = unplaced {
+        return Err(place::nothing(
+            Some(unplaced.realm),
+            league,
+            &held,
+            policy,
+            account,
+        ));
+    }
     let found = place::find(realm, league, true, &held, &held_in);
     if let Found::One(place) = &found {
         return Ok((place.realm, place.league.clone().unwrap_or_default()));
@@ -432,17 +448,12 @@ fn placed(
         })
     });
     if let Some((target, _)) = missing {
-        return Err(not_on_record(
-            store,
-            Looked::Nowhere {
-                realm,
-                league,
-                held: &held,
-            },
-            target,
-            own_row(annotations, target)?,
-            account,
-        ));
+        let looked = Looked::Nowhere {
+            realm,
+            league,
+            held: &held,
+        };
+        return Err(not_on_record(store, annotations, looked, target, account)?);
     }
     Err(match found {
         Found::Several { places, narrowed } => {
@@ -450,37 +461,29 @@ fn placed(
             let named = narrowed.then(|| named.join(" with "));
             place::several(realm, league, named.as_deref(), places, account)
         }
-        Found::One(_) | Found::Nothing => place::nothing(realm, &held, policy, account),
+        Found::One(_) | Found::Nothing => place::nothing(realm, league, &held, policy, account),
     })
 }
 
-/// The revision of a price row of `target`'s own.
-fn own_row(annotations: &Annotations, target: &PriceTarget) -> Result<Option<i64>> {
-    let (scope, key) = target.address()?;
-    Ok(annotations
-        .get(scope, &key, BUYOUT_KIND)?
-        .map(|row| row.revision))
-}
-
-/// The places whose pricing state lists a row of a target no one place
-/// settled, `realm` where one is named ([`Missing::listed_in`]).
-fn listing_rows(realm: Option<Realm>, held: &[Place]) -> Vec<(Realm, String)> {
-    let every: Vec<(Realm, String)> = held
-        .iter()
-        .filter_map(|p| Some((p.realm, p.league.clone()?)))
-        .collect();
-    let Some(realm) = realm else {
-        return every;
-    };
-    let there: Vec<_> = every.iter().filter(|(r, _)| *r == realm).cloned().collect();
-    match there.is_empty() {
-        false => there,
-        true => {
-            let mut leagues: Vec<_> = every.into_iter().map(|(_, l)| (realm, l)).collect();
+/// The places whose pricing state lists the row of a target no place
+/// holds, for a request that names `realm` and `league` this far: each it
+/// could mean, since a state lists every such row of its realm (an item's
+/// or a character's, of any). In a realm that holds nothing any league's
+/// does, and those held elsewhere are the names there are.
+fn listing_rows(realm: Option<Realm>, league: Option<&str>, held: &[Place]) -> Vec<Place> {
+    match (place::find(realm, league, true, held, &[]), realm) {
+        (Found::One(place), _) => vec![place],
+        (Found::Several { places, .. }, _) => places,
+        (Found::Nothing, Some(realm)) => {
+            let mut leagues: Vec<&String> = held.iter().filter_map(|p| p.league.as_ref()).collect();
             leagues.sort();
             leagues.dedup();
             leagues
+                .into_iter()
+                .map(|league| Place::at(realm, Some(league)))
+                .collect()
         }
+        (Found::Nothing, None) => Vec::new(),
     }
 }
 
@@ -502,75 +505,72 @@ enum Looked<'a> {
 /// only the one that does not. `own_row` is the revision of a row the
 /// target has of its own, which no listing carries: the refusal says so
 /// and names the read that displays the row. For a row the facts hold
-/// nowhere, an orphan, that is the league's pricing state, every row
-/// listed: the league looked in, or with no one place settled any held.
-/// For a row the facts hold in another league it is `show` in that league: that league's state counts the row under "other league"
-/// and never displays it. Its words are the
+/// nowhere, an orphan, that is a pricing state, every row listed: the
+/// league's looked in, or with no one place settled each the request
+/// could mean ([`listing_rows`]). For a row the facts hold in another
+/// league it is `show` there, since that league's state counts the row
+/// under "other league" and never displays it. Its words are the
 /// request's (C143): each way on they name is an offer, made from the
-/// scope the verb resolved, the account, the realm and the league, the
-/// defaults included, which the refusal carries beside the target
+/// scope the verb resolved, which the refusal carries beside the target
 /// ([`Missing`]); a surface spells each (a printed read runs as printed
 /// with a second account known and a target live in two leagues).
 fn not_on_record(
     store: &Store,
+    annotations: &Annotations,
     looked: Looked<'_>,
     target: &PriceTarget,
-    own_row: Option<i64>,
     account: &Selector,
-) -> anyhow::Error {
+) -> Result<anyhow::Error> {
+    let (scope, key) = target.address()?;
+    let own_row = annotations
+        .get(scope, &key, BUYOUT_KIND)?
+        .map(|row| row.revision);
     let (realm, league, listed_in) = match &looked {
         Looked::In(r) => (
             Some(r.header.realm),
             Some(r.header.league.clone()),
-            vec![(r.header.realm, r.header.league.clone())],
+            vec![Place::at(r.header.realm, Some(&r.header.league))],
         ),
-        Looked::Nowhere { realm, held, .. } => (*realm, None, listing_rows(*realm, held)),
+        Looked::Nowhere {
+            realm,
+            league,
+            held,
+        } => (*realm, None, listing_rows(*realm, *league, held)),
     };
-    let elsewhere: Vec<(Realm, String)> = held_places(store, target)
-        .unwrap_or_default()
+    // each as the facts count it
+    let (held, _) = held_and_covered(store, annotations)?;
+    let elsewhere: Vec<Place> = held_places(store, target, None)?
         .into_iter()
-        .filter(|(r, l)| (Some(*r), Some(l)) != (realm, league.as_ref()))
+        .filter(|p| (Some(p.realm), &p.league) != (realm, &league))
+        .map(|p| held.iter().find(|h| h.same(&p)).cloned().unwrap_or(p))
         .collect();
-    // a place in this realm is its league; in another, realm/league
-    let places = elsewhere
-        .iter()
-        .map(|(r, league)| match Some(*r) == realm {
-            true => league.clone(),
-            false => format!("{r}/{league}"),
-        })
-        .collect::<Vec<_>>()
-        .join(", ");
-    let hint = match (elsewhere.as_slice(), realm, &league) {
-        ([], Some(realm), Some(league)) => {
+    let in_this_realm = elsewhere.iter().all(|p| Some(p.realm) == realm);
+    let (elsewhere, listed_in) = (Places::new(elsewhere), Places::new(listed_in));
+    let places = elsewhere.said();
+    let hint = match (elsewhere.is_empty(), realm, &league) {
+        (true, Some(realm), Some(league)) => {
             format!("a search of {realm} finds an item's id, the tabs of {realm} {league} a tab's")
         }
-        ([], Some(realm), None) => format!("a search of {realm} finds an item's id"),
-        ([], None, _) => "a search of every realm finds an item's id".into(),
-        (held, _, _) if held.iter().all(|(r, _)| Some(*r) == realm) => {
+        (true, Some(realm), None) => format!("a search of {realm} finds an item's id"),
+        (true, None, _) => "a search of every realm finds an item's id".into(),
+        (false, _, _) if in_this_realm => {
             format!("the facts hold it in {places}: `league` reads it there")
         }
         _ => format!("the facts hold it in {places}: `realm` and `league` read it there"),
     };
-    let row = match (own_row, elsewhere.as_slice(), listed_in.as_slice()) {
-        (None, _, _) => String::new(),
-        (Some(revision), [], []) => {
-            format!("; it has a price row of its own at revision {revision}")
+    let row = match own_row {
+        None => String::new(),
+        Some(revision) => {
+            let shown = match (elsewhere.is_empty(), listed_in.is_empty()) {
+                (true, true) => String::new(),
+                (true, false) => format!(
+                    ": the pricing state of {} lists it, every row listed",
+                    listed_in.said()
+                ),
+                (false, _) => format!(" in {places}: its show there shows it"),
+            };
+            format!("; it has a price row of its own at revision {revision}{shown}")
         }
-        (Some(revision), [], listed_in) => format!(
-            "; it has a price row of its own at revision {revision}: \
-             the pricing state of {}{}, every row listed, lists it",
-            if listed_in.len() > 1 { "any of " } else { "" },
-            place::listed(
-                &listed_in
-                    .iter()
-                    .map(|(realm, league)| Place::at(*realm, Some(league)))
-                    .collect::<Vec<_>>()
-            )
-        ),
-        (Some(revision), _, _) => format!(
-            "; it has a price row of its own at revision {revision} in {places}: \
-             its show there shows it"
-        ),
     };
     let scope = match (&looked, realm) {
         (Looked::In(r), _) => format!(
@@ -593,7 +593,7 @@ fn not_on_record(
         ) => format!(" for {league} in any realm"),
         (Looked::Nowhere { .. }, None) => ": no place holds it".into(),
     };
-    anyhow::Error::new(Refused {
+    Ok(anyhow::Error::new(Refused {
         message: format!("{target} is not in the facts{scope}; {hint}{row}"),
         kind: RefusedKind::NotFound(Box::new(Missing {
             target: target.clone(),
@@ -604,7 +604,7 @@ fn not_on_record(
             own_row,
             listed_in,
         })),
-    })
+    }))
 }
 
 /// How many of a set a view lists (C53, the read economy): `limit` names
@@ -638,13 +638,10 @@ pub fn show(
         Some(view) => Ok(view
             .bounded(bound.limit, bound.expand)
             .aged(acquisition_store::now())),
-        None => Err(not_on_record(
-            store,
-            Looked::In(&r),
-            &target,
-            own_row(annotations, &target)?,
-            account,
-        )),
+        None => {
+            let looked = Looked::In(&r);
+            Err(not_on_record(store, annotations, looked, &target, account)?)
+        }
     }
 }
 
@@ -736,13 +733,14 @@ pub fn list(
             // a container with a row of its own is refused as `show`
             // refuses it, naming the read that prints the row
             // (C146)
+            let looked = Looked::In(&r);
             Err(not_on_record(
                 store,
-                Looked::In(&r),
+                annotations,
+                looked,
                 &missing,
-                own_row(annotations, &missing)?,
                 account,
-            ))
+            )?)
         }
     }
 }
@@ -1075,7 +1073,7 @@ fn covering(
     };
     // the realm and the league are the facts', by the one reader `show`
     // takes its scope from
-    let places = match held_places(store, target) {
+    let places = match held_places(store, target, None) {
         Ok(places) => places,
         Err(e) => {
             return uncounted(format!(
@@ -1085,13 +1083,17 @@ fn covering(
     };
     let (realm, league) = match places.as_slice() {
         [] => return Covering::Nothing,
-        [(realm, league)] => (*realm, league.clone()),
-        many => {
-            let held = many
-                .iter()
-                .map(|(realm, league)| format!("{} {league}", realm.as_str()))
-                .collect::<Vec<_>>()
-                .join(", ");
+        [place] => match &place.league {
+            Some(league) => (place.realm, league.clone()),
+            None => {
+                return uncounted(format!(
+                    "no league is held in {} to count it in",
+                    place.realm
+                ));
+            }
+        },
+        _ => {
+            let held = Places::new(places).said();
             return uncounted(format!("{target} is held in several places ({held})"));
         }
     };
@@ -1126,8 +1128,11 @@ fn in_substash(store: &Store, annotations: &Annotations, target: &PriceTarget) -
     match target {
         PriceTarget::Substash { .. } => Ok(true),
         PriceTarget::Item { .. } => {
-            for (realm, league) in held_places(store, target)? {
-                let report = report(store, annotations, realm, &league)?;
+            for place in held_places(store, target, None)? {
+                let Some(league) = &place.league else {
+                    continue;
+                };
+                let report = report(store, annotations, place.realm, league)?;
                 if report.find(target).is_some_and(|l| {
                     matches!(l.subject.location, Some(PriceTarget::Substash { .. }))
                 }) {

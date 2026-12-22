@@ -2550,6 +2550,22 @@ impl Store {
         leagues_held_in(&self.conn, realm)
     }
 
+    /// The leagues a thing of `realm` is read in: its own, or for a
+    /// character the listing gave none, and what it wears, each league
+    /// the realm holds, since the pricing snapshot of every league
+    /// carries it ([`Store::pricing_snapshot`]); none in a realm that
+    /// holds no league.
+    pub fn leagues_read(&self, realm: &str, league: Option<&str>) -> Result<Vec<String>> {
+        Ok(match league {
+            Some(league) => vec![league.to_string()],
+            None => self
+                .leagues_held(realm)?
+                .into_iter()
+                .filter_map(|held| held.league)
+                .collect(),
+        })
+    }
+
     /// The store's status: every count, the facts block and the refused
     /// bodies' newest, read in one read transaction at one answer time,
     /// so a write committed between two of its reads never makes it

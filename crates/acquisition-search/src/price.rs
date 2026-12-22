@@ -653,18 +653,12 @@ pub(crate) fn leagues_of_one(
     realm: &str,
     league: Option<&str>,
 ) -> Result<Leagues, SearchError> {
-    let named: Vec<String> = match league {
-        Some(league) => vec![league.to_string()],
-        None => {
-            let held = store.leagues_held(realm).map_err(SearchError::store)?;
-            let named: Vec<String> = held.into_iter().filter_map(|l| l.league).collect();
-            if named.is_empty() {
-                vec![String::new()]
-            } else {
-                named
-            }
-        }
-    };
+    let mut named = store
+        .leagues_read(realm, league)
+        .map_err(SearchError::store)?;
+    if named.is_empty() {
+        named.push(String::new());
+    }
     Ok(named.into_iter().map(|l| (realm.to_string(), l)).collect())
 }
 

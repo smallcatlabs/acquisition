@@ -557,7 +557,8 @@ pub(crate) enum PriceCmd {
         target: String,
         /// The league to read the target in. Without it, the one the facts
         /// hold the target in, so an address reads back as printed; held
-        /// in several, it is refused with one command per place.
+        /// in several, it is refused with a command for each place, ten at
+        /// most, then the one that lists every league.
         #[arg(long)]
         league: Option<String>,
         /// The realm of an item or character target; a tab or substash
@@ -578,8 +579,8 @@ pub(crate) enum PriceCmd {
     /// statement that could decide is not known), which are listed.
     List {
         /// The league. Without it, the one the facts hold the containers
-        /// --in and --covered-by name in, else the only one held; where
-        /// several are, it is refused with one command per place.
+        /// --in and --covered-by name in, else the only one held; over
+        /// several, it is refused as `acq price show` is.
         #[arg(long)]
         league: Option<String>,
         /// The realm; a tab or substash address given to --in or

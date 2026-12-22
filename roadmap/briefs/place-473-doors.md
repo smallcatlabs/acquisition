@@ -77,8 +77,8 @@ which place it read.
 ## Done when
 
 - The sites command prints only `acq web`'s; the plan crate's
-  re-export, which they need; the constant, and `held_places`' doc and
-  use (the league-less character); and `Realm::from_params` (C58). The
+  re-export, which they need; the constant; and `Realm::from_params`
+  (C58). The
   close states the count and each reason.
 - The flags command prints nothing.
 - `seeded.rs` has a variation whose facts hold one place and whose

@@ -1,9 +1,0 @@
-# golden price_json/price_show_several_places: acq's text, normalised (C122). Each `# holds` line is a fact checked in that command's own output; regenerate under ACQ_UPDATE_FIXTURES=1 and read the diff.
-
-$ acq price show tab/pc/tw
-# holds "tab/pc/tw is held in several places (pc Big, pc Standard)"
---- stderr
-Error: tab/pc/tw is held in several places (pc Big, pc Standard): `league` names one
-    the same request in pc Big (1 tab): acq --account 'Alice#1234' price show --realm pc --league Big tab/pc/tw
-    the same request in pc Standard (5 tabs, 1 character, named by the sync policy): acq --account 'Alice#1234' price show --realm pc --league Standard tab/pc/tw
---- exit 1

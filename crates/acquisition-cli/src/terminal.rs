@@ -623,6 +623,10 @@ fn parsed_line() -> Option<ParsedLine> {
     Some(line)
 }
 
+/// The arguments that read stdin where their value is `-`, by id: any
+/// other's `-` is itself.
+const STDIN_ARGS: [&str; 5] = ["plan", "apply", "query_file", "trade_file", "value"];
+
 /// One level of [`parsed_line`]: its arguments, then its subcommand's.
 fn parsed_level(
     cmd: &clap::Command,
@@ -659,7 +663,7 @@ fn parsed_level(
             .get_raw(id)?
             .map(|v| v.to_str().map(str::to_string))
             .collect::<Option<_>>()?;
-        if values.iter().any(|v| v == "-") {
+        if STDIN_ARGS.contains(&id) && values.iter().any(|v| v == "-") {
             return None;
         }
         if arg.is_positional() {
@@ -734,6 +738,34 @@ mod tests {
     /// The ways this terminal sends no request for, each with the ruling
     /// that says so: none. Any other way it sends none for fails the table.
     const UNSENT: [(&str, &str); 0] = [];
+
+    /// A command that read stdin is not repeated, and a literal `-` is a
+    /// value like any other: which it is, the argument says.
+    #[test]
+    fn a_repeated_command_drops_stdin_and_keeps_a_literal_hyphen() {
+        let repeated = |args: &[&str]| {
+            let cmd = <Cli as clap::CommandFactory>::command();
+            let args = ["acq"].iter().chain(args);
+            let matches = cmd.clone().try_get_matches_from(args).unwrap();
+            let mut line = ParsedLine::default();
+            parsed_level(&cmd, &matches, true, &mut line)?;
+            Some([line.options, line.positionals].concat().join(" "))
+        };
+        assert_eq!(
+            repeated(&["price", "list", "--league=-"]).as_deref(),
+            Some("price list --league=-")
+        );
+        for read in [
+            &["refresh", "--plan=-"][..],
+            &["refresh", "--apply=-"],
+            &["search", "--query-file", "-"],
+            &["search", "--trade-file", "-"],
+            &["policy", "set", "-"],
+            &["saved", "set", "--name", "n", "--trade-file", "-"],
+        ] {
+            assert_eq!(repeated(read), None, "{read:?}");
+        }
+    }
 
     /// A fault's remedy on this surface, row by row over the verbs' one
     /// table (`acquisition_verbs::ways::remedy_rows`): the kinds its

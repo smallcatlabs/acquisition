@@ -172,7 +172,7 @@ fn a_price_target_outside_standard_reads_back_as_its_set_printed() {
     assert!(!out.status.success());
     let said = text(&out);
     assert!(
-        said.contains("the facts hold it in Allflame: `league` reads it there"),
+        said.contains("acq price show tab/pc/b1") && said.contains("--league Allflame"),
         "{said}"
     );
 }

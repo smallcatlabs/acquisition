@@ -398,8 +398,8 @@ pub(crate) struct PriceShowParams {
     /// that order joined by `/`, the absent ones left out.
     pub(crate) target: String,
     /// The league to read the target in. Omitted, the one the facts hold
-    /// the target in, so an address an answer printed reads back as
-    /// printed; held in several, it is refused with one request per place.
+    /// it in, so an address an answer printed reads back; held in several,
+    /// refused with a request per place, ten at most, then one listing all.
     pub(crate) league: Option<String>,
     /// The realm of an item or character target; a tab or substash
     /// address carries its own, and a realm given beside it must agree.
@@ -418,8 +418,8 @@ pub(crate) struct PriceShowParams {
 #[serde(deny_unknown_fields)]
 pub(crate) struct PriceListParams {
     /// The league. Omitted, the one the facts hold the containers `in` and
-    /// `covered_by` name in, else the only one held; over several it is
-    /// refused with one request per place.
+    /// `covered_by` name in, else the only one held; over several, refused
+    /// as price_show is.
     pub(crate) league: Option<String>,
     /// pc, xbox, sony or poe2, omitted as `league`; a tab or substash
     /// address in `in` or `covered_by` carries its own.
