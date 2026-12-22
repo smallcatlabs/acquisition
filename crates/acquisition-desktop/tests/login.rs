@@ -58,19 +58,36 @@ fn is_socket(_: &Path) -> bool {
     false
 }
 
+/// A file's bytes, or `None` for one removed since it was listed, as
+/// SQLite removes a log. Windows refuses a read of a range another
+/// process holds locked (its error 33), so a lock a daemon that was
+/// stopped has yet to let go of is waited for, and one never let go
+/// fails the test.
+fn read_at_rest(path: &Path) -> Option<Vec<u8>> {
+    let deadline = Instant::now() + harness::HANG;
+    loop {
+        match std::fs::read(path) {
+            Ok(bytes) => return Some(bytes),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return None,
+            Err(e)
+                if cfg!(windows) && e.raw_os_error() == Some(33) && Instant::now() < deadline =>
+            {
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            Err(e) => panic!("{}: {e}", path.display()),
+        }
+    }
+}
+
 /// Every file under `dir`, a socket left out, with its bytes.
 fn files_under(dir: &Path, into: &mut Vec<(String, Vec<u8>)>) {
     for entry in std::fs::read_dir(dir).expect("a directory of the test's") {
         let path = entry.expect("an entry").path();
         if path.is_dir() {
             files_under(&path, into);
-        } else if !is_socket(&path) {
-            let bytes = match std::fs::read(&path) {
-                Ok(bytes) => bytes,
-                // removed since it was listed, as SQLite removes a log
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
-                Err(e) => panic!("{}: {e}", path.display()),
-            };
+        } else if !is_socket(&path)
+            && let Some(bytes) = read_at_rest(&path)
+        {
             into.push((path.display().to_string(), bytes));
         }
     }
@@ -88,7 +105,8 @@ fn files_under(dir: &Path, into: &mut Vec<(String, Vec<u8>)>) {
 ///
 /// Invariant 5, and no token in the program (#581): none is in any answer
 /// the program gave through the whole login, nor in any file under the
-/// test's world, its logs and its temporary directory included.
+/// test's world, its logs and its temporary directory included, read
+/// once the daemon has stopped.
 #[test]
 fn a_window_with_no_account_opens_on_sign_in_and_stands_in_the_one_that_signed_in() {
     let scratch = harness::scratch("signin");
@@ -146,8 +164,10 @@ fn a_window_with_no_account_opens_on_sign_in_and_stands_in_the_one_that_signed_i
     heard.push(document.body);
     assert_eq!(harness::handed(&base), [""; 0], "--no-window opens nothing");
 
-    // a send that carried one, after which the daemon holds both
+    // a send that carried one, after which the daemon holds both; then
+    // the daemon is stopped, so every file is read, its locks included
     harness::acq(&base, &["stashes", "--account", "alice"]);
+    harness::acq(&base, &["daemon", "stop"]);
     let mut files: Vec<(String, Vec<u8>)> = Vec::new();
     files_under(&base, &mut files);
     assert!(
