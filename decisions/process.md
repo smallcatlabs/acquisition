@@ -39,6 +39,7 @@ Part of the decision registry (`AGENTS.md`, "Cross-cutting rulings", whose rules
 What someone would propose and the project declines, each until the trigger it names or for good; the backlog is the repository's GitHub issues.
 
 - A gate check that counts the reviews of an artifact: not until a review past its count is saved without the owner's quoted word.
+- A test-line budget in the gate: not until a crate that a deletion step shrank is back to its size before that step; a cap set before the deletion steps would freeze today's size or stop a session about once a day (the owner, 2026-12-22; issue #600).
 - A byte budget on `AGENTS.md` or on a registry entry: refused; the count of cross-cutting rulings and the entry's shape hold what the bytes stood in for.
 - A ledger file of closed steps: refused; the close commits are the ledger, and `roadmap/LEDGER.md` stands as written to 2026-11-09.
 - A skill for driving workers across sessions: not until a second harness needs the procedure; one harness's traps stay in the agent's memory (C183, where a rule lives).
