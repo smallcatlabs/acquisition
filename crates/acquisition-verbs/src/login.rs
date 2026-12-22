@@ -19,8 +19,9 @@
 //! page works until the deadline whatever a frontend shows.
 //!
 //! A window's account is set once: as it opens ([`Frontend::window_opens`])
-//! or by the first login that succeeds where it opened with none. Every
-//! later login says who signed in and moves nothing.
+//! or by the first login that succeeds where it opened with none. A later
+//! login says who signed in, and one fixed clause where that is known to be
+//! another account, and moves nothing.
 
 use acquisition_client::client::{Client, DaemonError};
 use acquisition_protocol::protocol::{Request, Response};
@@ -54,6 +55,13 @@ fn signed_in_id(user: &str, status: Response) -> Option<String> {
         Response::Auth { username, uuid, .. } if username.as_deref() == Some(user) => uuid,
         _ => None,
     }
+}
+
+/// Whether the account a window shows is known to be another than the one
+/// that `signed` in: only where both ids are known, and differ. A name
+/// does not tell: two accounts can have one (C210).
+fn is_another(shown: Option<&str>, signed: Option<&str>) -> bool {
+    matches!((shown, signed), (Some(shown), Some(signed)) if shown != signed)
 }
 
 /// How the daemon's most recent login stands.
@@ -279,21 +287,12 @@ enum State {
     Over(End),
 }
 
-/// The account a window shows, by its name, beside one that signed in.
-enum Shows {
-    /// Another account, by their ids.
-    Another(String),
-    /// The daemon gave no id for the login: an account logged out since.
-    Unknown(String),
-}
-
 /// How a login ended.
 enum End {
     Done {
         user: String,
-        /// The account the window shows, where it is not the one that
-        /// signed in, or is not known to be.
-        shows: Option<Shows>,
+        /// Whether the window shows an account known to be another.
+        other: bool,
         warning: Option<String>,
         /// Why the account was not opened.
         unopened: Option<Fault>,
@@ -393,16 +392,7 @@ impl SignIn {
                 status,
             }) => {
                 let id = signed_in_id(&user, *status);
-                // whose login it was is told apart from whether their files
-                // open: a refusal of the one leaves the other said
-                let shows = shows.and_then(|shown| {
-                    let name = shown.username().to_string();
-                    match (shown.id().ok(), id.as_deref()) {
-                        (Some(shown), Some(signed)) if shown == signed => None,
-                        (Some(_), Some(_)) => Some(Shows::Another(name)),
-                        _ => Some(Shows::Unknown(name)),
-                    }
-                });
+                let other = is_another(shows.and_then(|shown| shown.id().ok()), id.as_deref());
                 let opened = self.frontend.open_once(id.as_deref().unwrap_or(&user));
                 let opened = match stands_in_none {
                     true => opened.and_then(WindowAccount::of).map(Some),
@@ -414,7 +404,7 @@ impl SignIn {
                 };
                 self.over(End::Done {
                     user,
-                    shows,
+                    other,
                     warning: keyring_warning(&keyring),
                     unopened,
                 });
@@ -483,44 +473,17 @@ impl SignIn {
             }
             State::Over(End::Done {
                 user,
-                shows,
+                other,
                 warning,
                 unopened,
             }) => {
                 // who signed in, never that they still are: the line
                 // stands on a page after the session may have gone
-                let stays = shows.as_ref().map(|shows| match shows {
-                    Shows::Unknown(shown) => format!(". This window shows {shown}"),
-                    Shows::Another(shown) => {
-                        // two accounts of one name are not told apart by it
-                        let twins = acquisition_store::index::same_name(shown, user);
-                        let shown = match twins {
-                            true => {
-                                format!("the other account named {shown}, which it opened with")
-                            }
-                            false => shown.clone(),
-                        };
-                        // a window opened for the one that signed in shows
-                        // them only where their files open
-                        let theirs = match (unopened, twins) {
-                            (Some(_), _) => String::new(),
-                            (None, true) => ", and the items of the one that signed in show in \
-                                             a window opened for it"
-                                .to_string(),
-                            (None, false) => format!(
-                                ", and the items of {user} show in a window opened for {user}"
-                            ),
-                        };
-                        format!(
-                            ". This window still shows {shown}: it shows one account for as long \
-                             as it is open{theirs}"
-                        )
-                    }
-                });
-                said.ended = Some(format!(
-                    "the login succeeded: {user} signed in{}",
-                    stays.unwrap_or_default()
-                ));
+                let stays = match other {
+                    true => ". This window still shows the account named in its bar",
+                    false => "",
+                };
+                said.ended = Some(format!("the login succeeded: {user} signed in{stays}"));
                 let unopened = unopened
                     .as_ref()
                     .map(|fault| unopened_note(user, &rerun_spelled(&words(fault), spelling)));
@@ -555,6 +518,33 @@ mod tests {
         for words in [started, failed] {
             assert!(!words.contains("opened"), "{words}");
             assert!(words.contains("open the link above"), "{words}");
+        }
+    }
+
+    /// The id a login signed in is the one its answer is headed by, and
+    /// none where another account heads it: the one that signed in was
+    /// logged out before the reading. Without both ids nothing is said of
+    /// whose window it is, and with both the ids decide.
+    #[test]
+    fn an_account_is_another_only_where_both_ids_are_known_and_differ() {
+        let headed = |name: &str| -> Response {
+            serde_json::from_value(serde_json::json!({
+                "resp": "auth", "logged_in": true, "pending": false,
+                "login_ok": "alice", "username": name, "uuid": "u-1",
+                "access_expires_in_seconds": null, "keyring": "ok", "provider": "mock",
+            }))
+            .expect("the daemon's answer")
+        };
+        let signed = signed_in_id("alice", headed("alice"));
+        assert_eq!(signed.as_deref(), Some("u-1"));
+        assert_eq!(signed_in_id("alice", headed("carol")), None);
+        for (shown, signed, another) in [
+            (Some("u-2"), Some("u-1"), true),
+            (Some("u-1"), Some("u-1"), false),
+            (Some("u-2"), None, false),
+            (None, Some("u-1"), false),
+        ] {
+            assert_eq!(is_another(shown, signed), another, "{shown:?} {signed:?}");
         }
     }
 

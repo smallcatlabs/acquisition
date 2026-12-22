@@ -39,16 +39,10 @@ the prices and the sync policy of alice were not found in this store. If you hav
   "waiting": "waiting for login to complete...",
   "again": 1
 }
-== signed in as the account shown ==
-{
-  "pending": false,
-  "ended": "the login succeeded: alice signed in",
-  "note": "warning: keyring unavailable: disabled by ACQ_NO_KEYRING; session will not survive a daemon restart"
-}
 == signed in as another ==
 {
   "pending": false,
-  "ended": "the login succeeded: bob signed in. This window still shows alice: it shows one account for as long as it is open, and the items of bob show in a window opened for bob",
+  "ended": "the login succeeded: bob signed in. This window still shows the account named in its bar",
   "note": "warning: keyring unavailable: disabled by ACQ_NO_KEYRING; session will not survive a daemon restart"
 }
 == signed in, its files not opened ==
@@ -57,16 +51,10 @@ the prices and the sync policy of alice were not found in this store. If you hav
   "ended": "the login succeeded: bob signed in",
   "note": "warning: keyring unavailable: disabled by ACQ_NO_KEYRING; session will not survive a daemon restart\nnote: the login stands, but the store of bob was not opened to make its files: the file that keeps what you set by hand (prices, the sync policy, saved searches) could not be read or written (file is not a database): click Sign in again, and if it fails the same way, keep the file as it is and report it"
 }
-== signed in as the account shown, its files not opened ==
-{
-  "pending": false,
-  "ended": "the login succeeded: bob signed in",
-  "note": "warning: keyring unavailable: disabled by ACQ_NO_KEYRING; session will not survive a daemon restart\nnote: the login stands, but the store of bob was not opened to make its files: the file that keeps what you set by hand (prices, the sync policy, saved searches) could not be read or written (file is not a database): click Sign in again, and if it fails the same way, keep the file as it is and report it"
-}
 == signed in as another, its files not opened ==
 {
   "pending": false,
-  "ended": "the login succeeded: bob signed in. This window still shows alice: it shows one account for as long as it is open",
+  "ended": "the login succeeded: bob signed in. This window still shows the account named in its bar",
   "note": "warning: keyring unavailable: disabled by ACQ_NO_KEYRING; session will not survive a daemon restart\nnote: the login stands, but the store of bob was not opened to make its files: the file that keeps what you set by hand (prices, the sync policy, saved searches) could not be read or written (file is not a database): click Sign in again, and if it fails the same way, keep the file as it is and report it"
 }
 == the daemon stopped ==
@@ -77,19 +65,7 @@ the prices and the sync policy of alice were not found in this store. If you hav
 == signed in as another of the shown one's name ==
 {
   "pending": false,
-  "ended": "the login succeeded: carol signed in. This window still shows the other account named carol, which it opened with: it shows one account for as long as it is open, and the items of the one that signed in show in a window opened for it",
-  "note": "warning: keyring unavailable: disabled by ACQ_NO_KEYRING; session will not survive a daemon restart"
-}
-== signed in as the account shown, one of two of its name ==
-{
-  "pending": false,
-  "ended": "the login succeeded: carol signed in",
-  "note": "warning: keyring unavailable: disabled by ACQ_NO_KEYRING; session will not survive a daemon restart"
-}
-== signed in, and logged out before the reading ==
-{
-  "pending": false,
-  "ended": "the login succeeded: alice signed in. This window shows carol",
+  "ended": "the login succeeded: carol signed in. This window still shows the account named in its bar",
   "note": "warning: keyring unavailable: disabled by ACQ_NO_KEYRING; session will not survive a daemon restart"
 }
 == past the daemon's deadline ==

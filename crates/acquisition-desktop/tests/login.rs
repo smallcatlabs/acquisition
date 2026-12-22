@@ -218,15 +218,12 @@ fn a_login_in_a_window_that_shows_an_account_changes_nothing_but_what_it_says() 
     let list = |said: &Value| json!([said["leagues"], said["address"]]);
     let shown = desk.ask(&ask);
 
-    for (user, says) in [
-        ("alice", "the login succeeded: alice signed in"),
-        ("bob", "bob signed in. This window still shows alice"),
-    ] {
+    for user in ["alice", "bob"] {
         let link = sign_in(&desk, &mut heard);
         harness::approve(&link, Some(user));
         let after = over(&desk, &mut heard);
         let ended = after["login"]["ended"].as_str().expect("its end");
-        assert!(ended.contains(says), "{ended}");
+        assert!(ended.contains(user), "{ended}");
         assert_eq!(stands(&after), before, "{user} signed in: {after}");
         let asked = desk.ask(&ask);
         assert_eq!(list(&asked), list(&shown), "{user} signed in");

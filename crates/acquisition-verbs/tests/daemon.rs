@@ -918,15 +918,14 @@ fn on_sign_in(window: &Frontend) -> String {
 /// opens in it. A login: waiting, its link handed to a browser, to none
 /// that started and to none at all; denied in the browser; signed in,
 /// which answers the account to a window that shows none, its files made;
-/// signed in as the account the window shows, and as another, neither
-/// answering one; each of those three where the account's files do not
-/// open, which answers none; waiting on a daemon that stopped; signed in
-/// under the name of the account the window shows, as another account and
-/// as that one, told apart by their ids (C210); signed in and logged out
-/// before the reading, which leaves no id to tell by, so nothing is said
-/// of whether it is the one shown; and past the daemon's deadline. A click while one waits starts and opens nothing. The
-/// daemon's words for a denied login name the terminal's command and the
-/// window's reader is told theirs (C143). Regenerate with
+/// signed in as the account the window shows, which reads the same, and as
+/// another, neither answering one; where the account's files do not open,
+/// which answers none; waiting on a daemon that stopped; signed in as
+/// another account under the name of the one the window shows, told apart
+/// by their ids (C210); and past the daemon's deadline. A click while one
+/// waits starts and opens nothing. The daemon's words for a denied login
+/// name the terminal's command and the window's reader is told theirs
+/// (C143). Regenerate with
 /// `ACQ_UPDATE_FIXTURES=1 cargo nextest run -p acquisition-verbs --test
 /// daemon a_windows_login_at_each_state`, then read the diff.
 #[tokio::test]
@@ -1010,7 +1009,8 @@ async fn a_windows_login_at_each_state() {
     states.push(("waiting, none opened", said(&login, &link)));
     harness::approve(&link, Some("alice"));
     assert!(login_over(&mut login, Some(&alice)).await.is_none());
-    states.push(("signed in as the account shown", said(&login, &link)));
+    let plain = states.iter().find(|(name, _)| *name == "signed in");
+    assert_eq!(plain.map(|(_, plain)| plain), Some(&said(&login, &link)));
 
     let link = sign_in(&mut login, Some(true)).await;
     harness::approve(&link, Some("bob"));
@@ -1021,8 +1021,8 @@ async fn a_windows_login_at_each_state() {
         .expect("bob's files, made by the login");
     opens.push(("opened over several accounts", on_sign_in(&window)));
 
-    // the same three, the files of the account that signs in not opening:
-    // who signed in and what the window shows are said all the same
+    // the files of the account that signs in not opening: who signed in,
+    // and that the window shows another, are said all the same
     let world = bob.facts_path().parent().expect("the world").to_path_buf();
     let file = acquisition_store::annotations_path(&world, bob.id().unwrap());
     for left in acquisition_store::backup::standing(&file) {
@@ -1031,10 +1031,6 @@ async fn a_windows_login_at_each_state() {
     std::fs::write(&file, [b'x'; 4096]).expect("a file that is no store");
     for (name, shows) in [
         ("signed in, its files not opened", None),
-        (
-            "signed in as the account shown, its files not opened",
-            Some(&bob),
-        ),
         ("signed in as another, its files not opened", Some(&alice)),
     ] {
         let link = sign_in(&mut login, Some(true)).await;
@@ -1061,10 +1057,6 @@ async fn a_windows_login_at_each_state() {
         "signed in as another of the shown one's name",
         said(&login, &link),
     ));
-    let index = acquisition_store::Index::load(&world).expect("the accounts");
-    let ids = index.entries().iter().filter(|one| one.username == "carol");
-    let ids: Vec<&str> = ids.filter_map(|one| one.uuid.as_deref()).collect();
-    assert_eq!((ids.len(), ids[0]), (2, "u-twin"), "two accounts, one name");
     assert!(
         matches!(
             window.window_opens(Some("carol")),
@@ -1072,40 +1064,6 @@ async fn a_windows_login_at_each_state() {
         ),
         "a name two accounts have is refused"
     );
-    let carol = window.account(Some(ids[1])).expect("known by its id");
-    carol
-        .open_read_only()
-        .expect("its files, made by the login");
-    let link = sign_in(&mut login, Some(true)).await;
-    harness::approve(&link, Some("carol"));
-    assert!(login_over(&mut login, Some(&carol)).await.is_none());
-    states.push((
-        "signed in as the account shown, one of two of its name",
-        said(&login, &link),
-    ));
-
-    let link = sign_in(&mut login, Some(true)).await;
-    harness::approve(&link, Some("alice"));
-    let mut client = window.connect().await.expect("the daemon");
-    let deadline = Instant::now() + harness::HANG;
-    while matches!(
-        acquisition_verbs::login::standing(&mut client).await,
-        Ok(Standing::Pending)
-    ) {
-        assert!(Instant::now() < deadline, "the login did not end");
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    }
-    let out = Request::AuthLogout {
-        account: Some(alice.id().unwrap().to_string()),
-    };
-    let out = client.request(&out).await.expect("the logout");
-    assert!(!matches!(out, Response::Error { .. }), "{out:?}");
-    drop(client);
-    assert!(login.read(Some(&twin)).await.is_none());
-    states.push((
-        "signed in, and logged out before the reading",
-        said(&login, &link),
-    ));
     stopped(&window).await;
 
     let _hasty =
@@ -1121,55 +1079,31 @@ async fn a_windows_login_at_each_state() {
     assert!(opens[1].1.contains("of alice were not found") && opens[1].1.contains("empty"));
     assert!(opens[2].1.contains("alice, bob") && opens[2].1.ends_with("click Sign in"));
     assert!(ended("denied in the browser").contains("click Sign in to try again"));
-    // who stood ({none, the same, another}) by whether the files opened
-    let stays = "This window still shows alice";
     for (name, user, another, opened) in [
         ("signed in", "alice", false, true),
-        ("signed in as the account shown", "alice", false, true),
         ("signed in as another", "bob", true, true),
         ("signed in, its files not opened", "bob", false, false),
-        (
-            "signed in as the account shown, its files not opened",
-            "bob",
-            false,
-            false,
-        ),
         (
             "signed in as another, its files not opened",
             "bob",
             true,
             false,
         ),
+        (
+            "signed in as another of the shown one's name",
+            "carol",
+            true,
+            true,
+        ),
     ] {
         let ended = ended(name);
         let note = doc(name).note.as_deref().unwrap_or_default();
         assert!(ended.contains(&format!("{user} signed in")), "{name}");
-        assert_eq!(ended.contains(stays), another, "{name}: {ended}");
-        assert_eq!(
-            ended.contains("show in a window opened for bob"),
-            another && opened,
-            "{name}: {ended}"
-        );
-        assert_eq!(
-            note.contains("the store of bob was not opened"),
-            !opened,
-            "{name}: {note}"
-        );
+        assert_eq!(ended.contains("still shows"), another, "{name}: {ended}");
+        assert_eq!(note.contains("was not opened"), !opened, "{name}: {note}");
         assert_eq!(note.contains("click Sign in again"), !opened, "{name}");
         assert!(!note.contains("run the command"), "{name}: {note}");
     }
-    let twins = ended("signed in as another of the shown one's name");
-    assert!(
-        twins.contains("carol signed in") && twins.contains("the other account named carol"),
-        "{twins}"
-    );
-    let one = ended("signed in as the account shown, one of two of its name");
-    assert!(one.ends_with("carol signed in"), "{one}");
-    let unknown = ended("signed in, and logged out before the reading");
-    assert!(
-        unknown.contains("alice signed in") && unknown.ends_with("This window shows carol"),
-        "{unknown}"
-    );
     assert!(ended("past the daemon's deadline").contains("start the login again"));
     for (name, said) in &states {
         let waits = name.starts_with("waiting");
