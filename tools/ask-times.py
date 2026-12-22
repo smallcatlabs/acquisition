@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """What an ask costs: synthetic worlds of the sizes named, built through
 the store's own ingest, and the release `acq search` timed over each from
-process start to exit, with what one landed tab costs a process that
-holds the corpus. Standard library alone; it joins no gate stage. Unix
-only (it reads each child's peak memory from `wait4`).
+process start to exit, with what `acq show` of one item costs, and what
+one landed tab costs a process that holds the corpus. Standard library
+alone; it joins no gate stage. Unix only (it reads each child's peak
+memory from `wait4`).
 
     python3 -I tools/ask-times.py [ITEMS ...] [--runs N]
 
@@ -324,22 +325,30 @@ def main():
                           peak, marks.pop()))
             medians.append(asked[-1][4])
             peaks.append(peak)
+        # the last item made: its tab is the last written, not the first a read meets
+        sought, shows = hashlib.sha256(f"item{n - 1}".encode()).hexdigest(), []
+        for i in range(runs):
+            ms, _, stdout = run([acq, "--json", "show", sought], env, out)
+            if json.loads(stdout)["item"]["facts"]["id"] != sought:
+                fail(f"{n} items: `acq show {sought}` showed another item")
+            if i:
+                shows.append(ms)
         _, _, stdout = run([landed_tab, world, corpus], env, out)
         landed = json.loads(stdout)
         if landed["items"] != n:
             fail(f"{n} items: the holder's corpus held {landed['items']}")
         worlds.append((n, tabs, ingest / 1000, facts / 1e6, first, min(medians), max(medians), max(peaks),
-                       landed["load_ms"], statistics.median(landed["landing_ms"])))
+                       statistics.median(shows), landed["load_ms"], statistics.median(landed["landing_ms"])))
         for leftover in (out, out + ".err"):
             os.remove(leftover)
 
     print(f"`tools/ask-times.py` at `{commit}`, {os.cpu_count()} cores, {runs} runs an ask; times in ms, memory in MB.\n")
     print("| Items | Tabs | Ingest, s | Facts file | First ask | Warm medians | Peak memory "
-          "| A holder's load | One landed tab |")
-    print("| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |")
-    for n, tabs, ingest, facts, first, low, high, peak, load, landing in worlds:
+          "| One item shown | A holder's load | One landed tab |")
+    print("| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |")
+    for n, tabs, ingest, facts, first, low, high, peak, one, load, landing in worlds:
         print(f"| {n:,} | {tabs:,} | {ingest:.1f} | {facts:.0f} | {shown(first)} | {shown(low)}–{shown(high)} | {peak:,.0f} "
-              f"| {shown(load)} | {shown(landing)} |")
+              f"| {shown(one)} | {shown(load)} | {shown(landing)} |")
     print("\n| Items | Ask | `acq --json search --realm pc --limit 10` and | Matched | Median | Range | Peak memory "
           "| Answer |")
     print("| ---: | --- | --- | ---: | ---: | ---: | ---: | --- |")
