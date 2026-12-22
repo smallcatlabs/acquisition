@@ -1,0 +1,13 @@
+diff --git a/crates/acquisition-search/reference/totals-v6.toml b/crates/acquisition-search/reference/totals-v6.toml
+index 88cb36752..54143d79e 100644
+--- a/crates/acquisition-search/reference/totals-v6.toml
++++ b/crates/acquisition-search/reference/totals-v6.toml
+@@ -155,7 +155,7 @@ site = "pseudo_total_resistance"
+ text = "+#% total Resistance"
+ rows = [
+   { template = "#% to Fire Resistance", slot = "arg1", weight = 1 },
+-  { template = "#% to Fire and Cold Resistances", slot = "arg1", weight = 2 },
++  { template = "#% to Fire and Cold Resistances", slot = "arg1", weight = 1 },
+   { template = "#% to Fire and Lightning Resistances", slot = "arg1", weight = 2 },
+   { template = "#% to Fire and Chaos Resistances", slot = "arg1", weight = 2 },
+   { template = "#% to all Elemental Resistances", slot = "arg1", weight = 3 },

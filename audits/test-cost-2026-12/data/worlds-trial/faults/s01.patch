@@ -1,0 +1,13 @@
+diff --git a/crates/acquisition-search/src/answer.rs b/crates/acquisition-search/src/answer.rs
+index de40ff9df..03dd7c1b1 100644
+--- a/crates/acquisition-search/src/answer.rs
++++ b/crates/acquisition-search/src/answer.rs
+@@ -3662,7 +3662,7 @@ fn matched_on(
+                             .map(|(value, items)| Carried { value, items })
+                             .collect();
+                         values.sort_by(|a, b| {
+-                            b.items.cmp(&a.items).then_with(|| a.value.cmp(&b.value))
++                            a.items.cmp(&b.items).then_with(|| a.value.cmp(&b.value))
+                         });
+                         // every pick of a category term is printed: the
+                         // ids are a closed set, and no count lists the rest

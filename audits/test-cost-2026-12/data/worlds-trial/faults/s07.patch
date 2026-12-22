@@ -1,0 +1,12 @@
+diff --git a/crates/acquisition-search/src/derive.rs b/crates/acquisition-search/src/derive.rs
+index 8d4d46ab8..9813b9145 100644
+--- a/crates/acquisition-search/src/derive.rs
++++ b/crates/acquisition-search/src/derive.rs
+@@ -588,7 +588,6 @@ pub const ITEM_FLAGS: &[&str] = &[
+     "corrupted",
+     "crusader",
+     "delve",
+-    "doubleCorrupted",
+     "duplicated",
+     "elder",
+     "fractured",

@@ -1,0 +1,13 @@
+diff --git a/crates/acquisition-search/src/answer.rs b/crates/acquisition-search/src/answer.rs
+index de40ff9df..c1aee34b9 100644
+--- a/crates/acquisition-search/src/answer.rs
++++ b/crates/acquisition-search/src/answer.rs
+@@ -2918,7 +2918,7 @@ fn directed<K>(
+     order.sort_by(|a, b| {
+         let (x, y) = (&keys[*a], &keys[*b]);
+         fixed(x, y).then_with(|| match desc {
+-            true => by(x, y).reverse(),
++            true => by(x, y),
+             false => by(x, y),
+         })
+     });

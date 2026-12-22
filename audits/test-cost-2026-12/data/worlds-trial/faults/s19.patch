@@ -1,0 +1,12 @@
+diff --git a/crates/acquisition-search/src/price.rs b/crates/acquisition-search/src/price.rs
+index 8f0385d7d..68f221863 100644
+--- a/crates/acquisition-search/src/price.rs
++++ b/crates/acquisition-search/src/price.rs
+@@ -1413,7 +1413,6 @@ pub(crate) fn evidence(held: crate::corpus::ItemRef<'_>) -> Vec<crate::eval::Evi
+     };
+     let mut shows = vec![
+         value("price", serde_json::Value::from(price.text.as_str())),
+-        value("price.side", serde_json::Value::from(price.side)),
+     ];
+     if let Some(from) = price.from.as_ref().filter(|from| **from != own) {
+         shows.push(value("price.from", serde_json::Value::from(from.as_str())));

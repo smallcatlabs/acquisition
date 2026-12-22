@@ -1,0 +1,13 @@
+diff --git a/crates/acquisition-search/src/eval.rs b/crates/acquisition-search/src/eval.rs
+index ae228692b..0f6634afa 100644
+--- a/crates/acquisition-search/src/eval.rs
++++ b/crates/acquisition-search/src/eval.rs
+@@ -1526,7 +1526,7 @@ fn everything(term: &Term, held: ItemRef<'_>) -> Vec<Evidence> {
+         } => texts(held, Thing::Class)
+             .into_iter()
+             .map(|class| Evidence::Value {
+-                name: "class".to_string(),
++                name: "klass".to_string(),
+                 value: serde_json::Value::from(class),
+             })
+             .collect(),

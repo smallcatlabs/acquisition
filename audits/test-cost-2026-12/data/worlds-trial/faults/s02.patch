@@ -1,0 +1,13 @@
+diff --git a/crates/acquisition-search/src/show.rs b/crates/acquisition-search/src/show.rs
+index 91bff11a7..fb414c379 100644
+--- a/crates/acquisition-search/src/show.rs
++++ b/crates/acquisition-search/src/show.rs
+@@ -79,7 +79,7 @@ use crate::price::{self, Priced};
+ fn without_lines<S: serde::Serializer>(item: &Item, to: S) -> Result<S::Ok, S::Error> {
+     let mut item = serde_json::to_value(item).map_err(serde::ser::Error::custom)?;
+     if let Some(fields) = item.as_object_mut() {
+-        fields.shift_remove("lines");
++        fields.shift_remove("no_such_key");
+     }
+     item.serialize(to)
+ }

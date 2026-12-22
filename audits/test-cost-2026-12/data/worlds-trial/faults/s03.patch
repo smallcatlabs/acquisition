@@ -1,0 +1,13 @@
+diff --git a/crates/acquisition-search/src/show.rs b/crates/acquisition-search/src/show.rs
+index 91bff11a7..d47e4ea29 100644
+--- a/crates/acquisition-search/src/show.rs
++++ b/crates/acquisition-search/src/show.rs
+@@ -301,7 +301,7 @@ impl ShownItem {
+                     .map(|(w, n)| (w, n.map_or(serde_json::Value::Null, number_json)))
+                     .collect(),
+                 value: line_value(&line),
+-                limit: (line.source == "veiled").then_some(crate::describe::VEILED),
++                limit: (line.source == "crafted").then_some(crate::describe::VEILED),
+                 line,
+             })
+             .collect();

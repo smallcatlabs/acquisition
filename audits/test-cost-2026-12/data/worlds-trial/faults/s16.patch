@@ -1,0 +1,13 @@
+diff --git a/crates/acquisition-search/src/corpus.rs b/crates/acquisition-search/src/corpus.rs
+index 42c49a654..844c667f3 100644
+--- a/crates/acquisition-search/src/corpus.rs
++++ b/crates/acquisition-search/src/corpus.rs
+@@ -1398,7 +1398,7 @@ pub(crate) fn facts_of(row: CorpusItem) -> Facts {
+         first_seen_age: None,
+         last_seen: row.last_seen,
+         last_seen_age: None,
+-        removed_at: row.removed_at,
++        removed_at: None,
+         removed_at_age: None,
+     }
+ }

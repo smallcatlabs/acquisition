@@ -1,0 +1,13 @@
+diff --git a/crates/acquisition-search/src/describe.rs b/crates/acquisition-search/src/describe.rs
+index 1bde8c648..de164d6c2 100644
+--- a/crates/acquisition-search/src/describe.rs
++++ b/crates/acquisition-search/src/describe.rs
+@@ -189,7 +189,7 @@ pub const VEILED: &str =
+     "a veiled line is shown as the placeholder it is; a value query never matches it";
+ 
+ /// A line's limit (S52), which the `template` entry carries.
+-pub const AS_DISPLAYED: &str = "a line is matched as displayed text and value; which mods made it is not known and never guessed";
++pub const AS_DISPLAYED: &str = "a line is matched as displayed text and value; which mods made it is worked out";
+ 
+ /// The limits this build can meet (`search/DIGEST.md`, "Limits
+ /// register"), in the register's words.

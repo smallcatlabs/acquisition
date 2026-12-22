@@ -1,0 +1,13 @@
+diff --git a/crates/acquisition-search/src/answer.rs b/crates/acquisition-search/src/answer.rs
+index de40ff9df..332e97a80 100644
+--- a/crates/acquisition-search/src/answer.rs
++++ b/crates/acquisition-search/src/answer.rs
+@@ -384,7 +384,7 @@ pub const S107: &str = "a line the search cannot name is shown as unknown, with
+ /// suggestion stands beside "never fuzzy-matched" and is said to be one
+ /// (a value offered under a promise of no guessing reads as a wrong
+ /// lead).
+-pub const SUGGESTED_SAID: &str = "a line the search cannot name is shown as unknown, with what it knows of it, and never fuzzy-matched; a value that shares a word with the term is offered beside it as a suggestion with its own count, never as a match";
++pub const SUGGESTED_SAID: &str = "a line the search cannot name is shown as unknown, with what it knows of it, and never fuzzy-matched; a value that shares a word with the term is offered beside it";
+ 
+ /// What a zero answer says of an `id:` term that matched nothing: the
+ /// help's rule, where the reader is.

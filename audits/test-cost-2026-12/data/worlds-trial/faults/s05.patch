@@ -1,0 +1,13 @@
+diff --git a/crates/acquisition-search/src/bind.rs b/crates/acquisition-search/src/bind.rs
+index a76b6e885..98674aa4e 100644
+--- a/crates/acquisition-search/src/bind.rs
++++ b/crates/acquisition-search/src/bind.rs
+@@ -426,7 +426,7 @@ pub(crate) const FIELDS: &[FieldDef] = &[
+         name: "league",
+         thing: Thing::League,
+         kind: Kind::Text,
+-        what: "the league the item is in now — its place, never where it came from: league of origin is not a fact the search holds",
++        what: "the league the item is in now — its place, never where it came from",
+     },
+     FieldDef {
+         name: "tab",

@@ -1,0 +1,14 @@
+diff --git a/crates/acquisition-search/src/eval.rs b/crates/acquisition-search/src/eval.rs
+index ae228692b..3dc814975 100644
+--- a/crates/acquisition-search/src/eval.rs
++++ b/crates/acquisition-search/src/eval.rs
+@@ -1029,8 +1029,7 @@ pub(crate) fn outcome<'q>(
+         Atom::Id(id) => {
+             let place = held.place();
+             let hit = held.id() == *id
+-                || place.id() == *id
+-                || place.parent().is_some_and(|p| p.id == *id);
++                || place.id() == *id;
+             decided(hit, true, false)
+         }
+         Atom::Has(thing) => decided(

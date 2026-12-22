@@ -1,0 +1,12 @@
+diff --git a/crates/acquisition-search/src/eval.rs b/crates/acquisition-search/src/eval.rs
+index ae228692b..2cf739499 100644
+--- a/crates/acquisition-search/src/eval.rs
++++ b/crates/acquisition-search/src/eval.rs
+@@ -479,7 +479,6 @@ pub(crate) fn texts(held: ItemRef<'_>, thing: Thing) -> Vec<&str> {
+         Thing::Tab if place.kind() == "stash" => place
+             .name()
+             .into_iter()
+-            .chain(place.parent().and_then(|p| p.name))
+             .collect(),
+         Thing::TabType if place.kind() == "stash" => one(place.tab_type()),
+         // GGG's yes or no, as the closed set spells it (C117)

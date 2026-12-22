@@ -1,0 +1,13 @@
+diff --git a/crates/acquisition-search/src/answer.rs b/crates/acquisition-search/src/answer.rs
+index de40ff9df..d2bf3d878 100644
+--- a/crates/acquisition-search/src/answer.rs
++++ b/crates/acquisition-search/src/answer.rs
+@@ -2896,7 +2896,7 @@ fn lacking_last<K: Ord>(order: &mut [usize], keys: &[Option<K>], desc: bool) {
+     directed(
+         order,
+         keys,
+-        |x, y| x.is_none().cmp(&y.is_none()),
++        |x, y| y.is_none().cmp(&x.is_none()),
+         |x, y| match (x, y) {
+             (Some(x), Some(y)) => x.cmp(y),
+             _ => std::cmp::Ordering::Equal,

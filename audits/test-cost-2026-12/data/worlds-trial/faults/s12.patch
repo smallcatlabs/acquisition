@@ -1,0 +1,13 @@
+diff --git a/crates/acquisition-search/src/show.rs b/crates/acquisition-search/src/show.rs
+index 91bff11a7..09153fbd1 100644
+--- a/crates/acquisition-search/src/show.rs
++++ b/crates/acquisition-search/src/show.rs
+@@ -833,7 +833,7 @@ fn not_shown(missed: Missed, account: &str, id: &str) -> SearchError {
+                 ..Default::default()
+             };
+             SearchError::scope(
+-                "not_an_item",
++                "item_not_found",
+                 match location.removed_at {
+                     Some(_) => format!(
+                         "`{id}` is the {what} `{}`, which is no longer in the account, not an item: a search under membership all lists what was in it",

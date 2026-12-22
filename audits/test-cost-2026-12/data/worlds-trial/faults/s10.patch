@@ -1,0 +1,13 @@
+diff --git a/crates/acquisition-search/src/answer.rs b/crates/acquisition-search/src/answer.rs
+index de40ff9df..8029ca19c 100644
+--- a/crates/acquisition-search/src/answer.rs
++++ b/crates/acquisition-search/src/answer.rs
+@@ -3900,7 +3900,7 @@ fn matched_on(
+         BoundView::Explain(_) => {
+             let Some(Explained {
+                 node,
+-                forced: [forced_true, forced_false],
++                forced: [forced_false, forced_true],
+             }) = explained
+             else {
+                 // `BoundView::of` gives an explain view its node or its error

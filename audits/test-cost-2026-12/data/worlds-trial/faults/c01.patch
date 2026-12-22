@@ -1,0 +1,13 @@
+diff --git a/crates/acquisition-plan/src/pricing.rs b/crates/acquisition-plan/src/pricing.rs
+index 7687f6c0e..960932888 100644
+--- a/crates/acquisition-plan/src/pricing.rs
++++ b/crates/acquisition-plan/src/pricing.rs
+@@ -477,7 +477,7 @@ fn not_on_record(
+             here_realm.as_str()
+         ),
+         held if held.iter().all(|(realm, _)| *realm == here_realm) => {
+-            format!("the facts hold it in {places}: `league` reads it there")
++            format!("the facts hold it in {places}")
+         }
+         _ => format!("the facts hold it in {places}: `realm` and `league` read it there"),
+     };

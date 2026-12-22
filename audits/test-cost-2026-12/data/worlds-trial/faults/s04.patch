@@ -1,0 +1,13 @@
+diff --git a/crates/acquisition-search/src/sockets.rs b/crates/acquisition-search/src/sockets.rs
+index 6a74a6c5a..4f63dd319 100644
+--- a/crates/acquisition-search/src/sockets.rs
++++ b/crates/acquisition-search/src/sockets.rs
+@@ -295,7 +295,7 @@ fn grouped(sockets: Sockets<'_>, junk: usize) -> Groups<'_> {
+     for (i, socket) in sockets.iter().enumerate() {
+         match socket.group {
+             None => unplaced += 1,
+-            Some(group) => match groups.iter_mut().find(|(g, _)| *g == group) {
++            Some(group) => match groups.iter_mut().find(|(g, _)| *g == group || true) {
+                 Some((_, members)) => members.push(i),
+                 None => groups.push((group, vec![i])),
+             },
