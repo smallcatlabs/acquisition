@@ -41,7 +41,6 @@ use acquisition_store::world::{World, default_root, intended_root};
 use acquisition_verbs::fault::{FactsWrite, Unmade};
 use acquisition_verbs::frontend::Account;
 use acquisition_verbs::jobs::{NO_RESULT, submit, wait};
-use acquisition_verbs::login::Standing;
 use acquisition_verbs::refresh::{quote, quote_within};
 use acquisition_verbs::ways::{fault_words, login_spelled};
 use acquisition_verbs::{
@@ -923,9 +922,7 @@ fn on_sign_in(window: &Frontend) -> String {
 /// which answers none; waiting on a daemon that stopped; signed in as
 /// another account under the name of the one the window shows, told apart
 /// by their ids (C210); and past the daemon's deadline. A click while one
-/// waits starts and opens nothing. The daemon's words for a denied login
-/// name the terminal's command and the window's reader is told theirs
-/// (C143). Regenerate with
+/// waits starts and opens nothing. Regenerate with
 /// `ACQ_UPDATE_FIXTURES=1 cargo nextest run -p acquisition-verbs --test
 /// daemon a_windows_login_at_each_state`, then read the diff.
 #[tokio::test]
@@ -1078,7 +1075,6 @@ async fn a_windows_login_at_each_state() {
     assert!(opens[0].1.ends_with("click Sign in"));
     assert!(opens[1].1.contains("of alice were not found") && opens[1].1.contains("empty"));
     assert!(opens[2].1.contains("alice, bob") && opens[2].1.ends_with("click Sign in"));
-    assert!(ended("denied in the browser").contains("click Sign in to try again"));
     for (name, user, another, opened) in [
         ("signed in", "alice", false, true),
         ("signed in as another", "bob", true, true),
@@ -1104,7 +1100,9 @@ async fn a_windows_login_at_each_state() {
         assert_eq!(note.contains("click Sign in again"), !opened, "{name}");
         assert!(!note.contains("run the command"), "{name}: {note}");
     }
-    assert!(ended("past the daemon's deadline").contains("start the login again"));
+    for name in ["denied in the browser", "past the daemon's deadline"] {
+        assert!(ended(name).contains("start the login again"), "{name}");
+    }
     for (name, said) in &states {
         let waits = name.starts_with("waiting");
         assert_eq!(
@@ -1155,11 +1153,11 @@ async fn a_daemon_exits_idle_while_a_window_whose_login_was_abandoned_is_read() 
 }
 
 /// C143: where the daemon's refusals name the terminal's command to sign
-/// in, a window shows its own way in that command's place: a denied
-/// login's, and three from a daemon with no session, as the daemon says
-/// them. For those a mock is not brought to (a refresh token refused) the
-/// daemon's source is read, and what is found is the command written whole
-/// on one line: one split across lines, or made of parts, is not.
+/// in, a window shows its own way in that command's place: three from a
+/// daemon with no session, as the daemon says them. For those a mock is
+/// not brought to (a refresh token refused) the daemon's source is read,
+/// and what is found is the command written whole on one line: one split
+/// across lines, or made of parts, is not.
 #[tokio::test]
 async fn a_daemon_text_that_names_the_login_is_spelled() {
     let s = session("login-spelled");
@@ -1168,23 +1166,12 @@ async fn a_daemon_text_that_names_the_login_is_spelled() {
     let mut client = window.connect().await.expect("the daemon");
     login_in_process(&mut client, Some("alice")).await;
     let id = window.account(None).unwrap().id().unwrap().to_string();
-    let link = acquisition_verbs::login::start(&mut client).await.unwrap();
-    harness::deny(&link);
-    let deadline = Instant::now() + harness::HANG;
-    let denied = loop {
-        match acquisition_verbs::login::standing(&mut client).await {
-            Ok(Standing::Failed(words)) => break words,
-            Ok(Standing::Pending) if Instant::now() < deadline => {}
-            other => panic!("{other:?}"),
-        }
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    };
     drop(client);
     // a daemon again, with no session of the account it knows
     stopped(&window).await;
     let _again = start_daemon_in_process(&s, &acqd_built()).await;
     let mut client = window.connect().await.expect("the daemon");
-    let mut texts = vec![("a denied login".to_string(), denied)];
+    let mut texts = Vec::new();
     for request in [
         Request::AuthCheck { account: None },
         Request::AuthCheck {

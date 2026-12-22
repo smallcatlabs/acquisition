@@ -491,6 +491,7 @@ impl SignIn {
                 said.note = (!notes.is_empty()).then(|| notes.join("\n"));
             }
             State::Over(End::Failed(why)) => {
+                // the profile's fetch can fail in the daemon's words for no session
                 said.ended = Some(login_spelled(why, spelling));
             }
             State::Over(End::Lost(fault)) => {

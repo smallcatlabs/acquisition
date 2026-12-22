@@ -948,9 +948,7 @@ async fn answer_callback(
                     "<h1>Login denied</h1><p>The login was denied in the browser. Close this tab; \
                      to try again, start the login again from Acquisition.</p>"
                         .to_string(),
-                    format!(
-                        "the login was denied in the browser ({error}); run `acq auth` to try again"
-                    ),
+                    format!("the login was denied in the browser ({error}); start the login again"),
                 )
             } else {
                 (
@@ -961,7 +959,7 @@ async fn answer_callback(
                     ),
                     format!(
                         "the authorization did not complete: GGG's page answered with an error \
-                         ({error}); run `acq auth` to try again"
+                         ({error}); start the login again"
                     ),
                 )
             };

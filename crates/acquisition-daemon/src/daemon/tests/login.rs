@@ -1000,7 +1000,8 @@ fn a_denied_login_is_reported_in_the_browsers_words() {
         assert!(error.contains("denied in the browser"), "{error}");
         assert!(error.contains("access_denied"), "{error}");
         assert!(!error.contains("The user denied"), "{error}");
-        assert!(error.contains("acq auth"), "{error}");
+        assert!(error.ends_with("start the login again"), "{error}");
+        assert!(!error.contains("acq auth"), "{error}");
         assert!(!error.contains("state mismatch"), "{error}");
         door.finish().await;
     });
@@ -1028,7 +1029,7 @@ fn an_authorization_error_that_is_no_denial_is_not_called_one() {
             names_no_frontend(&page);
             let ended = door.await_auth(|answer| !answer.pending).await;
             let failure = ended.login_error.expect("the flow failed");
-            assert!(failure.contains("run `acq auth`"), "{failure}");
+            assert!(failure.ends_with("start the login again"), "{failure}");
             for words in [&page, &failure] {
                 assert!(words.contains("authorization did not complete"), "{words}");
                 assert!(words.contains(said), "{words}");

@@ -15,7 +15,7 @@ the prices and the sync policy of alice were not found in this store. If you hav
 == denied in the browser ==
 {
   "pending": false,
-  "ended": "login failed: auth callback failed: the login was denied in the browser (access_denied); click Sign in to try again"
+  "ended": "login failed: auth callback failed: the login was denied in the browser (access_denied); start the login again"
 }
 == waiting, no browser started ==
 {
