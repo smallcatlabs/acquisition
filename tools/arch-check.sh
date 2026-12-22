@@ -60,7 +60,7 @@
 #
 #  11. The routes whose first send carries no probe are one set (C159):
 #      each copy outside the daemon crate (the client harness's journal
-#      oracle, the two live-run verifiers) holds the set the daemon's
+#      oracle, the live-run verifier) holds the set the daemon's
 #      `NO_HEAD_ROUTES` and `TOKEN_ROUTE` compose.
 #
 #  12. Every tokio timer in the daemon sleeps through its clock (C160):
@@ -872,10 +872,10 @@ printf '%s\n' "$blocking"
 # C159: the routes whose first send in a lifetime carries no probe are the
 # daemon's declaration (`NO_HEAD_ROUTES`, `daemon/routes.rs`) and the
 # token endpoint (`TOKEN_ROUTE`, the pacing crate's `limiter.rs`); the daemon
-# harness's wire oracle reads the two constants. Three copies of the set
+# harness's wire oracle reads the two constants. Two copies of the set
 # live where the daemon crate cannot be linked or read: the client
 # harness's journal oracle (a `matches!` of the route names), and the
-# two live-run verifiers' `NO_PROBE` (Python). Each copy's set is read
+# live-run verifier's `NO_PROBE` (Python). Each copy's set is read
 # whole and held equal to the set the two constants compose: a Python
 # copy through `ast.literal_eval` of its whole right-hand side, every
 # member a string; a Rust literal (the declaration's array, the client's
@@ -970,7 +970,6 @@ what = "the journal oracle's matches! of the routes it does not probe"
 body = matches_body(CLIENT, read(CLIENT), "let probed = !matches!(", what)
 copies = [
     (CLIENT, what, None if body is None else rust_strings(CLIENT, what, body, "|")),
-    ("tools/persist-verify.py", "NO_PROBE", python_set("tools/persist-verify.py", "NO_PROBE")),
     ("tools/tracer-verify.py", "NO_PROBE", python_set("tools/tracer-verify.py", "NO_PROBE")),
 ]
 for path, what, copy in copies:

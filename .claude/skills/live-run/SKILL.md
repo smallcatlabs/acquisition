@@ -14,8 +14,8 @@ naming is a live run. Who runs it is C228 (a session's live run):
   loop" below, the session's form. It tells the owner before and after
   and writes the row, and asks nothing.
 - **The owner's go-ahead comes first, and he runs it from a terminal,**
-  for a first contact on an endpoint or a platform, the bucket probe
-  and `tools/persist-check.sh`: those drivers ask for a terminal.
+  for a first contact on an endpoint or a platform and for the bucket
+  probe, which asks for a terminal.
 - **The login is his** (`acq auth`, every credential), and so is
   whatever follows a stop ("If a run stops").
 - **No session runs one while he uses the account**, which he sees to:
@@ -293,8 +293,8 @@ the owner's before any code.
 ## If a run stops
 
 A stop is evidence to read, never a retry prompt. Read what the tool
-left of it, then the journal around it: a driver's (`tracer-rung.sh`,
-`persist-check.sh`) is the bundle's `stop.txt`, the line and why; by
+left of it, then the journal around it: a driver's (`tracer-rung.sh`)
+is the bundle's `stop.txt`, the line and why; by
 hand, the halt `acq daemon status` names; the bucket probe writes none, and its stop is the `***`
 lines it prints and its run directory's `sends.jsonl`. A 429's or a
 block's closure waits in the world, and no verb or person ends it

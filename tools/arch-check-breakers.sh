@@ -15,7 +15,7 @@
 #
 # The spawn rule's cases (§9) append to a test file the tree has, so no
 # case is also a layout refusal. The exempt-route cases (§11) drift one
-# copy of the set, or the daemon's declaration under all three, or hide a
+# copy of the set, or the daemon's declaration under both, or hide a
 # copy's literal from the reader. The timer cases (§12) write a tokio
 # timer where the daemon's production runs, before or after a file's tail
 # test module, under a test attribute that is no module and through an
@@ -86,7 +86,7 @@ done
 
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/acq-breakers.XXXXXX")
 files=(Cargo.toml Cargo.lock crates/acquisition-plan/Cargo.toml crates/acquisition-store/Cargo.toml crates/acquisition-search/Cargo.toml crates/acquisition-cli/Cargo.toml crates/acquisition-mcp/Cargo.toml crates/acquisition-client/Cargo.toml crates/acquisition-daemon/Cargo.toml crates/acquisition-cli/tests/main.rs crates/acquisition-cli/tests/harness/mod.rs crates/acquisition-daemon/tests/main.rs crates/acquisition-daemon/tests/environment.rs tools/arch-check.sh
-       crates/acquisition-client/tests/harness/mod.rs crates/acquisition-daemon/src/daemon/routes.rs tools/persist-verify.py tools/tracer-verify.py
+       crates/acquisition-client/tests/harness/mod.rs crates/acquisition-daemon/src/daemon/routes.rs tools/tracer-verify.py
        crates/acquisition-daemon/src/ratelimit.rs crates/acquisition-daemon/src/auth.rs crates/acquisition-daemon/src/daemon/kinds.rs
        crates/acquisition-transport/Cargo.toml crates/acquisition-daemon/src/ratelimit/choke.rs crates/acquisition-daemon/src/daemon.rs
        .cargo/mutants.toml crates/acquisition-pacing/src/limiter.rs crates/acquisition-pacing/Cargo.toml crates/acquisition-loopback/Cargo.toml
@@ -492,13 +492,12 @@ p.write_text(s.replace(sys.argv[2], sys.argv[3]))
 PY
 }
 CLIENT=crates/acquisition-client/tests/harness/mod.rs
-run_case 'the set and its three copies as they stand'            pass   'ok      exempt' none
-run_case 'a live-run verifier drops a route'                     refuse 'EXEMPT  tools/persist-verify.py: NO_PROBE is' drift tools/persist-verify.py 'NO_PROBE = {"oauth-token", "profile", "league"}' 'NO_PROBE = {"oauth-token", "profile"}'
+run_case 'the set and its two copies as they stand'              pass   'ok      exempt' none
 run_case 'the client harness skips a route the daemon probes'    refuse "EXEMPT  $CLIENT: the journal oracle" drift "$CLIENT" '"oauth-token" | "profile" | "league"' '"oauth-token" | "profile" | "league" | "stash"'
 run_case 'the daemon declares a route no copy names'             refuse 'EXEMPT  tools/tracer-verify.py: NO_PROBE is' drift crates/acquisition-daemon/src/daemon/routes.rs '&["profile", "league"]' '&["profile", "league", "character"]'
 run_case 'a copy renamed past the reader'                        refuse 'EXEMPT  tools/tracer-verify.py holds NO_PROBE 0 times' drift tools/tracer-verify.py 'NO_PROBE = {' 'NO_PROBES = {'
 PS='NO_PROBE = {"oauth-token", "profile", "league"}'
-run_case 'a verifier adds a single-quoted route'                 refuse "EXEMPT  tools/persist-verify.py: NO_PROBE is ['league', 'oauth-token', 'profile', 'stash']" drift tools/persist-verify.py "$PS" "NO_PROBE = {\"oauth-token\", \"profile\", \"league\", 'stash'}"
+run_case 'a verifier adds a single-quoted route'                 refuse "EXEMPT  tools/tracer-verify.py: NO_PROBE is ['league', 'oauth-token', 'profile', 'stash']" drift tools/tracer-verify.py "$PS" "NO_PROBE = {\"oauth-token\", \"profile\", \"league\", 'stash'}"
 run_case 'a verifier adds a member that is no string'            refuse "EXEMPT  tools/tracer-verify.py: NO_PROBE has the member 7, which is not a string" drift tools/tracer-verify.py "$PS" 'NO_PROBE = {"oauth-token", "profile", "league", 7}'
 run_case 'the client harness adds a raw-string route'            refuse "EXEMPT  $CLIENT: the journal oracle's matches! of the routes it does not probe has the element 'r\"stash\"'" drift "$CLIENT" '"oauth-token" | "profile" | "league"' '"oauth-token" | "profile" | "league" | r"stash"'
 
