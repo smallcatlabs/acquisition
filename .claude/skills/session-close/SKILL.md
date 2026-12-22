@@ -40,6 +40,13 @@ retirement rule). A step's close lists every such line from the
 step's commits beside what the step pinned, and asks what its pins
 now let it retire (C153, a close retires as it pins).
 
+Ask what was put up to prove this change, and whether it comes down: a
+copy of the old code kept to compare the new against, a check that
+holds the two equal, a writer of an older build's rows. What has done
+its work goes in this session, a test or a check with its retirement
+line. What stays, the message names with what would bring it down. It
+is a question and removes nothing by itself.
+
 The message ends with `Co-Authored-By: Claude <model>
 <noreply@anthropic.com>`, which `.githooks/commit-msg` writes as
 `Assisted-by:`; the rule is the hooks' (C184, the commit trailer,
