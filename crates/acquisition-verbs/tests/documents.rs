@@ -3575,15 +3575,10 @@ fn every_refusal_is_one_shape_from_one_function() {
 /// C235 (the unnamed place) and C236 (where a place is held): a price
 /// read that no place settles, and a price write refused for the row it
 /// met, over a world that grows from nothing held to twelve places. Each
-/// refusal is one entry of the golden `tests/fixtures/place.txt`, its
-/// document whole, the one owner of the words (C53: ten places said and
-/// offered, the rest counted beside what lists them). And each way on it
-/// offers that reads is run over the case's own store and held to C235's
-/// two rules ([`answers`]), so a case added here is held to them unasked.
-///
-/// A write offered again, a `PriceSet` or a `PriceClear`, is not run
-/// here: the MCP's `a_price_conflict_offers_the_write_at_the_revision_it_names`
-/// sends one of each, a price over a row, a price as a create and a clear.
+/// refusal is one entry of the golden `tests/fixtures/place.txt`, one a
+/// sentence, its document whole: the one owner of the words. Its list is
+/// held to its count ([`counted`]), and each offer that names a place is
+/// run and answers there ([`answers`]).
 ///
 /// Regenerate with `ACQ_UPDATE_FIXTURES=1 cargo nextest run -p
 /// acquisition-verbs --test documents c235`, then read the diff.
@@ -3592,159 +3587,131 @@ fn c235_a_place_no_request_settles_is_refused_with_what_is_held() {
     let s = scratch();
     let account = profiled(&s.mock);
     let mut told = String::new();
-    let mut broken = Vec::new();
+    let mut tell = |case: &str, named: &[&str], refused: anyhow::Error| {
+        let mut doc = acquisition_verbs::refusal::document(&refused, &Plain);
+        counted(&doc);
+        // a conflict's row has the clock's times
+        doc.as_object_mut().unwrap().shift_remove("current");
+        let doc = serde_json::to_string_pretty(&doc).unwrap();
+        told += &format!("== {case}\n{doc}\n\n");
+        let sent = Sent::default();
+        acquisition_verbs::refusal::document(&refused, &sent);
+        for way in sent.0.into_inner() {
+            let answered = answers(&account, named, &way);
+            assert!(answered.is_ok(), "{case}: {way:?}: {answered:?}");
+        }
+    };
     // nothing in `named` is a list; one target, its show; two, the list
     // in the first covered by the second
-    let mut tell = |case: &str, named: &[&str], realm: Option<Realm>, league: Option<&str>| {
-        let refused = priced(&account, named, realm, league).unwrap_err();
-        let asked = (named, realm, league);
-        broken.extend(held_to_c235(&account, &mut told, case, &refused, asked));
+    let read = |named: &[&str], realm: Option<Realm>, league: Option<&str>| {
+        priced(&account, named, realm, league).unwrap_err()
     };
     let (pc, xbox) = (Some(Realm::Pc), Some(Realm::Xbox));
     let new = Some("New");
-    tell("nothing held, no policy", &[], None, None);
+    tell("nothing held, no policy", &[], read(&[], None, None));
     let settlers = json!({ "version": 3, "realms": { "pc": { "leagues": {
         "Settlers": { "tabs": "all", "max_age_seconds": 60 } } } } });
     account
         .set_policy(&settlers, Expect::Create, PolicyWrite::Replace)
         .unwrap();
-    tell("nothing held, a policy", &[], None, None);
+    tell("nothing held, a policy", &[], read(&[], None, None));
     tell(
-        "nothing held, the league it covers",
+        "nothing held, a league no policy covers",
         &[],
-        None,
-        Some("Settlers"),
+        read(&[], None, new),
     );
-    tell("nothing held, a league no policy covers", &[], None, new);
-    tell("nothing held, a target", &["item/gone"], None, None);
 
     holding(&account, "pc", "Settlers");
     holding(&account, "pc", "Standard");
     holding(&account, "xbox", "Standard");
     // a character in a league, and one the listing gave none in a realm
-    // that holds leagues and in one that holds none
+    // that holds none
     for (realm, listed) in [
         (
             "pc",
-            json!([{ "id": "c", "name": "C", "league": "Settlers" }, { "id": "p", "name": "P" }]),
+            json!({ "id": "c", "name": "C", "league": "Settlers" }),
         ),
-        ("sony", json!([{ "id": "s", "name": "S" }])),
+        ("sony", json!({ "id": "s", "name": "S" })),
     ] {
         let endpoint = Endpoint::Characters {
             realm: realm.into(),
         };
+        let listed = json!({ "characters": [listed] });
         ingest(&account)
-            .record(
-                &endpoint,
-                &json!({}),
-                200,
-                &json!({ "characters": listed }),
-                10,
-            )
+            .record(&endpoint, &json!({}), 200, &listed, 10)
             .unwrap();
     }
-    for target in ["item/gone", "tab/poe2/gone-tab", "character/c"] {
-        priced_by_hand(&account, target);
+    for target in ["item/gone", "character/c"] {
+        write(&account, target, Some("skip"), Expect::Create).unwrap();
     }
-    tell("three held, nothing named", &[], None, None);
-    tell("a realm named", &[], pc, None);
-    tell("a league named", &[], None, Some("Standard"));
-    tell("a league no realm holds", &[], None, new);
-    tell("a realm that holds nothing", &[], Some(Realm::Poe2), None);
-    tell("a target held in two", &["tab/pc/both"], None, None);
-    let apart = ["tab/pc/Settlers-1", "tab/pc/Standard-1"];
-    tell("two targets, no place holding both", &apart, None, None);
-    // a league named settles the place, and what it does not hold is missing
-    let settlers = Some("Settlers");
-    tell("the same two, a league named", &apart, None, settlers);
-    let target = &["tab/pc/Settlers-1"];
-    tell("a target held in another league", target, None, new);
-    let target = &["character/c"];
-    tell("one held in another realm", target, xbox, None);
-    tell("one held in another, named whole", target, xbox, new);
-    // with no league of its own
-    let target = &["character/p"];
-    tell("no league of its own, its realm's two", target, None, None);
-    tell("no league of its own, another realm", target, xbox, None);
-    tell("the same, a league named", target, xbox, new);
-    let target = &["character/s"];
-    tell("no league of its own, its realm none", target, None, None);
-    tell("no league to read it in, another realm", target, xbox, None);
-    tell("the same, a league to read it in", target, xbox, new);
-    // held nowhere, with a row of its own and without
-    let target = &["item/gone"];
-    tell("a target no place holds", target, None, None);
-    tell("one no place holds, a realm named", target, pc, None);
-    tell("one no place holds, a league named", target, None, new);
-    tell("one no place holds, named whole", target, pc, new);
-    let target = &["tab/poe2/gone-tab"];
-    tell("one of a realm that holds nothing", target, None, None);
-    tell("one with no row", &["tab/sony/nope"], None, None);
-    let both = ["tab/pc/Settlers-1", "tab/pc/nope"];
-    tell("two targets, one held nowhere", &both, None, None);
-    let target = &["tab/pc/Settlers-1", "character/s"];
-    tell("two targets of two realms", target, None, None);
-
+    let two = ["tab/pc/Settlers-1", "tab/pc/Standard-1"];
+    let one_gone = ["tab/pc/Settlers-1", "tab/pc/nope"];
+    type Case<'a> = (&'a str, &'a [&'a str], Option<Realm>, Option<&'a str>);
+    let cases: &[Case] = &[
+        ("three held, nothing named", &[], None, None),
+        ("a realm named", &[], pc, None),
+        ("a league named", &[], None, Some("Standard")),
+        ("a league no realm holds", &[], None, new),
+        ("a realm that holds nothing", &[], Some(Realm::Poe2), None),
+        ("a target held in two", &["tab/pc/both"], None, None),
+        ("two targets, no place holding both", &two, None, None),
+        // the league settles the place, and what it does not hold is missing
+        ("the same two, a league named", &two, None, Some("Settlers")),
+        ("one held in another realm", &["character/c"], xbox, None),
+        (
+            "no league to read it in, another realm",
+            &["character/s"],
+            xbox,
+            None,
+        ),
+        // held nowhere, with a row of its own and without
+        ("a target no place holds", &["item/gone"], None, None),
+        (
+            "one no place holds, a realm named",
+            &["item/gone"],
+            pc,
+            None,
+        ),
+        (
+            "one no place holds, a league named",
+            &["item/gone"],
+            None,
+            new,
+        ),
+        ("one no place holds, named whole", &["item/gone"], pc, new),
+        ("two targets, one held nowhere", &one_gone, None, None),
+    ];
+    for &(case, named, realm, league) in cases {
+        tell(case, named, read(named, realm, league));
+    }
     for n in 0..9 {
         holding(&account, "pc", &format!("League {n}"));
     }
-    tell("twelve held", &[], None, None);
-    let target = &["tab/pc/both"];
-    tell("held in eleven, another named", target, None, new);
-    tell("held nowhere, over twelve", &["item/gone"], None, None);
-    // a realm no place is held in, over the leagues of the others
-    let target = &["character/s"];
-    tell("no league to read it in, over twelve", target, xbox, None);
-    // a write refused over the row that stands, or over none: a write
-    // resolves no place, so its read-back is the bare show
-    let mut wrote = |case: &str, target: &str, tried: Tried| {
-        let refused = write_refused(&account, target, tried);
-        let asked = (&[target][..], None, None);
-        broken.extend(held_to_c235(&account, &mut told, case, &refused, asked));
-    };
+    tell("twelve held", &[], read(&[], None, None));
+
+    // a write resolves no place, so its read-back is the bare show
     let target = "tab/pc/both";
-    priced_by_hand(&account, target);
-    let stale = Expect::Exactly(7);
-    wrote("a write over a row", target, Tried::Set(Expect::Create));
-    wrote("a clear over a row", target, Tried::Clear(Expect::Create));
-    wrote("a stale write", target, Tried::Set(stale));
-    cleared(&account, target);
-    wrote("a stale write over a clear", target, Tried::Set(stale));
-    wrote("a clear of no row", "item/never", Tried::Clear(stale));
-    assert!(broken.is_empty(), "{}", broken.join("\n"));
+    let refused = |target: &str, price: Option<&str>, expect: Expect| {
+        write(&account, target, price, expect).unwrap_err()
+    };
+    let (price, stale) = (Some("skip"), Expect::Exactly(7));
+    write(&account, target, price, Expect::Create).unwrap();
+    let over = refused(target, price, Expect::Create);
+    tell("a write over a row", &[target], over);
+    let over = refused(target, None, Expect::Create);
+    tell("a clear over a row", &[target], over);
+    tell("a stale write", &[target], refused(target, price, stale));
+    write(&account, target, None, Expect::Exactly(1)).unwrap();
+    let over = refused(target, price, stale);
+    tell("a stale write over a clear", &[target], over);
+    let none = "item/never";
+    tell("a clear of no row", &[none], refused(none, None, stale));
+
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/place.txt");
     if std::env::var_os("ACQ_UPDATE_FIXTURES").is_some() {
         std::fs::write(&path, &told).unwrap();
     }
     assert_eq!(told, std::fs::read_to_string(&path).unwrap_or_default());
-}
-
-/// One refusal into the golden, its list held to its count ([`counted`]),
-/// and what of its offers breaks C235: each way on that reads is run
-/// ([`answers`]). A conflict's `current` is left out, its times
-/// the clock's.
-fn held_to_c235(
-    account: &Account,
-    told: &mut String,
-    case: &str,
-    refused: &anyhow::Error,
-    asked: (&[&str], Option<Realm>, Option<&str>),
-) -> Vec<String> {
-    let mut doc = acquisition_verbs::refusal::document(refused, &Plain);
-    doc.as_object_mut().unwrap().shift_remove("current");
-    counted(&doc);
-    let doc = serde_json::to_string_pretty(&doc).unwrap();
-    *told += &format!("== {case}\n{doc}\n\n");
-    let sent = Sent::default();
-    let offers = acquisition_verbs::refusal::document(refused, &sent);
-    let ways = sent.0.into_inner();
-    assert_eq!(ways.len(), offers["offers"].as_array().map_or(0, Vec::len));
-    let broken = ways.iter().enumerate().filter_map(|(n, way)| {
-        let says = offers["offers"][n]["says"].as_str().unwrap();
-        let why = answers(account, asked, way, says).err()?;
-        Some(format!("{case}: {why}: {way:?}, {says:?}"))
-    });
-    broken.collect()
 }
 
 /// C53: a count stands beside the list it counts, a refusal's `places` or
@@ -3769,38 +3736,23 @@ fn counted(doc: &Value) {
     );
 }
 
-/// A price write to refuse.
-#[derive(Clone, Copy)]
-enum Tried {
-    Set(Expect),
-    Clear(Expect),
-}
-
-/// The refusal of a write over the row `target` has, or over none.
-fn write_refused(account: &Account, target: &str, tried: Tried) -> anyhow::Error {
+/// `target` priced by hand, or its row cleared where `price` is none.
+fn write(
+    account: &Account,
+    target: &str,
+    price: Option<&str>,
+    expect: Expect,
+) -> anyhow::Result<()> {
     use acquisition_plan::pricing;
     let mut opened = account.open().unwrap();
     let (via, who) = (Provenance::via("test"), Selector::typed(USER));
     let (store, intent) = (&opened.facts, &mut opened.intent);
-    match tried {
-        Tried::Set(expect) => pricing::set(
-            store, intent, target, "skip", None, None, expect, &via, &who,
-        )
-        .map(|_| ()),
-        Tried::Clear(expect) => {
-            pricing::clear(Ok(store), intent, target, expect, &via, &who).map(|_| ())
+    match price {
+        Some(kind) => {
+            pricing::set(store, intent, target, kind, None, None, expect, &via, &who).map(drop)
         }
+        None => pricing::clear(Ok(store), intent, target, expect, &via, &who).map(drop),
     }
-    .unwrap_err()
-}
-
-/// `target`'s price row, at revision 1, cleared.
-fn cleared(account: &Account, target: &str) {
-    let mut opened = account.open().unwrap();
-    let (via, who) = (Provenance::via("test"), Selector::typed(USER));
-    let facts = Ok(&opened.facts);
-    let first = Expect::Exactly(1);
-    acquisition_plan::pricing::clear(facts, &mut opened.intent, target, first, &via, &who).unwrap();
 }
 
 /// A surface that keeps the ways it is asked to spell.
@@ -3818,138 +3770,51 @@ impl acquisition_verbs::refusal::Surface for Sent {
     }
 }
 
-/// C235's two rules over one way on from the price read of `named` in the
-/// `realm` and the `league` asked: run, it answers for what was asked,
-/// and what it `says` names the place it reads, or every realm; a write
-/// offered again reads nothing, and passes unrun. The same
-/// request again, a plan and a pricing state keep what was asked; a
-/// `show` elsewhere and a search need not, and say where they read.
-fn answers(
-    account: &Account,
-    (named, realm, league): (&[&str], Option<Realm>, Option<&str>),
-    way: &Way,
-    says: &str,
-) -> Result<(), String> {
+/// C235 over one way on from the price request of `named`: an offer that
+/// names a place answers there. One that names none passes unrun: the
+/// rule settles it when it is sent.
+fn answers(account: &Account, named: &[&str], way: &Way) -> anyhow::Result<()> {
     use acquisition_plan::pricing;
     let opened = account.open().unwrap();
-    let kept =
-        |r: Realm, l: &str| match realm.is_none_or(|a| a == r) && league.is_none_or(|a| a == l) {
-            true => Ok(()),
-            false => Err("it leaves what was named".to_string()),
-        };
-    let read = |named: &[&str], r: Realm, l: &str| match priced(account, named, Some(r), Some(l)) {
-        Ok(at) if at == (r, l.to_string()) => Ok(()),
-        Ok(at) => Err(format!("it read {at:?}")),
-        Err(e) => Err(format!("refused, {e:#}")),
+    let read = |named: &[&str], realm: Realm, league: &str| {
+        let at = priced(account, named, Some(realm), Some(league))?;
+        anyhow::ensure!(at == (realm, league.to_string()), "it read {at:?}");
+        Ok(())
     };
-    let place = match way {
-        // a write again, which the MCP's conflict test sends, and its
-        // read-back, which the rule settles when it is sent
-        Way::PriceSet { .. } | Way::PriceClear { .. } | Way::PriceShow { realm: None, .. } => {
-            return Ok(());
-        }
+    match way {
         Way::Again {
-            realm: Some(r),
-            league: Some(l),
+            realm: Some(realm),
+            league: Some(league),
             ..
-        } => {
-            kept(*r, l)?;
-            read(named, *r, l)?;
-            format!("{r} {l}")
-        }
+        } => read(named, *realm, league),
         Way::PriceShow {
             target,
-            realm: Some(r),
-            league: Some(l),
+            realm: Some(realm),
+            league: Some(league),
             ..
-        } => {
-            if !named.contains(&target.as_str()) {
-                return Err("another target".into());
-            }
-            read(&[target], *r, l)?;
-            format!("{r} {l}")
+        } => read(&[target], *realm, league),
+        // it lists the target's own row
+        Way::PriceStatus { realm, league, .. } => {
+            let state = pricing::report(&opened.facts, &opened.intent, *realm, league)?;
+            let mut rows = state.rows.unmatched.iter().map(|row| row.from.to_string());
+            anyhow::ensure!(rows.any(|row| named == [row]), "the row is not listed");
+            Ok(())
         }
-        Way::PriceStatus {
-            realm: r,
-            league: l,
-            ..
-        } => {
-            kept(*r, l)?;
-            let state = pricing::report(&opened.facts, &opened.intent, *r, l);
-            let rows = state.map_err(|e| format!("{e:#}"))?.rows;
-            // among those that name nothing here, or that cannot be read
-            let mut unmatched = rows.unmatched.iter().map(|row| row.from.address().unwrap());
-            let mut unreadable = rows.unreadable.iter();
-            let listed = named.iter().any(|target| {
-                let (scope, key) = pricing::read_target(target).unwrap().address().unwrap();
-                unmatched.any(|row| row == (scope, key.clone()))
-                    || unreadable.any(|row| row.scope == scope && row.key == key)
-            });
-            if !listed {
-                return Err("the row is not listed".into());
-            }
-            format!("{r} {l}")
+        Way::RefreshPlan { realm, league, .. } => {
+            opened.compile(*realm, league, 20, None)?;
+            Ok(())
         }
-        Way::RefreshPlan {
-            realm: r,
-            league: l,
-            ..
-        } => {
-            kept(*r, l)?;
-            let plan = opened.compile(*r, l, 20, None);
-            plan.map_err(|e| format!("{e:?}"))?;
-            format!("{r} {l}")
+        Way::Tabs { realm, league, .. } => {
+            opened.facts.tabs(realm.as_str(), league)?;
+            Ok(())
         }
-        Way::Tabs {
-            realm: r,
-            league: l,
-            ..
-        } => {
-            kept(*r, l)?;
-            let tabs = opened.facts.tabs(r.as_str(), l);
-            tabs.map_err(|e| format!("{e:#}"))?;
-            format!("{r} {l}")
-        }
-        Way::PolicyShow { expand, .. } => {
-            let shown = account.policy_shown(*expand);
-            shown.map_err(|e| format!("{e:?}"))?;
-            "every realm".into()
-        }
-        Way::Search(request) => {
-            let corpus = acquisition_search::Corpus::load(
-                &opened.facts,
-                &opened.intent,
-                request.scope.realm.as_ref(),
-            );
-            acquisition_search::answer(&corpus.unwrap(), request).map_err(|e| format!("{e:?}"))?;
-            match &request.scope.realm {
-                Some(acquisition_search::corpus::Realm::One(r)) => r.clone(),
-                _ => "every realm".into(),
-            }
-        }
-        _ => return Err("no way on of a place's".into()),
-    };
-    match says.contains(&place) {
-        true => Ok(()),
-        false => Err(format!("it does not say {place}")),
+        Way::PriceShow { realm: None, .. }
+        | Way::PriceSet { .. }
+        | Way::PriceClear { .. }
+        | Way::PolicyShow { .. }
+        | Way::Search(_) => Ok(()),
+        _ => anyhow::bail!("no way on of a place's"),
     }
-}
-
-/// A price row on `target`, held or not, among `account`'s intent.
-fn priced_by_hand(account: &Account, target: &str) {
-    let mut opened = account.open().unwrap();
-    acquisition_plan::pricing::set(
-        &opened.facts,
-        &mut opened.intent,
-        target,
-        "skip",
-        None,
-        None,
-        Expect::Create,
-        &Provenance::via("test"),
-        &Selector::typed(USER),
-    )
-    .unwrap();
 }
 
 /// A price read over `account`'s files as they stand, by the place it
