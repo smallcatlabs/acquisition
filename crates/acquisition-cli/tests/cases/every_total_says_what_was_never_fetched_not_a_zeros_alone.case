@@ -1,5 +1,9 @@
-# golden seat_faults/every_total_says_the_never_fetched: acq's text, normalised (C122). Each `# holds` line is a fact checked in that command's own output; regenerate under ACQ_UPDATE_FIXTURES=1 and read the diff.
-
+# Every total over a scope with a never-fetched location says so, one of
+# N as one of none.
+@ use two-leagues
+@ stashes pc/Standard
+@   tab a1 Gear {"index":0}
+@   tab a2 Never {"index":1}
 $ acq search --realm pc league=Standard
 # holds "total   1 match"
 # holds "1 location was never fetched: nothing here says what it holds"

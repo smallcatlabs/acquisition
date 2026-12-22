@@ -1,5 +1,51 @@
-# golden seat_faults/tabs_never_fetched_of_a_type: acq's text, normalised (C122). Each `# holds` line is a fact checked in that command's own output; regenerate under ACQ_UPDATE_FIXTURES=1 and read the diff.
-
+# An answer of 0 matches could say that 437 of 521 unique-stash tabs were
+# never fetched and not which: `--type` and `--never-fetched` select the
+# rows under the league's counts, the same cut and `--expand` listing the
+# rest. What the selection holds is the search crate's (`tabs.rs`).
+@ use two-leagues
+@ stashes pc/Standard
+@   tab a1 Gear {"index":0}
+@   {"id":"u1","name":"Uniques 1","type":"UniqueStash","index":1}
+@   {"id":"u2","name":"Uniques 2","type":"UniqueStash","index":2}
+@   {"id":"u3","name":"Uniques 3","type":"UniqueStash","index":3}
+@   {"id":"u4","name":"Uniques 4","type":"UniqueStash","index":4}
+@   {"id":"u5","name":"Uniques 5","type":"UniqueStash","index":5}
+@   {"id":"u6","name":"Uniques 6","type":"UniqueStash","index":6}
+@   {"id":"u7","name":"Uniques 7","type":"UniqueStash","index":7}
+@   {"id":"u8","name":"Uniques 8","type":"UniqueStash","index":8}
+@   {"id":"u9","name":"Uniques 9","type":"UniqueStash","index":9}
+@   {"id":"u10","name":"Uniques 10","type":"UniqueStash","index":10}
+@   {"id":"u11","name":"Uniques 11","type":"UniqueStash","index":11}
+@   {"id":"u12","name":"Uniques 12","type":"UniqueStash","index":12}
+@   {"id":"u13","name":"Uniques 13","type":"UniqueStash","index":13}
+@   {"id":"u14","name":"Uniques 14","type":"UniqueStash","index":14}
+@   {"id":"u15","name":"Uniques 15","type":"UniqueStash","index":15}
+@   {"id":"u16","name":"Uniques 16","type":"UniqueStash","index":16}
+@   {"id":"u17","name":"Uniques 17","type":"UniqueStash","index":17}
+@   {"id":"u18","name":"Uniques 18","type":"UniqueStash","index":18}
+@   {"id":"u19","name":"Uniques 19","type":"UniqueStash","index":19}
+@   {"id":"u20","name":"Uniques 20","type":"UniqueStash","index":20}
+@   {"id":"u21","name":"Uniques 21","type":"UniqueStash","index":21}
+@   {"id":"u22","name":"Uniques 22","type":"UniqueStash","index":22}
+@   {"id":"u23","name":"Uniques 23","type":"UniqueStash","index":23}
+@   {"id":"u24","name":"Uniques 24","type":"UniqueStash","index":24}
+@   {"id":"u25","name":"Uniques 25","type":"UniqueStash","index":25}
+@   {"id":"u26","name":"Uniques 26","type":"UniqueStash","index":26}
+@   {"id":"u27","name":"Uniques 27","type":"UniqueStash","index":27}
+@   {"id":"u28","name":"Uniques 28","type":"UniqueStash","index":28}
+@   {"id":"u29","name":"Uniques 29","type":"UniqueStash","index":29}
+@   {"id":"u30","name":"Uniques 30","type":"UniqueStash","index":30}
+@   {"id":"u31","name":"Uniques 31","type":"UniqueStash","index":31}
+@   {"id":"u32","name":"Uniques 32","type":"UniqueStash","index":32}
+@   {"id":"u33","name":"Uniques 33","type":"UniqueStash","index":33}
+@   {"id":"u34","name":"Uniques 34","type":"UniqueStash","index":34}
+@   {"id":"u35","name":"Uniques 35","type":"UniqueStash","index":35}
+@   {"id":"u36","name":"Uniques 36","type":"UniqueStash","index":36}
+@   {"id":"u37","name":"Uniques 37","type":"UniqueStash","index":37}
+@   {"id":"u38","name":"Uniques 38","type":"UniqueStash","index":38}
+@   {"id":"u39","name":"Uniques 39","type":"UniqueStash","index":39}
+@   {"id":"u40","name":"Uniques 40","type":"UniqueStash","index":40}
+@   {"id":"f1","name":"Folder","type":"Folder","index":41}
 $ acq tabs --type UniqueStash --never-fetched
 # holds "40 never-fetched UniqueStash tabs"
 # holds "10 of 40 shown: `acq tabs --account 'Alice#1234' --realm pc --league Standard --expand --type UniqueStash --never-fetched` lists all"
@@ -55,3 +101,7 @@ Uniques 3  UniqueStash      -  never                     u3
 Uniques 30 UniqueStash      -  never                     u30
 Uniques 31 UniqueStash      -  never                     u31
 25 of 40 shown: `acq tabs --account 'Alice#1234' --realm pc --league Standard --expand --type UniqueStash --never-fetched` lists all
+
+? acq tabs --type UniqueStash --never-fetched --expand
+# holds "u40"
+# lacks "shown:"

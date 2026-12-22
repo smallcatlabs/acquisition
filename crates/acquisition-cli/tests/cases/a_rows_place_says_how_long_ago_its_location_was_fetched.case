@@ -1,7 +1,14 @@
-# golden seat_faults/place_and_its_age: acq's text, normalised (C122). Each `# holds` line is a fact checked in that command's own output; regenerate under ACQ_UPDATE_FIXTURES=1 and read the diff.
-
+# C118: the place ends with its location's fetch age, in the words `tabs`
+# prints an age in. The tab was fetched three days and a minute ago.
+@ use two-leagues
+@ stash pc/Standard/a1 at=-259260 tab a1 Gear
+@   orb i-std
+# the total line ends after the matches' age, its one location named once,
+# and the scope line carries its counts alone, its newest fetch in its JSON
 $ acq search --realm pc league=Standard
 # holds "Standard / Gear · x 0, y 0 · fetched 3d ago"
+# holds " (fetched 3d ago, pc · Standard / Gear)\n"
+# holds " locations fetched\n"
 --- stdout
 query   league=Standard
 scope   account Alice#1234 · pc · live · 2 items · 2 locations fetched
@@ -14,6 +21,10 @@ terms   each term counted alone over all live pc items in all leagues, never ove
   0    league=Standard  1 matched · 1 failed
 routes  each returns exactly the members counted (2 more: --routes)
 basis   store <store> · build <build> · snapshot 6 · facts v11 · prices and policy revision 0 · derivation 13 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
+
+? acq search --realm pc league=Standard --json
+# json /scope/newest_fetch_location/league "Allflame"
+# json /total/newest_fetch_location/league "Standard"
 
 $ acq show i-std
 # holds "Standard / Gear · x 0, y 0 · fetched 3d ago"

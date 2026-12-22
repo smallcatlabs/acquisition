@@ -1,10 +1,31 @@
-# golden seat_faults/price_show_in_a_tab_never_listed: acq's text, normalised (C122). Each `# holds` line is a fact checked in that command's own output; regenerate under ACQ_UPDATE_FIXTURES=1 and read the diff.
+# C117: price text in a tab no listing was received for is neither the
+# statement nor residue: whether that tab is public is not known. A tab
+# known not public beside it holds the residue. The ring's note would
+# decide were its tab public, so `price show` says its price is unresolved
+# by that; nothing says the site cannot see it, nor that the game states
+# nothing.
+@ use two-leagues
+@ stashes pc/Standard
+@   tab n1 "~price 4 chaos" {"index":0,"metadata":{"public":false}}
+@ stash pc/Standard/n1 tab n1 "~price 4 chaos"
+@   {"id":"hidden","name":"","typeLine":"Gold Ring","baseType":"Gold Ring","x":0,"y":0,"note":"~price 5 chaos"}
+@ stash pc/Standard/x1 tab x1 "~price 4 chaos"
+@   {"id":"unlisted","name":"","typeLine":"Gold Ring","baseType":"Gold Ring","x":0,"y":0,"note":"~price 5 chaos"}
+? acq price status --json
+# json /counts/residue 1
+
+? acq price list --game-text residue --json
+# json /items/*/subject/target/id ["hidden"]
 
 $ acq price show item/unlisted
 # holds "relation none: "
 # holds "effective: unresolved"
 # holds "in game: unresolved"
 # holds "is not known"
+# holds "\"~price 4 chaos\" reads 4 chaos, not known whether public"
+# lacks "cannot see"
+# lacks "not where the index can see"
+# lacks "states nothing"
 --- stdout
 item/unlisted: Gold Ring  in "~price 4 chaos" tab/pc/x1
 relation none: no row applies and whether the game states its text is not known
@@ -24,3 +45,9 @@ leagues: Standard (this); also held: Allflame (1 tab, no policy)
 sides: 0 priced by hand; 0 priced in game; for 1 item whether the game states its text is not known
 1 item carries price text the trade site cannot see: a note on a character's item decides no price until the item is moved into a public stash tab, and a note or tab name in a tab that is not public decides none until the tab is made public in the game; `acq price list --account 'Alice#1234' --realm pc --league Standard --game-text residue` lists them
 next: `acq price list --account 'Alice#1234' --realm pc --league Standard --effective unresolved --expand` names each unresolved item and what is not known of it
+
+? acq price list --in tab/pc/x1 --relation none
+# holds "(not known whether public: no listing of the tab was received)"
+# lacks "cannot see"
+# lacks "not where the index can see"
+# lacks "states nothing"

@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 
 use crate::harness;
 
+use harness::seeded::{world::World, worlds};
 use harness::{Transcript, acq, golden, login, sole_json, start_daemon, text};
 
 /// One account's facts in two leagues of pc, seeded through the store
@@ -63,44 +64,7 @@ fn seed_twin(base: &Path) {
 
 /// [`seed_two_leagues`], every response recorded at `at`.
 fn seed_two_leagues_at(base: &Path, at: i64) {
-    const USER: &str = "Alice#1234";
-    const UUID: &str = "u-seat";
-    let mock = base.join("store").join("mock");
-    std::fs::create_dir_all(&mock).unwrap();
-    Index::load(&mock)
-        .unwrap()
-        .record_login(USER, UUID, false, at)
-        .unwrap();
-    let mut store = FactsWriter::open(&account_path(&mock, USER)).unwrap();
-    let mut record = |ep: Endpoint, params: Value, body: Value| {
-        store.record(&ep, &params, 200, &body, at).unwrap();
-    };
-    record(
-        Endpoint::Profile,
-        json!({}),
-        json!({ "uuid": UUID, "name": USER }),
-    );
-    for (league, tab, item) in [("Standard", "a1", "i-std"), ("Allflame", "b1", "i-all")] {
-        record(
-            Endpoint::Stashes {
-                realm: "pc".into(),
-                league: league.into(),
-            },
-            json!({ "league": league }),
-            json!({ "stashes": [ { "id": tab, "name": "Gear", "type": "PremiumStash", "index": 0 } ] }),
-        );
-        record(
-            Endpoint::Stash {
-                realm: "pc".into(),
-                league: league.into(),
-                id: tab.into(),
-                sub: None,
-            },
-            json!({}),
-            json!({ "stash": { "id": tab, "name": "Gear", "type": "PremiumStash", "items": [
-                { "id": item, "name": "", "typeLine": "Chaos Orb", "baseType": "Chaos Orb", "x": 0, "y": 0 } ] } }),
-        );
-    }
+    World::read(worlds(), "two-leagues").write(&base.join("store"), at);
 }
 
 /// A fresh daemon with nothing to restore said `keyring: ok` under
@@ -127,102 +91,6 @@ fn a_fresh_daemon_told_not_to_use_the_keyring_never_reports_it_ok() {
         status["keyring"], "unavailable: disabled by ACQ_NO_KEYRING",
         "{status}"
     );
-}
-
-/// A price target names no league, `set` takes none, and `show` read
-/// Standard unless told: the command a `set` printed as its next step
-/// failed for every target outside Standard, and `--league` on `set` was
-/// a usage error. `show` and `list` now read the league the facts hold
-/// their target in, and a wrong `--league` is refused naming the right
-/// one.
-#[test]
-fn a_price_target_outside_standard_reads_back_as_its_set_printed() {
-    let scratch = harness::scratch("seat-league");
-    let base = scratch.0.clone();
-    seed_two_leagues(&base);
-
-    let out = acq(&base, &["price", "set", "tab/pc/b1", "exact", "5", "chaos"]);
-    let said = text(&out);
-    assert!(out.status.success(), "{said}");
-    assert!(
-        said.contains("next: `acq price show --account 'Alice#1234' tab/pc/b1` reads it"),
-        "{said}"
-    );
-
-    // The printed command, as printed.
-    let out = acq(&base, &["price", "show", "tab/pc/b1"]);
-    assert!(out.status.success(), "{}", text(&out));
-    let view = sole_json(&acq(&base, &["price", "show", "tab/pc/b1", "--json"]));
-    assert_eq!(view["league"], "Allflame", "{view}");
-
-    // An item, and a container given to `list`, find their league too.
-    let view = sole_json(&acq(&base, &["price", "show", "item/i-all", "--json"]));
-    assert_eq!(view["league"], "Allflame", "{view}");
-    let view = sole_json(&acq(
-        &base,
-        &["price", "list", "--in", "tab/pc/b1", "--json"],
-    ));
-    assert_eq!(view["league"], "Allflame", "{view}");
-
-    // A league the target is not in is refused, naming the one it is in.
-    let out = acq(
-        &base,
-        &["price", "show", "tab/pc/b1", "--league", "Standard"],
-    );
-    assert!(!out.status.success());
-    let said = text(&out);
-    assert!(
-        said.contains("the facts hold it in Allflame: `league` reads it there"),
-        "{said}"
-    );
-}
-
-/// `price status` counted another league's rows under "name nothing in
-/// these facts", the words for an orphan: of the owner's 16 rows the 11
-/// that priced Allflame read as lost in Standard, and the 5 that priced
-/// Standard as lost in Allflame. A row the facts hold in another league
-/// is counted as that; "names nothing" is left to the row that does.
-#[test]
-fn another_leagues_price_row_is_never_counted_as_naming_nothing() {
-    let scratch = harness::scratch("seat-rows");
-    let base = scratch.0.clone();
-    seed_two_leagues(&base);
-    for target in ["tab/pc/b1", "item/i-all", "tab/pc/gone"] {
-        let out = acq(&base, &["price", "set", target, "exact", "5", "chaos"]);
-        assert!(out.status.success(), "{}", text(&out));
-    }
-
-    let mut t = Transcript::new(&base);
-    t.run(
-        &["price", "status"],
-        &[
-            "facts: 1 location, 1 fetched (fetched ",
-            "Standard / Gear); stash listing ",
-            // the league the rows price is named beside the one read
-            "leagues: Standard (this); also held: Allflame (1 tab, no policy)",
-            "1 name nothing in this league's facts",
-            "2 for other leagues",
-        ],
-    );
-    let report = sole_json(&acq(&base, &["price", "status", "--json"]));
-    assert_eq!(
-        report["rows"]["other_league"],
-        json!([{ "scope": "item", "id": "i-all" }, { "scope": "tab", "realm": "pc", "id": "b1" }]),
-        "{report}"
-    );
-    assert_eq!(
-        report["rows"]["unmatched"].as_array().map(Vec::len),
-        Some(1)
-    );
-
-    t.run(
-        &["price", "status", "--league", "Allflame"],
-        &[
-            "Allflame / Gear); stash listing ",
-            "rows: 2 of 3 apply here",
-        ],
-    );
-    golden(file!(), "price_status_other_leagues", &t);
 }
 
 /// `--json` was not total: a command line the parser refused printed
@@ -738,38 +606,6 @@ fn a_finished_jobs_result_is_answered_from_disk_with_no_daemon() {
     assert!(stdout(&acq(&base, &["daemon", "status"])).contains(&format!("last log: {log}")));
 }
 
-/// `auth status` with no daemon was an error, "daemon is not running",
-/// where the tour called the verb the local session: it could not say
-/// what a daemon would start from. It answers from the index — which
-/// accounts a job command will restore and which need a login — and
-/// starts nothing.
-#[test]
-fn auth_status_with_no_daemon_says_what_a_daemon_would_restore() {
-    let scratch = harness::scratch("seat-auth");
-    let base = scratch.0.clone();
-    seed_two_leagues(&base);
-
-    let out = acq(&base, &["auth", "status"]);
-    assert_eq!(out.status.code(), Some(0), "{out:?}");
-    let said = stdout(&out);
-    assert!(
-        said.starts_with("daemon is not running, so no session is live"),
-        "{said}"
-    );
-    assert!(
-        said.contains("Alice#1234: not persisted — `acq auth` logs in again"),
-        "{said}"
-    );
-
-    let status = sole_json(&acq(&base, &["auth", "status", "--json"]));
-    assert_eq!(status["running"], false, "{status}");
-    assert_eq!(status["accounts"][0]["username"], "Alice#1234", "{status}");
-    assert_eq!(status["accounts"][0]["persisted"], false, "{status}");
-
-    let status = sole_json(&acq(&base, &["daemon", "status", "--json"]));
-    assert_eq!(status["running"], false, "{status}");
-}
-
 /// A deep selection of a map tab with no pages on record said its pages
 /// "arrive with its fetch; apply, then select it again for them", and
 /// after a fetch that listed none said it again, word for word: followed,
@@ -1143,99 +979,6 @@ fn tabs_says_its_counts_first_and_that_its_items_are_the_tabs_alone() {
     assert!(counted.status.success(), "{}", text(&counted));
 }
 
-/// An answer of "0 matches" for a unique the person owns could say that
-/// 437 of 521 unique-stash tabs were never fetched and not which — `tabs`
-/// listed a league whole or its ten largest, with no selection. `--type`
-/// and `--never-fetched` select the rows under the league's counts, the
-/// same cut and `--expand` listing the rest; the scope line's pointer
-/// lists the never fetched.
-#[test]
-fn tabs_lists_the_never_fetched_of_one_type() {
-    let scratch = harness::scratch("seat-tabs-never");
-    let base = scratch.0.clone();
-    seed_two_leagues(&base);
-    let mock = base.join("store").join("mock");
-    let mut store = FactsWriter::open(&account_path(&mock, "Alice#1234")).unwrap();
-    let mut stashes: Vec<Value> =
-        vec![json!({ "id": "a1", "name": "Gear", "type": "PremiumStash", "index": 0 })];
-    stashes.extend((1..=40).map(
-        |i| json!({ "id": format!("u{i}"), "name": format!("Uniques {i}"), "type": "UniqueStash", "index": i }),
-    ));
-    stashes.push(json!({ "id": "f1", "name": "Folder", "type": "Folder", "index": 41 }));
-    store
-        .record(
-            &Endpoint::Stashes {
-                realm: "pc".into(),
-                league: "Standard".into(),
-            },
-            &json!({ "league": "Standard" }),
-            200,
-            &json!({ "stashes": stashes }),
-            harness::now(),
-        )
-        .unwrap();
-    drop(store);
-    // What the selection holds is the search crate's (`tabs.rs`); here,
-    // the flags read as it, in the text.
-    // the text: the league's counts, the selection in words, the rows,
-    // and what lists the rest
-    let mut t = Transcript::new(&base);
-    t.run(
-        &["tabs", "--type", "UniqueStash", "--never-fetched"],
-        &[
-            "40 never-fetched UniqueStash tabs",
-            "10 of 40 shown: `acq tabs --account 'Alice#1234' --realm pc --league Standard --expand --type UniqueStash --never-fetched` lists all",
-        ],
-    );
-    t.run(
-        &[
-            "tabs",
-            "--type",
-            "UniqueStash",
-            "--never-fetched",
-            "--limit",
-            "25",
-        ],
-        &["25 of 40 shown: `acq tabs --account 'Alice#1234' --realm pc --league Standard --expand --type UniqueStash --never-fetched` lists all"],
-    );
-    golden(file!(), "tabs_never_fetched_of_a_type", &t);
-    let all = stdout(&acq(
-        &base,
-        &[
-            "tabs",
-            "--type",
-            "UniqueStash",
-            "--never-fetched",
-            "--expand",
-        ],
-    ));
-    assert!(all.contains("u40") && !all.contains("shown:"), "{all}");
-}
-
-/// `show` printed `price   none (none)` for an unpriced item — the
-/// listing state's kind beside its status — which read as two empty
-/// fields until `price show` explained it. The line says why none, in the
-/// words its JSON carries.
-#[test]
-fn shows_price_line_says_why_none() {
-    let scratch = harness::scratch("seat-price-why");
-    let base = scratch.0.clone();
-    seed_two_leagues(&base);
-    let mut t = Transcript::new(&base);
-    let shown = stdout(&t.run(
-        &["show", "i-std"],
-        &["price   none (nothing applies) · why: acq price show "],
-    ));
-    let line = shown
-        .lines()
-        .find(|l| l.starts_with("price   "))
-        .unwrap_or_else(|| panic!("{shown}"));
-    assert!(!line.contains("(none)"), "{line}");
-    golden(file!(), "show_price_line_why_none", &t);
-    let doc = sole_json(&acq(&base, &["show", "--json", "i-std"]));
-    assert_eq!(doc["price"]["why"], "nothing applies", "{}", doc["price"]);
-}
-
 /// A daemon with `alice` logged in, a Standard policy over every tab and
 /// the stash listing on record; the plan document compiled from it is
 /// written to `plan.json` under `base` as `--plan --json` prints it, and
@@ -1564,47 +1307,6 @@ fn a_trade_answer_says_its_items_are_the_stores_whatever_its_fidelity() {
     );
 }
 
-/// The never-fetched were named under a zero total alone, so an answer
-/// of N said nothing of what it could not see. Every total over a scope
-/// with a never-fetched location says so.
-#[test]
-fn every_total_says_what_was_never_fetched_not_a_zeros_alone() {
-    let scratch = harness::scratch("seat-never");
-    let base = scratch.0.clone();
-    seed_two_leagues(&base);
-    // a third tab, listed and never fetched
-    let mock = base.join("store").join("mock");
-    let mut store = FactsWriter::open(&account_path(&mock, "Alice#1234")).unwrap();
-    store
-        .record(
-            &Endpoint::Stashes {
-                realm: "pc".into(),
-                league: "Standard".into(),
-            },
-            &json!({ "league": "Standard" }),
-            200,
-            &json!({ "stashes": [ { "id": "a1", "name": "Gear", "type": "PremiumStash", "index": 0 },
-                                  { "id": "a2", "name": "Never", "type": "PremiumStash", "index": 1 } ] }),
-            harness::now(),
-        )
-        .unwrap();
-    drop(store);
-    let mut t = Transcript::new(&base);
-    for (query, total) in [
-        ("league=Standard", "total   1 match"),
-        ("league=Nowhere", "total   0 matches"),
-    ] {
-        t.run(
-            &["search", "--realm", "pc", query],
-            &[
-                total,
-                "1 location was never fetched: nothing here says what it holds",
-            ],
-        );
-    }
-    golden(file!(), "every_total_says_the_never_fetched", &t);
-}
-
 /// C188: tables from an older release than the items read a reworded line
 /// as lacked, and nothing said so. Under the total, beside the
 /// never-fetched, an answer says when the tables' release is not the one
@@ -1793,104 +1495,6 @@ fn the_scope_line_names_the_never_fetched_by_tab_type_and_the_lists_its_age_is_t
     );
 }
 
-/// The scope line's `tabs` pointer named no league, so it listed
-/// Standard while the never fetched the scope counted sat in another
-/// league, and a reader who followed it found none of them. C118: the
-/// pointer names the league the query fixes, or, where it fixes none, the
-/// league holding the most never-fetched tabs, with the others counted;
-/// run as printed, it lists them.
-#[test]
-fn the_tabs_pointer_names_the_league_its_never_fetched_tabs_are_in() {
-    let scratch = harness::scratch("seat-pointer-league");
-    let base = scratch.0.clone();
-    seed_two_leagues(&base);
-    let mock = base.join("store").join("mock");
-    let mut store = FactsWriter::open(&account_path(&mock, "Alice#1234")).unwrap();
-    for (league, tabs) in [
-        (
-            "Standard",
-            json!([ { "id": "a1", "name": "Gear", "type": "PremiumStash", "index": 0 },
-                             { "id": "a2", "name": "Never here", "type": "PremiumStash", "index": 1 } ]),
-        ),
-        (
-            "Allflame",
-            json!([ { "id": "b1", "name": "Gear", "type": "PremiumStash", "index": 0 },
-                             { "id": "b2", "name": "Maps", "type": "MapStash", "index": 1 },
-                             { "id": "b3", "name": "Uniques", "type": "UniqueStash", "index": 2 } ]),
-        ),
-    ] {
-        store
-            .record(
-                &Endpoint::Stashes {
-                    realm: "pc".into(),
-                    league: league.into(),
-                },
-                &json!({ "league": league }),
-                200,
-                &json!({ "stashes": tabs }),
-                harness::now(),
-            )
-            .unwrap();
-    }
-    drop(store);
-    let mut t = Transcript::new(&base);
-    let mut pointer = |query: &str, facts: &[&str]| {
-        let shown = stdout(&t.run(&["search", "--realm", "pc", query], facts));
-        let line = shown
-            .lines()
-            .find(|l| l.contains("never fetched:"))
-            .unwrap_or_else(|| panic!("{shown}"))
-            .to_string();
-        line[line
-            .find(" · each tab: ")
-            .unwrap_or_else(|| panic!("{line}"))..]
-            .to_string()
-    };
-    const ALLFLAME: &str =
-        " · each tab: acq tabs --account 'Alice#1234' --realm pc --league Allflame --never-fetched";
-    assert_eq!(
-        // a query fixed to Allflame still counts Standard's never-fetched
-        // tab, and the line says why
-        pointer(
-            "league=Allflame",
-            &[
-                "--league Allflame --never-fetched",
-                "PremiumStash 1 of 3, UniqueStash 1 of 1 (counted over every location in the realm, in every league, whatever the query asks, since what a never-fetched location holds is unknown)",
-            ]
-        ),
-        ALLFLAME
-    );
-    pointer("league=Standard", &["--league Standard --never-fetched"]);
-    // no league fixed: the league holding the most, the others counted
-    assert_eq!(
-        pointer(
-            "rarity=normal",
-            &["1 other league holds never-fetched tabs"]
-        ),
-        format!("{ALLFLAME} · 1 other league holds never-fetched tabs")
-    );
-    golden(file!(), "tabs_pointer_names_its_league", &t);
-    // run as printed, the command lists the never-fetched tabs it points at
-    let args: Vec<String> = ALLFLAME
-        .trim_start_matches(" · each tab: acq ")
-        .split(' ')
-        .map(|w| w.trim_matches('\'').to_string())
-        .collect();
-    let args: Vec<&str> = ["--json"]
-        .into_iter()
-        .chain(args.iter().map(String::as_str))
-        .collect();
-    let listed = sole_json(&acq(&base, &args));
-    let never: Vec<&str> = listed["rows"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter(|t| t["fetched_at"].is_null())
-        .map(|t| t["id"].as_str().unwrap())
-        .collect();
-    assert_eq!(never, ["b2", "b3"], "{listed}");
-}
-
 /// A term's counts were read as the answer's: "26 matched" for the
 /// totem line where the answer held one shield, a term's 168 beside a
 /// total of 160. The terms block says each term is counted alone over the
@@ -2002,69 +1606,6 @@ fn a_long_term_path_never_runs_into_its_term() {
         let path = l.trim_start().split(' ').next().unwrap();
         assert!(path.chars().all(|c| c.is_ascii_digit() || c == '.'), "{l}");
     }
-}
-
-/// A row and `show` said where an item sits and never how old that is,
-/// while `tabs` printed every tab's age, so "where do I pick it up" had
-/// no age. C118: the place ends with its location's fetch age, in the
-/// words `tabs` prints an age in.
-#[test]
-fn a_rows_place_says_how_long_ago_its_location_was_fetched() {
-    let scratch = harness::scratch("seat-age");
-    let base = scratch.0.clone();
-    seed_two_leagues(&base);
-    // a tab fetched three days ago
-    let mock = base.join("store").join("mock");
-    let mut store = FactsWriter::open(&account_path(&mock, "Alice#1234")).unwrap();
-    let then = harness::now() - 3 * 86_400 - 60;
-    store
-        .record(
-            &Endpoint::Stash {
-                realm: "pc".into(),
-                league: "Standard".into(),
-                id: "a1".into(),
-                sub: None,
-            },
-            &json!({}),
-            200,
-            &json!({ "stash": { "id": "a1", "name": "Gear", "type": "PremiumStash", "items": [
-                { "id": "i-std", "name": "", "typeLine": "Chaos Orb", "baseType": "Chaos Orb", "x": 0, "y": 0 } ] } }),
-            then,
-        )
-        .unwrap();
-    drop(store);
-    let mut t = Transcript::new(&base);
-    let shown = stdout(&t.run(
-        &["search", "--realm", "pc", "league=Standard"],
-        &["Standard / Gear · x 0, y 0 · fetched 3d ago"],
-    ));
-    // the total line ends after the matches' age, its one location named
-    // once as a row's place names it: the row's place says its own age,
-    // and the line repeating that read as an instruction; the scope line
-    // carries its counts alone, the scope's newest fetch, Allflame's, kept
-    // in its JSON
-    let line = |starts: &str| {
-        shown
-            .lines()
-            .find(|l| l.starts_with(starts))
-            .unwrap_or_else(|| panic!("{shown}"))
-    };
-    assert!(
-        line("total ").ends_with(" (fetched 3d ago, pc · Standard / Gear)"),
-        "{shown}"
-    );
-    assert!(line("scope ").ends_with(" locations fetched"), "{shown}");
-    let json = sole_json(&acq(
-        &base,
-        &["search", "--realm", "pc", "league=Standard", "--json"],
-    ));
-    assert_eq!(json["scope"]["newest_fetch_location"]["league"], "Allflame");
-    assert_eq!(json["total"]["newest_fetch_location"]["league"], "Standard");
-    t.run(
-        &["show", "i-std"],
-        &["Standard / Gear · x 0, y 0 · fetched 3d ago"],
-    );
-    golden(file!(), "place_and_its_age", &t);
 }
 
 /// A tab whose name is GGG's remove-only mark alone was named by its id
@@ -2394,116 +1935,6 @@ fn cli10_the_skip_count_names_the_list_that_holds_them() {
         ],
     );
     golden(file!(), "skip_count_names_its_list", &t);
-}
-
-/// C117: price text in a tab no listing was received for is neither the
-/// statement nor residue: residue says the site does not see the text,
-/// and whether that tab is public is not known. A tab known not public
-/// beside it holds the residue `price list --game-text residue` lists.
-/// The ring's note would decide were its tab public, so `price show`
-/// says its price is unresolved by that, and the relation says whether
-/// the game states its text is not known, where it said the game states
-/// nothing; neither says the site cannot see it.
-#[test]
-fn price_text_in_a_tab_no_listing_was_received_for_is_no_residue() {
-    let scratch = harness::scratch("seat-unlisted-residue");
-    let base = scratch.0.clone();
-    let at = harness::now();
-    seed_two_leagues_at(&base, at);
-    let mock = base.join("store").join("mock");
-    let mut store = FactsWriter::open(&account_path(&mock, "Alice#1234")).unwrap();
-    let ring = |id: &str| {
-        json!({ "id": id, "name": "", "typeLine": "Gold Ring", "baseType": "Gold Ring",
-                                  "x": 0, "y": 0, "note": "~price 5 chaos" })
-    };
-    store
-        .record(
-            &Endpoint::Stashes {
-                realm: "pc".into(),
-                league: "Standard".into(),
-            },
-            &json!({ "league": "Standard" }),
-            200,
-            &json!({ "stashes": [
-                { "id": "n1", "name": "~price 4 chaos", "type": "PremiumStash", "index": 0, "metadata": { "public": false } } ] }),
-            at,
-        )
-        .unwrap();
-    for (id, item) in [("n1", "hidden"), ("x1", "unlisted")] {
-        store
-            .record(
-                &Endpoint::Stash {
-                    realm: "pc".into(),
-                    league: "Standard".into(),
-                    id: id.into(),
-                    sub: None,
-                },
-                &json!({}),
-                200,
-                &json!({ "stash": { "id": id, "name": "~price 4 chaos", "type": "PremiumStash",
-                                    "items": [ ring(item) ] } }),
-                at,
-            )
-            .unwrap();
-    }
-    drop(store);
-    let status = sole_json(&acq(&base, &["price", "status", "--json"]));
-    assert_eq!(status["counts"]["residue"], 1, "{status}");
-    let out = acq(
-        &base,
-        &["price", "list", "--game-text", "residue", "--json"],
-    );
-    assert!(out.status.success(), "{}", text(&out));
-    let listed = sole_json(&out);
-    let ids: Vec<&str> = listed["items"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter_map(|i| i["subject"]["target"]["id"].as_str())
-        .collect();
-    assert_eq!(ids, ["hidden"], "{listed}");
-    // the words are the golden's; the facts are what tells the state on
-    // each line that speaks of the game's side
-    let mut t = Transcript::new(&base);
-    let shown = t.run(
-        &["price", "show", "item/unlisted"],
-        &[
-            "relation none: ",
-            "effective: unresolved",
-            "in game: unresolved",
-            "is not known",
-        ],
-    );
-    t.run(
-        &["price", "status"],
-        &["for 1 item whether the game states"],
-    );
-    let said = stdout(&shown);
-    assert!(
-        said.contains("\"~price 4 chaos\" reads 4 chaos, not known whether public"),
-        "{said}"
-    );
-    golden(file!(), "price_show_in_a_tab_never_listed", &t);
-    let grouped = stdout(&acq(
-        &base,
-        &["price", "list", "--in", "tab/pc/x1", "--relation", "none"],
-    ));
-    assert!(
-        grouped.contains("(not known whether public: no listing of the tab was received)"),
-        "{grouped}"
-    );
-    // nothing said of the ring claims the index does not see its text,
-    // in either of the two ways a residue is said, nor that the game
-    // states nothing
-    for out in [&said, &grouped] {
-        for claim in [
-            "cannot see",
-            "not where the index can see",
-            "states nothing",
-        ] {
-            assert!(!out.contains(claim), "{claim}: {out}");
-        }
-    }
 }
 
 /// A public tab named `~b/o 5000/2 chaos` reads invalid, a ratio in a tab
@@ -2970,51 +2401,6 @@ fn cli172_store_status_and_tabs_say_how_old_their_facts_are() {
         "{maps}"
     );
     golden(file!(), "facts_block", &t);
-}
-
-#[test]
-fn store_status_says_what_its_league_and_tab_counts_count() {
-    let scratch = harness::scratch("seat-status");
-    let base = scratch.0.clone();
-    seed_two_leagues(&base);
-    let mut t = Transcript::new(&base);
-    t.run(
-        &["store", "status"],
-        &[
-            "league ids seen across every league fetch: 0 (never fetched: `acq leagues --account 'Alice#1234'`)",
-            "tabs 2 (every realm and league)",
-        ],
-    );
-    // the kept count names its set beside the latest list: a union of two
-    // fetches, the latest of one
-    let mock = base.join("store").join("mock");
-    let mut store = FactsWriter::open(&account_path(&mock, "Alice#1234")).unwrap();
-    for ids in [&["Standard", "Allflame"][..], &["Standard"]] {
-        store
-            .record(
-                &Endpoint::Leagues,
-                &json!({}),
-                200,
-                &json!({ "leagues": ids.iter().map(|id| json!({ "id": id, "realm": "pc" })).collect::<Vec<_>>() }),
-                harness::now(),
-            )
-            .unwrap();
-    }
-    t.run(
-        &["store", "status"],
-        &["league ids seen across every league fetch: 2 (the latest fetch: 1 league, "],
-    );
-    let status = sole_json(&acq(&base, &["store", "status", "--json"]));
-    assert_eq!(
-        (
-            &status["leagues"],
-            &status["league_list"],
-            &status["league_list_latest"]["count"]
-        ),
-        (&json!(2), &json!("fetched"), &json!(1)),
-        "{status}"
-    );
-    golden(file!(), "store_status_counts", &t);
 }
 
 /// A sync policy as a newer build would write it: this build's parse

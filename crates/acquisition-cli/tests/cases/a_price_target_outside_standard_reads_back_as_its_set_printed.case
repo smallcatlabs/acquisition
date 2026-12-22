@@ -1,0 +1,23 @@
+# A price target names no league and `set` takes none: `show` and `list`
+# read the league the facts hold their target in, and a wrong `--league`
+# is refused naming the right one.
+@ use two-leagues
+? acq price set tab/pc/b1 exact 5 chaos
+# holds "next: `acq price show --account 'Alice#1234' tab/pc/b1` reads it"
+
+# the printed command, as printed
+? acq price show --account 'Alice#1234' tab/pc/b1
+
+? acq price show tab/pc/b1 --json
+# json /league "Allflame"
+
+# an item, and a container given to `list`, find their league too
+? acq price show item/i-all --json
+# json /league "Allflame"
+
+? acq price list --in tab/pc/b1 --json
+# json /league "Allflame"
+
+? acq price show tab/pc/b1 --league Standard
+# exit 1
+# holds "the facts hold it in Allflame: `league` reads it there"

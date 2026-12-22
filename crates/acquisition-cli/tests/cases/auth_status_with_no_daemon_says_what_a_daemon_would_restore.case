@@ -1,0 +1,14 @@
+# With no daemon it answers from the index, which accounts a job command
+# will restore and which need a login, and starts nothing.
+@ use two-leagues
+? acq auth status
+# holds "daemon is not running, so no session is live"
+# holds "Alice#1234: not persisted — `acq auth` logs in again"
+
+? acq auth status --json
+# json /running false
+# json /accounts/0/username "Alice#1234"
+# json /accounts/0/persisted false
+
+? acq daemon status --json
+# json /running false

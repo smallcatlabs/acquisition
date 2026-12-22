@@ -1,7 +1,9 @@
-# golden seat_faults/show_price_line_why_none: acq's text, normalised (C122). Each `# holds` line is a fact checked in that command's own output; regenerate under ACQ_UPDATE_FIXTURES=1 and read the diff.
-
+# `show` printed `price   none (none)` for an unpriced item, two empty
+# fields: the line says why none, in the words its JSON carries.
+@ use two-leagues
 $ acq show i-std
-# holds "price   none (nothing applies) · why: acq price show "
+# holds "\nprice   none (nothing applies) · why: acq price show "
+# lacks "(none)"
 --- stdout
 Chaos Orb
 id      i-std
@@ -12,3 +14,6 @@ category currency
 price   none (nothing applies) · why: acq price show --account 'Alice#1234' --realm pc item/i-std
 unread  nothing
 basis   store <store> · build <build> · snapshot 5 · facts v11 · prices and policy revision 0 · derivation 13 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
+
+? acq show --json i-std
+# json /price/why "nothing applies"

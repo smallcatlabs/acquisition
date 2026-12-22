@@ -1,7 +1,18 @@
-# golden seat_faults/tabs_pointer_names_its_league: acq's text, normalised (C122). Each `# holds` line is a fact checked in that command's own output; regenerate under ACQ_UPDATE_FIXTURES=1 and read the diff.
-
+# C118: the scope line's pointer names the league the query fixes, or,
+# where it fixes none, the league holding the most never-fetched tabs,
+# with the others counted; run as printed, it lists them.
+@ use two-leagues
+@ stashes pc/Standard
+@   tab a1 Gear {"index":0}
+@   tab a2 "Never here" {"index":1}
+@ stashes pc/Allflame
+@   tab b1 Gear {"index":0}
+@   {"id":"b2","name":"Maps","type":"MapStash","index":1}
+@   {"id":"b3","name":"Uniques","type":"UniqueStash","index":2}
+# a query fixed to Allflame still counts Standard's never-fetched tab, and
+# the line says why
 $ acq search --realm pc league=Allflame
-# holds "--league Allflame --never-fetched"
+# holds " · each tab: acq tabs --account 'Alice#1234' --realm pc --league Allflame --never-fetched\n"
 # holds "PremiumStash 1 of 3, UniqueStash 1 of 1 (counted over every location in the realm, in every league, whatever the query asks, since what a never-fetched location holds is unknown)"
 --- stdout
 query   league=Allflame
@@ -34,7 +45,7 @@ routes  each returns exactly the members counted (2 more: --routes)
 basis   store <store> · build <build> · snapshot 7 · facts v11 · prices and policy revision 0 · derivation 13 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
 
 $ acq search --realm pc rarity=normal
-# holds "1 other league holds never-fetched tabs"
+# holds " · each tab: acq tabs --account 'Alice#1234' --realm pc --league Allflame --never-fetched · 1 other league holds never-fetched tabs\n"
 --- stdout
 query   rarity=normal
 scope   account Alice#1234 · pc · live · 2 items · 2 locations fetched
@@ -49,3 +60,8 @@ terms   each term counted alone over all live pc items in all leagues, never ove
   0    rarity=normal  0 matched · 2 lacked
 routes  each returns exactly the members counted (1 more: --routes)
 basis   store <store> · build <build> · snapshot 7 · facts v11 · prices and policy revision 0 · derivation 13 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
+
+# as the first printed it
+? acq tabs --account 'Alice#1234' --realm pc --league Allflame --never-fetched --json
+# json /rows/*/id ["b2","b3"]
+# json /rows/*/fetched_at [null,null]

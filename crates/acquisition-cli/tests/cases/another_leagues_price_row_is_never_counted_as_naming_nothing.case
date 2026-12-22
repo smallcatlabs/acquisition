@@ -1,4 +1,11 @@
-# golden seat_faults/price_status_other_leagues: acq's text, normalised (C122). Each `# holds` line is a fact checked in that command's own output; regenerate under ACQ_UPDATE_FIXTURES=1 and read the diff.
+# A row the facts hold in another league is counted as that; "names
+# nothing" is left to the row that does.
+@ use two-leagues
+? acq price set tab/pc/b1 exact 5 chaos
+
+? acq price set item/i-all exact 5 chaos
+
+? acq price set tab/pc/gone exact 5 chaos
 
 $ acq price status
 # holds "facts: 1 location, 1 fetched (fetched "
@@ -13,6 +20,10 @@ leagues: Standard (this); also held: Allflame (1 tab, no policy)
 sides: nothing priced
 rows: 0 of 3 apply here; 1 name nothing in this league's facts, 0 unreadable, 2 for other leagues, 0 for other realms
 next: `acq price list --account 'Alice#1234' --realm pc --league Standard` groups the listed items by tab; `acq price show --account 'Alice#1234' --realm pc --league Standard <target>` is one listing
+
+? acq price status --json
+# json /rows/other_league [{"scope":"item","id":"i-all"},{"scope":"tab","realm":"pc","id":"b1"}]
+# json /rows/unmatched/# 1
 
 $ acq price status --league Allflame
 # holds "Allflame / Gear); stash listing "

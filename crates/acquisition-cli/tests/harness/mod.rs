@@ -513,7 +513,7 @@ pub fn login_as_mock(base: &Path, env: &[(&str, &str)]) -> StopOnDrop {
 pub struct Transcript {
     base: PathBuf,
     offline: bool,
-    text: String,
+    pub text: String,
     facts: usize,
     /// Knobs set over the isolation list on every command, `None`
     /// removing one ([`Transcript::knob`]).
@@ -604,49 +604,13 @@ impl Transcript {
             !args.contains(&"--json"),
             "acq {args:?}: a --json command is asserted by field, never recorded in a golden"
         );
-        let mut cmd = if self.offline {
-            offline_command(&self.base, args)
-        } else {
-            command(&self.base, args)
-        };
-        for (key, value) in &self.knobs {
-            match value {
-                Some(value) => cmd.env(key, value),
-                None => cmd.env_remove(key),
-            };
-        }
-        if let Some(dir) = &self.cwd {
-            cmd.current_dir(dir);
-        }
-        let out = match stdin {
-            None => cmd.output().expect("spawning acq"),
-            Some(fed) => {
-                use std::io::Write as _;
-                let mut child = cmd
-                    .stdin(std::process::Stdio::piped())
-                    .stdout(std::process::Stdio::piped())
-                    .stderr(std::process::Stdio::piped())
-                    .spawn()
-                    .expect("spawning acq");
-                child
-                    .stdin
-                    .take()
-                    .expect("piped")
-                    .write_all(fed.as_bytes())
-                    .expect("feeding acq");
-                child.wait_with_output().expect("acq's output")
-            }
-        };
-        let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
-        let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
-        let (shown_out, shown_err) = (placeholder_paths(&stdout), placeholder_paths(&stderr));
+        let out = self.output(args, stdin);
         for fact in facts {
             assert!(
-                [&stdout, &stderr, &shown_out, &shown_err]
-                    .iter()
-                    .any(|text| text.contains(fact)),
-                "acq {}: the fact {fact:?} is not in what it printed:\n--- stdout\n{stdout}--- stderr\n{stderr}",
-                args.join(" ")
+                Transcript::holds(&out, fact),
+                "acq {}: the fact {fact:?} is not in what it printed:\n{}",
+                args.join(" "),
+                text(&out)
             );
         }
         self.facts += facts.len();
@@ -665,6 +629,61 @@ impl Transcript {
         for fact in facts {
             self.text.push_str(&format!("# holds {fact:?}\n"));
         }
+        self.streams(&out);
+        out
+    }
+
+    /// What `acq <args>` answers under this transcript's isolation, its
+    /// knobs and its directory, recorded nowhere.
+    pub fn output(&self, args: &[&str], stdin: Option<&str>) -> Output {
+        let mut cmd = if self.offline {
+            offline_command(&self.base, args)
+        } else {
+            command(&self.base, args)
+        };
+        for (key, value) in &self.knobs {
+            match value {
+                Some(value) => cmd.env(key, value),
+                None => cmd.env_remove(key),
+            };
+        }
+        if let Some(dir) = &self.cwd {
+            cmd.current_dir(dir);
+        }
+        match stdin {
+            None => cmd.output().expect("spawning acq"),
+            Some(fed) => {
+                use std::io::Write as _;
+                let mut child = cmd
+                    .stdin(std::process::Stdio::piped())
+                    .stdout(std::process::Stdio::piped())
+                    .stderr(std::process::Stdio::piped())
+                    .spawn()
+                    .expect("spawning acq");
+                child
+                    .stdin
+                    .take()
+                    .expect("piped")
+                    .write_all(fed.as_bytes())
+                    .expect("feeding acq");
+                child.wait_with_output().expect("acq's output")
+            }
+        }
+    }
+
+    /// Whether `fact` stands in a command's stdout or its stderr, a path
+    /// under a placeholder with forward slashes too.
+    pub fn holds(out: &Output, fact: &str) -> bool {
+        [&out.stdout, &out.stderr].iter().any(|stream| {
+            let stream = String::from_utf8_lossy(stream);
+            stream.contains(fact) || placeholder_paths(&stream).contains(fact)
+        })
+    }
+
+    /// A command's streams and its exit, recorded under it.
+    pub fn streams(&mut self, out: &Output) {
+        let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
+        let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
         for (label, stream) in [("stdout", &stdout), ("stderr", &stderr)] {
             if !stream.is_empty() {
                 self.text.push_str(&format!("--- {label}\n{stream}"));
@@ -678,11 +697,10 @@ impl Transcript {
             Some(code) => self.text.push_str(&format!("--- exit {code}\n")),
             None => self.text.push_str("--- exit by a signal\n"),
         }
-        out
     }
 
     /// The transcript under the normaliser's named rules ([`normalise`]).
-    fn normalised(&self) -> String {
+    pub fn normalised(&self) -> String {
         let text = drawn_rule(&normalise(&self.text, &self.base), &self.placeholders);
         if self.fetched_live {
             fetch_place_rule(&text)
@@ -788,9 +806,10 @@ fn build_rule(line: &str) -> String {
         .replace(&platform, "<platform>")
 }
 
-/// A `# holds` line: never normalised.
+/// A `# holds` line, or another a person wrote in a case (`cases.rs`):
+/// never normalised.
 fn is_fact(line: &str) -> bool {
-    line.starts_with("# holds ")
+    ["# ", "@ "].iter().any(|start| line.starts_with(start))
 }
 
 /// Whether `text` at byte `at` starts a word: the text's start, or after
