@@ -156,7 +156,7 @@ pub enum Way {
     /// none for it ([`Surface::request`]).
     Result { id: u64, wait: bool },
     /// The accounts this machine has logged into, as the index lists them:
-    /// what a name no login made is checked against.
+    /// what a name no listed account has is checked against.
     Accounts,
     /// An account's sync policy shown, with its revision: what lists every
     /// league a policy covers, and names a value this build cannot read;
@@ -570,9 +570,9 @@ pub fn fault_ways(fault: &Fault, repeats_from_its_start: bool) -> Vec<(Way, Stri
     offers
 }
 
-/// A name no login made, the door's refusal or the daemon's to a session
-/// verb that names one: the accounts listed, which the name is checked
-/// against.
+/// A name no listed account has, the door's refusal or the daemon's to a
+/// session verb that names one: the accounts listed, which the name is
+/// checked against.
 fn account_list(kind: &str) -> Option<(Way, String)> {
     (kind == "unknown_account").then(|| {
         (

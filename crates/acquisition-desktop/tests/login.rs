@@ -117,7 +117,10 @@ fn a_window_with_no_account_opens_on_sign_in_and_stands_in_the_one_that_signed_i
         .expect("running acq-desktop");
     let said = String::from_utf8_lossy(&named.stderr);
     assert!(!named.status.success() && named.stdout.is_empty());
-    assert!(said.contains("no login made a store for `alice`"), "{said}");
+    assert!(
+        said.contains("no account listed here is named `alice`"),
+        "{said}"
+    );
     let desk = harness::start_with(harness::exe(), &base, &["--league", "Standard"]);
     let at = address_of(&desk);
     assert!(at.contains("Standard"), "{at}");

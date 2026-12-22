@@ -444,7 +444,7 @@ fn an_account_that_cannot_be_picked_says_which_failure_and_lists_the_accounts() 
     for (args, said) in [
         (
             vec!["--account", "Missing", "tabs"],
-            "no login made a store for `Missing`",
+            "no account listed here is named `Missing`",
         ),
         (
             vec!["search", "--request", request.as_str()],
@@ -452,7 +452,7 @@ fn an_account_that_cannot_be_picked_says_which_failure_and_lists_the_accounts() 
         ),
         (
             vec!["search", "--request", missing.as_str()],
-            "no login made a store for `Missing`",
+            "no account listed here is named `Missing`",
         ),
     ] {
         let out = t.run(&args, &[said]);

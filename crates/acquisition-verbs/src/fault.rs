@@ -42,9 +42,9 @@ pub enum Fault {
         provider: String,
         next: String,
     },
-    /// The selector names no account the index holds: a name no login
-    /// made. Kind `unknown_account`, `accounts` the accounts known, each
-    /// the row the accounts listing answers (C121).
+    /// The selector names no account the index holds: a typo, or an
+    /// account forgotten (C237). Kind `unknown_account`, `accounts` the
+    /// accounts known, each the row the accounts listing answers (C121).
     UnknownAccount {
         selector: String,
         known: Vec<AccountRow>,
@@ -373,11 +373,11 @@ impl fmt::Display for Fault {
                 "no account's store in {} (provider {provider})",
                 dir.display()
             ),
-            // the two readings, a typo or a name with no login, and the
+            // true of a typo and of an account forgotten (C237), and the
             // names an offer sends the request as (C121, kept)
             Fault::UnknownAccount { selector, known } => write!(
                 f,
-                "no login made a store for `{selector}`; the names known: {}",
+                "no account listed here is named `{selector}`; the names known: {}",
                 match known.is_empty() {
                     true => "none".to_string(),
                     false => named(known),

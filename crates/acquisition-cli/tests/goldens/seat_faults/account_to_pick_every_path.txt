@@ -1,9 +1,9 @@
 # golden seat_faults/account_to_pick_every_path: acq's text, normalised (C122). Each `# holds` line is a fact checked in that command's own output; regenerate under ACQ_UPDATE_FIXTURES=1 and read the diff.
 
 $ acq --account Missing tabs
-# holds "no login made a store for `Missing`"
+# holds "no account listed here is named `Missing`"
 --- stderr
-Error: no login made a store for `Missing`; the names known: Alice#1234, Bob#5678 (see `acq accounts`)
+Error: no account listed here is named `Missing`; the names known: Alice#1234, Bob#5678 (see `acq accounts`)
   `acq --account 'Alice#1234' tabs`
   `acq --account 'Bob#5678' tabs`
 --- exit 1
@@ -17,9 +17,9 @@ Error: 2 accounts are known and one is to be picked: Alice#1234, Bob#5678; name 
 --- exit 1
 
 $ acq search --request <scratch>/missing.json
-# holds "no login made a store for `Missing`"
+# holds "no account listed here is named `Missing`"
 --- stderr
-Error: no login made a store for `Missing`; the names known: Alice#1234, Bob#5678 (see `acq accounts`)
+Error: no account listed here is named `Missing`; the names known: Alice#1234, Bob#5678 (see `acq accounts`)
   `acq search --account 'Alice#1234' ''`
   `acq search --account 'Bob#5678' ''`
 --- exit 1

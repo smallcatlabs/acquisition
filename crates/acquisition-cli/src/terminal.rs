@@ -138,8 +138,8 @@ pub(crate) fn failure_words(e: &anyhow::Error) -> String {
 }
 
 /// Under a text refusal whose JSON offers accounts — an account to pick
-/// from those known, or one no login made, with the names known — one ready
-/// command per account: the offers of the refusal document `surface` prints
+/// from those known, or a name no listed account has, with the names
+/// known — one ready command per account: the offers of the refusal document `surface` prints
 /// (`refusal::document`, never a second construction), each running as
 /// printed (C156): a line as it stands, and a request read whole
 /// (`--request`, `--next`) as the request it offers — rebound to the

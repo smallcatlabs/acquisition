@@ -267,10 +267,10 @@ pub enum ErrorKind {
     /// is `--account`.
     AmbiguousAccount,
     /// The request names no account the account index holds: at a
-    /// frontend's door, a name no login made, a typo rather than a login
-    /// to make (C121); at the daemon, a string that is no known account's
-    /// id, a name among them (C210: the daemon matches no name). The
-    /// remedy is a known account (`acq accounts`).
+    /// frontend's door, a name no listed account has, a typo or an account
+    /// forgotten rather than a login to make (C121, C237); at the daemon,
+    /// a string that is no known account's id, a name among them (C210:
+    /// the daemon matches no name). The remedy is a known account (`acq accounts`).
     UnknownAccount,
     /// The id names no job this daemon holds or remembers.
     UnknownJob,

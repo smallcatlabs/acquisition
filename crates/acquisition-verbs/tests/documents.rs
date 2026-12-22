@@ -3931,10 +3931,11 @@ fn a_pricing_refusals_ways_on_are_offers_never_commands_in_its_words() {
     );
 }
 
-/// C121 kept: a name no login made is `unknown_account` with the accounts
-/// known, its words the two readings, and an offer per name: the request
-/// refused, sent again as that account, and after them the accounts'
-/// list the names come from; several to pick from, the request as each.
+/// C121 kept: a name no listed account has is `unknown_account` with the
+/// accounts known, its words true of a typo and of an account forgotten,
+/// and an offer per name: the request refused, sent again as that account,
+/// and after them the accounts' list the names come from; several to pick
+/// from, the request as each.
 #[test]
 fn an_account_that_cannot_be_picked_offers_the_request_as_each_name() {
     use acquisition_verbs::refusal::document;
@@ -3948,7 +3949,7 @@ fn an_account_that_cannot_be_picked_offers_the_request_as_each_name() {
     );
     assert_eq!(
         doc["error"],
-        "no login made a store for `GERWARIK#7694`; the names known: GERWARIC#7694, Bob#9"
+        "no account listed here is named `GERWARIK#7694`; the names known: GERWARIC#7694, Bob#9"
     );
     assert_eq!(
         doc["offers"],
