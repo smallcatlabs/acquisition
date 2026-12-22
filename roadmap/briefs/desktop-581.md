@@ -63,15 +63,18 @@ no account on disk the window opens on Sign in where it refused.
    answered with no content (204), which is no failure on the page; a
    reading says there is no account, in the verbs' words, and no basis;
    the login's end brings both, so the list is asked for by the rule
-   that already asks. A `--league` is kept in the address. An account
-   named that the store does not hold, an empty store's included, and
-   several with none named, are refused at the start.
+   that already asks. A `--league` is kept in the address. Several
+   accounts with none named open so too, the words naming them (#612,
+   the owner's ruling, C202). An account named that the store does not
+   hold, an empty store's included, and a name two accounts have, are
+   refused at the start.
 9. **A window's account is set once**, at its launch or by the first
    login that succeeds in a window that opened with none, and never
    changes. The list and the bar read it from one value, set in one step
-   by work no dropped request cuts short. A login as the account the
-   window shows says who signed in and changes nothing; as another, it
-   says so too, and that this window shows the account it opened with.
+   by work no dropped request cuts short. The bar says whose items the
+   window shows. A login in a window that shows an account says who
+   signed in and changes nothing, with one fixed clause where the two
+   ids are known and differ.
 10. **How to sign in is a value each surface spells** (C143, reworded
     before the code). The verbs' ways on carry it typed. The daemon's
     refusals are text that names the terminal's command: where a surface
@@ -80,7 +83,9 @@ no account on disk the window opens on Sign in where it refused.
 11. **The daemon's words**: at the login's deadline "start the login
     again"; on the pages the browser ends at, what is known then (the
     code came, no login yet; the login was denied), naming Acquisition
-    and no frontend. Those strings alone; the flow and the wire stay.
+    and no frontend; and where the browser gave no code, the deadline's
+    "start the login again". Those strings alone; the flow and the wire
+    stay.
 12. **An account whose file of prices and sync policy is missing** (a
     login approved after the window closed, or a file lost: the store
     cannot tell) opens on Sign in as no account does, saying that a
@@ -129,7 +134,6 @@ no account on disk the window opens on Sign in where it refused.
 
 ## Not in scope
 
-- The next launch with two accounts on disk, refused as today: #612.
 - A logout, an account switcher, anything that stops a daemon.
 - The policy editor (#302): after a first login the window still names
   `acq policy` as the first step.
