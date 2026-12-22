@@ -107,7 +107,7 @@ impl Daemon {
                 Err(_) => daemon.finish_auth_flow_error(
                     flow_generation,
                     &format!(
-                        "the browser did not complete the login within {} s; run `acq auth` again",
+                        "the browser did not complete the login within {} s; start the login again",
                         daemon.login_within.as_secs()
                     ),
                 ),

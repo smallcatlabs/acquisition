@@ -302,7 +302,7 @@ fn the_login_ends_with_the_daemons_words_not_a_bound_of_its_own() {
         stderr.contains("login failed: the browser did not complete the login within 0 s"),
         "{stderr}"
     );
-    assert!(stderr.contains("run `acq auth` again"), "{stderr}");
+    assert!(stderr.contains("start the login again"), "{stderr}");
     assert!(!stderr.contains("5 minutes"), "{stderr}");
 }
 

@@ -1051,7 +1051,7 @@ fn an_expired_browser_wait_fails_the_flow_with_its_words() {
                 error.contains("the browser did not complete the login within 0 s"),
                 "{error}"
             );
-            assert!(error.contains("run `acq auth` again"), "{error}");
+            assert!(error.contains("start the login again"), "{error}");
             door.finish().await;
         });
 }
