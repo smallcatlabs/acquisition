@@ -1023,32 +1023,13 @@ impl Table {
         table
     }
 
-    /// The table of the location `kind` `id` of `realm` and `league` as
-    /// `header` lists it, and of its tab where it is a substash, with the
-    /// location's number there: what a lone item's place reads (`show`).
-    pub(crate) fn around(
-        header: &CorpusHeader,
-        realm: &str,
-        league: Option<&str>,
-        kind: &str,
-        id: &str,
-    ) -> (Table, usize) {
-        let find = |kind: &str, id: &str| {
-            let sought = key_of(realm, kind, id, league);
-            header
-                .locations
-                .iter()
-                .find(|l| key_of(&l.realm, &l.kind, &l.id, l.league.as_deref()) == sought)
-        };
-        let location = find(kind, id);
-        let tab = location
-            .filter(|l| l.kind == "stash")
-            .and_then(|l| l.parent.as_deref())
-            .and_then(|parent| find("stash", parent))
-            .filter(|tab| location.is_none_or(|l| !std::ptr::eq(l, *tab)));
-        let mut table = Table::of(location.into_iter().chain(tab).cloned(), |_| false);
-        let number = table.number_or_add(realm, kind, id, league);
-        (table, number)
+    /// The table of one location and of its parent, with the location's
+    /// number there: what a lone item's place reads (`show`).
+    pub(crate) fn around(location: LocationRow, parent: Option<LocationRow>) -> (Table, usize) {
+        (
+            Table::of([location].into_iter().chain(parent), |_| false),
+            0,
+        )
     }
 
     /// The row `number` entered in the map of coordinates.
@@ -1425,12 +1406,12 @@ pub(crate) fn facts_of(row: CorpusItem) -> Facts {
 impl Basis {
     /// The basis of what one read of `store` handed over, with the intent
     /// revision the prices were read at.
-    pub(crate) fn of(store: &Store, header: &CorpusHeader, intent: i64) -> Basis {
+    pub(crate) fn of(store: &Store, account: &str, snapshot: Revision, intent: i64) -> Basis {
         Basis {
             store: store_name(store),
-            account: header.account_uuid.clone(),
+            account: account.to_string(),
             build: env!("ACQ_SEARCH_BUILD").to_string(),
-            snapshot: header.revision,
+            snapshot,
             derivation: DERIVATION,
             classes: CLASS_TABLE_VERSION,
             categories: CATEGORY_TABLE_VERSION,
@@ -1838,7 +1819,12 @@ fn assemble(
     };
     let read = (
         Corpus {
-            basis: Basis::of(store, header, intent_revision),
+            basis: Basis::of(
+                store,
+                &header.account_uuid,
+                header.revision,
+                intent_revision,
+            ),
             account_name: header.account_name.clone(),
             coverage: Coverage {
                 removed: (membership != Membership::Live).then_some(removed),

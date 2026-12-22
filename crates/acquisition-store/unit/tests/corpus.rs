@@ -90,7 +90,66 @@ fn read_all(s: &Store, realm: RealmScope<'_>) -> (CorpusHeader, Vec<CorpusItem>)
         })
         .unwrap();
     assert_located_is_whole(s, realm);
+    assert_one_is_whole(s);
     whole
+}
+
+/// C108 — an item read by its id is the read of all's row of it, beside
+/// its location's and that one's parent's rows as that read's header
+/// names them; and an id of a location that is no item's is the first
+/// live location of that id, or the first retired. Every read these
+/// tests make passes through here.
+fn assert_one_is_whole(s: &Store) {
+    let (header, whole) = s
+        .read_corpus_of(RealmScope::All, Membership::All, |header, items| {
+            Ok((header.clone(), items.collect::<Result<Vec<_>>>()?))
+        })
+        .unwrap();
+    let at = |kind: &str, realm: &str, league: &Option<String>, id: &str| {
+        header
+            .locations
+            .iter()
+            .find(|l| {
+                l.kind == kind
+                    && l.realm == realm
+                    && l.id == id
+                    && (kind == "character" || l.league == *league)
+            })
+            .cloned()
+    };
+    for item in &whole {
+        let read = s.read_corpus_item(&item.id).unwrap();
+        assert_eq!(
+            (read.revision, &read.account_uuid),
+            (header.revision, &header.account_uuid)
+        );
+        let (kind, realm, league) = (&item.location_kind, &item.realm, &item.league);
+        let location = at(kind, realm, league, &item.location_id).unwrap();
+        let parent = location
+            .parent
+            .as_deref()
+            .and_then(|parent| at("stash", realm, league, parent));
+        let expected = ItemAt {
+            item: item.clone(),
+            location,
+            parent,
+        };
+        assert_eq!(read.found, Ok(Box::new(expected)));
+    }
+    for l in &header.locations {
+        if whole.iter().any(|i| i.id == l.id) {
+            continue;
+        }
+        let named = || header.locations.iter().filter(|n| n.id == l.id);
+        let first = named()
+            .find(|n| n.removed_at.is_none())
+            .or_else(|| named().next())
+            .unwrap();
+        assert_eq!(
+            s.read_corpus_item(&l.id).unwrap().found,
+            Err(Missed::Location(Box::new(first.clone())))
+        );
+    }
 }
 
 /// C108 — the rows asked for a holding at a time are the whole read's:
@@ -848,4 +907,37 @@ fn the_read_hands_each_items_note_as_the_pricing_read_does() {
         (removed.note.as_deref(), removed.note_unread),
         (Some("~price 5 chaos"), false)
     );
+}
+
+/// C108 — one item's read reads no other item's row: beside a row the
+/// read of all cannot read, a good id is answered, as an id of nothing
+/// is with the count of the live; and an item whose location the file
+/// lost is said to be at none.
+#[test]
+fn one_items_read_reads_no_other_items_row() {
+    let mut s = FactsWriter::open_memory().unwrap();
+    profile(&mut s);
+    list_tabs(&mut s, "pc", "Standard", json!([tab("t1"), tab("t2")]), 10);
+    let held = vec![item("a", "Good"), item("b", "Damaged"), item("c", "Left")];
+    fetch_tab(&mut s, "pc", "Standard", "t1", held.clone(), 20);
+    fetch_tab(&mut s, "pc", "Standard", "t2", vec![item("d", "Lost")], 30);
+    fetch_tab(&mut s, "pc", "Standard", "t1", held[..2].to_vec(), 40);
+    s.conn
+        .execute("UPDATE items SET json = x'00' WHERE id = 'b'", [])
+        .unwrap();
+    s.conn
+        .execute("DELETE FROM tabs WHERE id = 't2'", [])
+        .unwrap();
+
+    let whole = s.read_corpus_of(RealmScope::All, Membership::All, |_, items| {
+        items.collect::<Result<Vec<_>>>()
+    });
+    assert!(whole.is_err(), "the read of all met the damaged row");
+    let found = |id: &str| s.read_corpus_item(id).unwrap().found;
+    let a = found("a").unwrap();
+    assert_eq!((a.item.id.as_str(), a.location.id.as_str()), ("a", "t1"));
+    assert_eq!(found("c").unwrap().item.removed_at, Some(40));
+    assert_eq!(found("d"), Err(Missed::Unplaced));
+    assert_eq!(found("nothing"), Err(Missed::Nothing { live: 3 }));
+    assert!(s.read_corpus_item("b").is_err());
 }

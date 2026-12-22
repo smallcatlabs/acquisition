@@ -645,6 +645,29 @@ pub(crate) fn leagues<'a>(locations: impl IntoIterator<Item = &'a LocationRow> +
     leagues
 }
 
+/// The (realm, league) pairs one item's price is read for: its league,
+/// or, where it has none, every league its realm holds, as [`leagues`]
+/// gives them over that realm's locations.
+pub(crate) fn leagues_of_one(
+    store: &Store,
+    realm: &str,
+    league: Option<&str>,
+) -> Result<Leagues, SearchError> {
+    let named: Vec<String> = match league {
+        Some(league) => vec![league.to_string()],
+        None => {
+            let held = store.leagues_held(realm).map_err(SearchError::store)?;
+            let named: Vec<String> = held.into_iter().filter_map(|l| l.league).collect();
+            if named.is_empty() {
+                vec![String::new()]
+            } else {
+                named
+            }
+        }
+    };
+    Ok(named.into_iter().map(|l| (realm.to_string(), l)).collect())
+}
+
 /// What the listing state says of one item: its price; whether its tab
 /// is public — GGG's `metadata.public` as the listing state reads it, a
 /// substash's its tab's (C80), none on a character's item (C117); and

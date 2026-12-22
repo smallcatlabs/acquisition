@@ -5,10 +5,10 @@
 //!
 //! # As built
 //!
-//! The item is found by the search's own read (C108), every realm, in one
-//! pass that derives the one item it is looking for: so its place is
-//! joined as every answer joins it (S131), its basis is the snapshot it was
-//! read from, and its body is the text as stored — `Store::item` parses
+//! The item is found by the search's own read (C108) narrowed to its id,
+//! every realm (`Store::read_corpus_item`), and no other item's row is
+//! read: so its place is joined as every answer joins it (S131), its
+//! basis is the snapshot it was read from, and its body is the text as stored — `Store::item` parses
 //! the body, turns one that does not parse into a null, and carries the
 //! league the item was stamped with. What the item is socketed in is given
 //! by id, which `show` accepts in turn. The read is over membership
@@ -57,7 +57,7 @@
 //! refused, as a search in that realm never holds the item, and its
 //! report stands beside the query it translated to, as in an answer.
 
-use acquisition_store::corpus::{LocationRow, Membership, RealmScope};
+use acquisition_store::corpus::{ItemAt, Missed};
 use acquisition_store::{Annotations, Store};
 use serde::Serialize;
 
@@ -714,57 +714,21 @@ fn read_one(
         crate::corpus::property_table()?;
     }
     let intent_revision = price::intent_revision(intent)?;
-    let found = store
-        .read_corpus_of(RealmScope::All, Membership::All, |header, rows| {
-            let basis = Basis::of(store, header, intent_revision);
-            let mut live = 0usize;
-            for row in rows {
-                let mut row = row?;
-                live += usize::from(row.removed_at.is_none());
-                if row.id == id {
-                    let stored = std::mem::take(&mut row.body);
-                    let note = (std::mem::take(&mut row.note), row.note_unread);
-                    let facts = facts_of(row);
-                    let place = Table::around(
-                        header,
-                        &facts.realm,
-                        facts.league.as_deref(),
-                        &facts.location_kind,
-                        &facts.location_id,
-                    );
-                    // the listing state of the item's league, or of every
-                    // league of its realm where it has none
-                    let leagues = price::leagues(header.locations.iter().filter(|l| {
-                        l.removed_at.is_none()
-                            && l.realm == facts.realm
-                            && facts
-                                .league
-                                .as_ref()
-                                .is_none_or(|league| l.league.as_ref() == Some(league))
-                    }));
-                    let item = derive(facts, &stored);
-                    return Ok(Ok((basis, place, item, stored, leagues, note)));
-                }
-            }
-            Ok(Err((
-                // a live location before a retired one of the same id
-                header
-                    .locations
-                    .iter()
-                    .filter(|l| l.id == id)
-                    .min_by_key(|l| l.removed_at.is_some())
-                    .cloned(),
-                live,
-                basis.account,
-            )))
-        })
-        .map_err(SearchError::store)?;
-    let (basis, place, item, stored, leagues, (note, note_unread)) = match found {
-        Ok(found) => found,
-        Err((location, live, account)) => {
-            return Err(not_shown(store, location, live, &account, id));
-        }
+    let read = store.read_corpus_item(id).map_err(SearchError::store)?;
+    let basis = Basis::of(store, &read.account_uuid, read.revision, intent_revision);
+    let ItemAt {
+        item: mut row,
+        location,
+        parent,
+    } = match read.found {
+        Ok(at) => *at,
+        Err(missed) => return Err(not_shown(missed, &basis.account, id)),
     };
+    let stored = std::mem::take(&mut row.body);
+    let (note, note_unread) = (row.note.take(), row.note_unread);
+    let facts = facts_of(row);
+    let leagues = price::leagues_of_one(store, &facts.realm, facts.league.as_deref())?;
+    let item = derive(facts, &stored);
     let class = table.classify(&item);
     let category = categories.of(&item, &class);
     // the item held as a corpus holds each of its items, priced as a
@@ -776,7 +740,7 @@ fn read_one(
         note,
         note_unread,
     };
-    let (table, location) = place;
+    let (table, location) = Table::around(location, parent);
     let unpriced = Lone::of(kept, table, location, price::Joined::uncovered());
     let joined = {
         let item = unpriced.item();
@@ -841,75 +805,69 @@ fn read_one(
     }))
 }
 
-fn not_shown(
-    store: &Store,
-    location: Option<LocationRow>,
-    live: usize,
-    account: &str,
-    id: &str,
-) -> SearchError {
-    if let Some(location) = location {
-        let what = if location.kind == "stash" {
-            "tab"
-        } else {
-            "character"
-        };
-        // the request, which says the membership; a surface spells it
-        let lists = crate::answer::Request {
-            scope: crate::answer::Scope {
-                account: Some(account.to_string()),
-                realm: Some(crate::corpus::Realm::One(location.realm.clone())),
-                membership: match location.removed_at {
-                    Some(_) => crate::answer::Membership::All,
-                    None => crate::answer::Membership::Live,
+/// Why the read of `id` gave no item to show.
+fn not_shown(missed: Missed, account: &str, id: &str) -> SearchError {
+    match missed {
+        Missed::Location(location) => {
+            let what = if location.kind == "stash" {
+                "tab"
+            } else {
+                "character"
+            };
+            // the request, which says the membership; a surface spells it
+            let lists = crate::answer::Request {
+                scope: crate::answer::Scope {
+                    account: Some(account.to_string()),
+                    realm: Some(crate::corpus::Realm::One(location.realm.clone())),
+                    membership: match location.removed_at {
+                        Some(_) => crate::answer::Membership::All,
+                        None => crate::answer::Membership::Live,
+                    },
+                    places: Vec::new(),
                 },
-                places: Vec::new(),
-            },
-            query: crate::answer::QueryInput {
-                text: Some(format!("id:{id}")),
-                tree: None,
-                trade: None,
-            },
-            ..Default::default()
-        };
-        return SearchError::scope(
-            "not_an_item",
-            match location.removed_at {
-                Some(_) => format!(
-                    "`{id}` is the {what} `{}`, which is no longer in the account, not an item: a search under membership all lists what was in it",
-                    location.name
-                ),
-                None => format!(
-                    "`{id}` is the {what} `{}`, not an item: a search lists what is in it",
-                    location.name
-                ),
-            },
-        )
-        .offering(vec![(
-            lists,
-            match location.removed_at {
-                Some(_) => format!(
-                    "the search, under membership all, of what was in the {what} `{}`",
-                    location.name
-                ),
-                None => format!("the search of what is in the {what} `{}`", location.name),
-            },
-        )]);
-    }
-    match store.item(id) {
-        Ok(Some(_)) => SearchError::scope(
+                query: crate::answer::QueryInput {
+                    text: Some(format!("id:{id}")),
+                    tree: None,
+                    trade: None,
+                },
+                ..Default::default()
+            };
+            SearchError::scope(
+                "not_an_item",
+                match location.removed_at {
+                    Some(_) => format!(
+                        "`{id}` is the {what} `{}`, which is no longer in the account, not an item: a search under membership all lists what was in it",
+                        location.name
+                    ),
+                    None => format!(
+                        "`{id}` is the {what} `{}`, not an item: a search lists what is in it",
+                        location.name
+                    ),
+                },
+            )
+            .offering(vec![(
+                lists,
+                match location.removed_at {
+                    Some(_) => format!(
+                        "the search, under membership all, of what was in the {what} `{}`",
+                        location.name
+                    ),
+                    None => format!("the search of what is in the {what} `{}`", location.name),
+                },
+            )])
+        }
+        Missed::Unplaced => SearchError::scope(
             "item_not_live",
             format!(
                 "item `{id}` is in the store and at no tab or character the store holds: the search reads an item at its place"
             ),
         ),
-        Ok(None) => SearchError::scope(
+        Missed::Nothing { live } => SearchError::scope(
             "item_not_found",
             format!(
                 "no item `{id}` in this store: an id is given whole, as an answer printed it ({live} live items, every realm)"
             ),
         ),
-        Err(e) => SearchError::store(e),
     }
 }
 
