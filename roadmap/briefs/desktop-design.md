@@ -2,7 +2,7 @@
 
 A Fable design, 2026-11-27, written after the owner sat at the
 prototype (`audits/desktop-2026-11/spike/README.md`, the spike's
-record, and `roadmap/briefs/desktop-spike.md`). Nothing here is built
+record, and `roadmap/briefs/desktop-spike.md` at `13847c8d1`). Nothing here is built
 when this is written. The first section is for the owner; the rest
 is for the session that writes the build briefs. The prototype is
 throwaway and stays out of the product; what it proved is kept. His
@@ -144,7 +144,7 @@ a person can feel.
 | Slice | What a C++ user gets | Needs |
 | --- | --- | --- |
 | A. The read-only window | The whole search form, search tabs, every column, sort, keys, item art, the tooltip as the game draws it | The tree-shaped answers; a Windows sitting; item art under C140 |
-| B. Refresh from the window | "Update" with progress, and a list that changes under you | A design: the live feed, designed once, here. It reads #1, #2, #3, #14, #15, #17, #100 and #177 (the subscriber and the wire) and #13, #25, #32 and #95 (the resident), the reading lists of the parked parts 2 and 3 of `4-full-design-prompt.md`, and builds, confirms or closes each |
+| B. Refresh from the window | "Update" with progress, and a list that changes under you | A design: the live feed, designed once, here. It reads #1, #2, #3, #14, #15, #17, #100 and #177 (the subscriber and the wire) and #13, #25, #32 and #95 (the resident), the reading lists of the parked parts 2 and 3 of `roadmap/briefs/4-full-design-prompt.md` at `13847c8d1`, and builds, confirms or closes each |
 | C. Pricing | Buyouts set from the item panel | The write door (C168), designed for the panel |
 | D. The shop | The forum pages | `shop render` as it is (C120: a person pastes) |
 

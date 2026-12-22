@@ -241,7 +241,7 @@ sitting, in the mock world.
 ## 5. Done when
 
 The design is done when each disposition in
-`desktop-refresh-issues.md` is acted on, and each decision is
+`roadmap/briefs/desktop-refresh-issues.md` at `13847c8d1` is acted on, and each decision is
 answered before the brief that needs it: 1 and 2 before step 1's; 8
 before step 3's, asked only past the threshold; 6 before step 4's; 10
 before step 5's. Decisions 3, 4, 5, 7 and 9 hold up no step.

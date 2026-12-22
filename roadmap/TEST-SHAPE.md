@@ -111,8 +111,8 @@ the sleep job's three-second default (12 s).
    (corrected 2026-10-29: `features` holds feature-graph equality,
    `artifacts` executable equality, which also sees a profile split and
    a binary crate with no integration-test target; t2's build report
-   and its reviews, `reviews/t2-8b02f38b.md` and
-   `reviews/t2-fixes-79658fc2.md`);
+   and its reviews, `roadmap/reviews/t2-8b02f38b.md` at `13847c8d1` and
+   `roadmap/reviews/t2-fixes-79658fc2.md` at `13847c8d1`);
    `fixtures` guards a variable the script already unsets. The six
    breaker suites are 969 lines and 339 s a push. cargo-deny is the
    only CI check that has caught a real fault. Clippy's `--all-features`
