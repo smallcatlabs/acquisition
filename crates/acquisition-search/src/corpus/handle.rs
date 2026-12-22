@@ -1,7 +1,7 @@
-//! The handles an item is read through (the corpus layout's decision 6,
-//! `roadmap/briefs/corpus-layout-design.md`): nothing that matches,
-//! totals, counts or orders names how the corpus holds an item, so what
-//! it holds may change and no term, total, count or order with it.
+//! The handles an item is read through (the corpus layout's
+//! decision 6): nothing that matches, totals, counts or orders names how the
+//! corpus holds an item, so what it holds may change and no term,
+//! total, count or order with it.
 //!
 //! - A [`BodyRef`] is an item as its body says it: what a load derives,
 //!   classes and keeps, and all a load has.

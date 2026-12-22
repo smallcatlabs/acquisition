@@ -190,10 +190,10 @@ fn the_count_beside_the_button_follows_its_own_form() {
         !totals.contains(&other),
         "the search form's total {other} must differ from the query box's {totals:?}"
     );
-    // the site box, in the search form's bar and its own form's
-    // (`4-full-1-form-rides.md`, Decision 5): the search form's edits
-    // above asked nothing of it, and a site search typed there moves its
-    // count and not the search form's; run, it fills the search form
+    // the site box, in the search form's bar and its own form's: the
+    // search form's edits above asked nothing of it, and a site search
+    // typed there moves its count and not the search form's; run, it
+    // fills the search form
     assert_eq!(
         page.shown(TRADE_BOX),
         json!("\u{2013}"),
@@ -330,16 +330,16 @@ fn the_count_beside_search_says_how_many_clauses_would_not_run() {
     assert_eq!(page.marks(&web, SEARCH_FORM), 0);
 }
 
-/// What the switch hides (`4-full-1-form-rides.md`, Decisions 3 and 4),
-/// the stylesheet's alone: unticked, a control not run and empty, a whole
-/// panel of them, and a type not run in a group's type select and in "Add
-/// Stat Group" are not displayed; ticked, all are, the tick asking no
-/// count; an empty control not run given a value while ticked stays
-/// displayed once unticked; adding and removing a group still asks the
-/// form's count. A page filled with a value in a control not run shows
-/// it; one in a listing field shows no value there (#317: a listing
-/// control showed a value the form would not send), so the field and its
-/// panel stay hidden, the value named above the form.
+/// What the switch hides, the stylesheet's alone: unticked, a control
+/// not run and empty, a whole panel of them, and a type not run in a
+/// group's type select and in "Add Stat Group" are not displayed;
+/// ticked, all are, the tick asking no count; an empty control not run
+/// given a value while ticked stays displayed once unticked; adding and
+/// removing a group still asks the form's count. A page filled with a
+/// value in a control not run shows it; one in a listing field shows no
+/// value there (#317: a listing control showed a value the form would
+/// not send), so the field and its panel stay hidden, the value named
+/// above the form.
 #[test]
 fn the_switch_shows_what_a_search_does_not_run_and_a_held_value_always() {
     let (scratch, web) = offline_web("browserswitch");
@@ -454,11 +454,10 @@ fn the_switch_shows_what_a_search_does_not_run_and_a_held_value_always() {
     );
 }
 
-/// The one page in a browser (`4-full-1-form-design.md` §2): an answer
-/// stands under its search form filled with the search it answered; a
-/// bound edited there and the form sent by its own button lands at the
-/// answer, the answer is the edit's, and the form stands filled with the
-/// edit.
+/// The one page in a browser: an answer stands under its search form
+/// filled with the search it answered; a bound edited there and the
+/// form sent by its own button lands at the answer, the answer is the
+/// edit's, and the form stands filled with the edit.
 #[test]
 fn an_answers_form_edited_and_sent_asks_the_edit_and_stands_refilled() {
     let (scratch, web) = offline_web("browseredit");
@@ -702,18 +701,18 @@ fn pick(page: &mut Page, web: &harness::WebUi, group: &str, words: &str, id: &st
     page.cdp.keys("\r");
 }
 
-/// Rows and groups (`lists.js`, `4-full-1-form-rows.md`), by keys and
-/// pointer, the count following each step with no other input. On an
-/// empty form a stat is picked from the first group's finder with the
-/// arrows and Enter, the form not submitted, and its min typed where the
-/// focus stands; "Add Stat Group" adds a weighted sum, whose bound and
-/// weight boxes show while the `and` group's do not; two stats are picked
-/// into it with their weights and its min, a weighted sum the translation
-/// runs. The first group's type is changed to a weighted sum and back, its
-/// weight box showing then hiding. Search answers the server's total for
-/// the same fields, which differs from the first group's alone; its report
-/// drops neither group, and the form stands filled with both, their rows,
-/// weights and bound. Then a row and a group are removed.
+/// Rows and groups (`lists.js`), by keys and pointer, the count
+/// following each step with no other input. On an empty form a stat is
+/// picked from the first group's finder with the arrows and Enter, the
+/// form not submitted, and its min typed where the focus stands; "Add
+/// Stat Group" adds a weighted sum, whose bound and weight boxes show
+/// while the `and` group's do not; two stats are picked into it with
+/// their weights and its min, a weighted sum the translation runs. The
+/// first group's type is changed to a weighted sum and back, its weight
+/// box showing then hiding. Search answers the server's total for the
+/// same fields, which differs from the first group's alone; its report
+/// drops neither group, and the form stands filled with both, their
+/// rows, weights and bound. Then a row and a group are removed.
 #[test]
 fn two_stat_groups_one_weighted_are_made_edited_and_run_from_the_page() {
     let (scratch, web) = offline_web("browserrows");
@@ -1082,12 +1081,11 @@ fn pick_value(page: &mut Page, web: &harness::WebUi, finder: &str, words: &str, 
 /// The fields of the URL the page holds, in order.
 const LOCATION_FIELDS: &str = "Array.from(new URLSearchParams(location.search))";
 
-/// The value finder on a place page (`4-full-1-form-values.md`): a tab
-/// opened with no query, "Add a column" focused, a value's name typed,
-/// the arrows and Enter: the page lands at the URL its head's link would
-/// write — the page's fields, the value added to the list and ordered by
-/// it, largest first — its column added and its head marked, the rows in
-/// that order.
+/// The value finder on a place page: a tab opened with no query, "Add a
+/// column" focused, a value's name typed, the arrows and Enter: the
+/// page lands at the URL its head's link would write — the page's
+/// fields, the value added to the list and ordered by it, largest first
+/// — its column added and its head marked, the rows in that order.
 #[test]
 fn a_value_picked_by_name_orders_a_place_page() {
     let (scratch, web) = offline_web("browserplacevalue");

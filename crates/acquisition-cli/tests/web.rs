@@ -1138,13 +1138,13 @@ fn c194_a_page_saves_the_site_search_it_answered_and_opens_it_with_its_report() 
     }
 }
 
-/// The one page (`4-full-1-form-design.md` §2): a search stands under its
-/// editors filled from its source. A form search of two groups is asked
-/// again, both groups in order, by its search form as a browser submits it
-/// and by every link and hidden form its page writes; a site search fills
-/// the form, and so does its continuation; a count's two editors keep its
-/// keys and its limit; and a refused search is the same page, filled from
-/// the nearest thing read, its status and its JSON the refusal's.
+/// The one page: a search stands under its editors filled from its
+/// source. A form search of two groups is asked again, both groups in
+/// order, by its search form as a browser submits it and by every link
+/// and hidden form its page writes; a site search fills the form, and
+/// so does its continuation; a count's two editors keep its keys and
+/// its limit; and a refused search is the same page, filled from the
+/// nearest thing read, its status and its JSON the refusal's.
 #[test]
 fn every_search_stands_under_its_editor_filled_with_what_was_asked() {
     let (_scratch, web) = offline_web("webeditor");
@@ -1866,14 +1866,13 @@ fn a_cards_number_adds_its_value_and_a_full_list_adds_none() {
     );
 }
 
-/// A value picked by name (`view.by`, the value finder;
-/// `4-full-1-form-values.md`, Decision 3) is the page's: the search page
-/// and a place page answer `303` to the URL their value's head writes,
-/// held or added; beside a count, to the page less it; past a full list,
-/// to the search's own refusal of the longer list; and a place page that
-/// draws no item heads refuses it in words. The fold never sees it: a
-/// route that folds the form's fields alone refuses it as no field of the
-/// form.
+/// A value picked by name (`view.by`, the value finder) is the page's:
+/// the search page and a place page answer `303` to the URL their
+/// value's head writes, held or added; beside a count, to the page less
+/// it; past a full list, to the search's own refusal of the longer
+/// list; and a place page that draws no item heads refuses it in words.
+/// The fold never sees it: a route that folds the form's fields alone
+/// refuses it as no field of the form.
 #[test]
 fn a_value_picked_by_name_lands_where_its_head_would() {
     let (scratch, web) = offline_web("webpicked");
@@ -2071,11 +2070,11 @@ fn a_value_picked_by_name_lands_where_its_head_would() {
     }
 }
 
-/// The switch (`4-full-1-form-rides.md`, Decision 3) is the page's: `search`
-/// and `count` take `all_fields=true` beside the form's fields and answer
-/// as without it, the page renders it ticked, and no link or hidden field
-/// of the page names it, Clear among them; the form page renders it ticked
-/// where its URL names it, unticked where not.
+/// The switch is the page's: `search` and `count` take
+/// `all_fields=true` beside the form's fields and answer as without it,
+/// the page renders it ticked, and no link or hidden field of the page
+/// names it, Clear among them; the form page renders it ticked where
+/// its URL names it, unticked where not.
 #[test]
 fn the_switch_is_the_pages_and_no_search_reads_or_carries_it() {
     let (_scratch, web) = offline_web("webswitch");
@@ -2117,9 +2116,9 @@ fn the_switch_is_the_pages_and_no_search_reads_or_carries_it() {
     );
 }
 
-/// Clear (`4-full-1-form-rides.md`, Decision 6): followed from a filled
-/// page, a link to the form's page with the scope alone lands on the empty
-/// form of that realm and membership, every other field let go.
+/// Clear: followed from a filled page, a link to the form's page with
+/// the scope alone lands on the empty form of that realm and
+/// membership, every other field let go.
 #[test]
 fn clear_lands_on_the_empty_form_of_the_realm_and_membership_shown() {
     let (_scratch, web) = offline_web("webclear");
@@ -2239,8 +2238,8 @@ fn every_search_page_is_a_wording_golden() {
         "{}",
         status.body
     );
-    // a fate is said where it is not exact (`4-full-1-form-rides.md`,
-    // Decision 2): no mark, title or label word for an exact one
+    // a fate is said where it is not exact: no mark, title or label
+    // word for an exact one
     for exact in [
         "fate-exact",
         "(exact)",
@@ -2809,8 +2808,8 @@ fn every_search_page_is_a_wording_golden() {
         ],
     );
     // two stat groups from the form, the second a weighted sum with its
-    // bound: the page stands filled with both, their rows, the weights and
-    // the bound (`4-full-1-form-rows.md`)
+    // bound: the page stands filled with both, their rows, the weights
+    // and the bound
     let grouped = "search?realm=pc&league=Standard\
         &group.type=and&stat.id=explicit.stat_3299347043&stat.min=40\
         &group.type=weight&group.min=100&stat.id=explicit.stat_3299347043&stat.weight=1\
@@ -2829,11 +2828,10 @@ fn every_search_page_is_a_wording_golden() {
         ],
     );
     // a form whose defences are read as the item stands: the quality box
-    // unticked, its panel open (`4-full-1-form-rides.md`)
-    // and its rows' fates said where not exact (Decision 2): a stat exact
-    // both ways by its group word alone, one not exact with both statuses
-    // and its Clear carrying the removed membership (Decision 6)
-    // and the switch ticked by its URL (Decision 3)
+    // unticked, its panel open and its rows' fates said where not
+    // exact: a stat exact both ways by its group word alone, one not
+    // exact with both statuses and its Clear carrying the removed
+    // membership and the switch ticked by its URL
     let displayed = "search?realm=pc&membership=removed&league=Standard&defences=displayed&all_fields=true\
         &group.type=and&stat.id=explicit.stat_3299347043&stat.id=explicit.stat_1509134228";
     let unticked = web.get(displayed);
@@ -2870,8 +2868,8 @@ fn every_search_page_is_a_wording_golden() {
             "sockets.abyssal&gt;=1 linked(abyssal&gt;=1)",
         ],
     );
-    // a site search its decode refused stands as sent in the bar's site
-    // box (`4-full-1-form-rides.md`, Decision 5)
+    // a site search its decode refused stands as sent in the bar's
+    // site box
     let undecoded = format!(
         "search?{}",
         query_string(&[("realm", "pc"), ("trade", "not an id")])
@@ -5939,7 +5937,7 @@ fn state_words(script: &str) -> Vec<&'static str> {
 
 /// The prefixes of the search form's field names (`form.rs`): a script
 /// that names one fills or composes what a form sends, which is the
-/// server's (C46; `4-full-1-form-rows.md`, Decision 3).
+/// server's (C46).
 const FIELD_PREFIXES: [&str; 4] = ["stat.", "group.", "query.", "view."];
 
 /// The form's field names a script's text holds: a prefix standing as a
@@ -8110,7 +8108,7 @@ fn the_grouped_table_is_a_wording_golden() {
     page_golden(file!(), "grouped", &pages);
 }
 
-// ---- the landing rule (`roadmap/briefs/4-full-1-form-landing.md`) ------------------------------
+// ---- the landing rule ---------------------------------------------------------------------------
 
 /// Where a leaving request lands: on its page as sent (a write from the
 /// saved list itself), or on another page carrying `from`.
@@ -8295,13 +8293,13 @@ enum WayOn {
     Command,
 }
 
-/// The census of the refusals the leaving requests can meet
-/// (`4-full-1-form-design.md` §5): each, staged as a page meets it, is
-/// refused on a page holding the way back to the page it left and its way
-/// on — its form as sent, an offer a page takes, or words naming the
-/// command a person runs at a terminal. Its JSON is the refusal alone: no
-/// `from` meets it. The census by route, and each refusal no page meets
-/// with why, is the commit message of `4-full-1-form-landing`'s build.
+/// The census of the refusals the leaving requests can meet: each,
+/// staged as a page meets it, is refused on a page holding the way back
+/// to the page it left and its way on — its form as sent, an offer a
+/// page takes, or words naming the command a person runs at a terminal.
+/// Its JSON is the refusal alone: no `from` meets it. The census by
+/// route, and each refusal no page meets with why, is the commit
+/// message of `4-full-1-form-landing`'s build.
 #[test]
 fn every_refusal_a_leaving_request_meets_has_its_way_on_and_its_way_back() {
     let (scratch, web) = offline_web("webcensus");
@@ -8475,7 +8473,7 @@ fn every_refusal_a_leaving_request_meets_has_its_way_on_and_its_way_back() {
     drop(live);
     drop(daemon);
     // a refusal's JSON is the refusal alone: the page's `from` meets no
-    // document (Decision 7)
+    // document
     let json = web.raw(
         "POST",
         &format!("/{}/saved", web.token),
@@ -8607,7 +8605,7 @@ fn the_hostile_row_is_drawn_escaped_on_its_pages_and_in_its_rows() {
     drop(scratch);
 }
 
-// ---- the language on a page (`4-full-1-form-index.md`) ------------------------------------------
+// ---- the language on a page ---------------------------------------------------------------------
 
 /// A name as a page writes it in HTML.
 fn escaped(text: &str) -> String {

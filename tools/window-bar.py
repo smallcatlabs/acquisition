@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """The window's bar: the desktop window (`acq-desktop`) timed from outside
 its page, judged by the spike's bar, and launched once in a real browser
-(`roadmap/briefs/desktop-window-w2b.md`; the bar is
-`audits/desktop-2026-11/spike/README.md`, "The bar"). Standard library
-alone; it joins no gate stage. Every program it starts is in a mock world
-over a clone (C88, a released build's default is the real provider): it never opens the
-pristine copy it clones, nor anyone's own store.
+(the bar is `audits/desktop-2026-11/spike/README.md`, "The bar").
+Standard library alone; it joins no gate stage. Every program it starts
+is in a mock world over a clone (C88, a released build's default is the
+real provider): it never opens the pristine copy it clones, nor anyone's
+own store.
 
     python3 -I tools/window-bar.py run <out.jsonl> [--pristine DIR] [--work DIR]
         [--program PATH] [--scenarios keystrokes,expansions,clicks,scroll]

@@ -1,8 +1,7 @@
-//! A kept block (the corpus layout's decision 5,
-//! `roadmap/briefs/layout-4k.md`): what the kept file holds of one
-//! location, its body as the corpus holds it with a table of the values
-//! it names, so a load finds each value's number and copies rows, and
-//! makes no item twice.
+//! A kept block (the corpus layout's decision 5): what the kept file
+//! holds of one location, its body as the corpus holds it with a table
+//! of the values it names, so a load finds each value's number and
+//! copies rows, and makes no item twice.
 //!
 //! - **A block is a body and the values it names.** Every number in it
 //!   is local: the `n`th value of its kind in the block's own tables,

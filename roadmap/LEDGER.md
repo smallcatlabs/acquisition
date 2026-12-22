@@ -5,7 +5,8 @@ read from its newest end. A row is the step, its commit range (or its
 rounds' ranges), its close date and the homes of what it left open:
 an issue, a "Not doing" line, the owner's list under the README's
 "Open", or the close message. The story is in the commits' messages;
-the reviews stay under `reviews/`.
+a brief or a review a row names with no commit is read at
+`13847c8d1`.
 
 This file stands as written and takes no new row. From 2026-11-09 a
 step's close is one commit carrying a `Step:` trailer, and the ledger

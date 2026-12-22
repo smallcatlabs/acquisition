@@ -1,4 +1,4 @@
-//! What an ask makes of a value, found once (`roadmap/briefs/layout-5.md`).
+//! What an ask makes of a value, found once.
 //!
 //! The corpus holds each distinct value once and an item names it by
 //! its number (`corpus::form`), so what a term makes of a value alone

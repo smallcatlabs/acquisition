@@ -830,10 +830,9 @@ impl Column {
 /// a league. An item's price is a function of its id, its note, its
 /// container's reading and the frame's rows alone (`Frame::item_in`), so
 /// where this and the rows stand its prices do, and no frame is read to
-/// say so (`roadmap/briefs/layout-4t.md`, decision 2). Held as the
-/// SHA-256 of its parts, so a corpus keeps 32 bytes a location of it and
-/// no allocation (the corpus layout's decision 11): two that differ are
-/// told apart but where the digest collides.
+/// say so. Held as the SHA-256 of its parts, so a corpus keeps 32 bytes
+/// a location of it and no allocation (the corpus layout's
+/// decision 11): two that differ are told apart but where the digest collides.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Rested([u8; 32]);
 
@@ -902,8 +901,8 @@ pub(crate) struct Joining {
 }
 
 /// How many blocks one narrowed frame is read for: a frame of so many
-/// tabs, with their parents, is a batch beside the corpus, never the
-/// league (`roadmap/briefs/layout-4t.md`, decision 4).
+/// tabs, with their parents, is a batch beside the corpus, never
+/// the league.
 const BATCH: usize = 1024;
 
 /// The price and tab `public` of each item of `blocks`, a block at a
@@ -923,16 +922,15 @@ const BATCH: usize = 1024;
 /// other taken block is priced, its live items each asked of a frame
 /// narrowed to it (`Store::narrow_pricing_frame`), [`BATCH`] blocks a
 /// frame, made into the plan's maker and released before the next: so a
-/// frame is read for what is priced again (`roadmap/briefs/layout-4t.md`,
-/// decision 2). What a frame is but its locations, the listings' bases,
-/// is read once a league (`Store::pricing_frame_head`), never once a
-/// batch. Every league is read once at least, so a frame that cannot be read
-/// or made refuses the join as the whole snapshot of its league would; a
-/// damaged tab row refuses at its digest. A block no frame takes is
-/// uncovered, and carried where it was so before. A removed item's price
-/// is removed. The reads are added to `split` where one is held as
-/// `pricing_read`, every price made and every reading compared as
-/// `pricing_resolve`.
+/// frame is read for what is priced again. What a frame is but its
+/// locations, the listings' bases, is read once a league
+/// (`Store::pricing_frame_head`), never once a batch. Every league is
+/// read once at least, so a frame that cannot be read or made refuses
+/// the join as the whole snapshot of its league would; a damaged tab
+/// row refuses at its digest. A block no frame takes is uncovered, and
+/// carried where it was so before. A removed item's price is removed.
+/// The reads are added to `split` where one is held as `pricing_read`,
+/// every price made and every reading compared as `pricing_resolve`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn join_blocks<'a>(
     store: &Store,

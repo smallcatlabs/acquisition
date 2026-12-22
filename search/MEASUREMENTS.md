@@ -637,12 +637,12 @@ is aged before it is returned.
 | 200 | 200 | 566,279 B (967,629) | 566,472 B | 4.7 ms |
 | 1,000 | 1,000 | 2,901,010 B (4,975,153) | 2,902,003 B | 13.3 ms |
 
-The spike (`roadmap/briefs/4-full-1-cards.md`, Input) wrapped each
-row's five keys as an object of its own and aged each at its own
-`show`'s time; the built rows carry them flat, so the built answer is
-a byte a row smaller (−193 B at 200, −993 B at 1,000), as its bias
-said. The time now holds the projection the spike could not time — a
-clone of each held item, its lines' slots, its category's words, the
+The spike (`roadmap/briefs/4-full-1-cards.md` at `13847c8d1`, Input)
+wrapped each row's five keys as an object of its own and aged each at
+its own `show`'s time; the built rows carry them flat, so the built
+answer is a byte a row smaller (−193 B at 200, −993 B at 1,000), as
+its bias said. The time now holds the projection the spike could not
+time — a clone of each held item, its lines' slots, its category's words, the
 item's value without its lines — and at 1,000 rows it is 13.3 ms where
 the compact answer and the items' JSON were 3.9 and 2.1. Time decides
 nothing here: no renderer is in it (the CLI's text, the page's HTML, a

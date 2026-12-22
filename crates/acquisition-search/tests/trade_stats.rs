@@ -409,13 +409,13 @@ fn the_picker_lists_the_stat_vocabulary_with_each_fate() {
     assert_eq!(by_id[2].as_ref().unwrap().texts, ["+# total maximum Life"]);
 }
 
-/// The value listing (`trade/vocabulary.rs`, `values`; the value finder,
-/// `roadmap/briefs/4-full-1-form-values.md`): every number field the form
-/// renders as a box and every stat of the vocabulary is put to the one
-/// function, and the listing is exactly the entries it answers a value for,
-/// in order, both ways, and each is found again by its id alone; every value
-/// it offers is taken by the search as an order, refused by none. Its limit
-/// lists the first and counts the rest.
+/// The value listing (`trade/vocabulary.rs`, `values`; the value
+/// finder): every number field the form renders as a box and every stat
+/// of the vocabulary is put to the one function, and the listing is
+/// exactly the entries it answers a value for, in order, both ways, and
+/// each is found again by its id alone; every value it offers is taken
+/// by the search as an order, refused by none. Its limit lists the
+/// first and counts the rest.
 #[test]
 fn the_value_listing_is_every_entry_with_a_value_and_each_one_orders() {
     use acquisition_search::trade::catalogue::catalogue;

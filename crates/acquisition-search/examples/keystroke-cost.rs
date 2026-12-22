@@ -1,16 +1,16 @@
 //! What a keystroke of the read-only window costs in the engine, with no
-//! window in it (`roadmap/briefs/desktop-window-design.md`, G1): over a
-//! store of about the owner's size — `generated`'s 400 tabs and 44,000
-//! rings, and 8 characters of 25 rings each, through the store's own
-//! ingest — and one held corpus, under `pseudo.total_life>=70`, the
-//! median of twenty of each part of an ask: the holder's check before
-//! it (`Holder::corpus`, C98), the league's tabs and characters counted
-//! (`HeldPlaces::asked`, one evaluation), the rows of the tab of most
-//! items in view (a scope of that tab, C204, fifty rows) and the item of
-//! its first row (`Corpus::shown`); then their sum. Refused where that
-//! tab holds no match. Never in the gate; run alone on the machine
-//! (C185): `cargo run --release -p acquisition-search --example
-//! keystroke-cost -- <a scratch directory>`.
+//! window in it: over a store of about the owner's size — `generated`'s
+//! 400 tabs and 44,000 rings, and 8 characters of 25 rings each,
+//! through the store's own ingest — and one held corpus, under
+//! `pseudo.total_life>=70`, the median of twenty of each part of an
+//! ask: the holder's check before it (`Holder::corpus`, C98), the
+//! league's tabs and characters counted (`HeldPlaces::asked`, one
+//! evaluation), the rows of the tab of most items in view (a scope of
+//! that tab, C204, fifty rows) and the item of its first row
+//! (`Corpus::shown`); then their sum. Refused where that tab holds no
+//! match. Never in the gate; run alone on the machine (C185): `cargo
+//! run --release -p acquisition-search --example keystroke-cost -- <a
+//! scratch directory>`.
 // A measurement asks the crate as a caller does, outside the tests' door
 // (the crate's `clippy.toml`).
 #![allow(clippy::disallowed_methods)]

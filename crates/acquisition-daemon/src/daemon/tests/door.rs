@@ -322,7 +322,7 @@ type Doors = Arc<Mutex<Vec<Accounting>>>;
 /// park itself, one line for every park that did not advance the clock,
 /// and [`DoorBuilder::run`] prints the counters at its end, each line
 /// naming the scenario, so a scenario killed mid-wait leaves its last
-/// park's branch in the log (the measure of `briefs/151-stuck-verdict.md`).
+/// park's branch in the log.
 const COUNTERS_VAR: &str = "ACQ_DOOR_COUNTERS";
 
 /// The scenario's name, as the test harness names its thread.

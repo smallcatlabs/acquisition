@@ -118,7 +118,7 @@ Candidate machines, in the order the evidence earned:
    `busy_timeout` which no injected clock reaches, and the
    cross-process twin proves the real binary's compare-and-swap and
    receipts chain, asserting no time; it stays. Not a candidate:
-   `briefs/4-0-design.md` §1.)
+   `roadmap/briefs/4-0-design.md` at `13847c8d1`, §1.)
 4. **The harness's logical-time runner**: how a test drives a machine
    through injected ticks; one shape shared by the three above.
 

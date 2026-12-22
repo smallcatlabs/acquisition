@@ -1312,10 +1312,10 @@ pub struct Block {
 }
 
 /// The blocks' heads and their order, the one home both renderers read
-/// (`describe_text` and the page's, `4-full-1-form-index.md`, Decision 3):
-/// words that name no flag, a terminal adding its own after a head where
-/// it spells one. A head that carries a fact of the document (the totals
-/// table's version, the catalogue's) is followed by it, in each renderer.
+/// (`describe_text` and the page's): words that name no flag, a
+/// terminal adding its own after a head where it spells one. A head
+/// that carries a fact of the document (the totals table's version, the
+/// catalogue's) is followed by it, in each renderer.
 pub const BLOCKS: [Block; 16] = [
     Block {
         part: Part::Fields,

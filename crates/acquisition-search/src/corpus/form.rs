@@ -1,7 +1,7 @@
 //! An item's normal form (the corpus layout's decisions 1 to 4 and 7,
-//! `roadmap/briefs/layout-4.md`): what a corpus holds of its items, each
-//! distinct value once and each item as numbers, read through the handles
-//! (`handle.rs`) and by nothing else.
+//! `roadmap/briefs/corpus-layout-design.md` at `13847c8d1`): what a
+//! corpus holds of its items, each distinct value once and each item as
+//! numbers, read through the handles (`handle.rs`) and by nothing else.
 //!
 //! - **A location derives to today's structs, and the corpus holds none
 //!   of them.** A location that is derived is made as
@@ -948,8 +948,7 @@ pub(crate) const SPILLED: u32 = u32::MAX;
 /// What few items have, held beside the fixed row by the item's row
 /// ([`Body::rare`]): counted over the owner's copy, each field is on a
 /// sixth of the items or fewer (`transients.md`, "What the fixed row
-/// holds"), so a row of its own for each would be paid by every item
-/// (`roadmap/briefs/layout-4t.md`, decision 5).
+/// holds"), so a row of its own for each would be paid by every item.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Rare {
     pub(crate) socketed_in: Option<Str<ID>>,
@@ -2822,8 +2821,7 @@ mod tests {
     /// What the fixed row holds narrowed reads back as it was given where
     /// it does not fit the narrow: a time past 32 bits, a body of more
     /// containers, rarities and frames than a byte places, a stack and a
-    /// tier, and the fields few items have, on some items and not others
-    /// (`roadmap/briefs/layout-4t.md`, decision 5).
+    /// tier, and the fields few items have, on some items and not others.
     #[test]
     fn a_body_reads_back_what_its_fixed_row_does_not_hold_itself() {
         let items: Vec<Kept> = (0..300)

@@ -1,13 +1,12 @@
-//! What a held corpus costs and where its bytes go
-//! (`roadmap/briefs/corpus-bytes.md`): one process does one thing over a
-//! world, opened as `ask-split.rs` opens it (the mock account, its facts
-//! read-only, its intent through the read-only door or empty in memory
-//! where nothing is at its path), and prints JSON lines.
-//! `audits/corpus-memory-2026-12/measure.py` drives it and reads the
-//! process from outside; it allocates through the system's allocator and
-//! counts nothing of its own (C213, the programs' allocator).
-//! Never in the gate; run alone on the machine (C185, a measurement runs
-//! alone).
+//! What a held corpus costs and where its bytes go: one process does
+//! one thing over a world, opened as `ask-split.rs` opens it (the mock
+//! account, its facts read-only, its intent through the read-only door
+//! or empty in memory where nothing is at its path), and prints JSON
+//! lines. `audits/corpus-memory-2026-12/measure.py` drives it and reads
+//! the process from outside; it allocates through the system's
+//! allocator and counts nothing of its own (C213, the programs'
+//! allocator). Never in the gate; run alone on the machine (C185, a
+//! measurement runs alone).
 //!
 //! ```sh
 //! corpus-bytes <mode> <store-dir> [--hold] [--decode N] [--workers N] [--ask NAME|all]
