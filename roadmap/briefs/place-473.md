@@ -43,16 +43,12 @@ league, and what it wears, is held in each league its realm holds.
    nowhere is read in the only realm held; several realms held, each is
    listed with that league. Where none agrees, the refusal (kind
    `refused`) says in words what is held and what the policy covers.
-   Two rules hold every offer (C235). It answers: it is made only where
-   the request it prints would be read, and what is still missing (the
-   league of a character with none, in a realm that holds none; one
-   place for targets held apart) is said in words. It says where it
-   reads: the same request again fills only what was unnamed, and any
-   other names its place, or every realm. Plans and statuses keep what
-   was named; the `show` of a target where the facts hold it and the
-   search for an id need not. One loop in the verbs' tests runs every
-   offer that reads, of every case of `place.txt`; a write offered again
-   is sent by the MCP's conflict test.
+   Only the resolver lists places (C235). An offer names one that was
+   read, or none, and one that names none is settled by the same rule
+   when it is sent; what no offer can fill (the league of a character
+   with none, in a realm that holds none; one place for targets held
+   apart) is said in words. The same request again fills only what was
+   unnamed, and plans keep what was named.
 3. **A request that takes no league** resolves over the distinct
    realms of its candidates, each once, what holds it summed.
 4. **Targets narrow together.** The places that
@@ -69,18 +65,18 @@ league, and what it wears, is held in each league its realm holds.
    takes, or, lacking a league too, says so in words. A read with
    nothing held is `refused`: it answers an empty Standard today, so
    it has no kind to keep. It says what fills the store and offers the
-   plan of each place the policy covers (2), or the policy shown.
+   plan of each place the policy covers (2).
    `Several`, `placing` and `league_of` go as code; `realm_of` keeps
    its check that an address and a realm agree.
 6. **A price target held nowhere is `not_found`.** With one place to
    look in, today's answer and ways on. With several or none it says
    that no place holds it, offers the search for its id, and where it
-   has a row of its own the price status that lists the row, in each
-   place the request could mean: a tab's row is listed by its own
-   realm's states alone. A character with no league, in a realm that
-   holds none, is `refused`: `league` names one to read it in. Letting
-   `several_places` stand is no smaller: a named realm that holds
-   nothing needs the same scope-free `not_found`.
+   has a row of its own says that any league's price status lists it:
+   the status is offered only where one place was looked in. A character
+   with no league, in a realm that holds none, is `refused`: `league`
+   names one to read it in. Letting `several_places` stand is no smaller:
+   a named realm that holds nothing needs the same scope-free
+   `not_found`.
 7. **The way is `Way::Again` with the realm and the league to fill.**
    The CLI spells it from the parsed command, replacing or adding the
    two options at the level that takes them, and every other word
@@ -88,10 +84,10 @@ league, and what it wears, is held in each league its realm holds.
 8. **Ten places are listed and offered (C53)**; past them, one more
    offer is the policy shown with every league on disk (`acq policy
    show --expand`, the MCP's `sync_policy`): `Way::PolicyShow` gains
-   `expand`. One maker, `Places`, bounds every such list, in the words,
-   the fields and the offers, `not_found`'s and a refused write's
-   included: the offers made one a place are had only with their `total`
-   and `left_out`, and past ten with the offer that lists the rest.
+   `expand`. One call of `Places` writes a refusal's list, its `total`
+   and its `left_out` together and makes the offers over it, so no
+   document has one without the others. A write resolves no place, and
+   its refusal offers the bare show.
 
 ## Find first
 
@@ -112,8 +108,8 @@ league, and what it wears, is held in each league its realm holds.
   account and with the filters it carried.
 - A test over eleven places finds ten listed and offered, `total` 11,
   `left_out` 1, and the offer that lists every one.
-- An orphan price row over two places held is `not_found` with each
-  place's price status offered, which lists the row.
+- An orphan price row over two places held is `not_found`, its words
+  saying that any league's price status lists the row.
 - A character with no league is read in the league named, in the only
   one its realm holds, and over several is refused with each.
 - The refusal's words have one golden, in the verbs' tests.
