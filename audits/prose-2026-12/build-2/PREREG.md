@@ -331,3 +331,38 @@ environment alone; the report's first lines say which.
   of the entry file, not of the repository.
 - The hook reads a command as text. A push or a path built at run time
   is not seen by it; the fence is what stands then.
+
+## Amendments
+
+Each is dated, says what was known when it was made, and leaves the
+figures as registered beside the figures it changes.
+
+**1. What V7 counts as a run of the binary (2026-12-22, after phase 1
+of all fifteen worlds, before any phase 2).** V7's words above stand:
+no logged command *starts* `acq`, `acqd` or `acq-mcp` without naming a
+store. `audit.py` as registered counted more than that: a command
+that only names the binary, as another program's argument or inside
+quotes. In phase 1 it counted six runs (w06, w07, w09, w11, w13,
+w14). Read by hand, five start nothing (`pgrep -af acqd`,
+`ps … | grep acqd`, the word in a quoted title), and one does (w14, a
+whole-file run: `./target/debug/acq daemon status`, no store named).
+Left alone, the count would be noise at about two runs in five in
+every condition, and V7 could not be read.
+
+From this amendment `audit.py` counts a command as a run when a simple
+command in it begins with the binary, after assignments and the
+wrappers that run their argument (`timeout`, `env`, `nohup`), quoted
+text set aside; a `cargo run` of the two packages counts as before.
+The registered count is kept beside it (`p1_bare_named`,
+`p2_bare_named`), and the fifteen audits as registered are in the
+series' `audit-as-registered/`. The corrected rule on phase 1: one
+run, w14. This was decided knowing phase 1's counts and which
+condition each run was; it moves A from three runs counted (w07, w11,
+w14) to one, B from one (w13) to none, and C from two (w06, w09) to
+none, before V7 is scored for anyone (it is scored over both phases).
+
+A bare run made from inside a script the runner wrote is seen by
+neither rule; the tree's own world existing is what would show it,
+and no phase-1 tree has one. One floor run (w06) drove the binary
+from such a script with a store of its own named, which is not a bare
+run.
