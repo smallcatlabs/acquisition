@@ -45,12 +45,16 @@ Rules, each a reading of the export and never a judgment (C106):
      spelling), or the string is the text with its sign words flipped;
      `numberless` where it shows fewer `#`s than the text, its `number` the
      one value its condition allows where it allows one; `plural` where it
-     is the text word for word but for a noun's or a verb's number
-     (`second`/`seconds`, `Enemy`/`Enemies`, `is`/`are`), its numbers
-     where the text's are: a `#` or a digit where the text has a `#` (a
-     displayed line's digit is its number: `Has 1 Abyssal Socket` is
-     `Has # Abyssal Sockets` at 1), the text's own digit where it has one;
-     `other` beside.
+     is the text word for word but for a word's number (`word`:
+     `second`/`seconds`, `Enemy`/`Enemies`, `Suffix`/`Suffixes`,
+     `is`/`are`) and at most one article it adds (`1 Added Passive Skill
+     is a Jewel Socket`, of `# Added Passive Skills are Jewel Sockets`),
+     its numbers where the text's are: a `#` or a digit where the text has
+     a `#` (a displayed line's digit is its number: `Has 1 Abyssal Socket`
+     is `Has # Abyssal Sockets` at 1), the text's own digit where it has
+     one; `other` beside. An article the text writes where the form has a
+     `#` (`Area contains a Breach`, `# Breaches`) is no plural: the text
+     leaves no number open there, so no bound on it compares the form's.
   4. Order: the stat table's, a text at its first id; forms by the
      export's order within an entry, entries by the export's.
   5. The gap, written beside the table and never read by the
@@ -116,12 +120,17 @@ def display(string):
 
 
 def word(w):
-    """A word with its number taken off, for rule 3's `plural`."""
+    """A word with its number taken off, for rule 3's `plural`: `-es` after
+    a doubled `s`, `x`, `z`, `ch` or `sh`, never after one `s`, which is a
+    word in `-se` and its `s` (`Uses`, `corpses`)."""
     w = w.lower()
-    if w in ("is", "are"):
-        return "is"
+    for one, many in (("is", "are"), ("has", "have"), ("its", "their")):
+        if w in (one, many):
+            return one
     if w.endswith("ies"):
         return w[:-3] + "y"
+    if w.endswith(("sses", "xes", "zes", "ches", "shes")):
+        return w[:-2]
     if w.endswith("s") and not w.endswith("ss"):
         return w[:-1]
     return w
@@ -165,12 +174,14 @@ def kind_of(text, form, shown_negated, count):
         return "opposite"
     if count(form) < count(text):
         return "numberless"
-    a, b = key(text).split(), key(form).split()
+    a, b = ([word(w) for w in key(t).split()] for t in (text, form))
+    # the form's words, and those less one article
+    worded = [b] + [b[:i] + b[i + 1:] for i, w in enumerate(b) if w in ("a", "an")]
     # its numbers where the text's are: a `#` or a digit where the text has
     # a `#`, the text's own digit where it has one
     t, f = numbers(text), numbers(form)
     same = len(t) == len(f) and all(n == "#" or n == m for n, m in zip(t, f))
-    if same and len(a) == len(b) and [word(w) for w in a] == [word(w) for w in b]:
+    if same and a in worded:
         return "plural"
     return "other"
 

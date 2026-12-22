@@ -333,10 +333,107 @@ fn the_game_s_forms_stand_where_the_export_joins_and_the_rules_where_it_does_not
             ..
         })
     ));
-    assert_eq!(
-        texts("Has # Abyssal Sockets"),
-        [("Has 1 Abyssal Socket".to_string(), "plural")]
-    );
+    // which forms are the text at another number, so a bound sums them
+    // (`tools/trade-forms-table.py`, rule 3), each as the shipped table has
+    // it: a word's plural however spelled, one article the form adds (T45
+    // in docs/design/trade-ground-truth.md), and neither an article where
+    // the form has a `#` nor a digit of the text's own opened
+    for (text, form, kind) in [
+        ("Has # Abyssal Sockets", "Has 1 Abyssal Socket", "plural"),
+        (
+            "Map has # additional random Suffix",
+            "Map has # additional random Suffixes",
+            "plural",
+        ),
+        (
+            "Map has # additional random Prefix",
+            "Map has # additional random Prefixes",
+            "plural",
+        ),
+        (
+            "The first # Mana Burn applied to you has no effect",
+            "The first # Mana Burn applied to you have no effect",
+            "plural",
+        ),
+        (
+            "Leftmost # Magic Utility Flask constantly applies its Flask Effect to you",
+            "Leftmost # Magic Utility Flasks constantly apply their Flask Effects to you",
+            "plural",
+        ),
+        (
+            "Rightmost # Magic Utility Flask constantly applies its Flask Effect to you",
+            "Rightmost # Magic Utility Flasks constantly apply their Flask Effects to you",
+            "plural",
+        ),
+        (
+            "# Added Passive Skills are Jewel Sockets",
+            "1 Added Passive Skill is a Jewel Socket",
+            "plural",
+        ),
+        // `-ses` is a word in `-se` and its `s`
+        (
+            "Dash has +# Cooldown Use",
+            "Dash has # Cooldown Uses",
+            "plural",
+        ),
+        (
+            "Volatile Dead Consumes up to # additional corpse",
+            "Volatile Dead Consumes up to # additional corpses",
+            "plural",
+        ),
+        (
+            "Area contains an additional Vivid Harvest Boss",
+            "Area contains # additional Vivid Harvest Bosses",
+            "other",
+        ),
+        (
+            "Area contains an additional Wild Harvest Boss",
+            "Area contains # additional Wild Harvest Bosses",
+            "other",
+        ),
+        (
+            "Area contains an additional Primal Harvest Boss",
+            "Area contains # additional Primal Harvest Bosses",
+            "other",
+        ),
+        (
+            "Area contains an additional Scourge Boss",
+            "Area contains # additional Scourge Bosses",
+            "other",
+        ),
+        (
+            "Area contains an Invasion Boss",
+            "Area contains # Invasion Bosses",
+            "other",
+        ),
+        (
+            "Area contains a Breach",
+            "Area contains # Breaches",
+            "other",
+        ),
+        (
+            "Area contains a Strongbox",
+            "Area contains # Strongboxes",
+            "other",
+        ),
+        (
+            "Area contains a Rogue Exile",
+            "Area contains # Rogue Exiles",
+            "other",
+        ),
+        (
+            "Can have a up to 1 Implicit Modifier while Item has this Modifier",
+            "Can have up to # Implicit Modifiers while Item has this Modifier",
+            "other",
+        ),
+        ("Has 1 Socket", "Has # Sockets", "other"),
+    ] {
+        assert!(
+            texts(text).contains(&(form.to_string(), kind)),
+            "{form:?} is no {kind} of {text:?}: {:?}",
+            texts(text)
+        );
+    }
     assert!(matches!(
         FormsTable::parse(
             FORMS_TOML.split("\n[[form]]").next().unwrap(),

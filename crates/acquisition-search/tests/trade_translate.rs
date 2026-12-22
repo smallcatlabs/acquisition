@@ -808,8 +808,8 @@ fn c113_every_stat_id_of_the_table_translates() {
     // read the other way without it, and those a form counted below
     // nothing in words no capture shows labels
     for (value, statuses, forms, readings, opposite) in [
-        (json!({}), [13_670, 810, 220], 0, 0, 0),
-        (json!({ "min": 1 }), [12_553, 1_927, 220], 892, 11, 326),
+        (json!({}), [13_679, 801, 220], 0, 0, 0),
+        (json!({ "min": 1 }), [12_562, 1_918, 220], 883, 11, 326),
     ] {
         let filters: Vec<Value> = share
             .iter()
@@ -860,7 +860,7 @@ fn c113_every_stat_id_of_the_table_translates() {
         assert_eq!(read_otherwise.len(), readings, "{value}");
         assert_eq!(read("stat.text.opposite"), opposite, "{value}");
         assert_eq!(read("stat.text.refused"), 49);
-        assert_eq!(read("stat.text.wording"), 299);
+        assert_eq!(read("stat.text.wording"), 290);
     }
 }
 

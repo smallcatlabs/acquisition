@@ -19,7 +19,7 @@
 #
 # Measured at generation: 6639 texts joined, 2707 of them with a
 # form; 2752 forms — 1963 opposite, 399 numberless,
-# 135 plural, 255 other. 6 texts the export
+# 141 plural, 249 other. 6 texts the export
 # leaves unjoined though one of its strings, markup reduced, is the text
 # (rule 5; search/repoe/data/trade-unjoined.toml): the hand rules stand for
 # them until a pin's export joins them.
@@ -2142,7 +2142,7 @@ forms = [
 [[text]]
 text = "# Added Passive Skills are Jewel Sockets"
 forms = [
-    { form = "1 Added Passive Skill is a Jewel Socket", kind = "other" },
+    { form = "1 Added Passive Skill is a Jewel Socket", kind = "plural" },
 ]
 
 [[text]]
@@ -11301,7 +11301,7 @@ forms = []
 [[text]]
 text = "Leftmost # Magic Utility Flask constantly applies its Flask Effect to you"
 forms = [
-    { form = "Leftmost # Magic Utility Flasks constantly apply their Flask Effects to you", kind = "other" },
+    { form = "Leftmost # Magic Utility Flasks constantly apply their Flask Effects to you", kind = "plural" },
 ]
 
 [[text]]
@@ -21443,7 +21443,7 @@ forms = []
 [[text]]
 text = "Rightmost # Magic Utility Flask constantly applies its Flask Effect to you"
 forms = [
-    { form = "Rightmost # Magic Utility Flasks constantly apply their Flask Effects to you", kind = "other" },
+    { form = "Rightmost # Magic Utility Flasks constantly apply their Flask Effects to you", kind = "plural" },
 ]
 
 [[text]]
@@ -23329,7 +23329,7 @@ forms = [
 [[text]]
 text = "The first # Mana Burn applied to you has no effect"
 forms = [
-    { form = "The first # Mana Burn applied to you have no effect", kind = "other" },
+    { form = "The first # Mana Burn applied to you have no effect", kind = "plural" },
 ]
 
 [[text]]
@@ -23685,7 +23685,7 @@ forms = []
 [[text]]
 text = "Map has # additional random Suffix"
 forms = [
-    { form = "Map has # additional random Suffixes", kind = "other" },
+    { form = "Map has # additional random Suffixes", kind = "plural" },
 ]
 
 [[text]]
@@ -23753,7 +23753,7 @@ forms = []
 [[text]]
 text = "Map has # additional random Prefix"
 forms = [
-    { form = "Map has # additional random Prefixes", kind = "other" },
+    { form = "Map has # additional random Prefixes", kind = "plural" },
 ]
 
 [[text]]

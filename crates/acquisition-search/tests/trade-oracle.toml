@@ -69,7 +69,7 @@ cites = "the site files `No Physical Damage` under the id of `#% increased Physi
 key = "displayed-forms"
 home = "ruling"
 row = "stat.text.forms"
-cites = "the site files a stat's other displays under its id: an elided 100 % (`Trigger Commandment of Ire when Hit`, met at `min` 100, t10, t11), `an` for one (`Projectiles Pierce an additional Target`, met at 1..1, t12), a plural (`… for 4 seconds`, t27, t29); the owner, 2026-10-16, on the sitting's findings: \"I accept all your recommendations.\" Built at 7e (reference/trade-forms-v1.toml): presence over every form and a plural summed, t11, t27 and t29 matched; a numberless form under a bound ambiguous by its row, never an alternative computed from the bound. A plural the forms table's reader misses is such a form: `# Added Passive Skills are Jewel Sockets` at 1..1 fetched ten cluster jewels each displaying `1 Added Passive Skill is a Jewel Socket` (zf09, the sitting of 2026-11-24), which the table calls `other`, and at `min` 2 only the plural (zf11): the site reads the singular's 1 under a bound (T45, #318)"
+cites = "the site files a stat's other displays under its id: an elided 100 % (`Trigger Commandment of Ire when Hit`, met at `min` 100, t10, t11), `an` for one (`Projectiles Pierce an additional Target`, met at 1..1, t12), a plural (`… for 4 seconds`, t27, t29); the owner, 2026-10-16, on the sitting's findings: \"I accept all your recommendations.\" Built at 7e (reference/trade-forms-v1.toml): presence over every form and a plural summed, t11, t27, t29 and zf09 (T45) matched; a numberless form under a bound ambiguous by its row, never an alternative computed from the bound."
 
 [[finding]]
 key = "map-tier-unnamed"
@@ -485,10 +485,3 @@ items = [7]
 outcome = "missed"
 clauses = ["1"]
 finding = "unidentified-name"
-
-[[row]]
-search = "zf09"
-items = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
-outcome = "missed"
-clauses = ["2"]
-finding = "displayed-forms"
