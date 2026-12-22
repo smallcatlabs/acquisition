@@ -1,4 +1,5 @@
-//! `auth`: the login flow and `auth status`'s text.
+//! `auth`: the login flow and `auth status`'s text; and `accounts
+//! forget`, a login's undoing.
 //!
 //! Rulings: `decisions/frontends.md`; the cross-cutting ones are `AGENTS.md`'s.
 
@@ -6,7 +7,7 @@ use std::io::Write as _;
 use std::time::Duration;
 
 use acquisition_loopback::open_browser;
-use acquisition_protocol::protocol::Response;
+use acquisition_protocol::protocol::{KeyringOutcome, Response};
 use acquisition_protocol::provider::GGG;
 use acquisition_verbs::login::{self as flow, Standing};
 use anyhow::{Result, bail};
@@ -70,6 +71,43 @@ pub(crate) async fn login(cx: &Ctx, no_browser: bool, json: bool) -> Result<()> 
             eprintln!("{}", flow::unopened_note(&user, &refused));
         }
         return Ok(());
+    }
+}
+
+/// C237 (a person forgets an account): the account picked at the door, an
+/// entry no request can name among those refused there, before a daemon is
+/// reached (C3); then the verbs' forget and what still stands.
+pub(crate) async fn forget(cx: &Ctx, json: bool) -> Result<()> {
+    let account = cx.account()?;
+    account.id()?;
+    let mut client = connect(cx).await?;
+    let forgotten = flow::forget(&account, &mut client).await?;
+    if json {
+        println!("{}", serde_json::to_string_pretty(&forgotten)?);
+        return Ok(());
+    }
+    let file = |path: &Option<std::path::PathBuf>| match path {
+        Some(path) => path.display().to_string(),
+        None => "none in this store".to_string(),
+    };
+    println!(
+        "forgot {} ({}): no longer listed on this computer, and nothing it held was deleted\n  \
+         its items and their history: {}\n  its prices and sync policy: {}\n\
+         it is listed again, over these files, when it signs in again",
+        forgotten.forgot.username,
+        keyring_said(forgotten.keyring),
+        file(&forgotten.kept.facts),
+        file(&forgotten.kept.intent),
+    );
+    Ok(())
+}
+
+/// What a logout or a forget says the keyring did (C144).
+pub(crate) fn keyring_said(keyring: KeyringOutcome) -> &'static str {
+    match keyring {
+        KeyringOutcome::Cleared => "keyring entry cleared",
+        KeyringOutcome::Off => "keyring off, nothing cleared",
+        KeyringOutcome::Failed => "the keyring entry could not be cleared",
     }
 }
 

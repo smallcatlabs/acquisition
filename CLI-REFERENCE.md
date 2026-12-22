@@ -16,7 +16,7 @@ Commands:
   characters    List characters on the logged-in account. The route's first use in a daemon's life sends one HEAD before its request, not counted; when its answer reports the rate limit, it teaches the policy and the account's current counters
   character     Fetch one character with its equipment and inventory
   leagues       List the account's leagues: one a line, with its realm, its category and when it started (`--json`: GGG's answer whole). A new league is listed here the day it opens. `--stored` reads the list last fetched instead, with no daemon: the newest start first, each league beside when it started, whether the sync policy names it and what the store holds of it, ten unless `--expand`
-  accounts      Accounts this machine has logged into (the store's index; no daemon): ten, --expand every one, the count of all of them beside. `--json` is one document: `provider`, `total`, `accounts` (the listed) and `left_out`
+  accounts      Accounts this machine has logged into (the store's index; no daemon): ten, --expand every one, the count of all of them beside. `--json` is one document: `provider`, `total`, `accounts` (the listed) and `left_out`. `acq accounts forget` stops listing one
   tabs          Tabs of a league, from the shared store (no daemon round-trip): the counts first, then every tab with its type, items, age and id. A league of more than ten tabs is counted by type with its ten largest tabs instead; --limit lists more or fewer, --expand every one. --type and --never-fetched select the tabs listed — the never fetched of one type by name, which a refresh takes — under the league's counts. `--json` is the same document: the counts, `by_type`, and `rows`, the tabs listed, with `left_out` counting the rest
   search        Search the items the store holds (no daemon): a query over every live item of one realm, answered with the canonical query, the scope searched, the total, and the rows with the lines the query touched — then each term's counts over the scope, matched, failed, lacked, undecided, and the basis. Every count has a route: the command that returns exactly its members, printed where a next step hangs on it and every one under `--routes`. `--json` is the answer whole, in the same order, the query as text and as tree, a count's request where its route is printed; a failure is `{"error", "kind"}`, with `readings` where the query could be read otherwise and `offers`, each `{request, says}`, where a way on is a request `--request` reads. `--describe` prints the language, and what this build refuses by name
   show          One item as the search derives it, live or removed (no daemon): its fields, its place, every line with its kind, template and numbers, and what could not be read; `--json` the same, structured. `--body` adds the body as the store holds it, which is still there when deriving could not read it
@@ -165,12 +165,27 @@ Options:
 ## `acq accounts`
 
 ```text
-Accounts this machine has logged into (the store's index; no daemon): ten, --expand every one, the count of all of them beside. `--json` is one document: `provider`, `total`, `accounts` (the listed) and `left_out`
+Accounts this machine has logged into (the store's index; no daemon): ten, --expand every one, the count of all of them beside. `--json` is one document: `provider`, `total`, `accounts` (the listed) and `left_out`. `acq accounts forget` stops listing one
 
-Usage: acq accounts [OPTIONS]
+Usage: acq accounts [OPTIONS] [COMMAND]
+
+Commands:
+  forget  Stop listing an account on this computer: it is logged out as `acq auth logout` does, its keyring entry cleared, and it leaves the list, so a verb or a window that names no account no longer has to choose it. `--account` names it; with none, the sole account known. No file of the account is deleted: its items and their history, its prices and its sync policy stay in the files the answer names, and it is listed again, over these files, when it signs in again. A keyring turned off (`ACQ_NO_KEYRING`) clears nothing and says so; the account still leaves the list. A clear the keyring refuses is a failure that leaves the account logged out and listed, and prints the command that tries again; an account index that cannot be written is one too, which says how to see whether the account is still listed. `--json`: `forgot` (`username`, `uuid`); `keyring` — `cleared`, or `off`, the keyring turned off and nothing cleared; and `kept`, the path of each file that stands: `facts`, the items and their history, and `intent`, the prices and the sync policy, null for one the store does not have. On a failure, the error document
+  help    Print this message or the help of the given subcommand(s)
 
 Options:
       --expand             List every account
+  -h, --help               Print help
+```
+
+## `acq accounts forget`
+
+```text
+Stop listing an account on this computer: it is logged out as `acq auth logout` does, its keyring entry cleared, and it leaves the list, so a verb or a window that names no account no longer has to choose it. `--account` names it; with none, the sole account known. No file of the account is deleted: its items and their history, its prices and its sync policy stay in the files the answer names, and it is listed again, over these files, when it signs in again. A keyring turned off (`ACQ_NO_KEYRING`) clears nothing and says so; the account still leaves the list. A clear the keyring refuses is a failure that leaves the account logged out and listed, and prints the command that tries again; an account index that cannot be written is one too, which says how to see whether the account is still listed. `--json`: `forgot` (`username`, `uuid`); `keyring` — `cleared`, or `off`, the keyring turned off and nothing cleared; and `kept`, the path of each file that stands: `facts`, the items and their history, and `intent`, the prices and the sync policy, null for one the store does not have. On a failure, the error document
+
+Usage: acq accounts forget [OPTIONS]
+
+Options:
   -h, --help               Print help
 ```
 

@@ -383,6 +383,75 @@ fn accounts_json_is_the_layers_document_and_the_text_counts_what_it_left_out() {
     );
 }
 
+/// C237 (a person forgets an account), as the terminal says it, one golden
+/// and none of the store's work, which the verbs' tests hold: over several
+/// accounts the bare command prints a line that forgets each; an entry no
+/// request can name is refused; neither starts a daemon. A forget names
+/// the files that stand and the one the store never had, as text and as
+/// `--json`, and the name asked again is refused.
+#[test]
+fn accounts_forget_says_who_was_forgotten_and_which_files_stand() {
+    let scratch = harness::scratch("forget");
+    let base = scratch.0.clone();
+    let mock = world(&base.join("store"), |_, _| {});
+    let mut index = Index::load(&mock).unwrap();
+    index
+        .record_login("Bob#5678", "u-bob", false, harness::now())
+        .unwrap();
+    // an entry a build before ids wrote, which none writes now
+    let path = acquisition_store::index::index_path(&mock);
+    let mut doc: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    let old = json!({ "username": "Old#9", "last_login": 1, "persisted": false });
+    doc["accounts"].as_array_mut().unwrap().push(old);
+    std::fs::write(&path, doc.to_string()).unwrap();
+    // the first's store has facts and no intent, the second's the reverse
+    let facts = account_path(&mock, USER);
+    let intent = acquisition_store::annotations_path(&mock, "u-bob");
+    drop(acquisition_store::Annotations::open_for(&mock, "u-bob").unwrap());
+
+    let mut t = harness::Transcript::new(&base);
+    let forget = ["accounts", "forget"];
+    let as_one = |name| ["--account", name, "accounts", "forget"];
+    t.run(
+        &forget,
+        &[
+            "3 accounts are known and one is to be picked",
+            "  `acq --account 'Alice#1234' accounts forget`\n",
+            "  `acq --account 'Bob#5678' accounts forget`\n",
+        ],
+    );
+    t.run(&as_one("Old#9"), &["account Old#9 is not logged in"]);
+    assert!(harness::no_daemon_appeared(&base), "a refusal started one");
+
+    let (_daemon, _pid) = harness::start_daemon(&base);
+    let out = t.run(
+        &as_one(USER),
+        &[
+            "forgot Alice#1234 (keyring off, nothing cleared): no longer listed on this computer, and nothing it held was deleted\n",
+            "\n  its items and their history: ",
+            "  its prices and sync policy: none in this store\n",
+            "it is listed again, over these files, when it signs in again\n",
+        ],
+    );
+    let named = format!(" history: {}\n", facts.display());
+    assert!(harness::text(&out).contains(&named), "{out:?}");
+    t.run(
+        &as_one(USER),
+        &["no account listed here is named `Alice#1234`"],
+    );
+    let args = [&["--json"][..], &as_one("Bob#5678")].concat();
+    assert_eq!(
+        sole_json(&harness::acq(&base, &args)),
+        json!({
+            "forgot": { "username": "Bob#5678", "uuid": "u-bob" },
+            "keyring": "off",
+            "kept": { "facts": null, "intent": intent },
+        })
+    );
+    assert!(facts.exists() && intent.exists());
+    golden(file!(), "accounts_forget", &t);
+}
+
 /// The one test clock: two runs in one test read one instant, the
 /// harness's, so a stored time's age is the same words in both and their
 /// documents compare whole, never with the ages set aside. The time sits

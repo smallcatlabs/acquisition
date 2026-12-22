@@ -136,8 +136,10 @@ pub(crate) enum Cmd {
     /// Accounts this machine has logged into (the store's index; no
     /// daemon): ten, --expand every one, the count of all of them beside.
     /// `--json` is one document: `provider`, `total`, `accounts` (the
-    /// listed) and `left_out`.
+    /// listed) and `left_out`. `acq accounts forget` stops listing one.
     Accounts {
+        #[command(subcommand)]
+        cmd: Option<AccountsCmd>,
         /// List every account.
         #[arg(long)]
         expand: bool,
@@ -1000,6 +1002,29 @@ pub(crate) enum AuthCmd {
     /// `unknown`, an older daemon that did not say. On a failure, the
     /// error document.
     Logout,
+}
+
+#[derive(Subcommand)]
+pub(crate) enum AccountsCmd {
+    /// Stop listing an account on this computer: it is logged out as `acq
+    /// auth logout` does, its keyring entry cleared, and it leaves the
+    /// list, so a verb or a window that names no account no longer has to
+    /// choose it. `--account` names it; with none, the sole account known.
+    /// No file of the account is deleted: its items and their history, its
+    /// prices and its sync policy stay in the files the answer names, and
+    /// it is listed again, over these files, when it signs in again. A
+    /// keyring turned off (`ACQ_NO_KEYRING`) clears nothing and says so;
+    /// the account still leaves the list. A clear the keyring refuses is a
+    /// failure that leaves the account logged out and listed, and prints
+    /// the command that tries again; an account index that cannot be
+    /// written is one too, which says how to see whether the account is
+    /// still listed.
+    /// `--json`: `forgot` (`username`, `uuid`); `keyring` — `cleared`, or
+    /// `off`, the keyring turned off and nothing cleared; and `kept`, the
+    /// path of each file that stands: `facts`, the items and their
+    /// history, and `intent`, the prices and the sync policy, null for one
+    /// the store does not have. On a failure, the error document.
+    Forget,
 }
 
 #[derive(Subcommand)]

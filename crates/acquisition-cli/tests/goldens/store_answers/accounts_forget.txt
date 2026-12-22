@@ -1,0 +1,37 @@
+# golden store_answers/accounts_forget: acq's text, normalised (C122). Each `# holds` line is a fact checked in that command's own output; regenerate under ACQ_UPDATE_FIXTURES=1 and read the diff.
+
+$ acq accounts forget
+# holds "3 accounts are known and one is to be picked"
+# holds "  `acq --account 'Alice#1234' accounts forget`\n"
+# holds "  `acq --account 'Bob#5678' accounts forget`\n"
+--- stderr
+Error: 3 accounts are known and one is to be picked: Alice#1234, Bob#5678, Old#9; name one with --account
+  `acq --account 'Alice#1234' accounts forget`
+  `acq --account 'Bob#5678' accounts forget`
+  `acq --account 'Old#9' accounts forget`
+--- exit 1
+
+$ acq --account 'Old#9' accounts forget
+# holds "account Old#9 is not logged in"
+--- stderr
+Error: account Old#9 is not logged in: it has no recorded uuid (a login predating uuid-at-login), and a session is held by one; log in once with `acq auth` to fix it
+--- exit 1
+
+$ acq --account 'Alice#1234' accounts forget
+# holds "forgot Alice#1234 (keyring off, nothing cleared): no longer listed on this computer, and nothing it held was deleted\n"
+# holds "\n  its items and their history: "
+# holds "  its prices and sync policy: none in this store\n"
+# holds "it is listed again, over these files, when it signs in again\n"
+--- stdout
+forgot Alice#1234 (keyring off, nothing cleared): no longer listed on this computer, and nothing it held was deleted
+  its items and their history: <scratch>/store/mock/Alice_1234.db
+  its prices and sync policy: none in this store
+it is listed again, over these files, when it signs in again
+
+$ acq --account 'Alice#1234' accounts forget
+# holds "no account listed here is named `Alice#1234`"
+--- stderr
+Error: no account listed here is named `Alice#1234`; the names known: Bob#5678, Old#9 (see `acq accounts`)
+  `acq --account 'Bob#5678' accounts forget`
+  `acq --account 'Old#9' accounts forget`
+--- exit 1

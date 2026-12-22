@@ -131,7 +131,8 @@ account for as long as it is open, and its bar names it. With no
 account on this computer, or with several and none named by
 `--account`, the window opens on Sign in and shows the first account
 that signs in; with several that is a new login at each start, in place
-of the one that account had. A login as another account says so and
+of the one that account had. `acq accounts forget` stops listing an
+account that is not used here. A login as another account says so and
 leaves the window as it was. An account whose prices and sync policy
 are not found in the store opens on Sign in too: signing in starts them
 empty, so put a backup back first if you have one.
@@ -224,6 +225,7 @@ acq <verb> --help   # every verb's reference
 acq auth [--no-browser]   # log in on GGG's page
 acq auth status | check | logout   # live sessions, or with no daemon what one would restore; token check; logout
 acq accounts [--expand]   # accounts this machine has logged into, ten and their count (no daemon)
+acq accounts forget --account <name>   # stop listing one: logged out, none of its files deleted, listed again when it signs in again
 
 # jobs: fetched through the daemon, which starts on demand; a route's first use, but profile's and leagues', sends a HEAD first, which teaches its limits when its answer reports them
 acq profile   # profile

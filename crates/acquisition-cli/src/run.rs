@@ -14,9 +14,10 @@ use acquisition_verbs::{Account, DaemonReport, Fault, Frontend, Job, Jobs};
 use anyhow::{Result, bail};
 use serde_json::json;
 
-use crate::auth_cmd::{login, print_auth};
+use crate::auth_cmd::{forget, keyring_said, login, print_auth};
 use crate::cli::{
-    AuthCmd, Cli, Cmd, DaemonCmd, PolicyCmd, PriceCmd, ReferenceCmd, SavedCmd, ShopCmd, StoreCmd,
+    AccountsCmd, AuthCmd, Cli, Cmd, DaemonCmd, PolicyCmd, PriceCmd, ReferenceCmd, SavedCmd,
+    ShopCmd, StoreCmd,
 };
 use crate::daemon_cmd::daemon_text;
 use crate::jobs_cmd::{
@@ -159,11 +160,7 @@ pub(crate) async fn run(cli: Cli) -> Result<()> {
                     // ack carries none: unknown, and said so.
                     Response::Ack { keyring } => {
                         let (word, said) = match keyring {
-                            Some(KeyringOutcome::Cleared) => ("cleared", "keyring entry cleared"),
-                            Some(KeyringOutcome::Off) => ("off", "keyring off, nothing cleared"),
-                            Some(KeyringOutcome::Failed) => {
-                                ("failed", "the keyring entry could not be cleared")
-                            }
+                            Some(keyring) => (keyring.as_str(), keyring_said(keyring)),
                             None => ("unknown", "the daemon did not say what the keyring did"),
                         };
                         let failed = keyring == Some(KeyringOutcome::Failed);
@@ -259,7 +256,10 @@ pub(crate) async fn run(cli: Cli) -> Result<()> {
                 _ => print_outcome(&result, false, true),
             }
         }
-        Cmd::Accounts { expand } => store_cmd::accounts(cx, expand, cli.json),
+        Cmd::Accounts { cmd, expand } => match cmd {
+            None => store_cmd::accounts(cx, expand, cli.json),
+            Some(AccountsCmd::Forget) => forget(cx, cli.json).await,
+        },
         Cmd::Tabs {
             league,
             realm,
