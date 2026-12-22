@@ -1067,8 +1067,9 @@ def run(a):
         sys.exit("*** name a stash tab and a character: --tab <id> --character <name>")
     env = dict(os.environ)
     if not a.mock:
-        for v in mock_world.leftovers(env):
-            sys.exit(f"*** {v} is set in this shell; unset it (the live-run skill, \"Before\")")
+        left = mock_world.leftovers(env)
+        if left:
+            sys.exit(f"*** {' '.join(left)} is set in this shell; unset it (the live-run skill, \"Before\")")
         if not (sys.stdin.isatty() and sys.stderr.isatty()):
             sys.exit("*** a live run is started from a terminal, by the owner")
         # The tree's build defaults to the mock and a world in the tree (C88): a live run names the real

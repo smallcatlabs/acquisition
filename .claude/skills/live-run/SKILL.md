@@ -133,7 +133,7 @@ deterministic tests against the mock (`daemon/tests/rails.rs`).
 
 ## Before
 
-1. `left=$(python3 -I tools/mock_world.py leftovers) && unset $(echo $left)`
+1. `left=$(python3 -I tools/mock_world.py leftovers) && { [ -z "$left" ] || unset $(echo $left); }`
    (every `ACQ_*` this shell holds but the ones a live run is meant to
    have; an error means nothing was unset, so stop there):
    the shell you were launched from may still export a previous run's
