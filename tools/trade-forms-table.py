@@ -57,9 +57,13 @@ Rules, each a reading of the export and never a judgment (C106):
      translation (search/repoe/data/trade-unjoined.toml): every text of the
      stat table the export joins nowhere though a string of an entry that
      joins no trade id, its markup reduced, is the text. The export's join
-     is its own and is not redone here (3.30.0.2.2 gives
-     `trade_stats` null for an entry whose strings carry markup); a pin
-     whose export joins them again empties the file by regeneration.
+     is its own, by text against the site's, and is not redone here. It
+     leaves a stat the game writes only below nothing: one string, its
+     number shown `+#` through `negate` (`Prevent {0}% of Reflected Damage
+     during Effect`, the site's `Prevent +#% …`). And a pin's join may
+     leave more (3.30.0.2.2 gave `trade_stats` null for an entry whose
+     strings carry markup). A regeneration at a pin whose export joins a
+     text takes it off the file.
 """
 
 import json
@@ -299,8 +303,8 @@ generated_by = "tools/trade-forms-table.py"
         "# The stat table's texts the PoE1 export at its pin leaves unjoined though a string of an entry\n"
         "# joining no trade id, its markup reduced, is the text (tools/trade-forms-table.py, rule 5;\n"
         "# #276). Never read by the translation: the hand rules stand for these texts. Read by\n"
-        "# tests/trade_forms.rs, which counts the captured lines it leaves unmet; a pin whose export\n"
-        "# joins them again empties this file by regeneration.\n\n"
+        "# tests/trade_forms.rs, which counts the captured lines it leaves unmet; a regeneration at a\n"
+        "# pin whose export joins a text takes it off this file.\n\n"
         f"source = {toml_str(f'the PoE1 export at poe1 {pin} ({game}), data/stat_translations.json, beside the stat table of {stats_version}')}\n"
         f"game = {toml_str(game)}\n"
         'generated_by = "tools/trade-forms-table.py"\n'

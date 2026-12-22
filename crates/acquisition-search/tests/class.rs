@@ -101,10 +101,10 @@ fn c106_the_shipped_table_is_what_the_generator_measured() {
     assert_eq!(t.version(), CLASS_TABLE_VERSION);
     assert_eq!(t.realms(), ["pc", "xbox", "sony"]);
     assert_eq!(t.names().len(), 83);
-    assert_eq!(t.rows(), 5080);
+    assert_eq!(t.rows(), 5082);
     assert_eq!(t.shared().len(), 33);
-    assert!(t.source().contains("52980e52"));
-    assert_eq!(t.game(), "3.30.0.2.2");
+    assert!(t.source().contains("df587d90"));
+    assert_eq!(t.game(), "3.30.0.6");
     // the game's own names, plural, as the clipboard prints them
     for name in [
         "Rings",

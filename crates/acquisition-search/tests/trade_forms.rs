@@ -34,11 +34,10 @@ const UNJOINED: &str = include_str!("../../../search/repoe/data/trade-unjoined.t
 
 /// The choice before 7e: the shipped table loads at its version and the
 /// stat table's date; over the stat table's distinct texts, the game's
-/// forms reach 2,589 of the 6,327 the export joins, and the rules the texts
-/// it joins nowhere — the opposite words 610, `#% chance to` 129, `have #%
-/// chance to` 196, `have a` 24 — and the rows 15 (at the captures and the
-/// export of 3.30: the export joins fewer of the site's ids, so the rules
-/// reach more); and the refusals are exactly what the walk finds: 6 forms
+/// forms reach 2,711 of the 6,639 the export joins, and the rules the texts
+/// it joins nowhere — the opposite words 596, `#% chance to` 22, `have #%
+/// chance to` 189, `have a` 22 — and the rows 13; and the refusals are
+/// exactly what the walk finds: 6 forms
 /// of the game's that are listed texts, 1 a row's, 5 by `have #% chance to`
 /// and 2 by `have a`, none by `#% chance to` and no text a rule meets with
 /// both words of a pair.
@@ -52,12 +51,12 @@ fn the_choice_before_7e_every_collision_is_refused_by_name() {
     assert_eq!(
         reach,
         [
-            ("opposite", 610),
-            ("chance", 129),
-            ("have", 196),
-            ("have_a", 24),
-            ("game", 2589),
-            ("form", 15)
+            ("opposite", 596),
+            ("chance", 22),
+            ("have", 189),
+            ("have_a", 22),
+            ("game", 2711),
+            ("form", 13)
         ]
     );
     let refused: BTreeSet<(String, String, Option<String>)> = table
@@ -361,10 +360,9 @@ fn the_game_s_forms_stand_where_the_export_joins_and_the_rules_where_it_does_not
 /// under the 98 stats whose site text moved between the captures of
 /// 2026-09-12 and 2026-11-17, counted apart and never held. x01 and x03's
 /// twenty Blight-ravaged maps are met, since a written digit is a number of
-/// the line. A line under a stat the export at 3.30.0.2.2 stopped joining
-/// is held like any other: where the export's form is gone the captures'
-/// is a row of the hand table (n07's and u055's plurals), and a line no
-/// form meets is counted apart by the stat, none today.
+/// the line. A line under a text the export leaves unjoined is held like
+/// any other, and one no form meets is counted apart by its stat, none
+/// today.
 #[test]
 fn the_choice_before_7e_every_captured_line_is_met_by_its_ids_presence() {
     let bodies: Value = serde_json::from_str(BODIES).unwrap();
@@ -375,9 +373,9 @@ fn the_choice_before_7e_every_captured_line_is_met_by_its_ids_presence() {
     // translation gives, counted apart and never held
     let moved_at_330 = stats_moved_at_330();
     let (mut moved, mut moved_ids) = (0, BTreeSet::new());
-    // the texts the export stopped joining at 3.30.0.2.2: their
-    // forms are the hand rules' until a pin's export joins them again, so
-    // a captured line met by none of them is counted apart, never held
+    // the texts the export leaves unjoined: their forms are the hand
+    // rules', so a captured line met by none of them is counted apart,
+    // never held
     let unjoined: Value = toml::from_str(UNJOINED).unwrap();
     let unjoined: BTreeSet<&str> = unjoined["texts"]
         .as_array()
@@ -385,7 +383,7 @@ fn the_choice_before_7e_every_captured_line_is_met_by_its_ids_presence() {
         .iter()
         .map(|t| t.as_str().unwrap())
         .collect();
-    assert_eq!(unjoined.len(), 318, "the texts the export leaves unjoined");
+    assert_eq!(unjoined.len(), 6, "the texts the export leaves unjoined");
     let (mut gap, mut gap_ids) = (0, BTreeSet::new());
     let table = stats::table().unwrap();
     for group in ["searches", "census"] {
@@ -474,7 +472,7 @@ fn the_choice_before_7e_every_captured_line_is_met_by_its_ids_presence() {
     assert_eq!(
         gap_ids.len(),
         0,
-        "the stats the export stopped joining: {gap_ids:?}"
+        "the stats the export leaves unjoined: {gap_ids:?}"
     );
     assert_eq!(
         (lines, moved, gap, met, unsupported, refused),

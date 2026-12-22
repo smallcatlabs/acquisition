@@ -986,7 +986,7 @@ mod tests {
         // a sum less its forms below nothing (`translate::stat_value`), a
         // line of either word its value: every stat of those categories
         // whose text leaves one number open and has such a form
-        assert_eq!(below, 3_103);
+        assert_eq!(below, 3_105);
         assert!(
             wrong.is_empty(),
             "{} of {checked} lines name another value than their stat's:\n{}",

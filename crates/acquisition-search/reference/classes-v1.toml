@@ -16,15 +16,15 @@
 # 46 listed base types the trade-query capture holds (search/repoe/README.md,
 # F3); the item-filter documentation names no vocabulary (item-filter S93).
 #
-# Measured at generation: 83 classes, 5080 rows, 33 names under
+# Measured at generation: 83 classes, 5082 rows, 33 names under
 # more than one class, 227 names from gems.json (transfigured gems),
 # 328 names a size word gives (Viscera: Lesser, Greater);
 # skipped: 40 class with no display name, 420 no name.
 
 version = 1
 realms = ["pc", "xbox", "sony"]
-source = "RePoE poe1 export @ 52980e52 (game 3.30.0.2.2): base_items.json, item_classes.json, gems.json; the owner’s clone, search/repoe/MANIFEST.md, SURFACES.md"
-game = "3.30.0.2.2"
+source = "RePoE poe1 export @ df587d90 (game 3.30.0.6): base_items.json, item_classes.json, gems.json; the owner’s clone, search/repoe/MANIFEST.md, SURFACES.md"
+game = "3.30.0.6"
 generated_by = "tools/class-table.py"
 
 [[class]]
@@ -4152,6 +4152,7 @@ bases = [
   "Orb of Transmutation",
   "Orb of Unmaking",
   "Orb of Unravelling",
+  "Originator's Exalted Orb",
   "Otherworldly Scouting Report",
   "Perandus Coin",
   "Portal Scroll",
@@ -4162,6 +4163,7 @@ bases = [
   "Primal Wisps",
   "Prime Regrading Lens",
   "Prime Sextant",
+  "Primordial Exalted Orb",
   "Prismatic Catalyst",
   "Prismatic Fossil",
   "Prismatic Oil",
