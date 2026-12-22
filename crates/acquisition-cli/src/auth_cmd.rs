@@ -55,7 +55,7 @@ pub(crate) async fn login(cx: &Ctx, no_browser: bool, json: bool) -> Result<()> 
                 status,
             } => (user, keyring, status),
         };
-        let unopened = cx.frontend.open_once(&user).err();
+        let unopened = cx.frontend.open_once(&user, None).err();
         if json {
             print_auth(&status, true)?;
         } else {

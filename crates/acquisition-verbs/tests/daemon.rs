@@ -1025,6 +1025,10 @@ async fn a_windows_login_at_each_state() {
     for left in acquisition_store::backup::standing(&file) {
         std::fs::remove_file(left).expect("removing the file");
     }
+    opens.push((
+        "opened over several accounts, one with no file of prices",
+        on_sign_in(&window),
+    ));
     std::fs::write(&file, [b'x'; 4096]).expect("a file that is no store");
     for (name, shows) in [
         ("signed in, its files not opened", None),
@@ -1075,6 +1079,11 @@ async fn a_windows_login_at_each_state() {
     assert!(opens[0].1.ends_with("click Sign in"));
     assert!(opens[1].1.contains("of alice were not found") && opens[1].1.contains("empty"));
     assert!(opens[2].1.contains("alice, bob") && opens[2].1.ends_with("click Sign in"));
+    let lost = &opens[3].1;
+    assert!(
+        lost.contains("of bob were not found") && !lost.contains("of alice"),
+        "{lost}"
+    );
     for (name, user, another, opened) in [
         ("signed in", "alice", false, true),
         ("signed in as another", "bob", true, true),

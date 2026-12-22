@@ -395,6 +395,23 @@ impl Frontend {
         }
     }
 
+    /// The account whose id is `id`, by the index's ids alone: a name that
+    /// reads as an id is never met ([`Frontend::account`] matches both).
+    pub(crate) fn account_by_id(&self, id: &str) -> Result<Account, Fault> {
+        let index = self.index()?;
+        let Some(entry) = index.by_id(id) else {
+            return Err(Fault::UnknownAccount {
+                selector: id.to_string(),
+                known: self.accounts()?.accounts,
+            });
+        };
+        Ok(Account {
+            frontend: self.clone(),
+            entry: entry.clone(),
+            selector: index.selector(entry).unwrap_or_else(|| Selector::typed(id)),
+        })
+    }
+
     /// C10 and C13: the use door under this frontend's [`Door`]. A human
     /// door and a window's spawn and replace; an agent door spawns and
     /// never replaces. Absence this door may not fill is

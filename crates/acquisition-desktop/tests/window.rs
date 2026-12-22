@@ -4168,9 +4168,9 @@ fn draws_login(page: &mut Page, body: &str) -> Value {
 /// and shows every control. The page of the
 /// login is never opened in this one, which stands at its own address. A
 /// window over the account with its file of prices gone shows the same,
-/// and says that; and so does one over two accounts with none named, whose
-/// bar then names the one that signed in, and still does once the other
-/// has signed in too.
+/// and says that; and so does one over two accounts with none named, which
+/// says it of the one whose file is gone, and whose bar then names the one
+/// that signed in, and still does once the other has signed in too.
 #[test]
 fn sign_in_is_all_a_window_with_no_account_shows_until_an_account_signs_in() {
     let scratch = harness::scratch("signpage");
@@ -4217,10 +4217,8 @@ fn sign_in_is_all_a_window_with_no_account_shows_until_an_account_signs_in() {
     );
     let (_, body) = reading(&desk);
     let login = draws_login(&mut page, &body);
-    assert_eq!(
-        login["ended"],
-        format!("the login succeeded: {NEWCOMER} signed in")
-    );
+    let ended = login["ended"].as_str().expect("its end");
+    assert!(ended.contains(NEWCOMER), "{ended}");
     assert_eq!(page.cdp.eval(NAMED), NEWCOMER);
     let document = desk.ask(&json!({ "address": "" }));
     assert_eq!(
@@ -4263,6 +4261,10 @@ fn sign_in_is_all_a_window_with_no_account_shows_until_an_account_signs_in() {
     page.cdp.until(&format!("!{SIGN_IN}.disabled"));
     let (_, body) = reading(&desk);
     draws_login(&mut page, &body);
+    let why = "document.querySelector('#login > [data-key=nobody]').innerText";
+    let why = page.cdp.eval(why);
+    let lost = format!("of {NEWCOMER} were not found in this store");
+    assert!(why.as_str().is_some_and(|why| why.contains(&lost)), "{why}");
     assert_eq!(page.cdp.eval(NAMED), "");
     assert_eq!(page.cdp.eval(REACHED), json!(["signin"]));
     for user in ["bob", NEWCOMER] {

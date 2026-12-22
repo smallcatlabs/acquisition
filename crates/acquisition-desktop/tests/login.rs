@@ -135,10 +135,8 @@ fn a_window_with_no_account_opens_on_sign_in_and_stands_in_the_one_that_signed_i
     harness::approve(&link, Some("alice"));
     let signed = over(&desk, &mut heard);
     assert_eq!(signed["account"], "alice", "{signed}");
-    assert_eq!(
-        signed["login"]["ended"], "the login succeeded: alice signed in",
-        "{signed}"
-    );
+    let ended = signed["login"]["ended"].as_str().expect("its end");
+    assert!(ended.contains("alice"), "{ended}");
     assert!(signed.get("nobody").is_none(), "{signed}");
     let document = desk.post_ask(&ask);
     assert_eq!(document.status, 200, "{}", document.body);

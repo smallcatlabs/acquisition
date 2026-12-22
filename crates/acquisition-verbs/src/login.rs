@@ -115,15 +115,18 @@ impl Standing {
 }
 
 impl Frontend {
-    /// Where a login ends, the account it logged in, by the name or the id
-    /// in the login's own answer, opened once through the writing door,
+    /// Where a login ends, the account it logged in, by the id in the
+    /// login's own answer or, where that gave none, by the name, opened once through the writing door,
     /// which makes each of its two files that is missing (#480): the
     /// daemon's login makes the facts file with its profile and not the
     /// file of prices and the sync policy, and a reader (the desktop
     /// window) makes neither, so a login alone would leave a reader
     /// refused. Every login ends here, so this is the one place it is made.
-    pub fn open_once(&self, user: &str) -> Result<Account, Fault> {
-        let account = self.account(Some(user))?;
+    pub fn open_once(&self, user: &str, id: Option<&str>) -> Result<Account, Fault> {
+        let account = match id {
+            Some(id) => self.account_by_id(id)?,
+            None => self.account(Some(user))?,
+        };
         account.open()?;
         Ok(account)
     }
@@ -145,7 +148,15 @@ impl Frontend {
                 return Ok(Opens::OnSignIn(NoAccount::Empty(none)));
             }
             (Err(Fault::AmbiguousAccount { candidates }), None) => {
-                return Ok(Opens::OnSignIn(NoAccount::Several(candidates)));
+                let unmade = candidates.iter().filter(|row| {
+                    let file = row.uuid.as_deref();
+                    let file = file.map(|id| acquisition_store::annotations_path(&self.dir(), id));
+                    file.is_some_and(|f| matches!(acquisition_store::file_stands(&f), Ok(false)))
+                });
+                return Ok(Opens::OnSignIn(NoAccount::Several {
+                    unmade: unmade.map(|row| row.username.clone()).collect(),
+                    accounts: candidates,
+                }));
             }
             (Err(Fault::NoAccounts { .. }), Some(named)) => {
                 return Err(Fault::UnknownAccount {
@@ -215,7 +226,11 @@ pub enum NoAccount {
     /// The store holds no account: [`Fault::NoAccounts`].
     Empty(Fault),
     /// The store holds several, and none was named.
-    Several(Vec<AccountRow>),
+    Several {
+        accounts: Vec<AccountRow>,
+        /// Those whose file of prices and sync policy is missing.
+        unmade: Vec<String>,
+    },
     /// The account's file of prices and sync policy is missing.
     Unmade { user: String },
 }
@@ -227,22 +242,29 @@ impl NoAccount {
             let way = spelling.login();
             way.map(|way| format!("; {way}{then}")).unwrap_or_default()
         };
+        // what a login as `user` does to a file that may be a lost one
+        let starts_empty = |user: &String| {
+            format!(
+                "the prices and the sync policy of {user} were not found in this store. If you \
+                 have a backup of them, put it back before signing in: signing in as {user} \
+                 starts them empty"
+            )
+        };
         match self {
             NoAccount::Empty(none) => crate::ways::fault_words(none, spelling),
-            NoAccount::Several(accounts) => format!(
-                "{} accounts are in this store: {}. This window shows the one that signs in{}",
-                accounts.len(),
-                named(accounts),
-                way("")
-            ),
-            NoAccount::Unmade { user } => {
-                let way = way(" to do that");
-                format!(
-                    "the prices and the sync policy of {user} were not found in this store. If \
-                     you have a backup of them, put it back before signing in: signing in \
-                     starts them empty{way}"
-                )
+            NoAccount::Several { accounts, unmade } => {
+                let opens = format!(
+                    "{} accounts are in this store: {}. This window shows the one that signs in{}",
+                    accounts.len(),
+                    named(accounts),
+                    way("")
+                );
+                let lines: Vec<String> = std::iter::once(opens)
+                    .chain(unmade.iter().map(starts_empty))
+                    .collect();
+                lines.join("\n")
             }
+            NoAccount::Unmade { user } => format!("{}{}", starts_empty(user), way(" to do that")),
         }
     }
 }
@@ -393,7 +415,7 @@ impl SignIn {
             }) => {
                 let id = signed_in_id(&user, *status);
                 let other = is_another(shows.and_then(|shown| shown.id().ok()), id.as_deref());
-                let opened = self.frontend.open_once(id.as_deref().unwrap_or(&user));
+                let opened = self.frontend.open_once(&user, id.as_deref());
                 let opened = match stands_in_none {
                     true => opened.and_then(WindowAccount::of).map(Some),
                     false => opened.map(|_| None),
