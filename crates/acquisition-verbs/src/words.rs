@@ -426,6 +426,49 @@ pub fn applying_line(submitted: &Submitted, plan: &RefreshPlan, now: i64, wait: 
     }
 }
 
+/// The line of a refresh found on the daemon's list, in place of its
+/// submitter's [`applying_line`]: the job, how many requests it holds, the
+/// leagues they are of, and who submitted it, as the job list names them.
+/// It says nothing of what its plan had already spent or left out, which
+/// the job does not carry.
+pub fn found_line(job: &JobInfo) -> String {
+    let count = job.params["jobs"].as_array().map_or(0, Vec::len);
+    let leagues: Vec<String> = leagues_of(job)
+        .iter()
+        .map(|(realm, league)| format!("{}{league}", realm_prefix(*realm)))
+        .collect();
+    let of = match leagues.is_empty() {
+        true => String::new(),
+        false => format!(" in {}", leagues.join(", ")),
+    };
+    format!(
+        "job {}: {}{of}, submitted by {}",
+        job.id,
+        requests(count as u64),
+        job.submitted_by
+    )
+}
+
+/// The leagues an `apply` job's requests name, each once, in their order.
+/// A character's fetch names none.
+pub(crate) fn leagues_of(job: &JobInfo) -> Vec<(Realm, String)> {
+    let mut leagues = Vec::new();
+    for request in job.params["jobs"].as_array().into_iter().flatten() {
+        let params = &request["params"];
+        let realm = match params["realm"].as_str() {
+            Some(realm) => Realm::parse(realm),
+            None => Some(Realm::Pc),
+        };
+        if let (Some(realm), Some(league)) = (realm, params["league"].as_str()) {
+            let named = (realm, league.to_string());
+            if !leagues.contains(&named) {
+                leagues.push(named);
+            }
+        }
+    }
+    leagues
+}
+
 // ---- while it waits ---------------------------------------------------------
 
 /// C216: one closure in words, at the answer's `now`: what it is over

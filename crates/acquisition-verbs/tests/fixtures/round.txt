@@ -14,11 +14,28 @@
   "report": "job 3 done: 7 requests (jobs 4–10), 7 done",
   "landed": "changed: +18 added at 4 locations since the apply started; 7 responses recorded\nleft: 7 requests more are planned now (what this apply revealed, such as a map or unique tab's substashes, what it left undone, or what went stale since)"
 }
+== started elsewhere, landed ==
+{
+  "job_id": 3,
+  "open": false,
+  "applied": "job 3: 7 requests in Standard, submitted by test:<pid>",
+  "progress": "job 3 (00000000-0000-4000-8000-000005899680): 7/7 done; submitted 0s ago, started 0s ago, finished 0s ago",
+  "report": "job 3 done: 7 requests (jobs 4–10), 7 done",
+  "landed": "left: Update says what is left in Standard"
+}
 == open, read ==
 {
   "job_id": 11,
   "open": true,
   "applied": "applying 7 requests as job 11",
+  "progress": "job 11 (00000000-0000-4000-8000-000005899680): 0/7 done, 7 waiting",
+  "again": 1
+}
+== started elsewhere, open ==
+{
+  "job_id": 11,
+  "open": true,
+  "applied": "job 11: 7 requests in Standard, submitted by test:<pid>",
   "progress": "job 11 (00000000-0000-4000-8000-000005899680): 0/7 done, 7 waiting",
   "again": 1
 }
@@ -35,6 +52,14 @@
   "progress": "job 11 (00000000-0000-4000-8000-000005899680): 0/7 done, 7 cancelled; submitted 0s ago, started 0s ago, finished 0s ago",
   "report": "job 11 was cancelled",
   "landed": "changed: no items — 0 responses recorded, nothing added, changed, moved, or removed"
+}
+== started elsewhere, stopped ==
+{
+  "job_id": 11,
+  "open": false,
+  "applied": "job 11: 7 requests in Standard, submitted by test:<pid>",
+  "progress": "job 11 (00000000-0000-4000-8000-000005899680): 0/7 done, 7 cancelled; submitted 0s ago, started 0s ago, finished 0s ago",
+  "report": "job 11 was cancelled"
 }
 == over on the halt ==
 {

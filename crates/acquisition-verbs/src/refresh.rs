@@ -15,7 +15,7 @@ use acquisition_plan::{
     PlanError, PlanNotes, PlanSelection, RefreshPlan, Spent, SpentBy, SyncPolicy, apply_params_of,
     plan_notes, plan_refresh, plan_selection,
 };
-use acquisition_protocol::job::Outcome;
+use acquisition_protocol::job::{JobInfo, Outcome};
 use acquisition_protocol::protocol::{ErrorKind, ListState, QuoteJob};
 use acquisition_protocol::realm::Realm;
 use acquisition_store::{RefreshSnapshot, Selector, Status, Store};
@@ -23,8 +23,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::fault::Fault;
-use crate::frontend::Opened;
+use crate::frontend::{Frontend, Opened};
 use crate::jobs::{JobResult, Progress, Watch, result_live, submit, wait};
+use crate::refusal::Way;
 
 /// The quote attempt's bound: the plan in hand is the deliverable, and a
 /// wedged daemon or socket peer must not keep an offline plan from
@@ -1026,12 +1027,15 @@ impl Opened {
 /// never starts one, and a round that is over, or that submitted nothing,
 /// contacts none. Its job is the daemon's, which outlives the round
 /// (C27, a client that disappears leaves its jobs running).
+///
+/// One it did not submit ([`Round::found`]) is read, stopped and ended the
+/// same, and leaves out what only its submitter knows.
 pub struct Round {
-    opened: Opened,
-    plan: RefreshPlan,
-    /// What the terminal prints before it waits.
+    frontend: Frontend,
+    /// What the terminal prints before it waits; of a refresh found, the
+    /// job it is ([`crate::words::found_line`]).
     applied: String,
-    /// The job this round submitted, whatever came of it.
+    /// The round's job, whatever came of it.
     job_id: Option<u64>,
     /// While the round's job is open: what its end is said from.
     watched: Option<Watched>,
@@ -1044,13 +1048,34 @@ pub struct Round {
     report: Option<String>,
     /// This submitter's: the changes, and what is left after a success.
     landed: Option<String>,
+    /// Of a refresh found that ended in a success: what says what is left,
+    /// where it was all of one league.
+    left: Option<(Way, String)>,
 }
 
-/// What a round watching its job holds to say its end.
+/// What a round watching its job holds.
 struct Watched {
+    job_id: u64,
+    watch: Watch,
+    origin: Origin,
+}
+
+/// What a round says its end from.
+enum Origin {
+    /// The round submitted its job: what the changes and what is left are
+    /// measured from.
+    Submitted(Box<Began>),
+    /// The job was found: the way to what is left in its one league, in
+    /// words the league's name.
+    Found(Option<(Way, String)>),
+}
+
+/// What only the submitter of a job knows of it.
+struct Began {
+    opened: Opened,
+    plan: RefreshPlan,
     submitted: Submitted,
     before: Watermark,
-    watch: Watch,
 }
 
 /// The seconds to a round's next reading while its job is open, as the
@@ -1065,7 +1090,7 @@ const AGAIN_AFTER_A_FAULT: u64 = 5;
 /// draws them.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct RoundDocument {
-    /// The job this round submitted.
+    /// The job the round is of.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub job_id: Option<u64>,
     /// Whether the round still watches its job.
@@ -1083,7 +1108,8 @@ pub struct RoundDocument {
     /// The job's report and its way on.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub report: Option<String>,
-    /// What changed since the click, and after a success, what is left.
+    /// What changed since the click, and after a success, what is left;
+    /// of a refresh found, after a success, the way to what is left.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub landed: Option<String>,
     /// The seconds to the next reading, while the round is open.
@@ -1109,14 +1135,10 @@ impl crate::frontend::Account {
         let (applied, before) = opened.apply_to_land(&plan, &mut slot).await?;
         drop(slot);
         let now = acquisition_store::now();
-        let (said, watched) = match (applied, before) {
+        let (said, submitted) = match (applied, before) {
             (Apply::Submitted(submitted), Some(before)) => (
                 crate::words::applying_line(&submitted, &plan, now, ""),
-                Some(Watched {
-                    submitted,
-                    before,
-                    watch: Watch::default(),
-                }),
+                Some((submitted, before)),
             ),
             (Apply::Submitted(_), None) => {
                 return Err(Fault::Other(anyhow::anyhow!(
@@ -1145,21 +1167,82 @@ impl crate::frontend::Account {
                 (crate::words::render_nothing_to_do(&plan, now, true), None)
             }
         };
-        Ok(Round {
-            opened,
-            plan,
-            applied: said.trim_end().to_string(),
-            job_id: watched.as_ref().map(|w| w.submitted.job_id),
+        let watched = submitted.map(|(submitted, before)| Watched {
+            job_id: submitted.job_id,
+            watch: Watch::default(),
+            origin: Origin::Submitted(Box::new(Began {
+                opened,
+                plan,
+                submitted,
+                before,
+            })),
+        });
+        Ok(Round::of(
+            self.frontend.clone(),
+            said.trim_end().to_string(),
+            watched,
+        ))
+    }
+}
+
+impl Round {
+    fn of(frontend: Frontend, applied: String, watched: Option<Watched>) -> Round {
+        Round {
+            frontend,
+            applied,
+            job_id: watched.as_ref().map(|w| w.job_id),
             watched,
             progress: None,
             fault: None,
             report: None,
             landed: None,
-        })
+            left: None,
+        }
     }
-}
 
-impl Round {
+    /// The refresh `job` is, an open `apply` of `account` that this round
+    /// did not submit: another frontend's, or this one's from before it
+    /// was started again. What was already spent of its plan, what changed
+    /// since its submit and what is left are its submitter's, and the
+    /// round says none of them.
+    pub fn found(account: &crate::frontend::Account, job: &JobInfo) -> Round {
+        let leagues = crate::words::leagues_of(job);
+        let left = match leagues.as_slice() {
+            [(realm, league)] => Some((
+                Way::RefreshApply {
+                    account: account.selector.clone(),
+                    realm: *realm,
+                    league: league.clone(),
+                    plan: None,
+                    max_requests: None,
+                },
+                format!("{}{league}", crate::words::realm_prefix(*realm)),
+            )),
+            _ => None,
+        };
+        let watched = Watched {
+            job_id: job.id,
+            watch: Watch::default(),
+            origin: Origin::Found(left),
+        };
+        Round::of(
+            account.frontend.clone(),
+            crate::words::found_line(job),
+            Some(watched),
+        )
+    }
+
+    /// The job this round is of, whatever came of it; none where it
+    /// submitted nothing.
+    pub fn job_id(&self) -> Option<u64> {
+        self.job_id
+    }
+
+    /// Whether the round still watches its job.
+    pub fn open(&self) -> bool {
+        self.watched.is_some()
+    }
+
     /// One reading of the round's job, on a connection of its own that is
     /// dropped before this returns: the daemon observed, never started
     /// (C10), and the job read as the wait reads it, its progress asked.
@@ -1189,12 +1272,11 @@ impl Round {
     }
 
     async fn reading(&mut self) -> Result<(), Fault> {
-        let Some(id) = self.watched.as_ref().map(|w| w.submitted.job_id) else {
+        let Some(id) = self.watched.as_ref().map(|w| w.job_id) else {
             return Ok(());
         };
-        let frontend = self.opened.account.frontend.clone();
-        let Some(mut client) = frontend.observe().await? else {
-            let result = frontend.result_on_disk(id)?;
+        let Some(mut client) = self.frontend.observe().await? else {
+            let result = self.frontend.result_on_disk(id)?;
             return self.ended(result);
         };
         let mut line = None;
@@ -1234,26 +1316,36 @@ impl Round {
         let Some(watched) = &self.watched else {
             return Ok(());
         };
-        let landed =
-            self.opened
-                .landing(&self.plan, &watched.submitted, &watched.before, result)?;
-        let report = crate::words::job_report(&landed.result, None)
-            + &crate::words::way_on_said(&landed.result);
-        let mut said = crate::words::changes_line(&landed.store_changes, None);
-        if matches!(landed.result.outcome, Outcome::Success { .. })
-            && let Some(left) =
-                crate::words::remaining_said(landed.remaining_requests, &self.plan, None)
-        {
-            said = format!("{said}\n{left}");
-        }
+        let succeeded = matches!(result.outcome, Outcome::Success { .. });
+        let result = match &watched.origin {
+            Origin::Submitted(began) => {
+                let landed =
+                    began
+                        .opened
+                        .landing(&began.plan, &began.submitted, &began.before, result)?;
+                let mut said = crate::words::changes_line(&landed.store_changes, None);
+                if succeeded
+                    && let Some(left) =
+                        crate::words::remaining_said(landed.remaining_requests, &began.plan, None)
+                {
+                    said = format!("{said}\n{left}");
+                }
+                self.landed = Some(said);
+                landed.result
+            }
+            Origin::Found(left) => {
+                self.left = left.clone().filter(|_| succeeded);
+                result
+            }
+        };
+        let report = crate::words::job_report(&result, None) + &crate::words::way_on_said(&result);
         self.report = Some(report.trim_end().to_string());
-        self.landed = Some(said);
         self.watched = None;
         Ok(())
     }
 
     /// Stop the round's job, as `acq cancel` of it, then one reading: only
-    /// a job this round submitted that it still watches. The job ended
+    /// a job this round still watches. The job ended
     /// between the last reading and the cancel (the daemon's
     /// `wrong_state`), or no daemon running, is no fault of the stop: the
     /// reading says what stands; any other fault is the stop's, and a
@@ -1262,10 +1354,10 @@ impl Round {
     /// name another's job, a round that is over) contacts nothing and
     /// leaves the round as it stands.
     pub async fn stop(&mut self) {
-        let Some(id) = self.watched.as_ref().map(|w| w.submitted.job_id) else {
+        let Some(id) = self.watched.as_ref().map(|w| w.job_id) else {
             return;
         };
-        match self.opened.account.frontend.cancel(id).await {
+        match self.frontend.cancel(id).await {
             Ok(_) | Err(Fault::NoDaemon { .. }) => {}
             Err(Fault::Daemon(refused)) if refused.kind == ErrorKind::WrongState => {}
             Err(fault) => {
@@ -1277,7 +1369,8 @@ impl Round {
     }
 
     /// The round as it stands, all a page is handed: `spelling` makes the
-    /// fault's words alone, every other text being made with no command.
+    /// fault's words and the way to what a found refresh left, every other
+    /// text being made with no command.
     pub fn document(&self, spelling: &dyn crate::ways::Spelling) -> RoundDocument {
         let open = self.watched.is_some();
         RoundDocument {
@@ -1290,7 +1383,11 @@ impl Round {
                 .as_ref()
                 .map(|fault| crate::ways::fault_words(fault, spelling)),
             report: self.report.clone(),
-            landed: self.landed.clone(),
+            landed: self.landed.clone().or_else(|| {
+                let (way, league) = self.left.as_ref()?;
+                let way = spelling.way(way)?;
+                Some(format!("left: {way} says what is left in {league}"))
+            }),
             again: open.then_some(match self.fault {
                 Some(_) => AGAIN_AFTER_A_FAULT,
                 None => AGAIN,

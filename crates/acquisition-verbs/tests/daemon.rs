@@ -42,7 +42,9 @@ use acquisition_verbs::fault::FactsWrite;
 use acquisition_verbs::jobs::{NO_RESULT, submit, wait};
 use acquisition_verbs::refresh::{quote, quote_within};
 use acquisition_verbs::ways::fault_words;
-use acquisition_verbs::{Apply, Beside, Door, Fault, Frontend, Job, Opened, Round, RoundDocument};
+use acquisition_verbs::{
+    Apply, Beside, Door, Fault, Frontend, Job, Opened, Refreshes, Round, RoundDocument,
+};
 use harness::{
     Proc, Session, acqd_built, login_in_process, session, start_daemon_in_process,
     start_daemon_in_process_with,
@@ -456,8 +458,9 @@ const SETUP_SENDS: &str = "4";
 struct Plain;
 
 impl acquisition_verbs::ways::Spelling for Plain {
-    fn way(&self, _: &acquisition_verbs::refusal::Way) -> Option<String> {
-        None
+    fn way(&self, way: &acquisition_verbs::refusal::Way) -> Option<String> {
+        // the one way a round's own text names (a refresh found)
+        matches!(way, acquisition_verbs::refusal::Way::RefreshApply { .. }).then(|| "Update".into())
     }
 
     fn verb(&self, _: &acquisition_verbs::ways::Verb) -> String {
@@ -792,26 +795,31 @@ async fn a_daemon_exits_idle_while_a_round_that_is_over_is_read() {
     let account = frontend.account(None).unwrap();
     let mut round = account.round("pc", "Standard").await.unwrap();
     let end = to_its_end(&mut round).await;
+    exits_idle(&s, &mut daemon, async || {
+        round.read().await;
+        round.stop().await;
+        assert_eq!(round.document(&Plain), end);
+    })
+    .await;
+}
 
+/// Read by `reading` again and again, `daemon` exits by its idle exit,
+/// after at least one reading while it ran.
+async fn exits_idle(s: &Session, daemon: &mut Proc, mut reading: impl AsyncFnMut()) {
     let deadline = Instant::now() + Duration::from_secs(30);
     let mut readings = 0;
     let exit = loop {
         let running = daemon.0.try_wait().unwrap().is_none();
-        round.read().await;
-        round.stop().await;
-        assert_eq!(round.document(&Plain), end);
+        reading().await;
         if running {
             readings += 1;
         } else if readings > 0 {
             break daemon.0.try_wait().unwrap().expect("the daemon's exit");
         }
-        assert!(
-            readings > 0,
-            "the daemon left before the round that is over was read"
-        );
+        assert!(readings > 0, "the daemon left before anything was read");
         assert!(
             Instant::now() < deadline,
-            "the daemon did not exit idle while a round that is over was read"
+            "the daemon did not exit idle while a frontend that watches nothing was read"
         );
         tokio::time::sleep(Duration::from_millis(250)).await;
     };
@@ -822,6 +830,177 @@ async fn a_daemon_exits_idle_while_a_round_that_is_over_is_read() {
         said.contains("idle timeout; exiting"),
         "the daemon left by its idle exit:\n{said}"
     );
+}
+
+// ---- the refreshes a window shows, those started elsewhere too (C233) ------
+
+/// An apply of two of the mock's tabs in Standard, submitted as `account`
+/// as another frontend submits one, and held whole: its id.
+async fn elsewhere(frontend: &Frontend, client: &mut Client, account: &str) -> u64 {
+    let tab = |id: &str| json!({ "kind": "stash", "params": { "league": "Standard", "realm": "pc", "id": id } });
+    let jobs = json!({ "jobs": [tab("cur1"), tab("dump")] });
+    let id = submit(frontend, client, "apply", jobs, 0, Some(account))
+        .await
+        .expect("the apply");
+    held(client, id, 2).await;
+    id
+}
+
+/// A response recorded in the facts of `opened`'s account, as one landing.
+fn landing(opened: &Opened) {
+    acquisition_store::FactsWriter::open(&opened.account.facts_path())
+        .expect("the facts")
+        .record(
+            &acquisition_store::Endpoint::Stashes {
+                realm: "pc".into(),
+                league: "Hardcore".into(),
+            },
+            &json!({ "league": "Hardcore" }),
+            200,
+            &json!({ "stashes": [] }),
+            harness::now(),
+        )
+        .expect("a landing");
+}
+
+/// No refresh started elsewhere ([`others`]).
+const NONE: Vec<u64> = Vec::new();
+
+/// The jobs of the refreshes started elsewhere that `shown` shows.
+fn others(shown: &Refreshes) -> Vec<u64> {
+    let said = shown.document(&Plain).others;
+    said.iter().filter_map(|round| round.job_id).collect()
+}
+
+/// C233, each of the times a window looks for a refresh started
+/// elsewhere, and none beside them: at its first reading; once the facts
+/// move; and at each reading while it watches one. A reading at another
+/// time, though a refresh is open and intent was written since, finds
+/// nothing. Another account's is never shown, and is not stopped.
+#[tokio::test]
+async fn a_refresh_started_elsewhere_is_found_at_a_windows_moments_and_at_no_other() {
+    let s = session("others-found");
+    // the setup's sends, and a second login's two
+    let (_daemon, frontend, opened, mut client) = world_with(&s, &[("ACQ_MAX_SENDS", "6")]).await;
+    let account = opened.account.clone();
+    let alice = account.id().expect("her id").to_string();
+    login_in_process(&mut client, Some("bob")).await;
+    assert!(halt(&mut client).await.is_some(), "the ceiling was met");
+    let bob = frontend.account(Some("bob")).unwrap();
+    let bobs = elsewhere(&frontend, &mut client, bob.id().unwrap()).await;
+
+    let mut shown = account.refreshes().unwrap();
+    shown.read().await;
+    assert_eq!(others(&shown), NONE, "another account's is not shown");
+    assert_eq!(shown.document(&Plain).again, None);
+
+    let first = elsewhere(&frontend, &mut client, &alice).await;
+    account
+        .set_policy(
+            &json!({ "version": 3, "realms": { "pc": { "leagues": { "Standard":
+                { "tabs": "all", "max_age_seconds": 7200 } } } } }),
+            Expect::Current,
+            PolicyWrite::Replace,
+        )
+        .expect("the policy");
+    shown.read().await;
+    assert_eq!(others(&shown), NONE, "the facts did not move");
+    landing(&opened);
+    shown.read().await;
+    assert_eq!(others(&shown), [first], "the facts moved");
+    assert_eq!(shown.document(&Plain).again, Some(1));
+
+    let second = elsewhere(&frontend, &mut client, &alice).await;
+    shown.read().await;
+    assert_eq!(others(&shown), [first, second], "the first was watched");
+
+    let mut opening = account.refreshes().unwrap();
+    opening.read().await;
+    assert_eq!(others(&opening), [first, second], "as the window opens");
+
+    assert!(!opening.stop(bobs).await, "a job not shown");
+    held(&mut client, bobs, 2).await;
+}
+
+/// C232 and C233: a click on Update shows a refresh started elsewhere,
+/// whether the click is accepted or refused, and never the window's own
+/// round as one. Stop ends one started elsewhere as it does the window's;
+/// dismissed or not by a click on it, it stands while it is open, and is
+/// gone once it is over; an accepted click clears one that is over too.
+#[tokio::test]
+async fn a_click_shows_a_refresh_started_elsewhere_which_is_stopped_dismissed_and_cleared() {
+    let s = session("others-click");
+    let (_daemon, frontend, opened, mut client) =
+        world_with(&s, &[("ACQ_MAX_SENDS", SETUP_SENDS)]).await;
+    let account = opened.account.clone();
+    let alice = account.id().expect("her id").to_string();
+    let mut shown = account.refreshes().unwrap();
+    shown.read().await;
+    let first = elsewhere(&frontend, &mut client, &alice).await;
+
+    let refused = shown.update("pc", "Hardcore").await.unwrap_err();
+    assert!(matches!(refused, Fault::NotCovered { .. }), "{refused:?}");
+    let said = shown.document(&Plain);
+    assert!(said.round.is_none(), "{said:?}");
+    assert_eq!(others(&shown), [first], "a click refused");
+
+    shown.dismiss(first);
+    assert_eq!(others(&shown), [first], "an open one stands");
+    assert!(shown.stop(first).await);
+    let end = shown.document(&Plain);
+    assert_eq!(
+        (end.others[0].open, end.again),
+        (false, None),
+        "stopped: {end:?}"
+    );
+    let result = frontend.result(first).await.unwrap();
+    assert!(matches!(result.outcome, Outcome::Cancelled), "{result:?}");
+    shown.dismiss(first);
+    assert_eq!(others(&shown), NONE, "dismissed");
+
+    let second = elsewhere(&frontend, &mut client, &alice).await;
+    let third = elsewhere(&frontend, &mut client, &alice).await;
+    landing(&opened);
+    shown.read().await;
+    assert!(shown.stop(second).await);
+    shown.update("pc", "Standard").await.expect("the click");
+    let said = shown.document(&Plain);
+    let own = said.round.and_then(|round| round.job_id).expect("a round");
+    assert_eq!(others(&shown), [third], "the one over is cleared");
+
+    // the window's own round open: a click starts nothing
+    shown.update("pc", "Standard").await.expect("the click");
+    let said = shown.document(&Plain);
+    assert_eq!(said.round.and_then(|round| round.job_id), Some(own));
+}
+
+/// C3 and C233: a window that watches no refresh never keeps a daemon
+/// from its idle exit: one whose idle exit is a few seconds leaves by it
+/// while the window is read again and again and intent is written before
+/// each reading.
+#[tokio::test]
+async fn a_daemon_exits_idle_while_a_window_that_watches_nothing_is_read() {
+    let s = session("others-idle");
+    let (mut daemon, _frontend, opened, client) =
+        world_with(&s, &[("ACQ_IDLE_SHUTDOWN", "3")]).await;
+    drop(client);
+    let mut shown = opened.account.refreshes().unwrap();
+    let mut max_age = 3600;
+    exits_idle(&s, &mut daemon, async || {
+        max_age += 1;
+        opened
+            .account
+            .set_policy(
+                &json!({ "version": 3, "realms": { "pc": { "leagues": { "Standard":
+                    { "tabs": "all", "max_age_seconds": max_age } } } } }),
+                Expect::Current,
+                PolicyWrite::Replace,
+            )
+            .expect("the policy");
+        shown.read().await;
+        assert_eq!(others(&shown), NONE);
+    })
+    .await;
 }
 
 /// An apply of `children` fetches of the mock's tab `dump`, as
@@ -1198,13 +1377,20 @@ async fn the_wait_hands_its_callback_the_terminal_reading_before_its_end() {
     );
 }
 
+/// Job `id` as the daemon lists it.
+async fn listed(client: &mut Client, id: u64) -> acquisition_protocol::job::JobInfo {
+    let every = harness::every_job(client).await;
+    every.into_iter().find(|job| job.id == id).expect("the job")
+}
+
 /// The round's document at each state, one golden
 /// (`tests/fixtures/round.txt`), over one daemon whose ceiling lets the
 /// setup and a first round land and halts every send after: submitted;
 /// landed; a held job read; a second round spent; the held round
 /// stopped; a round over on the halt; a window's round read once the
 /// `acqd` beside the window is another build's (C233, run from an
-/// installation of its own, [`installed`]); a round whose daemon stopped
+/// installation of its own, [`installed`]); the landed, the held and the
+/// stopped as a window that did not start them shows them; a round whose daemon stopped
 /// with its job unfinished, then failed under a daemon with no session;
 /// and an empty plan. Regenerate with `ACQ_UPDATE_FIXTURES=1
 /// cargo nextest run -p acquisition-verbs --test daemon
@@ -1243,6 +1429,8 @@ async fn the_rounds_document_at_each_state() {
         "the first round landed whole"
     );
     states.push(("landed", end));
+    let mut seen = Round::found(&account, &listed(&mut client, a_id).await);
+    states.push(("started elsewhere, landed", to_its_end(&mut seen).await));
 
     // what the first revealed, held whole under the halt
     let requests = opened
@@ -1258,6 +1446,9 @@ async fn the_rounds_document_at_each_state() {
     held(&mut client, b_id, requests).await;
     held_round.read().await;
     states.push(("open, read", held_round.document(&Plain)));
+    let mut seen = Round::found(&account, &listed(&mut client, b_id).await);
+    seen.read().await;
+    states.push(("started elsewhere, open", seen.document(&Plain)));
 
     let mut spent = account.round("pc", "Standard").await.unwrap();
     states.push(("spent", spent.document(&Plain)));
@@ -1266,6 +1457,8 @@ async fn the_rounds_document_at_each_state() {
 
     held_round.stop().await;
     states.push(("stopped", held_round.document(&Plain)));
+    seen.read().await;
+    states.push(("started elsewhere, stopped", seen.document(&Plain)));
 
     let mut halted = account.round("pc", "Standard").await.unwrap();
     let d_id = halted
@@ -1359,6 +1552,28 @@ async fn the_rounds_document_at_each_state() {
         &doc("stopped").report,
         &format!("job {b_id} was cancelled")
     ));
+    // a refresh started elsewhere says who started it, and nothing of what
+    // its submitter alone knows
+    let seen = doc("started elsewhere, landed");
+    assert!(
+        seen.applied.contains(&format!(
+            "in Standard, submitted by test:{}",
+            std::process::id()
+        )),
+        "{seen:?}"
+    );
+    assert_eq!(seen.report, doc("landed").report);
+    assert_eq!(
+        seen.landed.as_deref(),
+        Some("left: Update says what is left in Standard")
+    );
+    let seen = doc("started elsewhere, open");
+    assert_eq!(seen.progress, doc("open, read").progress);
+    let seen = doc("started elsewhere, stopped");
+    assert_eq!(
+        (&seen.report, &seen.landed),
+        (&doc("stopped").report, &None)
+    );
     assert!(has(
         &doc("over on the halt").fault,
         &format!("job {d_id} waits")
@@ -1403,7 +1618,8 @@ async fn the_rounds_document_at_each_state() {
                 serde_json::to_string_pretty(said).unwrap()
             )
         })
-        .collect();
+        .collect::<String>()
+        .replace(&format!("test:{}", std::process::id()), "test:<pid>");
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/round.txt");
     if std::env::var_os("ACQ_UPDATE_FIXTURES").is_some() {
         std::fs::write(&path, &actual).unwrap();
