@@ -85,9 +85,12 @@ which place it read.
   policy names another. Over it, on the CLI and the MCP, a bare `tabs`,
   `price status` and `shop render` answer the facts' place and a bare
   refresh plan the policy's; a bare `stashes` is refused with both.
-- Each offer of a refusal, sent as printed, answers with the place it
-  named, as the account and with the filters and the budget it carried;
-  the CLI's cases include bare `acq price`.
+- Each offer of a refusal that names a place, sent as printed, answers
+  there, as the account and with the filters and the budget it carried,
+  and one that names none is settled by the rule when it is sent
+  (C235); the CLI's cases include bare `acq price`. No verb lists
+  places itself: every list in a refusal is written by `Places::told`,
+  `Fault::NotCovered`'s included.
 - Two leagues of one realm held, a bare `acq characters` runs, its
   document says `realm` and no `league`.
 - A plan file applies, unasked, where facts and policy hold several
