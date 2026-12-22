@@ -573,9 +573,10 @@ fn a_write_refused_for_its_revision_is_a_conflict_naming_it_in_the_verbs_words()
                          "7", "divine", "--if-revision", "2"],
                 "says": "the same price over revision 2, the row as it stands",
             }, {
-                "request": "acq price show item/i-map --account 'Alice#1234'",
-                "argv": ["acq", "price", "show", "item/i-map", "--account", "Alice#1234"],
-                "says": "the show of item/i-map, its row and what covers it",
+                "request": "acq price show item/i-map --account 'Alice#1234' --realm pc --league Standard",
+                "argv": ["acq", "price", "show", "item/i-map", "--account", "Alice#1234",
+                         "--realm", "pc", "--league", "Standard"],
+                "says": "the show of item/i-map in pc Standard, its row and what covers it",
             }],
         })
     );

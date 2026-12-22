@@ -299,7 +299,7 @@
   "offers": [
     {
       "request": "PriceShow { target: \"tab/pc/Settlers-1\", account: \"Alice#1234\", realm: Some(Pc), league: Some(\"Settlers\") }",
-      "says": "tab/pc/Settlers-1 in pc Settlers, where the facts hold it, not the place asked",
+      "says": "the show of tab/pc/Settlers-1 in pc Settlers, where the facts hold it, not the place asked",
       "tool": "price_show"
     }
   ]
@@ -323,7 +323,7 @@
   "offers": [
     {
       "request": "PriceShow { target: \"character/c\", account: \"Alice#1234\", realm: Some(Pc), league: Some(\"Settlers\") }",
-      "says": "character/c in pc Settlers, where the facts hold it, not the place asked",
+      "says": "the show of character/c in pc Settlers, where the facts hold it, not the place asked",
       "tool": "price_show"
     }
   ]
@@ -347,7 +347,7 @@
   "offers": [
     {
       "request": "PriceShow { target: \"character/c\", account: \"Alice#1234\", realm: Some(Pc), league: Some(\"Settlers\") }",
-      "says": "character/c in pc Settlers, where the facts hold it, not the place asked",
+      "says": "the show of character/c in pc Settlers, where the facts hold it, not the place asked",
       "tool": "price_show"
     }
   ]
@@ -412,12 +412,12 @@
   "offers": [
     {
       "request": "PriceShow { target: \"character/p\", account: \"Alice#1234\", realm: Some(Pc), league: Some(\"Settlers\") }",
-      "says": "character/p in pc Settlers, where the facts hold it, not the place asked",
+      "says": "the show of character/p in pc Settlers, where the facts hold it, not the place asked",
       "tool": "price_show"
     },
     {
       "request": "PriceShow { target: \"character/p\", account: \"Alice#1234\", realm: Some(Pc), league: Some(\"Standard\") }",
-      "says": "character/p in pc Standard, where the facts hold it, not the place asked",
+      "says": "the show of character/p in pc Standard, where the facts hold it, not the place asked",
       "tool": "price_show"
     }
   ]
@@ -441,7 +441,7 @@
   "offers": [
     {
       "request": "PriceShow { target: \"character/p\", account: \"Alice#1234\", realm: Some(Pc), league: Some(\"New\") }",
-      "says": "character/p in pc New, where the facts hold it, not the place asked",
+      "says": "the show of character/p in pc New, where the facts hold it, not the place asked",
       "tool": "price_show"
     }
   ]
@@ -494,7 +494,7 @@
   "offers": [
     {
       "request": "PriceShow { target: \"character/s\", account: \"Alice#1234\", realm: Some(Sony), league: Some(\"New\") }",
-      "says": "character/s in sony New, where the facts hold it, not the place asked",
+      "says": "the show of character/s in sony New, where the facts hold it, not the place asked",
       "tool": "price_show"
     }
   ]
@@ -880,52 +880,52 @@
   "offers": [
     {
       "request": "PriceShow { target: \"tab/pc/both\", account: \"Alice#1234\", realm: Some(Pc), league: Some(\"League 0\") }",
-      "says": "tab/pc/both in pc League 0, where the facts hold it, not the place asked",
+      "says": "the show of tab/pc/both in pc League 0, where the facts hold it, not the place asked",
       "tool": "price_show"
     },
     {
       "request": "PriceShow { target: \"tab/pc/both\", account: \"Alice#1234\", realm: Some(Pc), league: Some(\"League 1\") }",
-      "says": "tab/pc/both in pc League 1, where the facts hold it, not the place asked",
+      "says": "the show of tab/pc/both in pc League 1, where the facts hold it, not the place asked",
       "tool": "price_show"
     },
     {
       "request": "PriceShow { target: \"tab/pc/both\", account: \"Alice#1234\", realm: Some(Pc), league: Some(\"League 2\") }",
-      "says": "tab/pc/both in pc League 2, where the facts hold it, not the place asked",
+      "says": "the show of tab/pc/both in pc League 2, where the facts hold it, not the place asked",
       "tool": "price_show"
     },
     {
       "request": "PriceShow { target: \"tab/pc/both\", account: \"Alice#1234\", realm: Some(Pc), league: Some(\"League 3\") }",
-      "says": "tab/pc/both in pc League 3, where the facts hold it, not the place asked",
+      "says": "the show of tab/pc/both in pc League 3, where the facts hold it, not the place asked",
       "tool": "price_show"
     },
     {
       "request": "PriceShow { target: \"tab/pc/both\", account: \"Alice#1234\", realm: Some(Pc), league: Some(\"League 4\") }",
-      "says": "tab/pc/both in pc League 4, where the facts hold it, not the place asked",
+      "says": "the show of tab/pc/both in pc League 4, where the facts hold it, not the place asked",
       "tool": "price_show"
     },
     {
       "request": "PriceShow { target: \"tab/pc/both\", account: \"Alice#1234\", realm: Some(Pc), league: Some(\"League 5\") }",
-      "says": "tab/pc/both in pc League 5, where the facts hold it, not the place asked",
+      "says": "the show of tab/pc/both in pc League 5, where the facts hold it, not the place asked",
       "tool": "price_show"
     },
     {
       "request": "PriceShow { target: \"tab/pc/both\", account: \"Alice#1234\", realm: Some(Pc), league: Some(\"League 6\") }",
-      "says": "tab/pc/both in pc League 6, where the facts hold it, not the place asked",
+      "says": "the show of tab/pc/both in pc League 6, where the facts hold it, not the place asked",
       "tool": "price_show"
     },
     {
       "request": "PriceShow { target: \"tab/pc/both\", account: \"Alice#1234\", realm: Some(Pc), league: Some(\"League 7\") }",
-      "says": "tab/pc/both in pc League 7, where the facts hold it, not the place asked",
+      "says": "the show of tab/pc/both in pc League 7, where the facts hold it, not the place asked",
       "tool": "price_show"
     },
     {
       "request": "PriceShow { target: \"tab/pc/both\", account: \"Alice#1234\", realm: Some(Pc), league: Some(\"League 8\") }",
-      "says": "tab/pc/both in pc League 8, where the facts hold it, not the place asked",
+      "says": "the show of tab/pc/both in pc League 8, where the facts hold it, not the place asked",
       "tool": "price_show"
     },
     {
       "request": "PriceShow { target: \"tab/pc/both\", account: \"Alice#1234\", realm: Some(Pc), league: Some(\"Settlers\") }",
-      "says": "tab/pc/both in pc Settlers, where the facts hold it, not the place asked",
+      "says": "the show of tab/pc/both in pc Settlers, where the facts hold it, not the place asked",
       "tool": "price_show"
     },
     {
@@ -1018,5 +1018,209 @@
   ],
   "total": 1,
   "left_out": 0
+}
+
+== a write, held in one
+{
+  "error": "tab/pc/Settlers-1 has a price row of its own at revision 1: a write over it names the revision it replaces (1) with `if_revision` 1, never a row it has not read — its show reads it",
+  "kind": "conflict",
+  "revision": 1,
+  "offers": [
+    {
+      "request": "PriceSet { target: \"tab/pc/Settlers-1\", account: \"Alice#1234\", kind: \"skip\", amount: None, currency: None, if_revision: Some(1) }",
+      "says": "the same price over revision 1, the row as it stands",
+      "tool": "price_set"
+    },
+    {
+      "request": "PriceShow { target: \"tab/pc/Settlers-1\", account: \"Alice#1234\", realm: Some(Pc), league: Some(\"Settlers\") }",
+      "says": "the show of tab/pc/Settlers-1 in pc Settlers, its row and what covers it",
+      "tool": "price_show"
+    }
+  ]
+}
+
+== a write, held in eleven
+{
+  "error": "tab/pc/both has a price row of its own at revision 1: a write over it names the revision it replaces (1) with `if_revision` 1, never a row it has not read — its show reads it",
+  "kind": "conflict",
+  "revision": 1,
+  "offers": [
+    {
+      "request": "PriceSet { target: \"tab/pc/both\", account: \"Alice#1234\", kind: \"skip\", amount: None, currency: None, if_revision: Some(1) }",
+      "says": "the same price over revision 1, the row as it stands",
+      "tool": "price_set"
+    },
+    {
+      "request": "PriceShow { target: \"tab/pc/both\", account: \"Alice#1234\", realm: Some(Pc), league: Some(\"League 0\") }",
+      "says": "the show of tab/pc/both in pc League 0, its row and what covers it",
+      "tool": "price_show"
+    },
+    {
+      "request": "PriceShow { target: \"tab/pc/both\", account: \"Alice#1234\", realm: Some(Pc), league: Some(\"League 1\") }",
+      "says": "the show of tab/pc/both in pc League 1, its row and what covers it",
+      "tool": "price_show"
+    },
+    {
+      "request": "PriceShow { target: \"tab/pc/both\", account: \"Alice#1234\", realm: Some(Pc), league: Some(\"League 2\") }",
+      "says": "the show of tab/pc/both in pc League 2, its row and what covers it",
+      "tool": "price_show"
+    },
+    {
+      "request": "PriceShow { target: \"tab/pc/both\", account: \"Alice#1234\", realm: Some(Pc), league: Some(\"League 3\") }",
+      "says": "the show of tab/pc/both in pc League 3, its row and what covers it",
+      "tool": "price_show"
+    },
+    {
+      "request": "PriceShow { target: \"tab/pc/both\", account: \"Alice#1234\", realm: Some(Pc), league: Some(\"League 4\") }",
+      "says": "the show of tab/pc/both in pc League 4, its row and what covers it",
+      "tool": "price_show"
+    },
+    {
+      "request": "PriceShow { target: \"tab/pc/both\", account: \"Alice#1234\", realm: Some(Pc), league: Some(\"League 5\") }",
+      "says": "the show of tab/pc/both in pc League 5, its row and what covers it",
+      "tool": "price_show"
+    },
+    {
+      "request": "PriceShow { target: \"tab/pc/both\", account: \"Alice#1234\", realm: Some(Pc), league: Some(\"League 6\") }",
+      "says": "the show of tab/pc/both in pc League 6, its row and what covers it",
+      "tool": "price_show"
+    },
+    {
+      "request": "PriceShow { target: \"tab/pc/both\", account: \"Alice#1234\", realm: Some(Pc), league: Some(\"League 7\") }",
+      "says": "the show of tab/pc/both in pc League 7, its row and what covers it",
+      "tool": "price_show"
+    },
+    {
+      "request": "PriceShow { target: \"tab/pc/both\", account: \"Alice#1234\", realm: Some(Pc), league: Some(\"League 8\") }",
+      "says": "the show of tab/pc/both in pc League 8, its row and what covers it",
+      "tool": "price_show"
+    },
+    {
+      "request": "PriceShow { target: \"tab/pc/both\", account: \"Alice#1234\", realm: Some(Pc), league: Some(\"Settlers\") }",
+      "says": "the show of tab/pc/both in pc Settlers, its row and what covers it",
+      "tool": "price_show"
+    },
+    {
+      "request": "PolicyShow { account: \"Alice#1234\", expand: true }",
+      "says": "the sync policy, and every league on disk in every realm",
+      "tool": "sync_policy"
+    }
+  ]
+}
+
+== a write, no league to read it in
+{
+  "error": "character/s has a price row of its own at revision 1: a write over it names the revision it replaces (1) with `if_revision` 1, never a row it has not read — its show reads it with `realm` sony and a `league` you name, none being held there",
+  "kind": "conflict",
+  "revision": 1,
+  "offers": [
+    {
+      "request": "PriceSet { target: \"character/s\", account: \"Alice#1234\", kind: \"skip\", amount: None, currency: None, if_revision: Some(1) }",
+      "says": "the same price over revision 1, the row as it stands",
+      "tool": "price_set"
+    }
+  ]
+}
+
+== a write, held nowhere
+{
+  "error": "tab/poe2/gone-tab has a price row of its own at revision 1: a write over it names the revision it replaces (1) with `if_revision` 1, never a row it has not read — no place holds it, so no show reads it",
+  "kind": "conflict",
+  "revision": 1,
+  "offers": [
+    {
+      "request": "PriceSet { target: \"tab/poe2/gone-tab\", account: \"Alice#1234\", kind: \"skip\", amount: None, currency: None, if_revision: Some(1) }",
+      "says": "the same price over revision 1, the row as it stands",
+      "tool": "price_set"
+    },
+    {
+      "request": "PriceStatus { account: \"Alice#1234\", realm: Poe2, league: \"League 0\" }",
+      "says": "the pricing state of poe2 League 0, every row listed: tab/poe2/gone-tab's own row, at revision 1, among them",
+      "tool": "price_status"
+    },
+    {
+      "request": "PriceStatus { account: \"Alice#1234\", realm: Poe2, league: \"League 1\" }",
+      "says": "the pricing state of poe2 League 1, every row listed: tab/poe2/gone-tab's own row, at revision 1, among them",
+      "tool": "price_status"
+    },
+    {
+      "request": "PriceStatus { account: \"Alice#1234\", realm: Poe2, league: \"League 2\" }",
+      "says": "the pricing state of poe2 League 2, every row listed: tab/poe2/gone-tab's own row, at revision 1, among them",
+      "tool": "price_status"
+    },
+    {
+      "request": "PriceStatus { account: \"Alice#1234\", realm: Poe2, league: \"League 3\" }",
+      "says": "the pricing state of poe2 League 3, every row listed: tab/poe2/gone-tab's own row, at revision 1, among them",
+      "tool": "price_status"
+    },
+    {
+      "request": "PriceStatus { account: \"Alice#1234\", realm: Poe2, league: \"League 4\" }",
+      "says": "the pricing state of poe2 League 4, every row listed: tab/poe2/gone-tab's own row, at revision 1, among them",
+      "tool": "price_status"
+    },
+    {
+      "request": "PriceStatus { account: \"Alice#1234\", realm: Poe2, league: \"League 5\" }",
+      "says": "the pricing state of poe2 League 5, every row listed: tab/poe2/gone-tab's own row, at revision 1, among them",
+      "tool": "price_status"
+    },
+    {
+      "request": "PriceStatus { account: \"Alice#1234\", realm: Poe2, league: \"League 6\" }",
+      "says": "the pricing state of poe2 League 6, every row listed: tab/poe2/gone-tab's own row, at revision 1, among them",
+      "tool": "price_status"
+    },
+    {
+      "request": "PriceStatus { account: \"Alice#1234\", realm: Poe2, league: \"League 7\" }",
+      "says": "the pricing state of poe2 League 7, every row listed: tab/poe2/gone-tab's own row, at revision 1, among them",
+      "tool": "price_status"
+    },
+    {
+      "request": "PriceStatus { account: \"Alice#1234\", realm: Poe2, league: \"League 8\" }",
+      "says": "the pricing state of poe2 League 8, every row listed: tab/poe2/gone-tab's own row, at revision 1, among them",
+      "tool": "price_status"
+    },
+    {
+      "request": "PriceStatus { account: \"Alice#1234\", realm: Poe2, league: \"Settlers\" }",
+      "says": "the pricing state of poe2 Settlers, every row listed: tab/poe2/gone-tab's own row, at revision 1, among them",
+      "tool": "price_status"
+    },
+    {
+      "request": "PolicyShow { account: \"Alice#1234\", expand: true }",
+      "says": "the sync policy, and every league on disk in every realm",
+      "tool": "sync_policy"
+    },
+    {
+      "request": "Search(Request { scope: Scope { account: Some(\"Alice#1234\"), realm: Some(One(\"poe2\")), membership: Live, places: [] }, query: QueryInput { text: None, tree: None, trade: None }, view: View { shape: Rows(Rows { limit: None, sort: None, values: [], desc: false, after: None, fields: [] }), routes: false }, context: Matches, basis: None })",
+      "says": "every item of poe2, each row with its item's id",
+      "tool": "search"
+    }
+  ]
+}
+
+== a clear of no row, held nowhere
+{
+  "error": "nothing to clear: item/never has no price row of its own (no place holds it, so no show reads what covers it)",
+  "kind": "conflict",
+  "revision": null,
+  "offers": [
+    {
+      "request": "Search(Request { scope: Scope { account: Some(\"Alice#1234\"), realm: Some(All), membership: Live, places: [] }, query: QueryInput { text: None, tree: None, trade: None }, view: View { shape: Rows(Rows { limit: None, sort: None, values: [], desc: false, after: None, fields: [] }), routes: false }, context: Matches, basis: None })",
+      "says": "every item of every realm, each row with its item's id",
+      "tool": "search"
+    }
+  ]
+}
+
+== a clear, no facts to read
+{
+  "error": "tab/pc/Settlers-1 has a price row of its own at revision 1: a clear names the revision it replaces (1) with `if_revision` 1, never a row it has not read — the facts could not be read (no facts file), so no show reads it",
+  "kind": "conflict",
+  "revision": 1,
+  "offers": [
+    {
+      "request": "PriceClear { target: \"tab/pc/Settlers-1\", account: \"Alice#1234\", if_revision: 1 }",
+      "says": "the same clear at revision 1, the row as it stands",
+      "tool": "price_clear"
+    }
+  ]
 }
 

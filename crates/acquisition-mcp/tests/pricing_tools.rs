@@ -964,8 +964,9 @@ fn a_pricing_refusal_names_each_argument_in_the_requests_words() {
     assert_eq!(
         refusal["offers"][1],
         json!({
-            "request": { "target": "item/i-plain", "account": USER },
-            "says": "the show of item/i-plain, its row and what covers it",
+            "request": { "target": "item/i-plain", "account": USER,
+                         "realm": "pc", "league": "Standard" },
+            "says": "the show of item/i-plain in pc Standard, its row and what covers it",
             "tool": "price_show",
         }),
         "{refusal}"
@@ -1285,8 +1286,9 @@ fn a_price_conflict_offers_the_write_at_the_revision_it_names() {
             "request": { "target": "item/i-map", "if_revision": 2, "account": USER },
             "says": "the same clear at revision 2, the row as it stands",
         }, {
-            "request": { "target": "item/i-map", "account": USER },
-            "says": "the show of item/i-map, its row and what covers it",
+            "request": { "target": "item/i-map", "account": USER,
+                         "realm": "pc", "league": "Standard" },
+            "says": "the show of item/i-map in pc Standard, its row and what covers it",
             "tool": "price_show",
         }]),
         "{refused}"

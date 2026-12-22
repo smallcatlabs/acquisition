@@ -5,7 +5,7 @@ $ acq price set item/i-map skip --if-revision 1
 --- stderr
 Error: item/i-map has a price at revision 2, not the revision named: `if_revision` 2 writes over it as it stands (its show reads it)
     the same price over revision 2, the row as it stands: acq price set --account 'Alice#1234' item/i-map skip --if-revision 2
-    the show of item/i-map, its row and what covers it: acq price show item/i-map --account 'Alice#1234'
+    the show of item/i-map in pc Standard, its row and what covers it: acq price show item/i-map --account 'Alice#1234' --realm pc --league Standard
 --- exit 1
 
 $ acq price set item/i-map exact 1 chisel
@@ -25,7 +25,7 @@ $ acq price clear item/i-map
 # holds "item/i-map's price was cleared (revision 3): nothing to clear"
 --- stderr
 Error: item/i-map's price was cleared (revision 3): nothing to clear (its show reads what covers it)
-    the show of item/i-map, its row and what covers it: acq price show item/i-map --account 'Alice#1234'
+    the show of item/i-map in pc Standard, its row and what covers it: acq price show item/i-map --account 'Alice#1234' --realm pc --league Standard
 --- exit 1
 
 $ acq price set tab/pc/c1 exact 7 chaos

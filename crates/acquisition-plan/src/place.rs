@@ -232,6 +232,12 @@ impl Places {
         self.0.is_empty()
     }
 
+    /// Whether one is a realm's alone: a character with no league, in a
+    /// realm that holds none to read it in until a request names one.
+    pub(crate) fn unread(&self) -> bool {
+        self.0.iter().any(|p| p.league.is_none())
+    }
+
     /// The places listed, and how many are left out.
     pub fn listed(&self) -> (Vec<Place>, usize) {
         acquisition_store::bound::bounded(self.0.clone(), None, false)
