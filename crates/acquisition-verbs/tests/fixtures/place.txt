@@ -1,14 +1,7 @@
 == nothing held, no policy
 {
   "error": "the store holds no league to read; the sync policy says which leagues a refresh fetches",
-  "kind": "refused",
-  "offers": [
-    {
-      "request": "PolicyShow { account: \"Alice#1234\", expand: true }",
-      "says": "the sync policy, and every league on disk in every realm",
-      "tool": "sync_policy"
-    }
-  ]
+  "kind": "refused"
 }
 
 == nothing held, a policy
@@ -62,14 +55,7 @@
 == nothing held, a league no policy covers
 {
   "error": "the store holds no league to read; a refresh fetches what the sync policy covers (pc Settlers)",
-  "kind": "refused",
-  "offers": [
-    {
-      "request": "PolicyShow { account: \"Alice#1234\", expand: true }",
-      "says": "the sync policy, and every league on disk in every realm",
-      "tool": "sync_policy"
-    }
-  ]
+  "kind": "refused"
 }
 
 == nothing held, a target
@@ -246,14 +232,7 @@
 == a realm that holds nothing
 {
   "error": "no league is held in poe2 (held: pc Settlers, pc Standard, xbox Standard): `league` names one to read there; a refresh fetches what the sync policy covers (pc Settlers)",
-  "kind": "refused",
-  "offers": [
-    {
-      "request": "PolicyShow { account: \"Alice#1234\", expand: true }",
-      "says": "the sync policy, and every league on disk in every realm",
-      "tool": "sync_policy"
-    }
-  ]
+  "kind": "refused"
 }
 
 == a target held in two
@@ -293,14 +272,7 @@
 == two targets, no place holding both
 {
   "error": "no one place holds every target named: tab/pc/Settlers-1 is held in pc Settlers; tab/pc/Standard-1 is held in pc Standard",
-  "kind": "refused",
-  "offers": [
-    {
-      "request": "PolicyShow { account: \"Alice#1234\", expand: true }",
-      "says": "the sync policy, and every league on disk in every realm",
-      "tool": "sync_policy"
-    }
-  ]
+  "kind": "refused"
 }
 
 == the same two, a league named
@@ -496,14 +468,7 @@
 == no league of its own, its realm none
 {
   "error": "no league is held in sony (held: pc Settlers, pc Standard, xbox Standard): `league` names one to read there; a refresh fetches what the sync policy covers (pc Settlers)",
-  "kind": "refused",
-  "offers": [
-    {
-      "request": "PolicyShow { account: \"Alice#1234\", expand: true }",
-      "says": "the sync policy, and every league on disk in every realm",
-      "tool": "sync_policy"
-    }
-  ]
+  "kind": "refused"
 }
 
 == no league to read it in, another realm

@@ -657,7 +657,7 @@ fn every_league(account: &Selector) -> (Way, String) {
 /// The ways on from a realm or a league left unnamed (C235), each as the
 /// account the request ran as: the same request in each place that fits,
 /// or where none does the refresh plan of each the policy covers that the
-/// request could mean, and with none the policy.
+/// request could mean; with neither, the words alone.
 fn placing(needed: &PlaceNeeded, doc: &mut Map<String, Value>) -> Vec<(Way, String)> {
     let account = &needed.account;
     let way = |place: &Place| match needed.listed {
@@ -685,11 +685,7 @@ fn placing(needed: &PlaceNeeded, doc: &mut Map<String, Value>) -> Vec<(Way, Stri
             Some((plan, says))
         }
     };
-    let mut ways = needed.places.told(doc, way, || every_league(account));
-    if ways.is_empty() {
-        ways.push(every_league(account));
-    }
-    ways
+    needed.places.told(doc, way, || every_league(account))
 }
 
 /// The ways that would find a target the facts do not hold, from the
