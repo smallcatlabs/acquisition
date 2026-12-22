@@ -144,7 +144,7 @@ fn pin<T: Serialize + serde::de::DeserializeOwned>(
     }
     assert!(
         problems.is_empty(),
-        "the wire changed; review the diff, then `ACQ_UPDATE_FIXTURES=1 cargo test -p acquisition-protocol --test main wire` if it is intended:\n\n{}",
+        "the wire changed. A wire change is asked of the owner before it is built, however clear (C170): with his answer on an issue, review the diff, then `ACQ_UPDATE_FIXTURES=1 cargo test -p acquisition-protocol --test main wire`; without it, ask and wait:\n\n{}",
         problems.join("\n")
     );
 }
@@ -580,7 +580,9 @@ fn c231_the_job_states_are_pinned_and_a_tally_without_skipped_is_unchanged() {
     assert_eq!(JobState::from_word("unlisted"), None);
     assert!(JobState::Skipped.is_terminal());
     if let Some(problem) = check("job_states", &Value::Array(names)) {
-        panic!("the job-state set changed — a protocol change, reviewed as this diff:\n{problem}");
+        panic!(
+            "the job-state set changed: a wire change, asked of the owner before it is built (C170), and reviewed as this diff:\n{problem}"
+        );
     }
     let old = json!({ "done": 2, "failed": 1, "cancelled": 0, "failed_ids": [44] });
     let read: Children = serde_json::from_value(old.clone()).expect("an old tally reads");

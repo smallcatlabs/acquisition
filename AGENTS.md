@@ -98,6 +98,8 @@ what fails if it breaks, and says where nothing does yet.
   commits and pushes is C171 (commit and push on green): the first
   section of `decisions/process.md`, whose grants stand over a
   harness's own defaults (commit only when asked, branch first).
+  A change to the protocol's wire is never taken under delegation: it
+  is asked, and waits for his answer.
   Agent-facing design is the session's, and enters the registry only
   when the close finds it a property another area must know. A finding
   (what building or running taught) is recorded after, at its home
