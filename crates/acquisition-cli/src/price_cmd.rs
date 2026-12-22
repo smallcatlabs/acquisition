@@ -261,8 +261,8 @@ fn rows_detail(r: &ListingReport, account: &str) -> String {
 
 /// The one scope every printed `acq price` read carries: the account it
 /// ran as, and the realm and league the answer resolved, always — a
-/// default league left out reads another where the target is live in two
-/// (`league_of` refuses), so it runs as printed whatever is known. A read
+/// league left out is refused where two are held (C235, the unnamed
+/// place), so it runs as printed whatever is held. A read
 /// that promises each or every item adds `--expand` itself, since the
 /// default lists ten (C53, the read economy). A write takes [`write_flags`].
 pub(crate) fn scope_flags(h: &ReportHeader, account: &str) -> String {

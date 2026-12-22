@@ -196,6 +196,7 @@
 pub mod currency;
 pub mod game_side;
 pub mod listing;
+pub mod place;
 pub mod price;
 #[cfg(test)]
 #[path = "../unit/tests/price_notes_fixture.rs"]

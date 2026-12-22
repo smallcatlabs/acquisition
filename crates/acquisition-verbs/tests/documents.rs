@@ -285,7 +285,9 @@ fn several_to_pick_from_is_ambiguous_with_each_accounts_row() {
         assert_eq!(
             way.0,
             Way::Again {
-                account: Selector::typed(uuid)
+                account: Selector::typed(uuid),
+                realm: None,
+                league: None,
             },
             "{ways:?}"
         );
@@ -302,6 +304,8 @@ fn several_to_pick_from_is_ambiguous_with_each_accounts_row() {
         let offered: Vec<&Way> = ways.iter().map(|way| &way.0).collect();
         let by_id = |uuid: &str| Way::Again {
             account: Selector::typed(uuid),
+            realm: None,
+            league: None,
         };
         assert_eq!(offered, [&by_id("u-1"), &by_id("u-2")], "{typed}");
     }
@@ -317,6 +321,8 @@ fn several_to_pick_from_is_ambiguous_with_each_accounts_row() {
         .collect();
     let again = |words: &str| Way::Again {
         account: Selector::typed(words),
+        realm: None,
+        league: None,
     };
     assert_eq!(offered, [again("u-3"), again("Bare#1")]);
     for (words, uuid) in [("u-3", "u-3"), ("Bare#1", "u-4")] {
@@ -605,7 +611,7 @@ fn c51_every_way_naming_an_account_resolves_to_the_one_of_two_of_one_name_it_was
     // each way's account, by a match with no wildcard
     let named = |way: &Way| -> (&'static str, Option<String>) {
         match way {
-            Way::Again { account } => ("Again", Some(account.to_string())),
+            Way::Again { account, .. } => ("Again", Some(account.to_string())),
             Way::Search(request) => ("Search", request.scope.account.clone()),
             Way::Describe { .. } => ("Describe", None),
             Way::Tabs { account, .. } => ("Tabs", Some(account.to_string())),
@@ -620,7 +626,7 @@ fn c51_every_way_naming_an_account_resolves_to_the_one_of_two_of_one_name_it_was
             Way::Submit { account, .. } => ("Submit", account.as_ref().map(|a| a.to_string())),
             Way::Result { .. } => ("Result", None),
             Way::Accounts => ("Accounts", None),
-            Way::PolicyShow { account } => ("PolicyShow", Some(account.to_string())),
+            Way::PolicyShow { account, .. } => ("PolicyShow", Some(account.to_string())),
             Way::Currencies => ("Currencies", None),
             Way::RefusedBodies { account } => ("RefusedBodies", Some(account.to_string())),
             Way::SavedSearches { .. } => ("SavedSearches", None),
@@ -3358,11 +3364,12 @@ impl acquisition_verbs::refusal::Surface for Plain {
 
 /// The keys a refusal may hold: `error` and `kind` always; the four the
 /// shape adds — `offers`, `readings`, `next`, the kind's own fields (an
-/// ambiguous saved search's `searches`, `total` and `left_out` among
-/// them) — where they have something to say.
-const REFUSAL_KEYS: [&str; 13] = [
+/// ambiguous saved search's `searches` and the unnamed place's `places`,
+/// each beside `total` and `left_out`, among them) — where they have
+/// something to say.
+const REFUSAL_KEYS: [&str; 14] = [
     "error", "kind", "offers", "readings", "next", "accounts", "revision", "current", "span",
-    "searches", "total", "left_out", "file",
+    "searches", "places", "total", "left_out", "file",
 ];
 
 /// A not_found's refusal as the planner makes it, over a scope named.
@@ -3372,10 +3379,11 @@ fn missing(elsewhere: Vec<(Realm, String)>, own_row: Option<i64>) -> anyhow::Err
         kind: RefusedKind::NotFound(Box::new(Missing {
             target: read_target("tab/xbox/nope").unwrap(),
             account: Selector::typed(USER),
-            realm: Realm::Xbox,
-            league: "Allflame".into(),
+            realm: Some(Realm::Xbox),
+            league: Some("Allflame".into()),
             elsewhere,
             own_row,
+            listed_in: vec![(Realm::Xbox, "Allflame".into())],
         })),
         message: "tab/xbox/nope is not in the facts".into(),
     })
@@ -3548,6 +3556,156 @@ fn every_refusal_is_one_shape_from_one_function() {
     );
 }
 
+/// C235 (the unnamed place) and C236 (where a place is held): what a
+/// request that leaves its realm or league unnamed is refused with, every
+/// case one golden (`tests/fixtures/place.txt`), the documents whole:
+/// over an empty store with no policy and with one; over three places
+/// held, nothing named, a realm, a league held in two and one held
+/// nowhere, a target held in two, a realm that holds nothing, and a
+/// target no place holds that has a row of its own; and over eleven
+/// places, ten listed and offered, the rest counted beside what lists
+/// them (C53). No offer changes what the request named. Regenerate with
+/// `ACQ_UPDATE_FIXTURES=1 cargo nextest run -p acquisition-verbs --test
+/// documents c235`, then read the diff.
+#[test]
+fn c235_a_place_no_request_settles_is_refused_with_what_is_held() {
+    use acquisition_plan::pricing::{self, Bound, ListArgs};
+    use acquisition_verbs::refusal::document;
+    let s = scratch();
+    let account = profiled(&s.mock);
+    let who = Selector::typed(USER);
+    let mut told = String::new();
+    let mut tell = |opened: &Opened, case: &str, target: Option<&str>, realm, league| {
+        let refused = match target {
+            Some(target) => pricing::show(
+                &opened.facts,
+                &opened.intent,
+                target,
+                realm,
+                league,
+                Bound::default(),
+                &who,
+            )
+            .map(|_| ()),
+            None => pricing::list(
+                &opened.facts,
+                &opened.intent,
+                realm,
+                league,
+                &ListArgs::default(),
+                &who,
+            )
+            .map(|_| ()),
+        }
+        .expect_err(case);
+        let doc = document(&refused, &Plain);
+        told += &format!(
+            "== {case}\n{}\n\n",
+            serde_json::to_string_pretty(&doc).unwrap()
+        );
+        doc
+    };
+
+    tell(
+        &account.open().unwrap(),
+        "nothing held, no policy",
+        None,
+        None,
+        None,
+    );
+    let settlers = json!({ "version": 3, "realms": { "pc": { "leagues": {
+        "Settlers": { "tabs": "all", "max_age_seconds": 60 } } } } });
+    account
+        .set_policy(&settlers, Expect::Create, PolicyWrite::Replace)
+        .unwrap();
+    tell(
+        &account.open().unwrap(),
+        "nothing held, a policy",
+        None,
+        None,
+        None,
+    );
+
+    let hold = |realm: &str, league: &str| {
+        ingest(&account)
+            .record(
+                &Endpoint::Stashes {
+                    realm: realm.into(),
+                    league: league.into(),
+                },
+                &json!({ "realm": realm, "league": league }),
+                200,
+                &json!({ "stashes": [
+                    { "id": format!("{league}-1"), "name": "One", "type": "PremiumStash", "index": 0 },
+                    { "id": "both", "name": "Two", "type": "PremiumStash", "index": 1 },
+                ] }),
+                10,
+            )
+            .unwrap();
+    };
+    hold("pc", "Settlers");
+    hold("pc", "Standard");
+    hold("xbox", "Standard");
+    let mut opened = account.open().unwrap();
+    pricing::set(
+        &opened.facts,
+        &mut opened.intent,
+        "item/gone",
+        "skip",
+        None,
+        None,
+        Expect::Create,
+        &Provenance::via("test"),
+        &who,
+    )
+    .unwrap();
+    tell(&opened, "three held, nothing named", None, None, None);
+    tell(&opened, "a realm named", None, Some(Realm::Pc), None);
+    tell(&opened, "a league named", None, None, Some("Standard"));
+    tell(&opened, "a league no realm holds", None, None, Some("New"));
+    tell(
+        &opened,
+        "a target held in two",
+        Some("tab/pc/both"),
+        None,
+        None,
+    );
+    let unheld = tell(
+        &opened,
+        "a realm that holds nothing",
+        None,
+        Some(Realm::Sony),
+        None,
+    );
+    assert!(unheld.get("offers").is_none(), "{unheld}");
+    tell(
+        &opened,
+        "a target no place holds",
+        Some("item/gone"),
+        None,
+        None,
+    );
+
+    for n in 0..8 {
+        hold("pc", &format!("League {n}"));
+    }
+    let eleven = tell(&account.open().unwrap(), "eleven held", None, None, None);
+    assert_eq!(
+        (&eleven["total"], &eleven["left_out"]),
+        (&json!(11), &json!(1))
+    );
+    assert_eq!(eleven["places"].as_array().unwrap().len(), 10);
+    let offers = eleven["offers"].as_array().unwrap();
+    assert_eq!(offers.len(), 11, "ten places and what lists them all");
+    assert_eq!(offers[10]["tool"], json!("sync_policy"));
+
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/place.txt");
+    if std::env::var_os("ACQ_UPDATE_FIXTURES").is_some() {
+        std::fs::write(&path, &told).unwrap();
+    }
+    assert_eq!(told, std::fs::read_to_string(&path).unwrap_or_default());
+}
+
 /// The read-back of a write's refusal, `show` of its target as the
 /// account it ran as.
 fn shown(target: &str) -> acquisition_plan::pricing::Shown {
@@ -3642,8 +3800,8 @@ fn an_account_that_cannot_be_picked_offers_the_request_as_each_name() {
     assert_eq!(
         doc["offers"],
         json!([
-            { "request": "Again { account: \"GERWARIC#7694\" }", "says": "the same request as GERWARIC#7694" },
-            { "request": "Again { account: \"Bob#9\" }", "says": "the same request as Bob#9" },
+            { "request": "Again { account: \"GERWARIC#7694\", realm: None, league: None }", "says": "the same request as GERWARIC#7694" },
+            { "request": "Again { account: \"Bob#9\", realm: None, league: None }", "says": "the same request as Bob#9" },
             { "request": "Accounts", "says": "the accounts this machine has logged into", "tool": "accounts" },
         ])
     );

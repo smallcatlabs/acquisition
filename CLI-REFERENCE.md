@@ -694,7 +694,7 @@ Arguments:
   <TARGET>
 
 Options:
-      --league <LEAGUE>    The league to read the target in. With neither --league nor --realm, the realm and league the facts hold the target in, so an address reads back as printed; held in several, it is refused with one command per place
+      --league <LEAGUE>    The league to read the target in. Without it, the one the facts hold the target in, so an address reads back as printed; held in several, it is refused with one command per place
       --realm <REALM>      The realm of an item or character target; a tab or substash address carries its own. Without it, as --league says
       --limit <N>          List this many of each item set, the first in listing order
       --expand
@@ -709,8 +709,8 @@ Listed items grouped by container: the first ten of the selection, counted whole
 Usage: acq price list [OPTIONS]
 
 Options:
-      --league <LEAGUE>          The league. Without it, the league of the container --in or --covered-by names, else Standard
-      --realm <REALM>            The realm; a tab or substash address given to --in or --covered-by carries its own
+      --league <LEAGUE>          The league. Without it, the one the facts hold the containers --in and --covered-by name in, else the only one held; where several are, it is refused with one command per place
+      --realm <REALM>            The realm; a tab or substash address given to --in or --covered-by carries its own. Without it, as --league says
       --relation <RELATION>      none, manual_only, game_only, agree or conflict
       --effective <EFFECTIVE>    Who decides: game, manual, none or unresolved
       --in <LOCATION>            Only items physically in this container (a tab, substash or character address)

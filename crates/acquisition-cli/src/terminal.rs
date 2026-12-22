@@ -249,8 +249,9 @@ pub(crate) struct Terminal {
 /// from the command as parsed, never from its words as typed.
 pub(crate) enum Repeat {
     /// The parsed command's arguments, each given on the command line,
-    /// as a shell takes them: `acq --account <name>` is put before them.
-    Line(Vec<String>),
+    /// as a shell takes them: `acq --account <name>` is put before them,
+    /// and an option it left out (C235, the unnamed place) between them.
+    Line(ParsedLine),
     /// A request read whole (`--request`, `--next`), as it was read —
     /// the request or the object holding it — repeated by the verbs' one
     /// rule (`refusal::again`): what `acq search --request` reads.
@@ -258,6 +259,14 @@ pub(crate) enum Repeat {
     /// Nothing to repeat: a page, or a command that read its input from
     /// stdin, which a line repeated would not carry.
     None,
+}
+
+/// A command's arguments as [`parsed_line`] writes them: every level's
+/// options and its subcommand's name, then the last level's positionals.
+#[derive(Default)]
+pub(crate) struct ParsedLine {
+    options: Vec<String>,
+    positionals: Vec<String>,
 }
 
 impl Terminal {
@@ -340,7 +349,7 @@ impl acquisition_verbs::refusal::Surface for Terminal {
     ) -> Option<(serde_json::Value, Option<&'static str>)> {
         use acquisition_verbs::refusal::Way;
         match (way, &self.repeat) {
-            (Way::Again { account }, Repeat::Request(envelope)) => {
+            (Way::Again { account, .. }, Repeat::Request(envelope)) => {
                 let (envelope, _) = acquisition_verbs::refusal::again(envelope, account)?;
                 return Some((envelope, None));
             }
@@ -369,12 +378,33 @@ impl acquisition_verbs::refusal::Surface for Terminal {
             .concat()
         };
         Some(match way {
-            Way::Again { account } => match &self.repeat {
-                Repeat::Line(line) => [words(&["acq"]), option_words("--account", account)]
+            Way::Again {
+                account,
+                realm,
+                league,
+            } => match &self.repeat {
+                Repeat::Line(line) => {
+                    let filled = [
+                        ("--realm", realm.map(|r| r.as_str().to_string())),
+                        ("--league", league.clone()),
+                    ];
+                    // one the command names is the same value: a way fills
+                    // what was unnamed and changes nothing named
+                    let filled = filled.into_iter().filter_map(|(name, value)| {
+                        let given = format!("{name}=");
+                        let value = value?;
+                        (!line.options.iter().any(|w| w.starts_with(&given)))
+                            .then(|| option_words(name, &value))
+                    });
+                    [
+                        words(&["acq"]),
+                        option_words("--account", account),
+                        line.options.clone(),
+                        filled.flatten().collect(),
+                        line.positionals.clone(),
+                    ]
                     .concat()
-                    .into_iter()
-                    .chain(line.iter().cloned())
-                    .collect(),
+                }
                 Repeat::Request(_) | Repeat::None => return None,
             },
             Way::Search(_) => return None,
@@ -528,7 +558,11 @@ impl acquisition_verbs::refusal::Surface for Terminal {
             Way::Result { id, wait: false } => words(&["acq", "result", &id.to_string(), "--json"]),
             Way::Result { id, wait: true } => words(&["acq", "result", &id.to_string(), "--wait"]),
             Way::Accounts => words(&["acq", "accounts"]),
-            Way::PolicyShow { account } => policy_show_words(account),
+            Way::PolicyShow { account, expand } => {
+                let mut line = policy_show_words(account);
+                line.extend(expand.then(|| "--expand".to_string()));
+                line
+            }
             Way::Currencies => words(&["acq", "reference", "currency"]),
             Way::RefusedBodies { account } => [
                 words(&["acq", "store", "refused"]),
@@ -581,12 +615,12 @@ impl acquisition_verbs::refusal::Surface for Terminal {
 /// last behind `--` where one starts with `-`. None where any value read
 /// stdin (`-`), or a request is read whole (`--request`, `--next`: its
 /// refusal offers the request itself, [`Terminal::asking`]).
-fn parsed_line() -> Option<Vec<String>> {
+fn parsed_line() -> Option<ParsedLine> {
     let cmd = <Cli as clap::CommandFactory>::command();
     let matches = cmd.clone().try_get_matches_from(std::env::args_os()).ok()?;
-    let mut words = Vec::new();
-    parsed_level(&cmd, &matches, true, &mut words)?;
-    Some(words)
+    let mut line = ParsedLine::default();
+    parsed_level(&cmd, &matches, true, &mut line)?;
+    Some(line)
 }
 
 /// One level of [`parsed_line`]: its arguments, then its subcommand's.
@@ -594,7 +628,7 @@ fn parsed_level(
     cmd: &clap::Command,
     m: &clap::ArgMatches,
     top: bool,
-    out: &mut Vec<String>,
+    line: &mut ParsedLine,
 ) -> Option<()> {
     let mut positionals = Vec::new();
     for arg in cmd.get_arguments() {
@@ -618,7 +652,7 @@ fn parsed_level(
                 clap::ArgAction::Count => usize::from(m.get_count(id)),
                 _ => 1,
             };
-            out.extend(std::iter::repeat_n(named, times));
+            line.options.extend(std::iter::repeat_n(named, times));
             continue;
         }
         let values: Vec<String> = m
@@ -631,21 +665,23 @@ fn parsed_level(
         if arg.is_positional() {
             positionals.extend(values);
         } else if arg.get_long().is_some() {
-            out.extend(values.into_iter().map(|v| format!("{named}={v}")));
+            line.options
+                .extend(values.into_iter().map(|v| format!("{named}={v}")));
         } else {
             for v in values {
-                out.push(named.clone());
-                out.push(v);
+                line.options.push(named.clone());
+                line.options.push(v);
             }
         }
     }
     if positionals.iter().any(|v| v.starts_with('-')) {
-        out.push("--".into());
+        positionals.insert(0, "--".into());
     }
-    out.extend(positionals);
+    line.positionals = positionals;
     if let Some((name, sub)) = m.subcommand() {
-        out.push(name.to_string());
-        parsed_level(cmd.find_subcommand(name)?, sub, false, out)?;
+        line.options.append(&mut line.positionals);
+        line.options.push(name.to_string());
+        parsed_level(cmd.find_subcommand(name)?, sub, false, line)?;
     }
     Some(())
 }
@@ -711,7 +747,10 @@ mod tests {
         use acquisition_verbs::ways::{Remedy, asked, remedy, remedy_rows};
         use clap::Parser as _;
         let surface = Terminal {
-            repeat: Repeat::Line(["tabs", "--league", "Standard"].map(String::from).to_vec()),
+            repeat: Repeat::Line(ParsedLine {
+                options: ["tabs", "--league=Standard"].map(String::from).to_vec(),
+                positionals: Vec::new(),
+            }),
         };
         for fault in remedy_rows() {
             let kinds = remedy(&fault);

@@ -48,11 +48,10 @@ Error: tab/xbox/c1 is a xbox address; pc was given (`realm` or another address)
 --- exit 1
 
 $ acq price list --in tab/xbox/c1
-# holds "not in the facts for xbox/Standard"
+# holds "tab/xbox/c1 is not in the facts for xbox; "
 --- stderr
-Error: tab/xbox/c1 is not in the facts for xbox/Standard (0 items, 0 tabs and characters on record); a search of xbox finds an item's id, the tabs of xbox Standard a tab's
+Error: tab/xbox/c1 is not in the facts for xbox; a search of xbox finds an item's id
     every item of xbox, each row with its item's id: acq search --account 'Alice#1234' --realm xbox ''
-    the tabs of xbox Standard, each with its id: acq tabs --account 'Alice#1234' --realm xbox --league Standard
 --- exit 1
 
 $ acq price status --league Hardcore

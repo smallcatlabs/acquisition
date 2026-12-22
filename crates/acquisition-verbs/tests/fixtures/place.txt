@@ -1,0 +1,368 @@
+== nothing held, no policy
+{
+  "error": "the store holds no league to read: the sync policy names the leagues to keep, and a refresh of a league it names fetches it",
+  "kind": "refused",
+  "offers": [
+    {
+      "request": "PolicyShow { account: \"Alice#1234\", expand: false }",
+      "says": "the sync policy, which names the leagues to keep",
+      "tool": "sync_policy"
+    }
+  ]
+}
+
+== nothing held, a policy
+{
+  "error": "the store holds no league to read: the sync policy names the leagues to keep, and a refresh of a league it names fetches it",
+  "kind": "refused",
+  "offers": [
+    {
+      "request": "RefreshPlan { account: \"Alice#1234\", realm: Pc, league: \"Settlers\", max_requests: None }",
+      "says": "the plan of pc Settlers, which the policy covers",
+      "tool": "refresh_plan"
+    }
+  ]
+}
+
+== three held, nothing named
+{
+  "error": "several places are held (pc Settlers, pc Standard, xbox Standard): `realm` and `league` name one",
+  "kind": "several_places",
+  "places": [
+    {
+      "realm": "pc",
+      "league": "Settlers",
+      "tabs": 2,
+      "characters": 0,
+      "named": true
+    },
+    {
+      "realm": "pc",
+      "league": "Standard",
+      "tabs": 2,
+      "characters": 0,
+      "named": false
+    },
+    {
+      "realm": "xbox",
+      "league": "Standard",
+      "tabs": 2,
+      "characters": 0,
+      "named": false
+    }
+  ],
+  "total": 3,
+  "left_out": 0,
+  "offers": [
+    {
+      "request": "Again { account: \"Alice#1234\", realm: Some(Pc), league: Some(\"Settlers\") }",
+      "says": "the same request in pc Settlers (2 tabs, named by the sync policy)"
+    },
+    {
+      "request": "Again { account: \"Alice#1234\", realm: Some(Pc), league: Some(\"Standard\") }",
+      "says": "the same request in pc Standard (2 tabs)"
+    },
+    {
+      "request": "Again { account: \"Alice#1234\", realm: Some(Xbox), league: Some(\"Standard\") }",
+      "says": "the same request in xbox Standard (2 tabs)"
+    }
+  ]
+}
+
+== a realm named
+{
+  "error": "several places are held (pc Settlers, pc Standard): `league` names one",
+  "kind": "several_places",
+  "places": [
+    {
+      "realm": "pc",
+      "league": "Settlers",
+      "tabs": 2,
+      "characters": 0,
+      "named": true
+    },
+    {
+      "realm": "pc",
+      "league": "Standard",
+      "tabs": 2,
+      "characters": 0,
+      "named": false
+    }
+  ],
+  "total": 2,
+  "left_out": 0,
+  "offers": [
+    {
+      "request": "Again { account: \"Alice#1234\", realm: Some(Pc), league: Some(\"Settlers\") }",
+      "says": "the same request in pc Settlers (2 tabs, named by the sync policy)"
+    },
+    {
+      "request": "Again { account: \"Alice#1234\", realm: Some(Pc), league: Some(\"Standard\") }",
+      "says": "the same request in pc Standard (2 tabs)"
+    }
+  ]
+}
+
+== a league named
+{
+  "error": "several places are held (pc Standard, xbox Standard): `realm` names one",
+  "kind": "several_places",
+  "places": [
+    {
+      "realm": "pc",
+      "league": "Standard",
+      "tabs": 2,
+      "characters": 0,
+      "named": false
+    },
+    {
+      "realm": "xbox",
+      "league": "Standard",
+      "tabs": 2,
+      "characters": 0,
+      "named": false
+    }
+  ],
+  "total": 2,
+  "left_out": 0,
+  "offers": [
+    {
+      "request": "Again { account: \"Alice#1234\", realm: Some(Pc), league: Some(\"Standard\") }",
+      "says": "the same request in pc Standard (2 tabs)"
+    },
+    {
+      "request": "Again { account: \"Alice#1234\", realm: Some(Xbox), league: Some(\"Standard\") }",
+      "says": "the same request in xbox Standard (2 tabs)"
+    }
+  ]
+}
+
+== a league no realm holds
+{
+  "error": "no realm held has the league New, and several are held (pc New, xbox New): `realm` names one",
+  "kind": "several_places",
+  "places": [
+    {
+      "realm": "pc",
+      "league": "New",
+      "tabs": 0,
+      "characters": 0,
+      "named": false
+    },
+    {
+      "realm": "xbox",
+      "league": "New",
+      "tabs": 0,
+      "characters": 0,
+      "named": false
+    }
+  ],
+  "total": 2,
+  "left_out": 0,
+  "offers": [
+    {
+      "request": "Again { account: \"Alice#1234\", realm: Some(Pc), league: Some(\"New\") }",
+      "says": "the same request in pc New"
+    },
+    {
+      "request": "Again { account: \"Alice#1234\", realm: Some(Xbox), league: Some(\"New\") }",
+      "says": "the same request in xbox New"
+    }
+  ]
+}
+
+== a target held in two
+{
+  "error": "tab/pc/both is held in several places (pc Settlers, pc Standard): `league` names one",
+  "kind": "several_places",
+  "places": [
+    {
+      "realm": "pc",
+      "league": "Settlers",
+      "tabs": 2,
+      "characters": 0,
+      "named": true
+    },
+    {
+      "realm": "pc",
+      "league": "Standard",
+      "tabs": 2,
+      "characters": 0,
+      "named": false
+    }
+  ],
+  "total": 2,
+  "left_out": 0,
+  "offers": [
+    {
+      "request": "Again { account: \"Alice#1234\", realm: Some(Pc), league: Some(\"Settlers\") }",
+      "says": "the same request in pc Settlers (2 tabs, named by the sync policy)"
+    },
+    {
+      "request": "Again { account: \"Alice#1234\", realm: Some(Pc), league: Some(\"Standard\") }",
+      "says": "the same request in pc Standard (2 tabs)"
+    }
+  ]
+}
+
+== a realm that holds nothing
+{
+  "error": "no league is held in sony (held: pc Settlers, pc Standard, xbox Standard): `league` names one to read there",
+  "kind": "refused"
+}
+
+== a target no place holds
+{
+  "error": "item/gone is not in the facts: no place holds it; a search of every realm finds an item's id; it has a price row of its own at revision 1: the pricing state of any of pc Settlers, pc Standard, xbox Standard, every row listed, lists it",
+  "kind": "not_found",
+  "offers": [
+    {
+      "request": "PriceStatus { account: \"Alice#1234\", realm: Pc, league: \"Settlers\" }",
+      "says": "the pricing state of pc Settlers, every row listed: item/gone's own row, at revision 1, among them",
+      "tool": "price_status"
+    },
+    {
+      "request": "PriceStatus { account: \"Alice#1234\", realm: Pc, league: \"Standard\" }",
+      "says": "the pricing state of pc Standard, every row listed: item/gone's own row, at revision 1, among them",
+      "tool": "price_status"
+    },
+    {
+      "request": "PriceStatus { account: \"Alice#1234\", realm: Xbox, league: \"Standard\" }",
+      "says": "the pricing state of xbox Standard, every row listed: item/gone's own row, at revision 1, among them",
+      "tool": "price_status"
+    },
+    {
+      "request": "Search(Request { scope: Scope { account: Some(\"Alice#1234\"), realm: Some(All), membership: Live, places: [] }, query: QueryInput { text: None, tree: None, trade: None }, view: View { shape: Rows(Rows { limit: None, sort: None, values: [], desc: false, after: None, fields: [] }), routes: false }, context: Matches, basis: None })",
+      "says": "every item of every realm, each row with its item's id",
+      "tool": "search"
+    }
+  ]
+}
+
+== eleven held
+{
+  "error": "several places are held (pc League 0, pc League 1, pc League 2, pc League 3, pc League 4, pc League 5, pc League 6, pc League 7, pc Settlers, pc Standard, and 1 more): `realm` and `league` name one",
+  "kind": "several_places",
+  "places": [
+    {
+      "realm": "pc",
+      "league": "League 0",
+      "tabs": 2,
+      "characters": 0,
+      "named": false
+    },
+    {
+      "realm": "pc",
+      "league": "League 1",
+      "tabs": 2,
+      "characters": 0,
+      "named": false
+    },
+    {
+      "realm": "pc",
+      "league": "League 2",
+      "tabs": 2,
+      "characters": 0,
+      "named": false
+    },
+    {
+      "realm": "pc",
+      "league": "League 3",
+      "tabs": 2,
+      "characters": 0,
+      "named": false
+    },
+    {
+      "realm": "pc",
+      "league": "League 4",
+      "tabs": 2,
+      "characters": 0,
+      "named": false
+    },
+    {
+      "realm": "pc",
+      "league": "League 5",
+      "tabs": 2,
+      "characters": 0,
+      "named": false
+    },
+    {
+      "realm": "pc",
+      "league": "League 6",
+      "tabs": 2,
+      "characters": 0,
+      "named": false
+    },
+    {
+      "realm": "pc",
+      "league": "League 7",
+      "tabs": 2,
+      "characters": 0,
+      "named": false
+    },
+    {
+      "realm": "pc",
+      "league": "Settlers",
+      "tabs": 2,
+      "characters": 0,
+      "named": true
+    },
+    {
+      "realm": "pc",
+      "league": "Standard",
+      "tabs": 2,
+      "characters": 0,
+      "named": false
+    }
+  ],
+  "total": 11,
+  "left_out": 1,
+  "offers": [
+    {
+      "request": "Again { account: \"Alice#1234\", realm: Some(Pc), league: Some(\"League 0\") }",
+      "says": "the same request in pc League 0 (2 tabs)"
+    },
+    {
+      "request": "Again { account: \"Alice#1234\", realm: Some(Pc), league: Some(\"League 1\") }",
+      "says": "the same request in pc League 1 (2 tabs)"
+    },
+    {
+      "request": "Again { account: \"Alice#1234\", realm: Some(Pc), league: Some(\"League 2\") }",
+      "says": "the same request in pc League 2 (2 tabs)"
+    },
+    {
+      "request": "Again { account: \"Alice#1234\", realm: Some(Pc), league: Some(\"League 3\") }",
+      "says": "the same request in pc League 3 (2 tabs)"
+    },
+    {
+      "request": "Again { account: \"Alice#1234\", realm: Some(Pc), league: Some(\"League 4\") }",
+      "says": "the same request in pc League 4 (2 tabs)"
+    },
+    {
+      "request": "Again { account: \"Alice#1234\", realm: Some(Pc), league: Some(\"League 5\") }",
+      "says": "the same request in pc League 5 (2 tabs)"
+    },
+    {
+      "request": "Again { account: \"Alice#1234\", realm: Some(Pc), league: Some(\"League 6\") }",
+      "says": "the same request in pc League 6 (2 tabs)"
+    },
+    {
+      "request": "Again { account: \"Alice#1234\", realm: Some(Pc), league: Some(\"League 7\") }",
+      "says": "the same request in pc League 7 (2 tabs)"
+    },
+    {
+      "request": "Again { account: \"Alice#1234\", realm: Some(Pc), league: Some(\"Settlers\") }",
+      "says": "the same request in pc Settlers (2 tabs, named by the sync policy)"
+    },
+    {
+      "request": "Again { account: \"Alice#1234\", realm: Some(Pc), league: Some(\"Standard\") }",
+      "says": "the same request in pc Standard (2 tabs)"
+    },
+    {
+      "request": "PolicyShow { account: \"Alice#1234\", expand: true }",
+      "says": "every league on disk, by realm, beside the sync policy",
+      "tool": "sync_policy"
+    }
+  ]
+}
+

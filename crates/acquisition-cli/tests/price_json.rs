@@ -193,7 +193,7 @@ fn price_json_documents_are_the_views_the_text_reads() {
         ),
         (
             &["price", "list", "--in", "tab/xbox/c1"][..],
-            "not in the facts for xbox/Standard",
+            "tab/xbox/c1 is not in the facts for xbox; ",
         ),
     ] {
         let out = t.run(args, &[said]);
@@ -768,7 +768,7 @@ fn a_row_on_a_target_the_facts_do_not_hold_is_listed_whole_and_show_says_where()
         ),
         (
             "tab/xbox/orphan",
-            "tab/xbox/orphan is not in the facts for xbox/Standard",
+            "tab/xbox/orphan is not in the facts for xbox; ",
             "  tab/xbox/orphan: skip, revision 1\n",
         ),
     ] {
@@ -801,7 +801,7 @@ fn a_row_on_a_target_the_facts_do_not_hold_is_listed_whole_and_show_says_where()
     let doc = sole_json(&out);
     let said = doc["error"].as_str().unwrap_or_default().to_string();
     assert!(
-        said.contains("tab/xbox/orphan is not in the facts for xbox/Standard")
+        said.contains("tab/xbox/orphan is not in the facts for xbox; ")
             && said.contains(
                 "it has a price row of its own at revision 1: the pricing state of xbox \
                  Standard, every row listed, lists it"
@@ -1661,8 +1661,10 @@ fn run_offered(base: &Path, command: &str) -> Value {
 /// command typed again as each name; a target the facts do not hold
 /// offers the search of its realm and its league's tabs, and the commands
 /// its words print run too; an item looked for where the facts do not
-/// hold it, whether the realm and league were named or taken by the verb,
-/// offers its show where they do. With a second account of her name
+/// hold it, whether the realm was named alone or with a league,
+/// offers its show where they do; and a list naming no place, over two
+/// held, is offered in each, its account and its filters kept, and
+/// answers there (C235, the unnamed place). With a second account of her name
 /// known, each offer names her by what picks her alone (#479), and runs
 /// as her.
 #[test]
@@ -1867,7 +1869,7 @@ fn every_offer_a_refusal_prints_runs_as_printed() {
     );
     for args in [
         &["--realm", "pc", "--league", "Allflame"][..],
-        &["--league", "Allflame"][..],
+        &["--realm", "pc"][..],
     ] {
         let mut asked = vec!["--json", "price", "show", "item/ix", "--account", UUID];
         asked.extend(args);
@@ -1884,6 +1886,47 @@ fn every_offer_a_refusal_prints_runs_as_printed() {
         );
         assert_eq!(harness::run_argv(&base, &offers[0], &["--json"]), shown);
         assert_eq!(shown["listing"]["subject"]["target"]["id"], "ix", "{shown}");
+    }
+
+    // no place named, over two held: the list again in each, as her and
+    // under its own filters
+    let doc = refused(
+        &[
+            "--json",
+            "price",
+            "list",
+            "--account",
+            UUID,
+            "--relation",
+            "none",
+            "--limit",
+            "3",
+        ],
+        "several_places",
+    );
+    let listed = |view: &Value| {
+        let filter = &view["filter"];
+        json!([
+            view["account_uuid"],
+            view["realm"],
+            view["league"],
+            filter["relation"],
+            filter["limit"]
+        ])
+    };
+    let offers = doc["offers"].as_array().unwrap();
+    assert_eq!(offers.len(), 2, "{doc}");
+    for (offer, (realm, league)) in offers
+        .iter()
+        .zip([("pc", "Standard"), ("xbox", "Allflame")])
+    {
+        let view = run_offered(&base, &harness::offered_line(offer));
+        assert_eq!(
+            listed(&view),
+            json!([UUID, realm, league, "none", 3]),
+            "{offer}"
+        );
+        assert_eq!(listed(&harness::run_argv(&base, offer, &[])), listed(&view));
     }
 
     // a league her facts hold nothing of: the status offers its refresh

@@ -10,7 +10,7 @@ sides: nothing priced
 in game also: 0 items with a game-side ~skip statement in a public tab (a hand row nearer the item still applies), 0 notes start like a price and do not read as one (no effect: a hand row or its tab's name applies, where either does), 1 tab name starts like a price and does not read as one, over 2 items (no price comes of such a name: a note or a hand row applies, where either does; `acq price list --account 'Alice#1234' --realm pc --league Standard --game-text invalid_tab_name` lists them)
 next: `acq price list --account 'Alice#1234' --realm pc --league Standard` groups the listed items by tab; `acq price show --account 'Alice#1234' --realm pc --league Standard <target>` is one listing
 
-$ acq price list --game-text invalid_tab_name
+$ acq price list --game-text invalid_tab_name --league Standard
 # holds "with a tab name that starts like a price and does not read as one"
 # holds "~b/o 5000/2 chaos (public)"
 --- stdout

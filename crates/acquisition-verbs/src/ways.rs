@@ -217,7 +217,8 @@ pub fn fault_words(fault: &Fault, spelling: &dyn Spelling) -> String {
                 said(
                     "; ",
                     spelling.way(&Way::PolicyShow {
-                        account: selector.clone()
+                        account: selector.clone(),
+                        expand: false,
                     }),
                     " lists them all"
                 )
@@ -261,7 +262,8 @@ pub fn fault_words(fault: &Fault, spelling: &dyn Spelling) -> String {
             said(
                 "; ",
                 spelling.way(&Way::PolicyShow {
-                    account: selector.clone()
+                    account: selector.clone(),
+                    expand: false,
                 }),
                 " names it"
             )

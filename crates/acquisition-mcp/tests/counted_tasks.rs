@@ -1061,6 +1061,17 @@ fn tasks() -> Vec<Task> {
                 // counts and no items: the help names the list
                 r.acq(&["price", "--help"]);
                 r.acq(&["--account", ALICE, "price", "list"]);
+                // several places held: the list again in the one she means
+                r.acq(&[
+                    "--account",
+                    ALICE,
+                    "price",
+                    "list",
+                    "--realm",
+                    "pc",
+                    "--league",
+                    "Standard",
+                ]);
             },
             mcp: |r| {
                 r.tool("price_status", json!({}));
@@ -1068,6 +1079,11 @@ fn tasks() -> Vec<Task> {
                 r.tool("price_status", alice);
                 // counts and no items: the tool that names them
                 r.tool("price_list", json!({ "account": ALICE }));
+                // several places held: the offer in the one she means
+                r.tool(
+                    "price_list",
+                    json!({ "account": ALICE, "realm": "pc", "league": "Standard" }),
+                );
             },
         },
         Task {

@@ -3,7 +3,7 @@
 $ acq price show tab/pc/tw
 # holds "tab/pc/tw is held in several places (pc Big, pc Standard)"
 --- stderr
-Error: tab/pc/tw is held in several places (pc Big, pc Standard): `realm` and `league` name one
-    tab/pc/tw in pc Big: acq price show tab/pc/tw --account 'Alice#1234' --realm pc --league Big
-    tab/pc/tw in pc Standard: acq price show tab/pc/tw --account 'Alice#1234' --realm pc --league Standard
+Error: tab/pc/tw is held in several places (pc Big, pc Standard): `league` names one
+    the same request in pc Big (1 tab): acq --account 'Alice#1234' price show --realm pc --league Big tab/pc/tw
+    the same request in pc Standard (5 tabs, 1 character, named by the sync policy): acq --account 'Alice#1234' price show --realm pc --league Standard tab/pc/tw
 --- exit 1

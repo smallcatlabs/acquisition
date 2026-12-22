@@ -397,14 +397,13 @@ pub(crate) struct PriceShowParams {
     /// object, `{scope, realm, parent, id}`: the address is its parts in
     /// that order joined by `/`, the absent ones left out.
     pub(crate) target: String,
-    /// The league to read the target in. With neither `league` nor
-    /// `realm`, the realm and league the facts hold the target in, so an
-    /// address an answer printed reads back as printed; held in several,
-    /// it is refused with one request per place.
+    /// The league to read the target in. Omitted, the one the facts hold
+    /// the target in, so an address an answer printed reads back as
+    /// printed; held in several, it is refused with one request per place.
     pub(crate) league: Option<String>,
     /// The realm of an item or character target; a tab or substash
     /// address carries its own, and a realm given beside it must agree.
-    /// Omitted, as `league` says (pc where the facts hold it nowhere).
+    /// Omitted, as `league` says.
     pub(crate) realm: Option<String>,
     /// List this many of each item set in place of ten, the first in
     /// listing order.
@@ -418,11 +417,12 @@ pub(crate) struct PriceShowParams {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct PriceListParams {
-    /// The league; omitted, the league of the container `in` or
-    /// `covered_by` names, else Standard.
+    /// The league. Omitted, the one the facts hold the containers `in` and
+    /// `covered_by` name in, else the only one held; over several it is
+    /// refused with one request per place.
     pub(crate) league: Option<String>,
-    /// pc (the default), xbox, sony or poe2; a tab or substash address
-    /// given to `in` or `covered_by` carries its own.
+    /// pc, xbox, sony or poe2, omitted as `league`; a tab or substash
+    /// address in `in` or `covered_by` carries its own.
     pub(crate) realm: Option<String>,
     /// Only items in this relation: none, manual_only, game_only, agree or
     /// conflict.

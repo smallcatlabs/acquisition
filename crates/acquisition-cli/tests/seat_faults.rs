@@ -2451,7 +2451,15 @@ fn price_text_in_a_tab_no_listing_was_received_for_is_no_residue() {
     assert_eq!(status["counts"]["residue"], 1, "{status}");
     let out = acq(
         &base,
-        &["price", "list", "--game-text", "residue", "--json"],
+        &[
+            "price",
+            "list",
+            "--game-text",
+            "residue",
+            "--league",
+            "Standard",
+            "--json",
+        ],
     );
     assert!(out.status.success(), "{}", text(&out));
     let listed = sole_json(&out);
@@ -2579,7 +2587,14 @@ fn an_invalid_tab_name_is_counted_with_the_list_that_holds_its_items() {
     ids.sort_unstable();
     assert_eq!(ids, ["v1", "v2"], "{listed}");
     t.run(
-        &["price", "list", "--game-text", "invalid_tab_name"],
+        &[
+            "price",
+            "list",
+            "--game-text",
+            "invalid_tab_name",
+            "--league",
+            "Standard",
+        ],
         &[
             "with a tab name that starts like a price and does not read as one",
             "~b/o 5000/2 chaos (public)",
@@ -3629,7 +3644,14 @@ fn a_rows_text_says_once_what_the_trade_sites_item_search_shows() {
     // the ring the site shows, unpriced: the price commands say it has no
     // price and leave what the site shows to `site`
     let listed = stdout(&t.run(
-        &["price", "list", "--relation", "none"],
+        &[
+            "price",
+            "list",
+            "--relation",
+            "none",
+            "--league",
+            "Standard",
+        ],
         &["2 items listed in Standard with relation none: 2 unpriced; in 1 container"],
     ));
     let tab = listed
@@ -3979,14 +4001,14 @@ fn run_as_printed(base: &Path, command: &str) -> std::process::Output {
 /// selectors and not the third. With no selector the words say nothing
 /// is priced on either side; with one, that nothing matches it. The
 /// shop's pointer to the game's items, run as printed beside a hand skip
-/// and no game price, finds none and says so, while the bare list still
-/// lists the skipped item.
+/// and no game price, finds none and says so, while the list with
+/// no selector still lists the skipped item.
 #[test]
 fn an_empty_price_list_says_none_match_where_a_selector_was_given() {
     let scratch = harness::scratch("seat-empty-list");
     let base = scratch.0.clone();
     seed_two_leagues(&base);
-    let bare = stdout(&acq(&base, &["price", "list"]));
+    let bare = stdout(&acq(&base, &["price", "list", "--league", "Standard"]));
     assert_eq!(
         bare.lines().next(),
         Some("1 items on record, none listed by hand or in game for Standard"),
@@ -4006,7 +4028,7 @@ fn an_empty_price_list_says_none_match_where_a_selector_was_given() {
         Some("1 items on record, none match for Standard decided by game"),
         "`{route}`"
     );
-    let bare = stdout(&acq(&base, &["price", "list"]));
+    let bare = stdout(&acq(&base, &["price", "list", "--league", "Standard"]));
     assert_eq!(
         bare.lines().next(),
         Some("1 item listed in Standard: 1 by hand only; in 1 container"),
@@ -4149,7 +4171,7 @@ fn price_lists_columns_are_named_by_a_header_line() {
         &["price", "set", "item/i-std", "exact", "5", "chaos"],
     );
     assert!(out.status.success(), "{}", text(&out));
-    let out = acq(&base, &["price", "list"]);
+    let out = acq(&base, &["price", "list", "--league", "Standard"]);
     let said = text(&out);
     assert!(out.status.success(), "{said}");
     let lines: Vec<&str> = said.lines().collect();

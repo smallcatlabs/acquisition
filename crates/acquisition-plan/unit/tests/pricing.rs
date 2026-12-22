@@ -466,8 +466,8 @@ fn a_row_this_build_cannot_read_is_never_written_blind() {
 }
 
 /// A tab or substash address carries its realm; a realm given beside
-/// it must agree; an item or character takes the given realm, default
-/// pc.
+/// it must agree; an item or character takes the given realm, and names
+/// none of its own.
 #[test]
 fn the_realm_comes_from_the_address_and_a_disagreement_refuses() {
     let xbox = PriceTarget::Tab {
@@ -475,11 +475,17 @@ fn the_realm_comes_from_the_address_and_a_disagreement_refuses() {
         id: "t".into(),
     };
     let item = PriceTarget::Item { id: "i".into() };
-    assert_eq!(realm_of(&[&xbox], None).unwrap(), Realm::Xbox);
-    assert_eq!(realm_of(&[&xbox], Some(Realm::Xbox)).unwrap(), Realm::Xbox);
-    assert_eq!(realm_of(&[&item], None).unwrap(), Realm::Pc);
-    assert_eq!(realm_of(&[&item], Some(Realm::Sony)).unwrap(), Realm::Sony);
-    assert_eq!(realm_of(&[&item, &xbox], None).unwrap(), Realm::Xbox);
+    assert_eq!(realm_of(&[&xbox], None).unwrap(), Some(Realm::Xbox));
+    assert_eq!(
+        realm_of(&[&xbox], Some(Realm::Xbox)).unwrap(),
+        Some(Realm::Xbox)
+    );
+    assert_eq!(realm_of(&[&item], None).unwrap(), None);
+    assert_eq!(
+        realm_of(&[&item], Some(Realm::Sony)).unwrap(),
+        Some(Realm::Sony)
+    );
+    assert_eq!(realm_of(&[&item, &xbox], None).unwrap(), Some(Realm::Xbox));
     let err = realm_of(&[&xbox], Some(Realm::Pc)).unwrap_err().to_string();
     assert!(
         err.contains("tab/xbox/t is a xbox address; pc was given"),
@@ -714,9 +720,9 @@ fn a_conflict_carries_the_live_row_as_show_prints_it() {
 
 /// A target the facts do not hold is refused with the target
 /// and the scope the verb resolved — the account it ran as, the realm
-/// the address carries or pc, the league named or Standard — and the
-/// leagues that do hold it, from which the offers are made; every
-/// command its words print carries that scope.
+/// the address carries or the request named, the league where one place
+/// settled, else the places held whose pricing state lists its row — and
+/// the leagues that do hold it, from which the offers are made.
 #[test]
 fn a_not_found_carries_its_target_and_the_scope_it_was_looked_for_in() {
     let (store, a) = priced();
@@ -743,22 +749,23 @@ fn a_not_found_carries_its_target_and_the_scope_it_was_looked_for_in() {
         Missing {
             target: read_target("tab/xbox/nope").unwrap(),
             account: account(),
-            realm: Realm::Xbox,
-            league: "Standard".into(),
+            realm: Some(Realm::Xbox),
+            league: None,
             elsewhere: vec![],
             own_row: None,
+            listed_in: vec![(Realm::Xbox, "Standard".into())],
         }
     );
     assert!(
-        said.ends_with("a search of xbox finds an item's id, the tabs of xbox Standard a tab's"),
+        said.ends_with("in the facts for xbox; a search of xbox finds an item's id"),
         "{said}"
     );
     let (m, said) = missing("item/i1", Some("Other"));
     assert_eq!(
-        (m.realm, m.league.as_str(), m.elsewhere.as_slice()),
+        (m.realm, m.league.as_deref(), m.elsewhere.as_slice()),
         (
-            Realm::Pc,
-            "Other",
+            Some(Realm::Pc),
+            Some("Other"),
             &[(Realm::Pc, "Standard".to_string())][..]
         )
     );
@@ -789,6 +796,86 @@ fn a_not_found_carries_its_target_and_the_scope_it_was_looked_for_in() {
         "{}",
         r.message
     );
+}
+
+/// Over two places held, a target held in neither is `not_found`, never
+/// a place to choose: which was meant is not the mistake. It says that no
+/// place holds it, and the row it has of its own by its revision, listed
+/// by the pricing state of each place held. A list of nothing named is
+/// what a place is chosen for.
+#[test]
+fn a_target_no_place_holds_is_not_found_whatever_is_held() {
+    use acquisition_store::Endpoint;
+    let (mut store, mut a) = priced();
+    let big = json!({ "realm": "xbox", "league": "Big" });
+    store
+        .record(
+            &Endpoint::Stashes {
+                realm: "xbox".into(),
+                league: "Big".into(),
+            },
+            &big,
+            200,
+            &json!({ "stashes": [{ "id": "t2", "name": "Two", "type": "PremiumStash", "index": 0 }] }),
+            10,
+        )
+        .unwrap();
+    set(
+        &store,
+        &mut a,
+        "item/gone",
+        "exact",
+        Some("1"),
+        Some("chaos"),
+        Expect::Create,
+        &Provenance::via("test"),
+        &account(),
+    )
+    .unwrap();
+    let refused = |e: anyhow::Error| Refused::find(&e).cloned().unwrap();
+    let shown = |target: &str, league: Option<&str>| {
+        let bound = Bound::default();
+        refused(show(&store, &a, target, None, league, bound, &account()).unwrap_err())
+    };
+    let places = vec![
+        (Realm::Pc, "Standard".to_string()),
+        (Realm::Xbox, "Big".to_string()),
+    ];
+    let r = shown("item/gone", None);
+    let RefusedKind::NotFound(m) = &r.kind else {
+        panic!("{r:?}")
+    };
+    assert_eq!(
+        (m.realm, &m.league, m.own_row, &m.listed_in),
+        (None, &None, Some(1), &places)
+    );
+    assert_eq!(
+        r.message,
+        "item/gone is not in the facts: no place holds it; a search of every realm finds an \
+         item's id; it has a price row of its own at revision 1: the pricing state of any of \
+         pc Standard, xbox Big, every row listed, lists it"
+    );
+    // a league named that no realm holds, over two realms
+    let r = shown("item/gone", Some("New"));
+    assert!(matches!(r.kind, RefusedKind::NotFound(_)), "{r:?}");
+    assert!(
+        r.message
+            .starts_with("item/gone is not in the facts for New in any realm; "),
+        "{r}"
+    );
+    // held, it is read where it is held
+    let bound = Bound::default();
+    let view = show(&store, &a, "tab/xbox/t2", None, None, bound, &account()).unwrap();
+    assert_eq!(
+        (view.header.realm, view.header.league.as_str()),
+        (Realm::Xbox, "Big")
+    );
+    // and nothing named is a place to choose
+    let r = refused(list(&store, &a, None, None, &ListArgs::default(), &account()).unwrap_err());
+    let RefusedKind::Place(needed) = &r.kind else {
+        panic!("{r:?}")
+    };
+    assert_eq!((needed.kind, needed.places.len()), ("several_places", 2));
 }
 
 /// The teaching refusal: a write naming a revision the

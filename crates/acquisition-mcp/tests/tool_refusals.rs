@@ -652,10 +652,9 @@ fn every_offer_a_refusal_makes_is_answered_as_sent_back() {
     let tabs = answered(&mut mcp, "price_show", &offers[1]);
     assert_eq!(tabs["rows"][0]["id"], "tx", "{tabs}");
 
-    // an item looked for in the realm and league the request named, and
-    // in the realm the verb took when it named the league alone (pc): its
-    // show where the facts hold it, which answers; named neither, the
-    // verb reads where the facts hold it
+    // an item looked for in the realm the request named, with a league and
+    // alone: its show where the facts hold it, which answers; named
+    // neither, the verb reads where the facts hold it
     let bare = answered(
         &mut mcp,
         "price_show",
@@ -668,7 +667,7 @@ fn every_offer_a_refusal_makes_is_answered_as_sent_back() {
     );
     for asked in [
         json!({ "target": "item/ix", "account": USER, "realm": "pc", "league": "Allflame" }),
-        json!({ "target": "item/ix", "account": USER, "league": "Allflame" }),
+        json!({ "target": "item/ix", "account": USER, "realm": "pc" }),
     ] {
         let doc = refusal(&mut mcp, "price_show", asked.clone(), "not_found");
         let offers = doc["offers"].as_array().unwrap();
@@ -681,6 +680,46 @@ fn every_offer_a_refusal_makes_is_answered_as_sent_back() {
         assert!(offers[0].get("tool").is_none(), "{doc}");
         let shown = answered(&mut mcp, "price_show", &offers[0]);
         assert_eq!(shown["listing"]["subject"]["target"]["id"], "ix", "{shown}");
+    }
+
+    // C235 (the unnamed place): a list naming none is read in the only one
+    // held, and over two is offered in each, its filters kept, and answers
+    // there
+    let asked = json!({ "account": USER, "relation": "none", "limit": 3 });
+    let listed = |view: &Value| {
+        let filter = &view["filter"];
+        json!([
+            view["realm"],
+            view["league"],
+            filter["relation"],
+            filter["limit"]
+        ])
+    };
+    let one = answered(&mut mcp, "price_list", &json!({ "request": asked }));
+    assert_eq!(listed(&one), json!(["xbox", "Allflame", "none", 3]));
+    FactsWriter::open(&account_path(&base.join("store").join("mock"), USER))
+        .unwrap()
+        .record(
+            &Endpoint::Stashes {
+                realm: "pc".into(),
+                league: "Standard".into(),
+            },
+            &json!({ "league": "Standard" }),
+            200,
+            &json!({ "stashes": [ { "id": "tp", "name": "Pc", "type": "PremiumStash", "index": 0 } ] }),
+            harness::now(),
+        )
+        .unwrap();
+    let doc = refusal(&mut mcp, "price_list", asked, "several_places");
+    let offers = doc["offers"].as_array().unwrap();
+    assert_eq!(offers.len(), 2, "{doc}");
+    for (offer, (realm, league)) in offers
+        .iter()
+        .zip([("pc", "Standard"), ("xbox", "Allflame")])
+    {
+        assert_eq!(offer["request"]["account"], USER, "{offer}");
+        let view = answered(&mut mcp, "price_list", offer);
+        assert_eq!(listed(&view), json!([realm, league, "none", 3]), "{offer}");
     }
 }
 

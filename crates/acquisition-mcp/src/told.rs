@@ -199,10 +199,15 @@ impl refusal::Surface for Spoken<'_> {
         let tool = called.as_ref().map(|c| c.tool.clone());
         let other = |name: &'static str| (tool.as_deref() != Some(name)).then_some(name);
         match way {
-            // the arguments as sent, only the account changed: for
+            // the arguments as sent, only the account changed, and the
+            // realm and league they left unnamed set (C235): for
             // `search` the verbs' one rule over a request read whole
             // (`refusal::again`), a continuation from its start
-            Way::Again { account } => {
+            Way::Again {
+                account,
+                realm,
+                league,
+            } => {
                 let mut arguments = called?.arguments;
                 // a saved search run is no request the reader reads: its
                 // arguments as sent, `scope.account` set, nothing restarted
@@ -219,6 +224,12 @@ impl refusal::Surface for Spoken<'_> {
                     return Some((envelope, None));
                 }
                 arguments.insert("account".into(), json!(account));
+                if let Some(realm) = realm {
+                    arguments.insert("realm".into(), json!(realm));
+                }
+                if let Some(league) = league {
+                    arguments.insert("league".into(), json!(league));
+                }
                 Some((Value::Object(arguments), None))
             }
             Way::Search(request) => Some((serde_json::to_value(request).ok()?, other("search"))),
@@ -349,8 +360,12 @@ impl refusal::Surface for Spoken<'_> {
             // recorded unfinished is resumed by the person's act (`next`)
             Way::Result { wait: true, .. } => None,
             Way::Accounts => Some((json!({}), other("accounts"))),
-            Way::PolicyShow { account } => {
-                Some((json!({ "account": account }), other("sync_policy")))
+            Way::PolicyShow { account, expand } => {
+                let mut request = json!({ "account": account });
+                if *expand {
+                    request["expand"] = json!(true);
+                }
+                Some((request, other("sync_policy")))
             }
             Way::Currencies => Some((json!({}), other("reference_currency"))),
             Way::RefusedBodies { account } => {
