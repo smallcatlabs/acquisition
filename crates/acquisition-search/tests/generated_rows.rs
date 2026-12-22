@@ -206,10 +206,7 @@ fn a_row_named_answers_as_the_row_alone(
     let (whole, scope) = fixture(whole);
     let (apart, _) = fixture(apart);
     let request = request(query, sort, desc, scope.len().max(1));
-    let (one, two) = (
-        said(&whole, &scope, &request)?,
-        said(&apart, &scope, &request)?,
-    );
+    let (one, two) = (said(&whole, &request)?, said(&apart, &request)?);
     if one != two {
         return Err(format!(
             "`{query}` sorted by {sort:?}: the mods as given say {one:#}, their rows apart {two:#}"
@@ -238,7 +235,6 @@ fn buckets(answer: &Value) -> Vec<&Value> {
 
 fn a_vocabulary_row_counts_what_its_term_returns(
     corpus: &Corpus,
-    scope: &Ids,
     query: &str,
 ) -> Result<usize, String> {
     let request = json!({
@@ -253,9 +249,9 @@ fn a_vocabulary_row_counts_what_its_term_returns(
     let mut cache = HashMap::new();
     let mut by_a_row = 0;
     for bucket in buckets(&a) {
-        // `members` refuses a route that returns another number than was
+        // `followed` refuses a route that returns another number than was
         // counted
-        let ids = members(corpus, bucket, scope, &mut cache)
+        let ids = followed(corpus, bucket, &mut cache)
             .map_err(|e| format!("under `{query}`: {bucket}: {e}"))?;
         if bucket["value"] == ALL_RES || bucket["value"] == COLD {
             by_a_row += ids.len();
@@ -311,7 +307,7 @@ fn matched_and_open(corpus: &Corpus, scope: &Ids, q: &Q) -> Result<Option<(Ids, 
         .filter_map(|row| row["id"].as_str().map(str::to_string))
         .collect();
     let mut cache = HashMap::new();
-    let open = members(corpus, &a["total"]["undecided"], scope, &mut cache)
+    let open = followed(corpus, &a["total"]["undecided"], &mut cache)
         .map_err(|e| format!("`{text}`: {e}"))?;
     Ok(Some((matched, open)))
 }
@@ -402,8 +398,8 @@ proptest! {
         bodies in proptest::collection::vec(body(true), 1..6),
         query in prop_oneof![2 => Just(String::new()), 1 => query()],
     ) {
-        let (corpus, scope) = fixture(bodies.iter().map(Body::json).collect());
-        a_vocabulary_row_counts_what_its_term_returns(&corpus, &scope, &query)
+        let (corpus, _) = fixture(bodies.iter().map(Body::json).collect());
+        a_vocabulary_row_counts_what_its_term_returns(&corpus, &query)
             .map_err(TestCaseError::fail)?;
     }
 }
@@ -458,8 +454,8 @@ fn the_generators_reach_a_mod_of_several_rows() {
         )
         .unwrap();
     }
-    let (corpus, scope) = fixture(given);
+    let (corpus, _) = fixture(given);
     // the rows the two templates name are counted: more than none
-    let by_a_row = a_vocabulary_row_counts_what_its_term_returns(&corpus, &scope, "").unwrap();
+    let by_a_row = a_vocabulary_row_counts_what_its_term_returns(&corpus, "").unwrap();
     assert!(by_a_row > 0);
 }

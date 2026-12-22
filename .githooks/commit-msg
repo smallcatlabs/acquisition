@@ -9,16 +9,64 @@
 # refuses a message with no line beginning "Assisted-by:" and prints the
 # line to add. git runs this hook for a commit and a merge, never for a
 # revert or a cherry-pick: `prepare-commit-msg` runs it for those.
+#
+# It also refuses a step's close that names no outside review (C175,
+# what is reviewed), since a session that skips the review is otherwise
+# silent about it. A message with a `Step: ` line carries a
+# `Review: <sha>` line for each review, the commit that saved its answer,
+# or a `No review: <why>` line. <sha> is the commit's id, abbreviated or
+# full, in lower case, and never a branch, a tag or `HEAD~1`, which move;
+# each `Review:` line is judged alone, an empty one too. History is read
+# and never the tree, so deleting a saved review leaves its close true,
+# and neither the review's file name nor what it found is judged.
+#
+# The commit being made descends from `HEAD` in a commit, a revert, a
+# cherry-pick and a rebase's replay, where a sha that the replay changed
+# is refused. Under `--amend` `HEAD` is the commit being replaced, and git
+# does not tell this hook so: a close that names the commit it amends
+# passes here, and `git commit-tree` runs no hook. The pre-push hook
+# refuses both on their way to `main`, and CI's committer check
+# (`tools/committer-check.sh`) reports one pushed past the hooks. Each
+# reads by `unreviewed-closes`, which runs this file with the commit's
+# parent as the second argument.
 # Enable with: git config core.hooksPath .githooks
 
 msg_file="$1"
+parent="${2-HEAD}"
+
+# unread: the message could not be read or written, which is a refusal
+# told apart (2) from a message that is refused (1).
+unread() {
+  echo "commit-msg: the message could not be read, so nothing in it is passed: the reason is printed above." >&2
+  exit 2
+}
+# review <the words after Review:>: adds to $wrong what is wrong with one
+# line, and nothing only when git showed the commit, its place in this
+# history and the file it added.
+review() {
+  commit=''
+  # --disambiguate reads objects alone, where rev-parse would take a ref.
+  case "$#:$1" in
+    1:|1:*[!0-9a-f]*) ;;
+    1:*) commit=$(git rev-parse --disambiguate="$1" | git cat-file --batch-check='%(objecttype) %(objectname)' |
+           awk '$1 == "commit" { n++; id = $2 } END { if (n == 1) print id }') ;;
+  esac
+  if [ -z "$commit" ]; then
+    wrong="${wrong}Review: $* names no commit in this clone (a line holds one commit's id, abbreviated or full, and nothing after it).$nl"
+  elif ! git merge-base --is-ancestor "$commit" "$parent"; then
+    wrong="${wrong}Review: $* is not an earlier commit of this history.$nl"
+  elif [ -z "$(git diff-tree --root -r --no-commit-id --name-only --diff-filter=A "$commit" -- ':(top)roadmap/reviews/')" ]; then
+    wrong="${wrong}Review: $* added no file under roadmap/reviews/.$nl"
+  fi
+}
 tmp="$msg_file.tmp.$$"
 
 sed \
   -e 's/^[Cc]o-[Aa]uthored-[Bb]y:[[:space:]]*\(Claude.*\)$/Assisted-by: \1/' \
   -e 's/^[Cc]o-[Aa]uthored-[Bb]y:[[:space:]]*\(.*@anthropic\.com>.*\)$/Assisted-by: \1/' \
-  "$msg_file" > "$tmp" && mv "$tmp" "$msg_file" || exit 1
+  "$msg_file" > "$tmp" && mv "$tmp" "$msg_file" || unread
 
+refused=0
 if [ -n "${CLAUDECODE+set}" ] && ! grep -q '^Assisted-by:' "$msg_file"; then
   {
     echo "commit-msg: a commit made from an agent's shell (CLAUDECODE is set) names its assistant, and this message names none."
@@ -28,5 +76,48 @@ if [ -n "${CLAUDECODE+set}" ] && ! grep -q '^Assisted-by:' "$msg_file"; then
     echo
     echo "A revert or a cherry-pick takes --no-commit, then git commit with the line."
   } >&2
-  exit 1
+  refused=1
 fi
+
+# The message is read once, and the shell itself looks through it: no
+# later command can fail and leave "this is no close" as its answer.
+text=$(cat "$msg_file") || unread
+nl='
+'
+case "$nl$text" in
+  *"${nl}Step: "*) ;;
+  *) exit $refused ;;
+esac
+wrong=''
+says=''
+set -f
+IFS=$nl
+set -- $text
+unset IFS
+for line do
+  case "$line" in
+    Review:*) says=1; review ${line#Review:} ;;
+    'No review:'*[![:space:]]*) says=1 ;;
+  esac
+done
+[ -n "$says" ] ||
+  wrong="It has no Review: line naming one, and no No review: line saying why none was owed.$nl"
+if [ -n "$wrong" ]; then
+  {
+    echo "commit-msg: this message closes a step (it has a Step: line), and a step's close names its outside reviews."
+    printf '%s' "$wrong"
+    echo "Add this line for each review, <sha> the commit that saved its answer:"
+    echo
+    echo "Review: <sha>"
+    echo
+    echo "This lists those commits; a rebase or a cherry-pick gives them new shas:"
+    echo
+    echo "  git log --diff-filter=A --format='%h %s' $parent -- roadmap/reviews"
+    echo
+    echo "Where the step changed documents or tests alone and no review was owed, add this line instead:"
+    echo
+    echo "No review: <why>"
+  } >&2
+  refused=1
+fi
+exit $refused

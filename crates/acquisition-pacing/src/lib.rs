@@ -9,9 +9,6 @@
 //! server written from the claims (`tests/model/`), and the tables of the
 //! daemon's `ratelimit/tests/spec.rs` (C33, the spec is tables and a
 //! simulation).
-//! [`interlock`] is a second judge of every start (C235), tried in the
-//! same simulation by two adversaries; the daemon's step asks it after
-//! the limiter.
 //!
 //! This crate links the protocol crate, whose status types the limiter's
 //! views build ([`Limiter::statuses`], [`Limiter::project`]), and no other
@@ -33,7 +30,6 @@ use serde::{Deserialize, Serialize};
 
 use acquisition_protocol::status::{PolicyStatus, RuleStatus, WindowStatus};
 
-pub mod interlock;
 mod limiter;
 mod policy;
 

@@ -1,6 +1,6 @@
 This review was made by a model of the author's family (a Claude model, Opus 5.5). No outside reviewer is installed on this machine (C177).
 
-- **fa5d63912, the fix round answering `roadmap/reviews/pacing-1-078066c7.md`.** Its done-when holds in substance.
+- **5387cc033, the fix round answering `roadmap/reviews/pacing-1-f87ecf82.md`.** Its done-when holds in substance.
   - Findings 1, 3, 4 and 5 are taken. Each one's text is true of the code.
   - The four reasons for not taking findings 2, 6, 7 and 8 are sound. Finding 8's reason is the weakest of them.
   - The new allow-list in `no_member` is correct. Every case I staged showed it refusing everything the old row refused, and more.
@@ -9,7 +9,7 @@ This review was made by a model of the author's family (a Claude model, Opus 5.5
 
 ## What I verified, and how
 
-I worked in a scratch copy (`git archive fa5d63912`). In it I ran `tools/arch-check.sh`, staged edits in fresh copies, and ran `tools/arch-check-breakers.sh` and `python3 -I tools/bothy.py check`. I built nothing.
+I worked in a scratch copy (`git archive 5387cc033`). In it I ran `tools/arch-check.sh`, staged edits in fresh copies, and ran `tools/arch-check-breakers.sh` and `python3 -I tools/bothy.py check`. I built nothing.
 
 - **The clean tree passes check 5**, with exit 0. Its summary reads "pacing ∌ runtime/HTTP/members but the protocol".
 - **The allow-list reads ids, as `only_self`'s does.** Each allowed name is passed to `named`, then turned into an id by `member_id` (`tools/arch-check.sh:482-483`). It is then compared against the dep id `$di` of the closure rows. This mirrors `only_self`, which compares `$mi` (`:463-477`).

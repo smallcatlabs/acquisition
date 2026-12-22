@@ -137,7 +137,6 @@ fn explain(query: &str, path: &str) -> Value {
 /// each forced count followed by its route.
 fn counts(
     corpus: &Corpus,
-    scope: &Ids,
     explained: &Value,
     cache: &mut HashMap<String, Ids>,
 ) -> Result<Value, String> {
@@ -146,8 +145,8 @@ fn counts(
     for which in ["forced_true", "forced_false"] {
         let forced = &block[which];
         out[which] = json!({
-            "matched": members(corpus, &forced["matched"], scope, cache)?,
-            "undecided": members(corpus, &forced["undecided"], scope, cache)?,
+            "matched": followed(corpus, &forced["matched"], cache)?,
+            "undecided": followed(corpus, &forced["undecided"], cache)?,
         });
     }
     Ok(out)
@@ -155,7 +154,7 @@ fn counts(
 
 /// The two properties of one spelling, and what explain says at each of
 /// its atomic terms, by the term's key.
-fn check_one(corpus: &Corpus, scope: &Ids, q: &Q, spelling: Spelling) -> Result<Said, String> {
+fn check_one(corpus: &Corpus, q: &Q, spelling: Spelling) -> Result<Said, String> {
     let text = q_text(q, spelling);
     let answer = match run(corpus, &request(&text, None, false, 50)) {
         Ok(answer) => answer,
@@ -299,7 +298,7 @@ fn check_one(corpus: &Corpus, scope: &Ids, q: &Q, spelling: Spelling) -> Result<
         if let Some(at) = term_paths.iter().position(|p| p == path) {
             said.insert(
                 keys[at].clone(),
-                counts(corpus, scope, &explained, &mut cache)
+                counts(corpus, &explained, &mut cache)
                     .map_err(|e| format!("`{canonical}` at {path}: {e}"))?,
             );
         }
@@ -342,13 +341,13 @@ fn same(a: &Said, b: &Said) -> Result<(), String> {
     Ok(())
 }
 
-fn check(corpus: &Corpus, scope: &Ids, q: &Q, seed: u64) -> Result<(), String> {
-    let written = check_one(corpus, scope, q, Spelling::Authored)?;
+fn check(corpus: &Corpus, q: &Q, seed: u64) -> Result<(), String> {
+    let written = check_one(corpus, q, Spelling::Authored)?;
     let text = q_text(q, Spelling::Authored);
     let plain = normal(q);
-    let flattened = check_one(corpus, scope, &plain, Spelling::Explicit)?;
+    let flattened = check_one(corpus, &plain, Spelling::Explicit)?;
     let moved = shuffled(q, seed);
-    let reordered = check_one(corpus, scope, &moved, Spelling::Authored)?;
+    let reordered = check_one(corpus, &moved, Spelling::Authored)?;
     for (other, other_text) in [
         (&flattened, q_text(&plain, Spelling::Explicit)),
         (&reordered, q_text(&moved, Spelling::Authored)),
@@ -367,8 +366,8 @@ proptest! {
     ) {
         let mut all = if anchored { anchors() } else { Vec::new() };
         all.extend(bodies.iter().map(Body::json));
-        let (corpus, scope) = fixture(all);
-        check(&corpus, &scope, &q, seed).map_err(TestCaseError::fail)?;
+        let (corpus, _) = fixture(all);
+        check(&corpus, &q, seed).map_err(TestCaseError::fail)?;
     }
 }
 
@@ -378,7 +377,7 @@ proptest! {
 /// on every run, and a property that passes has asked something.
 #[test]
 fn explain_a_fixed_case_reaches_every_kind_of_path() {
-    let (corpus, scope) = fixture(anchors());
+    let (corpus, _) = fixture(anchors());
     let line = |g: G| Q::Line(g);
     let leaf = |text: &str| G::Leaf(text.to_string());
     let q = Q::And(vec![
@@ -402,9 +401,7 @@ fn explain_a_fixed_case_reaches_every_kind_of_path() {
         ),
         Q::Plain("rarity=rare".into()),
     ]);
-    let said = check_one(&corpus, &scope, &q, Spelling::Authored)
-        .unwrap()
-        .unwrap();
+    let said = check_one(&corpus, &q, Spelling::Authored).unwrap().unwrap();
     // seven atomic terms, each key its own
     assert_eq!(said.len(), 7, "{said:?}");
     // and something moved: forcing `rarity=rare` false empties the answer
@@ -416,14 +413,14 @@ fn explain_a_fixed_case_reaches_every_kind_of_path() {
     assert_eq!(rare["forced_false"]["matched"], json!([]));
     assert_ne!(rare["forced_true"]["matched"], json!([]));
     for seed in 1..4 {
-        check(&corpus, &scope, &q, seed).unwrap();
+        check(&corpus, &q, seed).unwrap();
     }
     // the comparison's own negative control: the same query over fewer
     // items is explained differently, and is said to be
     let said = Some(said);
     assert!(same(&said, &said).is_ok());
-    let (fewer, fewer_scope) = fixture(anchors().into_iter().take(3).collect());
-    let other = check_one(&fewer, &fewer_scope, &q, Spelling::Authored).unwrap();
+    let (fewer, _) = fixture(anchors().into_iter().take(3).collect());
+    let other = check_one(&fewer, &q, Spelling::Authored).unwrap();
     assert!(same(&said, &other).is_err());
     assert!(same(&said, &None).is_err());
 }

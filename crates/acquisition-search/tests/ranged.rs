@@ -23,6 +23,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use acquisition_search::{Corpus, Request, describe};
 use acquisition_store::{FactsWriter, Store};
 use common::answer;
+use common::routes::{members, set};
 use common::*;
 use serde_json::{Value, json};
 
@@ -431,15 +432,6 @@ fn counts(term: &Value) -> [u64; 4] {
     ["matched", "failed", "lacked", "undecided"].map(|k| term[k]["count"].as_u64().unwrap())
 }
 
-/// The items a count's route returns, which are as many as it counted
-/// (invariant 4 of the surface).
-fn follow(s: &Store, count: &Value) -> Vec<String> {
-    let request = serde_json::from_value(count["request"].clone()).unwrap();
-    let routed = as_json(&answer(&load(s, Some("pc")), &request).unwrap());
-    assert_eq!(routed["total"]["matched"], count["count"]);
-    ids(&routed)
-}
-
 /// The table's two worked cases of the fire line (`w-fire-on-a-weapon`,
 /// `w-fire-on-no-weapon`): `wand`, a Driftwood Wand, and `ring`, a Ruby
 /// Ring, each with `Adds 10 to 21 Fire Damage` and nothing else.
@@ -477,7 +469,7 @@ fn c94_adds_fire_damage_on_a_weapon_counts_toward_the_attacks_total_alone() {
     let a = asked(&s, "pseudo.adds_fire>=15.5");
     assert_eq!(ids(&a), ["ring"]);
     assert_eq!(counts(&a["terms"][0]), [1, 0, 1, 0]);
-    assert_eq!(follow(&s, &a["terms"][0]["lacked"]), ["wand"]);
+    assert_eq!(members(&s, &a["terms"][0]["lacked"]), set(&["wand"]));
     for attacks in [
         "pseudo.adds_fire_to_attacks>=15.5",
         "pseudo.adds_fire_to_attacks=15.5",
@@ -670,8 +662,8 @@ fn j29_no_total_reads_a_crucible_nodes_lines_or_a_flasks_own() {
     let a = asked(&s, "pseudo.increased_movement_speed>=1");
     assert_eq!(counts(&a["terms"][0]), [1, 0, 6, 0]);
     assert_eq!(
-        follow(&s, &a["terms"][0]["lacked"]),
-        ["amethyst", "axe", "flask", "ring", "sceptre", "staff"]
+        members(&s, &a["terms"][0]["lacked"]),
+        set(&["amethyst", "axe", "flask", "ring", "sceptre", "staff"])
     );
     // nor by a reading of totals: the amethyst flask shows no resistance
     for lacked in [
@@ -977,10 +969,10 @@ fn c93_a_row_that_reads_the_category_under_not_and_or() {
     // ring 7.5; wand, scoped and bare lack it; open is undecided
     assert_eq!(counts(&a["terms"][0]), [1, 0, 3, 1]);
     assert_eq!(a["total"]["undecided"]["count"], 1);
-    assert_eq!(follow(&s, &a["terms"][0]["undecided"]), ["open"]);
+    assert_eq!(members(&s, &a["terms"][0]["undecided"]), set(&["open"]));
     assert_eq!(
-        follow(&s, &a["terms"][0]["lacked"]),
-        ["bare", "scoped", "wand"]
+        members(&s, &a["terms"][0]["lacked"]),
+        set(&["bare", "scoped", "wand"])
     );
     // by category's own reason, and no other
     let why = a["total"]["undecided_reasons"].as_array().unwrap();
@@ -1296,13 +1288,13 @@ fn a_ranged_total_asked_by_a_slot_word_routes_its_failed_and_lacked_by_has_of_th
         let term = &a["terms"][0];
         assert_eq!(ids(&a), matched, "`{text}`");
         assert_eq!(counts(term), four, "`{text}`");
-        assert_eq!(follow(&s, &term["lacked"]), ["wand"], "`{text}`");
+        assert_eq!(members(&s, &term["lacked"]), set(&["wand"]), "`{text}`");
         assert_eq!(
             term["lacked"]["request"]["query"]["text"], "-has:pseudo.adds_fire",
             "`{text}`"
         );
         if !failed.is_empty() {
-            assert_eq!(follow(&s, &term["failed"]), failed, "`{text}`");
+            assert_eq!(members(&s, &term["failed"]), set(&failed), "`{text}`");
         }
     }
 }

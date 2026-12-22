@@ -3,6 +3,7 @@
 #![allow(dead_code)]
 
 pub mod generated;
+pub mod routes;
 
 use std::collections::BTreeMap;
 
@@ -182,41 +183,42 @@ pub fn answer(corpus: &Corpus, request: &Request) -> Result<Answer, SearchError>
     answered(corpus, &request)
 }
 
-/// The crate's answer to `request` as it is asked, held whole as JSON to
+/// The crate's answer to `request` as it is asked, said at its own time.
+/// The one door a test asks the crate's `answer` through: the crate's
+/// `clippy.toml` refuses it anywhere else, as it refuses `answer_on`
+/// ([`on_workers`]) and `Asked::answer` ([`read_back`]). In a test that
+/// holds its asks ([`held_afresh`]) the answer is held whole as JSON to
 /// the answer with every value read afresh wherever an item has it
-/// (`answer::answer_afresh`), both said at [`WORKERS_NOW`]; a refusal is
-/// held as its JSON. What is returned is the crate's answer, said at its
-/// own time. The one door a test asks the crate's `answer` through: the
-/// crate's `clippy.toml` refuses it anywhere else, as it refuses
-/// `answer_on` ([`on_workers`]) and `Asked::answer` ([`read_back`]).
+/// (`answer::answer_afresh`), both said at [`WORKERS_NOW`], a refusal
+/// held as its JSON; in any other test it is handed back as it came.
 #[allow(clippy::disallowed_methods)]
 pub fn answered(corpus: &Corpus, request: &Request) -> Result<Answer, SearchError> {
     let once = acquisition_search::answer(corpus, request);
-    held_afresh(
-        corpus,
-        request,
-        said(once.as_ref().map(|a| a.clone().aged(WORKERS_NOW))),
-    );
+    held_afresh(corpus, request, || {
+        said(once.as_ref().map(|a| a.clone().aged(WORKERS_NOW)))
+    });
     once
 }
 
 /// A route or a continuation read back ([`acquisition_search::answer::Asked`])
 /// and answered as the crate answers it, what it said before beside the
-/// answer, held whole as JSON to the answer to its request read afresh
-/// ([`answered`]): what was before stands outside what is read, so the
-/// answer is held with it left out.
+/// answer, held where the test holds its asks as [`answered`] holds one,
+/// whole as JSON to the answer to its request read afresh: what was
+/// before stands outside what is read, so the answer is held with it
+/// left out.
 #[allow(clippy::disallowed_methods)]
 pub fn read_back(
     corpus: &Corpus,
     asked: &acquisition_search::answer::Asked,
 ) -> Result<Answer, SearchError> {
     let once = asked.answer(corpus);
-    let without = once.as_ref().map(|answer| {
-        let mut answer = answer.clone();
-        answer.before = None;
-        answer.aged(WORKERS_NOW)
+    held_afresh(corpus, &asked.request, || {
+        said(once.as_ref().map(|answer| {
+            let mut answer = answer.clone();
+            answer.before = None;
+            answer.aged(WORKERS_NOW)
+        }))
     });
-    held_afresh(corpus, &asked.request, said(without));
     once
 }
 
@@ -229,8 +231,16 @@ fn said(answered: Result<Answer, &SearchError>) -> Value {
 }
 
 /// `found`, an answer to `request` said at [`WORKERS_NOW`] ([`said`]),
-/// held equal to the answer read afresh.
-fn held_afresh(corpus: &Corpus, request: &Request, found: Value) {
+/// held equal to the answer read afresh, in a test that holds its asks
+/// (C98): from where it is handed a world held whole
+/// (`generated::held_whole`) to its end, whatever corpus it asks.
+/// In a test that holds no world whole nothing is held, and `found` is
+/// not asked for.
+fn held_afresh(corpus: &Corpus, request: &Request, found: impl FnOnce() -> Value) {
+    if !generated::asks_held() {
+        return;
+    }
+    let found = found();
     let fresh = said(
         acquisition_search::answer::answer_afresh(corpus, request, WORKERS_NOW)
             .as_ref()
@@ -249,7 +259,7 @@ pub const WORKERS_NOW: i64 = 1_800_000_000;
 /// route asked, held whole as JSON to the answer on one worker, the one
 /// pass, all aged at [`WORKERS_NOW`]; a refusal is held as its JSON. The
 /// one pass's is returned, or what differs and at which count. The one
-/// pass is held to the answer read afresh as [`answered`] holds it.
+/// pass is held to the answer read afresh where [`answered`] holds one.
 #[allow(clippy::disallowed_methods)]
 pub fn on_workers(corpus: &Corpus, request: &Request, workers: &[usize]) -> Result<Value, String> {
     let mut request = request.clone();
@@ -262,7 +272,7 @@ pub fn on_workers(corpus: &Corpus, request: &Request, workers: &[usize]) -> Resu
         )
     };
     let one = at(1);
-    held_afresh(corpus, &request, one.clone());
+    held_afresh(corpus, &request, || one.clone());
     for &n in workers {
         let many = at(n);
         if many != one {
@@ -283,13 +293,17 @@ pub fn intent(s: &Store) -> Annotations {
     Annotations::open_memory_for(&uuid).unwrap()
 }
 
+/// [`load_with`] beside an empty intent file.
 pub fn load(s: &Store, realm: Option<&str>) -> Corpus {
     load_with(s, &intent(s), realm)
 }
 
+/// The live corpus of `s` beside `intent`, as `Corpus::load` gives it. It
+/// is not held to the reference here: [`held_to_fresh`] holds a corpus
+/// where a test names it.
 pub fn load_with(s: &Store, intent: &Annotations, realm: Option<&str>) -> Corpus {
     let realm = realm.map(|r| Realm::parse(r).unwrap());
-    held_to_fresh(Corpus::load(s, intent, realm.as_ref()).unwrap(), s, intent)
+    Corpus::load(s, intent, realm.as_ref()).unwrap()
 }
 
 /// A read an entry point refused — `Corpus::load`, a request's, a
@@ -329,9 +343,14 @@ static LAST_LIVE: std::sync::Mutex<BTreeMap<(String, String), Corpus>> =
 /// request's, an offer's, a holder's — held equal to the reference read
 /// fresh over the same store, intent and scope (`Corpus::derived_fresh`,
 /// its prices joined from whole pricing snapshots), and handed back as
-/// it came, an `Arc` the same `Arc`. Every corpus a test asks passes
-/// through here, so an item priced otherwise than the reference prices
-/// it fails the test that holds it, naming the first item that differs.
+/// it came, an `Arc` the same `Arc`. An item priced otherwise than the
+/// reference prices it fails the test that holds it, naming the first
+/// item that differs. Called by name, and by no load of its own accord
+/// (C98): by every world held whole (`generated::held_whole`), which each
+/// generated world's fixture is and the worlds more than one test file
+/// loads are once (`tests/kept.rs`,
+/// `each_world_test_files_share_is_held_whole_once`), and by each test
+/// that names it.
 pub fn held_to_fresh<C: std::borrow::Borrow<Corpus>>(
     corpus: C,
     s: &Store,
@@ -361,7 +380,7 @@ pub fn held_to_fresh<C: std::borrow::Borrow<Corpus>>(
     // and a total's row left out of a line before it is asked anything
     // reads nothing of the line asked as if it were not: the answer read
     // afresh is read past the same cut, so this alone holds it
-    // (`totals::cut_reads_nothing`), over every line every test loads
+    // (`totals::cut_reads_nothing`), over every line of a corpus held here
     acquisition_search::totals::cut_reads_nothing(held).unwrap_or_else(|e| panic!("{e}"));
     // and the kept form holds every item of it: what is kept of each
     // location's comes back from its block as it was (`kept.rs`)

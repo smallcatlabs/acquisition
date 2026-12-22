@@ -10,6 +10,7 @@ use crate::common;
 use acquisition_search::{Request, sockets};
 use acquisition_store::{FactsWriter, Store};
 use common::answer;
+use common::routes::{members, partitioned};
 use common::*;
 use serde_json::{Value, json};
 
@@ -124,32 +125,6 @@ fn counts(term: &Value) -> [u64; 4] {
     ["matched", "failed", "lacked", "undecided"].map(|k| term[k]["count"].as_u64().unwrap())
 }
 
-fn follow(s: &Store, count: &Value) -> Vec<String> {
-    if count["count"] == 0 {
-        assert!(count.get("request").is_none());
-        return Vec::new();
-    }
-    let request = serde_json::from_value(count["request"].clone()).unwrap();
-    let routed = as_json(&answer(&load(s, Some("pc")), &request).unwrap());
-    assert_eq!(routed["total"]["matched"], count["count"]);
-    ids(&routed)
-}
-
-/// Every route of a term returns exactly what it counted, and the four
-/// partition the scope (invariant 4).
-fn routes_partition(s: &Store, text: &str) -> Value {
-    let a = asked(s, "pc", text);
-    for term in a["terms"].as_array().unwrap() {
-        let mut all: Vec<String> = Vec::new();
-        for kind in ["matched", "failed", "lacked", "undecided"] {
-            all.extend(follow(s, &term[kind]));
-        }
-        all.sort();
-        assert_eq!(all, PC, "{} in `{text}`", term["term"]);
-    }
-    a
-}
-
 /// C101: `sockets` counts every socket; a comparison on what the item
 /// lacks is false (C93) and what could not be read is open at the socket's
 /// grain — an element that was no socket may be one, so `junk` is
@@ -157,12 +132,14 @@ fn routes_partition(s: &Store, text: &str) -> Value {
 #[test]
 fn c101_sockets_counts_every_socket_and_a_count_is_decided_where_its_interval_agrees() {
     let s = stash();
-    let a = routes_partition(&s, "sockets>=5");
+    let a = asked(&s, "pc", "sockets>=5");
+    partitioned(&s, &a, &PC);
     // six matched; split, four, abyss, empty, junk (at most 2), blind and
     // loose failed; ring lacked; notarray undecided
     assert_eq!(counts(&a["terms"][0]), [1, 7, 1, 1]);
     assert_eq!(ids(&a), ["six"]);
-    let a = routes_partition(&s, "sockets>=1");
+    let a = asked(&s, "pc", "sockets>=1");
+    partitioned(&s, &a, &PC);
     // junk is at least 1: matched
     assert_eq!(counts(&a["terms"][0]), [7, 1, 1, 1]);
     assert_eq!(ids(&asked(&s, "pc", "sockets=0")), ["empty"]);
@@ -201,7 +178,8 @@ fn c101_sockets_counts_every_socket_and_a_count_is_decided_where_its_interval_ag
 #[test]
 fn c101_a_colour_over_the_whole_item_and_what_each_unread_socket_leaves_open() {
     let s = stash();
-    let a = routes_partition(&s, "sockets.red>=2");
+    let a = asked(&s, "pc", "sockets.red>=2");
+    partitioned(&s, &a, &PC);
     // six, split, four matched; abyss, empty, loose and blind (0..1, so
     // never 2) failed; ring lacked; junk (1..2) and notarray undecided
     assert_eq!(counts(&a["terms"][0]), [3, 4, 1, 2]);
@@ -262,7 +240,8 @@ fn c101_a_colour_over_the_whole_item_and_what_each_unread_socket_leaves_open() {
 #[test]
 fn c101_s59_a_link_group_holds_every_count_named_together() {
     let s = stash();
-    let a = routes_partition(&s, "linked(red>=2 blue>=1)");
+    let a = asked(&s, "pc", "linked(red>=2 blue>=1)");
+    partitioned(&s, &a, &PC);
     // six and four matched; split, abyss, blind and loose (one socket,
     // never two reds) failed; empty and ring lacked; junk and notarray
     // undecided
@@ -431,7 +410,7 @@ fn c105_a_socket_count_is_a_key_whose_buckets_sum_to_the_total() {
     for table in [sockets, links] {
         let mut all: Vec<String> = Vec::new();
         for bucket in table["buckets"].as_array().unwrap() {
-            all.extend(follow(&s, bucket));
+            all.extend(members(&s, bucket));
         }
         all.sort();
         assert_eq!(all, PC);

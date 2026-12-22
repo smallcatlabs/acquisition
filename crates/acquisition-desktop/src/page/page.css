@@ -57,7 +57,8 @@ main { grid-row: 3; }
   background: var(--pane);
   border-bottom: 1px solid var(--line);
 }
-#refresh [data-key="fault"], #refresh [data-key="refused"] { color: var(--fault-line); }
+#refresh [data-key="fault"], #refresh [data-key="refused"],
+#refresh [data-key="unanswered"] { color: var(--fault-line); }
 #status { border-top: 1px solid var(--line); color: var(--dim); }
 /* a failure's words wrap, and a long query gives way, cut short, so
    the words and their Try again stand in view at any width */

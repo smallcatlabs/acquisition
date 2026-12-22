@@ -72,7 +72,7 @@ CLONES = Path(os.environ.get("ACQ_CLONES") or _beside_the_checkout())
 # new manifest row and a new commit here, then a reviewed regeneration, poe1's
 # in the order tools/game-diff.py prints.
 PINS = {
-    "poe1": "52980e528c34d5c0023db417f46c1e370689cbdf",
+    "poe1": "df587d9045f97710d5cbed73b12334b671b58616",
     "PathOfBuilding": "a41fec6c20f822a658ae5df1273e8c69d5969bac",
     "awakened-poe-trade": "8a058baab5e4fff33c748e979d3bf6406ea95f6c",
 }

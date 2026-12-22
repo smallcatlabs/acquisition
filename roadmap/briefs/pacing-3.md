@@ -2,8 +2,8 @@
 
 The third step of #594, after pacing-1 (the crate) and pacing-2 (the
 model). The owner's word is in `pacing-1.md`. The second cut: the
-first (`b40ccaa6b`) was reviewed cold
-(`roadmap/reviews/pacing-3-brief-b40ccaa6.md`), and every finding
+first (`916d169c2`) was reviewed cold
+(`roadmap/reviews/pacing-3-brief-916d169c.md`), and every finding
 that changes what gets built is taken here.
 
 ## Goal

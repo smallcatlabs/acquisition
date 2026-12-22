@@ -183,7 +183,7 @@ fn check(
                     ("lacked", Outcome::Lacked),
                     ("undecided", Outcome::Undecided),
                 ] {
-                    for id in members(corpus, &term[name], scope, &mut cache)? {
+                    for id in followed(corpus, &term[name], &mut cache)? {
                         if of.insert(id, outcome).is_some() {
                             return Err(said("a term's routes overlap"));
                         }
@@ -244,7 +244,7 @@ fn check(
                     }
                 }
                 if let Some(together) = term.get("together") {
-                    let ids = members(corpus, together, scope, &mut cache)?;
+                    let ids = followed(corpus, together, &mut cache)?;
                     if ids.contains(STORED) && completions.iter().any(|id| !ids.contains(*id)) {
                         return Err(said(&format!(
                             "{asked} reaches its bound only together as stored, and not under a completion"
@@ -260,7 +260,7 @@ fn check(
                 .iter()
                 .filter_map(|row| row["id"].as_str().map(str::to_string))
                 .collect();
-            let undecided = members(corpus, &answer["total"]["undecided"], scope, &mut cache)?;
+            let undecided = followed(corpus, &answer["total"]["undecided"], &mut cache)?;
             let root = |id: &str| match (matched.contains(id), undecided.contains(id)) {
                 (true, _) => Some(true),
                 (_, true) => None,

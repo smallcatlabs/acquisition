@@ -1,10 +1,11 @@
 //! The kept form's oracle (`kept.rs`, `acquisition_store::derived`): a
 //! load through what an earlier reader kept is the load that derives
 //! every row, and reads of the store only the rows of the locations
-//! whose key moved. Every corpus any test loads is held to the reference
-//! where it is loaded (`common::held_to_fresh`: first, second and
-//! reopened); what stands here is what no other test's world reaches —
-//! the rows a load is handed, the states a kept file can be left in, and
+//! whose key moved. A corpus is held to the reference where a test names
+//! it (`common::held_to_fresh`: first, second and reopened; C98), and
+//! here the worlds more than one test file loads are, once; what else
+//! stands here is what no other test's world reaches — the
+//! rows a load is handed, the states a kept file can be left in, and
 //! generated sequences of ingests with a reader that skips steps.
 //!
 //! An answer is a function of the corpus and the request alone, so two
@@ -863,7 +864,7 @@ fn priced(intent: &mut Annotations, target: &str, amount: &str) {
 /// what its lineage's last whole load made them hold; the next corpus is
 /// then a whole load, every location asked of the kept file and none
 /// carried, and the advance after it carries again (the corpus layout's
-/// decision 2). Every corpus is the reference's.
+/// decision 2). Every corpus advanced is the reference's.
 #[test]
 fn tables_grown_to_twice_a_whole_loads_make_the_next_corpus_whole() {
     let mut s = landing_world(store());
@@ -1549,5 +1550,26 @@ proptest! {
             }
         }
         read_every_way(&s, &intent, &mut held);
+    }
+}
+
+/// The worlds more than one test file loads (`common::worked`, in memory
+/// and in a file, and `common::orders`), each held whole, once: its live
+/// load and its load under `all` to the reference in full
+/// (`held_to_fresh`), and over the live one the worked query and the
+/// query of everything to the answer read afresh. Any other load of a
+/// hand-written world, one a file's own tests share among them, is held
+/// only where a test calls `held_to_fresh`, itself or through a helper
+/// (`common::all_of`; C98).
+#[test]
+fn each_world_test_files_share_is_held_whole_once() {
+    let dir = tempfile::tempdir().unwrap();
+    for world in [worked(), worked_in(&dir), orders()] {
+        let intent = intent(&world);
+        let live = generated::held_whole(load_with(&world, &intent, Some("pc")), &world, &intent);
+        for query in [WORKED, ""] {
+            ask(&live, query).unwrap();
+        }
+        all_of(&world);
     }
 }

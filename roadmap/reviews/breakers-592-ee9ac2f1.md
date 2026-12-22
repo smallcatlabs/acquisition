@@ -1,6 +1,6 @@
 This review was made by a model of the author's family (a Claude model, Opus 5.5); no outside reviewer is installed on this machine (C177).
 
-- **860955c6e** (issue #592, choice A): the done-when mostly holds. The breakers job now runs its eight suites on a push or pull request that touches `tools/`, `.githooks/`, `.github/` or `.cargo/mutants.toml`, on the weekly schedule and on `workflow_dispatch`, and AGENTS.md says so. One gap breaks the stated property "they run when what they test changes": a push that touches a tool loses its breaker run when the next push cancels it (finding 1). That the gate is green is the author's claim and is not verified.
+- **ee9ac2f1b** (issue #592, choice A): the done-when mostly holds. The breakers job now runs its eight suites on a push or pull request that touches `tools/`, `.githooks/`, `.github/` or `.cargo/mutants.toml`, on the weekly schedule and on `workflow_dispatch`, and AGENTS.md says so. One gap breaks the stated property "they run when what they test changes": a push that touches a tool loses its breaker run when the next push cancels it (finding 1). That the gate is green is the author's claim and is not verified.
 
 ## Findings
 

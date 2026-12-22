@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """What an ask costs: synthetic worlds of the sizes named, built through
 the store's own ingest, and the release `acq search` timed over each from
-process start to exit, with what one landed tab costs a process that
-holds the corpus. Standard library alone; it joins no gate stage. Unix
-only (it reads each child's peak memory from `wait4`).
+process start to exit, with what `acq show` of one item costs, and what
+one landed tab costs a process that holds the corpus. Standard library
+alone; it joins no gate stage. Unix only (it reads each child's peak
+memory from `wait4`).
 
     python3 -I tools/ask-times.py [ITEMS ...] [--runs N]
 
@@ -223,6 +224,22 @@ def run(command, env, out):
         return ms, peak, f.read()
 
 
+def alike(what, command, env, out, runs, marks):
+    """`command` run `runs` times: the milliseconds of each run but the
+    first, the peak memory of them all, the answer and its mark. It fails
+    where two runs, or one and the answers `marks` holds, differ."""
+    times, peaks = [], []
+    for _ in range(runs):
+        ms, peak, stdout = run(command, env, out)
+        answer = json.loads(stdout)
+        marks.add(mark(answer))
+        times.append(ms)
+        peaks.append(peak)
+    if len(marks) != 1:
+        fail(f"{what}: its runs gave {len(marks)} different answers: {sorted(marks)}")
+    return times[1:], max(peaks), answer, marks.pop()
+
+
 def main():
     args, sizes, runs = sys.argv[1:], [], 8
     while args:
@@ -306,40 +323,37 @@ def main():
         medians, peaks = [], []
         for name, words in ASKS:
             # the first ask ever is the empty query's, and is held to its answer
-            times, peak, marks, counts = [], 0.0, {first_mark} if words == ASKS[0][1] else set(), set()
-            for i in range(runs):
-                ms, rss, stdout = run(command(words), env, out)
-                answer = json.loads(stdout)
-                marks.add(mark(answer))
-                counts.add(answer["total"]["matched"])
-                peak = max(peak, rss)
-                if i:
-                    times.append(ms)
-            if len(marks) != 1 or len(counts) != 1:
-                fail(f"{n} items, {name}: its runs gave {len(marks)} different answers: {sorted(marks)}")
-            matched = counts.pop()
+            times, peak, answer, digest = alike(f"{n} items, {name}", command(words), env, out, runs,
+                                                {first_mark} if words == ASKS[0][1] else set())
+            matched = answer["total"]["matched"]
             if matched == 0 or (not words and matched != n):
                 fail(f"{n} items, {name}: {matched} matched, so the ask times no answer of this world")
             asked.append((n, name, shlex.join(words), matched, statistics.median(times), min(times), max(times),
-                          peak, marks.pop()))
+                          peak, digest))
             medians.append(asked[-1][4])
             peaks.append(peak)
+        # the last item made: its tab is the last written, not the first a read meets
+        sought = hashlib.sha256(f"item{n - 1}".encode()).hexdigest()
+        shows, _, answer, show_mark = alike(f"{n} items, `acq show {sought}`", [acq, "--json", "show", sought],
+                                            env, out, runs, set())
+        if answer["item"]["facts"]["id"] != sought:
+            fail(f"{n} items: `acq show {sought}` showed another item")
         _, _, stdout = run([landed_tab, world, corpus], env, out)
         landed = json.loads(stdout)
         if landed["items"] != n:
             fail(f"{n} items: the holder's corpus held {landed['items']}")
         worlds.append((n, tabs, ingest / 1000, facts / 1e6, first, min(medians), max(medians), max(peaks),
-                       landed["load_ms"], statistics.median(landed["landing_ms"])))
+                       statistics.median(shows), show_mark, landed["load_ms"], statistics.median(landed["landing_ms"])))
         for leftover in (out, out + ".err"):
             os.remove(leftover)
 
     print(f"`tools/ask-times.py` at `{commit}`, {os.cpu_count()} cores, {runs} runs an ask; times in ms, memory in MB.\n")
     print("| Items | Tabs | Ingest, s | Facts file | First ask | Warm medians | Peak memory "
-          "| A holder's load | One landed tab |")
-    print("| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |")
-    for n, tabs, ingest, facts, first, low, high, peak, load, landing in worlds:
+          "| One item shown | Its answer | A holder's load | One landed tab |")
+    print("| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | ---: | ---: |")
+    for n, tabs, ingest, facts, first, low, high, peak, one, digest, load, landing in worlds:
         print(f"| {n:,} | {tabs:,} | {ingest:.1f} | {facts:.0f} | {shown(first)} | {shown(low)}–{shown(high)} | {peak:,.0f} "
-              f"| {shown(load)} | {shown(landing)} |")
+              f"| {shown(one)} | `{digest}` | {shown(load)} | {shown(landing)} |")
     print("\n| Items | Ask | `acq --json search --realm pc --limit 10` and | Matched | Median | Range | Peak memory "
           "| Answer |")
     print("| ---: | --- | --- | ---: | ---: | ---: | ---: | --- |")

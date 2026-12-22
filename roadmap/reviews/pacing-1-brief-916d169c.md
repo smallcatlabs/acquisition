@@ -1,14 +1,14 @@
 Reviewed by a model of the author's family (Claude Opus), no outside reviewer being installed (C177).
 
-- `roadmap/briefs/pacing-1.md` at `b40ccaa6b`: a builder could start from it, but its first done-when line cannot be met with the drafts as written (finding 1). Fix that and the find-first gap (finding 2) first.
+- `roadmap/briefs/pacing-1.md` at `916d169c2`: a builder could start from it, but its first done-when line cannot be met with the drafts as written (finding 1). Fix that and the find-first gap (finding 2) first.
 
 Findings, most severe first:
 
 1. **Inputs, the C1 draft, against Done when line 1.** The drafted C1 has seven clauses. `tools/bothy.py check` allows six (`CLAUSE_LIMIT = 6`), and `decisions/shape-baseline.tsv` has no C1 row, so `bothy.py check` fails on the drafts commit. Reading: I ran bothy's own `clauses()` on the current AGENTS.md line, which gives 6. The same function on the line with the draft substituted gives 7, because the added sentence "The pacing crate links the protocol crate alone, and only the daemon links it." is a clause of its own. A builder has to guess how to rewrite the owner's draft. Smallest change: draft it as one sentence with the transport's, for example "The transport crate alone links an HTTP client and the pacing crate the protocol crate alone, and only the daemon links either." That keeps six clauses, and the brief should say it was checked with `bothy.py check`. — changes what gets built
 
-2. **Inputs, the last draft ("A *Pinned* that names `limiter.rs` follows the file"), against Done when line 1.** No *Pinned* in the registry names `limiter.rs`. The one registry line that does is C19's retired *Held by* (`decisions/network.md`, `crates/acquisition-daemon/src/ratelimit/limiter.rs`). bothy requires each file a retired line names to exist and to cite its id. If that line moves in the drafts commit, `bothy.py check` fails there, because the file does not exist yet. The same goes for a ticked path to the new crate in `network.md`'s intro ("a path the registry names exists"). Reading: `git grep -n limiter -- decisions` at `b40ccaa6b`. Smallest change: say "C19's *Held by* and any intro path under `crates/acquisition-pacing` change in the code's commit, not the drafts'". Also say whether the intro names the crate by a ticked path or by its bare name. — changes what gets built
+2. **Inputs, the last draft ("A *Pinned* that names `limiter.rs` follows the file"), against Done when line 1.** No *Pinned* in the registry names `limiter.rs`. The one registry line that does is C19's retired *Held by* (`decisions/network.md`, `crates/acquisition-daemon/src/ratelimit/limiter.rs`). bothy requires each file a retired line names to exist and to cite its id. If that line moves in the drafts commit, `bothy.py check` fails there, because the file does not exist yet. The same goes for a ticked path to the new crate in `network.md`'s intro ("a path the registry names exists"). Reading: `git grep -n limiter -- decisions` at `916d169c2`. Smallest change: say "C19's *Held by* and any intro path under `crates/acquisition-pacing` change in the code's commit, not the drafts'". Also say whether the intro names the crate by a ticked path or by its bare name. — changes what gets built
 
-3. **Find first, the second command (`limiter::|policy::|use super::\*`).** It does not find the callers of what moves. At `b40ccaa6b`:
+3. **Find first, the second command (`limiter::|policy::|use super::\*`).** It does not find the callers of what moves. At `916d169c2`:
    - It prints the two `pub use` lines in `ratelimit.rs` and about 25 unrelated `use super::*` globs.
    - It misses every caller that reaches the moved items through `crate::ratelimit::` or `crate::ladder::`. Among them are the `Policy::from_headers` callers that decision 3 turns into a trait method (`choke.rs`, `daemon/tests/harness.rs`).
    - It misses `Lane::alone` (`#[cfg(test)]` in `ladder.rs`, called from `daemon/tests/list.rs`, `daemon/tests/quote.rs` and `src/tests/ladder.rs`), which cannot stay `cfg(test)` across a crate boundary.
@@ -42,7 +42,7 @@ Findings, most severe first:
 
 What I did not check, and why:
 - I did not build or run anything, so the gate, `cargo tree`, the breakers and the clause count of the C15 and daemon.md drafts are unverified. The C15 draft has no text to count. The current C15 has 4 clauses.
-- I did not read the PoC's patch line by line against the tree. Finding 3's sites came from `git grep` at `b40ccaa6b`.
+- I did not read the PoC's patch line by line against the tree. Finding 3's sites came from `git grep` at `916d169c2`.
 - I did not check whether `tools/gate.sh`'s `features` and `tree` stages, or `deny.toml`/`about.toml`, need a row for a new member.
 - I did not open #594 itself.
 

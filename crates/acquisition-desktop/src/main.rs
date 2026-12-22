@@ -35,17 +35,22 @@
 //!   words in and its entries out ([`acquisition_window::find`]),
 //!   `POST /here` and `POST /bye`, which the page sends as its script
 //!   starts and as it leaves ([`launch::Presence`]), and the refresh's
-//!   three, each one call of the round's, each answering the round's
-//!   document (`acquisition_verbs::RoundDocument`), `{}` before any
-//!   click: `POST /update`, the window's address in (Update), `GET
-//!   /update`, one reading, and `POST /update/stop`, the round's job in
-//!   (Stop). The ask and the find are POSTs for their bodies and write
-//!   nothing. A body that is no ask, no find or no click, or one that
-//!   fails or is refused, answers `{"kind", "words"}` with a failing
+//!   three, each one call of the round's: `POST /update`, the window's
+//!   address in (Update), `GET /update`, one reading, and `POST
+//!   /update/stop`, the round's job in (Stop). Each answers one shape,
+//!   all that the page draws of the refresh ([`answered`]):
+//!   `round`, the round's document (`acquisition_verbs::RoundDocument`);
+//!   `refused`, what the last click was refused for, until one is
+//!   accepted; and `basis`, the one the store stands at, the feed line
+//!   that says only that a basis moved (C16).
+//!   The ask and the find are POSTs for their bodies and write
+//!   nothing. A body that is no ask, no find or no click, or an ask or a
+//!   find that fails, answers `{"kind", "words"}` with a failing
 //!   status. The window, the facts and the intent stand behind one lock,
 //!   and an ask runs on a blocking thread at `acquisition_store::now()`;
-//!   a find reads none of them and takes no lock. The round stands behind
-//!   a lock of its own, which no ask takes.
+//!   a find reads none of them and takes no lock. The refresh stands behind
+//!   a lock of its own, which no ask takes, and its answer waits for no
+//!   ask: while one holds the window, the basis is left out.
 //! - **The address is the URL's fragment** (C16, a page's identity is its
 //!   URL): the page sends it unread and writes each answer's back.
 //!   `--league` makes the address the window opens at, by asking the
@@ -69,10 +74,11 @@
 
 use std::path::PathBuf;
 use std::process::ExitCode;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError, TryLockError};
 
+use acquisition_search::corpus::Basis;
+use acquisition_verbs::Round;
 use acquisition_verbs::frontend::{Account, Frontend, Opened};
-use acquisition_verbs::{Round, RoundDocument};
 use acquisition_window::find::Find;
 use acquisition_window::{Act, Ask, League, Wanted, Window};
 use anyhow::{Context as _, Result};
@@ -220,14 +226,26 @@ struct Held {
 /// ([`launch::Presence`]), what a document says of the store where it
 /// lists no league of the account's items, made once at the start
 /// (`Frontend::no_league_held`), the account a click refreshes, and the
-/// round the last Update started, none before any click, behind a lock
-/// of its own that a reading holds across its contact with the daemon.
+/// refresh, behind a lock of its own that a reading holds across its
+/// contact with the daemon.
 struct Shared {
     held: Mutex<Held>,
     presence: launch::Presence,
     no_league_held: String,
     account: Account,
-    round: tokio::sync::Mutex<Option<Round>>,
+    refresh: tokio::sync::Mutex<Refresh>,
+}
+
+/// What the program keeps of its clicks on Update and Stop, and every
+/// answer about them says: the page keeps none of it, so a page that lost
+/// an answer, or is loaded again, reads the same.
+#[derive(Default)]
+struct Refresh {
+    /// The round the last accepted Update started; none before one.
+    round: Option<Round>,
+    /// What the last click was refused for, its `kind` and its `words`;
+    /// none once a click is accepted.
+    refused: Option<serde_json::Value>,
 }
 
 type Desk = Arc<Shared>;
@@ -279,7 +297,7 @@ async fn run(args: Args) -> Result<()> {
         presence: launch::Presence::new(),
         no_league_held,
         account,
-        round: tokio::sync::Mutex::new(None),
+        refresh: tokio::sync::Mutex::default(),
     });
     let presence = desk.presence.clone();
     let listener = acquisition_loopback::bind().await?;
@@ -440,44 +458,39 @@ async fn update(State(desk): State<Desk>, body: Bytes) -> Response {
              alone",
         );
     };
-    let mut round = desk.round.lock().await;
-    if let Some(open) = round
-        .as_ref()
-        .map(|r| r.document(&Spelled))
-        .filter(|d| d.open)
-    {
-        return answered(&open);
+    let mut refresh = desk.refresh.lock().await;
+    if refresh.document().is_some_and(|round| round.open) {
+        refresh.refused = None;
+        return answered(&desk, refresh.said()).await;
     }
     let state = acquisition_window::State::read(&address);
-    let Some(league) = state.league() else {
-        return failed(StatusCode::CONFLICT, "refused", NO_LEAGUE);
-    };
-    match desk.account.round(&league.realm, &league.name).await {
-        Ok(started) => {
-            let said = started.document(&Spelled);
-            *round = Some(started);
-            answered(&said)
-        }
-        Err(fault) => failed(
-            StatusCode::CONFLICT,
-            fault.kind(),
-            &acquisition_verbs::ways::fault_words(&fault, &Spelled),
-        ),
+    match state.league() {
+        None => refresh.refuse("refused", NO_LEAGUE),
+        Some(league) => match desk.account.round(&league.realm, &league.name).await {
+            Ok(round) => {
+                *refresh = Refresh {
+                    round: Some(round),
+                    refused: None,
+                }
+            }
+            Err(fault) => refresh.refuse(
+                fault.kind(),
+                &acquisition_verbs::ways::fault_words(&fault, &Spelled),
+            ),
+        },
     }
+    answered(&desk, refresh.said()).await
 }
 
-/// `GET /update`: one reading of the round (`Round::read`), then its
-/// document; `{}` before any click, and a round that is over contacts
-/// nothing.
+/// `GET /update`: one reading of the round (`Round::read`), then the
+/// refresh as it stands; with no round, or one that is over, no daemon is
+/// contacted.
 async fn read(State(desk): State<Desk>) -> Response {
-    let mut round = desk.round.lock().await;
-    match round.as_mut() {
-        Some(round) => {
-            round.read().await;
-            answered(&round.document(&Spelled))
-        }
-        None => ([(header::CONTENT_TYPE, "application/json")], "{}").into_response(),
+    let mut refresh = desk.refresh.lock().await;
+    if let Some(round) = &mut refresh.round {
+        round.read().await;
     }
+    answered(&desk, refresh.said()).await
 }
 
 /// `POST /update/stop`, a click on Stop (`acq cancel` of the round's
@@ -494,18 +507,19 @@ async fn stop(State(desk): State<Desk>, body: Bytes) -> Response {
             "the page sent something that is no click on Stop: it carries the job's number alone",
         );
     };
-    let mut round = desk.round.lock().await;
-    match round.as_mut() {
-        Some(round) if round.document(&Spelled).job_id == Some(job) => {
+    let mut refresh = desk.refresh.lock().await;
+    let own = refresh.document().and_then(|round| round.job_id) == Some(job);
+    match &mut refresh.round {
+        Some(round) if own => {
             round.stop().await;
-            answered(&round.document(&Spelled))
+            refresh.refused = None;
         }
-        _ => failed(
-            StatusCode::CONFLICT,
+        _ => refresh.refuse(
             "refused",
             &format!("this window is not refreshing as job {job}: nothing was stopped"),
         ),
     }
+    answered(&desk, refresh.said()).await
 }
 
 /// The one field `name` of a body that is a JSON object of that field
@@ -517,16 +531,56 @@ fn field(body: &[u8], name: &str) -> Option<serde_json::Value> {
     }
 }
 
-/// A round's document as JSON.
-fn answered(document: &RoundDocument) -> Response {
-    match serde_json::to_vec(document) {
-        Ok(json) => ([(header::CONTENT_TYPE, "application/json")], json).into_response(),
-        Err(e) => failed(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "unwritten",
-            &e.to_string(),
-        ),
+impl Refresh {
+    /// The round's document; none before a round.
+    fn document(&self) -> Option<acquisition_verbs::RoundDocument> {
+        self.round.as_ref().map(|round| round.document(&Spelled))
     }
+
+    /// A click refused: the round is left as it stands.
+    fn refuse(&mut self, kind: &str, words: &str) {
+        self.refused = Some(serde_json::json!({ "kind": kind, "words": words }));
+    }
+
+    /// The refresh as it stands, all that the page draws of it: `round`,
+    /// the round's document, absent before a round; and `refused`, what the
+    /// last click was refused for, absent once a click is accepted.
+    fn said(&self) -> serde_json::Value {
+        let mut said = serde_json::json!({});
+        if let Some(round) = self.document() {
+            said["round"] = serde_json::json!(round);
+        }
+        if let Some(refused) = &self.refused {
+            said["refused"] = refused.clone();
+        }
+        said
+    }
+}
+
+/// What each of the refresh's routes answers, a refused click too, whole,
+/// so that an answer takes the place of the one before: the refresh as
+/// `said` ([`Refresh::said`]), and `basis`, the one the store stands at,
+/// read after the round, so a round's end is never told ahead of its last
+/// landing; absent where an ask holds the window, whose own answer carries
+/// one, or the store cannot be read, which the next ask says in its words.
+async fn answered(desk: &Desk, mut said: serde_json::Value) -> Response {
+    let desk = Arc::clone(desk);
+    let basis = tokio::task::spawn_blocking(move || {
+        let held = match desk.held.try_lock() {
+            Ok(held) => held,
+            Err(TryLockError::Poisoned(held)) => held.into_inner(),
+            Err(TryLockError::WouldBlock) => return None,
+        };
+        Basis::standing(&held.opened.facts, &held.opened.intent).ok()
+    })
+    .await
+    .ok()
+    .flatten();
+    if let Some(basis) = basis {
+        said["basis"] = serde_json::json!(basis);
+    }
+    let json = [(header::CONTENT_TYPE, "application/json")];
+    (json, said.to_string()).into_response()
 }
 
 /// A failed ask's answer: its kind and its words as JSON.

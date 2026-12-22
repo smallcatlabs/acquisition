@@ -690,7 +690,10 @@ impl Daemon {
         let (held, timed) = {
             let s = self.shared.lock().unwrap();
             let parked = self.rails().halted().is_some() || self.queue_failed().is_some();
-            let live_jobs = Self::has_live_jobs(&s, parked, &|e| self.waits_at_cap(e));
+            let live_jobs = {
+                let lanes = self.choke.lanes();
+                Self::has_live_jobs(&s, parked, &|e| self.waits_at_cap(&lanes, e))
+            };
             // A login holds the daemon (C133): its browser step and code
             // exchange belong to no connection and no job. The count and
             // the stamp are read beside this hold, not under it (C148).
@@ -1090,13 +1093,13 @@ impl Daemon {
 
     /// C217: whether job `e` waits on a route under a closure at the cap,
     /// its trial not out: the route it sends on.
-    fn waits_at_cap(&self, e: &Entry) -> bool {
+    fn waits_at_cap(&self, lanes: &Lanes<'_>, e: &Entry) -> bool {
         self.keyed_route_for(
             &e.info().kind,
             &e.info().params,
             e.info().account.as_deref(),
         )
-        .is_some_and(|(route, _)| self.choke.ladder().at_cap(&route))
+        .is_some_and(|(route, _)| lanes.at_cap(&route))
     }
 }
 

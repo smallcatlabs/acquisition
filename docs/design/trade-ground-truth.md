@@ -365,8 +365,8 @@ captured]
 found 10,000, each of the ten displaying the singular (zf09); with no
 bound the ten fetched are the singular too (zf10), and at `min` 2 each
 of the ten displays `2 Added Passive Skills are Jewel Sockets` (zf11).
-The forms table's reader calls the singular `other`, so a bound leaves
-it out (#318).
+The forms table calls the singular `plural`, one article added, so a
+bound sums it.
 
 **T46. The site counts a crafted line under its stat's explicit id as
 well as its crafted id, so a weighted group naming both counts it

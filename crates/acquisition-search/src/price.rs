@@ -55,8 +55,8 @@
 //!   read again after them (`corpus.rs`): a corpus whose facts or intent
 //!   moved between is read again, never labelled with a basis its prices
 //!   do not belong to (C98). A join of whole pricing snapshots, one
-//!   `resolve` each, stands beside it as the reference every test's corpus
-//!   is held to (`join_by_snapshots`, `Corpus::derived_fresh`).
+//!   `resolve` each, stands beside it as the reference the tests hold a
+//!   corpus to (C98; `join_by_snapshots`, `Corpus::derived_fresh`).
 //! - **A live corpus is priced a location at a time** (`join_blocks`): a
 //!   location's items are taken by one frame, read there as one container
 //!   (`listing::Container`), and each priced through it. What a location's
@@ -645,6 +645,29 @@ pub(crate) fn leagues<'a>(locations: impl IntoIterator<Item = &'a LocationRow> +
     leagues
 }
 
+/// The (realm, league) pairs one item's price is read for: its league,
+/// or, where it has none, every league its realm holds, as [`leagues`]
+/// gives them over that realm's locations.
+pub(crate) fn leagues_of_one(
+    store: &Store,
+    realm: &str,
+    league: Option<&str>,
+) -> Result<Leagues, SearchError> {
+    let named: Vec<String> = match league {
+        Some(league) => vec![league.to_string()],
+        None => {
+            let held = store.leagues_held(realm).map_err(SearchError::store)?;
+            let named: Vec<String> = held.into_iter().filter_map(|l| l.league).collect();
+            if named.is_empty() {
+                vec![String::new()]
+            } else {
+                named
+            }
+        }
+    };
+    Ok(named.into_iter().map(|l| (realm.to_string(), l)).collect())
+}
+
 /// What the listing state says of one item: its price; whether its tab
 /// is public — GGG's `metadata.public` as the listing state reads it, a
 /// substash's its tab's (C80), none on a character's item (C117); and
@@ -1228,7 +1251,7 @@ pub(crate) struct Listed {
     table: &'static acquisition_plan::currency::CurrencyTable,
 }
 
-/// The reference the tests hold every corpus to (`Corpus::derived_fresh`):
+/// The reference the tests hold a corpus to (C98, `Corpus::derived_fresh`):
 /// the prices of every item the listing state of these leagues covers, by
 /// item id, each with its tab's `public` and its listing's reading of its
 /// place, from one whole pricing snapshot and one `resolve` per pair, read

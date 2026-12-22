@@ -12,23 +12,27 @@
 //!   not yet sent and the one ask in flight; acts made meanwhile ride the
 //!   next ask, sent as the answer lands, so no answer arrives out of order
 //!   and none is discarded, and edits of one input waiting side by side
-//!   are one. A failed ask's acts wait for the next act, or for the Try
-//!   again the drawer puts beside the failure's words, and nothing asks
-//!   again by itself. A finder's ask goes beside them, the newest of one
-//!   finder alone answered, and so do the refresh's.
+//!   are one. A failed ask's acts wait for the next ask: an act's, or that
+//!   of the Try again the drawer puts beside the failure's words. By
+//!   itself it asks where the store stands at another basis than the last
+//!   answer's, an ask the program did not answer leaving none, and for
+//!   nothing else. A finder's ask goes beside them, the
+//!   newest of one finder alone answered, and so do the refresh's.
 //! - `draw.js` draws: a document in, the DOM out, by `textContent` and
-//!   attributes, never markup, a storage or a cookie.
+//!   attributes, never markup, a storage or a cookie. What an answer does
+//!   not change stays the node it was.
 //! - `find.js` is the finder: the box, its list, the mark and the keys,
 //!   wherever the drawer builds one (a stat finder in the stat section,
 //!   the column finder after the list's heads). It asks through the
 //!   asker, and its pick is an act.
 //! - `listen.js` listens: an event in, an act or the rows wanted out.
 //! - `update.js` is the refresh (C232, Update is `acq refresh --apply`):
-//!   its lines, the round's document's texts in its order, whatever
-//!   they are, its one
-//!   button, Update or Stop while the round is open, and the page's one
-//!   timer, which reads the round again when its document says and never
-//!   else. It asks through the asker.
+//!   the program's last answer drawn, and nothing else kept of it. Its
+//!   lines are the round's document's texts in its order, whatever they
+//!   are, and what the last click was refused for; its one button is
+//!   Update, or Stop while the round is open; and the page's one timer
+//!   reads again when an open round says, else at the idle pace, which is
+//!   the script's. It asks through the asker, and hands it the basis.
 
 /// The page, at `GET /`. Its files are named relative to it, so each
 /// resolves under the token.

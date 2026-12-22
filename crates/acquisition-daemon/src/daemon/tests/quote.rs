@@ -145,7 +145,12 @@ fn quote_projects_per_scope_reserves_nothing_and_names_what_it_cannot_see() {
         // whole second of the wall, and the sends before it start the
         // spacing apart (C222): a second more passes it.
         door.advance(crate::ladder::FLOOR + Duration::from_secs(1));
-        let crate::ladder::Admit::Go(trial) = door.daemon().choke.ladder().admit("fetch") else {
+        let crate::ladder::Admit::Go(trial) = door
+            .daemon()
+            .choke
+            .ladder()
+            .admit(&crate::ladder::Lane::alone("fetch"))
+        else {
             panic!("the closure's trial is due")
         };
         let on_the_wire = match door
@@ -187,7 +192,7 @@ fn quote_projects_per_scope_reserves_nothing_and_names_what_it_cannot_see() {
         use crate::ladder::{Admit, Heard, Lane};
         let ladder = door.daemon().choke.ladder().clone();
         let go = |route: &str| {
-            let Admit::Go(ticket) = ladder.admit(route) else {
+            let Admit::Go(ticket) = ladder.admit(&Lane::alone(route)) else {
                 panic!("{route} is closed")
             };
             ticket
@@ -318,7 +323,7 @@ fn quote_projects_per_scope_reserves_nothing_and_names_what_it_cannot_see() {
         );
         assert_eq!(lists.endpoints.len(), 2, "{lists:?}");
         assert!(lists.eta_seconds.is_some(), "{lists:?}");
-        // One endpoint of the two closed, and the policyless route.
+        // A closure naming one endpoint of the two, and the policyless route's.
         let (xbox, pc): (Vec<String>, Vec<String>) = lists
             .endpoints
             .iter()
@@ -334,11 +339,10 @@ fn quote_projects_per_scope_reserves_nothing_and_names_what_it_cannot_see() {
             panic!("{closed:?}")
         };
         assert_closed(profile, &profile.endpoints[0]);
+        // The closure names one of the lane's two routes, as one made
+        // before the other joined does, and both are held (#601).
         assert_closed(lists, xbox);
-        assert!(
-            !lists.notes.iter().any(|note| note.contains(pc.as_str())),
-            "the open endpoint is not said closed: {lists:?}"
-        );
+        assert_closed(lists, pc);
         door.finish().await;
     });
 }
@@ -353,7 +357,7 @@ fn close_route(door: &Door, route: &str) {
         routes: vec![route.to_string()],
     };
     for _ in 0..crate::ladder::RUN_TO_CLOSE {
-        let Admit::Go(ticket) = ladder.admit(route) else {
+        let Admit::Go(ticket) = ladder.admit(&Lane::alone(route)) else {
             panic!("{route} is closed before its fifth failed answer")
         };
         ladder.answer(

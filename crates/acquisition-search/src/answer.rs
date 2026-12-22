@@ -2036,7 +2036,7 @@ pub struct ScopeOut {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub places_not_held: Vec<ScopePlace>,
     /// C188: the game the reference tables were exported from, the class
-    /// table's header as written (`3.30.0.2.2`).
+    /// table's header as written.
     pub tables_game: String,
     /// C188: for each realm of the scope that the tables name and whose
     /// live characters state a game, the newest release they state —

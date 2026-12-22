@@ -10,8 +10,8 @@
 #
 # Measured at generation: 492 bases (164 the export's, 328 sized) of 1 class; 126 viscera_arm, 96 viscera_body, 186 viscera_head, 84 viscera_leg.
 
-source = "RePoE poe1 export @ 52980e52 (game 3.30.0.2.2): base_items.json, item_classes.json; each base’s tags that a tag rule names"
-game = "3.30.0.2.2"
+source = "RePoE poe1 export @ df587d90 (game 3.30.0.6): base_items.json, item_classes.json; each base’s tags that a tag rule names"
+game = "3.30.0.6"
 generated_by = "tools/category-table.py --tags"
 
 [[base]]

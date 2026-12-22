@@ -16,6 +16,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use acquisition_search::{Corpus, Request, describe};
 use acquisition_store::{FactsWriter, Store};
 use common::answer;
+use common::routes::{members, set, split};
 use common::*;
 use serde_json::{Value, json};
 
@@ -159,26 +160,6 @@ fn bucket_name(bucket: &Value) -> String {
         "value" => bucket["value"].as_str().unwrap().to_string(),
         other => format!("({other})"),
     }
-}
-
-/// The items a count's route returns, which are as many as it counted
-/// (invariant 4 of the surface).
-fn members(corpus: &Corpus, counted: &Value) -> BTreeSet<String> {
-    let n = counted["count"].as_u64().unwrap();
-    let Some(route) = counted.get("request") else {
-        assert_eq!(n, 0, "a count with no route: {counted}");
-        return BTreeSet::new();
-    };
-    let mut route = route.clone();
-    route["view"]["rows"]["limit"] = json!(5000);
-    let request: Request = serde_json::from_value(route.clone()).unwrap();
-    let routed = id_set(&as_json(&answer(corpus, &request).unwrap()));
-    assert_eq!(
-        routed.len() as u64,
-        n,
-        "a route returns what was counted: {route}"
-    );
-    routed
 }
 
 /// Each item with the buckets a count by `key` lists it under, read by
@@ -457,31 +438,14 @@ fn asked(corpus: &Corpus, text: &str) -> Value {
     as_json(&ask(corpus, text).unwrap())
 }
 
+fn term_at<'a>(a: &'a Value, path: &str) -> &'a Value {
+    let terms = a["terms"].as_array().unwrap();
+    terms.iter().find(|t| t["path"] == path).unwrap()
+}
+
 fn counts(a: &Value, path: &str) -> (u64, u64, u64, u64) {
-    let t = a["terms"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|t| t["path"] == path)
-        .unwrap();
-    let n = |k: &str| t[k]["count"].as_u64().unwrap();
+    let n = |k: &str| term_at(a, path)[k]["count"].as_u64().unwrap();
     (n("matched"), n("failed"), n("lacked"), n("undecided"))
-}
-
-/// The four counts of a term, each returning by its route as many items
-/// as it counted (invariant 4): matched, failed, lacked, undecided.
-fn routed(corpus: &Corpus, a: &Value, path: &str) -> [BTreeSet<String>; 4] {
-    let t = a["terms"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|t| t["path"] == path)
-        .unwrap();
-    ["matched", "failed", "lacked", "undecided"].map(|k| members(corpus, &t[k]))
-}
-
-fn set(ids: &[&str]) -> BTreeSet<String> {
-    ids.iter().map(|id| id.to_string()).collect()
 }
 
 /// J1, J9, J10, J15 (C106): a captured beast is found by its category —
@@ -501,7 +465,7 @@ fn j1_a_beast_is_found_by_its_category_and_its_colour_by_the_tables_row() {
     // and ghost's is open — so both failed
     assert_eq!(counts(&beasts, "0"), (4, 2, 0, 0));
     assert_eq!(
-        routed(&corpus, &beasts, "0"),
+        split(&corpus, term_at(&beasts, "0")),
         [
             set(&["crab", "hellion", "nobody", "ursa"]),
             set(&["chaos", "ghost"]),
@@ -514,7 +478,7 @@ fn j1_a_beast_is_found_by_its_category_and_its_colour_by_the_tables_row() {
     assert_eq!(ids(&yellow), ["hellion"]);
     assert_eq!(counts(&yellow, "0"), (1, 3, 0, 2));
     assert_eq!(
-        routed(&corpus, &yellow, "0"),
+        split(&corpus, term_at(&yellow, "0")),
         [
             set(&["hellion"]),
             set(&["chaos", "ghost", "ursa"]),
@@ -532,7 +496,7 @@ fn j1_a_beast_is_found_by_its_category_and_its_colour_by_the_tables_row() {
     assert_eq!(ids(&currency), ["chaos"]);
     assert_eq!(counts(&currency, "0"), (1, 4, 0, 1));
     assert_eq!(
-        routed(&corpus, &currency, "0"),
+        split(&corpus, term_at(&currency, "0")),
         [
             set(&["chaos"]),
             set(&["crab", "hellion", "nobody", "ursa"]),
@@ -728,7 +692,7 @@ fn c93_a_category_under_not_and_or_is_undecided_only_where_an_id_is_open() {
         // every term's counts account for every item, each by its route
         for term in a["terms"].as_array().unwrap() {
             let path = term["path"].as_str().unwrap();
-            let each = routed(&corpus, &a, path);
+            let each = split(&corpus, term_at(&a, path));
             assert_eq!(each.iter().map(BTreeSet::len).sum::<usize>(), 5, "{text}");
         }
     };
@@ -790,7 +754,7 @@ fn c93_a_category_under_not_and_or_is_undecided_only_where_an_id_is_open() {
     let a = asked(&corpus, "category=\"accessory.ring\"");
     assert_eq!(counts(&a, "0"), (1, 3, 1, 0));
     assert_eq!(
-        routed(&corpus, &a, "0"),
+        split(&corpus, term_at(&a, "0")),
         [
             set(&["ring"]),
             set(&["crab", "reson", "stone"]),
@@ -1220,7 +1184,7 @@ fn two_statuses_a_class_buckets_route_returns_more_than_the_bucket_counted() {
     // every term's four counts, each by its route
     let a = asked(&corpus, "class=\"Stackable Currency\"");
     assert_eq!(counts(&a, "0"), (5, 0, 0, 0));
-    assert_eq!(routed(&corpus, &a, "0")[0].len(), 5);
+    assert_eq!(split(&corpus, term_at(&a, "0"))[0].len(), 5);
 }
 
 /// A second maker of a reason, with the wrong hint (rules 8 and 10 of the

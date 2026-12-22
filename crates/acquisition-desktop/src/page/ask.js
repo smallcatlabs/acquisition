@@ -13,20 +13,33 @@
 // one input waiting side by side are one. The drawer leaves an input as
 // typed only for a waiting edit made on the search it draws. A failed
 // ask's acts wait again, before any made since, and ride the next ask
-// the page makes: the next act's, or the one a person asks for by the
+// the page makes: the next act's, the one a person asks for by the
 // failure's Try again (`again`), which sends what waits as any ask is
-// sent. Nothing is asked again by itself. An answer that cannot be drawn
+// sent, or the one below. An answer that cannot be drawn
 // stops nothing: its address is held, the failure is said, and what
-// waits is sent as after any answer. A finder's ask
+// waits is sent as after any answer.
+//
+// One thing is asked with no act: told the basis the store stands at
+// (`stands`), the page asks again where that is not the basis of the last
+// answer, and compares it with nothing else. An ask in flight is left to
+// land. After an ask the program did not answer the page holds no answer's
+// basis, as before its first, so the ask is made again the next time it is
+// told, and the failure's words go with its answer.
+// Rows are asked for where the view lacks some (`viewed`): as it moves,
+// or, where it moved while an ask was in flight, once that ask's answer
+// is drawn, whose rows are those of the view as it stood when it was sent.
+//
+// A finder's ask
 // (`find`) goes beside all this and moves no address: the newest ask of
 // one finder is the only one answered, an older one and one let go
 // (`unfind`) being retired, their replies read by nobody. The refresh's
 // asks (`update`) go beside them too, and move no address. The page
-// shows what its address holds (`current`) only while no ask is in
-// flight, no act waits, and the last answer was drawn whole: before the
-// first answer, while an act waits (a choice made, a failed ask's acts
-// waiting again) and after an answer that could not be drawn, a control
-// may show what the address does not hold; those who watch (`watch`) are
+// shows what its address holds (`current`) only while no act is in
+// flight or waits, and the last answer was drawn whole: before the
+// first answer, while an act is unanswered (a choice made, a failed
+// ask's acts waiting again) and after an answer that could not be drawn,
+// a control may show what the address does not hold; an ask that carries
+// no act changes no control. Those who watch (`watch`) are
 // told each time this may change. As its script starts, the page says
 // it is there (`here`), and as it leaves, that it leaves (`bye`), and
 // decides nothing from either: what they mean is the program's.
@@ -43,12 +56,17 @@ const Asker = (() => {
     address = '';
   }
   let waiting = [];
-  let flying = false;
+  // the acts of the ask in flight; null where none is
+  let flying = null;
+  // the basis of the last answer, as text; null before the first, and
+  // once an ask went unanswered
+  let basis = null;
   // the last answer was drawn whole, so the controls show its address
   let whole = false;
   // those told when what the page shows may have changed
   const watching = [];
-  let rowsAsked = false;
+  // the view moved since the last ask was sent
+  let moved = false;
   // the next ask wants the rows around the pick: the first, one
   // carrying a move, and one that adds, shows or closes a search, whose
   // list is another
@@ -91,8 +109,8 @@ const Asker = (() => {
     const pick = atPick;
     waiting = [];
     atPick = false;
-    rowsAsked = false;
-    flying = true;
+    moved = false;
+    flying = acts;
     const ask = { address, acts, rows: wanted(pick) };
     const failed = (words) => {
       const later = waiting;
@@ -109,13 +127,14 @@ const Asker = (() => {
     })
       .then((reply) => reply.json().then((body) => ({ ok: reply.ok, body })))
       .then(({ ok, body }) => {
-        flying = false;
+        flying = null;
         if (!ok) {
           failed(body.words);
           changed();
           return;
         }
         address = body.address;
+        basis = JSON.stringify(body.basis);
         shown = body.search;
         try {
           history.replaceState(null, '', '#' + encodeURIComponent(address));
@@ -127,18 +146,26 @@ const Asker = (() => {
           whole = false;
           Drawer.failed(`The page could not draw the last answer (${e.message}).`);
         }
-        if (waiting.length > 0 || rowsAsked) send();
+        if (waiting.length > 0) send(); else lacking();
         changed();
       }, () => {
-        flying = false;
+        flying = null;
+        basis = null;
         failed(NOT_ANSWERING);
         changed();
       });
     changed();
   }
 
+  // the rows the view lacks asked for, where it moved since the last ask
+  function lacking() {
+    if (flying || !moved) return;
+    moved = false;
+    if (!Drawer.shows()) send();
+  }
+
   // whether the page shows what its address holds
-  const current = () => whole && !flying && waiting.length === 0;
+  const current = () => whole && waiting.length === 0 && (flying === null || flying.length === 0);
 
   function changed() {
     for (const told of watching) told();
@@ -176,9 +203,14 @@ const Asker = (() => {
       send();
       changed();
     },
-    rows() {
-      rowsAsked = true;
-      send();
+    // the view moved, by a scroll or a resize
+    viewed() {
+      moved = true;
+      lacking();
+    },
+    // the basis the store stands at, as the program last said it
+    stands(standing) {
+      if (!flying && JSON.stringify(standing) !== basis) send();
     },
     // a person's Try again under a failure: what waits sent, as any ask
     again() {
@@ -215,8 +247,8 @@ const Asker = (() => {
       return address;
     },
     // an ask of the refresh's (`update.js`): `route` read with no
-    // `body`, or sent `body`; a promise of whether it was answered and
-    // its answer, a program that does not answer being a refusal's words
+    // `body`, or sent `body`; a promise of its answer, and of nothing
+    // where the program gave none
     update(route, body) {
       const asked = body === undefined ? {} : {
         method: 'POST',
@@ -224,11 +256,9 @@ const Asker = (() => {
         body: JSON.stringify(body),
       };
       return fetch(route, asked)
-        .then((reply) => reply.json().then((answer) => ({ ok: reply.ok, body: answer })))
-        .catch(() => ({
-          ok: false,
-          body: { words: NOT_ANSWERING },
-        }));
+        .then((reply) => (reply.ok ? reply.json() : undefined))
+        .catch(() => undefined);
     },
+    NOT_ANSWERING,
   };
 })();

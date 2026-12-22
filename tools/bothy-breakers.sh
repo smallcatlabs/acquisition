@@ -179,6 +179,17 @@ n=$((n+1))
 if out=$(bothy show "$(ids <<<@2)") && [[ $out == *"$(ids <<<'Names: @1 (Every rule has one home.), @3 (retired: The store sends nothing.)')"* ]]; then echo "ok      show      an entry that names a retired id labels it"; else echo "MISSED  show      a retired id an entry names is not labelled:"; echo "$out"; bad=1; fi
 n=$((n+1))
 if out=$(bothy pack --path crates/acquisition-store/src/lib.rs) && [[ $out == *'- **C2 — Facts'* && $out != *'C3 —'* ]]; then echo "ok      pack      a retired line is no headline"; else echo "MISSED  pack      a retired line is printed:"; echo "$out"; bad=1; fi
+# Every file under a crate's src has an area. other.rs names none in its
+# doc, so it stands on the intro's naming its crate: it passes while the
+# intro does and is refused, named, once the intro loses the crate; and a
+# crate is not routed by a longer crate name it begins.
+OTHER='(root/"crates/acquisition-store/src/other.rs").write_text("//! More of the store.\n")'
+fixture
+printf '//! More of the store.\n' >"$tmp/crates/acquisition-store/src/other.rs"
+n=$((n+1))
+if out=$(run) && [[ $out == ok* ]]; then echo "ok      routing   a file with no area in its doc passes by its crate's name in an intro"; else echo "MISSED  routing   a file an intro routes by its crate was refused:"; echo "$out"; bad=1; fi
+expect routing "$OTHER"'; p=root/"decisions/store.md"; p.write_text(p.read_text().replace(" (`acquisition-store/src/lib.rs`)", "", 1))' 'crates/acquisition-store/src/other.rs:1  no area governs this file'
+expect routing '(root/"crates/acquisition-st/src").mkdir(parents=True); (root/"crates/acquisition-st/src/lib.rs").write_text("//! Another crate.\n")' 'crates/acquisition-st/src/lib.rs:1  no area governs this file'
 # pack's routing by an intro: a ticked path routes the file whose path
 # ends with it, whole components, and no file that merely shares its last
 # name (else `pack --path README.md` would print the search rulings, whose
@@ -197,6 +208,35 @@ n=$((n+1))
 if out=$(pack notes/README.md) && [[ $out == *'rulings of `store`'* ]]; then echo "ok      routing   the path an intro names is routed"; else echo "MISSED  routing   notes/README.md not routed to store:"; echo "$out"; bad=1; fi
 n=$((n+1))
 if out=$(pack README.md) && [[ $out == *'No area governs `README.md`'* && $out != *'rulings of `store`'* ]]; then echo "ok      routing   a file sharing only its last name is not"; else echo "MISSED  routing   README.md routed by a basename:"; echo "$out"; bad=1; fi
+# A path is one name however it is spelled: each spelling packs what the
+# plain form does, headlines too, and one that leaves the root or names no
+# file is refused.
+fixture
+printf '//! More of the store.\n' >"$tmp/crates/acquisition-store/src/other.rs"
+want=$(pack crates/acquisition-store/src/other.rs) || want=""
+[[ $want == *'- C3 — The store sends nothing.'* ]] || { echo "MISSED  routing   the plain form prints no headline:"; echo "$want"; bad=1; }
+while IFS= read -r p; do
+  n=$((n+1))
+  if out=$(pack "$p") && [[ $out == "$want" ]]; then echo "ok      routing   ${p#"$tmp"/} packs what the plain form does"; else echo "MISSED  routing   $p packs something else:"; echo "$out"; bad=1; fi
+done <<ROWS
+crates\\acquisition-store\\src\\other.rs
+./crates/acquisition-store/src/other.rs
+.\\crates\\acquisition-store\\src\\other.rs
+crates//acquisition-store/src/other.rs
+crates\\\\acquisition-store\\src\\other.rs
+crates/acquisition-store/tests/../src/other.rs
+crates\\acquisition-store\\tests\\..\\src\\other.rs
+$tmp/crates/acquisition-store/src/other.rs
+ROWS
+while IFS= read -r p; do
+  n=$((n+1))
+  if ! out=$(pack "$p") && [[ $out == "no file $p in "* ]]; then echo "ok      routing   $p is refused"; else echo "MISSED  routing   $p was not refused:"; echo "$out"; bad=1; fi
+done <<'ROWS'
+../bothy-breakers-outside.rs
+..\bothy-breakers-outside.rs
+/etc/passwd
+crates\acquisition-store\src\gone.rs
+ROWS
 # pack --path leads with what the file cites and repeats nothing of
 # AGENTS.md; a path that does not exist is refused.
 fixture

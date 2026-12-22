@@ -15,6 +15,7 @@ use std::collections::{BTreeSet, HashMap};
 use acquisition_search::{Corpus, Request};
 use acquisition_store::{Endpoint, FactsWriter};
 use common::answer;
+use common::routes::{followed, held};
 use proptest::prelude::*;
 use serde_json::{Value, json};
 
@@ -229,133 +230,15 @@ fn fixture(bodies: Vec<Value>) -> (Corpus, Ids) {
         vec![common::item("outside", "", "Ring", "Rare", json!({}))],
         5,
     );
-    (common::load(&store, Some("pc")), ids)
+    let intent = common::intent(&store);
+    let corpus = common::load_with(&store, &intent, Some("pc"));
+    (common::generated::held_whole(corpus, &store, &intent), ids)
 }
 
 fn run(corpus: &Corpus, request: &Value) -> Result<Value, String> {
     let request: Request = serde_json::from_value(request.clone()).map_err(|e| e.to_string())?;
     let answer = answer(corpus, &request).map_err(|e| e.to_string())?;
     serde_json::to_value(answer).map_err(|e| e.to_string())
-}
-
-fn count(value: &Value) -> Result<usize, String> {
-    value
-        .as_u64()
-        .and_then(|n| usize::try_from(n).ok())
-        .ok_or_else(|| format!("not a count: {value}"))
-}
-
-/// Follow every count, including together and root/zero undecided routes.
-/// Change only the row limit to observe the full membership, not just the
-/// default page of twenty. The original query and scope are kept verbatim.
-fn route_ids(
-    counted: &Value,
-    scope: &Ids,
-    follow: &mut impl FnMut(&Value) -> Result<Value, String>,
-    cache: &mut HashMap<String, Ids>,
-) -> Result<Ids, String> {
-    let expected = count(&counted["count"])?;
-    let Some(request) = counted.get("request") else {
-        return if expected == 0 {
-            Ok(Ids::new())
-        } else {
-            Err(format!("nonzero count has no route: {counted}"))
-        };
-    };
-    let mut request = request.clone();
-    request["view"]["rows"]["limit"] = json!(scope.len().max(1));
-    let key = request.to_string();
-    let ids = if let Some(ids) = cache.get(&key) {
-        ids.clone()
-    } else {
-        let response = follow(&request).map_err(|e| format!("route refused: {request}: {e}"))?;
-        let rows = response["rows"]
-            .as_array()
-            .ok_or("route has no rows array")?;
-        let ids: Ids = rows
-            .iter()
-            .map(|row| {
-                row["id"]
-                    .as_str()
-                    .map(str::to_string)
-                    .ok_or_else(|| format!("row has no id: {row}"))
-            })
-            .collect::<Result<_, _>>()?;
-        if ids.len() != rows.len() || ids.len() != count(&response["total"]["matched"])? {
-            return Err(format!(
-                "route rows are duplicated or incomplete: {request}: {response}"
-            ));
-        }
-        if !ids.is_subset(scope) {
-            return Err(format!("route leaves scope: {request}: {ids:?}"));
-        }
-        cache.insert(key, ids.clone());
-        ids
-    };
-    if ids.len() != expected {
-        return Err(format!(
-            "route count mismatch: expected {expected}, got {}: {counted}",
-            ids.len()
-        ));
-    }
-    Ok(ids)
-}
-
-fn check_routes(
-    document: &Value,
-    scope: &Ids,
-    follow: &mut impl FnMut(&Value) -> Result<Value, String>,
-) -> Result<(), String> {
-    fn walk(
-        value: &Value,
-        scope: &Ids,
-        follow: &mut impl FnMut(&Value) -> Result<Value, String>,
-        cache: &mut HashMap<String, Ids>,
-    ) -> Result<(), String> {
-        match value {
-            Value::Object(fields) => {
-                if fields.contains_key("count") {
-                    route_ids(value, scope, follow, cache)?;
-                }
-                for child in fields.values() {
-                    walk(child, scope, follow, cache)?;
-                }
-            }
-            Value::Array(children) => {
-                for child in children {
-                    walk(child, scope, follow, cache)?;
-                }
-            }
-            _ => {}
-        }
-        Ok(())
-    }
-    let mut cache = HashMap::new();
-    walk(document, scope, follow, &mut cache)?;
-    let terms = document["terms"]
-        .as_array()
-        .ok_or("answer has no terms array")?;
-    // All queries this generator makes are nonempty, even on an empty
-    // scope. Losing the terms block must not make the property vacuous.
-    if terms.is_empty() {
-        return Err("nonempty query has no terms".to_string());
-    }
-    for term in terms {
-        let mut partition = Ids::new();
-        for kind in ["matched", "failed", "lacked", "undecided"] {
-            let ids = route_ids(&term[kind], scope, follow, &mut cache)?;
-            if !partition.is_disjoint(&ids) {
-                return Err(format!("term routes overlap at {kind}: {term}"));
-            }
-            partition.extend(ids);
-        }
-        if &partition != scope {
-            return Err(format!(
-                "term routes do not cover scope: {term}: {partition:?} != {scope:?}"
-            ));
-        }
-    }
-    Ok(())
 }
 
 proptest! {
@@ -377,7 +260,7 @@ proptest! {
             format!("line({a} and -({b} or {c}))"), outer] {
             let request = json!({"scope": {"realm": "pc"}, "query": {"text": query}});
             let document = run(&corpus, &request).map_err(TestCaseError::fail)?;
-            check_routes(&document, &scope, &mut |r| run(&corpus, r))
+            held(&corpus, &document, Some(&scope), &mut HashMap::new())
                 .map_err(|e| TestCaseError::fail(format!("query {query}: {e}")))?;
         }
     }
@@ -541,15 +424,14 @@ proptest! {
         let request = json!({ "scope": { "realm": "pc" }, "query": { "text": "true()" },
             "view": { "counts": { "keys": KEYS, "limit": 20 } } });
         let document = run(&corpus, &request).map_err(TestCaseError::fail)?;
-        let mut follow = |r: &Value| run(&corpus, r);
-        check_routes(&document, &scope, &mut follow).map_err(TestCaseError::fail)?;
+        let mut cache = HashMap::new();
+        held(&corpus, &document, Some(&scope), &mut cache).map_err(TestCaseError::fail)?;
         let tables = document["view"]["counts"]["tables"].as_array().ok_or("no tables").map_err(TestCaseError::fail)?;
         prop_assert_eq!(tables.len(), KEYS.len());
-        let mut cache = HashMap::new();
         for (at, table) in tables.iter().enumerate() {
             let mut partition = Ids::new();
             for bucket in table["buckets"].as_array().into_iter().flatten() {
-                let ids = route_ids(bucket, &scope, &mut follow, &mut cache).map_err(TestCaseError::fail)?;
+                let ids = followed(&corpus, bucket, &mut cache).map_err(TestCaseError::fail)?;
                 prop_assert!(partition.is_disjoint(&ids), "buckets overlap: {}", table);
                 let says = Expect::of(bucket).map_err(TestCaseError::fail)?;
                 let bodies: Ids = expected
@@ -581,7 +463,7 @@ fn the_route_checker_rejects_refusal_miscounts_missing_routes_and_overlap() {
         &json!({"query": {"text": "line(template:life arg1>=90)"}}),
     )
     .unwrap();
-    let check = |v: &Value| check_routes(v, &scope, &mut |r| run(&corpus, r));
+    let check = |v: &Value| held(&corpus, v, Some(&scope), &mut HashMap::new());
     check(&document).unwrap();
     for kind in ["matched", "failed", "lacked", "undecided"] {
         assert_eq!(document["terms"][0][kind]["count"], 1);
@@ -592,12 +474,30 @@ fn the_route_checker_rejects_refusal_miscounts_missing_routes_and_overlap() {
     let mut bad = document.clone();
     bad["terms"][0]["matched"]["count"] = json!(2);
     assert!(check(&bad).unwrap_err().contains("count mismatch"));
+    // a route that returns more than it counted, sent with the basis it
+    // was counted at: the crate's reading says nothing moved, and the
+    // rows are cut at the count
+    let mut bad = document.clone();
+    bad["terms"][0]["matched"]["request"]["query"] = json!({"text": "true()"});
+    bad["terms"][0]["matched"]["counted_at"] = document["basis"].clone();
+    assert!(check(&bad).unwrap_err().contains("count mismatch"));
+    // a count of none that carries a route
+    let mut bad = document.clone();
+    bad["terms"][0]["matched"]["count"] = json!(0);
+    assert!(check(&bad).unwrap_err().contains("a count of none"));
     let mut bad = document.clone();
     bad["terms"][0]["matched"]
         .as_object_mut()
         .unwrap()
         .shift_remove("request");
     assert!(check(&bad).unwrap_err().contains("no route"));
+    // a route that leaves its realm to the corpus it is asked of
+    let mut bad = document.clone();
+    bad["terms"][0]["matched"]["request"]["scope"]
+        .as_object_mut()
+        .unwrap()
+        .shift_remove("realm");
+    assert!(check(&bad).unwrap_err().contains("names no realm"));
     let mut bad = document.clone();
     bad["terms"][0]["failed"]["request"] = document["terms"][0]["matched"]["request"].clone();
     assert!(check(&bad).unwrap_err().contains("overlap"));
@@ -619,5 +519,5 @@ fn route_membership_is_checked_beyond_the_default_page() {
         document["rows"].as_array().unwrap().len(),
         acquisition_store::bound::LISTED
     );
-    check_routes(&document, &scope, &mut |r| run(&corpus, r)).unwrap();
+    held(&corpus, &document, Some(&scope), &mut HashMap::new()).unwrap();
 }

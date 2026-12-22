@@ -6,8 +6,8 @@ investigation's recommendations (`audits/test-cost-2026-12/README.md`):
 much good you can build." C1 is a boundary and his (C170), so the
 step is committed and pushed on the session's branch and never to
 `main`; #594 stays open, and the drafts below are his to accept when
-the branch lands. The second cut: the first (`b40ccaa6b`) was
-reviewed cold (`roadmap/reviews/pacing-1-brief-b40ccaa6.md`).
+the branch lands. The second cut: the first (`916d169c2`) was
+reviewed cold (`roadmap/reviews/pacing-1-brief-916d169c.md`).
 
 ## Goal
 

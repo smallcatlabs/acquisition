@@ -409,7 +409,8 @@ pub struct QuoteScope {
     pub rules: Vec<RuleStatus>,
     /// Seconds (at `observed_at`) since the policy's headers were last
     /// seen — the basis of `rules`, which is that much older than the
-    /// quote itself. Rules, this age, and the ETA are read under one
+    /// quote itself; where two reports made them (C18, limiter state), the
+    /// older's. Rules, this age, and the ETA are read under one
     /// limiter lock, so they describe the same instant.
     pub observed_seconds_ago: Option<u64>,
     /// Seconds until the last quoted request on this scope could dispatch,

@@ -1,6 +1,6 @@
 Reviewed by a model of the author's family (Claude Opus), no outside reviewer being installed (C177).
 
-- `roadmap/briefs/pacing-3.md` at `b40ccaa6b`: a builder could start the simulation (decisions 1 to 6) as it stands, but not the retirement (decision 8) or the mixed-scope fix (decision 7). Four of their outcomes are left to the builder to guess, and two of those guesses would turn a standing check red.
+- `roadmap/briefs/pacing-3.md` at `916d169c2`: a builder could start the simulation (decisions 1 to 6) as it stands, but not the retirement (decision 8) or the mixed-scope fix (decision 7). Four of their outcomes are left to the builder to guess, and two of those guesses would turn a standing check red.
 
 **Findings, most severe first**
 
@@ -29,7 +29,7 @@ Reviewed by a model of the author's family (Claude Opus), no outside reviewer be
 
    **Changes what gets built.**
 
-8. **Find first, first command: it does not separate tests from helpers, or tests from each other.** At `b40ccaa6b` the `fn` grep counts 146, which includes helpers; the file has 78 tests (`git grep -n -E '^\s*#\[(tokio::)?test' -- …/spec.rs | wc -l`), plus a proptest inside `proptest!`. `git grep -c 'parked_choke\|ChokePoint'` prints one count for the whole file (32), not one per test, so it cannot show "which rows touch only the limiter". Smallest change: give a command that lists each `#[test]`/`#[tokio::test]` function with whether its body names `ChokePoint` or `parked_choke`, for example an `awk` over the file between test attributes. **Wording.**
+8. **Find first, first command: it does not separate tests from helpers, or tests from each other.** At `916d169c2` the `fn` grep counts 146, which includes helpers; the file has 78 tests (`git grep -n -E '^\s*#\[(tokio::)?test' -- …/spec.rs | wc -l`), plus a proptest inside `proptest!`. `git grep -c 'parked_choke\|ChokePoint'` prints one count for the whole file (32), not one per test, so it cannot show "which rows touch only the limiter". Smallest change: give a command that lists each `#[test]`/`#[tokio::test]` function with whether its body names `ChokePoint` or `parked_choke`, for example an `awk` over the file between test attributes. **Wording.**
 
 9. **Find first, second command: the search scope is too narrow.** It searches only `AGENTS.md decisions .cargo tools`. It misses `.claude/skills/live-run/SKILL.md:59`, which tells a live run that its ledger row "is what `…/spec.rs`'s test table cites", and it misses code comments under `crates/` that name a test that may retire. The prefixes cover `pacing_table` and the `c219_`, `c222_` and `c223_` rows. A *Pinned* that names another row, such as C31's `account_rules_are_paced_per_account`, is found only because its line also says `spec.rs`. Smallest change: search the whole tree outside `audits roadmap` for each candidate row's name, and add `.claude` to the paths. **Wording.**
 

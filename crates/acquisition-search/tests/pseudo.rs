@@ -29,6 +29,7 @@ use crate::common;
 use acquisition_search::{Request, TOTALS_TABLE_VERSION, describe};
 use acquisition_store::{FactsWriter, Store};
 use common::answer;
+use common::routes::{members, set};
 use common::*;
 use serde_json::{Value, json};
 
@@ -132,17 +133,6 @@ fn counts(term: &Value) -> [u64; 4] {
     ["matched", "failed", "lacked", "undecided"].map(|k| term[k]["count"].as_u64().unwrap())
 }
 
-fn follow(s: &Store, realm: &str, count: &Value) -> Vec<String> {
-    // every member the route returns, not the default page of them (C53,
-    // the read economy's bound): its limit is its count
-    let mut request = count["request"].clone();
-    request["view"]["rows"]["limit"] = count["count"].clone();
-    let request = serde_json::from_value(request).unwrap();
-    let routed = as_json(&answer(&load(s, Some(realm)), &request).unwrap());
-    assert_eq!(routed["total"]["matched"], count["count"]);
-    ids(&routed)
-}
-
 fn shows<'a>(a: &'a Value, id: &str, path: &str) -> &'a Value {
     let row = a["rows"]
         .as_array()
@@ -195,11 +185,11 @@ fn c94_a_total_has_three_statuses_and_a_total_of_nothing_is_lacked() {
         ]
     );
     assert_eq!(
-        follow(&s, "pc", &term["lacked"]),
-        ["odd", "ring_c", "sword", "wand"],
+        members(&s, &term["lacked"]),
+        set(&["odd", "ring_c", "sword", "wand"]),
         "a total lacked is routed by `-has:` of it"
     );
-    assert_eq!(follow(&s, "pc", &term["undecided"]), ["ring_b"]);
+    assert_eq!(members(&s, &term["undecided"]), set(&["ring_b"]));
     assert_eq!(
         ids(&asked(&s, "pc", "-has:pseudo.total_res")),
         ["odd", "ring_c", "sword", "wand"]
@@ -269,12 +259,12 @@ fn c101_dps_and_pdps_read_the_displayed_properties() {
     // sword 91.875; the three rings and the wand lack it; odd cannot be read
     assert_eq!(counts(term), [1, 0, 4, 1]);
     assert_eq!(
-        follow(&s, "pc", &term["lacked"]),
-        ["ring_a", "ring_b", "ring_c", "wand"],
+        members(&s, &term["lacked"]),
+        set(&["ring_a", "ring_b", "ring_c", "wand"]),
         "T2: a derived field lacked is routed by `-has:` of it"
     );
-    assert_eq!(follow(&s, "pc", &term["matched"]), ["sword"]);
-    assert_eq!(follow(&s, "pc", &term["undecided"]), ["odd"]);
+    assert_eq!(members(&s, &term["matched"]), set(&["sword"]));
+    assert_eq!(members(&s, &term["undecided"]), set(&["odd"]));
     let evidence = shows(&a, "sword", "0");
     assert_eq!(
         evidence[0],
@@ -410,7 +400,7 @@ fn audit_the_vocabulary_lists_the_computed_values_a_narrowing_matches() {
         .unwrap();
     assert_eq!(row["term"], "has:pseudo.total_res");
     // the count is flattened into the row, as every bucket's is
-    assert_eq!(follow(&s, "pc", row), ["ring_a"]);
+    assert_eq!(members(&s, row), set(&["ring_a"]));
     // a template row is still a template row, and the values counted are
     // theirs alone: the one template holding both words
     assert_eq!(table["values"], 1);
@@ -691,11 +681,11 @@ fn c215_a_sum_of_several_values_counts_each_term_alone() {
     let a = asked(&s, "pc", &format!("{both}>=100"));
     let term = &a["terms"][0];
     assert_eq!(counts(term), [1, 0, 4, 1]);
-    assert_eq!(follow(&s, "pc", &term["matched"]), ["ring_a"]);
-    assert_eq!(follow(&s, "pc", &term["undecided"]), ["ring_b"]);
+    assert_eq!(members(&s, &term["matched"]), set(&["ring_a"]));
+    assert_eq!(members(&s, &term["undecided"]), set(&["ring_b"]));
     assert_eq!(
-        follow(&s, "pc", &term["lacked"]),
-        ["odd", "ring_c", "sword", "wand"]
+        members(&s, &term["lacked"]),
+        set(&["odd", "ring_c", "sword", "wand"])
     );
     assert_eq!(
         a["total"]["undecided_reasons"][0]["unread"],
@@ -1380,12 +1370,12 @@ fn t2_has_on_a_derived_field_is_a_property_s_presence() {
     // sword and wand display attacks per second and a damage range; the
     // three rings display neither; odd's attacks per second is `fast`
     assert_eq!(counts(term), [2, 0, 3, 1]);
-    assert_eq!(follow(&s, "pc", &term["matched"]), ["sword", "wand"]);
+    assert_eq!(members(&s, &term["matched"]), set(&["sword", "wand"]));
     assert_eq!(
-        follow(&s, "pc", &term["lacked"]),
-        ["ring_a", "ring_b", "ring_c"]
+        members(&s, &term["lacked"]),
+        set(&["ring_a", "ring_b", "ring_c"])
     );
-    assert_eq!(follow(&s, "pc", &term["undecided"]), ["odd"]);
+    assert_eq!(members(&s, &term["undecided"]), set(&["odd"]));
     assert_eq!(a["query"]["text"], "has:pseudo.dps");
     let a = asked(&s, "pc", "-has:pseudo.dps");
     assert_eq!(ids(&a), ["ring_a", "ring_b", "ring_c"]);
@@ -1556,11 +1546,8 @@ fn c94_a_total_whose_lines_cancel_is_lacked() {
     for total in ["pseudo.total_str", "pseudo.total_life"] {
         let a = asked(&s, "pc", &format!("{total}<=0"));
         assert_eq!(a["total"]["matched"], 0, "{total}");
-        let lackers = follow(&s, "pc", &a["terms"][0]["lacked"]);
-        assert!(
-            lackers.contains(&"cancel".to_string()),
-            "{total}: {lackers:?}"
-        );
+        let lackers = members(&s, &a["terms"][0]["lacked"]);
+        assert!(lackers.contains("cancel"), "{total}: {lackers:?}");
         assert!(
             !ids(&asked(&s, "pc", &format!("has:{total}"))).contains(&"cancel".to_string()),
             "{total}"
@@ -1796,7 +1783,7 @@ fn c94_a_reduced_line_counts_below_nothing() {
     // 48 reduced beside 48 increased is a total of nothing: lacked
     let a = asked(&s, "pc", "pseudo.increased_rarity<=0");
     assert_eq!(a["total"]["matched"], 0);
-    assert!(follow(&s, "pc", &a["terms"][0]["lacked"]).contains(&"gyre".to_string()));
+    assert!(members(&s, &a["terms"][0]["lacked"]).contains("gyre"));
     assert_eq!(found("has:pseudo.increased_rarity"), ["gamble"]);
     // the line that made the total is shown
     let a = asked(&s, "pc", "pseudo.total_attack_speed<0");
@@ -2048,14 +2035,6 @@ fn reading_stash() -> FactsWriter {
     s
 }
 
-/// The items a count routes to; a count of none carries no route.
-fn members(s: &Store, count: &Value) -> Vec<String> {
-    if count["count"] == 0 {
-        return Vec::new();
-    }
-    follow(s, "pc", count)
-}
-
 /// What a row shows of a reading: its value, then each total it read.
 fn read_by(a: &Value, id: &str) -> Vec<(String, Value)> {
     shows(a, id, "0")
@@ -2113,13 +2092,13 @@ fn c101_a_count_is_how_many_of_its_totals_the_item_shows() {
     // none and may show one
     assert_eq!(counts(term), [5, 6, 2, 3]);
     assert_eq!(
-        follow(&s, "pc", &term["failed"]),
-        ["clasp", "first", "grasp", "knot", "turn", "twostone"]
+        members(&s, &term["failed"]),
+        set(&["clasp", "first", "grasp", "knot", "turn", "twostone"])
     );
-    assert_eq!(follow(&s, "pc", &term["lacked"]), ["bite", "mana"]);
+    assert_eq!(members(&s, &term["lacked"]), set(&["bite", "mana"]));
     assert_eq!(
-        follow(&s, "pc", &term["undecided"]),
-        ["lone", "long", "wide"]
+        members(&s, &term["undecided"]),
+        set(&["lone", "long", "wide"])
     );
     // a row shows the count, then the totals it counted
     assert_eq!(
@@ -2295,14 +2274,14 @@ fn c101_a_least_is_the_smallest_of_its_totals_where_the_item_shows_all() {
     // crest 17, gamble 14, spiral 16; entropy 8, thread -17; wide's
     // lightning is open; the ten others lack a total of the three
     assert_eq!(counts(term), [3, 2, 10, 1]);
-    assert_eq!(follow(&s, "pc", &term["failed"]), ["entropy", "thread"]);
+    assert_eq!(members(&s, &term["failed"]), set(&["entropy", "thread"]));
     assert_eq!(
-        follow(&s, "pc", &term["lacked"]),
-        [
+        members(&s, &term["lacked"]),
+        set(&[
             "bite", "clasp", "first", "grasp", "knot", "lone", "long", "mana", "turn", "twostone"
-        ]
+        ])
     );
-    assert_eq!(follow(&s, "pc", &term["undecided"]), ["wide"]);
+    assert_eq!(members(&s, &term["undecided"]), set(&["wide"]));
     assert_eq!(
         read_by(&a, "spiral"),
         [
@@ -2316,7 +2295,7 @@ fn c101_a_least_is_the_smallest_of_its_totals_where_the_item_shows_all() {
     let a = asked(&s, "pc", "pseudo.total_all_attributes>=1");
     assert_eq!(counts(&a["terms"][0]), [2, 0, 14, 0]);
     assert!(
-        follow(&s, "pc", &a["terms"][0]["lacked"]).contains(&"knot".to_string()),
+        members(&s, &a["terms"][0]["lacked"]).contains("knot"),
         "a total of nothing among the three"
     );
 }
@@ -2338,7 +2317,7 @@ fn c93_a_reading_is_open_by_no_more_than_the_totals_it_reads() {
         let a = asked(&s, "pc", query);
         ["matched", "failed", "lacked", "undecided"]
             .into_iter()
-            .find(|outcome| members(&s, &a["terms"][0][*outcome]).contains(&id.to_string()))
+            .find(|outcome| members(&s, &a["terms"][0][*outcome]).contains(id))
             .unwrap()
     };
     assert_eq!(said_of("long", "pseudo.count_res>=2"), "matched");
@@ -2422,7 +2401,7 @@ fn c93_a_reading_is_open_by_no_more_than_the_totals_it_reads() {
             };
             assert_eq!(open(&count), open(&held), "{}", count["query"]["text"]);
             assert!(
-                members(&s, &count["total"]["undecided"]).contains(&"lone".to_string()),
+                members(&s, &count["total"]["undecided"]).contains("lone"),
                 "{}",
                 count["query"]["text"]
             );
@@ -2608,11 +2587,11 @@ fn c97_a_reading_is_described_by_the_totals_it_reads() {
         if bucket["value"] == "pseudo.count_ele_res" {
             assert_eq!(bucket["term"], "has:pseudo.count_ele_res");
             assert_eq!(
-                follow(&s, "pc", bucket),
-                [
+                members(&s, bucket),
+                set(&[
                     "clasp", "crest", "entropy", "first", "gamble", "knot", "long", "spiral",
                     "thread", "turn", "twostone", "wide"
-                ]
+                ])
             );
         }
     }

@@ -49,11 +49,9 @@
 //!   two live sessions on one policy each response would overwrite shared
 //!   state with a different account's counters, and the next send from
 //!   the other account floods (a 429 path). As built: the endpoint key is
-//!   `route@account`; a policy's state is keyed `name@account` only when
-//!   *every* rule of the policy is `Account`-scoped and the send had an
-//!   account — `Ip` rules, mixed scopes, and accountless sends share the
-//!   bare name (over-waits at worst), one notch more conservative than
-//!   "Account rules per account" if GGG ever mixes scopes in one policy.
+//!   `route@account`; a policy's `Account` rules are counted under
+//!   `name@account` where the send had an account, and its other rules, and
+//!   every rule of an accountless send's report, under the bare name (C18).
 //!   The token route (`oauth-token`) is deliberately accountless: it is
 //!   `Ip`-scoped and is sent no HEAD first (C223), so an accounted key
 //!   would be unpaced on an account's first login.
@@ -1034,9 +1032,8 @@ impl Connections {
 /// after it: `credentials` → `store` → `shared` → `jobs_db` →
 /// `queue_failure` → `news`. `credentials` is taken only on a blocking
 /// thread, and nothing holding `shared` takes it (C148).
-/// Under `shared`, the choke point's `limiter` (and under it its
-/// `interlock`, taken nowhere else (C235), and in a send's step, the
-/// rails' `state` and the ladder's `state`), the ladder's
+/// Under `shared`, the choke point's `limiter` (and under it, in a send's
+/// step, the rails' `state` and the ladder's `state`), the ladder's
 /// `state`, the choke point's `sends` and the rails' `state` are leaves:
 /// none takes a daemon lock but `news`'s, and none of the last four takes
 /// the `limiter`. `news`'s two locks (its errors, then its log, never

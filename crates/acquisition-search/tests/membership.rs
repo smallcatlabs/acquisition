@@ -12,6 +12,7 @@ use acquisition_search::Corpus;
 use acquisition_search::answer::{Membership, Request};
 use acquisition_store::{FactsWriter, Store};
 use common::answer;
+use common::routes::{members, set};
 use common::*;
 use serde_json::{Value, json};
 
@@ -30,7 +31,11 @@ fn ring(id: &str, rarity: &str, life: i64) -> Value {
 /// listing at 60 that names `Rings` alone, so `Gone` is retired and `c`
 /// left with it at 60. One live item, two removed.
 fn left() -> FactsWriter {
-    let mut s = store();
+    leaving(store())
+}
+
+/// [`left`]'s responses, into `s`.
+fn leaving(mut s: FactsWriter) -> FactsWriter {
     list_tabs(
         &mut s,
         "pc",
@@ -200,11 +205,7 @@ fn a_route_under_all_is_under_all_and_a_corpus_holds_one_membership() {
     let a = under_all(&corpus, "rarity=rare");
     let route = &a["terms"][0]["failed"];
     assert_eq!(route["request"]["scope"]["membership"], "all");
-    let request: Request = serde_json::from_value(route["request"].clone()).unwrap();
-    assert_eq!(
-        in_order(&as_json(&answer(&corpus, &request).unwrap())),
-        ["c"]
-    );
+    assert_eq!(members(&corpus, route), set(&["c"]));
     // a continuation too
     let cut = asked(
         &corpus,
@@ -347,6 +348,59 @@ fn what_comes_back_is_live_again() {
     );
     let live = as_json(&ask(&load(&s, Some("pc")), "id:b").unwrap());
     assert!(live["terms"][0].get("removed").is_none());
+}
+
+/// `show` reads the row of the item it names and no other's (C108):
+/// beside a stored row no read of the corpus gets past, which stands
+/// before every other in its order, the live item, the removed one, the item at no place and the id of nothing are each
+/// answered.
+#[test]
+fn show_reads_no_other_items_row() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut s = leaving(store_in(&dir));
+    fetch_tab(
+        &mut s,
+        "pc",
+        "Standard",
+        "t1",
+        "Rings",
+        vec![ring("a", "Rare", 95), ring("0-damaged", "Rare", 80)],
+        70,
+    );
+    let whole = serde_json::to_value(show(&s, "a", true).unwrap().aged(100)).unwrap();
+    let raw = rusqlite::Connection::open(s.path()).unwrap();
+    raw.execute("UPDATE items SET json = x'00' WHERE id = '0-damaged'", [])
+        .unwrap();
+    raw.execute("DELETE FROM tabs WHERE id = 't2'", []).unwrap();
+    assert!(Corpus::load(&s, &intent(&s), None).is_err());
+
+    let shown = show(&s, "a", true).unwrap().aged(100);
+    assert_eq!(serde_json::to_value(shown).unwrap(), whole);
+    let removed = serde_json::to_value(show(&s, "b", false).unwrap()).unwrap();
+    assert_eq!(removed["item"]["facts"]["removed_at"], 50);
+    let refused = |id: &str| {
+        let e = show(&s, id, false).unwrap_err().to_json();
+        (e["kind"].clone(), e["error"].clone())
+    };
+    assert_eq!(
+        refused("c"),
+        (
+            json!("item_not_live"),
+            json!(
+                "item `c` is in the store and at no tab or character the store holds: the search reads an item at its place"
+            )
+        )
+    );
+    assert_eq!(
+        refused("nothing"),
+        (
+            json!("item_not_found"),
+            json!(
+                "no item `nothing` in this store: an id is given whole, as an answer printed it (2 live items, every realm)"
+            )
+        )
+    );
+    assert!(show(&s, "0-damaged", false).is_err());
 }
 
 /// A tab a listing retired that held no item: the id left, and the term
@@ -728,11 +782,7 @@ fn a_route_under_removed_is_under_removed() {
     let a = under_removed(&corpus, "rarity=rare");
     let route = &a["terms"][0]["failed"];
     assert_eq!(route["request"]["scope"]["membership"], "removed");
-    let request: Request = serde_json::from_value(route["request"].clone()).unwrap();
-    assert_eq!(
-        in_order(&as_json(&answer(&corpus, &request).unwrap())),
-        ["c"]
-    );
+    assert_eq!(members(&corpus, route), set(&["c"]));
     let cut = asked(
         &corpus,
         json!({ "scope": { "membership": "removed" }, "view": { "rows": { "limit": 1 } } }),

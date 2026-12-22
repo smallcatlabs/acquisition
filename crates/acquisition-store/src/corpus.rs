@@ -57,6 +57,13 @@
 //!   shows — and the retired locations in the header,
 //!   marked, a substash that went with its tab among them. A read that
 //!   hands the removed over changes under a prune (below).
+//! - **One item by its id** ([`Store::read_corpus_item`]) is **All**'s own
+//!   statement narrowed to the id, so its row is the row that read hands
+//!   over, with its location's row as that header names it, each found by
+//!   its key: what the file's other items are costs it nothing, and one
+//!   that cannot be read does not refuse it. An id that is no item's is
+//!   told from a location's and from an item at no location under the
+//!   same snapshot.
 //! - **The body is text, unparsed**, exactly as `items.json` holds it (the
 //!   item minus its lifted `socketedItems`). One that does not parse is
 //!   the search crate's to report on that item.
@@ -126,7 +133,7 @@
 //!     snapshot imported again lands at the same ids and times, and is the
 //!     same state.
 
-use anyhow::Result;
+use anyhow::{Context as _, Result};
 use rusqlite::OptionalExtension as _;
 use serde::{Deserialize, Serialize};
 
@@ -338,6 +345,42 @@ pub struct CorpusItem {
     pub note_unread: bool,
 }
 
+/// What the file holds under one id ([`Store::read_corpus_item`]), with
+/// the revision and the account a [`CorpusHeader`] would carry.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ItemRead {
+    pub revision: Revision,
+    pub account_uuid: String,
+    pub found: std::result::Result<Box<ItemAt>, Missed>,
+}
+
+/// What an id that names no item the read hands over is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Missed {
+    /// A location: a live one before a retired one, the
+    /// first in the header's order.
+    Location(Box<LocationRow>),
+    /// An item at no location the file holds, which no read of the
+    /// corpus hands over.
+    Unplaced,
+    /// Neither. `live` is the count of live items `acq store status`
+    /// gives, by its one statement (`history_in`): every item not marked
+    /// removed, one whose location is retired or is held under another
+    /// realm among them, though no read of the live hands it over.
+    Nothing { live: i64 },
+}
+
+/// One item as [`Membership::All`] hands it over, and where it sits.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ItemAt {
+    pub item: CorpusItem,
+    /// Its location's row, live or retired, as the header names it.
+    pub location: LocationRow,
+    /// The row of its location's parent, a folder or a substash's tab,
+    /// where the file holds one.
+    pub parent: Option<LocationRow>,
+}
+
 /// The items of one [`Store::read_corpus`], one row at a time.
 pub struct CorpusItems<'a> {
     rows: rusqlite::Rows<'a>,
@@ -424,7 +467,7 @@ const ALL_ITEMS_SQL: &str = "SELECT i.id, i.realm,
    LEFT JOIN characters c ON i.location_kind = 'character' AND c.realm = i.realm
                    AND c.id = i.location_id
   WHERE (?1 IS NULL OR i.realm = ?1)
-    AND (t.id IS NOT NULL OR c.id IS NOT NULL)
+    AND (t.id IS NOT NULL OR c.id IS NOT NULL){at}
   ORDER BY i.location_kind, i.location_id, i.realm, i.id";
 
 const ITEMS_SQL: &str = "SELECT i.id, i.realm,
@@ -451,22 +494,19 @@ const AT_TAB: &str =
 const AT_CHARACTER: &str =
     " AND i.location_kind = 'character' AND i.location_id = ?3 AND i.realm = ?2";
 
+/// [`ALL_ITEMS_SQL`]'s `{at}` for one item, found by its key.
+const AT_ID: &str = " AND i.id = ?2";
+
 /// A membership's statement, each row's note after its eleven columns:
 /// the five [`crate::snapshot::body_fields_read_sql`] selects, which
 /// [`corpus_item`] reads through the pricing read's one maker.
-fn items_sql(membership: Membership) -> String {
+/// `at` narrows it to some of its rows, or is empty.
+fn items_sql(membership: Membership, at: &str) -> String {
     let sql = match membership {
         Membership::Live => ITEMS_SQL,
         Membership::All => ALL_ITEMS_SQL,
     };
     sql.replace("{note}", &crate::snapshot::body_fields_read_sql("i"))
-        .replace("{at}", "")
-}
-
-/// The live statement over one holding's rows: [`ITEMS_SQL`] with `at`.
-fn items_at_sql(at: &str) -> String {
-    ITEMS_SQL
-        .replace("{note}", &crate::snapshot::body_fields_read_sql("i"))
         .replace("{at}", at)
 }
 
@@ -629,42 +669,94 @@ fn read_locations(
     membership: Membership,
 ) -> Result<Vec<LocationRow>> {
     let all = membership == Membership::All;
-    let mut kinds = Vec::with_capacity(2);
-    let mut tabs = tx.prepare(&format!(
+    let tabs = location_rows(tx, &tabs_sql(""), rusqlite::params![realm, all])?;
+    let characters = location_rows(tx, &characters_sql(""), rusqlite::params![realm, all])?;
+    let mut locations = Vec::with_capacity(tabs.len() + characters.len());
+    locations.extend(tabs);
+    locations.extend(characters);
+    Ok(locations)
+}
+
+/// The tabs of a scope, `?1` its realm and `?2` whether the retired are
+/// in it, in listing order; `at` narrows them, or is empty.
+fn tabs_sql(at: &str) -> String {
+    format!(
         "SELECT t.realm, t.league, 'stash', t.id, t.parent, COALESCE(t.name, ''), t.listed_at, t.fetched_at, t.type, {TAB_GONE},
                 t.items_digest
-           FROM tabs t WHERE (?2 OR {TAB_GONE} IS NULL) AND (?1 IS NULL OR t.realm = ?1)
+           FROM tabs t WHERE (?2 OR {TAB_GONE} IS NULL) AND (?1 IS NULL OR t.realm = ?1){at}
           ORDER BY t.realm, t.league, {TAB_ORDER_KEYS}"
-    ))?;
-    let mut characters = tx.prepare(
+    )
+}
+
+/// [`tabs_sql`] of the characters.
+fn characters_sql(at: &str) -> String {
+    format!(
         "SELECT c.realm, c.league, 'character', c.id, NULL, c.name, c.listed_at, c.fetched_at, NULL, c.removed_at,
                 c.items_digest
-           FROM characters c WHERE (?2 OR c.removed_at IS NULL) AND (?1 IS NULL OR c.realm = ?1)
-          ORDER BY c.realm, c.league, c.level DESC, c.name",
-    )?;
-    for stmt in [&mut tabs, &mut characters] {
-        let rows = stmt.query_map(rusqlite::params![realm, all], |r| {
-            Ok(LocationRow {
-                realm: r.get(0)?,
-                league: r.get(1)?,
-                kind: r.get(2)?,
-                id: r.get(3)?,
-                parent: r.get(4)?,
-                name: r.get(5)?,
-                listed_at: r.get(6)?,
-                fetched_at: r.get(7)?,
-                tab_type: r.get(8)?,
-                removed_at: r.get(9)?,
-                items_digest: r.get(10)?,
-            })
-        })?;
-        kinds.push(sized(rows)?);
-    }
-    let mut locations = Vec::with_capacity(kinds.iter().map(Vec::len).sum());
-    for kind in kinds {
-        locations.extend(kind);
-    }
-    Ok(locations)
+           FROM characters c WHERE (?2 OR c.removed_at IS NULL) AND (?1 IS NULL OR c.realm = ?1){at}
+          ORDER BY c.realm, c.league, c.level DESC, c.name"
+    )
+}
+
+/// The rows of [`tabs_sql`] or of [`characters_sql`].
+fn location_rows(
+    tx: &rusqlite::Transaction,
+    sql: &str,
+    params: impl rusqlite::Params,
+) -> Result<Vec<LocationRow>> {
+    let mut stmt = tx.prepare(sql)?;
+    let rows = stmt.query_map(params, |r| {
+        Ok(LocationRow {
+            realm: r.get(0)?,
+            league: r.get(1)?,
+            kind: r.get(2)?,
+            id: r.get(3)?,
+            parent: r.get(4)?,
+            name: r.get(5)?,
+            listed_at: r.get(6)?,
+            fetched_at: r.get(7)?,
+            tab_type: r.get(8)?,
+            removed_at: r.get(9)?,
+            items_digest: r.get(10)?,
+        })
+    })?;
+    Ok(sized(rows)?)
+}
+
+/// The row of one location, live or retired, found by its key; a
+/// character's league is no part of it.
+fn location_at(
+    tx: &rusqlite::Transaction,
+    kind: &str,
+    realm: &str,
+    league: Option<&str>,
+    id: &str,
+) -> Result<Option<LocationRow>> {
+    let rows = match kind {
+        "stash" => location_rows(
+            tx,
+            &tabs_sql(" AND t.realm = ?1 AND t.league = ?3 AND t.id = ?4"),
+            rusqlite::params![realm, true, league, id],
+        ),
+        _ => location_rows(
+            tx,
+            &characters_sql(" AND c.id = ?3"),
+            rusqlite::params![realm, true, id],
+        ),
+    }?;
+    Ok(rows.into_iter().next())
+}
+
+/// The location `id` names, live or retired, in any realm and league:
+/// the first live one in the header's order, or the first retired.
+fn location_named(tx: &rusqlite::Transaction, id: &str) -> Result<Option<LocationRow>> {
+    let any = rusqlite::params![None::<&str>, true, id];
+    let tabs = location_rows(tx, &tabs_sql(" AND t.id = ?3"), any)?;
+    let characters = location_rows(tx, &characters_sql(" AND c.id = ?3"), any)?;
+    Ok(tabs
+        .into_iter()
+        .chain(characters)
+        .min_by_key(|l| l.removed_at.is_some()))
 }
 
 /// Every id in scope a live read leaves out, with when it left: removed
@@ -868,7 +960,7 @@ impl Store {
         let tx = self.conn.unchecked_transaction()?;
         let header = self.header(&tx, realm, membership)?;
         let out = {
-            let sql = items_sql(membership);
+            let sql = items_sql(membership, "");
             let mut stmt = tx.prepare(&sql)?;
             let mut items = CorpusItems {
                 rows: stmt.query([realm])?,
@@ -882,6 +974,62 @@ impl Store {
         };
         tx.finish()?;
         Ok(out)
+    }
+
+    /// What the file holds under `id`, in every realm, under one snapshot:
+    /// an item, live or removed, as [`Store::read_corpus_of`] hands it
+    /// over under [`Membership::All`], with its location's row, and no
+    /// other item's row read; or what else the id is.
+    pub fn read_corpus_item(&self, id: &str) -> Result<ItemRead> {
+        let tx = self.conn.unchecked_transaction()?;
+        let revision = read_revision(&tx)?;
+        let (account_uuid, _) = self.account_identity(&tx)?;
+        let item = tx
+            .query_row(
+                &items_sql(Membership::All, AT_ID),
+                rusqlite::params![None::<&str>, id],
+                corpus_item,
+            )
+            .optional()?;
+        let found = match item {
+            Some(item) => {
+                let (realm, league) = (item.realm.as_str(), item.league.as_deref());
+                let location =
+                    location_at(&tx, &item.location_kind, realm, league, &item.location_id)?
+                        .with_context(|| {
+                            format!("item `{id}` was read at a location that was not")
+                        })?;
+                let parent = match &location.parent {
+                    Some(parent) if *parent != location.id => {
+                        location_at(&tx, "stash", realm, league, parent)?
+                    }
+                    _ => None,
+                };
+                Ok(Box::new(ItemAt {
+                    item,
+                    location,
+                    parent,
+                }))
+            }
+            None => match location_named(&tx, id)? {
+                Some(location) => Err(Missed::Location(Box::new(location))),
+                None if tx
+                    .prepare("SELECT 1 FROM items WHERE id = ?1")?
+                    .exists([id])? =>
+                {
+                    Err(Missed::Unplaced)
+                }
+                None => Err(Missed::Nothing {
+                    live: crate::history_in(&tx)?.items,
+                }),
+            },
+        };
+        tx.finish()?;
+        Ok(ItemRead {
+            revision,
+            account_uuid,
+            found,
+        })
     }
 
     /// A corpus read's header, read first in its transaction.
@@ -932,8 +1080,8 @@ impl Store {
         let out = {
             let mut located = Located {
                 realm,
-                tab: tx.prepare(&items_at_sql(AT_TAB))?,
-                character: tx.prepare(&items_at_sql(AT_CHARACTER))?,
+                tab: tx.prepare(&items_sql(Membership::Live, AT_TAB))?,
+                character: tx.prepare(&items_sql(Membership::Live, AT_CHARACTER))?,
             };
             read(&header, &holdings, &mut located)?
         };

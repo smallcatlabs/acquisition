@@ -6,10 +6,6 @@
 //! minutes fills, waits out and refills every window. What a world may
 //! not hold, and why:
 //!
-//! - A policy mixing `Account` and `Ip` rules meets one account, unless
-//!   `mixed`: across accounts the limiter keeps such a policy's count
-//!   under one lane, and one account's report replaces another's
-//!   `Account` windows (#593; `seeds::the_mixed_scope_defect_is_on_record`).
 //! - No request goes without a token to a policy with an `Account` rule
 //!   (N34's 401): what a 401 does is its bearer's and the ladder's.
 //! - A reshape keeps its policy's rule names (N9 says a shape changes; a
@@ -54,9 +50,9 @@ fn route(policy: Option<&str>, head: Head) -> Route {
     }
 }
 
-pub fn generate(seed: u64, mixed: bool) -> Scenario {
+pub fn generate(seed: u64) -> Scenario {
     let mut rng = Rng::new(seed);
-    let mut accounts: Vec<String> = ["a", "b", "c"][..rng.range(1, 3) as usize]
+    let accounts: Vec<String> = ["a", "b", "c"][..rng.range(1, 3) as usize]
         .iter()
         .map(|a| a.to_string())
         .collect();
@@ -68,9 +64,6 @@ pub fn generate(seed: u64, mixed: bool) -> Scenario {
             _ => &[Scope::Account],
         };
         policies.insert(format!("p{p}"), rules(&mut rng, scopes));
-    }
-    if !mixed && policies.values().any(|rules| rules.len() > 1) {
-        accounts.truncate(1);
     }
     let shared: Vec<String> = policies.keys().cloned().collect();
     let mut routes: BTreeMap<String, Route> = BTreeMap::new();

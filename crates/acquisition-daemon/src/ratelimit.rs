@@ -23,8 +23,8 @@
 //!
 //! `ChokePoint` is invariant 1 made structural: it privately owns the one
 //! transport, which privately owns the workspace's only HTTP client (C161),
-//! so nothing can send a request without first asking the limiter and
-//! then the interlock (C235), and every response is observed by both.
+//! so nothing can send a request without first asking the limiter, and
+//! every response is observed by it.
 //!
 //! A route's first send in a lifetime is its opening HEAD (C223; N16's
 //! sanctioned pattern; N24: HEADs report the policy without counting), so

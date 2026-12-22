@@ -37,19 +37,39 @@ fn read(desk: &Desktop) -> Value {
     said
 }
 
+/// A route's status and what it says: of a body that is no click the
+/// whole; else the round, `{}` where the answer names none, and in it, as
+/// `refused`, what the last click was refused for, where one was.
 fn answer(reply: harness::Reply) -> (u16, Value) {
-    let said = serde_json::from_str(&reply.body).unwrap_or_else(|e| panic!("{e}: {}", reply.body));
-    (reply.status, said)
+    let mut said: Value =
+        serde_json::from_str(&reply.body).unwrap_or_else(|e| panic!("{e}: {}", reply.body));
+    if reply.status != 200 {
+        return (reply.status, said);
+    }
+    let round = said["round"].take();
+    let mut round = if round.is_null() { json!({}) } else { round };
+    if let Some(refused) = said.get("refused") {
+        round["refused"] = refused.clone();
+    }
+    (reply.status, round)
 }
 
-/// A refusal as the page reads it: a failing status, its kind and its
-/// words, which name no record's id (C116: a capital and one to three
+/// The basis the store stands at, as a reading says it.
+fn basis(desk: &Desktop) -> Value {
+    let said: Value = serde_json::from_str(&desk.get("update").body).expect("JSON");
+    assert!(said["basis"].is_object(), "{said}");
+    said["basis"].clone()
+}
+
+/// A refusal as the page reads it, an answer like any other: its kind and
+/// its words, which name no record's id (C116: a capital and one to three
 /// digits, a whole word).
 fn refused(answered: &(u16, Value), kind: &str) -> String {
     let (status, said) = answered;
-    assert_eq!(*status, 409, "{said}");
-    assert_eq!(said["kind"], kind, "{said}");
-    let words = said["words"].as_str().expect("the refusal's words");
+    assert_eq!(*status, 200, "{said}");
+    let refusal = &said["refused"];
+    assert_eq!(refusal["kind"], kind, "{said}");
+    let words = refusal["words"].as_str().expect("the refusal's words");
     for word in words.split(|c: char| !c.is_ascii_alphanumeric()) {
         let mut chars = word.chars();
         let id = chars.next().is_some_and(|c| c.is_ascii_uppercase())
@@ -72,8 +92,9 @@ fn state(base: &Path, id: u64) -> String {
 /// open, its job named; a second click while that round is open starts
 /// nothing and answers the same round, as a terminal runs one command at
 /// a time; readings, one a request, come to the round's end, no fault,
-/// and the job succeeded in the daemon. Before the click the round is
-/// `{}`, and a round that is over reads the same end again. The
+/// and the job succeeded in the daemon. Before the click there is no
+/// round, and one that is over reads the same end again. What a click
+/// before each was refused for is gone once the click is accepted. The
 /// document's keys, their order and its interval are the verbs' golden's
 /// (C122).
 #[test]
@@ -84,9 +105,14 @@ fn update_answers_its_round_and_readings_come_to_its_end() {
     harness::logged_in(&base, "alice");
     let desk = harness::start_clicking(harness::exe(), &base, "alice", &["--league", "Standard"]);
     assert_eq!(read(&desk), json!({}));
+    refused(
+        &answer(desk.post("update", r#"{"address": ""}"#)),
+        "refused",
+    );
 
     let (status, started) = click(&desk);
     assert_eq!(status, 200, "{started}");
+    assert!(started.get("refused").is_none(), "{started}");
     let id = started["job_id"].as_u64().expect("the round's job");
     assert_eq!(started["open"], true, "{started}");
     assert!(
@@ -95,6 +121,9 @@ fn update_answers_its_round_and_readings_come_to_its_end() {
             .is_some_and(|said| said.contains(&format!("job {id}"))),
         "{started}"
     );
+    let other = stop(&desk, id + 1);
+    refused(&other, "refused");
+    assert_eq!(other.1["job_id"], id, "the round stands: {other:?}");
     assert_eq!(click(&desk), (200, started), "a second click");
 
     let deadline = Instant::now() + harness::HANG;
@@ -113,10 +142,11 @@ fn update_answers_its_round_and_readings_come_to_its_end() {
 }
 
 /// C232 (a click has the command's words) and C116: a click is refused,
-/// with a failing status, its kind and words naming no id, where the
+/// its kind and words naming no id, where the
 /// window stands in no league (the program's own sentence), which reaches
 /// no daemon; where the account has no session in the daemon running; and
-/// where it has no sync policy. No round is held after any of them.
+/// where it has no sync policy. No round is held after any of them, and
+/// each reading after one says what the click was refused for.
 #[test]
 fn update_is_refused_with_no_league_no_session_or_no_policy() {
     let scratch = harness::scratch("refused");
@@ -124,11 +154,14 @@ fn update_is_refused_with_no_league_no_session_or_no_policy() {
     seeded::Seeded::owner().write(&base.join("store"), harness::now() - 3600);
 
     let nowhere = harness::start_clicking(harness::exe(), &base, harness::ACCOUNT, &[]);
+    let click_nowhere = click(&nowhere);
     assert_eq!(
-        refused(&click(&nowhere), "refused"),
+        refused(&click_nowhere, "refused"),
         "Update refreshes the league the window stands in: choose a league first"
     );
-    assert_eq!(read(&nowhere), json!({}));
+    assert!(click_nowhere.1.get("job_id").is_none(), "{click_nowhere:?}");
+    assert_eq!(read(&nowhere), click_nowhere.1);
+    assert_eq!(read(&nowhere), click_nowhere.1, "until a click is accepted");
     assert!(
         harness::no_daemon_appeared(&base),
         "a click with no league reached a daemon"
@@ -141,16 +174,18 @@ fn update_is_refused_with_no_league_no_session_or_no_policy() {
         harness::ACCOUNT,
         &["--league", "Standard"],
     );
-    refused(&click(&unsigned), "not_logged_in");
-    assert_eq!(read(&unsigned), json!({}));
+    let clicked = click(&unsigned);
+    refused(&clicked, "not_logged_in");
+    assert_eq!(read(&unsigned), clicked.1);
 
     // an account logged in whose files hold no sync policy
     harness::login(&harness::acq_exe(), &base, Some("dana"), &[]);
     harness::acq(&base, &["policy", "--account", "dana"]);
     let unruled = harness::start_clicking(harness::exe(), &base, "dana", &["--league", "Standard"]);
-    let words = refused(&click(&unruled), "refused");
+    let clicked = click(&unruled);
+    let words = refused(&clicked, "refused");
     assert!(words.contains("no sync policy"), "{words}");
-    assert_eq!(read(&unruled), json!({}));
+    assert_eq!(read(&unruled), clicked.1);
 }
 
 /// C232 (Stop is `acq cancel` of the window's own round): with two
@@ -190,6 +225,7 @@ fn stop_refuses_a_refresh_of_another_account() {
     for (desk, id) in [(&bob, theirs), (&alice, mine)] {
         let (status, end) = stop(desk, id);
         assert_eq!(status, 200, "{end}");
+        assert!(end.get("refused").is_none(), "a Stop accepted: {end}");
         assert_eq!(
             (&end["job_id"], &end["open"]),
             (&json!(id), &json!(false)),
@@ -251,7 +287,9 @@ fn stop_of_a_refresh_that_just_ended_answers_its_end() {
 /// refresh): a program asked everything but Update, its round read, its
 /// asks answered, a Stop of a job it never started refused and bodies
 /// that are no click refused, reaches no daemon, and none appears in its
-/// world.
+/// world. What it does say is that a basis moved (C16, the one feed
+/// line): each reading says the basis an ask answers, and another once a
+/// response lands by another handle, which the next ask then answers.
 #[test]
 fn a_window_never_clicked_reaches_no_daemon() {
     let scratch = harness::scratch("unclick");
@@ -267,8 +305,15 @@ fn a_window_never_clicked_reaches_no_daemon() {
     let asked =
         desk.ask(&json!({ "address": address_of(&desk), "rows": { "at": "pick", "count": 40 } }));
     assert!(asked["address"].is_string(), "{asked}");
+    let before = basis(&desk);
+    assert_eq!(asked["basis"], before);
+    harness::land_bulk(&base.join("store"), "b0000", "Landed");
+    assert_ne!(basis(&desk), before, "a response landed");
+    let asked = desk.ask(&json!({ "address": address_of(&desk) }));
+    assert_eq!(asked["basis"], basis(&desk));
+    let stopped = stop(&desk, 1);
     assert_eq!(
-        refused(&stop(&desk, 1), "refused"),
+        refused(&stopped, "refused"),
         "this window is not refreshing as job 1: nothing was stopped"
     );
     for (route, body) in [
@@ -284,7 +329,7 @@ fn a_window_never_clicked_reaches_no_daemon() {
             "{route} {body}"
         );
     }
-    assert_eq!(read(&desk), json!({}));
+    assert_eq!(read(&desk), stopped.1);
     assert!(harness::no_daemon_appeared(&base), "a daemon appeared");
 }
 
@@ -309,11 +354,12 @@ fn a_click_in_a_window_from_before_an_update_says_so_and_reaches_no_daemon() {
         &installation.0.join(acquisition_client::locator::ACQD),
     );
 
+    let clicked = click(&desk);
     assert_eq!(
-        refused(&click(&desk), "incompatible"),
+        refused(&clicked, "incompatible"),
         acquisition_verbs::Fault::Updated.to_string()
     );
-    assert_eq!(read(&desk), json!({}));
+    assert_eq!(read(&desk), clicked.1);
     assert!(harness::no_daemon_appeared(&base), "a daemon appeared");
 }
 

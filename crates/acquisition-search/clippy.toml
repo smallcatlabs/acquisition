@@ -3,9 +3,10 @@
 # `answer::tests::the_crates_lints_carry_every_path_the_workspace_disallows`), and adds
 # the answering entries a test of this crate reaches only through its
 # door, `tests/common/mod.rs`'s `answered` (`read_back` for a route,
-# `on_workers` for a count of workers): each answer a test asks for is
-# held to the answer read afresh (`roadmap/briefs/layout-5.md`,
-# decision 6). The crate's own callers allow it where they call one.
+# `on_workers` for a count of workers): the one place an answer is held
+# to the answer read afresh (`roadmap/briefs/layout-5.md`, decision 6),
+# which it is in a test that holds a world whole (C98). The crate's own
+# callers allow it where they call one.
 #
 # C115 and #200: serde_json's `preserve_order` keeps an object's keys in
 # the order it was built or read, and a removal that swaps the last key
@@ -21,7 +22,7 @@ disallowed-methods = [
   { path = "serde_json::map::OccupiedEntry::remove_entry", reason = "a JSON object keeps its keys' order: remove the entry with shift_remove_entry" },
   { path = "serde_json::map::OccupiedEntry::swap_remove", reason = "a JSON object keeps its keys' order: remove the entry with shift_remove" },
   { path = "serde_json::map::OccupiedEntry::swap_remove_entry", reason = "a JSON object keeps its keys' order: remove the entry with shift_remove_entry" },
-  { path = "acquisition_search::answer::answer", reason = "a test asks through common::answered, which holds the answer to the answer read afresh" },
-  { path = "acquisition_search::answer::answer_on", reason = "a test asks through common::on_workers, which holds the answer to the answer read afresh" },
-  { path = "acquisition_search::answer::Asked::answer", reason = "a test reads a route back through common::read_back, which holds the answer to the answer read afresh" },
+  { path = "acquisition_search::answer::answer", reason = "a test asks through common::answered, the one door where an answer is held to the answer read afresh" },
+  { path = "acquisition_search::answer::answer_on", reason = "a test asks through common::on_workers, the one door where an answer on a count of workers is held to the answer read afresh" },
+  { path = "acquisition_search::answer::Asked::answer", reason = "a test reads a route back through common::read_back, the one door where a route read back is held to the answer read afresh" },
 ]

@@ -1,7 +1,8 @@
 # search-routes — One reader of a count's route, beside the search crate's tests
 
 Not on the road. Step 2.1 of `audits/test-cost-2026-12/plan.md`, a
-draft plan on the branch `test-cost`. The owner
+draft plan on the branch `claude/elegant-fermat-2nhy15`. (Off `main`:
+test-cost@8a2288e0, as are the files of that branch named below.) The owner
 agreed on 2026-12-18 to run the plan's first two steps as sessions of
 their own. This is a step that removes: judge it by what it deletes.
 
@@ -38,7 +39,7 @@ door can hold the rule on every answer.
   `tests/generated_cross_checks.rs` and `tests/surface_faults.rs`,
   which state invariant 4.
 - The record, on the other branch, for why:
-  `git fetch origin test-cost`, then
+  `git fetch origin claude/elegant-fermat-2nhy15`, then
   `git show FETCH_HEAD:audits/test-cost-2026-12/reports/support-code.md`
   (section 7, the first attack) and
   `git show FETCH_HEAD:audits/test-cost-2026-12/reports/support/search-second-half.md`.

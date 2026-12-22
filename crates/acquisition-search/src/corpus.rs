@@ -658,7 +658,7 @@ impl Corpus {
     }
 }
 
-/// The reference every corpus the tests are handed is held to
+/// The reference the tests hold a corpus to, where C98's pin says
 /// ([`Corpus::derived_fresh`]; the corpus layout's decision 1): a corpus
 /// but its items, and each item as the structs deriving gave it, its
 /// place, class, category, price and what the site shows beside it. It
@@ -1023,32 +1023,13 @@ impl Table {
         table
     }
 
-    /// The table of the location `kind` `id` of `realm` and `league` as
-    /// `header` lists it, and of its tab where it is a substash, with the
-    /// location's number there: what a lone item's place reads (`show`).
-    pub(crate) fn around(
-        header: &CorpusHeader,
-        realm: &str,
-        league: Option<&str>,
-        kind: &str,
-        id: &str,
-    ) -> (Table, usize) {
-        let find = |kind: &str, id: &str| {
-            let sought = key_of(realm, kind, id, league);
-            header
-                .locations
-                .iter()
-                .find(|l| key_of(&l.realm, &l.kind, &l.id, l.league.as_deref()) == sought)
-        };
-        let location = find(kind, id);
-        let tab = location
-            .filter(|l| l.kind == "stash")
-            .and_then(|l| l.parent.as_deref())
-            .and_then(|parent| find("stash", parent))
-            .filter(|tab| location.is_none_or(|l| !std::ptr::eq(l, *tab)));
-        let mut table = Table::of(location.into_iter().chain(tab).cloned(), |_| false);
-        let number = table.number_or_add(realm, kind, id, league);
-        (table, number)
+    /// The table of one location and of its parent, with the location's
+    /// number there: what a lone item's place reads (`show`).
+    pub(crate) fn around(location: LocationRow, parent: Option<LocationRow>) -> (Table, usize) {
+        (
+            Table::of([location].into_iter().chain(parent), |_| false),
+            0,
+        )
     }
 
     /// The row `number` entered in the map of coordinates.
@@ -1423,14 +1404,30 @@ pub(crate) fn facts_of(row: CorpusItem) -> Facts {
 }
 
 impl Basis {
+    /// The basis `store` and `intent` stand at now: what a corpus read of
+    /// them as they are would carry, and no corpus is read. It names every
+    /// account the facts file records, which is one in any file a corpus
+    /// can be read from. What a consumer compares with the basis of an
+    /// answer it holds ([`Corpus::is_current`]; a window's feed, C16).
+    pub fn standing(store: &Store, intent: &Annotations) -> Result<Basis, SearchError> {
+        let account = store.account_uuids().map_err(SearchError::store)?.join(" ");
+        let snapshot = store.revision().map_err(SearchError::store)?;
+        Ok(Self::of(
+            store,
+            &account,
+            snapshot,
+            price::intent_revision(intent)?,
+        ))
+    }
+
     /// The basis of what one read of `store` handed over, with the intent
     /// revision the prices were read at.
-    pub(crate) fn of(store: &Store, header: &CorpusHeader, intent: i64) -> Basis {
+    pub(crate) fn of(store: &Store, account: &str, snapshot: Revision, intent: i64) -> Basis {
         Basis {
             store: store_name(store),
-            account: header.account_uuid.clone(),
+            account: account.to_string(),
             build: env!("ACQ_SEARCH_BUILD").to_string(),
-            snapshot: header.revision,
+            snapshot,
             derivation: DERIVATION,
             classes: CLASS_TABLE_VERSION,
             categories: CATEGORY_TABLE_VERSION,
@@ -1838,7 +1835,12 @@ fn assemble(
     };
     let read = (
         Corpus {
-            basis: Basis::of(store, header, intent_revision),
+            basis: Basis::of(
+                store,
+                &header.account_uuid,
+                header.revision,
+                intent_revision,
+            ),
             account_name: header.account_name.clone(),
             coverage: Coverage {
                 removed: (membership != Membership::Live).then_some(removed),
@@ -1881,8 +1883,8 @@ fn assemble(
 /// is made a body, and the block written from that body
 /// (`form/block.rs`) is pushed onto `keep` under its key, where it has
 /// one, for the caller to keep once the facts read has ended; the next
-/// read makes the same body of it, which the corpus a test loads from
-/// what was kept holds it to (`common::held_to_fresh`). Each location's
+/// read makes the same body of it, which the tests' reference check
+/// holds it to (`common::held_to_fresh`, C98). Each location's
 /// block is decoded on the workers and made a body on the caller's thread
 /// as each is handed back (`kept::decode_each`): no load holds more
 /// blocks than the locations in hand. What is left here is the
@@ -2404,7 +2406,7 @@ impl Corpus {
         })
     }
 
-    /// The reference every corpus the tests are handed is held to:
+    /// The reference the tests hold a corpus to, where C98's pin says:
     /// [`Corpus::load_of`] whole, read fresh, its prices from one whole
     /// pricing snapshot and one `resolve` per league, joined by item id
     /// (`price::join_by_snapshots`), where a load asks the plan's maker of
@@ -2849,18 +2851,13 @@ impl Corpus {
     /// corpus was read from, its facts still stand at that revision, and
     /// the intent file at its.
     ///
-    /// It compares each component of the basis that can differ — the
-    /// store's name, made from its path; the account the file records;
-    /// the revision's one row (`Store::revision`); the intent's revision
-    /// — and never reads the header a corpus is read with (#381): every
-    /// other component is this build's own constant.
+    /// It compares the corpus's basis with the one that stands
+    /// ([`Basis::standing`]) — the store's name, made from its path; the
+    /// account the file records; the revision's one row
+    /// (`Store::revision`); the intent's revision; this build's constants
+    /// — and never reads the header a corpus is read with (#381).
     pub fn is_current(&self, store: &Store, intent: &Annotations) -> Result<bool, SearchError> {
-        if store_name(store) != self.basis.store
-            || store.account_uuids().map_err(SearchError::store)? != [self.basis.account.as_str()]
-        {
-            return Ok(false);
-        }
-        still_at(store, intent, &self.basis)
+        Ok(Basis::standing(store, intent)? == self.basis)
     }
 
     /// Each item, in the corpus's order (`corpus.rs`, "The order").

@@ -1,6 +1,6 @@
 I am a Claude model, the same family as the author of this commit (Claude Fable 5.2).
 
-- **fecf6bef2** (the fix round answering `roadmap/reviews/pacing-3-c4f323e0.md` for `roadmap/briefs/pacing-3.md`, #594): the done-when holds as committed. Of the six findings, 2, 3, 5 and 6 are fixed and pinned. Finding 1 is fixed by its minimum rule: the comment now cites #601 and no longer tells the story. Its "better still" option is named as not taken, with a reason. Finding 4 is fixed for C219, and C222 and C223 are named as not taken. The reason given for not taking C222 is weaker than stated (finding 1 below). The gate's green and the hand-bug results in the message are not verified.
+- **4036774d5** (the fix round answering `roadmap/reviews/pacing-3-e0f1fbc6.md` for `roadmap/briefs/pacing-3.md`, #594): the done-when holds as committed. Of the six findings, 2, 3, 5 and 6 are fixed and pinned. Finding 1 is fixed by its minimum rule: the comment now cites #601 and no longer tells the story. Its "better still" option is named as not taken, with a reason. Finding 4 is fixed for C219, and C222 and C223 are named as not taken. The reason given for not taking C222 is weaker than stated (finding 1 below). The gate's green and the hand-bug results in the message are not verified.
 
 ## Findings
 

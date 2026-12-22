@@ -195,7 +195,7 @@ fn a_waiting_job_has_no_estimate_while_its_routes_trial_is_out() {
 
     let ladder = daemon.choke.ladder();
     let lane = Lane::alone("fetch");
-    let Admit::Go(ticket) = ladder.admit("fetch") else {
+    let Admit::Go(ticket) = ladder.admit(&Lane::alone("fetch")) else {
         panic!("no closure yet")
     };
     ladder.answer(
@@ -206,7 +206,7 @@ fn a_waiting_job_has_no_estimate_while_its_routes_trial_is_out() {
     assert_eq!(eta(), Some(60), "a minute's closure");
 
     clock.advance(crate::ladder::FLOOR);
-    let Admit::Go(trial) = ladder.admit("fetch") else {
+    let Admit::Go(trial) = ladder.admit(&Lane::alone("fetch")) else {
         panic!("the closure's trial is due")
     };
     assert_eq!(eta(), None, "its trial is out: no estimate");
@@ -300,7 +300,7 @@ fn a_waiting_job_with_no_estimate_leaves_the_counts_no_start_range() {
     };
     let ladder = daemon.choke.ladder();
     let close = |route: &str| {
-        let Admit::Go(ticket) = ladder.admit(route) else {
+        let Admit::Go(ticket) = ladder.admit(&Lane::alone(route)) else {
             panic!("{route} is open")
         };
         ladder.answer(
@@ -323,7 +323,7 @@ fn a_waiting_job_with_no_estimate_leaves_the_counts_no_start_range() {
     );
 
     clock.advance(Duration::from_secs(30));
-    let Admit::Go(trial) = ladder.admit("profile") else {
+    let Admit::Go(trial) = ladder.admit(&Lane::alone("profile")) else {
         panic!("profile's trial is due")
     };
     let (fetch, profile, range) = read();

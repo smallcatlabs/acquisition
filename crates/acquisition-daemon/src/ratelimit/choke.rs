@@ -2,10 +2,9 @@
 //! bearer and the session a send carries (C128, C205), the send errors and
 //! the classification of a landed response, and every send's start: one
 //! step under the limiter's lock (C222, [`Lanes::step`]) reads the
-//! rails' halt, the lane, the count and the spacing, the interlock's
-//! answer (C235), the ladder's closures (C216) and whether the route is
-//! opened (C223), and the send it starts is one [`Started`] value, which
-//! holds the interlock's permit, until its answer is heard
+//! rails' halt, the lane, the count and the spacing, the ladder's
+//! closures (C216) and whether the route is opened (C223), and the send
+//! it starts is one [`Started`] value until its answer is heard
 //! ([`ChokePoint::record_completed`]). A job's step is taken by the
 //! dispatcher's pass, which reads the job's token under the same hold
 //! (C226); a refresh's and a login's by the loop over it
@@ -53,7 +52,6 @@ use super::session::{Destinations, SiteSession};
 use super::*;
 use crate::ladder::{Admit, Heard, Hold, Ladder, Ticket};
 use crate::provider::Provider;
-use acquisition_pacing::interlock::{Interlock, Kind, No, Opening, Permit};
 use std::ops::ControlFlow;
 
 // The seam's types are this file's alone in a production build, and the one
@@ -225,10 +223,6 @@ pub struct ChokePoint {
     /// ([`Lanes`]); the rails' and the ladder's are taken under it,
     /// never it under theirs.
     pub(super) limiter: Mutex<Limiter>,
-    /// C235: the second judge of every start, told every answer and
-    /// every end. Its lock is taken only under the limiter's, as the
-    /// rails' and the ladder's are.
-    interlock: Mutex<Interlock>,
     /// C226: told whenever a step's answer may have changed but by time
     /// passing ([`ChokePoint::tell_changed`]), so whoever waits at a
     /// start asks its step again.
@@ -274,10 +268,9 @@ pub(crate) fn body_expired() -> String {
 }
 
 /// C222: a send the step started, from its handoff ([`Limiter::hand_off`])
-/// until its answer is heard: its id, the interlock's permit (C235), its
-/// leave from the ladder, and the bearer it carries. It owns what it
-/// needs (C226: the choke point, its route, its token), so it moves into
-/// the task that carries it. Only
+/// until its answer is heard: its id, its leave from the ladder, and the
+/// bearer it carries. It owns what it needs (C226: the choke point, its
+/// route, its token), so it moves into the task that carries it. Only
 /// the step makes one ([`Lanes::step`]); [`ChokePoint::carry`] and
 /// [`ChokePoint::body_by`] borrow it, and
 /// [`ChokePoint::record_completed`] consumes it: the rails record, the
@@ -290,8 +283,8 @@ struct Started {
     choke: Arc<ChokePoint>,
     id: SendId,
     route: String,
-    /// C235: the interlock's word that it may start, and as what.
-    permit: Permit,
+    /// C223: the route's opening HEAD, uncounted (N24).
+    head: bool,
     /// `None` once its answer was heard, or as its drop begins.
     ticket: Option<Ticket>,
     bearer: Option<(Arc<dyn Bearer>, crate::auth::Secret)>,
@@ -307,12 +300,6 @@ struct Started {
 }
 
 impl Started {
-    /// C223: whether it is its route's opening HEAD, uncounted (N24): a
-    /// send is one exactly where its permit is a probe's (C235).
-    fn head(&self) -> bool {
-        self.permit.kind() == Kind::Probe
-    }
-
     /// C161: the send's one deadline, [`REQUEST_TIMEOUT`] from its start.
     fn deadline(&self) -> Instant {
         self.at + REQUEST_TIMEOUT
@@ -327,20 +314,11 @@ impl Drop for Started {
         drop(ticket);
         let now = self.choke.now();
         // An answer of nothing opens a HEAD's route (C223).
-        use std::sync::PoisonError;
-        let mut limiter = self
-            .choke
+        self.choke
             .limiter
             .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        limiter.end(self.id, now, true);
-        let mut interlock = self
-            .choke
-            .interlock
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        interlock.ended(&self.permit, now);
-        drop((interlock, limiter));
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .end(self.id, now, true);
         self.choke.tell_changed();
     }
 }
@@ -350,9 +328,7 @@ pub(crate) enum Step {
     /// The send started: its request is to be carried at once.
     Go(Box<Leaving>),
     /// Its lane is busy, or a closure's trial over it is out: try again
-    /// once an end frees it. A report frees no lane a send holds: the
-    /// interlock keeps an open send on every lane a report has put it on
-    /// (C235).
+    /// once a report or an end frees it.
     Busy,
     /// Try again after this long.
     Wait(Duration),
@@ -383,7 +359,7 @@ impl Leaving {
     /// C223: whether this is the route's opening HEAD, sent in place of
     /// the request that asked: its job is waiting still.
     pub(crate) fn head(&self) -> bool {
-        self.started.head()
+        self.started.head
     }
 
     /// The request given to the transport, and its send polled once,
@@ -489,7 +465,6 @@ impl ChokePoint {
         ChokePoint {
             transport,
             limiter: Mutex::new(Limiter::new()),
-            interlock: Mutex::new(Interlock::new(&[(TOKEN_ROUTE, Opening::NoProbe)])),
             changed: tokio::sync::Notify::new(),
             sends: Mutex::new(VecDeque::new()),
             clock,
@@ -600,52 +575,29 @@ impl ChokePoint {
             .unwrap_or_else(|Expired| Err(body_expired()))
     }
 
-    /// See `Limiter::declare_policyless`. A route whose answers carry no
-    /// report has nothing a HEAD could teach, so it is excused its
-    /// opening HEAD as well ([`Self::declare_excused`]), and the two
-    /// judges hold one table (C235, C159).
+    /// See `Limiter::declare_policyless`.
     pub fn declare_policyless(&self, route: &str) {
-        let mut limiter = self.limiter.lock().unwrap();
-        limiter.declare_policyless(route);
-        limiter.declare_excused(route);
-        let mut interlock = self.interlock.lock().unwrap();
-        interlock.declare(route, Opening::Policyless);
+        self.limiter.lock().unwrap().declare_policyless(route);
     }
 
-    /// See `Limiter::declare_excused`: told to the interlock too (C235).
+    /// See `Limiter::declare_excused`.
     pub fn declare_excused(&self, route: &str) {
-        let mut limiter = self.limiter.lock().unwrap();
-        limiter.declare_excused(route);
-        let mut interlock = self.interlock.lock().unwrap();
-        interlock.declare(route, Opening::NoProbe);
+        self.limiter.lock().unwrap().declare_excused(route);
     }
 
     /// Ask whether `route` may send now, or learn how long to wait: its
-    /// lane's count and the spacing (C222), the interlock's word (C235),
-    /// and the closures over it: a test's reading of what the step
-    /// ([`Lanes::step`]) would say, and no production path's.
+    /// lane's count and the spacing (C222), and the closures over it: a
+    /// test's reading of what the step ([`Lanes::step`]) would say,
+    /// and no production path's.
     ///
-    /// C216: a closure over the route is a wait here, for its remainder
+    /// C216: a closure over its lane is a wait here, for its remainder
     /// on the wall clock, so a send parked in admission waits it out too.
     #[cfg(test)]
     pub fn check(&self, route: &str) -> Result<(), Duration> {
-        let now = self.now();
         let limiter = self.limiter.lock().unwrap();
-        let wait = limiter.wait_for(route, now);
-        let kind = match limiter.head_due(route) {
-            true => Kind::Probe,
-            false => Kind::Counted,
-        };
-        let wait = wait.max(
-            match self.interlock.lock().unwrap().check(route, kind, now) {
-                Ok(()) => Duration::ZERO,
-                Err(No::Until(until)) => until.saturating_duration_since(now),
-                Err(No::WhenASendEnds) => ASK_AGAIN,
-            },
-        );
-        drop(limiter);
+        let wait = limiter.wait_for(route, self.now());
         // A trial out says no time: the send asks again.
-        let wait = wait.max(match self.ladder.hold(route) {
+        let wait = wait.max(match self.ladder.hold(&limiter.lane(route)) {
             Some(Hold::Until(left)) => left,
             Some(Hold::Trial) => crate::ladder::ASK_AGAIN,
             None => Duration::ZERO,
@@ -658,16 +610,17 @@ impl ChokePoint {
     /// to, and no production path's. `None` as there.
     #[cfg(test)]
     pub(crate) fn eta_for(&self, route: &str, ahead: u32) -> Option<Duration> {
-        let (from, left) = self.estimated_from(route)?;
-        Some(self.limiter.lock().unwrap().eta_for(route, ahead, from) + left)
+        let limiter = self.limiter.lock().unwrap();
+        let (from, left) = self.estimated_from(&limiter.lane(route))?;
+        Some(limiter.eta_for(route, ahead, from) + left)
     }
 
-    /// C216: where an estimate on `route` starts, and how far that is from
+    /// C216: where an estimate on `lane` starts, and how far that is from
     /// now: the end of its closure, the limiter's simulation run from
     /// there, or now; none while a closure's trial over it is out.
-    fn estimated_from(&self, route: &str) -> Option<(Instant, Duration)> {
+    fn estimated_from(&self, lane: &Lane) -> Option<(Instant, Duration)> {
         let now = self.now();
-        let left = match self.ladder.hold(route) {
+        let left = match self.ladder.hold(lane) {
             Some(Hold::Until(left)) => left,
             Some(Hold::Trial) => return None,
             None => Duration::ZERO,
@@ -676,8 +629,7 @@ impl ChokePoint {
     }
 
     /// C226 — tell whoever waits at a start that its step's answer may
-    /// have changed: a report (which may show a window room) and a
-    /// send's end (which frees its lane), a
+    /// have changed: a report and a send's end (each may free a lane), a
     /// trial's leave given back unsent, the exit's beginning (a halt), a
     /// job's cancel (which calls off its refresh) and a login superseded.
     /// The ceiling is met only by a send's record, before its end tells
@@ -815,9 +767,8 @@ impl ChokePoint {
 
     /// Every response comes through here, as its headers land: the send
     /// keeps the instant for its journal line's `heard`, the limiter
-    /// and the interlock learn from it (C235), and a send that waited
-    /// tries its step again, as the report may show its window room
-    /// (C219).
+    /// learns from it, and a send its lane held tries its step again, as
+    /// the report may have moved a route off it (C222).
     fn observe(
         &self,
         started: &mut Started,
@@ -827,22 +778,13 @@ impl ChokePoint {
             return Ok(());
         };
         started.heard = Some(self.wall());
-        let report = Policy::from_headers(&answer.headers);
-        let mut limiter = self.limiter.lock().unwrap();
-        let now = self.now();
-        // C235: the interlock hears the report the limiter is given, or
-        // none where it did not parse, at the same instant.
-        let mut interlock = self.interlock.lock().unwrap();
-        interlock.heard(&started.permit, report.as_ref().ok(), now);
-        drop(interlock);
-        let observation = limiter.heard(
+        let observation = self.limiter.lock().unwrap().heard(
             started.id,
             &started.route,
-            report,
+            Policy::from_headers(&answer.headers),
             rate_limit_snapshot(&answer.headers),
-            now,
+            self.now(),
         );
-        drop(limiter);
         self.tell_changed();
         observation
     }
@@ -885,44 +827,16 @@ impl ChokePoint {
 
     /// C223: `route` opened as a headerless HEAD's answer opens it,
     /// teaching nothing and counting nothing: a test whose subject is a
-    /// GET starts from here. To the interlock its route is one sent no
-    /// HEAD first (C235), which is what such a test means by it, on
-    /// every account: so `route` is a bare route, never an account's.
+    /// GET starts from here.
     #[cfg(test)]
     pub(crate) fn opened(&self, route: &str) {
-        assert!(
-            split_endpoint_key(route).1.is_none(),
-            "a test opens a bare route: the interlock is told the route, for every account"
-        );
         let none = Policy::parse(|_| None);
         let now = self.now();
-        let mut limiter = self.limiter.lock().unwrap();
-        let _ = limiter.observe(route, none, serde_json::Value::Null, false, now);
-        let mut interlock = self.interlock.lock().unwrap();
-        interlock.declare(split_endpoint_key(route).0, Opening::NoProbe);
-    }
-
-    /// `route` taught `report` as its opening HEAD answered at once would
-    /// teach it, to both judges and with nothing sent: the limiter's
-    /// uncounted send, and the interlock's probe, started, heard and
-    /// ended now (C235). The spacing counts from it as from any start,
-    /// so a test lets it pass by its own hand before its next send.
-    #[cfg(test)]
-    pub(crate) fn taught(
-        &self,
-        route: &str,
-        report: Result<Policy, PolicyParseError>,
-        raw: serde_json::Value,
-    ) -> Result<(), PolicyObservationError> {
-        let now = self.now();
-        let mut limiter = self.limiter.lock().unwrap();
-        let mut interlock = self.interlock.lock().unwrap();
-        let permit = interlock
-            .start(route, Kind::Probe, now)
-            .expect("a test teaches a route where its HEAD could start");
-        interlock.heard(&permit, report.as_ref().ok(), now);
-        interlock.ended(&permit, now);
-        limiter.observe(route, report, raw, false, now)
+        let _ =
+            self.limiter
+                .lock()
+                .unwrap()
+                .observe(route, none, serde_json::Value::Null, false, now);
     }
 
     /// C223: a test's one send on `route` to `url`, the first step of a
@@ -961,7 +875,7 @@ impl ChokePoint {
         url: &str,
         result: Result<Answer, String>,
     ) -> Result<CompletedResponse, SendError> {
-        let method = if started.head() { "HEAD" } else { method };
+        let method = if started.head { "HEAD" } else { method };
         let retry_after = result.as_ref().map_or(RetryAfter::Missing, |answer| {
             retry_after_from_headers(&answer.headers)
         });
@@ -1141,7 +1055,7 @@ impl ChokePoint {
             status,
             error: transport_error.or(protocol_failure),
             ok,
-            counted: !started.head(),
+            counted: !started.head,
             rate,
             headers,
             verdict,
@@ -1150,8 +1064,8 @@ impl ChokePoint {
             wait: started.wait,
             session_set,
         });
-        // The lane is read from the limiter first, its lock let go: the
-        // ladder's lock is taken under the limiter's only in the step.
+        // The lane is read from the limiter first and its lock let go, so
+        // the ladder's write of its file holds no other send's step up.
         let lane = self.limiter.lock().unwrap().lane(endpoint);
         let ticket = started
             .ticket
@@ -1183,11 +1097,7 @@ impl ChokePoint {
             });
         }
         let opens = !keeps_unopened_by(status, verdict);
-        let mut limiter = self.limiter.lock().unwrap();
-        limiter.end(started.id, ended, opens);
-        let mut interlock = self.interlock.lock().unwrap();
-        interlock.ended(&started.permit, ended);
-        drop((interlock, limiter));
+        self.limiter.lock().unwrap().end(started.id, ended, opens);
         self.tell_changed();
         closed
     }
@@ -1294,6 +1204,22 @@ impl Lanes<'_> {
         self.limiter.head_due(route)
     }
 
+    /// C216: what holds a send on `route` now ([`Ladder::hold`]), by the
+    /// lane it is on.
+    pub(crate) fn hold(&self, route: &str) -> Option<Hold> {
+        self.choke.ladder.hold(&self.limiter.lane(route))
+    }
+
+    /// C217: whether a closure at the cap holds `route` ([`Ladder::at_cap`]).
+    pub(crate) fn at_cap(&self, route: &str) -> bool {
+        self.choke.ladder.at_cap(&self.limiter.lane(route))
+    }
+
+    /// The words of a closure that holds `route` ([`Ladder::standing`]).
+    pub(crate) fn standing(&self, route: &str) -> Option<String> {
+        self.choke.ladder.standing(&self.limiter.lane(route))
+    }
+
     /// One endpoint's quote-relevant state ([`Limiter::project`]). A
     /// closure is the quote's to say (C216): this projects the limiter
     /// alone.
@@ -1302,11 +1228,11 @@ impl Lanes<'_> {
     }
 
     /// Every queue position's ETA on `route` ([`Limiter::etas_for`]).
-    /// `None` while a closure's trial over the route is out: nothing says
+    /// `None` while a closure's trial over its lane is out: nothing says
     /// when it is answered, nor whether its answer reopens the route, so
     /// no position has an estimate (C216).
     pub(crate) fn etas_for(&self, route: &str, count: usize) -> Option<Vec<Duration>> {
-        let (from, left) = self.choke.estimated_from(route)?;
+        let (from, left) = self.choke.estimated_from(&self.limiter.lane(route))?;
         let etas = self.limiter.etas_for(route, count, from);
         Some(etas.into_iter().map(|eta| eta + left).collect())
     }
@@ -1315,17 +1241,12 @@ impl Lanes<'_> {
     /// transport: one step under the limiter's lock, with nothing in it
     /// that waits. In this order: the rails' halt; [`Limiter::admit`]
     /// (its lane busy, its count's or the spacing's wait, or go); the
-    /// interlock's check (C235), whose refusal is a wait or busy and
-    /// never a failure, and which stands before the ladder because a
-    /// ticket the ladder gave and the interlock refused would be a trial
-    /// dropped (C217); the ladder's admission (C216), which may write a
-    /// trial out, and says busy while another's trial is out (its end
-    /// frees the lane's waiters as any send's does); `begin` for the
-    /// send's own request,
+    /// ladder's admission (C216), which may write a trial out, and says
+    /// busy while another's trial is out (its end frees the lane's
+    /// waiters as any send's does); `begin` for the send's own request,
     /// which writes a job's row running (C225) and is never asked for a
     /// route's opening HEAD, which is its lane's (C223); and on go the
-    /// handoff ([`Limiter::hand_off`]) and the interlock's permit
-    /// ([`Interlock::start`]), their one instant read after those
+    /// handoff ([`Limiter::hand_off`]), its instant read after those
     /// writes, so the spacing counts from the request's leaving. The
     /// send starts as the route's opening HEAD where a GET's route is
     /// due one ([`Limiter::head_due`]), uncounted (N24), the request's
@@ -1350,66 +1271,46 @@ impl Lanes<'_> {
         if let Some(cause) = choke.rails.halted() {
             return Step::Halted(cause);
         }
-        let now = choke.now();
-        match self.limiter.admit(route, now) {
-            Admission::Busy => return Step::Busy,
-            Admission::Wait(wait) => return Step::Wait(wait),
-            Admission::Go => {}
-        }
-        // C235: the interlock, held from its check to its start, so no
-        // call of it falls between the two.
-        let mut interlock = choke.interlock.lock().unwrap();
-        let head = request.method == http::Method::GET && self.limiter.head_due(route);
-        let kind = if head { Kind::Probe } else { Kind::Counted };
-        match interlock.check(route, kind, now) {
-            Err(No::Until(until)) => return Step::Wait(until.saturating_duration_since(now)),
-            Err(No::WhenASendEnds) => return Step::Busy,
-            Ok(()) => {}
-        }
-        match choke.ladder.admit(route) {
-            Admit::Wait(wait) => Step::Wait(wait),
-            Admit::Trial => Step::Busy,
-            Admit::Go(ticket) => {
-                let method = if request.method == http::Method::POST {
-                    "POST"
-                } else {
-                    "GET"
-                };
-                if head {
-                    request.method = http::Method::HEAD;
-                } else if !begin() {
-                    drop(ticket);
-                    choke.tell_changed();
-                    return Step::Halted(UNRECORDED.to_string());
+        match self.limiter.admit(route, choke.now()) {
+            Admission::Busy => Step::Busy,
+            Admission::Wait(wait) => Step::Wait(wait),
+            Admission::Go => match choke.ladder.admit(&self.limiter.lane(route)) {
+                Admit::Wait(wait) => Step::Wait(wait),
+                Admit::Trial => Step::Busy,
+                Admit::Go(ticket) => {
+                    let method = if request.method == http::Method::POST {
+                        "POST"
+                    } else {
+                        "GET"
+                    };
+                    let head = request.method == http::Method::GET && self.limiter.head_due(route);
+                    if head {
+                        request.method = http::Method::HEAD;
+                    } else if !begin() {
+                        drop(ticket);
+                        choke.tell_changed();
+                        return Step::Halted(UNRECORDED.to_string());
+                    }
+                    let at = choke.now();
+                    Step::Go(Box::new(Leaving {
+                        started: Started {
+                            choke: choke.clone(),
+                            id: self.limiter.hand_off(route, !head, at),
+                            route: route.to_string(),
+                            head,
+                            ticket: Some(ticket),
+                            bearer,
+                            wait: at.saturating_duration_since(since),
+                            at,
+                            start: choke.wall(),
+                            heard: None,
+                        },
+                        method,
+                        url: request.url.clone(),
+                        request,
+                    }))
                 }
-                let at = choke.now();
-                // A broken internal invariant (C47): under this hold
-                // a check that passed makes its start pass, and the
-                // two judges hold one table of the routes sent no
-                // HEAD. Nothing is sent.
-                let permit = interlock
-                    .start(route, kind, at)
-                    .ok()
-                    .filter(|permit| permit.kind() == kind)
-                    .expect("the interlock permits, as the kind asked, the start its check passed");
-                Step::Go(Box::new(Leaving {
-                    started: Started {
-                        choke: choke.clone(),
-                        id: self.limiter.hand_off(route, !head, at),
-                        route: route.to_string(),
-                        permit,
-                        ticket: Some(ticket),
-                        bearer,
-                        wait: at.saturating_duration_since(since),
-                        at,
-                        start: choke.wall(),
-                        heard: None,
-                    },
-                    method,
-                    url: request.url.clone(),
-                    request,
-                }))
-            }
+            },
         }
     }
 

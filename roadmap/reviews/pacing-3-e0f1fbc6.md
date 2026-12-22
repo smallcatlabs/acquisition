@@ -1,6 +1,6 @@
 I am a Claude model, the same family as the author of this range (Claude Fable 5.2).
 
-- **747259d98^..c4f323e03** (pacing-3, both halves, #594): most of the brief's done-when holds as committed. One line falls short in words: the table of `spec.rs` rows that touch only the limiter leaves one row out (finding 3). The execution lines are not verified: the timings, the reached-state demonstration, the mutation counts and the gate are the author's claims.
+- **5fe15902f^..e0f1fbc66** (pacing-3, both halves, #594): most of the brief's done-when holds as committed. One line falls short in words: the table of `spec.rs` rows that touch only the limiter leaves one row out (finding 3). The execution lines are not verified: the timings, the reached-state demonstration, the mutation counts and the gate are the author's claims.
 
 ## Findings
 
@@ -10,7 +10,7 @@ I am a Claude model, the same family as the author of this range (Claude Fable 5
    - **What a fix must hold.** The fault itself is the ladder's and out of scope ("Not in scope: … the ladder"), so leaving it unfixed is accepted. But AGENTS.md puts work not done in an issue, and the comment at `mod.rs:232-236` tells the story without naming that issue or a test. The rule a fix must hold: file the issue (or name it if it exists), and have the comment cite it. Better still, keep a stand-in mode that copies `Closure::over` and a kept seed (985) that fails under it, the way `the_mixed_scope_defect_is_on_record` does for #593. Then the fault is on record in the suite and not only in a commit message.
    - **Input and who meets it.** This is upstream input: a GGG 429 whose restriction outlasts its window, followed by a sibling route's first report. That is a rare state of GGG's, but a real account can meet it, and a send into a standing restriction is the kind of violation N10 counts.
 
-2. **P3 — commit c4f323e03, two `retired … held by …` lines. In each, Y holds less than X held.** (Shape 10.)
+2. **P3 — commit e0f1fbc66, two `retired … held by …` lines. In each, Y holds less than X held.** (Shape 10.)
    - **`n6_n7_different_policies_are_independent`.** The row asserted that a send on one policy waits nothing while another policy's window is full. That property is about not waiting too long.
    - **`n9_new_definition_replaces_old`.** The row asserted that a loosened report admits at once. Same kind of property.
    - **Why Y is weaker.** Both Ys are the simulation's headers checker and seed 52. They refuse a limiter that waits too little. The commit itself says a limiter that waits longer than it must is refused only by the deadline, which is loose. In a world with a reshape, that deadline is `jobs * 4 * cycle()`, hours of virtual time (`mod.rs:831-832`).
@@ -20,7 +20,7 @@ I am a Claude model, the same family as the author of this range (Claude Fable 5
    - **What a fix must hold.** Restore the two rows, or add a timeline that asserts the exact start in each case: a second policy starting while the first is full, and a start right after a loosening report.
    - **Who meets it.** Only a hand-made limiter bug. The retirement met decision 9's evidence (no mutant and none of the 32 hand bugs lost); the gap is in what the Y lines claim.
 
-3. **P3 — commit c4f323e03, "Every other test of `spec.rs` drives the choke point or reads no limiter". This is not true.** (Shape 1.)
+3. **P3 — commit e0f1fbc66, "Every other test of `spec.rs` drives the choke point or reads no limiter". This is not true.** (Shape 1.)
    - **The counterexample.** `generated_headers::a_generated_header_set_parses_within_its_caps_and_the_limiter_survives_it` (`spec.rs:4917`) reads only the pacing crate. It uses `Policy::parse`, `parse_retry_after`, `Limiter::observe` and every view in `read_all`, and drives no choke point.
    - **The effect.** It appears in neither the retired list nor the 28 kept, so the done-when line "the message's table has each `spec.rs` test that touches only the limiter" is short by one row.
    - **What a fix must hold.** One kept line with its reason, which is decision 10: the grammar stays.

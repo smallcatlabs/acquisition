@@ -100,9 +100,9 @@ loaded, and each ends with a line saying its own size in bytes. It
 routes a file by the `decisions/<area>.md` its module doc names near
 the top; a file that names none is routed by the area intros
 with a ticked token its path ends with, whole path components, or one
-that starts with its crate, so a crate path in an intro routes every
-unrouted file of that crate there (plans' intro names `kinds.rs` bare
-for that reason). A token ending with the file's name is
+whose first component is its crate, so a crate in an intro routes
+every unrouted file of that crate there (plans' intro names `kinds.rs`
+bare for that reason). A token ending with the file's name is
 not one: `search/README.md` names no other `README.md`. A root
 file the workspace reads, a `.toml` or `.lock` at the root that nothing
 routes, reaches every member `Cargo.toml` lists, and is routed to the
@@ -118,7 +118,8 @@ baseline row; a *Pinned:*, an entry's or an invariant's, names at most
 three files and only names that exist; a not-doing line states its
 trigger or its refusal and is not struck through; a retired line keeps
 its form, and each file it names exists and cites its id; a path the registry
-names exists; a module doc that names an area names one that exists.
+names exists; a module doc that names an area names one that exists;
+a file under a crate's `src` has an area to be routed to.
 docs-check keeps the history markers, the citations from code, the
 uncited ids and the count of cross-cutting rulings. The two do not
 overlap; a fault has one reporter.
@@ -195,6 +196,16 @@ class Registry:
 
     def path(self, rel):
         return os.path.join(self.root, rel)
+
+    def rel(self, path):
+        """A path's one name here: from the tree's root, with `/` between its
+        components whatever the platform or the caller wrote. Every path a
+        caller gives or a walk finds is named by this and nothing else, so
+        what reads a name may split it on `/`. The caller's separators go
+        first, so that `.` and `..` between them resolve; the platform's
+        own, which the resolving writes, go last."""
+        full = os.path.abspath(self.path(path.replace("\\", "/")))
+        return os.path.relpath(full, self.root).replace(os.sep, "/")
 
     def fail(self, kind, file, line, msg):
         self.faults.append((kind, file, line, msg))
@@ -340,7 +351,7 @@ class Registry:
                 dirs[:] = [d for d in dirs if d not in ("target", "__pycache__")]
                 for name in names:
                     full = os.path.join(dirpath, name)
-                    rel = os.path.relpath(full, self.root)
+                    rel = self.rel(full)
                     files.append(rel)
                     if not name.endswith(CODE_EXT):
                         continue
@@ -470,7 +481,7 @@ class Registry:
             listed = tomllib.load(fh).get("workspace", {}).get("members", [])
         found = []
         for m in listed:
-            for d in sorted(glob.glob(m, root_dir=self.root)) if glob.has_magic(m) else [m]:
+            for d in map(self.rel, sorted(glob.glob(m, root_dir=self.root)) if glob.has_magic(m) else [m]):
                 if os.path.isfile(self.path(f"{d}/Cargo.toml")) and d not in found:
                     found.append(d)
         return found
@@ -504,7 +515,7 @@ class Registry:
         crate = rel.split("/")[1] if rel.startswith("crates/") and rel.count("/") > 1 else None
         for area, meta in self.areas.items():
             toks = TICK_RE.findall(meta["intro"])
-            if any(rel == t or rel.endswith("/" + t) for t in toks) or (crate and any(t.startswith(crate) for t in toks)):
+            if any(rel == t or rel.endswith("/" + t) for t in toks) or (crate and any(t.split("/")[0] == crate for t in toks)):
                 found.append(area)
         return found
 
@@ -727,6 +738,12 @@ def check(reg, show_notes=True):
         if area not in reg.areas:
             for f in files:
                 reg.fail("routing", f, 1, f"names decisions/{area}.md, which does not exist; name the area's file")
+    # every file under a crate's src has an area, so `pack --path` prints its headlines
+    for full in reg._under(reg.path("crates")):
+        rel = reg.rel(full)
+        if rel.split("/")[2:3] == ["src"] and not reg.area_of_path(rel):
+            reg.fail("routing", rel, 1, "no area governs this file, so `pack --path` prints no area's other rulings for it; "
+                     f"name `{rel.split('/')[1]}` in the intro of its area's `decisions/<area>.md`, or that file in this one's module doc")
     # notes: soft shape, reported and never failed
     unrouted = [a for a in reg.areas if a not in code["moddoc"]]
     if unrouted:
@@ -745,7 +762,7 @@ def check(reg, show_notes=True):
           f"{len(set(reg.principles.values()))} principles folding {len(reg.principles)} ids, "
           f"{len(reg.invariants)} invariants: every cross-reference resolves, every entry has its Why and its Pinned and keeps its shape, "
           "every Pinned names at most three files and only names that exist, every not-doing line states its trigger, "
-          "every retired line names files that cite its id, every path named exists")
+          "every retired line names files that cite its id, every path named exists, every file under a crate's src has an area")
     return 0
 
 
@@ -902,16 +919,15 @@ def pack_path(reg, paths):
     once, then each area's "Not doing"."""
     rels, missing = [], []
     for path in paths:
-        full = path if os.path.isabs(path) else reg.path(path)
-        rel = os.path.relpath(os.path.abspath(full), reg.root)
-        if rel.startswith("..") or not os.path.exists(full):
+        rel = reg.rel(path)
+        if rel.startswith("..") or not os.path.exists(reg.path(rel)):
             missing.append(path)
         elif rel not in rels:
             rels.append(rel)
     if missing:
         for path in missing:
             print(f"no file {path} in {reg.root}: `pack --path` reads files that exist, named from the repository's root. "
-                  f"`git ls-files '*{os.path.basename(path)}'` finds one by its name; `pack --area <area>` needs no file.",
+                  f"`git ls-files '*{reg.rel(path).rsplit('/', 1)[-1]}'` finds one by its name; `pack --area <area>` needs no file.",
                   file=sys.stderr)
         return 2
     areas, reaching, unrouted, cites, holds = [], [], [], {}, {}

@@ -8,6 +8,7 @@ use crate::common;
 
 use acquisition_search::{CLASS_TABLE_VERSION, ClassTable, Request, class};
 use acquisition_store::{FactsWriter, Store};
+use common::routes::members;
 use common::*;
 use serde_json::{Value, json};
 
@@ -100,10 +101,10 @@ fn c106_the_shipped_table_is_what_the_generator_measured() {
     assert_eq!(t.version(), CLASS_TABLE_VERSION);
     assert_eq!(t.realms(), ["pc", "xbox", "sony"]);
     assert_eq!(t.names().len(), 83);
-    assert_eq!(t.rows(), 5080);
+    assert_eq!(t.rows(), 5082);
     assert_eq!(t.shared().len(), 33);
-    assert!(t.source().contains("52980e52"));
-    assert_eq!(t.game(), "3.30.0.2.2");
+    assert!(t.source().contains("df587d90"));
+    assert_eq!(t.game(), "3.30.0.6");
     // the game's own names, plural, as the clipboard prints them
     for name in [
         "Rings",
@@ -333,10 +334,7 @@ fn c105_a_count_by_class_tallies_every_reason_and_sums_to_the_total() {
     );
     assert_eq!(a["total"]["matched"], 9);
     // the route returns the four, over every realm
-    assert_eq!(undecided["denominator"], "scope");
-    let route: Request = serde_json::from_value(undecided["request"].clone()).unwrap();
-    let followed = as_json(&answered(&load(&s, Some("all")), &route).unwrap());
-    assert_eq!(followed["total"]["matched"], 4);
+    assert_eq!(members(&s, undecided).len(), 4);
     // crossed with the realm's league: a margin per key
     let crossed: Request = serde_json::from_value(json!({
         "scope": { "realm": "all" },

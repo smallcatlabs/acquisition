@@ -1,6 +1,6 @@
 This review was made by a model of the author's family (a Claude model, Opus 5.5); no outside reviewer is installed on this machine (C177).
 
-- **Range 4a0a8a89d^..078066c7b against `roadmap/briefs/pacing-1.md`.** The done-when holds as far as I could read and run it. The move changes no behaviour I can find. Not verified: the full gate, `tools/arch-check-breakers.sh` and `tools/mutants-compare-breakers.sh`. The message claims them; I did not run them.
+- **Range 83e529e54^..f87ecf829 against `roadmap/briefs/pacing-1.md`.** The done-when holds as far as I could read and run it. The move changes no behaviour I can find. Not verified: the full gate, `tools/arch-check-breakers.sh` and `tools/mutants-compare-breakers.sh`. The message claims them; I did not run them.
 
 ## What I verified, and how
 
@@ -19,12 +19,12 @@ This review was made by a model of the author's family (a Claude model, Opus 5.5
   - `policy_state_key` and `policy_name_of` stay `pub(crate)` and have no outside caller.
 - **No production path reaches `Limiter::observe`.** Its only caller outside tests' files is `ChokePoint::opened` (choke.rs:829), which is `#[cfg(test)]`. `Lane::alone` is called from test files only.
 - **The re-export does not widen what a frontend or the protocol can reach.** `pub use acquisition_pacing::*` sits in the daemon's `pub mod ratelimit`. It reaches no frontend and not the protocol: no `Cargo.toml` but the daemon's names `acquisition-pacing` or `acquisition-daemon`, and the `only_self` rows refuse both. C1, C2 and C12 hold.
-- **Ran in a scratch copy (`git archive 078066c7b`):**
+- **Ran in a scratch copy (`git archive f87ecf829`):**
   - `cargo tree -p acquisition-pacing -e normal --depth 1` names the protocol crate, serde and serde_json only.
   - `cargo clippy -p acquisition-pacing -- -D warnings` is clean.
   - `RUSTDOCFLAGS=-D warnings cargo doc -p acquisition-pacing` is clean.
   - `tools/arch-check.sh` passes, including check 11 at the new `LIMITER` path and check 16 placing `limiter.rs:592:23`.
-  - `python3 -I tools/bothy.py check` passes at both 4a0a8a89d and 078066c7b.
+  - `python3 -I tools/bothy.py check` passes at both 83e529e54 and f87ecf829.
 - **Each new check-5 row is what refuses its case** (scratch copy):
   - I added `acquisition-pacing` to the client's Cargo.toml and removed the `only_self acquisition-pacing` row: the check passed. With the row back, it refused "is linked by acquisition-cli acquisition-client acquisition-desktop acquisition-mcp acquisition-verbs".
   - I added `tokio.workspace = true` to the pacing crate and removed the `forbid acquisition-pacing` row: the check passed. With the row back, it refused "links tokio —".
@@ -34,7 +34,7 @@ This review was made by a model of the author's family (a Claude model, Opus 5.5
   - `examine_globs` covers `crates/acquisition-pacing/src/*.rs`.
   - `test_package` (daemon and transport) is right, because the pacing crate has no tests (`cargo test -p acquisition-pacing` runs 0).
   - serde and serde_json take the same workspace features in the pacing crate as in the daemon (`preserve_order`), so a standalone pacing build serializes the same.
-- **The registry drafts in 4a0a8a89d match the brief's text word for word:** C1's two sentences, C15's text and *Pinned*, the table row, and `decisions/daemon.md`'s Not-doing line.
+- **The registry drafts in 83e529e54 match the brief's text word for word:** C1's two sentences, C15's text and *Pinned*, the table row, and `decisions/daemon.md`'s Not-doing line.
 - **The message's counts are right except one** (finding 7). The crate has 1,392 lines (34+914+444) and the daemon loses 1,356 lines.
 
 ## Findings
@@ -75,7 +75,7 @@ This review was made by a model of the author's family (a Claude model, Opus 5.5
    - The commit transcribes the brief faithfully. This is for the owner to weigh when he accepts the draft.
    - Rule for a fix: "…and the pacing crate links no workspace crate but the protocol crate; only the daemon links either."
 
-7. **Commit message of 078066c7b — shape 1, P3, wording.**
+7. **Commit message of f87ecf829 — shape 1, P3, wording.**
    - What is wrong: it says "the daemon's sources lose 1,356 lines and gain 33". `git diff --numstat` over `crates/acquisition-daemon/src` gives +30. The 33 counts the daemon's `Cargo.toml` (+3), which is not a source file.
    - Nitpick.
 

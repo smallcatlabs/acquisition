@@ -12,6 +12,7 @@ use acquisition_plan::price::{Buyout, Price, PriceTarget, set_buyout};
 use acquisition_search::{Request, describe};
 use acquisition_store::{Annotations, FactsWriter, IntentValue, Provenance, Store};
 use common::answer;
+use common::routes::{members, split};
 use common::*;
 use serde_json::{Value, json};
 
@@ -170,32 +171,6 @@ fn set_of(ids: &[&str]) -> BTreeSet<String> {
     ids.iter().map(|s| s.to_string()).collect()
 }
 
-/// The ids a count's route returns, every row of it; none for a zero.
-fn members(s: &Store, intent: &Annotations, counted: &Value) -> BTreeSet<String> {
-    let n = counted["count"].as_u64().unwrap();
-    let Some(route) = counted.get("request") else {
-        assert_eq!(n, 0, "a count with no route: {counted}");
-        return BTreeSet::new();
-    };
-    let mut route = route.clone();
-    route["view"]["rows"]["limit"] = json!(100);
-    let request: Request = serde_json::from_value(route.clone()).unwrap();
-    let routed = as_json(&answer(&load_with(s, intent, Some("pc")), &request).unwrap());
-    let ids: BTreeSet<String> = ids(&routed).into_iter().collect();
-    assert_eq!(ids.len() as u64, n, "{route}");
-    ids
-}
-
-/// The four counts of a term, each route followed and its members returned.
-fn counts_of(s: &Store, intent: &Annotations, term: &Value) -> [(usize, BTreeSet<String>); 4] {
-    ["matched", "failed", "lacked", "undecided"].map(|word| {
-        (
-            term[word]["count"].as_u64().unwrap() as usize,
-            members(s, intent, &term[word]),
-        )
-    })
-}
-
 fn shows(row: &Value) -> Vec<(String, Value)> {
     row["matched"][0]["shows"]
         .as_array()
@@ -221,7 +196,8 @@ fn c81_has_priced_is_the_effective_price_three_valued_with_the_price_on_the_row(
     let (s, intent) = stash();
     let a = asked(&s, &intent, query("has:priced"));
     let term = &a["terms"][0];
-    let [matched, failed, lacked, undecided] = counts_of(&s, &intent, term);
+    let [matched, failed, lacked, undecided] =
+        split(&(&s, &intent), term).map(|ids| (ids.len(), ids));
     assert_eq!(
         (matched.0, failed.0, lacked.0, undecided.0),
         (7, 0, 4, 2),
@@ -343,7 +319,8 @@ fn c81_has_priced_is_the_effective_price_three_valued_with_the_price_on_the_row(
 fn c100_the_prices_parts_are_numbers_and_a_closed_set_lacked_and_open_with_it() {
     let (s, intent) = stash();
     let a = asked(&s, &intent, query("price.amount>=5"));
-    let [matched, failed, lacked, undecided] = counts_of(&s, &intent, &a["terms"][0]);
+    let [matched, failed, lacked, undecided] =
+        split(&(&s, &intent), &a["terms"][0]).map(|ids| (ids.len(), ids));
     assert_eq!(matched.1, set_of(&["noted", "rowed", "tied"]));
     assert_eq!(failed.1, set_of(&["bo", "dumped", "hidden", "worn"]));
     assert_eq!(lacked.1, set_of(&["bad", "nop", "plain", "skipped"]));
@@ -358,7 +335,8 @@ fn c100_the_prices_parts_are_numbers_and_a_closed_set_lacked_and_open_with_it() 
     assert_eq!(shows(rowed)[0], ("price".to_string(), json!("12.5 chaos")));
 
     let chaos = asked(&s, &intent, query("price.currency=chaos"));
-    let [matched, failed, lacked, undecided] = counts_of(&s, &intent, &chaos["terms"][0]);
+    let [matched, failed, lacked, undecided] =
+        split(&(&s, &intent), &chaos["terms"][0]).map(|ids| (ids.len(), ids));
     assert_eq!((matched.0, failed.0, lacked.0, undecided.0), (3, 4, 4, 2));
     assert_eq!(matched.1, set_of(&["noted", "rowed", "tied"]));
     // `:` picks among the legal tags: `div` is divine alone
@@ -368,7 +346,8 @@ fn c100_the_prices_parts_are_numbers_and_a_closed_set_lacked_and_open_with_it() 
 
     // a bulk ratio's lot; a decimal price has none
     let lot = asked(&s, &intent, query("price.lot=3"));
-    let [matched, failed, lacked, undecided] = counts_of(&s, &intent, &lot["terms"][0]);
+    let [matched, failed, lacked, undecided] =
+        split(&(&s, &intent), &lot["terms"][0]).map(|ids| (ids.len(), ids));
     assert_eq!((matched.0, failed.0, lacked.0, undecided.0), (1, 0, 10, 2));
     assert_eq!(matched.1, set_of(&["bo"]));
     assert!(lacked.1.contains("rowed") && lacked.1.contains("plain"));
@@ -442,7 +421,7 @@ fn c95_a_price_sorts_sums_and_counts_with_its_decimals_kept() {
         ]
     );
     for bucket in table["buckets"].as_array().unwrap() {
-        let got = members(&s, &intent, bucket);
+        let got = members(&(&s, &intent), bucket);
         let want = match bucket["value"].as_str().unwrap() {
             "chaos" => set_of(&["noted", "rowed", "tied"]),
             "divine" => set_of(&["bo", "worn"]),
@@ -483,7 +462,7 @@ fn c95_a_price_sorts_sums_and_counts_with_its_decimals_kept() {
         ]
     );
     for bucket in table["buckets"].as_array().unwrap() {
-        members(&s, &intent, bucket);
+        members(&(&s, &intent), bucket);
     }
 }
 
@@ -795,7 +774,8 @@ fn review_a_price_past_the_search_s_number_rule_is_unread_at_its_number() {
     let priced = asked(&s, &intent, query("has:priced"));
     assert_eq!(ids(&priced), ["i1", "i2", "i3"]);
     let amount = asked(&s, &intent, query("price.amount>=1"));
-    let [matched, failed, lacked, undecided] = counts_of(&s, &intent, &amount["terms"][0]);
+    let [matched, failed, lacked, undecided] =
+        split(&(&s, &intent), &amount["terms"][0]).map(|ids| (ids.len(), ids));
     assert_eq!(
         (matched.0, failed.0, lacked.0, undecided.0),
         (1, 0, 0, 2),
@@ -815,7 +795,8 @@ fn review_a_price_past_the_search_s_number_rule_is_unread_at_its_number() {
     );
     // the lot alone past the rule: the amount reads, the lot does not
     let lot = asked(&s, &intent, query("price.lot>=1"));
-    let [matched, _, lacked, undecided] = counts_of(&s, &intent, &lot["terms"][0]);
+    let [matched, _, lacked, undecided] =
+        split(&(&s, &intent), &lot["terms"][0]).map(|ids| (ids.len(), ids));
     assert_eq!(
         (matched.1, lacked.0, undecided.1),
         (set_of(&["i1", "i2"]), 0, set_of(&["i3"]))
@@ -837,7 +818,7 @@ fn review_a_price_past_the_search_s_number_rule_is_unread_at_its_number() {
         .as_array()
         .unwrap()
     {
-        members(&s, &intent, bucket);
+        members(&(&s, &intent), bucket);
     }
 }
 

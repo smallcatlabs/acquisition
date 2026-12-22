@@ -8,6 +8,7 @@
 use crate::common;
 
 use acquisition_search::{Corpus, Request};
+use common::routes::{members, set};
 use common::*;
 use serde_json::{Value, json};
 
@@ -28,18 +29,8 @@ fn explained(corpus: &Corpus, query: &str, path: &str) -> Result<Value, Value> {
 /// the items that match — each count followed by its route, which is the
 /// transformed query asked as a request of its own.
 fn cell(corpus: &Corpus, forced: &Value) -> (u64, u64, Vec<String>) {
-    let follow = |count: &Value| -> Vec<String> {
-        let Some(request) = count.get("request") else {
-            assert_eq!(count["count"], 0, "a count with no route: {count}");
-            return Vec::new();
-        };
-        let routed =
-            as_json(&answered(corpus, &serde_json::from_value(request.clone()).unwrap()).unwrap());
-        assert_eq!(routed["total"]["matched"], count["count"], "{request}");
-        ids(&routed)
-    };
-    let matched = follow(&forced["matched"]);
-    follow(&forced["undecided"]);
+    let matched: Vec<String> = members(corpus, &forced["matched"]).into_iter().collect();
+    members(corpus, &forced["undecided"]);
     // the transformed query, typed: the same two counts
     let typed = as_json(&ask(corpus, forced["query"]["text"].as_str().unwrap()).unwrap());
     assert_eq!(typed["total"]["matched"], forced["matched"]["count"]);
@@ -504,10 +495,10 @@ fn context_corpus_answers_the_empty_query_and_sets_the_typed_one_aside() {
     );
     // a bucket routes under the answer's query, the empty one: the query
     // set aside is in no route
-    let magic: Request =
-        serde_json::from_value(tables[0]["buckets"][1]["request"].clone()).unwrap();
-    assert!(!magic.query.text.as_deref().unwrap().contains("Standard"));
-    assert_eq!(ids(&as_json(&answered(&corpus, &magic).unwrap())), ["r4"]);
+    let magic = &tables[0]["buckets"][1];
+    let text = magic["request"]["query"]["text"].as_str().unwrap();
+    assert!(!text.contains("Standard"));
+    assert_eq!(members(&corpus, magic), set(&["r4"]));
 
     let crossed = with_context(
         &corpus,
