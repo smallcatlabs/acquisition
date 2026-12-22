@@ -564,8 +564,9 @@ impl Refresh {
 /// so that an answer takes the place of the one before: the refreshes as
 /// `said` ([`Refresh::said`]), and `basis`, the one the store stands at,
 /// read after them, so a refresh's end is never told ahead of its last
-/// landing; absent where an ask holds the window, whose own answer carries
-/// one, or the store cannot be read, which the next ask says in its words.
+/// landing; null where the store cannot be read, the basis of no answer,
+/// so the page asks and that ask's refusal says why; absent where an ask
+/// holds the window, whose own answer carries one.
 async fn answered(desk: &Desk, mut said: serde_json::Value) -> Response {
     let desk = Arc::clone(desk);
     let basis = tokio::task::spawn_blocking(move || {
@@ -574,11 +575,10 @@ async fn answered(desk: &Desk, mut said: serde_json::Value) -> Response {
             Err(TryLockError::Poisoned(held)) => held.into_inner(),
             Err(TryLockError::WouldBlock) => return None,
         };
-        Basis::standing(&held.opened.facts, &held.opened.intent).ok()
+        Some(Basis::standing(&held.opened.facts, &held.opened.intent).ok())
     })
     .await
-    .ok()
-    .flatten();
+    .unwrap_or(Some(None));
     if let Some(basis) = basis {
         said["basis"] = serde_json::json!(basis);
     }

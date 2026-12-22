@@ -3597,6 +3597,37 @@ fn a_person_scrolls_and_types_as_the_list_redraws_and_a_failed_redraw_is_made_ag
     shows_the_answer(&mut page, &desk, "asked again by itself");
 }
 
+/// C187: a list whose store cannot be read says so with no act, in the
+/// words the program refuses its ask in, Try again beside them; the words
+/// go by themselves once the store reads, though nothing in it changed,
+/// and the list follows the store again.
+#[test]
+fn a_list_whose_store_cannot_be_read_says_so_and_follows_it_once_it_reads() {
+    let (scratch, desk, mut page) = opened_holding("unread", &["--league", "Standard"], 1000, 600);
+    open_bulk(&mut page);
+    shows_the_answer(&mut page, &desk, "the top");
+    page.expects_wrong("500");
+    let said = "document.getElementById('failed').textContent";
+
+    harness::facts_readable(&scratch.0, false);
+    page.cdp.until(AGAIN_SHOWN);
+    let asked = desk.post_ask(&json!({ "address": address(&mut page) }).to_string());
+    assert_eq!(asked.status, 500, "{}", asked.body);
+    let refusal: Value = serde_json::from_str(&asked.body).expect("JSON");
+    assert_eq!(page.cdp.eval(said), refusal["words"]);
+
+    harness::facts_readable(&scratch.0, true);
+    page.cdp
+        .until(&format!("!({AGAIN_SHOWN}) && {said} === ''"));
+    harness::land_bulk(&scratch.0, "b0000", "Landed after");
+    page.cdp.until(&format!(
+        "{} !== null && {}.textContent.includes('Landed after')",
+        item("b0000"),
+        item("b0000")
+    ));
+    shows_the_answer(&mut page, &desk, "following again");
+}
+
 /// A click on Update is the only act a refresh needs: over a logged-in
 /// mock world whose tabs were never fetched, the list holds no item, and
 /// as the round lands its items are drawn, the list

@@ -22,9 +22,10 @@
 // One thing is asked with no act: told the basis the store stands at
 // (`stands`), the page asks again where that is not the basis of the last
 // answer, and compares it with nothing else. An ask in flight is left to
-// land. After an ask the program did not answer the page holds no answer's
-// basis, as before its first, so the ask is made again the next time it is
-// told, and the failure's words go with its answer.
+// land. After an ask that failed the page holds no answer's basis, as
+// before its first, so the ask is made again the next time it is told, and
+// the failure's words go with its answer. A store that cannot be read is
+// told as null, the basis of no answer, so its ask is made and says why.
 // Rows are asked for where the view lacks some (`viewed`): as it moves,
 // or, where it moved while an ask was in flight, once that ask's answer
 // is drawn, whose rows are those of the view as it stood when it was sent.
@@ -59,7 +60,7 @@ const Asker = (() => {
   // the acts of the ask in flight; null where none is
   let flying = null;
   // the basis of the last answer, as text; null before the first, and
-  // once an ask went unanswered
+  // once an ask failed
   let basis = null;
   // the last answer was drawn whole, so the controls show its address
   let whole = false;
@@ -129,6 +130,7 @@ const Asker = (() => {
       .then(({ ok, body }) => {
         flying = null;
         if (!ok) {
+          basis = null;
           failed(body.words);
           changed();
           return;

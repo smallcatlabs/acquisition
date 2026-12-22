@@ -172,6 +172,22 @@ pub fn land_bulk_of(world: &Path, account: &str, id: &str, name: &str) {
         .expect("landing the long tab");
 }
 
+/// The facts of [`ACCOUNT`] in the world at `world` as another build of
+/// `acq` may leave them under a window that is open: the table every read
+/// of a basis starts from under a name this build does not know, or, with
+/// `readable`, back under its own, with nothing else changed.
+pub fn facts_readable(world: &Path, readable: bool) {
+    let facts = acquisition_store::index::account_path(&world.join("mock"), ACCOUNT);
+    let (from, to) = match readable {
+        true => ("account_moved", "account"),
+        false => ("account", "account_moved"),
+    };
+    rusqlite::Connection::open(facts)
+        .expect("the account's facts")
+        .execute_batch(&format!("ALTER TABLE {from} RENAME TO {to}"))
+        .expect("the table renamed");
+}
+
 /// `acq-desktop` with `args` over the world at `world`, under the one
 /// isolation list, never spawning a daemon.
 pub fn command(world: &Path, args: &[&str]) -> Command {

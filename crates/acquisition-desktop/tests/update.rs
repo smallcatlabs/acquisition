@@ -378,6 +378,42 @@ fn a_refresh_started_elsewhere_is_in_the_answer_until_it_is_dismissed() {
     assert!(dismissed.get("others").is_none(), "{dismissed}");
 }
 
+/// C47: a store the window cannot read is said, not left out: each
+/// reading's `basis` is null while the facts cannot be read, the ask a
+/// page then makes is refused in the store's words, and once they read
+/// again the basis is the one it was.
+#[test]
+fn a_reading_over_a_store_that_cannot_be_read_says_its_basis_is_null() {
+    let scratch = harness::scratch("unread");
+    let base = scratch.0.clone();
+    let world = base.join("store");
+    seeded::Seeded::owner().write(&world, harness::now() - 3600);
+    let desk = harness::start_clicking(
+        harness::exe(),
+        &base,
+        harness::ACCOUNT,
+        &["--league", "Standard"],
+    );
+    let whole =
+        |desk: &Desktop| -> Value { serde_json::from_str(&desk.get("update").body).expect("JSON") };
+    let before = whole(&desk)["basis"].clone();
+    assert!(before.is_object(), "{before}");
+
+    harness::facts_readable(&world, false);
+    let said = whole(&desk);
+    assert_eq!(said.get("basis"), Some(&Value::Null), "{said}");
+    let asked = desk.post_ask(&json!({ "address": address_of(&desk) }).to_string());
+    let words = serde_json::from_str::<Value>(&asked.body).expect("JSON")["words"].clone();
+    assert!(
+        asked.status == 500 && words.as_str().is_some_and(|w| w.contains("account")),
+        "{} {words}",
+        asked.status
+    );
+
+    harness::facts_readable(&world, true);
+    assert_eq!(whole(&desk)["basis"], before);
+}
+
 /// C232 and C233: every click on Update looks, whatever comes of it: one
 /// row for each way a click returns, each over a window that no reading
 /// was asked of, with a refresh started elsewhere beforehand. The answer
