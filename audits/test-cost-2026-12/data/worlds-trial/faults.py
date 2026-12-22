@@ -155,7 +155,10 @@ def run(log, only):
                     r = subprocess.run(['cargo', 'nextest', 'run', '-p', crate, '--no-tests', 'pass', '-E', tests],
                                        cwd=ROOT, env=env, capture_output=True, text=True)
                     said = r.stdout + r.stderr
-                    (ROOT / 'target' / 'last-fault.log').write_text(said)
+                    # read before a fault is called caught: a full disk fails a test too
+                    kept = pathlib.Path(log).with_suffix('') / f'{fid}.{crate}.log'
+                    kept.parent.mkdir(parents=True, exist_ok=True)
+                    kept.write_text(said)
                     if 'could not compile' in said:
                         broken = 'does not compile'
                     names = re.findall(r'^\s*FAIL \[.*?\]\s+(?:\(\s*\d+/\d+\)\s+)?\S+ (\S+)', said, re.M)
