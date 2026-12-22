@@ -41,7 +41,7 @@
 use std::num::NonZeroU64;
 
 use acquisition_client::client::DaemonError;
-use acquisition_plan::place::PlaceNeeded;
+use acquisition_plan::place::{Listed, Place, PlaceNeeded};
 use acquisition_plan::pricing::{Missing, Refused, RefusedKind, Retry};
 use acquisition_protocol::realm::Realm;
 use acquisition_search::answer::{Request, Scope};
@@ -629,7 +629,7 @@ fn showing(shown: &acquisition_plan::pricing::Shown) -> (Way, String) {
 /// The target's `show` in each place the facts hold it, `why` closing
 /// what each says.
 fn shows(m: &Missing, why: &str, doc: &mut Map<String, Value>) -> Vec<(Way, String)> {
-    let shows = m.elsewhere.each(|place| {
+    let show = |place: &Place| {
         let show = Way::PriceShow {
             target: m.target.to_string(),
             account: m.account.clone(),
@@ -638,8 +638,8 @@ fn shows(m: &Missing, why: &str, doc: &mut Map<String, Value>) -> Vec<(Way, Stri
         };
         let says = format!("the show of {} in {}, {why}", m.target, place.said());
         Some((show, says))
-    });
-    shows.counted(doc, || every_league(&m.account))
+    };
+    m.elsewhere.told(doc, show, || every_league(&m.account))
 }
 
 /// What follows the first ten of a refusal's places (C53): every league
@@ -660,33 +660,32 @@ fn every_league(account: &Selector) -> (Way, String) {
 /// request could mean, and with none the policy.
 fn placing(needed: &PlaceNeeded, doc: &mut Map<String, Value>) -> Vec<(Way, String)> {
     let account = &needed.account;
-    let again = needed.places.each(|place| {
-        let holds = match place.holds() {
-            held if held.is_empty() => String::new(),
-            held => format!(" ({held})"),
-        };
-        let again = Way::Again {
-            account: account.clone(),
-            realm: Some(place.realm),
-            league: place.league.clone(),
-        };
-        Some((
-            again,
-            format!("the same request in {}{holds}", place.said()),
-        ))
-    });
-    let mut ways = again.counted(doc, || every_league(account));
-    let plans = needed.plans.each(|place| {
-        let plan = Way::RefreshPlan {
-            account: account.clone(),
-            realm: place.realm,
-            league: place.league.clone()?,
-            max_requests: None,
-        };
-        let says = format!("the plan of {}, which the policy covers", place.said());
-        Some((plan, says))
-    });
-    ways.extend(plans.counted(doc, || every_league(account)));
+    let way = |place: &Place| match needed.listed {
+        Listed::Fit => {
+            let holds = match place.holds() {
+                held if held.is_empty() => String::new(),
+                held => format!(" ({held})"),
+            };
+            let again = Way::Again {
+                account: account.clone(),
+                realm: Some(place.realm),
+                league: place.league.clone(),
+            };
+            let says = format!("the same request in {}{holds}", place.said());
+            Some((again, says))
+        }
+        Listed::Covered => {
+            let plan = Way::RefreshPlan {
+                account: account.clone(),
+                realm: place.realm,
+                league: place.league.clone()?,
+                max_requests: None,
+            };
+            let says = format!("the plan of {}, which the policy covers", place.said());
+            Some((plan, says))
+        }
+    };
+    let mut ways = needed.places.told(doc, way, || every_league(account));
     if ways.is_empty() {
         ways.push(every_league(account));
     }

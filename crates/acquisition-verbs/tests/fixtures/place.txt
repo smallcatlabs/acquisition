@@ -15,6 +15,15 @@
 {
   "error": "the store holds no league to read; a refresh fetches what the sync policy covers (pc Settlers)",
   "kind": "refused",
+  "places": [
+    {
+      "realm": "pc",
+      "league": "Settlers",
+      "tabs": 0,
+      "characters": 0,
+      "covered": true
+    }
+  ],
   "total": 1,
   "left_out": 0,
   "offers": [
@@ -30,6 +39,15 @@
 {
   "error": "the store holds no league to read; a refresh fetches what the sync policy covers (pc Settlers)",
   "kind": "refused",
+  "places": [
+    {
+      "realm": "pc",
+      "league": "Settlers",
+      "tabs": 0,
+      "characters": 0,
+      "covered": true
+    }
+  ],
   "total": 1,
   "left_out": 0,
   "offers": [

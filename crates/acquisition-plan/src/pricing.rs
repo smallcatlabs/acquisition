@@ -244,9 +244,8 @@ impl Refused {
     /// for a conflict `revision` (null when no row was ever written:
     /// C11's field, kept) and `current`, the stored row as it stands,
     /// `show`'s `manual` with its age words (C163) — absent, never null,
-    /// where none stands. For a target the facts hold, those places, and
-    /// for a place left unnamed those that fit: `places`, `total` and
-    /// `left_out` ([`Places`]).
+    /// where none stands. A refusal's places are written with the offers
+    /// over them ([`Places::told`]).
     pub fn fields(&self) -> serde_json::Map<String, Value> {
         let mut out = serde_json::Map::new();
         match &self.kind {
@@ -259,13 +258,11 @@ impl Refused {
                     out.insert("current".into(), json!(current));
                 }
             }
-            RefusedKind::NotFound(missing) => {
+            RefusedKind::NotFound(_) => {
                 out.insert("kind".into(), json!("not_found"));
-                out.extend(missing.elsewhere.fields());
             }
             RefusedKind::Place(needed) => {
                 out.insert("kind".into(), json!(needed.kind()));
-                out.extend(needed.places.fields());
             }
             RefusedKind::Blind(_) | RefusedKind::Currency => {
                 out.insert("kind".into(), json!("refused"));

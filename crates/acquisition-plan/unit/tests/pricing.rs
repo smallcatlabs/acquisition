@@ -855,9 +855,11 @@ fn a_target_no_place_holds_is_not_found_whatever_is_held() {
     );
     // and nothing named is a place to choose
     let r = refused(list(&store, &a, None, None, &ListArgs::default(), &account()).unwrap_err());
-    let fields = r.fields();
-    assert_eq!(fields["kind"], "several_places", "{r:?}");
-    assert_eq!(fields["total"], 2, "{r:?}");
+    let RefusedKind::Place(needed) = &r.kind else {
+        panic!("{r:?}")
+    };
+    assert_eq!(needed.kind(), "several_places");
+    assert_eq!(needed.places.said(), "pc Standard, xbox Big");
 }
 
 /// C236 (where a place is held): a character the listing gave no league is
@@ -931,9 +933,12 @@ fn c236_a_character_with_no_league_is_held_in_each_its_realm_holds() {
     let (endpoint, body) = tabs("pc", "Old");
     store.record(&endpoint, &json!({}), 200, &body, 10).unwrap();
     let e = read(&store, "character/c", None).unwrap_err();
-    let refused = Refused::find(&e).unwrap().fields();
-    assert_eq!(refused["kind"], "several_places", "{e:#}");
-    assert_eq!(refused["total"], 2, "{e:#}");
+    let refused = Refused::find(&e).unwrap();
+    let RefusedKind::Place(needed) = &refused.kind else {
+        panic!("{e:#}")
+    };
+    assert_eq!(needed.kind(), "several_places");
+    assert_eq!(needed.places.said(), "pc New, pc Old");
 }
 
 /// The teaching refusal: a write naming a revision the

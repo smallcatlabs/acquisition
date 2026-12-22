@@ -3529,6 +3529,7 @@ fn every_refusal_is_one_shape_from_one_function() {
         let fields = doc.as_object().unwrap();
         assert_eq!(fields["kind"], kind, "{doc}");
         assert!(fields["error"].is_string(), "{doc}");
+        counted(&doc);
         for (key, value) in fields {
             assert!(REFUSAL_KEYS.contains(&key.as_str()), "{key} in {doc}");
             assert!(
@@ -3718,9 +3719,9 @@ fn c235_a_place_no_request_settles_is_refused_with_what_is_held() {
     assert_eq!(told, std::fs::read_to_string(&path).unwrap_or_default());
 }
 
-/// One refusal into the golden, and what of its offers breaks C235 or
-/// C53: each way on that reads is run ([`answers`]), and those made one a
-/// place are counted ([`counted`]). A conflict's `current` is left out, its times
+/// One refusal into the golden, its list held to its count ([`counted`]),
+/// and what of its offers breaks C235: each way on that reads is run
+/// ([`answers`]). A conflict's `current` is left out, its times
 /// the clock's.
 fn held_to_c235(
     account: &Account,
@@ -3731,6 +3732,7 @@ fn held_to_c235(
 ) -> Vec<String> {
     let mut doc = acquisition_verbs::refusal::document(refused, &Plain);
     doc.as_object_mut().unwrap().shift_remove("current");
+    counted(&doc);
     let doc = serde_json::to_string_pretty(&doc).unwrap();
     *told += &format!("== {case}\n{doc}\n\n");
     let sent = Sent::default();
@@ -3742,32 +3744,29 @@ fn held_to_c235(
         let why = answers(account, asked, way, says).err()?;
         Some(format!("{case}: {why}: {way:?}, {says:?}"))
     });
-    let miscounted = counted(&offers, &ways).err();
-    let miscounted = miscounted.map(|why| format!("{case}: {why}"));
-    broken.chain(miscounted).collect()
+    broken.collect()
 }
 
-/// C53 over a refusal's offers: those made one a place stand beside
-/// `total` and `left_out`, and past the bound the policy with every league
-/// on disk is offered too.
-fn counted(doc: &Value, ways: &[Way]) -> Result<(), String> {
-    let of_a_place = |way: &&Way| {
-        matches!(
-            way,
-            Way::Again { .. } | Way::PriceShow { realm: Some(_), .. } | Way::RefreshPlan { .. }
-        )
+/// C53: a count stands beside the list it counts, a refusal's `places` or
+/// `searches`, and no list without its count.
+fn counted(doc: &Value) {
+    let count = |key: &str| doc[key].as_u64().map(|n| n as usize);
+    let listed = match (doc.get("places"), doc.get("searches")) {
+        (Some(list), None) | (None, Some(list)) => Some(list.as_array().unwrap().len()),
+        (None, None) => None,
+        both => panic!("two lists under one count: {both:?}"),
     };
-    let offered = ways.iter().filter(of_a_place).count() as u64;
-    let rest = ways
-        .iter()
-        .any(|way| matches!(way, Way::PolicyShow { expand: true, .. }));
-    match (doc["total"].as_u64(), doc["left_out"].as_u64()) {
-        (None, None) if offered == 0 => Ok(()),
-        // a place with no league to read it in is counted, and not offered
-        (Some(total), Some(0)) if offered == total || offered == 0 => Ok(()),
-        (Some(total), Some(left_out)) if offered + left_out == total && rest => Ok(()),
-        said => Err(format!("{offered} places offered beside {said:?}")),
-    }
+    let of = count("total").zip(count("left_out"));
+    assert_eq!(
+        listed,
+        of.map(|(total, left_out)| total - left_out),
+        "{doc}"
+    );
+    assert_eq!(
+        doc.get("total").is_some(),
+        doc.get("left_out").is_some(),
+        "{doc}"
+    );
 }
 
 /// A price write to refuse.

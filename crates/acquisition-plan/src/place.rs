@@ -4,8 +4,8 @@
 //! C235, the unnamed place: a place is a realm and a league together.
 //! What is named is read as named; what is unnamed is the only one held,
 //! else the request is refused with each place that fits (`find`). No
-//! default stands behind it. An offer is made only where it would be
-//! answered; what no offer can fill, the refusal's words ask for.
+//! default stands behind it. An offer names a place that was read, or
+//! none; what no offer can fill, the refusal's words ask for.
 //!
 //! - A league named alone is read in the one place that holds it; held
 //!   nowhere, in the only realm held, or refused with each realm held.
@@ -238,26 +238,35 @@ impl Places {
         self.0.iter().any(|p| p.league.is_none())
     }
 
-    pub(crate) fn len(&self) -> usize {
-        self.0.len()
-    }
-
-    /// The places listed, and how many are left out. Another crate has
-    /// them through [`Places::each`] alone, which keeps the count.
-    pub(crate) fn listed(&self) -> (Vec<Place>, usize) {
+    fn listed(&self) -> (Vec<Place>, usize) {
         acquisition_store::bound::bounded(self.0.clone(), None, false)
     }
 
-    /// What `make` makes for each place listed: the one maker of a
-    /// refusal's offers over places. A place it makes nothing of, one with
-    /// no league for a request that needs it, is the words' to say (C235).
-    pub fn each<T>(&self, make: impl Fn(&Place) -> Option<T>) -> PerPlace<T> {
-        let (listed, left_out) = self.listed();
-        PerPlace {
-            made: listed.iter().filter_map(make).collect(),
-            total: self.len(),
-            left_out,
+    /// The list written into a refusal's `doc`, its `places`, `total` and
+    /// `left_out` together, and what `make` offers for each place listed;
+    /// past the bound `rest` after them, the request that lists every
+    /// place. The one door to a refusal's list, so no document counts
+    /// places it does not name or names some and is silent about the rest.
+    /// A place `make` offers nothing for, one with no league to read it
+    /// in, is the words' to say (C235). No place writes no key.
+    pub fn told<T>(
+        &self,
+        doc: &mut serde_json::Map<String, Value>,
+        make: impl Fn(&Place) -> Option<T>,
+        rest: impl FnOnce() -> T,
+    ) -> Vec<T> {
+        if self.is_empty() {
+            return Vec::new();
         }
+        let (listed, left_out) = self.listed();
+        doc.insert("places".into(), json!(listed));
+        doc.insert("total".into(), json!(self.0.len()));
+        doc.insert("left_out".into(), json!(left_out));
+        let mut offers: Vec<T> = listed.iter().filter_map(make).collect();
+        if left_out > 0 {
+            offers.push(rest());
+        }
+        offers
     }
 
     /// `pc Standard, xbox Standard, and 3 more`.
@@ -269,71 +278,34 @@ impl Places {
             n => format!("{}, and {n} more", said.join(", ")),
         }
     }
-
-    /// `places`, `total` and `left_out`; no field where there are none.
-    pub(crate) fn fields(&self) -> serde_json::Map<String, Value> {
-        let mut out = serde_json::Map::new();
-        if !self.is_empty() {
-            let (listed, left_out) = self.listed();
-            out.insert("places".into(), json!(listed));
-            out.insert("total".into(), json!(self.0.len()));
-            out.insert("left_out".into(), json!(left_out));
-        }
-        out
-    }
 }
 
-/// One thing for each of a refusal's places, ten at most (C53). What it
-/// holds is had by [`PerPlace::counted`] alone, so no refusal lists some
-/// of its places and is silent about the rest.
-#[must_use]
-pub struct PerPlace<T> {
-    made: Vec<T>,
-    total: usize,
-    left_out: usize,
-}
-
-impl<T> PerPlace<T> {
-    /// What was made, its `total` and `left_out` written into the
-    /// refusal's `doc`, and past the bound `rest` after it, the request
-    /// that lists every place. No place, no count.
-    pub fn counted(
-        self,
-        doc: &mut serde_json::Map<String, Value>,
-        rest: impl FnOnce() -> T,
-    ) -> Vec<T> {
-        let mut made = self.made;
-        if self.total > 0 {
-            doc.insert("total".into(), json!(self.total));
-            doc.insert("left_out".into(), json!(self.left_out));
-        }
-        if self.left_out > 0 {
-            made.push(rest());
-        }
-        made
-    }
+/// What a refusal's places are, and so what each is offered.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Listed {
+    /// Those that fit, two or more: the same request in each.
+    Fit,
+    /// None fits; those the policy covers that agree with what is named,
+    /// if any: the refresh plan of each.
+    Covered,
 }
 
 /// A request refused for the realm or the league it leaves unnamed, whose
-/// ways on the verbs make: the same request in each of `places`, or where
-/// none fits the refresh plan of each of `plans`.
+/// ways on the verbs make over the one list it carries.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PlaceNeeded {
     /// What a command names the account by (#479), which each way carries.
     pub account: Selector,
-    /// The places that fit, two or more; none under `refused`.
+    pub listed: Listed,
     pub places: Places,
-    /// The places the policy covers that agree with what is named, where
-    /// none held fits.
-    pub plans: Places,
 }
 
 impl PlaceNeeded {
     /// `several_places` where several fit, `refused` where none does.
     pub fn kind(&self) -> &'static str {
-        match self.places.is_empty() {
-            true => "refused",
-            false => "several_places",
+        match self.listed {
+            Listed::Fit => "several_places",
+            Listed::Covered => "refused",
         }
     }
 
@@ -378,8 +350,8 @@ pub(crate) fn several(
     };
     let needed = PlaceNeeded {
         account: account.clone(),
+        listed: Listed::Fit,
         places,
-        plans: Places::default(),
     };
     needed.refused(format!("{held}: {names}"))
 }
@@ -394,8 +366,8 @@ pub(crate) fn apart(targets: Vec<(String, Places)>, account: &Selector) -> anyho
         .collect::<Vec<_>>();
     let needed = PlaceNeeded {
         account: account.clone(),
+        listed: Listed::Covered,
         places: Places::default(),
-        plans: Places::default(),
     };
     needed.refused(format!(
         "no one place holds every target named: {}",
@@ -445,8 +417,8 @@ pub(crate) fn nothing(
     };
     let needed = PlaceNeeded {
         account: account.clone(),
-        places: Places::default(),
-        plans: Places(plans),
+        listed: Listed::Covered,
+        places: Places(plans),
     };
     needed.refused(format!("{none}; {fetched}"))
 }
