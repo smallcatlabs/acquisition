@@ -124,8 +124,10 @@ progress and its end said under the bar in the terminal's words, with
 Stop to cancel it. A click starts a refresh, and the daemon where none
 runs, as `acq` does; the window contacts the daemon to follow the
 refresh it started, and a window that follows none makes no contact.
-Closing the window stops no refresh. It does not log in, set a sync
-policy, price or render the shop; `acq` does.
+Closing the window stops no refresh. The list redraws by itself within
+seconds of the store changing, whoever changed it: a refresh lands on
+screen with your place in the list and your pick kept. The window does
+not log in, set a sync policy, price or render the shop; `acq` does.
 Log in and refresh a league first: where the store holds no league,
 the window says so and gives the command that shows the account's sync
 policy, the first step. A window left open across an update of

@@ -35,17 +35,22 @@
 //!   words in and its entries out ([`acquisition_window::find`]),
 //!   `POST /here` and `POST /bye`, which the page sends as its script
 //!   starts and as it leaves ([`launch::Presence`]), and the refresh's
-//!   three, each one call of the round's, each answering the round's
-//!   document (`acquisition_verbs::RoundDocument`), `{}` before any
-//!   click: `POST /update`, the window's address in (Update), `GET
-//!   /update`, one reading, and `POST /update/stop`, the round's job in
-//!   (Stop). The ask and the find are POSTs for their bodies and write
+//!   three, each one call of the round's: `POST /update`, the window's
+//!   address in (Update), `GET /update`, one reading, and `POST
+//!   /update/stop`, the round's job in (Stop). Each answers one shape
+//!   ([`answered`]): `round`, the round's document
+//!   (`acquisition_verbs::RoundDocument`); `basis`, the one the store
+//!   stands at, the feed line that says only that a basis moved (C16);
+//!   and `again`, the seconds to the page's next reading, so an idle
+//!   window reads its own store and no daemon.
+//!   The ask and the find are POSTs for their bodies and write
 //!   nothing. A body that is no ask, no find or no click, or one that
 //!   fails or is refused, answers `{"kind", "words"}` with a failing
 //!   status. The window, the facts and the intent stand behind one lock,
 //!   and an ask runs on a blocking thread at `acquisition_store::now()`;
 //!   a find reads none of them and takes no lock. The round stands behind
-//!   a lock of its own, which no ask takes.
+//!   a lock of its own, which no ask takes, and its answer waits for no
+//!   ask: while one holds the window, the basis is left out.
 //! - **The address is the URL's fragment** (C16, a page's identity is its
 //!   URL): the page sends it unread and writes each answer's back.
 //!   `--league` makes the address the window opens at, by asking the
@@ -69,8 +74,9 @@
 
 use std::path::PathBuf;
 use std::process::ExitCode;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError, TryLockError};
 
+use acquisition_search::corpus::Basis;
 use acquisition_verbs::frontend::{Account, Frontend, Opened};
 use acquisition_verbs::{Round, RoundDocument};
 use acquisition_window::find::Find;
@@ -96,6 +102,10 @@ const UPDATE: &str = "Update";
 
 /// A click on Update in a window that stands in no league.
 const NO_LEAGUE: &str = "Update refreshes the league the window stands in: choose a league first";
+
+/// The seconds to a page's next reading while no round is open: how late
+/// a window nobody touches draws what another program's refresh landed.
+const IDLE_AGAIN: u64 = 5;
 
 /// Your items in a window of their own: search, browse and read them from
 /// this computer's store, and bring the league on screen up to date with
@@ -446,7 +456,7 @@ async fn update(State(desk): State<Desk>, body: Bytes) -> Response {
         .map(|r| r.document(&Spelled))
         .filter(|d| d.open)
     {
-        return answered(&open);
+        return answered(&desk, Some(open)).await;
     }
     let state = acquisition_window::State::read(&address);
     let Some(league) = state.league() else {
@@ -456,7 +466,7 @@ async fn update(State(desk): State<Desk>, body: Bytes) -> Response {
         Ok(started) => {
             let said = started.document(&Spelled);
             *round = Some(started);
-            answered(&said)
+            answered(&desk, Some(said)).await
         }
         Err(fault) => failed(
             StatusCode::CONFLICT,
@@ -467,17 +477,17 @@ async fn update(State(desk): State<Desk>, body: Bytes) -> Response {
 }
 
 /// `GET /update`: one reading of the round (`Round::read`), then its
-/// document; `{}` before any click, and a round that is over contacts
-/// nothing.
+/// document; with none, or one that is over, no daemon is contacted.
 async fn read(State(desk): State<Desk>) -> Response {
     let mut round = desk.round.lock().await;
-    match round.as_mut() {
+    let said = match round.as_mut() {
         Some(round) => {
             round.read().await;
-            answered(&round.document(&Spelled))
+            Some(round.document(&Spelled))
         }
-        None => ([(header::CONTENT_TYPE, "application/json")], "{}").into_response(),
-    }
+        None => None,
+    };
+    answered(&desk, said).await
 }
 
 /// `POST /update/stop`, a click on Stop (`acq cancel` of the round's
@@ -498,7 +508,7 @@ async fn stop(State(desk): State<Desk>, body: Bytes) -> Response {
     match round.as_mut() {
         Some(round) if round.document(&Spelled).job_id == Some(job) => {
             round.stop().await;
-            answered(&round.document(&Spelled))
+            answered(&desk, Some(round.document(&Spelled))).await
         }
         _ => failed(
             StatusCode::CONFLICT,
@@ -517,16 +527,39 @@ fn field(body: &[u8], name: &str) -> Option<serde_json::Value> {
     }
 }
 
-/// A round's document as JSON.
-fn answered(document: &RoundDocument) -> Response {
-    match serde_json::to_vec(document) {
-        Ok(json) => ([(header::CONTENT_TYPE, "application/json")], json).into_response(),
-        Err(e) => failed(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "unwritten",
-            &e.to_string(),
-        ),
+/// What each of the refresh's routes answers, two things named apart and
+/// the time of the next reading:
+///
+/// - `round`, the round's document; absent before any click;
+/// - `basis`, the one the store stands at, read after the round, so a
+///   round's end is never told ahead of its last landing; absent where
+///   an ask holds the window, whose own answer carries one, or the store
+///   cannot be read, which the next ask says in its words;
+/// - `again`, the seconds to the page's next reading: the round's while
+///   it is open, else [`IDLE_AGAIN`].
+async fn answered(desk: &Desk, round: Option<RoundDocument>) -> Response {
+    let held = Arc::clone(desk);
+    let basis = tokio::task::spawn_blocking(move || {
+        let held = match held.held.try_lock() {
+            Ok(held) => held,
+            Err(TryLockError::Poisoned(held)) => held.into_inner(),
+            Err(TryLockError::WouldBlock) => return None,
+        };
+        Basis::standing(&held.opened.facts, &held.opened.intent).ok()
+    })
+    .await
+    .ok()
+    .flatten();
+    let again = round.as_ref().and_then(|r| r.again).unwrap_or(IDLE_AGAIN);
+    let mut said = serde_json::json!({ "again": again });
+    if let Some(round) = round {
+        said["round"] = serde_json::json!(round);
     }
+    if let Some(basis) = basis {
+        said["basis"] = serde_json::json!(basis);
+    }
+    let json = [(header::CONTENT_TYPE, "application/json")];
+    (json, said.to_string()).into_response()
 }
 
 /// A failed ask's answer: its kind and its words as JSON.

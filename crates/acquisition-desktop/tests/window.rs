@@ -104,9 +104,7 @@ fn open_bulk(page: &mut Page) {
 /// The rows the view shows, read off the page: each row's index, where it
 /// is drawn, and what it shows; once every row in view is held.
 fn in_view(page: &mut Page) -> Value {
-    page.cdp.until(
-        "(() => { const v = Drawer.view(); return Drawer.holds(v.first, v.first + v.shown - 1); })()",
-    );
+    page.cdp.until("Drawer.shows()");
     page.cdp.eval(
         "(() => { const v = Drawer.view(); const rows = []; \
            for (let at = v.first; at < v.first + v.shown; at += 1) { \
@@ -2656,7 +2654,7 @@ fn a_league_chosen_from_the_chooser_draws_the_rows_that_fill_the_view() {
         );
         let seen = page.cdp.eval(
             "(() => { const v = Drawer.view(); return { first: v.first, shown: v.shown, \
-               held: Drawer.holds(v.first, v.first + v.shown - 1), \
+               held: Drawer.shows(), \
                rows: Math.round(document.getElementById('spacer').offsetHeight / v.h), \
                top: document.getElementById('list').scrollTop }; })()",
         );
@@ -3002,11 +3000,26 @@ fn sent(held: &Value) -> Value {
     .expect("JSON")
 }
 
-/// The program's own reading of the round, for the test.
+/// The program's own reading of the round, for the test: the round's
+/// document, and the whole answer a page is handed.
 fn reading(desk: &Desktop) -> (Value, String) {
     let reply = desk.get("update");
     assert_eq!(reply.status, 200, "{}", reply.body);
-    (serde_json::from_str(&reply.body).expect("JSON"), reply.body)
+    let said: Value = serde_json::from_str(&reply.body).expect("JSON");
+    (said["round"].clone(), reply.body)
+}
+
+/// The page keeps to the idle pace after a round that is over: two and a
+/// half seconds on, it has started at most one ask of the round more than
+/// `before`, a reading, where an open round is read each second.
+fn reads_at_the_idle_pace(page: &mut Page, before: &Value) {
+    std::thread::sleep(std::time::Duration::from_millis(2500));
+    let (now, before) = (started(page), before.as_array().expect("a list").len());
+    let since = &now.as_array().expect("a list")[before..];
+    assert!(
+        since.len() <= 1 && since.iter().all(|ask| ask == "GET update"),
+        "the page read on after the round was over: {since:?}"
+    );
 }
 
 /// C232 and C187: a click on Update sends the address the page stands
@@ -3017,7 +3030,7 @@ fn reading(desk: &Desktop) -> (Value, String) {
 /// while it says the round is open; a click on Stop sends the job the
 /// page drew, and the round's end is drawn as the program then reads it,
 /// its report and what changed, the button Update. Once the round is over
-/// the page asks for nothing more (C233), and a reload draws the same
+/// the page reads on at the idle pace alone, and a reload draws the same
 /// lines. Before the click the round is read once, drawing nothing, and
 /// the button is Update. The round is held open by a daemon that sends no
 /// more after the setup (C25), and is read once before the Stop, so no
@@ -3088,13 +3101,7 @@ fn the_refresh_draws_the_rounds_lines_and_its_button_is_stop_while_the_round_is_
         "{end}"
     );
     draws(&mut page, &end);
-
-    std::thread::sleep(std::time::Duration::from_millis(2500));
-    assert_eq!(
-        started(&mut page),
-        asked,
-        "the page asked again after the round was over"
-    );
+    reads_at_the_idle_pace(&mut page, &asked);
 
     page.cdp.call("Page.reload", json!({}));
     page.loaded_again();
@@ -3190,8 +3197,8 @@ fn after_answer(page: &mut Page, asked: Value) -> Value {
 /// of the round asked before a click is never drawn, in either order: a
 /// reading the page sent before Stop, answered open while Stop is
 /// unanswered, leaves the button as the click left it; one answered open
-/// after Stop's answer leaves the round's end drawn, and the page asks
-/// nothing more. Two leagues are listed, both under the policy, and the
+/// after Stop's answer leaves the round's end drawn, and the page reads on
+/// at the idle pace alone. Two leagues are listed, both under the policy, and the
 /// round is held open by a daemon that sends no more after the setup
 /// (C25), each round read once before its Stop.
 #[test]
@@ -3422,10 +3429,219 @@ fn a_click_refreshes_the_league_shown_and_no_older_answer_of_the_round_is_drawn(
         "a reading sent before Stop was drawn after Stop's answer"
     );
     draws(&mut page, &end);
-    std::thread::sleep(std::time::Duration::from_millis(2500));
-    assert_eq!(
-        started(&mut page),
-        after_stop,
-        "the page asked again after the round was over"
+    reads_at_the_idle_pace(&mut page, &after_stop);
+}
+
+/// The next ask of the page that is held, which carries no act: what it
+/// sent.
+fn held_by_itself(page: &mut Page) -> (Value, Value) {
+    let (held, acts) = held_ask(page);
+    assert_eq!(acts, json!([]), "the page's own ask carries no act");
+    let rows = sent(&held)["rows"].clone();
+    (held, rows)
+}
+
+/// The list redraws by itself as another program's fetch lands (C16, the
+/// page is told that a basis moved and asks again), and what the fetch
+/// did not change is not touched. The long tab scrolled to its middle, an
+/// item in view picked and Update focused, the tab lands with another
+/// item in view renamed: the page asks with no act, for the rows around
+/// its view; while that ask is held Update stays clickable and focused;
+/// answered, the renamed row is drawn, and the scroll offset, the
+/// address, the pick, the focus, and the very nodes of the card, a head
+/// of the list and a row the fetch did not change are what they were, so
+/// a press before the answer and its release after it are one click. While
+/// the store stands still the page reads on and asks for no list.
+#[test]
+fn a_landing_redraws_the_list_by_itself_and_touches_nothing_it_did_not_change() {
+    let (scratch, desk, mut page) = opened_holding("landing", &["--league", "Standard"], 1000, 600);
+    open_bulk(&mut page);
+    page.cdp
+        .eval(&format!("{LIST}.scrollTop = {LIST}.scrollHeight / 2; true"));
+    let view = shows_the_answer(&mut page, &desk, "the middle");
+    let ids: Vec<&str> = view["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|row| row["id"].as_str())
+        .collect();
+    let (picked, renamed, unchanged) = (ids[4], ids[6], ids[8]);
+    page.cdp.click(&item(picked));
+    page.cdp.until(&format!(
+        "{}.classList.contains('picked') && !{UPDATE}.disabled",
+        item(picked)
+    ));
+    page.cdp.eval(&format!("{UPDATE}.focus(); true"));
+    let view = page.cdp.eval("Drawer.view()");
+    page.cdp.eval(&format!(
+        "window.nodes = () => [document.querySelector('#card .name'),            document.querySelector('#heads .head'), {}, {}]; window.before = window.nodes(); true",
+        item(unchanged),
+        item(picked)
+    ));
+    let stands = format!(
+        "[{LIST}.scrollTop, location.hash, document.activeElement === {UPDATE}, {UPDATE}.disabled,            {}.classList.contains('picked'), window.nodes().map((node, at) => node === window.before[at])]",
+        item(picked)
     );
+    let before = page.cdp.eval(&stands);
+    assert_eq!(before[2], json!(true), "{before}");
+
+    page.cdp.hold("*/ask");
+    harness::land_bulk(&scratch.0, renamed, "Landed");
+    let (held, rows) = held_by_itself(&mut page);
+    let (first, shown) = (
+        view["first"].as_u64().unwrap(),
+        view["shown"].as_u64().unwrap(),
+    );
+    assert_eq!(rows["at"], json!({ "row": first - shown - 1 }), "{rows}");
+    assert_eq!(page.cdp.eval(&stands), before, "while the ask is held");
+    page.cdp.hold_no_more();
+    page.cdp.let_go(&held);
+    page.cdp
+        .until(&format!("{}.textContent.includes('Landed')", item(renamed)));
+    assert_eq!(page.cdp.eval(&stands), before, "once the answer is drawn");
+    shows_the_answer(&mut page, &desk, "the landing drawn");
+
+    // the store stands still: two readings more, and no ask of the list
+    page.cdp.eval(COUNT_STARTS);
+    page.cdp.until("window.started.length >= 2");
+    assert_eq!(asks_started(&mut page), 0, "the store did not move");
+}
+
+/// A person who scrolls and types while the list redraws by itself is
+/// not disturbed. Scrolled far while the page's own ask is held, the view
+/// is filled once that ask's answer, whose rows are the old view's, is
+/// drawn. A name typed while the next is held stands as typed, rides the
+/// ask after it, and is what the list then draws. The page's own ask that
+/// failed says so and is made again by itself, the failure gone once it
+/// is answered.
+#[test]
+fn a_person_scrolls_and_types_as_the_list_redraws_and_a_failed_redraw_is_made_again() {
+    let (scratch, desk, mut page) =
+        opened_holding("landings", &["--league", "Standard"], 1000, 600);
+    open_bulk(&mut page);
+    shows_the_answer(&mut page, &desk, "the top");
+
+    page.cdp.hold("*/ask");
+    harness::land_bulk(&scratch.0, "b1199", "Landed once");
+    let (held, _) = held_by_itself(&mut page);
+    page.cdp
+        .eval(&format!("{LIST}.scrollTop = {LIST}.scrollHeight; true"));
+    page.cdp.let_go(&held);
+    let (held, rows) = held_by_itself(&mut page);
+    assert!(rows["at"]["row"].as_u64().unwrap() > 1000, "{rows}");
+    page.cdp.let_go(&held);
+    page.cdp.until(&format!(
+        "{} !== null && {}.textContent.includes('Landed once')",
+        item("b1199"),
+        item("b1199")
+    ));
+    shows_the_answer(&mut page, &desk, "scrolled as the list redrew");
+
+    harness::land_bulk(&scratch.0, "b1199", "Landed twice");
+    let (held, _) = held_by_itself(&mut page);
+    page.cdp.click(NAME);
+    page.cdp.keys("twice");
+    page.cdp.let_go(&held);
+    let (held, acts) = held_ask(&mut page);
+    assert_eq!(
+        acts,
+        json!([on(json!({ "edit": { "input": "name", "text": "twice" } }))])
+    );
+    let typed = format!("[{NAME}.value, document.activeElement === {NAME}]");
+    assert_eq!(page.cdp.eval(&typed), json!(["twice", true]));
+    page.cdp.let_go(&held);
+    page.cdp
+        .until("document.getElementById('counted').textContent === '1 item'");
+    assert_eq!(page.cdp.eval(&typed), json!(["twice", true]));
+
+    page.expects_wrong("ERR_CONNECTION_RESET");
+    harness::land_bulk(&scratch.0, "b0007", "Landed twice over");
+    let (held, _) = held_by_itself(&mut page);
+    page.cdp.fail(&held, "ConnectionReset");
+    page.cdp.until(AGAIN_SHOWN);
+    let (held, _) = held_by_itself(&mut page);
+    page.cdp.hold_no_more();
+    page.cdp.let_go(&held);
+    page.cdp.until(&format!(
+        "!({AGAIN_SHOWN}) && document.getElementById('failed').textContent === ''"
+    ));
+    shows_the_answer(&mut page, &desk, "asked again by itself");
+}
+
+/// A click on Update is the only act a refresh needs: over a logged-in
+/// mock world whose tabs were never fetched, the list holds no item, and
+/// as the round lands its items are drawn, the list
+/// being what the program answers at the round's end.
+#[test]
+fn a_click_on_update_fills_the_list_with_no_other_act() {
+    let scratch = harness::scratch("fills");
+    let base = scratch.0.clone();
+    let _daemon = harness::daemon(&base, &[]);
+    harness::logged_in(&base, "alice");
+    let desk = harness::start_clicking(harness::exe(), &base, "alice", &["--league", "Standard"]);
+    let mut page = Page::blank(&harness::profile_of(&scratch));
+    size(&mut page, 1000, 600);
+    page.navigate(&desk.url);
+    let counted = "document.getElementById('counted').textContent";
+    page.cdp
+        .until(&format!("{counted} === '0 items' && !{UPDATE}.disabled"));
+    let standing = address(&mut page);
+    page.cdp.click(UPDATE);
+    page.cdp.until(&format!(
+        "{UPDATE}.textContent === 'Update' && document.querySelector('#refresh [data-key=\"report\"]') !== null"
+    ));
+    let document = desk.ask(&json!({ "address": standing }));
+    let items = document["body"]["drawn"]["items"]
+        .as_u64()
+        .expect("a count");
+    assert!(items > 1, "the round fetched items: {document}");
+    page.cdp.until(&format!("{counted} === '{items} items'"));
+    assert_eq!(address(&mut page), standing, "no act was made");
+    shows_the_answer(&mut page, &desk, "the round's end");
+}
+
+/// What a click was refused for stands under the bar until the next
+/// click, whatever the page reads meanwhile, and as the very node it was,
+/// so a selection in the lines outlives each reading. That the program did
+/// not answer a reading is said until it answers one.
+#[test]
+fn a_clicks_refusal_outlives_the_readings_and_no_answer_is_said_until_one_comes() {
+    let (_scratch, desk, mut page) = opened_holding("refusal", &[], 1000, 600);
+    page.cdp.until(&format!("!{UPDATE}.disabled"));
+    page.cdp.eval(COUNT_STARTS);
+    page.cdp.hold("*/update");
+    page.expects_wrong("409 (Conflict)");
+    page.cdp.click(UPDATE);
+    let click = held_round(&mut page, &desk, "POST", "update");
+    page.cdp.let_go(&click);
+    page.cdp.until(&format!("{REFRESH_DRAWN}.length === 1"));
+    let refused = page.cdp.eval(REFRESH_DRAWN);
+    assert_eq!(refused[0][0], "refused", "{refused}");
+    page.cdp.eval(
+        "window.line = document.querySelector('#refresh > div'); \
+         getSelection().selectAllChildren(window.line); true",
+    );
+
+    let asked = rounds_asked(&mut page);
+    let reading = held_round(&mut page, &desk, "GET", "update");
+    page.cdp.let_go(&reading);
+    after_answer(&mut page, asked);
+    assert_eq!(
+        page.cdp.eval(
+            "[window.line === document.querySelector('#refresh > div'), getSelection().toString()]"
+        ),
+        json!([true, refused[0][1]]),
+        "a reading touched the refusal"
+    );
+
+    page.expects_wrong("ERR_CONNECTION_RESET");
+    let reading = held_round(&mut page, &desk, "GET", "update");
+    page.cdp.fail(&reading, "ConnectionReset");
+    page.cdp.until(&format!(
+        "{REFRESH_DRAWN}[0][1] !== {}",
+        json!(refused[0][1])
+    ));
+    let reading = held_round(&mut page, &desk, "GET", "update");
+    page.cdp.let_go(&reading);
+    page.cdp.until(&format!("{REFRESH_DRAWN}.length === 0"));
 }

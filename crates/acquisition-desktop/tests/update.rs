@@ -37,9 +37,31 @@ fn read(desk: &Desktop) -> Value {
     said
 }
 
+/// A route's status and what it says: of a round's answer the round, `{}`
+/// where it names none, its next reading held to the program's rule (the
+/// round's own while it is open, else five seconds); of a refusal the
+/// whole.
 fn answer(reply: harness::Reply) -> (u16, Value) {
-    let said = serde_json::from_str(&reply.body).unwrap_or_else(|e| panic!("{e}: {}", reply.body));
-    (reply.status, said)
+    let mut said: Value =
+        serde_json::from_str(&reply.body).unwrap_or_else(|e| panic!("{e}: {}", reply.body));
+    if reply.status != 200 {
+        return (reply.status, said);
+    }
+    let round = said["round"].take();
+    let again = match &round["again"] {
+        Value::Null => json!(5),
+        own => own.clone(),
+    };
+    assert_eq!(said["again"], again, "{round}");
+    let round = if round.is_null() { json!({}) } else { round };
+    (reply.status, round)
+}
+
+/// The basis the store stands at, as a reading says it.
+fn basis(desk: &Desktop) -> Value {
+    let said: Value = serde_json::from_str(&desk.get("update").body).expect("JSON");
+    assert!(said["basis"].is_object(), "{said}");
+    said["basis"].clone()
 }
 
 /// A refusal as the page reads it: a failing status, its kind and its
@@ -72,8 +94,8 @@ fn state(base: &Path, id: u64) -> String {
 /// open, its job named; a second click while that round is open starts
 /// nothing and answers the same round, as a terminal runs one command at
 /// a time; readings, one a request, come to the round's end, no fault,
-/// and the job succeeded in the daemon. Before the click the round is
-/// `{}`, and a round that is over reads the same end again. The
+/// and the job succeeded in the daemon. Before the click there is no
+/// round, and one that is over reads the same end again. The
 /// document's keys, their order and its interval are the verbs' golden's
 /// (C122).
 #[test]
@@ -251,7 +273,9 @@ fn stop_of_a_refresh_that_just_ended_answers_its_end() {
 /// refresh): a program asked everything but Update, its round read, its
 /// asks answered, a Stop of a job it never started refused and bodies
 /// that are no click refused, reaches no daemon, and none appears in its
-/// world.
+/// world. What it does say is that a basis moved (C16, the one feed
+/// line): each reading says the basis an ask answers, and another once a
+/// response lands by another handle, which the next ask then answers.
 #[test]
 fn a_window_never_clicked_reaches_no_daemon() {
     let scratch = harness::scratch("unclick");
@@ -267,6 +291,12 @@ fn a_window_never_clicked_reaches_no_daemon() {
     let asked =
         desk.ask(&json!({ "address": address_of(&desk), "rows": { "at": "pick", "count": 40 } }));
     assert!(asked["address"].is_string(), "{asked}");
+    let before = basis(&desk);
+    assert_eq!(asked["basis"], before);
+    harness::land_bulk(&base.join("store"), "b0000", "Landed");
+    assert_ne!(basis(&desk), before, "a response landed");
+    let asked = desk.ask(&json!({ "address": address_of(&desk) }));
+    assert_eq!(asked["basis"], basis(&desk));
     assert_eq!(
         refused(&stop(&desk, 1), "refused"),
         "this window is not refreshing as job 1: nothing was stopped"

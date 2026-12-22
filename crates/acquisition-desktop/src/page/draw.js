@@ -15,9 +15,16 @@
 // its refusal under the line of the input it names and dims the rows the
 // page keeps. What a list says of itself is one notice over it, out of
 // what scrolls: the store's own sentence where the document has one, then a
-// drawn list's sentences or the one a refusal carries. The list's rows are held under one key and let go when an
-// answer carries another; a row the answer reveals is scrolled into view
-// only where it is out of view.
+// drawn list's sentences or the one a refusal carries. The list's rows are
+// held under one key, and an answer that carries another lets go those it
+// does not draw; a row the answer reveals is scrolled into view
+// only where it is out of view, and nothing else moves the list.
+//
+// An answer may come with no act of the person's, as a refresh lands, so
+// what it does not change is not touched (`kept`): a row, the heads,
+// the card, the notice or the leagues drawn from an equal part of a
+// document stay the nodes they were. A press and its release fall on one
+// node, and a selection, a focus or the art in one stays.
 //
 // The stat section's groups, stats and inputs are each built once and
 // held by the key or the name the document gives them, for as long as a
@@ -54,8 +61,9 @@ const Drawer = (() => {
   };
   const leagueWords = (league) => `${league.name} (${league.realm})`;
 
-  // the card drawn, as its document gave it
-  let cardDrawn = null;
+  // what each node drawn whole from a part of a document was drawn from,
+  // as text
+  let drawnFrom = new WeakMap();
   // the list's key, and the rows held under it, by their index
   let key = null;
   let rows = 0;
@@ -74,6 +82,15 @@ const Drawer = (() => {
   // built, by their keys
   let search = null;
   const tabs = new Map();
+
+  // whether `el` was last drawn from a part equal to `part`, which it is
+  // taken as drawn from now on
+  function kept(el, part) {
+    const text = JSON.stringify(part);
+    if (drawnFrom.get(el) === text) return true;
+    drawnFrom.set(el, text);
+    return false;
+  }
 
   function rowHeight() {
     return parseFloat(getComputedStyle($('list')).getPropertyValue('--row')) || 22;
@@ -97,8 +114,7 @@ const Drawer = (() => {
 
   function bar(doc) {
     const select = $('league');
-    const listed = doc.leagues.map(leagueWords).join('\n');
-    if (select.dataset.listed !== listed || select.options.length === 0) {
+    if (!kept(select, doc.leagues.map(leagueWords))) {
       select.replaceChildren();
       const none = make('option', null, 'Choose a league');
       none.disabled = true;
@@ -109,11 +125,10 @@ const Drawer = (() => {
         option.dataset.name = league.name;
         select.append(option);
       }
-      select.dataset.listed = listed;
     }
-    const shown = doc.leagues.findIndex((league) => league.shown);
-    select.selectedIndex = shown + 1;
-    $('by').value = doc.by;
+    const shown = doc.leagues.findIndex((league) => league.shown) + 1;
+    if (select.selectedIndex !== shown) select.selectedIndex = shown;
+    if ($('by').value !== doc.by) $('by').value = doc.by;
     searches(doc);
   }
 
@@ -164,9 +179,9 @@ const Drawer = (() => {
     $('spacer').style.height = '0px';
     $('list').scrollTop = 0;
     for (const old of $('heads').querySelectorAll(':scope > .head')) old.remove();
-    $('card').replaceChildren();
+    drawnFrom.delete($('heads'));
+    card(null);
     delete $('card').dataset.frame;
-    cardDrawn = null;
     $('counted').textContent = '';
     $('query').textContent = '';
     says([]);
@@ -477,6 +492,7 @@ const Drawer = (() => {
       columns = finder('value', 'Add a column');
       into.append(columns);
     }
+    if (kept(into, drawn)) return;
     $('list').style.setProperty('--rest', String(Math.max(0, drawn.length - 2)));
     for (const old of into.querySelectorAll(':scope > .head')) old.remove();
     columns.before(...drawn.map((column) => {
@@ -496,10 +512,11 @@ const Drawer = (() => {
   }
 
   function row(drawn) {
+    const { row: at, depth } = drawn.head ?? drawn.item;
     const el = make('div');
-    el.dataset.row = String(drawn.row);
-    el.style.top = `${drawn.row * rowHeight()}px`;
-    el.style.setProperty('--depth', String(drawn.depth));
+    el.dataset.row = String(at);
+    el.style.top = `${at * rowHeight()}px`;
+    el.style.setProperty('--depth', String(depth));
     if (drawn.head) {
       const head = drawn.head;
       el.className = 'row place';
@@ -526,6 +543,7 @@ const Drawer = (() => {
 
   // what the list says of itself, a sentence a paragraph: none hides it
   function says(sentences) {
+    if (kept($('says'), sentences)) return;
     $('says').replaceChildren(...sentences.map((sentence) => make('p', null, sentence)));
     $('says').hidden = sentences.length === 0;
   }
@@ -544,13 +562,15 @@ const Drawer = (() => {
     if (body.drawn) says([...notice, ...body.drawn.says]);
     if (body === 'choose') {
       const head = doc.notice ?? 'Choose a league:';
-      $('choose').replaceChildren(make('p', null, head), ...doc.leagues.map((league) => {
-        const button = make('button', null, leagueWords(league));
-        button.type = 'button';
-        button.dataset.realm = league.realm;
-        button.dataset.name = league.name;
-        return button;
-      }));
+      if (!kept($('choose'), [head, doc.leagues])) {
+        $('choose').replaceChildren(make('p', null, head), ...doc.leagues.map((league) => {
+          const button = make('button', null, leagueWords(league));
+          button.type = 'button';
+          button.dataset.realm = league.realm;
+          button.dataset.name = league.name;
+          return button;
+        }));
+      }
       for (const el of held.values()) el.remove();
       held.clear();
       key = null;
@@ -560,20 +580,27 @@ const Drawer = (() => {
     const drawn = body.drawn;
     const listed = drawn.list;
     const container = $('body');
-    if (listed.key !== key) {
-      for (const el of held.values()) el.remove();
-      held.clear();
-      key = listed.key;
-    }
+    const another = listed.key !== key;
+    key = listed.key;
     rows = listed.rows;
     $('spacer').style.height = `${listed.rows * rowHeight()}px`;
+    const drawnNow = new Set();
     for (const one of listed.drawn) {
-      const tagged = one.head ? { row: one.head.row, depth: one.head.depth, head: one.head }
-        : { row: one.item.row, depth: one.item.depth, item: one.item };
-      const el = row(tagged);
-      const before = held.get(tagged.row);
+      const at = (one.head ?? one.item).row;
+      drawnNow.add(at);
+      const before = held.get(at);
+      if (before && kept(before, one)) continue;
+      const el = row(one);
+      kept(el, one);
       if (before) before.replaceWith(el); else container.append(el);
-      held.set(tagged.row, el);
+      held.set(at, el);
+    }
+    if (another) {
+      for (const [at, el] of held) {
+        if (drawnNow.has(at)) continue;
+        el.remove();
+        held.delete(at);
+      }
     }
     for (const el of held.values()) {
       el.classList.toggle('picked', drawn.pick !== undefined && el.dataset.id === drawn.pick);
@@ -600,27 +627,17 @@ const Drawer = (() => {
     }
   }
 
-  // the card: the head coloured by the item's frame, its art once it has
-  // loaded, then the panel's blocks in the document's order, each line
-  // by its kind. A card the page holds drawn is kept, so its art is not
-  // asked for again with each answer.
-  function card(doc) {
+  // the card `card`, or none: the head coloured by the item's frame, its
+  // art once it has loaded, then the panel's blocks in the document's
+  // order, each line by its kind. A card the page holds drawn is kept, so
+  // its art is not asked for again with each answer.
+  function card(card) {
     const into = $('card');
-    if (doc.body === 'choose') {
-      into.replaceChildren();
-      cardDrawn = null;
-      return;
-    }
-    if (!doc.body.drawn) return;
-    const card = doc.body.drawn.card;
+    if (kept(into, card)) return;
     if (!card) {
       into.replaceChildren();
-      cardDrawn = null;
       return;
     }
-    const drawn = JSON.stringify(card);
-    if (drawn === cardDrawn) return;
-    cardDrawn = drawn;
     const parts = card.name.map((line) => make('h2', 'name', line));
     if (card.frame) into.dataset.frame = card.frame; else delete into.dataset.frame;
     if (card.icon) {
@@ -654,7 +671,7 @@ const Drawer = (() => {
       $('query').textContent = '';
     } else if (drawn) {
       $('counted').textContent = `${drawn.items} item${drawn.items === 1 ? '' : 's'}`;
-      $('query').textContent = drawn.query;
+      if ($('query').textContent !== drawn.query) $('query').textContent = drawn.query;
     }
   }
 
@@ -664,12 +681,19 @@ const Drawer = (() => {
         letGo();
         search = doc.search;
       }
-      bar(doc);
-      form(doc, editing);
-      heads(doc);
-      list(doc);
-      card(doc);
-      status(doc);
+      try {
+        bar(doc);
+        form(doc, editing);
+        heads(doc);
+        list(doc);
+        // a refused form keeps the card, as it keeps the rows
+        if (!doc.body.refused) card(doc.body.drawn?.card ?? null);
+        status(doc);
+      } catch (e) {
+        // not drawn whole: no node is known to be what it was drawn from
+        drawnFrom = new WeakMap();
+        throw e;
+      }
     },
     // what went wrong with the last ask, in its words, and beside them the
     // control that asks again (Try again); neither once one lands
@@ -711,10 +735,11 @@ const Drawer = (() => {
       }
       box.remove();
     },
-    // whether every row from `first` to `last` the list has is held
-    holds(first, last) {
+    // whether every row the list has in the view is held
+    shows() {
       if (key === null) return true;
-      for (let at = Math.max(0, first); at <= Math.min(last, rows - 1); at += 1) {
+      const { first, shown } = view();
+      for (let at = Math.max(0, first); at <= Math.min(first + shown, rows) - 1; at += 1) {
         if (!held.has(at)) return false;
       }
       return true;

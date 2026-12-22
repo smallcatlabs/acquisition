@@ -87,21 +87,9 @@ pub fn world_with(tag: &str, cards: &[Value]) -> Scratch {
         .as_array_mut()
         .expect("the listing's tabs")
         .push(json!({ "id": BULK_TAB, "name": BULK_NAME, "type": "PremiumStash", "index": 6 }));
-    let items: Vec<Value> = (0..BULK)
-        .map(|n| {
-            json!({ "id": format!("b{n:04}"), "name": format!("Bulk {n:04}"), "typeLine": "Iron Ring",
-                    "baseType": "Iron Ring", "rarity": "Rare", "frameTypeId": 2, "identified": true,
-                    "ilvl": 60 + n % 25, "x": n % 24, "y": n / 24 })
-        })
-        .collect();
     alice.responses.push(seeded::Response {
-        endpoint: Endpoint::Stash {
-            realm: seeded::PC.into(),
-            league: seeded::STANDARD.into(),
-            id: BULK_TAB.into(),
-            sub: None,
-        },
-        body: json!({ "stash": { "id": BULK_TAB, "name": BULK_NAME, "type": "PremiumStash", "items": items } }),
+        endpoint: bulk_endpoint(),
+        body: bulk_body(None),
         age: 0,
     });
     if !cards.is_empty() {
@@ -133,6 +121,50 @@ pub fn world_with(tag: &str, cards: &[Value]) -> Scratch {
     }
     owner.write(&scratch.0, now() - 3600);
     scratch
+}
+
+fn bulk_endpoint() -> Endpoint {
+    Endpoint::Stash {
+        realm: seeded::PC.into(),
+        league: seeded::STANDARD.into(),
+        id: BULK_TAB.into(),
+        sub: None,
+    }
+}
+
+/// The long tab's response, one item of it named otherwise where `named`
+/// names one, by its id.
+fn bulk_body(named: Option<(&str, &str)>) -> Value {
+    let items: Vec<Value> = (0..BULK)
+        .map(|n| {
+            let id = format!("b{n:04}");
+            let name = match named {
+                Some((one, name)) if one == id => name.to_string(),
+                _ => format!("Bulk {n:04}"),
+            };
+            json!({ "id": id, "name": name, "typeLine": "Iron Ring",
+                    "baseType": "Iron Ring", "rarity": "Rare", "frameTypeId": 2, "identified": true,
+                    "ilvl": 60 + n % 25, "x": n % 24, "y": n / 24 })
+        })
+        .collect();
+    json!({ "stash": { "id": BULK_TAB, "name": BULK_NAME, "type": "PremiumStash", "items": items } })
+}
+
+/// The long tab of [`world`] fetched again now, by a handle that is not
+/// the window's, as a daemon lands it: the item `id` is named `name`, and
+/// every other is as the world wrote it.
+pub fn land_bulk(world: &Path, id: &str, name: &str) {
+    let facts = acquisition_store::index::account_path(&world.join("mock"), ACCOUNT);
+    acquisition_store::FactsWriter::open(&facts)
+        .expect("the account's facts")
+        .record(
+            &bulk_endpoint(),
+            &json!({ "realm": seeded::PC, "league": seeded::STANDARD }),
+            200,
+            &bulk_body(Some((id, name))),
+            now(),
+        )
+        .expect("landing the long tab");
 }
 
 /// `acq-desktop` with `args` over the world at `world`, under the one

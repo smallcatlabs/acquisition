@@ -18,11 +18,6 @@
     return atPick ? { at: 'pick', count } : { at: { row: Math.max(0, first - shown - 1) }, count };
   }
 
-  function scrolled() {
-    const { first, shown } = Drawer.view();
-    if (!Drawer.holds(first, first + shown - 1)) Asker.rows();
-  }
-
   const typed = (event) => {
     const input = event.target.dataset.input;
     if (input !== undefined) Asker.on({ edit: { input, text: event.target.value } });
@@ -156,8 +151,8 @@
     Asker.on({ move: moves[event.key] });
   });
 
-  list.addEventListener('scroll', scrolled);
-  window.addEventListener('resize', scrolled);
+  list.addEventListener('scroll', () => Asker.viewed());
+  window.addEventListener('resize', () => Asker.viewed());
 
   Asker.start(wanted);
 })();
