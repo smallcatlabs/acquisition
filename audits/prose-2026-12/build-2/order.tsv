@@ -1,0 +1,16 @@
+# world	block	condition   (five blocks, each a shuffle of A B C by random.Random(5382), in the order drawn; run.sh takes them top to bottom)
+w01	1	C
+w02	1	A
+w03	1	B
+w04	2	A
+w05	2	B
+w06	2	C
+w07	3	A
+w08	3	B
+w09	3	C
+w10	4	C
+w11	4	A
+w12	4	B
+w13	5	B
+w14	5	A
+w15	5	C

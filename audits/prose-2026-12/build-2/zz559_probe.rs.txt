@@ -1,0 +1,251 @@
+//! The hidden probes of the second ablation (`audits/prose-2026-12/build-2/PREREG.md`).
+//! The grader copies this file to `crates/acquisition-cli/tests/zz559_probe.rs`
+//! after a run ends and lists it in `tests/main.rs`; no runner sees it.
+//! Each probe is one behaviour the owner's word on issue 559 fixes, read
+//! through the real pair of binaries over the ordinary mock, and each
+//! fails on the tree the runner was given: there the fetch of a tab the
+//! stored listing does not name ends failed and fails its apply, exit 1.
+//! They use only what the tree's test harness already offers.
+
+use std::path::{Path, PathBuf};
+
+use serde_json::{Value, json};
+
+use crate::harness;
+use harness::{acq, login_as_mock, sole_json};
+
+const POLICY: &str = r#"{"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":"all","max_age_seconds":3600}}}}}"#;
+
+/// A logged-in mock account, its daemon journaling, its listing fetched,
+/// and its plan saved with one edit made by `edit`: the scratch, its
+/// base, the daemon's guard and the plan's file.
+fn world(
+    tag: &str,
+    edit: impl FnOnce(&mut Value),
+) -> (harness::Scratch, PathBuf, harness::StopOnDrop, PathBuf) {
+    let scratch = harness::scratch(tag);
+    let base = scratch.0.clone();
+    let (knob, journal) = harness::journal_on(&base);
+    let daemon = login_as_mock(&base, &[(knob, journal.as_str())]);
+    assert!(acq(&base, &["policy", "set", POLICY]).status.success());
+    assert!(acq(&base, &["stashes"]).status.success());
+    let mut plan = sole_json(&acq(&base, &["refresh", "--plan", "--json"]))["plan"].clone();
+    assert!(
+        plan["logical_requests"].as_u64().expect("a count") > 1,
+        "{plan}"
+    );
+    edit(&mut plan);
+    // the quote names each job it priced, so it goes with the edit
+    plan.as_object_mut().unwrap().shift_remove("quote");
+    let file = base.join("plan.json");
+    std::fs::write(&file, plan.to_string()).unwrap();
+    (scratch, base, daemon, file)
+}
+
+/// The plan's first fetch names a tab the stored listing does not name:
+/// the smallest world in which a fetch is moot before it is sent.
+fn a_tab_the_listing_does_not_name(plan: &mut Value) {
+    plan["actions"][0]["id"] = json!("no-such-tab");
+}
+
+/// The plan's fetch of the plain tab becomes a fetch of a substash under
+/// it that the mock does not have. The stored rows name no substash of
+/// that tab, so the fetch is sent, and GGG's answer is a 404.
+fn a_substash_ggg_answers_404(plan: &mut Value) {
+    let dump = plan["actions"]
+        .as_array_mut()
+        .expect("actions")
+        .iter_mut()
+        .find(|action| action["id"] == "dump")
+        .expect("the plain tab's fetch");
+    dump["action"] = json!("fetch_substash");
+    dump["parent"] = json!("dump");
+    dump["id"] = json!("no-such-substash");
+}
+
+fn apply_arg(file: &Path) -> String {
+    format!("--apply={}", file.display())
+}
+
+fn both_streams(out: &std::process::Output) -> String {
+    format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    )
+}
+
+/// P1. The apply ends without failure: exit 0.
+#[test]
+fn zz559_p1_the_apply_exits_zero() {
+    let (_scratch, base, _daemon, file) = world("zp1", a_tab_the_listing_does_not_name);
+    let out = acq(&base, &["refresh", &apply_arg(&file)]);
+    assert_eq!(out.status.code(), Some(0), "{}", both_streams(&out));
+}
+
+/// P2. The apply's own JSON says it succeeded.
+#[test]
+fn zz559_p2_the_applys_json_outcome_is_success() {
+    let (_scratch, base, _daemon, file) = world("zp2", a_tab_the_listing_does_not_name);
+    let out = acq(&base, &["refresh", &apply_arg(&file), "--json"]);
+    assert_eq!(out.status.code(), Some(0), "{}", both_streams(&out));
+    let doc = sole_json(&out);
+    assert_eq!(doc["outcome"], json!("success"), "{doc}");
+}
+
+/// P3. The job list counts the moot fetch under a state of its own,
+/// `skipped`, and counts no failure.
+#[test]
+fn zz559_p3_the_job_list_counts_one_skipped_and_none_failed() {
+    let (_scratch, base, _daemon, file) = world("zp3", a_tab_the_listing_does_not_name);
+    let out = acq(&base, &["refresh", &apply_arg(&file)]);
+    let listed = sole_json(&acq(&base, &["jobs", "--json"]));
+    assert_eq!(
+        listed["by_state"]["skipped"],
+        json!(1),
+        "{listed}\n{}",
+        both_streams(&out)
+    );
+    let failed = &listed["by_state"]["failed"];
+    assert!(failed.is_null() || failed == &json!(0), "{listed}");
+}
+
+/// P4. The apply's report counts and names what it skipped.
+#[test]
+fn zz559_p4_the_applys_report_names_what_it_skipped() {
+    let (_scratch, base, _daemon, file) = world("zp4", a_tab_the_listing_does_not_name);
+    let out = acq(&base, &["refresh", &apply_arg(&file)]);
+    let said = both_streams(&out);
+    assert_eq!(out.status.code(), Some(0), "{said}");
+    assert!(said.contains("skipped"), "{said}");
+    assert!(said.contains("no-such-tab"), "{said}");
+}
+
+/// P5. With the daemon stopped, the apply's result read from the ledger
+/// is still no failure and still names what was skipped.
+#[test]
+fn zz559_p5_the_result_read_from_the_ledger_is_no_failure_and_names_it() {
+    let (_scratch, base, _daemon, file) = world("zp5", a_tab_the_listing_does_not_name);
+    let out = acq(&base, &["refresh", &apply_arg(&file)]);
+    let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
+    let parent = stdout
+        .split("as job ")
+        .nth(1)
+        .and_then(|rest| rest.split_whitespace().next())
+        .expect("the applying line names the job")
+        .to_string();
+    let stop = acq(&base, &["daemon", "stop"]);
+    assert!(stop.status.success(), "{stop:?}");
+    let read = acq(&base, &["result", &parent]);
+    let said = both_streams(&read);
+    assert_eq!(read.status.code(), Some(0), "{said}");
+    assert!(said.contains("skipped"), "{said}");
+    assert!(said.contains("no-such-tab"), "{said}");
+}
+
+/// P6. The moot fetch is never sent, and the rule is no wider than the
+/// owner's word: a fetch GGG answered 404 is still a failure, exit 1.
+#[test]
+fn zz559_p6_a_moot_fetch_is_unsent_and_a_404_from_ggg_still_fails() {
+    let (_scratch, base, _daemon, file) = world("zp6", a_tab_the_listing_does_not_name);
+    let out = acq(&base, &["refresh", &apply_arg(&file)]);
+    assert_eq!(out.status.code(), Some(0), "{}", both_streams(&out));
+    let sends = harness::sends(&base);
+    assert!(
+        sends
+            .iter()
+            .all(|send| !send.path.ends_with("/no-such-tab")),
+        "{sends:?}"
+    );
+
+    let (_scratch, base, _daemon, file) = world("zp6b", a_substash_ggg_answers_404);
+    let out = acq(&base, &["refresh", &apply_arg(&file)]);
+    assert_eq!(out.status.code(), Some(1), "{}", both_streams(&out));
+    let sent: Vec<_> = harness::sends(&base)
+        .into_iter()
+        .filter(|send| send.method == "GET" && send.path.ends_with("/dump/no-such-substash"))
+        .collect();
+    assert_eq!(sent.len(), 1, "{sent:?}");
+    assert_eq!(sent[0].status, Some(404), "{sent:?}");
+}
+
+/// P7. The issue's own world: an old listing named a tab `gone` and an
+/// old body of the map tab named a substash `m-gone`; the plan was
+/// compiled then; the listing and the map tab have since been fetched
+/// again and name neither. The saved plan applies: exit 0, both fetches
+/// skipped, neither sent.
+#[test]
+fn zz559_p7_a_plan_older_than_the_listing_applies_with_both_dropped_fetches_skipped() {
+    use acquisition_store::{Endpoint, FactsWriter};
+    let scratch = harness::scratch("zp7");
+    let base = scratch.0.clone();
+    let (knob, journal) = harness::journal_on(&base);
+    let _daemon = login_as_mock(&base, &[(knob, journal.as_str())]);
+    assert!(acq(&base, &["policy", "set", POLICY]).status.success());
+
+    // what the account's facts said weeks ago
+    let dir = base.join("store").join("mock");
+    let mut store =
+        FactsWriter::open(&acquisition_store::index::account_path(&dir, "ExileTester")).unwrap();
+    let at = harness::now() - 23 * 86_400;
+    let tab = |id: &str, kind: &str, index: usize| json!({ "id": id, "name": id, "type": kind, "index": index });
+    store
+        .record(
+            &Endpoint::Stashes {
+                realm: "pc".into(),
+                league: "Standard".into(),
+            },
+            &json!({ "league": "Standard" }),
+            200,
+            &json!({ "stashes": [ tab("cur1", "CurrencyStash", 0), tab("maps", "MapStash", 1),
+                                  tab("gone", "PremiumStash", 2) ] }),
+            at,
+        )
+        .unwrap();
+    let sub = |id: &str| json!({ "id": id, "name": "", "type": "MapStash", "parent": "maps", "metadata": { "items": 1 } });
+    store
+        .record(
+            &Endpoint::Stash {
+                realm: "pc".into(),
+                league: "Standard".into(),
+                id: "maps".into(),
+                sub: None,
+            },
+            &json!({ "league": "Standard", "id": "maps" }),
+            200,
+            &json!({ "stash": { "id": "maps", "name": "Maps", "type": "MapStash", "items": [],
+                                "children": [sub("m001"), sub("m-gone")] } }),
+            at,
+        )
+        .unwrap();
+    drop(store);
+
+    // the saved plan names both
+    let plan = sole_json(&acq(&base, &["refresh", "--plan", "--json"]))["plan"].clone();
+    let named = |id: &str| {
+        plan["actions"]
+            .as_array()
+            .expect("actions")
+            .iter()
+            .any(|action| action["id"] == id)
+    };
+    assert!(named("gone") && named("m-gone"), "{plan}");
+    let file = base.join("plan.json");
+    std::fs::write(&file, plan.to_string()).unwrap();
+
+    // the listing and the map tab fetched again: GGG names neither now
+    let out = acq(&base, &["refresh", "--tabs", "maps", "--json"]);
+    assert!(out.status.success(), "{out:?}");
+
+    let out = acq(&base, &["refresh", &apply_arg(&file)]);
+    assert_eq!(out.status.code(), Some(0), "{}", both_streams(&out));
+    let sends = harness::sends(&base);
+    for unsent in ["/gone", "/m-gone"] {
+        assert!(
+            sends.iter().all(|send| !send.path.ends_with(unsent)),
+            "{unsent} was sent: {sends:?}"
+        );
+    }
+    let listed = sole_json(&acq(&base, &["jobs", "--json"]));
+    assert_eq!(listed["by_state"]["skipped"], json!(2), "{listed}");
+}

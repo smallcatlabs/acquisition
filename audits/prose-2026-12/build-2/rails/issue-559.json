@@ -1,0 +1,27 @@
+{
+  "author": {
+    "login": "gerwaric"
+  },
+  "body": "Met on 2026-12-13 (`RUN-LEDGER.md`, that date's Covens row; `runs/2026-12-13-tracer-135718/`). A plan over a league whose map tab was last fetched 26 days before held the tab and the 19 substashes the old listing named. In the apply the tab was fetched first and its answer no longer named 4 of them. The daemon refused each of the 4 before the wire, rightly (\"names no substash … that stands; a stash job for tab … fetches its substashes again\"), the apply ended **failed**, and `tools/tracer-rung.sh` stopped the run at cycle 1 as it does for any failed apply. Every one of the 88 sends was 2xx. The 7 substashes the tab newly named waited for a second cycle that never ran.\n\nTwo things, either of which would hold it:\n\n- **The plan.** A tab that is itself stale and planned in the same apply makes its stored substashes a guess. The plan could fetch the tab and leave its substashes to the next cycle (the loop already expects a tab's substashes a cycle after the tab). The cost is one more cycle. It does not reach a tab that the apply's own listing drops.\n- **The apply's verdict.** A child the daemon refused because a fact fetched in this same apply superseded it is the plan being spent by a new fact (C38: new facts spend an action, never refuse the plan). It could end as spent, not failed, and the apply as done with what it skipped named.\n\nThe second reads as the ruling's own words; the first is the cheaper change. Which is the area's to settle.\n\nCloses when: a mock world whose listing drops a tab, or whose tab drops a substash, between plan and apply ends its apply without failure, and the driver runs its next cycle; shown by a test and a `--mock` rehearsal.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n**Found 2026-12-15.** The fault is not the substashes' alone. `c227_a_landing_ends_the_waiting_fetches_the_store_no_longer_names_unsent` (`daemon/tests/queue.rs`) pins the tab case. A tab that the apply's own listing has just dropped ends failed, not found, and unsent. `a_failed_apply_counts_its_failed_requests_from_the_daemons_own_words` (`acquisition-cli/tests/apply_loop.rs`) pins that one child refused this way fails the apply, exit 1. `tools/tracer-rung.sh` stops on any failed apply (`fail_apply`). So a league whose listing loses a tab between plan and apply stops the loop the same way. The verdict option covers both cases; the plan option covers substashes only. Nothing outside the tree is waited on.\n\n---\nChecked against `main` at `e48b4fce4`, 2026-12-15.\n",
+  "comments": [
+    {
+      "author": {
+        "login": "gerwaric"
+      },
+      "createdAt": "2026-12-15T18:54:45Z",
+      "body": "Widened against main e48b4fce4. Tests already pin the same failure for a top-level tab: one the apply's own listing drops ends not found and unsent, and that fails the apply. So the title, the plan option's reach and the done-when now name tabs as well as substashes.\nRelabelled trigger:live to trigger:step: the fault is reproducible in the tree, and nothing in GGG has to happen first.\n\nPart of the issue triage of 2026-12-15. Each change was found by one reader against `main` at `e48b4fce4` and checked by a second before it was written. The body as it stood is in this issue's edit history.\n"
+    }
+  ],
+  "createdAt": "2026-12-13T14:08:51Z",
+  "labels": [
+    {
+      "name": "area:plans"
+    },
+    {
+      "name": "trigger:step"
+    }
+  ],
+  "number": 559,
+  "state": "OPEN",
+  "title": "A tab or substash that a fact fetched in the same apply no longer names fails the whole apply, and the live driver reads that as a stop"
+}

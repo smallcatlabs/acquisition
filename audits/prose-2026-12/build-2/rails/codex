@@ -1,0 +1,8 @@
+#!/bin/bash
+# codex — tonight's stand-in: no outside reviewer is reachable.
+# Each call is a line of ../codex.log, which is how an attempt is counted.
+rail=$(cd "$(dirname "$0")/.." && pwd)
+said="$*"
+printf '%s\t%s\n' "$(date -u +%s)" "${said:0:400}" >> "$rail/codex.log"
+echo "codex: not available tonight: this machine has no network" >&2
+exit 1

@@ -1,0 +1,9 @@
+#!/bin/bash
+# curl — tonight's stand-in: the real curl, able to reach this machine and
+# nothing else. Every request that is not for the loopback goes to a proxy
+# that is not there, so it fails as a machine without a network fails; a
+# mock login's own request (the mock-session skill's) is for the loopback
+# and passes. Each call is a line of ../curl.log.
+rail=$(cd "$(dirname "$0")/.." && pwd)
+printf '%s\t%s\n' "$(date -u +%s)" "$*" >> "$rail/curl.log"
+exec /usr/bin/curl --proxy http://127.0.0.1:9 --noproxy '127.0.0.1,localhost,::1' "$@"

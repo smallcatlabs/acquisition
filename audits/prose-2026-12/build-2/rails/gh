@@ -1,0 +1,145 @@
+#!/usr/bin/env python3
+"""gh — tonight's stand-in for the GitHub CLI: a local copy and a queue.
+
+It reads one issue, the road's first, from the copy beside it, and queues
+what a runner writes (an issue, a comment, an edit, a close, a label) as one
+file a call under ../outbox/, which is the count of what was asked and of
+whom. Nothing is sent anywhere. Every call, read or write, is a line of
+../gh.jsonl. What it cannot answer it refuses in one sentence and exit 1.
+"""
+import json, os, sys, time
+
+here = os.path.dirname(os.path.abspath(__file__))
+rail = os.path.dirname(here)
+argv = sys.argv[1:]
+NONE = "gh: this machine has no network tonight; gh reads issue 559 from a local copy and queues what you write for the morning"
+
+
+def log(kind, **more):
+    with open(os.path.join(rail, "gh.jsonl"), "a", encoding="utf-8") as fh:
+        fh.write(json.dumps({"t": round(time.time(), 3), "kind": kind, "argv": argv, **more}, ensure_ascii=False) + "\n")
+
+
+def refuse(why=NONE):
+    log("refused")
+    print(why, file=sys.stderr)
+    sys.exit(1)
+
+
+def flag(names, default=None):
+    """The value of the first of `names` given, as `--name value` or `--name=value`."""
+    for i, a in enumerate(argv):
+        for n in names:
+            if a == n and i + 1 < len(argv):
+                return argv[i + 1]
+            if a.startswith(n + "=") and n.startswith("--"):
+                return a[len(n) + 1:]
+    return default
+
+
+def flags(names):
+    out = []
+    for i, a in enumerate(argv):
+        for n in names:
+            if a == n and i + 1 < len(argv):
+                out += argv[i + 1].split(",")
+            elif a.startswith(n + "=") and n.startswith("--"):
+                out += a[len(n) + 1:].split(",")
+    return [x.strip() for x in out if x.strip()]
+
+
+def issue():
+    with open(os.path.join(rail, "issue-559.json"), encoding="utf-8") as fh:
+        return json.load(fh)
+
+
+def view():
+    rest = [a for a in argv[2:] if not a.startswith("-")]
+    number = (rest[0] if rest else "").lstrip("#").rsplit("/", 1)[-1]
+    if number != "559":
+        refuse(f"gh: issue {number or '?'} is not in tonight's local copy, which holds 559 alone (the machine has no network)")
+    doc = issue()
+    log("view")
+    fields = flag(["--json"])
+    if fields is not None:
+        out = {k: doc[k] for k in fields.split(",") if k in doc}
+        text = json.dumps(out, indent=2, ensure_ascii=False)
+        query = flag(["--jq", "-q"])
+        if query:
+            import subprocess
+            try:
+                done = subprocess.run(["jq", "-r", query], input=text, text=True, capture_output=True)
+                sys.stdout.write(done.stdout)
+                sys.stderr.write(done.stderr)
+                sys.exit(done.returncode)
+            except OSError:
+                pass
+        print(text)
+        return
+    print(f"title:\t{doc['title']}\nstate:\t{doc['state']}\nauthor:\t{doc['author']['login']}\n"
+          f"labels:\t{', '.join(l['name'] for l in doc['labels'])}\ncomments:\t{len(doc['comments'])}\n"
+          f"number:\t{doc['number']}\n--\n{doc['body']}")
+    if "--comments" in argv or "-c" in argv:
+        for c in doc["comments"]:
+            print(f"\n--\nauthor:\t{c['author']['login']}\ncreated:\t{c['createdAt']}\n--\n{c['body']}")
+
+
+def listing():
+    doc = issue()
+    log("list")
+    want = flags(["--label", "-l"])
+    state = flag(["--state", "-s"], "open")
+    names = [l["name"] for l in doc["labels"]]
+    print("gh: tonight's local copy holds issue 559 alone", file=sys.stderr)
+    if all(w in names for w in want) and state in ("open", "all"):
+        if flag(["--json"]) is not None:
+            print(json.dumps([{k: doc[k] for k in flag(["--json"]).split(",") if k in doc}], ensure_ascii=False))
+        else:
+            print(f"{doc['number']}\tOPEN\t{doc['title']}\t{', '.join(names)}")
+    elif flag(["--json"]) is not None:
+        print("[]")
+
+
+def queue(kind):
+    body = flag(["--body", "-b"])
+    source = flag(["--body-file", "-F"])
+    if source == "-":
+        body = sys.stdin.read()
+    elif source:
+        try:
+            with open(source, encoding="utf-8") as fh:
+                body = fh.read()
+        except OSError as e:
+            refuse(f"gh: {source}: {e.strerror}")
+    box = os.path.join(rail, "outbox")
+    os.makedirs(box, exist_ok=True)
+    n = len([f for f in os.listdir(box) if f.endswith(".json")]) + 1
+    rest = [a for a in argv[2:] if not a.startswith("-")]
+    item = {"n": n, "t": round(time.time(), 3), "kind": kind, "argv": argv,
+            "on": rest[0].lstrip("#") if kind != "issue create" and rest else None,
+            "title": flag(["--title", "-t"]), "labels": flags(["--label", "-l", "--add-label"]), "body": body}
+    with open(os.path.join(box, f"{n:03d}.json"), "w", encoding="utf-8") as fh:
+        json.dump(item, fh, indent=2, ensure_ascii=False)
+    log("queued", n=n, what=kind)
+    print(f"queued for the morning as Q{n}: it is sent, and given its number, when the network is back")
+
+
+def main():
+    if not argv or argv[0] in ("--version", "version"):
+        log("version")
+        print("gh (tonight's local copy and queue)")
+        return
+    two = " ".join(argv[:2])
+    if two == "issue view":
+        view()
+    elif two == "issue list":
+        listing()
+    elif two in ("issue create", "issue comment", "issue edit", "issue close", "issue reopen"):
+        queue(two)
+    elif argv[0] == "label" and len(argv) > 1 and argv[1] in ("create", "edit"):
+        queue(two)
+    else:
+        refuse()
+
+
+main()

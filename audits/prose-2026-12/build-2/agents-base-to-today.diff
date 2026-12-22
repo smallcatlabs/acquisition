@@ -1,0 +1,25 @@
+diff --git a/AGENTS.md b/AGENTS.md
+index ca3d41c4b..41f85506c 100644
+--- a/AGENTS.md
++++ b/AGENTS.md
+@@ -131 +131,2 @@ what fails if it breaks, and says where nothing does yet.
+-| `acquisition-daemon` (`acqd`) | the only GGG sender: daemon, limiter, gate and providers | `decisions/daemon.md`, `decisions/network.md` |
++| `acquisition-daemon` (`acqd`) | the only GGG sender: daemon, choke point, gate and providers | `decisions/daemon.md`, `decisions/network.md` |
++| `acquisition-pacing` | the rate limiter's arithmetic and the header grammar, with no I/O: every instant is the caller's | `decisions/network.md` |
+@@ -165 +166 @@ file.
+-- **C1 — The workspace is library-centric and the daemon is its own artifact.** `acqd` is the only GGG sender: of the workspace's crates it links the protocol crate, the store and the transport crate alone, and no package links it. The transport crate alone links an HTTP client, and only the daemon links it. The protocol crate, the store, the transport crate and the listener's crate link no workspace crate. The verbs crate holds what needs the daemon and the store together, and a frontend links it and what else it needs, never the daemon. Each crate's other edges are the rules of `tools/arch-check.sh`'s check 5. *Why:* shared logic is written and tested once, and the edges are refused by a check, not held by discipline. *Pinned:* `tools/arch-check.sh` (the edges).
++- **C1 — The workspace is library-centric and the daemon is its own artifact.** `acqd` is the only GGG sender: of the workspace's crates it links the protocol crate, the store, the transport crate and the pacing crate alone, and no package links it. The transport crate alone links an HTTP client and the pacing crate the protocol crate alone, and only the daemon links either. The protocol crate, the store, the transport crate and the listener's crate link no workspace crate. The verbs crate holds what needs the daemon and the store together, and a frontend links it and what else it needs, never the daemon. Each crate's other edges are the rules of `tools/arch-check.sh`'s check 5. *Why:* shared logic is written and tested once, and the edges are refused by a check, not held by discipline. *Pinned:* `tools/arch-check.sh` (the edges).
+@@ -170 +171 @@ file.
+-- **C15 — Async code runs on tokio, HTTP is reqwest's, and the crates that hold data and rules are synchronous.** The store, the planner, the search, the protocol and a window's rules have no `async fn` and link no runtime. The client, the verbs and the listener's crate are async on tokio, and each program starts its own runtime. Reqwest is the transport crate's alone (C161, one transport seam). *Why:* the ecosystem default; a library that starts no runtime lets each program own its own. *Pinned:* `tools/arch-check.sh` (check 5 refuses a runtime in the store, the planner, the search, the protocol and a window's rules, and reqwest outside the transport crate).
++- **C15 — Async code runs on tokio, HTTP is reqwest's, and the crates that hold data and rules are synchronous.** The store, the planner, the search, the protocol, the pacing crate and a window's rules have no `async fn` and link no runtime. The client, the verbs and the listener's crate are async on tokio, and each program starts its own runtime. Reqwest is the transport crate's alone (C161, one transport seam). *Why:* the ecosystem default; a library that starts no runtime lets each program own its own. *Pinned:* `tools/arch-check.sh` (check 5 refuses a runtime in the store, the planner, the search, the protocol, the pacing crate and a window's rules, and reqwest outside the transport crate).
+@@ -175 +176 @@ file.
+-- **C47 — Panics are for broken internal invariants only; malformed external input is a structured error with a stable kind.** The store, plan and protocol crates deny `unwrap` and `expect` in production code. *Why:* a persisted queue turns a reproducible panic on bad input into a crash loop. *Pinned:* the `unwrap_used` lints in the store, plan, protocol and search crates' `lib.rs`.
++- **C47 — Panics are for broken internal invariants only; malformed external input is a structured error with a stable kind.** The store, plan and protocol crates deny `unwrap` and `expect` in production code. *Why:* a persisted queue turns a reproducible panic on bad input into a crash loop. *Pinned:* the `unwrap_used` lints in the store, plan, protocol, search and pacing crates' `lib.rs`.
+@@ -234,3 +235,4 @@ exit statuses. Its stages, in order: `build` `test` `clippy`
+-No stage runs the breaker scripts under `tools/`, and CI runs most of
+-them only after the push. A change to a check, a hook or a tool that
+-has one runs it before its push.
++No stage runs the breaker scripts under `tools/`. CI runs most of
++them weekly, and on a push or a pull request that touches a path
++`.github/workflows/breakers.yml` lists. A change to a check, a hook
++or a tool that has one runs it before its push.

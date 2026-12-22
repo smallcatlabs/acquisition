@@ -1,0 +1,3 @@
+Each invariant's *Pinned:* list, the tests and the checks that fail when it breaks, is in `decisions/shared.md`.
+The rulings every area must know are the entries of `decisions/shared.md`: `python3 -I tools/bothy.py list decisions --area shared` prints their headlines and `show C<n>` one whole, and the pack prints whole each one your files cite. The principles they fold are at its foot.
+What a crate holds is its `src/lib.rs` doc's to say, the gate's stages are `tools/gate.sh`'s header, and when a skill applies is its own description.
