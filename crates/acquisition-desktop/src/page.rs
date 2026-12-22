@@ -26,13 +26,15 @@
 //!   the column finder after the list's heads). It asks through the
 //!   asker, and its pick is an act.
 //! - `listen.js` listens: an event in, an act or the rows wanted out.
-//! - `update.js` is the refresh (C232, Update is `acq refresh --apply`):
-//!   the program's last answer drawn, and nothing else kept of it. Its
-//!   lines are the round's document's texts in its order, whatever they
-//!   are, and what the last click was refused for; its one button is
-//!   Update, or Stop while the round is open; and the page's one timer
-//!   reads again when an open round says, else at the idle pace, which is
-//!   the script's. It asks through the asker, and hands it the basis.
+//! - `update.js` is the refreshes (C232, Update is `acq refresh --apply`):
+//!   the program's last answer drawn, and nothing else kept of it. A
+//!   refresh's lines are its document's texts in its order, whatever they
+//!   are, the window's own round's first with what the last click was
+//!   refused for; the bar's button is Update, or Stop while that round is
+//!   open, and each refresh started elsewhere has its own, Stop or, once
+//!   it is over, Dismiss; and the page's one timer reads again when the
+//!   program says, else at the idle pace, which is the script's. It asks
+//!   through the asker, and hands it the basis.
 
 /// The page, at `GET /`. Its files are named relative to it, so each
 /// resolves under the token.

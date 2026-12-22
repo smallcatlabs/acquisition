@@ -2972,7 +2972,7 @@ fn draws(page: &mut Page, document: &Value) {
 /// How many of the page's asks of the round have been answered.
 fn rounds_asked(page: &mut Page) -> Value {
     page.cdp.eval(
-        "performance.getEntriesByType('resource').filter((e) => /\\/update(\\/stop)?$/.test(e.name)).length",
+        "performance.getEntriesByType('resource').filter((e) => /\\/update(\\/(stop|dismiss))?$/.test(e.name)).length",
     )
 }
 
@@ -3141,7 +3141,7 @@ fn held_click(page: &mut Page) -> Value {
 /// not, as its method and route (`started`), and counts each `POST /ask`
 /// it starts (`asks_started`).
 const COUNT_STARTS: &str = "(() => { window.started = []; window.asks = 0; const sent = window.fetch; \
-    window.fetch = (route, made) => { if (/^update(\\/stop)?$/.test(String(route))) \
+    window.fetch = (route, made) => { if (/^update(\\/(stop|dismiss))?$/.test(String(route))) \
     window.started.push(`${(made && made.method) || 'GET'} ${route}`); \
     if (String(route) === 'ask') window.asks += 1; return sent(route, made); }; })()";
 
@@ -3184,7 +3184,7 @@ fn league_held(page: &mut Page) -> Value {
 fn after_answer(page: &mut Page, asked: Value) -> Value {
     let landed = asked.as_u64().expect("a count") + 1;
     page.cdp.until(&format!(
-        "performance.getEntriesByType('resource').filter((e) => /\\/update(\\/stop)?$/.test(e.name)).length >= {landed}"
+        "performance.getEntriesByType('resource').filter((e) => /\\/update(\\/(stop|dismiss))?$/.test(e.name)).length >= {landed}"
     ));
     std::thread::sleep(std::time::Duration::from_millis(300));
     page.cdp
@@ -3629,6 +3629,131 @@ fn a_click_on_update_fills_the_list_with_no_other_act() {
     shows_the_answer(&mut page, &desk, "the round's end");
 }
 
+/// The refreshes started elsewhere as the page draws them, in its order:
+/// each one's job, its lines with their keys, and its button's label and
+/// whether it is disabled.
+const OTHERS_DRAWN: &str = "Array.from(document.querySelectorAll('#others > .refresh'), (r) => \
+    [r.dataset.job, Array.from(r.querySelectorAll('.lines > div'), (l) => [l.dataset.key, l.textContent]), \
+    r.querySelector('button').textContent, r.querySelector('button').disabled])";
+
+/// The button of the first refresh started elsewhere.
+const OTHER: &str = "document.querySelector('#others button')";
+
+/// The page, once it has drawn the refreshes started elsewhere that the
+/// program's answer `body` names: each one's lines its document's texts,
+/// its button Stop while it is open and Dismiss after, and the pane shown
+/// only where there are any. Their documents.
+fn draws_others(page: &mut Page, body: &str) -> Vec<Value> {
+    let said: Value = serde_json::from_str(body).expect("JSON");
+    let others = said["others"].as_array().cloned().unwrap_or_default();
+    let drawn: Vec<Value> = others
+        .iter()
+        .map(|one| {
+            let label = if one["open"] == true {
+                "Stop"
+            } else {
+                "Dismiss"
+            };
+            json!([one["job_id"].to_string(), refresh_lines(one), label, false])
+        })
+        .collect();
+    page.cdp.until(&format!(
+        "JSON.stringify({OTHERS_DRAWN}) === JSON.stringify({})",
+        json!(drawn)
+    ));
+    assert_eq!(
+        page.cdp.eval("document.getElementById('others').hidden"),
+        json!(others.is_empty())
+    );
+    others
+}
+
+/// C233 and C187: a refresh started at a terminal is drawn once the
+/// program finds it, its lines the program's and its own button Stop,
+/// while the bar's button is Update and can be clicked. A reading that
+/// changes its lines leaves its button the node it was, focused, so a
+/// press before an answer and its release after it are one click, and the
+/// next is asked in the second the program says. Stop sends its job;
+/// over, its button is Dismiss, the page keeps to the idle pace, and
+/// Dismiss sends its job and it is gone. It is held open by a daemon that
+/// sends no more after the setup (C25), and is read once before the Stop.
+#[test]
+fn a_refresh_started_elsewhere_is_drawn_with_a_button_of_its_own() {
+    let scratch = harness::scratch("others");
+    let base = scratch.0.clone();
+    let _daemon = harness::daemon(&base, &[("ACQ_MAX_SENDS", "4")]);
+    harness::logged_in(&base, "alice");
+    let desk = harness::start_clicking(harness::exe(), &base, "alice", &["--league", "Standard"]);
+    let mut page = Page::blank_holding(&harness::profile_of(&scratch));
+    size(&mut page, 1000, 600);
+    page.navigate(&desk.url);
+    page.cdp.until(&format!("!{UPDATE}.disabled"));
+    page.cdp.hold("*/update");
+    // started once the readings are held, and found as a landing moves the
+    // facts: read twice by the page, it would be over on the halt
+    let job = harness::elsewhere(&base, "alice");
+    harness::land_bulk_of(&base.join("store"), "alice", "b0000", "Landed");
+    let (none, body) = answers(&mut page, &desk);
+    assert_eq!(none, json!({}));
+    let found = draws_others(&mut page, &body);
+    assert_eq!(found.len(), 1, "{body}");
+    assert_eq!(found[0]["job_id"], job, "{body}");
+    page.cdp
+        .eval(&format!("window.act = {OTHER}; window.act.focus(); true"));
+    page.cdp.eval(COUNT_STARTS);
+    page.cdp.eval(
+        "(() => { window.waits = []; const wait = window.setTimeout; \
+         window.setTimeout = (then, ms) => { window.waits.push(ms); return wait(then, ms); }; })()",
+    );
+
+    let (_, body) = answers(&mut page, &desk);
+    let read = draws_others(&mut page, &body);
+    assert!(read[0]["progress"].is_string(), "{body}");
+    // the next reading in the second the program says, not at the idle pace
+    page.cdp
+        .until("window.waits.some((ms) => ms === 1000 || ms === 5000)");
+    assert_eq!(
+        page.cdp.eval("window.waits.includes(1000)"),
+        json!(true),
+        "an open refresh started elsewhere is read as the program says"
+    );
+    let same = format!("[window.act === {OTHER}, document.activeElement === window.act]");
+    assert_eq!(page.cdp.eval(&same), json!([true, true]));
+
+    page.cdp.hold("*/update/stop");
+    page.cdp.hold("*/update/dismiss");
+    page.cdp.click(OTHER);
+    let click = held_click(&mut page);
+    assert_eq!(
+        (&click["params"]["request"]["url"], sent(&click)),
+        (
+            &json!(format!("{}update/stop", desk.root())),
+            json!({ "job_id": job })
+        )
+    );
+    assert_eq!(
+        page.cdp
+            .eval(&format!("[{OTHER}.disabled, {UPDATE}.disabled]")),
+        json!([true, true]),
+        "the buttons wait on the click's answer"
+    );
+    let asked = started(&mut page);
+    page.cdp.hold_no_more();
+    page.cdp.let_go(&click);
+    page.cdp
+        .until(&format!("{OTHER}.textContent === 'Dismiss'"));
+    let (none, body) = reading(&desk);
+    draws(&mut page, &none);
+    let over = draws_others(&mut page, &body);
+    assert!(over[0]["report"].is_string(), "{body}");
+    reads_at_the_idle_pace(&mut page, &asked);
+
+    page.cdp.click(OTHER);
+    page.cdp.until(&format!("{OTHER} === null"));
+    let (_, body) = reading(&desk);
+    assert!(draws_others(&mut page, &body).is_empty(), "{body}");
+}
+
 /// What a click was refused for stands under the bar until the next
 /// click, whatever the readings do: through one that is answered, one that
 /// fails and the one after it, it is the very node it was, a selection in
@@ -3681,9 +3806,10 @@ fn a_clicks_refusal_stands_until_the_next_click_whatever_the_readings_do() {
 /// A lost click is never sent again. What landed while the first was lost
 /// is asked for once a reading is answered, with no click. In turn are lost: the first reading
 /// as the page loads; a reading with no round; a click the program never
-/// got; one it refused; one it took; a reading of the open round; and a
-/// Stop it took. The round is held open by a daemon that sends no more
-/// after the setup (C25), and is read once before the Stop.
+/// got; one it refused; one it took; a reading of the open round; a
+/// Stop it took; and, of a refresh started elsewhere, a Stop and a Dismiss
+/// it took. Each refresh is held open by a daemon that sends no more after
+/// the setup (C25), and is read once before its Stop.
 #[test]
 fn the_bar_is_the_programs_last_answer_whichever_request_is_lost() {
     let scratch = harness::scratch("lost");
@@ -3699,6 +3825,7 @@ fn the_bar_is_the_programs_last_answer_whichever_request_is_lost() {
     // not `*/update*`: the reload asks for the script `update.js` too
     page.cdp.hold("*/update");
     page.cdp.hold("*/update/stop");
+    page.cdp.hold("*/update/dismiss");
     let none = json!({});
 
     page.cdp.call("Page.reload", json!({}));
@@ -3766,6 +3893,33 @@ fn the_bar_is_the_programs_last_answer_whichever_request_is_lost() {
         (&open["job_id"], &json!(false)),
         "{end}"
     );
+
+    // a refresh started elsewhere, found as a landing moves the facts
+    harness::elsewhere(&base, "alice");
+    harness::land_bulk_of(&base.join("store"), "alice", "b0000", "Landed again");
+    let (_, body) = answers(&mut page, &desk);
+    assert_eq!(draws_others(&mut page, &body).len(), 1, "{body}");
+    let read = held_round(&mut page, &desk, "GET", "update");
+    page.cdp.fail(&read, "ConnectionReset");
+    unanswered(&mut page, &end, ["Update", "enabled"]);
+    let (_, body) = answers(&mut page, &desk);
+    draws_others(&mut page, &body);
+    for (label, over) in [("Stop", 1), ("Dismiss", 0)] {
+        page.cdp.click(OTHER);
+        let click = held_click(&mut page);
+        let route = click["params"]["request"]["url"].as_str().expect("a url");
+        let route = route.strip_prefix(&desk.root()).expect("under the root");
+        desk.post(route, &sent(&click).to_string());
+        page.cdp.fail(&click, "ConnectionReset");
+        unanswered(&mut page, &end, ["Update", "disabled"]);
+        assert_eq!(
+            page.cdp
+                .eval(&format!("[{OTHER}.textContent, {OTHER}.disabled]")),
+            json!([label, true])
+        );
+        let (_, body) = answers(&mut page, &desk);
+        assert_eq!(draws_others(&mut page, &body).len(), over, "{body}");
+    }
 }
 
 /// The page, once it says a request went unanswered: that sentence alone

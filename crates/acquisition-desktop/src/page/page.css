@@ -23,7 +23,7 @@ html, body {
 
 body {
   display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  grid-template-rows: auto auto auto minmax(0, 1fr) auto;
   font: 13px/1.35 system-ui, -apple-system, "Segoe UI", sans-serif;
   color: var(--ink);
   background: var(--ground);
@@ -38,18 +38,20 @@ body {
   overflow: hidden;
 }
 #bar { border-bottom: 1px solid var(--line); }
-/* the rows stand where they are placed, so the refresh's lines, hidden
+/* the rows stand where they are placed, so the refreshes' lines, hidden
    while there are none, leave no row the panes move into */
 #bar { grid-row: 1; }
 #refresh { grid-row: 2; }
-main { grid-row: 3; }
-#status { grid-row: 4; }
+#others { grid-row: 3; }
+main { grid-row: 4; }
+#status { grid-row: 5; }
 /* Update, or Stop: at the bar's end */
 #update { margin-left: auto; font: inherit; }
 /* the refresh's lines, the terminal's sentences as they are written, a
    line of a text on a line of its own: a pane, which scrolls itself past
-   a few lines */
-#refresh {
+   a few lines; and so the refreshes started elsewhere, each with its
+   button at its end */
+#refresh, #others {
   max-height: 9em;
   overflow: auto;
   padding: 4px 8px;
@@ -58,7 +60,11 @@ main { grid-row: 3; }
   border-bottom: 1px solid var(--line);
 }
 #refresh [data-key="fault"], #refresh [data-key="refused"],
-#refresh [data-key="unanswered"] { color: var(--fault-line); }
+#refresh [data-key="unanswered"], #others [data-key="fault"] { color: var(--fault-line); }
+#others .refresh { display: flex; align-items: flex-start; gap: 8px; }
+#others .refresh + .refresh { margin-top: 4px; }
+#others .lines { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+#others button { flex: none; font: inherit; }
 #status { border-top: 1px solid var(--line); color: var(--dim); }
 /* a failure's words wrap, and a long query gives way, cut short, so
    the words and their Try again stand in view at any width */

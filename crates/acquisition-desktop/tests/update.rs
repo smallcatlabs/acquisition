@@ -188,7 +188,7 @@ fn update_is_refused_with_no_league_no_session_or_no_policy() {
     assert_eq!(read(&unruled), clicked.1);
 }
 
-/// C232 (Stop is `acq cancel` of the window's own round): with two
+/// C232 (Stop is `acq cancel` of a refresh the window shows): with two
 /// accounts' refreshes held open by a daemon that sends no more, the
 /// window over one account refuses a Stop of the other's job, saying so,
 /// and both jobs stay open; each window's Stop of its own job ends it
@@ -215,7 +215,7 @@ fn stop_refuses_a_refresh_of_another_account() {
 
     assert_eq!(
         refused(&stop(&alice, theirs), "refused"),
-        format!("this window is not refreshing as job {theirs}: nothing was stopped")
+        format!("this window shows no refresh as job {theirs}: nothing was stopped")
     );
     for id in [mine, theirs] {
         let now = state(&base, id);
@@ -235,7 +235,7 @@ fn stop_refuses_a_refresh_of_another_account() {
     }
 }
 
-/// C232 (Stop is `acq cancel` of the window's own round): a Stop that
+/// C232 (Stop is `acq cancel` of a refresh the window shows): a Stop that
 /// reaches a round whose job ended in the daemon since the page last read
 /// it cancels nothing and answers the job's end, no fault, and the job is
 /// done, not cancelled; once the window holds its round's end, a Stop of
@@ -273,7 +273,7 @@ fn stop_of_a_refresh_that_just_ended_answers_its_end() {
     assert_eq!(
         refused(&stop(&desk, id + 1), "refused"),
         format!(
-            "this window is not refreshing as job {}: nothing was stopped",
+            "this window shows no refresh as job {}: nothing was stopped",
             id + 1
         )
     );
@@ -283,13 +283,14 @@ fn stop_of_a_refresh_that_just_ended_answers_its_end() {
     );
 }
 
-/// C233 (the window asks the daemon nothing while it watches no
-/// refresh): a program asked everything but Update, its round read, its
-/// asks answered, a Stop of a job it never started refused and bodies
-/// that are no click refused, reaches no daemon, and none appears in its
-/// world. What it does say is that a basis moved (C16, the one feed
-/// line): each reading says the basis an ask answers, and another once a
-/// response lands by another handle, which the next ask then answers.
+/// C233 (a look starts no daemon): a program asked everything but Update,
+/// read as it opens and once a landing moved the facts, each of them a
+/// look for a refresh started elsewhere, its asks answered, a Stop of a
+/// job it never started refused and bodies that are no click refused,
+/// reaches no daemon, and none appears in its world. What it does say is
+/// that a basis moved (C16, the one feed line): each reading says the
+/// basis an ask answers, and another once a response lands by another
+/// handle, which the next ask then answers.
 #[test]
 fn a_window_never_clicked_reaches_no_daemon() {
     let scratch = harness::scratch("unclick");
@@ -314,13 +315,14 @@ fn a_window_never_clicked_reaches_no_daemon() {
     let stopped = stop(&desk, 1);
     assert_eq!(
         refused(&stopped, "refused"),
-        "this window is not refreshing as job 1: nothing was stopped"
+        "this window shows no refresh as job 1: nothing was stopped"
     );
     for (route, body) in [
         ("update", "{}"),
         ("update", r#"{"address": "", "league": "Standard"}"#),
         ("update/stop", r#"{"job_id": "1"}"#),
         ("update/stop", "not json"),
+        ("update/dismiss", "{}"),
     ] {
         let (status, said) = answer(desk.post(route, body));
         assert_eq!(
@@ -331,6 +333,49 @@ fn a_window_never_clicked_reaches_no_daemon() {
     }
     assert_eq!(read(&desk), stopped.1);
     assert!(harness::no_daemon_appeared(&base), "a daemon appeared");
+}
+
+/// C233: a refresh a terminal started is in the first reading's answer,
+/// beside no round of the window's own, with the seconds to the next
+/// reading; and a click on its Stop, then on its Dismiss, each answered in
+/// the one shape: it is over, and then gone, a refusal before the click
+/// gone with it. When it is found is the verbs' (`tests/daemon.rs`).
+#[test]
+fn a_refresh_started_elsewhere_is_in_the_answer_until_it_is_dismissed() {
+    let scratch = harness::scratch("elsewhere");
+    let base = scratch.0.clone();
+    // the setup's sends: a daemon that sends no more holds it open
+    let _daemon = harness::daemon(&base, &[("ACQ_MAX_SENDS", "4")]);
+    harness::logged_in(&base, "alice");
+    let job = harness::elsewhere(&base, "alice");
+    let desk = harness::start_clicking(harness::exe(), &base, "alice", &["--league", "Standard"]);
+    let whole = |reply: harness::Reply| -> Value {
+        assert_eq!(reply.status, 200, "{}", reply.body);
+        serde_json::from_str(&reply.body).expect("JSON")
+    };
+
+    let found = whole(desk.get("update"));
+    assert!(found.get("round").is_none(), "{found}");
+    assert_eq!(found["again"], 1, "{found}");
+    let others = found["others"].as_array().expect("the refreshes");
+    assert_eq!(others.len(), 1, "{found}");
+    assert_eq!(
+        (&others[0]["job_id"], &others[0]["open"]),
+        (&json!(job), &json!(true)),
+        "{found}"
+    );
+    refused(&stop(&desk, job + 100), "refused");
+
+    let click = |route: &str| whole(desk.post(route, &json!({ "job_id": job }).to_string()));
+    let stopped = click("update/stop");
+    assert_eq!(stopped["others"][0]["open"], false, "{stopped}");
+    assert!(stopped["others"][0]["report"].is_string(), "{stopped}");
+    for gone in ["again", "refused"] {
+        assert!(stopped.get(gone).is_none(), "{gone}: {stopped}");
+    }
+    assert_eq!(state(&base, job), "cancelled");
+    let dismissed = click("update/dismiss");
+    assert!(dismissed.get("others").is_none(), "{dismissed}");
 }
 
 /// C233, what the program adds to the window's door (the door itself is

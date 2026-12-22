@@ -19,27 +19,33 @@
 //! - **Update is `acq refresh --apply`** (C232, a click in the window is a
 //!   command typed at the terminal): the league the window stands in
 //!   refreshed under the account's stored sync policy, one round a click
-//!   (`acquisition_verbs::Round`), in the terminal's sentences. A click
-//!   starts a refresh; the window contacts the daemon to follow the
-//!   refresh it started, and a window that follows none makes no
-//!   contact, so it never keeps a daemon from its idle exit (C3). Every
-//!   contact is through the window's door (`Frontend::window`, C233):
-//!   `acq`'s use door whole, which starts `acqd` where none runs, unless
-//!   the `acqd` beside the program is no longer the file it was when the
-//!   window opened, which is said and reaches none. The program holds no
-//!   connection, and closing the window stops no refresh (C27).
-//! - **Nine routes under the token** (C138, the listener; C207, its one
+//!   (`acquisition_verbs::Round`), in the terminal's sentences.
+//! - **A refresh started elsewhere is shown** beside the window's own, by
+//!   an agent, a terminal or the window before it was started again, with
+//!   its Stop, and at its end its report until it is dismissed
+//!   (`acquisition_verbs::Refreshes`). The window contacts the daemon at a
+//!   click, to follow an open refresh, and to look for one as it opens and
+//!   when the facts move; at no other time, so it never keeps a daemon
+//!   from its idle exit (C3). Every contact is through the window's door
+//!   (`Frontend::window`, C233): `acq`'s use door whole, which starts
+//!   `acqd` where none runs, unless the `acqd` beside the program is no
+//!   longer the file it was when the window opened, which is said and
+//!   reaches none. The program holds no connection, and closing the
+//!   window stops no refresh (C27).
+//! - **Ten routes under the token** (C138, the listener; C207, its one
 //!   guard): `GET /` the page, `GET /assets/<name>` its files, compiled
 //!   in ([`page`]), `POST /ask`, an [`Ask`] in and a
 //!   [`acquisition_window::Document`] out, `POST /find`, a finder's
 //!   words in and its entries out ([`acquisition_window::find`]),
 //!   `POST /here` and `POST /bye`, which the page sends as its script
-//!   starts and as it leaves ([`launch::Presence`]), and the refresh's
-//!   three, each one call of the round's: `POST /update`, the window's
+//!   starts and as it leaves ([`launch::Presence`]), and the refreshes'
+//!   four, each one call of theirs: `POST /update`, the window's
 //!   address in (Update), `GET /update`, one reading, and `POST
-//!   /update/stop`, the round's job in (Stop). Each answers one shape,
-//!   all that the page draws of the refresh ([`answered`]):
-//!   `round`, the round's document (`acquisition_verbs::RoundDocument`);
+//!   /update/stop` and `POST /update/dismiss`, a refresh's job in (Stop,
+//!   and Dismiss of one started elsewhere that is over). Each answers one
+//!   shape, all that the page draws of them ([`answered`]): the
+//!   refreshes' document (`acquisition_verbs::RefreshesDocument`: `round`,
+//!   `others` and `again`, the seconds to the next reading);
 //!   `refused`, what the last click was refused for, until one is
 //!   accepted; and `basis`, the one the store stands at, the feed line
 //!   that says only that a basis moved (C16).
@@ -77,8 +83,8 @@ use std::process::ExitCode;
 use std::sync::{Arc, Mutex, PoisonError, TryLockError};
 
 use acquisition_search::corpus::Basis;
-use acquisition_verbs::Round;
-use acquisition_verbs::frontend::{Account, Frontend, Opened};
+use acquisition_verbs::Refreshes;
+use acquisition_verbs::frontend::{Frontend, Opened};
 use acquisition_window::find::Find;
 use acquisition_window::{Act, Ask, League, Wanted, Window};
 use anyhow::{Context as _, Result};
@@ -225,24 +231,22 @@ struct Held {
 /// What the routes share: what every ask reads, whether a page is there
 /// ([`launch::Presence`]), what a document says of the store where it
 /// lists no league of the account's items, made once at the start
-/// (`Frontend::no_league_held`), the account a click refreshes, and the
-/// refresh, behind a lock of its own that a reading holds across its
-/// contact with the daemon.
+/// (`Frontend::no_league_held`), and the refreshes, behind a lock of
+/// their own that a reading holds across its contact with the daemon.
 struct Shared {
     held: Mutex<Held>,
     presence: launch::Presence,
     no_league_held: String,
-    account: Account,
     refresh: tokio::sync::Mutex<Refresh>,
 }
 
-/// What the program keeps of its clicks on Update and Stop, and every
-/// answer about them says: the page keeps none of it, so a page that lost
-/// an answer, or is loaded again, reads the same.
-#[derive(Default)]
+/// What the program keeps of the account's refreshes, and every answer
+/// about them says: the page keeps none of it, so a page that lost an
+/// answer, or is loaded again, reads the same.
 struct Refresh {
-    /// The round the last accepted Update started; none before one.
-    round: Option<Round>,
+    /// The round the last accepted Update started, and the refreshes
+    /// started elsewhere.
+    shown: Refreshes,
     /// What the last click was refused for, its `kind` and its `words`;
     /// none once a click is accepted.
     refused: Option<serde_json::Value>,
@@ -258,6 +262,7 @@ async fn run(args: Args) -> Result<()> {
     let frontend = Frontend::window(VIA)?;
     let account = frontend.account(args.account.as_deref())?;
     let opened = account.open_read_only()?;
+    let shown = account.refreshes()?;
     let no_league_held = frontend.no_league_held(&account);
     let league = match &args.league {
         Some(name) => Some(League::read(&args.realm, name).with_context(|| {
@@ -296,8 +301,10 @@ async fn run(args: Args) -> Result<()> {
         held: Mutex::new(Held { window, opened }),
         presence: launch::Presence::new(),
         no_league_held,
-        account,
-        refresh: tokio::sync::Mutex::default(),
+        refresh: tokio::sync::Mutex::new(Refresh {
+            shown,
+            refused: None,
+        }),
     });
     let presence = desk.presence.clone();
     let listener = acquisition_loopback::bind().await?;
@@ -312,6 +319,7 @@ async fn run(args: Args) -> Result<()> {
         .route("/bye", post(bye))
         .route("/update", get(read).post(update))
         .route("/update/stop", post(stop))
+        .route("/update/dismiss", post(dismiss))
         .guarded(desk);
     launch::serve(app, &url, opener, presence).await
 }
@@ -445,10 +453,9 @@ async fn bye(State(desk): State<Desk>) -> StatusCode {
 
 /// `POST /update`, a click on Update (C232: `acq refresh --apply` for
 /// the league the window stands in, the address in the body's
-/// `address`): with a round open, that round, and nothing started, as a
-/// terminal runs one command at a time; else a round of the league,
-/// refused where the window stands in none. Answered as submitted, with
-/// no reading.
+/// `address`), and a look for the refreshes started elsewhere
+/// ([`Refreshes::update`]); refused where the window stands in none.
+/// Answered as submitted, with no reading.
 async fn update(State(desk): State<Desk>, body: Bytes) -> Response {
     let Some(address) = field(&body, "address").and_then(|v| v.as_str().map(str::to_string)) else {
         return failed(
@@ -459,20 +466,11 @@ async fn update(State(desk): State<Desk>, body: Bytes) -> Response {
         );
     };
     let mut refresh = desk.refresh.lock().await;
-    if refresh.document().is_some_and(|round| round.open) {
-        refresh.refused = None;
-        return answered(&desk, refresh.said()).await;
-    }
     let state = acquisition_window::State::read(&address);
     match state.league() {
         None => refresh.refuse("refused", NO_LEAGUE),
-        Some(league) => match desk.account.round(&league.realm, &league.name).await {
-            Ok(round) => {
-                *refresh = Refresh {
-                    round: Some(round),
-                    refused: None,
-                }
-            }
+        Some(league) => match refresh.shown.update(&league.realm, &league.name).await {
+            Ok(()) => refresh.refused = None,
             Err(fault) => refresh.refuse(
                 fault.kind(),
                 &acquisition_verbs::ways::fault_words(&fault, &Spelled),
@@ -482,23 +480,19 @@ async fn update(State(desk): State<Desk>, body: Bytes) -> Response {
     answered(&desk, refresh.said()).await
 }
 
-/// `GET /update`: one reading of the round (`Round::read`), then the
-/// refresh as it stands; with no round, or one that is over, no daemon is
-/// contacted.
+/// `GET /update`: one reading of the refreshes, then they as they stand;
+/// which readings contact a daemon is [`Refreshes::read`]'s.
 async fn read(State(desk): State<Desk>) -> Response {
     let mut refresh = desk.refresh.lock().await;
-    if let Some(round) = &mut refresh.round {
-        round.read().await;
-    }
+    refresh.shown.read().await;
     answered(&desk, refresh.said()).await
 }
 
-/// `POST /update/stop`, a click on Stop (`acq cancel` of the round's
-/// job, named in the body's `job_id`): the window's own round's job is
-/// stopped while the round watches it and is otherwise answered with the
-/// round as it stands, its end, contacting nothing (`Round::stop`); any
-/// other job is refused and nothing is cancelled, so no page stops a job
-/// the window did not start.
+/// `POST /update/stop`, a click on Stop (`acq cancel` of a refresh's job,
+/// named in the body's `job_id`): a refresh the window shows, whoever
+/// started it, is stopped while it is open and otherwise answered as it
+/// stands, its end, contacting nothing; any other job is refused and
+/// nothing is cancelled ([`Refreshes::stop`]).
 async fn stop(State(desk): State<Desk>, body: Bytes) -> Response {
     let Some(job) = field(&body, "job_id").and_then(|v| v.as_u64()) else {
         return failed(
@@ -508,17 +502,32 @@ async fn stop(State(desk): State<Desk>, body: Bytes) -> Response {
         );
     };
     let mut refresh = desk.refresh.lock().await;
-    let own = refresh.document().and_then(|round| round.job_id) == Some(job);
-    match &mut refresh.round {
-        Some(round) if own => {
-            round.stop().await;
-            refresh.refused = None;
-        }
-        _ => refresh.refuse(
+    if refresh.shown.stop(job).await {
+        refresh.refused = None;
+    } else {
+        refresh.refuse(
             "refused",
-            &format!("this window is not refreshing as job {job}: nothing was stopped"),
-        ),
+            &format!("this window shows no refresh as job {job}: nothing was stopped"),
+        );
     }
+    answered(&desk, refresh.said()).await
+}
+
+/// `POST /update/dismiss`, a click on Dismiss under a refresh started
+/// elsewhere that is over, named in the body's `job_id`: it is shown no
+/// more, and nothing is contacted ([`Refreshes::dismiss`]).
+async fn dismiss(State(desk): State<Desk>, body: Bytes) -> Response {
+    let Some(job) = field(&body, "job_id").and_then(|v| v.as_u64()) else {
+        return failed(
+            StatusCode::BAD_REQUEST,
+            "not_a_click",
+            "the page sent something that is no click on Dismiss: it carries the job's number \
+             alone",
+        );
+    };
+    let mut refresh = desk.refresh.lock().await;
+    refresh.shown.dismiss(job);
+    refresh.refused = None;
     answered(&desk, refresh.said()).await
 }
 
@@ -532,24 +541,17 @@ fn field(body: &[u8], name: &str) -> Option<serde_json::Value> {
 }
 
 impl Refresh {
-    /// The round's document; none before a round.
-    fn document(&self) -> Option<acquisition_verbs::RoundDocument> {
-        self.round.as_ref().map(|round| round.document(&Spelled))
-    }
-
-    /// A click refused: the round is left as it stands.
+    /// A click refused: the refreshes are left as they stand.
     fn refuse(&mut self, kind: &str, words: &str) {
         self.refused = Some(serde_json::json!({ "kind": kind, "words": words }));
     }
 
-    /// The refresh as it stands, all that the page draws of it: `round`,
-    /// the round's document, absent before a round; and `refused`, what the
-    /// last click was refused for, absent once a click is accepted.
+    /// The refreshes as they stand, all that the page draws of them: their
+    /// document ([`acquisition_verbs::RefreshesDocument`]), and `refused`,
+    /// what the last click was refused for, absent once a click is
+    /// accepted.
     fn said(&self) -> serde_json::Value {
-        let mut said = serde_json::json!({});
-        if let Some(round) = self.document() {
-            said["round"] = serde_json::json!(round);
-        }
+        let mut said = serde_json::json!(self.shown.document(&Spelled));
         if let Some(refused) = &self.refused {
             said["refused"] = refused.clone();
         }
@@ -558,9 +560,9 @@ impl Refresh {
 }
 
 /// What each of the refresh's routes answers, a refused click too, whole,
-/// so that an answer takes the place of the one before: the refresh as
+/// so that an answer takes the place of the one before: the refreshes as
 /// `said` ([`Refresh::said`]), and `basis`, the one the store stands at,
-/// read after the round, so a round's end is never told ahead of its last
+/// read after them, so a refresh's end is never told ahead of its last
 /// landing; absent where an ask holds the window, whose own answer carries
 /// one, or the store cannot be read, which the next ask says in its words.
 async fn answered(desk: &Desk, mut said: serde_json::Value) -> Response {

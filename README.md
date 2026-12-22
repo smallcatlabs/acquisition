@@ -122,14 +122,17 @@ Update button is `acq refresh --apply` for the league on screen: the
 account's sync policy compiled and applied, one refresh a click, its
 progress and its end said under the bar in the terminal's words, with
 Stop to cancel it. A click starts a refresh, and the daemon where none
-runs, as `acq` does; the window contacts the daemon to follow the
-refresh it started, and a window that follows none makes no contact.
-Closing the window stops no refresh. The list redraws by itself within
-seconds of the store changing, whoever changed it: it stays scrolled
-where you left it, though items that come or go above move the rows you
-see, and your pick stays while the item is still in the league. The
-window does not log in, set a sync policy, price or render the shop;
-`acq` does.
+runs, as `acq` does. A refresh your agent or a terminal started shows
+there too, with its own Stop, and its report until you dismiss it: as
+the window opens, once something it fetched lands, or when you click
+Update. The window contacts the daemon at those times and while a
+refresh it shows is open, and at no other, so it never keeps an unused
+daemon running. Closing the window stops no refresh. The list redraws by
+itself within seconds of the store changing, whoever changed it: it
+stays scrolled where you left it, though items that come or go above
+move the rows you see, and your pick stays while the item is still in
+the league. The window does not log in, set a sync policy, price or
+render the shop; `acq` does.
 Log in and refresh a league first: where the store holds no league,
 the window says so and gives the command that shows the account's sync
 policy, the first step. A window left open across an update of

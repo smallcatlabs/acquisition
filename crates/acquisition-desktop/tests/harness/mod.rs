@@ -371,6 +371,27 @@ pub fn logged_in(base: &Path, user: &str) {
     acq(base, &["stashes", "--account", user]);
 }
 
+/// A refresh of `user` started elsewhere, two of the mock's tabs in
+/// Standard as one `apply` job submitted at a terminal: its job.
+pub fn elsewhere(base: &Path, user: &str) -> u64 {
+    let params = r#"{"jobs":[{"kind":"stash","params":{"realm":"pc","league":"Standard","id":"cur1"}},{"kind":"stash","params":{"realm":"pc","league":"Standard","id":"dump"}}]}"#;
+    let said = acq(
+        base,
+        &[
+            "submit",
+            "apply",
+            "--params",
+            params,
+            "--account",
+            user,
+            "--detach",
+            "--json",
+        ],
+    );
+    let said: Value = serde_json::from_str(&said).expect("one document");
+    said["job_id"].as_u64().expect("the job")
+}
+
 /// A browser profile under the test's scratch.
 pub fn profile_of(scratch: &Scratch) -> PathBuf {
     let profile = scratch.0.join("browser-profile");
