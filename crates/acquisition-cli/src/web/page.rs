@@ -5086,7 +5086,9 @@ pub(crate) fn jobs(view: &JobsPage) -> String {
     let listed = |id: u64| rows.iter().any(|r| r.id == id);
     if let Some(open) = opened.filter(|o| !listed(o.id)) {
         let row = match &open.job {
-            Some(acquisition_verbs::jobs::Job::Live(job)) => Some(JobRow::live(job, view.account)),
+            Some(acquisition_verbs::jobs::Job::Live { job, .. }) => {
+                Some(JobRow::live(job, view.account))
+            }
             Some(acquisition_verbs::jobs::Job::Absent { persisted, .. }) => {
                 Some(JobRow::recorded(persisted, view.account))
             }

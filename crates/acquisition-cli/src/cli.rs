@@ -429,7 +429,8 @@ summary.")]
         #[arg(long, default_value = "all", value_parser = acquisition_verbs::list_state)]
         state: ListState,
     },
-    /// One job's state and ETA, and when it was submitted, started and
+    /// One job's state and ETA, an apply's requests counted by state
+    /// (`--json`: `children`), and when it was submitted, started and
     /// finished, as ages. A large ETA is GGG's pace or a closure, not a
     /// hang: a Cloudflare block, a rate limit (a 429, or a restriction GGG
     /// reported), or five sends in a row that failed. Each of its waits is

@@ -4002,7 +4002,7 @@ async fn opened_job(
     };
     let finished = match (&row, &job) {
         (Some(state), _) => matches!(state, JobState::Failed | JobState::Cancelled),
-        (None, Some(acquisition_verbs::jobs::Job::Live(job))) => {
+        (None, Some(acquisition_verbs::jobs::Job::Live { job, .. })) => {
             matches!(job.state, JobState::Failed | JobState::Cancelled)
         }
         // the ledger holds a job's outcome once it is final; one with

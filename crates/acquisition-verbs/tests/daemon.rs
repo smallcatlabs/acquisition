@@ -652,8 +652,23 @@ async fn a_stopped_round_ends_cancelled_and_one_stopped_after_its_end_says_its_e
     held(&mut client, id, requests).await;
     round.read().await;
     assert!(round.document(&Plain).open, "{:?}", round.document(&Plain));
+    let children = |job: Job| serde_json::to_value(job).unwrap()["children"].clone();
+    let counted = |waiting: usize, cancelled: usize| {
+        json!({ "total": requests, "done": 0, "failed": 0, "cancelled": cancelled,
+                "skipped": 0, "running": 0, "waiting": waiting })
+    };
+    assert_eq!(
+        children(frontend.job(id).await.unwrap()),
+        counted(requests, 0),
+        "a parent's document counts its children"
+    );
+    assert!(children(frontend.job(id + 1).await.unwrap()).is_null());
 
     round.stop().await;
+    assert_eq!(
+        children(frontend.job(id).await.unwrap()),
+        counted(0, requests)
+    );
     let end = round.document(&Plain);
     assert_eq!(
         (end.open, end.again, end.fault.as_deref()),

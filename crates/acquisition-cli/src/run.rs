@@ -29,7 +29,7 @@ use crate::{
     dash, diagnose_cmd, leagues_cmd, plan_cmd, price_cmd, reference_cmd, saved_cmd, search_cmd,
     shop_cmd, store_cmd, web,
 };
-use acquisition_verbs::words::times_said;
+use acquisition_verbs::words::{children_line, times_said};
 
 /// Who this process is and which account its flags select (C46: the
 /// layer's values in place of process statics; C121). Built once in
@@ -611,14 +611,17 @@ pub(crate) async fn run(cli: Cli) -> Result<()> {
             Ok(())
         }
         Cmd::Status { id } => {
-            let job = match cx.frontend.job(id).await? {
-                Job::Live(job) => job,
-                absent => return print_persisted_job(id, &absent, cli.json),
+            let answer = cx.frontend.job(id).await?;
+            let Job::Live { job, children } = &answer else {
+                return print_persisted_job(id, &answer, cli.json);
             };
             if cli.json {
-                println!("{}", serde_json::to_string_pretty(&job)?);
+                println!("{}", serde_json::to_string_pretty(&answer)?);
             } else {
-                print_table(std::slice::from_ref(&job));
+                print_table(std::slice::from_ref(job));
+                if let Some(children) = children {
+                    println!("{}", children_line(&id.to_string(), children));
+                }
                 if let Some(words) = times_said(&job.times) {
                     println!("job {id}: {words}");
                 }

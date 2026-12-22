@@ -429,6 +429,30 @@ fn an_apply_under_a_halted_daemon_ends_naming_the_halt_and_jobs() {
             && said.contains("waits on disk for it, and `jobs` reads it"),
         "{said}"
     );
+
+    // the parent it leaves, its requests counted in both densities
+    let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
+    let parent = stdout
+        .split("as job ")
+        .nth(1)
+        .and_then(|rest| rest.split_whitespace().next())
+        .expect("the applying line names the job");
+    let doc = sole_json(&acq(&base, &["status", parent, "--json"]));
+    let waiting = &doc["children"]["waiting"];
+    assert!(
+        doc["id"] == json!(parent.parse::<u64>().unwrap())
+            && waiting.as_u64() > Some(0)
+            && *waiting == doc["children"]["total"],
+        "{doc}"
+    );
+    let status = acq(&base, &["status", parent]);
+    let text = String::from_utf8_lossy(&status.stdout).into_owned();
+    assert!(
+        text.contains(&format!(
+            "job {parent}: 0/{waiting} done, {waiting} waiting\n"
+        )),
+        "{text}"
+    );
     assert!(acq(&base, &["daemon", "stop"]).status.success());
 }
 

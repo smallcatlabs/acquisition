@@ -477,7 +477,7 @@ pub fn progress_line(p: &Progress, now: i64) -> String {
         Some(account) => format!("{} ({account})", job.id),
         None => job.id.to_string(),
     };
-    let line = match p.children.as_ref().filter(|t| t.total > 0) {
+    let line = match &p.children {
         Some(t) => children_line(&id, t),
         None => job_line(&id, job),
     };
@@ -507,9 +507,10 @@ fn job_line(id: &str, job: &JobInfo) -> String {
     }
 }
 
-/// A parent's line: its children counted, and the kind of the next to
-/// start, which waits on GGG's pace or a closure (C216).
-fn children_line(id: &str, t: &ChildTally) -> String {
+/// A parent's line, `id` its words for the job: its children counted, and
+/// the kind of the next to start, which waits on GGG's pace or a closure
+/// (C216). A progress line and `acq status` print it.
+pub fn children_line(id: &str, t: &ChildTally) -> String {
     let mut line = format!("job {id}: {}/{} done", t.done, t.total);
     if t.failed > 0 {
         line.push_str(&format!(", {} failed", t.failed));
@@ -526,8 +527,11 @@ fn children_line(id: &str, t: &ChildTally) -> String {
     if t.waiting > 0 {
         line.push_str(&format!(", {} waiting", t.waiting));
     }
-    if let Some((eta, kind)) = &t.next {
-        line.push_str(&format!(", next in ~{eta}s ({kind} waits)"));
+    if let Some(next) = &t.next {
+        line.push_str(&format!(
+            ", next in ~{}s ({} waits)",
+            next.starts_in_seconds, next.kind
+        ));
     }
     line
 }

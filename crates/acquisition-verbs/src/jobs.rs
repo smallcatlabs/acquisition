@@ -30,7 +30,9 @@ use crate::refusal::{Surface, Way, offer};
 /// How often [`wait`] reads the job while it runs.
 const POLL: Duration = Duration::from_millis(500);
 
-/// What the children of a parent job are doing right now.
+/// What the children of a parent job are doing right now: `children` in
+/// the parent's document ([`Job`]), under the words a result's tally
+/// counts them by.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct ChildTally {
     pub total: usize,
@@ -41,10 +43,19 @@ pub struct ChildTally {
     /// after a 429, the account's stored listing not naming what they
     /// fetch.
     pub skipped: usize,
-    pub waiting: usize,
     pub running: usize,
-    /// The soonest predicted start among waiting children, with its kind.
-    pub next: Option<(u64, String)>,
+    pub waiting: usize,
+    /// Absent where no waiting child has a start predicted later than now.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub next: Option<NextChild>,
+}
+
+/// The soonest predicted start among a parent's waiting children, with
+/// that child's kind: a start, never an end.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct NextChild {
+    pub kind: String,
+    pub starts_in_seconds: u64,
 }
 
 /// One reading of a job being waited for, for a frontend's progress
@@ -175,11 +186,7 @@ pub async fn reading(
     let terminal = job.state.is_terminal();
     let mut unread = None;
     if let Some(report) = progress {
-        let children = if job.kind == "apply" && job.state != JobState::Waiting {
-            Some(tally(client, job.id).await?)
-        } else {
-            None
-        };
+        let children = children_of(client, &job).await?;
         let closures = if terminal {
             Vec::new()
         } else {
@@ -442,35 +449,57 @@ pub async fn every(client: &mut Client, state: ListState) -> Result<Vec<JobInfo>
     Ok(pages(client, state, |_| false).await?.0)
 }
 
+/// The children of `job` counted, where it is a parent that has begun to
+/// run them and the daemon lists any: what a wait's progress and the
+/// job's own document say of them.
+async fn children_of(client: &mut Client, job: &JobInfo) -> Result<Option<ChildTally>, Fault> {
+    if job.kind != "apply" || job.state == JobState::Waiting {
+        return Ok(None);
+    }
+    let tally = tally(client, job.id).await?;
+    Ok((tally.total > 0).then_some(tally))
+}
+
 /// A parent's children, counted from the daemon's list. A child's id is
 /// above its parent's (it was submitted after it), so the pages, newest
 /// first, are read until one reaches below the parent.
 async fn tally(client: &mut Client, parent: u64) -> Result<ChildTally, Fault> {
-    let mut tally = ChildTally::default();
     let below = |jobs: &[JobInfo]| jobs.last().is_some_and(|job| job.id < parent);
-    for job in pages(client, ListState::All, below).await?.0 {
-        if job.parent != Some(parent) {
-            continue;
-        }
-        tally.total += 1;
-        match job.state {
-            JobState::Done => tally.done += 1,
-            JobState::Failed => tally.failed += 1,
-            JobState::Cancelled => tally.cancelled += 1,
-            JobState::Skipped => tally.skipped += 1,
-            JobState::Running => tally.running += 1,
-            JobState::Waiting => {
-                tally.waiting += 1;
-                if let Some(eta) = job.eta_seconds
-                    && eta > 0
-                    && tally.next.as_ref().is_none_or(|(e, _)| eta < *e)
-                {
-                    tally.next = Some((eta, job.kind.clone()));
+    let jobs = pages(client, ListState::All, below).await?.0;
+    Ok(ChildTally::of(&jobs, parent))
+}
+
+impl ChildTally {
+    /// The children of `parent` among `jobs`, counted.
+    fn of(jobs: &[JobInfo], parent: u64) -> ChildTally {
+        let mut tally = ChildTally::default();
+        for job in jobs.iter().filter(|job| job.parent == Some(parent)) {
+            tally.total += 1;
+            match job.state {
+                JobState::Done => tally.done += 1,
+                JobState::Failed => tally.failed += 1,
+                JobState::Cancelled => tally.cancelled += 1,
+                JobState::Skipped => tally.skipped += 1,
+                JobState::Running => tally.running += 1,
+                JobState::Waiting => {
+                    tally.waiting += 1;
+                    if let Some(eta) = job.eta_seconds
+                        && eta > 0
+                        && tally
+                            .next
+                            .as_ref()
+                            .is_none_or(|next| eta < next.starts_in_seconds)
+                    {
+                        tally.next = Some(NextChild {
+                            kind: job.kind.clone(),
+                            starts_in_seconds: eta,
+                        });
+                    }
                 }
             }
         }
+        tally
     }
-    Ok(tally)
 }
 
 /// C165 and C163 (every time a document carries has its words beside
@@ -733,11 +762,15 @@ impl PersistedJobs {
     }
 }
 
-/// One job: the daemon's reading, or with no daemon the ledger's row as
-/// recorded (C45), with `next`, the command that starts a daemon.
+/// One job: the daemon's reading, a parent's children counted beside it
+/// (`children_of`), or with no daemon the ledger's row as recorded
+/// (C45), with `next`, the command that starts a daemon.
 #[derive(Clone, Debug)]
 pub enum Job {
-    Live(JobInfo),
+    Live {
+        job: JobInfo,
+        children: Option<ChildTally>,
+    },
     Absent {
         persisted: PersistedJob,
         next: String,
@@ -1091,11 +1124,20 @@ impl Serialize for Jobs {
 }
 
 impl Serialize for Job {
-    /// Live: the job as the daemon reads it. Absent: `running: false`,
-    /// the ledger's row and `next`.
+    /// Live: the job as the daemon reads it and, on a parent, `children`.
+    /// Absent: `running: false`, the ledger's row and `next`.
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         match self {
-            Job::Live(job) => job.serialize(serializer),
+            Job::Live { job, children } => {
+                #[derive(Serialize)]
+                struct Live<'a> {
+                    #[serde(flatten)]
+                    job: &'a JobInfo,
+                    #[serde(skip_serializing_if = "Option::is_none")]
+                    children: &'a Option<ChildTally>,
+                }
+                Live { job, children }.serialize(serializer)
+            }
             Job::Absent { persisted, next } => {
                 let mut map = serializer.serialize_map(Some(3))?;
                 map.serialize_entry("running", &false)?;
@@ -1283,14 +1325,19 @@ impl Frontend {
         }
     }
 
-    /// C45 and C10: one job, live, or the ledger's row with `next` when
+    /// C45 and C10: one job, live, a parent's children counted as a
+    /// wait's progress counts them, or the ledger's row with `next` when
     /// no daemon answers; [`Fault::NoJobOnDisk`] when neither holds it.
     pub async fn job(&self, id: u64) -> Result<Job, Fault> {
         match self.observe().await? {
-            Some(mut client) => Ok(Job::Live(aged(
-                client.status(id).await.map_err(Fault::from_client)?,
-                acquisition_store::now(),
-            ))),
+            Some(mut client) => {
+                let job = client.status(id).await.map_err(Fault::from_client)?;
+                let children = children_of(&mut client, &job).await?;
+                Ok(Job::Live {
+                    job: aged(job, acquisition_store::now()),
+                    children,
+                })
+            }
             None => self.job_on_disk(id),
         }
     }
@@ -1500,6 +1547,55 @@ mod tests {
         for (what, jobs, stranded) in rows {
             assert_eq!(nothing_runs(jobs, 5), stranded, "{what}");
         }
+    }
+
+    /// A parent's document says its children by state, under a result's
+    /// words, with the soonest start among those waiting that have one;
+    /// another parent's are not counted, and a job with none says nothing
+    /// of them (C53, additive).
+    #[test]
+    fn a_parents_document_counts_its_children_and_a_lone_jobs_says_nothing_of_them() {
+        use JobState::{Cancelled, Done, Failed, Running, Skipped, Waiting};
+        let job = |id: u64, kind: &str, state, parent, eta_seconds| JobInfo {
+            id,
+            kind: kind.into(),
+            state,
+            priority: Default::default(),
+            submitted_by: "t".into(),
+            eta_seconds,
+            parent,
+            retries: 0,
+            account: None,
+            params: Value::Null,
+            times: JobTimes::default(),
+        };
+        let parent = job(5, "apply", Running, None, None);
+        let jobs = [
+            parent.clone(),
+            job(6, "stash", Done, Some(5), None),
+            job(7, "stash", Done, Some(5), None),
+            job(8, "stash", Failed, Some(5), None),
+            job(9, "stash", Cancelled, Some(5), None),
+            job(10, "stash", Skipped, Some(5), None),
+            job(11, "stash", Running, Some(5), None),
+            job(12, "stash", Waiting, Some(5), Some(343)),
+            job(13, "character", Waiting, Some(5), Some(12)),
+            job(14, "stash", Waiting, Some(5), None),
+            job(15, "stash", Waiting, Some(4), Some(1)),
+        ];
+        let said = |children| {
+            let job = parent.clone();
+            serde_json::to_value(Job::Live { job, children }).unwrap()
+        };
+        assert_eq!(
+            said(Some(ChildTally::of(&jobs, 5)))["children"],
+            serde_json::json!({
+                "total": 9, "done": 2, "failed": 1, "cancelled": 1, "skipped": 1,
+                "running": 1, "waiting": 3,
+                "next": { "kind": "character", "starts_in_seconds": 12 }
+            })
+        );
+        assert_eq!(said(None), serde_json::to_value(&parent).unwrap());
     }
 
     /// The wait ends on a halt only when two readings in a row find the
