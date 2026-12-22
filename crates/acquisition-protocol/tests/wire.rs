@@ -384,6 +384,7 @@ fn responses() -> Vec<Response> {
             logged_in: true,
             pending: false,
             login_ok: Some("Alice#1234".into()),
+            login_uuid: Some("uuid-alice-1234".into()),
             login_error: None,
             username: Some("Alice#1234".into()),
             uuid: Some("uuid-alice-1234".into()),
@@ -718,6 +719,40 @@ fn c152_the_rails_status_reads_without_the_journal_path_and_past_an_unknown_key(
     later["a_later_field"] = json!("kept for a later build");
     let read: RailsStatus = serde_json::from_value(later).expect("reads past the key");
     assert_eq!(read, rails());
+}
+
+/// C210 (an account is its id on the socket): the login's answer gives
+/// the id of who signed in, absent where no login has succeeded. An
+/// answer from before the field reads with none, and one with a key this
+/// build does not know, as a build from before the field meets it, reads
+/// past it. Neither is met in use (C10, the single-version handshake).
+#[test]
+fn c210_the_logins_answer_reads_without_the_id_and_past_an_unknown_key() {
+    let answers = responses();
+    let auth = answers.iter().find(|r| response_name(r) == "auth");
+    let whole = serde_json::to_value(auth.expect("the sample")).expect("serializable");
+    let mut before = whole.clone();
+    before
+        .as_object_mut()
+        .expect("an object")
+        .shift_remove("login_uuid");
+    let read: Response = serde_json::from_value(before.clone()).expect("reads");
+    assert!(
+        matches!(
+            &read,
+            Response::Auth {
+                login_ok: Some(_),
+                login_uuid: None,
+                ..
+            }
+        ),
+        "{read:?}"
+    );
+    assert_eq!(serde_json::to_value(&read).expect("serializable"), before);
+    let mut later = whole.clone();
+    later["a_later_field"] = json!("kept for a later build");
+    let read: Response = serde_json::from_value(later).expect("reads past the key");
+    assert_eq!(serde_json::to_value(&read).expect("serializable"), whole);
 }
 
 /// The four bootstrap frames, and their lenient readers: a frame keyed

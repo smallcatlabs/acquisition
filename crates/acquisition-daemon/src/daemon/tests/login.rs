@@ -457,11 +457,11 @@ fn a_completed_login_clears_the_dead_grant_mark() {
 }
 
 /// C210, C211: two accounts under one name, exactly or case aside, are
-/// each their own. Each logs in, its profile carrying its own id; both
-/// sessions stand, where a session filed under its name would have been
-/// replaced by the second login. A leagues job under each id is sent
-/// with that account's bearer, paced under that account's key (the
-/// journal's `route`), and both accounts' landings go into two facts
+/// each their own. Each logs in, its profile carrying its own id, which
+/// the login's answer gives beside the name; both sessions stand, where
+/// a session filed under its name would have been replaced by the second
+/// login. A leagues job under each id is sent with that account's bearer,
+/// paced under that account's key (the journal's `route`), and both accounts' landings go into two facts
 /// files, each entry of the index naming its own. C224: each keyring
 /// entry is filed under its account's id, so a restart restores both,
 /// each with its own bearer; a logout of one leaves the other's entry,
@@ -494,9 +494,13 @@ fn c210_two_accounts_under_one_name_each_send_as_themselves() {
         ];
         logged_out(Server::Script(script), &clock, &credentials, &store_dir).run(
             |mut door| async move {
-                for (code, name) in [("code-a", "Twin#1"), ("code-b", second)] {
+                for (code, name, id) in [("code-a", "Twin#1", "u-a"), ("code-b", second, "u-b")] {
                     let landed = log_in(&mut door, code).await;
-                    assert_eq!(landed.login_ok.as_deref(), Some(name), "{case}: {landed:?}");
+                    assert_eq!(
+                        (landed.login_ok.as_deref(), landed.login_uuid.as_deref()),
+                        (Some(name), Some(id)),
+                        "{case}: {landed:?}"
+                    );
                 }
                 let status = door.await_auth(|answer| !answer.pending).await;
                 let mut live: Vec<String> =

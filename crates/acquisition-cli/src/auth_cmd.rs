@@ -151,6 +151,7 @@ mod tests {
             logged_in: false,
             pending: false,
             login_ok: None,
+            login_uuid: None,
             login_error: None,
             username: None,
             uuid: None,

@@ -83,14 +83,15 @@ impl Daemon {
 
     /// The auth document, headed by `head`.
     fn auth_document(&self, s: &Shared, head: Option<&AuthSession>) -> Response {
+        let signed_in = match &s.auth.flow_result {
+            Some(Ok(account)) => Some(account),
+            _ => None,
+        };
         Response::Auth {
             logged_in: !s.auth.by_id.is_empty(),
             pending: s.auth.pending.is_some(),
-            login_ok: s
-                .auth
-                .flow_result
-                .as_ref()
-                .and_then(|r| r.as_ref().ok().cloned()),
+            login_ok: signed_in.map(|account| account.username.clone()),
+            login_uuid: signed_in.map(|account| account.uuid.clone()),
             login_error: s
                 .auth
                 .flow_result

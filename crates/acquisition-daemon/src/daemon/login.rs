@@ -366,7 +366,10 @@ impl Daemon {
                         session.refresh_token = Some(staging.refresh_token);
                         session.advance_access_token();
                         session.advance_refresh_token();
-                        s.auth.flow_result = Some(Ok(username.to_string()));
+                        s.auth.flow_result = Some(Ok(LoggedIn {
+                            uuid: uuid.to_string(),
+                            username: username.to_string(),
+                        }));
                         Done::Registered { warning }
                     }
                 }

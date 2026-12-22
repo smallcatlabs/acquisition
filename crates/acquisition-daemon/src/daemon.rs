@@ -529,6 +529,14 @@ struct AuthSession {
     next_refresh_flight: u64,
 }
 
+/// The account a login registered, as `AuthStatus` answers it: its id, and
+/// the name it signed in under.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct LoggedIn {
+    uuid: String,
+    username: String,
+}
+
 /// Every live session, by its account's id (C210, an account is its id
 /// on the socket). One daemon, many sessions (C31): the daemon holds no
 /// default (C51) — a caller names the account by its id, or there is
@@ -549,11 +557,11 @@ struct Sessions {
     /// slot taken to the session registered or the flow failed. A second
     /// login is refused while it is set, and the exit's drain waits for it.
     landing: Option<u64>,
-    /// How the most recent login flow ended: the username it registered, or
+    /// How the most recent login flow ended: the account it registered, or
     /// the error it failed with. Cleared when a new flow starts; this is
     /// what `acq auth` reports, so a failed login is never mistaken for a
     /// different account's live session.
-    flow_result: Option<Result<String, String>>,
+    flow_result: Option<Result<LoggedIn, String>>,
     /// The id of the account of the most recent login — reported, never
     /// used to pick.
     last_login: Option<String>,

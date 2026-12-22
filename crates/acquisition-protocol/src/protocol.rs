@@ -701,6 +701,11 @@ pub enum Response {
         /// account's live session must not read as this flow's success.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         login_ok: Option<String>,
+        /// That account's id (C210), set exactly where `login_ok` is: who
+        /// signed in is given here, never worked out from the headline
+        /// below, which another account may head by the time it is read.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        login_uuid: Option<String>,
         /// Why the most recent login flow failed.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         login_error: Option<String>,

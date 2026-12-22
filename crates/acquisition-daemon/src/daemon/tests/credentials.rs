@@ -307,7 +307,13 @@ async fn c148_status_answers_and_a_second_login_is_refused_while_a_login_lands()
     assert!(landing.await.unwrap(), "the first login registered");
     let s = daemon.shared.lock().unwrap();
     assert_eq!(s.auth.find("u-a").unwrap().keyring, "ok");
-    assert_eq!(s.auth.flow_result, Some(Ok("Alice#1".to_string())));
+    assert_eq!(
+        s.auth.flow_result,
+        Some(Ok(LoggedIn {
+            uuid: "u-a".into(),
+            username: "Alice#1".into(),
+        }))
+    );
     assert!(s.auth.pending.is_none());
     drop(s);
     finish_harness(None, &log_path);
