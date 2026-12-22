@@ -17,16 +17,12 @@ use super::{Sim, run_seed};
 const KEPT: &[u64] = &[
     // A HEAD's report on a lane that already holds a count replaces it:
     // a limiter that keeps the older count is refused here.
-    1329,
+    2894,
 ];
-
-/// A seed whose world has a policy mixing `Account` and `Ip` rules over
-/// two accounts, on which the limiter is refused (#593).
-const MIXED: u64 = 28;
 
 /// What a batch must reach, or its generator has gone tame: a state no
 /// run reaches is a rule no run tests.
-const STATES: [&str; 12] = [
+const STATES: [&str; 13] = [
     "a window filled",
     "a wait",
     "a busy lane",
@@ -39,6 +35,7 @@ const STATES: [&str; 12] = [
     "a remap",
     "an overlap at discovery",
     "the 60 s hold",
+    "another account's window full on a mixed policy",
 ];
 
 fn env(name: &str) -> Option<u64> {
@@ -52,10 +49,10 @@ fn env(name: &str) -> Option<u64> {
 
 /// Every seed of `seeds` holds; the states they reached and the excuses
 /// they were given, counted.
-fn batch(seeds: impl Iterator<Item = u64>, mixed: bool) -> BTreeMap<&'static str, u64> {
+fn batch(seeds: impl Iterator<Item = u64>) -> BTreeMap<&'static str, u64> {
     let mut seen = BTreeMap::new();
     for seed in seeds {
-        match run_seed(seed, mixed) {
+        match run_seed(seed) {
             Ok(counts) => {
                 for (state, count) in counts {
                     *seen.entry(state).or_default() += count;
@@ -75,8 +72,7 @@ fn every_seed_holds_and_the_batch_reaches_every_state() {
         count > 0,
         "SIM_SEEDS=0 is a batch of no seed: give the number of seeds to run, 1 or more"
     );
-    let mixed = std::env::var_os("SIM_MIXED").is_some();
-    let seen = batch(from..from + count, mixed);
+    let seen = batch(from..from + count);
     println!("seeds {from} to {}: {seen:#?}", from + count - 1);
     let missing: Vec<&str> = STATES
         .into_iter()
@@ -91,7 +87,7 @@ fn every_seed_holds_and_the_batch_reaches_every_state() {
 
 #[test]
 fn the_kept_seeds_hold() {
-    batch(KEPT.iter().copied(), false);
+    batch(KEPT.iter().copied());
 }
 
 /// `SIM_SEED=<n>`: one seed's world and its whole trace, and its failure
@@ -101,8 +97,7 @@ fn one_seed() {
     let Some(seed) = env("SIM_SEED") else {
         return;
     };
-    let mixed = std::env::var_os("SIM_MIXED").is_some();
-    let mut sim = Sim::new(generate(seed, mixed), seed, true);
+    let mut sim = Sim::new(generate(seed), seed, true);
     let result = sim.run();
     println!("{:#?}", sim.sc);
     println!("{}", sim.trace.take().unwrap_or_default().join("\n"));
@@ -118,7 +113,7 @@ fn one_seed() {
 fn a_seed_run_twice_gives_one_trace() {
     for seed in [0, 1, 2, 3, 500] {
         let trace = || {
-            let mut sim = Sim::new(generate(seed, false), seed, true);
+            let mut sim = Sim::new(generate(seed), seed, true);
             let result = sim.run().map_err(|failure| failure.what);
             (result, sim.trace.take(), sim.seen)
         };
@@ -126,17 +121,4 @@ fn a_seed_run_twice_gives_one_trace() {
         assert!(first.1.as_ref().is_some_and(|lines| !lines.is_empty()));
         assert_eq!(first, second, "seed {seed}");
     }
-}
-
-/// #593, on record: with two accounts on a policy that mixes `Account`
-/// and `Ip` rules, one account's report replaces the other's `Account`
-/// count, and the limiter starts a send the server refuses. The
-/// generator keeps such a policy to one account unless `SIM_MIXED` is
-/// set. This test fails when the defect is fixed: the fix removes it and
-/// the generator's exclusion with it.
-#[test]
-fn the_mixed_scope_defect_is_on_record() {
-    let failure = run_seed(MIXED, true).expect_err("the limiter is refused on this seed");
-    assert!(failure.contains("refused: "), "{failure}");
-    run_seed(MIXED, false).expect("with one account on the policy, the seed holds");
 }

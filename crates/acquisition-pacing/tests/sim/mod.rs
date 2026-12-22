@@ -37,8 +37,7 @@
 //! its trace (`seeds::a_seed_run_twice_gives_one_trace`).
 //!
 //! `SIM_SEED=<n>` runs one seed and prints its trace; `SIM_SEEDS` and
-//! `SIM_FROM` set a batch's size and first seed; `SIM_MIXED` generates
-//! the mixed-scope worlds of #593 (`seeds.rs`).
+//! `SIM_FROM` set a batch's size and first seed (`seeds.rs`).
 
 mod generate;
 mod seeds;
@@ -536,6 +535,9 @@ impl Sim {
             self.see("an overlap at discovery");
         }
         one_over |= mine.iter().any(|c| self.left_out.contains_key(c));
+        if !head && mine.len() > 1 && mine.iter().any(|c| self.another_is_full(c)) {
+            self.see("another account's window full on a mixed policy");
+        }
         let id = self.limiter.hand_off(endpoint, !head, self.instant());
         let fate = match self.sc.faults.fates.iter().find(|(n, _)| *n == s) {
             Some((_, fate)) => *fate,
@@ -598,6 +600,21 @@ impl Sim {
             ended: None,
         });
         Ok(())
+    }
+
+    /// Whether another key's counter of `mine`'s rule filled a window in
+    /// its last report heard, that window's period not yet over.
+    fn another_is_full(&self, mine: &CounterId) -> bool {
+        let rules = &self.sc.world.policies[&mine.policy];
+        let windows = rules.iter().filter(|rule| rule.name == mine.rule);
+        let windows: Vec<_> = windows.flat_map(|rule| &rule.windows).collect();
+        self.counts.iter().any(|((c, w), hits)| {
+            let other = c.policy == mine.policy && c.rule == mine.rule && c.key != mine.key;
+            other
+                && windows.get(*w).is_some_and(|window| {
+                    *hits >= window.hits && self.known[c] + window.period_s * 1000 > self.now
+                })
+        })
     }
 
     /// The request reaches the server, and the model answers it.
@@ -857,19 +874,18 @@ impl Sim {
 
 /// One seed's run: the states it reached, or its failure with the
 /// trace's last lines.
-pub fn run_seed(seed: u64, mixed: bool) -> Result<BTreeMap<&'static str, u64>, String> {
-    let mut sim = Sim::new(generate::generate(seed, mixed), seed, false);
+pub fn run_seed(seed: u64) -> Result<BTreeMap<&'static str, u64>, String> {
+    let mut sim = Sim::new(generate::generate(seed), seed, false);
     let Err(failure) = sim.run() else {
         return Ok(sim.seen);
     };
     // A run is its seed's: the same run again, with its trace.
-    let mut sim = Sim::new(generate::generate(seed, mixed), seed, true);
+    let mut sim = Sim::new(generate::generate(seed), seed, true);
     let _ = sim.run();
     let trace = sim.trace.unwrap_or_default();
     let tail = &trace[trace.len().saturating_sub(40)..];
-    let world = if mixed { "SIM_MIXED=1 " } else { "" };
     Err(format!(
-        "seed {seed}: {} (at {} ms)\n{}\nits whole trace: {world}SIM_SEED={seed} cargo nextest run -p acquisition-pacing --test main --no-capture one_seed",
+        "seed {seed}: {} (at {} ms)\n{}\nits whole trace: SIM_SEED={seed} cargo nextest run -p acquisition-pacing --test main --no-capture one_seed",
         failure.what,
         failure.at,
         tail.join("\n"),

@@ -7,9 +7,12 @@
 //! # Rulings held here
 //!
 //! - **C18** (state keyed by policy name, from headers): a lane is the key
-//!   a policy's state is kept under ([`policy_state_key`]), per account
-//!   where every rule of the policy is `Account`'s; a route sends on a
-//!   lane of its own, its endpoint key, until a report names its policy.
+//!   its policy's sends share ([`policy_state_key`]), per account where
+//!   every rule of the policy is `Account`'s; a route sends on a lane of
+//!   its own, its endpoint key, until a report names its policy. A lane
+//!   whose policy mixes scopes holds a count for each account's `Account`
+//!   rules and one for the rest ([`Limiter::counted_on`]), as GGG counts
+//!   them (N37), and C219 holds of each.
 //! - **C19** (paced as counted; retired to C219, a lane's count, its rule
 //!   and reason this bullet): a counted send whose answer carries no
 //!   usable policy headers is paced as if the server counted it, as a send
@@ -122,16 +125,22 @@ pub fn split_endpoint_key(key: &str) -> (&str, Option<&str>) {
     }
 }
 
-/// The key a policy's state lives under: per account when every rule of
-/// the policy is `Account`-scoped and the send was for an account; the
-/// bare policy name otherwise (`Ip` rules, or a policy mixing scopes —
-/// shared state over-waits at worst, never floods).
+/// The key of the lane a policy's sends share: per account when every
+/// rule of the policy is `Account`-scoped and the send was for an account;
+/// the bare policy name otherwise (`Ip` rules, a policy mixing scopes,
+/// whose sends share its `Ip` counters whatever their account, or a send
+/// with no account).
 pub(crate) fn policy_state_key(policy: &Policy, account: Option<&str>) -> String {
     let all_account = !policy.rules.is_empty() && policy.rules.iter().all(|r| r.name == "Account");
     match account {
-        Some(account) if all_account => format!("{}@{account}", policy.name),
+        Some(account) if all_account => account_key(&policy.name, account),
         _ => policy.name.clone(),
     }
+}
+
+/// The key `account`'s own count on the policy `name` is kept under.
+fn account_key(name: &str, account: &str) -> String {
+    format!("{name}@{account}")
 }
 
 /// The policy name in a state key (`stash-request-limit@<account id>` →
@@ -168,12 +177,14 @@ pub struct Since {
     answered: bool,
 }
 
-/// What the limiter remembers about one lane: its last report and the
-/// sends since (C219).
+/// One count of a lane: its last report and the sends since (C219). A
+/// lane holds one, or where its policy mixes scopes one for each part
+/// (C18).
 /// `pub` with three fields for the daemon's tests alone, until #594 narrows it.
 #[derive(Clone)]
 pub struct PolicyState {
-    /// The report: the policy and each window's count as GGG gave them.
+    /// The report: the policy, its rules those this count is of, and each
+    /// window's count as GGG gave them.
     pub policy: Policy,
     /// The request the report is of.
     report: SendId,
@@ -250,6 +261,8 @@ impl std::error::Error for PolicyObservationError {}
 
 #[derive(Default)]
 pub struct Limiter {
+    /// Each count by its key: its lane's, or an account's own on a lane
+    /// whose policy mixes scopes ([`Limiter::counted_on`]).
     /// `pub` for the daemon's tests alone, until #594 narrows it.
     pub policies: HashMap<String, PolicyState>,
     /// Endpoint key (URL path) → the lane a report put it on. Absent
@@ -357,6 +370,52 @@ impl Limiter {
         }
     }
 
+    /// C18: the keys of the counts a send on `endpoint` joins and waits
+    /// for: its lane's, and before it its account's own where the lane's
+    /// policy mixes scopes; none while no report has reached the route.
+    /// The one pairing of a lane with an account.
+    fn counted_on(&self, endpoint: &str) -> Vec<String> {
+        let Some(EndpointState::Policy(lane)) = self.endpoints.get(endpoint) else {
+            return Vec::new();
+        };
+        let own = split_endpoint_key(endpoint)
+            .1
+            .map(|account| account_key(policy_name_of(lane), account))
+            .filter(|own| own != lane && self.policies.contains_key(own));
+        own.into_iter().chain([lane.clone()]).collect()
+    }
+
+    /// The counts `endpoint` is paced by ([`Limiter::counted_on`]).
+    fn counts_of(&self, endpoint: &str) -> impl Iterator<Item = &PolicyState> {
+        let keys = self.counted_on(endpoint).into_iter();
+        keys.filter_map(|key| self.policies.get(&key))
+    }
+
+    /// C18: a report's parts, each by the key of the count it replaces:
+    /// for a send with an account on a policy that mixes scopes its
+    /// `Account` rules and the rest, else the report whole. An account's
+    /// own count whose policy names no `Account` rule any more is a part
+    /// with no rule.
+    fn parts_of(&self, mut report: Policy, account: Option<&str>) -> Vec<(String, Policy)> {
+        let lane = policy_state_key(&report, account);
+        let own = account.map(|account| account_key(&report.name, account));
+        let Some(own) = own.filter(|own| *own != lane) else {
+            return vec![(lane, report)];
+        };
+        let (rules, rest) = std::mem::take(&mut report.rules)
+            .into_iter()
+            .partition::<Vec<_>, _>(|rule| rule.name == "Account");
+        let part = |rules| Policy {
+            rules,
+            ..report.clone()
+        };
+        let mut parts = vec![(lane, part(rest))];
+        if !rules.is_empty() || self.policies.contains_key(&own) {
+            parts.push((own, part(rules)));
+        }
+        parts
+    }
+
     /// C222: the sends handed off whose exchange has not ended, on every
     /// lane: the status's `in_flight`.
     pub fn in_flight(&self) -> usize {
@@ -364,14 +423,14 @@ impl Limiter {
     }
 
     /// C219: when the lane `endpoint` is on lets its next send start, or
-    /// `None`, now: a policy's by its count, else the hold of a lane no
-    /// report has reached.
+    /// `None`, now: a policy's by the latest of its counts, else the hold
+    /// of a lane no report has reached.
     fn frees_at(&self, endpoint: &str, now: Instant) -> Option<Instant> {
         match self.endpoints.get(endpoint) {
-            Some(EndpointState::Policy(key)) => self
-                .policies
-                .get(key)
-                .and_then(|state| next_safe_send(state, now)),
+            Some(EndpointState::Policy(_)) => self
+                .counts_of(endpoint)
+                .filter_map(|state| next_safe_send(state, now))
+                .max(),
             _ => self.unreached.get(endpoint).copied(),
         }
     }
@@ -423,7 +482,12 @@ impl Limiter {
             if k == ahead {
                 break;
             }
-            let Some(report) = lane.policy_for(endpoint).map(|state| state.report_at(t)) else {
+            let parts = lane.counts_of(endpoint).map(|state| state.report_at(t));
+            let whole = parts.reduce(|mut whole, part| {
+                whole.rules.extend(part.rules);
+                whole
+            });
+            let Some(report) = whole else {
                 lane.last_start = Some(t);
                 continue;
             };
@@ -435,19 +499,16 @@ impl Limiter {
     }
 
     /// A copy of what admission reads for `endpoint`: its route's state,
-    /// its lane, the sends unanswered and its hold, and nothing of any
-    /// other lane.
+    /// the counts it is paced by, the sends unanswered and its hold, and
+    /// nothing of any other lane.
     fn lane_alone(&self, endpoint: &str) -> Limiter {
         let state = self.endpoints.get(endpoint).cloned();
-        let lane = match &state {
-            Some(EndpointState::Policy(key)) => self
-                .policies
-                .get(key)
-                .map(|lane| (key.clone(), lane.clone())),
-            _ => None,
-        };
+        let counts = self.counted_on(endpoint).into_iter();
+        let counts = counts.filter_map(|key| self.policies.get_key_value(&key));
         Limiter {
-            policies: lane.into_iter().collect(),
+            policies: counts
+                .map(|(key, state)| (key.clone(), state.clone()))
+                .collect(),
             endpoints: state
                 .map(|state| (endpoint.to_string(), state))
                 .into_iter()
@@ -492,11 +553,13 @@ impl Limiter {
         let id = SendId(self.next_send);
         self.next_send = self.next_send.saturating_add(1);
         let lane = self.lane_of(endpoint).to_string();
-        if counted && let Some(state) = self.policies.get_mut(&lane) {
-            state.since.push(Since {
-                id,
-                answered: false,
-            });
+        for key in self.counted_on(endpoint) {
+            if counted && let Some(state) = self.policies.get_mut(&key) {
+                state.since.push(Since {
+                    id,
+                    answered: false,
+                });
+            }
         }
         self.unanswered.insert(
             id,
@@ -527,8 +590,8 @@ impl Limiter {
     /// C219: the report the send `id`'s headers carry. A declared
     /// policyless route answering with no rate-limit header at all is what
     /// it was declared to be (C32). A usable report moves the route to its
-    /// policy's lane, and replaces that lane's count unless the lane holds
-    /// a newer request's; a report naming another policy than the route's
+    /// policy's lane, and each of its parts ([`Limiter::parts_of`]) replaces
+    /// its count unless that count is a newer request's; a report naming another policy than the route's
     /// is taken there too, and still named as the mismatch it is (#474).
     fn take(
         &mut self,
@@ -570,41 +633,47 @@ impl Limiter {
                 established: established.to_string(),
                 observed: policy.name.clone(),
             });
-        let key = policy_state_key(&policy, split_endpoint_key(endpoint).1);
+        let account = split_endpoint_key(endpoint).1;
+        let lane = policy_state_key(&policy, account);
         self.endpoints
-            .insert(endpoint.to_string(), EndpointState::Policy(key.clone()));
+            .insert(endpoint.to_string(), EndpointState::Policy(lane));
         if let Some(send) = self.unanswered.get_mut(&id) {
             send.reported = true;
         }
-        match self.policies.entry(key) {
-            std::collections::hash_map::Entry::Vacant(lane) => {
-                lane.insert(PolicyState {
-                    policy,
-                    report: id,
-                    headers_at: now,
-                    pacing_basis: now,
-                    since: Vec::new(),
-                    raw,
-                });
-            }
-            std::collections::hash_map::Entry::Occupied(lane) => {
-                let state = lane.into_mut();
-                if id > state.report {
-                    state.policy = policy;
-                    state.report = id;
-                    state.headers_at = now;
-                    state.pacing_basis = now;
-                    state.raw = raw;
-                    state.since.retain(|s| s.id > id);
+        for (key, policy) in self.parts_of(policy, account) {
+            match self.policies.entry(key) {
+                std::collections::hash_map::Entry::Vacant(lane) => {
+                    lane.insert(PolicyState {
+                        policy,
+                        report: id,
+                        headers_at: now,
+                        pacing_basis: now,
+                        since: Vec::new(),
+                        raw: raw.clone(),
+                    });
+                }
+                std::collections::hash_map::Entry::Occupied(lane) => {
+                    let state = lane.into_mut();
+                    if id > state.report {
+                        state.policy = policy;
+                        state.report = id;
+                        state.headers_at = now;
+                        state.pacing_basis = now;
+                        state.raw = raw.clone();
+                        state.since.retain(|s| s.id > id);
+                    }
                 }
             }
         }
+        // A part with no rule paces nothing.
+        self.policies
+            .retain(|_, state| !state.policy.rules.is_empty());
         mismatch.map_or(Ok(()), Err)
     }
 
     /// C219: the send `id`'s exchange ended at `now`: its body complete or
     /// cut, its answer never come, or its send dropped. A counted send
-    /// still among its lane's sends since brought no usable report there
+    /// still among a count's sends since brought no usable report there
     /// (one that did is no longer among them): it is answered, and moves
     /// the pacing basis to now. One on a lane no report has reached that
     /// brought none holds that lane [`UNREACHED_WAIT`], a declared
@@ -624,33 +693,27 @@ impl Limiter {
             }
             return;
         }
-        match self.policies.get_mut(&send.lane) {
-            Some(state) => {
-                if let Some(since) = state.since.iter_mut().find(|s| s.id == id) {
-                    since.answered = true;
-                    state.pacing_basis = state.pacing_basis.max(now);
-                }
+        // By its id, never by its route: a report may have moved that since.
+        for state in self.policies.values_mut() {
+            if let Some(since) = state.since.iter_mut().find(|s| s.id == id) {
+                since.answered = true;
+                state.pacing_basis = state.pacing_basis.max(now);
             }
-            None if !send.reported
-                && !self
-                    .policyless_routes
-                    .contains(split_endpoint_key(&send.endpoint).0) =>
-            {
-                let until = now.checked_add(UNREACHED_WAIT).unwrap_or(now);
-                let held = self.unreached.entry(send.lane).or_insert(until);
-                *held = (*held).max(until);
-            }
-            None => {}
+        }
+        if !self.policies.contains_key(&send.lane)
+            && !send.reported
+            && !self
+                .policyless_routes
+                .contains(split_endpoint_key(&send.endpoint).0)
+        {
+            let until = now.checked_add(UNREACHED_WAIT).unwrap_or(now);
+            let held = self.unreached.entry(send.lane).or_insert(until);
+            *held = (*held).max(until);
         }
     }
 
-    fn policy_for(&self, endpoint: &str) -> Option<&PolicyState> {
-        match self.endpoints.get(endpoint)? {
-            EndpointState::Policy(name) => self.policies.get(name),
-            _ => None,
-        }
-    }
-
+    /// A row for each count, by its key, with the endpoints paced by it: a
+    /// lane whose policy mixes scopes has one for each part.
     pub fn statuses(&self, now: Instant) -> Vec<PolicyStatus> {
         let mut out: Vec<PolicyStatus> = self
             .policies
@@ -660,9 +723,9 @@ impl Limiter {
                 endpoints: {
                     let mut e: Vec<String> = self
                         .endpoints
-                        .iter()
-                        .filter(|(_, st)| matches!(st, EndpointState::Policy(p) if p == name))
-                        .map(|(k, _)| k.clone())
+                        .keys()
+                        .filter(|endpoint| self.counted_on(endpoint).contains(name))
+                        .cloned()
                         .collect();
                     e.sort();
                     e
@@ -699,20 +762,12 @@ impl Limiter {
     pub fn project(&self, endpoint: &str, ahead: u32, now: Instant) -> ScopeProjection {
         let state = self.endpoint_state(endpoint);
         let (rules, observed_seconds_ago, eta) = match &state {
-            EndpointState::Policy(name) => {
-                let (rules, observed) = self
-                    .policies
-                    .get(name)
-                    .map(|ps| {
-                        (
-                            rule_statuses(ps),
-                            now.saturating_duration_since(ps.headers_at).as_secs(),
-                        )
-                    })
-                    .unwrap_or_default();
+            EndpointState::Policy(_) => {
+                let age = |ps: &PolicyState| now.saturating_duration_since(ps.headers_at);
+                let oldest = self.counts_of(endpoint).map(age).max();
                 (
-                    rules,
-                    Some(observed),
+                    self.counts_of(endpoint).flat_map(rule_statuses).collect(),
+                    Some(oldest.unwrap_or_default().as_secs()),
                     Some(self.eta_for(endpoint, ahead, now)),
                 )
             }
@@ -845,7 +900,7 @@ fn window_at(
     }
 }
 
-/// The earliest instant the next send on this lane may start, or `None`
+/// The earliest instant this count lets the next send start, or `None`
 /// if it may start at `now`: the latest of its windows' ([`window_at`]).
 /// Invariant 2: a window's count is the report's, up or down, plus the
 /// sends since; a reported restriction is no deadline here: it is the
@@ -877,8 +932,8 @@ pub struct ScopeProjection {
     /// The governing policy's windows as last reported; empty unless
     /// `state` is `Policy`.
     pub rules: Vec<RuleStatus>,
-    /// Seconds since the policy's report came, the basis of `rules`,
-    /// older than any "as of now" the caller stamps.
+    /// Seconds since the report `rules` are of came, the oldest where
+    /// they are of two (C18), older than any "as of now" the caller stamps.
     pub observed_seconds_ago: Option<u64>,
     /// Forward-simulated wait for a request with `ahead` others before
     /// it; `None` unless `state` is `Policy` (a `Policyless` route is the

@@ -4269,39 +4269,137 @@ fn account_rules_are_paced_per_account() {
     );
 }
 
-/// A policy that mixes scopes is shared (conservative), and a send with
-/// no account is always on the bare key.
-#[test]
-fn mixed_scope_and_accountless_sends_use_the_shared_state() {
-    const MIXED: &[(&str, &str)] = &[
+/// A policy with an `Account` rule of 2 per 10 s and an `Ip` rule of 50,
+/// each window's count as given.
+fn mixed(account: u32, ip: u32) -> Policy {
+    let (account, ip) = (format!("{account}:10:0"), format!("{ip}:10:0"));
+    parse(&[
         ("x-rate-limit-policy", "mixed-policy"),
         ("x-rate-limit-rules", "Account,Ip"),
         ("x-rate-limit-account", "2:10:60"),
-        ("x-rate-limit-account-state", "2:10:0"),
+        ("x-rate-limit-account-state", &account),
         ("x-rate-limit-ip", "50:10:60"),
-        ("x-rate-limit-ip-state", "2:10:0"),
-    ];
+        ("x-rate-limit-ip-state", &ip),
+    ])
+    .unwrap()
+}
+
+/// The reports of a counted send on each endpoint, answered at once, in
+/// order, all at `now`.
+fn reported(l: &mut Limiter, now: Instant, reports: &[(&str, Policy)]) {
+    for (endpoint, report) in reports {
+        l.observe(
+            endpoint,
+            Ok(report.clone()),
+            serde_json::json!({}),
+            true,
+            now,
+        )
+        .unwrap();
+    }
+}
+
+/// C18 on a policy that mixes scopes, as GGG counts it (N37): each
+/// account's `Account` window is its own, whichever account reported last,
+/// the `Ip` window is every account's, and the lane is one. The status has
+/// a row for each count, and a quote and an estimate read both of theirs.
+#[test]
+fn c18_a_mixed_policy_counts_account_rules_per_account_and_the_rest_once() {
     let now = far_future();
+    let full = Duration::from_millis(10_100);
+    let (alice, bob) = ("mixed@alice", "mixed@bob");
     let mut l = Limiter::new();
-    run(
-        &mut l,
-        &endpoint_key("mixed", Some("Alice#1234")),
-        MIXED,
-        &[1.0, 0.5],
-        now,
-    );
-    run(
-        &mut l,
-        &endpoint_key("mixed", Some("Bob#0001")),
-        MIXED,
-        &[0.2],
-        now,
-    );
+    reported(&mut l, now, &[(alice, mixed(2, 2)), (bob, mixed(1, 3))]);
+    assert_eq!(l.wait_for(alice, now), full, "Bob's report frees nothing");
+    assert_eq!(l.wait_for(bob, now), Duration::ZERO);
+
+    let rows: Vec<_> = l
+        .statuses(now)
+        .into_iter()
+        .map(|row| {
+            let rules: Vec<_> = row
+                .rules
+                .iter()
+                .map(|r| (r.name.clone(), r.windows[0].hits))
+                .collect();
+            (row.policy, row.endpoints, rules)
+        })
+        .collect();
+    let row = |policy: &str, endpoints: &[&str], rule: &str, hits| {
+        let endpoints: Vec<_> = endpoints.iter().map(|e| e.to_string()).collect();
+        (
+            policy.to_string(),
+            endpoints,
+            vec![(rule.to_string(), hits)],
+        )
+    };
     assert_eq!(
-        l.statuses(now).len(),
-        1,
-        "one shared state for a mixed-scope policy"
+        rows,
+        [
+            row("mixed-policy", &[alice, bob], "Ip", 3),
+            row("mixed-policy@alice", &[alice], "Account", 2),
+            row("mixed-policy@bob", &[bob], "Account", 1),
+        ]
     );
+
+    let quoted = l.project(alice, 0, now);
+    let rules: Vec<_> = quoted
+        .rules
+        .iter()
+        .map(|r| (r.name.as_str(), r.windows[0].hits))
+        .collect();
+    assert_eq!(rules, [("Account", 2), ("Ip", 3)]);
+    assert_eq!(quoted.eta, Some(full));
+    assert_eq!(l.eta_for(bob, 0, now), Duration::ZERO);
+    assert_eq!(l.eta_for(bob, 1, now), full, "one more fills Bob's own");
+
+    // One lane: a send of either's holds the other, and one that ends with
+    // no report is counted on both of its counts.
+    let later = now + Duration::from_secs(1);
+    let id = l.hand_off(bob, true, later);
+    assert_eq!(l.admit(alice, later), Admission::Busy);
+    l.end(id, later, true);
+    assert_eq!(l.wait_for(bob, later), full);
+    let since: Vec<_> = l
+        .statuses(later)
+        .iter()
+        .map(|row| row.sends_since)
+        .collect();
+    assert_eq!(since, [1, 0, 1]);
+
+    // An estimate runs both of a send's counts forward: one more fills the
+    // `Ip` window alone.
+    let mut l = Limiter::new();
+    reported(&mut l, now, &[(alice, mixed(0, 49))]);
+    assert_eq!(l.eta_for(alice, 1, now), full);
+
+    // The `Ip` window holds both.
+    let mut l = Limiter::new();
+    reported(&mut l, now, &[(alice, mixed(1, 49)), (bob, mixed(1, 50))]);
+    assert_eq!((l.wait_for(alice, now), l.wait_for(bob, now)), (full, full));
+}
+
+/// C18: an account's own count goes when its newer report names no
+/// `Account` rule, and another account's stays until its own does.
+#[test]
+fn c18_an_accounts_count_goes_with_the_rule_it_is_of() {
+    let now = far_future();
+    let (alice, bob) = ("mixed@alice", "mixed@bob");
+    let mut l = Limiter::new();
+    reported(&mut l, now, &[(alice, mixed(2, 2)), (bob, mixed(2, 3))]);
+    let mut ip_only = mixed(0, 4);
+    ip_only.rules.retain(|rule| rule.name == "Ip");
+    reported(&mut l, now, &[(alice, ip_only)]);
+    assert_eq!(l.wait_for(alice, now), Duration::ZERO);
+    assert_eq!(l.wait_for(bob, now), Duration::from_millis(10_100));
+    let kept: Vec<_> = l.statuses(now).into_iter().map(|row| row.policy).collect();
+    assert_eq!(kept, ["mixed-policy", "mixed-policy@bob"]);
+}
+
+/// A send with no account is always on the bare key.
+#[test]
+fn an_accountless_send_is_counted_under_the_bare_name() {
+    let now = far_future();
     let mut l = Limiter::new();
     run(
         &mut l,
@@ -4311,12 +4409,16 @@ fn mixed_scope_and_accountless_sends_use_the_shared_state() {
         now,
     );
     assert_eq!(l.statuses(now)[0].policy, "character-list-request-limit");
+    reported(&mut l, now, &[("mixed", mixed(2, 2))]);
+    assert_eq!(l.statuses(now).len(), 2, "one count, of both its rules");
+    assert_eq!(l.wait_for("mixed", now), Duration::from_millis(10_100));
     assert_eq!(
         split_endpoint_key("stash@Alice#1234"),
         ("stash", Some("Alice#1234"))
     );
     assert_eq!(split_endpoint_key("oauth-token"), ("oauth-token", None));
 }
+
 #[test]
 fn a_declared_policyless_route_accepts_a_headerless_2xx_and_nothing_else_does() {
     let now = far_future();

@@ -105,6 +105,9 @@ pub struct RuleStatus {
     pub windows: Vec<WindowStatus>,
 }
 
+/// One count the limiter keeps: a policy's, or where the policy mixes
+/// scopes an account's own `Account` rules or the rest (C18, limiter
+/// state).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PolicyStatus {
     pub policy: String,
@@ -112,8 +115,8 @@ pub struct PolicyStatus {
     pub rules: Vec<RuleStatus>,
     pub next_safe_in_seconds: f64,
     pub last_observed_seconds_ago: f64,
-    /// The sends started on the lane since its last report (C219, a
-    /// lane's count), which the lane's count adds to the report's.
+    /// The sends this count has taken since its last report (C219, a
+    /// lane's count), which it adds to the report's.
     pub sends_since: usize,
     /// The raw `x-rate-limit-*` / `retry-after` headers last seen.
     pub headers: serde_json::Value,
