@@ -581,9 +581,8 @@ fn a_write_refused_for_its_revision_is_a_conflict_naming_it_in_the_verbs_words()
                 "argv": ["acq", "price", "set", "--account", "Alice#1234", "item/i-map", "exact",
                          "7", "divine", "--if-revision", "2"],
             }, {
-                "request": "acq price show item/i-map --account 'Alice#1234' --realm pc --league Standard",
-                "argv": ["acq", "price", "show", "item/i-map", "--account", "Alice#1234",
-                         "--realm", "pc", "--league", "Standard"],
+                "request": "acq price show item/i-map --account 'Alice#1234'",
+                "argv": ["acq", "price", "show", "item/i-map", "--account", "Alice#1234"],
             }],
         })
     );

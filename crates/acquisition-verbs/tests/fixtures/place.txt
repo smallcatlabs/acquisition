@@ -1060,115 +1060,11 @@
   "left_out": 0
 }
 
-== a write, held in one
+== a write over a row
 {
-  "error": "tab/pc/Settlers-1 has a price row of its own at revision 1: a write over it names the revision it replaces (1) with `if_revision` 1, never a row it has not read — its show reads it",
+  "error": "tab/pc/both has a price row of its own at revision 1: a write over it names the revision it replaces (1) with `if_revision` 1, never a row it has not read — its show reads it",
   "kind": "conflict",
   "revision": 1,
-  "places": [
-    {
-      "realm": "pc",
-      "league": "Settlers",
-      "tabs": 2,
-      "characters": 1,
-      "covered": true
-    }
-  ],
-  "total": 1,
-  "left_out": 0,
-  "offers": [
-    {
-      "request": "PriceSet { target: \"tab/pc/Settlers-1\", account: \"Alice#1234\", kind: \"skip\", amount: None, currency: None, if_revision: Some(1) }",
-      "says": "the same price over revision 1, the row as it stands",
-      "tool": "price_set"
-    },
-    {
-      "request": "PriceShow { target: \"tab/pc/Settlers-1\", account: \"Alice#1234\", realm: Some(Pc), league: Some(\"Settlers\") }",
-      "says": "the show of tab/pc/Settlers-1 in pc Settlers, its row and what covers it",
-      "tool": "price_show"
-    }
-  ]
-}
-
-== a write, held in eleven
-{
-  "error": "tab/pc/both has a price row of its own at revision 1: a write over it names the revision it replaces (1) with `if_revision` 1, never a row it has not read — its show reads it in each place that holds it: pc League 0, pc League 1, pc League 2, pc League 3, pc League 4, pc League 5, pc League 6, pc League 7, pc League 8, pc Settlers, and 1 more",
-  "kind": "conflict",
-  "revision": 1,
-  "places": [
-    {
-      "realm": "pc",
-      "league": "League 0",
-      "tabs": 2,
-      "characters": 0,
-      "covered": false
-    },
-    {
-      "realm": "pc",
-      "league": "League 1",
-      "tabs": 2,
-      "characters": 0,
-      "covered": false
-    },
-    {
-      "realm": "pc",
-      "league": "League 2",
-      "tabs": 2,
-      "characters": 0,
-      "covered": false
-    },
-    {
-      "realm": "pc",
-      "league": "League 3",
-      "tabs": 2,
-      "characters": 0,
-      "covered": false
-    },
-    {
-      "realm": "pc",
-      "league": "League 4",
-      "tabs": 2,
-      "characters": 0,
-      "covered": false
-    },
-    {
-      "realm": "pc",
-      "league": "League 5",
-      "tabs": 2,
-      "characters": 0,
-      "covered": false
-    },
-    {
-      "realm": "pc",
-      "league": "League 6",
-      "tabs": 2,
-      "characters": 0,
-      "covered": false
-    },
-    {
-      "realm": "pc",
-      "league": "League 7",
-      "tabs": 2,
-      "characters": 0,
-      "covered": false
-    },
-    {
-      "realm": "pc",
-      "league": "League 8",
-      "tabs": 2,
-      "characters": 0,
-      "covered": false
-    },
-    {
-      "realm": "pc",
-      "league": "Settlers",
-      "tabs": 2,
-      "characters": 1,
-      "covered": true
-    }
-  ],
-  "total": 11,
-  "left_out": 1,
   "offers": [
     {
       "request": "PriceSet { target: \"tab/pc/both\", account: \"Alice#1234\", kind: \"skip\", amount: None, currency: None, if_revision: Some(1) }",
@@ -1176,509 +1072,75 @@
       "tool": "price_set"
     },
     {
-      "request": "PriceShow { target: \"tab/pc/both\", account: \"Alice#1234\", realm: Some(Pc), league: Some(\"League 0\") }",
-      "says": "the show of tab/pc/both in pc League 0, its row and what covers it",
+      "request": "PriceShow { target: \"tab/pc/both\", account: \"Alice#1234\", realm: None, league: None }",
+      "says": "the show of tab/pc/both, its row and what covers it",
       "tool": "price_show"
-    },
-    {
-      "request": "PriceShow { target: \"tab/pc/both\", account: \"Alice#1234\", realm: Some(Pc), league: Some(\"League 1\") }",
-      "says": "the show of tab/pc/both in pc League 1, its row and what covers it",
-      "tool": "price_show"
-    },
-    {
-      "request": "PriceShow { target: \"tab/pc/both\", account: \"Alice#1234\", realm: Some(Pc), league: Some(\"League 2\") }",
-      "says": "the show of tab/pc/both in pc League 2, its row and what covers it",
-      "tool": "price_show"
-    },
-    {
-      "request": "PriceShow { target: \"tab/pc/both\", account: \"Alice#1234\", realm: Some(Pc), league: Some(\"League 3\") }",
-      "says": "the show of tab/pc/both in pc League 3, its row and what covers it",
-      "tool": "price_show"
-    },
-    {
-      "request": "PriceShow { target: \"tab/pc/both\", account: \"Alice#1234\", realm: Some(Pc), league: Some(\"League 4\") }",
-      "says": "the show of tab/pc/both in pc League 4, its row and what covers it",
-      "tool": "price_show"
-    },
-    {
-      "request": "PriceShow { target: \"tab/pc/both\", account: \"Alice#1234\", realm: Some(Pc), league: Some(\"League 5\") }",
-      "says": "the show of tab/pc/both in pc League 5, its row and what covers it",
-      "tool": "price_show"
-    },
-    {
-      "request": "PriceShow { target: \"tab/pc/both\", account: \"Alice#1234\", realm: Some(Pc), league: Some(\"League 6\") }",
-      "says": "the show of tab/pc/both in pc League 6, its row and what covers it",
-      "tool": "price_show"
-    },
-    {
-      "request": "PriceShow { target: \"tab/pc/both\", account: \"Alice#1234\", realm: Some(Pc), league: Some(\"League 7\") }",
-      "says": "the show of tab/pc/both in pc League 7, its row and what covers it",
-      "tool": "price_show"
-    },
-    {
-      "request": "PriceShow { target: \"tab/pc/both\", account: \"Alice#1234\", realm: Some(Pc), league: Some(\"League 8\") }",
-      "says": "the show of tab/pc/both in pc League 8, its row and what covers it",
-      "tool": "price_show"
-    },
-    {
-      "request": "PriceShow { target: \"tab/pc/both\", account: \"Alice#1234\", realm: Some(Pc), league: Some(\"Settlers\") }",
-      "says": "the show of tab/pc/both in pc Settlers, its row and what covers it",
-      "tool": "price_show"
-    },
-    {
-      "request": "PolicyShow { account: \"Alice#1234\", expand: true }",
-      "says": "the sync policy, and every league on disk in every realm",
-      "tool": "sync_policy"
     }
   ]
 }
 
-== a write, no league to read it in
+== a clear over a row
 {
-  "error": "character/s has a price row of its own at revision 1: a write over it names the revision it replaces (1) with `if_revision` 1, never a row it has not read — its show reads it with `realm` sony and a `league` you name, none being held there",
+  "error": "tab/pc/both has a price row of its own at revision 1: a clear names the revision it replaces (1) with `if_revision` 1, never a row it has not read — its show reads it",
   "kind": "conflict",
   "revision": 1,
-  "places": [
-    {
-      "realm": "sony",
-      "tabs": 0,
-      "characters": 1,
-      "covered": false
-    }
-  ],
-  "total": 1,
-  "left_out": 0,
   "offers": [
     {
-      "request": "PriceSet { target: \"character/s\", account: \"Alice#1234\", kind: \"skip\", amount: None, currency: None, if_revision: Some(1) }",
-      "says": "the same price over revision 1, the row as it stands",
-      "tool": "price_set"
-    }
-  ]
-}
-
-== a write, held nowhere
-{
-  "error": "tab/poe2/gone-tab has a price row of its own at revision 1: a write over it names the revision it replaces (1) with `if_revision` 1, never a row it has not read — no place holds it, so no show reads it: the pricing state of poe2 League 0, poe2 League 1, poe2 League 2, poe2 League 3, poe2 League 4, poe2 League 5, poe2 League 6, poe2 League 7, poe2 League 8, poe2 Settlers, and 1 more lists its row",
-  "kind": "conflict",
-  "revision": 1,
-  "total": 11,
-  "left_out": 1,
-  "offers": [
-    {
-      "request": "PriceSet { target: \"tab/poe2/gone-tab\", account: \"Alice#1234\", kind: \"skip\", amount: None, currency: None, if_revision: Some(1) }",
-      "says": "the same price over revision 1, the row as it stands",
-      "tool": "price_set"
+      "request": "PriceClear { target: \"tab/pc/both\", account: \"Alice#1234\", if_revision: 1 }",
+      "says": "the same clear at revision 1, the row as it stands",
+      "tool": "price_clear"
     },
     {
-      "request": "PriceStatus { account: \"Alice#1234\", realm: Poe2, league: \"League 0\" }",
-      "says": "the pricing state of poe2 League 0, every row listed: tab/poe2/gone-tab's own row, at revision 1, among them",
-      "tool": "price_status"
-    },
-    {
-      "request": "PriceStatus { account: \"Alice#1234\", realm: Poe2, league: \"League 1\" }",
-      "says": "the pricing state of poe2 League 1, every row listed: tab/poe2/gone-tab's own row, at revision 1, among them",
-      "tool": "price_status"
-    },
-    {
-      "request": "PriceStatus { account: \"Alice#1234\", realm: Poe2, league: \"League 2\" }",
-      "says": "the pricing state of poe2 League 2, every row listed: tab/poe2/gone-tab's own row, at revision 1, among them",
-      "tool": "price_status"
-    },
-    {
-      "request": "PriceStatus { account: \"Alice#1234\", realm: Poe2, league: \"League 3\" }",
-      "says": "the pricing state of poe2 League 3, every row listed: tab/poe2/gone-tab's own row, at revision 1, among them",
-      "tool": "price_status"
-    },
-    {
-      "request": "PriceStatus { account: \"Alice#1234\", realm: Poe2, league: \"League 4\" }",
-      "says": "the pricing state of poe2 League 4, every row listed: tab/poe2/gone-tab's own row, at revision 1, among them",
-      "tool": "price_status"
-    },
-    {
-      "request": "PriceStatus { account: \"Alice#1234\", realm: Poe2, league: \"League 5\" }",
-      "says": "the pricing state of poe2 League 5, every row listed: tab/poe2/gone-tab's own row, at revision 1, among them",
-      "tool": "price_status"
-    },
-    {
-      "request": "PriceStatus { account: \"Alice#1234\", realm: Poe2, league: \"League 6\" }",
-      "says": "the pricing state of poe2 League 6, every row listed: tab/poe2/gone-tab's own row, at revision 1, among them",
-      "tool": "price_status"
-    },
-    {
-      "request": "PriceStatus { account: \"Alice#1234\", realm: Poe2, league: \"League 7\" }",
-      "says": "the pricing state of poe2 League 7, every row listed: tab/poe2/gone-tab's own row, at revision 1, among them",
-      "tool": "price_status"
-    },
-    {
-      "request": "PriceStatus { account: \"Alice#1234\", realm: Poe2, league: \"League 8\" }",
-      "says": "the pricing state of poe2 League 8, every row listed: tab/poe2/gone-tab's own row, at revision 1, among them",
-      "tool": "price_status"
-    },
-    {
-      "request": "PriceStatus { account: \"Alice#1234\", realm: Poe2, league: \"Settlers\" }",
-      "says": "the pricing state of poe2 Settlers, every row listed: tab/poe2/gone-tab's own row, at revision 1, among them",
-      "tool": "price_status"
-    },
-    {
-      "request": "PolicyShow { account: \"Alice#1234\", expand: true }",
-      "says": "the sync policy, and every league on disk in every realm",
-      "tool": "sync_policy"
-    },
-    {
-      "request": "Search(Request { scope: Scope { account: Some(\"Alice#1234\"), realm: Some(One(\"poe2\")), membership: Live, places: [] }, query: QueryInput { text: None, tree: None, trade: None }, view: View { shape: Rows(Rows { limit: None, sort: None, values: [], desc: false, after: None, fields: [] }), routes: false }, context: Matches, basis: None })",
-      "says": "every item of poe2, each row with its item's id",
-      "tool": "search"
+      "request": "PriceShow { target: \"tab/pc/both\", account: \"Alice#1234\", realm: None, league: None }",
+      "says": "the show of tab/pc/both, its row and what covers it",
+      "tool": "price_show"
     }
   ]
 }
 
 == a stale write
 {
-  "error": "tab/pc/Settlers-1 has a price at revision 1, not the revision named: `if_revision` 1 writes over it as it stands (its show reads it)",
+  "error": "tab/pc/both has a price at revision 1, not the revision named: `if_revision` 1 writes over it as it stands (its show reads it)",
   "kind": "conflict",
   "revision": 1,
-  "places": [
-    {
-      "realm": "pc",
-      "league": "Settlers",
-      "tabs": 2,
-      "characters": 1,
-      "covered": true
-    }
-  ],
-  "total": 1,
-  "left_out": 0,
   "offers": [
     {
-      "request": "PriceSet { target: \"tab/pc/Settlers-1\", account: \"Alice#1234\", kind: \"skip\", amount: None, currency: None, if_revision: Some(1) }",
+      "request": "PriceSet { target: \"tab/pc/both\", account: \"Alice#1234\", kind: \"skip\", amount: None, currency: None, if_revision: Some(1) }",
       "says": "the same price over revision 1, the row as it stands",
       "tool": "price_set"
     },
     {
-      "request": "PriceShow { target: \"tab/pc/Settlers-1\", account: \"Alice#1234\", realm: Some(Pc), league: Some(\"Settlers\") }",
-      "says": "the show of tab/pc/Settlers-1 in pc Settlers, its row and what covers it",
+      "request": "PriceShow { target: \"tab/pc/both\", account: \"Alice#1234\", realm: None, league: None }",
+      "says": "the show of tab/pc/both, its row and what covers it",
       "tool": "price_show"
-    }
-  ]
-}
-
-== a clear of no row, held nowhere
-{
-  "error": "nothing to clear: item/never has no price row of its own (no place holds it, so no show reads what covers it)",
-  "kind": "conflict",
-  "revision": null,
-  "offers": [
-    {
-      "request": "Search(Request { scope: Scope { account: Some(\"Alice#1234\"), realm: Some(All), membership: Live, places: [] }, query: QueryInput { text: None, tree: None, trade: None }, view: View { shape: Rows(Rows { limit: None, sort: None, values: [], desc: false, after: None, fields: [] }), routes: false }, context: Matches, basis: None })",
-      "says": "every item of every realm, each row with its item's id",
-      "tool": "search"
-    }
-  ]
-}
-
-== a clear, no facts to read
-{
-  "error": "tab/pc/Settlers-1 has a price row of its own at revision 1: a clear names the revision it replaces (1) with `if_revision` 1, never a row it has not read — the facts could not be read (no facts file), so no show reads it",
-  "kind": "conflict",
-  "revision": 1,
-  "offers": [
-    {
-      "request": "PriceClear { target: \"tab/pc/Settlers-1\", account: \"Alice#1234\", if_revision: 1 }",
-      "says": "the same clear at revision 1, the row as it stands",
-      "tool": "price_clear"
-    }
-  ]
-}
-
-== a blind write, held in eleven
-{
-  "error": "tab/pc/both holds a value this build cannot read (revision 1: buyout declares version 99, newer than this build's v1); not replaced blind — `if_revision` 1 replaces it deliberately, its show names it in each place that holds it: pc League 0, pc League 1, pc League 2, pc League 3, pc League 4, pc League 5, pc League 6, pc League 7, pc League 8, pc Settlers, and 1 more",
-  "kind": "refused",
-  "places": [
-    {
-      "realm": "pc",
-      "league": "League 0",
-      "tabs": 2,
-      "characters": 0,
-      "covered": false
-    },
-    {
-      "realm": "pc",
-      "league": "League 1",
-      "tabs": 2,
-      "characters": 0,
-      "covered": false
-    },
-    {
-      "realm": "pc",
-      "league": "League 2",
-      "tabs": 2,
-      "characters": 0,
-      "covered": false
-    },
-    {
-      "realm": "pc",
-      "league": "League 3",
-      "tabs": 2,
-      "characters": 0,
-      "covered": false
-    },
-    {
-      "realm": "pc",
-      "league": "League 4",
-      "tabs": 2,
-      "characters": 0,
-      "covered": false
-    },
-    {
-      "realm": "pc",
-      "league": "League 5",
-      "tabs": 2,
-      "characters": 0,
-      "covered": false
-    },
-    {
-      "realm": "pc",
-      "league": "League 6",
-      "tabs": 2,
-      "characters": 0,
-      "covered": false
-    },
-    {
-      "realm": "pc",
-      "league": "League 7",
-      "tabs": 2,
-      "characters": 0,
-      "covered": false
-    },
-    {
-      "realm": "pc",
-      "league": "League 8",
-      "tabs": 2,
-      "characters": 0,
-      "covered": false
-    },
-    {
-      "realm": "pc",
-      "league": "Settlers",
-      "tabs": 2,
-      "characters": 1,
-      "covered": true
-    }
-  ],
-  "total": 11,
-  "left_out": 1,
-  "offers": [
-    {
-      "request": "PriceShow { target: \"tab/pc/both\", account: \"Alice#1234\", realm: Some(Pc), league: Some(\"League 0\") }",
-      "says": "the show of tab/pc/both in pc League 0, its row and what covers it",
-      "tool": "price_show"
-    },
-    {
-      "request": "PriceShow { target: \"tab/pc/both\", account: \"Alice#1234\", realm: Some(Pc), league: Some(\"League 1\") }",
-      "says": "the show of tab/pc/both in pc League 1, its row and what covers it",
-      "tool": "price_show"
-    },
-    {
-      "request": "PriceShow { target: \"tab/pc/both\", account: \"Alice#1234\", realm: Some(Pc), league: Some(\"League 2\") }",
-      "says": "the show of tab/pc/both in pc League 2, its row and what covers it",
-      "tool": "price_show"
-    },
-    {
-      "request": "PriceShow { target: \"tab/pc/both\", account: \"Alice#1234\", realm: Some(Pc), league: Some(\"League 3\") }",
-      "says": "the show of tab/pc/both in pc League 3, its row and what covers it",
-      "tool": "price_show"
-    },
-    {
-      "request": "PriceShow { target: \"tab/pc/both\", account: \"Alice#1234\", realm: Some(Pc), league: Some(\"League 4\") }",
-      "says": "the show of tab/pc/both in pc League 4, its row and what covers it",
-      "tool": "price_show"
-    },
-    {
-      "request": "PriceShow { target: \"tab/pc/both\", account: \"Alice#1234\", realm: Some(Pc), league: Some(\"League 5\") }",
-      "says": "the show of tab/pc/both in pc League 5, its row and what covers it",
-      "tool": "price_show"
-    },
-    {
-      "request": "PriceShow { target: \"tab/pc/both\", account: \"Alice#1234\", realm: Some(Pc), league: Some(\"League 6\") }",
-      "says": "the show of tab/pc/both in pc League 6, its row and what covers it",
-      "tool": "price_show"
-    },
-    {
-      "request": "PriceShow { target: \"tab/pc/both\", account: \"Alice#1234\", realm: Some(Pc), league: Some(\"League 7\") }",
-      "says": "the show of tab/pc/both in pc League 7, its row and what covers it",
-      "tool": "price_show"
-    },
-    {
-      "request": "PriceShow { target: \"tab/pc/both\", account: \"Alice#1234\", realm: Some(Pc), league: Some(\"League 8\") }",
-      "says": "the show of tab/pc/both in pc League 8, its row and what covers it",
-      "tool": "price_show"
-    },
-    {
-      "request": "PriceShow { target: \"tab/pc/both\", account: \"Alice#1234\", realm: Some(Pc), league: Some(\"Settlers\") }",
-      "says": "the show of tab/pc/both in pc Settlers, its row and what covers it",
-      "tool": "price_show"
-    },
-    {
-      "request": "PolicyShow { account: \"Alice#1234\", expand: true }",
-      "says": "the sync policy, and every league on disk in every realm",
-      "tool": "sync_policy"
-    }
-  ]
-}
-
-== a blind write, held nowhere
-{
-  "error": "tab/poe2/gone-tab holds a value this build cannot read (revision 1: buyout declares version 99, newer than this build's v1); not replaced blind — `if_revision` 1 replaces it deliberately, no place holds it, so no show names it: the pricing state of poe2 League 0, poe2 League 1, poe2 League 2, poe2 League 3, poe2 League 4, poe2 League 5, poe2 League 6, poe2 League 7, poe2 League 8, poe2 Settlers, and 1 more lists its row",
-  "kind": "refused",
-  "total": 11,
-  "left_out": 1,
-  "offers": [
-    {
-      "request": "PriceStatus { account: \"Alice#1234\", realm: Poe2, league: \"League 0\" }",
-      "says": "the pricing state of poe2 League 0, every row listed: tab/poe2/gone-tab's own row, at revision 1, among them",
-      "tool": "price_status"
-    },
-    {
-      "request": "PriceStatus { account: \"Alice#1234\", realm: Poe2, league: \"League 1\" }",
-      "says": "the pricing state of poe2 League 1, every row listed: tab/poe2/gone-tab's own row, at revision 1, among them",
-      "tool": "price_status"
-    },
-    {
-      "request": "PriceStatus { account: \"Alice#1234\", realm: Poe2, league: \"League 2\" }",
-      "says": "the pricing state of poe2 League 2, every row listed: tab/poe2/gone-tab's own row, at revision 1, among them",
-      "tool": "price_status"
-    },
-    {
-      "request": "PriceStatus { account: \"Alice#1234\", realm: Poe2, league: \"League 3\" }",
-      "says": "the pricing state of poe2 League 3, every row listed: tab/poe2/gone-tab's own row, at revision 1, among them",
-      "tool": "price_status"
-    },
-    {
-      "request": "PriceStatus { account: \"Alice#1234\", realm: Poe2, league: \"League 4\" }",
-      "says": "the pricing state of poe2 League 4, every row listed: tab/poe2/gone-tab's own row, at revision 1, among them",
-      "tool": "price_status"
-    },
-    {
-      "request": "PriceStatus { account: \"Alice#1234\", realm: Poe2, league: \"League 5\" }",
-      "says": "the pricing state of poe2 League 5, every row listed: tab/poe2/gone-tab's own row, at revision 1, among them",
-      "tool": "price_status"
-    },
-    {
-      "request": "PriceStatus { account: \"Alice#1234\", realm: Poe2, league: \"League 6\" }",
-      "says": "the pricing state of poe2 League 6, every row listed: tab/poe2/gone-tab's own row, at revision 1, among them",
-      "tool": "price_status"
-    },
-    {
-      "request": "PriceStatus { account: \"Alice#1234\", realm: Poe2, league: \"League 7\" }",
-      "says": "the pricing state of poe2 League 7, every row listed: tab/poe2/gone-tab's own row, at revision 1, among them",
-      "tool": "price_status"
-    },
-    {
-      "request": "PriceStatus { account: \"Alice#1234\", realm: Poe2, league: \"League 8\" }",
-      "says": "the pricing state of poe2 League 8, every row listed: tab/poe2/gone-tab's own row, at revision 1, among them",
-      "tool": "price_status"
-    },
-    {
-      "request": "PriceStatus { account: \"Alice#1234\", realm: Poe2, league: \"Settlers\" }",
-      "says": "the pricing state of poe2 Settlers, every row listed: tab/poe2/gone-tab's own row, at revision 1, among them",
-      "tool": "price_status"
-    },
-    {
-      "request": "PolicyShow { account: \"Alice#1234\", expand: true }",
-      "says": "the sync policy, and every league on disk in every realm",
-      "tool": "sync_policy"
-    },
-    {
-      "request": "Search(Request { scope: Scope { account: Some(\"Alice#1234\"), realm: Some(One(\"poe2\")), membership: Live, places: [] }, query: QueryInput { text: None, tree: None, trade: None }, view: View { shape: Rows(Rows { limit: None, sort: None, values: [], desc: false, after: None, fields: [] }), routes: false }, context: Matches, basis: None })",
-      "says": "every item of poe2, each row with its item's id",
-      "tool": "search"
-    }
-  ]
-}
-
-== a stale clear, a row not JSON
-{
-  "error": "tab/poe2/gone-tab holds a value this build cannot read (revision 1: key must be a string at line 1 column 2); `if_revision` 1 clears it deliberately, no place holds it, so no show names it: the pricing state of poe2 League 0, poe2 League 1, poe2 League 2, poe2 League 3, poe2 League 4, poe2 League 5, poe2 League 6, poe2 League 7, poe2 League 8, poe2 Settlers, and 1 more lists its row",
-  "kind": "conflict",
-  "revision": 1,
-  "total": 11,
-  "left_out": 1,
-  "offers": [
-    {
-      "request": "PriceStatus { account: \"Alice#1234\", realm: Poe2, league: \"League 0\" }",
-      "says": "the pricing state of poe2 League 0, every row listed: tab/poe2/gone-tab's own row, at revision 1, among them",
-      "tool": "price_status"
-    },
-    {
-      "request": "PriceStatus { account: \"Alice#1234\", realm: Poe2, league: \"League 1\" }",
-      "says": "the pricing state of poe2 League 1, every row listed: tab/poe2/gone-tab's own row, at revision 1, among them",
-      "tool": "price_status"
-    },
-    {
-      "request": "PriceStatus { account: \"Alice#1234\", realm: Poe2, league: \"League 2\" }",
-      "says": "the pricing state of poe2 League 2, every row listed: tab/poe2/gone-tab's own row, at revision 1, among them",
-      "tool": "price_status"
-    },
-    {
-      "request": "PriceStatus { account: \"Alice#1234\", realm: Poe2, league: \"League 3\" }",
-      "says": "the pricing state of poe2 League 3, every row listed: tab/poe2/gone-tab's own row, at revision 1, among them",
-      "tool": "price_status"
-    },
-    {
-      "request": "PriceStatus { account: \"Alice#1234\", realm: Poe2, league: \"League 4\" }",
-      "says": "the pricing state of poe2 League 4, every row listed: tab/poe2/gone-tab's own row, at revision 1, among them",
-      "tool": "price_status"
-    },
-    {
-      "request": "PriceStatus { account: \"Alice#1234\", realm: Poe2, league: \"League 5\" }",
-      "says": "the pricing state of poe2 League 5, every row listed: tab/poe2/gone-tab's own row, at revision 1, among them",
-      "tool": "price_status"
-    },
-    {
-      "request": "PriceStatus { account: \"Alice#1234\", realm: Poe2, league: \"League 6\" }",
-      "says": "the pricing state of poe2 League 6, every row listed: tab/poe2/gone-tab's own row, at revision 1, among them",
-      "tool": "price_status"
-    },
-    {
-      "request": "PriceStatus { account: \"Alice#1234\", realm: Poe2, league: \"League 7\" }",
-      "says": "the pricing state of poe2 League 7, every row listed: tab/poe2/gone-tab's own row, at revision 1, among them",
-      "tool": "price_status"
-    },
-    {
-      "request": "PriceStatus { account: \"Alice#1234\", realm: Poe2, league: \"League 8\" }",
-      "says": "the pricing state of poe2 League 8, every row listed: tab/poe2/gone-tab's own row, at revision 1, among them",
-      "tool": "price_status"
-    },
-    {
-      "request": "PriceStatus { account: \"Alice#1234\", realm: Poe2, league: \"Settlers\" }",
-      "says": "the pricing state of poe2 Settlers, every row listed: tab/poe2/gone-tab's own row, at revision 1, among them",
-      "tool": "price_status"
-    },
-    {
-      "request": "PolicyShow { account: \"Alice#1234\", expand: true }",
-      "says": "the sync policy, and every league on disk in every realm",
-      "tool": "sync_policy"
-    },
-    {
-      "request": "Search(Request { scope: Scope { account: Some(\"Alice#1234\"), realm: Some(One(\"poe2\")), membership: Live, places: [] }, query: QueryInput { text: None, tree: None, trade: None }, view: View { shape: Rows(Rows { limit: None, sort: None, values: [], desc: false, after: None, fields: [] }), routes: false }, context: Matches, basis: None })",
-      "says": "every item of poe2, each row with its item's id",
-      "tool": "search"
     }
   ]
 }
 
 == a stale write over a clear
 {
-  "error": "tab/pc/Settlers-1's price was cleared (revision 2); a new price names revision 0, or none",
+  "error": "tab/pc/both's price was cleared (revision 2); a new price names revision 0, or none",
   "kind": "conflict",
   "revision": 2,
   "offers": [
     {
-      "request": "PriceSet { target: \"tab/pc/Settlers-1\", account: \"Alice#1234\", kind: \"skip\", amount: None, currency: None, if_revision: Some(0) }",
+      "request": "PriceSet { target: \"tab/pc/both\", account: \"Alice#1234\", kind: \"skip\", amount: None, currency: None, if_revision: Some(0) }",
       "says": "the same price as a create, which lands only where no price stands",
       "tool": "price_set"
+    }
+  ]
+}
+
+== a clear of no row
+{
+  "error": "nothing to clear: item/never has no price row of its own (its show reads what covers it)",
+  "kind": "conflict",
+  "revision": null,
+  "offers": [
+    {
+      "request": "PriceShow { target: \"item/never\", account: \"Alice#1234\", realm: None, league: None }",
+      "says": "the show of item/never, its row and what covers it",
+      "tool": "price_show"
     }
   ]
 }

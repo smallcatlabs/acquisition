@@ -4553,8 +4553,7 @@ fn a_price_conflict_offers_the_write_at_the_revision_it_names() {
         panic!("two offers: {refused}");
     };
     assert_eq!(
-        shown["request"],
-        "acq price show item/i-std --account 'Alice#1234' --realm pc --league Standard",
+        shown["request"], "acq price show item/i-std --account 'Alice#1234'",
         "{refused}"
     );
     assert!(

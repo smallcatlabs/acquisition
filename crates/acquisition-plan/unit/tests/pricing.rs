@@ -126,7 +126,7 @@ fn c151_a_stale_write_over_an_unreadable_row_is_a_conflict_naming_its_revision()
 
     let r = refused(
         clear(
-            Ok(&store),
+            Err("no facts"),
             &mut a,
             "item/i1",
             Expect::Exactly(6),
@@ -180,7 +180,7 @@ fn c151_a_stale_write_over_an_unreadable_row_is_a_conflict_naming_its_revision()
     );
     // Naming the revision goes through.
     clear(
-        Ok(&store),
+        Err("no facts"),
         &mut a,
         "item/i1",
         Expect::Exactly(1),
@@ -430,7 +430,7 @@ fn a_row_this_build_cannot_read_is_never_written_blind() {
         .map(|_| ())
         .unwrap_err(),
         clear(
-            Ok(&store),
+            Err("no facts"),
             &mut a,
             "item/i1",
             Expect::Current,
@@ -1086,7 +1086,7 @@ fn a_write_naming_a_containers_revision_is_a_conflict_naming_the_targets_own() {
     // the write refusals' read-back: `price show` as the account
     let r = refused(
         clear(
-            Ok(&store),
+            Err("no facts"),
             &mut a,
             "item/i2",
             Expect::Current,

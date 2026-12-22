@@ -103,9 +103,8 @@ pub enum RefusedKind {
         /// cannot read, which is never offered blind (C151). The one
         /// refusal shape offers it.
         retry: Option<Box<Retry>>,
-        /// The read-back the words name, where they name
-        /// one and the facts could be read.
-        shown: Option<Box<Missing>>,
+        /// The read-back the words name, where they name one.
+        shown: Option<Box<Shown>>,
     },
     /// A target the facts do not hold.
     NotFound(Box<Missing>),
@@ -115,10 +114,21 @@ pub enum RefusedKind {
     /// A blind write over a row this build cannot read, never replaced
     /// blind (C151): kind `refused`, as it was before it carried the
     /// read-back that names the row.
-    Blind(Option<Box<Missing>>),
+    Blind(Box<Shown>),
     /// A currency word the table does not hold, or a priced type with
     /// none: kind `refused`, the table's listing its way on.
     Currency,
+}
+
+/// The read-back a write's refusal names: `show` of the target as the
+/// account the frontend resolved, and nothing else, since a write
+/// resolves no realm or league. The one
+/// refusal shape offers it, which each surface spells (C143: on the MCP
+/// the `price_show` call, never a command line).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Shown {
+    pub target: PriceTarget,
+    pub account: Selector,
 }
 
 /// A refused write as it would land now: its target, the account it ran
@@ -131,8 +141,7 @@ pub struct Retry {
     pub if_revision: i64,
 }
 
-/// What a `not_found` refusal, or a write's read-back,
-/// knows of the request it refused: the
+/// What a `not_found` refusal knows of the request it refused: the
 /// target, and the scope it was
 /// looked for in as the verb resolved it — the account it ran as, and the
 /// realm and the league where one place was settled — with where else the
@@ -169,7 +178,13 @@ impl Refused {
         message: Shows,
     ) -> anyhow::Error {
         let (message, shown) = match message {
-            Shows::ReadBack(message, back) => (message, back.0.ok()),
+            Shows::ReadBack(message) => (
+                message,
+                Some(Box::new(Shown {
+                    target: target.clone(),
+                    account: asked.account.clone(),
+                })),
+            ),
             Shows::Nothing(message) => (message, None),
         };
         let retry_at = match (&current, asked.verb) {
@@ -239,18 +254,12 @@ impl Refused {
         let mut out = serde_json::Map::new();
         match &self.kind {
             RefusedKind::Conflict {
-                revision,
-                current,
-                shown,
-                ..
+                revision, current, ..
             } => {
                 out.insert("kind".into(), json!("conflict"));
                 out.insert("revision".into(), json!(revision));
                 if let Some(current) = current {
                     out.insert("current".into(), json!(current));
-                }
-                if let Some(back) = shown {
-                    out.extend(back.elsewhere.fields());
                 }
             }
             RefusedKind::NotFound(missing) => {
@@ -261,13 +270,7 @@ impl Refused {
                 out.insert("kind".into(), json!(needed.kind()));
                 out.extend(needed.places.fields());
             }
-            RefusedKind::Blind(back) => {
-                out.insert("kind".into(), json!("refused"));
-                if let Some(back) = back {
-                    out.extend(back.elsewhere.fields());
-                }
-            }
-            RefusedKind::Currency => {
+            RefusedKind::Blind(_) | RefusedKind::Currency => {
                 out.insert("kind".into(), json!("refused"));
             }
         }
@@ -275,44 +278,10 @@ impl Refused {
     }
 }
 
-/// A conflict's words, and the read-back they name, if any.
+/// A conflict's words, and whether they name the read-back ([`Shown`]).
 enum Shows {
-    ReadBack(String, ReadBack),
+    ReadBack(String),
     Nothing(String),
-}
-
-/// The read-back a write's refusal names: the target's `show` wherever
-/// the facts hold it, or held nowhere what finds it, from the scope a
-/// `not_found` carries; else why the facts say neither. A write resolves
-/// no place, so each is offered (C235).
-struct ReadBack(Result<Box<Missing>, String>);
-
-impl ReadBack {
-    /// Its words, `reads` being what the show does ("reads it").
-    fn says(&self, reads: &str) -> String {
-        match &self.0 {
-            Err(why) => format!("the facts could not be read ({why}), so no show {reads}"),
-            Ok(back) if back.elsewhere.is_empty() => {
-                let none = format!("no place holds it, so no show {reads}");
-                match back.own_row.is_none() || back.listed_in.is_empty() {
-                    true => none,
-                    false => format!(
-                        "{none}: the pricing state of {} lists its row",
-                        back.listed_in.said()
-                    ),
-                }
-            }
-            Ok(back) if back.elsewhere.unread() => format!(
-                "its show {reads} with `realm` {} and a `league` you name, none being held there",
-                back.elsewhere.said()
-            ),
-            Ok(back) if back.elsewhere.len() > 1 => format!(
-                "its show {reads} in each place that holds it: {}",
-                back.elsewhere.said()
-            ),
-            Ok(_) => format!("its show {reads}"),
-        }
-    }
 }
 
 /// The row a write was refused over: the live row the store reported,
@@ -889,56 +858,46 @@ impl Expect {
 /// reports as unreadable) is refused here rather than replaced — a blind
 /// write over it would destroy intent this build cannot restore, and the
 /// receipt's undo would be a value it cannot write. A named revision is
-/// the reviewed path past it; the refusal offers the read-back
-/// ([`ReadBack`]).
+/// the reviewed path past it; the refusal offers the read-back as
+/// `account`'s ([`Shown`]).
 fn current_revision(
     annotations: &Annotations,
     target: &PriceTarget,
-    asked: &Asked,
+    account: &Selector,
 ) -> Result<Option<i64>> {
     let (scope, key) = target.address()?;
     let Some(row) = annotations.get(scope, &key, BUYOUT_KIND)? else {
         return Ok(None);
     };
     if let Err(e) = check_value::<Buyout>(&row.value) {
-        let back = asked.read_back(annotations, target, Some(row.revision));
         return Err(anyhow::Error::new(Refused {
+            kind: RefusedKind::Blind(Box::new(Shown {
+                target: target.clone(),
+                account: account.clone(),
+            })),
             message: format!(
                 "{target} holds a value this build cannot read (revision {}: {e}); \
-                 not replaced blind — `if_revision` {} replaces it deliberately, {}",
-                row.revision,
-                row.revision,
-                back.says("names it")
+                 not replaced blind — `if_revision` {} replaces it deliberately, its show \
+                 names it",
+                row.revision, row.revision
             ),
-            kind: RefusedKind::Blind(back.0.ok()),
         }));
     }
     Ok(Some(row.revision))
 }
 
 /// The create-only refusal: a row stands and no revision was named.
-fn standing(
-    annotations: &Annotations,
-    target: &PriceTarget,
-    row: &AnnotationRow,
-    asked: &Asked,
-    verb: &str,
-) -> anyhow::Error {
+fn standing(target: &PriceTarget, row: &AnnotationRow, asked: &Asked, verb: &str) -> anyhow::Error {
     let revision = row.revision;
-    let back = asked.read_back(annotations, target, Some(revision));
     Refused::conflict(
         Conflicting::Live(row),
         target,
         asked,
-        Shows::ReadBack(
-            format!(
-                "{target} has a price row of its own at revision {revision}: {verb} names the \
-                 revision it replaces ({revision}) with `if_revision` {revision}, never a row it \
-                 has not read — {}",
-                back.says("reads it")
-            ),
-            back,
-        ),
+        Shows::ReadBack(format!(
+            "{target} has a price row of its own at revision {revision}: {verb} names the \
+             revision it replaces ({revision}) with `if_revision` {revision}, never a row it \
+             has not read — its show reads it"
+        )),
     )
 }
 
@@ -951,38 +910,10 @@ enum Verb<'a> {
 }
 
 /// The write a refusal speaks for, as the account it ran as: what its
-/// offer repeats ([`Retry`]), and the facts its read-back is found in, or
-/// why they could not be read.
+/// offer repeats ([`Retry`]).
 struct Asked<'a> {
     verb: Verb<'a>,
     account: &'a Selector,
-    facts: Result<&'a Store, &'a str>,
-}
-
-impl Asked<'_> {
-    /// The read-back of `target`, whose own row stands at `own_row`.
-    fn read_back(
-        &self,
-        annotations: &Annotations,
-        target: &PriceTarget,
-        own_row: Option<i64>,
-    ) -> ReadBack {
-        let read = |store: &Store| -> Result<Box<Missing>> {
-            let realm = realm_of(&[target], None)?;
-            let (held, elsewhere) = whereabouts(store, annotations, target, None)?;
-            Ok(Box::new(Missing {
-                target: target.clone(),
-                account: self.account.clone(),
-                realm,
-                league: None,
-                elsewhere: Places::new(elsewhere),
-                own_row,
-                listed_in: Places::new(listing_rows(realm, None, &held)),
-            }))
-        };
-        let facts = self.facts.map_err(str::to_string);
-        ReadBack(facts.and_then(|store| read(store).map_err(|e| format!("{e:#}"))))
-    }
 }
 
 /// A write refused for the row's state, in the verb's words: a live row
@@ -990,7 +921,7 @@ impl Asked<'_> {
 /// holds; or no row ever written. `current` is the live row the store
 /// reported, if any, carried whole into the refusal; the tombstone is
 /// read here. Where the words name the target's show, the refusal offers
-/// it ([`ReadBack`]).
+/// it ([`Shown`]).
 fn refused_write(
     annotations: &Annotations,
     target: &PriceTarget,
@@ -1003,37 +934,35 @@ fn refused_write(
             Verb::Set(_) => "writes over it",
             Verb::Clear => "clears it",
         };
-        let back = asked.read_back(annotations, target, Some(revision));
-        let message = format!(
-            "{target} has a price at revision {revision}, not the revision named: \
-             `if_revision` {revision} {does} as it stands ({})",
-            back.says("reads it")
+        return Refused::conflict(
+            Conflicting::Live(row),
+            target,
+            asked,
+            Shows::ReadBack(format!(
+                "{target} has a price at revision {revision}, not the revision named: \
+                 `if_revision` {revision} {does} as it stands (its show reads it)"
+            )),
         );
-        let message = Shows::ReadBack(message, back);
-        return Refused::conflict(Conflicting::Live(row), target, asked, message);
     }
     let cleared = target
         .address()
         .ok()
         .and_then(|(scope, key)| annotations.cleared(scope, &key, BUYOUT_KIND).ok())
         .flatten();
-    let covers = |message: String| {
-        let back = asked.read_back(annotations, target, None);
-        let message = format!("{message} ({})", back.says("reads what covers it"));
-        Shows::ReadBack(message, back)
-    };
     let message = match (cleared, asked.verb) {
         (Some(r), Verb::Set(_)) => Shows::Nothing(format!(
             "{target}'s price was cleared (revision {r}); a new price names revision 0, or none"
         )),
-        (Some(r), Verb::Clear) => covers(format!(
-            "{target}'s price was cleared (revision {r}): nothing to clear"
+        (Some(r), Verb::Clear) => Shows::ReadBack(format!(
+            "{target}'s price was cleared (revision {r}): nothing to clear \
+             (its show reads what covers it)"
         )),
         (None, Verb::Set(_)) => Shows::Nothing(format!(
             "{target} has no price of its own; a new price names revision 0, or none"
         )),
-        (None, Verb::Clear) => covers(format!(
-            "nothing to clear: {target} has no price row of its own"
+        (None, Verb::Clear) => Shows::ReadBack(format!(
+            "nothing to clear: {target} has no price row of its own \
+             (its show reads what covers it)"
         )),
     };
     Refused::conflict(Conflicting::Cleared(cleared), target, asked, message)
@@ -1060,21 +989,15 @@ fn on_conflict(
                 Verb::Set(_) => "replaces",
                 Verb::Clear => "clears",
             };
-            let back = asked.read_back(annotations, target, Some(row.revision));
-            let message = format!(
-                "{target} holds a value this build cannot read (revision {}: {}); \
-                 `if_revision` {} {does} it deliberately, {}",
-                row.revision,
-                row.fault,
-                row.revision,
-                back.says("names it")
-            );
-            let message = Shows::ReadBack(message, back);
             Refused::conflict(
                 Conflicting::Unreadable(row.revision),
                 target,
                 asked,
-                message,
+                Shows::ReadBack(format!(
+                    "{target} holds a value this build cannot read (revision {}: {}); \
+                     `if_revision` {} {does} it deliberately, its show names it",
+                    row.revision, row.fault, row.revision
+                )),
             )
         }
         // the price's words, never the store's (C116)
@@ -1291,27 +1214,20 @@ pub fn set(
     let note = in_substash(store, annotations, &target)
         .context("reading the facts for the target's place")?
         .then(substash_note);
+    let expected = match expect {
+        Expect::Exactly(revision) => Some(revision),
+        Expect::Current => current_revision(annotations, &target, account)?,
+        Expect::Create => None,
+    };
     let asked = Asked {
         verb: Verb::Set(&value),
         account,
-        facts: Ok(store),
-    };
-    let expected = match expect {
-        Expect::Exactly(revision) => Some(revision),
-        Expect::Current => current_revision(annotations, &target, &asked)?,
-        Expect::Create => None,
     };
     let write = match set_buyout(annotations, &target, &value, expected, provenance) {
         Err(PriceWriteError::Store(AnnotationError::Conflict { current: Some(row) }))
             if expect == Expect::Create =>
         {
-            return Err(standing(
-                annotations,
-                &target,
-                &row,
-                &asked,
-                "a write over it",
-            ));
+            return Err(standing(&target, &row, &asked, "a write over it"));
         }
         Err(e) => return Err(on_conflict(annotations, &target, &asked, e)),
         Ok(write) => write.aged(acquisition_store::now()),
@@ -1331,8 +1247,7 @@ pub fn set(
 /// says which nothing. `account` is as for [`set`]. `store`
 /// is the facts where a frontend could open them without making them, or
 /// why it could not: what a container's row covered is counted from them
-/// after the clear, a refusal's read-back is found in them, and a clear needs no
-/// facts (C46).
+/// after the clear, and a clear needs no facts (C46).
 pub fn clear(
     store: Result<&Store, &str>,
     annotations: &mut Annotations,
@@ -1345,11 +1260,10 @@ pub fn clear(
     let asked = Asked {
         verb: Verb::Clear,
         account,
-        facts: store,
     };
     let expected = match expect {
         Expect::Exactly(revision) => revision,
-        Expect::Current => match current_revision(annotations, &target, &asked)? {
+        Expect::Current => match current_revision(annotations, &target, account)? {
             Some(revision) => revision,
             None => {
                 return Err(refused_write(annotations, &target, None, &asked));
@@ -1358,7 +1272,7 @@ pub fn clear(
         Expect::Create => {
             let (scope, key) = target.address()?;
             return Err(match annotations.get(scope, &key, BUYOUT_KIND)? {
-                Some(row) => standing(annotations, &target, &row, &asked, "a clear"),
+                Some(row) => standing(&target, &row, &asked, "a clear"),
                 None => refused_write(annotations, &target, None, &asked),
             });
         }

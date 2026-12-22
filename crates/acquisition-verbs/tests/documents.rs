@@ -3455,7 +3455,7 @@ fn every_refusal_is_one_shape_from_one_function() {
         ),
         (
             anyhow::Error::new(Refused {
-                kind: RefusedKind::Blind(Some(Box::new(shown("item/x")))),
+                kind: RefusedKind::Blind(Box::new(shown("item/x"))),
                 message: "item/x holds a value this build cannot read".into(),
             }),
             "refused",
@@ -3695,43 +3695,22 @@ fn c235_a_place_no_request_settles_is_refused_with_what_is_held() {
     // a realm no place is held in, over the leagues of the others
     let target = &["character/s"];
     tell("no league to read it in, over twelve", target, xbox, None);
-    // a write refused over the row that stands, or over none: its
-    // read-back, the target's show wherever the facts hold it
+    // a write refused over the row that stands, or over none: a write
+    // resolves no place, so its read-back is the bare show
     let mut wrote = |case: &str, target: &str, tried: Tried| {
         let refused = write_refused(&account, target, tried);
         let asked = (&[target][..], None, None);
         broken.extend(held_to_c235(&account, &mut told, case, &refused, asked));
     };
-    for target in ["tab/pc/Settlers-1", "tab/pc/both", "character/s"] {
-        priced_by_hand(&account, target);
-    }
-    let set = Tried::Set(Expect::Create);
-    let (one, eleven, nowhere) = ("tab/pc/Settlers-1", "tab/pc/both", "tab/poe2/gone-tab");
-    wrote("a write, held in one", one, set);
-    wrote("a write, held in eleven", eleven, set);
-    wrote("a write, no league to read it in", "character/s", set);
-    wrote("a write, held nowhere", nowhere, set);
+    let target = "tab/pc/both";
+    priced_by_hand(&account, target);
     let stale = Expect::Exactly(7);
-    wrote("a stale write", one, Tried::Set(stale));
-    let clear = Tried::Clear(Expect::Create);
-    wrote("a clear of no row, held nowhere", "item/never", clear);
-    wrote("a clear, no facts to read", one, Tried::ClearWithNoFacts);
-    // over a row this build cannot read: a newer build's, with no
-    // revision named and with another, and one that is not JSON
-    for target in [eleven, nowhere] {
-        planted(&s.mock, target, "value = '{\"version\":99}'");
-    }
-    let blind = Tried::Set(Expect::Current);
-    wrote("a blind write, held in eleven", eleven, blind);
-    wrote("a blind write, held nowhere", nowhere, blind);
-    planted(&s.mock, nowhere, "value = '{nope'");
-    wrote(
-        "a stale clear, a row not JSON",
-        nowhere,
-        Tried::Clear(stale),
-    );
-    cleared(&account, one);
-    wrote("a stale write over a clear", one, Tried::Set(stale));
+    wrote("a write over a row", target, Tried::Set(Expect::Create));
+    wrote("a clear over a row", target, Tried::Clear(Expect::Create));
+    wrote("a stale write", target, Tried::Set(stale));
+    cleared(&account, target);
+    wrote("a stale write over a clear", target, Tried::Set(stale));
+    wrote("a clear of no row", "item/never", Tried::Clear(stale));
     assert!(broken.is_empty(), "{}", broken.join("\n"));
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/place.txt");
     if std::env::var_os("ACQ_UPDATE_FIXTURES").is_some() {
@@ -3777,7 +3756,7 @@ fn counted(doc: &Value, ways: &[Way]) -> Result<(), String> {
         matches!(
             way,
             Way::Again { .. }
-                | Way::PriceShow { .. }
+                | Way::PriceShow { realm: Some(_), .. }
                 | Way::PriceStatus { .. }
                 | Way::RefreshPlan { .. }
         )
@@ -3800,7 +3779,6 @@ fn counted(doc: &Value, ways: &[Way]) -> Result<(), String> {
 enum Tried {
     Set(Expect),
     Clear(Expect),
-    ClearWithNoFacts,
 }
 
 /// The refusal of a write over the row `target` has, or over none.
@@ -3809,17 +3787,16 @@ fn write_refused(account: &Account, target: &str, tried: Tried) -> anyhow::Error
     let mut opened = account.open().unwrap();
     let (via, who) = (Provenance::via("test"), Selector::typed(USER));
     let (store, intent) = (&opened.facts, &mut opened.intent);
-    let (store, expect) = match tried {
-        Tried::Set(expect) => {
-            return pricing::set(
-                store, intent, target, "skip", None, None, expect, &via, &who,
-            )
-            .unwrap_err();
+    match tried {
+        Tried::Set(expect) => pricing::set(
+            store, intent, target, "skip", None, None, expect, &via, &who,
+        )
+        .map(|_| ()),
+        Tried::Clear(expect) => {
+            pricing::clear(Ok(store), intent, target, expect, &via, &who).map(|_| ())
         }
-        Tried::Clear(expect) => (Ok(store), expect),
-        Tried::ClearWithNoFacts => (Err("no facts file"), Expect::Create),
-    };
-    pricing::clear(store, intent, target, expect, &via, &who).unwrap_err()
+    }
+    .unwrap_err()
 }
 
 /// `target`'s price row, at revision 1, cleared.
@@ -3829,20 +3806,6 @@ fn cleared(account: &Account, target: &str) {
     let facts = Ok(&opened.facts);
     let first = Expect::Exactly(1);
     acquisition_plan::pricing::clear(facts, &mut opened.intent, target, first, &via, &who).unwrap();
-}
-
-/// `target`'s price row changed as no door of this build would write it.
-fn planted(mock: &Path, target: &str, change: &str) {
-    let address = acquisition_plan::pricing::read_target(target).unwrap();
-    let (scope, key) = address.address().unwrap();
-    let changed = rusqlite::Connection::open(annotations_path(mock, UUID))
-        .unwrap()
-        .execute(
-            &format!("UPDATE annotations SET {change} WHERE scope = ?1 AND key = ?2"),
-            [scope, key.as_str()],
-        )
-        .unwrap();
-    assert_eq!(changed, 1, "{target}");
 }
 
 /// A surface that keeps the ways it is asked to spell.
@@ -3885,8 +3848,11 @@ fn answers(
         Err(e) => Err(format!("refused, {e:#}")),
     };
     let place = match way {
-        // a write again, which the MCP's conflict test sends
-        Way::PriceSet { .. } | Way::PriceClear { .. } => return Ok(()),
+        // a write again, which the MCP's conflict test sends, and its
+        // read-back, which the rule settles when it is sent
+        Way::PriceSet { .. } | Way::PriceClear { .. } | Way::PriceShow { realm: None, .. } => {
+            return Ok(());
+        }
         Way::Again {
             realm: Some(r),
             league: Some(l),
@@ -4039,25 +4005,20 @@ fn holding(account: &Account, realm: &str, league: &str) {
         .unwrap();
 }
 
-/// The read-back of a write's refusal over a target held in one place.
-fn shown(target: &str) -> acquisition_plan::pricing::Missing {
-    use acquisition_plan::place::{Place, Places};
-    acquisition_plan::pricing::Missing {
+/// The read-back of a write's refusal, `show` of its target as the
+/// account it ran as.
+fn shown(target: &str) -> acquisition_plan::pricing::Shown {
+    acquisition_plan::pricing::Shown {
         target: acquisition_plan::pricing::read_target(target).unwrap(),
         account: Selector::typed(USER),
-        realm: None,
-        league: None,
-        elsewhere: Places::new(vec![Place::at(Realm::Pc, Some("Standard"))]),
-        own_row: Some(2),
-        listed_in: Places::default(),
     }
 }
 
 /// C143, a shared text speaks the request's own words: a pricing
 /// refusal's ways on are offers each surface spells, never a command in
 /// its words — a conflict's read-back after its retry, a blind write's
-/// read-back, a currency word's table — the read-back in the place the
-/// facts hold the target (C235).
+/// read-back, a currency word's table — the read-back naming no realm or
+/// league, which a write resolves none of.
 #[test]
 fn a_pricing_refusals_ways_on_are_offers_never_commands_in_its_words() {
     use acquisition_plan::pricing::{Refused, RefusedKind, Retry, read_target};
@@ -4065,8 +4026,8 @@ fn a_pricing_refusals_ways_on_are_offers_never_commands_in_its_words() {
     let show = Way::PriceShow {
         target: "item/x".into(),
         account: Selector::typed(USER),
-        realm: Some(Realm::Pc),
-        league: Some("Standard".into()),
+        realm: None,
+        league: None,
     };
     let offers = |kind: RefusedKind| {
         document(
@@ -4101,7 +4062,7 @@ fn a_pricing_refusals_ways_on_are_offers_never_commands_in_its_words() {
     };
     assert_eq!(retried, [json!(format!("{clear:?}")), read_back.clone()]);
     assert_eq!(
-        offers(RefusedKind::Blind(Some(Box::new(shown("item/x"))))),
+        offers(RefusedKind::Blind(Box::new(shown("item/x")))),
         [read_back]
     );
     assert_eq!(

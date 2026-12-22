@@ -965,8 +965,7 @@ fn a_pricing_refusal_names_each_argument_in_the_requests_words() {
     assert_eq!(
         sent(&refusal)[1],
         json!({
-            "request": { "target": "item/i-plain", "account": USER,
-                         "realm": "pc", "league": "Standard" },
+            "request": { "target": "item/i-plain", "account": USER },
             "tool": "price_show",
         }),
         "{refusal}"
@@ -1286,8 +1285,7 @@ fn a_price_conflict_offers_the_write_at_the_revision_it_names() {
         json!([{
             "request": { "target": "item/i-map", "if_revision": 2, "account": USER },
         }, {
-            "request": { "target": "item/i-map", "account": USER,
-                         "realm": "pc", "league": "Standard" },
+            "request": { "target": "item/i-map", "account": USER },
             "tool": "price_show",
         }]),
         "{refused}"

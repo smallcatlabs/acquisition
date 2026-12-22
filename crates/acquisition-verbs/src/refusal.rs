@@ -277,15 +277,9 @@ pub fn document(e: &anyhow::Error, surface: &dyn Surface) -> Value {
             RefusedKind::Place(needed) => offers.extend(placing(needed, &mut doc)),
             RefusedKind::Conflict { retry, shown, .. } => {
                 offers.extend(retry.as_deref().map(retrying));
-                if let Some(back) = shown {
-                    offers.extend(showing(back, &mut doc));
-                }
+                offers.extend(shown.as_deref().map(showing));
             }
-            RefusedKind::Blind(shown) => {
-                if let Some(back) = shown {
-                    offers.extend(showing(back, &mut doc));
-                }
-            }
+            RefusedKind::Blind(shown) => offers.push(showing(shown)),
             RefusedKind::Currency => offers.push((
                 Way::Currencies,
                 "the currency table, every word listed".to_string(),
@@ -616,13 +610,20 @@ fn retrying(retry: &Retry) -> (Way, String) {
     }
 }
 
-/// A write's read-back, as the account it ran as: the target's `show` in
-/// each place the facts hold it, or held nowhere what finds it.
-fn showing(m: &Missing, doc: &mut Map<String, Value>) -> Vec<(Way, String)> {
-    match m.elsewhere.is_empty() {
-        true => finding(m, doc),
-        false => shows(m, "its row and what covers it", doc),
-    }
+/// A write's read-back, the target's `show` as the account it ran as
+/// (`Shown`): no realm or league, which a write resolves none of, so the
+/// unnamed place's rule settles it when it is sent (C235).
+fn showing(shown: &acquisition_plan::pricing::Shown) -> (Way, String) {
+    let target = shown.target.to_string();
+    (
+        Way::PriceShow {
+            target: target.clone(),
+            account: shown.account.clone(),
+            realm: None,
+            league: None,
+        },
+        format!("the show of {target}, its row and what covers it"),
+    )
 }
 
 /// The target's `show` in each place the facts hold it, `why` closing
