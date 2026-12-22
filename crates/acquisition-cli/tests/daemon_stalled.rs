@@ -350,6 +350,8 @@ async fn a_status_with_closures_says_each_and_that_nothing_opens_it() {
     let ((reply, mut status, _pid, socket), world) = replayed_in(&s).await;
     let now = harness::now();
     status["uptime_seconds"] = json!(61);
+    // The harness's own look at the daemon may not have hung up yet.
+    status["connections"] = json!(1);
     status["rails"]["closures"] = json!([
         {
             "kind": "block",
