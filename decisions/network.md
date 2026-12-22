@@ -38,6 +38,7 @@ What someone would propose and the project declines, each until the trigger it n
 
 - A wire-send budget beside the logical bound (C42): not until a consumer needs it.
 - A journal line written before a token POST leaves, so a refresh owner cut mid-send leaves a record (the line is written after the response, by `ChokePoint::record_completed` before the send ends; only the process's end cuts an owner today, and the next response's headers correct the count): not until a live run shows an owner cut mid-send (the owner, 2026-10-31: "leave this alone until a live run shows it's relevant").
+- A second judge of every send beside the limiter (the interlock, built, wired and measured on branch `test-cost`): not until a live run or a user's journal shows a 429 the limiter could have foreseen, or a replay of real journals shows the pacing crate's model of GGG wrong, and then as one judge founded on the interlock's rules, never a second beside the limiter. The step's `Started` and `Leaving` are already the permit a send needs, the seeded simulation found both pacing faults on record before any send met them, and the interlock let few of the limiter's tests retire while adding more of its own and a wait that nothing reports where the two judges disagree (the owner, 2026-12-22; issue #595).
 
 ## Retired
 
