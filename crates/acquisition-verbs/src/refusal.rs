@@ -627,16 +627,18 @@ fn showing(shown: &acquisition_plan::pricing::Shown) -> (Way, String) {
 
 /// One way on for each of `places` as `way` makes it, the first ten, and
 /// past them the one that lists every league on disk (C53): the one maker
-/// of a refusal's offers over places, as [`Places`] is of its words.
+/// of a refusal's offers over places, as [`Places`] is of its words. A
+/// place `way` makes nothing of, one with no league for a request that
+/// needs it, is the words' to say (C235).
 fn each(
     places: &Places,
     account: &Selector,
-    way: impl Fn(Realm, Option<String>, &Place) -> (Way, String),
+    way: impl Fn(Realm, Option<String>, &Place) -> Option<(Way, String)>,
 ) -> Vec<(Way, String)> {
     let (listed, left_out) = places.listed();
     let mut ways: Vec<(Way, String)> = listed
         .iter()
-        .map(|place| way(place.realm, place.league.clone(), place))
+        .filter_map(|place| way(place.realm, place.league.clone(), place))
         .collect();
     if left_out > 0 {
         ways.push(every_league(account));
@@ -650,7 +652,7 @@ fn every_league(account: &Selector) -> (Way, String) {
             account: account.clone(),
             expand: true,
         },
-        "the sync policy, and every league on disk by realm".into(),
+        "the sync policy, and every league on disk in every realm".into(),
     )
 }
 
@@ -665,25 +667,25 @@ fn placing(needed: &PlaceNeeded) -> Vec<(Way, String)> {
             held if held.is_empty() => String::new(),
             held => format!(" ({held})"),
         };
-        (
-            Way::Again {
-                account: account.clone(),
-                realm: Some(realm),
-                league,
-            },
+        let again = Way::Again {
+            account: account.clone(),
+            realm: Some(realm),
+            league,
+        };
+        Some((
+            again,
             format!("the same request in {}{holds}", place.said()),
-        )
+        ))
     });
     ways.extend(each(&needed.plans, account, |realm, league, place| {
-        (
-            Way::RefreshPlan {
-                account: account.clone(),
-                realm,
-                league: league.unwrap_or_default(),
-                max_requests: None,
-            },
-            format!("the plan of {}, which the policy covers", place.said()),
-        )
+        let plan = Way::RefreshPlan {
+            account: account.clone(),
+            realm,
+            league: league?,
+            max_requests: None,
+        };
+        let says = format!("the plan of {}, which the policy covers", place.said());
+        Some((plan, says))
     }));
     if ways.is_empty() {
         ways.push(every_league(account));
@@ -703,34 +705,32 @@ fn finding(m: &Missing) -> Vec<(Way, String)> {
     let target = m.target.to_string();
     if !m.elsewhere.is_empty() {
         return each(&m.elsewhere, &m.account, |realm, league, place| {
-            (
-                Way::PriceShow {
-                    target: target.clone(),
-                    account: m.account.clone(),
-                    realm: Some(realm),
-                    league,
-                },
-                format!(
-                    "{target} in {}, where the facts hold it, not the place asked",
-                    place.said()
-                ),
-            )
+            let show = Way::PriceShow {
+                target: target.clone(),
+                account: m.account.clone(),
+                realm: Some(realm),
+                league: Some(league?),
+            };
+            let says = format!(
+                "{target} in {}, where the facts hold it, not the place asked",
+                place.said()
+            );
+            Some((show, says))
         });
     }
     let mut ways = Vec::new();
     if let Some(revision) = m.own_row {
         ways = each(&m.listed_in, &m.account, |realm, league, place| {
-            (
-                Way::PriceStatus {
-                    account: m.account.clone(),
-                    realm,
-                    league: league.unwrap_or_default(),
-                },
-                format!(
-                    "the pricing state of {}, every row listed: {target}'s own row, at revision {revision}, among them",
-                    place.said()
-                ),
-            )
+            let status = Way::PriceStatus {
+                account: m.account.clone(),
+                realm,
+                league: league?,
+            };
+            let says = format!(
+                "the pricing state of {}, every row listed: {target}'s own row, at revision {revision}, among them",
+                place.said()
+            );
+            Some((status, says))
         });
     }
     let (realm, said) = match m.realm {

@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::process::Output;
 
 use acquisition_plan::listing::{ListView, ListingReport, ShowView};
-use acquisition_plan::price::{Buyout, PriceWrite};
+use acquisition_plan::price::{Buyout, PriceTarget, PriceWrite};
 use acquisition_store::index::account_path;
 use acquisition_store::{Annotations, Endpoint, FactsWriter, Index, IntentValue, Provenance};
 use serde_json::{Value, json};
@@ -1850,7 +1850,7 @@ fn every_offer_a_refusal_prints_runs_as_printed() {
     // each lists it, at its revision; and a tab's, its own realm's alone
     for (target, places) in [
         ("item/gone", &[("pc", "Standard"), ("xbox", "Allflame")][..]),
-        ("tab/xbox/gone", &[("xbox", "Allflame")]),
+        ("tab/xbox/gone-tab", &[("xbox", "Allflame")]),
     ] {
         let out = acq(&base, &["price", "set", target, "skip", "--account", UUID]);
         assert!(out.status.success(), "{}", stderr(&out));
@@ -1871,12 +1871,15 @@ fn every_offer_a_refusal_prints_runs_as_printed() {
                 "{line}"
             );
             let rows = status["rows"]["unmatched"].as_array().unwrap();
-            let id = target.rsplit('/').next().unwrap();
-            assert!(
-                rows.iter()
-                    .any(|row| row["from"]["id"] == id && row["revision"] == 1),
-                "{line}: {status}"
-            );
+            // the whole address: the other orphan's row is listed too
+            let of = |row: &&Value| {
+                let from = serde_json::from_value::<PriceTarget>(row["from"].clone());
+                from.unwrap().to_string() == target
+            };
+            let row = rows.iter().find(of).unwrap_or_else(|| {
+                panic!("{line}: {status}");
+            });
+            assert_eq!(row["revision"], 1, "{line}: {status}");
         }
     }
 

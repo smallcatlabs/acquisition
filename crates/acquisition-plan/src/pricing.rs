@@ -403,7 +403,8 @@ pub fn realm_of(targets: &[&PriceTarget], given: Option<Realm>) -> Result<Option
 /// their targets' addresses carry is named, and the places the facts hold
 /// every target in narrow the rest (C236). Where no one place settles, a
 /// target the facts hold nowhere, or nowhere that agrees with what is
-/// named, is `not_found`: which place was meant is not the mistake. A
+/// named, is `not_found`: which place was meant is not the mistake.
+/// Targets no one place holds together are refused with where each is. A
 /// character with no league, in a realm that holds none, is refused for
 /// the league: with one named, that league's report carries it.
 fn placed(
@@ -456,6 +457,14 @@ fn placed(
         return Err(not_on_record(store, annotations, looked, target, account)?);
     }
     Err(match found {
+        // each target is held, so what did not narrow is held apart
+        Found::Several {
+            narrowed: false, ..
+        } if !targets.is_empty() => {
+            let apart = targets.iter().map(|t| t.to_string());
+            let held_in = held_in.into_iter().map(Places::new);
+            place::apart(apart.zip(held_in).collect(), account)
+        }
         Found::Several { places, narrowed } => {
             let named = targets.iter().map(|t| t.to_string()).collect::<Vec<_>>();
             let named = narrowed.then(|| named.join(" with "));
@@ -489,8 +498,12 @@ fn listing_rows(realm: Option<Realm>, league: Option<&str>, held: &[Place]) -> V
 
 /// Where a target was looked for.
 enum Looked<'a> {
-    /// In one place, whose state was read.
-    In(&'a ListingReport),
+    /// In one place, whose state was read, for a request that named
+    /// `league`, or none.
+    In {
+        report: &'a ListingReport,
+        league: Option<&'a str>,
+    },
     /// In every place held, of `realm` and of `league` where one is
     /// named: no one place settled.
     Nowhere {
@@ -525,25 +538,28 @@ fn not_on_record(
     let own_row = annotations
         .get(scope, &key, BUYOUT_KIND)?
         .map(|row| row.revision);
-    let (realm, league, listed_in) = match &looked {
-        Looked::In(r) => (
+    let (realm, league, named, listed_in) = match &looked {
+        Looked::In { report: r, league } => (
             Some(r.header.realm),
             Some(r.header.league.clone()),
+            *league,
             vec![Place::at(r.header.realm, Some(&r.header.league))],
         ),
         Looked::Nowhere {
             realm,
             league,
             held,
-        } => (*realm, None, listing_rows(*realm, *league, held)),
+        } => (*realm, None, *league, listing_rows(*realm, *league, held)),
     };
     // each as the facts count it
     let (held, _) = held_and_covered(store, annotations)?;
-    let elsewhere: Vec<Place> = held_places(store, target, None)?
+    let elsewhere: Vec<Place> = held_places(store, target, named)?
         .into_iter()
         .filter(|p| (Some(p.realm), &p.league) != (realm, &league))
         .map(|p| held.iter().find(|h| h.same(&p)).cloned().unwrap_or(p))
         .collect();
+    // a character with no league, in a realm that holds none to read it in
+    let unread = elsewhere.iter().any(|p| p.league.is_none());
     let in_this_realm = elsewhere.iter().all(|p| Some(p.realm) == realm);
     let (elsewhere, listed_in) = (Places::new(elsewhere), Places::new(listed_in));
     let places = elsewhere.said();
@@ -553,6 +569,10 @@ fn not_on_record(
         }
         (true, Some(realm), None) => format!("a search of {realm} finds an item's id"),
         (true, None, _) => "a search of every realm finds an item's id".into(),
+        _ if unread => format!(
+            "the facts hold it in {places}, where no league is held: `realm` {places} and a \
+             `league` you name read it there"
+        ),
         (false, _, _) if in_this_realm => {
             format!("the facts hold it in {places}: `league` reads it there")
         }
@@ -567,13 +587,14 @@ fn not_on_record(
                     ": the pricing state of {} lists it, every row listed",
                     listed_in.said()
                 ),
+                (false, _) if unread => String::new(),
                 (false, _) => format!(" in {places}: its show there shows it"),
             };
             format!("; it has a price row of its own at revision {revision}{shown}")
         }
     };
     let scope = match (&looked, realm) {
-        (Looked::In(r), _) => format!(
+        (Looked::In { report: r, .. }, _) => format!(
             " for {}{} ({} items, {} tabs and characters on record)",
             match r.header.realm.segment() {
                 Some(segment) => format!("{segment}/"),
@@ -632,14 +653,18 @@ pub fn show(
     account: &Selector,
 ) -> Result<ShowView> {
     let target = read_target(target)?;
-    let (realm, league) = placed(store, annotations, &[&target], realm, league, account)?;
+    let asked = league;
+    let (realm, league) = placed(store, annotations, &[&target], realm, asked, account)?;
     let r = report(store, annotations, realm, &league)?;
     match r.show_view(&target) {
         Some(view) => Ok(view
             .bounded(bound.limit, bound.expand)
             .aged(acquisition_store::now())),
         None => {
-            let looked = Looked::In(&r);
+            let looked = Looked::In {
+                report: &r,
+                league: asked,
+            };
             Err(not_on_record(store, annotations, looked, &target, account)?)
         }
     }
@@ -710,7 +735,8 @@ pub fn list(
     let location = container("in", args.location.as_deref())?;
     let covered_by = container("covered_by", args.covered_by.as_deref())?;
     let named: Vec<&PriceTarget> = [&location, &covered_by].into_iter().flatten().collect();
-    let (realm, league) = placed(store, annotations, &named, realm, league, account)?;
+    let asked = league;
+    let (realm, league) = placed(store, annotations, &named, realm, asked, account)?;
     let r = report(store, annotations, realm, &league)?;
     let filter = ListFilter {
         relation,
@@ -733,7 +759,10 @@ pub fn list(
             // a container with a row of its own is refused as `show`
             // refuses it, naming the read that prints the row
             // (C146)
-            let looked = Looked::In(&r);
+            let looked = Looked::In {
+                report: &r,
+                league: asked,
+            };
             Err(not_on_record(
                 store,
                 annotations,

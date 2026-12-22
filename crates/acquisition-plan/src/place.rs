@@ -2,9 +2,10 @@
 //! league unnamed: one resolver (C46, shared semantics) and its refusal.
 //!
 //! C235, the unnamed place: a place is a realm and a league together.
-//! What is named is read as named and never changed by an offer; what is
-//! unnamed is the only one held, else the request is refused with each
-//! place that fits (`find`). No default stands behind it.
+//! What is named is read as named; what is unnamed is the only one held,
+//! else the request is refused with each place that fits (`find`). No
+//! default stands behind it. An offer is made only where it would be
+//! answered; what no offer can fill, the refusal's words ask for.
 //!
 //! - A league named alone is read in the one place that holds it; held
 //!   nowhere, in the only realm held, or refused with each realm held.
@@ -327,6 +328,25 @@ pub(crate) fn several(
         plans: Places::default(),
     };
     needed.refused(format!("{held}: {names}"))
+}
+
+/// The refusal of a request whose targets no one place holds: each with
+/// where it is held. The same request in any of those would find one
+/// target and miss another, so none is offered.
+pub(crate) fn apart(targets: Vec<(String, Places)>, account: &Selector) -> anyhow::Error {
+    let held = targets
+        .iter()
+        .map(|(target, places)| format!("{target} is held in {}", places.said()))
+        .collect::<Vec<_>>();
+    let needed = PlaceNeeded {
+        account: account.clone(),
+        places: Places::default(),
+        plans: Places::default(),
+    };
+    needed.refused(format!(
+        "no one place holds every target named: {}",
+        held.join("; ")
+    ))
 }
 
 /// The refusal of a read that no place held fits: `realm` holds no league,

@@ -5,13 +5,26 @@
   "offers": [
     {
       "request": "PolicyShow { account: \"Alice#1234\", expand: true }",
-      "says": "the sync policy, and every league on disk by realm",
+      "says": "the sync policy, and every league on disk in every realm",
       "tool": "sync_policy"
     }
   ]
 }
 
 == nothing held, a policy
+{
+  "error": "the store holds no league to read; a refresh fetches what the sync policy covers (pc Settlers)",
+  "kind": "refused",
+  "offers": [
+    {
+      "request": "RefreshPlan { account: \"Alice#1234\", realm: Pc, league: \"Settlers\", max_requests: None }",
+      "says": "the plan of pc Settlers, which the policy covers",
+      "tool": "refresh_plan"
+    }
+  ]
+}
+
+== nothing held, the league it covers
 {
   "error": "the store holds no league to read; a refresh fetches what the sync policy covers (pc Settlers)",
   "kind": "refused",
@@ -31,8 +44,21 @@
   "offers": [
     {
       "request": "PolicyShow { account: \"Alice#1234\", expand: true }",
-      "says": "the sync policy, and every league on disk by realm",
+      "says": "the sync policy, and every league on disk in every realm",
       "tool": "sync_policy"
+    }
+  ]
+}
+
+== nothing held, a target
+{
+  "error": "item/gone is not in the facts: no place holds it; a search of every realm finds an item's id",
+  "kind": "not_found",
+  "offers": [
+    {
+      "request": "Search(Request { scope: Scope { account: Some(\"Alice#1234\"), realm: Some(All), membership: Live, places: [] }, query: QueryInput { text: None, tree: None, trade: None }, view: View { shape: Rows(Rows { limit: None, sort: None, values: [], desc: false, after: None, fields: [] }), routes: false }, context: Matches, basis: None })",
+      "says": "every item of every realm, each row with its item's id",
+      "tool": "search"
     }
   ]
 }
@@ -152,7 +178,7 @@
 
 == a league no realm holds
 {
-  "error": "no realm held has the league New, and several realms are held (pc, xbox): `realm` names one",
+  "error": "no realm held has the league New, and several realms are held (pc, xbox, sony): `realm` names one",
   "kind": "several_places",
   "places": [
     {
@@ -168,9 +194,16 @@
       "tabs": 0,
       "characters": 0,
       "covered": false
+    },
+    {
+      "realm": "sony",
+      "league": "New",
+      "tabs": 0,
+      "characters": 0,
+      "covered": false
     }
   ],
-  "total": 2,
+  "total": 3,
   "left_out": 0,
   "offers": [
     {
@@ -180,6 +213,23 @@
     {
       "request": "Again { account: \"Alice#1234\", realm: Some(Xbox), league: Some(\"New\") }",
       "says": "the same request in xbox New"
+    },
+    {
+      "request": "Again { account: \"Alice#1234\", realm: Some(Sony), league: Some(\"New\") }",
+      "says": "the same request in sony New"
+    }
+  ]
+}
+
+== a realm that holds nothing
+{
+  "error": "no league is held in poe2 (held: pc Settlers, pc Standard, xbox Standard): `league` names one to read there; a refresh fetches what the sync policy covers (pc Settlers)",
+  "kind": "refused",
+  "offers": [
+    {
+      "request": "PolicyShow { account: \"Alice#1234\", expand: true }",
+      "says": "the sync policy, and every league on disk in every realm",
+      "tool": "sync_policy"
     }
   ]
 }
@@ -218,9 +268,22 @@
   ]
 }
 
+== two targets, no place holding both
+{
+  "error": "no one place holds every target named: tab/pc/Settlers-1 is held in pc Settlers; tab/pc/Standard-1 is held in pc Standard",
+  "kind": "refused",
+  "offers": [
+    {
+      "request": "PolicyShow { account: \"Alice#1234\", expand: true }",
+      "says": "the sync policy, and every league on disk in every realm",
+      "tool": "sync_policy"
+    }
+  ]
+}
+
 == a target held in another league
 {
-  "error": "tab/pc/Settlers-1 is not in the facts for New (0 items, 0 tabs and characters on record); the facts hold it in pc Settlers: `league` reads it there",
+  "error": "tab/pc/Settlers-1 is not in the facts for New (0 items, 1 tabs and characters on record); the facts hold it in pc Settlers: `league` reads it there",
   "kind": "not_found",
   "places": [
     {
@@ -266,15 +329,173 @@
   ]
 }
 
-== a realm that holds nothing
+== one held in another, named whole
+{
+  "error": "character/c is not in the facts for xbox/New (0 items, 0 tabs and characters on record); the facts hold it in pc Settlers: `realm` and `league` read it there; it has a price row of its own at revision 1 in pc Settlers: its show there shows it",
+  "kind": "not_found",
+  "places": [
+    {
+      "realm": "pc",
+      "league": "Settlers",
+      "tabs": 2,
+      "characters": 1,
+      "covered": true
+    }
+  ],
+  "total": 1,
+  "left_out": 0,
+  "offers": [
+    {
+      "request": "PriceShow { target: \"character/c\", account: \"Alice#1234\", realm: Some(Pc), league: Some(\"Settlers\") }",
+      "says": "character/c in pc Settlers, where the facts hold it, not the place asked",
+      "tool": "price_show"
+    }
+  ]
+}
+
+== no league of its own, its realm's two
+{
+  "error": "character/p is held in several places (pc Settlers, pc Standard): `realm` and `league` name one",
+  "kind": "several_places",
+  "places": [
+    {
+      "realm": "pc",
+      "league": "Settlers",
+      "tabs": 2,
+      "characters": 1,
+      "covered": true
+    },
+    {
+      "realm": "pc",
+      "league": "Standard",
+      "tabs": 2,
+      "characters": 0,
+      "covered": false
+    }
+  ],
+  "total": 2,
+  "left_out": 0,
+  "offers": [
+    {
+      "request": "Again { account: \"Alice#1234\", realm: Some(Pc), league: Some(\"Settlers\") }",
+      "says": "the same request in pc Settlers (2 tabs, 1 character, covered by the sync policy)"
+    },
+    {
+      "request": "Again { account: \"Alice#1234\", realm: Some(Pc), league: Some(\"Standard\") }",
+      "says": "the same request in pc Standard (2 tabs)"
+    }
+  ]
+}
+
+== no league of its own, another realm
+{
+  "error": "character/p is not in the facts for xbox/Standard (0 items, 2 tabs and characters on record); the facts hold it in pc Settlers, pc Standard: `realm` and `league` read it there",
+  "kind": "not_found",
+  "places": [
+    {
+      "realm": "pc",
+      "league": "Settlers",
+      "tabs": 2,
+      "characters": 1,
+      "covered": true
+    },
+    {
+      "realm": "pc",
+      "league": "Standard",
+      "tabs": 2,
+      "characters": 0,
+      "covered": false
+    }
+  ],
+  "total": 2,
+  "left_out": 0,
+  "offers": [
+    {
+      "request": "PriceShow { target: \"character/p\", account: \"Alice#1234\", realm: Some(Pc), league: Some(\"Settlers\") }",
+      "says": "character/p in pc Settlers, where the facts hold it, not the place asked",
+      "tool": "price_show"
+    },
+    {
+      "request": "PriceShow { target: \"character/p\", account: \"Alice#1234\", realm: Some(Pc), league: Some(\"Standard\") }",
+      "says": "character/p in pc Standard, where the facts hold it, not the place asked",
+      "tool": "price_show"
+    }
+  ]
+}
+
+== the same, a league named
+{
+  "error": "character/p is not in the facts for xbox/New (0 items, 0 tabs and characters on record); the facts hold it in pc New: `realm` and `league` read it there",
+  "kind": "not_found",
+  "places": [
+    {
+      "realm": "pc",
+      "league": "New",
+      "tabs": 0,
+      "characters": 0,
+      "covered": false
+    }
+  ],
+  "total": 1,
+  "left_out": 0,
+  "offers": [
+    {
+      "request": "PriceShow { target: \"character/p\", account: \"Alice#1234\", realm: Some(Pc), league: Some(\"New\") }",
+      "says": "character/p in pc New, where the facts hold it, not the place asked",
+      "tool": "price_show"
+    }
+  ]
+}
+
+== no league of its own, its realm none
 {
   "error": "no league is held in sony (held: pc Settlers, pc Standard, xbox Standard): `league` names one to read there; a refresh fetches what the sync policy covers (pc Settlers)",
   "kind": "refused",
   "offers": [
     {
       "request": "PolicyShow { account: \"Alice#1234\", expand: true }",
-      "says": "the sync policy, and every league on disk by realm",
+      "says": "the sync policy, and every league on disk in every realm",
       "tool": "sync_policy"
+    }
+  ]
+}
+
+== no league to read it in, another realm
+{
+  "error": "character/s is not in the facts for xbox/Standard (0 items, 2 tabs and characters on record); the facts hold it in sony, where no league is held: `realm` sony and a `league` you name read it there",
+  "kind": "not_found",
+  "places": [
+    {
+      "realm": "sony",
+      "tabs": 0,
+      "characters": 1,
+      "covered": false
+    }
+  ],
+  "total": 1,
+  "left_out": 0
+}
+
+== the same, a league to read it in
+{
+  "error": "character/s is not in the facts for xbox/New (0 items, 0 tabs and characters on record); the facts hold it in sony New: `realm` and `league` read it there",
+  "kind": "not_found",
+  "places": [
+    {
+      "realm": "sony",
+      "league": "New",
+      "tabs": 0,
+      "characters": 0,
+      "covered": false
+    }
+  ],
+  "total": 1,
+  "left_out": 0,
+  "offers": [
+    {
+      "request": "PriceShow { target: \"character/s\", account: \"Alice#1234\", realm: Some(Sony), league: Some(\"New\") }",
+      "says": "character/s in sony New, where the facts hold it, not the place asked",
+      "tool": "price_show"
     }
   ]
 }
@@ -307,9 +528,32 @@
   ]
 }
 
+== one no place holds, a realm named
+{
+  "error": "item/gone is not in the facts for pc; a search of pc finds an item's id; it has a price row of its own at revision 1: the pricing state of pc Settlers, pc Standard lists it, every row listed",
+  "kind": "not_found",
+  "offers": [
+    {
+      "request": "PriceStatus { account: \"Alice#1234\", realm: Pc, league: \"Settlers\" }",
+      "says": "the pricing state of pc Settlers, every row listed: item/gone's own row, at revision 1, among them",
+      "tool": "price_status"
+    },
+    {
+      "request": "PriceStatus { account: \"Alice#1234\", realm: Pc, league: \"Standard\" }",
+      "says": "the pricing state of pc Standard, every row listed: item/gone's own row, at revision 1, among them",
+      "tool": "price_status"
+    },
+    {
+      "request": "Search(Request { scope: Scope { account: Some(\"Alice#1234\"), realm: Some(One(\"pc\")), membership: Live, places: [] }, query: QueryInput { text: None, tree: None, trade: None }, view: View { shape: Rows(Rows { limit: None, sort: None, values: [], desc: false, after: None, fields: [] }), routes: false }, context: Matches, basis: None })",
+      "says": "every item of pc, each row with its item's id",
+      "tool": "search"
+    }
+  ]
+}
+
 == one no place holds, a league named
 {
-  "error": "item/gone is not in the facts for New in any realm; a search of every realm finds an item's id; it has a price row of its own at revision 1: the pricing state of pc New, xbox New lists it, every row listed",
+  "error": "item/gone is not in the facts for New in any realm; a search of every realm finds an item's id; it has a price row of its own at revision 1: the pricing state of pc New, xbox New, sony New lists it, every row listed",
   "kind": "not_found",
   "offers": [
     {
@@ -323,6 +567,11 @@
       "tool": "price_status"
     },
     {
+      "request": "PriceStatus { account: \"Alice#1234\", realm: Sony, league: \"New\" }",
+      "says": "the pricing state of sony New, every row listed: item/gone's own row, at revision 1, among them",
+      "tool": "price_status"
+    },
+    {
       "request": "Search(Request { scope: Scope { account: Some(\"Alice#1234\"), realm: Some(All), membership: Live, places: [] }, query: QueryInput { text: None, tree: None, trade: None }, view: View { shape: Rows(Rows { limit: None, sort: None, values: [], desc: false, after: None, fields: [] }), routes: false }, context: Matches, basis: None })",
       "says": "every item of every realm, each row with its item's id",
       "tool": "search"
@@ -330,21 +579,57 @@
   ]
 }
 
-== one of a realm that holds nothing
+== one no place holds, named whole
 {
-  "error": "tab/sony/gone is not in the facts for sony; a search of sony finds an item's id; it has a price row of its own at revision 1: the pricing state of sony Settlers, sony Standard lists it, every row listed",
+  "error": "item/gone is not in the facts for New (0 items, 1 tabs and characters on record); a search of pc finds an item's id, the tabs of pc New a tab's; it has a price row of its own at revision 1: the pricing state of pc New lists it, every row listed",
   "kind": "not_found",
   "offers": [
     {
-      "request": "PriceStatus { account: \"Alice#1234\", realm: Sony, league: \"Settlers\" }",
-      "says": "the pricing state of sony Settlers, every row listed: tab/sony/gone's own row, at revision 1, among them",
+      "request": "PriceStatus { account: \"Alice#1234\", realm: Pc, league: \"New\" }",
+      "says": "the pricing state of pc New, every row listed: item/gone's own row, at revision 1, among them",
       "tool": "price_status"
     },
     {
-      "request": "PriceStatus { account: \"Alice#1234\", realm: Sony, league: \"Standard\" }",
-      "says": "the pricing state of sony Standard, every row listed: tab/sony/gone's own row, at revision 1, among them",
+      "request": "Search(Request { scope: Scope { account: Some(\"Alice#1234\"), realm: Some(One(\"pc\")), membership: Live, places: [] }, query: QueryInput { text: None, tree: None, trade: None }, view: View { shape: Rows(Rows { limit: None, sort: None, values: [], desc: false, after: None, fields: [] }), routes: false }, context: Matches, basis: None })",
+      "says": "every item of pc, each row with its item's id",
+      "tool": "search"
+    },
+    {
+      "request": "Tabs { account: \"Alice#1234\", realm: Pc, league: \"New\" }",
+      "says": "the tabs of pc New, each with its id",
+      "tool": "tabs"
+    }
+  ]
+}
+
+== one of a realm that holds nothing
+{
+  "error": "tab/poe2/gone-tab is not in the facts for poe2; a search of poe2 finds an item's id; it has a price row of its own at revision 1: the pricing state of poe2 Settlers, poe2 Standard lists it, every row listed",
+  "kind": "not_found",
+  "offers": [
+    {
+      "request": "PriceStatus { account: \"Alice#1234\", realm: Poe2, league: \"Settlers\" }",
+      "says": "the pricing state of poe2 Settlers, every row listed: tab/poe2/gone-tab's own row, at revision 1, among them",
       "tool": "price_status"
     },
+    {
+      "request": "PriceStatus { account: \"Alice#1234\", realm: Poe2, league: \"Standard\" }",
+      "says": "the pricing state of poe2 Standard, every row listed: tab/poe2/gone-tab's own row, at revision 1, among them",
+      "tool": "price_status"
+    },
+    {
+      "request": "Search(Request { scope: Scope { account: Some(\"Alice#1234\"), realm: Some(One(\"poe2\")), membership: Live, places: [] }, query: QueryInput { text: None, tree: None, trade: None }, view: View { shape: Rows(Rows { limit: None, sort: None, values: [], desc: false, after: None, fields: [] }), routes: false }, context: Matches, basis: None })",
+      "says": "every item of poe2, each row with its item's id",
+      "tool": "search"
+    }
+  ]
+}
+
+== one with no row
+{
+  "error": "tab/sony/nope is not in the facts for sony; a search of sony finds an item's id",
+  "kind": "not_found",
+  "offers": [
     {
       "request": "Search(Request { scope: Scope { account: Some(\"Alice#1234\"), realm: Some(One(\"sony\")), membership: Live, places: [] }, query: QueryInput { text: None, tree: None, trade: None }, view: View { shape: Rows(Rows { limit: None, sort: None, values: [], desc: false, after: None, fields: [] }), routes: false }, context: Matches, basis: None })",
       "says": "every item of sony, each row with its item's id",
@@ -353,9 +638,43 @@
   ]
 }
 
-== eleven held
+== two targets, one held nowhere
 {
-  "error": "several places are held (pc League 0, pc League 1, pc League 2, pc League 3, pc League 4, pc League 5, pc League 6, pc League 7, pc Settlers, pc Standard, and 1 more): `realm` and `league` name one",
+  "error": "tab/pc/nope is not in the facts for Settlers (0 items, 4 tabs and characters on record); a search of pc finds an item's id, the tabs of pc Settlers a tab's",
+  "kind": "not_found",
+  "offers": [
+    {
+      "request": "Search(Request { scope: Scope { account: Some(\"Alice#1234\"), realm: Some(One(\"pc\")), membership: Live, places: [] }, query: QueryInput { text: None, tree: None, trade: None }, view: View { shape: Rows(Rows { limit: None, sort: None, values: [], desc: false, after: None, fields: [] }), routes: false }, context: Matches, basis: None })",
+      "says": "every item of pc, each row with its item's id",
+      "tool": "search"
+    },
+    {
+      "request": "Tabs { account: \"Alice#1234\", realm: Pc, league: \"Settlers\" }",
+      "says": "the tabs of pc Settlers, each with its id",
+      "tool": "tabs"
+    }
+  ]
+}
+
+== two targets of two realms
+{
+  "error": "character/s is not in the facts for pc; the facts hold it in sony, where no league is held: `realm` sony and a `league` you name read it there",
+  "kind": "not_found",
+  "places": [
+    {
+      "realm": "sony",
+      "tabs": 0,
+      "characters": 1,
+      "covered": false
+    }
+  ],
+  "total": 1,
+  "left_out": 0
+}
+
+== twelve held
+{
+  "error": "several places are held (pc League 0, pc League 1, pc League 2, pc League 3, pc League 4, pc League 5, pc League 6, pc League 7, pc League 8, pc Settlers, and 2 more): `realm` and `league` name one",
   "kind": "several_places",
   "places": [
     {
@@ -416,21 +735,21 @@
     },
     {
       "realm": "pc",
+      "league": "League 8",
+      "tabs": 2,
+      "characters": 0,
+      "covered": false
+    },
+    {
+      "realm": "pc",
       "league": "Settlers",
       "tabs": 2,
       "characters": 1,
       "covered": true
-    },
-    {
-      "realm": "pc",
-      "league": "Standard",
-      "tabs": 2,
-      "characters": 0,
-      "covered": false
     }
   ],
-  "total": 11,
-  "left_out": 1,
+  "total": 12,
+  "left_out": 2,
   "offers": [
     {
       "request": "Again { account: \"Alice#1234\", realm: Some(Pc), league: Some(\"League 0\") }",
@@ -465,18 +784,239 @@
       "says": "the same request in pc League 7 (2 tabs)"
     },
     {
+      "request": "Again { account: \"Alice#1234\", realm: Some(Pc), league: Some(\"League 8\") }",
+      "says": "the same request in pc League 8 (2 tabs)"
+    },
+    {
       "request": "Again { account: \"Alice#1234\", realm: Some(Pc), league: Some(\"Settlers\") }",
       "says": "the same request in pc Settlers (2 tabs, 1 character, covered by the sync policy)"
     },
     {
-      "request": "Again { account: \"Alice#1234\", realm: Some(Pc), league: Some(\"Standard\") }",
-      "says": "the same request in pc Standard (2 tabs)"
-    },
-    {
       "request": "PolicyShow { account: \"Alice#1234\", expand: true }",
-      "says": "the sync policy, and every league on disk by realm",
+      "says": "the sync policy, and every league on disk in every realm",
       "tool": "sync_policy"
     }
   ]
+}
+
+== held in eleven, another named
+{
+  "error": "tab/pc/both is not in the facts for New (0 items, 1 tabs and characters on record); the facts hold it in pc League 0, pc League 1, pc League 2, pc League 3, pc League 4, pc League 5, pc League 6, pc League 7, pc League 8, pc Settlers, and 1 more: `league` reads it there",
+  "kind": "not_found",
+  "places": [
+    {
+      "realm": "pc",
+      "league": "League 0",
+      "tabs": 2,
+      "characters": 0,
+      "covered": false
+    },
+    {
+      "realm": "pc",
+      "league": "League 1",
+      "tabs": 2,
+      "characters": 0,
+      "covered": false
+    },
+    {
+      "realm": "pc",
+      "league": "League 2",
+      "tabs": 2,
+      "characters": 0,
+      "covered": false
+    },
+    {
+      "realm": "pc",
+      "league": "League 3",
+      "tabs": 2,
+      "characters": 0,
+      "covered": false
+    },
+    {
+      "realm": "pc",
+      "league": "League 4",
+      "tabs": 2,
+      "characters": 0,
+      "covered": false
+    },
+    {
+      "realm": "pc",
+      "league": "League 5",
+      "tabs": 2,
+      "characters": 0,
+      "covered": false
+    },
+    {
+      "realm": "pc",
+      "league": "League 6",
+      "tabs": 2,
+      "characters": 0,
+      "covered": false
+    },
+    {
+      "realm": "pc",
+      "league": "League 7",
+      "tabs": 2,
+      "characters": 0,
+      "covered": false
+    },
+    {
+      "realm": "pc",
+      "league": "League 8",
+      "tabs": 2,
+      "characters": 0,
+      "covered": false
+    },
+    {
+      "realm": "pc",
+      "league": "Settlers",
+      "tabs": 2,
+      "characters": 1,
+      "covered": true
+    }
+  ],
+  "total": 11,
+  "left_out": 1,
+  "offers": [
+    {
+      "request": "PriceShow { target: \"tab/pc/both\", account: \"Alice#1234\", realm: Some(Pc), league: Some(\"League 0\") }",
+      "says": "tab/pc/both in pc League 0, where the facts hold it, not the place asked",
+      "tool": "price_show"
+    },
+    {
+      "request": "PriceShow { target: \"tab/pc/both\", account: \"Alice#1234\", realm: Some(Pc), league: Some(\"League 1\") }",
+      "says": "tab/pc/both in pc League 1, where the facts hold it, not the place asked",
+      "tool": "price_show"
+    },
+    {
+      "request": "PriceShow { target: \"tab/pc/both\", account: \"Alice#1234\", realm: Some(Pc), league: Some(\"League 2\") }",
+      "says": "tab/pc/both in pc League 2, where the facts hold it, not the place asked",
+      "tool": "price_show"
+    },
+    {
+      "request": "PriceShow { target: \"tab/pc/both\", account: \"Alice#1234\", realm: Some(Pc), league: Some(\"League 3\") }",
+      "says": "tab/pc/both in pc League 3, where the facts hold it, not the place asked",
+      "tool": "price_show"
+    },
+    {
+      "request": "PriceShow { target: \"tab/pc/both\", account: \"Alice#1234\", realm: Some(Pc), league: Some(\"League 4\") }",
+      "says": "tab/pc/both in pc League 4, where the facts hold it, not the place asked",
+      "tool": "price_show"
+    },
+    {
+      "request": "PriceShow { target: \"tab/pc/both\", account: \"Alice#1234\", realm: Some(Pc), league: Some(\"League 5\") }",
+      "says": "tab/pc/both in pc League 5, where the facts hold it, not the place asked",
+      "tool": "price_show"
+    },
+    {
+      "request": "PriceShow { target: \"tab/pc/both\", account: \"Alice#1234\", realm: Some(Pc), league: Some(\"League 6\") }",
+      "says": "tab/pc/both in pc League 6, where the facts hold it, not the place asked",
+      "tool": "price_show"
+    },
+    {
+      "request": "PriceShow { target: \"tab/pc/both\", account: \"Alice#1234\", realm: Some(Pc), league: Some(\"League 7\") }",
+      "says": "tab/pc/both in pc League 7, where the facts hold it, not the place asked",
+      "tool": "price_show"
+    },
+    {
+      "request": "PriceShow { target: \"tab/pc/both\", account: \"Alice#1234\", realm: Some(Pc), league: Some(\"League 8\") }",
+      "says": "tab/pc/both in pc League 8, where the facts hold it, not the place asked",
+      "tool": "price_show"
+    },
+    {
+      "request": "PriceShow { target: \"tab/pc/both\", account: \"Alice#1234\", realm: Some(Pc), league: Some(\"Settlers\") }",
+      "says": "tab/pc/both in pc Settlers, where the facts hold it, not the place asked",
+      "tool": "price_show"
+    },
+    {
+      "request": "PolicyShow { account: \"Alice#1234\", expand: true }",
+      "says": "the sync policy, and every league on disk in every realm",
+      "tool": "sync_policy"
+    }
+  ]
+}
+
+== held nowhere, over twelve
+{
+  "error": "item/gone is not in the facts: no place holds it; a search of every realm finds an item's id; it has a price row of its own at revision 1: the pricing state of pc League 0, pc League 1, pc League 2, pc League 3, pc League 4, pc League 5, pc League 6, pc League 7, pc League 8, pc Settlers, and 2 more lists it, every row listed",
+  "kind": "not_found",
+  "offers": [
+    {
+      "request": "PriceStatus { account: \"Alice#1234\", realm: Pc, league: \"League 0\" }",
+      "says": "the pricing state of pc League 0, every row listed: item/gone's own row, at revision 1, among them",
+      "tool": "price_status"
+    },
+    {
+      "request": "PriceStatus { account: \"Alice#1234\", realm: Pc, league: \"League 1\" }",
+      "says": "the pricing state of pc League 1, every row listed: item/gone's own row, at revision 1, among them",
+      "tool": "price_status"
+    },
+    {
+      "request": "PriceStatus { account: \"Alice#1234\", realm: Pc, league: \"League 2\" }",
+      "says": "the pricing state of pc League 2, every row listed: item/gone's own row, at revision 1, among them",
+      "tool": "price_status"
+    },
+    {
+      "request": "PriceStatus { account: \"Alice#1234\", realm: Pc, league: \"League 3\" }",
+      "says": "the pricing state of pc League 3, every row listed: item/gone's own row, at revision 1, among them",
+      "tool": "price_status"
+    },
+    {
+      "request": "PriceStatus { account: \"Alice#1234\", realm: Pc, league: \"League 4\" }",
+      "says": "the pricing state of pc League 4, every row listed: item/gone's own row, at revision 1, among them",
+      "tool": "price_status"
+    },
+    {
+      "request": "PriceStatus { account: \"Alice#1234\", realm: Pc, league: \"League 5\" }",
+      "says": "the pricing state of pc League 5, every row listed: item/gone's own row, at revision 1, among them",
+      "tool": "price_status"
+    },
+    {
+      "request": "PriceStatus { account: \"Alice#1234\", realm: Pc, league: \"League 6\" }",
+      "says": "the pricing state of pc League 6, every row listed: item/gone's own row, at revision 1, among them",
+      "tool": "price_status"
+    },
+    {
+      "request": "PriceStatus { account: \"Alice#1234\", realm: Pc, league: \"League 7\" }",
+      "says": "the pricing state of pc League 7, every row listed: item/gone's own row, at revision 1, among them",
+      "tool": "price_status"
+    },
+    {
+      "request": "PriceStatus { account: \"Alice#1234\", realm: Pc, league: \"League 8\" }",
+      "says": "the pricing state of pc League 8, every row listed: item/gone's own row, at revision 1, among them",
+      "tool": "price_status"
+    },
+    {
+      "request": "PriceStatus { account: \"Alice#1234\", realm: Pc, league: \"Settlers\" }",
+      "says": "the pricing state of pc Settlers, every row listed: item/gone's own row, at revision 1, among them",
+      "tool": "price_status"
+    },
+    {
+      "request": "PolicyShow { account: \"Alice#1234\", expand: true }",
+      "says": "the sync policy, and every league on disk in every realm",
+      "tool": "sync_policy"
+    },
+    {
+      "request": "Search(Request { scope: Scope { account: Some(\"Alice#1234\"), realm: Some(All), membership: Live, places: [] }, query: QueryInput { text: None, tree: None, trade: None }, view: View { shape: Rows(Rows { limit: None, sort: None, values: [], desc: false, after: None, fields: [] }), routes: false }, context: Matches, basis: None })",
+      "says": "every item of every realm, each row with its item's id",
+      "tool": "search"
+    }
+  ]
+}
+
+== no league to read it in, over twelve
+{
+  "error": "character/s is not in the facts for xbox/Standard (0 items, 2 tabs and characters on record); the facts hold it in sony, where no league is held: `realm` sony and a `league` you name read it there",
+  "kind": "not_found",
+  "places": [
+    {
+      "realm": "sony",
+      "tabs": 0,
+      "characters": 1,
+      "covered": false
+    }
+  ],
+  "total": 1,
+  "left_out": 0
 }
 

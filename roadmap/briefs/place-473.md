@@ -38,22 +38,26 @@ league, and what it wears, is held in each league its realm holds.
    request takes a league, the places held and its targets' places.
    Its candidates come from `Store::leagues_held` over `Realm::ALL` and
    from the policy.
-2. **What is named is never changed.** Only places that agree with it
+2. **What is named is read as named.** Only places that agree with it
    are candidates, are listed and are offered. A league named and held
    nowhere is read in the only realm held; several realms held, each is
    listed with that league. Where none agrees, the refusal (kind
-   `refused`) says in words what is held and what the policy covers. A
-   way on that is another request (a status, a refresh plan) serves the
-   request as named: a plan is offered only for a place that agrees,
-   else the policy shown. One way on crosses, and its words say so: the
-   `show` of a target where the facts hold it, not the place asked.
+   `refused`) says in words what is held and what the policy covers.
+   Two rules hold every offer (C235). It answers: it is made only where
+   the request it prints would be read, and what is still missing (the
+   league of a character with none, in a realm that holds none; one
+   place for targets held apart) is said in words. It says where it
+   reads: the same request again fills only what was unnamed, and any
+   other names its place, or every realm. Plans and statuses keep what
+   was named; the `show` of a target where the facts hold it and the
+   search for an id need not. One loop in the verbs' tests sends every
+   offer of every case of `place.txt`.
 3. **A request that takes no league** resolves over the distinct
    realms of its candidates, each once, what holds it summed.
-4. **Targets narrow together, and never refuse.** The places that
+4. **Targets narrow together.** The places that
    agree and hold every target the facts know replace the candidates;
-   a target the facts do not know does not narrow; where no place holds
-   them all, the wider candidates stand, and a target outside the place
-   taken is answered as it is today.
+   a target the facts do not know does not narrow. Targets each held,
+   and in no one place together, are `refused` with where each is.
 5. **No new kind, none renamed.** `several_places` is the kind
    wherever several fit, from every verb, and gains `places` (`realm`,
    `league`, `tabs`, `characters`, `covered`), `total` and `left_out`. A

@@ -3373,7 +3373,7 @@ const REFUSAL_KEYS: [&str; 14] = [
 ];
 
 /// A not_found's refusal as the planner makes it, over a scope named.
-fn missing(elsewhere: Vec<(Realm, String)>, own_row: Option<i64>) -> anyhow::Error {
+fn missing() -> anyhow::Error {
     use acquisition_plan::place::{Place, Places};
     use acquisition_plan::pricing::{Missing, Refused, RefusedKind, read_target};
     anyhow::Error::new(Refused {
@@ -3382,13 +3382,8 @@ fn missing(elsewhere: Vec<(Realm, String)>, own_row: Option<i64>) -> anyhow::Err
             account: Selector::typed(USER),
             realm: Some(Realm::Xbox),
             league: Some("Allflame".into()),
-            elsewhere: Places::new(
-                elsewhere
-                    .iter()
-                    .map(|(realm, league)| Place::at(*realm, Some(league)))
-                    .collect(),
-            ),
-            own_row,
+            elsewhere: Places::default(),
+            own_row: Some(3),
             listed_in: Places::new(vec![Place::at(Realm::Xbox, Some("Allflame"))]),
         })),
         message: "tab/xbox/nope is not in the facts".into(),
@@ -3457,7 +3452,7 @@ fn every_refusal_is_one_shape_from_one_function() {
             }),
             "refused",
         ),
-        (missing(vec![], Some(3)), "not_found"),
+        (missing(), "not_found"),
         (
             anyhow::Error::new(acquisition_client::client::DaemonError {
                 kind: acquisition_protocol::protocol::ErrorKind::UnknownJob,
@@ -3562,92 +3557,260 @@ fn every_refusal_is_one_shape_from_one_function() {
     );
 }
 
-/// C235 (the unnamed place) and C236 (where a place is held): what a
-/// request that leaves its realm or league unnamed is refused with, every
-/// case one golden (`tests/fixtures/place.txt`), the documents whole, the
-/// one owner of the words: over an empty store with no policy, with one,
-/// and with one that covers no league named; over three places held,
-/// nothing named, a realm, a league held in two and one held nowhere, a
-/// target held in two, one held outside the league named and one, with a
-/// row of its own, outside the realm, a realm that holds nothing, a
-/// target no place holds that has a row, with a league named and not, and
-/// a tab of a realm that holds nothing that has one; and over eleven
-/// places, nothing named, ten listed and offered, the rest counted beside what lists them (C53). Regenerate
-/// with `ACQ_UPDATE_FIXTURES=1 cargo nextest run -p acquisition-verbs
-/// --test documents c235`, then read the diff.
+/// C235 (the unnamed place) and C236 (where a place is held): every shape
+/// of a price read that no place settles, over a world that grows from
+/// nothing held to twelve places. Each refusal is one entry of the golden
+/// `tests/fixtures/place.txt`, its document whole, the one owner of the
+/// words (C53: ten places said and offered, the rest counted beside what
+/// lists them). And each way on it offers is sent and held to C235's two
+/// rules ([`answers`]), so a case added here is held to them unasked.
+/// Regenerate with `ACQ_UPDATE_FIXTURES=1 cargo nextest run -p
+/// acquisition-verbs --test documents c235`, then read the diff.
 #[test]
 fn c235_a_place_no_request_settles_is_refused_with_what_is_held() {
     let s = scratch();
     let account = profiled(&s.mock);
     let mut told = String::new();
-    let mut tell = |case: &str, target, realm, league| {
-        let doc = priced_refusal(&account, target, realm, league);
+    let mut broken = Vec::new();
+    // nothing in `named` is a list; one target, its show; two, the list
+    // in the first covered by the second
+    let mut tell = |case: &str, named: &[&str], realm: Option<Realm>, league: Option<&str>| {
+        let refused = priced(&account, named, realm, league).unwrap_err();
+        let doc = acquisition_verbs::refusal::document(&refused, &Plain);
         told += &format!(
             "== {case}\n{}\n\n",
             serde_json::to_string_pretty(&doc).unwrap()
         );
-        doc
+        let sent = Sent::default();
+        let offers = acquisition_verbs::refusal::document(&refused, &sent);
+        let ways = sent.0.into_inner();
+        assert_eq!(ways.len(), offers["offers"].as_array().map_or(0, Vec::len));
+        for (n, way) in ways.iter().enumerate() {
+            let says = offers["offers"][n]["says"].as_str().unwrap();
+            if let Err(why) = answers(&account, (named, realm, league), way, says) {
+                broken.push(format!("{case}: {why}: {way:?}, {says:?}"));
+            }
+        }
     };
-    tell("nothing held, no policy", None, None, None);
+    let (pc, xbox) = (Some(Realm::Pc), Some(Realm::Xbox));
+    let new = Some("New");
+    tell("nothing held, no policy", &[], None, None);
     let settlers = json!({ "version": 3, "realms": { "pc": { "leagues": {
         "Settlers": { "tabs": "all", "max_age_seconds": 60 } } } } });
     account
         .set_policy(&settlers, Expect::Create, PolicyWrite::Replace)
         .unwrap();
-    tell("nothing held, a policy", None, None, None);
-    let league = Some("New");
+    tell("nothing held, a policy", &[], None, None);
     tell(
-        "nothing held, a league no policy covers",
+        "nothing held, the league it covers",
+        &[],
         None,
-        None,
-        league,
+        Some("Settlers"),
     );
+    tell("nothing held, a league no policy covers", &[], None, new);
+    tell("nothing held, a target", &["item/gone"], None, None);
 
     holding(&account, "pc", "Settlers");
     holding(&account, "pc", "Standard");
     holding(&account, "xbox", "Standard");
-    ingest(&account)
-        .record(
-            &Endpoint::Characters { realm: "pc".into() },
-            &json!({}),
-            200,
-            &json!({ "characters": [{ "id": "c", "name": "C", "league": "Settlers" }] }),
-            10,
-        )
-        .unwrap();
-    for target in ["item/gone", "tab/sony/gone", "character/c"] {
+    // a character in a league, and one the listing gave none in a realm
+    // that holds leagues and in one that holds none
+    for (realm, listed) in [
+        (
+            "pc",
+            json!([{ "id": "c", "name": "C", "league": "Settlers" }, { "id": "p", "name": "P" }]),
+        ),
+        ("sony", json!([{ "id": "s", "name": "S" }])),
+    ] {
+        let endpoint = Endpoint::Characters {
+            realm: realm.into(),
+        };
+        ingest(&account)
+            .record(
+                &endpoint,
+                &json!({}),
+                200,
+                &json!({ "characters": listed }),
+                10,
+            )
+            .unwrap();
+    }
+    for target in ["item/gone", "tab/poe2/gone-tab", "character/c"] {
         priced_by_hand(&account, target);
     }
-    tell("three held, nothing named", None, None, None);
-    tell("a realm named", None, Some(Realm::Pc), None);
-    tell("a league named", None, None, Some("Standard"));
-    tell("a league no realm holds", None, None, Some("New"));
-    tell("a target held in two", Some("tab/pc/both"), None, None);
-    let target = Some("tab/pc/Settlers-1");
-    tell("a target held in another league", target, None, Some("New"));
-    let target = Some("character/c");
-    tell("one held in another realm", target, Some(Realm::Xbox), None);
-    tell("a realm that holds nothing", None, Some(Realm::Sony), None);
-    tell("a target no place holds", Some("item/gone"), None, None);
-    tell(
-        "one no place holds, a league named",
-        Some("item/gone"),
-        None,
-        league,
-    );
-    let target = Some("tab/sony/gone");
+    tell("three held, nothing named", &[], None, None);
+    tell("a realm named", &[], pc, None);
+    tell("a league named", &[], None, Some("Standard"));
+    tell("a league no realm holds", &[], None, new);
+    tell("a realm that holds nothing", &[], Some(Realm::Poe2), None);
+    tell("a target held in two", &["tab/pc/both"], None, None);
+    let apart = ["tab/pc/Settlers-1", "tab/pc/Standard-1"];
+    tell("two targets, no place holding both", &apart, None, None);
+    let target = &["tab/pc/Settlers-1"];
+    tell("a target held in another league", target, None, new);
+    let target = &["character/c"];
+    tell("one held in another realm", target, xbox, None);
+    tell("one held in another, named whole", target, xbox, new);
+    // with no league of its own
+    let target = &["character/p"];
+    tell("no league of its own, its realm's two", target, None, None);
+    tell("no league of its own, another realm", target, xbox, None);
+    tell("the same, a league named", target, xbox, new);
+    let target = &["character/s"];
+    tell("no league of its own, its realm none", target, None, None);
+    tell("no league to read it in, another realm", target, xbox, None);
+    tell("the same, a league to read it in", target, xbox, new);
+    // held nowhere, with a row of its own and without
+    let target = &["item/gone"];
+    tell("a target no place holds", target, None, None);
+    tell("one no place holds, a realm named", target, pc, None);
+    tell("one no place holds, a league named", target, None, new);
+    tell("one no place holds, named whole", target, pc, new);
+    let target = &["tab/poe2/gone-tab"];
     tell("one of a realm that holds nothing", target, None, None);
+    tell("one with no row", &["tab/sony/nope"], None, None);
+    let both = ["tab/pc/Settlers-1", "tab/pc/nope"];
+    tell("two targets, one held nowhere", &both, None, None);
+    let target = &["tab/pc/Settlers-1", "character/s"];
+    tell("two targets of two realms", target, None, None);
 
-    for n in 0..8 {
+    for n in 0..9 {
         holding(&account, "pc", &format!("League {n}"));
     }
-    let eleven = tell("eleven held", None, None, None);
-    assert_eq!(eleven["places"].as_array().unwrap().len(), 10);
+    tell("twelve held", &[], None, None);
+    let target = &["tab/pc/both"];
+    tell("held in eleven, another named", target, None, new);
+    tell("held nowhere, over twelve", &["item/gone"], None, None);
+    // a realm no place is held in, over the leagues of the others
+    let target = &["character/s"];
+    tell("no league to read it in, over twelve", target, xbox, None);
+    assert!(broken.is_empty(), "{}", broken.join("\n"));
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/place.txt");
     if std::env::var_os("ACQ_UPDATE_FIXTURES").is_some() {
         std::fs::write(&path, &told).unwrap();
     }
     assert_eq!(told, std::fs::read_to_string(&path).unwrap_or_default());
+}
+
+/// A surface that keeps the ways it is asked to spell.
+#[derive(Default)]
+struct Sent(std::cell::RefCell<Vec<Way>>);
+
+impl acquisition_verbs::refusal::Surface for Sent {
+    fn words(&self, e: &anyhow::Error) -> String {
+        format!("{e:#}")
+    }
+
+    fn request(&self, way: &Way) -> Option<(Value, Option<&'static str>)> {
+        self.0.borrow_mut().push(way.clone());
+        Some((json!(null), None))
+    }
+}
+
+/// C235's two rules over one way on from the price read of `named` in the
+/// `realm` and the `league` asked: sent, it answers for what was asked,
+/// and what it `says` names the place it reads, or every realm. The same
+/// request again, a plan and a pricing state keep what was asked; a
+/// `show` elsewhere and a search need not, and say where they read.
+fn answers(
+    account: &Account,
+    (named, realm, league): (&[&str], Option<Realm>, Option<&str>),
+    way: &Way,
+    says: &str,
+) -> Result<(), String> {
+    use acquisition_plan::pricing;
+    let opened = account.open().unwrap();
+    let kept =
+        |r: Realm, l: &str| match realm.is_none_or(|a| a == r) && league.is_none_or(|a| a == l) {
+            true => Ok(()),
+            false => Err("it leaves what was named".to_string()),
+        };
+    let read = |named: &[&str], r: Realm, l: &str| match priced(account, named, Some(r), Some(l)) {
+        Ok(at) if at == (r, l.to_string()) => Ok(()),
+        Ok(at) => Err(format!("it read {at:?}")),
+        Err(e) => Err(format!("refused, {e:#}")),
+    };
+    let place = match way {
+        Way::Again {
+            realm: Some(r),
+            league: Some(l),
+            ..
+        } => {
+            kept(*r, l)?;
+            read(named, *r, l)?;
+            format!("{r} {l}")
+        }
+        Way::PriceShow {
+            target,
+            realm: Some(r),
+            league: Some(l),
+            ..
+        } => {
+            if !named.contains(&target.as_str()) {
+                return Err("another target".into());
+            }
+            read(&[target], *r, l)?;
+            format!("{r} {l}")
+        }
+        Way::PriceStatus {
+            realm: r,
+            league: l,
+            ..
+        } => {
+            kept(*r, l)?;
+            let state = pricing::report(&opened.facts, &opened.intent, *r, l);
+            let rows = state.map_err(|e| format!("{e:#}"))?.rows.unmatched;
+            if !rows
+                .iter()
+                .any(|row| named.contains(&row.from.to_string().as_str()))
+            {
+                return Err("the row is not listed".into());
+            }
+            format!("{r} {l}")
+        }
+        Way::RefreshPlan {
+            realm: r,
+            league: l,
+            ..
+        } => {
+            kept(*r, l)?;
+            let plan = opened.compile(*r, l, 20, None);
+            plan.map_err(|e| format!("{e:?}"))?;
+            format!("{r} {l}")
+        }
+        Way::Tabs {
+            realm: r,
+            league: l,
+            ..
+        } => {
+            kept(*r, l)?;
+            let tabs = opened.facts.tabs(r.as_str(), l);
+            tabs.map_err(|e| format!("{e:#}"))?;
+            format!("{r} {l}")
+        }
+        Way::PolicyShow { expand, .. } => {
+            let shown = account.policy_shown(*expand);
+            shown.map_err(|e| format!("{e:?}"))?;
+            "every realm".into()
+        }
+        Way::Search(request) => {
+            let corpus = acquisition_search::Corpus::load(
+                &opened.facts,
+                &opened.intent,
+                request.scope.realm.as_ref(),
+            );
+            acquisition_search::answer(&corpus.unwrap(), request).map_err(|e| format!("{e:?}"))?;
+            match &request.scope.realm {
+                Some(acquisition_search::corpus::Realm::One(r)) => r.clone(),
+                _ => "every realm".into(),
+            }
+        }
+        _ => return Err("no way on of a place's".into()),
+    };
+    match says.contains(&place) {
+        true => Ok(()),
+        false => Err(format!("it does not say {place}")),
+    }
 }
 
 /// A price row on `target`, held or not, among `account`'s intent.
@@ -3667,25 +3830,33 @@ fn priced_by_hand(account: &Account, target: &str) {
     .unwrap();
 }
 
-/// A price verb's refusal over `account`'s files as they stand, as its
-/// document: `show` of `target`, or `list` with none.
-fn priced_refusal(
+/// A price read over `account`'s files as they stand, by the place it
+/// read: the list with nothing in `named`, the show of one target, or the
+/// list in one container covered by another.
+fn priced(
     account: &Account,
-    target: Option<&str>,
+    named: &[&str],
     realm: Option<Realm>,
     league: Option<&str>,
-) -> Value {
+) -> anyhow::Result<(Realm, String)> {
     use acquisition_plan::pricing::{self, Bound, ListArgs};
     let opened = account.open().unwrap();
     let (facts, intent) = (&opened.facts, &opened.intent);
     let who = Selector::typed(USER);
-    let refused = match target {
-        Some(target) => {
-            pricing::show(facts, intent, target, realm, league, Bound::default(), &who).map(|_| ())
+    let header = match named {
+        [target] => {
+            pricing::show(facts, intent, target, realm, league, Bound::default(), &who)?.header
         }
-        None => pricing::list(facts, intent, realm, league, &ListArgs::default(), &who).map(|_| ()),
+        _ => {
+            let args = ListArgs {
+                location: named.first().map(|t| t.to_string()),
+                covered_by: named.get(1).map(|t| t.to_string()),
+                ..ListArgs::default()
+            };
+            pricing::list(facts, intent, realm, league, &args, &who)?.header
+        }
     };
-    acquisition_verbs::refusal::document(&refused.unwrap_err(), &Plain)
+    Ok((header.realm, header.league))
 }
 
 /// One tab `both` and one of its own, held live in `league` of `realm`.
@@ -3705,70 +3876,6 @@ fn holding(account: &Account, realm: &str, league: &str) {
             10,
         )
         .unwrap();
-}
-
-/// The requests a document offers.
-fn requests(doc: &Value) -> Vec<&str> {
-    let offers = doc["offers"].as_array().into_iter().flatten();
-    offers.map(|o| o["request"].as_str().unwrap()).collect()
-}
-
-/// C235 (the unnamed place): a way on that is another request serves the
-/// request as named. A refresh plan is offered for a place the policy
-/// covers and the request could mean, never for another league's, and the
-/// status that lists a row of a target no place holds is one in the realm
-/// and the league named.
-#[test]
-fn c235_a_way_on_never_changes_what_the_request_named() {
-    let s = scratch();
-    let account = profiled(&s.mock);
-    let settlers = json!({ "version": 3, "realms": { "pc": { "leagues": {
-        "Settlers": { "tabs": "all", "max_age_seconds": 60 } } } } });
-    account
-        .set_policy(&settlers, Expect::Create, PolicyWrite::Replace)
-        .unwrap();
-    let plans = |league: Option<&str>| {
-        let doc = priced_refusal(&account, None, None, league);
-        requests(&doc)
-            .iter()
-            .filter(|r| r.starts_with("RefreshPlan"))
-            .count()
-    };
-    assert_eq!((plans(None), plans(Some("Settlers"))), (1, 1));
-    assert_eq!(plans(Some("New")), 0, "a plan of another league is offered");
-
-    holding(&account, "pc", "Standard");
-    holding(&account, "xbox", "Big");
-    priced_by_hand(&account, "item/gone");
-    let doc = priced_refusal(&account, Some("item/gone"), None, Some("New"));
-    assert_eq!(doc["kind"], "not_found", "{doc}");
-    let statuses: Vec<&str> = requests(&doc)
-        .into_iter()
-        .filter(|r| r.starts_with("PriceStatus"))
-        .collect();
-    assert_eq!(statuses.len(), 2, "{doc}");
-    assert!(
-        statuses.iter().all(|r| r.contains(r#"league: "New""#)),
-        "{statuses:?}"
-    );
-}
-
-/// C53, on the path that names where a target is held: ten places are said
-/// and offered, the rest counted, and one more offer lists every league.
-#[test]
-fn c53_the_places_that_hold_a_target_are_bounded_as_any_list_is() {
-    let s = scratch();
-    let account = profiled(&s.mock);
-    for n in 0..11 {
-        holding(&account, "pc", &format!("League {n:02}"));
-    }
-    let doc = priced_refusal(&account, Some("tab/pc/both"), None, Some("Missing"));
-    assert_eq!(doc["kind"], "not_found", "{doc}");
-    assert_eq!(requests(&doc).len(), 11, "{doc}");
-    assert!(requests(&doc)[10].starts_with("PolicyShow"), "{doc}");
-    assert_eq!((&doc["total"], &doc["left_out"]), (&json!(11), &json!(1)));
-    let said = doc["error"].as_str().unwrap();
-    assert!(!said.contains("League 10"), "{said}");
 }
 
 /// The read-back of a write's refusal, `show` of its target as the
@@ -3878,48 +3985,6 @@ fn an_account_that_cannot_be_picked_offers_the_request_as_each_name() {
         &Plain,
     );
     assert_eq!(doc["offers"].as_array().unwrap().len(), 2, "{doc}");
-}
-
-/// A target the facts do not hold offers what would find it, made from
-/// the scope the refusal carries: held elsewhere, its show in each place;
-/// held nowhere, the status that lists a row of its own, a search of the
-/// realm and the league's tabs — each naming the account, realm and
-/// league resolved, never one read again.
-#[test]
-fn a_not_found_offers_what_would_find_it_in_the_scope_it_carries() {
-    use acquisition_verbs::refusal::document;
-    let doc = document(&missing(vec![], Some(3)), &Plain);
-    let tools: Vec<&Value> = doc["offers"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|o| &o["tool"])
-        .collect();
-    assert_eq!(
-        tools,
-        [&json!("price_status"), &json!("search"), &json!("tabs")]
-    );
-    let tabs = doc["offers"][2]["request"].as_str().unwrap();
-    assert!(
-        tabs.contains("Xbox") && tabs.contains("Allflame") && tabs.contains(USER),
-        "{tabs}"
-    );
-    let search = doc["offers"][1]["request"].as_str().unwrap();
-    assert!(search.contains("xbox") && search.contains(USER), "{search}");
-    let doc = document(&missing(vec![], None), &Plain);
-    assert_eq!(doc["offers"].as_array().unwrap().len(), 2, "{doc}");
-    let doc = document(
-        &missing(vec![(Realm::Pc, "Standard".into())], Some(3)),
-        &Plain,
-    );
-    assert_eq!(
-        doc["offers"],
-        json!([{
-            "request": format!("PriceShow {{ target: \"tab/xbox/nope\", account: \"{USER}\", realm: Some(Pc), league: Some(\"Standard\") }}"),
-            "says": "tab/xbox/nope in pc Standard, where the facts hold it, not the place asked",
-            "tool": "price_show",
-        }])
-    );
 }
 
 /// C11: a policy write refused for its revision is `conflict`, with the
