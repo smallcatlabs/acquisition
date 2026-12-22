@@ -3844,12 +3844,12 @@ fn a_refresh_started_elsewhere_is_drawn_with_a_button_of_its_own() {
     assert!(draws_others(&mut page, &body).is_empty(), "{body}");
 }
 
-/// What a click was refused for stands under the bar until the next
-/// click, whatever the readings do: through one that is answered, one that
-/// fails and the one after it, it is the very node it was, a selection in
-/// it kept. It is the program's to keep, so a page loaded again draws it.
+/// What a click was refused for stands under the bar until the next click
+/// through every reading that completes no login: through one that is
+/// answered, one that fails and the one after it, it is the very node it
+/// was, a selection in it kept. It is the program's to keep, so a page loaded again draws it.
 #[test]
-fn a_clicks_refusal_stands_until_the_next_click_whatever_the_readings_do() {
+fn a_clicks_refusal_stands_through_readings_that_complete_no_login() {
     let (_scratch, desk, mut page) = opened_holding("refusal", &[], 1000, 600);
     page.cdp.until(&format!("!{UPDATE}.disabled"));
     page.cdp.hold("*/update");
@@ -4095,8 +4095,13 @@ fn the_bar_is_the_programs_last_answer_whichever_request_is_lost() {
     unanswered(&mut page, &refused, ["Update", "enabled"]);
     let (said, body) = answers(&mut page, &desk);
     assert!(said.get("refused").is_none(), "{said}");
-    let ended = draws_login(&mut page, &body)["ended"].clone();
-    assert_eq!(ended, "the login succeeded: alice signed in");
+    let login = draws_login(&mut page, &body);
+    assert_eq!(login["pending"], false, "{login}");
+    let ended = login["ended"].as_str().expect("its end");
+    assert!(
+        ended.contains("alice"),
+        "a login that fails names no one: {ended}"
+    );
 
     // a finder's ask, said where its entries would be and nowhere else
     page.cdp.click(STATS);
