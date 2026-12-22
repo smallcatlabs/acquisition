@@ -18,15 +18,22 @@ Build before the session, as before any daemon; see
 [why build order matters](../session-close/SKILL.md#why-build-order-matters).
 
 ```sh
-unset ACQ_GGG ACQ_MAX_SENDS ACQ_IDLE_SHUTDOWN   # a live run may have left these exported; a leftover ACQ_GGG is refused (C88)
-export ACQ_PROVIDER=mock                                      # said, though the tree's build defaults to it (C88): a released `acq` on the PATH wants the real provider and the owner's store
-export ACQ_NO_KEYRING=1                                       # sessions in memory only
-export ACQ_STORE_DIR=<scratch>/store                          # the session's world (C83), its own and not the tree's shared `target/dev-world`; its socket derives from it (`acq daemon status` prints it)
-export ACQ_LOG_DIR=<scratch>/logs                             # the daemon log and journal, out of ~/Library/Logs
 cargo build --workspace && ./target/debug/acq --version       # builds acq and its sibling acqd (C82)
+eval "$(python3 -I tools/mock_world.py env <scratch>)"        # this shell in the mock world at <scratch>: its own, never the tree's shared `target/dev-world`
 alias acq=./target/debug/acq
 acq daemon status                                             # a fresh socket: "daemon is not running" (status never spawns, C10); after the login below it says provider mock
 ```
+
+The one line unsets every `ACQ_*` the shell held, whatever left it (a
+live run's ceiling, another session's `ACQ_NO_SPAWN`), then names the
+mock provider, no keyring, and the world's store and logs
+(`tools/mock-world.txt`, which says all of it). It holds for the shell
+that evaluates it: an agent whose commands each start a new shell gives
+it again in each. Where it prints an error the shell is in no world: stop
+there. The provider is named though the tree's build defaults
+to it, since a released `acq` on the PATH wants the real one and the
+owner's store. The gate and the live drivers read `ACQ_*` variables of
+their own (`ACQ_CLONES`), so run them from another shell.
 
 ## Read work: a seeded world, no daemon
 
@@ -37,7 +44,7 @@ through the store's own ingest, and prints the directory it wrote.
 
 ```sh
 cargo run -q -p acquisition-verbs --example seeded-world -- <scratch>/store
-export ACQ_PROVIDER=mock ACQ_STORE_DIR=<scratch>/store ACQ_NO_SPAWN=1   # no daemon: any contact is an error
+export ACQ_NO_SPAWN=1                                                    # after the set-up above; no daemon: any contact is an error
 acq accounts                                                             # Alice#1234, Bob#9, Carol#77; name one with --account
 ```
 
@@ -65,8 +72,8 @@ policies count per username, so two accounts are one login apart.
 
 `tools/tracer-rung.sh --mock` runs the identical flow the live run
 uses, exact ceilings included, in a scratch world of its own under
-`runs/mock/` (the driver refuses any isolation knob left set and names
-it: unset this session's first). The driver logs a mock account in and
+`runs/mock/` (the driver refuses any `ACQ_*` left set and names it: run
+it from a shell that is in no mock world). The driver logs a mock account in and
 stores a policy covering every tab and character of the league itself. After
 touching it, run `tools/tracer-rung-breakers.sh` too: it stages what a
 run must leave behind (the stored policy untouched, a failed apply's

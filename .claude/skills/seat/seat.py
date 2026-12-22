@@ -15,9 +15,8 @@ usage (WORLD is the world's root, BIN the directory holding the binaries it runs
   seat.py WORLD BIN debrief [--new]       the same, to WORLD/DEBRIEF.md
   seat.py WORLD BIN teardown              stop the world's daemon, if it has one, and remove the world's store
 
-The world is set here and nowhere else: the mock provider, no keyring, a store and a log directory under
-WORLD, and no daemon unless setup said --daemon (ACQ_NO_SPAWN=1 on every command). Nothing here can reach
-GGG or write the owner's store: `setup --facts` reads the owner's files once, through sqlite's online backup,
+The world is a mock world under WORLD (mock_world.py, which setup puts beside the door), with no daemon
+unless setup said --daemon (ACQ_NO_SPAWN=1 on every command). Nothing here can reach GGG or write the owner's store: `setup --facts` reads the owner's files once, through sqlite's online backup,
 and setup records the world in WORLD/world.json with the sha256 of every file in BIN. Every `run` is a row
 of WORLD/calls.csv and a file under WORLD/calls/. Output is printed whole up to SHOWN bytes; past that its
 head is printed and the row says `head`. `--out NAME` also writes stdout to WORLD/work/NAME, as a shell's
@@ -26,6 +25,11 @@ the one knob a README line puts before a command, the daemon's idle time, on tha
 The MCP door, seat-mcp.py, takes the same WORLD and BIN and runs in a world this script made.
 """
 import argparse, csv, datetime, hashlib, json, os, re, shutil, sqlite3, subprocess, sys, time, urllib.parse, urllib.request
+
+# The mock world's definition: beside this door in a world, where `setup` puts it, else the repository's.
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path += [HERE, os.path.join(HERE, "..", "..", "..", "tools")]
+import mock_world  # noqa: E402
 
 OWNER = os.path.expanduser("~/Library/Application Support/com.smallcatlabs.acq/store/ggg")
 # Set by `place`, from the command line.
@@ -42,7 +46,7 @@ def place(world, bin_, making_bin=False):
     for d, what in ((WORLD, "the world's root"), (BIN, "the directory of the binaries")):
         if not os.path.isdir(d):
             sys.exit(f"seat: {d} is not a directory — it is {what}")
-    STORE = os.path.join(WORLD, "store")
+    STORE = mock_world.values(WORLD)["ACQ_STORE_DIR"]
     CSV = os.path.join(WORLD, "calls.csv")
     OUT = os.path.join(WORLD, "calls")
 
@@ -64,16 +68,11 @@ def daemon():
 FIELDS = ["n", "task", "args", "exit", "stdout_bytes", "stderr_bytes", "wall_ms", "shown", "note"]
 SHOWN = 60_000
 HEAD = 3_000
-DROPPED = ("ACQ_GGG", "ACQ_MAX_SENDS", "ACQ_JOURNAL", "ACQ_NO_SPAWN")
-
-
 ALLOWED_ENV = ("ACQ_IDLE_SHUTDOWN",)
 
 
 def env(extra=()):
-    e = {k: v for k, v in os.environ.items() if k not in DROPPED}
-    e.update(ACQ_PROVIDER="mock", ACQ_NO_KEYRING="1", ACQ_IDLE_SHUTDOWN="1800",
-             ACQ_STORE_DIR=STORE, ACQ_LOG_DIR=os.path.join(WORLD, "logs"))
+    e = mock_world.env(WORLD, ACQ_IDLE_SHUTDOWN="1800")
     for item in extra:
         name, _, value = item.partition("=")
         if name not in ALLOWED_ENV or not value:
@@ -132,6 +131,9 @@ def setup(a):
     if a.facts and a.store:
         sys.exit("seat: --facts or --store, not both")
     os.makedirs(STORE)
+    for f in (mock_world.__file__, mock_world.DEFINITION):  # what the door's copy in this world reads
+        if os.path.dirname(os.path.abspath(f)) != WORLD:
+            shutil.copy(f, WORLD)
     placed = []
     unpacked = None
     if a.archive:

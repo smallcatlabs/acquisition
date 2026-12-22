@@ -26,7 +26,7 @@ and never in the tree, so the gate's executables are not touched:
                 first ask is the first ever asked of it. It removes a
                 folder of that name only where it holds the `ask-times`
                 file this script leaves in each, and refuses another.
-  logs/         `ACQ_LOG_DIR`
+                The store, which `ask-split` takes, is its `store/`.
 
 A world is one account's pc Standard: the 8,028 item bodies of
 `search/pseudo-stats/data/bodies.json` (captured from public trade
@@ -43,10 +43,10 @@ is seeded and its input is fixed, so a size is one world on every machine
 and at every commit.
 
 Every `acq` it starts is in a mock world and reaches no daemon (C88, a
-released build's default is the real provider): `ACQ_PROVIDER=mock`, `ACQ_NO_SPAWN=1`,
-`ACQ_NO_KEYRING=1`, its store and its log under `HINDSIGHT_DIR`, and no
-other `ACQ_*` of the caller's; nor any `MIMALLOC_*`, which `acq`'s
-allocator would read (C213).
+released build's default is the real provider): the one at
+`worlds/w<n>`, as `tools/mock_world.py` makes its environment, so none of
+the caller's own knobs reaches it, nor any that `acq`'s allocator would
+read (C213).
 
 The times are whole-process, as a person at a shell meets them: the first
 run of each ask is left out, and the rest give the median and the range.
@@ -68,6 +68,9 @@ import statistics
 import subprocess
 import sys
 import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import mock_world  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # The blob of `search/pseudo-stats/data/bodies.json` the worlds are made
@@ -260,7 +263,6 @@ def main():
         fail(f"HINDSIGHT_DIR is {home}, inside the tree: name a folder outside it")
     target = os.path.join(home, "target")
     os.makedirs(os.path.join(home, "worlds"), exist_ok=True)
-    os.makedirs(os.path.join(home, "logs"), exist_ok=True)
 
     def git(*words):
         return subprocess.run(["git", "-C", ROOT, *words], capture_output=True, text=True, check=True).stdout.strip()
@@ -308,13 +310,12 @@ def main():
         corpus = os.path.join(world, "responses.jsonl")
         out = os.path.join(world, "answer")
         tabs = responses(bodies, n, corpus)
-        env = {k: v for k, v in os.environ.items() if not k.startswith(("ACQ_", "MIMALLOC_"))}
-        env.update(ACQ_PROVIDER="mock", ACQ_NO_SPAWN="1", ACQ_NO_KEYRING="1",
-                   ACQ_STORE_DIR=world, ACQ_LOG_DIR=os.path.join(home, "logs"))
+        env = mock_world.env(world, ACQ_NO_SPAWN="1")
+        store = env["ACQ_STORE_DIR"]
         print(f"ask-times: a world of {n} items in {tabs} tabs", file=sys.stderr)
-        ingest, _, _ = run([responses_world, world, corpus], env, out)
-        facts = sum(os.path.getsize(os.path.join(world, "mock", name))
-                    for name in os.listdir(os.path.join(world, "mock")) if ".db" in name)
+        ingest, _, _ = run([responses_world, store, corpus], env, out)
+        facts = sum(os.path.getsize(os.path.join(store, "mock", name))
+                    for name in os.listdir(os.path.join(store, "mock")) if ".db" in name)
 
         def command(words):
             return [acq, "--json", "search", "--realm", "pc", "--limit", "10", *words]
@@ -338,7 +339,7 @@ def main():
                                             env, out, runs, set())
         if answer["item"]["facts"]["id"] != sought:
             fail(f"{n} items: `acq show {sought}` showed another item")
-        _, _, stdout = run([landed_tab, world, corpus], env, out)
+        _, _, stdout = run([landed_tab, store, corpus], env, out)
         landed = json.loads(stdout)
         if landed["items"] != n:
             fail(f"{n} items: the holder's corpus held {landed['items']}")

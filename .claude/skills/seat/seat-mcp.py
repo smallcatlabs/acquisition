@@ -12,8 +12,9 @@ usage (WORLD and BIN as seat.py takes them; the world is made by `seat.py WORLD 
   seat-mcp.py WORLD BIN debrief [--new]                     the same, to WORLD/DEBRIEF.md
 
 Every call is a row of WORLD/calls.csv and a file under WORLD/calls/. The world is set here and nowhere
-else: the mock provider, no keyring, no daemon (ACQ_NO_SPAWN=1: a tool that wants one says so), the store
-and log directory under WORLD. One server process per call; a request is whole, so nothing is held between.
+else: a mock world under WORLD (mock_world.py, beside this door in a world and in the repository's tools/)
+with no daemon (ACQ_NO_SPAWN=1: a tool that wants one says so). One server process per call; a request is
+whole, so nothing is held between.
 One deadline (--timeout, 300 s) covers a call whole, the request's write included; a server that does not
 read or answer within it, closes its stdout, answers something that is not JSON or not the MCP response
 asked for, or loses its stdin is killed and the call is logged as an error saying which; one that answers and does not exit when its stdin closes is killed after 30 s and the row's
@@ -27,12 +28,16 @@ past that its head is printed and the row says `head`. `open` is printed whole: 
 """
 import argparse, csv, json, os, queue, shutil, subprocess, sys, threading, time
 
+# The mock world's definition: beside this door in a world, where `setup` puts it, else the repository's.
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path += [HERE, os.path.join(HERE, "..", "..", "..", "tools")]
+import mock_world  # noqa: E402
+
 # Set by `place`, from the command line.
 WORLD = EXE = CSV = OUT = None
 FIELDS = ["n", "task", "tool", "args", "is_error", "text_bytes", "result_bytes", "wall_ms", "shown", "note"]
 SHOWN = 60_000
 HEAD = 3_000
-DROPPED = ("ACQ_GGG", "ACQ_MAX_SENDS", "ACQ_IDLE_SHUTDOWN", "ACQ_JOURNAL")
 
 
 def place(world, bin_):
@@ -86,10 +91,8 @@ def server(config=None, timeout=300.0):
     """Start the server as a host would and bring it to the initialized state. One deadline covers the whole
     exchange, a reader thread feeds its lines, and every way it can fail is one `Transport`."""
     argv, from_config = host_config(config)
-    env = {k: v for k, v in os.environ.items() if k not in DROPPED}
-    env.update(from_config)
-    env.update(ACQ_PROVIDER="mock", ACQ_NO_KEYRING="1", ACQ_NO_SPAWN="1",
-               ACQ_STORE_DIR=os.path.join(WORLD, "store"), ACQ_LOG_DIR=os.path.join(WORLD, "logs"))
+    # the world's own over the configuration's, so no configuration moves the world
+    env = {**mock_world.cleared(), **from_config, **mock_world.values(WORLD), "ACQ_NO_SPAWN": "1"}
     p = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
     lines, errs = queue.Queue(), []
 

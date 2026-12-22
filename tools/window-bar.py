@@ -14,9 +14,9 @@ own store.
   `runs/desktop-window/pristine`) under the work folder (default
   `runs/desktop-window/work`, emptied first), `acq-desktop --no-window
   --account 'GERWARIC#7694' --league Standard` over it (default program
-  `target/release/acq-desktop`) under `ACQ_PROVIDER=mock ACQ_NO_SPAWN=1
-  ACQ_NO_KEYRING=1`, and headless Chrome (`ACQ_TEST_BROWSER`, else the
-  Mac's Chrome) at 1280 x 720 on a profile in the work folder. It plays
+  `target/release/acq-desktop`) in the mock world of the work folder
+  (`tools/mock_world.py`) with no daemon, and headless Chrome
+  (`ACQ_TEST_BROWSER`, else the Mac's Chrome) at 1280 x 720 on a profile in the work folder. It plays
   the four scenarios as trusted input through the debugging protocol and
   appends one JSON line per scenario to <out.jsonl>. Take it alone on
   the machine (C185, a measurement runs alone): no build, gate or other
@@ -108,6 +108,9 @@ import subprocess
 import sys
 import time
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import mock_world  # noqa: E402
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CHROME_MAC = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 ANSWER = 30
@@ -116,7 +119,6 @@ ACCOUNT = "GERWARIC#7694"
 LEAGUE = "Standard"
 # the program's grace for a page that has left (`launch::GRACE`)
 GRACE = 2.0
-MOCK = {"ACQ_PROVIDER": "mock", "ACQ_NO_SPAWN": "1", "ACQ_NO_KEYRING": "1"}
 
 # ---- the probe ----------------------------------------------------------------
 
@@ -645,20 +647,19 @@ def free_port():
 
 
 def clone(pristine, work):
-    """A fresh clone of the pristine copy's store under `work`, by `cp -cR`:
-    the pristine copy itself is never opened by a program."""
+    """A fresh clone of the pristine copy's store as the store of the mock
+    world at `work`, by `cp -cR`: the pristine copy itself is never opened
+    by a program."""
     shutil.rmtree(work, ignore_errors=True)
     os.makedirs(work)
-    store = os.path.join(work, "store")
-    subprocess.run(["cp", "-cR", os.path.join(pristine, "store"), store], check=True)
-    return store
+    subprocess.run(["cp", "-cR", os.path.join(pristine, "store"), mock_world.values(work)["ACQ_STORE_DIR"]], check=True)
 
 
-def start_program(program, store, more):
-    env = dict(os.environ, **MOCK, ACQ_STORE_DIR=store)
+def start_program(program, work, more):
     proc = subprocess.Popen(
         [program, "--account", ACCOUNT, "--league", LEAGUE, *more],
-        env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        env=mock_world.env(work, ACQ_NO_SPAWN="1"),
+        stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     url = proc.stdout.readline().strip()
     if not url.startswith("http://127.0.0.1:"):
         proc.kill()
@@ -941,7 +942,7 @@ def run(args):
     if others:
         print("window-bar: these run beside the measurement, which is then not alone:\n  " + "\n  ".join(others),
               file=sys.stderr)
-    store = clone(pristine, work)
+    clone(pristine, work)
     profile = os.path.join(work, "profile")
     os.makedirs(profile)
     meta = {
@@ -952,7 +953,7 @@ def run(args):
         "load_before": os.getloadavg(),
         "beside_before": others,
     }
-    proc, url = start_program(program, store, ["--no-window"])
+    proc, url = start_program(program, work, ["--no-window"])
     browser = subprocess.Popen(
         [chrome(), "--headless=new", f"--user-data-dir={profile}", "--remote-debugging-port=0",
          f"--window-size={W},{H}", "--no-first-run", "--no-default-browser-check",
@@ -1173,7 +1174,7 @@ def launch(args):
     work = os.path.abspath(opts.get("--work", os.path.join(ROOT, "runs/desktop-window/launch")))
     program = opts.get("--program", os.path.join(ROOT, "target/release/acq-desktop"))
     out = opts.get("--out", os.path.join(ROOT, "runs/desktop-window/launch.jsonl"))
-    store = clone(pristine, work)
+    clone(pristine, work)
     port = free_port()
     pid_file = os.path.join(work, "browser.pid")
     script = os.path.join(work, "browser.sh")
@@ -1190,7 +1191,7 @@ def launch(args):
         print(("ok    " if ok else "FAIL  ") + words, flush=True)
         return ok
 
-    proc, url = start_program(program, store, ["--browser", script])
+    proc, url = start_program(program, work, ["--browser", script])
     root = url.split("#", 1)[0]
     browser_pid = None
     try:

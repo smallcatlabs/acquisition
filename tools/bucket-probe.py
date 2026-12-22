@@ -72,8 +72,8 @@ take a window past its limit under any reading at the timing `selftest`
 simulates, and `plan` prints the fullest each window gets (2 of 2 at the
 tightest, and that only if GGG counts a hit longest). If GGG changes a
 limit, change POLICIES first and run `selftest`. `run --mock` is the same
-path in a mock world (ACQ_PROVIDER=mock and ACQ_STORE_DIR set), where the
-tool logs a mock account in and the ceiling allows the mock's one-minute
+path in a mock world of its own under the run's directory, where the tool
+logs a mock account in and the ceiling allows the mock's one-minute
 tokens; the mock's `--tab dump --character StashHoarder` exist.
 
 `--tab` is a plain stash tab's id as `acq tabs` lists it and `--character`
@@ -98,6 +98,9 @@ import tempfile
 import time
 import urllib.parse
 import urllib.request
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import mock_world  # noqa: E402
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 ACQ = ROOT / "target" / "debug" / "acq"
@@ -1107,15 +1110,11 @@ def run(a):
     if not (a.tab and a.character):
         sys.exit("*** name a stash tab and a character: --tab <id> --character <name>")
     env = dict(os.environ)
-    for v in LEFTOVER + ([] if a.mock else ISOLATION):
-        if v in env:
-            sys.exit(f"*** {v} is set in this shell; unset it (the live-run skill, \"Before\")")
-    if a.mock:
-        if env.get("ACQ_PROVIDER") != "mock" or not env.get("ACQ_STORE_DIR"):
-            sys.exit("*** --mock wants a mock world: ACQ_PROVIDER=mock and ACQ_STORE_DIR (the mock-session skill)")
-    elif not (sys.stdin.isatty() and sys.stderr.isatty()):
-        sys.exit("*** a live run is started from a terminal, by the owner")
     if not a.mock:
+        for v in (v for v in LEFTOVER + ISOLATION if v in env):
+            sys.exit(f"*** {v} is set in this shell; unset it (the live-run skill, \"Before\")")
+        if not (sys.stdin.isatty() and sys.stderr.isatty()):
+            sys.exit("*** a live run is started from a terminal, by the owner")
         # The tree's build defaults to the mock and a world in the tree (C88): a live run names the real
         # provider and the owner's store, by the drivers' one function.
         named = subprocess.run(["bash", "-c", 'set -euo pipefail; . "$1/tools/preflight.sh"; name_the_live_world; printf %s "$ACQ_STORE_DIR"',
@@ -1127,6 +1126,8 @@ def run(a):
     name = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d-bucket-probe-%H%M%S")
     run_dir = ROOT / "runs" / (("mock/" if a.mock else "") + name)
     run_dir.mkdir(parents=True)
+    if a.mock:
+        env = mock_world.env(str(run_dir))
     journal = run_dir / "sends.jsonl"
     ceiling = CEILING + (12 if a.mock else 0)  # a mock token lives a minute: a login and a refresh a minute
     # The live drivers' shared preflight, under the shell options they run it with: the rung's files committed,
@@ -1169,7 +1170,7 @@ def main():
     r.add_argument("--tab")
     r.add_argument("--character")
     r.add_argument("--league", default="Standard")
-    r.add_argument("--mock", action="store_true", help="the same run in the mock world the environment names")
+    r.add_argument("--mock", action="store_true", help="the same run in a mock world of its own")
     d = sub.add_parser("read")
     d.add_argument("journal")
     d.add_argument("--driver", help="the run's driver.tsv: a request then arrived after its verb started")

@@ -9,11 +9,12 @@
 //! tokio and serde_json).
 //!
 //! The core is one isolation list with two appliers. [`isolation`] names
-//! every knob once: every `ACQ_*` the process holds removed by prefix, so
-//! a new knob reaches no test daemon without a list kept in step, then
-//! the world, the runtime and log directories under the scratch, no
-//! keyring, no journal, a short idle shutdown, the mock provider and one
-//! instant every child reads as now ([`now`]).
+//! every knob once: the world's part is the definition every mock world
+//! shares ([`MOCK_WORLD`]), which removes every `ACQ_*` the process holds
+//! by prefix, so a new knob reaches no test daemon without a list kept in
+//! step; then a test's own part, the runtime directory under the scratch,
+//! no journal, a short idle shutdown and one instant every child reads as
+//! now ([`now`]).
 //! [`isolate`] applies it to a child; [`session`] applies it to the test's
 //! own process under the one lock, for the files that drive a `Client` or
 //! a `Frontend` in-process. A daemon is always started from the explicit
@@ -181,10 +182,47 @@ pub fn scratch_tmp(base: &Path) -> PathBuf {
 
 // ---- the isolation list -------------------------------------------------
 
-/// Every knob a test process sets, once: each `ACQ_*` the process holds
-/// removed (`None`), then the values below. `world` is the store root
-/// (its socket derives from it, C83); the runtime and log directories sit
-/// under `base`: the temp directory is named for each platform's reader
+/// What every mock world's programs start with, the tools' and a
+/// session's as much as a test's: the names it clears by prefix, and the
+/// values it sets, as the file itself says.
+const MOCK_WORLD: &str = include_str!("../../../../tools/mock-world.txt");
+
+/// The world's part of [`isolation`], from [`MOCK_WORLD`]: each variable
+/// this process holds under a cleared prefix removed (`None`), then the
+/// world at `world` named.
+fn world_part(world: &Path) -> Vec<(OsString, Option<OsString>)> {
+    let lines = || {
+        MOCK_WORLD
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty() && !line.starts_with('#'))
+    };
+    let mut list: Vec<(OsString, Option<OsString>)> = std::env::vars_os()
+        .map(|(key, _)| key)
+        .filter(|key| {
+            let key = key.to_string_lossy();
+            lines()
+                .filter_map(|line| line.strip_suffix('*'))
+                .any(|prefix| key.starts_with(prefix))
+        })
+        .map(|key| (key, None))
+        .collect();
+    for (key, value) in lines().filter_map(|line| line.split_once('=')) {
+        let value = match value.strip_prefix("{world}/") {
+            Some(under) => world.join(under).into_os_string(),
+            None => value.into(),
+        };
+        list.push((key.into(), Some(value)));
+    }
+    list
+}
+
+/// Every knob a test process sets, once: the world's part
+/// ([`world_part`]), its log directory under `base`, then a test's own
+/// values below. `world` is the store root
+/// (its socket derives from it, C83), which a test names itself; the
+/// runtime directory sits
+/// under `base` too: the temp directory is named for each platform's reader
 /// ([`TEMP_VARS`]), `TMPDIR` on macOS, `XDG_RUNTIME_DIR` on Linux, and
 /// `TEMP` and `TMP`, which `std::env::temp_dir` reads on Windows, so no
 /// two tests' daemons share the runner's own temp directory there. None
@@ -202,10 +240,7 @@ pub fn scratch_tmp(base: &Path) -> PathBuf {
 /// process's one instant, so every child reads the same now and two runs
 /// compared whole cannot straddle a second.
 pub fn isolation(world: &Path, base: &Path) -> Vec<(OsString, Option<OsString>)> {
-    let mut list: Vec<(OsString, Option<OsString>)> = std::env::vars_os()
-        .filter(|(key, _)| key.to_str().is_some_and(|k| k.starts_with("ACQ_")))
-        .map(|(key, _)| (key, None))
-        .collect();
+    let mut list = world_part(base);
     list.push(("MSYSTEM".into(), None));
     let tmp = scratch_tmp(base);
     list.push(("ACQ_STORE_DIR".into(), Some(world.as_os_str().to_owned())));
@@ -213,11 +248,8 @@ pub fn isolation(world: &Path, base: &Path) -> Vec<(OsString, Option<OsString>)>
         list.push((key.into(), Some(tmp.clone().into_os_string())));
     }
     for (key, value) in [
-        ("ACQ_LOG_DIR", base.join("logs").into_os_string()),
-        ("ACQ_NO_KEYRING", "1".into()),
         ("ACQ_JOURNAL", "0".into()),
         ("ACQ_IDLE_SHUTDOWN", "30".into()),
-        ("ACQ_PROVIDER", "mock".into()),
         ("ACQ_HELLO_WITHIN", "60".into()),
         ("ACQ_STARTUP_WITHIN", "60".into()),
         ("ACQ_STOP_WITHIN", "60".into()),

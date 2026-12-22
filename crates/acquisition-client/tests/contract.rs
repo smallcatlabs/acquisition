@@ -48,8 +48,8 @@ use acquisition_protocol::protocol::{ErrorKind, MAX_FRAME_BYTES, Request, Respon
 use acquisition_protocol::{CONTRACT_REVISION, VERSION};
 use acquisition_store::world::{BuildLock, Lock, World};
 use harness::{
-    HANG, acqd_built, compatible_client, every_job, indexed_id, login_in_process, open_list,
-    session, start_daemon_in_process, wait_all_terminal,
+    HANG, acqd_built, compatible_client, every_job, indexed_id, isolation, login_in_process,
+    open_list, session, start_daemon_in_process, wait_all_terminal,
 };
 use serde_json::{Value, json};
 use tokio::io::{AsyncWriteExt, BufReader, ReadHalf, WriteHalf};
@@ -1707,6 +1707,35 @@ async fn c83_a_daemon_on_its_way_out_never_unlinks_a_successors_socket() {
     let (_accepted, _) = successor.accept().await.expect("the successor accepts");
     drop(successor);
     let _ = std::fs::remove_file(&socket);
+}
+
+/// A knob another shell left set reaches no program a test starts,
+/// whatever its name, nor does the allocator's: the harness reads the one
+/// definition of a mock world, which clears both by prefix and names the
+/// provider, the keyring and the two directories.
+#[test]
+fn a_leftover_knob_reaches_no_program_of_a_test() {
+    let s = session("leftover");
+    s.set_knob("ACQ_ZZ_NOT_YET", Some("1"));
+    s.set_knob("MIMALLOC_ZZ", Some("1"));
+    let list = isolation(&s.base.join("store"), &s.base);
+    let given = |name: &str| {
+        list.iter()
+            .rfind(|(key, _)| key == name)
+            .map(|(_, value)| value.clone())
+    };
+    for left in ["ACQ_ZZ_NOT_YET", "MIMALLOC_ZZ"] {
+        assert_eq!(given(left), Some(None), "{left} is not removed");
+        s.set_knob(left, None);
+    }
+    for (name, value) in [
+        ("ACQ_PROVIDER", "mock".into()),
+        ("ACQ_NO_KEYRING", "1".into()),
+        ("ACQ_STORE_DIR", s.base.join("store").into_os_string()),
+        ("ACQ_LOG_DIR", s.base.join("logs").into_os_string()),
+    ] {
+        assert_eq!(given(name), Some(Some(value)), "{name}");
+    }
 }
 
 /// Invariant 4, outside the daemon crate: the `acqd` the gate built

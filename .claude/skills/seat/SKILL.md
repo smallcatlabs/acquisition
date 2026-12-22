@@ -58,7 +58,9 @@ so it is a skill (P6).
    binaries it runs; copy the binaries into the world's `bin/` and the
    door beside them, so the runner reaches nothing of the repository
    (or `setup --archive <release archive>`, which unpacks a release's
-   binaries into the world's `bin/`).
+   binaries into the world's `bin/`). `setup`, run from the repository,
+   puts beside the door the mock world's definition it reads
+   (`mock_world.py`).
    `--facts` copies one facts file of the owner's store, and the intent
    file paired with it, through sqlite's online backup: the owner's
    files are read once and never written (C35). It refuses while a
@@ -135,9 +137,8 @@ a session the app starts. What differs from the CLI and MCP doors:
 2. **One page server per account**: `acq web` serves one account, and
    a store with two (the facts copy with no session, the logged-in mock
    account that can refresh) needs two. Start each from the world with
-   the door's environment (`ACQ_PROVIDER=mock`, `ACQ_NO_KEYRING=1`,
-   `ACQ_IDLE_SHUTDOWN`, the world's store and log directories, no
-   `ACQ_NO_SPAWN`): `nohup W/bin/acq web --no-browser --json --account
+   the door's environment (`eval "$(python3 -I tools/mock_world.py env W)"`,
+   then `export ACQ_IDLE_SHUTDOWN=1800`, no `ACQ_NO_SPAWN`): `nohup W/bin/acq web --no-browser --json --account
    <name> > W/web-<role>.out 2> W/web-<role>.err &`, and record the two
    in `W/web.json`. The brief names each `.out` file as the address's
    home. The servers are the maker's to stop (`pkill -f "W/bin/acq
@@ -185,9 +186,9 @@ a session the app starts. What differs from the CLI and MCP doors:
 - **No redirect means no plan file.** A verb's output becomes a file
   another verb reads only through `run --out NAME`; without it a
   runner cannot try `--apply=FILE` at all.
-- **A released build's default is the real provider (C88).** The door sets
-  `ACQ_PROVIDER=mock` and the store directory on every command and
-  drops a leftover `ACQ_GGG`; a runner that reaches `acq` any other way
+- **A released build's default is the real provider (C88).** The door gives
+  every command the mock world's whole environment (`mock_world.py`),
+  so no leftover knob reaches one; a runner that reaches `acq` any other way
   has left the rehearsal. The brief forbids it and says why it is safe
   to write, price and cancel freely.
 - **A world's path is its socket's.** A store directory deep under a

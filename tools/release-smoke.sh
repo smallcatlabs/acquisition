@@ -39,10 +39,10 @@
 #      the interrupt has not ended is killed as cleanup and its end is not
 #      checked: the line says so.
 #
-# Mock only (C88): ACQ_PROVIDER=mock, ACQ_NO_KEYRING=1, and a scratch
-# store and log directory — never the real provider, never a keychain.
-# Needs bash, curl and jq, and python3 for a `.tar.gz` (all on GitHub's
-# runners; Git Bash on Windows).
+# Mock only (C88): a mock world in a scratch directory
+# (`tools/mock_world.py`) — never the real provider, never a keychain.
+# Needs bash, curl, jq and python3 (all on GitHub's runners; Git Bash on
+# Windows).
 #
 #   tools/release-smoke.sh <archive.tar.gz | archive.zip>
 set -euo pipefail
@@ -65,9 +65,10 @@ fail() { echo "release-smoke: FAIL — $*" >&2; exit 1; }
 dir=
 desktop=
 work=$(mktemp -d)
-unset ACQ_GGG ACQ_MAX_SENDS ACQ_IDLE_SHUTDOWN ACQ_NO_SPAWN
-export ACQ_PROVIDER=mock ACQ_NO_KEYRING=1
-export ACQ_STORE_DIR=$work/store ACQ_LOG_DIR=$work/logs
+mock_world=$(cd "$(dirname "$0")" && pwd)/mock_world.py
+# assigned first, so a definition that cannot be read ends the smoke
+world=$(python3 -I "$mock_world" env "$work")
+eval "$world"
 cleanup() {
     # an acq-desktop the smoke started and has not seen end, killed and
     # given 5 s to be gone before its files are removed

@@ -1,0 +1,16 @@
+# What makes a world a mock world: the environment every program of one
+# starts in, and the one place it is written. `tools/mock_world.py` reads
+# it for the Python tools and the shell, and the tests' harness
+# (`crates/acquisition-client/tests/harness/mod.rs`) for the tests.
+#
+# A name ending in `*` clears every variable the caller's environment
+# holds under that prefix, whatever it is; then each `NAME=value` is set.
+# `{world}` begins a value that is a path under the world's own directory.
+# What one use needs beyond these (no daemon, an idle time, a test's
+# frozen clock) is that use's, set over them.
+ACQ_*
+MIMALLOC_*
+ACQ_PROVIDER=mock
+ACQ_NO_KEYRING=1
+ACQ_STORE_DIR={world}/store
+ACQ_LOG_DIR={world}/logs
