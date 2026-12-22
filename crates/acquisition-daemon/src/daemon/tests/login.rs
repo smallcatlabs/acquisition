@@ -133,13 +133,26 @@ async fn authorize(door: &mut Door) -> String {
     }
 }
 
+/// A page the browser ends a login at is read by whoever started it, at
+/// any frontend: it sends them back to Acquisition, and names no command
+/// and no terminal.
+fn names_no_frontend(page: &str) {
+    assert!(page.contains("Acquisition"), "{page}");
+    for word in ["terminal", "acq auth", "<code>"] {
+        assert!(!page.contains(word), "{word:?} in {page}");
+    }
+}
+
 /// A login approved in the browser with `code` (the account server's
 /// account), awaited to its end.
 async fn log_in(door: &mut Door, code: &str) -> AuthAnswer {
     let url = authorize(door).await;
     let (status, page) = door.browser(&code_callback(&url, code)).await;
     assert_eq!(status, 200, "{page}");
-    assert!(page.contains("Logged in"), "{page}");
+    // the code is not exchanged yet, so the page says no login
+    assert!(page.contains("The browser's part is done"), "{page}");
+    assert!(!page.to_lowercase().contains("logged in"), "{page}");
+    names_no_frontend(&page);
     door.await_auth(|answer| !answer.pending).await
 }
 
@@ -977,7 +990,8 @@ fn a_denied_login_is_reported_in_the_browsers_words() {
         let (status, page) = door.browser(&denied_callback(&url)).await;
         assert_eq!(status, 200);
         assert!(page.contains("denied in the browser"), "{page}");
-        assert!(page.contains("acq auth"), "{page}");
+        assert!(page.contains("start the login again"), "{page}");
+        names_no_frontend(&page);
 
         let ended = door.await_auth(|answer| !answer.pending).await;
         assert!(!ended.logged_in);
@@ -1007,7 +1021,8 @@ fn a_callback_with_another_state_is_answered_and_the_login_waits() {
         for stray in stray_callbacks(&url) {
             let (status, page) = door.browser(&stray).await;
             assert_eq!(status, 400, "{stray}");
-            assert!(page.contains("return to the terminal"), "{page}");
+            assert!(page.contains("still waiting"), "{page}");
+            names_no_frontend(&page);
             let waiting = door.await_auth(|_| true).await;
             assert!(waiting.pending, "the flow still waits after {stray}");
             assert!(!waiting.logged_in, "{stray}");

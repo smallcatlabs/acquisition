@@ -919,7 +919,7 @@ async fn answer_callback(
             "400 Bad Request",
             "text/html",
             "<h1>Not the login in progress</h1><p>This request does not carry the state of the \
-             login Acquisition is waiting for. Close this tab and return to the terminal, where \
+             login Acquisition is waiting for. Close this tab and return to Acquisition, where \
              the login is still waiting.</p>",
         )
         .await;
@@ -931,7 +931,8 @@ async fn answer_callback(
                 &mut stream,
                 "200 OK",
                 "text/html",
-                "<h1>Logged in</h1><p>You can close this tab and return to the terminal.</p>",
+                "<h1>The browser's part is done</h1><p>Close this tab and return to Acquisition, \
+                 which says whether the login completed.</p>",
             )
             .await;
             let _ = ended.try_send(Ok(code.as_str().into()));
@@ -941,8 +942,8 @@ async fn answer_callback(
                 &mut stream,
                 "200 OK",
                 "text/html",
-                "<h1>Login denied</h1><p>The login was denied in the browser. You can close this \
-                 tab; to try again, run <code>acq auth</code> from the terminal.</p>",
+                "<h1>Login denied</h1><p>The login was denied in the browser. Close this tab; to \
+                 try again, start the login again from Acquisition.</p>",
             )
             .await;
             // The redirect's query is text the daemon received, and
@@ -959,7 +960,7 @@ async fn answer_callback(
                 "400 Bad Request",
                 "text/html",
                 "<h1>Not a login answer</h1><p>This request carries neither a code nor an error. \
-                 Close this tab and return to the terminal, where the login is still waiting.</p>",
+                 Close this tab and return to Acquisition, where the login is still waiting.</p>",
             )
             .await;
         }
