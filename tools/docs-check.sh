@@ -36,6 +36,9 @@
 #   8. The gate's stages: the names `AGENTS.md`, "Quality gate", gives
 #      after "Its stages, in order:" are `tools/gate.sh`'s `names=(…)`,
 #      in the same order.
+#   9. Working papers: no brief and no saved review of a step whose close
+#      is in history stands in the tree (C178, the close commit), but the
+#      few on the check's list, each until the issue it waits on closes.
 #
 # Exit 1 on any failure; the report names each offender.
 set -euo pipefail
@@ -433,5 +436,73 @@ print(f"ok      {'stages':<13} {len(ran)} stages, AGENTS.md naming the gate's ow
 PY
 ); then fail=1; fi
 printf '%s\n' "$stages"
+
+# ---- 9. working papers -----------------------------------------------------
+# A step's brief and its saved reviews stand until its close, whose commit
+# deletes them (C178, the close commit): kept, they filled a search for
+# an older ruling's id. A close is a commit whose message holds the line
+# `Step: <id>`. A brief's step is its file name, a review's is what stands
+# before `-<sha>`, and before the round where one is named, as the
+# cold-review skill writes them; a name that is neither is refused, since
+# its step could never be found closed.
+#
+# KEPT holds what is no open step's own paper, or outlives its step: a
+# design that open issues are still to be built from, a draft that waits
+# for the owner. Each names the issue it waits on, and is refused once a
+# commit's subject says `(closes #<n>)` for that issue.
+#
+# History is read, so a clone without all of it is refused, as the cited
+# commits (2b) refuse it: there a closed step would look open.
+if ! papers=$(python3 -I - <<'PY'
+import os, re, subprocess, sys
+BRIEFS, REVIEWS = "roadmap/briefs/", "roadmap/reviews/"
+STANDING = {BRIEFS + n for n in ("TEMPLATE.md", "REVIEW-PROMPT.md", "BRIEF-REVIEW-PROMPT.md")}
+KEPT = {
+    BRIEFS + "43-prune-ruling.md": 43,
+    REVIEWS + "43-prune-ruling-042b3cc1.md": 43,
+    BRIEFS + "desktop-design.md": 302,
+    BRIEFS + "desktop-refresh.md": 582,
+    BRIEFS + "desktop-refresh-decisions.md": 582,
+    REVIEWS + "desktop-refresh-brief-4e98f8f32.md": 582,
+    BRIEFS + "place-design.md": 473,
+}
+git = lambda *a: subprocess.run(["git", *a], capture_output=True, text=True, check=True).stdout
+if git("rev-parse", "--is-shallow-repository").strip() != "false":
+    print("PAPERS  this clone does not hold the whole history, so no step can be seen to have closed: git fetch --unshallow (in CI, fetch-depth: 0)")
+    sys.exit(1)
+steps, issues = {}, {}   # what closed, and the newest commit that closed it
+for entry in git("log", "--format=%H%x00%B%x01").split("\x01"):
+    if "\0" not in entry: continue
+    commit, message = entry.strip().split("\0", 1)
+    for step in re.findall(r"(?m)^Step: (\S+)$", message): steps.setdefault(step, commit[:9])
+    for closed in re.findall(r"\(closes ([^)]*)\)", message.split("\n", 1)[0]):
+        for n in re.findall(r"#(\d+)", closed): issues.setdefault(int(n), commit[:9])
+# Untracked files too: a paper is refused before it is staged.
+papers = sorted({p for p in git("ls-files", "--cached", "--others", "--exclude-standard", "--", BRIEFS, REVIEWS).splitlines()
+                 if os.path.exists(p)} - STANDING)
+CITE = "cite it as `<path>` at `<commit>`"
+bad = []
+for p in papers:
+    if p in KEPT:
+        if KEPT[p] in issues:
+            bad.append(f"{p} was kept for #{KEPT[p]}, which {issues[KEPT[p]]} closes: delete it and its line in KEPT (tools/docs-check.sh); {CITE}")
+        continue
+    if p.startswith(BRIEFS):
+        m = re.fullmatch(r"([^/]+)\.md", p[len(BRIEFS):])
+    else:
+        m = re.fullmatch(r"(([^/]+?)(?:-brief|-fixes(?:-?\d+)?)?)-[0-9a-f]{7,40}\.md", p[len(REVIEWS):])
+    if not m:
+        bad.append(f"{p} names no step: a brief is `<step>.md`, a review `<step>-<sha>.md`, `<step>-fixes-<sha>.md` or `<step>-brief-<sha>.md`")
+        continue
+    step = next((s for s in m.groups() if s in steps), None)
+    if step:
+        bad.append(f"{p}: its step closed in {steps[step]} (`Step: {step}`): the close deletes it; {CITE}")
+bad += [f"KEPT (tools/docs-check.sh) names {p}, which is not in the tree: take its line out" for p in KEPT if p not in papers]
+print("\n".join("PAPERS  " + b for b in bad) if bad
+      else f"ok      {'papers':<13} {len(papers)} briefs and saved reviews: {len(papers) - len(KEPT)} of open steps, {len(KEPT)} kept for an open issue")
+sys.exit(1 if bad else 0)
+PY
+); then fail=1; fi
+printf '%s\n' "$papers"
 
 exit $fail

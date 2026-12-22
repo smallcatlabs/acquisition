@@ -7,7 +7,8 @@
 # path as it was at its commit, the document paths (§6), and the stale
 # identifiers (§3) as they read the skills and the glossary, a path
 # matched whole, the knob
-# table (§4), the goldens (§7) and the gate's stage list (§8). The
+# table (§4), the goldens (§7), the gate's stage list (§8) and the
+# working papers (§9). The
 # dependency guard's cases and the group rule's are with
 # their checks in `arch-check-breakers.sh`; the two suites do not cross.
 #
@@ -21,17 +22,23 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
-# The review case, the golden case and the knob cases write, and every
-# restore removes, one file each: a file already there is someone's, so
+# The paper cases, the golden case and the knob cases write, and every
+# restore removes, these files: a file already there is someone's, so
 # the suite refuses to start.
 golden_breaker=crates/acquisition-cli/tests/goldens/seat_faults/zz_breaker.txt
 knob_src=crates/acquisition-daemon/src/zz_breaker.rs
 knob_test=crates/acquisition-daemon/src/tests/zz_breaker.rs
-for f in roadmap/reviews/zz-breaker.md "$golden_breaker" "$knob_src" "$knob_test"; do
+# process-537 is a step whose close is in this history, zz-breaker one no
+# commit closes. A directory git emptied is made again, and removed.
+closed_brief=roadmap/briefs/process-537.md
+open_brief=roadmap/briefs/zz-breaker.md
+reviews=()
+for r in process-537{,-brief,-fixes,-fixes-2,-fixes2}-0000000 zz-breaker{,-brief,-fixes}-0000000 zz-breaker; do reviews+=("roadmap/reviews/$r.md"); done
+for f in "$closed_brief" "$open_brief" "${reviews[@]}" "$golden_breaker" "$knob_src" "$knob_test"; do
   if [[ -e $f ]]; then echo "refusing to start: $f exists, and the suite would delete it"; exit 2; fi
 done
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/acq-docs-breakers.XXXXXX")
-files=(AGENTS.md GLOSSARY.md decisions/plans.md REVIEW-CHECKLIST.md .claude/skills/seat/SKILL.md roadmap/README.md search/README.md deny.toml tools/gate.sh .github/workflows/weekly.yml)
+files=(AGENTS.md GLOSSARY.md decisions/plans.md REVIEW-CHECKLIST.md .claude/skills/seat/SKILL.md roadmap/README.md search/README.md deny.toml tools/gate.sh tools/docs-check.sh .github/workflows/weekly.yml)
 for f in "${files[@]}"; do mkdir -p "$scratch/keep/$(dirname "$f")"; cp "$f" "$scratch/keep/$f"; done
 restore() {
   local f
@@ -39,12 +46,15 @@ restore() {
     cp "$scratch/keep/$f" "$f"
     cmp -s "$scratch/keep/$f" "$f" || { echo "RESTORE FAILED: $f"; exit 2; }
   done
-  rm -f roadmap/reviews/zz-breaker.md "$golden_breaker" "$knob_src" "$knob_test"
+  run_in=.
+  rm -f "$closed_brief" "$open_brief" "${reviews[@]}" "$golden_breaker" "$knob_src" "$knob_test"
+  rmdir roadmap/reviews 2>/dev/null || true
 }
 trap 'restore; rm -rf "$scratch"' EXIT
 
 # ---- the harness -----------------------------------------------------------
 pass=0; failed=0
+run_in=.   # the checkout the check runs in; a case's setup may name another
 # The refusal's first line, cut to 90 characters, never inside one: `cut -c`
 # cuts bytes under the C locale, and half an em dash makes the saved output
 # binary to grep.
@@ -55,7 +65,7 @@ run_case() {  # run_case <name> <refuse|pass|lacks> <pattern the output must con
   if ! "$@" 2>"$scratch/setup.err"; then
     printf 'FAIL    %-52s the breaker did not apply: %s\n' "$name" "$(head -c 200 "$scratch/setup.err")"; failed=$((failed+1)); restore; return
   fi
-  out=$(tools/docs-check.sh 2>&1); status=$?
+  out=$(cd "$run_in" && tools/docs-check.sh 2>&1); status=$?
   if [[ $want == lacks && $status -eq 0 && $out != *"$pattern"* ]]; then
     printf 'ok      %-52s %s: %s\n' "$name" "$want" "$pattern"; pass=$((pass+1))
   elif [[ $want == refuse && $status -ne 0 && $out == *"$pattern"* ]] \
@@ -172,6 +182,7 @@ run_case 'a document: wrapped after at, a dead hash'             refuse "\`$H7\`
 run_case 'a manifest: wrapped after at, behind its leader'       refuse "\`$H9\` is not in this history" manifest "# A note at"$'\n'"# $H9."
 
 echo '== a history citation names the path as it was at its commit (the governance design'"'"'s second read trial)'
+paper() { mkdir -p "$(dirname "$1")" && printf '%s\n' "${2:-A paper.}" >"$1"; }
 # Built with escaped backticks, so the source never holds a citation the
 # scan of tools/ would read.
 run_case 'the path as it is now, not as it was'                  refuse 'search/OBSERVATIONS.md` is not at 453a4429' checklist "The list is \`search/OBSERVATIONS.md\` at \`453a4429\`."
@@ -187,7 +198,7 @@ run_case 'the same at the deletion itself'                       refuse "$DELETE
 # plan is read, a saved
 # review, an outside model's answer verbatim, is not.
 roadmap() { printf '%s\n' "$1" >>roadmap/README.md; }
-review()  { printf '%s\n' "$1" >roadmap/reviews/zz-breaker.md; }
+review()  { paper roadmap/reviews/zz-breaker-0000000.md "$1"; }
 run_case 'the roadmap'"'"'s plan: the path as it is now'           refuse 'roadmap/README.md:' roadmap "The list is \`search/OBSERVATIONS.md\` at \`453a4429\`."
 run_case 'a saved review: not read'                              pass   'ok      citations'      review "The list is \`search/OBSERVATIONS.md\` at \`453a4429\`."
 
@@ -261,6 +272,33 @@ PY
 said_swapped=$(sed -nE 's/^names=\((.*)\)$/\1/p' tools/gate.sh | sed 's/ fmt diff / diff fmt /')
 run_case 'AGENTS.md names two stages out of order'               refuse "AGENTS.md says the stages are $said_swapped;" swapped
 run_case 'the script gains a stage AGENTS.md does not name'      refuse 'artifacts zzbreaker tree: make the sentence' gate_gains
+
+echo '== a brief and a saved review leave the tree at their step'"'"'s close (C178)'
+run_case 'a closed step'"'"'s brief'                                 refuse "$closed_brief: its step closed in 6d87ee6ed" paper "$closed_brief"
+run_case 'an open step'"'"'s brief'                                  pass   'ok      papers'         paper "$open_brief"
+for r in "${reviews[@]}"; do
+  case $r in
+    */process-537-*) run_case "a closed step's review, ${r##*/}"  refuse "$r: its step closed in 6d87ee6ed" paper "$r" ;;
+    */zz-breaker-*)  run_case "an open step's review, ${r##*/}"   pass   'ok      papers'         paper "$r" ;;
+    *)               run_case 'a review whose name holds no commit'  refuse "$r names no step"    paper "$r" ;;
+  esac
+done
+kept() {  # kept <issue> [paper]: the closed step's brief on the check's list, written or not
+  python3 - "$closed_brief" "$1" <<'PY' && { [[ -z ${2-} ]] || paper "$2"; }
+import pathlib, sys
+p = pathlib.Path('tools/docs-check.sh'); s = p.read_text(); a = '\nKEPT = {\n'
+assert s.count(a) == 1, 'no one KEPT list'
+p.write_text(s.replace(a, a + f'    "{sys.argv[1]}": {sys.argv[2]},\n'))
+PY
+}
+run_case 'a closed step'"'"'s brief kept for an open issue'          pass   'ok      papers'         kept 999999 "$closed_brief"
+run_case 'the same, its issue closed'                            refuse "$closed_brief was kept for #537, which 6d87ee6ed closes" kept 537 "$closed_brief"
+run_case 'a kept paper that is not in the tree'                  refuse "names $closed_brief, which is not in the tree" kept 999999
+# History cut short: a closed step would look open, so nothing passes.
+shallow() {
+  git clone -q --depth 1 "file://$PWD" "$scratch/shallow" && cp tools/docs-check.sh "$scratch/shallow/tools/" && run_in=$scratch/shallow
+}
+run_case 'a clone without the whole history'                     refuse 'PAPERS  this clone does not hold the whole history' shallow
 
 echo
 printf '%d ok, %d failed\n' "$pass" "$failed"
