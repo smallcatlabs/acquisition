@@ -3572,13 +3572,19 @@ fn every_refusal_is_one_shape_from_one_function() {
     );
 }
 
-/// C235 (the unnamed place) and C236 (where a place is held): every shape
-/// of a price read that no place settles, over a world that grows from
-/// nothing held to twelve places. Each refusal is one entry of the golden
-/// `tests/fixtures/place.txt`, its document whole, the one owner of the
-/// words (C53: ten places said and offered, the rest counted beside what
-/// lists them). And each way on it offers is sent and held to C235's two
-/// rules ([`answers`]), so a case added here is held to them unasked.
+/// C235 (the unnamed place) and C236 (where a place is held): a price
+/// read that no place settles, and a price write refused for the row it
+/// met, over a world that grows from nothing held to twelve places. Each
+/// refusal is one entry of the golden `tests/fixtures/place.txt`, its
+/// document whole, the one owner of the words (C53: ten places said and
+/// offered, the rest counted beside what lists them). And each way on it
+/// offers that reads is run over the case's own store and held to C235's
+/// two rules ([`answers`]), so a case added here is held to them unasked.
+///
+/// A write offered again, a `PriceSet` or a `PriceClear`, is not run
+/// here: the MCP's `a_price_conflict_offers_the_write_at_the_revision_it_names`
+/// sends one of each, a price over a row, a price as a create and a clear.
+///
 /// Regenerate with `ACQ_UPDATE_FIXTURES=1 cargo nextest run -p
 /// acquisition-verbs --test documents c235`, then read the diff.
 #[test]
@@ -3735,8 +3741,8 @@ fn c235_a_place_no_request_settles_is_refused_with_what_is_held() {
 }
 
 /// One refusal into the golden, and what of its offers breaks C235 or
-/// C53: each way on is sent ([`answers`]), and those made one a place are
-/// counted ([`counted`]). A conflict's `current` is left out, its times
+/// C53: each way on that reads is run ([`answers`]), and those made one a
+/// place are counted ([`counted`]). A conflict's `current` is left out, its times
 /// the clock's.
 fn held_to_c235(
     account: &Account,
@@ -3855,8 +3861,9 @@ impl acquisition_verbs::refusal::Surface for Sent {
 }
 
 /// C235's two rules over one way on from the price read of `named` in the
-/// `realm` and the `league` asked: sent, it answers for what was asked,
-/// and what it `says` names the place it reads, or every realm. The same
+/// `realm` and the `league` asked: run, it answers for what was asked,
+/// and what it `says` names the place it reads, or every realm; a write
+/// offered again reads nothing, and passes unrun. The same
 /// request again, a plan and a pricing state keep what was asked; a
 /// `show` elsewhere and a search need not, and say where they read.
 fn answers(
@@ -3878,7 +3885,7 @@ fn answers(
         Err(e) => Err(format!("refused, {e:#}")),
     };
     let place = match way {
-        // the write again, at the revision that lands: its own tests'
+        // a write again, which the MCP's conflict test sends
         Way::PriceSet { .. } | Way::PriceClear { .. } => return Ok(()),
         Way::Again {
             realm: Some(r),

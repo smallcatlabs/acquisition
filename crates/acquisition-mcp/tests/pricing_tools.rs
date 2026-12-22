@@ -1253,8 +1253,9 @@ fn a_price_set_in_a_substash_says_the_shop_blocks_it() {
 /// A write refused for its revision offers a way on (the CLI's twin is
 /// `seat_faults.rs`'s), so a printed request removes a row after a
 /// replace: the refusal offers the same write at the revision it names
-/// now, sent back as printed to the same tool: the live row's, or
-/// `if_revision: 0`, the create, over a cleared row.
+/// now, sent back as printed to the same tool: the live row's, for a
+/// clear and for a price, or `if_revision: 0`, the create, over a
+/// cleared row.
 #[test]
 fn a_price_conflict_offers_the_write_at_the_revision_it_names() {
     let dir = scratch("mcp-conflict-offer");
@@ -1325,6 +1326,20 @@ fn a_price_conflict_offers_the_write_at_the_revision_it_names() {
     );
     assert!(ok, "{landed}");
     assert_eq!(manual(&mut mcp)["value"]["amount"], json!("4"));
+
+    // and at a wrong revision over the row that stands: offered over it
+    let (ok, refused) = tool(
+        &mut mcp,
+        "price_set",
+        json!({ "target": "item/i-map", "type": "exact", "amount": "5", "currency": "divine",
+                "if_revision": 7 }),
+    );
+    assert!(!ok, "{refused}");
+    let again = &refused["offers"][0]["request"];
+    assert_eq!(again["if_revision"], landed["revision"], "{refused}");
+    let (ok, landed) = tool(&mut mcp, "price_set", again.clone());
+    assert!(ok, "{landed}");
+    assert_eq!(manual(&mut mcp)["value"]["amount"], json!("5"));
     assert!(no_daemon_appeared(&dir.0));
 }
 

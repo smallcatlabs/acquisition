@@ -50,8 +50,9 @@ league, and what it wears, is held in each league its realm holds.
    reads: the same request again fills only what was unnamed, and any
    other names its place, or every realm. Plans and statuses keep what
    was named; the `show` of a target where the facts hold it and the
-   search for an id need not. One loop in the verbs' tests sends every
-   offer of every case of `place.txt`.
+   search for an id need not. One loop in the verbs' tests runs every
+   offer that reads, of every case of `place.txt`; a write offered again
+   is sent by the MCP's conflict test.
 3. **A request that takes no league** resolves over the distinct
    realms of its candidates, each once, what holds it summed.
 4. **Targets narrow together.** The places that
