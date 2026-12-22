@@ -25,8 +25,6 @@ no account on disk the window opens on Sign in where it refused.
 - The rule of #579: the page shows the program's last answer and
   remembers nothing. The table of lost requests in
   `crates/acquisition-desktop/tests/window.rs`.
-- CI at 171c71801: Gate (Linux) 51009160377 and Breakers 51009161688
-  queued, Gate (Windows) 51009160391 in progress.
 
 ## Decisions
 
@@ -39,16 +37,17 @@ no account on disk the window opens on Sign in where it refused.
    pending, or ended with its words. A click connects; each reading of a
    pending one observes; no other reading contacts a daemon for it. A
    daemon gone while it is pending ends it, and none is started.
-3. **It ends** as the daemon says, or by the person's giving up: while
-   it is pending the button reads Stop waiting (`POST /login/stop`,
-   contacting nothing). The wire has no cancel, so the words say the
-   page already open still works until the daemon's deadline.
-4. **One answer shape, one timer.** `POST /login`, `POST /login/stop` and
-   the reading answer the shape the update routes answer, with `login`
-   and the account's name in it. So the reading is `GET /update`, which
-   departs from the design's section 2.7 and its `GET /login`: a second
-   timer would need its own copy of the rules on late and lost answers,
-   which took #578 and #579 their reviews to settle.
+3. **It ends as the daemon says**: success, refusal, its deadline, or
+   the daemon gone. There is no giving up: the wire has no cancel, so
+   the words could only warn that the page still works. While it is
+   pending the button is disabled and the link stands to be opened
+   again; a click that reaches the program starts nothing.
+4. **One answer shape, one timer.** `POST /login` and the reading answer
+   the shape the update routes answer, with `login` and the account's
+   name in it. So the reading is `GET /update`, which departs from the
+   design's section 2.7 and its `GET /login`: a second timer would need
+   its own copy of the rules on late and lost answers, which took #578
+   and #579 their reviews to settle.
 5. **Sign in is always in the bar.** Whether a session lives is the
    daemon's to know, and C233 forbids asking; a list of the refusals
    that offer it would miss a login that died under a refresh. The
@@ -65,65 +64,67 @@ no account on disk the window opens on Sign in where it refused.
    reading says there is no account, in the verbs' words, and no basis;
    the login's end brings both, so the list is asked for by the rule
    that already asks. A `--league` is kept in the address. An account
-   named that the store does not hold, and several with none named, are
-   refused at the start as today.
-
-9. **A login as another account moves the window to it.** The address
-   names no account, so the league and the searches stay and the list is
-   the new account's; the pick goes with its item. The bar lets go of
-   the old account's refreshes, which run on (C27). A line says who
-   signed in, from the login's own success, and never that they still
-   are.
+   named that the store does not hold, an empty store's included, and
+   several with none named, are refused at the start.
+9. **A window's account is set once**, at its launch or by the first
+   login that succeeds in a window that opened with none, and never
+   changes. The list and the bar read it from one value, set in one step
+   by work no dropped request cuts short. A login as the account the
+   window shows says who signed in and changes nothing; as another, it
+   says so too, and that this window shows the account it opened with.
 10. **How to sign in is a value each surface spells** (C143, reworded
     before the code). The verbs' ways on carry it typed. The daemon's
     refusals are text that names the terminal's command: where a surface
     has a login of its own, one function in the verbs puts its spelling
     in that command's place; every other surface shows the text whole.
-11. **The daemon's words at the login's deadline** end "start the login
-    again": that string alone, in a commit of its own; the flow and the
-    wire stay.
+11. **The daemon's words**: at the login's deadline "start the login
+    again"; on the pages the browser ends at, what is known then (the
+    code came, no login yet; the login was denied), naming Acquisition
+    and no frontend. Those strings alone; the flow and the wire stay.
+12. **An account whose file of prices and sync policy is missing** (a
+    login approved after the window closed, or a file lost: the store
+    cannot tell) opens on Sign in as no account does, saying that a
+    login starts them empty. Nothing is written at launch, and the
+    read-only door refuses every other caller as before.
 
 ## Find first
 
 - The deadline's words: `git grep -n 'did not complete the login' -- crates`
 - Who starts or reads a login:
   `git grep -n -e AuthStart -e AuthStatus -e auth_cmd -- crates`
-- The login's sentences and their pins: `git grep -n -e 'logged in as'
-  -e 'login failed' -e 'did not complete' -- crates`
 - Who assumes an account: `git grep -n -e 'held\.' -e no_league_held
   -e 'refresh\.shown' -- crates/acquisition-desktop/src`
-- The words made untrue: `git grep -n -i -e 'does not log in' -e
-  'writes nothing' -e 'at no other time' -e '#581' -- README.md crates
-  decisions`
 
 ## Done when
 
 - Verbs tests over the mock (`tests/daemon.rs`): a login started,
   approved and read to its end stands in its account with both files
-  made; a refused one, one past the daemon's deadline, one given up and
-  one whose daemon went each end, with their words in one golden;
-  `a_daemon_exits_idle_while_a_window_whose_login_was_abandoned_is_read`,
-  for a deadline met and for a login given up.
+  made; a refused one, one past the daemon's deadline, one as another
+  account and one whose daemon went each end, their words in one golden;
+  `a_daemon_exits_idle_while_a_window_whose_login_was_abandoned_is_read`;
+  each refusal of the daemon's that names the login command, spelled.
 - `acq auth`'s tests and goldens pass unchanged but for decision 11.
 - An Update refused for no session, a refresh that failed for none and a
   login denied in the browser say Sign in at the window, and the
   terminal's command at the terminal.
 - Program tests: each route's answer; a window with no account opens,
   reaches no daemon before a click, and stands in the account after; a
-  login as the window's own account changes nothing drawn; decision 9;
+  login as another changes no list, bar or open refresh, and Update
+  after it is the window's own account's; a request cut short;
+  decision 12;
   no file of the world, and no answer of a route, holds a token the mock
   issued; the opener is handed the link once, and under `--no-window`
   never.
 - Browser checks: Sign in alone with no account, then the list with no
   other act; the button and the lines at each stage; rows for a lost
-  Sign in and a lost Stop waiting in
+  Sign in and a reading lost as it waits in
   `the_bar_is_the_programs_last_answer_whichever_request_is_lost`.
 - Each rule broken once and its test seen to fail.
 - C13 and C233 lose `Unbuilt (#581)`, and C233 names its new test.
 - README's window paragraph and `acq-desktop --help` say it.
 - The build's `git show --stat` names no `Cargo.toml` dependency and
-  nothing under the protocol, the client's source or, decision 11's one
-  string apart, the daemon.
+  nothing under the protocol, the client's source or, decision 11's
+  strings apart, the daemon.
 - `tools/gate.sh` exits 0 on the last tree.
 
 ## Not in scope
@@ -139,8 +140,7 @@ no account on disk the window opens on Sign in where it refused.
 
 ## Rules
 
-`TEMPLATE.md`, and: work in the step's own worktree; no push, no close
-commit, no edit of `roadmap/README.md`; `free -g` before a heavy job;
+`TEMPLATE.md`; no push, no close commit, no edit of `roadmap/README.md`;
 the full gate is the orchestrator's.
 
 ## Report
