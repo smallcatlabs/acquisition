@@ -382,8 +382,8 @@ fn a_refresh_started_elsewhere_is_in_the_answer_until_it_is_dismissed() {
 /// row for each way a click returns, each over a window that no reading
 /// was asked of, with a refresh started elsewhere beforehand. The answer
 /// names what the click was refused for, or nothing, and that refresh,
-/// open, so with its Stop. Three rows have none to show: the daemon ends
-/// the jobs of an account with no session, and two windows open no door,
+/// open, so with its Stop. Three rows have none to show: the daemon has
+/// ended the jobs of an account with no session, and two windows open no door,
 /// so neither starts a daemon nor replaces one: one from before an update,
 /// and one that can start no daemon where none runs.
 #[test]
@@ -399,8 +399,14 @@ fn every_click_on_update_shows_a_refresh_started_elsewhere_whatever_it_is_refuse
     }
     let covered = r#"{"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":"all","max_age_seconds":3600}}}}}"#;
     harness::acq(&base, &["policy", "set", "--account", "erin", covered]);
-    let [alices, danas, _] = ["alice", "dana", "erin"].map(|u| harness::elsewhere(&base, u));
+    let [alices, danas, erins] = ["alice", "dana", "erin"].map(|u| harness::elsewhere(&base, u));
     harness::acq(&base, &["auth", "logout", "--account", "erin"]);
+    // ended by the daemon soon after, and shown by a look before that
+    let ended = Instant::now() + harness::HANG;
+    while state(&base, erins) != "failed" {
+        assert!(Instant::now() < ended, "erin's refresh did not end");
+        std::thread::sleep(Duration::from_millis(50));
+    }
     let (stale_in, stale) = installed();
     let window = |program: &Path, user: &str| {
         harness::start_clicking(program, &base, user, &["--league", "Standard"])
