@@ -245,8 +245,9 @@ pub struct Sim {
     /// by counter, reshapes by policy.
     foreign: Vec<(Ms, CounterId)>,
     reshaped: Vec<(Ms, String)>,
-    /// Each window's count in the last report heard, for "a lower report".
-    counts: BTreeMap<(CounterId, usize), u32>,
+    /// Each window in the last report heard: its count, for "a lower
+    /// report", and until when it is full, if it is.
+    counts: BTreeMap<(CounterId, usize), (u32, Option<Ms>)>,
     /// The states reached and the excuses given, by name.
     pub seen: BTreeMap<&'static str, u64>,
     /// Each wait the limiter asked of an endpoint: from, until.
@@ -602,18 +603,12 @@ impl Sim {
         Ok(())
     }
 
-    /// Whether another key's counter of `mine`'s rule filled a window in
-    /// its last report heard, that window's period not yet over.
+    /// Whether the last report heard of another key's counter of `mine`'s
+    /// rule showed a window full, its period not yet over.
     fn another_is_full(&self, mine: &CounterId) -> bool {
-        let rules = &self.sc.world.policies[&mine.policy];
-        let windows = rules.iter().filter(|rule| rule.name == mine.rule);
-        let windows: Vec<_> = windows.flat_map(|rule| &rule.windows).collect();
-        self.counts.iter().any(|((c, w), hits)| {
+        self.counts.iter().any(|((c, _), (_, full))| {
             let other = c.policy == mine.policy && c.rule == mine.rule && c.key != mine.key;
-            other
-                && windows.get(*w).is_some_and(|window| {
-                    *hits >= window.hits && self.known[c] + window.period_s * 1000 > self.now
-                })
+            other && full.is_some_and(|until| until > self.now)
         })
     }
 
@@ -747,9 +742,10 @@ impl Sim {
                     self.left_out.remove(counter);
                 }
                 let rule = reports.iter().filter(|(rule, ..)| *rule == counter.rule);
-                for (w, (_, hits, ..)) in rule.enumerate() {
-                    let before = self.counts.insert((counter.clone(), w), *hits);
-                    if before.is_some_and(|before| *hits < before) {
+                for (w, (_, hits, max, period)) in rule.enumerate() {
+                    let full = (hits >= max).then_some(arrived + *period as Ms * 1000);
+                    let before = self.counts.insert((counter.clone(), w), (*hits, full));
+                    if before.is_some_and(|(before, _)| *hits < before) {
                         self.see("a lower report");
                     }
                 }

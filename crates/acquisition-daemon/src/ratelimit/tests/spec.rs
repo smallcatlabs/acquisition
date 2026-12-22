@@ -4367,6 +4367,13 @@ fn c18_a_mixed_policy_counts_account_rules_per_account_and_the_rest_once() {
         .collect();
     assert_eq!(since, [1, 0, 1]);
 
+    // The name is GGG's, whatever it holds: its counts are found by it.
+    let mut l = Limiter::new();
+    let mut versioned = mixed(2, 2);
+    versioned.name = "mixed@v2".to_string();
+    reported(&mut l, now, &[(alice, versioned)]);
+    assert_eq!(l.wait_for(alice, now), full);
+
     // An estimate runs both of a send's counts forward: one more fills the
     // `Ip` window alone.
     let mut l = Limiter::new();

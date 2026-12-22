@@ -262,7 +262,7 @@ impl std::error::Error for PolicyObservationError {}
 #[derive(Default)]
 pub struct Limiter {
     /// Each count by its key: its lane's, or an account's own on a lane
-    /// whose policy mixes scopes ([`Limiter::counted_on`]).
+    /// whose policy mixes scopes (`Limiter::counted_on`).
     /// `pub` for the daemon's tests alone, until #594 narrows it.
     pub policies: HashMap<String, PolicyState>,
     /// Endpoint key (URL path) → the lane a report put it on. Absent
@@ -380,8 +380,8 @@ impl Limiter {
         };
         let own = split_endpoint_key(endpoint)
             .1
-            .map(|account| account_key(policy_name_of(lane), account))
-            .filter(|own| own != lane && self.policies.contains_key(own));
+            .map(|account| account_key(lane, account))
+            .filter(|own| self.policies.contains_key(own));
         own.into_iter().chain([lane.clone()]).collect()
     }
 
@@ -436,8 +436,9 @@ impl Limiter {
     }
 
     /// Predicted wait for a request with `ahead` same-policy requests queued
-    /// before it: the wait run forward ([`Limiter::etas_for`]). An
-    /// estimate, not a promise.
+    /// before it: the wait run forward ([`Limiter::etas_for`]), each of them
+    /// taken as `endpoint`'s own, which on a policy that mixes scopes
+    /// over-waits by another account's. An estimate, not a promise.
     pub fn eta_for(&self, endpoint: &str, ahead: u32, now: Instant) -> Duration {
         self.simulate(endpoint, ahead as usize, now, |_| {})
     }
