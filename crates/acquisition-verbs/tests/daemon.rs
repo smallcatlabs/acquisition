@@ -34,15 +34,16 @@ use acquisition_plan::pricing::Expect;
 use acquisition_plan::{PolicyWrite, RefreshAction};
 use acquisition_protocol::artifact::FileIdentity;
 use acquisition_protocol::job::Outcome;
-use acquisition_protocol::protocol::ListState;
+use acquisition_protocol::protocol::{ListState, Request, Response};
 use acquisition_protocol::realm::Realm;
 use acquisition_store::jobs::{JobDb, JobRow, daemon_db_path};
 use acquisition_store::world::{World, default_root, intended_root};
 use acquisition_verbs::fault::{FactsWrite, Unmade};
 use acquisition_verbs::frontend::Account;
 use acquisition_verbs::jobs::{NO_RESULT, submit, wait};
+use acquisition_verbs::login::Standing;
 use acquisition_verbs::refresh::{quote, quote_within};
-use acquisition_verbs::ways::fault_words;
+use acquisition_verbs::ways::{fault_words, login_spelled};
 use acquisition_verbs::{
     Apply, Beside, Door, Fault, Frontend, Job, Opened, Opens, Refreshes, Round, RoundDocument,
     SignIn, SignInDocument, WindowAccount,
@@ -1110,6 +1111,101 @@ async fn a_daemon_exits_idle_while_a_window_whose_login_was_abandoned_is_read() 
     })
     .await;
     assert!(!login.pending(), "the login outlived its daemon");
+}
+
+/// C143: each text of the daemon's that tells a person to sign in names
+/// the terminal's command, and a window shows it with its own way in that
+/// command's place: the daemon's own refusals, from a daemon with no
+/// session, a denied login's among them; and, for those a mock cannot be
+/// brought to (a refresh token refused), every line of the daemon's
+/// source that names the command. A text that names it in another form
+/// would reach a window's reader as the terminal's.
+#[tokio::test]
+async fn every_daemon_text_that_names_the_login_is_spelled() {
+    let s = session("login-spelled");
+    let _daemon = start_daemon_in_process(&s, &acqd_built()).await;
+    let window = window_door();
+    let mut client = window.connect().await.expect("the daemon");
+    login_in_process(&mut client, Some("alice")).await;
+    let id = window.account(None).unwrap().id().unwrap().to_string();
+    let link = acquisition_verbs::login::start(&mut client).await.unwrap();
+    harness::deny(&link);
+    let deadline = Instant::now() + harness::HANG;
+    let denied = loop {
+        match acquisition_verbs::login::standing(&mut client).await {
+            Ok(Standing::Failed(words)) => break words,
+            Ok(Standing::Pending) if Instant::now() < deadline => {}
+            other => panic!("{other:?}"),
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    };
+    drop(client);
+    // a daemon again, with no session of the account it knows
+    stopped(&window).await;
+    let _again = start_daemon_in_process(&s, &acqd_built()).await;
+    let mut client = window.connect().await.expect("the daemon");
+    let mut texts = vec![("a denied login".to_string(), denied)];
+    for request in [
+        Request::AuthCheck { account: None },
+        Request::AuthCheck {
+            account: Some(id.clone()),
+        },
+        Request::Submit {
+            kind: "stashes".into(),
+            params: json!({ "realm": "pc", "league": "Standard" }),
+            priority: 0,
+            submitted_by: "test".into(),
+            account: Some(id),
+        },
+    ] {
+        match client.request(&request).await.expect("an answer") {
+            Response::Error { message, .. } => texts.push((format!("{request:?}"), message)),
+            other => panic!("{request:?} answered {other:?}"),
+        }
+    }
+    for (from, text) in &texts {
+        let spelled = login_spelled(text, &SignsIn);
+        assert!(
+            spelled.contains("click Sign in") && !spelled.contains("acq auth"),
+            "{from}: {text:?} reads {spelled:?}"
+        );
+        assert_eq!(&login_spelled(text, &Plain), text, "whole elsewhere");
+    }
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../acquisition-daemon/src");
+    let mut dirs = vec![source];
+    let mut named = 0;
+    while let Some(dir) = dirs.pop() {
+        for entry in std::fs::read_dir(&dir).expect("the daemon's source") {
+            let path = entry.expect("an entry").path();
+            if path.is_dir() {
+                if path.file_name().is_some_and(|name| name != "tests") {
+                    dirs.push(path);
+                }
+                continue;
+            }
+            let text = std::fs::read_to_string(&path).expect("a source file");
+            let lines = text.lines().enumerate().filter(|(_, line)| {
+                !line.trim_start().starts_with("//") && line.contains("acq auth")
+            });
+            for (at, line) in lines {
+                // the logout's own command is no login
+                let line = line.replace("acq auth logout", "");
+                if !line.contains("acq auth") {
+                    continue;
+                }
+                named += 1;
+                let spelled = login_spelled(&line, &SignsIn);
+                assert!(
+                    !spelled.contains("acq auth"),
+                    "{}:{} names the login's command in a form a window would show: {line}",
+                    path.display(),
+                    at + 1
+                );
+            }
+        }
+    }
+    assert!(named > 0, "the daemon names the command nowhere");
 }
 
 // ---- the refreshes a window shows, those started elsewhere too (C233) ------

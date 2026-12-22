@@ -169,8 +169,9 @@ const LOGIN_COMMAND: [&str; 2] = ["run `acq auth`", "`acq auth`"];
 /// way on is a value each surface spells); whole where the surface has no
 /// login of its own. The daemon's refusals and a job's error are text on
 /// the wire with the command in them, so the command is what is found: a
-/// text that comes to name it otherwise is shown as written, and
-/// `a_login_is_spelled_as_the_windows_own` meets the daemon's real words.
+/// text that comes to name it otherwise would be shown as written:
+/// `every_daemon_text_that_names_the_login_is_spelled`
+/// (`tests/daemon.rs`) refuses it.
 pub fn login_spelled(text: &str, spelling: &dyn Spelling) -> String {
     let Some(way) = spelling.login() else {
         return text.to_string();
