@@ -30,6 +30,7 @@ use acquisition_search::{
     ErrorKind, decode, decode_json, from_json, parse_query, print, translate,
 };
 use common::generated::{config, site_query};
+use common::routes::{Ids, members};
 use common::*;
 use proptest::prelude::*;
 use serde::Deserialize;
@@ -638,29 +639,14 @@ fn c119_an_ambiguous_clause_says_what_its_other_reading_adds_and_drops() {
             let stake = &clause["other"];
             assert_eq!(stake["reading"], json!(other.reading), "{}", case.name);
             for (side, expected) in [("adds", &other.adds), ("drops", &other.drops)] {
-                let count = &stake[side];
+                let expected: Ids = expected.iter().cloned().collect();
                 assert_eq!(
-                    count["count"],
-                    json!(expected.len()),
+                    members(&corpus, &stake[side]),
+                    expected,
                     "{}: {at} {side}: {stake}",
                     case.name
                 );
-                if expected.is_empty() {
-                    assert!(count.get("request").is_none(), "{}: {count}", case.name);
-                    continue;
-                }
-                let route: acquisition_search::Request =
-                    serde_json::from_value(count["request"].clone()).unwrap();
-                let mut sorted = expected.clone();
-                sorted.sort();
-                assert_eq!(
-                    ids(&as_json(&answer(&corpus, &route).unwrap())),
-                    sorted,
-                    "{}: {at} {side}: {}",
-                    case.name,
-                    count["request"]
-                );
-                read += 1;
+                read += usize::from(!expected.is_empty());
             }
         }
     }

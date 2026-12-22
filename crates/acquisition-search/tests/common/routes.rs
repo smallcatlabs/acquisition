@@ -1,9 +1,11 @@
 //! The one reader of a count's route (invariant 4 of the surface; C105,
 //! a count accounts for every matching item; C93, a term's four counts
 //! split its scope): a count's route returns exactly what it counted.
-//! Every test that follows a route follows it here, read back as the
-//! crate reads one (`acquisition_search::answer::Asked`, through
-//! [`read_back`]) and asked for every row, its limit its count.
+//! A test that wants a count's items, or their number, follows its route
+//! here, read back as the crate reads one
+//! (`acquisition_search::answer::Asked`, through [`read_back`]) and asked
+//! for every row, its limit its count; one that reads more of the
+//! route's answer than its ids asks the request itself.
 //!
 //! The rule is held where a test calls this and in the generated
 //! properties, never in the tests' door (`common::answer`). Two counts
@@ -36,7 +38,7 @@ pub const FOUR: [&str; 4] = ["matched", "failed", "lacked", "undecided"];
 /// not read or is refused, one that returns other than its count (what
 /// the crate's own reading says `before`), a count with no route.
 pub fn followed(corpus: &Corpus, counted: &Value, seen: &mut Followed) -> Result<Ids, String> {
-    let Some(n) = expected(counted)? else {
+    let Some((n, _)) = expected(counted)? else {
         return Ok(Ids::new());
     };
     if counted["denominator"] != "scope" {
@@ -67,15 +69,18 @@ pub fn followed(corpus: &Corpus, counted: &Value, seen: &mut Followed) -> Result
     Ok(ids)
 }
 
-/// The number a count's route is to return: none where a count of none
-/// carries no route, as every count of none does.
-fn expected(counted: &Value) -> Result<Option<usize>, String> {
+/// The number a count's route is to return, and the realm it names, as
+/// every route does; none for a count of none, which carries no route.
+fn expected(counted: &Value) -> Result<Option<(usize, &str)>, String> {
     let n = counted["count"]
         .as_u64()
         .ok_or_else(|| format!("not a count: {counted}"))? as usize;
     match (counted.get("request"), n) {
         (Some(_), 0) => Err(format!("a count of none with a route: {counted}")),
-        (Some(_), n) => Ok(Some(n)),
+        (Some(request), n) => match request["scope"]["realm"].as_str() {
+            Some(realm) => Ok(Some((n, realm))),
+            None => Err(format!("a route that names no realm: {counted}")),
+        },
         (None, 0) => Ok(None),
         (None, _) => Err(format!("a count with no route: {counted}")),
     }
@@ -189,10 +194,10 @@ impl Read for (&FactsWriter, &Annotations) {
 /// [`followed`] where a test holds it: the ids, or the test fails.
 pub fn members(at: &impl Read, counted: &Value) -> Ids {
     // no route, nothing to read: a store of two realms loads over neither
-    if let Ok(None) = expected(counted) {
+    let Some((_, realm)) = expected(counted).unwrap_or_else(|e| panic!("{e}")) else {
         return Ids::new();
-    }
-    at.read(counted["request"]["scope"]["realm"].as_str(), |corpus| {
+    };
+    at.read(Some(realm), |corpus| {
         followed(corpus, counted, &mut Followed::new()).unwrap_or_else(|e| panic!("{e}"))
     })
 }

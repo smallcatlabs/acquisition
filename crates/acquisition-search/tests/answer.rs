@@ -16,7 +16,7 @@ use acquisition_search::answer::{Membership, Request, ScopePlace};
 use acquisition_search::{Corpus, Realm};
 use acquisition_store::{FactsWriter, Store};
 use common::answer;
-use common::routes::{FOUR, members, partitioned, set};
+use common::routes::{members, partitioned, set};
 use common::*;
 use serde_json::{Value, json};
 
@@ -193,11 +193,6 @@ fn the_route_property_every_count_routes_to_exactly_its_members() {
         r##"line(template:life -(arg1>=90 source=implicit))"##,
     ] {
         let a = as_json(&ask(&corpus, text).unwrap());
-        for term in a["terms"].as_array().unwrap() {
-            for count in FOUR.map(|kind| &term[kind]) {
-                assert_eq!(count["count"] == 0, count.get("request").is_none());
-            }
-        }
         // every count's route returns what it counted, and a term's four
         // partition the scope; the empty query has no term
         match text {
@@ -2205,9 +2200,8 @@ fn c204_what_a_scoped_answer_hands_on_keeps_its_places() {
                 json!(places),
                 "{held}"
             );
-            if let Some(count) = held.get("count") {
-                let routed = as_json(&answer(&pc, &request).unwrap());
-                assert_eq!(&routed["total"]["matched"], count, "{held}");
+            if held.get("count").is_some() {
+                members(&pc, &held);
             }
         }
     };

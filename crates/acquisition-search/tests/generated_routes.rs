@@ -491,6 +491,13 @@ fn the_route_checker_rejects_refusal_miscounts_missing_routes_and_overlap() {
         .unwrap()
         .shift_remove("request");
     assert!(check(&bad).unwrap_err().contains("no route"));
+    // a route that leaves its realm to the corpus it is asked of
+    let mut bad = document.clone();
+    bad["terms"][0]["matched"]["request"]["scope"]
+        .as_object_mut()
+        .unwrap()
+        .shift_remove("realm");
+    assert!(check(&bad).unwrap_err().contains("names no realm"));
     let mut bad = document.clone();
     bad["terms"][0]["failed"]["request"] = document["terms"][0]["matched"]["request"].clone();
     assert!(check(&bad).unwrap_err().contains("overlap"));

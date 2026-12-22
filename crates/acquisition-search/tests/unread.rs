@@ -23,7 +23,7 @@ use crate::common;
 use acquisition_search::Corpus;
 use acquisition_store::FactsWriter;
 use common::answer;
-use common::routes::partitioned;
+use common::routes::{members, partitioned, set};
 use common::*;
 use serde_json::{Value, json};
 
@@ -415,8 +415,7 @@ fn c92_a_selector_is_the_groups_meaning_wherever_its_comparisons_sit() {
         term["failed"]["request"]["query"]["text"],
         "line(true()) -line(-(template:life arg1<=50))"
     );
-    let request = serde_json::from_value(term["failed"]["request"].clone()).unwrap();
-    assert_eq!(ids(&as_json(&answer(&corpus, &request).unwrap())), ["only"]);
+    assert_eq!(members(&corpus, &term["failed"]), set(&["only"]));
     // the ordinary group's selector is as short as the worked example's
     let plain = as_json(&ask(&corpus, "\"+# to maximum Life\">=90").unwrap());
     assert_eq!(
@@ -581,12 +580,7 @@ fn c92_parentheses_never_change_whether_the_together_count_applies() {
             (&json!(1), &json!("arg1"), &json!(90)),
             "{query}"
         );
-        let request = serde_json::from_value(together["request"].clone()).unwrap();
-        assert_eq!(
-            ids(&as_json(&answer(&corpus, &request).unwrap())),
-            ["pair"],
-            "{query}"
-        );
+        assert_eq!(members(&corpus, together), set(&["pair"]), "{query}");
         let term = a["terms"][0]["term"].as_str().unwrap();
         seen.push(
             together["request"]["query"]["text"]
@@ -650,9 +644,6 @@ fn rule_5_no_group_is_accepted_whose_route_would_be_refused() {
     ] {
         let a = as_json(&ask(&corpus, query).unwrap());
         partitioned(&corpus, &a, &["r"]);
-        if let Some(request) = a["terms"][0]["together"].get("request") {
-            answer(&corpus, &serde_json::from_value(request.clone()).unwrap()).unwrap();
-        }
     }
 }
 

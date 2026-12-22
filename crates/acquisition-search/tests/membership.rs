@@ -12,6 +12,7 @@ use acquisition_search::Corpus;
 use acquisition_search::answer::{Membership, Request};
 use acquisition_store::{FactsWriter, Store};
 use common::answer;
+use common::routes::{members, set};
 use common::*;
 use serde_json::{Value, json};
 
@@ -200,11 +201,7 @@ fn a_route_under_all_is_under_all_and_a_corpus_holds_one_membership() {
     let a = under_all(&corpus, "rarity=rare");
     let route = &a["terms"][0]["failed"];
     assert_eq!(route["request"]["scope"]["membership"], "all");
-    let request: Request = serde_json::from_value(route["request"].clone()).unwrap();
-    assert_eq!(
-        in_order(&as_json(&answer(&corpus, &request).unwrap())),
-        ["c"]
-    );
+    assert_eq!(members(&corpus, route), set(&["c"]));
     // a continuation too
     let cut = asked(
         &corpus,
@@ -728,11 +725,7 @@ fn a_route_under_removed_is_under_removed() {
     let a = under_removed(&corpus, "rarity=rare");
     let route = &a["terms"][0]["failed"];
     assert_eq!(route["request"]["scope"]["membership"], "removed");
-    let request: Request = serde_json::from_value(route["request"].clone()).unwrap();
-    assert_eq!(
-        in_order(&as_json(&answer(&corpus, &request).unwrap())),
-        ["c"]
-    );
+    assert_eq!(members(&corpus, route), set(&["c"]));
     let cut = asked(
         &corpus,
         json!({ "scope": { "membership": "removed" }, "view": { "rows": { "limit": 1 } } }),

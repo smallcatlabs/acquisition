@@ -19,7 +19,7 @@ use acquisition_search::price::SiteGap;
 use acquisition_search::{Request, describe, parse_query};
 use acquisition_store::{FactsWriter, Store};
 use common::answer;
-use common::routes::members;
+use common::routes::{members, set};
 use common::*;
 use serde_json::{Value, json};
 
@@ -327,10 +327,10 @@ fn v8_the_undecided_block_is_one_line_per_distinct_reason_with_an_example() {
         a["total"]["undecided_reasons"]
     );
     // the one route returns every undecided item with its reasons
-    let route: Request =
-        serde_json::from_value(a["total"]["undecided"]["request"].clone()).unwrap();
-    let routed = as_json(&answer(&load(&s, Some("pc")), &route).unwrap());
-    assert_eq!(ids(&routed), ["beast", "wolf", "zblade"]);
+    assert_eq!(
+        members(&s, &a["total"]["undecided"]),
+        set(&["beast", "wolf", "zblade"])
+    );
     // bounded: eleven flags unread are eleven reasons, ten listed and one
     // counted, in the item's order
     let flags = [
@@ -1730,7 +1730,6 @@ fn ggg_s_facts_about_a_tab_and_a_prices_side_are_fields() {
             .into_iter()
             .collect()
     };
-    let set = |ids: &[&str]| -> BTreeSet<String> { ids.iter().map(|s| s.to_string()).collect() };
     // public is the listing's flag, a substash's its tab's; a character's
     // item lacks it, never false (C93)
     assert_eq!(
@@ -1872,17 +1871,6 @@ fn ggg_s_facts_about_a_tab_and_a_prices_side_are_fields() {
     .unwrap();
     let counted = as_json(&answer(&all, &request).unwrap());
     let table = &counted["view"]["counts"]["tables"][0];
-    let routed = |counted: &Value| -> BTreeSet<String> {
-        let n = counted["count"].as_u64().unwrap();
-        let mut route = counted["request"].clone();
-        route["view"]["rows"]["limit"] = json!(100);
-        let request: Request = serde_json::from_value(route.clone()).unwrap();
-        let ids: BTreeSet<String> = ids(&as_json(&answer(&all, &request).unwrap()))
-            .into_iter()
-            .collect();
-        assert_eq!(ids.len() as u64, n, "{route}");
-        ids
-    };
     let apart = |which: &str| -> &Value {
         table["buckets"]
             .as_array()
@@ -1891,10 +1879,16 @@ fn ggg_s_facts_about_a_tab_and_a_prices_side_are_fields() {
             .find(|b| b["bucket"] == which)
             .unwrap_or_else(|| panic!("no `{which}` bucket in {table}"))
     };
-    assert_eq!(routed(bucket(table, "search")[0]), set(&["noted", "plain"]));
-    assert_eq!(routed(bucket(table, "none")[0]), set(&["rowed", "worn"]));
-    assert_eq!(routed(apart("undecided")), set(&["paged", "pile"]));
-    assert_eq!(routed(apart("none")), set(&["gone"]));
+    assert_eq!(
+        members(&all, bucket(table, "search")[0]),
+        set(&["noted", "plain"])
+    );
+    assert_eq!(
+        members(&all, bucket(table, "none")[0]),
+        set(&["rowed", "worn"])
+    );
+    assert_eq!(members(&all, apart("undecided")), set(&["paged", "pile"]));
+    assert_eq!(members(&all, apart("none")), set(&["gone"]));
     let removed = as_json(
         &answer(
             &all,
@@ -2059,7 +2053,6 @@ fn a_tab_no_listing_was_received_for_is_neither_public_nor_private() {
     let corpus = load_with(&s, &intent, Some("pc"));
     let answered = |text: &str| as_json(&ask(&corpus, text).unwrap());
     let found = |text: &str| -> BTreeSet<String> { ids(&answered(text)).into_iter().collect() };
-    let set = |ids: &[&str]| -> BTreeSet<String> { ids.iter().map(|s| s.to_string()).collect() };
     assert_eq!(found("price.side=game"), set(&["shown"]));
     assert_eq!(found("price.side=manual"), set(&["rowed"]));
     assert_eq!(found("undecided(priced)"), set(&["unlisted"]));
