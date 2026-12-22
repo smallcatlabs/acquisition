@@ -378,6 +378,113 @@ fn a_refresh_started_elsewhere_is_in_the_answer_until_it_is_dismissed() {
     assert!(dismissed.get("others").is_none(), "{dismissed}");
 }
 
+/// C232 and C233: every click on Update looks, whatever comes of it: one
+/// row for each way a click returns, each over a window that no reading
+/// was asked of, with a refresh started elsewhere beforehand. The answer
+/// names what the click was refused for, or nothing, and that refresh,
+/// open, so with its Stop. Three rows have none to show: the daemon ends
+/// the jobs of an account with no session, and two windows open no door,
+/// so neither starts a daemon nor replaces one: one from before an update,
+/// and one that can start no daemon where none runs.
+#[test]
+fn every_click_on_update_shows_a_refresh_started_elsewhere_whatever_it_is_refused_for() {
+    let scratch = harness::scratch("clicks");
+    let base = scratch.0.clone();
+    // alice's login and listing, and two logins more: held after them
+    let mut daemon = harness::daemon(&base, &[("ACQ_MAX_SENDS", "10")]);
+    harness::logged_in(&base, "alice");
+    for user in ["dana", "erin"] {
+        harness::login(&harness::acq_exe(), &base, Some(user), &[]);
+        harness::acq(&base, &["policy", "--account", user]);
+    }
+    let covered = r#"{"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":"all","max_age_seconds":3600}}}}}"#;
+    harness::acq(&base, &["policy", "set", "--account", "erin", covered]);
+    let [alices, danas, _] = ["alice", "dana", "erin"].map(|u| harness::elsewhere(&base, u));
+    harness::acq(&base, &["auth", "logout", "--account", "erin"]);
+    let (stale_in, stale) = installed();
+    let window = |program: &Path, user: &str| {
+        harness::start_clicking(program, &base, user, &["--league", "Standard"])
+    };
+    let opened_before = window(&stale, "alice");
+    place(
+        &harness::acqd_beside(harness::exe()),
+        &stale_in.0.join(acquisition_client::locator::ACQD),
+    );
+    let alice = window(harness::exe(), "alice");
+    let standard = address_of(&alice);
+    let elsewhere_in = standard.replace("Standard", "Hardcore");
+    assert_ne!(standard, elsewhere_in);
+
+    let mut wrong = Vec::new();
+    let mut row = |came: &str, desk: &Desktop, address: &str, kind: Option<&str>, jobs: &[u64]| {
+        let reply = desk.post("update", &json!({ "address": address }).to_string());
+        let said: Value = serde_json::from_str(&reply.body).expect("JSON");
+        let others: Vec<u64> = said["others"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|one| one["open"] == true)
+            .filter_map(|one| one["job_id"].as_u64())
+            .collect();
+        if said["refused"]["kind"].as_str() != kind || others != jobs {
+            wrong.push(format!("{came}: {said}"));
+        }
+    };
+    let (mine, exe) = ([alices], harness::exe());
+    row(
+        "no league",
+        &window(exe, "alice"),
+        "",
+        Some("refused"),
+        &mine,
+    );
+    let (dana, erin) = (window(exe, "dana"), window(exe, "erin"));
+    row("no policy", &dana, &standard, Some("refused"), &[danas]);
+    row("no session", &erin, &standard, Some("not_logged_in"), &[]);
+    let uncovered = window(exe, "alice");
+    row(
+        "a planning refusal",
+        &uncovered,
+        &elsewhere_in,
+        Some("refused"),
+        &mine,
+    );
+    row("accepted", &alice, &standard, None, &mine);
+    let second = harness::elsewhere(&base, "alice");
+    row(
+        "its own round open",
+        &alice,
+        &standard,
+        None,
+        &[alices, second],
+    );
+    row(
+        "an update since",
+        &opened_before,
+        &standard,
+        Some("incompatible"),
+        &[],
+    );
+    assert!(daemon.0.try_wait().expect("the daemon").is_none());
+
+    harness::acq(&base, &["daemon", "stop"]);
+    let deadline = Instant::now() + harness::HANG;
+    while !harness::no_daemon_appeared(&base) {
+        assert!(Instant::now() < deadline, "the daemon did not stop");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let (_alone_in, alone) = installed();
+    row(
+        "no door",
+        &window(&alone, "alice"),
+        &standard,
+        Some("spawn_failed"),
+        &[],
+    );
+    assert!(harness::no_daemon_appeared(&base), "a daemon appeared");
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
 /// C233, what the program adds to the window's door (the door itself is
 /// pinned by the verbs' `a_window_from_before_an_update_replaces_nothing`):
 /// a click in a window whose `acqd` is not what stood beside it when it

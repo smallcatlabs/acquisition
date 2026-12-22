@@ -453,8 +453,8 @@ async fn bye(State(desk): State<Desk>) -> StatusCode {
 
 /// `POST /update`, a click on Update (C232: `acq refresh --apply` for
 /// the league the window stands in, the address in the body's
-/// `address`), and a look for the refreshes started elsewhere
-/// ([`Refreshes::update`]); refused where the window stands in none.
+/// `address`; refused where it stands in none), and, whatever comes of it,
+/// a look for the refreshes started elsewhere ([`Refreshes::update`]).
 /// Answered as submitted, with no reading.
 async fn update(State(desk): State<Desk>, body: Bytes) -> Response {
     let Some(address) = field(&body, "address").and_then(|v| v.as_str().map(str::to_string)) else {
@@ -467,15 +467,16 @@ async fn update(State(desk): State<Desk>, body: Bytes) -> Response {
     };
     let mut refresh = desk.refresh.lock().await;
     let state = acquisition_window::State::read(&address);
-    match state.league() {
-        None => refresh.refuse("refused", NO_LEAGUE),
-        Some(league) => match refresh.shown.update(&league.realm, &league.name).await {
-            Ok(()) => refresh.refused = None,
-            Err(fault) => refresh.refuse(
-                fault.kind(),
-                &acquisition_verbs::ways::fault_words(&fault, &Spelled),
-            ),
-        },
+    let league = state
+        .league()
+        .map(|league| (league.realm.as_str(), league.name.as_str()))
+        .ok_or_else(|| acquisition_verbs::Fault::Other(anyhow::anyhow!(NO_LEAGUE)));
+    match refresh.shown.update(league).await {
+        Ok(()) => refresh.refused = None,
+        Err(fault) => refresh.refuse(
+            fault.kind(),
+            &acquisition_verbs::ways::fault_words(&fault, &Spelled),
+        ),
     }
     answered(&desk, refresh.said()).await
 }

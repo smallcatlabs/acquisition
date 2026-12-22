@@ -89,21 +89,29 @@ impl Refreshes {
         self.own.iter_mut().chain(&mut self.found)
     }
 
-    /// C232: a click on Update, a round of the league ([`Account::round`]);
-    /// with this window's own open, that one and nothing started, as a
-    /// terminal runs one command at a time. An accepted click clears the
-    /// refreshes that are over. Then a look, whatever came of it.
-    pub async fn update(&mut self, realm: &str, league: &str) -> Result<(), Fault> {
+    /// C232 and C233: a click on Update, then a look, whatever came of the
+    /// click: the one way in, so no refusal is answered without it. The
+    /// look comes last, so it asks the daemon the click started or
+    /// replaced. `league` is the realm and the league the window stands in,
+    /// or what its surface refuses a click for where it stands in none.
+    pub async fn update(&mut self, league: Result<(&str, &str), Fault>) -> Result<(), Fault> {
+        let answered = self.clicked(league).await;
+        self.look().await;
+        answered
+    }
+
+    /// The click alone: a round of the league ([`Account::round`]); with
+    /// this window's own open, that one and nothing started, as a terminal
+    /// runs one command at a time. An accepted click clears the refreshes
+    /// that are over.
+    async fn clicked(&mut self, league: Result<(&str, &str), Fault>) -> Result<(), Fault> {
         if self.own.as_ref().is_some_and(Round::open) {
             return Ok(());
         }
-        let started = self.opened.account.round(realm, league).await;
-        let answered = started.map(|round| {
-            self.own = Some(round);
-            self.found.retain(Round::open);
-        });
-        self.look().await;
-        answered
+        let (realm, league) = league?;
+        self.own = Some(self.opened.account.round(realm, league).await?);
+        self.found.retain(Round::open);
+        Ok(())
     }
 
     /// One reading: each open refresh read ([`Round::read`]), and a look
@@ -181,7 +189,7 @@ mod tests {
     fn the_refreshes_and_their_calls_are_send() {
         fn send<T: Send>(_: &T) {}
         let _ = |refreshes: &mut Refreshes| {
-            send(&refreshes.update("pc", "Standard"));
+            send(&refreshes.update(Ok(("pc", "Standard"))));
             send(&refreshes.read());
             send(&refreshes.stop(1));
             send(refreshes);

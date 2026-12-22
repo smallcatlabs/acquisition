@@ -938,7 +938,7 @@ async fn a_click_shows_a_refresh_started_elsewhere_which_is_stopped_dismissed_an
     shown.read().await;
     let first = elsewhere(&frontend, &mut client, &alice).await;
 
-    let refused = shown.update("pc", "Hardcore").await.unwrap_err();
+    let refused = shown.update(Ok(("pc", "Hardcore"))).await.unwrap_err();
     assert!(matches!(refused, Fault::NotCovered { .. }), "{refused:?}");
     let said = shown.document(&Plain);
     assert!(said.round.is_none(), "{said:?}");
@@ -963,13 +963,19 @@ async fn a_click_shows_a_refresh_started_elsewhere_which_is_stopped_dismissed_an
     landing(&opened);
     shown.read().await;
     assert!(shown.stop(second).await);
-    shown.update("pc", "Standard").await.expect("the click");
+    shown
+        .update(Ok(("pc", "Standard")))
+        .await
+        .expect("the click");
     let said = shown.document(&Plain);
     let own = said.round.and_then(|round| round.job_id).expect("a round");
     assert_eq!(others(&shown), [third], "the one over is cleared");
 
     // the window's own round open: a click starts nothing
-    shown.update("pc", "Standard").await.expect("the click");
+    shown
+        .update(Ok(("pc", "Standard")))
+        .await
+        .expect("the click");
     let said = shown.document(&Plain);
     assert_eq!(said.round.and_then(|round| round.job_id), Some(own));
 }
