@@ -28,6 +28,9 @@ import mock_world  # noqa: E402
 # A program's own knob, one no program has yet, and the allocator's.
 LEFT = {"ACQ_JOURNAL": "0", "ACQ_MOCK_DEGRADED_HEAD": "1", "ACQ_ZZ_NOT_YET": "it's", "MIMALLOC_ZZ": "1"}
 KEPT = {"ZZ_KEPT": "1"}
+# The test's own bound on a command, above every deadline a case gives one
+# and below the time a fake `acq` waits.
+BOUND = 20
 fails = []
 
 
@@ -51,6 +54,35 @@ def program(path, body):
     return path
 
 
+def start(command, **more):
+    """A command of a group of its own, which all it starts is in."""
+    return subprocess.Popen(command, env={**os.environ, **more}, start_new_session=True,
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+
+
+def kill(p):
+    """End whatever is left of a command's group, itself gone or not."""
+    try:
+        os.killpg(p.pid, signal.SIGKILL)
+    except (ProcessLookupError, PermissionError):  # none left; macOS says the second of a group that has only ended ones
+        pass
+
+
+def finish(p, release=None):
+    """A command's exit and both streams, waited for no longer than
+    BOUND: past it, all it started is killed and the mock's held answer let
+    go, and the exit is a killed one's, which no case takes as right."""
+    try:
+        out, err = p.communicate(timeout=BOUND)
+    except subprocess.TimeoutExpired:
+        kill(p)
+        if release:
+            release.set()
+        out, err = p.communicate()
+        return -signal.SIGKILL, out, err + f"mock_world_test: still ran after {BOUND} s\n"
+    return p.returncode, out, err
+
+
 def in_the_world(got, world):
     """What is wrong with a program's environment, or nothing: a leftover
     in it, a value of the world's that is not the world's, or the rest of
@@ -64,21 +96,21 @@ def the_environment(work):
     world = os.path.join(work, "a world")
     check(not in_the_world(mock_world.env(world), world) and mock_world.env(world, ACQ_NO_SPAWN="1")["ACQ_NO_SPAWN"] == "1",
           "a leftover reaches no program given a mock world's environment, and the world's own do")
-    told = subprocess.run(["bash", "-c", 'set -e; lines=$("$1" -I "$2" env "$3"); eval "$lines"; "$1" -I -c '
+    code, out, _ = finish(start(["bash", "-c", 'set -e; lines=$("$1" -I "$2" env "$3"); eval "$lines"; "$1" -I -c '
                            '"import json, os; print(json.dumps(dict(os.environ)))"', "bash", sys.executable,
-                           os.path.join(HERE, "mock_world.py"), world], capture_output=True, text=True)
-    check(told.returncode == 0 and not in_the_world(json.loads(told.stdout), world),
+                           os.path.join(HERE, "mock_world.py"), world]))
+    check(code == 0 and not in_the_world(json.loads(out), world),
           "a leftover reaches no program of a shell that evaluated its lines, a space in the world's path or not")
     # `run`: the command in the world, its own exit, and a name no shell can clear dropped like any other.
     odd = "ACQ_X; echo unexpected"
     tells = program(os.path.join(work, "tells"), "print(json.dumps([sys.argv[1:], dict(os.environ)]))\nsys.exit(7)\n")
     tool = [sys.executable, "-I", os.path.join(HERE, "mock_world.py")]
-    told = subprocess.run([*tool, "run", world, "--", tells, "--", "a b"], env={**os.environ, odd: "1"}, capture_output=True, text=True)
-    args, got = json.loads(told.stdout or "[[], {}]")
-    check(told.returncode == 7 and args == ["--", "a b"] and not in_the_world(got, world) and odd not in got,
+    code, out, _ = finish(start([*tool, "run", world, "--", tells, "--", "a b"], **{odd: "1"}))
+    args, got = json.loads(out or "[[], {}]")
+    check(code == 7 and args == ["--", "a b"] and not in_the_world(got, world) and odd not in got,
           "a command run in a world has its environment alone, its own arguments and its own exit")
-    told = subprocess.run([*tool, "env", world], env={**os.environ, odd: "1"}, capture_output=True, text=True)
-    check(told.returncode != 0 and not told.stdout and odd in told.stderr and "Traceback" not in told.stderr,
+    code, out, err = finish(start([*tool, "env", world], **{odd: "1"}))
+    check(code != 0 and not out and odd in err and "Traceback" not in err,
           "a name no shell can clear gives a shell no lines, and is named")
     # A definition that is not there, and every way one can be cut: at the end of a line, each a valid one, and inside the last.
     with open(mock_world.DEFINITION, encoding="utf-8") as f:
@@ -88,18 +120,20 @@ def the_environment(work):
             ("cut in its middle", "".join(row for row in rows if not row.startswith("ACQ_NO_KEYRING"))),
             ("that goes on after its end", whole + "ACQ_ZZ=1\n")]
     cuts += [(f"cut after `{row.partition('=')[0].strip()}`", "".join(rows[:n])) for n, row in enumerate(rows[:-1], 1) if row[0] != "#"]
-    for what, text in cuts:
-        broken = os.path.join(work, what)
+    # Whole and outside the grammar: those the tests' harness is given too (`crates/acquisition-client/tests/contract.rs`).
+    cuts += [(f"that reads `{' '.join(text.split(chr(10)))}`", text + "\n") for text in (
+        "ACQ_*\nEND 1", "ACQ_A=b\nEND 1", "END 0", "ACQ_*\nACQ_A=b\nACQ_B=c*\nEND 3", "ACQ_*\nACQ_A=b\nACQ_B\nEND 3",
+        "ACQ_*\nACQ_A=b\n*\nEND 3", "ACQ_*\nACQ_A=b\n=c\nEND 3", "ACQ_*\nACQ_A=b c\nEND 2")]
+    for n, (what, text) in enumerate(cuts):
+        broken = os.path.join(work, f"broken{n}")
         os.mkdir(broken)
         alone = shutil.copy(tool[-1], broken)
         if text is not None:
             with open(os.path.join(broken, "mock-world.txt"), "w", encoding="utf-8") as f:
                 f.write(text)
         started = os.path.join(broken, "started")
-        ran = subprocess.run([*tool[:-1], alone, "run", world, "--", "touch", started], capture_output=True, text=True)
-        lines = subprocess.run([*tool[:-1], alone, "env", world], capture_output=True, text=True)
-        check(all(x.returncode != 0 and not x.stdout and "mock-world.txt" in x.stderr and "Traceback" not in x.stderr
-                  for x in (ran, lines)) and not os.path.exists(started),
+        told = [finish(start([*tool[:-1], alone, *more])) for more in (["run", world, "--", "touch", started], ["env", world], ["leftovers"])]
+        check(all(code != 0 and not out and "mock-world.txt" in err and "Traceback" not in err for code, out, err in told) and not os.path.exists(started),
               f"a definition {what} runs nothing and gives a shell no lines")
     # The live drivers': what they refuse is every name the definition clears, but the ones a live run has.
     live = {**LEFT, "ACQ_CODESIGN_IDENTITY": "x", "ACQ_CLONES": "x", "ACQ_ZZ_EMPTY": "", "HOME": "x"}
@@ -180,6 +214,16 @@ def until(ready, seconds=20):
 
 
 def alive(pid):
+    """Whether a process still runs. One that has ended and that nothing has
+    reaped, as in a container whose first process reaps nothing, does not:
+    Linux says so in `/proc`. Elsewhere (macOS) the signal alone is asked,
+    and the system's own first process reaps an orphan at once."""
+    if os.path.exists("/proc/self/stat"):
+        try:
+            with open(f"/proc/{pid}/stat", encoding="utf-8", errors="replace") as f:
+                return f.read().rpartition(")")[2].split()[0] not in ("Z", "X")
+        except (FileNotFoundError, ProcessLookupError):
+            return False
     try:
         os.kill(pid, 0)
     except ProcessLookupError:
@@ -219,7 +263,7 @@ class Case:
     def __init__(self, mock, work, acq):
         self.name = f"case{len(mock.cases)}"
         mock.cases[self.name] = self
-        self.asked, self.release, self.acq = [], threading.Event(), acq
+        self.asked, self.release, self.acq, self.p = [], threading.Event(), acq, None
         self.pid_file = os.path.join(work, self.name + ".pid")
         self.here = f"http://127.0.0.1:{mock.server_port}/{self.name}/authorize?state=s"
 
@@ -234,13 +278,13 @@ class Case:
         """Whether the acq and its login have ended; one that has not is ended here."""
         until(lambda: not any(map(alive, self.pids())), seconds)
         left = [p for p in self.pids() if alive(p)]
-        for pid in left:
-            os.kill(pid, signal.SIGKILL)
+        if left:
+            kill(self.p)
         return bool(self.pids()) and not left
 
     def start(self, command, mode, url):
-        return subprocess.Popen(command, env=dict(os.environ, ZZ_MODE=mode, ZZ_URL=url, ZZ_PID=self.pid_file),
-                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        self.p = start(command, ZZ_MODE=mode, ZZ_URL=url, ZZ_PID=self.pid_file)
+        return self.p
 
     def command(self, *more):
         return [sys.executable, "-I", os.path.join(HERE, "mock_world.py"), "login", self.acq, *more]
@@ -248,9 +292,7 @@ class Case:
     def login(self, mode, url, *more):
         """The command's exit, both streams, and how long it took."""
         began = time.monotonic()
-        p = self.start(self.command(*more), mode, url)
-        out, err = p.communicate()
-        return p.returncode, out, err, time.monotonic() - began
+        return *finish(self.start(self.command(*more), mode, url), self.release), time.monotonic() - began
 
 
 def approved(c):
@@ -310,8 +352,8 @@ def signalled(sig, what, mode, more, reached):
         p = c.start(c.command(), mode, c.here + more)
         until(lambda: reached(c))
         p.send_signal(sig)
-        _, err = p.communicate()
-        check(p.returncode == 128 + sig and f"before {sig.name}" in err and c.gone(),
+        code, _, err = finish(p, c.release)
+        check(code == 128 + sig and f"before {sig.name}" in err and c.gone(),
               f"a login ended by {sig.name} while it waits for {what} leaves no acq behind")
     return case
 
@@ -322,8 +364,8 @@ def caller_ended(sig, caller, world):
         p = c.start([caller, os.path.join(SEAT, "seat.py"), world], "waits", c.here + "&slow=1")
         until(lambda: c.asked)
         p.send_signal(sig)
-        p.communicate()
-        check(p.returncode != 0 and len(c.asked) == 1 and c.gone(10),
+        code, _, _ = finish(p, c.release)
+        check(code not in (0, -signal.SIGKILL) and len(c.asked) == 1 and c.gone(10),
               f"a seat's door ended by {sig.name} during its login leaves nothing after the deadline")
     return case
 
@@ -338,6 +380,10 @@ def the_login(work):
     mock = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Mock)
     mock.cases = {}
     threading.Thread(target=mock.serve_forever, daemon=True).start()
+    if os.path.exists("/proc/self/stat"):
+        unreaped = subprocess.Popen(["true"])
+        check(until(lambda: not alive(unreaped.pid)), "a process that has ended and is not reaped is an ended one")
+        unreaped.wait()
     closes_its_output(Case(mock, work, acq))  # alone: half a second is short on a busy machine
     cases = [approved, ends_first, never_finishes, off_this_machine, redirected_off, trickles, no_url, no_deadline]
     for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):

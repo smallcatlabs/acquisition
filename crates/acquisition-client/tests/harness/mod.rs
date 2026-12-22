@@ -187,13 +187,13 @@ pub fn scratch_tmp(base: &Path) -> PathBuf {
 /// values it sets, as the file itself says.
 const MOCK_WORLD: &str = include_str!("../../../../tools/mock-world.txt");
 
-/// The lines of `text`, a definition's, that are not comments: each
-/// clears a prefix or sets a value. Refused, as `tools/mock_world.py`
-/// refuses it, unless its last line counts the lines above it.
+/// The lines of `text`, a definition's, that clear a prefix or set a
+/// value. Refused, as `tools/mock_world.py` refuses it, outside the
+/// grammar the file's own header states.
 pub fn definition(text: &str) -> Result<Vec<&str>, String> {
     let mut lines: Vec<&str> = text
         .lines()
-        .map(str::trim)
+        .map(|line| line.trim_matches([' ', '\t', '\r', '\n']))
         .filter(|line| !line.is_empty() && !line.starts_with('#'))
         .collect();
     let last = lines.pop();
@@ -202,13 +202,33 @@ pub fn definition(text: &str) -> Result<Vec<&str>, String> {
             "it does not end with `END` and the number of its lines, so it is not whole".into(),
         );
     }
-    match lines
-        .iter()
-        .find(|line| line.ends_with('*') == line.contains('='))
-    {
-        Some(line) => Err(format!("`{line}` is neither PREFIX* nor NAME=value")),
-        None => Ok(lines),
+    let (mut clears, mut sets) = (false, false);
+    for line in &lines {
+        let (name, value) = match line.strip_suffix('*') {
+            Some(prefix) => (prefix, None),
+            None => match line.split_once('=') {
+                Some((name, value)) => (name, Some(value)),
+                None => ("", None),
+            },
+        };
+        let named = !name.is_empty()
+            && name
+                .bytes()
+                .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_');
+        let valued = value
+            .unwrap_or("")
+            .bytes()
+            .all(|b| b.is_ascii_graphic() && b != b'*');
+        if !named || !valued {
+            return Err(format!("`{line}` is neither NAME* nor NAME=VALUE"));
+        }
+        clears |= value.is_none();
+        sets |= value.is_some();
     }
+    if !clears || !sets {
+        return Err("it clears nothing or sets nothing".into());
+    }
+    Ok(lines)
 }
 
 /// The world's part of [`isolation`], from [`MOCK_WORLD`]: each variable

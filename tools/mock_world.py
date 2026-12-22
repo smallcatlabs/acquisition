@@ -22,7 +22,9 @@
         the variables set here that would redirect a live run, a name a
         line: the live drivers refuse one, and clear nothing for it
 
-Each runs or prints nothing where the definition cannot be read whole.
+`run`, `env` and `leftovers` run or print nothing where the definition
+cannot be read whole. `login` and `approve` do not read it: they act in the
+environment they are given.
 The definition is `mock-world.txt`, beside this file, read here and by the
 tests' harness; nothing else lists it (`tools/arch-check.sh`, check 19). A
 Python tool imports this module, starts its programs with `env(world)` and
@@ -48,16 +50,19 @@ LIVE_KEEPS = ("ACQ_CODESIGN_IDENTITY", "ACQ_CLONES", "ACQ_TEST_BROWSER")
 
 def definition():
     """The prefixes cleared, and the (name, value) pairs set, as written.
-    Refused unless its last line says it is whole."""
-    with open(DEFINITION, encoding="utf-8") as f:
-        lines = [line.strip() for line in f]
+    Refused outside the grammar its own header states."""
+    with open(DEFINITION, encoding="utf-8", newline="\n") as f:
+        lines = [line.strip(" \t\r\n") for line in f]
     lines = [line for line in lines if line and not line.startswith("#")]
     if not lines or lines.pop() != f"END {len(lines)}":
         raise ValueError(f"{DEFINITION}: it does not end with `END` and the number of its lines, so it is not whole; restore it")
-    cleared = tuple(line[:-1] for line in lines if line.endswith("*") and "=" not in line)
+    for line in lines:
+        if not re.fullmatch(r"[A-Z0-9_]+(\*|=[!-)+-~]*)", line):
+            raise ValueError(f"{DEFINITION}: `{line}` is neither NAME* nor NAME=VALUE, as its header says them; restore it")
+    cleared = tuple(line[:-1] for line in lines if line.endswith("*"))
     pairs = [tuple(line.split("=", 1)) for line in lines if "=" in line]
-    if not cleared or not pairs or len(cleared) + len(pairs) != len(lines):
-        raise ValueError(f"{DEFINITION}: a line is neither PREFIX* nor NAME=value, or it clears or sets nothing")
+    if not cleared or not pairs:
+        raise ValueError(f"{DEFINITION}: it clears nothing or sets nothing; restore it")
     return cleared, pairs
 
 

@@ -1740,7 +1740,9 @@ fn a_leftover_knob_reaches_no_program_of_a_test() {
 
 /// A definition of a mock world that has lost its end is refused by the
 /// harness as it is by the tools, though every line left is a valid one:
-/// what it lost would be the store or the keyring's knob.
+/// what it lost would be the store or the keyring's knob. The malformed
+/// ones, each with a true count, are those `tools/mock_world_test.py`
+/// gives the other reader.
 #[test]
 fn a_mock_worlds_definition_is_read_whole_or_refused() {
     let whole = "# a comment\nACQ_*\nACQ_PROVIDER=mock\nACQ_NO_KEYRING=1\nEND 3\n";
@@ -1758,8 +1760,19 @@ fn a_mock_worlds_definition_is_read_whole_or_refused() {
         let refused = harness::definition(cut).expect_err(cut);
         assert!(refused.contains("not whole"), "{cut:?}: {refused}");
     }
-    let refused = harness::definition("ACQ_*\nACQ_PROVIDER\nEND 2\n").expect_err("a bare name");
-    assert!(refused.contains("ACQ_PROVIDER"), "{refused}");
+    for malformed in [
+        "ACQ_*\nEND 1\n",
+        "ACQ_A=b\nEND 1\n",
+        "END 0\n",
+        "ACQ_*\nACQ_A=b\nACQ_B=c*\nEND 3\n",
+        "ACQ_*\nACQ_A=b\nACQ_B\nEND 3\n",
+        "ACQ_*\nACQ_A=b\n*\nEND 3\n",
+        "ACQ_*\nACQ_A=b\n=c\nEND 3\n",
+        "ACQ_*\nACQ_A=b c\nEND 2\n",
+    ] {
+        let refused = harness::definition(malformed).expect_err(malformed);
+        assert!(!refused.contains("not whole"), "{malformed:?}: {refused}");
+    }
 }
 
 /// Invariant 4, outside the daemon crate: the `acqd` the gate built
