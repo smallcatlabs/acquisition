@@ -100,15 +100,16 @@ impl Refreshes {
         answered
     }
 
-    /// The click alone: a round of the league ([`Account::round`]); with
+    /// The click alone: a round of the league ([`Account::round`]), or the
+    /// surface's refusal where it names none, a round open or not; with
     /// this window's own open, that one and nothing started, as a terminal
     /// runs one command at a time. An accepted click clears the refreshes
     /// that are over.
     async fn clicked(&mut self, league: Result<(&str, &str), Fault>) -> Result<(), Fault> {
+        let (realm, league) = league?;
         if self.own.as_ref().is_some_and(Round::open) {
             return Ok(());
         }
-        let (realm, league) = league?;
         self.own = Some(self.opened.account.round(realm, league).await?);
         self.found.retain(Round::open);
         Ok(())

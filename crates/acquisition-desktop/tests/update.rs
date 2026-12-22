@@ -143,7 +143,7 @@ fn update_answers_its_round_and_readings_come_to_its_end() {
 
 /// C232 (a click has the command's words) and C116: a click is refused,
 /// its kind and words naming no id, where the
-/// window stands in no league (the program's own sentence), which reaches
+/// window stands in no league (the program's own sentence), which starts
 /// no daemon; where the account has no session in the daemon running; and
 /// where it has no sync policy. No round is held after any of them, and
 /// each reading after one says what the click was refused for.
@@ -164,7 +164,7 @@ fn update_is_refused_with_no_league_no_session_or_no_policy() {
     assert_eq!(read(&nowhere), click_nowhere.1, "until a click is accepted");
     assert!(
         harness::no_daemon_appeared(&base),
-        "a click with no league reached a daemon"
+        "a click with no league started a daemon"
     );
 
     let _daemon = harness::daemon(&base, &[]);
@@ -457,6 +457,14 @@ fn every_click_on_update_shows_a_refresh_started_elsewhere_whatever_it_is_refuse
         &standard,
         None,
         &[alices, second],
+    );
+    let both = [alices, second];
+    row(
+        "no league, its own round open",
+        &alice,
+        "",
+        Some("refused"),
+        &both,
     );
     row(
         "an update since",
