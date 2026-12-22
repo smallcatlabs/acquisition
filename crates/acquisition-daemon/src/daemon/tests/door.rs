@@ -1715,14 +1715,19 @@ pub(super) fn code_callback(authorize_url: &str, code: &str) -> String {
     callback_with(authorize_url, &[("code", code), ("state", &state)])
 }
 
-/// The provider's redirect on a denial: `error=access_denied` with a
-/// free-text description and the flow's state.
+/// The provider's redirect on a denial: [`error_callback`]'s.
 pub(super) fn denied_callback(authorize_url: &str) -> String {
+    error_callback(authorize_url, "access_denied")
+}
+
+/// The provider's redirect where it gives no code: `error` with a
+/// free-text description and the flow's state.
+pub(super) fn error_callback(authorize_url: &str, error: &str) -> String {
     let (_, state) = callback_of(authorize_url);
     callback_with(
         authorize_url,
         &[
-            ("error", "access_denied"),
+            ("error", error),
             ("error_description", "The user denied the request"),
             ("state", &state),
         ],

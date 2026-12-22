@@ -938,21 +938,35 @@ async fn answer_callback(
             let _ = ended.try_send(Ok(code.as_str().into()));
         }
         (None, Some(error)) => {
-            mockggg::respond(
-                &mut stream,
-                "200 OK",
-                "text/html",
-                "<h1>Login denied</h1><p>The login was denied in the browser. Close this tab; to \
-                 try again, start the login again from Acquisition.</p>",
-            )
-            .await;
             // The redirect's query is text the daemon received, and
-            // these words reach the log: its `error` as one of OAuth's
-            // codes, and never its free-text `error_description`.
-            let _ = ended.try_send(Err(format!(
-                "the login was denied in the browser ({}); run `acq auth` to try again",
-                auth::oauth_error_words(error)
-            )));
+            // these words reach the log and a page: its `error` as one of
+            // OAuth's codes, and never its free-text `error_description`.
+            // `access_denied` alone says that a login was denied.
+            let error = auth::oauth_error_words(error);
+            let (page, words) = if error == "access_denied" {
+                (
+                    "<h1>Login denied</h1><p>The login was denied in the browser. Close this tab; \
+                     to try again, start the login again from Acquisition.</p>"
+                        .to_string(),
+                    format!(
+                        "the login was denied in the browser ({error}); run `acq auth` to try again"
+                    ),
+                )
+            } else {
+                (
+                    format!(
+                        "<h1>Login not completed</h1><p>The authorization did not complete: GGG's \
+                         page answered with an error ({error}). Close this tab; to try again, \
+                         start the login again from Acquisition.</p>"
+                    ),
+                    format!(
+                        "the authorization did not complete: GGG's page answered with an error \
+                         ({error}); run `acq auth` to try again"
+                    ),
+                )
+            };
+            mockggg::respond(&mut stream, "200 OK", "text/html", &page).await;
+            let _ = ended.try_send(Err(words));
         }
         (None, None) => {
             mockggg::respond(

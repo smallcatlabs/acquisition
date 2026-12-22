@@ -1006,6 +1006,40 @@ fn a_denied_login_is_reported_in_the_browsers_words() {
     });
 }
 
+/// Any other error is said as what it is, on the page and in the flow's
+/// result alike: the authorization did not complete, with OAuth's code
+/// for it, or that the code is none of OAuth's; never that the login was
+/// denied, and never the text received.
+#[test]
+fn an_authorization_error_that_is_no_denial_is_not_called_one() {
+    let clock = Arc::new(ParkingClock::new());
+    let credentials = Arc::new(RecordingCredentialStore::default());
+    let store_dir = TestPath::dir();
+    logged_out(Server::None, &clock, &credentials, &store_dir).run(|mut door| async move {
+        for (error, said) in [
+            ("server_error", "(server_error)"),
+            ("temporarily_unavailable", "(temporarily_unavailable)"),
+            ("<b>odd</b>", "(an error code outside OAuth's)"),
+        ] {
+            let url = authorize(&mut door).await;
+            let (status, page) = door.browser(&error_callback(&url, error)).await;
+            assert_eq!(status, 200);
+            assert!(page.contains("start the login again"), "{page}");
+            names_no_frontend(&page);
+            let ended = door.await_auth(|answer| !answer.pending).await;
+            let failure = ended.login_error.expect("the flow failed");
+            assert!(failure.contains("run `acq auth`"), "{failure}");
+            for words in [&page, &failure] {
+                assert!(words.contains("authorization did not complete"), "{words}");
+                assert!(words.contains(said), "{words}");
+                assert!(!words.contains("denied"), "{words}");
+                assert!(!words.contains("odd"), "{words}");
+            }
+        }
+        door.finish().await;
+    });
+}
+
 /// A request on the callback path without the flow's state is answered
 /// 400 and ignored: the flow waits, and the browser's own redirect then
 /// completes the login. So is one with the state and neither a code nor
