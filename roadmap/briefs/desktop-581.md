@@ -60,8 +60,9 @@ no account on disk the window opens on Sign in where it refused.
    the way. Every test but the opener's runs so, and no test can open a
    browser by omission. The opener's test runs the program with a
    stand-in `--browser` and a `PATH` holding only stand-ins (unix).
-8. **With no account** the page draws Sign in alone: an ask is refused
-   in the verbs' words, a reading says no account and a null basis, and
+8. **With no account** the page draws Sign in alone: an ask is
+   answered with no content (204), which is no failure on the page; a
+   reading says there is no account, in the verbs' words, and no basis;
    the login's end brings both, so the list is asked for by the rule
    that already asks. A `--league` is kept in the address. An account
    named that the store does not hold, and several with none named, are
