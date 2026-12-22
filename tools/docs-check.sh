@@ -62,7 +62,7 @@ printf '%s\n' "$road"
 # roadmap file
 # are read by neither this scan nor 2b's, being text no session may
 # correct: a saved review (`roadmap/reviews/`, an outside model's answer
-# verbatim, kept there for good) and the dated assessment
+# verbatim, until its step's close) and the dated assessment
 # (`roadmap/STATE-*.md`, corrected only when an outside review shows a
 # sentence wrong).
 SKIP_ROADMAP=(--exclude-dir=reviews --exclude='STATE-*.md')
