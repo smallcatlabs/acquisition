@@ -3389,7 +3389,7 @@ const REFUSAL_KEYS: [&str; 14] = [
 
 /// A not_found's refusal as the planner makes it, over a scope named.
 fn missing() -> anyhow::Error {
-    use acquisition_plan::place::{Place, Places};
+    use acquisition_plan::place::Places;
     use acquisition_plan::pricing::{Missing, Refused, RefusedKind, read_target};
     anyhow::Error::new(Refused {
         kind: RefusedKind::NotFound(Box::new(Missing {
@@ -3399,7 +3399,6 @@ fn missing() -> anyhow::Error {
             league: Some("Allflame".into()),
             elsewhere: Places::default(),
             own_row: Some(3),
-            listed_in: Places::new(vec![Place::at(Realm::Xbox, Some("Allflame"))]),
         })),
         message: "tab/xbox/nope is not in the facts".into(),
     })
@@ -3755,10 +3754,7 @@ fn counted(doc: &Value, ways: &[Way]) -> Result<(), String> {
     let of_a_place = |way: &&Way| {
         matches!(
             way,
-            Way::Again { .. }
-                | Way::PriceShow { realm: Some(_), .. }
-                | Way::PriceStatus { .. }
-                | Way::RefreshPlan { .. }
+            Way::Again { .. } | Way::PriceShow { realm: Some(_), .. } | Way::RefreshPlan { .. }
         )
     };
     let offered = ways.iter().filter(of_a_place).count() as u64;

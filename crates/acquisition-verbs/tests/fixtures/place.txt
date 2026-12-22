@@ -530,26 +530,9 @@
 
 == a target no place holds
 {
-  "error": "item/gone is not in the facts: no place holds it; a search of every realm finds an item's id; it has a price row of its own at revision 1: the pricing state of pc Settlers, pc Standard, xbox Standard lists it, every row listed",
+  "error": "item/gone is not in the facts: no place holds it; a search of every realm finds an item's id; it has a price row of its own at revision 1: the pricing state of any league lists it, every row listed",
   "kind": "not_found",
-  "total": 3,
-  "left_out": 0,
   "offers": [
-    {
-      "request": "PriceStatus { account: \"Alice#1234\", realm: Pc, league: \"Settlers\" }",
-      "says": "the pricing state of pc Settlers, every row listed: item/gone's own row, at revision 1, among them",
-      "tool": "price_status"
-    },
-    {
-      "request": "PriceStatus { account: \"Alice#1234\", realm: Pc, league: \"Standard\" }",
-      "says": "the pricing state of pc Standard, every row listed: item/gone's own row, at revision 1, among them",
-      "tool": "price_status"
-    },
-    {
-      "request": "PriceStatus { account: \"Alice#1234\", realm: Xbox, league: \"Standard\" }",
-      "says": "the pricing state of xbox Standard, every row listed: item/gone's own row, at revision 1, among them",
-      "tool": "price_status"
-    },
     {
       "request": "Search(Request { scope: Scope { account: Some(\"Alice#1234\"), realm: Some(All), membership: Live, places: [] }, query: QueryInput { text: None, tree: None, trade: None }, view: View { shape: Rows(Rows { limit: None, sort: None, values: [], desc: false, after: None, fields: [] }), routes: false }, context: Matches, basis: None })",
       "says": "every item of every realm, each row with its item's id",
@@ -560,21 +543,9 @@
 
 == one no place holds, a realm named
 {
-  "error": "item/gone is not in the facts for pc; a search of pc finds an item's id; it has a price row of its own at revision 1: the pricing state of pc Settlers, pc Standard lists it, every row listed",
+  "error": "item/gone is not in the facts for pc; a search of pc finds an item's id; it has a price row of its own at revision 1: the pricing state of any league of pc lists it, every row listed",
   "kind": "not_found",
-  "total": 2,
-  "left_out": 0,
   "offers": [
-    {
-      "request": "PriceStatus { account: \"Alice#1234\", realm: Pc, league: \"Settlers\" }",
-      "says": "the pricing state of pc Settlers, every row listed: item/gone's own row, at revision 1, among them",
-      "tool": "price_status"
-    },
-    {
-      "request": "PriceStatus { account: \"Alice#1234\", realm: Pc, league: \"Standard\" }",
-      "says": "the pricing state of pc Standard, every row listed: item/gone's own row, at revision 1, among them",
-      "tool": "price_status"
-    },
     {
       "request": "Search(Request { scope: Scope { account: Some(\"Alice#1234\"), realm: Some(One(\"pc\")), membership: Live, places: [] }, query: QueryInput { text: None, tree: None, trade: None }, view: View { shape: Rows(Rows { limit: None, sort: None, values: [], desc: false, after: None, fields: [] }), routes: false }, context: Matches, basis: None })",
       "says": "every item of pc, each row with its item's id",
@@ -585,26 +556,9 @@
 
 == one no place holds, a league named
 {
-  "error": "item/gone is not in the facts for New in any realm; a search of every realm finds an item's id; it has a price row of its own at revision 1: the pricing state of pc New, xbox New, sony New lists it, every row listed",
+  "error": "item/gone is not in the facts for New in any realm; a search of every realm finds an item's id; it has a price row of its own at revision 1: the pricing state of any league lists it, every row listed",
   "kind": "not_found",
-  "total": 3,
-  "left_out": 0,
   "offers": [
-    {
-      "request": "PriceStatus { account: \"Alice#1234\", realm: Pc, league: \"New\" }",
-      "says": "the pricing state of pc New, every row listed: item/gone's own row, at revision 1, among them",
-      "tool": "price_status"
-    },
-    {
-      "request": "PriceStatus { account: \"Alice#1234\", realm: Xbox, league: \"New\" }",
-      "says": "the pricing state of xbox New, every row listed: item/gone's own row, at revision 1, among them",
-      "tool": "price_status"
-    },
-    {
-      "request": "PriceStatus { account: \"Alice#1234\", realm: Sony, league: \"New\" }",
-      "says": "the pricing state of sony New, every row listed: item/gone's own row, at revision 1, among them",
-      "tool": "price_status"
-    },
     {
       "request": "Search(Request { scope: Scope { account: Some(\"Alice#1234\"), realm: Some(All), membership: Live, places: [] }, query: QueryInput { text: None, tree: None, trade: None }, view: View { shape: Rows(Rows { limit: None, sort: None, values: [], desc: false, after: None, fields: [] }), routes: false }, context: Matches, basis: None })",
       "says": "every item of every realm, each row with its item's id",
@@ -617,8 +571,6 @@
 {
   "error": "item/gone is not in the facts for New (0 items, 1 tabs and characters on record); a search of pc finds an item's id, the tabs of pc New a tab's; it has a price row of its own at revision 1: the pricing state of pc New lists it, every row listed",
   "kind": "not_found",
-  "total": 1,
-  "left_out": 0,
   "offers": [
     {
       "request": "PriceStatus { account: \"Alice#1234\", realm: Pc, league: \"New\" }",
@@ -640,21 +592,9 @@
 
 == one of a realm that holds nothing
 {
-  "error": "tab/poe2/gone-tab is not in the facts for poe2; a search of poe2 finds an item's id; it has a price row of its own at revision 1: the pricing state of poe2 Settlers, poe2 Standard lists it, every row listed",
+  "error": "tab/poe2/gone-tab is not in the facts for poe2; a search of poe2 finds an item's id; it has a price row of its own at revision 1: the pricing state of any league of poe2 lists it, every row listed",
   "kind": "not_found",
-  "total": 2,
-  "left_out": 0,
   "offers": [
-    {
-      "request": "PriceStatus { account: \"Alice#1234\", realm: Poe2, league: \"Settlers\" }",
-      "says": "the pricing state of poe2 Settlers, every row listed: tab/poe2/gone-tab's own row, at revision 1, among them",
-      "tool": "price_status"
-    },
-    {
-      "request": "PriceStatus { account: \"Alice#1234\", realm: Poe2, league: \"Standard\" }",
-      "says": "the pricing state of poe2 Standard, every row listed: tab/poe2/gone-tab's own row, at revision 1, among them",
-      "tool": "price_status"
-    },
     {
       "request": "Search(Request { scope: Scope { account: Some(\"Alice#1234\"), realm: Some(One(\"poe2\")), membership: Live, places: [] }, query: QueryInput { text: None, tree: None, trade: None }, view: View { shape: Rows(Rows { limit: None, sort: None, values: [], desc: false, after: None, fields: [] }), routes: false }, context: Matches, basis: None })",
       "says": "every item of poe2, each row with its item's id",
@@ -976,66 +916,9 @@
 
 == held nowhere, over twelve
 {
-  "error": "item/gone is not in the facts: no place holds it; a search of every realm finds an item's id; it has a price row of its own at revision 1: the pricing state of pc League 0, pc League 1, pc League 2, pc League 3, pc League 4, pc League 5, pc League 6, pc League 7, pc League 8, pc Settlers, and 2 more lists it, every row listed",
+  "error": "item/gone is not in the facts: no place holds it; a search of every realm finds an item's id; it has a price row of its own at revision 1: the pricing state of any league lists it, every row listed",
   "kind": "not_found",
-  "total": 12,
-  "left_out": 2,
   "offers": [
-    {
-      "request": "PriceStatus { account: \"Alice#1234\", realm: Pc, league: \"League 0\" }",
-      "says": "the pricing state of pc League 0, every row listed: item/gone's own row, at revision 1, among them",
-      "tool": "price_status"
-    },
-    {
-      "request": "PriceStatus { account: \"Alice#1234\", realm: Pc, league: \"League 1\" }",
-      "says": "the pricing state of pc League 1, every row listed: item/gone's own row, at revision 1, among them",
-      "tool": "price_status"
-    },
-    {
-      "request": "PriceStatus { account: \"Alice#1234\", realm: Pc, league: \"League 2\" }",
-      "says": "the pricing state of pc League 2, every row listed: item/gone's own row, at revision 1, among them",
-      "tool": "price_status"
-    },
-    {
-      "request": "PriceStatus { account: \"Alice#1234\", realm: Pc, league: \"League 3\" }",
-      "says": "the pricing state of pc League 3, every row listed: item/gone's own row, at revision 1, among them",
-      "tool": "price_status"
-    },
-    {
-      "request": "PriceStatus { account: \"Alice#1234\", realm: Pc, league: \"League 4\" }",
-      "says": "the pricing state of pc League 4, every row listed: item/gone's own row, at revision 1, among them",
-      "tool": "price_status"
-    },
-    {
-      "request": "PriceStatus { account: \"Alice#1234\", realm: Pc, league: \"League 5\" }",
-      "says": "the pricing state of pc League 5, every row listed: item/gone's own row, at revision 1, among them",
-      "tool": "price_status"
-    },
-    {
-      "request": "PriceStatus { account: \"Alice#1234\", realm: Pc, league: \"League 6\" }",
-      "says": "the pricing state of pc League 6, every row listed: item/gone's own row, at revision 1, among them",
-      "tool": "price_status"
-    },
-    {
-      "request": "PriceStatus { account: \"Alice#1234\", realm: Pc, league: \"League 7\" }",
-      "says": "the pricing state of pc League 7, every row listed: item/gone's own row, at revision 1, among them",
-      "tool": "price_status"
-    },
-    {
-      "request": "PriceStatus { account: \"Alice#1234\", realm: Pc, league: \"League 8\" }",
-      "says": "the pricing state of pc League 8, every row listed: item/gone's own row, at revision 1, among them",
-      "tool": "price_status"
-    },
-    {
-      "request": "PriceStatus { account: \"Alice#1234\", realm: Pc, league: \"Settlers\" }",
-      "says": "the pricing state of pc Settlers, every row listed: item/gone's own row, at revision 1, among them",
-      "tool": "price_status"
-    },
-    {
-      "request": "PolicyShow { account: \"Alice#1234\", expand: true }",
-      "says": "the sync policy, and every league on disk in every realm",
-      "tool": "sync_policy"
-    },
     {
       "request": "Search(Request { scope: Scope { account: Some(\"Alice#1234\"), realm: Some(All), membership: Live, places: [] }, query: QueryInput { text: None, tree: None, trade: None }, view: View { shape: Rows(Rows { limit: None, sort: None, values: [], desc: false, after: None, fields: [] }), routes: false }, context: Matches, basis: None })",
       "says": "every item of every realm, each row with its item's id",

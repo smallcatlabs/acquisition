@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::process::Output;
 
 use acquisition_plan::listing::{ListView, ListingReport, ShowView};
-use acquisition_plan::price::{Buyout, PriceTarget, PriceWrite};
+use acquisition_plan::price::{Buyout, PriceWrite};
 use acquisition_store::index::account_path;
 use acquisition_store::{Annotations, Endpoint, FactsWriter, Index, IntentValue, Provenance};
 use serde_json::{Value, json};
@@ -725,8 +725,8 @@ fn price_set_and_clear_refuse_a_row_this_build_cannot_read_unless_the_revision_i
 /// written) where it once listed the bare address; the text prints the
 /// value and revision on the row's line; and `show`, a subject of the
 /// facts, refuses the target saying it has a row of its own and naming
-/// the command that prints the row — run here as the refusal types it,
-/// with the realm the target carries, since `status` reads pc without
+/// the command that prints the row, where one place was looked in — run
+/// here as the refusal types it, with the realm the target carries, since `status` reads pc without
 /// one and counts an xbox row under `other_realm`; `list --in` refuses
 /// such a container the same way.
 #[test]
@@ -766,11 +766,17 @@ fn a_row_on_a_target_the_facts_do_not_hold_is_listed_whole_and_show_says_where()
     );
 
     // The refusal's offer, run as printed, prints the row's line.
-    for (target, line) in [
-        ("item/i-elsewhere", "  item/i-elsewhere: skip, revision 1\n"),
-        ("tab/xbox/orphan", "  tab/xbox/orphan: skip, revision 1\n"),
+    for (asked, line) in [
+        (
+            &["item/i-elsewhere"][..],
+            "  item/i-elsewhere: skip, revision 1\n",
+        ),
+        (
+            &["tab/xbox/orphan", "--league", "Standard"],
+            "  tab/xbox/orphan: skip, revision 1\n",
+        ),
     ] {
-        let out = acq(&base, &["price", "show", target, "--json"]);
+        let out = acq(&base, &[&["price", "show", "--json"], asked].concat());
         assert!(!out.status.success());
         let doc = sole_json(&out);
         assert_eq!(doc["kind"], "not_found", "{doc}");
@@ -788,7 +794,15 @@ fn a_row_on_a_target_the_facts_do_not_hold_is_listed_whole_and_show_says_where()
     // naming the read that prints the row and offering it (C146; C143)
     let out = acq(
         &base,
-        &["price", "list", "--in", "tab/xbox/orphan", "--json"],
+        &[
+            "price",
+            "list",
+            "--in",
+            "tab/xbox/orphan",
+            "--league",
+            "Standard",
+            "--json",
+        ],
     );
     assert!(!out.status.success());
     let doc = sole_json(&out);
@@ -841,7 +855,7 @@ fn a_rows_refusal_names_the_account_it_ran_as_so_its_command_runs_with_two_known
         &["price", "list", "--in", "tab/xbox/orphan"][..],
     ] {
         let mut args = args.to_vec();
-        args.extend(["--account", USER, "--json"]);
+        args.extend(["--league", "Standard", "--account", USER, "--json"]);
         let out = acq(&base, &args);
         assert!(!out.status.success());
         let (command, words) = offered_words(&sole_json(&out), "acq price status");
@@ -1850,43 +1864,6 @@ fn every_offer_a_refusal_prints_runs_as_printed() {
         );
         assert_eq!(harness::run_argv(&base, &offers[0], &["--json"]), shown);
         assert_eq!(shown["listing"]["subject"]["target"]["id"], "ix", "{shown}");
-    }
-
-    // a row on an item no place holds, over two held: the pricing state of
-    // each lists it, at its revision; and a tab's, its own realm's alone
-    for (target, places) in [
-        ("item/gone", &[("pc", "Standard"), ("xbox", "Allflame")][..]),
-        ("tab/xbox/gone-tab", &[("xbox", "Allflame")]),
-    ] {
-        let out = acq(&base, &["price", "set", target, "skip", "--account", UUID]);
-        assert!(out.status.success(), "{}", stderr(&out));
-        let asked = ["--json", "price", "show", target, "--account", UUID];
-        let doc = refused(&asked, "not_found");
-        let offers = doc["offers"].as_array().unwrap();
-        let statuses: Vec<String> = offers
-            .iter()
-            .filter(|offer| offer["argv"][2] == "status")
-            .map(harness::offered_line)
-            .collect();
-        assert_eq!(statuses.len(), places.len(), "{doc}");
-        for (line, (realm, league)) in statuses.iter().zip(places) {
-            let status = run_offered(&base, &format!("{line} --json"));
-            assert_eq!(
-                (&status["realm"], &status["league"]),
-                (&json!(realm), &json!(league)),
-                "{line}"
-            );
-            let rows = status["rows"]["unmatched"].as_array().unwrap();
-            // the whole address: the other orphan's row is listed too
-            let of = |row: &&Value| {
-                let from = serde_json::from_value::<PriceTarget>(row["from"].clone());
-                from.unwrap().to_string() == target
-            };
-            let row = rows.iter().find(of).unwrap_or_else(|| {
-                panic!("{line}: {status}");
-            });
-            assert_eq!(row["revision"], 1, "{line}: {status}");
-        }
     }
 
     // no place named, over two held: the list again in each, as her and

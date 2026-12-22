@@ -721,12 +721,11 @@ fn a_conflict_carries_the_live_row_as_show_prints_it() {
 /// A target the facts do not hold is refused with the target
 /// and the scope the verb resolved — the account it ran as, the realm
 /// the address carries or the request named, the league where one place
-/// settled, else the places held whose pricing state lists its row — and
-/// the leagues that do hold it, from which the offers are made.
+/// settled — and the leagues that do hold it, from which the offers are
+/// made.
 #[test]
 fn a_not_found_carries_its_target_and_the_scope_it_was_looked_for_in() {
     let (store, a) = priced();
-    let places = |realm, league| Places::new(vec![Place::at(realm, Some(league))]);
     let missing = |target: &str, league: Option<&str>| {
         let e = show(
             &store,
@@ -754,7 +753,6 @@ fn a_not_found_carries_its_target_and_the_scope_it_was_looked_for_in() {
             league: None,
             elsewhere: Places::default(),
             own_row: None,
-            listed_in: places(Realm::Xbox, "Standard"),
         }
     );
     // each place it is held in as the facts count it: its one tab
@@ -788,9 +786,9 @@ fn a_not_found_carries_its_target_and_the_scope_it_was_looked_for_in() {
 
 /// Over two places held, a target held in neither is `not_found`, never
 /// a place to choose: which was meant is not the mistake. It carries the
-/// revision of the row it has of its own and the places whose pricing
-/// state lists it: each the request could mean, a league named kept. A
-/// list of nothing named is what a place is chosen for.
+/// revision of the row it has of its own and names no place, since the
+/// pricing state of any league lists that row. A list of nothing named is
+/// what a place is chosen for.
 #[test]
 fn a_target_no_place_holds_is_not_found_whatever_is_held() {
     use acquisition_store::Endpoint;
@@ -825,21 +823,28 @@ fn a_target_no_place_holds_is_not_found_whatever_is_held() {
         let bound = Bound::default();
         refused(show(&store, &a, target, None, league, bound, &account()).unwrap_err())
     };
-    for (league, listed_in) in [
-        (None, [(Realm::Pc, "Standard"), (Realm::Xbox, "Big")]),
-        (Some("New"), [(Realm::Pc, "New"), (Realm::Xbox, "New")]),
-    ] {
+    for league in [None, Some("New")] {
         let r = shown("item/gone", league);
         let RefusedKind::NotFound(m) = &r.kind else {
             panic!("{r:?}")
         };
         assert_eq!((m.realm, &m.league, m.own_row), (None, &None, Some(1)));
-        let (places, left_out) = m.listed_in.listed();
-        let places: Vec<_> = places
-            .iter()
-            .map(|p| (p.realm, p.league.as_deref().unwrap()))
-            .collect();
-        assert_eq!((places.as_slice(), left_out), (&listed_in[..], 0));
+        assert!(
+            r.message
+                .contains("the pricing state of any league lists it"),
+            "{}",
+            r.message
+        );
+    }
+    // any league's does, held or not
+    for (realm, league) in [
+        (Realm::Pc, "Standard"),
+        (Realm::Xbox, "Big"),
+        (Realm::Sony, "New"),
+    ] {
+        let rows = report(&store, &a, realm, league).unwrap().rows.unmatched;
+        assert_eq!(rows.len(), 1, "{realm} {league}: {rows:?}");
+        assert_eq!(rows[0].from.to_string(), "item/gone");
     }
     // held, it is read where it is held
     let bound = Bound::default();

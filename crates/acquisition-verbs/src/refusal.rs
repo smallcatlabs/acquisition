@@ -696,31 +696,28 @@ fn placing(needed: &PlaceNeeded, doc: &mut Map<String, Value>) -> Vec<(Way, Stri
 /// The ways that would find a target the facts do not hold, from the
 /// scope it was looked for in: where other places hold it, its show in
 /// each, the one way on that leaves the place named, since that is where
-/// it is; else the status that lists a row of its own, in each place that
-/// does (C53: ten), a search of the realm, or of every realm where none
-/// was settled, whose rows carry their items' ids, and the tabs of the
-/// league looked in — the commands the refusal's words print, as
-/// requests.
+/// it is; else, where one place was looked in, its status, which lists a
+/// row of the target's own, and its tabs; and a search of the realm, or
+/// of every realm where none was settled, whose rows carry their items'
+/// ids. With no one place looked in, the words say that any league's
+/// status lists the row (C235).
 fn finding(m: &Missing, doc: &mut Map<String, Value>) -> Vec<(Way, String)> {
     let target = m.target.to_string();
     if !m.elsewhere.is_empty() {
         return shows(m, "where the facts hold it, not the place asked", doc);
     }
     let mut ways = Vec::new();
-    if let Some(revision) = m.own_row {
-        let statuses = m.listed_in.each(|place| {
-            let status = Way::PriceStatus {
+    if let (Some(revision), Some(realm), Some(league)) = (m.own_row, m.realm, &m.league) {
+        ways.push((
+            Way::PriceStatus {
                 account: m.account.clone(),
-                realm: place.realm,
-                league: place.league.clone()?,
-            };
-            let says = format!(
-                "the pricing state of {}, every row listed: {target}'s own row, at revision {revision}, among them",
-                place.said()
-            );
-            Some((status, says))
-        });
-        ways = statuses.counted(doc, || every_league(&m.account));
+                realm,
+                league: league.clone(),
+            },
+            format!(
+                "the pricing state of {realm} {league}, every row listed: {target}'s own row, at revision {revision}, among them"
+            ),
+        ));
     }
     let (realm, said) = match m.realm {
         Some(realm) => (
