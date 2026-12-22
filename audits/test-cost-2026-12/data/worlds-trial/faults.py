@@ -159,8 +159,9 @@ def run(log, only):
                     if 'could not compile' in said:
                         broken = 'does not compile'
                     names = re.findall(r'^\s*FAIL \[.*?\]\s+(?:\(\s*\d+/\d+\)\s+)?\S+ (\S+)', said, re.M)
-                    rows = re.findall(r'^FAILED ROW (\S+)', said, re.M)
-                    failed += sorted(set(rows)) if rows else sorted(set(n.split('::')[-1] for n in names))
+                    # a runner's failure is its rows', which nextest indents
+                    rows = re.findall(r'^\s*FAILED ROW (\S+)', said, re.M)
+                    failed += sorted(set(rows) | {n.split('::')[-1] for n in names if not (rows and n.startswith('cases::'))})
             finally:
                 git('apply', '-R', patch)
             out.writerow([fid, what, meant, broken or ('caught' if failed else 'MISSED'), ' '.join(failed)])
