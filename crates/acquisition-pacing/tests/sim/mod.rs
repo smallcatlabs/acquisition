@@ -741,8 +741,14 @@ impl Sim {
                 {
                     self.left_out.remove(counter);
                 }
-                let rule = reports.iter().filter(|(rule, ..)| *rule == counter.rule);
-                for (w, (_, hits, max, period)) in rule.enumerate() {
+                let rule: Vec<_> = reports
+                    .iter()
+                    .filter(|(rule, ..)| *rule == counter.rule)
+                    .collect();
+                // A window a reshape removed is no longer reported.
+                self.counts
+                    .retain(|(c, w), _| c != counter || *w < rule.len());
+                for (w, (_, hits, max, period)) in rule.into_iter().enumerate() {
                     let full = (hits >= max).then_some(arrived + *period as Ms * 1000);
                     let before = self.counts.insert((counter.clone(), w), (*hits, full));
                     if before.is_some_and(|(before, _)| *hits < before) {
