@@ -88,6 +88,16 @@ fn state(base: &Path, id: u64) -> String {
     said["state"].as_str().expect("a state").to_string()
 }
 
+/// Stop the daemon running under `base` and wait until none answers.
+fn stop_daemon(base: &Path) {
+    harness::acq(base, &["daemon", "stop"]);
+    let deadline = Instant::now() + harness::HANG;
+    while !harness::no_daemon_appeared(base) {
+        assert!(Instant::now() < deadline, "the daemon did not stop");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
 /// C232: Update in a logged-in world answers the round it submitted,
 /// open, its job named; a second click while that round is open starts
 /// nothing and answers the same round, as a terminal runs one command at
@@ -263,12 +273,7 @@ fn stop_of_a_refresh_that_just_ended_answers_its_end() {
 
     // the round over, no daemon running: its Stop is its end, contacting
     // nothing; another job's is refused, and nothing is cancelled
-    harness::acq(&base, &["daemon", "stop"]);
-    let deadline = Instant::now() + harness::HANG;
-    while !harness::no_daemon_appeared(&base) {
-        assert!(Instant::now() < deadline, "the daemon did not stop");
-        std::thread::sleep(Duration::from_millis(50));
-    }
+    stop_daemon(&base);
     assert_eq!(stop(&desk, id), (200, end));
     assert_eq!(
         refused(&stop(&desk, id + 1), "refused"),
@@ -426,23 +431,30 @@ fn a_reading_over_a_store_that_cannot_be_read_says_its_basis_is_null() {
 fn every_click_on_update_shows_a_refresh_started_elsewhere_whatever_it_is_refused_for() {
     let scratch = harness::scratch("clicks");
     let base = scratch.0.clone();
-    // alice's login and listing, and two logins more: held after them
-    let mut daemon = harness::daemon(&base, &[("ACQ_MAX_SENDS", "10")]);
-    harness::logged_in(&base, "alice");
-    for user in ["dana", "erin"] {
-        harness::login(&harness::acq_exe(), &base, Some(user), &[]);
-        harness::acq(&base, &["policy", "--account", user]);
-    }
     let covered = r#"{"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":"all","max_age_seconds":3600}}}}}"#;
+    // erin's refresh is ended before any other is started, and sends
+    // nothing: her login's three sends are the first daemon's ceiling, so
+    // it holds the refresh whole (C25), and the next daemon, which has no
+    // session for her, fails it unsent
+    let first = harness::daemon(&base, &[("ACQ_MAX_SENDS", "3")]);
+    harness::login(&harness::acq_exe(), &base, Some("erin"), &[]);
     harness::acq(&base, &["policy", "set", "--account", "erin", covered]);
-    let [alices, danas, erins] = ["alice", "dana", "erin"].map(|u| harness::elsewhere(&base, u));
-    harness::acq(&base, &["auth", "logout", "--account", "erin"]);
-    // ended by the daemon soon after, and shown by a look before that
+    let erins = harness::elsewhere(&base, "erin");
+    stop_daemon(&base);
+    drop(first);
+    // the sends of the setup left (alice's login's three and her listing,
+    // and a second login's two): the daemon halts on the last, and every
+    // refresh after it is held whole
+    let mut daemon = harness::daemon(&base, &[("ACQ_MAX_SENDS", "6")]);
     let ended = Instant::now() + harness::HANG;
     while state(&base, erins) != "failed" {
         assert!(Instant::now() < ended, "erin's refresh did not end");
         std::thread::sleep(Duration::from_millis(50));
     }
+    harness::logged_in(&base, "alice");
+    harness::login(&harness::acq_exe(), &base, Some("dana"), &[]);
+    harness::acq(&base, &["policy", "--account", "dana"]);
+    let [alices, danas] = ["alice", "dana"].map(|u| harness::elsewhere(&base, u));
     let (stale_in, stale) = installed();
     let window = |program: &Path, user: &str| {
         harness::start_clicking(program, &base, user, &["--league", "Standard"])
@@ -517,12 +529,7 @@ fn every_click_on_update_shows_a_refresh_started_elsewhere_whatever_it_is_refuse
     );
     assert!(daemon.0.try_wait().expect("the daemon").is_none());
 
-    harness::acq(&base, &["daemon", "stop"]);
-    let deadline = Instant::now() + harness::HANG;
-    while !harness::no_daemon_appeared(&base) {
-        assert!(Instant::now() < deadline, "the daemon did not stop");
-        std::thread::sleep(Duration::from_millis(50));
-    }
+    stop_daemon(&base);
     let (_alone_in, alone) = installed();
     row(
         "no door",
