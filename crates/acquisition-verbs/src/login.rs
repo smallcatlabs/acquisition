@@ -22,15 +22,20 @@
 //! or by the first login that succeeds where it opened with none. A later
 //! login says who signed in, and one fixed clause where that is another
 //! account, and moves nothing.
+//!
+//! C237 (a person forgets an account): a login's undoing is [`forget`],
+//! and what it left behind is in its answer.
+
+use std::path::PathBuf;
 
 use acquisition_client::client::{Client, DaemonError};
-use acquisition_protocol::protocol::{Request, Response};
+use acquisition_protocol::protocol::{KeyringOutcome, Request, Response};
 use anyhow::{Result, bail};
 use serde::Serialize;
 
 use crate::AccountRow;
 use crate::fault::{Fault, Unmade, named};
-use crate::frontend::{Account, Frontend, Opened};
+use crate::frontend::{Account, Act, Frontend, Opened};
 use crate::refreshes::Refreshes;
 use crate::ways::{Spelling, login_spelled, rerun_spelled};
 
@@ -137,6 +142,7 @@ impl Frontend {
                 return Ok(Opens::OnSignIn(NoAccount::Several {
                     unmade: unmade.map(|row| row.username.clone()).collect(),
                     accounts: candidates,
+                    forget: self.act(Act::Forget),
                 }));
             }
             (Err(Fault::NoAccounts { .. }), Some(named)) => {
@@ -165,6 +171,68 @@ impl Frontend {
             state: State::None,
         }
     }
+}
+
+/// What a forget answers (C237): who was forgotten, what the keyring did,
+/// and the files that still stand.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Forgotten {
+    pub forgot: Who,
+    pub keyring: KeyringOutcome,
+    pub kept: Kept,
+}
+
+/// The account forgotten.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Who {
+    pub username: String,
+    pub uuid: String,
+}
+
+/// The files of a forgotten account, where they stood and stand: none
+/// where the store certainly has no such file.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Kept {
+    /// Its items and their history.
+    pub facts: Option<PathBuf>,
+    /// Its prices and its sync policy.
+    pub intent: Option<PathBuf>,
+}
+
+/// C237 (a person forgets an account): the daemon asked to log `account`
+/// out and list it no more, and what still stands on this computer. No
+/// file is opened, moved or deleted, here or by the daemon.
+pub async fn forget(account: &Account, client: &mut Client) -> Result<Forgotten, Fault> {
+    let uuid = account.id()?.to_string();
+    let request = Request::AuthForget {
+        account: uuid.clone(),
+    };
+    let keyring = match client.request(&request).await.map_err(Fault::from_client)? {
+        Response::Ack {
+            keyring: Some(keyring),
+        } => keyring,
+        Response::Error { kind, message } => {
+            return Err(Fault::Daemon(DaemonError { kind, message }));
+        }
+        other => return Err(crate::jobs::unexpected(other)),
+    };
+    // what could not be looked at is named, never called absent
+    let kept = |file: PathBuf| {
+        let absent = matches!(acquisition_store::file_stands(&file), Ok(false));
+        (!absent).then_some(file)
+    };
+    let intent = acquisition_store::annotations_path(&account.frontend.dir(), &uuid);
+    Ok(Forgotten {
+        kept: Kept {
+            facts: kept(account.facts_path()),
+            intent: kept(intent),
+        },
+        forgot: Who {
+            username: account.username().to_string(),
+            uuid,
+        },
+        keyring,
+    })
 }
 
 /// What a login says while it waits.
@@ -211,6 +279,8 @@ pub enum NoAccount {
         accounts: Vec<AccountRow>,
         /// Those whose file of prices and sync policy is missing.
         unmade: Vec<String>,
+        /// A person's way to have fewer ([`Act::Forget`]).
+        forget: String,
     },
     /// The account's file of prices and sync policy is missing.
     Unmade { user: String },
@@ -233,7 +303,11 @@ impl NoAccount {
         };
         match self {
             NoAccount::Empty(none) => crate::ways::fault_words(none, spelling),
-            NoAccount::Several { accounts, unmade } => {
+            NoAccount::Several {
+                accounts,
+                unmade,
+                forget,
+            } => {
                 let opens = format!(
                     "{} accounts are in this store: {}. This window shows the one that signs in{}",
                     accounts.len(),
@@ -242,6 +316,7 @@ impl NoAccount {
                 );
                 let lines: Vec<String> = std::iter::once(opens)
                     .chain(unmade.iter().map(starts_empty))
+                    .chain([forget.clone()])
                     .collect();
                 lines.join("\n")
             }

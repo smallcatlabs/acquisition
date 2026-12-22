@@ -72,7 +72,7 @@ pub struct Progress {
 
 /// C51: the account a job of `kind` names to the daemon, chosen at the
 /// frontend's door ([`Frontend::account`]) before any daemon is reached,
-/// so a refusal spawns none: none known, a name the index never held and
+/// so a refusal spawns none: none known, a name the index does not hold and
 /// several unpicked are the door's refusals, with the accounts (C121).
 /// C210: what is sent is the picked account's id
 /// ([`crate::frontend::Account::id`]),

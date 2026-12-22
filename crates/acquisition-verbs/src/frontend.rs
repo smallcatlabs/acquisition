@@ -358,7 +358,7 @@ impl Frontend {
     /// is the one place a name a person types is matched (C210): what
     /// goes to the daemon is the account's id ([`Account::id`]).
     /// Refused as `not_logged_in` (none known), `unknown_account` (a
-    /// name the index never held) or `ambiguous_account`, each with the
+    /// name the index does not hold) or `ambiguous_account`, each with the
     /// accounts as [`Frontend::accounts`] lists them.
     pub fn account(&self, selector: Option<&str>) -> Result<Account, Fault> {
         let index = self.index()?;
@@ -583,6 +583,14 @@ impl Frontend {
                 ", whose answer is the policy stored, which names its leagues, or where none \
                  is stored the line that writes a first one",
             ),
+            // no account named: the reader has several, and the command
+            // named alone answers with a line for each
+            Act::Forget => (
+                "to stop listing an account that is not used here, ",
+                "forgets it",
+                "acq accounts forget".to_string(),
+                ", which lists the accounts and the line for each one a name or an id picks",
+            ),
         };
         format!(
             "{lead}a person {who} from a terminal: `{}`{kept}{after}",
@@ -660,6 +668,10 @@ pub enum Act<'a> {
     /// policy`, whose answer is the policy stored or the line that writes
     /// a first one, and which needs no daemon.
     ShowPolicy { account: &'a Selector },
+    /// C237: an account of this world forgotten, which one left to the
+    /// person: `acq accounts forget`, whose refusal over several accounts
+    /// lists them and prints the line that forgets each.
+    Forget,
 }
 
 /// The one refusal sentence for a word that names no realm (C58, the
@@ -814,9 +826,8 @@ impl Account {
     /// never with the entry this `Account` holds, whose `last_login` a
     /// refresh rewrites, and no word an earlier read made is consulted.
     /// An index that no longer holds this account's id is
-    /// [`Fault::UnknownAccount`] naming the id: no write drops an entry
-    /// that has one, so the file was replaced since the account was
-    /// resolved. Every door that takes a search request calls it before
+    /// [`Fault::UnknownAccount`] naming the id: since the account was
+    /// resolved it was forgotten (C237), or the file replaced. Every door that takes a search request calls it before
     /// the corpus is loaded, so every request and command the answer, or
     /// a refusal of the load, hands on repeats words that select the
     /// account as printed.

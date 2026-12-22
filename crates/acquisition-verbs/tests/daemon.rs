@@ -908,6 +908,70 @@ fn on_sign_in(window: &Frontend) -> String {
     }
 }
 
+/// What no server gives back, in the files of `account`: an item its tab
+/// held at one fetch and not at the next, and a price set on it. Answered
+/// as [`history`] reads them.
+fn a_history(account: &Account) -> (serde_json::Value, serde_json::Value) {
+    use acquisition_plan::pricing;
+    let opened = account.open().expect("the account's files");
+    let mut facts = acquisition_store::FactsWriter::open(&account.facts_path()).expect("the facts");
+    let tab = |items: serde_json::Value| json!({ "stash": { "id": "t1", "name": "One", "type": "PremiumStash", "items": items } });
+    let ring = json!({ "id": "i1", "name": "", "typeLine": "Iron Ring", "baseType": "Iron Ring",
+        "frameType": 0, "identified": true, "ilvl": 1, "x": 0, "y": 0 });
+    let listing =
+        json!({ "stashes": [{ "id": "t1", "name": "One", "type": "PremiumStash", "index": 0 }] });
+    let (realm, league) = ("pc".to_string(), "Standard".to_string());
+    let listed = acquisition_store::Endpoint::Stashes {
+        realm: realm.clone(),
+        league: league.clone(),
+    };
+    let fetched = acquisition_store::Endpoint::Stash {
+        realm,
+        league,
+        id: "t1".into(),
+        sub: None,
+    };
+    let at = harness::now() - 60;
+    for (endpoint, body, at) in [
+        (&listed, listing, at),
+        (&fetched, tab(json!([ring])), at + 1),
+        (&fetched, tab(json!([])), at + 2),
+    ] {
+        facts
+            .record(endpoint, &json!({ "league": "Standard" }), 200, &body, at)
+            .expect("a landing");
+    }
+    drop(facts);
+    let mut intent = opened.intent;
+    pricing::set(
+        &opened.facts,
+        &mut intent,
+        "item/i1",
+        "exact",
+        Some("5"),
+        Some("chaos"),
+        Expect::Create,
+        &acquisition_store::Provenance::via("test"),
+        account.selector(),
+    )
+    .expect("the price");
+    let told = history(account);
+    assert!(told.0["removed_at"].is_i64(), "{told:?}");
+    told
+}
+
+/// The item and the price [`a_history`] left, as the account's files hold
+/// them now.
+fn history(account: &Account) -> (serde_json::Value, serde_json::Value) {
+    let opened = account.open_read_only().expect("the account's files");
+    let item = opened.facts.item("i1").expect("a read").expect("the item");
+    let intent = opened.intent.list(None, None).expect("a read");
+    (
+        json!({ "first_seen": item.first_seen, "removed_at": item.removed_at, "json": item.json }),
+        json!(intent.rows),
+    )
+}
+
 /// A window's login at each state, and why a window opens on Sign in, one
 /// golden (`tests/fixtures/login.txt`), through the window's door from a
 /// world with no account. A window opens on Sign in over a store with no
@@ -922,7 +986,10 @@ fn on_sign_in(window: &Frontend) -> String {
 /// which answers none; waiting on a daemon that stopped; signed in as
 /// another account under the name of the one the window shows, told apart
 /// by their ids (C210); and past the daemon's deadline. A click while one
-/// waits starts and opens nothing. Regenerate with
+/// waits starts and opens nothing. Between them, one of two accounts
+/// forgotten (C237), whose answer is in the golden too: a window with none
+/// named then opens in the other, and the forgotten one's history and
+/// price are what they were once it signs in again. Regenerate with
 /// `ACQ_UPDATE_FIXTURES=1 cargo nextest run -p acquisition-verbs --test
 /// daemon a_windows_login_at_each_state`, then read the diff.
 #[tokio::test]
@@ -1016,7 +1083,73 @@ async fn a_windows_login_at_each_state() {
     let bob = window.account(Some("bob")).unwrap();
     bob.open_read_only()
         .expect("bob's files, made by the login");
-    opens.push(("opened over several accounts", on_sign_in(&window)));
+    // the forget's command names the machine's world in its shell, and a
+    // shell that keeps what the command set has that said after it: the
+    // table of acts holds the command's spelling, and the golden the line
+    // it stands in
+    let forget = window.act(acquisition_verbs::frontend::Act::Forget);
+    let several = || {
+        let words = on_sign_in(&window);
+        let (said, line) = words.rsplit_once('\n').expect("the forget's own line");
+        assert_eq!(line, forget);
+        let parts: Vec<&str> = line.split('`').collect();
+        let [before, _, after] = parts[..] else {
+            panic!("one command: {line}");
+        };
+        let after = after.replace(", which leaves the variables it sets in that window", "");
+        (said.to_string(), format!("{before}`<forget>`{after}"))
+    };
+    opens.push(("opened over several accounts", {
+        let (said, line) = several();
+        assert!(
+            said.contains("alice, bob") && said.ends_with("click Sign in"),
+            "{said}"
+        );
+        assert!(line.starts_with("to stop listing an account"), "{line}");
+        format!("{said}\n{line}")
+    }));
+
+    // bob forgotten, the facts holding an item its tab's listing no longer
+    // does and the intent a price, neither of which a login makes
+    let told = a_history(&bob);
+    let mut client = window.connect().await.expect("the daemon");
+    let forgot = acquisition_verbs::login::forget(&bob, &mut client)
+        .await
+        .expect("the forget");
+    drop(client);
+    let bobs = [
+        bob.facts_path(),
+        acquisition_store::annotations_path(&window.dir(), bob.id().unwrap()),
+    ];
+    assert_eq!(
+        [&forgot.kept.facts, &forgot.kept.intent],
+        [&Some(bobs[0].clone()), &Some(bobs[1].clone())]
+    );
+    assert_eq!(forgot.forgot.uuid, bob.id().unwrap());
+    let mut forgot = serde_json::to_value(&forgot).expect("a document");
+    forgot["forgot"]["uuid"] = json!("<bob's id>");
+    forgot["kept"] = json!({ "facts": "<bob's facts>", "intent": "<bob's intent>" });
+    assert!(
+        matches!(window.window_opens(None), Ok(Opens::In(stands)) if stands.account.username() == "alice"),
+        "one account is left to pick"
+    );
+    assert!(
+        matches!(
+            window.account(Some("bob")),
+            Err(Fault::UnknownAccount { .. })
+        ),
+        "bob is listed no more"
+    );
+    assert_eq!(
+        history(&bob),
+        told,
+        "the forget left bob's files as they were"
+    );
+    let link = sign_in(&mut login, Some(true)).await;
+    harness::approve(&link, Some("bob"));
+    assert!(login_over(&mut login, Some(&alice)).await.is_none());
+    let bob = window.account(Some("bob")).expect("listed again");
+    assert_eq!(history(&bob), told, "the login is over the files bob had");
 
     // the files of the account that signs in not opening: who signed in,
     // and that the window shows another, are said all the same
@@ -1027,7 +1160,10 @@ async fn a_windows_login_at_each_state() {
     }
     opens.push((
         "opened over several accounts, one with no file of prices",
-        on_sign_in(&window),
+        {
+            let (said, line) = several();
+            format!("{said}\n{line}")
+        },
     ));
     std::fs::write(&file, [b'x'; 4096]).expect("a file that is no store");
     for (name, shows) in [
@@ -1078,7 +1214,6 @@ async fn a_windows_login_at_each_state() {
     let ended = |name: &str| doc(name).ended.as_deref().unwrap_or_default();
     assert!(opens[0].1.ends_with("click Sign in"));
     assert!(opens[1].1.contains("of alice were not found") && opens[1].1.contains("empty"));
-    assert!(opens[2].1.contains("alice, bob") && opens[2].1.ends_with("click Sign in"));
     let lost = &opens[3].1;
     assert!(
         lost.contains("of bob were not found") && !lost.contains("of alice"),
@@ -1128,6 +1263,7 @@ async fn a_windows_login_at_each_state() {
         .map(|(name, said)| (name, serde_json::to_string_pretty(said).unwrap()));
     let actual: String = opens
         .chain(states)
+        .chain([(&"forgotten", serde_json::to_string_pretty(&forgot).unwrap())])
         .map(|(name, said)| format!("== {name} ==\n{said}\n"))
         .collect();
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/login.txt");
@@ -2753,6 +2889,10 @@ fn c147_the_printed_start_command_names_the_default_world_too() {
             "acq auth check",
         ),
         (acquisition_verbs::frontend::Act::LogIn, "acq auth"),
+        (
+            acquisition_verbs::frontend::Act::Forget,
+            "acq accounts forget",
+        ),
         (
             acquisition_verbs::frontend::Act::StopDaemon,
             "acq daemon stop",
