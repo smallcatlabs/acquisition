@@ -57,7 +57,9 @@ league, and what it wears, is held in each league its realm holds.
 4. **Targets narrow together.** The places that
    agree and hold every target the facts know replace the candidates;
    a target the facts do not know does not narrow. Targets each held,
-   and in no one place together, are `refused` with where each is.
+   and in no one place together, are `refused` with where each is, only
+   where what the request names does not settle a place: with a league
+   named, a target not held there is `not_found`, saying where it is.
 5. **No new kind, none renamed.** `several_places` is the kind
    wherever several fit, from every verb, and gains `places` (`realm`,
    `league`, `tabs`, `characters`, `covered`), `total` and `left_out`. A

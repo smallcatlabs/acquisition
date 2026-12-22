@@ -285,6 +285,30 @@
   ]
 }
 
+== the same two, a league named
+{
+  "error": "tab/pc/Standard-1 is not in the facts for Settlers (0 items, 4 tabs and characters on record); the facts hold it in pc Standard: `league` reads it there",
+  "kind": "not_found",
+  "places": [
+    {
+      "realm": "pc",
+      "league": "Standard",
+      "tabs": 2,
+      "characters": 0,
+      "covered": false
+    }
+  ],
+  "total": 1,
+  "left_out": 0,
+  "offers": [
+    {
+      "request": "PriceShow { target: \"tab/pc/Standard-1\", account: \"Alice#1234\", realm: Some(Pc), league: Some(\"Standard\") }",
+      "says": "the show of tab/pc/Standard-1 in pc Standard, where the facts hold it, not the place asked",
+      "tool": "price_show"
+    }
+  ]
+}
+
 == a target held in another league
 {
   "error": "tab/pc/Settlers-1 is not in the facts for New (0 items, 1 tabs and characters on record); the facts hold it in pc Settlers: `league` reads it there",

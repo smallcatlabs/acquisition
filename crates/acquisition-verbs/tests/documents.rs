@@ -3648,6 +3648,9 @@ fn c235_a_place_no_request_settles_is_refused_with_what_is_held() {
     tell("a target held in two", &["tab/pc/both"], None, None);
     let apart = ["tab/pc/Settlers-1", "tab/pc/Standard-1"];
     tell("two targets, no place holding both", &apart, None, None);
+    // a league named settles the place, and what it does not hold is missing
+    let settlers = Some("Settlers");
+    tell("the same two, a league named", &apart, None, settlers);
     let target = &["tab/pc/Settlers-1"];
     tell("a target held in another league", target, None, new);
     let target = &["character/c"];
