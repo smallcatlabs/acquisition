@@ -99,9 +99,8 @@ pub enum RefusedKind {
         /// The write asked, re-aimed at the revision a write over the
         /// target names now: a live row's, which this build reads, or 0,
         /// the create, where no row stands and a price was asked. None
-        /// for a clear with nothing to clear, for a row this build
-        /// cannot read, which is never offered blind (C151), and at the
-        /// last revision a row can take, which no write follows. The one
+        /// for a clear with nothing to clear and for a row this build
+        /// cannot read, which is never offered blind (C151). The one
         /// refusal shape offers it.
         retry: Option<Box<Retry>>,
         /// The read-back the words name, where they name
@@ -175,11 +174,9 @@ impl Refused {
         };
         let retry_at = match (&current, asked.verb) {
             (Conflicting::Live(row), _) if check_value::<Buyout>(&row.value).is_ok() => {
-                takes_another(row.revision).then_some(row.revision)
+                Some(row.revision)
             }
-            (Conflicting::Cleared(left), Verb::Set(_)) => {
-                left.is_none_or(takes_another).then_some(0)
-            }
+            (Conflicting::Cleared(_), Verb::Set(_)) => Some(0),
             _ => None,
         };
         let retry = retry_at.map(|if_revision| {
@@ -315,23 +312,6 @@ impl ReadBack {
             ),
             Ok(_) => format!("its show {reads}"),
         }
-    }
-}
-
-/// Whether a write can follow a row, or a clear, at `revision`: each
-/// takes the next one, and the store refuses past the last.
-fn takes_another(revision: i64) -> bool {
-    revision < i64::MAX
-}
-
-/// `way`, the write a refusal's words name over `revision`, or that none
-/// can follow it.
-fn onward(revision: i64, way: String) -> String {
-    match takes_another(revision) {
-        true => way,
-        false => format!(
-            "revision {revision} is the last a row can take, so no write replaces or clears it"
-        ),
     }
 }
 
@@ -924,15 +904,10 @@ fn current_revision(
         let back = asked.read_back(annotations, target, Some(row.revision));
         return Err(anyhow::Error::new(Refused {
             message: format!(
-                "{target} holds a value this build cannot read (revision {}: {e}); {}, {}",
+                "{target} holds a value this build cannot read (revision {}: {e}); \
+                 not replaced blind — `if_revision` {} replaces it deliberately, {}",
                 row.revision,
-                onward(
-                    row.revision,
-                    format!(
-                        "not replaced blind — `if_revision` {} replaces it deliberately",
-                        row.revision
-                    )
-                ),
+                row.revision,
                 back.says("names it")
             ),
             kind: RefusedKind::Blind(back.0.ok()),
@@ -957,14 +932,9 @@ fn standing(
         asked,
         Shows::ReadBack(
             format!(
-                "{target} has a price row of its own at revision {revision}: {} — {}",
-                onward(
-                    revision,
-                    format!(
-                        "{verb} names the revision it replaces ({revision}) with `if_revision` \
-                         {revision}, never a row it has not read"
-                    )
-                ),
+                "{target} has a price row of its own at revision {revision}: {verb} names the \
+                 revision it replaces ({revision}) with `if_revision` {revision}, never a row it \
+                 has not read — {}",
                 back.says("reads it")
             ),
             back,
@@ -1035,11 +1005,8 @@ fn refused_write(
         };
         let back = asked.read_back(annotations, target, Some(revision));
         let message = format!(
-            "{target} has a price at revision {revision}, not the revision named: {} ({})",
-            onward(
-                revision,
-                format!("`if_revision` {revision} {does} as it stands")
-            ),
+            "{target} has a price at revision {revision}, not the revision named: \
+             `if_revision` {revision} {does} as it stands ({})",
             back.says("reads it")
         );
         let message = Shows::ReadBack(message, back);
@@ -1057,8 +1024,7 @@ fn refused_write(
     };
     let message = match (cleared, asked.verb) {
         (Some(r), Verb::Set(_)) => Shows::Nothing(format!(
-            "{target}'s price was cleared (revision {r}); {}",
-            onward(r, "a new price names revision 0, or none".into())
+            "{target}'s price was cleared (revision {r}); a new price names revision 0, or none"
         )),
         (Some(r), Verb::Clear) => covers(format!(
             "{target}'s price was cleared (revision {r}): nothing to clear"
@@ -1096,13 +1062,11 @@ fn on_conflict(
             };
             let back = asked.read_back(annotations, target, Some(row.revision));
             let message = format!(
-                "{target} holds a value this build cannot read (revision {}: {}); {}, {}",
+                "{target} holds a value this build cannot read (revision {}: {}); \
+                 `if_revision` {} {does} it deliberately, {}",
                 row.revision,
                 row.fault,
-                onward(
-                    row.revision,
-                    format!("`if_revision` {} {does} it deliberately", row.revision)
-                ),
+                row.revision,
                 back.says("names it")
             );
             let message = Shows::ReadBack(message, back);
