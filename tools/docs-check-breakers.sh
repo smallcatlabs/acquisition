@@ -32,9 +32,10 @@ knob_test=crates/acquisition-daemon/src/tests/zz_breaker.rs
 # commit closes. A directory git emptied is made again, and removed.
 closed_brief=roadmap/briefs/process-537.md
 open_brief=roadmap/briefs/zz-breaker.md
+round_briefs=(roadmap/briefs/zz-breaker-{fixes,brief,fixes-2}.md)
 reviews=()
-for r in process-537{,-brief,-fixes,-fixes-2,-fixes2}-0000000 zz-breaker{,-brief,-fixes}-0000000 zz-breaker; do reviews+=("roadmap/reviews/$r.md"); done
-for f in "$closed_brief" "$open_brief" "${reviews[@]}" "$golden_breaker" "$knob_src" "$knob_test"; do
+for r in process-537{,-brief,-fixes}-0000000 zz-breaker{,-brief,-fixes}-0000000 zz-breaker{,-fixes-2-0000000,-0000000000}; do reviews+=("roadmap/reviews/$r.md"); done
+for f in "$closed_brief" "$open_brief" "${round_briefs[@]}" "${reviews[@]}" "$golden_breaker" "$knob_src" "$knob_test"; do
   if [[ -e $f ]]; then echo "refusing to start: $f exists, and the suite would delete it"; exit 2; fi
 done
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/acq-docs-breakers.XXXXXX")
@@ -47,7 +48,7 @@ restore() {
     cmp -s "$scratch/keep/$f" "$f" || { echo "RESTORE FAILED: $f"; exit 2; }
   done
   run_in=.
-  rm -f "$closed_brief" "$open_brief" "${reviews[@]}" "$golden_breaker" "$knob_src" "$knob_test"
+  rm -f "$closed_brief" "$open_brief" "${round_briefs[@]}" "${reviews[@]}" "$golden_breaker" "$knob_src" "$knob_test"
   rmdir roadmap/reviews 2>/dev/null || true
 }
 trap 'restore; rm -rf "$scratch"' EXIT
@@ -279,9 +280,14 @@ run_case 'an open step'"'"'s brief'                                  pass   'ok 
 for r in "${reviews[@]}"; do
   case $r in
     */process-537-*) run_case "a closed step's review, ${r##*/}"  refuse "$r: its step closed in 6d87ee6ed" paper "$r" ;;
-    */zz-breaker-*)  run_case "an open step's review, ${r##*/}"   pass   'ok      papers'         paper "$r" ;;
-    *)               run_case 'a review whose name holds no commit'  refuse "$r names no step"    paper "$r" ;;
+    */zz-breaker.md|*-0000000000.md)
+                     run_case "a name outside the grammar, ${r##*/}" refuse "$r names no step"    paper "$r" ;;
+    *-fixes-2-*)     run_case "a round with a number, ${r##*/}"   refuse "$r names the step \`zz-breaker-fixes-2\`" paper "$r" ;;
+    *)               run_case "an open step's review, ${r##*/}"   pass   'ok      papers'         paper "$r" ;;
   esac
+done
+for b in "${round_briefs[@]}"; do
+  run_case "a step named as a round, ${b##*/}"                   refuse "$b names the step"      paper "$b"
 done
 kept() {  # kept <issue> [paper]: the closed step's brief on the check's list, written or not
   python3 - "$closed_brief" "$1" <<'PY' && { [[ -z ${2-} ]] || paper "$2"; }
@@ -294,11 +300,34 @@ PY
 run_case 'a closed step'"'"'s brief kept for an open issue'          pass   'ok      papers'         kept 999999 "$closed_brief"
 run_case 'the same, its issue closed'                            refuse "$closed_brief was kept for #537, which 6d87ee6ed closes" kept 537 "$closed_brief"
 run_case 'a kept paper that is not in the tree'                  refuse "names $closed_brief, which is not in the tree" kept 999999
+# No step under review leaves no `roadmap/reviews/` in a fresh checkout.
+no_reviews() {
+  git clone -q "file://$PWD" "$scratch/bare" && cp tools/docs-check.sh "$scratch/bare/tools/" && run_in=$scratch/bare &&
+    git -C "$run_in" rm -rq --ignore-unmatch roadmap/reviews && sed -i.bak '/^    REVIEWS + /d' "$run_in/tools/docs-check.sh" && [[ ! -e $run_in/roadmap/reviews ]]
+}
+run_case 'a tree with no roadmap/reviews/'                       pass   'ok      papers'         no_reviews
 # History cut short: a closed step would look open, so nothing passes.
 shallow() {
   git clone -q --depth 1 "file://$PWD" "$scratch/shallow" && cp tools/docs-check.sh "$scratch/shallow/tools/" && run_in=$scratch/shallow
 }
 run_case 'a clone without the whole history'                     refuse 'PAPERS  this clone does not hold the whole history' shallow
+
+echo '== the cold-review skill lists a step'"'"'s reviews by the same grammar'
+# The skill's own line is run, its <step> filled in, in a repository of
+# these files, and in one with no `roadmap/reviews/`.
+line=$(sed -nE 's/^`(git ls-files roadmap\/reviews .*)`$/\1/p' .claude/skills/cold-review/SKILL.md)
+listing() {  # listing <name> <what it prints, one name a line> <file>...
+  local name=$1 want=$2 repo=$scratch/listing out; shift 2
+  rm -rf "$repo"; git init -q "$repo"
+  if (($#)); then mkdir -p "$repo/roadmap/reviews"; (cd "$repo/roadmap/reviews" && touch "$@" && git add .); fi
+  out=$(cd "$repo" && bash -c "${line//<step>/search-484}" 2>&1 | sed 's|^roadmap/reviews/||')
+  if [[ -n $line && $out == "$want" ]]; then printf 'ok      %s\n' "$name"; pass=$((pass+1))
+  else printf 'FAIL    %s: wanted\n%s\n        got\n%s\n' "$name" "$want" "$out"; failed=$((failed+1)); fi
+}
+ours=(search-484-0000001.md search-484-brief-0000002.md search-484-fixes-000000003.md)
+listing 'its three forms, and no other step'"'"'s or a saved prompt' "$(printf '%s\n' "${ours[@]}")" "${ours[@]}" \
+  search-484-doors-0000004.md search-484-doors-brief-0000005.md search-4840-0000006.md x-search-484-0000007.md search-484-0000001-prompt.md
+listing 'no roadmap/reviews/ is no review, and no error' ''
 
 echo
 printf '%d ok, %d failed\n' "$pass" "$failed"

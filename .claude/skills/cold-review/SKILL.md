@@ -11,14 +11,12 @@ how.
 
 ## 1. Count first
 
-Count each artifact apart, by the step's whole name:
+An open step's reviews stand in the tree, and this lists them:
 
-- a brief's reviews: `ls roadmap/reviews | grep '^<step>-brief-'`
-- a build's, with its fix rounds:
-  `ls roadmap/reviews | grep '^<step>-' | grep -v -e '-brief-'`
+`git ls-files roadmap/reviews | grep -E '/<step>(-fixes|-brief)?-[0-9a-f]{7,9}\.md$'`
 
-A closed step's are in history alone:
-`git log --diff-filter=A --name-only --format= -- 'roadmap/reviews/<step>-*'`.
+The `-brief-` ones are its brief's, the rest its build's with the fix
+rounds: count the two apart.
 
 Hold the count against C176 (the count of reviews) in
 `decisions/process.md` before launching: it says how many reviews
@@ -54,11 +52,9 @@ saved file's first line says so.
 ## 3. Save
 
 The answer is printed twice; save the copy after `tokens used`, whole,
-from its first line to its end, and nothing else:
-
-- a build: `roadmap/reviews/<step>-<sha>.md`
-- a fix round: `roadmap/reviews/<step>-fixes-<sha>.md`
-- a brief: `roadmap/reviews/<step>-brief-<sha>.md`
+from its first line to its end, and nothing else, under
+`roadmap/reviews/` (`mkdir -p` it), named by the grammar of papers in
+`tools/docs-check.sh`, check 9.
 
 Commit the file on its own, before the round that answers it: that
 commit is the one the step's close names in a `Review: <sha>` line. The

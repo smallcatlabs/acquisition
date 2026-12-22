@@ -441,10 +441,20 @@ printf '%s\n' "$stages"
 # A step's brief and its saved reviews stand until its close, whose commit
 # deletes them (C178, the close commit): kept, they filled a search for
 # an older ruling's id. A close is a commit whose message holds the line
-# `Step: <id>`. A brief's step is its file name, a review's is what stands
-# before `-<sha>`, and before the round where one is named, as the
-# cold-review skill writes them; a name that is neither is refused, since
-# its step could never be found closed.
+# `Step: <id>`.
+#
+# A paper's name gives its step, by one grammar, which the cold-review
+# skill counts and saves by:
+#
+#   <step>.md               a brief
+#   <step>-<hex>.md         the review of its build
+#   <step>-fixes-<hex>.md   the review of a fix round
+#   <step>-brief-<hex>.md   the review of its brief
+#
+# <hex> is the reviewed commit, 7 to 9 digits. A step's id never ends in
+# `-fixes` or `-brief`, numbered or not: the review of such a step's build
+# would read as another step's round. A name outside the grammar is
+# refused, since its step could never be found closed.
 #
 # KEPT holds what is no open step's own paper, or outlives its step: a
 # design that open issues are still to be built from, a draft that waits
@@ -487,15 +497,14 @@ for p in papers:
         if KEPT[p] in issues:
             bad.append(f"{p} was kept for #{KEPT[p]}, which {issues[KEPT[p]]} closes: delete it and its line in KEPT (tools/docs-check.sh); {CITE}")
         continue
-    if p.startswith(BRIEFS):
-        m = re.fullmatch(r"([^/]+)\.md", p[len(BRIEFS):])
-    else:
-        m = re.fullmatch(r"(([^/]+?)(?:-brief|-fixes(?:-?\d+)?)?)-[0-9a-f]{7,40}\.md", p[len(REVIEWS):])
+    m = re.fullmatch(r"roadmap/briefs/([^/]+)\.md|roadmap/reviews/([^/]+?)(?:-fixes|-brief)?-[0-9a-f]{7,9}\.md", p)
     if not m:
-        bad.append(f"{p} names no step: a brief is `<step>.md`, a review `<step>-<sha>.md`, `<step>-fixes-<sha>.md` or `<step>-brief-<sha>.md`")
+        bad.append(f"{p} names no step: a brief is `<step>.md`, a review `<step>-<hex>.md`, `<step>-fixes-<hex>.md` or `<step>-brief-<hex>.md`, <hex> 7 to 9 digits of the reviewed commit")
         continue
-    step = next((s for s in m.groups() if s in steps), None)
-    if step:
+    step = m[1] or m[2]
+    if re.search(r"-(fixes|brief)(-?\d+)?$", step):
+        bad.append(f"{p} names the step `{step}`, and a step's id never ends in `-fixes` or `-brief`, numbered or not: a review of its build would read as another step's round; give the step another id, or the review its step's name and one round word")
+    elif step in steps:
         bad.append(f"{p}: its step closed in {steps[step]} (`Step: {step}`): the close deletes it; {CITE}")
 bad += [f"KEPT (tools/docs-check.sh) names {p}, which is not in the tree: take its line out" for p in KEPT if p not in papers]
 print("\n".join("PAPERS  " + b for b in bad) if bad

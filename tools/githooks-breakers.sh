@@ -165,7 +165,7 @@ STEP="${nl}${nl}Step: a-step"
 
 echo '== a step'"'"'s close names its saved reviews, or why it has none'
 close_case 'a review saved earlier'                       landed  "Review: \$saved$STEP"
-close_case 'a review since deleted from the tree'         landed  "Review: \$saved$STEP" '' 'git rm -q roadmap/reviews/other-name.md && git commit -qm "$m"'
+close_case 'a review since deleted from the tree'         landed  "Review: \$saved$STEP" '' 'git rm -q roadmap/reviews/other-name.md && [[ ! -e roadmap/reviews ]] && git commit -qm "$m"'
 close_case 'a reason for no review'                       landed  "No review: documents alone.$STEP"
 close_case 'no Step: line, a review of nothing named'     landed  'Review: nothing'
 close_case 'an amend that keeps its review'               landed  "Review: \$saved$STEP" '' 'git commit -qm "$m" && git commit -q --amend --no-edit --date=now'
@@ -298,6 +298,7 @@ check_case 'a history git cannot read'                     unread   "echo x >>f 
 TREE_CLOSE='c=$(git commit-tree -p HEAD -m "close: a step" -m "$line" -m "Step: a-step" "HEAD^{tree}") && "$CHECK"'
 check_case 'a close by commit-tree naming no review'       unnamed  "line=reviewed && $TREE_CLOSE HEAD \$c"
 check_case 'a close by commit-tree naming its review'      clean    "$SAVE && line=\"Review: \$(git rev-parse HEAD)\" && $TREE_CLOSE HEAD \$c"
+check_case 'a close whose review'"'"'s directory is gone'     clean    "$SAVE && line=\"Review: \$(git rev-parse HEAD)\" && git rm -rq roadmap/reviews && git commit -qm gone && [[ ! -e roadmap/reviews ]] && $TREE_CLOSE HEAD \$c"
 check_case 'a close naming itself, by an amend'            unnamed  "$SAVE && git commit -q --amend -m \"close: a step${nl}${nl}Review: \$(git rev-parse HEAD)$STEP\" && \"\$CHECK\" HEAD~1 HEAD"
 check_case 'before is zeros: older closes are not read'    clean    "line=reviewed && $TREE_CLOSE 0000000000000000000000000000000000000000 \$c"
 
