@@ -3649,7 +3649,7 @@ fn a_finders_ask_that_fails_says_so_in_place_of_the_entries_before_it() {
     ));
     assert_eq!(listed(&mut page, LONE_FINDER).0, li);
     let list = format!("{LONE_FINDER}.querySelector('[role=listbox]')");
-    let says = |page: &mut Page, words: &Value| {
+    let says = |page: &mut Page, words: &str| {
         page.cdp.until(&format!("{list}.textContent === {words}"));
         assert_eq!(
             page.cdp.eval(&format!(
@@ -3664,10 +3664,7 @@ fn a_finders_ask_that_fails_says_so_in_place_of_the_entries_before_it() {
     page.cdp.keys("f");
     let held = page.cdp.held();
     page.cdp.fail(&held, "ConnectionReset");
-    says(
-        &mut page,
-        &json!("The window's program is not answering: it may have been stopped."),
-    );
+    says(&mut page, "Asker.NOT_ANSWERING");
     page.cdp.hold_no_more();
     page.cdp.keys("\r");
     page.cdp.keys("e");
@@ -3682,11 +3679,12 @@ fn a_finders_ask_that_fails_says_so_in_place_of_the_entries_before_it() {
     page.expects_wrong("400");
     page.cdp.eval(
         "(() => { const sent = window.fetch; window.fetch = (route, made) => { \
+           if (String(route) !== 'find') return sent(route, made); \
            window.fetch = sent; return sent(route, { ...made, body: 'spoiled' }); }; })()",
     );
     page.cdp.keys(" ");
     let refusal: Value = serde_json::from_str(&desk.post("find", "spoiled").body).expect("JSON");
-    says(&mut page, &refusal["words"]);
+    says(&mut page, &refusal["words"].to_string());
 }
 
 /// A click on Update is the only act a refresh needs: over a logged-in

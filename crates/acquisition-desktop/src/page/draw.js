@@ -53,8 +53,14 @@
 
 const Drawer = (() => {
   const $ = (id) => document.getElementById(id);
+  // the most characters a box a person types or pastes in takes: far above
+  // any query written by hand, and far below the 2 MiB past which the
+  // listener refuses a request before the program reads it, whose answer
+  // would then be none of the program's
+  const TYPED = 20000;
   const make = (tag, className, text) => {
     const el = document.createElement(tag);
+    if (tag === 'input' || tag === 'textarea') el.maxLength = TYPED;
     if (className) el.className = className;
     if (text !== undefined && text !== null) el.textContent = text;
     return el;
