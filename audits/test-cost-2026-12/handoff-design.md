@@ -64,8 +64,8 @@ MCP, window, desktop and verbs crates now compile 528 lines where they
 compiled 515, and search compiles 373 it did not. The table left Rust;
 the cost of the include did not.
 
-Times are not here: `tools/trial-times.sh 1525452b3 4d98ae32a` measures
-them, alone on the machine.
+Times were measured afterwards by `tools/trial-times.sh 1525452b3
+4d98ae32a`, alone on the machine: the design note's section 11.
 
 ## Each reader's rule
 
@@ -296,6 +296,7 @@ this file and the design note are its evidence.
   under `~/.cache/acq-investigation/worlds-trial/`. The design note
   quotes two of them. They are gone if that directory is cleared.
 
-**Times.** Not yet measured when the note was written. Its section 11
-has the table they go in, and says which of its conclusions they could
-change.
+**Times.** Measured on 2026-12-22, after the note was written, and in
+its section 11: a row edit goes from 2.3 s to 0.2 s in search and from
+1.0 s to 0.2 s in the CLI, and nothing else moves. Time is not the
+case for case files; lines are.

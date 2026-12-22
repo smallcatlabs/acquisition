@@ -362,36 +362,53 @@ So I draw nothing from them about the CLI's other 295.
 - **By my reading of the runner, not run:** `$ acq --json …` would be
   recorded, where the harness's own `run` refuses to record JSON.
 
-## 11. Times: not yet measured
+## 11. Times
 
 ```sh
 audits/test-cost-2026-12/tools/trial-times.sh 1525452b3 4d98ae32a
 ```
 
-Run alone on the machine. For each crate, before and after: one edit
-of each kind up to a rebuilt test program, and the trial's tests run.
+Measured on 2026-12-22 by the session that ordered the trial, alone on
+the workstation (24 cores), after this note was written. For each
+crate, before and after: one edit of each kind up to a rebuilt test
+program, and the trial's tests run. Each figure is the median of five
+runs, in seconds; no run was more than 0.06 s from its median
+(`data/worlds-trial/times.txt` has every run).
 
 | crate | what | before | after |
 | --- | --- | ---: | ---: |
-| search | a row edited | | |
-| search | another test file edited | | |
-| search | product code edited | | |
-| search | the trial's tests run | | |
-| CLI | a row edited | | |
-| CLI | another test file edited | | |
-| CLI | product code edited | | |
-| CLI | the trial's tests run | | |
+| search | a row edited | 2.32 | 0.22 |
+| search | another test file edited | 2.30 | 2.31 |
+| search | product code edited | 5.91 | 5.93 |
+| search | the trial's tests run | 0.39 | 0.49 |
+| CLI | a row edited | 1.01 | 0.22 |
+| CLI | another test file edited | 1.01 | 1.00 |
+| CLI | product code edited | 1.91 | 1.91 |
+| CLI | the trial's tests run | 0.31 | 0.32 |
 
-**Mine:** what depends on them.
+What they say, against what the note above made depend on them:
 
-- **Nothing in section 1 about search.** After, a row edit compiles
-  nothing, by construction; the figure says how much that saves.
+- **Time is not the case for case files.** A row edit compiles nothing
+  after, as built: 0.22 s is cargo finding nothing to do. But the edit
+  it replaces cost 2.3 s in search and 1.0 s in the CLI. Two seconds
+  an edit is saved in search and under one in the CLI. Section 1's
+  recommendation for search rests on its lines and its faults caught,
+  and the times neither add to it nor take from it.
 - **"Compiling the reader in more crates costs nothing visible"**
-  (section 3) is refuted if "another test file edited" is slower after
-  than before, beyond the spread of the runs.
-- **The CLI.** If a row edit costs many seconds before and about none
-  after, that is the best case there is for CLI case files, and I
-  would bring a second CLI trial forward.
+  (section 3) stands: another test file edited costs the same before
+  and after in both crates, inside the spread of the runs.
+- **The CLI.** Section 1 would bring a second CLI trial forward if a
+  case file saved most of what editing a CLI test costs today. In
+  proportion it does (0.8 s of 1.0 s); in seconds there is nothing to
+  save, so this does not bring one forward. The count by script of
+  plain commands over a written world is the condition left.
+- **Search's tests run a tenth of a second slower** after (0.39 s to
+  0.49 s), the price of reading the worlds and cases when the tests
+  start. The CLI's do not move.
+
+These are the edit loop on a warm tree. They say nothing of a cold
+build or of the gate's whole test stage, which the trial did not
+measure.
 
 ## 12. Figures
 
