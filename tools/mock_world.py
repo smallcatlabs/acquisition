@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """mock_world.py: a mock world's environment, and the mock's scripted login.
 
-    python3 -I tools/mock_world.py run WORLD -- COMMAND...
-        COMMAND in the mock world whose directory is WORLD: its
-        environment is the caller's without a variable the definition
-        clears, whatever left it, and with the world's own. Its streams
-        and its exit are the command's
-    lines=$(python3 -I tools/mock_world.py env WORLD) || exit 1; eval "$lines"
+    python3 -I tools/mock_world.py run SCRATCH -- COMMAND...
+        COMMAND in the mock world made under the directory SCRATCH (its
+        store is SCRATCH/store, its logs SCRATCH/logs): its environment
+        is the caller's without a variable the definition clears,
+        whatever left it, and with the world's own. Its streams and its
+        exit are the command's
+    lines=$(python3 -I tools/mock_world.py env SCRATCH) || exit 1; eval "$lines"
         the same for a shell that needs the variables itself. Never
         `eval` of the command in place: a failed one is an empty answer,
         and the shell goes on in the world it was in
@@ -23,14 +24,20 @@
         line: the live drivers refuse one, and clear nothing for it
 
 `run`, `env` and `leftovers` run or print nothing where the definition
-cannot be read whole. `login` and `approve` do not read it: they act in the
+cannot be read. `login` and `approve` do not read it: they act in the
 environment they are given.
-The definition is `mock-world.txt`, beside this file, read here and by the
-tests' harness; nothing else lists it (`tools/arch-check.sh`, check 19). A
-Python tool imports this module, starts its programs with `env(world)` and
-logs in through `ask_login`, which runs the command above.
-`tools/mock_world_test.py` holds what is promised here.
+The definition is `mock-world.json`, beside this file, read here and by the
+tests' harness; nothing else lists it (`tools/arch-check.sh`, check 19).
+`clear` is the prefixes: every variable the caller's environment holds
+under one is cleared, whatever it is. Then `set` is assigned as written,
+and `under_scratch` names the paths under the scratch directory. What one
+use needs beyond these (no daemon, an idle time) is that use's, set over
+them. A Python tool imports this module, starts its programs with
+`env(scratch)` and logs in through `ask_login`, which runs the command
+above. `tools/mock_world_test.py` holds what is promised here of the world,
+and `tools/mock_login_test.py` of the login.
 """
+import json
 import os
 import re
 import shlex
@@ -42,35 +49,28 @@ import time
 import urllib.parse
 import urllib.request
 
-DEFINITION = os.path.join(os.path.dirname(os.path.abspath(__file__)), "mock-world.txt")
+DEFINITION = os.path.join(os.path.dirname(os.path.abspath(__file__)), "mock-world.json")
 # Under a cleared prefix and no redirection of a run: the daemon's signing
 # identity, and what the gate and the tests read.
 LIVE_KEEPS = ("ACQ_CODESIGN_IDENTITY", "ACQ_CLONES", "ACQ_TEST_BROWSER")
 
 
 def definition():
-    """The prefixes cleared, and the (name, value) pairs set, as written.
-    Refused outside the grammar its own header states."""
-    with open(DEFINITION, encoding="utf-8", newline="\n") as f:
-        lines = [line.strip(" \t\r\n") for line in f]
-    lines = [line for line in lines if line and not line.startswith("#")]
-    if not lines or lines.pop() != f"END {len(lines)}":
-        raise ValueError(f"{DEFINITION}: it does not end with `END` and the number of its lines, so it is not whole; restore it")
-    for line in lines:
-        if not re.fullmatch(r"[A-Z0-9_]+(\*|=[!-)+-~]*)", line):
-            raise ValueError(f"{DEFINITION}: `{line}` is neither NAME* nor NAME=VALUE, as its header says them; restore it")
-    cleared = tuple(line[:-1] for line in lines if line.endswith("*"))
-    pairs = [tuple(line.split("=", 1)) for line in lines if "=" in line]
-    if not cleared or not pairs:
-        raise ValueError(f"{DEFINITION}: it clears nothing or sets nothing; restore it")
-    return cleared, pairs
+    """The prefixes cleared, the values set, and the paths under the scratch
+    directory. Refused where the file is not JSON or lacks a key."""
+    try:
+        with open(DEFINITION, encoding="utf-8") as f:
+            read = json.load(f)
+        return tuple(read["clear"]), read["set"], read["under_scratch"]
+    except (ValueError, KeyError) as e:
+        raise ValueError(f"{DEFINITION}: {e!r}; restore it") from e
 
 
-def values(world):
-    """The variables that name the mock world at the directory `world`."""
-    world, at = os.path.abspath(world), "{world}/"
-    return {name: os.path.join(world, value[len(at):]) if value.startswith(at) else value
-            for name, value in definition()[1]}
+def values(scratch):
+    """The variables that name the mock world under the directory `scratch`."""
+    _, plain, under = definition()
+    scratch = os.path.abspath(scratch)
+    return {**plain, **{name: os.path.join(scratch, path) for name, path in under.items()}}
 
 
 def cleared(environ=None):
@@ -79,10 +79,10 @@ def cleared(environ=None):
     return {k: v for k, v in (os.environ if environ is None else environ).items() if not k.startswith(prefixes)}
 
 
-def env(world, **more):
-    """The whole environment of a program of the mock world at `world`:
+def env(scratch, **more):
+    """The whole environment of a program of the mock world under `scratch`:
     the caller's, cleared, then the world's, then `more`."""
-    return {**cleared(), **values(world), **more}
+    return {**cleared(), **values(scratch), **more}
 
 
 def leftovers(environ=None):
@@ -92,7 +92,7 @@ def leftovers(environ=None):
     return sorted(set(environ) - set(cleared(environ)) - set(LIVE_KEEPS))
 
 
-def shell(world):
+def shell(scratch):
     """`env` as lines a POSIX shell evaluates in place. A name that is no
     identifier is refused: no shell can unset it, and in a line it would
     be read as a command."""
@@ -102,7 +102,7 @@ def shell(world):
             raise ValueError(f"the variable {name!r} is set, and no shell can unset a name like it; "
                              "`run` starts a command without it")
     lines = [f"unset {' '.join(gone)}"] if gone else []
-    return lines + [f"export {k}={shlex.quote(v)}" for k, v in values(world).items()]
+    return lines + [f"export {k}={shlex.quote(v)}" for k, v in values(scratch).items()]
 
 
 # ---- the scripted login --------------------------------------------------------
@@ -247,10 +247,10 @@ def main(args):
         if args[:1] == ["env"] and len(args) == 2 and args[1]:
             print("\n".join(shell(args[1])))
         elif args[:1] == ["run"] and len(args) > 3 and args[1] and args[2] == "--":
-            world = env(args[1])
+            environ = env(args[1])
             if hasattr(signal, "SIGPIPE"):
                 signal.signal(signal.SIGPIPE, signal.SIG_DFL)  # Python's own setting, which the command would inherit
-            os.execvpe(args[3], args[3:], world)
+            os.execvpe(args[3], args[3:], environ)
         elif args == ["leftovers"]:
             for name in leftovers():
                 print(name)

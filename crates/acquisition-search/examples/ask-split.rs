@@ -27,8 +27,8 @@
 //! Never in the gate; run alone on the machine (C185).
 //!
 //! ```sh
-//! cargo run --release -p acquisition-search --example ask-split -- "$WORLD/store"
-//! cargo run --release -p acquisition-search --example ask-split -- "$WORLD/store" 1
+//! cargo run --release -p acquisition-search --example ask-split -- "$SCRATCH/store"
+//! cargo run --release -p acquisition-search --example ask-split -- "$SCRATCH/store" 1
 //! ```
 // A measurement asks the crate as a caller does, outside the tests' door
 // (the crate's `clippy.toml`).

@@ -12,7 +12,7 @@ usage (WORLD and BIN as seat.py takes them; the world is made by `seat.py WORLD 
   seat-mcp.py WORLD BIN debrief [--new]                     the same, to WORLD/DEBRIEF.md
 
 Every call is a row of WORLD/calls.csv and a file under WORLD/calls/. The world is set here and nowhere
-else: a mock world under WORLD (mock_world.py, beside this door in a world and in the repository's tools/)
+else: a mock world made under WORLD (mock_world.py, beside this door in a world and in the repository's tools/)
 with no daemon (ACQ_NO_SPAWN=1: a tool that wants one says so). One server process per call; a request is
 whole, so nothing is held between.
 One deadline (--timeout, 300 s) covers a call whole, the request's write included; a server that does not

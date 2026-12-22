@@ -14,7 +14,7 @@ own store.
   `runs/desktop-window/pristine`) under the work folder (default
   `runs/desktop-window/work`, emptied first), `acq-desktop --no-window
   --account 'GERWARIC#7694' --league Standard` over it (default program
-  `target/release/acq-desktop`) in the mock world of the work folder
+  `target/release/acq-desktop`) in the mock world made under the work folder
   (`tools/mock_world.py`) with no daemon, and headless Chrome
   (`ACQ_TEST_BROWSER`, else the Mac's Chrome) at 1280 x 720 on a profile in the work folder. It plays
   the four scenarios as trusted input through the debugging protocol and
@@ -648,7 +648,7 @@ def free_port():
 
 def clone(pristine, work):
     """A fresh clone of the pristine copy's store as the store of the mock
-    world at `work`, by `cp -cR`: the pristine copy itself is never opened
+    world under `work`, by `cp -cR`: the pristine copy itself is never opened
     by a program."""
     shutil.rmtree(work, ignore_errors=True)
     os.makedirs(work)

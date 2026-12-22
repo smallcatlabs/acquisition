@@ -84,6 +84,13 @@ jobs:
         if: ${{ !cancelled() }}
         run: python3 -I tools/tracer-verify.py --self-test
 
+      # The mock's scripted login, against a fake `acq` and a fake mock: no
+      # daemon, no build. Here and not in the architecture check, which
+      # its deadlines would slow at every run.
+      - name: The mock login's own test
+        if: ${{ !cancelled() }}
+        run: python3 -I tools/mock_login_test.py
+
       - name: The docs check's breakers
         if: ${{ !cancelled() }}
         run: tools/docs-check-breakers.sh

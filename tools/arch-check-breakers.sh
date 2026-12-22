@@ -96,7 +96,7 @@ files=(Cargo.toml Cargo.lock crates/acquisition-plan/Cargo.toml crates/acquisiti
        crates/acquisition-transport/Cargo.toml crates/acquisition-daemon/src/ratelimit/choke.rs crates/acquisition-daemon/src/daemon.rs
        .cargo/mutants.toml crates/acquisition-pacing/src/limiter.rs crates/acquisition-pacing/Cargo.toml crates/acquisition-loopback/Cargo.toml
        crates/acquisition-window/Cargo.toml crates/acquisition-desktop/Cargo.toml crates/acquisition-cli/src/main.rs
-       crates/acquisition-mcp/src/main.rs crates/acquisition-desktop/src/main.rs tools/mock-world.txt tools/window-bar.py)
+       crates/acquisition-mcp/src/main.rs crates/acquisition-desktop/src/main.rs tools/mock-world.json tools/window-bar.py)
 for f in "${files[@]}"; do mkdir -p "$scratch/keep/$(dirname "$f")"; cp "$f" "$scratch/keep/$f"; done
 restore() {
   local f
@@ -657,8 +657,8 @@ run_case 'a file named like the tracer rung'"'"'s'               refuse "$HAND" 
 run_case 'a shell that evaluates whatever the generator answers' refuse 'evaluates a failed answer' words .claude/skills/mock-session/zz_breaker.md 'eval "$(python3 -I tools/mock_world.py env W)"\n'
 run_case 'a skill lists the exports again'                       refuse "$HAND" words .claude/skills/mock-session/zz_breaker.md 'export ACQ_PROVIDER=mock\n'
 run_case 'a tool that names the real provider'                   pass   'ok      mock world' words tools/zz_breaker.py 'env.update(ACQ_PROVIDER="ggg")\n'
-run_case 'the definition clears no knob by prefix'               refuse "$LEAK" drift tools/mock-world.txt $'\nACQ_*\n' $'\nZZ_*\n'
-run_case 'the definition has lost a line'                        refuse "$LEAK" drift tools/mock-world.txt $'\nACQ_NO_KEYRING=1\n' $'\n'
+run_case 'the definition clears no knob by prefix'               refuse "$LEAK" drift tools/mock-world.json '["ACQ_", ' '["ZZ_", '
+run_case 'the definition has lost a value'                       refuse "$LEAK" drift tools/mock-world.json ', "ACQ_NO_KEYRING": "1"' ''
 run_case 'a tool hands on the caller'"'"'s environment whole'    refuse "$LEAK" drift tools/window-bar.py 'env=mock_world.env(work, ACQ_NO_SPAWN="1")' 'env=dict(os.environ, **mock_world.values(work))'
 
 echo

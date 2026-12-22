@@ -43,8 +43,8 @@ is seeded and its input is fixed, so a size is one world on every machine
 and at every commit.
 
 Every `acq` it starts is in a mock world and reaches no daemon (C88, a
-released build's default is the real provider): the one at
-`worlds/w<n>`, as `tools/mock_world.py` makes its environment, so none of
+released build's default is the real provider): the one made
+under `worlds/w<n>`, as `tools/mock_world.py` makes its environment, so none of
 the caller's own knobs reaches it, nor any that `acq`'s allocator would
 read (C213).
 

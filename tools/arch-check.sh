@@ -103,15 +103,16 @@
 #      allocates through it, and that no other program declares one.
 #
 #  19. A mock world's environment has one definition (C88, C122):
-#      `tools/mock-world.txt`, read by `tools/mock_world.py` and by the
+#      `tools/mock-world.json`, read by `tools/mock_world.py` and by the
 #      tests' harness. Under `tools/` and `.claude/skills/` nothing else
 #      names the mock provider or turns the keyring off for a program it
 #      starts, but the tracer rung's two scripts, whose rehearsal keeps its
 #      login in the keyring as a live run does, and the preflight's
-#      breakers, which stage the knob to see it refused; no shell evaluates the
-#      generated lines without reading whether there are any; and `tools/mock_world_test.py` passes:
-#      no variable the caller's shell holds under a cleared prefix reaches
-#      a program started through it.
+#      breakers, which stage the knob to see it refused, and the world's
+#      own test, which writes the values out; no shell evaluates the
+#      generated lines without reading whether there are any; and
+#      `tools/mock_world_test.py` passes: no variable the caller's shell
+#      holds under a cleared prefix reaches a program started through it.
 #
 # Exit 1 on any failure; the report names each offender.
 set -euo pipefail
@@ -1396,14 +1397,14 @@ fi
 # refused with it, and none of these files needs one. The provider's is
 # refused where `mock` follows. A name built from pieces, or set by a
 # command that takes it as a word (`printf -v`, `read`), is not read.
-# Left out by path: the definition, this check's own cases, the tracer
-# rung's two scripts and the preflight's breakers.
+# Left out by path: the definition, its test, this check's own cases, the
+# tracer rung's two scripts and the preflight's breakers.
 hand_set=$(grep -rnIE \
   "ACQ_(NO_KEYRING[\"']?\]?[[:space:]]*(\+?=|[:,])|PROVIDER[\"']?\]?[[:space:]]*(\+?=|[:,])=?[[:space:]]*[\"']?mock)" \
   tools .claude/skills 2>/dev/null |
-  grep -vE '^tools/(mock-world\.txt|arch-check-breakers\.sh|tracer-rung\.sh|tracer-rung-breakers\.sh|preflight-breakers\.sh):' | LC_ALL=C sort || true)
+  grep -vE '^tools/(mock-world\.json|mock_world_test\.py|arch-check-breakers\.sh|tracer-rung\.sh|tracer-rung-breakers\.sh|preflight-breakers\.sh):' | LC_ALL=C sort || true)
 if [[ -n $hand_set ]]; then
-  echo "WORLD   a mock world's variables are set by hand; \`tools/mock_world.py\` gives a program or a shell the whole environment, from \`tools/mock-world.txt\`:"
+  echo "WORLD   a mock world's variables are set by hand; \`tools/mock_world.py\` gives a program or a shell the whole environment, from \`tools/mock-world.json\`:"
   printf '%s\n' "$hand_set" | cut -c1-160 | sed 's/^/          /'
   fail=1
 fi

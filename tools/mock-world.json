@@ -1,0 +1,5 @@
+{
+  "clear": ["ACQ_", "MIMALLOC_"],
+  "set": {"ACQ_PROVIDER": "mock", "ACQ_NO_KEYRING": "1"},
+  "under_scratch": {"ACQ_STORE_DIR": "store", "ACQ_LOG_DIR": "logs"}
+}

@@ -15,7 +15,7 @@ usage (WORLD is the world's root, BIN the directory holding the binaries it runs
   seat.py WORLD BIN debrief [--new]       the same, to WORLD/DEBRIEF.md
   seat.py WORLD BIN teardown              stop the world's daemon, if it has one, and remove the world's store
 
-The world is a mock world under WORLD (mock_world.py, which setup puts beside the door), with no daemon
+The world is a mock world made under WORLD (mock_world.py and mock-world.json, which setup puts beside the door), with no daemon
 unless setup said --daemon (ACQ_NO_SPAWN=1 on every command). Nothing here can reach GGG or write the owner's store: `setup --facts` reads the owner's files once, through sqlite's online backup,
 and setup records the world in WORLD/world.json with the sha256 of every file in BIN. Every `run` is a row
 of WORLD/calls.csv and a file under WORLD/calls/. Output is printed whole up to SHOWN bytes; past that its

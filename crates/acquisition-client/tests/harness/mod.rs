@@ -37,7 +37,7 @@
 mod diff;
 mod temp;
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::ffi::OsString;
 use std::io::{BufRead as _, Read as _, Write as _};
 use std::path::{Path, PathBuf};
@@ -183,78 +183,34 @@ pub fn scratch_tmp(base: &Path) -> PathBuf {
 // ---- the isolation list -------------------------------------------------
 
 /// What every mock world's programs start with, the tools' and a
-/// session's as much as a test's: the names it clears by prefix, and the
-/// values it sets, as the file itself says.
-const MOCK_WORLD: &str = include_str!("../../../../tools/mock-world.txt");
-
-/// The lines of `text`, a definition's, that clear a prefix or set a
-/// value. Refused, as `tools/mock_world.py` refuses it, outside the
-/// grammar the file's own header states.
-pub fn definition(text: &str) -> Result<Vec<&str>, String> {
-    let mut lines: Vec<&str> = text
-        .lines()
-        .map(|line| line.trim_matches([' ', '\t', '\r', '\n']))
-        .filter(|line| !line.is_empty() && !line.starts_with('#'))
-        .collect();
-    let last = lines.pop();
-    if last != Some(format!("END {}", lines.len()).as_str()) {
-        return Err(
-            "it does not end with `END` and the number of its lines, so it is not whole".into(),
-        );
-    }
-    let (mut clears, mut sets) = (false, false);
-    for line in &lines {
-        let (name, value) = match line.strip_suffix('*') {
-            Some(prefix) => (prefix, None),
-            None => match line.split_once('=') {
-                Some((name, value)) => (name, Some(value)),
-                None => ("", None),
-            },
-        };
-        let named = !name.is_empty()
-            && name
-                .bytes()
-                .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_');
-        let valued = value
-            .unwrap_or("")
-            .bytes()
-            .all(|b| b.is_ascii_graphic() && b != b'*');
-        if !named || !valued {
-            return Err(format!("`{line}` is neither NAME* nor NAME=VALUE"));
-        }
-        clears |= value.is_none();
-        sets |= value.is_some();
-    }
-    if !clears || !sets {
-        return Err("it clears nothing or sets nothing".into());
-    }
-    Ok(lines)
-}
+/// session's as much as a test's: the prefixes it clears, the values it
+/// sets, and the paths it names under the scratch directory
+/// (`tools/mock_world.py`, the tools' reader, says each).
+const MOCK_WORLD: &str = include_str!("../../../../tools/mock-world.json");
 
 /// The world's part of [`isolation`], from [`MOCK_WORLD`]: each variable
 /// this process holds under a cleared prefix removed (`None`), then the
-/// world at `world` named. A definition that is not whole fails the first
-/// test that asks; one that is missing fails the build.
-fn world_part(world: &Path) -> Vec<(OsString, Option<OsString>)> {
-    let lines = definition(MOCK_WORLD).unwrap_or_else(|e| panic!("tools/mock-world.txt: {e}"));
-    let mut list: Vec<(OsString, Option<OsString>)> = std::env::vars_os()
-        .map(|(key, _)| key)
-        .filter(|key| {
-            let key = key.to_string_lossy();
-            lines
-                .iter()
-                .filter_map(|line| line.strip_suffix('*'))
-                .any(|prefix| key.starts_with(prefix))
-        })
-        .map(|key| (key, None))
-        .collect();
-    for (key, value) in lines.iter().filter_map(|line| line.split_once('=')) {
-        let value = match value.strip_prefix("{world}/") {
-            Some(under) => world.join(under).into_os_string(),
-            None => value.into(),
-        };
-        list.push((key.into(), Some(value)));
-    }
+/// world under `scratch` named. A definition that is not JSON or lacks a
+/// key fails the first test that asks; one that is missing fails the
+/// build.
+fn world_part(scratch: &Path) -> Vec<(OsString, Option<OsString>)> {
+    let whole = "tools/mock-world.json is JSON with the keys clear, set and under_scratch";
+    let mut read: Value = serde_json::from_str(MOCK_WORLD).expect(whole);
+    let clear: Vec<String> = serde_json::from_value(read["clear"].take()).expect(whole);
+    let set: BTreeMap<String, String> = serde_json::from_value(read["set"].take()).expect(whole);
+    let under: BTreeMap<String, String> =
+        serde_json::from_value(read["under_scratch"].take()).expect(whole);
+    let cleared = std::env::vars_os().map(|(key, _)| key).filter(|key| {
+        let key = key.to_string_lossy();
+        clear.iter().any(|prefix| key.starts_with(prefix))
+    });
+    let mut list: Vec<(OsString, Option<OsString>)> = cleared.map(|key| (key, None)).collect();
+    list.extend(set.into_iter().map(|(k, v)| (k.into(), Some(v.into()))));
+    list.extend(
+        under
+            .into_iter()
+            .map(|(k, path)| (k.into(), Some(scratch.join(path).into_os_string()))),
+    );
     list
 }
 

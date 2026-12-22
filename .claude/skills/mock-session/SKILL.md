@@ -27,7 +27,7 @@ directory of the session's own, never the tree's shared
 `target/dev-world`. `run` starts the command in the mock world there and
 in no other: no `ACQ_*` or `MIMALLOC_*` of the caller's reaches it,
 whatever left it, and the mock provider, no keyring, and the world's
-store and logs are named (`tools/mock-world.txt`, which says all of it).
+store and logs are named (`tools/mock-world.json`, which says all of it).
 Where the definition cannot be read it runs nothing. The examples below
 write `in_world` for it:
 
@@ -39,8 +39,7 @@ A knob of one command's own goes after the `--`, by `env`: `in_world env
 ACQ_NO_SPAWN=1 ./target/debug/acq accounts`. A script that needs the
 variables in its own shell takes the lines first and stops without them:
 `lines=$(python3 -I tools/mock_world.py env <scratch>) || exit 1; eval
-"$lines"` (`tools/release-smoke.sh` does; on Windows too, where it now
-needs `python3`). `tools/arch-check.sh` refuses a tool or a skill that
+"$lines"` (`tools/release-smoke.sh` does, and needs Python 3 for it). `tools/arch-check.sh` refuses a tool or a skill that
 lists the variables by hand.
 
 ## Read work: a seeded world, no daemon
