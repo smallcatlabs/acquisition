@@ -102,6 +102,15 @@
 #      links the crate; this holds that each program that links it
 #      allocates through it, and that no other program declares one.
 #
+#  19. A mock world's environment has one definition (C88, C122):
+#      `tools/mock-world.txt`, read by `tools/mock_world.py` and by the
+#      tests' harness. Under `tools/` and `.claude/skills/` nothing else
+#      names the mock provider or turns the keyring off for a program it
+#      starts, but the tracer rung, whose rehearsal keeps its login in the
+#      keyring as a live run does; and `tools/mock_world_test.py` passes:
+#      no variable the caller's shell holds under a cleared prefix reaches
+#      a program started through it.
+#
 # Exit 1 on any failure; the report names each offender.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -1371,6 +1380,27 @@ if [[ -n $alloc_bad ]]; then
   fail=1
 else
   printf 'ok      %-13s the three programs that hold a corpus declare an allocator, mimalloc, and no other does (C213)\n' 'allocator'
+fi
+
+# ---- 19. a mock world's environment has one definition ------------------
+# The names are matched where they are set, however a shell, a Python
+# mapping or a skill's prose spells it: a copy kept by hand clears what
+# its author thought of, and a knob left in the caller's shell reaches
+# the programs it starts.
+hand_set=$(grep -rnIE --exclude=mock-world.txt --exclude='*tracer-rung*.sh' --exclude=arch-check-breakers.sh \
+  "ACQ_PROVIDER[\"']?\]?[[:space:]]*[=:,][[:space:]]*[\"']?mock|ACQ_NO_KEYRING[\"']?\]?[[:space:]]*[=:,][[:space:]]*[\"']?1" \
+  tools .claude/skills 2>/dev/null | LC_ALL=C sort || true)
+if [[ -n $hand_set ]]; then
+  echo "WORLD   a mock world's variables are set by hand; \`tools/mock_world.py\` gives a program or a shell the whole environment, from \`tools/mock-world.txt\`:"
+  printf '%s\n' "$hand_set" | cut -c1-160 | sed 's/^/          /'
+  fail=1
+fi
+if ! told=$(python3 -I tools/mock_world_test.py 2>&1); then
+  echo "WORLD   the mock world's own test fails (\`python3 -I tools/mock_world_test.py\`):"
+  grep -v ': ok: ' <<<"$told" | sed 's/^/          /'
+  fail=1
+elif [[ -z $hand_set ]]; then
+  printf 'ok      %-13s one definition of a mock world, and no leftover reaches a program of one (C88, C122)\n' 'mock world'
 fi
 
 exit $fail

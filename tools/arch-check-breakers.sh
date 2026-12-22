@@ -52,7 +52,10 @@
 # line). Check 18's cases take the allocator's declaration from the CLI
 # and from the window, give the MCP server the system's, and declare one
 # in the daemon, a second in a program and one in an example; a comment
-# that names the attribute passes. The TLS stack's cases (§5, C169)
+# that names the attribute passes. Check 19's cases set a mock world's
+# variables by hand in a tool and in a skill, take a cleared prefix from
+# the definition, and give a tool's program the caller's environment
+# whole. The TLS stack's cases (§5, C169)
 # give the one client another stack by each way the check reads: a
 # feature added to the transport's reqwest line or dropped from it, the
 # daemon's dev line alone moved, the native backend or the native roots
@@ -77,7 +80,7 @@ owned=(crates/acquisition-helper crates/acquisition-client/src/zz_breaker.rs cra
        crates/acquisition-daemon/src/zz_breaker.rs crates/acquisition-transport/src/zz_breaker.rs
        crates/acquisition-store/examples/zz_breaker.rs crates/acquisition-daemon/src/daemon/tests/zz_breaker.rs
        crates/acquisition-window/src/zz_breaker.rs crates/acquisition-desktop/src/zz_breaker.rs
-       crates/acquisition-search/examples/zz_breaker.rs)
+       crates/acquisition-search/examples/zz_breaker.rs tools/zz_breaker.py .claude/skills/mock-session/zz_breaker.md)
 for p in "${owned[@]}"; do
   if [[ -e $p || -L $p ]]; then
     echo "refusing to start: $p exists, and the suite would delete it on every restore"; exit 2
@@ -91,7 +94,7 @@ files=(Cargo.toml Cargo.lock crates/acquisition-plan/Cargo.toml crates/acquisiti
        crates/acquisition-transport/Cargo.toml crates/acquisition-daemon/src/ratelimit/choke.rs crates/acquisition-daemon/src/daemon.rs
        .cargo/mutants.toml crates/acquisition-pacing/src/limiter.rs crates/acquisition-pacing/Cargo.toml crates/acquisition-loopback/Cargo.toml
        crates/acquisition-window/Cargo.toml crates/acquisition-desktop/Cargo.toml crates/acquisition-cli/src/main.rs
-       crates/acquisition-mcp/src/main.rs crates/acquisition-desktop/src/main.rs)
+       crates/acquisition-mcp/src/main.rs crates/acquisition-desktop/src/main.rs tools/mock-world.txt tools/window-bar.py)
 for f in "${files[@]}"; do mkdir -p "$scratch/keep/$(dirname "$f")"; cp "$f" "$scratch/keep/$f"; done
 restore() {
   local f
@@ -635,6 +638,17 @@ run_case 'the daemon declares one'                               refuse "$AL" wo
 run_case 'a program declares a second'                           refuse "$AL" words crates/acquisition-mcp/src/zz_breaker.rs '#[global_allocator]\nstatic A: std::alloc::System = std::alloc::System;\n'
 run_case 'an example declares one'                               refuse "$AL" words crates/acquisition-search/examples/zz_breaker.rs '    #[global_allocator]\nstatic A: std::alloc::System = std::alloc::System;\nfn main() {}\n'
 run_case 'a comment that names the attribute'                    pass   'ok      allocator' words crates/acquisition-mcp/src/zz_breaker.rs '// no `#[global_allocator]` here\n'
+
+echo '== the tools: a mock world has one definition (check 19, C88, C122)'
+HAND="a mock world's variables are set by hand"
+LEAK="the mock world's own test fails"
+run_case 'the definition as it stands'                           pass   'ok      mock world' none
+run_case 'a tool names the mock provider itself'                 refuse "$HAND" words tools/zz_breaker.py 'env = dict(os.environ, ACQ_PROVIDER="mock")\n'
+run_case 'a tool turns the keyring off in a mapping'             refuse "$HAND" words tools/zz_breaker.py 'MOCK = {"ACQ_NO_KEYRING": "1"}\n'
+run_case 'a skill lists the exports again'                       refuse "$HAND" words .claude/skills/mock-session/zz_breaker.md 'export ACQ_PROVIDER=mock\n'
+run_case 'a tool that names the real provider'                   pass   'ok      mock world' words tools/zz_breaker.py 'env.update(ACQ_PROVIDER="ggg")\n'
+run_case 'the definition clears no knob by prefix'               refuse "$LEAK" drift tools/mock-world.txt $'\nACQ_*\n' $'\n'
+run_case 'a tool hands on the caller'"'"'s environment whole'    refuse "$LEAK" drift tools/window-bar.py 'env=mock_world.env(work, ACQ_NO_SPAWN="1")' 'env=dict(os.environ, **mock_world.values(work))'
 
 echo
 printf '%d ok, %d failed\n' "$pass" "$failed"

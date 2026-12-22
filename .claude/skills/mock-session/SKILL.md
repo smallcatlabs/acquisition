@@ -33,7 +33,9 @@ it again in each. Where it prints an error the shell is in no world: stop
 there. The provider is named though the tree's build defaults
 to it, since a released `acq` on the PATH wants the real one and the
 owner's store. The gate and the live drivers read `ACQ_*` variables of
-their own (`ACQ_CLONES`), so run them from another shell.
+their own (`ACQ_CLONES`), so run them from another shell. A tool that
+starts a program of a mock world takes its environment from the same
+place, and `tools/arch-check.sh` refuses one that lists it by hand.
 
 ## Read work: a seeded world, no daemon
 
