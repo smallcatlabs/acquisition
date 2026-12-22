@@ -46,16 +46,17 @@ pub(crate) async fn login(cx: &Ctx, no_browser: bool, json: bool) -> Result<()> 
     }
     loop {
         tokio::time::sleep(Duration::from_millis(500)).await;
-        let (user, keyring, status) = match flow::standing(&mut client).await? {
+        let (user, id, keyring, status) = match flow::standing(&mut client).await? {
             Standing::Pending => continue,
             Standing::Failed(words) => bail!(words),
             Standing::Done {
                 user,
+                id,
                 keyring,
                 status,
-            } => (user, keyring, status),
+            } => (user, id, keyring, status),
         };
-        let unopened = cx.frontend.open_once(&user, None).err();
+        let unopened = cx.frontend.open_once(&id).err();
         if json {
             print_auth(&status, true)?;
         } else {

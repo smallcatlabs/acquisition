@@ -20,8 +20,8 @@
 //!
 //! A window's account is set once: as it opens ([`Frontend::window_opens`])
 //! or by the first login that succeeds where it opened with none. A later
-//! login says who signed in, and one fixed clause where that is known to be
-//! another account, and moves nothing.
+//! login says who signed in, and one fixed clause where that is another
+//! account, and moves nothing.
 
 use acquisition_client::client::{Client, DaemonError};
 use acquisition_protocol::protocol::{Request, Response};
@@ -43,27 +43,6 @@ pub async fn start(client: &mut Client) -> Result<String> {
     }
 }
 
-/// The id of the account `user` that a login signed in, by the `status`
-/// that says it did: the account that status is headed by, which is the
-/// last to sign in for as long as its session lives. None where it is
-/// headed by an account of another name, or by none. A name is no id: two
-/// accounts can have one (C210). Of two that do, one logged out between
-/// its login and this status leaves the other to head it where that is
-/// the sole session, and is taken for it: the status does not say.
-fn signed_in_id(user: &str, status: Response) -> Option<String> {
-    match status {
-        Response::Auth { username, uuid, .. } if username.as_deref() == Some(user) => uuid,
-        _ => None,
-    }
-}
-
-/// Whether the account a window shows is known to be another than the one
-/// that `signed` in: only where both ids are known, and differ. A name
-/// does not tell: two accounts can have one (C210).
-fn is_another(shown: Option<&str>, signed: Option<&str>) -> bool {
-    matches!((shown, signed), (Some(shown), Some(signed)) if shown != signed)
-}
-
 /// How the daemon's most recent login stands.
 #[derive(Debug)]
 pub enum Standing {
@@ -71,10 +50,11 @@ pub enum Standing {
     Pending,
     /// It failed: why, as the terminal says it.
     Failed(String),
-    /// It succeeded: the account's name, the keyring's word, and the
-    /// daemon's whole answer.
+    /// It succeeded: the account's name and its id, the keyring's word,
+    /// and the daemon's whole answer.
     Done {
         user: String,
+        id: String,
         keyring: String,
         status: Box<Response>,
     },
@@ -94,6 +74,7 @@ impl Standing {
         let Response::Auth {
             pending,
             ref login_ok,
+            ref login_uuid,
             ref login_error,
             ref keyring,
             ..
@@ -106,6 +87,10 @@ impl Standing {
             (_, Some(error), _) => Standing::Failed(format!("login failed: {error}")),
             (_, None, Some(user)) => Standing::Done {
                 user: user.clone(),
+                id: match login_uuid {
+                    Some(id) => id.clone(),
+                    None => bail!("the login's answer names {user} and gives no id: {status:?}"),
+                },
                 keyring: keyring.clone(),
                 status: Box::new(status),
             },
@@ -115,18 +100,14 @@ impl Standing {
 }
 
 impl Frontend {
-    /// Where a login ends, the account it logged in, by the id in the
-    /// login's own answer or, where that gave none, by the name, opened once through the writing door,
-    /// which makes each of its two files that is missing (#480): the
-    /// daemon's login makes the facts file with its profile and not the
-    /// file of prices and the sync policy, and a reader (the desktop
-    /// window) makes neither, so a login alone would leave a reader
-    /// refused. Every login ends here, so this is the one place it is made.
-    pub fn open_once(&self, user: &str, id: Option<&str>) -> Result<Account, Fault> {
-        let account = match id {
-            Some(id) => self.account_by_id(id)?,
-            None => self.account(Some(user))?,
-        };
+    /// Where a login ends, the account it logged in, by the `id` its
+    /// answer gives, opened once through the writing door, which makes
+    /// each of its two files that is missing (#480): the daemon's login
+    /// makes the facts file with its profile and not the file of prices
+    /// and the sync policy, and a reader (the desktop window) makes
+    /// neither, so a login alone would leave a reader refused. Every login ends here, so this is the one place it is made.
+    pub fn open_once(&self, id: &str) -> Result<Account, Fault> {
+        let account = self.account_by_id(id)?;
         account.open()?;
         Ok(account)
     }
@@ -313,7 +294,7 @@ enum State {
 enum End {
     Done {
         user: String,
-        /// Whether the window shows an account known to be another.
+        /// Whether the window shows another account.
         other: bool,
         warning: Option<String>,
         /// Why the account was not opened.
@@ -410,12 +391,12 @@ impl SignIn {
             Ok(Standing::Failed(words)) => self.over(End::Failed(words)),
             Ok(Standing::Done {
                 user,
+                id,
                 keyring,
-                status,
+                status: _,
             }) => {
-                let id = signed_in_id(&user, *status);
-                let other = is_another(shows.and_then(|shown| shown.id().ok()), id.as_deref());
-                let opened = self.frontend.open_once(&user, id.as_deref());
+                let other = shows.is_some_and(|shown| shown.id().is_ok_and(|shown| shown != id));
+                let opened = self.frontend.open_once(&id);
                 let opened = match stands_in_none {
                     true => opened.and_then(WindowAccount::of).map(Some),
                     false => opened.map(|_| None),
@@ -544,31 +525,26 @@ mod tests {
         }
     }
 
-    /// The id a login signed in is the one its answer is headed by, and
-    /// none where another account heads it: the one that signed in was
-    /// logged out before the reading. Without both ids nothing is said of
-    /// whose window it is, and with both the ids decide.
+    /// The daemon gives the id of who signed in beside the name; an answer
+    /// with the name alone is broken, never a login to word.
     #[test]
-    fn an_account_is_another_only_where_both_ids_are_known_and_differ() {
-        let headed = |name: &str| -> Response {
-            serde_json::from_value(serde_json::json!({
-                "resp": "auth", "logged_in": true, "pending": false,
-                "login_ok": "alice", "username": name, "uuid": "u-1",
-                "access_expires_in_seconds": null, "keyring": "ok", "provider": "mock",
-            }))
-            .expect("the daemon's answer")
+    fn a_login_answered_without_its_accounts_id_is_an_error() {
+        let mut answer = serde_json::json!({
+            "resp": "auth", "logged_in": true, "pending": false,
+            "login_ok": "alice", "login_uuid": "u-1", "username": "alice", "uuid": "u-2",
+            "access_expires_in_seconds": null, "keyring": "ok", "provider": "mock",
+        });
+        let of = |answer: &serde_json::Value| {
+            Standing::of(serde_json::from_value(answer.clone()).expect("the daemon's answer"))
         };
-        let signed = signed_in_id("alice", headed("alice"));
-        assert_eq!(signed.as_deref(), Some("u-1"));
-        assert_eq!(signed_in_id("alice", headed("carol")), None);
-        for (shown, signed, another) in [
-            (Some("u-2"), Some("u-1"), true),
-            (Some("u-1"), Some("u-1"), false),
-            (Some("u-2"), None, false),
-            (None, Some("u-1"), false),
-        ] {
-            assert_eq!(is_another(shown, signed), another, "{shown:?} {signed:?}");
-        }
+        let whole = of(&answer);
+        assert!(
+            matches!(&whole, Ok(Standing::Done { id, .. }) if id == "u-1"),
+            "{whole:?}"
+        );
+        answer.as_object_mut().unwrap().shift_remove("login_uuid");
+        let broken = of(&answer);
+        assert!(broken.is_err(), "{broken:?}");
     }
 
     /// It stands behind a lock a server's handler holds across its calls,

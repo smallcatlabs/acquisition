@@ -312,13 +312,19 @@ fn the_login_ends_with_the_daemons_words_not_a_bound_of_its_own() {
 /// the file of prices and the sync policy goes), the login still stands
 /// and exits 0, `--json` prints the login's document and nothing else on
 /// stdout, and the refusal is one note on stderr in this terminal's words.
+/// Of two accounts under one name, the files made are those of the one
+/// that signed in, by its id (C210).
 #[test]
 fn a_login_makes_both_of_its_accounts_files_and_a_refused_open_leaves_it_standing() {
     use std::io::{BufRead as _, Read as _};
     let scratch = harness::scratch("both-files");
     let base = scratch.0.clone();
-    let _daemon = harness::login(&base, "Alice");
     let mock = base.join("store").join("mock");
+    // an account another login left under the name of the last to sign in
+    acquisition_store::Index::load(&mock)
+        .and_then(|mut index| index.record_login("Bob", "u-twin", false, 1))
+        .unwrap();
+    let _daemon = harness::login(&base, "Alice");
     let index = acquisition_store::Index::load(&mock).unwrap();
     let entry = index.resolve(Some("Alice")).unwrap();
     let facts = entry.facts_path(&mock);
@@ -370,6 +376,25 @@ fn a_login_makes_both_of_its_accounts_files_and_a_refused_open_leaves_it_standin
         "{stderr}"
     );
     assert!(intent.is_dir(), "the refused open left what it found");
+
+    let _daemon = harness::login(&base, "Bob");
+    let index = acquisition_store::Index::load(&mock).unwrap();
+    let mut bobs: Vec<(bool, bool)> = index
+        .entries()
+        .iter()
+        .filter(|entry| entry.username == "Bob")
+        .map(|entry| {
+            let id = entry.uuid.as_deref().expect("its id");
+            let made = acquisition_store::annotations_path(&mock, id).is_file();
+            (id == "u-twin", made)
+        })
+        .collect();
+    bobs.sort();
+    assert_eq!(
+        bobs,
+        [(false, true), (true, false)],
+        "(the twin, its file made)"
+    );
 }
 
 /// C156 — every word of the quoting's one table (the search crate's
