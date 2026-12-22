@@ -340,8 +340,15 @@ ask (category=armour or category=accessory) (reqlevel=..30 or -has:reqlevel)
   /scope/items 8
   /total/places as /total/places
   /total/undecided_reasons as /total/undecided_reasons
+  /total/reasons_left_out absent
+  /total/undecided/denominator as /total/undecided/denominator
+  /total/undecided/request/scope as /total/undecided/request/scope
+  /total/undecided/request/view as /total/undecided/request/view
+  /total/oldest_fetch as /total/oldest_fetch
   /total/oldest_fetch_location as /total/oldest_fetch_location
+  /total/newest_fetch as /total/newest_fetch
   /total/newest_fetch_location as /total/newest_fetch_location
+  /total/list_seen as /total/list_seen
   # each match's row names the category it was found by
   /rows/id=boots/matched/0/shows [{"value":{"name":"category","value":"armour.boots"}}]
   /rows/id=ring/matched/0/shows [{"value":{"name":"category","value":"accessory.ring"}}]
