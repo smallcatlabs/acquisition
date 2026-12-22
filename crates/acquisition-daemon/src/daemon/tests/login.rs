@@ -20,14 +20,14 @@
 //! door would wait out behind the held login profile on its scheduling
 //! key); `a_callback_connection_that_sends_nothing_does_not_block_the_login`
 //! and `a_callback_read_past_its_bound_is_dropped_and_the_flow_waits`
-//! (`wait_callback`, the callback listener's own reads); `c144_a_forget_logs_only_the_clear_that_worked_as_cleared`
+//! (`wait_callback`, the callback listener's own reads); `c144_a_logout_logs_only_the_clear_that_worked_as_cleared`
 //! (the daemon log, which the door does not read);
 //! `c144_restore_reads_through_the_credential_store_and_reports_a_failed_load`
 //! and `c224_an_entry_that_does_not_name_its_account_restores_nothing`
 //! (`restore_sessions` as a function);
 //! `c144_a_login_finalised_under_an_unwritable_index_leaves_nothing_to_restore`
 //! (a freeze between the profile's write and the landing);
-//! `c144_a_login_cannot_land_between_a_forgets_clear_and_its_mark` (a
+//! `c144_a_login_cannot_land_between_a_logouts_clear_and_its_mark` (a
 //! store hook calling back into the daemon); and
 //! `the_retry_word_is_quoted_for_the_declared_shell` (a table).
 //!
@@ -1484,13 +1484,13 @@ fn a_logout_clears_the_keyring_entry_and_acks() {
     });
 }
 
-/// C144: forget clears the entry whether or not the index
-/// marks it persisted — a failed save or a failed logout clear leaves an
+/// C144: a logout of an account with no live session clears the entry
+/// whether or not the index marks it persisted — a failed save or a failed logout clear leaves an
 /// entry the mark does not show — and a failed clear is the answer,
 /// never "cleared". What its log says of each clear is the component
 /// case beside this one.
 #[test]
-fn c144_forget_clears_an_unmarked_entry_and_reports_a_failed_clear() {
+fn c144_a_logout_with_no_session_clears_an_unmarked_entry_and_reports_a_failed_clear() {
     let store = Arc::new(RecordingCredentialStore::default());
     let store_dir = TestPath::dir();
     let credentials = store.clone();
@@ -1534,11 +1534,11 @@ fn c144_forget_clears_an_unmarked_entry_and_reports_a_failed_clear() {
     });
 }
 
-/// C144, the log's half of the forget above: only the clear
+/// C144, the log's half of the logout above: only the clear
 /// that worked is logged as cleared. A component test: the daemon log has
 /// no boundary surface (the door reads no log).
 #[tokio::test]
-async fn c144_a_forget_logs_only_the_clear_that_worked_as_cleared() {
+async fn c144_a_logout_logs_only_the_clear_that_worked_as_cleared() {
     let (daemon, store, dir, log_path) = login_daemon();
     store
         .entries
@@ -1550,21 +1550,146 @@ async fn c144_a_forget_logs_only_the_clear_that_worked_as_cleared() {
         .record_login("test-user", TEST_ID, false, 1)
         .unwrap();
 
-    daemon.logout(Some(TEST_ID)).unwrap();
+    daemon.logout(Some(TEST_ID), false).unwrap();
     store
         .entries
         .lock()
         .unwrap()
         .insert(TEST_ID.into(), own_secret(TEST_ID, "rt-old"));
     *store.fail_clear.lock().unwrap() = Some("keychain locked".into());
-    daemon.logout(Some(TEST_ID)).unwrap_err();
+    daemon.logout(Some(TEST_ID), false).unwrap_err();
     let log = std::fs::read_to_string(&log_path).unwrap();
     assert_eq!(
-        log.matches("forgot account test-user (keyring entry cleared)")
+        log.matches("test-user had no session (keyring entry cleared)")
             .count(),
         1,
         "only the clear that worked is logged as cleared:\n{log}"
     );
+
+    // a forget is headed so only where the account left the list
+    daemon.logout(Some(TEST_ID), true).unwrap_err();
+    *store.fail_clear.lock().unwrap() = None;
+    let forgot = || {
+        let log = std::fs::read_to_string(&log_path).unwrap();
+        log.matches("forgot test-user").count()
+    };
+    assert_eq!(forgot(), 0);
+    daemon.logout(Some(TEST_ID), true).unwrap();
+    assert_eq!(forgot(), 1);
+}
+
+/// `AuthForget` of `account`, as `acq accounts forget` sends it.
+async fn forget(door: &mut Door, account: &str) -> Response {
+    door.request(Request::AuthForget {
+        account: account.into(),
+    })
+    .await
+}
+
+/// The ids the index on disk lists.
+fn listed(store_dir: &std::path::Path) -> Vec<String> {
+    let index = Index::load(store_dir).unwrap();
+    let ids = index.entries().iter().map(|e| e.uuid.clone().unwrap());
+    ids.collect()
+}
+
+/// C237 (a person forgets an account): an account is logged out and taken
+/// off the index, its session live or not, and the id asked again is
+/// `unknown_account` while the index lists another and `not_logged_in`
+/// once it lists none. A clear the keyring refused is the answer, and the
+/// account stays listed, not persisted, for the retry the answer names. An
+/// index that cannot be written is the answer too, which claims neither
+/// that the account is listed nor that it is not. With the keyring off
+/// nothing is cleared, and the account is taken off the index all the same.
+#[test]
+fn c237_a_forget_logs_the_account_out_and_takes_it_off_the_index() {
+    let store = Arc::new(RecordingCredentialStore::default());
+    let store_dir = TestPath::dir();
+    let dir = store_dir.to_path_buf();
+    let credentials = store.clone();
+    let door = keyring_door(Server::None, &store, &store_dir, true);
+    let mut index = Index::load(&dir).unwrap();
+    index.record_login("Other#1", "u-other", true, 2).unwrap();
+    let entries = &store.entries;
+    let secret = own_secret("u-other", "rt-other");
+    entries.lock().unwrap().insert("u-other".into(), secret);
+    door.run(|mut door| async move {
+        let cleared = |answer: &Response| {
+            let keyring = Some(KeyringOutcome::Cleared);
+            matches!(answer, Response::Ack { keyring: said } if *said == keyring)
+        };
+        let kind = |answer: &Response| match answer {
+            Response::Error { kind, .. } => Some(*kind),
+            _ => None,
+        };
+        let saved = || {
+            let entries = credentials.entries.lock().unwrap();
+            entries.keys().cloned().collect::<Vec<String>>()
+        };
+
+        // the one with a live session
+        let answer = forget(&mut door, TEST_ID).await;
+        assert!(cleared(&answer), "{answer:?}");
+        assert_eq!(listed(&dir), ["u-other"]);
+        assert_eq!(saved(), ["u-other"]);
+        let after = door.await_auth(|_| true).await;
+        assert!(!after.logged_in && after.accounts.is_empty(), "{after:?}");
+        let again = forget(&mut door, TEST_ID).await;
+        assert_eq!(kind(&again), Some(ErrorKind::UnknownAccount), "{again:?}");
+
+        // the one with none, its clear refused, then worked
+        *credentials.fail_clear.lock().unwrap() = Some("keychain locked".into());
+        let answer = forget(&mut door, "u-other").await;
+        let Response::Error { kind: of, message } = &answer else {
+            panic!("the refused clear is the answer: {answer:?}");
+        };
+        assert_eq!(*of, ErrorKind::Internal);
+        assert_eq!(
+            message,
+            "Other#1 had no session (not restored at start), but its keyring entry could not be cleared: keychain locked, so it is still listed; `acq accounts forget --account u-other` tries again"
+        );
+        assert_eq!(listed(&dir), ["u-other"]);
+        assert_eq!(saved(), ["u-other"]);
+        assert!(!persisted(&dir, "Other#1"));
+        *credentials.fail_clear.lock().unwrap() = None;
+        let answer = forget(&mut door, "u-other").await;
+        assert!(cleared(&answer), "{answer:?}");
+        assert_eq!((listed(&dir).len(), saved().len()), (0, 0));
+        let again = forget(&mut door, "u-other").await;
+        assert_eq!(kind(&again), Some(ErrorKind::NotLoggedIn), "{again:?}");
+
+        // an index that cannot be written, and then the keyring off
+        let mut index = Index::load(&dir).unwrap();
+        index.record_login("test-user", TEST_ID, true, 3).unwrap();
+        #[cfg(unix)]
+        {
+            let frozen = freeze(&dir);
+            let answer = forget(&mut door, TEST_ID).await;
+            drop(frozen);
+            let Response::Error { kind: of, message } = &answer else {
+                panic!("the unwritten index is the answer: {answer:?}");
+            };
+            assert_eq!(*of, ErrorKind::Internal);
+            assert!(
+                message.starts_with("test-user had no session (keyring entry cleared), but the account index could not be written ("),
+                "{message}"
+            );
+            assert!(
+                message.ends_with("), so a start may still try to restore it, and `acq accounts` shows whether it is still listed; if it is, `acq accounts forget --account uuid-test-user` tries again"),
+                "{message}"
+            );
+            assert_eq!(listed(&dir), [TEST_ID]);
+        }
+        *credentials.keyring_off.lock().unwrap() = Some("disabled by ACQ_NO_KEYRING".into());
+        let answer = forget(&mut door, TEST_ID).await;
+        let off = Some(KeyringOutcome::Off);
+        assert!(
+            matches!(&answer, Response::Ack { keyring } if *keyring == off),
+            "{answer:?}"
+        );
+        assert!(listed(&dir).is_empty());
+        door.finish().await;
+    });
 }
 
 /// C224 (a keyring entry is filed under its account's id): an entry read
@@ -1962,7 +2087,8 @@ fn c224_a_re_login_under_a_renamed_username_saves_under_its_id() {
 /// logout of the known account drops the session and marks it not
 /// persisted, and its answer is an `ack` whose `keyring` is `off` — a
 /// success that says nothing was cleared, neither an error nor "keyring
-/// cleared" over the entry still there. Forget answers the same.
+/// cleared" over the entry still there. So is a second logout's, of the
+/// account with no session.
 #[test]
 fn c144_a_logout_with_the_keyring_off_says_nothing_was_cleared() {
     let store = Arc::new(RecordingCredentialStore::default());
@@ -1994,17 +2120,17 @@ fn c144_a_logout_with_the_keyring_off_says_nothing_was_cleared() {
     });
 }
 
-/// C144 (every result reaches the words): forget says "not restored at
+/// C144 (every result reaches the words): a logout says "not restored at
 /// start" only when its index write marked the account not persisted.
 /// With the index directory unwritable and the keyring clear failing,
 /// both restoration inputs stand, and the answer says so, never that the
-/// account would not be restored. Logout's index failure reaches its
+/// account would not be restored. A live session's index failure reaches its
 /// answer the same way: a logout whose clear worked but whose mark was
 /// not written is no `ack`. The live session the logout drops comes from
 /// a login through the browser.
 #[cfg(unix)]
 #[test]
-fn c144_forget_and_logout_say_what_the_index_write_did() {
+fn c144_a_logout_says_what_the_index_write_did() {
     let store = Arc::new(RecordingCredentialStore::failing(
         "clear",
         "keychain locked",
@@ -2018,12 +2144,12 @@ fn c144_forget_and_logout_say_what_the_index_write_did() {
             let answer = logout(&mut door, Some(TEST_ID)).await;
             drop(frozen);
             let Response::Error { kind, message } = &answer else {
-                panic!("the forget's failures are the answer: {answer:?}");
+                panic!("the logout's failures are the answer: {answer:?}");
             };
             assert_eq!(*kind, ErrorKind::Internal);
             assert!(!message.contains("not restored at start"), "{message}");
             for fact in [
-                "forgot account test-user, but the account index could not mark it not persisted (",
+                "test-user had no session, but the account index could not mark it not persisted (",
                 "so a start may still try to restore it",
                 "its keyring entry could not be cleared: keychain locked",
             ] {
@@ -2054,21 +2180,21 @@ fn c144_forget_and_logout_say_what_the_index_write_did() {
     );
 }
 
-/// C144 (one critical section for a forget): a forget's live-or-known
+/// C144 (one critical section for a logout): a logout's live-or-known
 /// decision, its clears and its not-persisted mark are one hold of the
 /// lock a login persists under, `credentials` since C148, so a login of
-/// the same account lands before the forget or after it, never between.
-/// The login is staged to land at the forget's clear as soon as that lock
-/// lets it: at once if it is free there, else once the forget has
-/// answered. A forget that cleared outside the lock would let the login
+/// the same account lands before the logout or after it, never between.
+/// The login is staged to land at the logout's clear as soon as that lock
+/// lets it: at once if it is free there, else once the logout has
+/// answered. A logout that cleared outside the lock would let the login
 /// land there — its credential saved, the account marked persisted, its
-/// session live — and the forget's late mark would then say not persisted
+/// session live — and the logout's late mark would then say not persisted
 /// under a live session: a start would not restore the account the user
-/// had just logged in to, and the forget would have acknowledged a logout
+/// had just logged in to, and the daemon would have acknowledged a logout
 /// that did not hold. A component test: a store hook that calls back into
 /// the daemon at the clear.
 #[tokio::test]
-async fn c144_a_login_cannot_land_between_a_forgets_clear_and_its_mark() {
+async fn c144_a_login_cannot_land_between_a_logouts_clear_and_its_mark() {
     let (daemon, credentials, store_dir, _log_path) = login_daemon();
     Index::load(&store_dir)
         .unwrap()
@@ -2085,7 +2211,7 @@ async fn c144_a_login_cannot_land_between_a_forgets_clear_and_its_mark() {
         let weak = Arc::downgrade(&daemon);
         let deferred = deferred.clone();
         *credentials.on_clear.lock().unwrap() = Some(Box::new(move || {
-            let daemon = weak.upgrade().expect("the daemon outlives the forget");
+            let daemon = weak.upgrade().expect("the daemon outlives the logout");
             let free = daemon.credentials.try_lock().is_ok();
             if free {
                 assert!(daemon.complete_login(generation, "Alice#1", "u-a"));
@@ -2108,7 +2234,7 @@ async fn c144_a_login_cannot_land_between_a_forgets_clear_and_its_mark() {
     }
     assert!(
         !matches!(answer, Response::Error { .. }),
-        "the forget held: {answer:?}"
+        "the logout held: {answer:?}"
     );
     let live = daemon.shared.lock().unwrap().auth.find("u-a").is_some();
     assert!(live, "the login landed");

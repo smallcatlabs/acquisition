@@ -428,16 +428,11 @@ impl Daemon {
             // keyring entries. C144:
             // the decision is the logout's own, ordered with the other
             // landings, and a clear that failed is the answer. C148: its
-            // keyring and index I/O runs on a blocking thread.
-            Request::AuthLogout { account } => match self.restored().await {
-                Err(refusal) => refusal.into(),
-                Ok(daemon) => match daemon.logout_blocking(account).await {
-                    Ok(keyring) => Response::Ack {
-                        keyring: Some(keyring),
-                    },
-                    Err(refusal) => refusal.into(),
-                },
-            },
+            // keyring and index I/O runs on a blocking thread. C237: a
+            // forget is the same landing, which takes the account off the
+            // index too.
+            Request::AuthLogout { account } => self.log_out(account, false).await,
+            Request::AuthForget { account } => self.log_out(Some(account), true).await,
             Request::Quote { jobs, account } => {
                 match self
                     .restored()
@@ -537,6 +532,21 @@ impl Daemon {
         self.await_restore().await;
         self.refuse_while_stopping()?;
         Ok(self)
+    }
+
+    /// The answer of a logout, or with `forget` of a forget
+    /// ([`Daemon::logout`]).
+    async fn log_out(self: &Arc<Self>, account: Option<String>, forget: bool) -> Response {
+        let left = match self.restored().await {
+            Ok(daemon) => daemon.logout_blocking(account, forget).await,
+            Err(refusal) => Err(refusal),
+        };
+        match left {
+            Ok(keyring) => Response::Ack {
+                keyring: Some(keyring),
+            },
+            Err(refusal) => refusal.into(),
+        }
     }
 
     /// C133: the daemon has begun to exit: the exit begun, or (C157) the

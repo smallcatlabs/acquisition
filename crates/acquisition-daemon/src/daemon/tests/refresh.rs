@@ -1283,7 +1283,7 @@ async fn c144_a_logout_where_a_refresh_releases_the_lock_keeps_its_mark() {
         let logout = logout.clone();
         *daemon.refresh_landed_hook.lock().unwrap() = Some(Box::new(move || {
             let daemon = weak.upgrade().expect("the daemon outlives its refresh");
-            *logout.lock().unwrap() = Some(daemon.logout(Some("u-1")));
+            *logout.lock().unwrap() = Some(daemon.logout(Some("u-1"), false));
         }));
     }
 

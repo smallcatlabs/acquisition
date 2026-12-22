@@ -522,7 +522,8 @@ fn asked(req: &Request) -> Option<&'static str> {
         | Request::SetPriority { .. }
         | Request::AuthStart {}
         | Request::AuthCheck { .. }
-        | Request::AuthLogout { .. } => None,
+        | Request::AuthLogout { .. }
+        | Request::AuthForget { .. } => None,
     }
 }
 

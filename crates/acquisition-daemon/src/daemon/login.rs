@@ -489,23 +489,29 @@ impl Daemon {
 
     /// `acq auth logout`: drop a live session (the account's whose id is
     /// named, or the sole one), its keyring entries and its dead-grant
-    /// mark; an id that names no live session but a known account
-    /// forgets it — its keyring entries cleared, its index entry marked
-    /// not persisted, the live sessions untouched. C210: the account is
-    /// named by its id, compared whole; a string that is no id the index
-    /// holds is `unknown_account`. C144, one landing: the live-or-known
+    /// mark; for an id that names no live session but a known account,
+    /// its keyring entries are cleared and its index entry marked
+    /// not persisted, the live sessions untouched. C237: with `forget`
+    /// (`acq accounts forget`) the entry is taken off the index in place
+    /// of the mark ([`Index::forget`]), unless the keyring refused the
+    /// clear: it is then marked and kept, so the retry can name it. C210:
+    /// the account is named by its id, compared whole; a string that is no
+    /// id the index holds is `unknown_account`. C144, one landing: the live-or-known
     /// decision, the index read, every clear and the index write happen
     /// under one hold of `credentials`, the lock a login persists under,
     /// so no login lands between the decision and the mark. C148: the
-    /// session is dropped under `shared` in a hold that does no I/O; a
-    /// forget's index read comes before its second look at the live
-    /// sessions; the clears and the write run under `credentials` alone.
+    /// session is dropped under `shared` in a hold that does no I/O; the
+    /// index read, the clears and the write run under `credentials` alone.
     /// It blocks: the request handler runs it on a blocking thread
     /// ([`Self::logout_blocking`]). The account's keyring entry is the one
     /// filed under its id (C224), cleared; its index entry is found by
-    /// its id, never by a username a rename may have moved, and marked
-    /// not persisted. Every result reaches the caller (`settle`).
-    pub(super) fn logout(&self, account: Option<&str>) -> Result<KeyringOutcome, Refusal> {
+    /// its id, never by a username a rename may have moved. Every result
+    /// reaches the caller (`settle`).
+    pub(super) fn logout(
+        &self,
+        account: Option<&str>,
+        forget: bool,
+    ) -> Result<KeyringOutcome, Refusal> {
         let credentials = self.hold_credentials();
         let live = {
             let mut s = self.shared.lock().unwrap();
@@ -529,12 +535,14 @@ impl Daemon {
         let cleared = self
             .credential_store
             .clear(self.provider.keyring_service, &id);
-        let indexed = self.index_apply(&credentials, |index| {
-            index.mark_not_persisted(&id, &username)
+        let refused = matches!(cleared, Err(auth::NotCleared::Failed(_)));
+        let indexed = self.index_apply(&credentials, |index| match forget && !refused {
+            true => index.forget(&id),
+            false => index.mark_not_persisted(&id, &username),
         });
         drop(credentials);
         if dropped {
-            // C158: the live session dropped (a forget changes no session).
+            // C158: the live session dropped.
             self.auth_changed.notify_one();
             self.rails().clear_refresh_failed(&id);
         }
@@ -542,6 +550,7 @@ impl Daemon {
             username: &username,
             id: &id,
             session_dropped: dropped,
+            forget,
             cleared,
             indexed,
         })
@@ -552,20 +561,22 @@ impl Daemon {
     pub(super) async fn logout_blocking(
         self: &Arc<Self>,
         account: Option<String>,
+        forget: bool,
     ) -> Result<KeyringOutcome, Refusal> {
-        self.spawn_landing(move |daemon| daemon.logout(account.as_deref()))
+        let what = if forget { "forget" } else { "logout" };
+        self.spawn_landing(move |daemon| daemon.logout(account.as_deref(), forget))
             .await
             .unwrap_or_else(|e| {
                 Err(Refusal::new(
                     ErrorKind::Internal,
-                    format!("the logout did not finish: {e}"),
+                    format!("the {what} did not finish: {e}"),
                 ))
             })
     }
 
-    /// The index entry of the account `id`, for a forget: the account
-    /// known to the index by that id (C210), or the refusal that says why
-    /// there is none.
+    /// The index entry of the account `id`, for a logout or a forget of
+    /// one with no live session: the account known to the index by that id
+    /// (C210), or the refusal that says why there is none.
     fn known_account(&self, id: &str) -> Result<AccountEntry, Refusal> {
         let Some(dir) = &self.store_dir else {
             return Err(Refusal::new(
@@ -594,29 +605,37 @@ impl Daemon {
         index.by_id(id).cloned().ok_or_else(|| Self::no_such_id(id))
     }
 
-    /// C144 — the answer of a logout (`session_dropped`) or a forget, from
-    /// what each step did. When the index marked the account not
-    /// persisted and every clear succeeded, or the keyring is off and
-    /// tried none, the answer is an `ack` carrying that outcome as data
-    /// (`KeyringOutcome`), and the log says it in words. Otherwise — a
+    /// C144 — the answer of a logout or a forget, of an account whose
+    /// session was live (`session_dropped`) or not, from what each step
+    /// did. When the index was written and every clear succeeded, or the
+    /// keyring is off and tried none, the answer is an `ack` carrying that
+    /// outcome as data (`KeyringOutcome`), and the log says it in words. Otherwise — a
     /// clear that failed, or an index that could not be written — the
     /// answer is `internal`, in a sentence that says what was done and
     /// what was not: "not restored at start" only when the index's mark
     /// was written; a keyring turned off, which cleared nothing; a clear
-    /// that failed, with the request that tries it again (a logout of a
-    /// known account that is not live is a forget).
+    /// that failed, with the command that tries it again. It is headed
+    /// `forgot` only where the index took the account off its list: a
+    /// forget that did not is a logout, and says that the account is still
+    /// listed where the mark was written, and what shows whether it is
+    /// where the index was not (a write can fail after the file was
+    /// replaced).
     fn settle(&self, done: Settled<'_>) -> Result<KeyringOutcome, Refusal> {
         let Settled {
             username,
             id,
             session_dropped,
+            forget,
             cleared,
             indexed,
         } = done;
-        let what = if session_dropped {
+        let refused = matches!(cleared, Err(auth::NotCleared::Failed(_)));
+        let what = if forget && !refused && indexed.is_ok() {
+            format!("forgot {username}")
+        } else if session_dropped {
             format!("logged out {username}")
         } else {
-            format!("forgot account {username}")
+            format!("{username} had no session")
         };
         match (&cleared, &indexed) {
             (Ok(()), Ok(())) => {
@@ -639,24 +658,43 @@ impl Daemon {
         if cleared.is_ok() {
             facts.push("keyring entry cleared");
         }
-        let mut but = Vec::new();
-        if let Err(e) = &indexed {
-            but.push(format!(
-                "the account index could not mark it not persisted ({e}), so a start may still try to restore it"
-            ));
-        }
         // The retry names the account by its id, the one string that
         // picks it whatever its name is now (C210), written as a word of
         // the shell it is pasted into (C156): a uuid is one bare, and an
         // id of any other alphabet is quoted.
-        let retry = format!("`acq auth logout --account {}`", shell_word(id));
+        let verb = if forget {
+            "accounts forget"
+        } else {
+            "auth logout"
+        };
+        let retry = format!("`acq {verb} --account {}`", shell_word(id));
+        let again = match cleared.is_ok() {
+            true => format!("; if it is, {retry} tries again"),
+            // the keyring's clause below names it
+            false => String::new(),
+        };
+        let mut but = Vec::new();
+        if let Err(e) = &indexed {
+            but.push(match forget {
+                false => format!(
+                    "the account index could not mark it not persisted ({e}), so a start may still try to restore it"
+                ),
+                true => format!(
+                    "the account index could not be written ({e}), so a start may still try to restore it, and `acq accounts` shows whether it is still listed{again}"
+                ),
+            });
+        }
+        let kept = match forget && indexed.is_ok() {
+            true => ", so it is still listed",
+            false => "",
+        };
         match &cleared {
             Ok(()) => {}
             Err(auth::NotCleared::Off(why)) => but.push(format!(
                 "the keyring is off ({why}), so no keyring entry was cleared; with it on, {retry} clears one"
             )),
             Err(auth::NotCleared::Failed(e)) => but.push(format!(
-                "its keyring entry could not be cleared: {e}; {retry} tries again"
+                "its keyring entry could not be cleared: {e}{kept}; {retry} tries again"
             )),
         }
         let head = if facts.is_empty() {
@@ -676,6 +714,8 @@ struct Settled<'a> {
     /// The account's id, which the retry names.
     id: &'a str,
     session_dropped: bool,
+    /// Whether the account was to be forgotten too.
+    forget: bool,
     cleared: Result<(), auth::NotCleared>,
     indexed: Result<(), String>,
 }

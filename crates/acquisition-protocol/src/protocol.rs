@@ -601,6 +601,14 @@ pub enum Request {
         #[serde(default)]
         account: Option<String>,
     },
+    /// Forget a known account, named by its id as `Submit`'s names one: a
+    /// logout of it, live or not, after which the index no longer lists
+    /// it. No file of the account is deleted, and a login as it lists it
+    /// again. Answered as `AuthLogout` is; where the keyring refused the
+    /// clear, the account stays listed.
+    AuthForget {
+        account: String,
+    },
     /// A read-only, non-reserving projection: what would sending this
     /// work cost and wait, as of now (see [`Quote`]). Deliberately its
     /// own request, never a flag on `Submit` — `Submit`'s contract is

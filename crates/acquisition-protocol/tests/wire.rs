@@ -277,6 +277,7 @@ fn request_name(r: &Request) -> &'static str {
         Request::AuthStatus {} => "auth_status",
         Request::AuthCheck { .. } => "auth_check",
         Request::AuthLogout { .. } => "auth_logout",
+        Request::AuthForget { .. } => "auth_forget",
         Request::Quote { .. } => "quote",
         Request::DaemonStatus {} => "daemon_status",
         Request::Dashboard {} => "dashboard",
@@ -311,6 +312,9 @@ fn requests() -> Vec<Request> {
             account: Some("Alice#1234".into()),
         },
         Request::AuthLogout { account: None },
+        Request::AuthForget {
+            account: "5c1f8a0e-2f0b-4c1d-9a55-0d6f1c2b7e90".into(),
+        },
         Request::Quote {
             jobs: vec![QuoteJob {
                 kind: "stash".into(),

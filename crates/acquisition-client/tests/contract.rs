@@ -1587,9 +1587,9 @@ async fn c85_error_kinds_classify_the_domain_failures_a_client_can_stage() {
     assert_eq!(kind, ErrorKind::AmbiguousAccount);
     // C210: a request names its account by its id. A live session's
     // username, whole or without its discriminator, is no id, so each of
-    // the four requests that take an account answers `unknown_account`,
+    // the five requests that take an account answers `unknown_account`,
     // whichever of the two sessions the name would have picked.
-    let four = |account: &str| {
+    let five = |account: &str| {
         [
             Request::Submit {
                 kind: "stashes".into(),
@@ -1608,10 +1608,13 @@ async fn c85_error_kinds_classify_the_domain_failures_a_client_can_stage() {
             Request::AuthLogout {
                 account: Some(account.into()),
             },
+            Request::AuthForget {
+                account: account.into(),
+            },
         ]
     };
     for name in ["alice", "Alice#5678"] {
-        for request in four(name) {
+        for request in five(name) {
             let (kind, message) = kind_of(client.request(&request).await.unwrap());
             assert_eq!(kind, ErrorKind::UnknownAccount, "{request:?}");
             assert!(
@@ -1624,7 +1627,7 @@ async fn c85_error_kinds_classify_the_domain_failures_a_client_can_stage() {
     // named, whichever logged in last, and its row carries its id.
     for name in ["Alice#1234", "Alice#5678"] {
         let id = indexed_id(&s.base, name);
-        let [_, _, check, _] = four(&id);
+        let [_, _, check, _, _] = five(&id);
         match client.request(&check).await.unwrap() {
             Response::Auth {
                 username,
@@ -1647,7 +1650,7 @@ async fn c85_error_kinds_classify_the_domain_failures_a_client_can_stage() {
     }
     // By its id each is served, and the job reads the id as its account.
     let id = indexed_id(&s.base, "Alice#5678");
-    let [submit_it, quote, check, logout] = four(&id);
+    let [submit_it, quote, check, logout, forget] = five(&id);
     let job = submitted(client.request(&submit_it).await.unwrap());
     match client.request(&Request::Status { id: job }).await.unwrap() {
         Response::Status { job } => assert_eq!(job.account.as_deref(), Some(id.as_str())),
@@ -1665,8 +1668,13 @@ async fn c85_error_kinds_classify_the_domain_failures_a_client_can_stage() {
     // one beside it under the same bare name stands
     let (kind, _) = kind_of(client.request(&check).await.unwrap());
     assert_eq!(kind, ErrorKind::NotLoggedIn);
+    // forgotten, the index holds it no more
+    let answer = client.request(&forget).await.unwrap();
+    assert!(matches!(answer, Response::Ack { .. }), "{answer:?}");
+    let (kind, _) = kind_of(client.request(&check).await.unwrap());
+    assert_eq!(kind, ErrorKind::UnknownAccount);
     let other = indexed_id(&s.base, "Alice#1234");
-    let [_, _, check, _] = four(&other);
+    let [_, _, check, _, _] = five(&other);
     let answer = client.request(&check).await.unwrap();
     assert!(matches!(answer, Response::Auth { .. }), "{answer:?}");
 }

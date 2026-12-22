@@ -1124,7 +1124,7 @@ fn a_check_is_headed_by_the_account_it_verified_and_never_by_another() {
 /// the daemon matches none — and `not_logged_in` when the index holds
 /// the id with no session live, or the daemon has no index to tell by.
 /// The submit (`resolve_account`), the quote and the auth check
-/// (`live_account`) and a logout's forget judge alike; a live session's
+/// (`live_account`) and a logout judge alike; a live session's
 /// id still resolves.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn c121_a_string_that_is_no_known_id_is_unknown_account_and_a_held_id_not_logged_in() {
@@ -1170,8 +1170,8 @@ async fn c121_a_string_that_is_no_known_id_is_unknown_account_and_a_held_id_not_
             .await;
         assert_eq!(quote.kind, kind, "quote as {selector}: {quote}");
         if kind == ErrorKind::UnknownAccount {
-            let forget = daemon.logout(Some(selector)).unwrap_err();
-            assert_eq!(forget.kind, kind, "logout as {selector}: {forget}");
+            let logout = daemon.logout(Some(selector), false).unwrap_err();
+            assert_eq!(logout.kind, kind, "logout as {selector}: {logout}");
             // it says the rule, and names no ruling (C116)
             assert!(
                 submit.message.contains("by its id, never by its name"),
@@ -1296,7 +1296,7 @@ async fn a_token_is_refused_once_the_session_no_longer_matches_the_job() {
         "{err}"
     );
     // old-user logs out: its jobs fail at token time, before any send.
-    daemon.logout(Some(OLD_ID)).unwrap();
+    daemon.logout(Some(OLD_ID), false).unwrap();
     let err = daemon
         .valid_access_token(Some(OLD_ID), false, None)
         .await
