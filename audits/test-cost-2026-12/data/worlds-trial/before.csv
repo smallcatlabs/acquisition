@@ -1,0 +1,35 @@
+fault,what it breaks,aimed at,outcome,what failed
+s01,a selector's values are listed least carried first,oq1,caught,oq1_a_rare_ring_for_resistances_or_attributes_with_its_lines_on_the_row
+s02,"show prints the item's lines a second time, under the item",oq2,caught,oq2_a_unique_by_name_its_place_and_every_line_through_show
+s03,show does not say a veiled line's limit,c102_s12,caught,c102_s12_a_veiled_line_is_shown_as_its_placeholder_and_no_value_matches_it
+s04,every socket is of the first link group,oq3,caught,oq3_a_mod_a_base_a_unique_socket_colours_each_its_own_query
+s05,league no longer says it is not the league of origin,oq4,caught,oq4_a_staff_by_what_is_remembered_and_league_is_place_never_origin
+s06,a class term shows its value under another name,oq4,caught,oq4_a_staff_by_what_is_remembered_and_league_is_place_never_origin
+s07,3.30's doubleCorrupted is no flag,the_shapes_of_330,caught,the_shapes_of_330_are_each_a_word_that_finds_their_items
+s08,a substash's item is not found by its tab's name,oq7,caught,oq7_one_line_across_every_tab_and_character
+s09,a two-resistance line counts once in the total,aq2,caught,aq2_a_refinement_is_the_old_query_parenthesised_and_a_new_term
+s10,explain's two forced answers are swapped,aq3,caught,aq3_a_row_names_what_matched_and_a_zero_answer_names_the_scope
+s11,the reason a near value is only offered is cut short,aq3,caught,aq3_a_row_names_what_matched_and_a_zero_answer_names_the_scope
+s12,a tab's id given to show is said to be unknown,aq4,caught,aq4_every_printed_id_is_accepted_back
+s13,an id term no longer finds a tab's pages' items by the tab,aq4,caught,aq4_every_printed_id_is_accepted_back
+s14,--desc sorts as without it,aq5,caught,aq5_life_at_ninety_or_more_counted_and_sorted_across_every_mod_array oq5_leveling_gear_from_the_owners_words_wearable_low_level_with_the_lines
+s15,a line is said to be guessed at,c102_s52,caught,c102_s52_the_description_says_which_mods_made_a_line_is_never_guessed
+s16,a removed item is not said to be removed,c100_show,caught,c100_show_is_the_derived_item_and_the_stored_body_on_request
+s17,an item with no sort value comes first,oq5_leveling,caught,oq5_leveling_gear_from_the_owners_words_wearable_low_level_with_the_lines
+s18,a category term shows its value under another name,oq5_by_category,caught,oq5_by_category_answers_as_the_class_spelling_does
+s19,a priced row no longer says whose price it is,oq6,caught,oq6_the_item_found_with_the_owners_own_price_and_no_valuation
+c01,the refusal of a wrong league names no way on,a_price_target,caught,a_price_target_outside_standard_reads_back_as_its_set_printed
+c02,a target held in one other league is read in Standard,a_price_target,caught,a_price_target_outside_standard_reads_back_as_its_set_printed
+c03,another league's row is counted as naming nothing,another_leagues,caught,another_leagues_price_row_is_never_counted_as_naming_nothing
+c04,auth status does not say how to log in again,auth_status,caught,auth_status_with_no_daemon_says_what_a_daemon_would_restore
+c05,auth status --json turns persisted round,auth_status,caught,auth_status_with_no_daemon_says_what_a_daemon_would_restore
+c06,the line that lists the rest forgets --never-fetched,tabs_lists,caught,tabs_lists_the_never_fetched_of_one_type
+c07,an unpriced item no longer says that nothing applies,shows_price,caught,a_rows_place_says_how_long_ago_its_location_was_fetched shows_price_line_says_why_none
+c08,one never-fetched location is not said under the total,every_total,caught,every_total_says_what_was_never_fetched_not_a_zeros_alone
+c09,one other league with never-fetched tabs is not counted,the_tabs_pointer,caught,the_tabs_pointer_names_the_league_its_never_fetched_tabs_are_in
+c10,the tabs pointer ignores the league the query names,the_tabs_pointer,caught,every_total_says_what_was_never_fetched_not_a_zeros_alone the_tabs_pointer_names_the_league_its_never_fetched_tabs_are_in
+c11,the total's one fetch is said as two,a_rows_place,caught,a_rows_place_says_how_long_ago_its_location_was_fetched another_leagues_price_row_is_never_counted_as_naming_nothing every_total_says_what_was_never_fetched_not_a_zeros_alone price_text_in_a_tab_no_listing_was_received_for_is_no_residue store_status_says_what_its_league_and_tab_counts_count tabs_lists_the_never_fetched_of_one_type the_tabs_pointer_names_the_league_its_never_fetched_tabs_are_in
+c12,a tab no listing named is said to be not public,price_text,caught,price_text_in_a_tab_no_listing_was_received_for_is_no_residue
+c13,a note in a tab no listing named is residue,price_text,caught,price_text_in_a_tab_no_listing_was_received_for_is_no_residue
+c14,the tab count does not say what it counts,store_status,caught,store_status_says_what_its_league_and_tab_counts_count
+c15,the latest league list's count is one too many,store_status,caught,store_status_says_what_its_league_and_tab_counts_count

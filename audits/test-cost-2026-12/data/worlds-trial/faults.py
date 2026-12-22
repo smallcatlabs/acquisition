@@ -155,7 +155,7 @@ def run(log, only):
                     r = subprocess.run(['cargo', 'nextest', 'run', '-p', crate, '--no-tests', 'pass', '-E', tests],
                                        cwd=ROOT, env=env, capture_output=True, text=True)
                     said = r.stdout + r.stderr
-                    (HERE / 'last-run.log').write_text(said)
+                    (ROOT / 'target' / 'last-fault.log').write_text(said)
                     if 'could not compile' in said:
                         broken = 'does not compile'
                     names = re.findall(r'^\s*FAIL \[.*?\]\s+(?:\(\s*\d+/\d+\)\s+)?\S+ (\S+)', said, re.M)
