@@ -48,6 +48,17 @@ fn seed_ggg_account(base: &Path) {
 /// or another suite's test of the lock.
 const LOCK_HELD: &str = "one real-mode daemon per OS user";
 
+/// The world's log, made empty. A daemon the lock refuses makes no file,
+/// its log among them, and adds its refusal to a log that stands: without
+/// one, a server in a world no daemon has run in can say only that its
+/// daemon exited.
+fn made_log(base: &Path) {
+    let world = acquisition_store::world::World::observe_at(&base.join("store")).unwrap();
+    let dir = base.join("logs").join(world.id()).join("ggg");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("daemon.log"), "").unwrap();
+}
+
 /// Stops the world's daemon when the test ends, however it ends: a
 /// real-mode daemon left behind by a failed assertion would hold this OS
 /// user's real-mode lock until it idled out. Declared after the scratch
@@ -67,6 +78,7 @@ fn c14_in_real_mode_a_spending_tool_starts_the_daemon_and_the_daemon_is_the_gate
     let real = [("ACQ_PROVIDER", "ggg"), ("ACQ_MAX_SENDS", "0")];
 
     seed_ggg_account(&base);
+    made_log(&base);
     let _stops = StopsTheDaemon(&base, &real);
     let mut mcp = Mcp::start(&base, &real);
     assert!(harness::no_daemon_appeared(&base));
