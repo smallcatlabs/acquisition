@@ -40,7 +40,7 @@ use acquisition_store::jobs::{JobDb, JobRow, daemon_db_path};
 use acquisition_store::world::{World, default_root, intended_root};
 use acquisition_verbs::fault::{FactsWrite, Unmade};
 use acquisition_verbs::frontend::Account;
-use acquisition_verbs::jobs::{NO_RESULT, submit, wait};
+use acquisition_verbs::jobs::{NO_RESULT, every, submit, wait};
 use acquisition_verbs::refresh::{quote, quote_within};
 use acquisition_verbs::ways::{fault_words, login_spelled};
 use acquisition_verbs::{
@@ -2676,6 +2676,54 @@ async fn a_running_daemon_quotes_the_plan() {
     let planned = quote(&frontend.root, plan).await;
     assert_eq!(planned.quote_note, None, "{:?}", planned.quote_note);
     assert!(planned.plan.quote.is_some());
+}
+
+/// C210 (an account is its id on the socket): a plan's quote and its apply
+/// are asked for its own account, whoever is signed in. With Alice logged
+/// out and Bob the daemon's one session, her plan carries no quote, its
+/// note the daemon's words for her, and its apply is refused as
+/// `not_logged_in`, no job made; with Alice back beside Bob, it is hers.
+#[tokio::test]
+async fn c210_a_plan_is_never_quoted_or_applied_as_the_account_signed_in_instead() {
+    let s = session("whose-plan");
+    let (_daemon, frontend, mut opened, mut client) = world(&s).await;
+    let plan = opened
+        .compile(Realm::Pc, "Standard", harness::now(), None)
+        .unwrap();
+    let alice = plan.account_uuid.clone();
+    client
+        .request(&Request::AuthLogout {
+            account: Some(alice.clone()),
+        })
+        .await
+        .unwrap();
+    login_in_process(&mut client, Some("bob")).await;
+
+    let planned = quote(&frontend.root, plan.clone()).await;
+    assert!(planned.plan.quote.is_none());
+    let note = planned.quote_note.expect("a refused quote says why");
+    let said = note.to_string();
+    assert!(
+        said.starts_with("no quote: ") && said.contains(&alice) && said.contains("not logged in"),
+        "{said}"
+    );
+    let applies = async |client: &mut Client| {
+        let mut held = every(client, ListState::All).await.unwrap();
+        held.retain(|job| job.kind == "apply");
+        held
+    };
+    let mut slot = None;
+    let refused = opened.apply(&plan, &mut slot).await.unwrap_err();
+    assert_eq!(refused.kind(), "not_logged_in", "{refused}");
+    assert!(applies(&mut client).await.is_empty());
+
+    login_in_process(&mut client, Some("alice")).await;
+    let Apply::Submitted(_) = opened.apply(&plan, &mut slot).await.unwrap() else {
+        panic!("Alice's plan sent nothing with her signed in")
+    };
+    let made = applies(&mut client).await;
+    assert_eq!(made.len(), 1, "{made:?}");
+    assert_eq!(made[0].account.as_deref(), Some(alice.as_str()));
 }
 
 /// A parent's failure with its children's tally, as the daemon writes one.
