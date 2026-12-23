@@ -850,20 +850,26 @@ async fn a_stopped_round_ends_cancelled_and_one_stopped_after_its_end_says_its_e
         start_daemon_in_process_with(&s, &acqd_built(), &[("ACQ_MAX_SENDS", &ceiling)]).await;
     let mut client = frontend.connect().await.expect("the daemon");
     login_in_process(&mut client, Some("alice")).await;
-    let mut round = account.round_to_end("pc", "Standard").await.unwrap();
-    let first = round.job_id().expect("the refresh submitted");
+    let mut shown = account.refreshes().unwrap();
+    shown
+        .update_to_end(Ok(("pc", "Standard")))
+        .await
+        .expect("the click");
+    let own = |shown: &Refreshes| shown.document(&Plain).round.expect("the refresh");
+    let first = own(&shown).job_id.expect("the refresh submitted");
     let deadline = Instant::now() + harness::HANG;
-    while round.job_id() == Some(first) {
-        assert!(round.open() && Instant::now() < deadline, "no later round");
-        round.read().await;
+    while own(&shown).job_id == Some(first) {
+        assert!(
+            own(&shown).open && Instant::now() < deadline,
+            "no later round"
+        );
+        shown.read().await;
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
-    let later = round.job_id().expect("the later round's job");
-    let mut shown = account.refreshes().unwrap();
-    shown.show(round);
+    let later = own(&shown).job_id.expect("the later round's job");
     assert!(!shown.stop(id).await, "a job of no refresh shown");
     assert!(shown.stop(first).await, "a page that shows the first round");
-    let end = shown.document(&Plain).round.expect("the refresh");
+    let end = own(&shown);
     assert_eq!((end.open, end.job_id), (false, Some(later)), "{end:?}");
     let result = frontend.result(later).await.unwrap();
     assert!(matches!(result.outcome, Outcome::Cancelled), "{result:?}");

@@ -339,9 +339,10 @@ else every known account's.
   policy is written with `--if-revision 0` (the MCP's `if_revision: 0`
   the same), which lands only where none is stored, and `acq policy
   clear` undoes it. To keep all of the new league, `acq policy keep
-  --realm pc --league <name>` adds it and leaves the others as they are,
-  and `acq refresh --apply --to-end --realm pc --league <name>` fetches
-  all of it, planning again as each apply lands. To keep part of it, or
+  --realm <realm> --league <name>` adds it and leaves the others as they
+  are, and `acq refresh --apply --to-end --realm <realm> --league <name>`
+  fetches all of it, planning again as each apply lands; the realm is
+  `poe2` for a Path of Exile 2 league and `pc` for one on that list. To keep part of it, or
   to read each plan before it runs: add the league to a
   policy by writing the realm back with every league it keeps (a
   policy naming only the new league drops Standard); then `acq refresh

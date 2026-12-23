@@ -953,3 +953,48 @@ fn a_refresh_to_its_end_that_meets_a_fault_keeps_the_rounds_that_ran() {
         "{document}"
     );
 }
+
+/// C11 and C232: a refresh to its end whose next plan is refused after a
+/// round has landed answers one failure document that holds the rounds
+/// that ran, counted. The policy is cleared once the first apply's job
+/// exists: whichever round the clear lands in, the plan after it is
+/// refused, so how many ran is not asserted. It takes about 1.1 s.
+#[test]
+fn a_refresh_to_its_end_whose_next_plan_is_refused_keeps_the_rounds_that_ran() {
+    let scratch = harness::scratch("ter");
+    let base = scratch.0.clone();
+    let _daemon = login_as_mock(&base, &[]);
+    let policy = r#"{"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":"all","max_age_seconds":3600}}}}}"#;
+    assert!(acq(&base, &["policy", "set", policy]).status.success());
+    let mut refresh = harness::Proc(
+        harness::command(&base, &["refresh", "--apply", "--to-end", "--json"])
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .expect("spawning the refresh"),
+        harness::acq_exe().to_path_buf(),
+    );
+    let deadline = std::time::Instant::now() + harness::HANG;
+    loop {
+        let listed = sole_json(&acq(&base, &["jobs", "--all", "--json"]));
+        let jobs = listed["rows"].as_array().expect("the jobs");
+        if jobs.iter().any(|job| job["kind"] == json!("apply")) {
+            break;
+        }
+        assert!(std::time::Instant::now() < deadline, "no apply: {listed}");
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    assert!(acq(&base, &["policy", "clear"]).status.success());
+
+    let mut stdout = refresh.0.stdout.take().expect("piped stdout");
+    let mut printed = String::new();
+    std::io::Read::read_to_string(&mut stdout, &mut printed).expect("the refresh's stdout");
+    let exit = refresh.0.wait().expect("the refresh's exit");
+    let document: Value = serde_json::from_str(&printed).expect("one document");
+    assert_eq!(exit.code(), Some(1), "{document}");
+    assert!(document["error"].is_string(), "{document}");
+    assert_eq!(document["kind"], json!("refused"), "{document}");
+    let rounds = document["rounds"].as_array().expect("the rounds");
+    assert!(!rounds.is_empty(), "{document}");
+    assert_eq!(document["total"], json!(rounds.len()), "{document}");
+}

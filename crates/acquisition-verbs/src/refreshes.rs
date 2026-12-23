@@ -95,31 +95,50 @@ impl Refreshes {
     /// replaced. `league` is the realm and the league the window stands in,
     /// or what its surface refuses a click for where it stands in none.
     pub async fn update(&mut self, league: Result<(&str, &str), Fault>) -> Result<(), Fault> {
-        let answered = self.clicked(league).await;
+        self.clicked_then_look(league, false).await
+    }
+
+    /// [`Refreshes::update`], its round the first of a refresh to its end
+    /// ([`Account::round_to_end`]). No window's Update calls it (#658).
+    pub async fn update_to_end(
+        &mut self,
+        league: Result<(&str, &str), Fault>,
+    ) -> Result<(), Fault> {
+        self.clicked_then_look(league, true).await
+    }
+
+    async fn clicked_then_look(
+        &mut self,
+        league: Result<(&str, &str), Fault>,
+        to_end: bool,
+    ) -> Result<(), Fault> {
+        let answered = self.clicked(league, to_end).await;
         self.look().await;
         answered
     }
 
-    /// The click alone: a round of the league ([`Account::round`]), or the
+    /// The click alone: a round of the league ([`Account::round`]), the
+    /// first of a refresh to its end where `to_end`, or the
     /// surface's refusal where it names none, a round open or not; with
     /// this window's own open, that one and nothing started, as a terminal
     /// runs one command at a time. An accepted click clears the refreshes
     /// that are over.
-    async fn clicked(&mut self, league: Result<(&str, &str), Fault>) -> Result<(), Fault> {
+    async fn clicked(
+        &mut self,
+        league: Result<(&str, &str), Fault>,
+        to_end: bool,
+    ) -> Result<(), Fault> {
         let (realm, league) = league?;
         if self.own.as_ref().is_some_and(Round::open) {
             return Ok(());
         }
-        let round = self.opened.account.round(realm, league).await?;
-        self.show(round);
-        Ok(())
-    }
-
-    /// `round` shown as this window's own, in place of the one before it,
-    /// and the refreshes that are over cleared.
-    pub fn show(&mut self, round: Round) {
-        self.own = Some(round);
+        let account = &self.opened.account;
+        self.own = Some(match to_end {
+            true => account.round_to_end(realm, league).await?,
+            false => account.round(realm, league).await?,
+        });
         self.found.retain(Round::open);
+        Ok(())
     }
 
     /// One reading: each open refresh read ([`Round::read`]), and a look
@@ -204,6 +223,7 @@ mod tests {
         fn send<T: Send>(_: &T) {}
         let _ = |refreshes: &mut Refreshes| {
             send(&refreshes.update(Ok(("pc", "Standard"))));
+            send(&refreshes.update_to_end(Ok(("pc", "Standard"))));
             send(&refreshes.read());
             send(&refreshes.stop(1));
             send(refreshes);
