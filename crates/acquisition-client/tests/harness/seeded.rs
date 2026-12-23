@@ -256,12 +256,6 @@ impl Seeded {
     pub fn split() -> Seeded {
         let mut split = Seeded::owner().alone(ALICE).scopes(&[(PC, HARDCORE)]);
         for a in &mut split.accounts {
-            a.responses.retain(|r| {
-                !matches!(
-                    r.endpoint,
-                    Endpoint::Characters { .. } | Endpoint::Character { .. }
-                )
-            });
             a.policy = Some(json!({ "version": 3, "realms": { PC: { "leagues": {
                 SETTLERS: { "tabs": "all", "max_age_seconds": 86400 } } } } }));
         }
@@ -311,21 +305,30 @@ impl Seeded {
     }
 
     /// Only the facts of the scopes named, each a realm and a league: a
-    /// league listing and its tabs outside them dropped, and a realm's
-    /// characters dropped where no scope names the realm. The league
-    /// list, the profiles and the intent stay.
+    /// league listing and its tabs outside them dropped, a character in a
+    /// league outside them left out of its realm's listing, and a realm no
+    /// scope names dropped whole. The league list, the profiles and the
+    /// intent stay.
     pub fn scopes(mut self, kept: &[(&str, &str)]) -> Seeded {
         let keeps = |realm: &str, league: Option<&str>| {
             kept.iter()
                 .any(|(r, l)| *r == realm && league.is_none_or(|league| *l == league))
         };
         for a in &mut self.accounts {
+            for r in &mut a.responses {
+                if let Endpoint::Characters { realm } = &r.endpoint
+                    && let Some(listed) = r.body["characters"].as_array_mut()
+                {
+                    listed.retain(|c| keeps(realm, c["league"].as_str()));
+                }
+            }
             a.responses.retain(|r| match &r.endpoint {
                 Endpoint::Stashes { realm, league } | Endpoint::Stash { realm, league, .. } => {
                     keeps(realm, Some(league))
                 }
-                Endpoint::Characters { realm } | Endpoint::Character { realm, .. } => {
-                    keeps(realm, None)
+                Endpoint::Characters { realm } => keeps(realm, None),
+                Endpoint::Character { realm, .. } => {
+                    keeps(realm, r.body["character"]["league"].as_str())
                 }
                 Endpoint::Leagues | Endpoint::Profile => true,
             });

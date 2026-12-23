@@ -144,8 +144,8 @@ The listing state of one league, counted (no daemon): what every item, tab and c
 
 - `account` (string | null) — A username, with or without its #discriminator, or a uuid; needed only when several are known. A name read that no account known holds is unknown_account (none known: not_logged_in if needed). A job tool also needs the account logged in now, else not_logged_in; a store read needs only its store.
 - `expand` (boolean | null) — List every row of `rows.unmatched`, `rows.unreadable` and `rows.other_league`, past the first ten.
-- `league` (string | null) — The league; Standard when omitted.
-- `realm` (string | null) — pc (the default), xbox, sony or poe2.
+- `league` (string | null) — The league; omitted, the only one held.
+- `realm` (string | null) — pc, xbox, sony or poe2; omitted, as `league`.
 
 ### `reference_currency`
 
@@ -155,12 +155,12 @@ The currency table this build ships (no store, no daemon): every row — `tag`, 
 
 ### `refresh_plan`
 
-Compile a refresh plan for one realm and league offline, sending nothing: from the stored sync policy, or from an explicit `selection`, which needs none. The plan is the bounded action set applying would execute, with reasons, skips, unknown ids and a wire estimate; a running daemon adds its read-only quote, never spawned for it (`quote_note` says why none). A policy plan's `notes` names a league the fetched list lacks or a covered league with no character listed; `uncovered_tabs`, the league's tabs outside the policy. Review it, then hand `plan` to apply_plan. Its ages: `describe` ["ages"].
+Compile a refresh plan for one realm and league, sending nothing: from the stored sync policy, or from an explicit `selection`, which needs none. The plan is the bounded action set applying would execute, with reasons, skips, unknown ids and a wire estimate; a running daemon adds its read-only quote, never spawned for it (`quote_note` says why none). A policy plan's `notes` names a league the fetched list lacks or a covered league with no character listed; `uncovered_tabs`, the league's tabs outside the policy. Review it, then hand `plan` to apply_plan. Its ages: `describe` ["ages"].
 
 - `account` (string | null) — A username, with or without its #discriminator, or a uuid; needed only when several are known. A name read that no account known holds is unknown_account (none known: not_logged_in if needed). A job tool also needs the account logged in now, else not_logged_in; a store read needs only its store.
-- `league` (string | null) — League name; defaults to "Standard".
+- `league` (string | null) — The league; omitted, the policy's only one, or a `selection`'s own.
 - `max_requests` (integer | null) — A budget of requests, one or more: the plan keeps its first this many actions, likeliest changed first, and `budget.left_out` counts the rest. Given where the plan is compiled; apply_plan applies it as cut.
-- `realm` (string | null) — Realm: pc (default), xbox, sony, or poe2 (a poe2 plan can carry character work only).
+- `realm` (string | null) — pc, xbox, sony or poe2 (characters only); omitted, as `league`.
 - `selection` (object) — An explicit selection, compiled in place of the stored policy: {"tabs": "all" or [tab ids], "characters": [character ids], "deep": true to fetch a named map or unique tab's pages on record with it}, any of them left out; ids as `tabs` and `characters` list them.
 
 ### `saved_search_clear`
@@ -220,9 +220,9 @@ The forum shop pages for one league, for a person to paste by hand; this server 
 
 - `account` (string | null) — A username, with or without its #discriminator, or a uuid; needed only when several are known. A name read that no account known holds is unknown_account (none known: not_logged_in if needed). A job tool also needs the account logged in now, else not_logged_in; a store read needs only its store.
 - `expand` (boolean | null) — List every entry of `posted`, `left_out` and `freshness`'s lists, past the first ten, the items nothing applies to included in `left_out` (a league holds thousands); they are counted either way.
-- `league` (string | null) — The league; Standard when omitted.
+- `league` (string | null) — The league; omitted, the only one held.
 - `page` (integer | null) — One page, by its number from 1: that page's fields, and beside them every key of the whole render but `pages`.
-- `realm` (string | null) — pc (the default), xbox, sony or poe2.
+- `realm` (string | null) — pc, xbox, sony or poe2; omitted, as `league`.
 - `size` (integer | null) — Characters per page, the template included: the forum's hard limit when omitted.
 - `template` (string | null) — The page's text, holding `[items]` exactly once, which each page replaces with its items; omitted, a page is the items alone.
 
@@ -271,9 +271,9 @@ The stash tabs of a league, counted first, from the store (no daemon), then list
 
 - `account` (string | null) — A username, with or without its #discriminator, or a uuid; needed only when several are known. A name read that no account known holds is unknown_account (none known: not_logged_in if needed). A job tool also needs the account logged in now, else not_logged_in; a store read needs only its store.
 - `expand` (boolean | null) — List every tab of the league, or of the selection.
-- `league` (string | null) — League name; defaults to "Standard".
+- `league` (string | null) — The league; omitted, the only one held.
 - `limit` (integer | null) — List this many tabs in place of ten: the most items first where some are left out, else in the listing's order.
 - `never_fetched` (boolean | null) — Only tabs never fetched.
-- `realm` (string | null) — pc (the default), xbox or sony: stashes are PoE1 only.
+- `realm` (string | null) — pc, xbox or sony; omitted, as `league`.
 - `type` (string | null) — Only tabs of this type, as GGG names it (UniqueStash, MapStash, PremiumStash …; `by_type` lists them).
 

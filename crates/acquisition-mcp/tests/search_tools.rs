@@ -1531,13 +1531,14 @@ fn the_leagues_tool_reads_the_stored_list_and_each_one_league_tool_says_what_els
     let (all, _) = seat.call("leagues", &json!({ "stored": true, "expand": true }));
     assert_eq!(all["leagues"].as_array().unwrap().len(), 12, "{all}");
 
-    for (tool, at) in [
-        ("price_status", "/leagues_held"),
-        ("shop_render", "/leagues_held"),
-        ("tabs", "/leagues_held"),
-        ("sync_policy", "/leagues_held/0"),
+    let standard = json!({ "realm": "pc", "league": "Standard" });
+    for (tool, args, at) in [
+        ("price_status", &standard, "/leagues_held"),
+        ("shop_render", &standard, "/leagues_held"),
+        ("tabs", &standard, "/leagues_held"),
+        ("sync_policy", &json!({}), "/leagues_held/0"),
     ] {
-        let (doc, refused) = seat.call(tool, &json!({}));
+        let (doc, refused) = seat.call(tool, args);
         assert!(!refused, "{tool}: {doc}");
         let held = doc.pointer(at).unwrap();
         assert_eq!(
@@ -1549,7 +1550,9 @@ fn the_leagues_tool_reads_the_stored_list_and_each_one_league_tool_says_what_els
             (10, &json!(12), &json!(2)),
             "{tool}: {held}"
         );
-        let (doc, _) = seat.call(tool, &json!({ "expand": true }));
+        let mut args = args.clone();
+        args["expand"] = json!(true);
+        let (doc, _) = seat.call(tool, &args);
         let held = doc.pointer(at).unwrap();
         assert_eq!(held["leagues"].as_array().unwrap().len(), 12, "{tool}");
     }

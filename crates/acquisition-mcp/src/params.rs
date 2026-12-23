@@ -49,14 +49,13 @@ impl<T: serde::de::DeserializeOwned> Args<T> {
     }
 }
 
-/// A `realm` tool parameter: pc when omitted (as on the wire), else one
-/// of the documented realms in the layer's one sentence; anything else is
-/// refused as an argument.
-pub(crate) fn realm_param(realm: Option<&str>) -> Result<Realm> {
-    match realm {
-        None => Ok(Realm::DEFAULT),
-        Some(s) => acquisition_verbs::realm(s).map_err(|why| Arguments(why).into()),
-    }
+/// A `realm` tool parameter as named, one of the documented realms in the
+/// layer's one sentence; anything else is refused as an argument. None
+/// where it is omitted, which each tool settles by its own rule (C235).
+pub(crate) fn realm_param(realm: Option<&str>) -> Result<Option<Realm>> {
+    realm
+        .map(|s| acquisition_verbs::realm(s).map_err(|why| Arguments(why).into()))
+        .transpose()
 }
 
 /// Every tool's `account`, one sentence, true of every tool that
@@ -70,7 +69,7 @@ pub(crate) const ACCOUNT: &str = "A username, with or without its #discriminator
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct TabsParams {
-    /// League name; defaults to "Standard".
+    /// The league; omitted, the only one held.
     pub(crate) league: Option<String>,
     /// List this many tabs in place of ten: the most items first where
     /// some are left out, else in the listing's order.
@@ -82,7 +81,7 @@ pub(crate) struct TabsParams {
     pub(crate) r#type: Option<String>,
     /// Only tabs never fetched.
     pub(crate) never_fetched: Option<bool>,
-    /// pc (the default), xbox or sony: stashes are PoE1 only.
+    /// pc, xbox or sony; omitted, as `league`.
     pub(crate) realm: Option<String>,
     #[schemars(description = ACCOUNT)]
     pub(crate) account: Option<String>,
@@ -343,10 +342,9 @@ pub(crate) struct SetPolicyParams {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct PlanParams {
-    /// League name; defaults to "Standard".
+    /// The league; omitted, the policy's only one, or a `selection`'s own.
     pub(crate) league: Option<String>,
-    /// Realm: pc (default), xbox, sony, or poe2 (a poe2 plan can carry
-    /// character work only).
+    /// pc, xbox, sony or poe2 (characters only); omitted, as `league`.
     pub(crate) realm: Option<String>,
     /// An explicit selection, compiled in place of the stored policy:
     /// {"tabs": "all" or [tab ids], "characters": [character ids],
@@ -378,9 +376,9 @@ pub(crate) struct ApplyParams {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct PriceStatusParams {
-    /// The league; Standard when omitted.
+    /// The league; omitted, the only one held.
     pub(crate) league: Option<String>,
-    /// pc (the default), xbox, sony or poe2.
+    /// pc, xbox, sony or poe2; omitted, as `league`.
     pub(crate) realm: Option<String>,
     /// List every row of `rows.unmatched`, `rows.unreadable` and
     /// `rows.other_league`, past the first ten.
@@ -454,9 +452,9 @@ pub(crate) struct PriceListParams {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ShopRenderParams {
-    /// The league; Standard when omitted.
+    /// The league; omitted, the only one held.
     pub(crate) league: Option<String>,
-    /// pc (the default), xbox, sony or poe2.
+    /// pc, xbox, sony or poe2; omitted, as `league`.
     pub(crate) realm: Option<String>,
     /// Characters per page, the template included: the forum's hard limit
     /// when omitted.

@@ -116,6 +116,9 @@ fn the_mcp_tools_carry_the_plan_slice_and_its_gates() {
     // reports exactly the plan's one request.
     let applied = mcp.expect_ok("apply_plan", json!({ "plan": planned["plan"] }));
     assert_eq!(applied["requests"], json!(1), "{applied}");
+    // The plan's place, which an apply names and never resolves (C38).
+    let place = (&planned["plan"]["realm"], &planned["plan"]["league"]);
+    assert_eq!((&applied["realm"], &applied["league"]), place, "{applied}");
     // The one apply document both surfaces share: what was skipped, and
     // whose job it is, beside the id (C46).
     assert!(applied["skipped"]["tabs"].is_u64(), "{applied}");
@@ -148,6 +151,11 @@ fn the_mcp_tools_carry_the_plan_slice_and_its_gates() {
     let replayed = mcp.expect_ok("apply_plan", json!({ "plan": planned["plan"] }));
     assert_eq!(replayed["applied"], json!(false), "{replayed}");
     assert_eq!(replayed["requests"], json!(0), "{replayed}");
+    assert_eq!(
+        (&replayed["realm"], &replayed["league"]),
+        place,
+        "{replayed}"
+    );
     assert_eq!(
         replayed["spent"][0]["action"], planned["plan"]["actions"][0],
         "{replayed}"

@@ -15,7 +15,7 @@ use acquisition_verbs::leagues::PolicyRead;
 use acquisition_verbs::receipt;
 use acquisition_verbs::refusal::Arguments;
 use acquisition_verbs::saved::{self, Set};
-use acquisition_verbs::{Account, Fault, Frontend, Held, Opened};
+use acquisition_verbs::{Account, Asks, At, Fault, Frontend, Held, Opened};
 use anyhow::Result;
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::{ServerCapabilities, ServerConfig};
@@ -177,11 +177,9 @@ impl AcqMcp {
             // one account for the facts and the policy: a login landing
             // between two resolutions could answer each from another
             let account = self.account(p.account.as_deref())?;
+            let (realm, league) = account.place(realm, p.league.as_deref(), &Asks::Tabs)?;
+            let league = league.as_str();
             let store = account.facts()?;
-            let league = p
-                .league
-                .as_deref()
-                .unwrap_or(acquisition_plan::DEFAULT_LEAGUE);
             let expand = p.expand.unwrap_or(false);
             let (listed, holdings) = acquisition_search::tabs::Tabs::read(
                 &store,
@@ -206,11 +204,7 @@ impl AcqMcp {
     fn characters(&self, Parameters(p): Parameters<Args<CharactersParams>>) -> Told {
         answer(|| {
             let p = p.parse()?;
-            let realm = p
-                .realm
-                .as_deref()
-                .map(|r| realm_param(Some(r)))
-                .transpose()?;
+            let realm = realm_param(p.realm.as_deref())?;
             let store = self.facts(p.account.as_deref())?;
             let realm = realm.map(Realm::as_str);
             Ok(acquisition_verbs::Characters::of(
@@ -511,7 +505,7 @@ impl AcqMcp {
     }
 
     #[tool(
-        description = "Compile a refresh plan for one realm and league offline, sending nothing: from the stored sync policy, or from an explicit `selection`, which needs none. The plan is the bounded action set applying would execute, with reasons, skips, unknown ids and a wire estimate; a running daemon adds its read-only quote, never spawned for it (`quote_note` says why none). A policy plan's `notes` names a league the fetched list lacks or a covered league with no character listed; `uncovered_tabs`, the league's tabs outside the policy. Review it, then hand `plan` to apply_plan. Its ages: `describe` [\"ages\"]."
+        description = "Compile a refresh plan for one realm and league, sending nothing: from the stored sync policy, or from an explicit `selection`, which needs none. The plan is the bounded action set applying would execute, with reasons, skips, unknown ids and a wire estimate; a running daemon adds its read-only quote, never spawned for it (`quote_note` says why none). A policy plan's `notes` names a league the fetched list lacks or a covered league with no character listed; `uncovered_tabs`, the league's tabs outside the policy. Review it, then hand `plan` to apply_plan. Its ages: `describe` [\"ages\"]."
     )]
     async fn refresh_plan(&self, Parameters(p): Parameters<Args<PlanParams>>) -> Told {
         settled(
@@ -519,17 +513,19 @@ impl AcqMcp {
                 let p = p.parse()?;
                 let realm = realm_param(p.realm.as_deref())?;
                 let mut opened = self.account(p.account.as_deref())?.open()?;
-                let league = p
-                    .league
-                    .as_deref()
-                    .unwrap_or(acquisition_plan::DEFAULT_LEAGUE);
+                let max_requests = p.max_requests;
+                let asks = match &p.selection {
+                    Some(selection) => Asks::Selection(selection),
+                    None => Asks::Policy { max_requests },
+                };
+                let (realm, league) = opened.account.place(realm, p.league.as_deref(), &asks)?;
                 Ok(match &p.selection {
                     Some(selection) => {
                         opened
-                            .plan_selection(realm, league, selection, p.max_requests)
+                            .plan_selection(realm, &league, selection, max_requests)
                             .await?
                     }
-                    None => opened.plan(realm, league, p.max_requests).await?,
+                    None => opened.plan(realm, &league, max_requests).await?,
                 })
             }
             .await,
@@ -545,7 +541,12 @@ impl AcqMcp {
                 let p = p.parse()?;
                 let mut opened = self.account(p.account.as_deref())?.open()?;
                 let plan = acquisition_verbs::refresh::read_plan(&p.plan)?.plan;
-                Ok(opened.apply(&plan, &mut None).await?)
+                let answer = opened.apply(&plan, &mut None).await?;
+                Ok(At {
+                    answer,
+                    realm: plan.realm,
+                    league: Some(plan.league),
+                })
             }
             .await,
         )
@@ -562,28 +563,29 @@ impl AcqMcp {
             Err(refusal) => return Ok(*refusal),
         };
         let realm = match price_realm(p.realm.as_deref()) {
-            Ok(realm) => realm.unwrap_or(Realm::DEFAULT),
+            Ok(realm) => realm,
             Err(refusal) => return Ok(*refusal),
         };
-        let (store, intent, selector) = match self.open_priced(p.account.as_deref(), "account") {
+        let opened = match self.open_search(p.account.as_deref(), "account") {
             Ok(opened) => opened,
             Err(refusal) => return Ok(*refusal),
         };
-        let league = p
-            .league
-            .as_deref()
-            .unwrap_or(acquisition_plan::pricing::DEFAULT_LEAGUE);
         let expand = p.expand.unwrap_or(false);
-        priced(
-            acquisition_plan::pricing::report(&store, &intent, realm, league).and_then(|r| {
-                let r = r.status(expand, acquisition_store::now());
-                // its ways on, as this server's requests
-                let ways = acquisition_verbs::ways::price_status(&r, &selector);
-                Held::read(r, &store, &intent, realm, league, expand).map(|held| {
-                    acquisition_verbs::ways::Offered::with(held, ways, &Spoken { named: "account" })
-                })
-            }),
-        )
+        priced((|| {
+            let (store, intent) = (&opened.facts, &opened.intent);
+            let account = &opened.account;
+            let (realm, league) = account.place(realm, p.league.as_deref(), &Asks::League)?;
+            let r = acquisition_plan::pricing::report(store, intent, realm, &league)?
+                .status(expand, acquisition_store::now());
+            // its ways on, as this server's requests
+            let ways = acquisition_verbs::ways::price_status(&r, account.selector());
+            let held = Held::read(r, store, intent, realm, &league, expand)?;
+            Ok(acquisition_verbs::ways::Offered::with(
+                held,
+                ways,
+                &Spoken { named: "account" },
+            ))
+        })())
     }
 
     #[tool(
@@ -659,17 +661,19 @@ impl AcqMcp {
             Err(refusal) => return Ok(*refusal),
         };
         let realm = match price_realm(p.realm.as_deref()) {
-            Ok(realm) => realm.unwrap_or(Realm::DEFAULT),
+            Ok(realm) => realm,
             Err(refusal) => return Ok(*refusal),
         };
-        let (store, intent) = match self.open_search(p.account.as_deref(), "account") {
-            Ok(opened) => (opened.facts, opened.intent),
+        let opened = match self.open_search(p.account.as_deref(), "account") {
+            Ok(opened) => opened,
             Err(refusal) => return Ok(*refusal),
         };
-        let league = p
-            .league
-            .as_deref()
-            .unwrap_or(acquisition_plan::pricing::DEFAULT_LEAGUE);
+        let named = p.league.as_deref();
+        let (realm, league) = match opened.account.place(realm, named, &Asks::League) {
+            Ok(place) => place,
+            Err(e) => return priced::<()>(Err(e)),
+        };
+        let (store, intent, league) = (opened.facts, opened.intent, league.as_str());
         let rendered = acquisition_plan::pricing::shop_render(
             &store,
             &intent,

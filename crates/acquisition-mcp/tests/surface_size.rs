@@ -20,7 +20,7 @@ const INSTRUCTIONS: usize = 1_000;
 /// The whole first turn, in bytes: `serde_json::to_string` of the
 /// `initialize` result plus that of the `tools/list` result, as the
 /// harness receives them, held at the next 1,000 above its measure
-/// (43,681: 1,136 and 42,545). A schema trim that saves under 10% of the
+/// (43,994: 1,132 and 42,862). A schema trim that saves under 10% of the
 /// turn is declined, and a new tool raises the bound rather than cutting
 /// another tool's text for room (the owner's word).
 const FIRST_TURN: usize = 44_000;

@@ -49,8 +49,14 @@ fn every_text_the_server_sends_speaks_its_own_words() {
         ("search", json!({ "scope": { "account": ALICE } }), true),
         (
             "shop_render",
-            json!({ "realm": "pc", "account": ALICE }),
+            json!({ "realm": "pc", "league": "Standard", "account": ALICE }),
             false,
+        ),
+        // the shop of no league named, over two held
+        (
+            "shop_render",
+            json!({ "realm": "pc", "account": ALICE }),
+            true,
         ),
         ("tabs", json!({ "account": "Alicia#1234" }), true),
         (

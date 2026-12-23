@@ -14,7 +14,7 @@ use acquisition_search::SearchError;
 use acquisition_store::SavedQuery;
 use acquisition_verbs::Fault;
 use acquisition_verbs::fault::door_word;
-use acquisition_verbs::refusal::{self, Arguments, Way};
+use acquisition_verbs::refusal::{self, Way};
 use anyhow::Result;
 use rmcp::ErrorData;
 use rmcp::model::CallToolResult;
@@ -551,12 +551,7 @@ pub(crate) fn priced<T: serde::Serialize>(answer: Result<T>) -> Told {
 /// A pricing tool's `realm`, read as the CLI's `--realm` is; a word that
 /// is no realm is refused as any argument the tool does not take.
 pub(crate) fn price_realm(realm: Option<&str>) -> std::result::Result<Option<Realm>, Refused> {
-    realm
-        .map(|s| {
-            acquisition_verbs::realm(s)
-                .map_err(|why| Box::new(refusing(refusal(&Arguments(why).into(), "account"))))
-        })
-        .transpose()
+    crate::params::realm_param(realm).map_err(|e| Box::new(refusing(refusal(&e, "account"))))
 }
 
 /// A refusal a tool's helper hands back for the tool to return as its

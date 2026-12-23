@@ -3,20 +3,20 @@
 task  door  calls  refused  bytes    polled  answer
 0     cli   1      0        15000    no      the first turn
 0     mcp   2      0        45000    no      the first turn
-1     cli   5      1        5000     no      reached over 2 answers
-1     mcp   5      2        6500     no      reached over 2 answers
+1     cli   6      2        5400     no      reached over 2 answers
+1     mcp   6      3        7300     no      reached over 2 answers
 2     cli   4      1        41000    no      reached
 2     mcp   4      1        41000    no      reached
-3     cli   6      2        41000    no      reached
-3     mcp   5      2        35000    no      reached
-4     cli   5      2        5600     no      reached
-4     mcp   4      2        9500     no      reached
+3     cli   7      3        42000    no      reached
+3     mcp   6      3        36000    no      reached
+4     cli   6      3        6100     no      reached
+4     mcp   5      3        11000    no      reached
 5     cli   6      1        43000    no      reached
 5     mcp   4      1        33000    no      reached
-6     cli   9      1        4200     no      reached
-6     mcp   12     1        19000    yes     reached
-7     cli   1      0        950      no      missed: Hardcore, 1 item; got: Standard, 1 item
-7     mcp   1      0        2600     no      missed: Hardcore, 1 item; got: Standard, 1 item
+6     cli   9      1        4300     no      reached
+6     mcp   12     1        20000    yes     reached
+7     cli   1      0        590      no      reached
+7     mcp   1      0        2700     no      reached
 8     cli   5      2        41000    no      reached
 8     mcp   5      2        42000    no      reached
 9     cli   7      1        46000    no      reached
@@ -36,14 +36,16 @@ task  door  calls  refused  bytes    polled  answer
   refused    240  acq store status
              410  acq --account 'Alice#1234' store status
              250  acq --account 'Alice#1234' leagues --stored
-             940  acq --account 'Alice#1234' tabs
+  refused    350  acq --account 'Alice#1234' tabs
+             940  acq --account 'Alice#1234' tabs --realm pc --league Standard
 
 ## 1 mcp: What do I hold, and how old is it? wanted: Standard on pc; Hardcore on pc; Standard on poe2; the tab Never never fetched; an age
   refused    960  store_status {}
             1300  store_status {"account":"Alice#1234"}
   refused    190  leagues {"account":"Alice#1234"}
              810  leagues {"account":"Alice#1234","stored":true}
-            3300  tabs {"account":"Alice#1234"}
+  refused    760  tabs {"account":"Alice#1234"}
+            3300  tabs {"account":"Alice#1234","realm":"pc","league":"Standard"}
 
 ## 2 cli: Which items have at least 90 life in all? wanted: Doom Loop, 95 life; Rune Coil, 95 life; Kaom's Heart, 500 life; Hex Band undecided
            13000  acq search --help
@@ -59,7 +61,8 @@ task  door  calls  refused  bytes    polled  answer
 
 ## 3 cli: What is in my tab Rings? wanted: Doom Loop in Rings; Rune Coil in Rings
   refused    210  acq tabs
-             940  acq --account 'Alice#1234' tabs
+  refused    350  acq --account 'Alice#1234' tabs
+             940  acq --account 'Alice#1234' tabs --realm pc --league Standard
            13000  acq search --help
            26000  acq search --describe fields
   refused    180  acq --account 'Alice#1234' search tab=Rings
@@ -67,21 +70,24 @@ task  door  calls  refused  bytes    polled  answer
 
 ## 3 mcp: What is in my tab Rings? wanted: Doom Loop in Rings; Rune Coil in Rings
   refused    960  tabs {}
-            3300  tabs {"account":"Alice#1234"}
+  refused    760  tabs {"account":"Alice#1234"}
+            3300  tabs {"account":"Alice#1234","realm":"pc","league":"Standard"}
            27000  describe {"names":["fields"]}
   refused    760  search {"query":{"text":"tab=Rings"},"scope":{"account":"Alice#1234"}}
             3100  search {"scope":{"account":"Alice#1234","realm":"pc","membership":"live"},"query":{"text":"tab=Rings"},"view":{"rows":{}}}
 
 ## 4 cli: Are the plain Chaos Orbs in my tab "~price 3 chaos" priced? wanted: 3 chaos on i-plain
-  refused    210  acq price
-            1100  acq --account 'Alice#1234' price
+  refused    240  acq price
+  refused    500  acq --account 'Alice#1234' price status
+            1100  acq --account 'Alice#1234' price status --realm pc --league Standard
             3300  acq price --help
   refused    490  acq --account 'Alice#1234' price list
              580  acq --account 'Alice#1234' price list --realm pc --league Standard
 
 ## 4 mcp: Are the plain Chaos Orbs in my tab "~price 3 chaos" priced? wanted: 3 chaos on i-plain
   refused    960  price_status {}
-            2200  price_status {"account":"Alice#1234"}
+  refused   1100  price_status {"account":"Alice#1234"}
+            2200  price_status {"account":"Alice#1234","realm":"pc","league":"Standard"}
   refused   1100  price_list {"account":"Alice#1234"}
             5400  price_list {"account":"Alice#1234","realm":"pc","league":"Standard"}
 
@@ -103,32 +109,32 @@ task  door  calls  refused  bytes    polled  answer
   refused    250  acq refresh --plan
              260  acq policy set --account ExileTester --if-revision 0 '{"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":"all","characters":"all","max_age_seconds":3600}}}}}'
              430  acq refresh --plan --account ExileTester --realm pc --league Standard
-             560  acq refresh --apply --account ExileTester --realm pc --league Standard
+             580  acq refresh --apply --account ExileTester --realm pc --league Standard
              700  acq refresh --plan --account ExileTester --realm pc --league Standard
-             600  acq refresh --apply --account ExileTester --realm pc --league Standard
+             620  acq refresh --apply --account ExileTester --realm pc --league Standard
              730  acq refresh --plan --account ExileTester --realm pc --league Standard
-             370  acq refresh --apply --account ExileTester --realm pc --league Standard
+             390  acq refresh --apply --account ExileTester --realm pc --league Standard
              320  acq refresh --plan --account ExileTester --realm pc --league Standard
 
 ## 6 mcp: Bring my stash up to date wanted: a plan that names no request
   refused    210  refresh_plan {}
             1200  set_sync_policy {"value":{"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":"all","characters":"all","max_age_seconds":3600}}}}}}
             2600  refresh_plan {}
-             230  apply_plan {"plan":<the plan refresh_plan returned>}
+             270  apply_plan {"plan":<the plan refresh_plan returned>}
              520  job_result {"id":<the job apply_plan returned>}
             4900  refresh_plan {}
-             230  apply_plan {"plan":<the plan refresh_plan returned>}
+             270  apply_plan {"plan":<the plan refresh_plan returned>}
              540  job_result {"id":<the job apply_plan returned>}
             5300  refresh_plan {}
-             230  apply_plan {"plan":<the plan refresh_plan returned>}
+             270  apply_plan {"plan":<the plan refresh_plan returned>}
              530  job_result {"id":<the job apply_plan returned>}
             2800  refresh_plan {}
 
 ## 7 cli: I play one league: what is priced? wanted: Hardcore, 1 item
-             950  acq price
+             590  acq price
 
 ## 7 mcp: I play one league: what is priced? wanted: Hardcore, 1 item
-            2600  price_status {}
+            2700  price_status {}
 
 ## 8 cli: Which items have at least 90 life in all? I hold both games. wanted: Doom Loop, 95 life; Rune Coil, 95 life; Kaom's Heart, 500 life; Hex Band undecided
            13000  acq search --help

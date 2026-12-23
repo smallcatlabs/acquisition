@@ -154,6 +154,83 @@ pub(crate) fn tool(mcp: &mut Mcp, name: &str, args: Value) -> (bool, Value) {
     (ok, harness::document(&result))
 }
 
+/// The place a document says it answers, a plan's and a page's where each
+/// holds it.
+fn place_said(doc: &Value) -> (&Value, &Value) {
+    let at = [&doc["plan"], &doc["listing"], doc]
+        .into_iter()
+        .find(|at| at["realm"].is_string())
+        .unwrap_or_else(|| panic!("no place said: {doc}"));
+    (&at["realm"], &at["league"])
+}
+
+/// C236 (where a place is held): over facts that hold one place and a
+/// policy that names another, neither pc Standard, a tool sent no place
+/// reads the facts' and plans the policy's.
+#[test]
+fn c236_a_tool_sent_no_place_answers_the_one_its_answer_comes_from() {
+    use harness::seeded::{HARDCORE, PC, SETTLERS};
+    let dir = scratch("mcp-split");
+    Seeded::split().write(&dir.0.join("store"), harness::now());
+    let mut mcp = Mcp::start(&dir.0, &[]);
+    for (name, league) in [
+        ("tabs", HARDCORE),
+        ("price_status", HARDCORE),
+        ("shop_render", HARDCORE),
+        ("refresh_plan", SETTLERS),
+    ] {
+        let doc = mcp.expect_ok(name, json!({}));
+        assert_eq!(place_said(&doc), (&json!(PC), &json!(league)), "{name}");
+    }
+}
+
+/// C235 (the unnamed place): over several places held, or covered, each
+/// tool sent none is refused with the same call in each, and each offer,
+/// sent back as printed, answers there with every other argument kept. A
+/// PoE2 league is no candidate of `tabs`.
+#[test]
+fn c235_each_place_a_tool_is_offered_answers_there_as_it_was_called() {
+    let dir = scratch("mcp-offered-places");
+    Seeded::owner().write(&dir.0.join("store"), harness::now());
+    let mut mcp = Mcp::start(&dir.0, &[]);
+    type Kept = fn(&Value) -> bool;
+    let cases: [(&str, Value, usize, Kept); 4] = [
+        (
+            "tabs",
+            json!({ "type": "PremiumStash", "limit": 1 }),
+            2,
+            |doc| doc["selected"].is_u64() && doc["rows"].as_array().map(Vec::len) == Some(1),
+        ),
+        ("price_status", json!({ "expand": true }), 3, |doc| {
+            doc["rows"].is_object()
+        }),
+        ("shop_render", json!({ "size": 2000 }), 3, |doc| {
+            doc["size"] == 2000
+        }),
+        ("refresh_plan", json!({ "max_requests": 1 }), 2, |doc| {
+            doc["plan"]["actions"].as_array().map(Vec::len) == Some(1)
+        }),
+    ];
+    for (name, mut args, places, kept) in cases {
+        args["account"] = json!(ALICE);
+        let (ok, refused) = tool(&mut mcp, name, args.clone());
+        assert!(!ok && refused["kind"] == "several_places", "{refused}");
+        let offers = refused["offers"].as_array().unwrap();
+        assert_eq!(offers.len(), places, "{name}: {refused}");
+        for offer in offers {
+            assert_eq!(offer.get("tool"), None, "the same tool: {offer}");
+            let request = &offer["request"];
+            for (key, sent) in args.as_object().unwrap() {
+                assert_eq!(&request[key], sent, "{offer}");
+            }
+            let doc = mcp.expect_ok(name, request.clone());
+            let named = (&request["realm"], &request["league"]);
+            assert_eq!(place_said(&doc), named, "{name}: {offer}");
+            assert!(kept(&doc), "{name} {offer}: {doc}");
+        }
+    }
+}
+
 /// C46, C11 — for every read the seven tools serve, and the refresh plan
 /// the status offers, the tool's document is the CLI's `--json` for the
 /// same request: the answer whole, and a refusal's `{"error": …}` word
@@ -190,7 +267,12 @@ fn each_pricing_read_is_the_document_the_cli_prints() {
         // `plan` and its words beside it, no quote and why, with no
         // daemon; the policy's league, and the league the Settlers status
         // offers the plan of
-        ("refresh_plan", json!({}), &["refresh", "--plan"], true),
+        (
+            "refresh_plan",
+            json!({ "league": "Standard" }),
+            &["refresh", "--plan", "--league", "Standard"],
+            true,
+        ),
         (
             "refresh_plan",
             json!({ "league": "Settlers" }),

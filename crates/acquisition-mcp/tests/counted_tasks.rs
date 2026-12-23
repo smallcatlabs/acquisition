@@ -949,6 +949,16 @@ fn tasks() -> Vec<Task> {
                 r.acq(&["--account", ALICE, "leagues", "--stored"]);
                 // `tabs` lists every tab with its age
                 r.acq(&["--account", ALICE, "tabs"]);
+                // several places held: the one she means
+                r.acq(&[
+                    "--account",
+                    ALICE,
+                    "tabs",
+                    "--realm",
+                    "pc",
+                    "--league",
+                    "Standard",
+                ]);
             },
             mcp: |r| {
                 r.tool("store_status", json!({}));
@@ -958,6 +968,11 @@ fn tasks() -> Vec<Task> {
                 // no way on offered: the field it names, and the plainest value
                 r.tool("leagues", json!({ "account": ALICE, "stored": true }));
                 r.tool("tabs", json!({ "account": ALICE }));
+                // several places held: the one she means
+                r.tool(
+                    "tabs",
+                    json!({ "account": ALICE, "realm": "pc", "league": "Standard" }),
+                );
             },
         },
         Task {
@@ -1012,6 +1027,16 @@ fn tasks() -> Vec<Task> {
                 // her word: `tabs`
                 r.acq(&["tabs"]);
                 r.acq(&["--account", ALICE, "tabs"]);
+                // several places held: the one she means
+                r.acq(&[
+                    "--account",
+                    ALICE,
+                    "tabs",
+                    "--realm",
+                    "pc",
+                    "--league",
+                    "Standard",
+                ]);
                 // a count and no names: the search lists items
                 r.acq(&["search", "--help"]);
                 r.acq(&["search", "--describe", "fields"]);
@@ -1023,6 +1048,11 @@ fn tasks() -> Vec<Task> {
                 r.tool("tabs", json!({}));
                 let alice = r.offer("the same request as Alice#1234");
                 r.tool("tabs", alice);
+                // several places held: the one she means
+                r.tool(
+                    "tabs",
+                    json!({ "account": ALICE, "realm": "pc", "league": "Standard" }),
+                );
                 r.tool("describe", json!({ "names": ["fields"] }));
                 r.tool(
                     "search",
@@ -1057,7 +1087,18 @@ fn tasks() -> Vec<Task> {
             cli: |r| {
                 // her word: `price`, the listing state
                 r.acq(&["price"]);
-                r.acq(&["--account", ALICE, "price"]);
+                r.acq(&["--account", ALICE, "price", "status"]);
+                // several places held: the one she means
+                r.acq(&[
+                    "--account",
+                    ALICE,
+                    "price",
+                    "status",
+                    "--realm",
+                    "pc",
+                    "--league",
+                    "Standard",
+                ]);
                 // counts and no items: the help names the list
                 r.acq(&["price", "--help"]);
                 r.acq(&["--account", ALICE, "price", "list"]);
@@ -1077,6 +1118,11 @@ fn tasks() -> Vec<Task> {
                 r.tool("price_status", json!({}));
                 let alice = r.offer("the same request as Alice#1234");
                 r.tool("price_status", alice);
+                // several places held: the one she means
+                r.tool(
+                    "price_status",
+                    json!({ "account": ALICE, "realm": "pc", "league": "Standard" }),
+                );
                 // counts and no items: the tool that names them
                 r.tool("price_list", json!({ "account": ALICE }));
                 // several places held: the offer in the one she means
