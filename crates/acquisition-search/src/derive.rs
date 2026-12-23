@@ -56,8 +56,8 @@
 //!   the object GGG sends, `Veiled Suffix` under the flag `veiled`, and
 //!   the string it sent before, `Suffix05`, which is read as that object
 //!   (`veiled_before`). The identifier in the string is the object's
-//!   `image`; it is drawn anew at each fetch (N36) and names nothing, so
-//!   it is read in neither.
+//!   `image`. As a string it was drawn anew at each fetch (N36), so it
+//!   names nothing, and it is read in neither.
 //! - **A mod displayed over several rows** is one occurrence (C90): one
 //!   source, one set of flags, its whole text one template with `\n` at
 //!   each row break, its numbers in order. Each row is kept beside that as

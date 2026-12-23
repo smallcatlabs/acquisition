@@ -718,8 +718,9 @@ pub struct Refused {
     pub body: Option<Value>,
 }
 
-/// Item fields the server re-randomizes per fetch (ground-truth N36; N63,
-/// the array's two shapes), so they never count as a change.
+/// Item fields the server re-randomizes per fetch (ground-truth N36, seen
+/// while `veiledMods` held strings; its objects are taken to be the same,
+/// N63), so they never count as a change.
 pub const VOLATILE_ITEM_FIELDS: &[&str] = &["veiledMods"];
 
 /// Where the character response keeps its items (documented arrays;

@@ -888,10 +888,7 @@ fn c102_s12_a_veiled_line_is_found_by_its_words_and_no_value_matches_it() {
         (&veiled["text"], &veiled["template"], &veiled["slots"]),
         (&json!("Veiled Suffix"), &json!("Veiled Suffix"), &json!([]))
     );
-    assert_eq!(
-        veiled["limit"],
-        "a veiled line says that a prefix or a suffix is veiled, `Veiled Prefix` or `Veiled Suffix`, and never which mod it is; a value query never matches it"
-    );
+    assert_eq!(veiled["limit"], acquisition_search::describe::VEILED);
 }
 
 /// S52 (C102): the line's description says what a line is matched as.
