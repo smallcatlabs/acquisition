@@ -131,7 +131,7 @@ fn entries(ids: &[&str]) -> Vec<LeagueEntry> {
     ids.iter()
         .map(|id| LeagueEntry {
             id: id.to_string(),
-            realm: Some("pc".into()),
+            realm: "pc".into(),
             started_at: None,
         })
         .collect()
@@ -139,10 +139,10 @@ fn entries(ids: &[&str]) -> Vec<LeagueEntry> {
 
 /// C126's match by realm and league: the list keeps each entry's realm,
 /// so `Standard` for pc is not `Standard` for xbox; an entry with no
-/// realm (a list stored by a build that kept none, or a body without
-/// one) matches by id in every realm.
+/// realm is pc's, the realm the list is asked for, and names no other
+/// realm's league.
 #[test]
-fn c126_the_list_holds_a_league_in_its_own_realm_and_a_realmless_entry_in_every_one() {
+fn c126_the_list_holds_a_league_in_its_own_realm_and_a_realmless_entry_in_pc() {
     let mut s = FactsWriter::open_memory().unwrap();
     s.record(
         &Endpoint::Leagues,
@@ -160,19 +160,20 @@ fn c126_the_list_holds_a_league_in_its_own_realm_and_a_realmless_entry_in_every_
         vec![
             LeagueEntry {
                 id: "Standard".into(),
-                realm: Some("pc".into()),
+                realm: "pc".into(),
                 started_at: Some(1_358_974_800),
             },
             LeagueEntry {
                 id: "Hardcore".into(),
-                realm: None,
+                realm: "pc".into(),
                 started_at: None,
             },
         ]
     );
     assert!(list.holds("pc", "Standard"));
     assert!(!list.holds("xbox", "Standard"));
-    assert!(list.holds("xbox", "Hardcore"));
+    assert!(list.holds("pc", "Hardcore"));
+    assert!(!list.holds("poe2", "Hardcore"));
     assert!(!list.holds("pc", "Mirage"));
 }
 

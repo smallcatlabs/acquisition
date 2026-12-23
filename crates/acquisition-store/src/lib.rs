@@ -1035,11 +1035,9 @@ pub struct LeagueList {
     pub fetched_at: i64,
     /// The league ids it listed, in its order.
     pub ids: Vec<String>,
-    /// The same entries with the realm each carries (the real endpoint's
-    /// and the mock's carry one), `None` where an entry carries none: a
-    /// league's id is unique only within its realm (C58), so a reader
-    /// that asks whether the list holds a (realm, league) matches both
-    /// where the entry has a realm ([`LeagueEntry::holds`]).
+    /// The same entries, each with its realm: a league's id is unique
+    /// only within its realm (C58), so a reader that asks whether the list
+    /// holds a (realm, league) matches both ([`LeagueEntry::holds`]).
     pub entries: Vec<LeagueEntry>,
 }
 
@@ -1048,7 +1046,10 @@ pub struct LeagueList {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LeagueEntry {
     pub id: String,
-    pub realm: Option<String>,
+    /// The realm the entry carries (the real endpoint's and the mock's
+    /// carry one), pc where it carries none: the list is asked with no
+    /// realm, which is pc (C58).
+    pub realm: String,
     /// The entry's `startAt` as GGG gives it, ISO 8601 UTC read as
     /// seconds since 1970 ([`age::parse_utc`]); `None` where the entry
     /// gives none, or none that reads (without it nothing would mark the
@@ -1057,10 +1058,9 @@ pub struct LeagueEntry {
 }
 
 impl LeagueEntry {
-    /// C126: whether this entry is `league` in `realm`: by realm and id
-    /// where the entry carries a realm, by id alone where it carries none.
+    /// C126: whether this entry is `league` in `realm`.
     pub fn holds(&self, realm: &str, league: &str) -> bool {
-        self.id == league && self.realm.as_deref().is_none_or(|r| r == realm)
+        self.id == league && self.realm == realm
     }
 }
 
@@ -1175,7 +1175,11 @@ pub(crate) fn league_list_in(conn: &Connection) -> Result<Option<LeagueList>> {
         .filter_map(|l| {
             Some(LeagueEntry {
                 id: l.get("id").and_then(Value::as_str)?.to_string(),
-                realm: l.get("realm").and_then(Value::as_str).map(str::to_string),
+                realm: l
+                    .get("realm")
+                    .and_then(Value::as_str)
+                    .unwrap_or("pc")
+                    .to_string(),
                 started_at: l
                     .get("startAt")
                     .and_then(Value::as_str)

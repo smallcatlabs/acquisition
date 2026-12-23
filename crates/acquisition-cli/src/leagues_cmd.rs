@@ -128,8 +128,10 @@ pub(crate) fn on_disk_text(l: &LeagueListShown, every: Option<&str>) -> String {
         .iter()
         .filter(|league| league.known_from.is_some())
         .map(|league| {
-            let mut words: Vec<String> = league.realm.iter().cloned().collect();
-            words.push(coverage(l.policy, league.named).to_string());
+            let mut words = vec![
+                league.realm.clone(),
+                coverage(l.policy, league.named).to_string(),
+            ];
             words.extend(holding(league.held.tabs, league.held.characters));
             format!("{} ({})", league.id, words.join(", "))
         })
@@ -169,10 +171,7 @@ fn fetched_text(l: &LeagueListShown, offers: &Offers) -> String {
     let mut on_disk_said = false;
     let leagues: Vec<String> = listed()
         .map(|league| {
-            let mut words = Vec::new();
-            if let Some(realm) = &league.realm {
-                words.push(realm.clone());
-            }
+            let mut words = vec![league.realm.clone()];
             // which league started last (without it nothing marks the new
             // league)
             words.push(match league.started_at {

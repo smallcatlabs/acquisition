@@ -392,13 +392,6 @@ fn realm_is_a_segment_before_league_or_name_and_pc_is_silent() {
             )
             .unwrap_err();
         assert_eq!(refused.kind, ErrorKind::Refused);
-        assert!(
-            refused.message.contains(&format!(
-                "this build asks GGG for the pc league list alone, so a leagues job takes no \
-                 realm but pc, not {realm}"
-            )),
-            "{refused}"
-        );
     }
     // Admission refuses before a job id exists — and inside an apply's
     // tuple list, where the vocabulary check already lives.

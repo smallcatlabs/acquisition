@@ -12,7 +12,7 @@ fn c53_a_note_and_a_spent_fetch_say_their_epochs_as_ages() {
         ids: vec!["Standard".into()],
         entries: vec![acquisition_store::LeagueEntry {
             id: "Standard".into(),
-            realm: Some("pc".into()),
+            realm: "pc".into(),
             started_at: None,
         }],
     };
@@ -47,43 +47,6 @@ fn c53_a_note_and_a_spent_fetch_say_their_epochs_as_ages() {
     assert!(unaged.get("fetched_at_age").is_none(), "{unaged}");
     let aged = serde_json::to_value(spent.aged(now)).unwrap();
     assert_eq!(aged["fetched_at_age"], "30s ago", "{aged}");
-}
-
-/// C126's match by realm and league: a policy naming `Standard` under
-/// xbox where the list holds `Standard` for pc alone is noted; a list
-/// entry with no realm matches by id in any realm.
-#[test]
-fn c126_a_league_the_list_holds_in_another_realm_is_noted() {
-    let entry = |id: &str, realm: Option<&str>| acquisition_store::LeagueEntry {
-        id: id.into(),
-        realm: realm.map(str::to_string),
-        started_at: None,
-    };
-    let list = acquisition_store::LeagueList {
-        fetched_at: 1_000,
-        ids: vec!["Standard".into(), "Hardcore".into()],
-        entries: vec![entry("Standard", Some("pc")), entry("Hardcore", None)],
-    };
-    let listings = LeagueListings {
-        list: Some(list),
-        realms: Vec::new(),
-    };
-    let notes = league_notes(
-        [
-            (Realm::Pc, "Standard"),
-            (Realm::Xbox, "Standard"),
-            (Realm::Xbox, "Hardcore"),
-        ],
-        &listings,
-        2_000,
-    );
-    assert_eq!(
-        notes
-            .iter()
-            .map(|n| (n.realm, n.league.as_str()))
-            .collect::<Vec<_>>(),
-        vec![(Realm::Xbox, "Standard")]
-    );
 }
 
 /// C53: a plan's note that the realm's character listing names no

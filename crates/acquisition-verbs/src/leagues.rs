@@ -384,8 +384,8 @@ pub enum KnownFrom {
 #[derive(Clone, Debug, Serialize)]
 pub struct ListedLeague {
     pub id: String,
-    /// The realm the list's entry names; null where it names none.
-    pub realm: Option<String>,
+    /// The realm the list's entry names, pc where it names none.
+    pub realm: String,
     /// `disk` where GGG's list is not where it is known from; absent for
     /// an entry of that list.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -396,12 +396,10 @@ pub struct ListedLeague {
     /// C53: `started_at` in words at the answer's time, `never` where
     /// the entry gives no start.
     pub started_at_age: String,
-    /// Whether the sync policy names the league in the entry's realm, or
-    /// in any realm where the entry names none; false with no policy or
-    /// an unreadable one.
+    /// Whether the sync policy names the league in its realm; false with
+    /// no policy or an unreadable one.
     pub named: bool,
-    /// What the store holds of it: in the entry's realm, or summed over
-    /// every realm where the entry names none.
+    /// What the store holds of it in its realm.
     pub held: Holding,
 }
 
@@ -428,14 +426,14 @@ impl LeagueListShown {
             .into_iter()
             .filter_map(|realm| Some((realm, listings.realm(realm.as_str())?.held.as_slice())))
             .collect();
-        let holding = |realm: Option<Realm>, id: &str| {
+        let holding = |realm: Realm, id: &str| {
             held.iter()
-                .filter(|(r, _)| realm.is_none_or(|realm| realm == *r))
+                .filter(|(r, _)| *r == realm)
                 .flat_map(|(_, rows)| rows.iter())
-                .filter(|row| row.league.as_deref() == Some(id))
-                .fold(Holding::default(), |sum, row| Holding {
-                    tabs: sum.tabs + row.tabs,
-                    characters: sum.characters + row.characters,
+                .find(|row| row.league.as_deref() == Some(id))
+                .map(|row| Holding {
+                    tabs: row.tabs,
+                    characters: row.characters,
                 })
         };
         let mut rows: Vec<ListedLeague> = listings
@@ -443,24 +441,19 @@ impl LeagueListShown {
             .iter()
             .flat_map(|list| &list.entries)
             .map(|entry| {
-                let realm = entry.realm.as_deref().and_then(Realm::parse);
-                let named = match (&entry.realm, realm) {
-                    (None, _) => Realm::ALL.into_iter().any(|r| policy.names(r, &entry.id)),
-                    (Some(_), Some(realm)) => policy.names(realm, &entry.id),
-                    // a realm this build does not know: no policy names it
-                    (Some(_), None) => false,
-                };
+                // none where this build does not know the realm: no policy
+                // names it and the store holds nothing in it
+                let realm = Realm::parse(&entry.realm);
                 ListedLeague {
                     id: entry.id.clone(),
                     realm: entry.realm.clone(),
                     known_from: None,
                     started_at: entry.started_at,
                     started_at_age: acquisition_store::age::ago(now, entry.started_at),
-                    named,
-                    held: match (&entry.realm, realm) {
-                        (Some(_), None) => Holding::default(),
-                        _ => holding(realm, &entry.id),
-                    },
+                    named: realm.is_some_and(|r| policy.names(r, &entry.id)),
+                    held: realm
+                        .and_then(|r| holding(r, &entry.id))
+                        .unwrap_or_default(),
                 }
             })
             .collect();
@@ -469,8 +462,8 @@ impl LeagueListShown {
         rows.sort_by_key(|l| std::cmp::Reverse(l.started_at.unwrap_or(i64::MIN)));
         let mut leagues_total = rows.len();
         let (mut leagues, mut left_out) = bounded(rows, None, expand);
-        // a realm with no league list here: its leagues on disk, but one a
-        // list entry of no realm has counted already
+        // a realm with no league list here: its leagues on disk, but one the
+        // list named all the same
         let mut on_disk_left_out = 0;
         for (realm, held) in &held {
             if Family::Leagues.accepts(*realm) {
@@ -485,7 +478,7 @@ impl LeagueListShown {
                 })
                 .map(|(id, row)| ListedLeague {
                     id: id.to_string(),
-                    realm: Some(realm.as_str().to_string()),
+                    realm: realm.as_str().to_string(),
                     known_from: Some(KnownFrom::Disk),
                     started_at: None,
                     started_at_age: acquisition_store::age::ago(now, None),

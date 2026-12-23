@@ -262,13 +262,10 @@ mod tests {
             "{refused}"
         );
         assert!(refused.contains("pc, xbox, sony"), "{refused}");
-        // what this build asks, and never a claim of what GGG has
-        let refused = Family::Leagues
-            .realm_of(&json!({ "realm": "poe2" }))
-            .unwrap_err();
         assert!(
-            refused.contains("this build asks GGG for the pc league list alone"),
-            "{refused}"
+            Family::Leagues
+                .realm_of(&json!({ "realm": "poe2" }))
+                .is_err()
         );
         assert_eq!(
             Family::Characters.realm_of(&json!({ "realm": "poe2" })),

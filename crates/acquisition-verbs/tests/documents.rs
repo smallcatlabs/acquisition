@@ -3543,8 +3543,8 @@ fn twelve_leagues_held_list_ten_with_the_one_read_first() {
 }
 
 /// The stored league list read with no daemon, each league beside
-/// whether the policy names it — in the entry's realm, or in any realm
-/// for an entry naming none — and what the store holds of it; never
+/// whether the policy names it in its realm — pc for an entry naming
+/// none — and what the store holds of it; never
 /// fetched is a document that says so; a list of twelve is ten and the
 /// rest counted, xbox's league on disk beside them; with no policy or an unreadable one `named` is false.
 #[test]
@@ -3613,7 +3613,7 @@ fn the_stored_league_list_reads_beside_the_policy_and_the_store() {
             { "id": "Mirage", "realm": "pc", "started_at": 1_793_649_600, "named": false, "held": { "tabs": 0, "characters": 0 } },
             { "id": "Standard", "realm": "pc", "started_at": 1_358_974_800, "named": true, "held": { "tabs": 2, "characters": 0 } },
             { "id": "Allflame", "realm": "pc", "started_at": null, "named": false, "held": { "tabs": 1, "characters": 0 } },
-            { "id": "Rehearsal", "realm": null, "started_at": null, "named": true, "held": { "tabs": 0, "characters": 2 } },
+            { "id": "Rehearsal", "realm": "pc", "started_at": null, "named": true, "held": { "tabs": 0, "characters": 2 } },
             { "id": "Standard", "realm": "xbox", "known_from": "disk", "started_at": null, "named": false, "held": { "tabs": 1, "characters": 0 } },
         ]),
         "{doc}"
@@ -3711,11 +3711,17 @@ fn a_league_known_from_a_character_is_listed_as_that_where_no_list_names_it() {
         "{ways:?}"
     );
 
-    // twelve on pc's list, Standard among them with nothing on disk
+    // twelve on pc's list, Standard among them with nothing on disk and
+    // its entry naming no realm, which is pc's and no other realm's
     let ids = (1..=11)
         .map(|n| format!("L{n:02}"))
         .chain(["Standard".into()]);
-    let entries: Vec<Value> = ids.map(|id| json!({ "id": id, "realm": "pc" })).collect();
+    let entries: Vec<Value> = ids
+        .map(|id| match id.as_str() {
+            "Standard" => json!({ "id": id }),
+            _ => json!({ "id": id, "realm": "pc" }),
+        })
+        .collect();
     store
         .record(
             &Endpoint::Leagues,
@@ -3800,7 +3806,7 @@ async fn a_league_is_noted_only_where_no_listing_of_its_realm_names_it() {
             &Endpoint::Leagues,
             &json!({}),
             200,
-            &json!({ "leagues": [{ "id": "Standard", "realm": "pc" }] }),
+            &json!({ "leagues": [{ "id": "Standard", "realm": "pc" }, { "id": "Standrad" }] }),
             1_000,
         )
         .unwrap();

@@ -1058,8 +1058,8 @@ impl Account {
     /// stored revision just before the write and refuses a stored row
     /// this build cannot read; [`Expect::Create`] writes only where none
     /// stands. `write` is what the value replaces (C36). The receipt
-    /// carries a note for each league the value names that the account's
-    /// fetched league list does not hold (C126); nothing refuses on it, and
+    /// carries a note for each league the value names that no listing of
+    /// its realm does (C126); nothing refuses on it, and
     /// a facts file this build cannot read leaves the receipt without notes.
     /// `said` is the policy now stored, in words ([`policy_said`]).
     ///
@@ -1381,7 +1381,7 @@ impl PolicyShown {
 
 /// A sync-policy write as both doors report it (C36, C126): the stored
 /// row, whole, and a note for each league the written value names that
-/// the account's fetched league list does not hold; and the one receipt
+/// no listing of its realm does; and the one receipt
 /// shape every write answers ([`crate::receipt`]): `target`, `written`
 /// (the stored row again, under the shape's name; the flattened row
 /// stands, C53 additive), `prior`, the row the write replaced, null on
