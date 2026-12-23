@@ -1223,3 +1223,45 @@ fn a_filter_the_site_reads_at_20_quality_asks_a_poe2_league_the_value_displayed(
         assert_eq!(told(&back, filter), Some(told_on_pc));
     }
 }
+
+/// A sort by the column of a filter the site reads at 20 % quality, chosen
+/// on PC, follows its column into a PoE2 league: the list stands there in
+/// the order of the value displayed, under the one head, a click turns it
+/// round, and back on PC the sort is as it was chosen.
+#[test]
+fn a_sort_by_a_filters_column_follows_it_into_a_poe2_league_and_comes_back() {
+    let mut world = crate::world::poe2();
+    let to = |realm: &str| {
+        serde_json::json!([{ "league": { "realm": realm, "name": "Standard" } }]).to_string()
+    };
+    let click = |value: &str| serde_json::json!([{ "order": { "column": value } }]).to_string();
+    let heads = |document: &Document| -> Vec<(String, String, Option<Ordered>)> {
+        let columns = &drawn(document).list.columns[2..];
+        let of = |c: &acquisition_window::document::ColumnHead| {
+            (c.head.clone(), c.name.clone(), c.ordered)
+        };
+        columns.iter().map(of).collect()
+    };
+    let armour =
+        |value: &str, ordered| vec![("Armour".to_string(), value.to_string(), Some(ordered))];
+    let first = |document: &Document| {
+        drawn(document).list.drawn.iter().find_map(|row| match row {
+            Row::Item { id, .. } => Some(id.clone()),
+            _ => None,
+        })
+    };
+    let added = r#"[{"add_column":{"id":"armour_filters.ar"}},{"by":"item"}]"#;
+    let added = world.after(&standard(), added);
+    let sorted = world.after(&added.address, &click("armour.q20"));
+    assert_eq!(heads(&sorted), armour("armour.q20", Ordered::Desc));
+
+    let there = world.after(&sorted.address, &to("poe2"));
+    assert_eq!(heads(&there), armour("armour", Ordered::Desc));
+    assert_eq!(first(&there).as_deref(), Some("shield"));
+    let turned = world.after(&there.address, &click("armour"));
+    assert_eq!(heads(&turned), armour("armour", Ordered::Asc));
+
+    let back = world.after(&there.address, &to("pc"));
+    assert_eq!(back.address, sorted.address);
+    assert_eq!(heads(&back), armour("armour.q20", Ordered::Desc));
+}

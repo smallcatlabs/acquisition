@@ -159,7 +159,7 @@ pub struct SearchArgs {
     /// could not run;
     /// the clauses, each with its status, are its JSON's `query.trade`,
     /// and `--describe trade` is what becomes of each. The site's sort is
-    /// reported, never applied. The PoE1 site's only.
+    /// reported, never applied. PoE1 site URLs only.
     #[arg(long, value_name = "URL|ID", conflicts_with_all = ["query", "query_file"])]
     pub trade: Option<String>,
     /// `--trade`, read from a file or from stdin with `-`: the query JSON

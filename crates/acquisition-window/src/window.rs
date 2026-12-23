@@ -214,7 +214,7 @@ impl Window {
                 refusal: refusal.clone(),
             }),
             (Some(_), Ok(_), Some(listed)) => {
-                let mut drawn = listed.drawn(&state, ask.rows, reveal, now)?;
+                let mut drawn = listed.drawn(ask.rows, reveal, now)?;
                 drawn.says = says(&drawn_form, drawn.items, listed.values.undecided());
                 Body::Drawn(Box::new(drawn))
             }
@@ -263,7 +263,14 @@ impl Lists<'_> {
             SearchAct::Stat { id, group } => search.add_stat(id, group.as_deref()),
             SearchAct::Kind { group, kind } => search.set_kind(group, kind),
             SearchAct::Remove { line } => search.remove(line),
-            SearchAct::Order { column } => search.order_by(column),
+            // the head of the order's own column turns the order as held
+            SearchAct::Order { column } => {
+                let realm = state.league().map_or("", |league| &league.realm);
+                let held = state.search().order().sort();
+                let held = held.filter(|held| columns::read_in(realm, held) == *column);
+                let column = held.unwrap_or(column).to_string();
+                state.search_mut().order_by(&column);
+            }
             SearchAct::AddColumn { id } => search.add_column(id),
             SearchAct::RemoveColumn { id } => search.remove_column(id),
             SearchAct::By(by) => search.lay_out(*by),
@@ -278,7 +285,7 @@ impl Lists<'_> {
             }
             SearchAct::Move(by) => {
                 if let Some(listed) = self.listed(state, &state.fold())?
-                    && let Some((row, id)) = listed.moved(state.search(), *by)?
+                    && let Some((row, id)) = listed.moved(&listed.search, *by)?
                 {
                     state.search_mut().pick_item(Some(id));
                     return Ok(Some(row));
@@ -324,16 +331,16 @@ impl Lists<'_> {
         let counted = self
             .counted
             .of((corpus.as_ref(), listing, &meant), Counted::of)?;
-        let search = state.search();
-        let added = search.columns().in_realm(&league.realm);
+        let search = state.search().in_realm(&league.realm);
         let values = self.values.of(
-            (corpus.as_ref(), counted, search.order(), &added),
+            (corpus.as_ref(), counted, search.order(), search.columns()),
             Values::of,
         )?;
         Ok(Some(Listed {
             corpus: Arc::clone(&corpus),
             league: league.clone(),
             meant,
+            search,
             counted,
             values,
         }))
@@ -346,6 +353,8 @@ struct Listed<'k> {
     corpus: Arc<Corpus>,
     league: League,
     meant: Meant,
+    /// The search as the league's realm reads it.
+    search: Search,
     counted: &'k Counted,
     values: &'k Values,
 }
@@ -451,14 +460,8 @@ impl Listed<'_> {
     }
 
     /// The list drawn for `wanted` (`Window::ask`'s doc, "Drawn").
-    fn drawn(
-        &self,
-        state: &State,
-        wanted: Wanted,
-        reveal: Option<usize>,
-        now: i64,
-    ) -> Result<Drawn, SearchError> {
-        let search = state.search();
+    fn drawn(&self, wanted: Wanted, reveal: Option<usize>, now: i64) -> Result<Drawn, SearchError> {
+        let search = &self.search;
         let outline = self.outline(search);
         let count = wanted.count.min(Wanted::MOST);
         let (from, reveal) = match wanted.at {

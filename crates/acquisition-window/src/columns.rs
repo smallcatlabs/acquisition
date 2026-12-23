@@ -172,14 +172,10 @@ impl Added {
         self.columns.len() != before
     }
 
-    /// The columns as `realm` reads them: a site filter's reads the value
-    /// the filter compares there, and any other the one it reads anywhere.
-    /// A field's entry has its filter's key for an id, and no stat's id
-    /// names a filter.
+    /// The columns as `realm` reads them (`read_in`).
     pub(crate) fn in_realm(&self, realm: &str) -> Added {
-        let realm = Realm::One(realm.to_string());
         let columns = self.columns.iter().cloned().map(|column| Column {
-            value: value_in(Valued::Field(&column.id), &realm).unwrap_or(column.value),
+            value: read_in(realm, &column.value),
             ..column
         });
         Added {
@@ -358,6 +354,16 @@ fn label(realm: &str, value: &str) -> Option<String> {
     LABELS.get(realm)?.get(value).cloned()
 }
 
+/// What the value `held` by a search reads in `realm`: where a site filter
+/// compares it, the value that filter compares there; any other, itself.
+pub(crate) fn read_in(realm: &str, held: &str) -> String {
+    let lines = form::groups().iter().flat_map(|group| &group.lines);
+    let mut filters = lines.map(|line| Valued::Field(&line.name));
+    let filter = filters.find(|filter| value_of(*filter).as_deref() == Some(held));
+    let read = filter.and_then(|filter| value_in(filter, &Realm::One(realm.to_string())));
+    read.unwrap_or_else(|| held.to_string())
+}
+
 /// Each stat line `search` holds, in order, as the value it reads and the
 /// text it is drawn by (`stats::label`): a stat that reads no value is
 /// none of them.
@@ -400,13 +406,14 @@ fn labels(realm: &str) -> HashMap<String, String> {
     labels
 }
 
-/// The columns of a list of `values` of `search` in `realm`, as drawn:
-/// Name, Price, then each value headed by the module doc's rule, each with whether a
-/// click orders by it, whether the list stands in its order, and the id
-/// that removes it where a person added it.
+/// The columns of a list of `values` of `search`, as `realm` reads it
+/// (`Search::in_realm`), as drawn: Name, Price, then each value headed by
+/// the module doc's rule, each with whether a click orders by it, whether
+/// the list stands in its order, and the id that removes it where a person
+/// added it.
 pub fn heads(values: &Values, search: &Search, realm: &str) -> Vec<ColumnHead> {
     let order = search.order();
-    let added = &search.columns().in_realm(realm);
+    let added = search.columns();
     let lines = stat_lines(search);
     let ordered = |key: &str| {
         (order.sort() == Some(key)).then_some(if order.desc() {

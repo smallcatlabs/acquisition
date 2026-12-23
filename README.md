@@ -269,7 +269,7 @@ acq search [--realm R] ['<query>'] [--sort V [--desc]] [--value V …] [--limit 
 acq search --place P … ['<query>']   # search those places alone, each stash/LEAGUE/ID (a tab with its pages) or character/ID; every count is theirs
 acq search ['<query>'] --count KEY,… | --cross KEY,KEY [--sum V]   # the matches counted by key; line[:text,…] is the vocabulary
 acq search --describe[=name,…|=~pattern|=all]   # the query language: an index, a slice by pattern, or entries whole
-acq search --trade <URL|ID> | --trade-file <FILE|->   # a trade site search (PoE1) translated to a query, no network, with its link back to the site for you to open
+acq search --trade <URL|ID> | --trade-file <FILE|->   # a search of the PoE1 trade site, its URL or its query JSON, translated to a query, no network, with its link back to the site for you to open; query JSON can be asked in PoE2 too
 acq saved list | show <ID|NAME> | clear <ID> [--if-revision N]   # saved searches (list the default): the world's, not an account's, each by its id
 acq saved set [--id ID [--if-revision N]] [--name NAME] ['<query>' | --trade URL | --trade-file F] [--realm R] [--membership M]   # save a search or a trade site search, kept as given, or change one by its id, with undo
 acq search --saved <ID|NAME> [--limit N]   # run a saved search, its query and scope the row's

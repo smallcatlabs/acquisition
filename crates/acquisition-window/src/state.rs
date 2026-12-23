@@ -77,7 +77,7 @@ use serde::{Deserialize, Serialize};
 
 use acquisition_search::answer::{PLACE_ORDER, Request, Rows, Shape, View, order_word};
 
-use crate::columns::Added;
+use crate::columns::{Added, read_in};
 use crate::form::{self, Group, Texts};
 use crate::kept::Source;
 use crate::stats::{self, Stats, WireGroup};
@@ -273,6 +273,16 @@ impl Search {
     /// The stat lines a person added.
     pub fn stats(&self) -> &Stats {
         &self.stats
+    }
+
+    /// The search as a list in `realm` is made from it: what its order and
+    /// its added columns read is what the filters they are named for ask
+    /// there (`columns::read_in`). It is never the search a state holds.
+    pub(crate) fn in_realm(&self, realm: &str) -> Search {
+        let mut read = self.clone();
+        read.columns = self.columns.in_realm(realm);
+        read.order.sort = self.order.sort().map(|sort| read_in(realm, sort));
+        read
     }
 
     pub fn by(&self) -> By {
