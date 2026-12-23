@@ -1,0 +1,18 @@
+ruling	ruled	found	days	finder	what	evidence
+C53	2026-09-02	2026-09-06	4	outside review	report keys renamed under schema 1	aad867464
+C53	2026-09-02	2026-11-27	86	census reading entries against code	`acq demo` wrote cursor escapes to a pipe; in the tree by 2026-10-12	#338, b01ed8f61
+C11	2026-09-02	2026-10-13	41	seat	a refused command line under --json	1c43a6f5b
+C54	2026-09-02	2026-11-09	68	audit	a tab fetch overwrote the listing's name; characters were guarded	#205
+C87	2026-09-12	2026-10-27	0 from the breaking change	outside review	a rejected bearer came back from the keyring after C135's change the same day	b3ab68f0f
+C96	2026-09-17	2026-09-26	9	seat	answer words	f81ecfa85
+C93	2026-09-17	2026-09-20	3	outside audit	what could not be read was answered no	ed1b54465
+C115	2026-10-18	2026-11-09	22	audit	key order held by a feature flag, not a check	#200
+C116	2026-10-18	2026-10-19	1	audit	a skill contradicted it	a987d02fc
+C116	2026-10-18	2026-11-11	24	audit issue	a store's words in a refusal	#234, 8e0baadbe
+C122	2026-10-21	2026-10-26	5	audit	two spawns outside the isolation list; found again 2026-10-28 before a check held it	#87, 4edbb709a
+C125	2026-10-21	2026-10-29	8	builder's report	a pin typed, not read	#112
+C133	2026-10-22	2026-10-23	1	outside review	a stop can lose a login	#59
+C133	2026-10-22	2026-11-09	18	audit	a submit races the stop	#209, 44139af6b
+C148	2026-10-26	2026-11-04	9	outside review	credential I/O on a request task	9009af8fe
+C163	2026-11-04	2026-11-09	5	audit	plan JSON carried no ages; stood until 2026-12-08	#211, #256, 2d827f39f
+C216	2026-12-09	2026-12-17	8	outside review	routes on two lanes after a scope change; open	#605, 6cae090e8

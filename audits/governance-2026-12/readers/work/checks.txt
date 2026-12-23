@@ -1,0 +1,124 @@
+
+== arch-check: 56 commits, 2026-10-20 to 2026-12-22
+         5 2026-10-20 e3231c32b 'Dependency direction: the layer rules as edges the crates cannot' <- roadmap 1e: the checks split in three; the gate lists ten lines
+         7 2026-10-20 e3231c32b "One reader of a group's meaning: outside the search crate's modules" <- roadmap 1e: the checks split in three; the gate lists ten lines
+         8 2026-10-21 1e4d06321 "The test layout (C122): under a crate's `tests/`, at most one file" <- roadmap 2b build: one test binary per crate
+         9 2026-10-28 5e05767cb 'A test spawns a workspace binary through the harness (C122): under' <- tests: every workspace binary a test spawns takes the one isolation list
+        10 2026-10-31 d01702d1d 'Every blocking task the daemon spawns is counted (C158): under' <- daemon: the parking clock, the counted blocking helper, check 10 and the auth-change notification (t5-r1.md, r
+        11 2026-11-01 983a88c75 'The routes whose first send carries no probe are one set (C159):' <- daemon tests: the harness's duplicates are one, and the exempt-route set has one source under a check (t5-r5c)
+        12 2026-11-01 82ac4f4c8 'Every tokio timer in the daemon sleeps through its clock (C160):' <- tools: check 12, every tokio timer in the daemon sleeps through its clock (C160), and its breakers with check 
+        13 2026-11-01 d6208e382 'Every request the daemon sends crosses the one transport (C161):' <- tools: check 13, reqwest in the one transport's file (transport seam step 1, Do 4)
+             retired 2026-11-01 24052df03 transport: the one HTTP client in its own crate, check 5's edges, check 13 retired (#160)
+        14 2026-11-05 2d2e5bcc2 "One test clock (#175): under a crate's `tests/`, in every file that" <- arch-check: check 14 refuses the wall clock in process-test code (roadmap/briefs/175-one-test-clock.md)
+        15 2026-11-10 4c93aa5f5 'One production transport (#216, invariant 1): outside the' <- network: a second HTTP path fails a check or a test (#216)
+        16 2026-11-24 15281cc4f 'An excluded mutant stands where its pattern says (C200): every' <- arch-check: an excluded mutant stands where its pattern says (check 16, C200)
+        17 2026-12-03 3a68ebed8 "A facts file is opened by its account's entry (C201): no" <- arch: the one allocator's declaration is held, not its edge alone
+        18 2026-12-03 3a68ebed8 'One program declares an allocator (C213): `#[global_allocator]`' <- arch: the one allocator's declaration is held, not its edge alone
+        19 2026-12-22 d003e5f6d "A mock world's environment has one definition (C88, C122):" <- arch: a tool or a skill that sets a mock world's variables by hand is refused (#540)
+
+== docs-check: 108 commits, 2026-09-02 to 2026-12-22
+         1 2026-09-02 1288b8366 'Byte budgets on the always-loaded documents. Every session reads' <- tools: docs-check.sh — byte budgets on the always-loaded documents and a stale-identifier scan (fails on the c
+         2 2026-09-02 1288b8366 'Stale identifiers. A backticked code identifier in a control' <- tools: docs-check.sh — byte budgets on the always-loaded documents and a stale-identifier scan (fails on the c
+         3 2026-09-07 5eaa86b0e 'Stale identifiers. A backticked code identifier in a control' <- gate: the README's form is checked — the tour parses under clap, a comment never continues a verb line, every 
+         4 2026-09-07 5eaa86b0e "The README's form: one line per verb in the tour, a row per knob." <- gate: the README's form is checked — the tour parses under clap, a comment never continues a verb line, every 
+         5 2026-09-07 5eaa86b0e 'Dependency direction: the layer rules as edges the crates cannot' <- gate: the README's form is checked — the tour parses under clap, a comment never continues a verb line, every 
+         6 2026-09-11 71b3c525a 'The brainstorming notes: a note is on demand while something cites' <- Brainstorming notes: on demand while cited, history once not; 17 pruned
+             retired 2026-10-20 202e46596 roadmap 1d: the records, LIVE-TESTING.md and the notes out; every pointer redirected
+         7 2026-09-20 36a9738a0 "One reader of a group's meaning: outside the search crate's modules" <- search, step 4b: a group's meaning, once — group.rs, and a rule the check refuses
+         8 2026-10-15 3494936bf "The clone's hooks: `core.hooksPath` names `.githooks`, whose" <- tools: the docs check notes a clone whose hooks are not .githooks
+         9 2026-10-16 bef2ba58d "The sitting's tools: the sheet is what its script composes — a sat" <- trade: step 7's review — a search is its league and its query, carried and never found again
+        2b 2026-10-20 3b058a2ff 'Cited commits: a hash in the governed files is a commit of this' <- roadmap 1e: a history citation names the path as it was at its commit
+
+== trade-check: 11 commits, 2026-10-20 to 2026-12-02
+         9 2026-10-20 e3231c32b "The sitting's tools: the sheet is what its script composes — a sat" <- roadmap 1e: the checks split in three; the gate lists ten lines
+             GONE 2026-12-01 64f55ed83 gate: a skipped check prints `skip` and the gate's table names it (part of #331)
+
+== gate stages: 29 commits, 2026-10-26 to 2026-12-01
+      test 2026-10-26 b3258038b '' <- tools/gate.sh: the quality gate as one command with a per-stage table
+    clippy 2026-10-26 b3258038b '' <- tools/gate.sh: the quality gate as one command with a per-stage table
+       fmt 2026-10-26 b3258038b '' <- tools/gate.sh: the quality gate as one command with a per-stage table
+      diff 2026-10-26 b3258038b '' <- tools/gate.sh: the quality gate as one command with a per-stage table
+      docs 2026-10-26 b3258038b '' <- tools/gate.sh: the quality gate as one command with a per-stage table
+      arch 2026-10-26 b3258038b '' <- tools/gate.sh: the quality gate as one command with a per-stage table
+     trade 2026-10-26 b3258038b '' <- tools/gate.sh: the quality gate as one command with a per-stage table
+     bothy 2026-10-26 b3258038b '' <- tools/gate.sh: the quality gate as one command with a per-stage table
+       doc 2026-10-26 b3258038b '' <- tools/gate.sh: the quality gate as one command with a per-stage table
+     build 2026-10-27 72e973fa9 '' <- tools: the gate's last stage is `artifacts`, a build that fails if it had work (#88, Do 4)
+ artifacts 2026-10-27 72e973fa9 '' <- tools: the gate's last stage is `artifacts`, a build that fails if it had work (#88, Do 4)
+  fixtures 2026-10-28 68a4ab5d9 '' <- gate: a set ACQ_UPDATE_FIXTURES fails its own stage, and no stage sees it
+             GONE 2026-10-29 6e7610c64 gate: the fixtures stage retired; the unset before every stage holds its property
+      tree 2026-10-28 4b0a97f73 '' <- gate: a working tree its stages changed fails the last stage, by path
+  features 2026-10-29 e2a04d1f0 '' <- gate: a features stage compares the build's and the test build's feature graphs on every release target
+ winclippy 2026-10-29 8922df04c '' <- tools: the gate runs clippy for the Windows target, on any host (#106)
+tools/bothy.py 23 2026-10-11 6ce6500f8 tools: bothy.py lints the registry's shape; in the gate
+tools/arch-check-breakers.sh 52 2026-10-20 e3231c32b roadmap 1e: the checks split in three; the gate lists ten lines
+tools/bothy-breakers.sh 19 2026-10-11 6ce6500f8 tools: bothy.py lints the registry's shape; in the gate
+tools/docs-check-breakers.sh 47 2026-09-10 662f7c303 The dependency guard's breaker suite becomes a tool
+tools/gate-breakers.sh 16 2026-10-28 68a4ab5d9 gate: a set ACQ_UPDATE_FIXTURES fails its own stage, and no stage sees it
+tools/githooks-breakers.sh 13 2026-11-09 4e960da26 githooks: an agent's commit that names no assistant is refused
+tools/mutants-compare-breakers.sh 5 2026-11-01 79db10bc0 tools: mutants-compare-breakers.sh stages the whole-run rule, run in CI (t5-r6, the second review's finding)
+tools/preflight-breakers.sh 17 2026-09-10 b75d3412a Commit 4, review round 13: provenance requires every send's header, the compatible report keeps same-file and 
+tools/sign-acqd-breakers.sh 5 2026-09-12 10ab324f3 sign-acqd: a failed signing is a failure; the prompt claim is an expectation
+tools/tracer-rung-breakers.sh 12 2026-11-18 a387d4385 tracer rung: the store decides whose the policy is, and the breakers pin what a run leaves (#286, second cold 
+tools/trade-check-breakers.sh 6 2026-10-29 4a646c5e0 tools: the trade check's four table checks gain their breaker cases (#106)
+.github/workflows/breakers.yml 5 2026-12-17 2ed8fe79e The breakers are a workflow of their own, so no later push cancels their run (#592)
+.github/workflows/committer.yml 2 2026-11-10 cc82e750f committer: CI reports a Claude committer on main, by the hook's own test (C186, #241)
+.github/workflows/gate-linux.yml 31 2026-10-13 253324639 identity: the app is `acq` under smallcatlabs.com; the playground's names retired
+.github/workflows/gate-windows.yml 14 2026-10-14 1ec073def ci: the gate on Windows — build, the mock suite, clippy, and the keyring round trip against Credential Manager
+.github/workflows/keyring-macos.yml 2 2026-11-23 27efaeed4 ci: the Keychain round trip is one reusable workflow, called by the release and the weekly run
+.github/workflows/release.yml 12 2026-10-14 002ed057a platforms: the release workflow — five archives, the notices, the smoke, macOS signing (step 4, first cut)
+.github/workflows/weekly.yml 10 2026-10-29 adc8e7984 mutants: the weekly run over the limiter and the gate, scoped in one file (#86)
+deleted tools/workflows/hooks:
+@583c2c632 2026-12-22 tools: the mock world's definition is JSON, and the login's test leaves the arch check (#540)
+
+tools/mock-world.txt
+@65b665c29 2026-12-22 tools: the persistence live driver is retired; the gate holds its restore, and only a live run shows GGG's counters (#287)
+
+tools/persist-check.sh
+tools/persist-verify.py
+@f6f8b006e 2026-12-09 lanes-1c: under its ceiling a daemon stops at its first 429 or block, and the watcher goes (#524)
+
+tools/first-contact.sh
+@8dae890a4 2026-10-29 tools: windows-checks.ps1 deleted, the platforms study closed (#89)
+
+tools/windows-checks.ps1
+@e91da86b3 2026-10-29 tools: census.py and notes-check.py deleted, the pricing slice's reads done (#89)
+
+tools/census.py
+tools/notes-check.py
+@e7b813b89 2026-10-12 root swap: the Rust workspace is this repository; the C++ app is acquisition-qt
+
+.github/actions/sentry-symbols/action.yml
+.github/workflows/build-linux.yml
+.github/workflows/build-macos.yml
+.github/workflows/build-windows.yml
+.github/workflows/codeql.yml
+.github/workflows/sanitizers.yml
+.github/workflows/synthdata-freshness.yml
+tools/synthdata/.gitignore
+tools/synthdata/README.md
+tools/synthdata/fixtures/base_items.min.json
+tools/synthdata/fixtures/item_classes.min.json
+tools/synthdata/fixtures/mods.min.json
+tools/synthdata/fixtures/source.json
+tools/synthdata/fixtures/stat_translations.min.json
+tools/synthdata/fixtures/version.txt
+tools/synthdata/fresh-account.json
+tools/synthdata/generate.py
+tools/synthdata/make_fixtures.py
+tools/synthdata/profile.py
+tools/synthdata/quirks-registry.json
+tools/synthdata/quirks.py
+tools/synthdata/repoe_data.py
+tools/synthdata/selftest.py
+tools/windows-sandbox/README.md
+tools/windows-sandbox/run-installer-test.ps1
+tools/windows-sandbox/start-installer-test.ps1
+@6e4059e2f 2026-09-11 Commit 6: the rendezvous — the socket derived from the world into the runtime directory, ACQ_SOCKET gone, the legacy socket probed for one transition
+
+spikes/rust-playground/tools/acq-as.sh
+@e323aed42 2026-09-09 rulings 2026-09-09: acqd is the shape, C10 amended on both counts, the frozen-soak procedure retired
+
+spikes/rust-playground/tools/soak-check.sh
+spikes/rust-playground/tools/soak-run.sh
+

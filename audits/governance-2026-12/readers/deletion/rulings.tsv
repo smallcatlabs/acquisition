@@ -1,0 +1,238 @@
+area	id	state	bytes	why	pinned	nothing	code_cites	msgs
+cross	C1	live	845	110	44		69	55
+cross	C2	live	204	39	86		7	2
+cross	C4	live	294	105	100		13	2
+cross	C12	live	286	76	47		17	7
+cross	C14	live	259	129	46		6	6
+cross	C15	live	706	94	192		9	10
+cross	C34	live	493	54	100		14	7
+cross	C35	live	476	157	47		70	24
+cross	C38	live	345	34	86		38	19
+cross	C46	live	533	74	243		70	35
+cross	C47	live	396	84	99		94	31
+cross	C48	live	356	83	162		12	14
+cross	C79	live	469	74	22	nothing	10	11
+cross	C110	live	485	86	22	nothing	0	7
+cross	C120	live	273	56	22	nothing	1	13
+cross	C122	live	799	92	99		165	72
+cross	C153	live	557	111	22	nothing	6	57
+cross	C154	live	472	97	22	nothing	1	78
+ci	C155	live	627	127	22	nothing	3	10
+daemon	C3	live	1055	52	335		57	39
+daemon	C7	live	442	100	134		9	11
+daemon	C127	live	538	152	76		64	28
+daemon	C164	live	1240	224	388		21	15
+daemon	C8	live	258	100	52		2	1
+daemon	C9	live	170	46	47		2	0
+daemon	C85	live	880	58	110		50	19
+daemon	C10	live	672	118	52		79	19
+daemon	C84	live	539	133	119		101	46
+daemon	C83	live	711	140	61		106	13
+daemon	C112	live	426	165	43		23	7
+daemon	C132	live	797	114	147		25	8
+daemon	C147	live	780	91	28		42	15
+daemon	C137	live	1209	151	414		99	80
+daemon	C157	live	1307	169	230		46	13
+daemon	C158	live	911	190	260		84	35
+daemon	C82	live	543	125	89		40	12
+daemon	C27	live	577	43	272		9	16
+daemon	C133	live	775	122	20		82	33
+daemon	C134	live	588	128	95		41	33
+daemon	C225	live	1000	204	182		33	5
+daemon	C226	live	1170	247	133		62	13
+daemon	C227	live	1040	352	76		15	17
+daemon	C231	live	1154	186	369		37	11
+daemon	C233	live	1651	260	436		40	23
+daemon	C123	live	712	191	178		5	7
+daemon	C31	live	655	47	98		9	12
+daemon	C50	live	622	102	188		21	18
+daemon	C51	live	873	79	203		17	12
+daemon	C210	live	805	89	336		85	10
+daemon	C135	live	491	71	112		31	48
+daemon	C224	live	683	102	287		35	3
+daemon	C237	live	1568	302	521		25	8
+daemon	C136	live	375	111	150		7	11
+daemon	C144	live	906	147	64		82	49
+daemon	C148	live	969	134	82		81	37
+daemon	C5	retired	132	0	0		4	8
+daemon	C6	retired	297	0	0		74	38
+daemon	C23	retired	252	0	0		32	17
+daemon	C45	retired	341	0	0		65	23
+daemon	C49	retired	112	0	0		2	7
+daemon	C86	retired	224	0	0		31	12
+daemon	C152	retired	284	0	0		16	11
+daemon	C160	retired	311	0	0		48	36
+daemon	C165	retired	249	0	0		85	22
+daemon	C166	retired	259	0	0		52	13
+frontends	C11	live	558	76	86		54	17
+frontends	C13	live	541	68	84		22	18
+frontends	C16	live	1498	377	528		31	38
+frontends	C52	live	469	110	120		23	13
+frontends	C53	live	2474	155	313		323	117
+frontends	C149	live	743	86	304		54	21
+frontends	C115	live	628	130	128		36	22
+frontends	C116	live	461	102	69		19	28
+frontends	C121	live	1238	196	308		56	56
+frontends	C138	live	871	342	157		14	18
+frontends	C139	live	623	149	94		7	11
+frontends	C191	live	432	122	22	nothing	1	7
+frontends	C202	live	1267	369	148	nothing	9	9
+frontends	C206	live	750	144	52		10	12
+frontends	C207	live	601	166	160		21	7
+frontends	C208	live	604	255	78		16	5
+frontends	C209	live	868	170	125		3	3
+frontends	C140	live	528	151	77		9	6
+frontends	C143	live	826	146	154		82	46
+frontends	C146	live	857	92	218		79	49
+frontends	C162	live	830	97	72		39	16
+frontends	C156	live	1331	230	287		62	28
+frontends	C168	live	1151	155	346		10	16
+frontends	C187	live	876	174	361		12	30
+frontends	C213	live	1450	663	138		19	16
+frontends	C232	live	942	140	285		36	12
+frontends	C235	live	1779	324	328		33	17
+frontends	C236	live	1576	375	340		18	14
+frontends	C163	retired	128	0	0		76	18
+network	C18	live	1035	261	187		12	10
+network	C22	live	650	90	22	nothing	2	13
+network	C24	live	734	94	405		21	22
+network	C87	live	584	156	94		31	33
+network	C25	live	1072	190	387		80	29
+network	C26	live	1176	211	424		18	21
+network	C32	live	815	86	239		13	21
+network	C33	live	805	158	220		5	8
+network	C88	live	831	300	133		47	28
+network	C128	live	566	170	138		15	15
+network	C205	live	1136	158	256		17	4
+network	C129	live	1128	83	380		57	33
+network	C130	live	975	191	346		20	16
+network	C131	live	546	168	125		6	8
+network	C150	live	471	114	22	nothing	1	7
+network	C159	live	763	127	142		10	15
+network	C169	live	794	193	130		11	7
+network	C190	live	1052	236	390		24	28
+network	C211	live	749	59	346		23	7
+network	C216	live	1309	134	462		127	37
+network	C217	live	849	139	242		30	8
+network	C218	live	1172	393	384		28	11
+network	C219	live	1179	208	317		77	18
+network	C220	live	770	198	264		11	6
+network	C222	live	1082	259	262		97	12
+network	C223	live	1348	340	275		75	16
+network	C234	live	1325	212	305		16	11
+network	C17	retired	177	0	0		1	3
+network	C161	retired	502	0	0		84	19
+network	C19	retired	259	0	0		2	32
+network	C21	retired	272	0	0		4	17
+network	C20	retired	224	0	0		1	11
+plans	C39	live	464	88	100		18	7
+plans	C40	live	566	84	176		6	6
+plans	C41	live	484	53	128		8	4
+plans	C42	live	1168	117	519		68	15
+plans	C43	live	669	141	165		9	7
+plans	C44	live	803	99	138		38	22
+plans	C111	live	799	64	208		48	28
+plans	C36	retired	320	0	0		18	10
+plans	C126	retired	298	0	0		25	15
+plans	C37	retired	132	0	0		11	13
+plans	C76	retired	334	0	0		17	23
+plans	C77	retired	234	0	0		2	13
+pricing	C64	live	654	126	49		12	3
+pricing	C65	live	570	125	76		26	7
+pricing	C66	live	820	79	117		34	10
+pricing	C67	live	744	96	69		37	5
+pricing	C68	live	676	92	27		55	1
+pricing	C71	live	535	136	22	nothing	2	7
+pricing	C72	live	674	141	68		22	3
+pricing	C73	live	629	89	22	nothing	1	6
+pricing	C74	live	772	67	111		22	9
+pricing	C75	live	615	92	22	nothing	1	3
+pricing	C78	live	680	71	110		24	8
+pricing	C69	retired	243	0	0		35	7
+pricing	C70	retired	175	0	0		27	4
+pricing	C81	retired	197	0	0		73	9
+pricing	C80	retired	152	0	0		27	4
+process	C170	live	1346	252	22	nothing	5	51
+process	C171	live	1291	346	22	nothing	1	17
+process	C179	live	812	191	22	nothing	0	21
+process	C203	live	687	194	22	nothing	0	3
+process	C181	live	268	108	22	nothing	0	2
+process	C172	live	843	139	22	nothing	0	29
+process	C185	live	354	140	22	nothing	8	22
+process	C183	live	413	100	22	nothing	0	9
+process	C221	live	715	155	22	nothing	0	2
+process	C189	live	533	113	22	nothing	1	6
+process	C228	live	678	191	148		6	6
+process	C173	live	582	121	22	nothing	0	5
+process	C174	live	644	126	22	nothing	0	50
+process	C178	live	1048	190	195		3	20
+process	C180	live	674	154	102		4	19
+process	C175	live	563	108	22	nothing	1	98
+process	C176	live	844	264	22	nothing	0	307
+process	C177	live	634	137	22	nothing	0	54
+process	C182	live	729	99	22	nothing	1	16
+process	C192	live	572	136	22	nothing	1	18
+process	C184	retired	136	0	0		5	11
+process	C186	retired	202	0	0		11	9
+process	C196	retired	158	0	0		3	8
+process	C197	retired	141	0	0		1	3
+process	C198	retired	169	0	0		5	5
+process	C199	retired	174	0	0		3	6
+process	C200	retired	142	0	0		8	12
+process	C214	retired	156	0	0		1	10
+search	C89	live	573	94	44		13	3
+search	C103	live	583	176	47		17	4
+search	C97	live	705	69	83		36	4
+search	C215	live	763	241	153		35	10
+search	C98	live	1609	162	519		106	34
+search	C100	live	771	77	81		46	9
+search	C101	live	893	96	256		88	19
+search	C102	live	797	71	90		13	1
+search	C106	live	778	109	86		170	8
+search	C107	live	698	110	51		2	1
+search	C117	live	877	160	131		55	11
+search	C204	live	707	123	122		46	10
+search	C229	live	516	128	22	nothing	0	11
+search	C90	retired	258	0	0		52	9
+search	C91	retired	246	0	0		19	4
+search	C92	retired	251	0	0		50	8
+search	C93	retired	252	0	0		120	10
+search	C94	retired	260	0	0		81	11
+search	C95	retired	203	0	0		25	4
+search	C96	retired	272	0	0		32	9
+search	C104	retired	198	0	0		16	8
+search	C105	retired	113	0	0		37	3
+search	C109	retired	156	0	0		7	4
+search	C118	retired	262	0	0		26	26
+search	C125	retired	260	0	0		5	14
+store	C28	live	773	141	127		1	7
+store	C30	live	426	88	106		2	5
+store	C55	live	520	135	53		9	2
+store	C108	live	1370	224	109		38	14
+store	C124	live	1027	299	180		36	23
+store	C212	live	1079	173	122		19	7
+store	C193	live	1334	235	480		35	14
+store	C201	live	757	131	349		56	16
+store	C230	live	757	229	198		5	4
+store	C167	live	1289	515	236		47	22
+store	C194	live	777	169	120		36	6
+store	C151	live	861	105	157		58	18
+store	C58	live	512	79	48		20	7
+store	C59	live	602	61	200		3	8
+store	C61	live	432	135	119		4	3
+store	C63	live	323	107	22	nothing	0	3
+store	C54	retired	160	0	0		31	12
+store	C56	retired	265	0	0		4	6
+store	C62	retired	172	0	0		4	5
+store	C188	retired	230	0	0		23	7
+store	C57	retired	144	0	0		4	4
+store	C29	retired	178	0	0		6	8
+store	C145	retired	178	0	0		15	14
+store	C60	retired	176	0	0		6	6
+trade	C99	live	812	74	56		18	7
+trade	C113	live	816	102	100		94	21
+trade	C114	live	750	91	51		22	11
+trade	C195	live	1184	193	336		26	14
+trade	C119	retired	301	0	0		35	15
+trade	C141	retired	229	0	0		9	12
+trade	C142	retired	390	0	0		22	11

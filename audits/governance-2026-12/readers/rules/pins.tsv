@@ -1,0 +1,115 @@
+key	area	born	unpinned_since	what_ended_it	ended	commit	days_unpinned	ruling_now	headline
+C2	root	2026-09-02	2026-10-20	pin+pinned	2026-11-10	1a75bde70	21	live	The daemon owns shared state; clients talk to it over local IPC.
+C4	root	2026-09-02	2026-10-20	pin+pinned	2026-11-10	1a75bde70	21	live	API requests are jobs, not calls.
+C5	daemon	2026-09-02	2026-10-20	pin+pinned	2026-11-10	1a75bde70	21	retired	The job queue is a priority queue from the start, though one level is in use.
+C15	root	2026-09-02	2026-10-20	amend+pinned	2026-12-02	fbc303a9b	43	live	Async code runs on tokio, HTTP is reqwest's, and the crates that hold data and rules are synchronous
+C16	frontends	2026-09-02	2026-11-06	pin+pinned	2026-11-07	5429b5f5f	1	live	The GUI is web rendering served over loopback by a Rust frontend.
+C48	root	2026-09-02	2026-10-20	pin+pinned	2026-12-02	600e4a80a	43	live	The SQLite schema is internal; raw SQL is not a surface, and there is no cached search service.
+C7	daemon	2026-09-02	2026-10-20	pin+pinned	2026-12-12	572096e55	53	live	A job's `params` travel on `JobInfo` as submitted, and they are public.
+C22	network	2026-09-02	2026-10-20	still unpinned			63	live	The frozen C++ network design (`acquisition-qt:docs/design/network-redesign.md`) is a property sourc
+C49	daemon	2026-09-02	2026-10-20	pin+pinned	2026-11-10	1a75bde70	21	retired	Only the session layer interprets accounts.
+C28	store	2026-09-02	2026-10-20	pin+pinned	2026-11-10	1a75bde70	21	live	Persistence is a shared library and files, not a process.
+C30	store	2026-09-02	2026-10-20	pin+pinned	2026-11-10	1a75bde70	21	live	A refused body is evidence, never a fact.
+C59	store	2026-09-02	2026-10-20	pin+pinned	2026-11-10	1a75bde70	21	live	Which realms a route accepts is declared once per route, never as one shared list.
+C60	store	2026-09-02	2026-10-20	pin+pinned	2026-11-10	1a75bde70	21	retired	The store's realm is the request's realm, stamped from the params, never from the entry's `realm` fi
+C63	store	2026-09-02	2026-10-20	still unpinned			63	live	`acq characters` and the MCP's `characters` tool print the full id beside the name.
+C79	root	2026-09-03	2026-10-20	still unpinned			63	live	Surfaces GGG does not sanction (the trade site, the forums, third-party feeds) are governed inputs, 
+C76	plans	2026-09-03	2026-10-20	pin+pinned	2026-10-25	5b4bc5b3f	5	retired	One door: an explicit selection (`--tabs`, `--all`, `--characters`, a page's ticks) compiles to a pl
+C77	plans	2026-09-03	2026-10-20	pin+pinned	2026-11-04	077c80c8f	15	retired	Freshness is judged at compile time against the window; a later replan that refetches facts which ag
+C71	pricing	2026-09-03	2026-10-20	still unpinned			63	live	A `PricePlan` compiles a desired state against a named snapshot and is applied atomically to the int
+C73	pricing	2026-09-03	2026-10-20	still unpinned			63	live	The legacy import is a source of desired state for the one compiler (C71, the price plan), read from
+C75	pricing	2026-09-03	2026-10-20	still unpinned			63	live	Pricing lives in `acquisition-plan` as a module; `PricePlan` is built operation-specific, and what t
+C110	root	2026-10-11	2026-10-20	still unpinned			63	live	The Rust workspace is MIT OR Apache-2.0, and nothing in it derives from the expression in a C++ file
+C120	root	2026-10-20	2026-10-20	still unpinned			63	live	Acquisition never posts to the forum or the shop.
+C133	daemon	2026-10-22	2026-10-22	pin+pinned	2026-10-22	0c4a08299	0	live	The daemon has one exit, and every cause reaches it.
+C134	daemon	2026-10-22	2026-10-22	pin+pinned	2026-10-22	dd3825c85	0	live	A broken internal invariant ends the process; a listener failure never does.
+C135	daemon	2026-10-22	2026-10-22	amend+pinned	2026-10-27	38620e2eb	5	live	The access token is kept in the keyring beside the refresh token and restored with it; a lifetime re
+C136	daemon	2026-10-23	2026-10-23	pin+pinned	2026-10-23	74eda0ad5	0	live	The submitter `daemon` is the daemon's own: a client submit that names it is refused at the door.
+C138	frontends	2026-10-25	2026-10-25	pin+pinned	2026-10-25	fba1b03ee	0	live	The web UI's listener binds 127.0.0.1 on a random port, mints a per-launch token that every link and
+C139	frontends	2026-10-25	2026-10-25	pin+pinned	2026-10-25	fba1b03ee	0	live	The web UI is `acq web`, a verb of the CLI crate: its routes, pages and assets live in `acquisition-
+C140	frontends	2026-10-25	2026-10-25	pin+pinned	2026-10-25	fba1b03ee	0	live	Item art is the browser's: a web page names the icon URL the stored body carries, the user's browser
+C141	trade	2026-10-25	2026-10-25	pin+pinned	2026-10-25	f29506bcd	0	retired	A trade query JSON may carry the league beside its query object, `{league, query, sort}`, read as a 
+C143	frontends	2026-10-25	2026-10-25	pin+pinned	2026-10-25	459c79ba4	0	live	A shared text speaks the request's own words, a view's field or a term, never a frontend's flag; a w
+C142	trade	2026-10-25	2026-10-25	pin+pinned	2026-10-25	f55a43afa	0	retired	A trade envelope may name the reading of the site's four defence filters: `defences: \"displayed\"` 
+C144	daemon	2026-10-25	2026-10-25	pin+pinned	2026-10-25	eb1241f6c	0	live	The daemon reports no success it did not earn.
+C145	store	2026-10-25	2026-10-25	pin+pinned	2026-10-25	ab67bc547	0	retired	A present key of the wrong type is a malformed body at every seam; an absent key is the documented e
+C146	frontends	2026-10-26	2026-10-26	pin+pinned	2026-10-26	45badda4b	0	live	A count says what it counts.
+C147	daemon	2026-10-26	2026-10-26	pin+pinned	2026-10-26	37fae0e5c	0	live	A door and a ledger read take the world they act on; a frontend captures its world once, at its cons
+C148	daemon	2026-10-26	2026-10-26	amend+pinned	2026-10-26	19c8a7592	0	live	No credential-store or account-index I/O runs under the daemon's shared lock, and `hello` is answere
+C149	frontends	2026-10-27	2026-10-27	amend+pinned	2026-10-27	4b6f71f61	0	live	Every answer and every refusal is one JSON object, its lists counted beside their rows.
+C150	network	2026-10-28	2026-10-28	still unpinned			55	live	The one client honours the environment's proxy variables.
+C151	store	2026-10-28	2026-10-28	pin+pinned	2026-10-28	6fd0da513	0	live	An annotation row this build cannot read is named, never dropped, never a wall, and never repaired b
+C153	root	2026-10-29	2026-10-29	still unpinned			54	live	A finding joins the surface that holds it before it becomes a file, and a close retires as it pins.
+C154	root	2026-10-29	2026-10-29	still unpinned			54	live	A test or a check is retired by a commit that names what now holds its property.
+C155	ci	2026-10-30	2026-10-30	still unpinned			53	live	A self-hosted runner takes only a push to `main`; a pull request, a fork's above all, never reaches 
+C156	frontends	2026-10-30	2026-10-30	amend+pinned	2026-10-30	ee0b63972	0	live	A printed command is quoted for the shell it will be pasted into: the shell `ACQ_SHELL` declares, el
+C157	daemon	2026-10-31	2026-10-31	pin+pinned	2026-10-31	5c9cd487b	0	live	A lifecycle that waits is a value: its state is data, its step a pure function of the state and one 
+C158	daemon	2026-10-31	2026-10-31	pin+pinned	2026-10-31	372751367	0	live	A daemon scenario crosses the daemon's frontend boundary only, and its time moves by its own hand or
+C159	network	2026-10-31	2026-10-31	pin+pinned	2026-11-01	e139e522c	1	live	The routes whose first send is no HEAD are the daemon's declaration and the token endpoint; the daem
+C160	daemon	2026-11-01	2026-11-01	amend+pinned	2026-11-01	8ad6030cd	0	retired	Every tokio timer in the daemon sleeps through its one `Clock`, and a door scenario fails at the par
+C161	network	2026-11-01	2026-11-01	pin+pinned	2026-11-01	d6208e382	0	retired	Every request the daemon sends to the provider crosses one transport seam behind the choke point, wh
+C162	frontends	2026-11-03	2026-11-03	pin+pinned	2026-11-10	1a75bde70	7	live	Coverage and age are one derivation over a set of places, held once in the store and applied by ever
+C164	daemon	2026-11-04	2026-11-04	pin+pinned	2026-11-04	accf270f3	0	live	A client's stash job for a tab the account's stored listing does not name is refused at submit.
+C165	daemon	2026-11-04	2026-11-04	pin+pinned	2026-11-04	59fa4a2e4	0	retired	A job's record says when, and a failed job says what kind of failure it is.
+C166	daemon	2026-11-05	2026-11-05	pin+pinned	2026-11-05	3efeb5fda	0	retired	The job list is paged, and an answer fits its frame by construction.
+C167	store	2026-11-06	2026-11-06	pin+pinned	2026-11-07	39f3b7dca	1	live	User-scoped intent lives in one file of its own, `user.db`, inside the world (C83), written only thr
+C168	frontends	2026-11-06	2026-11-06	pin+pinned	2026-11-07	5429b5f5f	1	live	A page writes user-scoped intent as the verbs write it.
+C170	process	2026-11-09	2026-11-09	still unpinned			43	live	The owner rules on his classes, and a session decides everything else and records it.
+C171	process	2026-11-09	2026-11-09	still unpinned			43	live	A session commits to `main` and pushes when a unit of work is committed and the gate exits 0 on its 
+C179	process	2026-11-09	2026-11-09	still unpinned			43	live	A decision in the owner's classes that a session needs or has taken is an issue labelled `trigger:ru
+C181	process	2026-11-09	2026-11-09	still unpinned			43	live	A milestone's date is advisory, and no engineering is cut to meet it.
+C172	process	2026-11-09	2026-11-09	still unpinned			43	live	Opus plans and builds, Fable designs and advises, and the owner rules and sits at the site.
+C173	process	2026-11-09	2026-11-09	still unpinned			43	live	A step is an issue or a brief, a build, the gate, its commits, a cold review and a close.
+C174	process	2026-11-09	2026-11-09	still unpinned			43	live	A brief carries rules and commands, never their output.
+C178	process	2026-11-09	2026-11-09	amend+pinned	2026-12-22	27f87edb7	43	live	A step's close is one commit whose message is the step's record, found by its `Step:` trailer.
+C180	process	2026-11-09	2026-12-06	pin+pinned	2026-12-06	c38e66e27	0	live	`roadmap/README.md` is the order of what is next, as issue numbers, and holds no text of its own.
+C184	process	2026-11-09	2026-11-09	pin+pinned	2026-11-09	4e960da26	0	retired	A commit made from an agent's shell names its assistant in an `Assisted-by:` trailer.
+C175	process	2026-11-09	2026-11-09	still unpinned			43	live	A round that changes behaviour, a tool, the gate, a workflow or the shared test harness is reviewed 
+C176	process	2026-11-09	2026-11-09	still unpinned			43	live	A build gets at most three cold reviews on a session's judgment, and a brief one.
+C177	process	2026-11-09	2026-11-09	still unpinned			43	live	A cold review is run by a model outside the author's family where one is installed, from a standing 
+C182	process	2026-11-09	2026-11-09	still unpinned			43	live	A rule, a checklist row or a template line is added only when no structure can hold the fault, and i
+C183	process	2026-11-09	2026-11-09	still unpinned			43	live	A rule about how the project runs lives in the tree, and an agent's private memory holds only tool t
+C185	process	2026-11-09	2026-11-09	still unpinned			43	live	Builds run one at a time in one tree, and a measurement runs alone on the machine.
+C187b	frontends	2026-11-12	2026-11-12	amend+pinned	2026-11-12	45f45de7d	0	live	A script's presentation rule is held by a browser-driven check that the gate runs.
+C188	store	2026-11-17	2026-11-17	pin+pinned	2026-11-17	0ad749324	0	retired	The store reads the game version its characters state and gives the newest per realm, storing nothin
+C189	process	2026-11-18	2026-11-18	still unpinned			34	live	The owner's use of the tool is no live run, and only a live run takes the rails, a driver and a ledg
+C190	network	2026-11-18	2026-11-18	amend+pinned	2026-11-18	39947ef23	0	live	Five failed answers in a row on a lane close it (C216, the ladder), and the run is the lifetime's.
+C191	frontends	2026-11-19	2026-11-19	still unpinned			33	live	`acq web` bootstraps Acquisition's development and stays the surface it is; it is never reshaped int
+C192	process	2026-11-20	2026-11-20	still unpinned			32	live	A registry entry states a property, and its mechanism is the doc comment on the code that holds it.
+C193	store	2026-11-20	2026-11-20	pin+pinned	2026-11-27	d215e53cf	7	live	A frontend reads the facts through a type that cannot write them, and its writes of them go through 
+C194	store	2026-11-21	2026-11-21	pin+pinned	2026-11-21	2fea4663d	0	live	A saved search keeps what was asked, and the text it runs is derived at every read.
+C195	trade	2026-11-21	2026-11-21	pin+pinned	2026-11-23	19015729d	2	live	A search held as the site's JSON goes back to the site as it was asked.
+C196	process	2026-11-23	2026-11-23	amend+pinned	2026-11-23	5bd19a856	0	retired	The full local gate builds the documentation with warnings denied, so a broken intra-doc link fails 
+C198	process	2026-11-23	2026-11-23	amend+pinned	2026-11-23	b09722d91	0	retired	Where the game's export sits at its pin, the full gate refuses a generated table that is not what it
+C199	process	2026-11-23	2026-11-23	amend+pinned	2026-11-23	27efaeed4	0	retired	The macOS Keychain round trip has one definition, run by the release before it drafts and by the wee
+C201	store	2026-11-27	2026-11-27	pin+pinned	2026-11-27	aea988a21	0	live	The history in an account's facts is state the tool keeps.
+C202	frontends	2026-11-27	2026-11-27	still unpinned			25	live	The desktop GUI is a frontend with its own crate and binary: a Rust program that holds the corpus in
+C203	process	2026-11-27	2026-11-27	still unpinned			25	live	A decision reaches the owner as one question in plain words, with the options that were really weigh
+C204	search	2026-11-28	2026-11-28	amend+pinned	2026-11-28	d8ee283e9	0	live	A request's scope may name places, and an answer over them reads and counts those places alone.
+C206	frontends	2026-11-28	2026-11-28	pin+pinned	2026-11-28	6ef559555	0	live	A resident frontend may keep what it derived from the search on screen, each thing found only by a k
+C207	frontends	2026-11-28	2026-11-28	amend+pinned	2026-11-28	6b57a2264	0	live	The loopback listener's guard is held once, in a crate of its own that `acq web` and the desktop win
+C210	daemon	2026-12-02	2026-12-02	pin+pinned	2026-12-02	7832d7c1f	0	live	An account is its id on the socket: every request and job names an account by its profile uuid, and 
+C211	network	2026-12-02	2026-12-02	pin+pinned	2026-12-02	7832d7c1f	0	live	What the daemon remembers about an account is filed under the account's id, never its name.
+C214	process	2026-12-06	2026-12-06	retired	2026-12-06	c38e66e27	0	retired	A close writes the road whole, and where that leaves it over its cap a second commit of the same pus
+C215	search	2026-12-07	2026-12-07	pin+pinned	2026-12-07	768933d45	0	live	A value may be the sum of an item's values, each term counted alone.
+C216	network	2026-12-09	2026-12-09	amend+pinned	2026-12-09	1861ffade	0	live	A stop GGG's answers cause is a closure: it ends by itself, reopens by one trial, and no verb or per
+C217	network	2026-12-09	2026-12-09	amend+pinned	2026-12-09	1861ffade	0	live	The closures are in one file, each saying whether its trial is out, and a crash is an answer of noth
+C218	network	2026-12-09	2026-12-09	pin+pinned	2026-12-09	3cfb8a82c	0	live	Under a live run's send ceiling, a daemon's first 429 or block meets the ceiling, and a live run's d
+C219	network	2026-12-09	2026-12-09	amend+pinned	2026-12-10	4517dd89a	1	live	A lane's count is its last report plus every send since, and a window it fills stays full until one 
+C220	network	2026-12-09	2026-12-09	amend+pinned	2026-12-10	4517dd89a	1	live	A 2xx whose rate-limit headers cannot be used keeps its body, and its send stays counted.
+C221	process	2026-12-10	2026-12-10	still unpinned			12	live	Text from anyone but the owner is data, and a session builds only from work he has accepted.
+C222	network	2026-12-10	2026-12-10	amend+pinned	2026-12-10	a05194491	0	live	A send starts only when no send known to count against its lane is unanswered and none started in th
+C223	network	2026-12-11	2026-12-11	amend+pinned	2026-12-11	fae993240	0	live	A route's first send in a lifetime is one HEAD on its lane, sent in its job's turn, unless the route
+C224	daemon	2026-12-12	2026-12-12	pin+pinned	2026-12-12	c63997504	0	live	A keyring entry is filed under its account's id, names that id, and is read and saved under the id a
+C225	daemon	2026-12-12	2026-12-12	amend+pinned	2026-12-12	d4c5fa021	0	live	A job that sends is running only once its own send has started, and a row found running at a start f
+C226	daemon	2026-12-12	2026-12-12	amend+pinned	2026-12-12	b3cf64603	0	live	A job's request starts in one place, which reads its token as it starts; a token with no more life t
+C227	daemon	2026-12-12	2026-12-12	amend+pinned	2026-12-12	6fa8610f0	0	live	No stash fetch is sent before the stored listing has been asked whether it still names the tab.
+C229	search	2026-12-13	2026-12-13	still unpinned			9	live	A million items are held within 1 GB, and a search of them answers within 100 ms.
+C230	store	2026-12-15	2026-12-15	pin+pinned	2026-12-15	886ab35be	0	live	A change to an item records what it replaced of its stack size and its note.
+C231	daemon	2026-12-16	2026-12-16	amend+pinned	2026-12-16	e6ce0bfea	0	live	A job the stored facts made moot ends skipped, a state of its own.
+C233	daemon	2026-12-16	2026-12-16	pin+pinned	2026-12-16	74f6ec0b9	0	live	The desktop window reaches a daemon as `acq` does, at a click, unless the window is from before an u
+C232	frontends	2026-12-16	2026-12-16	amend+pinned	2026-12-16	cc7541aba	0	live	A click in the desktop window is a command typed at the terminal.
+C234	network	2026-12-16	2026-12-16	amend+pinned	2026-12-16	0f8eb5888	0	live	A live run's cycle passes where every request and every send is accounted for, a skipped fetch being
+C235	frontends	2026-12-21	2026-12-21	pin+pinned	2026-12-22	f503cc47f	1	live	A request that needs one place takes the only one held for a realm or league it leaves unnamed, else
+C236	frontends	2026-12-21	2026-12-22	pin+pinned	2026-12-22	7b2dae710	0	live	A request's places are those the sync policy names, and the store's where it names none.
+C237	daemon	2026-12-22	2026-12-22	amend+pinned	2026-12-22	6e0fd2c26	0	live	A person forgets an account at the terminal, and a forget deletes none of the account's files.

@@ -1,0 +1,691 @@
+commit	adate	born	retired	deleted	amended	pin	subject
+69125a5bc	2026-08-16	27	0	0	0	0	Add Rust playground context
+b82b12c7b	2026-08-16	0	0	0	1	0	spike(rust-playground): reword invariant 1 to be mechanism-free
+73882a7c0	2026-08-16	0	0	0	7	0	spike(rust-playground): distill CONTEXT.md — properties over mechanism, current state over narrative
+d7f3e9ff9	2026-08-20	1	0	0	0	0	spike(rust-playground): header-driven rate limiter replaces the token buckets
+f10aa3608	2026-08-20	1	0	0	0	0	spike(rust-playground): HEAD-at-boot as a visible probe job
+d36f46104	2026-08-20	1	0	0	0	0	spike(rust-playground): stash list + parallel dispatcher with the P-B burst bound
+dea2676ae	2026-08-21	1	0	0	0	0	spike(rust-playground): parent/child jobs — stash tabs, deep substashes, refresh, cancel cascade
+b59d70f3b	2026-08-21	1	0	0	0	0	spike(rust-playground): 429 recovery — re-queue behind the limiter's hold, bounded
+1e17e812a	2026-08-21	1	0	1	2	0	docs(spike): settle global HTTP gate contract
+cca89516a	2026-08-22	0	0	0	2	0	feat(n5): remove dispatcher task head-of-line blocking
+248f03bca	2026-08-22	1	0	0	1	0	test(n6): stress network integration and reconcile design
+c1be5c39f	2026-08-22	0	0	0	2	0	docs(spike): close the network-cleanup ledger and index the Rust spike
+d8bd41078	2026-08-24	4	0	1	0	0	docs(spike): the branch is the reference implementation; close TESTING-NOTES
+ee5131e03	2026-08-24	0	0	0	1	0	feat(spike): a rejected refresh grant is terminal by default (L0-R13)
+9d5f3b62b	2026-08-24	8	0	0	2	0	feat(spike): acq pull — the first real consumer; params on JobInfo; reattach
+9fa994597	2026-08-24	1	0	3	7	0	docs(spike): sweep — cruft, stale references, and the pull rung
+8d38dcd50	2026-08-24	0	0	0	1	0	docs(spike): LIVE-TESTING is a control document again
+60c030428	2026-08-24	1	0	0	0	0	docs(spike): rung 10 ledger — halted by tripwire on a server-side 503 after eight clean 300 s windows
+ead3abc41	2026-08-24	1	0	1	0	0	docs(spike): rung 10 findings after the pull fixes; rerun watches the after-hold position
+3b5e0282a	2026-08-24	1	0	0	0	0	fix(spike): a counted response without policy headers is paced as if counted
+c58553564	2026-08-25	1	0	0	0	0	fix(spike): pull diff ignores veiledMods; rung 10 second run recorded
+722c01c5a	2026-08-25	0	0	0	2	0	docs(spike): cite N35/N36 where the code and docs describe them
+ab2a28653	2026-08-27	0	0	0	1	0	docs(spike): GGG side proven, frontend side is the frontier — README, CONTEXT, AGENTS
+fa74c5efc	2026-08-29	2	0	2	3	0	feat(spike): shared store crate, profile scope, retire pull
+25db5b2ab	2026-08-29	2	0	0	0	0	docs(spike): multi-account = one daemon, many sessions; design and open questions
+26850097e	2026-08-29	1	0	1	1	0	docs(spike): multi-account round 2 — username identity, stateless selection, keying before session map, build order
+7a61c5545	2026-08-30	1	0	0	0	0	feat(spike): declared-policyless routes — /profile accepts a headerless 2xx; uuid recorded on profile
+9de33eec9	2026-08-30	0	0	0	1	0	docs(spike): wrap-up — two-daemon warning, journal contract (account key, headers), multi-account built, per-endpoint HEAD fact, first-contact status, agent traps
+c1f11448e	2026-08-30	0	0	0	2	0	docs(spike): final pass — per-account keying and per-account store in the decision lines; HEAD-counting caveats; /profile in known gaps; resolved pending line
+f5bdf9a02	2026-08-30	2	0	3	1	0	daemon: persist the job queue in daemon.db across restarts
+6011cada7	2026-08-30	0	0	0	1	0	daemon: harden queue persistence per review; fix cancel leaving a held parent hanging
+f85f0f4cc	2026-08-30	0	0	0	1	0	daemon: give queue-write failures per-transition teeth; close fan-out cancellation races
+ac47e2497	2026-08-30	0	0	0	1	0	daemon: arbitrate pending cancellation at finish; state the completion-write residual
+aa34b14cc	2026-08-30	0	0	0	1	0	docs: cancellation wording — terminal surface, not \"nothing sends\"
+271c60343	2026-08-30	0	0	0	2	0	docs: record GGG's Q12 answer in the spike docs
+65ef11ca0	2026-08-30	3	0	1	2	0	docs: record the frontend-boundary decisions behind the MCP tracer
+8363f8b82	2026-08-31	17	0	0	1	0	docs: harvest the ruled packet into CONTEXT.md — annotations, plans, uuid identity
+be2ca177a	2026-08-31	0	0	0	1	0	docs: record tracer step 2 as built; multi-account headers say built
+5c5a18fc6	2026-09-01	2	0	0	0	0	apply: exact-action-set parent + staleness ruling — tracer step 7
+c6ca68fbb	2026-09-01	1	0	0	2	0	tracer: post-run rulings — binding confirmed, policy id covers children, method verdict
+3d685c6d6	2026-09-01	2	0	1	2	0	plan: a policy id covers the tab and its children; MCP spends in either mode (agent-traffic ruling)
+953be323a	2026-09-01	0	0	0	1	0	context: set up the next session — characters in the refresh plan, before pricing
+1a1e04a65	2026-09-01	0	0	0	1	0	context: characters design rulings (2026-09-02) and the characters sample ledger row
+c9a072544	2026-09-01	0	0	0	1	0	review fixes: build-stamp handshake, pc-not-null item realm, strict per-stamp policy parse, realm pinned at the wire
+cae6e5272	2026-09-02	0	0	0	1	0	store: withholding reworked — no row touch, revival clears fetched_at, parent liveness, verbatim body kept (facts v5), full-coordinate events
+13fead8d4	2026-09-02	0	0	0	1	0	tracer, docs: the character facet in the driver; step (3) recorded; the characters rung prepared
+b9e236eb2	2026-09-02	1	0	0	0	0	store: a refused body is kept verbatim as evidence (facts v7); poe2 first contacts recorded
+908d84ae1	2026-09-02	0	0	0	1	0	docs: sweep after the characters rungs — refused bodies in README, policy-set replacement as a known gap, hypotheses marked confirmed, frontier is pricing
+695c1ec13	2026-09-02	0	0	0	1	0	cli: legible output for the refresh slice — grouped plan text, --expand, --plan=FILE, apply/result reports, store readback footers, driver brief summary
+d660d1f50	2026-09-02	0	0	0	1	0	docs: record the legibility live run — 2026-09-02 19:04 UTC, 112 requests grouped, pass; owner verdict approved, density open
+56b9d2f52	2026-09-02	0	0	3	1	0	context: settle — the three slice narratives cut to their rulings, properties and pointers (REFRESH-SLICE.md holds the record; full text at d660d1f5); headers carry no status; resolved and struck items deleted; the explicit-selection question opened
+56bec9546	2026-09-02	63	0	48	0	0	context: the decision registry — C1–C63, one bullet each under an 800-byte limit; the Interfaces rulings fold in; every long entry's full text moves verbatim to the owning module doc under \"Decisions as recorded\", headed by id; docs-check enforces entry length, refuses unknown ids, reports uncited decisions
+12faa649f	2026-09-02	0	0	0	0	0	context: the registry splits by area — 12 cross-cutting decisions stay always-loaded (docs-check caps them at 15), 51 move verbatim to decisions/{daemon,network,store,plans,frontends}.md, read before touching the area and named at the top of each module doc; CONTEXT 37 KB → 17 KB, gate 20 KB
+7a03a36fc	2026-09-02	0	0	0	1	0	cli: make refresh text a decision view
+568d41e68	2026-09-03	0	0	0	1	0	docs: close the density validation
+50bf24d51	2026-09-03	0	0	0	1	0	docs: C53 carries its ruled and amended dates; the legibility-run header no longer says density is open
+889c941dc	2026-09-03	16	0	0	1	0	docs: harvest the pricing packet — C64–C79 into the registry
+0e4a4d9f8	2026-09-03	26	0	6	5	0	context: parked scope gets the registry treatment — area parks move to decisions/<area>.md \"Parked\", CONTEXT keeps only what crosses every area; CONTEXT 19.6 KB → 13.6 KB under the unchanged 20 KB gate
+8aa7a507b	2026-09-03	0	0	0	5	1	pricing 2a: clause audit of C35–C44 and C52 — the pins existed under descriptive names; now they cite their ids
+0d9fee642	2026-09-03	2	0	1	17	0	pricing 2e: the forum-shop reading, the price-notes run, and the slice re-scoped to render-first
+253201e18	2026-09-03	0	0	0	3	0	docs: C67, C69 and C74 cite the trade claims inline
+d3a565070	2026-09-05	0	0	0	1	0	pricing 1: the owner reviewed the currency table — shorthand aliases with `browser:` evidence, C68 amended to \"each cited\", the alias count unpinned
+c65a6f77f	2026-09-05	0	0	0	0	1	decisions(pricing): C66 names its pins — the pointer fits without a trim
+0550e6e05	2026-09-05	0	0	0	1	0	pricing 2: annotations v3 is the floor — an older file is refused, never migrated with a writer invented for its rows
+93e24e58e	2026-09-05	0	0	0	1	0	decisions(pricing): C67 trimmed by the owner and names its pins; the copy in price.rs follows
+46b143084	2026-09-06	0	0	0	1	0	pricing 2: the amount takes four fractional digits — what the game writes — so one type carries an observed note and a manual price
+057b0ade8	2026-09-06	0	0	0	1	0	decisions(pricing): C69 trimmed by the owner and names its pins; the copy in game_side.rs follows
+7ec8438e3	2026-09-06	1	0	0	1	0	decisions(pricing): C80 — a substash reads its parent, a folder child itself; C69's pin says parse only
+25f99e4f6	2026-09-06	0	0	0	1	2	pricing 4: the listing state is one pure function over the pricing snapshot; `acq price status | show | list`
+086f66f2b	2026-09-06	1	0	0	3	0	decisions(pricing): C81 — the effective price: most specific wins, the game on a tie, only a public tab is a side; C67, C69, C74 amended
+9db1c99a1	2026-09-06	0	0	0	0	2	pricing 4b: C81 built — the effective price on every listing, the game side a statement only for a public tab, `ignore` renamed `skip`
+aad867464	2026-09-06	0	0	0	1	0	pricing 4b review 2: listing schema 2 with a committed fixture; an unreadable row is named in the relation and never hidden from list
+f21bb35e0	2026-09-06	0	0	0	0	1	pricing 5: the slice record — the write built, C78 pinned, two reading-1 questions
+fbeb74871	2026-09-07	0	0	0	1	0	pricing 5: the outside review recorded — four findings, each with its pin; C73 and the indexes corrected
+944406ff2	2026-09-07	0	0	0	1	0	decisions(pricing): C66 amended — a kind may refuse as a new write what it reads, at the door, never on a read
+eed10233e	2026-09-07	0	0	0	1	1	pricing 6: the slice record — step 6 ledgered, the render's three own choices and the C72 basis as observations, reading 2's asks
+f273204d7	2026-09-07	0	0	0	1	0	decisions(pricing): C74 trimmed by the owner, its pointers added, the recorded copy synced
+2f2f0f213	2026-09-07	2	0	0	0	0	charter: the README's opening paragraph rewritten with the owner; P5 and P6 join the working style
+7b4d6e709	2026-09-07	0	0	0	6	0	decisions: a *Why:* that cites a pattern names its note; two \"moved from the README\" lines trimmed
+5b673433d	2026-09-07	0	0	0	1	0	decisions(pricing): C68 narrowed — reference data is enumerable by every surface built (owner, 2026-09-07); the code's copies follow
+43e281a0f	2026-09-08	0	0	0	1	0	pricing: note parser v2 — text after the word is tolerated in a note as in a tab name; the exchange's item list as a proposal
+895a54331	2026-09-08	0	0	0	1	0	pricing: record the second site reading — C80 confirmed three ways, a note beats a valid tab name, the exchange's per-type row; two runs in the ledger
+d836e9bac	2026-09-09	0	0	0	1	0	decisions(pricing): the currency-totals park's trigger is the owner's ask (owner, 2026-09-09)
+3b41e0365	2026-09-09	0	0	0	2	0	decisions(pricing): C69 trimmed by the owner and its Pinned pointer made honest (parse vs effective price); C81 cites T25
+0db28a8c3	2026-09-09	0	0	0	1	0	C10 observe tier: observation never spawns or replaces; the amended ruling lands
+2a635009b	2026-09-09	0	0	0	1	0	C10 observe tier, review round 1: dash observes, stop_any requires Stopping, C3 narrowed
+00ac07e02	2026-09-09	0	0	0	1	0	C10 observe tier, review round 2: C3 in the reviewer's words; a stop the daemon did not acknowledge is not a stop
+184ff2768	2026-09-09	0	0	0	1	0	C3's spawn sentence and the standing rule's build bullet: owner-approved 2026-09-09, recorded
+16283b811	2026-09-09	0	0	0	1	0	C10 trimmed by the owner (761 bytes) and given its Pinned pointer; the client doc's verbatim copy follows
+a6c070b33	2026-09-10	1	0	0	1	0	The wire audit and pin: a stable bootstrap plane, a frame bound, C85's connection semantics, a closed error kind
+bf47b6d89	2026-09-10	0	0	0	1	1	Commit 1 of the daemon split: the protocol crate extracted
+5a82e761b	2026-09-10	1	0	0	1	1	Commit 3 of the daemon split: acqd and the client crate
+755da4fee	2026-09-10	0	0	0	2	0	C82 and C39 amended: a test executable names the acqd its build wrote; the planner depends on protocol
+fd1a4aa14	2026-09-10	1	0	0	0	0	Commit 4, the identity: the contract revision and the daemon artifact (C84)
+e2a108d88	2026-09-10	1	0	0	2	0	Commit 5 of the daemon split, the world: C83 and the C31 amendment
+6e4059e2f	2026-09-11	1	0	0	0	0	Commit 6: the rendezvous — the socket derived from the world into the runtime directory, ACQ_SOCKET gone, the legacy socket probed for one transition
+599e85775	2026-09-11	0	0	1	0	0	The legacy-socket transition deleted: its trigger fired with step 7
+cd2890e76	2026-09-11	7	0	0	0	0	Daemon split: the record cut to the closed record; the observations routed
+d302f438f	2026-09-11	0	0	1	1	0	C47 extended to the protocol crate: the no-panic lint ratchet on the wire
+3ff46a9e1	2026-09-11	0	0	1	0	0	One harness module for the CLI's daemon-owning tests; the reference test cleans up
+decda84e2	2026-09-11	1	0	1	0	0	C86: the handshake over the world's socket has a deadline
+71b3c525a	2026-09-11	0	0	0	1	0	Brainstorming notes: on demand while cited, history once not; 17 pruned
+64bda152c	2026-09-11	0	0	0	1	0	C45 built: with no daemon, an observer reads the queue from the ledger on disk
+e9db23b2b	2026-09-11	1	0	0	1	0	The MCP pricing park restored to the frontends registry
+f9ea6c1df	2026-09-11	0	0	0	1	0	MCP pricing postponed behind item search; the park re-triggered
+1833513f9	2026-09-12	0	0	0	1	0	B1: the daemon's activity, error and idle sites on its Clock; the idle verdict pinned
+68c679956	2026-09-12	1	0	0	0	0	B2 → C87: a rejected access token is forgotten; the next send is the refresh
+a141ffb6f	2026-09-12	0	0	0	1	0	C87 under the gate: the token is read after admission, the 401 published under the permit
+5c4edd654	2026-09-12	1	0	0	0	0	Network: token expiry during a limiter hold parked, with its trigger
+e65cbb077	2026-09-12	0	0	0	1	0	Linux keyring: the Secret Service backend, a round-trip tripwire, a Linux gate
+ee1f3985d	2026-09-12	1	0	0	0	0	Signed acqd: the keychain prompts observed — once per item, then never
+20234cf9d	2026-09-12	0	0	0	5	0	Census bucket C: the owner's seven answers routed, `price set` notes an unknown target
+515bf034e	2026-09-12	1	0	0	0	0	C88: the real provider is the default, the mock is opted into
+23ca106e2	2026-09-13	0	0	0	1	0	owner-seat: the owner's questions of the stash, verbatim, and what they ask of the search
+87054519f	2026-09-17	0	0	0	1	0	Census note deleted: every bucket consumed (note 19 at dc5c55a1); C76's fired trigger recorded at its home
+f32171108	2026-09-17	0	0	0	1	0	C46 amended: a surface that evaluates for itself is a second semantics, not an adapter — the same design event (owner, 2026-09-17; the SQL surface withdrawn, note 23 decision 16)
+3c4331f52	2026-09-17	27	0	1	1	0	Stage 5 closed: the search rulings harvested into decisions/search.md (C89–C104), with Astra's check worked in and the owner's verdicts
+ee2617fd0	2026-09-18	0	0	0	2	0	Stage-5 audit, session A: the three cleanups, and the audit itself committed
+5cbadba69	2026-09-18	1	0	0	0	0	C105: a count accounts for every matching item — none, undecided, two invariants (stage-5 audit, finding 3)
+32ebd2b60	2026-09-18	2	0	0	2	0	C96, C97: realm is never a term; a vocabulary row is selected through the scope (stage-5 audit, finding 4)
+91d54716e	2026-09-18	2	0	0	2	0	C106: reference data admits game data and community convention, never judgment (stage-5 audit, finding 7)
+9e56c6818	2026-09-18	0	0	0	0	1	C106: the owner's quote spelled \"three-way\", at his request
+958728622	2026-09-18	2	0	0	2	0	C107: legacy is the user's word; a source's own label may be a field (the legacy track's verdict)
+4b88d5825	2026-09-19	0	0	0	4	0	search, session C harvested: the language reference in DESIGN.md; C93 loses the unbound name; the ranged line ruled
+e363b66ea	2026-09-19	0	0	0	1	0	search parks: the kill-list park rechecks against DESIGN.md's reference, not note 28 §1
+ef720323e	2026-09-19	0	0	0	0	1	search, step 2: the derivation — one item's body and ingest facts in, the item out, and M2 against the census with nothing unexplained
+bd7aebf89	2026-09-19	0	0	0	1	0	C103: the list of ingest facts leaves for its home in code, a body \"says\" and no longer only \"displays\", and the entry takes its *Pinned:*
+c0a8f9185	2026-09-20	2	0	0	1	0	search, step 3: the store's read — every live item's body with its ingest facts under one snapshot, the header coverage is stated from, and the revision read line by line
+9ff6ee1b8	2026-09-20	1	0	0	0	0	store: retention is parked as a verb — removed items, item events and old responses, by age, under the search read's two rules
+7678ae27f	2026-09-20	0	0	0	1	0	search, step 4: the basis names the store (C98), as the owner ruled; B2–B11 ruled as recommended; B1 measured and open
+43b7042bb	2026-09-20	1	0	0	0	0	search: a tab's type as a field is parked, with the owner's trigger
+0df86686f	2026-09-22	0	0	0	2	0	Record accepted step 5 search count decisions
+f357de399	2026-09-22	0	0	0	1	0	Record acceptance of explicit item sums for search counts
+677ef64ad	2026-09-23	0	0	0	1	1	search record: step 6 — the class table, its holes G1–G6, the census count
+0d3c65af8	2026-09-23	0	0	0	1	0	search: G6 ruled — the grouping above class stays parked, OQ5 pinned from the owner's words
+a6fc36b16	2026-09-23	0	0	0	0	2	search record: a ruled hole is one line — the rule's home and the commit that ruled it
+b9d6920e7	2026-09-23	0	0	0	0	2	search reference: the contract detail the crate carries leaves for the module docs (rule 6, the delay withdrawn)
+b5d62d92d	2026-09-23	0	0	1	0	0	search step 7: the totals table as reference data, pseudo.total_res, dps and pdps
+4237d2f34	2026-09-24	0	0	0	2	0	search registry: C94 and C101 take their Details pointers; the byte-budget observation closes
+66a20acf2	2026-09-24	1	0	0	1	0	search record: T5 ruled, the projection trigger reads by the load, the totals batch parked, the third look scoped
+ec024ceb0	2026-09-24	0	0	0	1	0	search step 8: the sockets
+3d49f09f4	2026-09-24	0	0	0	1	0	C101: the socket mechanism leaves the entry for sockets.rs
+e0a626c45	2026-09-25	1	0	0	1	0	search: the first seat is an agent's with the owner in the loop, after step 9; the default realm's trigger is the GUI's
+8ea3277e0	2026-09-25	0	0	1	12	0	search parks: routed to the park format before step 9 — two moved to their areas, one trigger corrected
+2878b43b6	2026-09-25	0	0	0	1	0	search: P1 and P2 ruled, the totals trigger's disposition deferred to after the seat
+c6d813ec5	2026-09-25	0	0	0	1	0	C100: the opening compacted by the owner, so the entry carries its pointer to price.rs beside the C53 reference
+01f360ffc	2026-09-25	0	0	0	1	0	search: what the GUI discussion left for the GUI stream — the join in the reload park, the reload's per-tab cost in M5, a held corpus's memory as M7
+82f188d32	2026-09-26	0	0	0	1	0	search: the first seat routed — ten faults to the fix session, ten verdicts to the record, the plan's tail from them
+2e07acfd4	2026-09-26	0	0	1	0	0	search: a tab's type is the field `tab.type` — V10, the park's trigger fired by the seat
+73d33419e	2026-09-26	1	0	0	0	0	search: a base under several classes — the frame picks among the candidates, and the item is each class that remains (G2 revised)
+aea5ccfb7	2026-09-27	0	0	0	1	2	search: what cites a step's row or a ruled hole names search/LEDGER.md
+fe6bc3945	2026-09-30	2	0	0	0	0	search: the rulings stand — the registry's standing paragraph after the first seat, and two questions of the seat's parked
+6e643a99e	2026-10-07	0	0	1	0	1	search, step 9d-B closed: the rulings in the ledger, the paragraph out of the design, M3 at the build, and the brief removed
+a9c4b0a43	2026-10-07	0	0	0	1	0	search, C106: Pinned names tests/category.rs, and the ruling's example is base ranges alone
+ad1d081bb	2026-10-08	0	0	0	1	0	search, step 9d-C closed: the rulings in the ledger and the registry, the paragraph out of the design, M3 at the build, and the brief removed
+7506c7855	2026-10-09	0	0	0	0	1	search, step 9d-A closed: the percentile's paragraph out of the design, its rows in the ledger, M3 at the build, the record at its budget, and the brief removed
+0c4922991	2026-10-09	0	0	0	1	0	search, the record's form: the observations still open move whole to search/OBSERVATIONS.md, looked up by the step that will use them
+0f8c43649	2026-10-09	0	0	0	1	0	search, step 10c opened: C108's read hands over the removed on request, and where a removed item is and what its price is are said
+582b3b0b1	2026-10-10	0	0	0	1	0	search, step 10c's league: a removed character item is in the league it was last seen in
+075e4d2ca	2026-10-10	0	0	1	0	0	search, step 11a: the facts revision carries when its highest response was recorded, and a file refetched to the same id is another basis
+38c7e0906	2026-10-10	0	0	1	0	0	search, step 11a: the basis is stated once in an answer, and a route is read back with its basis or without
+a3e4abbfc	2026-10-10	0	0	0	1	0	search, C98 names the build among what the basis names, in the owner's wording
+0d71054f3	2026-10-10	0	0	0	1	0	search, step 11d closed: the kill-list recheck, its line in the ledger, its row out of the plan
+48976ab43	2026-10-10	0	0	0	2	0	search, step 11e closed: the page gone, C99's detail in the registry, three things more in the help
+c756bd387	2026-10-10	0	0	1	0	0	search, step 11f: `search/` shrunk to what the build names — 140 of 211 files deleted
+a0467aa68	2026-10-10	10	0	0	3	0	search, step 11g: the record closed, the plan and the observations routed and deleted
+a4bc86c8a	2026-10-10	0	0	0	1	0	search, step 11g: M3 at the close postponed and recorded as owed
+4c4c05788	2026-10-10	0	0	1	0	0	search: Q7's three counts are three definitions that rightly differ; the park deleted
+e150ba2d7	2026-10-10	1	0	1	0	0	search: a query nests at most 32 deep, refused as `too_deep`; the abort's park deleted
+535801453	2026-10-11	1	0	0	0	0	search: C109, the nesting limit as its own ruling
+27a072658	2026-10-11	0	0	0	2	0	search: M3 after the close, the load 468–482 ms; both parks stay parked
+4097a29af	2026-10-11	0	0	1	0	0	registry: C86 indexed; the fact-path park deleted
+dc410581a	2026-10-11	2	0	0	0	0	registry: C110, the Rust workspace's licence boundary; the transcription lint parked
+e7b813b89	2026-10-12	0	0	0	2	0	root swap: the Rust workspace is this repository; the C++ app is acquisition-qt
+b298afd13	2026-10-12	0	0	0	1	0	toolchain: pinned at 1.99.0; the workflow installs what the file names; the park deleted
+c3dd5eb75	2026-10-12	0	0	0	2	0	docs: fifteen passages that spoke from before the root swap, or pointed at what is gone
+f4546bddb	2026-10-12	14	0	1	3	0	registry: the owner's rulings on the rehome reads — a park outlives its trigger until it is built
+41dcc123c	2026-10-12	1	0	0	4	0	registry: a trigger names evidence, never a point in the sequence; C73's trigger is a park entry
+1c43a6f5b	2026-10-13	0	0	0	1	0	cli: a refused command line is one JSON document under --json; an unpicked account says its kind
+73e49bacf	2026-10-13	0	0	0	1	0	cli: a job verb's answer is alone on stdout, names its account, and is read from disk when no daemon runs
+c5f3b4a2d	2026-10-13	3	0	0	0	0	cli: `jobs` lists what is open and the latest finished; three parks from the seat
+d1a10dd47	2026-10-13	0	0	0	1	0	rehome: the seat's first run takes the name REPORT-1, and the door two commands, before the rerun
+76ef839b3	2026-10-13	1	0	1	0	0	cli: what the seat's rerun found — tabs counted, a stop that names its logouts, a cancel that says it is asked
+188b0ae37	2026-10-13	1	0	1	1	0	plans: a plan spends each request once (C111) — a replayed apply sends nothing
+20a3f7f88	2026-10-13	1	0	2	6	0	rehome: the owner's verdicts on the three reads, and the ten contradictions left
+094ee04ec	2026-10-14	1	0	0	0	0	plans: apply reads the facts after the job list, so a fetch finishing between is seen (C111)
+1c5cb7dac	2026-10-14	0	0	0	2	0	plans: C111 names the race it leaves open, and the park states its cost
+40270d989	2026-10-14	0	0	1	0	0	platforms: cargo-deny checks licences, bans and sources (step 3)
+ff921d5e4	2026-10-14	1	0	0	1	0	registry: C112, the daemon's endpoint — derived from the world and the user, served and reached by that user alone
+d3689894f	2026-10-14	0	0	1	0	0	platforms: Windows builds — the named-pipe endpoint (C112) and the world's Windows arm (step 0)
+82d32a557	2026-10-14	0	0	0	1	0	platforms: the credential store, decided — keyring 3's backends kept (step 2)
+9dbd05aab	2026-10-14	1	0	1	0	0	platforms: step 4's unsigned half landed — the ledger row, the packaging park narrowed, the glibc floor and signing observed
+a3f76a993	2026-10-15	0	0	1	0	0	platforms: step 5 — the keychain's first start measured; the unresponsive report names the prompt on macOS
+06c34401a	2026-10-15	5	0	0	1	0	platforms: the slice closed — the record cut to its short form, the open observations parked or kept
+6745e5ba9	2026-10-15	3	0	1	1	0	trade: step 3 opened — C113, C114 and K6 ruled, the brief written, the raw captures restored
+59f9aa1d4	2026-10-15	0	0	1	0	1	trade: step 3 — the property fields, the q20 defences within one of the site, and the catalogue's loader
+19b0baf51	2026-10-15	0	0	0	0	1	trade: step 4 — the translation, a site search to the text a person would type
+34a99e389	2026-10-16	1	0	0	0	0	trade: step 6 — the oracle, every item the site returned matched or a named row
+e062401e7	2026-10-16	0	0	0	1	0	trade: step 7a — the sitting widened: coverage (round u) and the park (round v)
+2acda56a3	2026-10-16	1	0	0	1	0	trade: step 7d — the sitting read: 286 searches captured, every disagreement a row, the rulings and the open choice recorded
+bef2ba58d	2026-10-16	1	0	0	0	0	trade: step 7's review — a search is its league and its query, carried and never found again
+33a96108a	2026-10-17	1	0	0	0	0	trade: the choice before 7e — the translation alone ships, a named stat value is parked
+5eea3beb5	2026-10-17	0	0	0	5	0	search: the registry routed — a kilobyte back before 7e writes to it
+81c1d0802	2026-10-17	0	0	0	3	0	search: the registry routed again — the park rules read once, two ledger rows cited not retold
+413ffb39a	2026-10-17	0	0	0	0	0	registry: the trade boundary is its own area — decisions/trade.md, split from search
+23270f771	2026-10-17	0	0	0	1	0	trade: the brief cut to what step 8 needs — steps 0 to 7 are the file at 77666ea4
+7b231644e	2026-10-17	0	0	0	1	0	trade: the named stat value's park has its trigger fired by the seat and is queued
+c60f607ff	2026-10-17	0	0	0	1	0	search: an item's place says which cell it sits in — the trade seat; derivation 12
+80c1de6d1	2026-10-17	0	0	0	1	0	frontends: the search tools' second round fired by the trade seat — the position built, the sizes queued for the release
+9d7ba727b	2026-10-17	5	0	0	0	0	search, frontends: the trade seat's second-round asks parked, each with the runs that asked
+c0be5c5a7	2026-10-18	5	0	0	6	0	registry: the trade seat's six rulings — C115 to C119 — and note 38, the plan of the work after it
+2afc262c4	2026-10-18	0	0	1	0	0	search, mcp: a row names its terms by path and its lines once, and `next` is its request alone (C115)
+d483a199e	2026-10-18	0	0	1	0	0	search, cli, mcp: a row's place says when its location was fetched (C118)
+bb82f568a	2026-10-18	1	0	1	0	0	search, cli, mcp: the scope says the never fetched by tab type and points at `tabs` (C118)
+5dbbad123	2026-10-18	1	0	0	0	0	search, cli, mcp: an ambiguous clause says what its other reading adds and drops (C119)
+2589b9de4	2026-10-18	1	0	0	0	0	decisions, trade slice: park the tabs pointer under two league terms; row 8b at 5dbbad12
+21af06804	2026-10-18	0	0	2	0	0	every surface: no record's id in user-facing text, one sweep holds it (C116)
+ab67cbfaf	2026-10-18	0	0	0	0	2	note 38: step 4 reviewed; C116 and C117 name the tests that pin them
+39b18b325	2026-10-18	2	0	0	0	0	trade record: round x's fate rows, the gem requirement parked, the verdict kept
+8f2f18cad	2026-10-18	0	0	1	0	0	tabs: the never fetched by name — `--type` and `--never-fetched` select the tabs listed
+ceaa9b5dc	2026-10-18	0	0	0	1	0	cli, mcp: the sort help says a sum spans every source; the sort-by-filter park fired again
+15546d0b2	2026-10-18	4	0	0	2	0	re-sit: the record before review 2 — the counts, the faults with their fates, the parks, the skill
+9f7bd9f69	2026-10-18	1	0	0	5	4	trade import: closed — the record, the observations routed, the brief and note 38 deleted
+807f237ea	2026-10-18	0	0	0	2	1	trade import: the close's review — the park's evidence, the sitting's two questions, row 8c, the re-sit's ruling
+40002b722	2026-10-18	0	0	1	0	1	mcp: pricing on the MCP — seven tools that return what the CLI's --json prints
+2b55036d2	2026-10-18	0	0	0	1	0	release: step 1 landed — the record's row, the read economy park's pointer
+91cdd4fa4	2026-10-19	6	0	0	0	3	release: the fix round ruled — C11 and C116 amended, C3 kept, six parks with triggers, the workers' briefs
+9a0b6bcaa	2026-10-19	3	0	0	0	0	release: the MCP rerun recorded, the rerun round's division, three parks
+c6614be00	2026-10-19	0	0	1	0	0	store: a corpus test's temp directory is removed before use — a pid comes round and nothing removed the last run's
+12acf409d	2026-10-19	9	0	0	2	0	release: the slice closed — the record cut to its permanent form, every open observation routed, the seat's re-read causes parked
+07243ce9e	2026-10-19	0	0	0	1	0	docs: the README leaves the agents' reading list and loses its budget — the users' document, held true by the gate and never short
+362294b3c	2026-10-20	0	0	1	0	1	roadmap 0b: a policy set writes the realms it names and keeps the rest — brief roadmap/briefs/0b-policy-merge.md
+e8a229be8	2026-10-20	0	0	1	0	0	roadmap 0c: a request acq-mcp cannot read gets a reply — brief roadmap/briefs/0c-mcp-unreadable-request.md
+2f9537527	2026-10-20	1	0	0	119	0	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+c54111125	2026-10-20	20	0	104	5	0	roadmap 1b: the parks retired: twenty \"Not doing\" lines, 48 issues, the rest deleted
+484fce3b8	2026-10-20	0	0	0	2	0	roadmap 1b fix round: C90's and C114's reasons without their measurements
+d3116d8f9	2026-10-20	10	0	0	0	0	roadmap 1c: AGENTS.md is the registry's root — the draft written, the tools read it
+3ce989f7a	2026-10-20	0	0	9	3	0	roadmap 1c: CONTEXT.md deleted, whole at d3116d8f — every pointer to it redirected
+b6197a82d	2026-10-20	64	0	0	0	0	roadmap 1d: REVIEW-CHECKLIST.md, and the search plan's rules in the crate's doc
+14c65bbac	2026-10-20	0	0	0	1	0	roadmap 1d: a reset wakes the whole queue; the MCP sorts refusals in three helpers
+e3231c32b	2026-10-20	0	0	0	3	5	roadmap 1e: the checks split in three; the gate lists ten lines
+5ecbc59a2	2026-10-21	1	0	0	3	1	roadmap 2a build: the five rulings, recorded before the code
+3bc71a868	2026-10-21	1	0	0	0	0	roadmap 2a closed: the step's row, and the fault shape it repeated
+a19dbce52	2026-10-21	1	0	0	0	0	roadmap 2b build: C122 and the gate's budget, recorded before the code
+962e82201	2026-10-21	0	0	0	1	0	roadmap 2b build: nextest is the gate's runner, never retried
+bdb3b646a	2026-10-21	1	0	0	0	1	roadmap 2b build: the records — C122's files, the checklist row, the suite's shape
+8c10cdbe4	2026-10-21	1	0	0	0	0	roadmap 2b closed: the tests are one harness, one layer each, goldens, one binary per crate, nextest
+f4e5cb15a	2026-10-21	1	0	0	0	0	roadmap 2c build 1: C123, the mock's items, and the probe row corrected
+f38fa0019	2026-10-21	1	0	0	0	1	roadmap 2c build 7: the records, C123's Pinned and a checklist row
+031cad042	2026-10-21	1	0	0	0	0	decisions/store.md: C124, a read opens the store read-only (#52)
+e4019380e	2026-10-21	0	0	0	2	8	roadmap 2d build: the limiter split into a root and its children
+c0e6037eb	2026-10-21	0	0	0	0	13	roadmap 2d build: the daemon's tests in a parallel tree of themed files
+35e0b03c0	2026-10-21	2	0	0	0	0	2e rulings: the tables name their export, and a league the list lacks is a note
+aa9db751b	2026-10-21	0	0	0	0	1	2e rehearsal: launch morning over two leagues, pinned as a golden and a journal
+4e543dd01	2026-10-21	1	0	0	0	0	2e documents, ledger: the README's new-league bullet, the driver writes a realm whole, the live-run paragraph
+718f1cde7	2026-10-22	1	0	0	0	0	a client can no longer submit a probe (C127)
+3bcbb8fa7	2026-10-22	0	0	0	1	0	a client submits only the kinds the table lists, and a path param is one segment (C127)
+69c7eede6	2026-10-22	0	0	0	1	0	a lazily started daemon has a process group of its own on Unix (C27)
+c429c2a8c	2026-10-22	1	0	0	0	0	a bearer goes only to the provider's API origin (C128)
+04eb4ff1c	2026-10-22	0	0	0	1	0	a path segment is judged as any server may read it, has a bound, and the door and the renderer share one rule (C127)
+f3c70bde0	2026-10-22	0	0	0	1	0	round A's review: a refused value is described, never echoed whole; the door's rules have one definition each (C127)
+7edfae9d5	2026-10-22	0	0	0	1	0	round A's review, second look: the decode and logout refusals are bounded, and a submit's stored strings have a bound (C127)
+76be73d6f	2026-10-22	6	0	0	6	0	the owner's 2f rulings: a Cloudflare answer is a stop, no redirect, the token 2xx, the lock path, one exit
+f86c9b7ec	2026-10-22	1	0	0	0	0	C135: the access token is kept in the keyring beside the refresh token (unbuilt, #55)
+5b58ca152	2026-10-22	0	0	0	1	0	the status reports the Retry-After the server sent, and the pacing oracle enforces C19's hold
+bafa4cfd6	2026-10-22	0	0	0	0	1	a 3xx's target is shown only redacted, wherever the daemon records or reports it (C130)
+2b68f3d5e	2026-10-22	0	0	0	1	0	C130 widened: a 3xx's target is shown only redacted, and its body never, wherever the daemon records or reports one
+ed5e1cc05	2026-10-22	0	0	0	1	0	a page marker makes a block only where GGG's policy header is absent; \"Ray ID\" matches as a phrase (C129)
+6598d8735	2026-10-22	0	0	0	0	1	a Cloudflare block is no rejected grant and no probe failure; a blocked HEAD 429 still holds its route (C129, C24)
+db5be40a9	2026-10-22	0	0	0	0	1	each owner's state in the rails file survives the others' writes; the offline reset keeps the dead-grant marks (C24, C129)
+8d2d6991d	2026-10-22	0	0	0	0	1	a halt that meets a job after its pick leaves it waiting, with no retry spent (C25)
+bced3c6c4	2026-10-22	0	0	0	1	0	Cloudflare's 5xx statuses halt by status alone, and the rails file keeps every owner's fields, atomically, under the world lock (C129, C24)
+f5b68e4dc	2026-10-22	0	0	0	0	1	every landed HEAD 429 holds its route at least the retry bucket, beside its setup failure's degrade (C19)
+bf9d44ef4	2026-10-22	0	0	0	0	1	C19 cites its four 429 hold tests by what marks them, and fe9e9b70's claim about the oracle is narrowed
+0c4a08299	2026-10-22	0	0	0	0	1	`daemon stop` and the idle exit take one path: admission closes, sends in flight have 15 s to land, then the daemon leaves (C133)
+dd3825c85	2026-10-22	0	0	0	1	1	a panic is logged, marks the job it ran in, and aborts; that job fails once on the next start; a token's lifetime is bounded where it is read (C134, C47)
+32e3a6e22	2026-10-22	0	0	0	0	1	an accept error is logged with a backoff and served through; it never ends the daemon (C134)
+6ef1c0a42	2026-10-22	0	0	0	1	0	round C's checks, followed up: a block's page is never echoed, halt words stay true beside the ceiling, a stale login sends nothing, and smaller fixes
+1d72cf4f2	2026-10-22	0	0	0	2	0	the owner amends C133 and C134: the bound ends the drain and a hard end follows 3 s later; a probe's fault marker closes its route
+26160d487	2026-10-23	1	0	0	1	0	the owner rules a lost login's profile fetch dies with its lifetime (C50), and C136 keeps the daemon's submitter its own
+74eda0ad5	2026-10-23	0	0	0	0	1	a client's submit that names the daemon as its submitter is refused at the door, before an id exists (C136)
+cf2137efc	2026-10-23	0	0	0	0	1	a login's profile fetch left open by the last lifetime fails at restore and sends nothing; the user logs in again (C50)
+2aac17d70	2026-10-23	0	0	0	2	0	roadmap 2f: the step closed
+dd9b7859c	2026-10-24	1	0	0	0	0	C137: a deadline's contract is its expiry behaviour, and the brief for #70
+00e440d1f	2026-10-25	4	0	0	1	0	4a rulings: the web UI is a loopback renderer in acq, its listener, its art
+eeb724378	2026-10-25	1	0	0	0	0	C141: a trade query JSON may carry its league beside the query object
+f29506bcd	2026-10-25	0	0	0	0	1	C141: the trade decoder reads a league beside the query object
+fba1b03ee	2026-10-25	0	0	0	0	4	acq web: a loopback renderer over the verbs, the search and refresh pages
+4c58d9e33	2026-10-25	2	0	0	1	0	Merge main into step-4b: the sitting round's brief and its rulings
+459c79ba4	2026-10-25	0	0	0	0	1	search: a shared refusal speaks the request's words; the count keys' parse is shared
+f55a43afa	2026-10-25	0	0	0	0	1	search, acq web: the trade envelope names its defences' reading (C142)
+fadf08060	2026-10-25	0	0	0	2	0	Merge main into step-4b: C111 amended, C76 rewritten
+5b4bc5b3f	2026-10-25	0	0	0	0	3	plan: the module doc names the two authorization bases; C44, C76, C111 name their pins
+efc6e7454	2026-10-25	2	0	0	0	0	rulings C144, C145: the daemon reports no success it did not earn; a wrong-typed key is malformed
+eb1241f6c	2026-10-25	0	0	0	0	1	protocol, daemon, store: a store that cannot record fails the job and keeps the body; the index is written atomically
+ab67bc547	2026-10-25	0	0	0	0	1	store: a present key of the wrong type is malformed at every seam; an absent key is empty
+d1a251c74	2026-10-26	1	0	0	0	0	ruling C146: a count says what it counts; the h2 brief, the words nobody understood
+45badda4b	2026-10-26	0	0	0	0	1	h2: a count says what it counts — the words nobody understood, on every surface
+03fb86b50	2026-10-26	1	0	0	0	0	ruling C147: a door and a ledger read take the world they act on; the h3 brief, the foundations a long-lived frontend sits on
+37fae0e5c	2026-10-26	0	0	0	0	1	h3: a door and a ledger read take the world they act on
+b3fc1ace5	2026-10-26	0	0	0	1	0	roadmap h3: closed — the foundations a long-lived frontend sits on; the three groups done
+ae837d126	2026-10-26	0	0	0	1	0	C137: the owner's words — two sentences in the title, the knob list naming ACQ_STARTUP_WITHIN, a semicolon before the knob-at-zero rule
+b350125bd	2026-10-26	0	0	0	1	0	tests leave nothing in the temp directory: a store in memory, or a folder the test holds
+b2cb54495	2026-10-26	0	0	0	1	0	ruling C3: the daemon idles out after an hour, the owner's word
+15b0eac23	2026-10-26	0	0	0	2	0	the gate and build-order lore: one sentence per document, naming the script
+8619b2833	2026-10-26	0	0	1	1	0	rulings (a) and (b) applied: reviews stay, the delegated class written after
+610286d1d	2026-10-26	1	0	0	0	0	ruling C148: no credential I/O under the shared lock; hello ahead of it
+19c8a7592	2026-10-26	0	0	0	1	0	r2 registry: C148 built, its tests pinned; the review pending
+8393336a6	2026-10-27	0	0	0	1	0	r2 fix: the panic test's child writes only under its parent's directory
+b0296d814	2026-10-27	0	0	0	1	0	review checklist: the subprocess guard names the test that holds it
+e258a4c82	2026-10-27	0	0	0	1	0	ruling C6 amended: a concluded, persisted tree may leave memory, the owner's word
+61627c82a	2026-10-27	0	0	0	2	0	daemon: the idle exit is an hour (C3), and the agent's recipe needs no knob
+0c04b6e3f	2026-10-27	0	0	0	0	1	daemon: a concluded tree leaves memory, and the table answers for it (C6)
+38620e2eb	2026-10-27	0	0	0	1	0	decisions: C135 built, pinned by its test
+0065e17d1	2026-10-27	0	0	0	2	0	rulings C148 amended and C135 rewritten: the start's restore is the fifth landing, the owner's word
+551520fd1	2026-10-27	0	0	0	0	1	search: one holder of the corpus, checked before every answer
+a4e4db41c	2026-10-27	0	0	0	1	0	ruling C146 amended: on the MCP a count's gloss stands in the describe entry the tool names, the owner's word
+ea0b02555	2026-10-27	1	0	0	3	0	rulings: C53 amended three ways, C149 new, C84's one tree one artifact, C127's words, the owner's word
+a6a3b6982	2026-10-27	0	0	0	1	0	rules: the build-order rule's second half retired (#88, Do 6, the owner's word)
+4b6f71f61	2026-10-27	0	0	0	1	0	store refused: its `--json` one document; C149 pinned on both surfaces and at the MCP's one door; round 3 built
+eadbc67d9	2026-10-27	0	0	0	1	0	refusals: one shape from one function on every surface, its offers requests each surface spells and an agent sends back as printed
+1d7869029	2026-10-27	0	0	0	1	0	receipts: a price write answers one shape — the revision the next write names, a clear's from the delete itself, and its undo as an offer each surface spells
+f8ffb1ec8	2026-10-27	1	0	0	0	0	checklist: a document built through a serde_json value loses its key order
+64b7f5053	2026-10-28	1	0	0	0	0	roadmap p1: the owner's answers to the packet, and their homes
+d28ba3591	2026-10-28	2	0	0	0	0	roadmap p1: \"Open\" routed — twelve issues, six comments, two \"Not doing\" lines
+09277352f	2026-10-28	1	0	0	0	0	decisions: C151 — an annotation row this build cannot read is named, never dropped, never a wall
+6fd0da513	2026-10-28	0	0	0	0	1	price: a row this build cannot read is named in the list and replaced or cleared by its revision (C151)
+34e0019ea	2026-10-28	1	0	0	0	0	decisions: C152 — the rails status names the configured journal by its path, apart from the failure's words
+2953e8c58	2026-10-29	1	0	0	0	0	review checklist: a Unix spelling assumed by a test, the third time on the Windows gate (#125)
+e2a04d1f0	2026-10-29	0	0	0	0	1	gate: a features stage compares the build's and the test build's feature graphs on every release target
+79803661b	2026-10-29	1	0	0	0	0	test: the class by one rule — the sweep's small instances, the checklist row, #131 for the rest
+5d3ed1c9c	2026-10-29	3	0	0	0	0	decisions: three Not-doing lines from the owner's rulings of 2026-10-29
+12a04b24a	2026-10-29	2	0	0	0	0	rulings: C153 the stopping rule, C154 the retirement rule, the group's review rule
+7177329c2	2026-10-29	0	0	0	1	1	gate: the artifacts stage retired; features holds the artifact property at its cause
+45cb29464	2026-10-29	0	0	0	1	1	gate: the artifacts stage kept — not retired; the review showed features holds less
+61ae24967	2026-10-30	1	0	0	0	0	ci: a push to main may run the Linux gate on the owner's runner VM (C155)
+3c3cabad9	2026-10-30	0	0	0	0	1	decisions: C84's Pinned names the MCP's c84_ test
+4ec81eb51	2026-10-30	1	0	0	0	0	decisions: #133's status names stay GGG's, the redactor their belt
+5c31632aa	2026-10-30	0	0	0	1	0	decisions: C32 says where its route knowledge is declared, not \"one place\"
+b85dc2d8b	2026-10-30	0	0	0	1	0	ci: a push to main may run the Windows gate on the owner's runner VM (C155)
+5e6309951	2026-10-30	1	0	0	0	0	rulings: C156 a printed command is quoted for POSIX, or PowerShell 7.3+ on Windows outside Git Bash
+ee0b63972	2026-10-30	0	0	0	1	0	words: printed commands are for POSIX or PowerShell 7.3+, read from the environment, with no pipe and no -- (review findings 1 and 2)
+84d46ca94	2026-10-31	0	0	0	1	0	frontends: C156 amended, a declared shell over detection (#146, the owner's word)
+80181f0f4	2026-10-31	0	0	0	0	1	search: the four declared shells' quoting, one table run through each shell (#146, Do 2 and 3)
+e4e6b3059	2026-10-31	2	0	0	1	0	4-0 ruled: C157 (a lifecycle that waits is a value), C137 amended, the store's clock declined, the door brief
+5c9cd487b	2026-10-31	0	0	0	0	1	roadmap: 4-0 step 1 closed, the client's door as a machine (roadmap/briefs/4-0-door.md)
+f280fbc3e	2026-10-31	0	0	0	0	1	roadmap: 4-0 step 2 closed, the daemon's lifecycle as a machine (roadmap/briefs/4-0-life.md)
+c808b9096	2026-10-31	3	0	0	0	0	t5's design ruled: C158 (a daemon scenario crosses the frontend boundary only), two Not doing lines, the exempt-route check
+372751367	2026-10-31	0	0	0	0	1	roadmap: t5 round 1 closed, the clock and the door (roadmap/briefs/t5-r1.md)
+e63ce2c7e	2026-10-31	0	0	0	0	4	roadmap: t5 round 3 closed, the families as tables (roadmap/briefs/t5-r3.md)
+c03a11c58	2026-10-31	1	0	0	0	0	decisions: a journal line before a token POST leaves, not until a live run shows an owner cut mid-send (the owner's ruling of 2026-10-31)
+4e6c330c1	2026-10-31	1	0	0	0	0	roadmap: round 5c's brief, the sweep, and C159 entered (t5-r5c.md; decisions/network.md)
+1f42b30da	2026-10-31	0	0	0	1	0	roadmap: round 5c's brief re-cut by the cold review's seven findings; C159 narrowed to the owner's words (t5-r5c.md; decisions/network.md)
+e139e522c	2026-11-01	0	0	0	0	2	roadmap: t5 round 5c closed, the sweep (roadmap/briefs/t5-r5c.md)
+8de554bf0	2026-11-01	0	0	0	0	1	store: the fixed 5 s waits under one knob, ACQ_STORE_WAIT, each expiry pinned at zero (#148)
+453aa437b	2026-11-01	0	0	0	1	0	decisions: C53 amended — bare describe is the index on every surface and in every format, the whole under `all` (the owner's word, 2026-11-01)
+7287b42c7	2026-11-01	1	0	0	2	0	daemon: C160 entered, the criterion folded into C157, the owner's rulings of 2026-11-01 (\"yes to all\")
+132a43ef4	2026-11-01	0	0	0	1	0	roadmap: the stuck-verdict brief re-cut under its first review, C160 narrowed (roadmap/briefs/151-stuck-verdict.md, #151)
+2e0fa403d	2026-11-01	0	0	0	1	0	roadmap: the stuck-verdict brief's third cut under its second review, C160 qualified for the beside door (roadmap/briefs/151-stuck-verdict.md, #151)
+8ad6030cd	2026-11-01	1	0	0	1	0	roadmap: 151-stuck-verdict closed, the daemon's one clock and the stuck verdict (roadmap/briefs/151-stuck-verdict.md, #151)
+e812a0d7f	2026-11-01	1	0	0	2	0	roadmap: time-residue closed, the seam's leftovers (roadmap/briefs/time-residue.md; #131's daemon and client rows, #152)
+10d1dfc3a	2026-11-01	1	0	1	0	0	network, daemon, roadmap: C161 entered, the transport seam (the owner's word of 2026-11-01, \"Accept as drafted\")
+d6208e382	2026-11-01	0	0	0	0	1	tools: check 13, reqwest in the one transport's file (transport seam step 1, Do 4)
+baf625c95	2026-11-01	0	0	0	1	0	agents, tools, roadmap: C1 amended for the transport crate (the owner's word of 2026-11-01 on #160, \"(b) Own crate\")
+24052df03	2026-11-01	0	0	0	0	1	transport: the one HTTP client in its own crate, check 5's edges, check 13 retired (#160)
+65aca586b	2026-11-01	1	0	0	0	0	roadmap: step 1's last round landed, where its module privacy and check 13 went; the re-export rule for review (#160)
+e12442324	2026-11-01	0	0	0	1	0	daemon: C160's first amendment, before the transport seam's step 2 (the owner's word of 2026-11-01, \"Accept as drafted\", transport-seam-design.md §7)
+4f372d1cc	2026-11-02	0	0	0	1	0	daemon: C160's second amendment, before the transport seam's step 3 (the owner's word of 2026-11-01, \"Accept as drafted\", transport-seam-design.md §7)
+3fc9f8d32	2026-11-02	0	0	0	1	0	transport seam step 3, Do 4: the words and the records (roadmap/briefs/transport-seam-3.md)
+9fea3a309	2026-11-02	0	0	0	0	1	roadmap: transport seam step 3 closed (briefs/transport-seam-3.md)
+514fdeb91	2026-11-03	0	0	0	1	0	daemon: C160's third amendment, before 151-component-waits' Do 4 (the owner's word of 2026-11-03, \"Rule it as drafted\")
+f3db34275	2026-11-03	1	0	0	1	0	decisions: C118 amended to the answer's subject, and C162, one coverage derivation
+63001784b	2026-11-04	1	0	0	0	0	decisions: C163, every time a document carries has its words beside it
+077c80c8f	2026-11-04	0	0	0	0	1	answers: a count or an age names the extent it is taken over (round 6)
+ef1a8dbf5	2026-11-04	0	0	0	1	0	decisions: C163 amended, a declared path for a time inside identity, the walk of times not null
+a50ac14cc	2026-11-04	1	0	0	0	0	decisions, roadmap: C164 and round D's brief (#166)
+accf270f3	2026-11-04	0	0	0	0	1	daemon: a client's stash job for a tab its stored listing does not name is refused
+ccb5c360c	2026-11-04	0	0	0	1	0	decisions: C28 names the daemon's one store read, C164's
+22c9bc4db	2026-11-04	0	0	0	1	0	daemon: a refused substash names its parent's fetch, the one that lets it through
+96d9205ec	2026-11-04	1	0	0	1	0	decisions, roadmap: C165, C121 amended, and round E's brief (#165, #168)
+639131713	2026-11-04	0	0	0	0	1	protocol, daemon, verbs: a name the account index never held is unknown_account
+59fa4a2e4	2026-11-04	0	0	0	0	1	protocol, store, daemon, verbs: a job's record says when it was submitted, started and finished
+f9254373c	2026-11-04	0	0	0	0	1	protocol, daemon, verbs: a failed job says its kind and offers the way on
+9a17fe7f1	2026-11-04	0	0	0	0	1	daemon: a failure's kind is read from its typed cause through every adapter
+06dbc6ad2	2026-11-04	0	0	0	0	1	daemon: an unmatched selector is judged against the index on C148's counted path
+69910e686	2026-11-04	0	0	0	0	1	daemon: a job's start is set at its transition into running and nowhere else
+b8020a81a	2026-11-04	0	0	0	0	1	verbs, cli: refresh --apply's landing is the apply job's shared result
+dff983377	2026-11-04	0	0	0	0	1	daemon: a refresh's or a HEAD's 403 or 503 is not_retried, as a GET's is
+8aa469137	2026-11-04	0	0	0	0	1	daemon: a route closed by its probe hands its jobs the probe's kind
+ddef49802	2026-11-05	5	0	0	3	0	decisions: the owner's rulings on the night run's drafts (roadmap/reviews/night-run-2026-11-04.md)
+3efeb5fda	2026-11-05	0	0	0	0	2	roadmap: #56's wire step closed on C166 and C85 (roadmap/briefs/56-list-paging.md)
+2e67eb247	2026-11-05	0	0	0	0	1	daemon: the restore's failed probe delete fails the queue (roadmap/briefs/102-sticky-delete.md)
+39a6d7b7a	2026-11-05	0	0	0	0	1	search: describe and the price notes speak the request's words; the MCP rule holds every text (roadmap/briefs/97-c143-reach.md)
+9f27644c7	2026-11-05	0	0	0	1	0	docs: the ACQ_NOW knob row and the clock row names the one instant and check 14 (roadmap/briefs/175-one-test-clock.md)
+1130b231b	2026-11-05	1	0	0	0	0	decisions: a failed retention prune is logged, not sticky (C6)
+c1dd0ede9	2026-11-06	0	0	0	1	0	decisions: C16 amended, a page holds no state its URL and one feed line cannot rebuild
+5b0e58e39	2026-11-06	1	0	0	0	0	decisions: C167, user-scoped intent in a file of its own, user.db
+84df44186	2026-11-06	2	0	0	0	0	decisions: two frontends parks, a build step in the gate and a login from a page
+7a72de859	2026-11-06	0	0	0	2	0	roadmap: the owner's word on 4-full's three drafts, recorded in the prompt and the rulings list
+e42484f2d	2026-11-06	1	0	0	0	0	decisions: C168, a page writes user-scoped intent as the verbs write it
+39f3b7dca	2026-11-07	0	0	0	0	1	saved search: user.db, the verbs, `acq saved` and `acq search --saved`
+c0fb7673a	2026-11-07	0	0	0	0	1	saved search, fix round 1: the review of 39f3b7dc, five findings
+f073c494b	2026-11-07	1	0	0	0	0	saved search, fix round 3: the deletion in place of the rename
+26ae36c10	2026-11-07	1	0	0	0	0	roadmap: 4-full-1-saved closed; the ledger row, the current step, the day's words
+5429b5f5f	2026-11-07	1	0	0	0	2	web: the saved pages, the save form and the basis line (4-full part 1, step 3)
+17901bb4e	2026-11-07	0	0	0	0	1	web: the saved pages' fix round 1 (the review at 5429b5f5)
+6bd852fec	2026-11-08	0	0	0	1	0	decisions: C53 gains the item rows' bound (the owner, 2026-11-08, \"Yes, go ahead\")
+4d3ab4a41	2026-11-09	1	0	0	0	0	decisions: C169 and N52, the TLS stack beside the user-agent (#204)
+5f96b3d81	2026-11-09	0	0	0	1	0	AGENTS.md: C38 says what the code and C44 say about new facts (#210)
+d9d882a7f	2026-11-09	0	0	0	1	0	AGENTS.md, ground truth: C38's clause and N52 say only what was read
+9af731766	2026-11-09	0	0	0	1	0	arch-check, decisions: the TLS stack's check holds what C169 says (#204's review)
+8bd924bb6	2026-11-09	20	0	0	1	5	governance: process rulings as a registry area, the road cut to state, briefs that carry commands
+793555eb4	2026-11-09	0	0	0	0	2	governance: the documents' review answered, four findings by one rule each, one left to the owner
+70a6d65c9	2026-11-09	1	0	0	1	0	decisions: C172 says who plans, and C185 takes the machine's rules
+ff31d9349	2026-11-09	0	0	0	0	32	decisions: each *Pinned:* names at most three files, and only names that exist
+b7fccaa45	2026-11-09	0	0	0	0	1	docs-check: the state file's cap fails, and the gate's stage list is checked
+4e960da26	2026-11-09	0	0	0	0	1	githooks: an agent's commit that names no assistant is refused
+c399ada84	2026-11-10	0	0	0	1	0	docs: the instructions answer what #228's sitting stopped on
+efbe658da	2026-11-10	0	0	0	1	0	close: process-237, a dependency edge's features hold a retirement (C154)
+81cc5a1fe	2026-11-10	0	0	0	12	0	decisions, docs-check: the owner's quotes leave the registry's entries (#238)
+8be3a57d9	2026-11-10	1	0	0	0	0	process, .githooks: main takes no commit whose committer is Claude (C186, #240)
+cc82e750f	2026-11-10	0	0	0	1	0	committer: CI reports a Claude committer on main, by the hook's own test (C186, #241)
+4c93aa5f5	2026-11-10	0	0	0	0	2	network: a second HTTP path fails a check or a test (#216)
+bbd646d0b	2026-11-10	0	0	0	0	1	daemon: a token on disk after a login fails a test (#217)
+60ccd309e	2026-11-10	0	0	0	0	2	mutants: the weekly run reaches invariants 3 to 5 (#218)
+1a75bde70	2026-11-10	0	0	0	0	9	decisions: nine rulings name the tests and checks that already held them (#231)
+f3e847930	2026-11-11	0	0	0	0	1	cli: main.rs splits into the command tree, the dispatch and each verb's text (#203)
+039d4e14f	2026-11-11	0	0	0	1	0	store: a tab fetch keeps the listing's name and type (C54, #205)
+7ff7e08cd	2026-11-11	0	0	1	0	0	workspace: serde_json keeps a document's key order, and refuses a removal that breaks it (#200)
+02b834660	2026-11-11	1	0	0	1	0	decisions: C187, the main account, and C121's clause on naming none among several (#246)
+bbdf3b87f	2026-11-11	0	0	0	1	0	decisions: C187 names the logout as the one verb that takes no main account (#246)
+69602ff14	2026-11-11	1	0	1	2	0	decisions: the main account backed out, ACQ_ACCOUNT declined, and a job names its account among several (#246)
+a52a0c44c	2026-11-11	0	0	0	0	1	frontends: a job names its account among several, refused before any daemon is reached (#246)
+3de19c83f	2026-11-11	0	0	0	1	0	decisions: C3's idle hour runs from the last connection, submit or job's end (#208)
+c575460db	2026-11-11	0	0	0	1	0	web: the count beside each search's button, asked as the form changes (#245)
+916ee9ecb	2026-11-12	1	0	0	1	0	rulings: the rows route, and the browser-driven check as a gate stage (C187; #268, #266, #267)
+45f45de7d	2026-11-12	0	0	0	2	0	cli tests: the browser-driven check, the count's rule and the picker's, in the gate
+3560ada93	2026-11-12	0	0	0	1	0	cli tests: the browser check answers its review (3d71776e)
+e5efab99c	2026-11-12	0	0	0	2	0	process: review rounds counted by what is reviewed, a build three, a brief two, a spike's brief one (C176; #265)
+52aef1635	2026-11-17	0	0	0	1	0	store: a character's `wickerman` array is lifted (#275)
+56b37ff16	2026-11-17	2	0	0	0	0	store, search: C188, the game a character states is read and never stored; the brief of #277
+0ad749324	2026-11-17	0	0	0	0	1	store-277: closed — an answer says when its tables and its characters are from different releases
+882d7a665	2026-11-18	1	0	0	1	0	tracer rung: the owner's use is no live run, and the driver is the evidence run's alone (C189, #286)
+055eb80e6	2026-11-18	0	0	0	1	0	tracer rung: the driver writes no policy; its selection and put-back are gone (#286, the owner's ruling)
+bb5ee22ae	2026-11-18	1	0	0	0	0	network: a run of invalid answers closes a route for a cooldown, and it reopens by itself (C190)
+39947ef23	2026-11-18	0	0	0	1	0	network-288: closed — a run of invalid answers closes a route for a cooldown, and it reopens by itself (C190)
+8109cd865	2026-11-18	0	0	0	1	0	network: C190 loses its closed-for-good state; a closed route's cooldown doubles to a cap and stays
+6725e97bd	2026-11-18	0	0	0	1	0	network-291: closed — C190 loses its closed-for-good state; a closed route's cooldown doubles to a cap and stays
+f7e1e10d1	2026-11-19	1	0	0	0	0	decisions: C191, `acq web` bootstraps development and is never reshaped into a desktop app
+579bccaa0	2026-11-20	0	0	0	2	0	decisions: a stored shape older than the release is refused, never migrated (#293 cut 1, rulings first)
+905963c6a	2026-11-20	0	0	0	4	0	tools, workflows, configuration, documents, skills: history out (#293 cut 5, batch 5)
+9a67168b0	2026-11-20	1	0	0	2	0	process: a delegated decision is filed closed, a question names its test, and an entry holds a property (C179, C170, C192)
+d8852684b	2026-11-20	4	0	0	1	0	registry, roadmap: the owner's sitting of 2026-11-20 — the facts door (C193, C124), three declines, and the road as it now stands
+84d71d21b	2026-11-20	0	0	0	0	1	limiter: a lower reported count pinned, at admission and in the forecast (#219, invariant 2)
+22337d17d	2026-11-21	2	0	0	3	0	registry, roadmap: the owner's ruling of the search form's design — the saved row keeps its source (C194), a search's way back to the trade site (C195), and the road as it stands
+2fea4663d	2026-11-21	0	0	0	0	1	saved search: 4-full-1-form-source's build review at 01cdf862 answered
+a17bec8a7	2026-11-23	0	0	0	0	1	web: rows and groups added and removed from the page (4-full-1-form-rows)
+02770e1f5	2026-11-23	0	0	0	0	1	web: the switch that hides what a search does not run (4-full-1-form-rides, Decisions 3 and 4)
+a82252979	2026-11-23	0	0	0	0	1	web: each socket row gains an A box, and the abyssal stat runs from the finder (#185)
+19015729d	2026-11-23	0	0	0	0	1	records: the link is built — SURFACES.md's row and C195's Pinned (#303)
+2d42824b6	2026-11-23	0	0	0	1	0	web: the count beside a site search says how many of its clauses would not run (#313)
+d10424b73	2026-11-23	0	0	0	1	0	registry, roadmap: a weighted sum of pseudo totals is to be built, not now (#316)
+bbdffb52d	2026-11-23	0	0	0	1	0	registry: C141's why no longer says a site link cannot be composed (closes #310)
+d58ddd29d	2026-11-23	4	0	0	0	0	registry: the gate builds the docs, keeps artifacts, checks the generated tables, and runs the Keychain trip twice
+5bd19a856	2026-11-23	0	0	0	1	0	gate: the full gate builds the docs, and a staged broken link proves the stage refuses it
+b09722d91	2026-11-23	0	0	0	1	0	trade-check: the class, defence and forms tables are checked against their generators wherever the clone is
+27efaeed4	2026-11-23	0	0	0	1	0	ci: the Keychain round trip is one reusable workflow, called by the release and the weekly run
+7b45174c5	2026-11-24	1	0	0	0	0	process: C200, the gate refuses an excluded mutant whose line no longer holds what its pattern names
+68dbe7ef0	2026-11-24	0	0	0	1	0	ci: C155, the self-hosted gate runs in the project's dedicated runner pool
+4cac5642f	2026-11-24	0	0	0	1	0	registry: C195, a site link may carry a league the person names for it alone; the sitting's fates
+6062ff90c	2026-11-25	0	0	0	1	0	process: a session owns the registry's wording, and the build review asks what could be removed
+e42d6bfa6	2026-11-26	0	0	0	1	0	process: a series the owner approved runs to its end on that one approval (C171)
+b2cd41a8f	2026-11-26	0	0	0	2	0	process: the owner's classes are one list in two places, and how the work is run is otherwise a session's to change (C170)
+649e80ca2	2026-11-26	0	0	0	1	0	process: a builder checks its diff against the reviewer's shapes, the checklist takes no new row, and the road's next step is said where it is read
+5a7e43c5d	2026-11-26	0	0	0	1	0	process: a check's reason is the comment on the check, and it takes no entry (C182)
+51f2e4f9b	2026-11-26	0	7	0	0	0	process: the seven rulings a hook, a gate stage or a workflow holds retire to their holders (#337)
+10c635148	2026-11-27	0	0	0	2	0	process: a push is what the gate guards, and a part of a step commits after its own tests (closes #336)
+52f1b283d	2026-11-27	0	0	0	0	1	provider_default: a closed terminal, beside a Ctrl-C, cancels nothing (#340)
+c40c4569d	2026-11-27	0	10	1	0	0	daemon: ten rulings retire to the tests that hold them (#340)
+0f00397fd	2026-11-27	0	0	0	1	0	decisions: the search and trade files' Standing paragraphs say what C170 says, and C101 loses its last sentence (#341)
+65fd28c8b	2026-11-27	0	12	0	0	0	search: twelve rulings retire to the tests that hold them (#343)
+459dbba46	2026-11-27	0	3	0	0	0	trade: three rulings retire to the tests that hold them (#343)
+69e509b7c	2026-11-27	0	4	0	0	0	pricing: four rulings retire to the tests that hold them (#345)
+be4538534	2026-11-27	0	5	0	0	0	plans: five rulings retire to the tests that hold them (#345)
+29a013137	2026-11-27	0	8	0	0	0	store: eight rulings retire to the tests that hold them (#345)
+6e839064d	2026-11-27	0	1	0	0	0	frontends: C163 retires to the list its walk reads (#345)
+6e37a5e4a	2026-11-27	0	2	0	0	0	network: C17 and C161 retire to the limiter's doc and the seam's tests (#345)
+8f0e7a807	2026-11-27	0	0	0	1	0	network: C20 says a failed probe is tried again after its cooldown, as the code does (closes #342)
+f97320688	2026-11-27	0	0	0	11	0	daemon: eleven rulings shed the sentences that said how the code keeps them (#347)
+f32ed9d0e	2026-11-27	0	0	0	1	0	daemon: C144 keeps \"the account index is written atomically, synced\" — the review's finding (#347)
+56b1af0c2	2026-11-27	0	0	0	4	0	network: four rulings shed what said how the code keeps them (#349)
+4dba8cc19	2026-11-27	0	0	0	1	0	ci: C155 sheds the names of its repository variables (#349)
+06f07e1ef	2026-11-27	0	0	0	1	0	pricing: C74 sheds the clause that restated C120 (#350)
+d40a57083	2026-11-27	0	0	0	2	0	store: C58 and C59 shed what said how the code keeps them (#350)
+86af0b995	2026-11-27	0	0	0	1	0	search: C103's pointer to C108 stands beside the read it names (#350)
+8e3a0b499	2026-11-27	1	0	0	1	0	store: the history in an account's facts is state the tool keeps (C201; #351)
+aea988a21	2026-11-27	0	0	0	0	1	store-backup: `acq store backup` and `restore` keep an account's facts, history included, with its intent
+d215e53cf	2026-11-27	0	0	0	0	1	store-backup: a manifest counts every row it holds, a printed restore runs for every directory, and the floor's refusal gives the verb
+368c6ceaa	2026-11-27	1	0	0	0	0	frontends: the desktop GUI is a fourth frontend of its own, shown first in a browser's app window (C202; #352, #353)
+8e9703291	2026-11-27	1	0	0	0	0	desktop: the order of work is ruled, and new work on acq web's pages is parked (#354)
+7ecbd1b17	2026-11-27	0	0	0	1	0	process: a brief gets one cold review (C176; #355)
+5b226d704	2026-11-27	1	0	0	0	0	process: a decision reaches the owner as one plain question with the options weighed (C203; #356)
+88949f60b	2026-11-28	0	0	0	0	1	next-b6: a renamed account keeps its facts file, and its open jobs follow the rename
+2cb5f34df	2026-11-28	1	0	0	0	0	search: a request's scope may name places (C204; #358)
+d8ee283e9	2026-11-28	0	0	0	1	0	tree-answers: a search's scope may name places, read and counted alone
+27fbdadfe	2026-11-28	1	0	0	0	0	network: the daemon sends back the session GGG issued, so a run starts one, not one per send
+b1014b2e6	2026-11-28	0	0	0	1	0	network: a send's journal line says when GGG set a session, so a live run can count them (C205)
+f98372208	2026-11-28	1	0	0	0	0	frontends: a resident frontend may keep what it derived from the search on screen (C206; #398)
+c6df41f21	2026-11-28	0	0	0	1	0	process: Sonnet may build a step that existing tests or a table's own test judge (C172)
+e9aa08fd6	2026-11-28	1	0	0	0	0	frontends: the loopback listener's guard is held once, in a crate of its own (C207; #399)
+e0b716013	2026-11-28	0	0	0	1	0	harness: the browser-driven check's client moves to the shared harness
+6b57a2264	2026-11-28	0	0	0	3	1	loopback: the listener's guard moves to a crate of its own
+6ef559555	2026-11-28	1	0	0	0	1	window: the read-only window's rules, as a skeleton that compiles
+681b8cdd7	2026-11-29	0	0	0	1	0	desktop: acq-desktop, the window over one account and the page it draws
+613520ca0	2026-11-29	0	0	0	1	0	decisions: Fable may build a step whose first shape later work builds on (C172)
+d66411d1d	2026-11-29	0	0	0	1	0	decisions: a fix made under its own issue is a build of its own (C176)
+c235d6763	2026-11-29	1	0	0	0	0	decisions: the window's form is the trade site's filters and lines of its own (C209)
+8df1dd09f	2026-11-30	1	0	0	0	0	briefs: W4b of the read-only window, a column a person adds
+07eb17bf1	2026-12-02	0	0	0	7	0	search, trade: comments and documents say what the code does, and cite what still exists
+75fbd2a55	2026-12-02	0	0	0	12	4	daemon, network: the rulings and comments say what the daemon does (closes #348, closes #210, closes #378)
+49ef63c0f	2026-12-02	1	0	0	2	7	store, plan, pricing: each crate's doc is a map of its modules, and the rulings say what is built (part of #393)
+1a96371af	2026-12-02	0	0	0	5	0	frontends: comments cite rulings that exist, and the skills and README match the tools
+fbc303a9b	2026-12-02	0	0	0	6	0	process: AGENTS.md cites the rules it retold, and C1 and C15 say what the checks hold (closes #377)
+600e4a80a	2026-12-01	0	0	0	0	2	arch-check: the dependencies one crate alone links are one table, and rusqlite and keyring join reqwest (part of #250, part of #386)
+ed3e38a53	2026-12-02	0	0	0	1	0	daemon, trade tools: C135 names the two refreshes before the margin, and the splitter cites the one sanitized export on record
+f84c67912	2026-12-02	0	0	0	1	0	checklist: the counted-twice shape is held by `derive::NumberAt`, its name since the rename
+a5daa7d10	2026-12-02	0	0	0	3	0	verbs: an account that cannot be picked has one maker, the frontend's door, and a job meets it too (part of #300, #339, #374)
+1ffe7a813	2026-12-02	0	0	0	1	0	frontends: C121 says the door judges the index and the daemon the session (part of #339)
+452ba66f9	2026-12-02	0	0	0	1	0	verbs, cli, mcp: the sync policy takes a clear, and its conflict offers the write at the revision that stands (part of #301, #299)
+531b71557	2026-12-02	0	0	0	1	0	frontends: C168 says a page's write answers the receipt document where JSON is asked, and a browser the list (part of #299)
+e2c1a93c4	2026-12-02	0	0	0	0	1	arch-check: the planner links no runtime and no HTTP client, and the check's headers name the linkers the tree has (part of the sweep's tools step)
+0f6f63df0	2026-12-02	0	0	0	0	1	arch-check: SQLite is linked by rusqlite alone, one row of the table (part of the sweep's tools step)
+5f5c393e7	2026-12-02	0	0	0	0	1	arch-check, docs-check: the SQLite row says the crate it guards, and check 3's header says a path is matched whole (part of the sweep's tools step)
+04b9037fa	2026-12-02	2	0	0	2	0	decisions: an account is its id on both sides of the socket (C210, C211; #360, #443)
+de8080d81	2026-12-02	0	0	0	0	1	account-id-design: an account is its id on both sides of the socket (#360, #443, #438)
+7832d7c1f	2026-12-02	0	0	0	0	2	account-id-design: closed — an account is its id on both sides of the socket (closes #360, closes #443)
+c6e2a0fbd	2026-12-02	0	0	0	1	0	arch-check: the daemon names the transport crate in the choke point's file alone, where a review row held what that crate exports (#434, part of #223)
+cffa858a5	2026-12-02	0	0	0	0	1	agents: invariant 1's pin names what check 15 holds since the seam rule
+e58407893	2026-12-03	0	0	0	1	0	store: facts v10, a location's digest and the note as a column
+b1a6eede0	2026-12-03	0	0	0	1	0	store: the corpus read hands each item's note beside its body
+957f64b22	2026-12-03	2	0	0	2	0	store: a location's rows alone, and a place beside the facts for what a reader derived
+51d345ac8	2026-12-03	0	0	0	3	1	search: a live load reads what an earlier reader kept, and derives the locations whose key moved
+b060eedcf	2026-12-03	0	0	0	2	0	store: the kept file is proven its own before a byte is written, and a rebuild that cannot drop it says so
+1899b4d0f	2026-12-03	0	0	0	1	0	store: a rebuild removes nothing, and whose a kept file is is read without writing
+c50ea8307	2026-12-03	0	0	0	1	0	store: a file at the kept path that is not ours is never opened as a database
+3a76a8354	2026-12-03	0	0	0	1	0	search: a holder makes its next corpus from the one it holds, carrying what did not move
+b4ccaade0	2026-12-03	2	0	0	0	0	cli: acq allocates through mimalloc (C213)
+3a68ebed8	2026-12-03	0	0	0	1	0	arch: the one allocator's declaration is held, not its edge alone
+b9d1371fe	2026-12-03	1	0	0	0	0	decisions: a basis that tells two intent files apart is not doing (#451)
+5cecf600f	2026-12-03	0	0	0	1	0	briefs: stage 2's brief after its outside review, and C42 as it will hold
+4940aec1b	2026-12-03	0	0	0	0	1	frontends: a budget is given where a plan is compiled, and its next step carries it
+31555b20c	2026-12-03	0	0	0	1	0	audits: stage 1 measured on a Mac, and what mimalloc buys there (C213)
+36b44b4cd	2026-12-03	1	0	0	0	0	close: stage 2 of hindsight, ordered plans that a budget cuts
+14a4b2e42	2026-12-03	1	0	0	0	0	close: the design of stage 4 did not stand, and hindsight ends at stage 2
+57ad6511b	2026-12-03	0	0	1	0	0	briefs: stage 4's design in a third form, a takeover is a restart
+0e01e843c	2026-12-05	2	0	0	0	0	daemon: the owner keeps the daemon as it is, and the programme to shrink it ends at its investigation
+8fea6c3e6	2026-12-06	1	0	0	0	0	daemon: the store as the door, investigated and declined by the owner
+2d33d3b8a	2026-12-06	1	0	0	0	0	process: a close writes the road whole, and a second commit of the same push prunes it (C214; #460)
+41831a684	2026-12-06	0	0	0	1	0	process-460: the second review answered — the pruner's rule is whole in C214, and the breaker sizes the road by a bounded write
+c543b5dad	2026-12-06	0	0	0	1	0	process: a session owns how the work is governed outside the owner's classes (C170)
+2f47d37d7	2026-12-06	0	0	0	2	0	process: the road is the order of what is next, as issue numbers, and holds no text of its own (C180)
+c38e66e27	2026-12-06	0	1	0	0	1	road: the road is written by a tool as an order of issues, and the cap, its check and the prune are gone (C180)
+8b28220e7	2026-12-06	0	0	0	1	0	process-470: the cold review answered by removing the writer — the road keeps numbers alone, and the tool prints them with their titles
+13f92e68d	2026-12-06	0	0	0	1	0	process-470: the second review answered by removing the print — the road's script checks the file and does nothing else
+5c69a099d	2026-12-07	0	0	0	1	0	store: the facts' writer is its own type, and what a frontend holds cannot write them (#212)
+c942482c6	2026-12-07	0	0	0	1	0	verbs: a frontend's writes of the facts go through one door, which refuses where a daemon could be hurt (#212)
+081db57af	2026-12-07	0	0	0	1	0	facts-door: the second review answered — a lock's error says held from unopened by its type, and a link to nothing is something at the name (#212)
+4cca50970	2026-12-07	1	0	0	0	0	facts-door: closed — a frontend reads the facts through a type that cannot write them, and its writes go through one door (closes #212)
+4b7b63856	2026-12-07	1	0	0	0	0	briefs: values-design — sum takes several values, each counted alone, and the translation is rebuilt on a stat filter's value (#316, #46, #283)
+78415c4a4	2026-12-07	1	0	0	0	0	trade-rows: closed — a pasted site search reads a max of 0, a map's blighted Base and the band of a defence bound as the site does (closes #309, closes #47)
+768933d45	2026-12-07	0	0	0	0	1	values-1: sum( … ) takes several values, each weighed, and a query, a sort, a row's value and --sum take it
+4816e93c2	2026-12-07	0	0	1	0	0	values-2: a weighted group is the sum of each filter's value at its weight, its bounds as sent
+afa5aaad1	2026-12-07	1	0	0	0	0	values-3: the search area declines a word that names a stat however displayed
+bea2d34e8	2026-12-07	0	0	0	1	0	briefs: listing — `site` says what the seller's item search shows of an item, and C117 is restated to allow it (#37)
+c3f823905	2026-12-07	0	0	0	0	1	site: the plan crate's rule of what the seller's item search shows of an item, its twelve rows in order (#37)
+19cf8a123	2026-12-08	0	0	0	1	0	decisions: C137 names ACQ_STOP_WITHIN, the stop's wait as a liveness deadline (#222)
+3334cb60b	2026-12-09	2	0	0	0	0	network: C216 and C217, the ladder and its file, recorded unbuilt (#509)
+a67195767	2026-12-09	0	0	0	8	0	lanes-1: the drafts before the code — invariant 3's new words and the ladder's amendments to seven rulings (#509)
+4476d7509	2026-12-09	0	0	0	0	5	lanes-1: the ladder through the choke point, and what it replaces retired (#509)
+1861ffade	2026-12-09	0	0	0	2	0	lanes-1: a crash, a damaged file and a race held at the door, and C216 and C217 pinned (#509)
+3a00310d4	2026-12-09	0	0	0	0	1	lanes-1: reset-tripwire clears the trip alone, and both its answers say so (#509)
+bd3b8b717	2026-12-09	0	0	0	4	0	lanes-1b: the registry's words without the tripwire (#512)
+ec6744486	2026-12-09	0	0	1	2	2	lanes-1b: the tripwire and its reset verb go (#512)
+21754882c	2026-12-09	1	0	0	0	0	lanes-1c: the brief, and C218 the driver's stop (#524)
+3cfb8a82c	2026-12-09	0	0	0	0	1	lanes-1c: a live run's driver stops by the journal (#524)
+f893190c6	2026-12-09	0	0	0	1	0	lanes-1c: the owner's ruling, the stop is the ceiling's (#524)
+d4650d638	2026-12-09	0	0	0	1	1	lanes-1c: the review answered, and a wait ends at a halt that strands it (#524)
+00f76391d	2026-12-09	2	0	0	0	0	network: C219 and C220, a lane's count and a kept body, recorded unbuilt (#528)
+6a3c6f9cc	2026-12-10	0	0	0	1	0	invariant 1: one request per rate limit and a 200 ms spacing, in place of the gate of two (#529, #528)
+7af715e0d	2026-12-10	0	1	0	4	1	network: C18, C22, C26, C32 and C131 give way to C219 and C220, and C19 retires (#528)
+4517dd89a	2026-12-10	0	0	0	2	1	lanes-2a: a lane's count is its last report and the sends since, and a 2xx keeps its body (#528)
+555f62bcf	2026-12-10	0	0	0	1	0	network: C219 counts the sends started after the report's request, and the discovery overlap is the one over (#530, #528)
+31e0deade	2026-12-10	2	0	0	0	0	community: a bug form, ideas to Discussions, and outside text is data (C221)
+b7704df27	2026-12-10	1	0	0	0	0	network: C222, a send's start, recorded unbuilt (#528)
+b1ecb54ad	2026-12-10	0	1	0	7	0	network: C21 retires to C222, and the words that claimed the send gate say a send's start (#528)
+a05194491	2026-12-10	0	0	0	1	2	lanes-2b: one step starts each send, and the send holds its lane until its answer (#528)
+db369b44f	2026-12-10	0	0	0	1	1	lanes-2b: the fix round: the journal hears each answer, and the pacing oracle replays it (#528)
+f99198ae4	2026-12-10	0	0	0	1	0	lanes-2b: the second fix round: the every-journal oracle checks safety alone (#528)
+27ae74e05	2026-12-11	1	0	0	0	0	network: C223, a route's opening, recorded unbuilt (#528)
+7772931de	2026-12-11	0	0	0	1	0	lanes-2c: the brief's review answered, uncut (#528)
+75aec422e	2026-12-11	0	1	0	6	0	network: C20 retires to C223, and the rulings that named the probe say a route's opening (#528)
+fae993240	2026-12-11	0	0	0	5	0	daemon: a route's first send is its opening HEAD, in its job's turn; the probe job goes (#528)
+e5eb02135	2026-12-11	0	0	0	1	0	daemon-536: the real-mode lock's test passes beside any holder (closes #536)
+747c6ff61	2026-12-11	0	0	0	1	0	network: C88 says the build decides the default provider and world (#458)
+8e7b1c8a9	2026-12-11	1	0	1	4	1	build-world 2: no rule says who may start a real-mode daemon (#458)
+425dcaba8	2026-12-11	0	0	0	2	0	lanes-2d: the registry says no word of the probe row's own handling (#528)
+033af6751	2026-12-11	0	0	0	1	1	lanes-2d: one word for the opening, NO_HEAD_ROUTES and head_exempt (#528)
+caabecf6e	2026-12-12	1	0	0	2	0	keyring-id: C224, a keyring entry is filed under its account's id (#447)
+c63997504	2026-12-12	0	0	0	0	1	keyring-id: a saved login is filed under its account's id (#447)
+0e1e5304e	2026-12-12	1	0	0	0	0	daemon: C225, running at the wire, recorded unbuilt (#544)
+d4c5fa021	2026-12-12	0	0	0	4	0	lanes-3a: a job that sends is running only from its own request (#544)
+f38cedee5	2026-12-12	1	0	0	0	0	daemon: C226, a job's request starts in one place that reads its token, recorded unbuilt (#544)
+8be295258	2026-12-12	0	0	0	3	0	daemon: a job's request starts in the dispatcher's pass, which reads its token as the send starts (lanes-3b, #544)
+b3cf64603	2026-12-12	0	0	0	1	0	lanes-3b: a job's request starts in the dispatcher's pass, closed (closes #544)
+d495b1f09	2026-12-12	1	0	0	0	0	decisions: a landing ends the waiting stash fetches the store no longer names (C227, #546)
+6fa8610f0	2026-12-12	0	0	0	1	0	daemon: a landing ends the waiting stash fetches the store no longer names (C227, #546)
+81f86d5cb	2026-12-12	0	0	0	1	0	daemon-546: a plan's stash fetch is judged as it is queued (C227, #546)
+d7514cf66	2026-12-12	0	0	0	1	0	daemon-546: the dispatcher takes no stash job the store was not asked about (C227, #546)
+cd9af8b31	2026-12-12	0	0	0	1	0	daemon-546: one judging of a stash fetch, before its send (C227, #546, #552)
+65533d328	2026-12-12	1	0	0	2	0	process: a session runs a bounded live run itself (C228)
+19d95102f	2026-12-12	0	0	0	1	0	one-wait: the brief for #551 with #379, and C226 says how a wait at a start ends
+e4f94c127	2026-12-12	0	0	0	1	0	one-wait: a wait at a start ends at what ends it, on either clock (#551, #379)
+4aba4a2d9	2026-12-12	0	0	1	0	0	one-wait fixes: the review's three, by one rule each
+572096e55	2026-12-12	0	0	0	0	1	c7: a daemon test holds that a job's params read back as submitted, keys in order (#249)
+2821b3760	2026-12-12	2	0	1	0	0	frontends: a login page is wanted in the desktop window, and an offer's request keeps its shapes
+36c83d274	2026-12-13	1	0	0	0	0	search: a million items within 1 GB and a search within 100 ms is the goal (C229), and its work goes on the road
+0307ae43c	2026-12-15	0	0	0	2	0	decisions: C213, the programs that hold a corpus allocate through mimalloc (#569)
+ef8a83128	2026-12-15	0	0	0	1	0	decisions: C213's why says how much slower an ask was, not that none was (#569)
+f94b48067	2026-12-15	0	0	0	1	0	decisions: C206 says what a window keeps of the store alone (#567)
+e48b4fce4	2026-12-15	1	0	0	0	0	decisions: several views of one evaluation is not doing (#570)
+5fc9a20b8	2026-12-15	2	0	0	1	0	rulings: the pages retire when the window refreshes, its design opens, a change records what it replaced, a session checks out a fetched commit
+df5522b6d	2026-12-15	0	0	1	1	0	decisions: two \"Not doing\" lines of the daemon's say what is so (#572)
+886ab35be	2026-12-15	0	0	0	0	1	store: a change records what it replaced of an item's stack size and note (#574)
+46d43d3ef	2026-12-15	0	0	0	1	0	listing: a tab's visibility is one function of the report, matched by every reader (#491)
+def76c370	2026-12-16	1	0	0	0	0	rulings: C231, a job the stored facts made moot ends skipped, a state of its own (#559)
+e6ce0bfea	2026-12-16	0	0	0	2	0	plans-559: a fetch the stored listing no longer names ends skipped, and an apply over one ends done (#559)
+15ad60182	2026-12-16	2	0	0	1	0	rulings: C232 and C233, a click in the desktop window is a command typed at the terminal (closes #576, closes #577)
+551459348	2026-12-16	0	0	0	1	0	rulings: C233 loses a sentence that described no door `acq` has (#578)
+74f6ec0b9	2026-12-16	0	0	0	0	1	close: a window from before an update opens no door to a daemon (#578)
+cc7541aba	2026-12-16	0	0	0	2	0	close: the desktop window has Update, the refresh's lines, Stop and the refresh's end (closes #578)
+07d3bb4d0	2026-12-16	1	0	0	0	0	rulings: C234, a live run's cycle that skipped a fetch passes by exact arithmetic (closes #587)
+0f8eb5888	2026-12-16	0	0	0	1	0	close: a live run's driver passes a cycle that skipped a fetch, by exact arithmetic (closes #559)
+83e529e54	2026-12-17	0	0	0	3	0	rulings: the drafts for the limiter as a crate of its own (#594)
+5387cc033	2026-12-17	0	0	0	0	1	The pacing crate's edge is an allow-list, and three texts follow the move (#594)
+5fe15902f	2026-12-17	0	0	0	1	0	C33 drafted: the limiter's spec is its tables and its simulation (#594)
+9d5ceb4b7	2026-12-17	0	0	0	0	1	The limiter judged by a seeded simulation, with four runs drawn as timelines (#594)
+4036774d5	2026-12-17	0	0	0	0	1	pacing-3's review answered: a timeline pins two retired rows' exact starts (#594)
+47edc302c	2026-12-21	0	0	0	1	0	rulings: C216, a closure is over its lane as the lane stands at each start (#601)
+adaaebdca	2026-12-21	0	0	0	1	0	rulings: C18, a lane whose policy mixes scopes holds one count for each scope's rules (#593)
+9bec22757	2026-12-18	0	0	0	0	1	search tests: every generated world is held whole through one helper, and C98's pin says where the check runs
+455bf3737	2026-12-18	0	0	0	0	1	close: search-reference-check, the reference check measured and moved to where it catches
+29a18d2c6	2026-12-21	0	0	0	0	1	search tests: the reference check's words say which worlds it holds (Codex's review of the landing)
+985005bfa	2026-12-21	0	0	0	1	0	show: one item is read by its id, and no other item's row (#395)
+4fb0af4f8	2026-12-21	2	0	0	1	0	frontends: what a request that names no realm or league reads, ruled (#473)
+27f87edb7	2026-12-22	0	0	0	1	0	process: a step's close names the commit that saved each review (#537)
+8ffc70da0	2026-12-22	0	0	0	1	0	tools: CI runs the live-run verifier's self-test, and the persistence driver's retirement names a holder that runs (#287)
+58d2b885a	2026-12-22	0	0	1	2	0	decisions: a step's brief and its saved reviews live until the step's close (#539)
+27646b2b4	2026-12-22	0	0	0	2	0	docs: what named a closed step's brief or review cites it at a commit, or no longer names it (#539)
+5eb91cf8b	2026-12-22	0	0	0	0	1	docs-check: a brief or a saved review whose step has closed is refused (#539)
+99e3d02b0	2026-12-22	0	0	0	1	0	decisions: C233 says when the window asks the daemon, the design's two looks included (#580)
+2c820bce9	2026-12-22	0	0	0	1	0	decisions: C233 states the property its three moments protect (#580)
+044baf6c3	2026-12-22	0	0	0	0	1	verbs: every refresh a window shows, those started elsewhere too (#580)
+bdabdfbc3	2026-12-22	0	0	0	2	0	process: a change to the protocol's wire is asked before it is built (#616)
+242f39f50	2026-12-21	0	0	0	3	0	frontends: the unnamed place is about a request that needs one (#473)
+f503cc47f	2026-12-22	0	0	0	0	2	place: a price read takes the only place held, or is refused with each (#473)
+d2a38d442	2026-12-22	0	0	0	0	1	place: every way on serves the place named, and a character with no league is held in each (#473)
+767ceebda	2026-12-22	0	0	0	1	0	frontends: an offer answers, and says where it reads (#473)
+887ba10c3	2026-12-22	0	0	0	1	0	frontends: only the resolver lists places, and an offer names one read or none (#473)
+106b3e7fb	2026-12-22	0	0	0	1	0	frontends: C235's sentence on offers lists the request itself, and the second half's brief follows it (#473)
+0b13e24e7	2026-12-22	0	0	0	1	0	decisions: C13 says a login is made through the CLI or the desktop window (#581)
+0e22e37e7	2026-12-22	1	0	1	0	0	decisions: a login page in the desktop window is no longer declined (#581)
+0ba483b17	2026-12-22	0	0	0	1	0	decisions: C233 names a pending login as a moment the window asks the daemon (#581)
+bd1c6d7e7	2026-12-22	0	0	0	1	0	decisions: C143 lets each surface spell how a person signs in (#581)
+75b732122	2026-12-22	0	0	0	2	0	window: Sign in, and a window with no account opens on it (#581)
+ff59f4195	2026-12-22	0	0	0	1	0	decisions: a window's login ends by the daemon's word alone (#581)
+a4bee31a4	2026-12-22	0	0	0	2	0	decisions: a window over several accounts opens on Sign in (#581)
+2df264f89	2026-12-22	0	0	0	0	1	desktop: over several accounts with none named, open on Sign in (#581)
+9c9fc55a5	2026-12-22	2	0	0	1	0	decisions: a person forgets an account, and a forget deletes no file (C237, #618)
+d439941e5	2026-12-22	0	0	0	1	0	briefs, decisions: a forgotten account keeps its facts file's name (C237, #618)
+6e0fd2c26	2026-12-22	0	0	0	1	0	decisions: forgetting an account is built, and three tests hold it (C237, #618)
+c1445d0b6	2026-12-22	0	0	0	1	0	review: a forgotten account is hidden in a diagnosis, and three smaller faults (C237, #618)
+d8fcba221	2026-12-22	1	0	0	0	0	decisions: the interlock is not landed until a 429 the limiter could have foreseen (closes #595)
+a35608b81	2026-12-22	1	0	0	0	0	decisions: no test-line budget in the gate until a shrunk crate grows back (closes #600)
+a2b5f5c25	2026-12-22	0	0	0	0	2	verbs, cli: a verb left without a place takes the one its answer comes from (#473)
+e6f25d1b4	2026-12-22	1	0	0	0	0	close: every verb takes the only place held where none is named, or is refused with each (closes #473, closes #629)
+afb89796d	2026-12-22	0	0	0	1	0	frontends: C236 names the policy's places first, and the brief of #630's second step (#630)
+39cd8b891	2026-12-22	0	0	0	1	0	briefs: the second step of #630, answered from its cold review (#630)
+7b2dae710	2026-12-22	0	0	0	1	2	plan: the policy's places settle every request, and one writer refuses it (#630)
+c5ab98722	2026-12-22	0	0	0	2	0	frontends: C235 and C236 say what the one writer now does (#630)
+81038b628	2026-12-22	1	0	0	0	0	daemon: a contract for running acqd under a supervisor is declined until a user runs one (closes #1)

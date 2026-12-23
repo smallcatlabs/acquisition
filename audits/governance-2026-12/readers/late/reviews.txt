@@ -1,0 +1,38 @@
+2026-10 brief {'files': 59, 'no P marks': 59}
+2026-10 build {'files': 169, 'no P marks': 50, 'P2': 199, 'P3': 101, 'P1': 17}
+2026-11 brief {'files': 163, 'no P marks': 162, 'P2': 2, 'P3': 2}
+2026-11 build {'files': 300, 'no P marks': 116, 'P2': 209, 'P3': 175, 'P1': 24}
+2026-12 brief {'files': 47, 'no P marks': 47}
+2026-12 build {'files': 252, 'P2': 287, 'P3': 367, 'no P marks': 38, 'P1': 107}
+build findings by first path cited and severity
+   ('document', 'P1') 8
+   ('document', 'P2') 65
+   ('document', 'P3') 88
+   ('no path', 'P1') 1
+   ('no path', 'P2') 22
+   ('no path', 'P3') 16
+   ('source', 'P1') 106
+   ('source', 'P2') 426
+   ('source', 'P3') 340
+   ('test', 'P1') 1
+   ('test', 'P2') 66
+   ('test', 'P3') 120
+   ('tool/ci', 'P1') 32
+   ('tool/ci', 'P2') 116
+   ('tool/ci', 'P3') 79
+who meets it, by keyword {'unsaid': 1074, 'rare/real': 101, 'maintainer/test only': 139, 'ordinary use': 172}
+findings naming a new user, a first launch or an empty store: 9
+  ('2026-10-27', 'roadmap/reviews/2g-r6-14af3ebb.md', '3', '— `crates/acquisition-verbs/tests/documents.rs:964` — shape 2**: The required per-maker tests do not pin the ages produced by `Events::read`, `RefusedBodies::read`, or `PolicyShown::of`. The event test checks counts, the refused-d')
+  ('2026-11-04', 'roadmap/reviews/seat-issues-e-f9254373.md', '2', '— [daemon.rs:1740](/Users/tom/Development/GitHub/smallcatlabs/acquisition/crates/acquisition-daemon/src/daemon.rs:1740):** The new account-index read runs synchronously inside submit, quote, and auth-check request tasks, outside t')
+  ('2026-11-04', 'roadmap/reviews/seat-issues-e-f9254373.md', '3', '— [main.rs:209](/Users/tom/Development/GitHub/smallcatlabs/acquisition/crates/acquisition-cli/src/main.rs:209) and [MCP main.rs:603](/Users/tom/Development/GitHub/smallcatlabs/acquisition/crates/acquisition-mcp/src/main.rs:603), s')
+  ('2026-11-11', 'roadmap/reviews/frontends-246-backout-a52a0c44.md', '3', '— README.md:219, shapes 1 and 3:** The new account-selection rule is stated more broadly than implemented. With two known accounts and one live session, `acq auth logout` still ends that session without an account; accountless `sl')
+  ('2026-12-15', 'roadmap/reviews/frontends-479-fixes-280a320a3.md', '3', '· Shapes 1 and 2 · [seat_faults.rs:4833](/home/tom/src/github.com/smallcatlabs/acquisition/crates/acquisition-cli/tests/seat_faults.rs:4833).** The `FirstRead` replay executes the literal `acq policy --account u-twin`. The compani')
+  ('2026-12-16', 'roadmap/reviews/desktop-578-round-f034cf2dd.md', '3', '· [daemon.rs:910](/home/tom/src/github.com/smallcatlabs/acquisition/crates/acquisition-verbs/tests/daemon.rs:910) · Shape 1** — The golden claims each document state, but it records neither an empty plan nor a failed apply. A full')
+  ('2026-12-22', 'roadmap/reviews/desktop-581-33a6b1358.md', '2', '— `crates/acquisition-desktop/src/main.rs:347–349`** — An explicit account selector is silently discarded when the persisted account index is empty. `acq-desktop --account alice` opens Sign in because `crates/acquisition-store/src')
+  ('2026-12-22', 'roadmap/reviews/desktop-581-33a6b1358.md', '2', '— `crates/acquisition-verbs/src/login.rs:247–264,305–309`, `crates/acquisition-desktop/src/main.rs:344`** — A first login completed after Stop waiting can leave an account that prevents the next desktop launch. Start with an empty')
+  ('2026-12-22', 'roadmap/reviews/desktop-581-fixes-50583fb0c.md', '2', '— `crates/acquisition-verbs/src/login.rs:353–368` (shape 2)** — A successful login as another account loses the explanation of which account the window still shows when opening the new account’s files fails. With Alice displayed a')
+accepted cases naming the terminal
+  ('2026-12-22', 'roadmap/reviews/desktop-581-33a6b1358.md', '- Editing sync policy still requires the terminal.')
+  ('2026-12-22', 'roadmap/reviews/desktop-581-fixes-50583fb0c.md', '- Editing sync policy still requires the terminal.')
+  ('2026-12-22', 'roadmap/reviews/desktop-581-fixes-8b4cf7f17.md', '- Sync policy editing still requires the terminal.')
+  ('2026-12-22', 'roadmap/reviews/desktop-581-fixes-fb067985e.md', '- Editing sync policy still requires the terminal.')

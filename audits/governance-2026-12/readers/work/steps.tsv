@@ -1,0 +1,243 @@
+commit	week	step	days	n	reviews	subject
+777d73e4f7	2026-W52	policy-630-first	0.03	13	3	close: a bare command takes the league the sync policy names (closes #630)
+71cb869752	2026-W52	policy-630-said	0.02	7	2	close: the sync policy is said in words wherever it is shown or written (#630)
+e6f25d1b42	2026-W52	place-473-doors	0.82	16	3	close: every verb takes the only place held where none is named, or is refused with each (closes #473, closes #629)
+11ec066c1a	2026-W52	process-625	0.00	3	1	close: a session's close asks what was put up to prove its change (closes #625)
+85193bb3af	2026-W52	daemon-618	0.02	14	3	close: a person can make this computer forget an account (closes #618)
+9c0d0cd08d	2026-W52	desktop-620	0.00	1	0	close: a browser test takes its page off a program before ending it (closes #620)
+726f8a04ba	2026-W52	desktop-619	0.00	1	0	close: Sign in's no-token scan reads its world once the daemon has stopped (closes #619)
+96be56d245	2026-W52	process-540	10.51	19	5	close: a mock world has one definition, read by every tool that makes one (closes #540)
+8b7831cd30	2026-W52	daemon-617	0.00	4	1	close: a login's answer gives the id of the account that signed in (closes #617)
+805db258b1	2026-W52	desktop-581	0.25	35	6	close: Sign in from the desktop window (closes #581)
+c0d725a81f	2026-W52	place-473	9.59	32	6	close: a price read takes the only place held, or is refused with each (#473, closes #609)
+40611dc451	2026-W52	process-616	0.00	2	0	close: a change to the protocol's wire waits for the owner's answer (closes #616)
+74b23ed2f7	2026-W52	desktop-613	0.00	2	0	close: the window's click table no longer hangs under load (closes #613)
+171c718014	2026-W52	desktop-608	0.01	5	1	close: the window says a store it cannot read and a finder's ask that fails (closes #608)
+ccc0e7310b	2026-W52	desktop-580	0.05	17	2	close: a refresh started elsewhere shows in the window's bar (closes #580)
+57ce69e1fd	2026-W52	process-539	0.03	12	2	close: a step's brief and saved reviews leave the tree at its close (closes #539)
+aa389bc8eb	2026-W52	process-287	0.00	4	1	close: the persistence live driver is retired (closes #287)
+dc1cf24df4	2026-W52	trade-318	27.29	7	1	close: a bound counts the singular jewel socket and five plurals the forms table missed (closes #318)
+ccc9afa54c	2026-W52	process-476	0.01	7	2	close: the reading rule is kept, and its tool now routes every source file (closes #476)
+13847c8d14	2026-W52	trade-281	0.01	5	1	close: the game's tables are at poe1@df587d90, and the game's forms are back for 312 texts (closes #281)
+275687d965	2026-W52	desktop-579	0.07	11	3	close: the window's list follows the store by itself (closes #579)
+6d87ee6edd	2026-W52	process-537	10.18	11	3	close: a step's close names the commit that saved each review, or it is refused (closes #537)
+4e6e754d6a	2026-W52	search-395	23.21	8	0	close: opening one item reads one item (closes #395)
+5e5f4c58e5	2026-W52	search-routes	0.04	3	0	close: search-routes, one reader of a count's route beside the search crate's tests
+455bf37376	2026-W52	search-reference-check	0.17	6	0	close: search-reference-check, the reference check measured and moved to where it catches
+645b2a91ce	2026-W52	network-601	0.01	5	0	close: a closure holds its lane as it stands, and a mixed policy is counted as GGG counts it (#601, #593)
+e3f633bb80	2026-W52	pacing-3	4.75	14	0	close: the rate limiter is a crate of its own, judged by a seeded simulation (closes #594)
+db56d59354	2026-W52	process-592	4.74	8	0	close: CI runs the checks' breakers when what they test changes, and weekly (closes #592)
+b138467ad7	2026-W52	process-591	4.74	3	0	close: an edit is rebuilt unoptimized, the four crates that need it aside (closes #591)
+0f8eb58883	2026-W51	plans-559-driver	0.31	13	0	close: a live run's driver passes a cycle that skipped a fetch, by exact arithmetic (closes #559)
+e59b266acc	2026-W51	plans-559-states	0.02	5	0	close: the live run's driver judges a cycle's requests by its jobs' states and says one sentence (#559)
+79ddddefe5	2026-W51	plans-559-verify	0.01	7	0	close: the live run's verifier judges a cycle by one function (#559)
+bd266a87eb	2026-W51	frontends-585	0.02	10	0	close: the window's halt and uncovered-league sentences name nothing to type (closes #585)
+433baba081	2026-W51	frontends-586	0.01	4	0	close: a failure's line in the desktop window carries Try again (closes #586)
+cc7541abac	2026-W51	desktop-578-window	0.15	17	0	close: the desktop window has Update, the refresh's lines, Stop and the refresh's end (closes #578)
+74f6ec0b9f	2026-W51	desktop-578-door	0.11	8	0	close: a window from before an update opens no door to a daemon (#578)
+fba67c06d8	2026-W51	desktop-578-round	0.08	11	0	close: the verbs hold one round of a refresh a frontend starts, reads, stops and reads the end of (#578)
+004a57f0bb	2026-W51	search-484-doors	0.80	7	0	close: a form and a pasted search read a number as written, so no door rounds one before a rule sees it (closes #484)
+c583e2d021	2026-W51	desktop-578-texts	0.03	5	0	close: every sentence `acq refresh --apply` prints is made by a function of the verbs (#578)
+cf0e402820	2026-W51	search-484	9.03	14	0	close: a number in a query is held to one rule said in words, and every query the tool prints reads under it (#484)
+c86bc6d4f2	2026-W51	frontends-479-search	0.49	11	0	close: every command an answer prints names its account by words that pick it alone, a search answer's included (closes #479)
+6dc986b19a	2026-W51	frontends-479-door	0.06	9	0	close: a door judges whose request a search request is by the account index, and an account's facts must be its own (#479)
+d1f9446a15	2026-W51	pricing-491-price	0.65	10	0	close: a price that hangs on a tab of unknown visibility is unresolved, and says what is not known (closes #491)
+13e15a568a	2026-W51	desktop-refresh	0.02	5	0	close: the desktop window's refresh is designed, with what exists (closes #575)
+ab81825eed	2026-W51	plans-559	3.05	12	0	close: a fetch the stored listing no longer names ends skipped, and a refresh over one ends done (#559)
+a71248f391	2026-W51	pricing-491	0.25	9	0	close: a tab's visibility is one function of the report, and every reader matches it (#491)
+eb791bdd28	2026-W51	store-574	0.01	5	0	close: a change to an item records what it replaced of its stack size and its note (closes #574)
+2bd931e3ea	2026-W51	frontends-479	4.92	24	0	close: a printed command names its account by words that pick it alone, a search answer's aside (#479)
+727efcda2c	2026-W51	frontends-446	0.12	9	0	close: a Windows browser test leaves no folder behind, and a page that cannot load its own asset ends its test at once (closes #446)
+f171befb96	2026-W51	network-571	0.21	14	0	close: every mutant the weekly run missed is killed, removed with code nothing read, or listed with its reason (closes #571)
+14cb61a3ab	2026-W51	frontends-368	0.00	3	0	close: a hostile tab name or note drawn raw by an `acq web` page fails the gate (closes #368)
+d633760695	2026-W51	layout-6	0.09	17	0	audit: the bar read on the programs that stay resident (#565)
+71e9f1cef4	2026-W51	layout-5	0.53	25	0	search: an ask reads each distinct value once (#202)
+2ff3d9d48c	2026-W51	layout-4k	0.88	21	0	search: a kept block is a body with its own table (#202)
+12ba0b2801	2026-W51	layout-4t	0.70	20	0	search: a landing, an ask and a load allocate for what they hold (#202)
+0e86759c84	2026-W50	layout-4	0.19	22	0	search: the corpus holds an item's normal form (#202)
+7bd501102c	2026-W50	layout-3	0.08	10	0	search: what decides an answer reads an item through handles (#202)
+9e5cc5ea99	2026-W50	layout-2	0.10	13	0	search: an answer keeps its books by location number (closes #556)
+5ae915e9f3	2026-W50	layout-0	0.06	9	0	audits: the layout has its yardstick, and row 0 is today's (closes #557)
+a045856243	2026-W50	search-95	0.01	5	0	search: a reloading holder no longer grows without bound (closes #95)
+98a7982d67	2026-W50	corpus-bytes	0.07	12	0	corpus-bytes: what a held corpus costs is measured, at a million too, closed
+fb9b14fe85	2026-W50	daemon-249	0.00	2	0	daemon-249: a job's params read back as submitted, held by a test, closed (closes #249)
+909bd31ecb	2026-W50	row-judgement	0.05	6	0	row-judgement: whether this daemon can read a stored row is judged once, closed (closes #545)
+62a29aae68	2026-W50	one-wait	0.05	5	0	one-wait: a wait at a start ends at what ends it, on either clock, closed (closes #551, closes #379)
+d07e0b164d	2026-W50	lane-name	0.03	4	0	lane-name: a lane's name has one owner, read under one hold, closed (closes #549)
+2778bd4141	2026-W50	daemon-546	0.29	11	0	daemon-546: no stash fetch is sent for a tab the store no longer names, closed (closes #546, closes #552)
+b3cf646033	2026-W50	lanes-3b	0.07	11	0	lanes-3b: a job's request starts in the dispatcher's pass, closed (closes #544)
+61990cbcb3	2026-W50	lanes-3a	0.06	13	0	lanes-3a: a job that sends is running only from its own request, closed (closes #548)
+bcfeafd664	2026-W50	daemon-535	0.02	4	0	daemon-535: the daemon says its news where it is made, closed (closes #535)
+56bf0dbc87	2026-W50	keyring-id	3.58	10	0	keyring-id: a saved login is filed under its account's id, closed (closes #447)
+58780a47cb	2026-W50	lanes-2d	0.67	13	0	lanes-2d: the wire says only what the lanes hold, and step 2 of the lanes is closed (closes #528)
+cdfe150427	2026-W50	build-world-design	0.04	7	0	build-world: the build decides its world, and no rule says who starts real sending, closed (closes #458)
+e5eb02135f	2026-W50	daemon-536	0.02	2	0	daemon-536: the real-mode lock's test passes beside any holder (closes #536)
+3119af47a1	2026-W50	lanes-2c	0.23	12	0	lanes-2c: a route's first send is its opening HEAD, in its job's turn, closed (closes #534)
+35ec4b6b16	2026-W50	lanes-2b	0.42	14	0	lanes-2b: one send in flight per rate limit, 200 ms between starts, closed (closes #373, closes #533)
+c1f3bdbe4f	2026-W50	lanes-2a	0.93	13	0	lanes-2a: a lane's count is its last report and the sends since, closed (closes #504, closes #531)
+ad3bc0d139	2026-W50	lanes-1c	0.15	16	0	lanes-1c: a live run stops at its first 429 or block, closed (closes #524)
+02b34e3ece	2026-W50	lanes-1b	0.06	14	0	lanes-1b: the tripwire and its reset verb go, closed (closes #512)
+d076c068e0	2026-W50	lanes-1	0.20	34	0	lanes-1: the ladder, closed as it stands at the owner's word (closes #509)
+82c9e98b1e	2026-W50	process-510	0.00	1	0	process-510: closed — serde 1.0.230, since 1.0.229 was yanked (closes #510)
+931f88e16b	2026-W50	lanes-0	0.84	24	0	lanes-0: closed — the sending rules as lanes were modelled, searched and replayed before any is built, and the design they hold is in the brief
+25f3950198	2026-W50	apply-memory	0.16	13	0	apply-memory: closed — a refresh no longer holds every landed tab's body in the daemon's memory, and a finished tab still gives its result (closes #461)
+c0c90e33a9	2026-W50	frontends-256	0.10	9	0	frontends-256: closed — `acq refresh --plan --json` prints the one plan document, and one reader takes it or its envelope at every apply door (closes #256)
+a60771cdd1	2026-W50	stop-said	0.05	12	0	stop-said: closed — a stopping daemon says so, and `acq daemon stop` says when it did not see the daemon go (closes #222)
+2e78a1e5ef	2026-W50	listing	0.81	9	0	listing: closed — `site` says what the trade site's item search shows of an item, or why that is not decided (closes #37)
+1d4faaa86b	2026-W50	values-1	26.64	18	0	values-1: closed — `sum( … )` adds several of an item's values, each with a weight, as a query, a sort, a row's value and `--sum`
+832d8ba9ae	2026-W50	site-words	0.02	7	0	site-words: closed — no sentence but `site`'s says what the trade site shows of an item (closes #493)
+9d036d0754	2026-W50	stack-class	0.01	5	0	stack-class: closed — `site` leaves a stack's unestablished class to the class's own reason (closes #492)
+9702e86a14	2026-W50	cdps	0.02	4	0	cdps: closed — a weapon's chaos damage per second is a value of the search and a line of the window's form (closes #416)
+5b11617f44	2026-W50	notes	0.02	3	0	notes: closed — a translation's note names a clause by its text and never by its place in the site's query (closes #421)
+91485c96e6	2026-W50	orders	0.04	5	0	orders: closed — every column of the table orders its rows, the price by its currency and then its amount (closes #327)
+60fdbfd5bf	2026-W50	values-3	0.14	9	0	values-3: closed — a reduced line meets a bound on its increased stat as the site reads it (closes #46)
+2db7dc95f6	2026-W50	values-2	0.10	14	0	values-2: closed — a pasted weighted search adds each stat's value as the site does, and a text of two ranges compares its pair's mean (closes #316, closes #283)
+78415c4a4f	2026-W50	trade-rows	0.04	15	0	trade-rows: closed — a pasted site search reads a max of 0, a map's blighted Base and the band of a defence bound as the site does (closes #309, closes #47)
+62dea0584d	2026-W50	frontends-408	0.35	5	0	frontends-408: closed — on Windows the default browser opens at the address whole, seen at a desktop (closes #408)
+f3c0d0ac28	2026-W50	frontends-471	0.02	6	0	frontends-471: closed — the window is in every release archive, built, packed, smoked and signed beside the other three (closes #471)
+14fd32393b	2026-W50	frontends-480	0.04	9	0	frontends-480: closed — a login makes both of its account's files, and a window with no league says what the store holds and the first step (closes #480)
+4cca509704	2026-W50	facts-door	0.08	11	0	facts-door: closed — a frontend reads the facts through a type that cannot write them, and its writes go through one door (closes #212)
+e0d3f06607	2026-W50	frontends-472	0.00	2	0	frontends-472: closed — a frontend holds an account only through Frontend::account (closes #472)
+ba695a4190	2026-W50	frontends-410	0.00	4	0	frontends-410: closed — the read-only door says what the store holds and the line that makes the file (closes #410)
+e2600c63aa	2026-W49	process-470	0.01	6	0	process-470: closed — the road is an order of issue numbers and nothing else (closes #470)
+59b7a9300c	2026-W49	process-460	0.00	2	0	process-460: closed — the road's cap is back at 6,000, and the road names the issues its lines now live in (closes #459, closes #460)
+1d784fc710	2026-W49	simpler-daemon-0	0.07	4	0	simpler-daemon-0: the ground under the seven give-ups, measured, and the design brief is next
+2c7c4937d3	2026-W49	hindsight	2.50	40	0	close: hindsight ends at stage 2, and the owner keeps the daemon
+14a4b2e42e	2026-W49	hindsight-4-design	0.01	3	0	close: the design of stage 4 did not stand, and hindsight ends at stage 2
+36b44b4cd8	2026-W49	hindsight-2	0.04	12	0	close: stage 2 of hindsight, ordered plans that a budget cuts
+59b61cf467	2026-W49	hindsight-1	0.24	59	0	close: stage 1 of hindsight, derive once
+63280e29ed	2026-W49	hindsight-0	0.00	1	0	hindsight: the programme, its evidence and stage 0, the ground
+8ba57fb799	2026-W49	window-412	0.00	1	0	window-412: closed — the desktop window has been launched on Windows, in Edge (closes #412)
+7be471241b	2026-W49	network-434	0.03	4	0	network-434: closed — the daemon names the transport crate in the choke point's file alone, and that file keeps the seam's types to itself (closes #223, closes #434)
+93ea30ab30	2026-W49	daemon-448	0.01	5	0	daemon-448: closed — a status row carries its account's id, and a check answers as the account it checked (closes #448)
+ac3105c865	2026-W49	daemon-449	0.00	3	1	daemon-449: closed — a session's id is a plain value, and the by-name index writes are gone (closes #449)
+7832d7c1fb	2026-W49	account-id-design	0.34	12	0	account-id-design: closed — an account is its id on both sides of the socket (closes #360, closes #443)
+aeaf6cacc3	2026-W49	frontends-441	0.00	3	1	frontends-441: closed — `acq demo` is gone, and the escapes it wrote to a pipe with it (closes #441, closes #338)
+5c1098c15a	2026-W49	process-tools	0.03	3	0	process-tools: closed — the checks' headers say what they check, the planner and libsqlite3-sys join check 5's rules, and a doc's path is matched whole
+b4e6e3a052	2026-W49	frontends-394	0.05	4	1	frontends-394: closed — the help, the MCP instructions and the web table's heads say what the tree does (closes #394, closes #402)
+24b4f7b970	2026-W49	frontends-301	0.04	7	0	frontends-301: closed — the sync policy takes a clear and an undo on every write, and its conflict offers the write at the revision that stands (closes #301, closes #299)
+4025c0c3e6	2026-W49	daemon-214	20.80	7	0	daemon-214: closed — the daemon keeps no hold's seconds and no harness option nothing reads, and a restoring door starts its scenario only once the restore's landing has ended (closes #363, part of #214)
+49636b63c8	2026-W49	search-382	0.07	5	0	search-382: closed — the fields a reader starts from name the totals, and a corpse's level row says Monster Level (closes #382, closes #422)
+35a49c5e04	2026-W49	frontends-300	0.03	8	0	frontends-300: closed — a job verb meets the frontend's account door like every verb, so no account known spawns no daemon, and a refusal lists the accounts' rows (closes #300, closes #339, closes #374)
+42710b6acd	2026-W49	process-220	0.00	1	0	process-220: closed — the governance rebuild is re-measured: the guard holds, the road is a tenth its size, and P1 marks doubled (closes #220)
+d084e3a8a8	2026-W49	plans-213	0.03	5	0	plans-213: closed — one function reads the freshness window for the planner and the shop (part of #213)
+e4bcbad650	2026-W49	daemon-380	0.03	5	0	daemon-380: closed — what the daemon and the client both say has one home, a closed route carries its jobs' failure kind, and a deep stash never defaults its realm (closes #375, closes #380)
+c19d46f5fd	2026-W49	search-376	0.03	5	0	search-376: closed — a basis's parts are one list, so the basis line and a refusal across a change both say properties (closes #376, part of #367)
+476235549d	2026-W49	process-331	0.07	4	0	process-331: closed — the gate says what it skipped, the toolchain names the target it lints for, and one table holds the dependencies one crate alone links (closes #331, closes #384, closes #250, closes #386)
+2b3ce0067e	2026-W49	frontends-433	0.02	4	0	frontends-433: closed — acq-desktop asks the browser it started to end before it kills it, and leaves no copy of it on macOS (closes #433)
+ad70b20e9a	2026-W49	frontends-432	0.00	1	0	frontends-432: closed — a test's browser leaves no copy of itself behind on macOS, and the build's cold review is saved whole (closes #432)
+99d6aac59f	2026-W49	desktop-window-slip	0.03	8	0	close: the slip step of the read-only window, a text an input cannot read stops the search
+f00a223a3f	2026-W49	desktop-window-w5	0.04	11	0	close: W5 of the read-only window, the item card in the game's order
+9f201e7bb6	2026-W49	desktop-window-w4c	0.11	15	0	close: W4c of the read-only window, searches added, named and closed
+fcc827de30	2026-W49	desktop-window-w4b	0.03	7	0	close: W4b of the read-only window, a column a person adds
+56258ddc79	2026-W49	desktop-window-w4a	0.06	12	0	close: W4a of the read-only window, stat filters picked by a finder
+05ba1f163a	2026-W48	desktop-window-w3b	0.03	8	0	close: W3b of the read-only window, its columns following the search
+2cac36c53c	2026-W48	desktop-window-w3	0.03	10	0	roadmap: W3 closed; the window's search form is the trade site's filters
+2b56bd0c03	2026-W48	desktop-window-w2b	0.20	23	0	roadmap: W2b closed; the window meets the spike's bar over the owner's stash
+c86a3ead16	2026-W48	desktop-window-w2	0.07	13	0	roadmap: W2 of the read-only window is closed
+764c6ba11a	2026-W48	desktop-window-w1	0.03	12	0	roadmap: W1 of the read-only window is closed
+7a0266f341	2026-W48	desktop-window-g2	0.03	9	0	roadmap: G2 of the read-only window is closed (closes #400)
+3298022afd	2026-W48	desktop-window-g1	0.02	11	0	roadmap: G1 of the read-only window is closed (closes #401)
+8756bbd918	2026-W48	network-365	0.00	2	0	network-365: closed — a run starts one GGG session, not one per send (closes #365)
+e89d76c7ee	2026-W48	tree-answers	0.23	14	0	tree-answers: closed — a search can be told where to look, and every place is counted in one pass (closes #362)
+e12e7be3ac	2026-W48	next-b2	0.06	11	0	next-b2: closed — an answer carries its ways on, and a fault's remedy has one maker
+7b0a0cdff2	2026-W48	next-b6	0.08	9	0	next-b6: closed — a renamed account keeps its history
+4d0e823ca6	2026-W48	store-backup	0.06	12	0	store-backup: closed — a person can back up an account's history, prices and saved searches, and put them back
+6e1b48ec05	2026-W48	next-b3	0.03	10	0	next-b3: closed — the pages take their words from crates another frontend can link
+a75b7771e3	2026-W48	desktop-spike	0.08	13	0	desktop-spike: closed — the owner sat at a window over the engine, and it needs no native toolkit for what was asked
+c6957e7af8	2026-W48	poe2-prep	0.06	6	0	poe2-prep: closed — the PoE2 stash route waits on a branch, with the day's checklist
+abdda2232e	2026-W48	next-a4-readme	0.00	1	0	next-a4-readme: closed — the README no longer says there is no UI
+e381aca7ed	2026-W48	frontends-260	0.00	4	0	frontends-260: closed — a minted id PowerShell quotes reads in a golden as any other, and the gate shows it on every platform (closes #260)
+b014da5db0	2026-W48	process-350	0.01	6	0	process-350: closed — four pricing, store and search rulings shed what said how the code keeps them; the shedding pass is done (closes #350)
+744e6679bd	2026-W48	process-349	0.01	5	0	process-349: closed — five network and ci rulings shed what said how the code keeps them; frontends' stay whole (closes #349)
+1a480c3ac0	2026-W48	process-347	0.01	8	0	process-347: closed — ten daemon rulings shed the sentences that said how the code keeps them (closes #347)
+bc006b8d9b	2026-W48	process-345	0.04	18	0	process-345: closed — twenty pricing, plans, store, frontends and network rulings stand as comments at the tests that hold them (closes #345)
+737aab735c	2026-W48	process-343	0.02	14	0	process-343: closed — fifteen search and trade rulings stand as comments at the tests that hold them (closes #343, closes #341)
+376d74c769	2026-W48	process-340	0.02	8	0	process-340: closed — ten daemon rulings stand as comments at the tests that hold them, C27 stays (closes #340)
+ab560733d7	2026-W48	process-335	0.00	6	0	process-335: closed — the entry rule, search/README and two skills say what their rulings say or point at them (closes #335)
+447b988f9a	2026-W48	process-333	0.01	5	0	process-333: closed — `pack --path` takes a step's files in one call and prints each ruling once, answers a file no area governs, and ends with its size (closes #333)
+a5fe0a5761	2026-W48	process-334	0.00	1	0	process-334: closed — C20, C73, C125 and C191 are cited at the code each binds, so `pack --path` on that file prints the ruling whole (closes #334)
+1fe149d23d	2026-W48	web-328	0.13	2	0	web-328: closed — the stat pane's browser test no longer waits behind its own held request, and a wait that stands thirty seconds says what it is for (closes #328)
+50e28e688e	2026-W48	process-337	0.01	6	0	process-337: closed — a ruling can retire to one line its checkers accept, and the seven a hook, a gate stage or a workflow holds have (closes #337)
+710f130c79	2026-W48	next-a2	0.56	15	0	next-a2: closed — ten things a player wants, counted through both doors in one golden
+efc89a087c	2026-W48	next-a1	0.50	11	0	next-a1: closed — one seeded world shaped like the owner's store, and one command that writes it
+b5f6c904c3	2026-W48	next-a3	0.50	7	0	next-a3: closed — the send gate reads a busy policy from its live permits, and a search over its events holds it (closes #206)
+178d51bb4a	2026-W48	4-full-1-sitting-round	0.05	14	0	close: 4-full-1-sitting-round, what the owner's sitting at the pages found, with #317
+2d36e5b011	2026-W48	gate-321	0.01	3	0	gate-321: closed — the gate says when an excluded mutant's line has moved or its code changed (C200, closes #321)
+5218a364cf	2026-W48	daemon-320	0.00	1	0	daemon-320: closed — the weekly's seven missed mutants are caught or out of scope, and the build's cold review is saved whole (closes #320)
+397364bff4	2026-W48	gate-four-rulings	0.05	12	0	gate-four-rulings: closed — the gate builds the docs, keeps its artifacts stage and checks the generated tables, and the Keychain trip runs weekly as well (closes #257, closes #225)
+51d99a3d06	2026-W48	web-312	0.00	1	0	web-312: closed — the stat pane's browser test holds the search while it reads the submit, so it no longer reads the new page (closes #312)
+8283a7521d	2026-W48	seat-web-form	0.05	9	0	seat-web-form: closed — the page seat over the search form's series, sat twice, four faults fixed and the rest filed (closes #313, closes #314, closes #315, closes #319)
+eab18de8a9	2026-W48	4-full-1-form-link	0.05	12	0	4-full-1-form-link: closed — a site search's answer carries its link back to the trade site, at every door (closes #303)
+d36496581c	2026-W48	4-full-1-form-index	0.03	8	0	4-full-1-form-index: closed — the language's words are read on a page, its index linked from the query box (closes #183)
+3507969f39	2026-W48	4-full-1-form-abyssal	0.03	12	0	4-full-1-form-abyssal: closed — an abyssal socket is asked by its word, by the form's A boxes and by its stat, each as the site reads it (closes #185)
+4dff6b9635	2026-W48	web-308	0.00	2	0	web-308: closed — a finder's list says when an ask of it is in flight, and the browser tests' picks wait for a finder at rest (closes #308)
+e6d5fc1173	2026-W48	4-full-1-form-place	0.04	12	0	4-full-1-form-place: closed — with no sort asked a place's items stand as they lie, at every door, a stack's count a column and a line's rarity in words (closes #296)
+ab289d0024	2026-W48	search-307	0.00	2	0	search-307: closed — a literal text test compiles its matcher at its first use, so the value finder's first ask no longer waits on thousands (closes #307)
+b1fe747af7	2026-W48	4-full-1-form-values	0.04	11	0	4-full-1-form-values: closed — "Add a column" orders a page by a value picked by name
+6c515b9d08	2026-W48	4-full-1-form-landing	0.05	10	0	4-full-1-form-landing: closed — a request that leaves a page carries that page as `from` and leads back to it (closes #190)
+b7b083d811	2026-W48	4-full-1-form-rides	0.05	14	0	4-full-1-form-rides: closed — the form carries its quality box, the switch, a fate only where not exact, the site box in its bar and Clear (closes #180, closes #181, closes #188)
+12eb180c25	2026-W48	4-full-1-form-rows	0.04	10	0	4-full-1-form-rows: closed — stat rows and groups are added and removed on the page, each row the server's (closes #184)
+06320e4b41	2026-W47	frontends-304	0.00	3	0	frontends-304: closed — a search that asks a count lets go of the order and columns its page carried (closes #304)
+44a4063c26	2026-W47	4-full-1-form-editor	0.04	13	0	4-full-1-form-editor: closed — a search's page is its source's editor, filled, above its answer (#184, #188, #190, #193)
+49adf439c4	2026-W47	4-full-1-form-source	0.03	8	0	4-full-1-form-source: closed — the saved search's row keeps its source (C194, #193)
+ebb7320f5f	2026-W47	cut-293-5	0.27	20	0	roadmap: #293 cut 5 closed — history lives in git and the records, and the current files say what is and why
+25e1ed313f	2026-W47	cut-293-1	0.01	7	0	roadmap: #293 cut 1 closed — a stored shape older than the release is refused, never migrated
+6879282efb	2026-W47	cut-293-3	0.00	2	0	roadmap: #293 cut 3 closed — no order comes from the query
+4b3c1d8b8f	2026-W47	cut-293-2	0.00	3	0	roadmap: #293 cut 2 closed — `acq dash` is its JSON snapshot; the terminal dashboard and ratatui are gone
+6cc81c7df8	2026-W47	cut-293-4	0.00	3	0	roadmap: #293 cut 4 closed — a quote over a closed route gives no estimate
+9e367764ef	2026-W47	4-full-1-step6-row	0.31	13	0	roadmap: step 6.5c closed — an item under its row, and the row's ways
+043726afc1	2026-W47	4-full-1-step6-grouped	0.41	14	0	roadmap: step 6.5b closed — the grouped table
+b205fa1acc	2026-W47	4-full-1-step6-plan-jobs	0.03	12	0	roadmap: step 6.5d closed — the plan and jobs pages render their documents
+2477365412	2026-W47	search-292	0.01	5	0	search-292: closed — a padding beside a group is compared in the store's order where no sort is named
+6725e97bd8	2026-W47	network-291	0.01	7	0	network-291: closed — C190 loses its closed-for-good state; a closed route's cooldown doubles to a cap and stays
+f73b8a120e	2026-W47	4-full-1-step6-places	0.06	10	0	close 4-full-1-step6-places: "Stash tabs" and "Characters" replace "Refresh" (step 6.5a)
+39947ef237	2026-W47	network-288	0.02	8	0	network-288: closed — a run of invalid answers closes a route for a cooldown, and it reopens by itself (C190)
+0b70defae8	2026-W47	process-286	0.02	8	0	process-286: closed — the owner's use is no live run, and the tracer driver is the evidence run's alone
+07590d6f42	2026-W47	4-full-1-step6-sort	5.82	10	0	4-full-1-step6-sort: closed — heads that sort, and a value from a card
+8bee2ab8b0	2026-W47	sitting-282	0.01	4	0	sitting-282: closed — the sitting of 2026-11-17 landed: the Viscera sizes, the oracle's rows, the counts
+22444d5478	2026-W47	plans-280	0.00	3	0	plans-280: closed — the two schema references compare as bytes in the order every build writes
+a6d574f4f2	2026-W47	store-279	0.00	4	0	store-279: closed — store status counts apart the unread objects this build reads at the next fetch
+0ad7493240	2026-W47	277-tables-and-bodies	0.03	7	0	store-277: closed — an answer says when its tables and its characters are from different releases
+3e449f1df6	2026-W47	search-276	0.05	10	0	search-276: closed — the 3.30 regeneration
+f01d2ba0f0	2026-W47	search-275	0.01	9	0	search-275: closed — 3.30's response shapes
+de5d824768	2026-W46	4-full-1-step6-table	0.05	12	0	close: 4-full-1-step6-table, the windowed table
+69ff08aa0d	2026-W46	4-full-1-step6-check	0.03	8	0	close: 4-full-1-step6-check, the browser-driven check in the gate (#267)
+7d62c9edcf	2026-W46	4-full-1-step6-spike	0.36	22	0	close: 4-full-1-step6-spike, the window script holds the table in the owner's Brave (#264)
+c0a0493c1e	2026-W46	4-full-1-step6-count	0.01	6	0	close: 4-full-1-step6-count, the count beside each search's button (#245)
+5f79bf96c8	2026-W46	4-full-1-step6-values	0.04	7	0	close: 4-full-1-step6-values, values on rows and the query's own order (#38)
+f19db25bfd	2026-W46	daemon-209	0.08	12	0	close: daemon-209, the jobs mirror's silent edges each given a word, and the last of the re-triage's queue
+e183558f1d	2026-W46	daemon-261	0.01	6	0	close: daemon-261, a job becomes terminal in one place, held by the compiler
+32e2e2b9da	2026-W46	daemon-208	0.01	5	0	close: daemon-208, the idle hour runs from the last connection, submit or job's end
+c794ae549a	2026-W46	daemon-242	0.00	2	0	close: daemon-242, kinds.rs's seven session mutants each killed by a door scenario
+c84b88b19c	2026-W46	daemon-198	0.01	3	0	close: daemon-198, the lifecycle's step has no wildcard, so a new event is a compile error
+0f8f02d4ee	2026-W46	plans-191	0.00	3	0	close: plans-191, the pages line promises no pages a fetch may not bring
+5a3fef0f09	2026-W46	daemon-178	0.01	5	0	close: daemon-178, the daemon's refusals speak the request's words and each frontend adds its way on
+f07dd3de6e	2026-W46	saved-247	0.00	4	0	close: saved-247, a saved search's create asks for a realm, never an account
+87f560aa34	2026-W46	frontends-246	0.13	17	0	close: frontends-246, the main account backed out, ACQ_ACCOUNT gone, and a job names its account among several
+a9ecfc72c2	2026-W46	store-234	0.01	5	0	close: store-234, a store error no verb words reaches a user as the file they know, and what to do next
+48029ac63d	2026-W46	store-239	0.00	1	0	store: the world lock's refusal is held by a golden, not a literal (#239)
+3950d70ceb	2026-W46	trade-255	0.00	1	0	close: trade-255, the trade files point at a named stat value as #46, in words
+d3d022bc79	2026-W46	trade-150	9.82	6	0	close: trade-150, a range whose minimum is above its maximum matches nothing, as the site answers it
+fd6669713a	2026-W46	store-200	0.03	5	0	close: store-200, a JSON document keeps its builder's key order
+bd4cf1e5b7	2026-W46	frontends-211	0.01	5	0	close: frontends-211, a plan's ages derived once and said at one instant
+434621eb05	2026-W46	process-214	0.00	3	0	close: process-214, the queue's part of the work no surface reads
+8c347371ef	2026-W46	store-205	0.00	3	0	close: store-205, a tab fetch keeps the listing's name and type
+400324c70c	2026-W46	process-230	0.00	1	0	close: process-230, clippy's lists can hold checks 10 and 12, not 9 or 14
+bd06abded6	2026-W46	process-236	0.00	3	0	close: process-236, pack --path answers a root file the workspace reads
+977319dbff	2026-W46	frontends-203	0.01	5	0	close: frontends-203, the frontends' main files split at their seams
+74a50aac9b	2026-W46	process-231	0.00	2	0	close: process-231, every unpinned ruling has its verdict
+7c87c389c0	2026-W46	process-232	0.00	1	0	close: process-232, every migrated issue states its own brief
+5f1ba7bb4b	2026-W46	frontends-243	0.01	4	0	close: frontends-243, the stat picker takes what the trade site's takes
+8ea8be801c	2026-W46	network-218	0.10	3	0	close: network-218, the mutation run reaches invariants 3 to 5
+9ad33b7c7f	2026-W46	daemon-217	0.00	2	0	close: daemon-217, a token on disk after a login fails a test
+2960d4bb0d	2026-W46	network-216	0.00	3	0	close: network-216, a second HTTP path fails a check or a test
+10c9ae82f5	2026-W46	process-241	0.00	4	0	close: process-241, CI reports a Claude committer on main (C186)
+daa31a5186	2026-W46	process-240	0.02	8	0	close: process-240, main takes no commit whose committer is Claude (C186)
+9241b67a61	2026-W46	process-238	0.02	5	0	close: process-238, the owner's quotes leave the registry, and docs-check refuses them
+efbe658da7	2026-W46	process-237	0.00	1	0	close: process-237, a dependency edge's features hold a retirement (C154)
+7795a78fde	2026-W46	process-229	0.00	1	1	close: process-229, the agent's memory brought under C183
+8e04545a0d	2026-W46	governance-seat	0.00	1	0	close: governance-seat, a cold agent sat at the instructions
+517836f828	2026-W46	search-179	0.00	2	0	close: search-179, a probe of a tree holding a sum moves with it
+268425e3d2	2026-W46	governance-tools-2	0.08	9	0	close: governance-tools-2, the checks say what the process rulings say
+7569da6866	2026-W46	governance-tools-1	0.06	6	0	close: governance-tools-1, the registry's entry rule is a shape

@@ -1,0 +1,29 @@
+C154 a commit that nets away test functions carries a "retired" line (three or more names gone, none re-added in it)
+  commits before 2026-10-29: occasions 5, comply 0 (0%)
+  commits after 2026-10-29: occasions 27, comply 23 (85%)
+C153 new test files under tests/ per 100 commits, and closes that name what they retired
+  2026-09-02..2026-10-29: 112 files in 1757 commits = 6.4/100
+  2026-10-29..2026-12-23: 54 files in 3371 commits = 1.6/100
+C174 a brief stands under 8,000 bytes when first committed
+  briefs before 2026-11-09: occasions 135, comply 53 (39%)
+  briefs after 2026-11-09: occasions 154, comply 138 (89%)
+  median bytes before/after 11037 7207.0
+C176 reviews per reviewed thing (saved reviews grouped by name without the hash)
+  groups with three or fewer before 2026-11-09: occasions 171, comply 162 (94%)
+  groups with three or fewer after 2026-11-09: occasions 333, comply 321 (96%)
+  over three after: [('process-540', 5), ('desktop-581', 6), ('place-473', 5), ('daemon-546', 4), ('lanes-3a', 4), ('lanes-1c', 5), ('lanes-0', 4), ('trade-rows', 4), ('process-460', 4), ('cut-293-5', 6), ('4-full-1-step6-spike-brief', 4), ('daemon-209', 4)]
+C177 a saved review names an outside model (Codex/GPT) or says why not
+  commits saving a review before 2026-11-09: occasions 323, comply 176 (54%)
+  commits saving a review after 2026-11-09: occasions 541, comply 328 (60%)
+C178/C175 a "Step:" close carries Review: or No review:
+  closes before 2026-12-22: occasions 220, comply 6 (2%)
+  closes after 2026-12-22: occasions 22, comply 22 (100%)
+C179 a close says how many ruling issues are open
+  closes before 2026-11-09: occasions 0, comply 0
+  closes after 2026-11-09: occasions 242, comply 191 (78%)
+C171 no branch: merge commits, and commits whose first parent line is not main cannot be seen; merges only
+  2026-09-02..2026-11-09: 4 merges in 2689 commits
+  2026-11-09..2026-12-23: 0 merges in 2439 commits
+C172 which model a design brief and a build name in the trailer (after birth)
+   [(('brief', 'Fable'), 102), (('brief', 'Opus'), 27), (('design brief', 'Fable'), 13), (('other', 'Fable'), 635), (('other', 'Opus'), 1111), (('other', 'Sonnet'), 5), (('other', 'none'), 5), (('review saved', 'Fable'), 324), (('review saved', 'Opus'), 216), (('review saved', 'Sonnet'), 1)]
+C185, C183, C181, C110: no trace of an occasion in the record

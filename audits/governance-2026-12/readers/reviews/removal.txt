@@ -1,0 +1,2 @@
+after 156 net product lines: median 10.0 | net test lines: median 25.0 | share where product shrinks 0.08
+before 278 net product lines: median 9.0 | net test lines: median 18.5 | share where product shrinks 0.05

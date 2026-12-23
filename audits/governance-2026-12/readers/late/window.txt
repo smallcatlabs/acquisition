@@ -1,0 +1,38 @@
+2026-12-22 09:55 9c0d0cd08 close: a browser test takes its page off a program before ending it (closes #620)
+2026-12-22 09:21 726f8a04b close: Sign in's no-token scan reads its world once the daemon has stopped (closes #619)
+2026-12-22 08:26 805db258b close: Sign in from the desktop window (closes #581)
+2026-12-22 03:56 74b23ed2f close: the window's click table no longer hangs under load (closes #613)
+2026-12-22 02:17 171c71801 close: the window says a store it cannot read and a finder's ask that fails (closes #608)
+2026-12-22 02:14 ccc0e7310 close: a refresh started elsewhere shows in the window's bar (closes #580)
+2026-12-22 00:51 275687d96 close: the window's list follows the store by itself (closes #579)
+2026-12-16 15:38 bd266a87e close: the window's halt and uncovered-league sentences name nothing to type (closes #585)
+2026-12-16 15:09 433baba08 close: a failure's line in the desktop window carries Try again (closes #586)
+2026-12-16 14:35 cc7541aba close: the desktop window has Update, the refresh's lines, Stop and the refresh's end (closes #578)
+2026-12-16 13:31 74f6ec0b9 close: a window from before an update opens no door to a daemon (#578)
+2026-12-16 12:56 fba67c06d close: the verbs hold one round of a refresh a frontend starts, reads, stops and reads the end of (#578)
+2026-12-16 12:10 c583e2d02 close: every sentence `acq refresh --apply` prints is made by a function of the verbs (#578)
+2026-12-16 09:47 13e15a568 close: the desktop window's refresh is designed, with what exists (closes #575)
+2026-12-07 08:57 62dea0584 frontends-408: closed — on Windows the default browser opens at the address whole, seen at a desktop (closes #408)
+2026-12-07 03:13 f3c0d0ac2 frontends-471: closed — the window is in every release archive, built, packed, smoked and signed beside the other three (cl
+2026-12-07 03:03 14fd32393 frontends-480: closed — a login makes both of its account's files, and a window with no league says what the store holds an
+2026-12-07 00:20 ba695a419 frontends-410: closed — the read-only door says what the store holds and the line that makes the file (closes #410)
+2026-12-01 22:45 2b3ce0067 frontends-433: closed — acq-desktop asks the browser it started to end before it kills it, and leaves no copy of it on macO
+2026-12-01 19:23 99d6aac59 close: the slip step of the read-only window, a text an input cannot read stops the search
+2026-12-01 10:58 f00a223a3 close: W5 of the read-only window, the item card in the game's order
+2026-12-01 07:59 9f201e7bb close: W4c of the read-only window, searches added, named and closed
+2026-11-30 11:36 fcc827de3 close: W4b of the read-only window, a column a person adds
+2026-11-30 09:27 56258ddc7 close: W4a of the read-only window, stat filters picked by a finder
+2026-11-29 22:49 05ba1f163 close: W3b of the read-only window, its columns following the search
+2026-11-29 19:24 2cac36c53 roadmap: W3 closed; the window's search form is the trade site's filters
+2026-11-29 16:40 2b56bd0c0 roadmap: W2b closed; the window meets the spike's bar over the owner's stash
+2026-11-29 10:35 c86a3ead1 roadmap: W2 of the read-only window is closed
+2026-11-28 22:34 764c6ba11 roadmap: W1 of the read-only window is closed
+2026-11-28 20:42 7a0266f34 roadmap: G2 of the read-only window is closed (closes #400)
+2026-11-28 18:57 3298022af roadmap: G1 of the read-only window is closed (closes #401)
+after {'commits in the three crates': 3}
+refresh+sign in 12-15 to sitting {'commits in the three crates': 50, 'briefs added': 11, 'reviews saved': 21, 'closes': 14}
+between {'commits in the three crates': 24, 'reviews saved': 7, 'closes': 4}
+read-only window to 12-02 {'commits in the three crates': 52, 'briefs added': 14, 'reviews saved': 40, 'closes': 13}
+crates/acquisition-desktop tests: 62
+crates/acquisition-window tests: 72
+crates/acquisition-loopback tests: 3

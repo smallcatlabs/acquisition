@@ -1,0 +1,27 @@
+clean-up	measure	before	after	+1w	+2w	+4w	+8w	HEAD	day it passed the before
+settle the record, 09-02	entry_docs	87256	22336	25113	25713	26296	16268	24445	never
+settle the record, 09-02	decisions	0	44458	50829	77088	84438	98232	175336	n/a
+settle the record, 09-02	standing	99542	123594	201944	203880	243668	210515	300384	n/a
+settle the record, 09-02	live	0	79	85	104	108	154	181	n/a
+governance reset, 10-20	entry_docs	26627	13815	15241	16516	20354	23937	24445	never
+governance reset, 10-20	decisions	107519	69831	95215	110539	135908	160700	175336	2026-11-01
+governance reset, 10-20	standing	316140	180519	226768	248805	254092	284268	300384	never
+governance reset, 10-20	live	119	120	149	162	188	174	181	n/a
+governance reset, 10-20	slices	130037	0	0	0	0	0	0	never
+governance reset, 10-20	checkers	107181	126064	145879	225267	303316	389673	432662	n/a
+governance rebuild, 11-09	road	57579	4173	5399	4502	693	-	624	never
+governance rebuild, 11-09	road+ledger	196522	143335	144561	143664	139855	-	139822	never
+governance rebuild, 11-09	agents	16606	20193	20354	20802	22691	-	24445	n/a
+governance rebuild, 11-09	decisions	123120	133397	135908	145270	147151	-	175336	n/a
+governance rebuild, 11-09	standing	283747	250153	254092	262904	265424	-	300384	2026-12-15
+governance rebuild, 11-09	live	168	186	188	200	162	-	181	n/a
+governance rebuild, 11-09	papers	3723431	3768286	3959473	4331294	5349733	-	65055	n/a
+governance rebuild, 11-09	checkers	227834	299814	303316	316899	369668	-	432662	n/a
+registry retirement, 11-27	decisions	146356	127942	136854	153348	-	-	175336	2026-12-07
+registry retirement, 11-27	live	200	151	159	167	-	-	181	never
+registry retirement, 11-27	standing	267037	248367	258303	274877	-	-	300384	2026-12-06
+registry retirement, 11-27	agents	21294	21706	22612	23760	-	-	24445	n/a
+road as numbers, 12-06	road	6698	740	707	701	-	-	624	never
+road as numbers, 12-06	standing	265747	263151	282123	288799	-	-	300384	2026-12-09
+road as numbers, 12-06	decisions	143413	146599	158590	165044	-	-	175336	n/a
+road as numbers, 12-06	process	14962	15329	16702	16702	-	-	17672	n/a

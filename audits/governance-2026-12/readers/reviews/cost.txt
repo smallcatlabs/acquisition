@@ -1,0 +1,8 @@
+not first-parent: 0
+{('build', 'reviews'): 682, ('build', 'answered'): 512, ('build', 'commits'): 775, ('brief', 'reviews'): 195, ('brief', 'answered'): 171, ('brief', 'commits'): 201}
+brief {'brief+': 18083, 'brief-': 11982, 'review+': 0, 'review-': 0, 'rules+': 10, 'rules-': 9, 'test+': 112, 'test-': 263, 'text+': 183, 'text-': 39}
+build {'brief+': 1599, 'brief-': 915, 'golden+': 2018, 'golden-': 1187, 'prod+': 22883, 'prod-': 11760, 'review+': 365, 'review-': 1258, 'rules+': 264, 'rules-': 211, 'test+': 29095, 'test-': 9430, 'text+': 11426, 'text-': 2788, 'tools+': 5552, 'tools-': 2803}
+hours first review saved -> last answer: median 0.13 p90 1.2 max [(9.679722222222223, 'r2', 2), (9.873333333333333, 'h1', 2), (11.293333333333333, 'next-a1', 2), (91.64277777777778, 'search-reference-check', 3), (94.86138888888888, 'search-routes', 2)]
+1 180 median h 0.02
+2 131 median h 0.22
+3 73 median h 0.54

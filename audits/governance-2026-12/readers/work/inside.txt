@@ -1,0 +1,22 @@
+class steps       product        tests        tools        brief review saved   rules/road other record     research  close/empty
+A     56            5.11         0.80         0.11         1.86         2.88         1.59         0.48         0.02         0.07   total 12.9
+B     73            2.62         0.47         0.19         0.86         2.03         0.95         0.16         0.04         0.18   total 7.5
+E     26            2.46         0.58         0.08         1.04         1.77         0.69         0.19         0.00         0.27   total 7.1
+T     23            0.26         1.57         0.17         0.30         0.96         0.39         0.00         0.00         0.26   total 3.9
+C     24            0.50         0.29         2.08         0.46         2.04         0.96         0.00         0.00         0.33   total 6.7
+P     35            0.20         1.23         0.69         0.69         1.34         1.20         1.40         0.03         0.11   total 6.9
+
+commits a week by kind
+2026-W40 12 product=1  tests=0  tools=3  brief=0  review saved=0  rules/road=1  other record=0  research=7  close/empty=0
+2026-W41 103 product=33  tests=6  tools=7  brief=0  review saved=0  rules/road=17  other record=0  research=38  close/empty=1
+2026-W42 235 product=108  tests=21  tools=21  brief=0  review saved=0  rules/road=44  other record=37  research=4  close/empty=0
+2026-W43 369 product=153  tests=42  tools=19  brief=9  review saved=37  rules/road=103  other record=5  research=1  close/empty=0
+2026-W44 872 product=251  tests=102  tools=59  brief=109  review saved=146  rules/road=183  other record=15  research=6  close/empty=1
+2026-W45 418 product=135  tests=40  tools=6  brief=72  review saved=83  rules/road=66  other record=14  research=1  close/empty=1
+2026-W46 257 product=64  tests=15  tools=13  brief=13  review saved=66  rules/road=66  other record=16  research=0  close/empty=4
+2026-W47 222 product=64  tests=21  tools=9  brief=23  review saved=59  rules/road=33  other record=7  research=3  close/empty=3
+2026-W48 529 product=98  tests=70  tools=37  brief=76  review saved=118  rules/road=87  other record=38  research=1  close/empty=4
+2026-W49 334 product=98  tests=32  tools=25  brief=33  review saved=53  rules/road=52  other record=27  research=0  close/empty=14
+2026-W50 530 product=178  tests=31  tools=21  brief=66  review saved=121  rules/road=64  other record=40  research=1  close/empty=8
+2026-W51 283 product=81  tests=25  tools=13  brief=43  review saved=57  rules/road=25  other record=32  research=0  close/empty=7
+2026-W52 284 product=80  tests=34  tools=30  brief=13  review saved=67  rules/road=47  other record=7  research=1  close/empty=5

@@ -1,0 +1,200 @@
+gate-linux.yml	2026-10-22	edb40655	2f-round-a	2f round A: the submit door (C127, C128, C27)	gate / Test, with the keyring round trip against an unlocked gnome-keyring
+gate-windows.yml	2026-10-22	21bfe2cd	2f-round-c-net	a token 2xx whose pacing headers are unusable still installs its toke…	gate / Test, with the keyring round trip against Credential Manager
+gate-windows.yml	2026-10-22	0926b30e	2f-round-c	a quote's wait is normalised in goldens, so the launch_morning golden…	gate / Clippy
+gate-windows.yml	2026-10-22	0926b30e	2f-round-c	2f round C, exit: one exit, signals, panic and listener, the lock path (C132–C13	gate / Clippy
+gate-windows.yml	2026-10-23	cd69580a	2f-round-c-net	C19 cites its four 429 hold tests by what marks them, and fe9e9b70's …	gate / Test, with the keyring round trip against Credential Manager
+gate-windows.yml	2026-10-23	aecd92be	2f-round-c	the reset's success line and help say the next send goes to GGG unles…	gate / Test, with the keyring round trip against Credential Manager
+gate-windows.yml	2026-10-23	cd69580a	2f-round-c-net	2f round C, network: a Cloudflare answer is a stop, no redirect, the token 2xx, 	gate / Test, with the keyring round trip against Credential Manager
+gate-windows.yml	2026-10-23	aecd92be	2f-round-c	2f round C, exit: one exit, signals, panic and listener, the lock path (C132–C13	gate / Test, with the keyring round trip against Credential Manager
+gate-windows.yml	2026-10-23	bf0f9156	2f-round-c	the reset's success line and help say the next send goes to GGG unles…	gate / Clippy
+gate-windows.yml	2026-10-23	b1d9cf3c	main	the signal exit's two methods are Unix's alone, so a Windows build ha…	gate / Test, with the keyring round trip against Credential Manager
+gate-linux.yml	2026-10-24	e19838f2	main	roadmap: #70, the Windows gate's deadline flakes, goes before 2g	gate / Dependencies
+gate-linux.yml	2026-10-24	a550ce3d	main	roadmap #70: the fix round's Codex review, verbatim — no findings	gate / Dependencies
+gate-windows.yml	2026-10-26	77771530	main	Cargo.toml: the workspace's crates at opt-level 1, incremental off; c…	gate / Test, with the keyring round trip against Credential Manager
+gate-windows.yml	2026-10-26	b3fc1ace	main	roadmap h3: closed — the foundations a long-lived frontend sits on; t…	gate / Test, with the keyring round trip against Credential Manager
+gate-windows.yml	2026-10-26	ae837d12	main	C137: the owner's words — two sentences in the title, the knob list n…	gate / Test, with the keyring round trip against Credential Manager
+gate-windows.yml	2026-10-26	39b4d9e1	main	tests' folders: the last two permissions taken away come back on drop	gate / Test, with the keyring round trip against Credential Manager
+gate-windows.yml	2026-10-26	69e37e48	main	roadmap: the process round's brief and the five readiness briefs	gate / Test, with the keyring round trip against Credential Manager
+gate-windows.yml	2026-10-27	4c16eff0	main	roadmap: r1 built, its push and review pending	gate / Clippy
+gate-windows.yml	2026-10-27	f305248a	main	roadmap: 2g's design brief committed, the owner's rulings next	gate / Test, with the keyring round trip against Credential Manager ; gate / Clippy
+gate-windows.yml	2026-10-28	9ce22d04	main	roadmap: #9 closed, the read economy (2g rounds 1, 2, 3 and 6); 2g's …	gate / Test, with the keyring round trip against Credential Manager ; gate / Clippy
+gate-windows.yml	2026-10-28	5f62d548	main	roadmap: 2g closed — round 8 measured, the read economy and the bundl…	gate / Test, with the keyring round trip against Credential Manager ; gate / Clippy
+gate-windows.yml	2026-10-28	0f4f2f30	main	roadmap: the road reordered — the league group before the automation	gate / Test, with the keyring round trip against Credential Manager ; gate / Clippy
+gate-windows.yml	2026-10-28	17de2934	main	roadmap #87: closed — the gate refuses, one fix round	gate / Test, with the keyring round trip against Credential Manager ; gate / Clippy
+gate-windows.yml	2026-10-28	9a91ca53	main	roadmap #90: closed — a kind the store cannot place fails its job	gate / Test, with the keyring round trip against Credential Manager ; gate / Clippy
+gate-windows.yml	2026-10-28	28362ba6	main	roadmap #68: closed — the login callback trusts no one connection and…	gate / Test, with the keyring round trip against Credential Manager ; gate / Clippy
+gate-windows.yml	2026-10-28	35de06b8	main	roadmap #103: closed — every observe request a client sends has a bound	gate / Test, with the keyring round trip against Credential Manager ; gate / Clippy
+gate-windows.yml	2026-10-29	a1d65095	main	roadmap #63: closed — the store's remainder, and an unreadable annota…	gate / Test, with the keyring round trip against Credential Manager ; gate / Clippy
+gate-windows.yml	2026-10-29	48989db0	main	roadmap #53: closed — the defence extract's generator restored	gate / Test, with the keyring round trip against Credential Manager ; gate / Clippy
+gate-windows.yml	2026-10-29	f5e270ba	main	roadmap #94: closed — the rails status carries the journal's path as …	gate / Test, with the keyring round trip against Credential Manager ; gate / Clippy
+gate-windows.yml	2026-10-29	c308cf0d	main	roadmap #96: closed — the tour's daemon is stopped when its test ends…	gate / Test, with the keyring round trip against Credential Manager ; gate / Clippy
+gate-windows.yml	2026-10-29	f0bfa17c	main	roadmap #85: closed — generated input for the rate-limit header parse…	gate / Test, with the keyring round trip against Credential Manager ; gate / Clippy
+gate-windows.yml	2026-10-29	9adad710	main	roadmap #86: closed — the weekly automation, its ledger row, #89 next	gate / Test, with the keyring round trip against Credential Manager ; gate / Clippy
+gate-windows.yml	2026-10-29	c3b1dfc0	dependabot/github_actions/actions-646988e673	build(deps): bump the actions group with 3 updates	gate / Test, with the keyring round trip against Credential Manager ; gate / Clippy
+gate-windows.yml	2026-10-29	c3b1dfc0	dependabot/github_actions/actions-646988e673	build(deps): bump the actions group across 1 directory with 3 updates	gate / Test, with the keyring round trip against Credential Manager ; gate / Clippy
+gate-windows.yml	2026-10-29	a2097fd3	dependabot/cargo/cargo-e18ee07adc	build(deps): bump the cargo group with 6 updates	gate / Test, with the keyring round trip against Credential Manager ; gate / Clippy
+gate-linux.yml	2026-10-29	a2097fd3	dependabot/cargo/cargo-e18ee07adc	build(deps): bump the cargo group with 6 updates	gate / Dependencies ; gate / Clippy
+gate-linux.yml	2026-10-29	a2097fd3	dependabot/cargo/cargo-e18ee07adc	build(deps): bump the cargo group with 6 updates	gate / Dependencies ; gate / Clippy
+gate-windows.yml	2026-10-29	a2097fd3	dependabot/cargo/cargo-e18ee07adc	build(deps): bump the cargo group with 6 updates	gate / Test, with the keyring round trip against Credential Manager ; gate / Clippy
+gate-windows.yml	2026-10-29	b47bf271	dependabot/cargo/sha2-0.11.1	build(deps): bump sha2 from 0.10.9 to 0.11.1	gate / Test, with the keyring round trip against Credential Manager ; gate / Clippy
+gate-windows.yml	2026-10-29	179e6fd5	dependabot/cargo/base64-0.23.1	build(deps): bump base64 from 0.22.1 to 0.23.1	gate / Test, with the keyring round trip against Credential Manager ; gate / Clippy
+gate-windows.yml	2026-10-29	b47bf271	dependabot/cargo/sha2-0.11.1	build(deps): bump sha2 from 0.10.9 to 0.11.1	gate / Test, with the keyring round trip against Credential Manager ; gate / Clippy
+gate-windows.yml	2026-10-29	f024869e	dependabot/cargo/getrandom-0.4.3	build(deps): bump getrandom from 0.3.4 to 0.4.3	gate / Test, with the keyring round trip against Credential Manager ; gate / Clippy
+gate-windows.yml	2026-10-29	179e6fd5	dependabot/cargo/base64-0.23.1	build(deps): bump base64 from 0.22.1 to 0.23.1	gate / Test, with the keyring round trip against Credential Manager ; gate / Clippy
+gate-windows.yml	2026-10-29	f024869e	dependabot/cargo/getrandom-0.4.3	build(deps): bump getrandom from 0.3.4 to 0.4.3	gate / Test, with the keyring round trip against Credential Manager ; gate / Clippy
+gate-windows.yml	2026-10-29	e23e7588	dependabot/cargo/ratatui-0.30.2	build(deps): bump ratatui from 0.29.0 to 0.30.2	gate / Test, with the keyring round trip against Credential Manager ; gate / Clippy
+gate-windows.yml	2026-10-29	e23e7588	dependabot/cargo/ratatui-0.30.2	build(deps): bump ratatui from 0.29.0 to 0.30.2	gate / Test, with the keyring round trip against Credential Manager ; gate / Clippy
+gate-windows.yml	2026-10-29	a8c5c5be	main	roadmap #89: closed — six tools a caller each or deleted, its ledger …	gate / Test, with the keyring round trip against Credential Manager ; gate / Clippy
+gate-windows.yml	2026-10-29	cb80e5a7	dependabot/github_actions/actions-646988e673	build(deps): bump the actions group across 1 directory with 3 updates	gate / Test, with the keyring round trip against Credential Manager ; gate / Clippy
+gate-windows.yml	2026-10-29	cb80e5a7	dependabot/github_actions/actions-646988e673	build(deps): bump the actions group across 1 directory with 3 updates	gate / Test, with the keyring round trip against Credential Manager ; gate / Clippy
+gate-linux.yml	2026-10-31	1931c1ac	main	words: price list lists the residue and the invalid notes the status …	gate / Clippy
+gate-windows.yml	2026-10-31	1931c1ac	main	words: price list lists the residue and the invalid notes the status …	gate / Clippy
+gate-windows.yml	2026-10-31	fd5f3d1f	main	roadmap: words built, review pending	gate / Test, with the keyring round trip against Credential Manager
+gate-linux.yml	2026-10-31	80181f0f	main	search: the four declared shells' quoting, one table run through each…	doc / The doc stage ; gate / Test, with the keyring round trip against an unlocked gnome-keyring
+gate-windows.yml	2026-10-31	80181f0f	main	search: the four declared shells' quoting, one table run through each…	gate / Test, with the keyring round trip against Credential Manager
+gate-linux.yml	2026-10-31	2ed42ddf	main	cli: the shells' test reads acq's own refusal, not an example (#146, …	doc / The doc stage
+gate-windows.yml	2026-10-31	2ed42ddf	main	cli: the shells' test reads acq's own refusal, not an example (#146, …	gate / Test, with the keyring round trip against Credential Manager
+gate-windows.yml	2026-10-31	8b08efaa	main	cli, search: 5.1 runs its script unrestricted; no public doc names a …	gate / Test, with the keyring round trip against Credential Manager
+gate-windows.yml	2026-10-31	1d18024a	main	#146 fix round: variables set in the shell's own syntax; the undo by …	gate / Test, with the keyring round trip against Credential Manager
+gate-windows.yml	2026-10-31	ad1828d4	main	roadmap: step 3's brief, the parking-clock spike (4-0-spike.md)	gate / Test, with the keyring round trip against Credential Manager
+gate-windows.yml	2026-10-31	ef7e4b3f	main	roadmap: t5's design brief's three editorial residues, and the curren…	gate / Test, with the keyring round trip against Credential Manager
+gate-windows.yml	2026-10-31	c808b909	main	t5's design ruled: C158 (a daemon scenario crosses the frontend bound…	gate / Test, with the keyring round trip against Credential Manager
+gate-windows.yml	2026-10-31	7fcf56be	main	roadmap: round 1's brief, the clock and the door (t5-r1.md)	gate / Test, with the keyring round trip against Credential Manager
+gate-linux.yml	2026-11-01	e63ce2c7	main	roadmap: t5 round 3 closed, the families as tables (roadmap/briefs/t5…	gate / Test, with the keyring round trip against an unlocked gnome-keyring
+weekly.yml	2026-11-01	a8a719d6	t5-round0-baseline	Weekly	mutants (0) / No mutant missed ; mutants (3) / No mutant missed ; mutants (2) / No mutant missed
+weekly.yml	2026-11-01	e139e522	t5-round6-after	Weekly	mutants (1) / No mutant missed ; mutants (3) / No mutant missed ; mutants (2) / No mutant missed
+gate-linux.yml	2026-11-01	8de554bf	main	store: the fixed 5 s waits under one knob, ACQ_STORE_WAIT, each expir…	gate / Test, with the keyring round trip against an unlocked gnome-keyring
+gate-linux.yml	2026-11-01	ac53aec2	main	roadmap: #153 and #154 closed, describe's index and slices (roadmap/b…	doc / The doc stage
+weekly.yml	2026-11-01	8ad6030c	151-stuck-verdict-after	Weekly	mutants (1) / No mutant missed
+weekly.yml	2026-11-02	3bc80395	main	Weekly	mutants (1) / No mutant missed ; mutants (0) / No mutant missed
+gate-linux.yml	2026-11-02	0da0ffda	dependabot/cargo/cargo-d690f41eca	build(deps): bump the cargo group with 2 updates	breakers / The gate's breakers
+gate-linux.yml	2026-11-02	be5a49ea	dependabot/cargo/rusqlite-0.41.1	build(deps): bump rusqlite from 0.32.1 to 0.41.1	gate / Build ; gate / Clippy ; doc / The doc stage
+gate-windows.yml	2026-11-02	be5a49ea	dependabot/cargo/rusqlite-0.41.1	build(deps): bump rusqlite from 0.32.1 to 0.41.1	gate / Build ; gate / Clippy
+gate-linux.yml	2026-11-02	0da0ffda	dependabot/cargo/cargo-d690f41eca	build(deps): bump the cargo group across 1 directory with 2 updates	breakers / The gate's breakers
+gate-linux.yml	2026-11-02	be5a49ea	dependabot/cargo/rusqlite-0.41.1	build(deps): bump rusqlite from 0.32.1 to 0.41.1	gate / Build ; gate / Clippy ; doc / The doc stage
+gate-windows.yml	2026-11-02	be5a49ea	dependabot/cargo/rusqlite-0.41.1	build(deps): bump rusqlite from 0.32.1 to 0.41.1	gate / Build ; gate / Clippy
+gate-linux.yml	2026-11-02	a6de3976	dependabot/cargo/rand-0.10.2	build(deps): bump rand from 0.9.5 to 0.10.2	gate / Build ; gate / Clippy ; doc / The doc stage
+gate-windows.yml	2026-11-02	a6de3976	dependabot/cargo/rand-0.10.2	build(deps): bump rand from 0.9.5 to 0.10.2	gate / Build ; gate / Clippy
+gate-linux.yml	2026-11-02	a6de3976	dependabot/cargo/rand-0.10.2	build(deps): bump rand from 0.9.5 to 0.10.2	gate / Build ; gate / Clippy ; doc / The doc stage
+gate-windows.yml	2026-11-02	a6de3976	dependabot/cargo/rand-0.10.2	build(deps): bump rand from 0.9.5 to 0.10.2	gate / Build ; gate / Clippy
+weekly.yml	2026-11-03	a6e34e8e	transport-seam-after	Weekly	mutants (0) / No mutant missed ; mutants (1) / No mutant missed
+gate-windows.yml	2026-11-03	d7414d81	dependabot/cargo/rusqlite-0.41.1	build(deps): bump rusqlite from 0.32.1 to 0.41.1	gate / Build ; gate / Clippy
+gate-windows.yml	2026-11-03	d7414d81	dependabot/cargo/rusqlite-0.41.1	build(deps): bump rusqlite from 0.32.1 to 0.41.1	gate / Build ; gate / Clippy
+gate-linux.yml	2026-11-03	9656af79	dependabot/cargo/rusqlite-0.41.1	store: rusqlite 0.41, u64 columns behind fallible_uint (#162)	gate / Dependencies
+gate-linux.yml	2026-11-03	9656af79	dependabot/cargo/rusqlite-0.41.1	build(deps): bump rusqlite from 0.32.1 to 0.41.1	gate / Dependencies
+gate-linux.yml	2026-11-04	dae7aa60	main	roadmap: round 5's brief, what the store holds beyond the league an a…	gate / (no step)
+gate-windows.yml	2026-11-05	9cf967f4	main	roadmap: round D of the seat's issues closed (#166)	gate / Test, with the keyring round trip against Credential Manager
+gate-windows.yml	2026-11-05	6f2e3337	main	roadmap: the brief for #44, the store says folder once	gate / Test, with the keyring round trip against Credential Manager
+gate-windows.yml	2026-11-05	5493f17e	main	roadmap: the review of #56's fix round at d9be0d31^..42051d1f	gate / Test, with the keyring round trip against Credential Manager
+gate-windows.yml	2026-11-05	fc657318	main	roadmap: #102's sticky restore delete briefed, on C6 (roadmap/briefs/…	gate / Test, with the keyring round trip against Credential Manager
+gate-windows.yml	2026-11-05	df7306fa	main	roadmap: the review of #97's C143 round, Part A, at d80425f6^..df890a41	gate / Test, with the keyring round trip against Credential Manager
+gate-linux.yml	2026-11-05	79afed10	main	roadmap: #175's one test clock closed (roadmap/briefs/175-one-test-cl…	gate / Test, with the keyring round trip against an unlocked gnome-keyring
+gate-windows.yml	2026-11-05	79afed10	main	roadmap: #175's one test clock closed (roadmap/briefs/175-one-test-cl…	gate / Test, with the keyring round trip against Credential Manager
+gate-linux.yml	2026-11-07	a169f799	main	roadmap: the cold review of 4-full-1-saved fix round 1 (c0fb7673), sa…	doc / The doc stage
+gate-linux.yml	2026-11-07	26ae36c1	main	roadmap: 4-full-1-saved closed; the ledger row, the current step, the…	doc / The doc stage
+gate-linux.yml	2026-11-07	96cf7146	main	roadmap: 4-full-1-mcp Do 1 ruled, "Raise the bound"	doc / The doc stage
+gate-windows.yml	2026-11-07	2ae2f345	main	roadmap: 4-full-1-pages closed; the fix round's review saved verbatim	gate / Test, with the keyring round trip against Credential Manager
+gate-linux.yml	2026-11-08	ce7ac4de	main	audits: the page seat's blind run, its report and call log (#187)	gate / Test, with the keyring round trip against an unlocked gnome-keyring
+gate-linux.yml	2026-11-08	7c1ce05a	main	web: the answer and item pages render their documents, ways through P…	gate / Test, with the keyring round trip against an unlocked gnome-keyring
+gate-linux.yml	2026-11-08	4b28dad1	main	roadmap: 4-full-1 step 4 closed (LEDGER row; README current step is s…	gate / Test, with the keyring round trip against an unlocked gnome-keyring
+gate-linux.yml	2026-11-08	686263cf	main	seat: the cards run's close — the second fate table, the ledger rows,…	gate / Test, with the keyring round trip against an unlocked gnome-keyring
+gate-linux.yml	2026-11-09	95d715b3	main	Gate (Linux)	gate / Dependencies
+gate-linux.yml	2026-11-09	5f3ad0d1	main	roadmap: the language retrospective — Rust against Go, Zig, C, C++, F…	gate / Dependencies
+gate-linux.yml	2026-11-09	f828809d	claude/quirky-ptolemy-9nbetj	audits: the semantic-model read — state, transitions, dependencies, a…	gate / Dependencies
+gate-windows.yml	2026-11-09	4963d958	claude/funny-hamilton-g33l0g	AGENTS.md: C38 says what the code and C44 say about new facts (#210)	gate / Test, with the keyring round trip against Credential Manager
+gate-linux.yml	2026-11-10	5e8ba9d4	main	audits: #228's sitting gets its prompt, its world and its record's form	gate / Test, with the keyring round trip against an unlocked gnome-keyring
+gate-linux.yml	2026-11-11	e7637ecf	dependabot/cargo/cargo-aa68e2db90	build(deps): bump toml	gate / Install a Secret Service
+gate-linux.yml	2026-11-11	e7637ecf	dependabot/cargo/cargo-aa68e2db90	build(deps): bump toml from 1.2.0+spec-1.1.0 to 1.2.1+spec-1.1.0 in the cargo gr	gate / Install a Secret Service
+gate-linux.yml	2026-11-11	877218f1	main	reviews: the third cold review of #150, its second fix round (5a5a266…	doc / The doc stage
+gate-windows.yml	2026-11-11	48029ac6	main	store: the world lock's refusal is held by a golden, not a literal (#…	gate / Test, with the keyring round trip against Credential Manager
+gate-linux.yml	2026-11-11	74d8a058	main	roadmap: step 6's view designed, values over places, for the owner's …	gate / Test, with the keyring round trip against an unlocked gnome-keyring
+gate-windows.yml	2026-11-12	2079120d	main	search tests: the bound's table asserts each refusal is a view's (#38)	gate / Test, with the keyring round trip against Credential Manager
+gate-linux.yml	2026-11-12	4a1e21c3	main	search, web: a shown number says its value, and a card's number adds …	gate / Test, with the keyring round trip against an unlocked gnome-keyring
+gate-windows.yml	2026-11-19	38e54eea	main	briefs: step 6.5c's brief, the designer's answers: a toggle lands at …	gate / Test, with the keyring round trip against Credential Manager
+gate-linux.yml	2026-11-23	f2cafb32	main	brief: 4-full-1-form-rows, its second cold review at 80c7638f answered	gate / Dependencies
+gate-linux.yml	2026-11-23	a17bec8a	main	web: rows and groups added and removed from the page (4-full-1-form-r…	gate / Dependencies
+gate-linux.yml	2026-11-23	b71ad562	dependabot/cargo/cargo-f851a8fcb7	build(deps): bump the cargo group across 1 directory with 5 updates	gate / Dependencies
+gate-linux.yml	2026-11-23	b71ad562	dependabot/cargo/cargo-f851a8fcb7	build(deps): bump the cargo group across 1 directory with 5 updates	gate / Dependencies
+gate-linux.yml	2026-11-23	844ea5f0	main	briefs: 4-full-1-form-rides, its one open question answered by the de…	gate / Dependencies
+gate-windows.yml	2026-11-23	844ea5f0	main	briefs: 4-full-1-form-rides, its one open question answered by the de…	gate / Test, with the keyring round trip against Credential Manager
+gate-linux.yml	2026-11-23	844ea5f0	main	Gate (Linux)	gate / Dependencies
+gate-linux.yml	2026-11-23	b7b083d8	main	4-full-1-form-rides: closed — the form carries its quality box, the s…	gate / Dependencies
+weekly.yml	2026-11-23	86a63c9f	main	Weekly	mutants (3) / No mutant missed ; mutants (1) / No mutant missed
+gate-windows.yml	2026-11-23	6c515b9d	main	4-full-1-form-landing: closed — a request that leaves a page carries …	gate / Test, with the keyring round trip against Credential Manager
+gate-windows.yml	2026-11-23	57527408	main	briefs: 4-full-1-form-values answers its second cold review at eb0b8e88	gate / Test, with the keyring round trip against Credential Manager
+gate-windows.yml	2026-11-23	4dff6b96	main	web-308: closed — a finder's list says when an ask of it is in flight…	gate / Test, with the keyring round trip against Credential Manager
+gate-windows.yml	2026-11-24	eab18de8	main	4-full-1-form-link: closed — a site search's answer carries its link …	gate / Test, with the keyring round trip against Credential Manager
+gate-linux.yml	2026-11-25	97932e96	main	roadmap: where the five issues the form's series left open are taken …	breakers / (no step)
+gate-windows.yml	2026-11-25	0701b7d6	main	brief: 4-full-1-sitting-round answers its first cold review	gate / Test, with the keyring round trip against Credential Manager
+gate-windows.yml	2026-11-25	178d51bb	main	close: 4-full-1-sitting-round, what the owner's sitting at the pages …	gate / Test, with the keyring round trip against Credential Manager
+gate-windows.yml	2026-11-25	94514399	main	audits: the whole-project review, planned — fifteen scouting reads, t…	gate / Test, with the keyring round trip against Credential Manager
+gate-windows.yml	2026-11-25	8b08e3b6	main	audits: the whole-project review, done — nine tracks read, three tria…	gate / Test, with the keyring round trip against Credential Manager
+gate-linux.yml	2026-11-25	3a47098a	main	profile: the workspace's crates at debug level 1, the owner's ruling	breakers / (no step) ; gate / (no step)
+gate-linux.yml	2026-11-26	40604e6e	main	audits: the method reviewed — start the programme; three small trials…	breakers / (no step) ; gate / (no step)
+gate-linux.yml	2026-11-26	e55a41db	main	briefs: next-a2, tasks counted through both doors	breakers / (no step)
+gate-windows.yml	2026-11-26	e55a41db	main	briefs: next-a2, tasks counted through both doors	gate / Test, with the keyring round trip against Credential Manager
+gate-linux.yml	2026-11-26	1ee3e30a	main	reviews: next-a2's build, read cold at 4637d796	gate / Test, with the keyring round trip against an unlocked gnome-keyring
+gate-linux.yml	2026-11-26	8de41e3e	main	tests: the counted tasks count an age the live daemon's clock decides…	gate / Test, with the keyring round trip against an unlocked gnome-keyring
+gate-windows.yml	2026-11-26	8de41e3e	main	tests: the counted tasks count an age the live daemon's clock decides…	gate / Test, with the keyring round trip against Credential Manager
+gate-windows.yml	2026-11-26	710f130c	main	next-a2: closed — ten things a player wants, counted through both doo…	gate / Test, with the keyring round trip against Credential Manager
+gate-windows.yml	2026-11-26	e42d6bfa	main	process: a series the owner approved runs to its end on that one appr…	gate / Test, with the keyring round trip against Credential Manager
+gate-windows.yml	2026-11-26	48f50ee5	main	audits: the meta review's three faults are filed, and its page says w…	gate / Test, with the keyring round trip against Credential Manager
+gate-linux.yml	2026-11-27	a47b7550	main	tests: the stat pane's browser test reads nothing of the page it is l…	breakers / (no step) ; gate / (no step)
+gate-windows.yml	2026-11-27	50e28e68	main	Gate (Windows)	gate / Test, with the keyring round trip against Credential Manager
+gate-windows.yml	2026-11-28	e18134d4	main	store-backup: the two refusals that freed a facts file say move, and …	gate / Test, with the keyring round trip against Credential Manager
+gate-linux.yml	2026-11-28	4c9ec648	main	briefs: next-b6 answers its review	gate / Test, with the keyring round trip against an unlocked gnome-keyring
+gate-windows.yml	2026-11-28	e6803ba5	main	next-b2: a person's command names its whole world, the default provid…	gate / Test, with the keyring round trip against Credential Manager
+gate-linux.yml	2026-11-28	8756bbd9	main	network-365: closed — a run starts one GGG session, not one per send …	breakers / The architecture check's breakers
+gate-linux.yml	2026-11-28	36cc41a6	main	reviews: the cold review of the network-365 journal mark at b1014b2e	breakers / The architecture check's breakers
+gate-linux.yml	2026-11-28	29c7574a	main	roadmap: the road says what can be taken, in order, and only what is …	breakers / The architecture check's breakers
+gate-linux.yml	2026-11-28	bd6feccc	main	roadmap: the window's design does not wait on a list of what misbehav…	breakers / The architecture check's breakers
+gate-linux.yml	2026-11-29	91367c28	main	briefs: the read-only window's design answers its review	breakers / The architecture check's breakers
+gate-linux.yml	2026-11-29	3298022a	main	roadmap: G1 of the read-only window is closed (closes #401)	breakers / The architecture check's breakers
+gate-linux.yml	2026-11-30	929d484b	main	harness: a desktop page that said something went wrong fails its test…	gate / Test, with the keyring round trip against an unlocked gnome-keyring
+gate-windows.yml	2026-12-01	2e56f06b	main	audits: the bar's record names the seat's first report by its new name	gate / Test, with the keyring round trip against Credential Manager
+gate-windows.yml	2026-12-01	729b70be	main	seat: the rerun's report at the desktop window, and its row	gate / Test, with the keyring round trip against Credential Manager
+gate-windows.yml	2026-12-02	2b3ce006	main	frontends-433: closed — acq-desktop asks the browser it started to en…	gate / Test, with the keyring round trip against Credential Manager
+gate-windows.yml	2026-12-02	35a49c5e	main	frontends-300: closed — a job verb meets the frontend's account door …	gate / Test, with the keyring round trip against Credential Manager
+gate-linux.yml	2026-12-03	690d05a9	hindsight	store: a rebuild removes nothing, and whose a kept file is is read wi…	gate / Dependencies
+gate-windows.yml	2026-12-05	28b0c3fa	main	road: a simpler daemon, as a programme paper and its investigation's …	gate / Test, with the keyring round trip against Credential Manager
+gate-linux.yml	2026-12-07	14fd3239	main	frontends-480: closed — a login makes both of its account's files, an…	gate / Dependencies
+weekly.yml	2026-12-07	5bd55ec4	main	Weekly	mutants (2) / No mutant missed
+gate-linux.yml	2026-12-07	2db7dc95	main	values-2: closed — a pasted weighted search adds each stat's value as…	gate / Test, with the keyring round trip against an unlocked gnome-keyring
+gate-linux.yml	2026-12-08	49a74a25	main	briefs: lanes-design, lanes-0 — the safety property is bounded and co…	gate / Dependencies
+gate-linux.yml	2026-12-08	b888079e	main	lanes-0: the replay on real traffic — GGG counts a hit from the start…	gate / Dependencies
+gate-linux.yml	2026-12-09	e4d14ed6	main	lanes-0: the Rust search's third round — bucket arithmetic is never o…	gate / Dependencies
+gate-linux.yml	2026-12-09	254ff859	main	tools: bucket-probe — a standing tool that asks GGG how long it count…	gate / Dependencies
+gate-linux.yml	2026-12-09	899da47d	main	tools: bucket-probe answers its third review — a mock login that asks…	gate / Dependencies
+gate-linux.yml	2026-12-09	fb71c8a0	main	briefs: lanes-design cut to a brief's size, its costs and constants m…	gate / Dependencies
+gate-linux.yml	2026-12-09	56948486	main	briefs: lanes-design answers the record's review — no answer enters a…	gate / Dependencies
+gate-linux.yml	2026-12-09	cbe051e0	main	tools: bucket-probe is read once for everything its journal can hold,…	gate / Dependencies
+gate-linux.yml	2026-12-09	931f88e1	main	lanes-0: closed — the sending rules as lanes were modelled, searched …	gate / Dependencies
+gate-linux.yml	2026-12-09	f54eb855	dependabot/cargo/cargo-8cdecf6152	build(deps): bump the cargo group across 1 directory with 3 updates	doc / The doc stage ; gate / Build ; gate / Clippy
+gate-windows.yml	2026-12-09	f54eb855	dependabot/cargo/cargo-8cdecf6152	build(deps): bump the cargo group across 1 directory with 3 updates	gate / Build ; gate / Clippy
+gate-linux.yml	2026-12-09	f54eb855	dependabot/cargo/cargo-8cdecf6152	build(deps): bump the cargo group across 1 directory with 3 updates	gate / Build ; gate / Clippy ; doc / The doc stage
+gate-windows.yml	2026-12-09	f54eb855	dependabot/cargo/cargo-8cdecf6152	build(deps): bump the cargo group across 1 directory with 3 updates	gate / Build ; gate / Clippy
+gate-linux.yml	2026-12-09	b5f1be22	main	lanes-1: one predicate says a closure stands at the cap, and a parent…	breakers / The architecture check's breakers
+gate-linux.yml	2026-12-12	10d15f62	main	daemon-546: the third cold review of its build, at d7514cf66, saved w…	breakers / The mutants comparison's breakers
+gate-linux.yml	2026-12-12	64e49ab8	main	RUN-LEDGER: the live run after lanes step 3 and #546, a pass	breakers / The mutants comparison's breakers
+gate-windows.yml	2026-12-13	1319fba1	main	corpus-bytes: a label of the driver's readings is one world's	gate / Test, with the keyring round trip against Credential Manager
+gate-linux.yml	2026-12-14	c64a1561	dependabot/cargo/cargo-e987b1ba40	build(deps): bump the cargo group across 1 directory with 5 updates	gate / Test, with the keyring round trip against an unlocked gnome-keyring
+gate-windows.yml	2026-12-14	c64a1561	dependabot/cargo/cargo-e987b1ba40	build(deps): bump the cargo group across 1 directory with 5 updates	gate / Test, with the keyring round trip against Credential Manager
+gate-linux.yml	2026-12-14	c64a1561	dependabot/cargo/cargo-e987b1ba40	build(deps): bump the cargo group across 1 directory with 5 updates	gate / Test, with the keyring round trip against an unlocked gnome-keyring
+gate-windows.yml	2026-12-14	c64a1561	dependabot/cargo/cargo-e987b1ba40	build(deps): bump the cargo group across 1 directory with 5 updates	gate / Test, with the keyring round trip against Credential Manager
+weekly.yml	2026-12-14	579bfcdb	main	Weekly	mutants (5) / No mutant missed ; mutants (4) / No mutant missed ; mutants (3) / No mutant missed ; mutants (1) / No mutant missed
+gate-windows.yml	2026-12-15	f200fb13	spike/446-hold	SPIKE #446, never merged: the hold's run on hosted Windows: the gate'…	rounds / SPIKE twenty rounds each, counting the acq-* folders left
+gate-windows.yml	2026-12-17	bb38899f	claude/elegant-fermat-2nhy15	CI runs the checks' breakers when what they test changes, and weekly …	gate / Test, with the keyring round trip against Credential Manager
+gate-windows.yml	2026-12-17	a0c24ead	claude/elegant-fermat-2nhy15	A model of GGG's rate limiting, written from the claims alone (#594)	gate / Test, with the keyring round trip against Credential Manager
+gate-linux.yml	2026-12-21	fe8a635b	dependabot/cargo/windows-sys-0.101.0	build(deps): bump windows-sys from 0.61.2 to 0.101.0	gate / The feature graphs ; breakers / The gate's breakers
+gate-windows.yml	2026-12-21	87885605	dependabot/cargo/cargo-8bd9cc77e2	build(deps): bump the cargo group across 1 directory with 2 updates	gate / Test, with the keyring round trip against Credential Manager
+gate-linux.yml	2026-12-21	fe8a635b	dependabot/cargo/windows-sys-0.101.0	build(deps): bump windows-sys from 0.61.2 to 0.101.0	breakers / The gate's breakers ; gate / The feature graphs
+gate-linux.yml	2026-12-21	8bcb01fe	dependabot/cargo/rusqlite-0.44.0	build(deps): bump rusqlite from 0.43.0 to 0.44.0	breakers / The architecture check's breakers
+gate-linux.yml	2026-12-21	8bcb01fe	dependabot/cargo/rusqlite-0.44.0	build(deps): bump rusqlite from 0.43.0 to 0.44.0	breakers / The architecture check's breakers
+breakers.yml	2026-12-22	ce5a8f31	dependabot/cargo/rusqlite-0.44.0	build(deps): bump rusqlite from 0.43.0 to 0.44.0	breakers / The architecture check's breakers
+breakers.yml	2026-12-22	ce5a8f31	dependabot/cargo/rusqlite-0.44.0	build(deps): bump rusqlite from 0.43.0 to 0.44.0	breakers / The architecture check's breakers
+gate-linux.yml	2026-12-22	cecb1f9f	dependabot/cargo/cargo-8bd9cc77e2	build(deps): bump the cargo group across 1 directory with 2 updates	gate / Test, with the keyring round trip against an unlocked gnome-keyring
+gate-windows.yml	2026-12-22	a3e855da	parked/desktop-581	desktop: a refusal stands through readings that complete no login (#581)	gate / Test, with the keyring round trip against Credential Manager
+gate-windows.yml	2026-12-22	96be56d2	main	close: a mock world has one definition, read by every tool that makes…	gate / Test, with the keyring round trip against Credential Manager
+gate-windows.yml	2026-12-22	726f8a04	main	close: Sign in's no-token scan reads its world once the daemon has st…	gate / Test, with the keyring round trip against Credential Manager
+gate-windows.yml	2026-12-23	34680fd2	main	briefs: the sync policy said in words, first step of #630, and its pl…	gate / Test, with the keyring round trip against Credential Manager
+gate-windows.yml	2026-12-23	926c75fc	main	road: the veiled mod's new shape goes ahead of the search tests (#634)	gate / Test, with the keyring round trip against Credential Manager

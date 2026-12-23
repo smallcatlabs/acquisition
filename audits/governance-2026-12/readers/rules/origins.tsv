@@ -1,0 +1,239 @@
+key	born	area	event	word	fate	headline
+C1	2026-09-02	root	design	unstated	live	The workspace is library-centric and the daemon is its own artifact.
+C2	2026-09-02	root	design	unstated	live	The daemon owns shared state; clients talk to it over local IPC.
+C4	2026-09-02	root	design	unstated	live	API requests are jobs, not calls.
+C5	2026-09-02	daemon	design	unstated	retired	The job queue is a priority queue from the start, though one level is in use.
+C15	2026-09-02	root	design	unstated	live	Async code runs on tokio, HTTP is reqwest's, and the crates that hold data and rules are synchronous.
+C16	2026-09-02	frontends	design	unstated	live	The GUI is web rendering served over loopback by a Rust frontend.
+C34	2026-09-02	root	design	owner	live	Four layers, each with one authoritative mutation path: facts through the store's ingest, intent through its annotation 
+C46	2026-09-02	root	design	owner	live	Shared semantics live in Rust, and every frontend is a Rust adapter
+C47	2026-09-02	root	design	owner	live	Panics are for broken internal invariants only; malformed external input is a structured error with a stable kind.
+C48	2026-09-02	root	design	owner	live	The SQLite schema is internal; raw SQL is not a surface, and there is no cached search service.
+C3	2026-09-02	daemon	design	unstated	live	The daemon spawns lazily and exits when idle.
+C6	2026-09-02	daemon	design	unstated	retired	The job queue persists: a `jobs` table in a per-daemon `daemon.db`, written at every state change and read back at start
+C7	2026-09-02	daemon	session	unstated	live	A job's `params` travel on `JobInfo` as submitted, and they are public.
+C8	2026-09-02	daemon	design	unstated	live	The protocol has a subscribe channel from the start: job-state events over the same socket.
+C9	2026-09-02	daemon	design	unstated	live	The protocol is JSON lines over a Unix socket or a named pipe.
+C10	2026-09-02	daemon	design	owner	live	The handshake is single-version: a mismatched daemon is replaced, never negotiated with.
+C11	2026-09-02	frontends	design	unstated	live	The CLI's output is structured: `--json` on every command, the error path included.
+C12	2026-09-02	root	design	owner	live	A frontend consumes exactly two surfaces: the daemon protocol and the store's read API.
+C23	2026-09-02	daemon	session	unstated	retired	Work that needs many requests is a parent job that submits child jobs.
+C27	2026-09-02	daemon	session	unstated	live	A client that disappears leaves its jobs running.
+C45	2026-09-02	daemon	design	owner	retired	With no daemon to ask, an observer reads the queue from the ledger on disk: what waits, what was recorded running, when 
+C17	2026-09-02	network	design	unstated	retired	The rate limiter is a custom policy layer that parses GGG's headers, over a simple enforcement mechanism.
+C18	2026-09-02	network	session	unstated	live	Limiter state is keyed by policy name, per account for `Account`-scoped rules, and learned from GGG's responses.
+C19	2026-09-02	network	live	unstated	retired	A counted send whose response carries no usable policy headers is paced as if the server counted it, as a send lost in t
+C20	2026-09-02	network	session	unstated	retired	Endpoint discovery is a visible `probe` job: one HEAD per endpoint before its first real send, and one more after each c
+C21	2026-09-02	network	design	unstated	retired	The global burst bound sits at the daemon's HTTP send boundary and spans each request from just before dispatch until it
+C22	2026-09-02	network	design	unstated	live	The frozen C++ network design (`acquisition-qt:docs/design/network-redesign.md`) is a property source, not an architectu
+C24	2026-09-02	network	fault	unstated	live	A `refresh_token` grant the provider rejects with a 4xx other than 429 that is not a block (C129, a Cloudflare answer is
+C25	2026-09-02	network	live	unstated	live	A rails halt leaves queued network jobs waiting; nothing fails for want of a send, before or after the job was picked.
+C26	2026-09-02	network	session	unstated	live	A GET's 429 with GGG's policy headers re-queues its job, keeping its place, behind its lane's closure; after `MAX_429_RE
+C32	2026-09-02	network	live	owner	live	Per-route knowledge that headers cannot teach is declared, and strict observation is the default everywhere else.
+C33	2026-09-02	network	design	unstated	live	The rate limiter's spec is its tables and its simulation, not prose.
+C31	2026-09-02	daemon	design	unstated	live	Multi-account is one daemon holding many sessions, not a daemon per account.
+C49	2026-09-02	daemon	design	owner	retired	Only the session layer interprets accounts.
+C50	2026-09-02	daemon	design	owner	live	The stable account key is the profile `uuid`, fetched at login and required.
+C51	2026-09-02	daemon	design	owner	live	The daemon keeps no default account; selection is stateless.
+C13	2026-09-02	frontends	design	owner	live	The MCP server is a thin client of its own (`acq-mcp`, the official `rmcp` SDK over stdio), never in-process with the da
+C14	2026-09-02	root	owner	owner	live	Agent traffic against GGG is allowed; the daemon is the single gate.
+C52	2026-09-02	frontends	session	session	live	An agent never clobbers intent it has not read.
+C53	2026-09-02	frontends	live	owner	live	Output has three levels: default text is the decision view, `--expand` the audit view, JSON the contract.
+C28	2026-09-02	store	design	unstated	live	Persistence is a shared library and files, not a process.
+C29	2026-09-02	store	design	unstated	retired	Bodies are stored as received except at the item seams, and `items` is the only place to look for an item.
+C30	2026-09-02	store	live	unstated	live	A refused body is evidence, never a fact.
+C54	2026-09-02	store	review	owner	retired	Authority is the coarser observation's.
+C55	2026-09-02	store	design	owner	live	A character's identity is its `id`; its name is its address.
+C56	2026-09-02	store	design	owner	retired	Every item row records the array it came from (`container`, an ingest fact), and `skills` (PoE2), `guardian` and `wicker
+C57	2026-09-02	store	live	owner	retired	A PoE2 item-granted skill is a property of its host, never an item fact.
+C35	2026-09-02	root	design	owner	live	Annotations are irreplaceable local state.
+C36	2026-09-02	plans	design	owner	retired	The sync policy is the first annotation: a per-account declaration of desired coverage and freshness, compiled by the fr
+C37	2026-09-02	plans	live	owner	retired	A tab id in the sync policy covers that tab and its children.
+C38	2026-09-02	root	design	owner	live	A plan is a serializable, immutable authorization envelope, and plans are binding.
+C39	2026-09-02	plans	design	owner	live	The planner lives in `acquisition-plan`, which links the protocol and the store and is linked by neither the daemon nor 
+C40	2026-09-02	plans	design	owner	live	`quote` is its own protocol request, never a flag on `Submit`: a read-only, non-reserving projection over the daemon's c
+C41	2026-09-02	plans	design	owner	live	Reads observe, assertions plan, apply spends.
+C42	2026-09-02	plans	design	owner	live	The request budget is logical work, and a plan is cut to it where it is compiled.
+C43	2026-09-02	plans	design	unstated	live	Apply is its own pure fan-out parent job kind, `apply`, never the `refresh` parent.
+C44	2026-09-02	plans	design	unstated	live	Apply refuses a plan whose sync-policy revision is no longer the stored one; a plan compiled from an explicit selection 
+C58	2026-09-02	store	design	owner	live	Realm is a coordinate above league, everywhere.
+C59	2026-09-02	store	design	owner	live	Which realms a route accepts is declared once per route, never as one shared list.
+C60	2026-09-02	store	design	owner	retired	The store's realm is the request's realm, stamped from the params, never from the entry's `realm` field.
+C61	2026-09-02	store	design	owner	live	A listed `deleted` or `expired` character is skipped with a named reason, not fetched, and a character with no `league` 
+C62	2026-09-02	store	design	owner	retired	A character changed when a listing newer than our fetch reports a different `experience` or `league`.
+C63	2026-09-02	store	design	unstated	live	`acq characters` and the MCP's `characters` tool print the full id beside the name.
+C79	2026-09-03	root	design	owner	live	Surfaces GGG does not sanction (the trade site, the forums, third-party feeds) are governed inputs, never runtime depend
+C76	2026-09-03	plans	design	owner	retired	One door: an explicit selection (`--tabs`, `--all`, `--characters`, a page's ticks) compiles to a plan through the same 
+C77	2026-09-03	plans	design	owner	retired	Freshness is judged at compile time against the window; a later replan that refetches facts which aged past the window d
+C64	2026-09-03	pricing	design	owner	live	Pricing is intent edited offline: manual listing intent is stored as explicit assertions only, and game pricing, inherit
+C65	2026-09-03	pricing	design	owner	live	Every intent write carries structured provenance: the channel it came through (`written_via`) and an optional claimed `a
+C66	2026-09-03	pricing	design	owner	live	Intent values are typed at the write API: a kind declares its schema version and a strict parser, a value that does not 
+C67	2026-09-03	pricing	design	owner	live	The v1 `buyout` and its target.
+C68	2026-09-03	pricing	design	owner	live	Reference data is a fifth input: a versioned, reviewed, committed table whose rows cite evidence, shipped inside the bin
+C69	2026-09-03	pricing	design	owner	retired	A listing is two independent resolutions, their relation, and the effective price (C81, the most specific statement).
+C70	2026-09-03	pricing	design	owner	retired	A priced tab covers that tab and its children, as a policy id does (C37, a tab covers its children).
+C71	2026-09-03	pricing	design	owner	live	A `PricePlan` compiles a desired state against a named snapshot and is applied atomically to the intent file; its precon
+C72	2026-09-03	pricing	design	owner	live	Pricing never edits the sync policy, and a price never locks a tab into refresh.
+C73	2026-09-03	pricing	design	owner	live	The legacy import is a source of desired state for the one compiler (C71, the price plan), read from the 0.18 userstore 
+C74	2026-09-03	pricing	design	owner	live	`shop render` is a derivation, publishing is out of scope (C120, no posting), and every item the page omits is counted w
+C75	2026-09-03	pricing	design	owner	live	Pricing lives in `acquisition-plan` as a module; `PricePlan` is built operation-specific, and what the two plan-bearing 
+C78	2026-09-03	pricing	design	owner	live	Every applied price plan leaves an intent receipt in the same transaction, from which a conditional inverse can be compi
+C80	2026-09-06	pricing	review	owner	retired	The game side's tab for a nested item is the tab a user can name and publish.
+C81	2026-09-06	pricing	review	owner	retired	The effective price is the most specific statement, the game's on a tie, and only a public tab's game side is a statemen
+C85	2026-09-10	daemon	design	owner	live	A connection carries one request in flight, and a subscription has a connection of its own: hello, subscribe, subscribed
+C82	2026-09-10	daemon	design	owner	live	At most one installation targets a world.
+C84	2026-09-10	daemon	design	owner	live	The runtime identity (C10, single-version handshake) is two values: the shared-contract revision and the daemon artifact
+C83	2026-09-10	daemon	design	owner	live	A world is a canonical, provider-neutral store root; its daemon holds an exclusive lock on it for its lifetime, and in r
+C86	2026-09-11	daemon	fault	unstated	retired	The handshake has a deadline: a peer that accepts and does not answer `hello` within 5 s is unresponsive, its own verdic
+C87	2026-09-12	network	audit	owner	live	An access token the provider rejects with a 401 is dead.
+C88	2026-09-12	network	audit	owner	live	A released build defaults to the real provider and the user's world, a development build to the mock and a world in its 
+C89	2026-09-17	search	design	owner	live	Item search is its own library crate, `acquisition-search`, over the store's read API.
+C103	2026-09-17	search	design	owner	live	One deriver per fact.
+C90	2026-09-17	search	design	owner	retired	A line's identity is (realm, kind, template), and the displayed text is the only name a line needs.
+C91	2026-09-17	search	design	owner	retired	A query is one typed tree and a value: immutable, serializable, handed between a human and an agent, to the site and fro
+C104	2026-09-17	search	design	owner	retired	The text is carried on every surface; the tree is accepted and always returned.
+C92	2026-09-17	search	design	owner	retired	A comparison on a line binds one occurrence; the item's total is asked for by name.
+C93	2026-09-17	search	design	owner	retired	Absent is false; undecided is one outcome with a named reason; the two are never one count.
+C94	2026-09-17	search	design	owner	retired	A named total is a sum that answers, defined once as reviewed reference data (C68, reference tables).
+C95	2026-09-17	search	design	owner	retired	The counts view has two shapes and one optional sum; there is no aggregation language.
+C96	2026-09-17	search	design	owner	retired	Place is terms, but the realm is the search's scope, never a term, and a query never spans realms by default.
+C97	2026-09-17	search	design	owner	live	The vocabulary is a read of this corpus and the same call as search.
+C98	2026-09-17	search	design	owner	live	No search service: a consumer holds the corpus, and every answer is derived from and labelled with one consistent basis.
+C99	2026-09-17	trade	design	owner	live	The trade boundary is a translation with a report, in both directions, and the stat id lives only here.
+C100	2026-09-17	search	design	owner	live	There is one answer shape: the canonical query, basis, scope, terms block, total, a view and how to continue.
+C101	2026-09-17	search	design	owner	live	A missing reach is a field to add, never a general accessor.
+C102	2026-09-17	search	design	owner	live	The digest's limits register is inherited with one exception, and each limit is an output.
+C105	2026-09-18	search	audit	owner	retired	A count accounts for every matching item.
+C106	2026-09-18	search	audit	owner	live	Reference data admits game data and community convention, never judgment.
+C107	2026-09-18	search	design	owner	live	Legacy is the user's word; a source's own label may be a field.
+C108	2026-09-20	store	design	owner	live	The store gains what search needs and nothing more: a streaming read of bodies and ingest columns under one snapshot, a 
+C109	2026-10-11	search	session	owner	retired	A query nests at most 32 deep, as text or as a tree; deeper is refused as `too_deep`.
+C110	2026-10-11	root	audit	owner	live	The Rust workspace is MIT OR Apache-2.0, and nothing in it derives from the expression in a C++ file whose copyright hea
+C111	2026-10-13	plans	seat	owner	live	A plan spends each request once.
+C112	2026-10-14	daemon	design	owner	live	The daemon's endpoint is derived from the world and the OS user, never chosen by hand.
+C113	2026-10-15	trade	design	owner	live	Inbound, PoE1: a site search URL, its id or its query JSON is a third spelling of a query: decoded with no network, writ
+C114	2026-10-15	trade	design	owner	live	Every numeric property the site's filters read is a field named by its displayed name, defined once in one table.
+C115	2026-10-18	frontends	seat	owner	live	An answer leads with what bears on the question: the total and the view come before the terms block.
+C116	2026-10-18	frontends	seat	owner	live	No id stands in user-facing text: no `C`, `S`, `N`, `T` or `Q` id in a help text, a reason, a note, a `says` or a refusa
+C117	2026-10-18	search	seat	owner	live	GGG's facts about a tab are fields, and `site` says what the seller's item search shows of an item from its place, by th
+C118	2026-10-18	search	seat	owner	retired	An answer says how old its subject and each row are, and what kind of place it could not see.
+C119	2026-10-18	trade	seat	owner	retired	An ambiguous clause says what is at stake: its row may carry the other reading, and the answer counts the items in scope
+C120	2026-10-20	root	audit	owner	live	Acquisition never posts to the forum or the shop.
+C121	2026-10-21	frontends	design	owner	live	An account that cannot be picked is refused in the protocol's words: `unknown_account` (a name the index does not hold),
+C122	2026-10-21	root	design	owner	live	A behaviour is pinned once, at the lowest crate that holds it, and the process tests share one harness.
+C123	2026-10-21	daemon	design	owner	live	The stand-in provider serves real-shaped items from a committed fixture.
+C124	2026-10-21	store	live	owner	live	A tool that presents itself as a read opens the store read-only and never migrates it.
+C126	2026-10-21	plans	design	owner	retired	A policy may name a league the account's fetched league list does not hold; the policy receipt and the plan say so, and 
+C125	2026-10-21	search	design	owner	retired	A table drawn from the game's export names the export it was drawn from, read from the clone and never typed, and the ga
+C127	2026-10-22	daemon	audit	session	live	A client submits only the kinds the protocol's client list names, in the provider modes that list names, and every param
+C128	2026-10-22	network	audit	session	live	A bearer goes only to the provider's API origin.
+C132	2026-10-22	daemon	audit	owner	live	The real-mode lock's path derives from the OS user alone, in the user's own data directory.
+C133	2026-10-22	daemon	audit	owner	live	The daemon has one exit, and every cause reaches it.
+C134	2026-10-22	daemon	audit	owner	live	A broken internal invariant ends the process; a listener failure never does.
+C129	2026-10-22	network	audit	owner	live	A response Cloudflare gave in GGG's place is a stop, never a label.
+C130	2026-10-22	network	audit	owner	live	The one client follows no redirect.
+C131	2026-10-22	network	audit	owner	live	A token 2xx whose pacing headers are unusable still installs the tokens it carries.
+C135	2026-10-22	daemon	audit	owner	live	The access token is kept in the keyring beside the refresh token and restored with it; a lifetime reuses it until it has
+C136	2026-10-23	daemon	review	session	live	The submitter `daemon` is the daemon's own: a client submit that names it is refused at the door.
+C137	2026-10-24	daemon	fault	owner	live	A deadline's contract is its behaviour at expiry, not the number: a test pins it by forcing expiry. No test asserts a wa
+C138	2026-10-25	frontends	design	owner	live	The web UI's listener binds 127.0.0.1 on a random port, mints a per-launch token that every link and form action carries
+C139	2026-10-25	frontends	design	owner	live	The web UI is `acq web`, a verb of the CLI crate: its routes, pages and assets live in `acquisition-cli`, and `web` is a
+C140	2026-10-25	frontends	design	owner	live	Item art is the browser's: a web page names the icon URL the stored body carries, the user's browser fetches it from GGG
+C141	2026-10-25	trade	design	session	retired	A trade query JSON may carry the league beside its query object, `{league, query, sort}`, read as a URL's league is: a t
+C143	2026-10-25	frontends	live	session	live	A shared text speaks the request's own words, a view's field or a term, never a frontend's flag; a way on it names is a 
+C142	2026-10-25	trade	live	session	retired	A trade envelope may name the reading of the site's four defence filters: `defences: \"displayed\"` lands Armour, Evasio
+C144	2026-10-25	daemon	audit	owner	live	The daemon reports no success it did not earn.
+C145	2026-10-25	store	audit	owner	retired	A present key of the wrong type is a malformed body at every seam; an absent key is the documented empty.
+C146	2026-10-26	frontends	seat	session	live	A count says what it counts.
+C147	2026-10-26	daemon	audit	session	live	A door and a ledger read take the world they act on; a frontend captures its world once, at its construction.
+C148	2026-10-26	daemon	design	owner	live	No credential-store or account-index I/O runs under the daemon's shared lock, and `hello` is answered under no lock such
+C149	2026-10-27	frontends	design	owner	live	Every answer and every refusal is one JSON object, its lists counted beside their rows.
+C150	2026-10-28	network	audit	owner	live	The one client honours the environment's proxy variables.
+C151	2026-10-28	store	audit	owner	live	An annotation row this build cannot read is named, never dropped, never a wall, and never repaired by a read.
+C152	2026-10-28	daemon	review	owner	retired	The rails status names the configured journal by its path in a field of its own, apart from whether it was written and w
+C153	2026-10-29	root	audit	owner	live	A finding joins the surface that holds it before it becomes a file, and a close retires as it pins.
+C154	2026-10-29	root	audit	owner	live	A test or a check is retired by a commit that names what now holds its property.
+C155	2026-10-30	ci	owner	owner	live	A self-hosted runner takes only a push to `main`; a pull request, a fork's above all, never reaches the owner's hardware
+C156	2026-10-30	frontends	review	owner	live	A printed command is quoted for the shell it will be pasted into: the shell `ACQ_SHELL` declares, else the one the envir
+C157	2026-10-31	daemon	design	owner	live	A lifecycle that waits is a value: its state is data, its step a pure function of the state and one event returning the 
+C158	2026-10-31	daemon	design	owner	live	A daemon scenario crosses the daemon's frontend boundary only, and its time moves by its own hand or when nothing it sta
+C159	2026-10-31	network	design	owner	live	The routes whose first send is no HEAD are the daemon's declaration and the token endpoint; the daemon's wire oracle hol
+C160	2026-11-01	daemon	fault	owner	retired	Every tokio timer in the daemon sleeps through its one `Clock`, and a door scenario fails at the park where nothing the 
+C161	2026-11-01	network	design	owner	retired	Every request the daemon sends to the provider crosses one transport seam behind the choke point, which prepares it, own
+C162	2026-11-03	frontends	seat	owner	live	Coverage and age are one derivation over a set of places, held once in the store and applied by every answer to its subj
+C163	2026-11-04	frontends	seat	owner	retired	Every time a document carries has its words beside it.
+C164	2026-11-04	daemon	seat	owner	live	A client's stash job for a tab the account's stored listing does not name is refused at submit.
+C165	2026-11-04	daemon	seat	owner	retired	A job's record says when, and a failed job says what kind of failure it is.
+C166	2026-11-05	daemon	review	owner	retired	The job list is paged, and an answer fits its frame by construction.
+C167	2026-11-06	store	design	owner	live	User-scoped intent lives in one file of its own, `user.db`, inside the world (C83), written only through the store crate
+C168	2026-11-06	frontends	design	owner	live	A page writes user-scoped intent as the verbs write it.
+C169	2026-11-09	network	audit	owner	live	The TLS stack the Rust daemon presents stays the one its every send has been carried by.
+C170	2026-11-09	process	audit	owner	live	The owner rules on his classes, and a session decides everything else and records it.
+C171	2026-11-09	process	audit	owner	live	A session commits to `main` and pushes when a unit of work is committed and the gate exits 0 on its tree, without asking
+C179	2026-11-09	process	audit	owner	live	A decision in the owner's classes that a session needs or has taken is an issue labelled `trigger:ruling`, and no record
+C181	2026-11-09	process	audit	owner	live	A milestone's date is advisory, and no engineering is cut to meet it.
+C172	2026-11-09	process	audit	owner	live	Opus plans and builds, Fable designs and advises, and the owner rules and sits at the site.
+C173	2026-11-09	process	audit	owner	live	A step is an issue or a brief, a build, the gate, its commits, a cold review and a close.
+C174	2026-11-09	process	audit	owner	live	A brief carries rules and commands, never their output.
+C178	2026-11-09	process	audit	owner	live	A step's close is one commit whose message is the step's record, found by its `Step:` trailer.
+C180	2026-11-09	process	audit	owner	live	`roadmap/README.md` is the order of what is next, as issue numbers, and holds no text of its own.
+C184	2026-11-09	process	audit	owner	retired	A commit made from an agent's shell names its assistant in an `Assisted-by:` trailer.
+C175	2026-11-09	process	audit	owner	live	A round that changes behaviour, a tool, the gate, a workflow or the shared test harness is reviewed cold before its step
+C176	2026-11-09	process	audit	owner	live	A build gets at most three cold reviews on a session's judgment, and a brief one.
+C177	2026-11-09	process	audit	owner	live	A cold review is run by a model outside the author's family where one is installed, from a standing prompt.
+C182	2026-11-09	process	audit	owner	live	A rule, a checklist row or a template line is added only when no structure can hold the fault, and is retired by a commi
+C183	2026-11-09	process	audit	owner	live	A rule about how the project runs lives in the tree, and an agent's private memory holds only tool traps, pointers and t
+C185	2026-11-09	process	owner	owner	live	Builds run one at a time in one tree, and a measurement runs alone on the machine.
+C186	2026-11-10	process	owner	owner	retired	`main` takes no commit whose committer is Claude: a cloud session's commits are committed again on the Mac, the owner as
+C187a	2026-11-11	frontends	live	owner	deleted	The world may hold a main account, taken where several accounts are known and none is named, and an answer that took it 
+C187b	2026-11-12	frontends	design	owner	live	A script's presentation rule is held by a browser-driven check that the gate runs.
+C188	2026-11-17	store	live	owner	retired	The store reads the game version its characters state and gives the newest per realm, storing nothing for it.
+C189	2026-11-18	process	live	owner	live	The owner's use of the tool is no live run, and only a live run takes the rails, a driver and a ledger row.
+C190	2026-11-18	network	live	owner	live	Five failed answers in a row on a lane close it (C216, the ladder), and the run is the lifetime's.
+C191	2026-11-19	frontends	owner	owner	live	`acq web` bootstraps Acquisition's development and stays the surface it is; it is never reshaped into a high-performance
+C192	2026-11-20	process	audit	owner	live	A registry entry states a property, and its mechanism is the doc comment on the code that holds it.
+C193	2026-11-20	store	audit	owner	live	A frontend reads the facts through a type that cannot write them, and its writes of them go through one door in the verb
+C194	2026-11-21	store	design	owner	live	A saved search keeps what was asked, and the text it runs is derived at every read.
+C195	2026-11-21	trade	design	owner	live	A search held as the site's JSON goes back to the site as it was asked.
+C196	2026-11-23	process	fault	owner	retired	The full local gate builds the documentation with warnings denied, so a broken intra-doc link fails before a push.
+C197	2026-11-23	process	audit	owner	retired	The full gate refuses a tree whose test run leaves other executables than the plain build writes.
+C198	2026-11-23	process	audit	owner	retired	Where the game's export sits at its pin, the full gate refuses a generated table that is not what its generator gives.
+C199	2026-11-23	process	audit	owner	retired	The macOS Keychain round trip has one definition, run by the release before it drafts and by the weekly run.
+C200	2026-11-24	process	fault	owner	retired	The gate refuses an excluded mutant whose named line no longer holds what its pattern names.
+C201	2026-11-27	store	audit	owner	live	The history in an account's facts is state the tool keeps.
+C202	2026-11-27	frontends	design	owner	live	The desktop GUI is a frontend with its own crate and binary: a Rust program that holds the corpus in memory and serves o
+C203	2026-11-27	process	audit	owner	live	A decision reaches the owner as one question in plain words, with the options that were really weighed.
+C204	2026-11-28	search	design	owner	live	A request's scope may name places, and an answer over them reads and counts those places alone.
+C205	2026-11-28	network	live	session	live	The daemon keeps the anonymous session GGG issues and sends it back to the provider's API origin and its token endpoint 
+C206	2026-11-28	frontends	design	owner	live	A resident frontend may keep what it derived from the search on screen, each thing found only by a key equal to everythi
+C207	2026-11-28	frontends	design	owner	live	The loopback listener's guard is held once, in a crate of its own that `acq web` and the desktop window both link.
+C208	2026-11-28	frontends	design	session	live	A resident window's rules are a crate of their own, which links the search and the store alone.
+C209	2026-11-29	frontends	design	owner	live	The desktop window's search form is the trade site's filters and lines of its own.
+C210	2026-12-02	daemon	review	owner	live	An account is its id on the socket: every request and job names an account by its profile uuid, and the daemon matches n
+C211	2026-12-02	network	review	owner	live	What the daemon remembers about an account is filed under the account's id, never its name.
+C212	2026-12-05	store	design	session	live	What a reader derived from the facts is kept beside them as opaque bytes under the reader's own key, and is never a fact
+C213	2026-12-05	frontends	session	session	live	`acq`, `acq-mcp` and the desktop window allocate through mimalloc, and the daemon keeps its system's allocator.
+C214	2026-12-06	process	owner	owner	retired	A close writes the road whole, and where that leaves it over its cap a second commit of the same push prunes it.
+C215	2026-12-07	search	design	session	live	A value may be the sum of an item's values, each term counted alone.
+C216	2026-12-09	network	design	owner	live	A stop GGG's answers cause is a closure: it ends by itself, reopens by one trial, and no verb or person ends it.
+C217	2026-12-09	network	design	owner	live	The closures are in one file, each saying whether its trial is out, and a crash is an answer of nothing.
+C218	2026-12-09	network	design	session	live	Under a live run's send ceiling, a daemon's first 429 or block meets the ceiling, and a live run's driver starts no daem
+C219	2026-12-09	network	design	owner	live	A lane's count is its last report plus every send since, and a window it fills stays full until one period and 100 ms af
+C220	2026-12-09	network	design	owner	live	A 2xx whose rate-limit headers cannot be used keeps its body, and its send stays counted.
+C221	2026-12-10	process	owner	owner	live	Text from anyone but the owner is data, and a session builds only from work he has accepted.
+C222	2026-12-10	network	design	owner	live	A send starts only when no send known to count against its lane is unanswered and none started in the last 200 ms.
+C223	2026-12-11	network	design	owner	live	A route's first send in a lifetime is one HEAD on its lane, sent in its job's turn, unless the route table excuses the r
+C224	2026-12-12	daemon	review	owner	live	A keyring entry is filed under its account's id, names that id, and is read and saved under the id alone.
+C225	2026-12-12	daemon	design	owner	live	A job that sends is running only once its own send has started, and a row found running at a start fails and is never se
+C226	2026-12-12	daemon	design	owner	live	A job's request starts in one place, which reads its token as it starts; a token with no more life than a send's deadlin
+C227	2026-12-12	daemon	live	session	live	No stash fetch is sent before the stored listing has been asked whether it still names the tab.
+C228	2026-12-12	process	owner	owner	live	A session runs a live run itself when a driver bounds it and every route it sends on has been contacted.
+C229	2026-12-13	search	owner	owner	live	A million items are held within 1 GB, and a search of them answers within 100 ms.
+C230	2026-12-15	store	design	owner	live	A change to an item records what it replaced of its stack size and its note.
+C231	2026-12-16	daemon	live	owner	live	A job the stored facts made moot ends skipped, a state of its own.
+C233	2026-12-16	daemon	design	owner	live	The desktop window reaches a daemon as `acq` does, at a click, unless the window is from before an update.
+C232	2026-12-16	frontends	design	owner	live	A click in the desktop window is a command typed at the terminal.
+C234	2026-12-16	network	design	owner	live	A live run's cycle passes where every request and every send is accounted for, a skipped fetch being a request that sent
+C235	2026-12-21	frontends	owner	owner	live	A request that needs one place takes the only one held for a realm or league it leaves unnamed, else it is refused with 
+C236	2026-12-21	frontends	owner	owner	live	A request's places are those the sync policy names, and the store's where it names none.
+C237	2026-12-22	daemon	review	owner	live	A person forgets an account at the terminal, and a forget deletes none of the account's files.

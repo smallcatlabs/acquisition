@@ -1,0 +1,9 @@
+2026-10-19 prompt written | brief (31, 2.61, 'over3:', 3) | build (138, 1.78, 'over3:', 4) | first round P1,P2,P3 per review [0.12, 1.46, 0.73] with P1/P2 0.64
+2026-11-09 C176: at most 3, a 4th the owner's | brief (2, 3.5, 'over3:', 1) | build (33, 1.55, 'over3:', 1) | first round P1,P2,P3 per review [0.21, 0.88, 0.61] with P1/P2 0.58
+2026-11-12 build 3, brief 2, spike's brief 1 | brief (21, 1.67, 'over3:', 0) | build (55, 1.55, 'over3:', 0) | first round P1,P2,P3 per review [0.09, 0.76, 1.04] with P1/P2 0.51
+2026-11-25 prompt: rule or removal, not smallest fix | brief (3, 1.67, 'over3:', 0) | build (4, 2, 'over3:', 0) | first round P1,P2,P3 per review [0, 1.25, 1.25] with P1/P2 0.75
+2026-11-27 brief 1 | brief (12, 1.17, 'over3:', 0) | build (20, 1.4, 'over3:', 0) | first round P1,P2,P3 per review [0.1, 1.2, 0.95] with P1/P2 0.5
+2026-11-29 a fix under its own issue is its own build | brief (12, 1, 'over3:', 0) | build (32, 1.66, 'over3:', 0) | first round P1,P2,P3 per review [0.09, 0.62, 0.69] with P1/P2 0.44
+2026-12-06  | brief (12, 1, 'over3:', 0) | build (26, 2.62, 'over3:', 4) | first round P1,P2,P3 per review [1.27, 2.27, 1.65] with P1/P2 0.92
+2026-12-10 prompt: who meets it; accepted cases listed | brief (26, 1, 'over3:', 0) | build (53, 1.74, 'over3:', 2) | first round P1,P2,P3 per review [0.34, 1.04, 1.64] with P1/P2 0.7
+2026-12-18  | brief (3, 1, 'over3:', 0) | build (23, 2.26, 'over3:', 3) | first round P1,P2,P3 per review [0.35, 1.39, 2.43] with P1/P2 0.7

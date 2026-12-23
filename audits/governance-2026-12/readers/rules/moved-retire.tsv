@@ -1,0 +1,15 @@
+commit	date	registry -/+	root docs -/+	skills -/+	rust comment -/+	rust code -/+	tools+hooks -/+	records -/+	other -/+	subject
+51f2e4f9b	2026-11-26	-4565/+2156	-0/+0	-0/+0	-0/+0	-0/+0	-2643/+4207	-0/+0	-0/+0	process: the seven rulings a hook, a gate stage or a workflo
+c40c4569d	2026-11-27	-7258/+2661	-0/+0	-0/+0	-2708/+10637	-0/+0	-73/+209	-0/+0	-0/+0	daemon: ten rulings retire to the tests that hold them (#340
+65fd28c8b	2026-11-27	-8140/+2931	-0/+0	-0/+0	-2137/+14807	-0/+0	-468/+1627	-0/+0	-0/+0	search: twelve rulings retire to the tests that hold them (#
+459dbba46	2026-11-27	-2405/+1686	-0/+0	-0/+0	-1458/+3486	-0/+0	-0/+0	-0/+0	-0/+0	trade: three rulings retire to the tests that hold them (#34
+69e509b7c	2026-11-27	-2249/+967	-0/+0	-0/+0	-991/+3847	-0/+0	-0/+0	-0/+0	-0/+0	pricing: four rulings retire to the tests that hold them (#3
+be4538534	2026-11-27	-3130/+1518	-0/+0	-0/+0	-3681/+8462	-0/+0	-0/+0	-0/+0	-0/+0	plans: five rulings retire to the tests that hold them (#345
+29a013137	2026-11-27	-5054/+1703	-0/+0	-0/+0	-1128/+7709	-0/+0	-0/+0	-0/+0	-0/+0	store: eight rulings retire to the tests that hold them (#34
+6e839064d	2026-11-27	-776/+328	-0/+0	-0/+0	-0/+1073	-0/+0	-0/+0	-0/+0	-0/+0	frontends: C163 retires to the list its walk reads (#345)
+6e37a5e4a	2026-11-27	-1501/+879	-0/+0	-0/+0	-408/+2807	-0/+0	-0/+0	-0/+0	-0/+0	network: C17 and C161 retire to the limiter's doc and the se
+c38e66e27	2026-12-06	-1287/+856	-186/+218	-1203/+683	-0/+0	-0/+0	-1526/+6827	-5794/+2963	-48/+59	road: the road is written by a tool as an order of issues, a
+7af715e0d	2026-12-10	-4713/+3984	-0/+0	-0/+0	-447/+1030	-0/+0	-0/+0	-0/+0	-0/+0	network: C18, C22, C26, C32 and C131 give way to C219 and C2
+b1ecb54ad	2026-12-10	-6032/+5649	-0/+0	-0/+0	-71/+818	-0/+0	-0/+0	-0/+0	-621/+1299	network: C21 retires to C222, and the words that claimed the
+75aec422e	2026-12-11	-7025/+6207	-0/+0	-0/+0	-0/+742	-0/+0	-107/+107	-0/+0	-0/+0	network: C20 retires to C223, and the rulings that named the
+total		-54135/+31525	-186/+218	-1203/+683	-13029/+55418	-0/+0	-4817/+12977	-5794/+2963	-669/+1358	

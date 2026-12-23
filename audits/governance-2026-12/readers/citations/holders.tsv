@@ -1,0 +1,182 @@
+id	file	kind	decided	pinned
+C1	AGENTS.md	edge or lexical check	2	`tools/arch-check.sh` (the edges). 
+C2	AGENTS.md	edge or lexical check	0	`tools/arch-check.sh` (check 5: no package but the daemon names the daemon). 
+C3	decisions/daemon.md	test	2	`acquisition-daemon/src/daemon/tests/idle.rs`, the `idle_verdict_` tests; `acquisition-verbs/tests/documents.rs` (`c51_a_job_names_its_account_picked_at_the_doo
+C4	AGENTS.md	test	0	`acquisition-protocol/tests/wire.rs`, `c85_every_request_variant_has_a_pinned_wire_shape`. 
+C7	decisions/daemon.md	test	1	`acquisition-daemon/src/daemon/tests/queue.rs`, `c7_params_read_back_from_list_status_and_the_restored_ledger_as_submitted`. 
+C8	decisions/daemon.md	test	0	`acquisition-cli/tests/watch_recovery.rs`. 
+C9	decisions/daemon.md	test	0	`acquisition-protocol/tests/wire.rs`. 
+C10	decisions/daemon.md	test	1	`acquisition-cli/tests/daemon_observe.rs`. 
+C11	decisions/frontends.md	test	2	`acquisition-cli/tests/seat_faults.rs`, the `c11_` test in `search_json.rs`. 
+C12	AGENTS.md	test	1	`acquisition-protocol/tests/wire.rs`. 
+C13	decisions/frontends.md	test	1	`acquisition-mcp/tests/plan_loop.rs`, `acquisition-mcp/tests/ggg_door.rs`. 
+C14	AGENTS.md	test	2	`acquisition-mcp/tests/ggg_door.rs`. 
+C15	AGENTS.md	edge or lexical check	1	`tools/arch-check.sh` (check 5 refuses a runtime in the store, the planner, the search, the protocol, the pacing crate and a window's rules, and reqwest outside
+C16	decisions/frontends.md	edge or lexical check+test	2	`tools/arch-check.sh` (the door grep); `acquisition-cli/tests/web.rs`: every page a golden of a verb's document, the state sentence by `c16_no_served_script_nam
+C18	decisions/network.md	test	0	the `acquisition-daemon/src/ratelimit/tests/spec.rs` tables, and its `c18_` tests; `acquisition-pacing/tests/sim/seeds.rs`, `every_seed_holds_and_the_batch_reac
+C22	decisions/network.md	nothing	1	nothing yet. 
+C24	decisions/network.md	test	2	`acquisition-daemon/src/daemon/tests/refresh.rs`, `rejected_refresh_grant_disables_further_refreshes_until_logout`, `a_cloudflare_block_on_the_token_route_is_no
+C25	decisions/network.md	test	2	`acquisition-daemon/src/daemon/tests/idle.rs`, `a_halted_daemon_with_only_waiting_jobs_is_idle`; `acquisition-daemon/src/daemon/tests/rails.rs`, `halted_daemon_
+C26	decisions/network.md	test	2	the wire table `c158_the_wire_table_through_the_door` in `acquisition-daemon/src/daemon/tests/dispatch.rs`, its rows `dispatcher_never_retries_403_or_503` (thre
+C27	decisions/daemon.md	test	1	`acquisition-client/tests/contract.rs`, `c85_a_subscriber_sees_the_disconnect_and_subscribes_and_snapshots_again_after_a_restart`; `acquisition-cli/tests/provid
+C28	decisions/store.md	edge or lexical check	1	`tools/arch-check.sh` (check 5: the store links no member and no HTTP client; the daemon never names the intent API). 
+C30	decisions/store.md	test	1	`acquisition-store/unit/tests/lib.rs`, `an_item_without_an_id_is_malformed_and_poisons_nothing`. 
+C31	decisions/daemon.md	test	2	`acquisition-daemon/src/ratelimit/tests/spec.rs`, `account_rules_are_paced_per_account`. 
+C32	decisions/network.md	test	1	`acquisition-daemon/src/ratelimit/tests/spec.rs`, `a_declared_policyless_route_accepts_a_headerless_2xx_and_nothing_else_does`; `acquisition-daemon/src/daemon/t
+C33	decisions/network.md	test	0	the `acquisition-daemon/src/ratelimit/tests/spec.rs` tables; `acquisition-pacing/tests/sim/seeds.rs`, `every_seed_holds_and_the_batch_reaches_every_state`; `acq
+C34	AGENTS.md	edge or lexical check	1	`tools/arch-check.sh` (the daemon, the protocol and the client never name the intent API). 
+C35	AGENTS.md	test	2	the `c35_` tests in `annotations.rs`. 
+C38	AGENTS.md	test	2	`acquisition-cli/tests/apply_loop.rs`, `acquisition-cli/tests/plan_json.rs`. 
+C39	decisions/plans.md	edge or lexical check+test	1	`tools/arch-check.sh` (the edges are refused), `acquisition-store/unit/tests/snapshot.rs`. 
+C40	decisions/plans.md	test	2	`acquisition-daemon/src/daemon/tests/quote.rs`, `quote_projects_per_scope_reserves_nothing_and_names_what_it_cannot_see`; `acquisition-plan/src/lib.rs`, `with_q
+C41	decisions/plans.md	edge or lexical check+test	0	`tools/arch-check.sh` (the store links no HTTP), `acquisition-mcp/tests/plan_loop.rs` (offline paths raise no daemon). 
+C42	decisions/plans.md	test	1	the apply rows of `c127_admission_through_the_door` in `acquisition-daemon/src/daemon/tests/queue.rs` (the rows named "apply of" and "an apply's budget"); `acqu
+C43	decisions/plans.md	test	0	`acquisition-daemon/src/daemon/tests/parents.rs`, `apply_fans_out_exactly_its_tuples_and_records_through_the_store`; `acquisition-cli/tests/apply_loop.rs`. 
+C44	decisions/plans.md	test	1	`acquisition-cli/tests/plan_json.rs`; fact drift and the selection plan: `acquisition-plan/unit/tests/lib.rs`, the `c44_` tests. 
+C46	AGENTS.md	edge or lexical check+test	2	`tools/arch-check.sh` (the frontend door grep: no frontend opens a store, picks an account or compiles a plan itself), `acquisition-verbs/tests/`, `acquisition-
+C47	AGENTS.md	lint+test	2	the `unwrap_used` lints in the store, plan, protocol, search and pacing crates' `lib.rs`. 
+C48	AGENTS.md	edge or lexical check+test	1	`tools/arch-check.sh` (check 5: rusqlite linked by the store alone, a crate's tests aside, and libsqlite3-sys by rusqlite alone); the cache is a stance. 
+C50	decisions/daemon.md	test	2	`acquisition-daemon/src/daemon/tests/login.rs`, `a_login_whose_profile_fetch_fails_fails_whole`; `queue.rs`, `c50_a_lost_logins_profile_fetch_fails_at_restore_a
+C51	decisions/daemon.md	test	1	`acquisition-client/tests/contract.rs`; the job's clause by `acquisition-verbs/tests/documents.rs` (`c51_a_job_names_its_account_picked_at_the_door`) and `acqui
+C52	decisions/frontends.md	test	1	`acquisition-mcp/tests/plan_loop.rs` (create-only compare-and-swap), `acquisition-mcp/tests/pricing_tools.rs`. 
+C53	decisions/frontends.md	test	2	the `c53_` tests, the lowest in `acquisition-store/unit/tests/age.rs`; `acquisition-cli/tests/seat_faults.rs` (`describe_is_an_index_that_names_every_entry_and_
+C55	decisions/store.md	test	0	`acquisition-cli/tests/characters_wire.rs`. 
+C58	decisions/store.md	test	1	`acquisition-cli/tests/realm_wire.rs`. 
+C59	decisions/store.md	test	2	`acquisition-protocol/src/realm.rs`, `acceptance_is_per_family_as_documented`; `acquisition-daemon/src/daemon/tests/sessions.rs`, `realm_is_a_segment_before_lea
+C61	decisions/store.md	test	2	`acquisition-plan/unit/tests/lib.rs`, `deleted_expired_and_league_less_characters_are_skipped_never_fetched`. 
+C63	decisions/store.md	nothing	1	nothing yet. 
+C64	decisions/pricing.md	test	1	`acquisition-cli/tests/price_story.rs`. 
+C65	decisions/pricing.md	test	2	the `c65_` tests in `acquisition-store/unit/tests/annotations.rs`. 
+C66	decisions/pricing.md	test	1	the `c66_` tests in `acquisition-store/unit/tests/annotations.rs` and `acquisition-plan/unit/tests/lib.rs`. 
+C67	decisions/pricing.md	test	0	the `c67_` tests in `acquisition-plan/unit/tests/price.rs`. 
+C68	decisions/pricing.md	test	0	the `c68_` tests. 
+C71	decisions/pricing.md	nothing	0	nothing yet. 
+C72	decisions/pricing.md	test	1	the `c72_` tests in `acquisition-plan/unit/tests/shop.rs`. 
+C73	decisions/pricing.md	nothing	0	nothing yet. 
+C74	decisions/pricing.md	test	0	the `c74_` tests in `acquisition-plan/unit/tests/shop.rs` and `acquisition-cli/tests/price_story.rs`. 
+C75	decisions/pricing.md	nothing	0	nothing yet. 
+C78	decisions/pricing.md	test	0	`acquisition-plan/unit/tests/price.rs`, `c78_a_write_returns_the_prior_value_so_a_hand_can_undo_it`. 
+C79	AGENTS.md	nothing	2	nothing yet. 
+C82	decisions/daemon.md	other tool+test	1	`acquisition-client/src/locator.rs`, the `c82_` test; `tools/release-smoke.sh`. 
+C83	decisions/daemon.md	test	1	`acquisition-cli/tests/world.rs`, the `c83_` tests. 
+C84	decisions/daemon.md	test	2	the `c84_` tests in `daemon_observe.rs` and, for what the MCP adds, `acquisition-mcp/tests/daemon_status.rs`. 
+C85	decisions/daemon.md	test	2	the `c85_` tests in `acquisition-protocol/tests/wire.rs` and `acquisition-client/tests/contract.rs`. 
+C87	decisions/network.md	test	2	`acquisition-daemon/src/daemon/tests/bearer.rs`, the `rejected_access_token_` tests. 
+C88	decisions/network.md	other tool+test	1	the `c88_` tests in `provider_default.rs`, the CLI's and the MCP's; `tools/release-smoke.sh` (a released build's defaults). 
+C89	decisions/search.md	edge or lexical check	0	`tools/arch-check.sh` (the edges). 
+C97	decisions/search.md	test	0	`acquisition-search/tests/counts.rs`, `acquisition-search/tests/rows.rs`. 
+C98	decisions/search.md	test	1	`acquisition-search/tests/answer.rs` (the held corpus: `c98_the_holder_reuses_one_corpus_while_its_basis_and_scope_hold`); `acquisition-search/tests/kept.rs` an
+C99	decisions/trade.md	test	2	`acquisition-search/tests/trade_translate.rs`. 
+C100	decisions/search.md	test	2	`acquisition-search/tests/rows.rs`, `acquisition-search/tests/next.rs`. 
+C101	decisions/search.md	test	1	`acquisition-search/tests/percentile.rs`, `acquisition-search/tests/sockets.rs` (`c101_an_abyssal_socket_is_asked_by_its_word_over_the_item_and_in_a_group`), `a
+C102	decisions/search.md	test	1	`acquisition-search/tests/refusal.rs`, `acquisition-search/tests/acceptance.rs`. 
+C103	decisions/search.md	test	0	`acquisition-search/tests/derive.rs`. 
+C106	decisions/search.md	test	2	`acquisition-search/tests/class.rs`, `acquisition-search/tests/category.rs`. 
+C107	decisions/search.md	test	1	`acquisition-search/tests/acceptance.rs`. 
+C108	decisions/store.md	test	1	the tests in `acquisition-store/unit/tests/corpus.rs` and `acquisition-store/unit/tests/digest.rs`. 
+C110	AGENTS.md	nothing	1	nothing yet. 
+C111	decisions/plans.md	test	2	`acquisition-cli/tests/seat_faults.rs`, `acquisition-mcp/tests/plan_loop.rs`; by response: `acquisition-plan/unit/tests/lib.rs`, `c111_a_selection_sends_what_wa
+C112	decisions/daemon.md	test	0	`acquisition-cli/tests/world.rs`. 
+C113	decisions/trade.md	test	2	`acquisition-search/tests/trade_decode.rs`, `acquisition-search/tests/trade_translate.rs`. 
+C114	decisions/trade.md	test	0	`acquisition-search/tests/properties.rs`. 
+C115	decisions/frontends.md	test	2	`acquisition-search/tests/answer.rs`, `acquisition-cli/tests/search_json.rs`, `acquisition-mcp/tests/search_tools.rs`. 
+C116	decisions/frontends.md	test	2	`acquisition-cli/tests/no_ids.rs` (any letter with digits). 
+C117	decisions/search.md	test	2	`acquisition-plan/unit/tests/site.rs`, `acquisition-search/tests/seat_faults.rs`, `acquisition-cli/tests/seat_faults.rs`. 
+C120	AGENTS.md	nothing	1	nothing yet. 
+C121	decisions/frontends.md	test	2	`acquisition-verbs/tests/documents.rs` (the account's tests, one per refusal), `acquisition-mcp/tests/tool_refusals.rs` (`a_tool_refusal_is_`) and the daemon's 
+C122	AGENTS.md	edge or lexical check+test	2	`tools/arch-check.sh`, `.config/nextest.toml`, `acquisition-client/tests/harness/mod.rs`. 
+C123	decisions/daemon.md	test	0	`acquisition-daemon/src/mockggg.rs`, `every_fixture_item_`; `acquisition-cli/tests/goldens/journey/a_first_session.txt` and its twin `acquisition-mcp/tests/jour
+C124	decisions/store.md	test	2	the `c124_` tests under `acquisition-store/unit/tests/`; the two examples, `acquisition-store/examples/export-items.rs` and `acquisition-plan/examples/redact-pr
+C127	decisions/daemon.md	test	2	`acquisition-daemon/src/daemon/tests/queue.rs`, the `c127_` tests. 
+C128	decisions/network.md	test	0	`acquisition-daemon/src/ratelimit/tests/spec.rs`, `c128_a_bearer_goes_only_to_the_api_origin_and_nothing_reaches_either_server`. 
+C129	decisions/network.md	test	2	the wire table `c158_the_wire_table_through_the_door` in `acquisition-daemon/src/daemon/tests/dispatch.rs`, its rows `a_cloudflare_block_admits_nothing_and_surv
+C130	decisions/network.md	test	1	`acquisition-daemon/src/ratelimit/tests/spec.rs`, `a_3xx_is_one_send_one_journal_line_and_no_second_request`; `acquisition-daemon/src/daemon/tests/`: the wire t
+C131	decisions/network.md	test	0	`acquisition-daemon/src/daemon/tests/refresh.rs`, `a_headerless_token_2xx_installs_its_tokens_and_holds_the_route`. 
+C132	decisions/daemon.md	test	1	`acquisition-store/unit/tests/world.rs`, `c83_the_lock_path_reads_no_environment`; `acquisition-cli/tests/world.rs`, the `c83_c31_` test. 
+C133	decisions/daemon.md	test	2	`exit.rs`. 
+C134	decisions/daemon.md	test	2	`exit.rs`, `a_fault_marker_fails_its_job_once`, `a_listener_error_is_served_through`. 
+C135	decisions/daemon.md	test	1	`acquisition-daemon/src/daemon/tests/refresh.rs`, `a_restored_session_sends_no_refresh_before_expiry`. 
+C136	decisions/daemon.md	test	1	`acquisition-daemon/src/daemon/tests/queue.rs`, the admission table's row `c136_a_client_submit_as_the_daemon_is_refused_and_sends_nothing`. 
+C137	decisions/daemon.md	test	2	the `c137_` tests: the client's in `acquisition-client/tests/contract.rs`, the store's under `acquisition-store/unit/tests/` (the annotation file's open, the fa
+C138	decisions/frontends.md	test	2	`acquisition-cli/tests/web.rs`; `acquisition-loopback/tests/listener.rs`, `c138_the_guard_refuses_another_host_origin_or_a_path_without_the_token`. 
+C139	decisions/frontends.md	edge or lexical check+test	1	`acquisition-cli/tests/web.rs`, `tools/arch-check.sh` (the edges and the door grep). 
+C140	decisions/frontends.md	test	0	`acquisition-search/tests/rows.rs`, `acquisition-cli/tests/web.rs`. 
+C143	decisions/frontends.md	test	2	`acquisition-search/tests/explain.rs`, `acquisition-mcp/tests/harness/mod.rs` (`c143_a_text_speaks_no_frontend`, every text the MCP tests meet). 
+C144	decisions/daemon.md	test	2	the `c144_` tests in the daemon, store, protocol, CLI. 
+C146	decisions/frontends.md	test	2	`acquisition-cli/src/` (`c146_`, `c53_price_status_opens_with_one_line_and_ends_with_the_next_action`), `acquisition-plan/unit/tests/shop.rs` (`c74_the_link_cod
+C147	decisions/daemon.md	test	1	the `c147_` tests. 
+C148	decisions/daemon.md	test	2	`acquisition-daemon/src/daemon/tests/credentials.rs`, the `c148_` tests. 
+C149	decisions/frontends.md	test	2	`acquisition-verbs/tests/documents.rs` (`c149_every_document_a_verb_returns_is_one_json_object`), `acquisition-cli/tests/store_answers.rs` (`c149_every_json_ans
+C150	decisions/network.md	nothing	0	nothing yet. 
+C151	decisions/store.md	test	2	the `c151_` tests in `acquisition-store/unit/tests/annotations.rs`, under `acquisition-plan/unit/tests/` and in `acquisition-cli/src/price_cmd.rs`. 
+C153	AGENTS.md	nothing	2	nothing yet. 
+C154	AGENTS.md	nothing	2	nothing yet. 
+C155	decisions/ci.md	nothing	0	nothing yet. 
+C156	decisions/frontends.md	test	2	`acquisition-search/tests/answer.rs` (`a_printed_word_is_quoted_for_the_declared_shell`, over its table of shell words), `acquisition-cli/tests/error_kind.rs` (
+C157	decisions/daemon.md	test	1	`c157_the_door_is_a_table_of_event_scripts` in `acquisition-client/src/door.rs` (the `Door` table) and `c157_the_lifecycle_is_a_table_of_event_scripts` in `acqu
+C158	decisions/daemon.md	edge or lexical check+test	2	`c158_the_wire_table_through_the_door` and `c158_a_blocking_task_holds_the_clock_until_the_runtime_observes_its_end` in `acquisition-daemon/src/daemon/tests/dis
+C159	decisions/network.md	edge or lexical check+test	1	`head_exempt` in `acquisition-daemon/src/daemon/tests/harness.rs`'s wire oracle; check 11 of `tools/arch-check.sh` and its breakers. 
+C162	decisions/frontends.md	test	1	`acquisition-store/unit/tests/coverage.rs`, the `c162_` tests. 
+C164	decisions/daemon.md	test	2	`acquisition-daemon/src/daemon/tests/queue.rs`, `c164_a_stash_job_for_a_tab_the_stored_listing_does_not_name_is_refused_and_sends_nothing` and `c164_a_refused_s
+C167	decisions/store.md	test	2	the `c167_` tests in `acquisition-store/unit/tests/annotations.rs` (the file, the kind, the one-transaction list) and in `acquisition-verbs/tests/documents.rs` 
+C168	decisions/frontends.md	test	1	the `c168_` tests in `acquisition-cli/tests/web.rs` (`c168_a_page_writes_a_saved_search_as_the_verbs_write_it`, `c168_a_stale_page_is_refused_and_offered_the_wr
+C169	decisions/network.md	edge or lexical check	1	`tools/arch-check.sh` check 5 (`tls_is` and the source grep after it) and their cases in `tools/arch-check-breakers.sh`. 
+C170	decisions/process.md	nothing	2	nothing yet. 
+C171	decisions/process.md	nothing	2	nothing yet. 
+C172	decisions/process.md	nothing	2	nothing yet. 
+C173	decisions/process.md	nothing	1	nothing yet. 
+C174	decisions/process.md	nothing	2	nothing yet. 
+C175	decisions/process.md	nothing	2	nothing yet. 
+C176	decisions/process.md	nothing	2	nothing yet. 
+C177	decisions/process.md	nothing	2	nothing yet. 
+C178	decisions/process.md	hook	1	`tools/githooks-breakers.sh` (a close that names no saved review and no reason is refused); `tools/docs-check-breakers.sh` (a closed step's brief or review left
+C179	decisions/process.md	nothing	2	nothing yet. 
+C180	decisions/process.md	other tool	1	`tools/road.py` (`check`, which `tools/docs-check.sh` runs); `tools/docs-check-breakers.sh`. 
+C181	decisions/process.md	nothing	0	nothing yet. 
+C182	decisions/process.md	nothing	2	nothing yet. 
+C183	decisions/process.md	nothing	2	nothing yet. 
+C185	decisions/process.md	nothing	2	nothing yet. 
+C187	decisions/frontends.md	test	2	`acquisition-cli/tests/browser.rs`, `the_count_beside_the_button_follows_its_own_form`, `two_stat_groups_one_weighted_are_made_edited_and_run_from_the_page`, `a
+C189	decisions/process.md	nothing	2	nothing yet. 
+C190	decisions/network.md	test	2	the `c190:` rows of the wire table `c158_the_wire_table_through_the_door` in `acquisition-daemon/src/daemon/tests/dispatch.rs`; `acquisition-daemon/src/tests/la
+C191	decisions/frontends.md	nothing	2	nothing yet. 
+C192	decisions/process.md	nothing	2	nothing yet. 
+C193	decisions/store.md	edge or lexical check+test	2	`tools/arch-check.sh` (the door grep: no frontend's source names the facts' writer); `acquisition-verbs/tests/daemon.rs`, `c193_the_facts_are_read_made_migrated
+C194	decisions/store.md	test	1	the `c194_` tests in `acquisition-store/unit/tests/annotations.rs` and `acquisition-verbs/tests/documents.rs`. 
+C195	decisions/trade.md	test	2	`acquisition-search/tests/trade_decode.rs`, `c195_a_composed_link_decodes_to_its_query_realm_and_league`; `acquisition-search/tests/trade_translate.rs`, `c195_a
+C201	decisions/store.md	test	2	`acquisition-daemon/src/daemon/tests/refresh.rs`, `c201_a_renamed_account_keeps_its_history` (a rename's rehearsal); `acquisition-verbs/tests/daemon.rs`, `c201_
+C202	decisions/frontends.md	nothing+test	1	`acquisition-desktop/tests/login.rs`, `a_window_over_two_accounts_with_none_named_stands_in_the_one_that_signs_in`; the rest: nothing yet. 
+C203	decisions/process.md	nothing	0	nothing yet. 
+C204	decisions/search.md	test	0	`acquisition-search/tests/answer.rs`, `c204_a_scope_of_places_answers_what_their_terms_select_before_the_query`. 
+C205	decisions/network.md	test	0	`acquisition-daemon/src/daemon/tests/login.rs`, `c205_a_run_against_the_mock_is_issued_one_session_and_keeps_it_out_of_every_file`; `acquisition-daemon/src/rate
+C206	decisions/frontends.md	test	2	`acquisition-window/src/kept.rs`, `c206_`. 
+C207	decisions/frontends.md	edge or lexical check+test	1	`acquisition-loopback/tests/listener.rs`, `c138_the_guard_refuses_another_host_origin_or_a_path_without_the_token`; `tools/arch-check.sh` (the edges). 
+C208	decisions/frontends.md	edge or lexical check	0	`tools/arch-check.sh` (the edges, the door grep and the clock grep). 
+C209	decisions/frontends.md	test	0	`acquisition-window/tests/fold.rs` (`the_form_is_the_captures_filters_and_each_means_what_the_translation_writes`). 
+C210	decisions/daemon.md	test	0	`acquisition-client/tests/contract.rs`, `c85_error_kinds_classify_the_domain_failures_a_client_can_stage` (a name is `unknown_account`, an id is served); `acqui
+C211	decisions/network.md	test	0	`acquisition-daemon/src/daemon/tests/refresh.rs`, the `c211_` tests (a wait and a closed route across a rename and a restart); `acquisition-daemon/src/daemon/te
+C212	decisions/store.md	test	0	`acquisition-store/unit/tests/derived.rs`; `acquisition-search/tests/kept.rs` (the search's key and its misses). 
+C213	decisions/frontends.md	edge or lexical check	2	`tools/arch-check.sh` (check 5: mimalloc linked by the three programs alone; check 18: one declaration in each, none elsewhere). 
+C215	decisions/search.md	test	0	`acquisition-search/tests/language.rs` (`c215_`, the language's table and the generated trees), `acquisition-search/tests/pseudo.rs` (`c215_`). 
+C216	decisions/network.md	test	2	`acquisition-daemon/src/tests/ladder.rs`, `c216_the_table_of_what_a_trials_answer_does_to_each_kind_of_closure`, `a_trial_goes_alone_in_its_closures_scope` and 
+C217	decisions/network.md	test	0	the `c217_` tests in `acquisition-daemon/src/tests/ladder.rs` and in `acquisition-daemon/src/daemon/tests/dispatch.rs`; `acquisition-daemon/src/daemon/tests/idl
+C218	decisions/network.md	other tool+test	1	`acquisition-daemon/src/daemon/tests/rails.rs`, `c218_a_429_or_a_block_meets_the_ceiling`; `tools/preflight-breakers.sh` (each form of a journal line the driver
+C219	decisions/network.md	test	1	`acquisition-daemon/src/ratelimit/tests/spec.rs`, `pacing_table` and the `c219_` tests; `acquisition-pacing/tests/sim/seeds.rs`, `every_seed_holds_and_the_batch
+C220	decisions/network.md	test	1	`acquisition-daemon/src/ratelimit/tests/spec.rs`, `c220_a_2xx_with_unusable_headers_keeps_its_body_and_names_its_failure`; `acquisition-daemon/src/daemon/tests/
+C221	decisions/process.md	nothing	0	nothing yet. 
+C222	decisions/network.md	test	2	the `c222_` tests in `acquisition-daemon/src/ratelimit/tests/spec.rs` and `acquisition-daemon/src/daemon/tests/bearer.rs`; `acquisition-daemon/src/daemon/tests/
+C223	decisions/network.md	test	1	`assert_wire_contract` in `acquisition-daemon/src/daemon/tests/harness.rs`, over every journal; the `c223_` tests in `acquisition-daemon/src/ratelimit/tests/spe
+C224	decisions/daemon.md	test	0	`acquisition-daemon/src/daemon/tests/`, the `c224_` tests and `c210_two_accounts_under_one_name_each_send_as_themselves`; `acquisition-daemon/src/auth.rs`, `c22
+C225	decisions/daemon.md	test	0	the `c225_` tests in `acquisition-daemon/src/daemon/tests/dispatch.rs`, `acquisition-daemon/src/daemon/tests/queue.rs` and `acquisition-daemon/src/ratelimit/tes
+C226	decisions/daemon.md	test	1	the `c226_` tests in `acquisition-daemon/src/daemon/tests/dispatch.rs` and `acquisition-daemon/src/daemon/tests/bearer.rs`. 
+C227	decisions/daemon.md	test	2	`acquisition-daemon/src/daemon/tests/queue.rs`, the `c227_` tests. 
+C228	decisions/process.md	other tool	2	`tools/tracer-rung-breakers.sh` (a cycle past the stated bound starts no daemon, and a live run with no terminal and no bound is refused). 
+C229	decisions/search.md	nothing	1	nothing yet. 
+C230	decisions/store.md	test	0	`acquisition-store/unit/tests/lib.rs`, `c230_a_change_records_what_it_replaced_and_a_backup_keeps_it` and `c230_a_file_at_the_released_format_migrates_unrecorde
+C231	decisions/daemon.md	test	0	`acquisition-protocol/tests/wire.rs`, `c231_the_job_states_are_pinned_and_a_tally_without_skipped_is_unchanged`; `acquisition-daemon/src/daemon/tests/queue.rs`,
+C232	decisions/frontends.md	test	2	`crates/acquisition-desktop/tests/update.rs`, `update_answers_its_round_and_readings_come_to_its_end` and `a_window_never_clicked_reaches_no_daemon`; `crates/ac
+C233	decisions/daemon.md	test	1	`crates/acquisition-verbs/tests/daemon.rs`, `a_window_from_before_an_update_replaces_nothing`, `a_daemon_exits_idle_while_a_window_that_watches_nothing_is_read`
+C234	decisions/network.md	other tool+test	2	`tools/tracer-rung-breakers.sh` (a run that skipped in two cycles passes naming each; every stash fetch skipped passes with no stash HEAD; a ceiling one too hig
+C235	decisions/frontends.md	test	2	`acquisition-plan/unit/tests/place.rs`, `c235_only_what_is_unnamed_is_resolved_over_what_is_held`; `acquisition-verbs/tests/documents.rs`, `c235_a_place_no_requ
+C236	decisions/frontends.md	test	2	`acquisition-plan/unit/tests/place.rs`, `c235_only_what_is_unnamed_is_resolved_over_what_is_held` and `c236_a_target_is_read_where_the_facts_hold_it_whatever_th
+C237	decisions/daemon.md	test	0	`acquisition-store/unit/tests/index.rs`, `c237_a_forget_unlists_one_account_and_a_login_lists_it_over_its_own_file` and `c201_two_accounts_never_share_a_facts_f

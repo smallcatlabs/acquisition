@@ -1,0 +1,37 @@
+COMMITS, weighted share % +- 95% half-width
+                             A          B          E          T          C          P          R        A+B
+W34-W37 (to 09-13)      7 +- 8    18 +-11     9 +- 9     4 +- 8     5 +- 8    44 +-13    12 +-10    26 +-11
+W38-W41 (to 10-11)      9 +- 8    12 +- 9     2 +- 6     2 +- 7     2 +- 6    54 +-12    20 +-10    20 +-10
+W42-W45 (to 11-08)      6 +- 8    24 +-12     1 +- 6    12 +-10     4 +- 8    52 +-13     0 +- 6    31 +-12
+W46-W49 (to 12-06)      8 +- 8     9 +- 8     5 +- 7    10 +- 8     6 +- 8    53 +-12    10 +- 9    17 +- 9
+W50-W52 (to 12-22)      6 +- 9     9 +-10     0 +- 6     0 +- 6     6 +- 8    68 +-14    12 +-11    15 +-11
+all                     7 +- 4    15 +- 5     3 +- 3     7 +- 4     5 +- 4    55 +- 7     8 +- 4    23 +- 6
+
+path class (rows) against hand label (columns), counts
+comment-only   A   0  B   1  E   2  T   0  C   0  P   3  R   1
+empty          A   0  B   0  E   0  T   0  C   0  P   2  R   0
+manifest       A   0  B   1  E   0  T   0  C   1  P   0  R   0
+product        A  24  B  45  E   9  T   1  C   0  P   0  R   0
+record         A   0  B   0  E   0  T   0  C   0  P  74  R   8
+research       A   0  B   0  E   0  T   0  C   0  P  16  R  18
+rules          A   0  B   0  E   0  T   0  C   1  P  65  R   3
+test           A   1  B   1  E   0  T  18  C   0  P   2  R   0
+tools          A   0  B   0  E   0  T   0  C  15  P   3  R   5
+userdoc        A   0  B   0  E   0  T   0  C   0  P   3  R   0
+
+unlabelled [] labels unused set()
+STEPS by class per week
+2026-W46 40 A  4  B 11  E  4  T  5  C  7  P  9
+2026-W47 23 A 11  B  8  E  1  T  1  C  1  P  1
+2026-W48 47 A 14  B  9  E  5  T  6  C  3  P 10
+2026-W49 32 A  8  B  9  E  4  T  1  C  3  P  7
+2026-W50 45 A 10  B 22  E  6  T  2  C  2  P  3
+2026-W51 26 A  4  B  9  E  5  T  3  C  3  P  2
+2026-W52 29 A  8  B  6  E  1  T  5  C  5  P  4
+all     242 {'A': 59, 'P': 36, 'T': 23, 'C': 24, 'B': 74, 'E': 26}
+A median hours 1.2 median commits 12
+B median hours 1.0 median commits 7
+E median hours 0.7 median commits 7
+T median hours 0.0 median commits 2
+C median hours 0.7 median commits 5
+P median hours 0.2 median commits 5

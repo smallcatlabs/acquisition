@@ -1,0 +1,20 @@
+week_end   builder closer answerer | parts of builder
+2026-08-23   42856   42623   42623 |  entry=0 readme=9395 context=11516 live=21712 testing=0 moduledoc=233  closer: readme=9395 context=11516 live=21712 testing=0
+2026-08-30  109000  108767  108767 |  entry=2944 readme=19742 context=33970 live=39825 testing=12286 moduledoc=233  closer: readme=19742 context=33970 live=39825 testing=12286
+2026-09-06   81657   96141   46884 |  entry=5212 readme=27950 context=13722 rulings=6279 testing=12653 slice=0 moduledoc=15841  closer: readme=27950 context=13722 skill=3395 slice=45862
+2026-09-13  109975   68233   71326 |  entry=7654 readme=14165 context=15352 rulings=14251 testing=14548 slice=27189 moduledoc=16816  closer: readme=14165 context=15352 skill=3873 slice=27189
+2026-09-20  106300   36771   72051 |  entry=6472 readme=11027 context=15997 rulings=14251 testing=14548 slice=27189 moduledoc=16816  closer: readme=11027 context=15997 skill=3275 slice=0
+2026-09-27  106909   59609   73582 |  entry=6897 readme=11211 context=15997 rulings=14251 testing=14548 slice=27189 moduledoc=16816  closer: readme=11211 context=15997 skill=3743 slice=21761
+2026-10-04  106909   59414   73582 |  entry=6897 readme=11211 context=15997 rulings=14251 testing=14548 slice=27189 moduledoc=16816  closer: readme=11211 context=15997 skill=3743 slice=21566
+2026-10-11  108506   60987   76709 |  entry=7144 readme=11413 context=17145 rulings=14251 testing=14548 slice=27189 moduledoc=16816  closer: readme=11413 context=17145 skill=3935 slice=21350
+2026-10-18  110211   53469   85596 |  entry=8409 readme=10542 context=18253 rulings=14895 testing=14107 slice=27189 moduledoc=16816  closer: readme=10542 context=18253 skill=4393 slice=11872
+2026-10-25   73342   42538   72205 |  entry=15246 road=19935 rulings=18590 checklist=2873 process=0 brief=7655 moduledoc=9043  closer: process=0 road=19935 close=2735 review=0 template=4622
+2026-11-01  102836   61873   82361 |  entry=16527 road=36494 rulings=26698 checklist=5093 process=0 brief=11898 moduledoc=6126  closer: process=0 road=36494 close=2568 review=0 template=6284
+2026-11-08  127703   83048   93837 |  entry=16617 road=57579 rulings=32421 checklist=5413 process=0 brief=9547 moduledoc=6126  closer: process=0 road=57579 close=2568 review=0 template=6284
+2026-11-15   85591   50256   98370 |  entry=20365 road=4950 rulings=30753 checklist=5413 process=11005 brief=6949 moduledoc=6156  closer: process=11005 road=4950 close=4580 review=3950 template=5406
+2026-11-22   88263   52405  100083 |  entry=20789 road=5102 rulings=30753 checklist=5349 process=12381 brief=7749 moduledoc=6140  closer: process=12381 road=5102 close=4777 review=3950 template=5406
+2026-11-29   81203   56980  112081 |  entry=22418 process1=6564 pack=32581 brief=7223 road=5978 moduledoc=6439  closer: process=14910 road=5978 close=4160 review=4014 template=5500
+2026-12-06   81594   52311  114230 |  entry=22702 process1=6629 pack=37679 brief=7044 moduledoc=7540  closer: process=15329 road=774 close=4246 review=4014 template=5246
+2026-12-13   91197   54863  118893 |  entry=23948 process1=7324 pack=45305 brief=6909 moduledoc=7711  closer: process=16702 road=707 close=4246 review=4014 template=5246
+2026-12-20   92351   55069  119486 |  entry=23948 process1=7324 pack=45527 brief=7841 moduledoc=7711  closer: process=16702 road=715 close=4246 review=4014 template=5444
+2026-12-27   94196   57104  125052 |  entry=24456 process1=7660 pack=47677 brief=6839 moduledoc=7564  closer: process=17672 road=631 close=4904 review=3951 template=5490

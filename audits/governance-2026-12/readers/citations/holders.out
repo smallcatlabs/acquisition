@@ -1,0 +1,5 @@
+181 Counter({'test': 121, 'nothing': 31, 'edge or lexical check+test': 11, 'edge or lexical check': 9, 'other tool+test': 4, 'other tool': 2, 'lint+test': 1, 'hook': 1, 'nothing+test': 1})
+nothing, by area Counter({'decisions/process.md': 17, 'AGENTS.md': 5, 'decisions/pricing.md': 3, 'decisions/network.md': 2, 'decisions/frontends.md': 2, 'decisions/store.md': 1, 'decisions/ci.md': 1, 'decisions/search.md': 1})
+nothing x coding Counter({'2': 17, '0': 8, '1': 6}) | test-held x coding Counter({'2': 61, '1': 44, '0': 33})
+nothing: ['C22', 'C63', 'C71', 'C73', 'C75', 'C79', 'C110', 'C120', 'C150', 'C153', 'C154', 'C155', 'C170', 'C171', 'C172', 'C173', 'C174', 'C175', 'C176', 'C177', 'C179', 'C181', 'C182', 'C183', 'C185', 'C189', 'C191', 'C192', 'C202', 'C203', 'C221', 'C229']
+other: []

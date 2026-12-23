@@ -1,0 +1,30 @@
+date	change	began_with	evidence
+2026-09-09	the daemon becomes its own program	answer	e323aed42 "The owner's three answers"
+2026-10-11	relicense, then the Rust tree becomes the repository	unclear	401a1ea97, e7b813b89
+2026-10-19	the seven-audit assessment after the alpha, and the phases it ordered	owner	a987d02fc "the owner asked for a considered reading"
+2026-10-25	read-only pages pulled ahead of the league	owner	audits/meta-2026-11/reports/owner-interface.md lists it among his departures
+2026-10-26	the blank-slate read	owner	3249c5ad7 "The blank-slate read the owner asked for"
+2026-10-29	the test-shape group	owner	roadmap/TEST-SHAPE.md "The owner's question"
+2026-10-31	#146, then the time seam	owner	ba2b2660c
+2026-11-09	the governance audit, C170 to C185	owner	audits/governance-2026-11/README.md "I suspect it has accumulated some cruft"
+2026-11-11	the main account backed out, the account a required parameter	owner	#246, 69602ff14
+2026-11-18	removals looked for at step 6.5's end, cuts 1 to 5	owner	#293
+2026-11-24	the whole-project review	owner	945143997
+2026-11-25	the review of the method	owner	40604e6eb
+2026-11-26	the audit of what is read	owner	9cdfd33d6
+2026-11-27	the census of rulings that would not enter today, and the shedding	owner	e82f3253c
+2026-11-27	the desktop prototype	owner	bf92b425d "I would like to start the GUI prototype"
+2026-11-28	the desktop window ahead of the programme's rest	answer	#370
+2026-12-02	hindsight: the search's kept form, the plan's order	unclear	63280e29e; the lead was given full authority on the branch
+2026-12-05	a simpler daemon, investigated, not built	owner	28b0c3fae
+2026-12-06	the store as the door, investigated, not built	unclear	8fea6c3e6
+2026-12-06	the governance investigation	owner	audits/governance-2026-12/README.md
+2026-12-06	the road becomes issue numbers	session	the same record, "What the session chose"
+2026-12-08	the lanes: the sending rules rebuilt	unclear	9bf4734ce
+2026-12-11	the build decides its world, the actor rules go	answer	#458
+2026-12-11	the audit of agent-facing text	owner	17c030bca
+2026-12-12	a million items is the goal	answer	#202
+2026-12-15	the pages retire once the window refreshes	answer	#302, #582
+2026-12-17	the test-cost questions	unclear	#591 to #600
+2026-12-22	a wire change always waits	session	#616, bdabdfbc3; from the experiment of #538
+2026-12-22	the governance study	owner	#538 "a great opportunity to revisit the project's governance structure"

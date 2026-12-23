@@ -1,0 +1,76 @@
+row	reviews	commits	issues
+A parsed value that overflows	0	0	1
+A send recorded before its body completed	0	0	0
+An owner that leaves without publishing	0	0	0
+An estimate that bypasses the policy	0	0	0
+A stress that never reaches what it claims	0	0	0
+A rule that pins a property the product lacks	0	0	0
+A timer of the transport's own	0	0	0
+Authority read from the finer observation	0	0	0
+A refusal that destroys its evidence	0	0	0
+A strict parse loose one level down	0	0	0
+A version where an identity belongs	0	0	0
+A failure that names no cause	0	0	0
+A check that reads prose	0	1	0
+A stop condition that cannot fail	0	0	0
+An index that cannot skip what the read skips	0	0	0
+A realm written one league at a time	0	2	0
+A count bounded by a whole-second clock	0	1	1
+A remedy that is a file move	0	2	0
+A fall-through past an unreadable row	1	1	0
+Membership read off a missing coordinate	0	0	0
+A blind write over what this build cannot read	0	0	0
+A rename under an additive schema	1	2	0
+A table that fails open; arithmetic unchecked	0	0	0
+A first-open race on the one irreplaceable file	0	0	0
+A value narrower than the game writes	0	0	0
+A join that hides the condition it tests	1	1	0
+A claim left standing after the code disproved it	0	0	0
+A source reader that matches one spelling of what it guards	0	0	0
+A reader whose partial answer satisfies every rule	0	2	0
+A door that fails open on what it could not tell	0	0	0
+A hint trusted over a re-read	0	0	0
+An identity judged twice	0	0	0
+Provenance that reads only the headers	0	0	0
+A test that owns what it does not clean	2	4	1
+Privilege made loose and tightened after	0	0	0
+An exit that unlinks the successor's socket	0	0	0
+A stop that returned early	0	1	1
+A Unix mechanism assumed in product code	0	1	1
+A Unix spelling assumed by a test, or an item built for a Unix-only caller	0	1	0
+Bytes that differ by checkout	0	1	0
+A process tree the host owns	0	1	0
+A test that hangs on the clock	0	3	0
+A meaning read off the syntax	0	4	0
+One thing counted under two names, two taken for one	0	0	0
+Unknown said at the wrong grain	0	1	0
+Two statuses for one thing	0	1	0
+A second maker	1	11	2
+A printed command the build refuses	2	3	0
+Arithmetic on floats	0	0	0
+A cut in the query's order	0	1	0
+A block past its bound	0	1	0
+A number no game displays, read as one	0	0	0
+A join that inherits the producer's grain	0	0	0
+A claim the code did not make	0	9	0
+Silent reach	0	4	0
+A refusal right in kind, wrong in size	0	1	0
+A patch for a body composed to probe	0	1	0
+Evidence read off whatever is on disk	0	2	0
+A reading applied past the shape it asked	0	3	0
+A group's statuses computed where it is written, not where it is read	0	0	0
+A scope read one level deep	0	1	0
+A claim wider than its evidence	1	10	1
+A fix staging the nearest failure, not the named one	0	1	0
+A sibling sentence left standing	0	9	1
+A refusal that says what is wrong and not what to do	0	1	0
+A document unbounded by default	0	1	1
+A printed command that does not run as printed	0	1	0
+A request the transport drops silently	0	0	0
+A wait with no deadline	0	0	0
+A brief trusting the audit over the tree	0	1	0
+A document's producer moved without its readers listed	0	1	0
+A behaviour pinned at three layers	1	1	0
+A fixture that cannot see the default	0	1	0
+Page state the scan cannot see	1	1	0
+A script rule no test reaches	0	2	0

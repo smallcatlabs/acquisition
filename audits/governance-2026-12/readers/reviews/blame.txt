@@ -1,0 +1,11 @@
+Counter({'fix': 301, 'old': 76, 'ambiguous': 71, 'near': 65, 'rewritten': 15, 'nocite': 9, 'nofile': 2})
+2026-W43 {'fix': 10, 'ambiguous': 2, 'near': 2, 'rewritten': 1, 'old': 1}
+2026-W44 {'fix': 43, 'old': 8, 'ambiguous': 20, 'near': 3, 'nocite': 2, 'rewritten': 2}
+2026-W45 {'fix': 16, 'old': 4, 'ambiguous': 4, 'near': 2}
+2026-W46 {'fix': 13, 'near': 2, 'ambiguous': 5, 'old': 6, 'nocite': 5}
+2026-W47 {'old': 1, 'fix': 12, 'near': 5, 'rewritten': 1, 'ambiguous': 1}
+2026-W48 {'near': 3, 'fix': 14, 'rewritten': 1, 'ambiguous': 1, 'old': 1}
+2026-W49 {'fix': 15, 'near': 2, 'rewritten': 7, 'old': 2}
+2026-W50 {'fix': 112, 'near': 18, 'old': 30, 'ambiguous': 26, 'nocite': 1}
+2026-W51 {'fix': 30, 'ambiguous': 9, 'near': 9, 'rewritten': 3, 'old': 10, 'nocite': 1, 'nofile': 1}
+2026-W52 {'old': 13, 'fix': 36, 'nofile': 1, 'near': 19, 'ambiguous': 3}

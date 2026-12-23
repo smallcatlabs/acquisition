@@ -1,0 +1,69 @@
+commits by primary class, % of week
+week     n    product comment-     test     data manifest    tools  userdoc    rules   record research      cpp    empty
+2026-W33    8       25       12        0        0        0        0        0       50        0       12        0        0
+2026-W34   68       34        0        3        0        0        3        6       32        0        4       18        0
+2026-W35   97       32        1        5        0        0        9       10       21        0        7       14        0
+2026-W36  153       35        6        2        2        0       10        3       26       14        3        0        0
+2026-W37  250       20        5       11        1        1        8        1       34        7       12        0        0
+2026-W38  137       11        0        4        0        1        1        1       15       31       35        1        0
+2026-W39  163       28        4        9        0        0        6        0       36        1       18        0        0
+2026-W40   36        3        0        0        0        3       22        0       11        0       61        0        0
+2026-W41  103       27        4        6        0        1        7        0       17        0       37        1        1
+2026-W42  235       38        3        9        1        3        9        1       19       16        2        0        0
+2026-W43  369       34        2       11        1        2        5        2       28       14        0        0        0
+2026-W44  872       25        2       12        0        1        7        0       21       31        1        0        0
+2026-W45  418       30        2       10        0        0        1        0       16       40        0        0        0
+2026-W46  257       22        2        6        0        1        5        0       26       37        0        0        2
+2026-W47  222       23        4        9        0        1        4        0       15       40        1        0        1
+2026-W48  529       16        2       13        0        1        7        0       16       44        0        0        1
+2026-W49  334       27        1       10        0        1        7        0       16       34        0        0        4
+2026-W50  530       32        1        6        0        0        4        0       12       43        0        0        2
+2026-W51  283       27        1        9        0        0        5        0        9       46        0        0        3
+2026-W52  284       25        2       12        0        1       11        1       17       30        0        0        2
+all      5348       26        2        9        0        1        6        1       19       30        4        1        1
+
+lines added+removed, % of week (research, data, cpp left out; their lines at right)
+week    lines    product     test     mock    tools  userdoc    rules   record manifest  research   data
+2026-W33   4008       48        1        5        0        6        4        0       37        46      0
+2026-W34  17041       46       27        3        0        2       18        0        4       160      0
+2026-W35  15037       46       26        2        4        3       17        0        4       393      0
+2026-W36  48585       40       27        1        5        2       13       12        0       726   2308
+2026-W37  48651       28       33        0        8        4       10       16        2    113995  33562
+2026-W38  27845       37       30        0        0        1        1       30        0     43935      0
+2026-W39  33443       39       44        0        5        0       11        1        0    337610   6193
+2026-W40   1739       22       22        0       50        0        6        0        0    234549      0
+2026-W41  25752       36       49        0        7        1        2        3        1    140459   5133
+2026-W42  73843       20       21        0       10        1       28       18        1    398240  87270
+2026-W43 116242       28       41        0        3        1        8       20        0       319    227
+2026-W44 153816       17       52        0        3        0        2       25        1      8907     82
+2026-W45  83710       24       41        1        1        1        1       32        0        74    107
+2026-W46  51076       42       20        0        4        0        4       30        0        69     20
+2026-W47  51569       37       43        0        6        0        2       10        2     23097  75355
+2026-W48 104838       22       31        0        4        0        1       42        0     41162     55
+2026-W49  69368       28       28        0        2        0        2       39        0     27065     46
+2026-W50 313663       12       14        0        2        0        0       72        0       101    380
+2026-W51  39629       29       35        0        4        0        0       31        1         0     44
+2026-W52 127755       10       17        0        3        0        0       69        0       352   1556
+all      1407610       23       29        0        3        1        5       39        1   1371259 212338
+
+share of commits that touch the class at all, %
+2026-W33 product=38 test=25 tools=0 userdoc=38 rules=50 record=0
+2026-W34 product=35 test=26 tools=3 userdoc=24 rules=54 record=0
+2026-W35 product=33 test=28 tools=11 userdoc=33 rules=61 record=0
+2026-W36 product=42 test=35 tools=16 userdoc=29 rules=69 record=18
+2026-W37 product=30 test=29 tools=18 userdoc=12 rules=58 record=16
+2026-W38 product=11 test=14 tools=3 userdoc=5 rules=18 record=39
+2026-W39 product=33 test=35 tools=10 userdoc=2 rules=45 record=1
+2026-W40 product=3 test=3 tools=25 userdoc=0 rules=19 record=0
+2026-W41 product=34 test=31 tools=16 userdoc=13 rules=31 record=1
+2026-W42 product=42 test=45 tools=19 userdoc=21 rules=44 record=30
+2026-W43 product=38 test=42 tools=12 userdoc=15 rules=47 record=33
+2026-W44 product=28 test=36 tools=10 userdoc=8 rules=26 record=48
+2026-W45 product=32 test=38 tools=2 userdoc=8 rules=23 record=52
+2026-W46 product=25 test=26 tools=8 userdoc=7 rules=34 record=43
+2026-W47 product=31 test=32 tools=8 userdoc=5 rules=18 record=45
+2026-W48 product=20 test=28 tools=9 userdoc=2 rules=23 record=48
+2026-W49 product=31 test=33 tools=12 userdoc=5 rules=27 record=45
+2026-W50 product=34 test=35 tools=8 userdoc=7 rules=21 record=48
+2026-W51 product=30 test=31 tools=6 userdoc=2 rules=10 record=49
+2026-W52 product=28 test=36 tools=15 userdoc=8 rules=30 record=40

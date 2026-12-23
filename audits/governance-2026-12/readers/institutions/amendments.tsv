@@ -1,0 +1,787 @@
+id	date	commit	delta_chars	subject
+C1	2026-09-10	5a82e761b	484	Commit 3 of the daemon split: acqd and the client crate
+C1	2026-09-17	3c4331f52	-124	Stage 5 closed: the search rulings harvested into decisions/search.md (C89–C104), with Astra's check worked in and the owner's verdicts
+C1	2026-10-20	2f9537527	-111	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C1	2026-10-20	e3231c32b	0	roadmap 1e: the checks split in three; the gate lists ten lines
+C1	2026-10-21	5ecbc59a2	148	roadmap 2a build: the five rulings, recorded before the code
+C1	2026-11-01	baf625c95	125	agents, tools, roadmap: C1 amended for the transport crate (the owner's word of 2026-11-01 on #160, "(b) Own crate")
+C1	2026-11-28	6b57a2264	40	loopback: the listener's guard moves to a crate of its own
+C1	2026-11-29	681b8cdd7	44	desktop: acq-desktop, the window over one account and the page it draws
+C1	2026-12-02	fbc303a9b	-139	process: AGENTS.md cites the rules it retold, and C1 and C15 say what the checks hold (closes #377)
+C1	2026-12-17	83e529e54	68	rulings: the drafts for the limiter as a crate of its own (#594)
+C2	2026-10-20	2f9537527	-4	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C2	2026-11-10	1a75bde70	64	decisions: nine rulings name the tests and checks that already held them (#231)
+C3	2026-09-09	2a635009b	30	C10 observe tier, review round 1: dash observes, stop_any requires Stopping, C3 narrowed
+C3	2026-09-09	00ac07e02	54	C10 observe tier, review round 2: C3 in the reviewer's words; a stop the daemon did not acknowledge is not a stop
+C3	2026-09-09	184ff2768	57	C3's spawn sentence and the standing rule's build bullet: owner-approved 2026-09-09, recorded
+C3	2026-09-12	1833513f9	100	B1: the daemon's activity, error and idle sites on its Clock; the idle verdict pinned
+C3	2026-10-19	91cdd4fa4	170	release: the fix round ruled — C11 and C116 amended, C3 kept, six parks with triggers, the workers' briefs
+C3	2026-10-20	2f9537527	-105	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C3	2026-10-21	c0e6037eb	34	roadmap 2d build: the daemon's tests in a parallel tree of themed files
+C3	2026-10-26	b2cb54495	95	ruling C3: the daemon idles out after an hour, the owner's word
+C3	2026-10-27	61627c82a	38	daemon: the idle exit is an hour (C3), and the agent's recipe needs no knob
+C3	2026-11-09	ff31d9349	9	decisions: each *Pinned:* names at most three files, and only names that exist
+C3	2026-11-11	3de19c83f	47	decisions: C3's idle hour runs from the last connection, submit or job's end (#208)
+C3	2026-11-27	f97320688	-46	daemon: eleven rulings shed the sentences that said how the code keeps them (#347)
+C3	2026-12-02	a5daa7d10	283	verbs: an account that cannot be picked has one maker, the frontend's door, and a job meets it too (part of #300, #339, #374)
+C3	2026-12-11	8e7b1c8a9	-2	build-world 2: no rule says who may start a real-mode daemon (#458)
+C4	2026-10-20	2f9537527	-13	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C4	2026-11-10	1a75bde70	78	decisions: nine rulings name the tests and checks that already held them (#231)
+C5	2026-10-20	2f9537527	33	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C5	2026-11-10	1a75bde70	108	decisions: nine rulings name the tests and checks that already held them (#231)
+C6	2026-09-10	e2a108d88	-4	Commit 5 of the daemon split, the world: C83 and the C31 amendment
+C6	2026-10-20	2f9537527	-66	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C6	2026-10-21	c0e6037eb	35	roadmap 2d build: the daemon's tests in a parallel tree of themed files
+C6	2026-10-27	e258a4c82	193	ruling C6 amended: a concluded, persisted tree may leave memory, the owner's word
+C6	2026-10-27	0c04b6e3f	-1	daemon: a concluded tree leaves memory, and the table answers for it (C6)
+C6	2026-11-05	ddef49802	56	decisions: the owner's rulings on the night run's drafts (roadmap/reviews/night-run-2026-11-04.md)
+C6	2026-11-05	2e67eb247	70	daemon: the restore's failed probe delete fails the queue (roadmap/briefs/102-sticky-delete.md)
+C6	2026-11-09	ff31d9349	-28	decisions: each *Pinned:* names at most three files, and only names that exist
+C7	2026-10-20	2f9537527	9	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C7	2026-12-12	572096e55	112	c7: a daemon test holds that a job's params read back as submitted, keys in order (#249)
+C8	2026-10-20	2f9537527	40	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C9	2026-10-20	2f9537527	36	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C10	2026-09-09	0db28a8c3	270	C10 observe tier: observation never spawns or replaces; the amended ruling lands
+C10	2026-09-09	16283b811	-35	C10 trimmed by the owner (761 bytes) and given its Pinned pointer; the client doc's verbatim copy follows
+C10	2026-10-20	2f9537527	-90	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C11	2026-10-13	1c43a6f5b	246	cli: a refused command line is one JSON document under --json; an unpicked account says its kind
+C11	2026-10-13	73e49bacf	28	cli: a job verb's answer is alone on stdout, names its account, and is read from disk when no daemon runs
+C11	2026-10-19	91cdd4fa4	192	release: the fix round ruled — C11 and C116 amended, C3 kept, six parks with triggers, the workers' briefs
+C11	2026-10-20	2f9537527	-167	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C12	2026-09-10	bf47b6d89	48	Commit 1 of the daemon split: the protocol crate extracted
+C12	2026-10-20	2f9537527	-232	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C13	2026-10-20	2f9537527	-46	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C13	2026-12-02	1a96371af	4	frontends: comments cite rulings that exist, and the skills and README match the tools
+C13	2026-12-11	8e7b1c8a9	73	build-world 2: no rule says who may start a real-mode daemon (#458)
+C13	2026-12-22	0b13e24e7	51	decisions: C13 says a login is made through the CLI or the desktop window (#581)
+C13	2026-12-22	75b732122	-29	window: Sign in, and a window with no account opens on it (#581)
+C14	2026-10-20	2f9537527	-220	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C14	2026-12-11	8e7b1c8a9	-3	build-world 2: no rule says who may start a real-mode daemon (#458)
+C15	2026-10-20	2f9537527	69	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C15	2026-12-02	fbc303a9b	493	process: AGENTS.md cites the rules it retold, and C1 and C15 say what the checks hold (closes #377)
+C15	2026-12-02	e2c1a93c4	-20	arch-check: the planner links no runtime and no HTTP client, and the check's headers name the linkers the tree has (part of the sweep's tools step)
+C15	2026-12-17	83e529e54	36	rulings: the drafts for the limiter as a crate of its own (#594)
+C16	2026-10-20	2f9537527	43	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C16	2026-10-25	00e440d1f	323	4a rulings: the web UI is a loopback renderer in acq, its listener, its art
+C16	2026-10-25	fba1b03ee	101	acq web: a loopback renderer over the verbs, the search and refresh pages
+C16	2026-11-06	c1dd0ede9	640	decisions: C16 amended, a page holds no state its URL and one feed line cannot rebuild
+C16	2026-11-06	7a72de859	-12	roadmap: the owner's word on 4-full's three drafts, recorded in the prompt and the rulings list
+C16	2026-11-07	5429b5f5f	153	web: the saved pages, the save form and the basis line (4-full part 1, step 3)
+C16	2026-11-07	17901bb4e	188	web: the saved pages' fix round 1 (the review at 5429b5f5)
+C16	2026-11-09	ff31d9349	-10	decisions: each *Pinned:* names at most three files, and only names that exist
+C16	2026-11-10	81cc5a1fe	-36	decisions, docs-check: the owner's quotes leave the registry's entries (#238)
+C16	2026-12-02	1a96371af	-55	frontends: comments cite rulings that exist, and the skills and README match the tools
+C17	2026-10-20	2f9537527	48	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C17	2026-10-21	e4019380e	29	roadmap 2d build: the limiter split into a root and its children
+C18	2026-10-20	2f9537527	-11	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C18	2026-10-21	e4019380e	29	roadmap 2d build: the limiter split into a root and its children
+C18	2026-12-02	75fbd2a55	193	daemon, network: the rulings and comments say what the daemon does (closes #348, closes #210, closes #378)
+C18	2026-12-10	7af715e0d	-102	network: C18, C22, C26, C32 and C131 give way to C219 and C220, and C19 retires (#528)
+C18	2026-12-21	adaaebdca	384	rulings: C18, a lane whose policy mixes scopes holds one count for each scope's rules (#593)
+C19	2026-10-20	2f9537527	114	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C19	2026-10-21	e4019380e	34	roadmap 2d build: the limiter split into a root and its children
+C19	2026-10-21	c0e6037eb	38	roadmap 2d build: the daemon's tests in a parallel tree of themed files
+C19	2026-10-22	76be73d6f	176	the owner's 2f rulings: a Cloudflare answer is a stop, no redirect, the token 2xx, the lock path, one exit
+C19	2026-10-22	5b58ca152	58	the status reports the Retry-After the server sent, and the pacing oracle enforces C19's hold
+C19	2026-10-22	f5b68e4dc	-33	every landed HEAD 429 holds its route at least the retry bucket, beside its setup failure's degrade (C19)
+C19	2026-10-22	bf9d44ef4	-6	C19 cites its four 429 hold tests by what marks them, and fe9e9b70's claim about the oracle is narrowed
+C19	2026-10-31	e63ce2c7e	179	roadmap: t5 round 3 closed, the families as tables (roadmap/briefs/t5-r3.md)
+C19	2026-11-09	ff31d9349	4	decisions: each *Pinned:* names at most three files, and only names that exist
+C19	2026-12-02	75fbd2a55	44	daemon, network: the rulings and comments say what the daemon does (closes #348, closes #210, closes #378)
+C19	2026-12-09	a67195767	-124	lanes-1: the drafts before the code — invariant 3's new words and the ladder's amendments to seven rulings (#509)
+C19	2026-12-09	4476d7509	-39	lanes-1: the ladder through the choke point, and what it replaces retired (#509)
+C19	2026-12-17	f87ecf829	-10	The limiter in a crate of its own, no behaviour change (#594)
+C20	2026-10-20	2f9537527	167	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C20	2026-10-21	e4019380e	34	roadmap 2d build: the limiter split into a root and its children
+C20	2026-11-27	8f0e7a807	634	network: C20 says a failed probe is tried again after its cooldown, as the code does (closes #342)
+C20	2026-12-09	a67195767	35	lanes-1: the drafts before the code — invariant 3's new words and the ladder's amendments to seven rulings (#509)
+C21	2026-10-20	2f9537527	107	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C21	2026-10-21	e4019380e	34	roadmap 2d build: the limiter split into a root and its children
+C21	2026-11-10	4c93aa5f5	-1	network: a second HTTP path fails a check or a test (#216)
+C21	2026-11-27	56b1af0c2	8	network: four rulings shed what said how the code keeps them (#349)
+C22	2026-10-12	e7b813b89	15	root swap: the Rust workspace is this repository; the C++ app is acquisition-qt
+C22	2026-10-20	2f9537527	9	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C22	2026-10-22	76be73d6f	135	the owner's 2f rulings: a Cloudflare answer is a stop, no redirect, the token 2xx, the lock path, one exit
+C22	2026-12-10	7af715e0d	-53	network: C18, C22, C26, C32 and C131 give way to C219 and C220, and C19 retires (#528)
+C22	2026-12-10	b1ecb54ad	15	network: C21 retires to C222, and the words that claimed the send gate say a send's start (#528)
+C23	2026-10-20	2f9537527	36	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C23	2026-10-21	5ecbc59a2	229	roadmap 2a build: the five rulings, recorded before the code
+C23	2026-10-21	c0e6037eb	37	roadmap 2d build: the daemon's tests in a parallel tree of themed files
+C24	2026-10-20	2f9537527	77	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C24	2026-10-21	c0e6037eb	85	roadmap 2d build: the daemon's tests in a parallel tree of themed files
+C24	2026-10-22	76be73d6f	58	the owner's 2f rulings: a Cloudflare answer is a stop, no redirect, the token 2xx, the lock path, one exit
+C24	2026-10-22	6598d8735	62	a Cloudflare block is no rejected grant and no probe failure; a blocked HEAD 429 still holds its route (C129, C24)
+C24	2026-10-22	db5be40a9	106	each owner's state in the rails file survives the others' writes; the offline reset keeps the dead-grant marks (C24, C129)
+C24	2026-12-09	3a00310d4	6	lanes-1: reset-tripwire clears the trip alone, and both its answers say so (#509)
+C24	2026-12-09	bd3b8b717	-30	lanes-1b: the registry's words without the tripwire (#512)
+C24	2026-12-09	ec6744486	10	lanes-1b: the tripwire and its reset verb go (#512)
+C25	2026-10-20	2f9537527	23	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C25	2026-10-21	c0e6037eb	82	roadmap 2d build: the daemon's tests in a parallel tree of themed files
+C25	2026-10-22	76be73d6f	258	the owner's 2f rulings: a Cloudflare answer is a stop, no redirect, the token 2xx, the lock path, one exit
+C25	2026-10-22	8d2d6991d	1	a halt that meets a job after its pick leaves it waiting, with no retry spent (C25)
+C25	2026-12-02	75fbd2a55	219	daemon, network: the rulings and comments say what the daemon does (closes #348, closes #210, closes #378)
+C25	2026-12-09	a67195767	-5	lanes-1: the drafts before the code — invariant 3's new words and the ladder's amendments to seven rulings (#509)
+C25	2026-12-09	bd3b8b717	-75	lanes-1b: the registry's words without the tripwire (#512)
+C25	2026-12-09	ec6744486	118	lanes-1b: the tripwire and its reset verb go (#512)
+C25	2026-12-09	d4650d638	18	lanes-1c: the review answered, and a wait ends at a halt that strands it (#524)
+C25	2026-12-12	d4c5fa021	1	lanes-3a: a job that sends is running only from its own request (#544)
+C26	2026-10-20	2f9537527	184	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C26	2026-10-21	c0e6037eb	38	roadmap 2d build: the daemon's tests in a parallel tree of themed files
+C26	2026-10-22	76be73d6f	122	the owner's 2f rulings: a Cloudflare answer is a stop, no redirect, the token 2xx, the lock path, one exit
+C26	2026-10-31	e63ce2c7e	83	roadmap: t5 round 3 closed, the families as tables (roadmap/briefs/t5-r3.md)
+C26	2026-12-02	75fbd2a55	145	daemon, network: the rulings and comments say what the daemon does (closes #348, closes #210, closes #378)
+C26	2026-12-09	a67195767	19	lanes-1: the drafts before the code — invariant 3's new words and the ladder's amendments to seven rulings (#509)
+C26	2026-12-09	4476d7509	58	lanes-1: the ladder through the choke point, and what it replaces retired (#509)
+C26	2026-12-10	7af715e0d	111	network: C18, C22, C26, C32 and C131 give way to C219 and C220, and C19 retires (#528)
+C26	2026-12-11	75aec422e	80	network: C20 retires to C223, and the rulings that named the probe say a route's opening (#528)
+C27	2026-10-20	2f9537527	36	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C27	2026-10-22	69c7eede6	179	a lazily started daemon has a process group of its own on Unix (C27)
+C27	2026-11-27	52f1b283d	12	provider_default: a closed terminal, beside a Ctrl-C, cancels nothing (#340)
+C27	2026-12-02	75fbd2a55	91	daemon, network: the rulings and comments say what the daemon does (closes #348, closes #210, closes #378)
+C28	2026-10-20	2f9537527	7	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C28	2026-11-04	ccb5c360c	84	decisions: C28 names the daemon's one store read, C164's
+C28	2026-11-10	1a75bde70	105	decisions: nine rulings name the tests and checks that already held them (#231)
+C29	2026-10-20	2f9537527	-23	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C29	2026-11-09	ff31d9349	7	decisions: each *Pinned:* names at most three files, and only names that exist
+C30	2026-10-20	2f9537527	-66	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C30	2026-11-10	1a75bde70	84	decisions: nine rulings name the tests and checks that already held them (#231)
+C31	2026-09-10	e2a108d88	218	Commit 5 of the daemon split, the world: C83 and the C31 amendment
+C31	2026-10-20	2f9537527	-186	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C31	2026-10-21	e4019380e	34	roadmap 2d build: the limiter split into a root and its children
+C31	2026-12-02	75fbd2a55	41	daemon, network: the rulings and comments say what the daemon does (closes #348, closes #210, closes #378)
+C31	2026-12-11	fae993240	32	daemon: a route's first send is its opening HEAD, in its job's turn; the probe job goes (#528)
+C32	2026-10-20	2f9537527	102	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C32	2026-10-21	e4019380e	34	roadmap 2d build: the limiter split into a root and its children
+C32	2026-10-21	c0e6037eb	38	roadmap 2d build: the daemon's tests in a parallel tree of themed files
+C32	2026-10-30	5c31632aa	132	decisions: C32 says where its route knowledge is declared, not "one place"
+C32	2026-11-27	56b1af0c2	-45	network: four rulings shed what said how the code keeps them (#349)
+C32	2026-12-02	75fbd2a55	35	daemon, network: the rulings and comments say what the daemon does (closes #348, closes #210, closes #378)
+C32	2026-12-10	7af715e0d	32	network: C18, C22, C26, C32 and C131 give way to C219 and C220, and C19 retires (#528)
+C32	2026-12-11	75aec422e	29	network: C20 retires to C223, and the rulings that named the probe say a route's opening (#528)
+C32	2026-12-11	033af6751	-1	lanes-2d: one word for the opening, NO_HEAD_ROUTES and head_exempt (#528)
+C33	2026-10-20	2f9537527	75	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C33	2026-10-21	e4019380e	29	roadmap 2d build: the limiter split into a root and its children
+C33	2026-12-17	5fe15902f	318	C33 drafted: the limiter's spec is its tables and its simulation (#594)
+C33	2026-12-17	9d5ceb4b7	150	The limiter judged by a seeded simulation, with four runs drawn as timelines (#594)
+C34	2026-10-20	2f9537527	-269	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C34	2026-10-20	e3231c32b	0	roadmap 1e: the checks split in three; the gate lists ten lines
+C35	2026-10-20	2f9537527	-108	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C35	2026-11-27	8e3a0b499	80	store: the history in an account's facts is state the tool keeps (C201; #351)
+C36	2026-09-03	8aa7a507b	81	pricing 2a: clause audit of C35–C44 and C52 — the pins existed under descriptive names; now they cite their ids
+C36	2026-10-20	362294b3c	255	roadmap 0b: a policy set writes the realms it names and keeps the rest — brief roadmap/briefs/0b-policy-merge.md
+C36	2026-10-20	2f9537527	-70	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C36	2026-11-09	ff31d9349	7	decisions: each *Pinned:* names at most three files, and only names that exist
+C37	2026-10-20	2f9537527	-30	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C37	2026-11-09	ff31d9349	7	decisions: each *Pinned:* names at most three files, and only names that exist
+C38	2026-10-20	2f9537527	-386	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C38	2026-11-09	5f96b3d81	-2	AGENTS.md: C38 says what the code and C44 say about new facts (#210)
+C38	2026-11-09	d9d882a7f	22	AGENTS.md, ground truth: C38's clause and N52 say only what was read
+C39	2026-09-03	8aa7a507b	70	pricing 2a: clause audit of C35–C44 and C52 — the pins existed under descriptive names; now they cite their ids
+C39	2026-09-10	755da4fee	26	C82 and C39 amended: a test executable names the acqd its build wrote; the planner depends on protocol
+C39	2026-10-20	2f9537527	-37	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C39	2026-10-20	e3231c32b	0	roadmap 1e: the checks split in three; the gate lists ten lines
+C39	2026-12-02	49ef63c0f	65	store, plan, pricing: each crate's doc is a map of its modules, and the rulings say what is built (part of #393)
+C40	2026-09-03	8aa7a507b	83	pricing 2a: clause audit of C35–C44 and C52 — the pins existed under descriptive names; now they cite their ids
+C40	2026-10-20	2f9537527	158	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C40	2026-10-21	c0e6037eb	35	roadmap 2d build: the daemon's tests in a parallel tree of themed files
+C41	2026-09-03	8aa7a507b	188	pricing 2a: clause audit of C35–C44 and C52 — the pins existed under descriptive names; now they cite their ids
+C41	2026-09-07	eed10233e	86	pricing 6: the slice record — step 6 ledgered, the render's three own choices and the C72 basis as observations, reading 2's asks
+C41	2026-10-20	2f9537527	-166	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C41	2026-10-20	e3231c32b	0	roadmap 1e: the checks split in three; the gate lists ten lines
+C42	2026-09-03	8aa7a507b	74	pricing 2a: clause audit of C35–C44 and C52 — the pins existed under descriptive names; now they cite their ids
+C42	2026-10-20	2f9537527	97	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C42	2026-10-21	c0e6037eb	37	roadmap 2d build: the daemon's tests in a parallel tree of themed files
+C42	2026-11-01	e139e522c	39	roadmap: t5 round 5c closed, the sweep (roadmap/briefs/t5-r5c.md)
+C42	2026-12-03	5cecf600f	302	briefs: stage 2's brief after its outside review, and C42 as it will hold
+C42	2026-12-03	4940aec1b	316	frontends: a budget is given where a plan is compiled, and its next step carries it
+C42	2026-12-09	bd3b8b717	-16	lanes-1b: the registry's words without the tripwire (#512)
+C43	2026-10-20	2f9537527	-2	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C43	2026-10-21	c0e6037eb	37	roadmap 2d build: the daemon's tests in a parallel tree of themed files
+C44	2026-09-03	8aa7a507b	43	pricing 2a: clause audit of C35–C44 and C52 — the pins existed under descriptive names; now they cite their ids
+C44	2026-10-13	188b0ae37	53	plans: a plan spends each request once (C111) — a replayed apply sends nothing
+C44	2026-10-20	2f9537527	-44	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C44	2026-10-25	4c58d9e33	162	Merge main into step-4b: the sitting round's brief and its rulings
+C44	2026-10-25	5b4bc5b3f	23	plan: the module doc names the two authorization bases; C44, C76, C111 name their pins
+C44	2026-11-09	ff31d9349	7	decisions: each *Pinned:* names at most three files, and only names that exist
+C45	2026-09-11	64bda152c	561	C45 built: with no daemon, an observer reads the queue from the ledger on disk
+C45	2026-10-20	2f9537527	-132	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C45	2026-10-21	5ecbc59a2	79	roadmap 2a build: the five rulings, recorded before the code
+C46	2026-09-17	f32171108	188	C46 amended: a surface that evaluates for itself is a second semantics, not an adapter — the same design event (owner, 2026-09-17; the SQL surface withdrawn, note 23 decision 16)
+C46	2026-10-20	2f9537527	-199	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C46	2026-10-21	5ecbc59a2	147	roadmap 2a build: the five rulings, recorded before the code
+C47	2026-09-11	d302f438f	51	C47 extended to the protocol crate: the no-panic lint ratchet on the wire
+C47	2026-09-12	20234cf9d	80	Census bucket C: the owner's seven answers routed, `price set` notes an unknown target
+C47	2026-10-20	2f9537527	-284	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C47	2026-12-17	5387cc033	8	The pacing crate's edge is an allow-list, and three texts follow the move (#594)
+C48	2026-10-20	2f9537527	-183	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C48	2026-12-01	600e4a80a	102	arch-check: the dependencies one crate alone links are one table, and rusqlite and keyring join reqwest (part of #250, part of #386)
+C48	2026-12-02	0f6f63df0	30	arch-check: SQLite is linked by rusqlite alone, one row of the table (part of the sweep's tools step)
+C48	2026-12-02	5f5c393e7	8	arch-check, docs-check: the SQLite row says the crate it guards, and check 3's header says a path is matched whole (part of the sweep's tools step)
+C49	2026-10-20	2f9537527	34	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C49	2026-11-10	1a75bde70	189	decisions: nine rulings name the tests and checks that already held them (#231)
+C50	2026-10-20	2f9537527	3	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C50	2026-10-21	c0e6037eb	35	roadmap 2d build: the daemon's tests in a parallel tree of themed files
+C50	2026-10-23	26160d487	134	the owner rules a lost login's profile fetch dies with its lifetime (C50), and C136 keeps the daemon's submitter its own
+C50	2026-10-23	cf2137efc	82	a login's profile fetch left open by the last lifetime fails at restore and sends nothing; the user logs in again (C50)
+C50	2026-11-27	f97320688	-145	daemon: eleven rulings shed the sentences that said how the code keeps them (#347)
+C51	2026-10-20	2f9537527	112	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C51	2026-11-11	69602ff14	76	decisions: the main account backed out, ACQ_ACCOUNT declined, and a job names its account among several (#246)
+C51	2026-11-11	a52a0c44c	175	frontends: a job names its account among several, refused before any daemon is reached (#246)
+C51	2026-12-02	a5daa7d10	4	verbs: an account that cannot be picked has one maker, the frontend's door, and a job meets it too (part of #300, #339, #374)
+C51	2026-12-02	04b9037fa	54	decisions: an account is its id on both sides of the socket (C210, C211; #360, #443)
+C52	2026-10-18	40002b722	93	mcp: pricing on the MCP — seven tools that return what the CLI's --json prints
+C52	2026-10-20	2f9537527	85	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C52	2026-12-02	452ba66f9	16	verbs, cli, mcp: the sync policy takes a clear, and its conflict offers the write at the revision that stands (part of #301, #299)
+C53	2026-09-02	7a03a36fc	42	cli: make refresh text a decision view
+C53	2026-09-03	568d41e68	68	docs: close the density validation
+C53	2026-09-03	50bf24d51	-8	docs: C53 carries its ruled and amended dates; the legibility-run header no longer says density is open
+C53	2026-10-20	2f9537527	-77	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C53	2026-10-27	ea0b02555	847	rulings: C53 amended three ways, C149 new, C84's one tree one artifact, C127's words, the owner's word
+C53	2026-11-01	453aa437b	742	decisions: C53 amended — bare describe is the index on every surface and in every format, the whole under `all` (the owner's word, 2026-11-01)
+C53	2026-11-08	6bd852fec	153	decisions: C53 gains the item rows' bound (the owner, 2026-11-08, "Yes, go ahead")
+C53	2026-11-09	ff31d9349	53	decisions: each *Pinned:* names at most three files, and only names that exist
+C53	2026-11-10	81cc5a1fe	-38	decisions, docs-check: the owner's quotes leave the registry's entries (#238)
+C54	2026-10-20	2f9537527	75	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C54	2026-11-09	ff31d9349	7	decisions: each *Pinned:* names at most three files, and only names that exist
+C55	2026-10-20	2f9537527	11	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C56	2026-10-20	2f9537527	124	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C56	2026-11-09	ff31d9349	7	decisions: each *Pinned:* names at most three files, and only names that exist
+C56	2026-11-17	52aef1635	13	store: a character's `wickerman` array is lifted (#275)
+C57	2026-10-20	2f9537527	45	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C57	2026-11-09	ff31d9349	7	decisions: each *Pinned:* names at most three files, and only names that exist
+C58	2026-10-20	2f9537527	-64	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C58	2026-11-27	d40a57083	-39	store: C58 and C59 shed what said how the code keeps them (#350)
+C58	2026-12-02	49ef63c0f	16	store, plan, pricing: each crate's doc is a map of its modules, and the rulings say what is built (part of #393)
+C59	2026-10-20	2f9537527	31	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C59	2026-11-10	1a75bde70	178	decisions: nine rulings name the tests and checks that already held them (#231)
+C59	2026-11-27	d40a57083	-20	store: C58 and C59 shed what said how the code keeps them (#350)
+C60	2026-10-20	2f9537527	133	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C60	2026-11-10	1a75bde70	70	decisions: nine rulings name the tests and checks that already held them (#231)
+C61	2026-10-20	2f9537527	117	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C61	2026-11-09	ff31d9349	7	decisions: each *Pinned:* names at most three files, and only names that exist
+C62	2026-10-20	2f9537527	113	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C62	2026-11-09	ff31d9349	7	decisions: each *Pinned:* names at most three files, and only names that exist
+C63	2026-10-20	2f9537527	84	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C64	2026-10-20	2f9537527	-112	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C65	2026-09-03	0d9fee642	27	pricing 2e: the forum-shop reading, the price-notes run, and the slice re-scoped to render-first
+C65	2026-09-05	0550e6e05	2	pricing 2: annotations v3 is the floor — an older file is refused, never migrated with a writer invented for its rows
+C65	2026-09-07	7b4d6e709	-4	decisions: a *Why:* that cites a pattern names its note; two "moved from the README" lines trimmed
+C65	2026-10-20	2f9537527	-254	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C65	2026-12-02	49ef63c0f	29	store, plan, pricing: each crate's doc is a map of its modules, and the rulings say what is built (part of #393)
+C66	2026-09-05	c65a6f77f	19	decisions(pricing): C66 names its pins — the pointer fits without a trim
+C66	2026-09-07	944406ff2	-4	decisions(pricing): C66 amended — a kind may refuse as a new write what it reads, at the door, never on a read
+C66	2026-09-07	7b4d6e709	-4	decisions: a *Why:* that cites a pattern names its note; two "moved from the README" lines trimmed
+C66	2026-10-20	2f9537527	-57	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C66	2026-11-09	ff31d9349	7	decisions: each *Pinned:* names at most three files, and only names that exist
+C66	2026-11-20	579bccaa0	12	decisions: a stored shape older than the release is refused, never migrated (#293 cut 1, rulings first)
+C66	2026-12-02	49ef63c0f	73	store, plan, pricing: each crate's doc is a map of its modules, and the rulings say what is built (part of #393)
+C67	2026-09-03	0d9fee642	-1	pricing 2e: the forum-shop reading, the price-notes run, and the slice re-scoped to render-first
+C67	2026-09-03	253201e18	4	docs: C67, C69 and C74 cite the trade claims inline
+C67	2026-09-05	93e24e58e	-5	decisions(pricing): C67 trimmed by the owner and names its pins; the copy in price.rs follows
+C67	2026-09-06	46b143084	7	pricing 2: the amount takes four fractional digits — what the game writes — so one type carries an observed note and a manual price
+C67	2026-09-06	086f66f2b	3	decisions(pricing): C81 — the effective price: most specific wins, the game on a tie, only a public tab is a side; C67, C69, C74 amended
+C67	2026-10-20	2f9537527	-78	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C67	2026-12-02	49ef63c0f	28	store, plan, pricing: each crate's doc is a map of its modules, and the rulings say what is built (part of #393)
+C68	2026-09-03	0d9fee642	4	pricing 2e: the forum-shop reading, the price-notes run, and the slice re-scoped to render-first
+C68	2026-09-05	d3a565070	3	pricing 1: the owner reviewed the currency table — shorthand aliases with `browser:` evidence, C68 amended to "each cited", the alias count unpinned
+C68	2026-09-07	7b4d6e709	-4	decisions: a *Why:* that cites a pattern names its note; two "moved from the README" lines trimmed
+C68	2026-09-07	5b673433d	1	decisions(pricing): C68 narrowed — reference data is enumerable by every surface built (owner, 2026-09-07); the code's copies follow
+C68	2026-10-20	2f9537527	-117	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C69	2026-09-03	0d9fee642	8	pricing 2e: the forum-shop reading, the price-notes run, and the slice re-scoped to render-first
+C69	2026-09-03	253201e18	-7	docs: C67, C69 and C74 cite the trade claims inline
+C69	2026-09-06	057b0ade8	-2	decisions(pricing): C69 trimmed by the owner and names its pins; the copy in game_side.rs follows
+C69	2026-09-06	7ec8438e3	5	decisions(pricing): C80 — a substash reads its parent, a folder child itself; C69's pin says parse only
+C69	2026-09-06	25f99e4f6	-7	pricing 4: the listing state is one pure function over the pricing snapshot; `acq price status | show | list`
+C69	2026-09-06	086f66f2b	-11	decisions(pricing): C81 — the effective price: most specific wins, the game on a tie, only a public tab is a side; C67, C69, C74 amended
+C69	2026-09-06	9db1c99a1	-22	pricing 4b: C81 built — the effective price on every listing, the game side a statement only for a public tab, `ignore` renamed `skip`
+C69	2026-09-09	3b41e0365	-31	decisions(pricing): C69 trimmed by the owner and its Pinned pointer made honest (parse vs effective price); C81 cites T25
+C69	2026-10-20	2f9537527	-7	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C70	2026-09-06	25f99e4f6	28	pricing 4: the listing state is one pure function over the pricing snapshot; `acq price status | show | list`
+C70	2026-10-20	2f9537527	-55	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C71	2026-09-03	0d9fee642	-60	pricing 2e: the forum-shop reading, the price-notes run, and the slice re-scoped to render-first
+C71	2026-10-20	2f9537527	-203	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C71	2026-10-20	c54111125	11	roadmap 1b: the parks retired: twenty "Not doing" lines, 48 issues, the rest deleted
+C72	2026-09-03	0d9fee642	72	pricing 2e: the forum-shop reading, the price-notes run, and the slice re-scoped to render-first
+C72	2026-09-07	eed10233e	49	pricing 6: the slice record — step 6 ledgered, the render's three own choices and the C72 basis as observations, reading 2's asks
+C72	2026-09-07	7b4d6e709	-4	decisions: a *Why:* that cites a pattern names its note; two "moved from the README" lines trimmed
+C72	2026-10-20	2f9537527	-74	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C72	2026-12-02	49ef63c0f	28	store, plan, pricing: each crate's doc is a map of its modules, and the rulings say what is built (part of #393)
+C73	2026-09-03	0d9fee642	-54	pricing 2e: the forum-shop reading, the price-notes run, and the slice re-scoped to render-first
+C73	2026-09-07	fbeb74871	36	pricing 5: the outside review recorded — four findings, each with its pin; C73 and the indexes corrected
+C73	2026-09-12	20234cf9d	27	Census bucket C: the owner's seven answers routed, `price set` notes an unknown target
+C73	2026-10-12	f4546bddb	2	registry: the owner's rulings on the rehome reads — a park outlives its trigger until it is built
+C73	2026-10-12	41dcc123c	-63	registry: a trigger names evidence, never a point in the sequence; C73's trigger is a park entry
+C73	2026-10-20	2f9537527	-154	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C73	2026-10-20	c54111125	45	roadmap 1b: the parks retired: twenty "Not doing" lines, 48 issues, the rest deleted
+C74	2026-09-03	0d9fee642	23	pricing 2e: the forum-shop reading, the price-notes run, and the slice re-scoped to render-first
+C74	2026-09-03	253201e18	6	docs: C67, C69 and C74 cite the trade claims inline
+C74	2026-09-06	086f66f2b	-10	decisions(pricing): C81 — the effective price: most specific wins, the game on a tie, only a public tab is a side; C67, C69, C74 amended
+C74	2026-09-07	f273204d7	-4	decisions(pricing): C74 trimmed by the owner, its pointers added, the recorded copy synced
+C74	2026-09-07	7b4d6e709	-4	decisions: a *Why:* that cites a pattern names its note; two "moved from the README" lines trimmed
+C74	2026-10-20	2f9537527	-41	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C74	2026-11-27	06f07e1ef	-18	pricing: C74 sheds the clause that restated C120 (#350)
+C74	2026-12-02	49ef63c0f	50	store, plan, pricing: each crate's doc is a map of its modules, and the rulings say what is built (part of #393)
+C75	2026-09-03	0d9fee642	11	pricing 2e: the forum-shop reading, the price-notes run, and the slice re-scoped to render-first
+C75	2026-10-20	2f9537527	-122	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C76	2026-09-07	7b4d6e709	-4	decisions: a *Why:* that cites a pattern names its note; two "moved from the README" lines trimmed
+C76	2026-10-20	2f9537527	-256	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C76	2026-10-20	c54111125	11	roadmap 1b: the parks retired: twenty "Not doing" lines, 48 issues, the rest deleted
+C76	2026-10-25	fadf08060	66	Merge main into step-4b: C111 amended, C76 rewritten
+C76	2026-10-25	5b4bc5b3f	123	plan: the module doc names the two authorization bases; C44, C76, C111 name their pins
+C76	2026-11-09	ff31d9349	7	decisions: each *Pinned:* names at most three files, and only names that exist
+C77	2026-10-20	2f9537527	-200	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C77	2026-11-04	077c80c8f	120	answers: a count or an age names the extent it is taken over (round 6)
+C78	2026-09-03	0d9fee642	-30	pricing 2e: the forum-shop reading, the price-notes run, and the slice re-scoped to render-first
+C78	2026-09-06	f21bb35e0	27	pricing 5: the slice record — the write built, C78 pinned, two reading-1 questions
+C78	2026-10-20	2f9537527	-132	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C78	2026-10-20	c54111125	11	roadmap 1b: the parks retired: twenty "Not doing" lines, 48 issues, the rest deleted
+C78	2026-12-02	49ef63c0f	28	store, plan, pricing: each crate's doc is a map of its modules, and the rulings say what is built (part of #393)
+C79	2026-10-20	2f9537527	-325	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C80	2026-09-06	25f99e4f6	10	pricing 4: the listing state is one pure function over the pricing snapshot; `acq price status | show | list`
+C80	2026-09-08	895a54331	6	pricing: record the second site reading — C80 confirmed three ways, a note beats a valid tab name, the exchange's per-type row; two runs in the ledger
+C80	2026-10-20	2f9537527	-400	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C81	2026-09-06	9db1c99a1	5	pricing 4b: C81 built — the effective price on every listing, the game side a statement only for a public tab, `ignore` renamed `skip`
+C81	2026-09-06	aad867464	-35	pricing 4b review 2: listing schema 2 with a committed fixture; an unreadable row is named in the relation and never hidden from list
+C81	2026-09-09	3b41e0365	5	decisions(pricing): C69 trimmed by the owner and its Pinned pointer made honest (parse vs effective price); C81 cites T25
+C81	2026-10-20	2f9537527	-63	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C82	2026-09-10	755da4fee	-9	C82 and C39 amended: a test executable names the acqd its build wrote; the planner depends on protocol
+C82	2026-10-20	2f9537527	-196	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C82	2026-11-27	f97320688	-42	daemon: eleven rulings shed the sentences that said how the code keeps them (#347)
+C83	2026-10-14	ff921d5e4	-103	registry: C112, the daemon's endpoint — derived from the world and the user, served and reached by that user alone
+C83	2026-10-20	2f9537527	34	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C83	2026-12-09	bd3b8b717	-5	lanes-1b: the registry's words without the tripwire (#512)
+C84	2026-10-20	2f9537527	-120	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C84	2026-10-27	ea0b02555	288	rulings: C53 amended three ways, C149 new, C84's one tree one artifact, C127's words, the owner's word
+C84	2026-10-29	e2a04d1f0	14	gate: a features stage compares the build's and the test build's feature graphs on every release target
+C84	2026-10-29	7177329c2	-15	gate: the artifacts stage retired; features holds the artifact property at its cause
+C84	2026-10-29	45cb29464	15	gate: the artifacts stage kept — not retired; the review showed features holds less
+C84	2026-10-30	3c3cabad9	69	decisions: C84's Pinned names the MCP's c84_ test
+C84	2026-11-09	ff31d9349	-36	decisions: each *Pinned:* names at most three files, and only names that exist
+C84	2026-11-27	f97320688	-384	daemon: eleven rulings shed the sentences that said how the code keeps them (#347)
+C84	2026-12-02	75fbd2a55	-53	daemon, network: the rulings and comments say what the daemon does (closes #348, closes #210, closes #378)
+C85	2026-09-10	bf47b6d89	4	Commit 1 of the daemon split: the protocol crate extracted
+C85	2026-09-10	5a82e761b	2	Commit 3 of the daemon split: acqd and the client crate
+C85	2026-10-20	2f9537527	-82	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C85	2026-11-05	ddef49802	79	decisions: the owner's rulings on the night run's drafts (roadmap/reviews/night-run-2026-11-04.md)
+C85	2026-11-05	3efeb5fda	-30	roadmap: #56's wire step closed on C166 and C85 (roadmap/briefs/56-list-paging.md)
+C85	2026-12-02	75fbd2a55	118	daemon, network: the rulings and comments say what the daemon does (closes #348, closes #210, closes #378)
+C86	2026-10-20	2f9537527	-202	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C87	2026-09-12	a141ffb6f	34	C87 under the gate: the token is read after admission, the 401 published under the permit
+C87	2026-10-20	2f9537527	-137	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C87	2026-10-21	c0e6037eb	36	roadmap 2d build: the daemon's tests in a parallel tree of themed files
+C87	2026-11-09	ff31d9349	9	decisions: each *Pinned:* names at most three files, and only names that exist
+C87	2026-11-27	56b1af0c2	-108	network: four rulings shed what said how the code keeps them (#349)
+C87	2026-12-10	b1ecb54ad	-17	network: C21 retires to C222, and the words that claimed the send gate say a send's start (#528)
+C87	2026-12-10	db369b44f	-10	lanes-2b: the fix round: the journal hears each answer, and the pacing oracle replays it (#528)
+C87	2026-12-10	f99198ae4	86	lanes-2b: the second fix round: the every-journal oracle checks safety alone (#528)
+C87	2026-12-12	8be295258	-72	daemon: a job's request starts in the dispatcher's pass, which reads its token as the send starts (lanes-3b, #544)
+C88	2026-10-20	2f9537527	-88	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C88	2026-12-11	747c6ff61	234	network: C88 says the build decides the default provider and world (#458)
+C88	2026-12-11	8e7b1c8a9	-92	build-world 2: no rule says who may start a real-mode daemon (#458)
+C89	2026-10-20	2f9537527	-60	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C89	2026-10-20	e3231c32b	0	roadmap 1e: the checks split in three; the gate lists ten lines
+C90	2026-09-19	ef720323e	48	search, step 2: the derivation — one item's body and ingest facts in, the item out, and M2 against the census with nothing unexplained
+C90	2026-10-20	2f9537527	-43	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C90	2026-10-20	484fce3b8	-2	roadmap 1b fix round: C90's and C114's reasons without their measurements
+C91	2026-10-20	2f9537527	-13	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C92	2026-10-20	2f9537527	-30	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C93	2026-09-19	4b88d5825	-20	search, session C harvested: the language reference in DESIGN.md; C93 loses the unbound name; the ranged line ruled
+C93	2026-10-20	2f9537527	-36	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C94	2026-09-24	4237d2f34	-3	search registry: C94 and C101 take their Details pointers; the byte-budget observation closes
+C94	2026-10-08	ad1d081bb	15	search, step 9d-C closed: the rulings in the ledger and the registry, the paragraph out of the design, M3 at the build, and the brief removed
+C94	2026-10-20	2f9537527	-58	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C95	2026-09-22	0df86686f	-36	Record accepted step 5 search count decisions
+C95	2026-09-22	f357de399	67	Record acceptance of explicit item sums for search counts
+C95	2026-09-23	a6fc36b16	-11	search record: a ruled hole is one line — the rule's home and the commit that ruled it
+C95	2026-09-23	b9d6920e7	-20	search reference: the contract detail the crate carries leaves for the module docs (rule 6, the delay withdrawn)
+C95	2026-09-27	aea5ccfb7	1	search: what cites a step's row or a ruled hole names search/LEDGER.md
+C95	2026-10-20	2f9537527	-134	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C96	2026-09-18	32ebd2b60	14	C96, C97: realm is never a term; a vocabulary row is selected through the scope (stage-5 audit, finding 4)
+C96	2026-10-20	2f9537527	-41	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C97	2026-09-18	32ebd2b60	7	C96, C97: realm is never a term; a vocabulary row is selected through the scope (stage-5 audit, finding 4)
+C97	2026-10-20	2f9537527	-91	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C97	2026-12-02	07eb17bf1	4	search, trade: comments and documents say what the code does, and cite what still exists
+C98	2026-10-10	a3e4abbfc	-7	search, C98 names the build among what the basis names, in the owner's wording
+C98	2026-10-20	2f9537527	-6	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C98	2026-10-27	551520fd1	85	search: one holder of the corpus, checked before every answer
+C98	2026-12-03	51d345ac8	399	search: a live load reads what an earlier reader kept, and derives the locations whose key moved
+C98	2026-12-03	3a76a8354	112	search: a holder makes its next corpus from the one it holds, carrying what did not move
+C98	2026-12-18	9bec22757	84	search tests: every generated world is held whole through one helper, and C98's pin says where the check runs
+C98	2026-12-18	455bf3737	134	close: search-reference-check, the reference check measured and moved to where it catches
+C98	2026-12-21	29a18d2c6	14	search tests: the reference check's words say which worlds it holds (Codex's review of the landing)
+C99	2026-10-20	2f9537527	46	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C99	2026-10-20	c54111125	21	roadmap 1b: the parks retired: twenty "Not doing" lines, 48 issues, the rest deleted
+C99	2026-12-02	07eb17bf1	35	search, trade: comments and documents say what the code does, and cite what still exists
+C100	2026-09-25	c6d813ec5	-8	C100: the opening compacted by the owner, so the entry carries its pointer to price.rs beside the C53 reference
+C100	2026-10-20	2f9537527	3	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C101	2026-09-24	4237d2f34	1	search registry: C94 and C101 take their Details pointers; the byte-budget observation closes
+C101	2026-09-24	3d49f09f4	-51	C101: the socket mechanism leaves the entry for sockets.rs
+C101	2026-10-09	7506c7855	48	search, step 9d-A closed: the percentile's paragraph out of the design, its rows in the ledger, M3 at the build, the record at its budget, and the brief removed
+C101	2026-10-20	2f9537527	-2	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C101	2026-11-21	22337d17d	66	registry, roadmap: the owner's ruling of the search form's design — the saved row keeps its source (C194), a search's way back to the trade site (C195), and the road as it stands
+C101	2026-11-23	a82252979	134	web: each socket row gains an A box, and the abyssal stat runs from the finder (#185)
+C101	2026-11-27	0f00397fd	-101	decisions: the search and trade files' Standing paragraphs say what C170 says, and C101 loses its last sentence (#341)
+C101	2026-12-02	07eb17bf1	4	search, trade: comments and documents say what the code does, and cite what still exists
+C102	2026-09-18	91d54716e	-19	C106: reference data admits game data and community convention, never judgment (stage-5 audit, finding 7)
+C102	2026-10-20	2f9537527	20	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C103	2026-09-19	bd7aebf89	3	C103: the list of ingest facts leaves for its home in code, a body "says" and no longer only "displays", and the entry takes its *Pinned:*
+C103	2026-09-20	c0a8f9185	-79	search, step 3: the store's read — every live item's body with its ingest facts under one snapshot, the header coverage is stated from, and the revision read line by line
+C103	2026-10-20	2f9537527	-95	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C103	2026-11-27	86af0b995	-31	search: C103's pointer to C108 stands beside the read it names (#350)
+C104	2026-09-26	82f188d32	32	search: the first seat routed — ten faults to the fix session, ten verdicts to the record, the plan's tail from them
+C104	2026-10-20	2f9537527	-257	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C105	2026-09-22	0df86686f	-43	Record accepted step 5 search count decisions
+C105	2026-09-23	a6fc36b16	3	search record: a ruled hole is one line — the rule's home and the commit that ruled it
+C105	2026-09-23	b9d6920e7	-20	search reference: the contract detail the crate carries leaves for the module docs (rule 6, the delay withdrawn)
+C105	2026-09-27	aea5ccfb7	1	search: what cites a step's row or a ruled hole names search/LEDGER.md
+C105	2026-10-20	2f9537527	-209	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C106	2026-09-18	9e56c6818	-1	C106: the owner's quote spelled "three-way", at his request
+C106	2026-09-18	958728622	-21	C107: legacy is the user's word; a source's own label may be a field (the legacy track's verdict)
+C106	2026-09-23	677ef64ad	40	search record: step 6 — the class table, its holes G1–G6, the census count
+C106	2026-10-07	6e643a99e	15	search, step 9d-B closed: the rulings in the ledger, the paragraph out of the design, M3 at the build, and the brief removed
+C106	2026-10-07	a9c4b0a43	6	search, C106: Pinned names tests/category.rs, and the ruling's example is base ranges alone
+C106	2026-10-10	48976ab43	-14	search, step 11e closed: the page gone, C99's detail in the registry, three things more in the help
+C106	2026-10-20	2f9537527	4	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C107	2026-10-20	2f9537527	-60	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C107	2026-12-02	07eb17bf1	4	search, trade: comments and documents say what the code does, and cite what still exists
+C108	2026-10-09	0f8c43649	48	search, step 10c opened: C108's read hands over the removed on request, and where a removed item is and what its price is are said
+C108	2026-10-10	582b3b0b1	31	search, step 10c's league: a removed character item is in the league it was last seen in
+C108	2026-10-20	2f9537527	16	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C108	2026-12-02	49ef63c0f	7	store, plan, pricing: each crate's doc is a map of its modules, and the rulings say what is built (part of #393)
+C108	2026-12-03	e58407893	376	store: facts v10, a location's digest and the note as a column
+C108	2026-12-03	b1a6eede0	137	store: the corpus read hands each item's note beside its body
+C108	2026-12-03	957f64b22	39	store: a location's rows alone, and a place beside the facts for what a reader derived
+C108	2026-12-21	985005bfa	20	show: one item is read by its id, and no other item's row (#395)
+C109	2026-10-20	2f9537527	-6	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C110	2026-10-20	2f9537527	-311	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C111	2026-10-14	1c5cb7dac	27	plans: C111 names the race it leaves open, and the park states its cost
+C111	2026-10-20	2f9537527	-174	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C111	2026-10-25	fadf08060	54	Merge main into step-4b: C111 amended, C76 rewritten
+C111	2026-10-25	5b4bc5b3f	114	plan: the module doc names the two authorization bases; C44, C76, C111 name their pins
+C111	2026-11-09	ff31d9349	7	decisions: each *Pinned:* names at most three files, and only names that exist
+C112	2026-10-20	2f9537527	-88	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C113	2026-10-15	19b0baf51	16	trade: step 4 — the translation, a site search to the text a person would type
+C113	2026-10-20	2f9537527	8	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C113	2026-12-02	07eb17bf1	19	search, trade: comments and documents say what the code does, and cite what still exists
+C114	2026-10-15	59f9aa1d4	82	trade: step 3 — the property fields, the q20 defences within one of the site, and the catalogue's loader
+C114	2026-10-20	2f9537527	-58	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C114	2026-10-20	484fce3b8	-5	roadmap 1b fix round: C90's and C114's reasons without their measurements
+C114	2026-12-02	07eb17bf1	74	search, trade: comments and documents say what the code does, and cite what still exists
+C115	2026-10-18	9f7bd9f69	11	trade import: closed — the record, the observations routed, the brief and note 38 deleted
+C115	2026-10-20	2f9537527	-162	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C116	2026-10-18	ab67cbfaf	69	note 38: step 4 reviewed; C116 and C117 name the tests that pin them
+C116	2026-10-18	9f7bd9f69	-32	trade import: closed — the record, the observations routed, the brief and note 38 deleted
+C116	2026-10-19	91cdd4fa4	139	release: the fix round ruled — C11 and C116 amended, C3 kept, six parks with triggers, the workers' briefs
+C116	2026-10-20	2f9537527	-304	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C117	2026-10-18	ab67cbfaf	53	note 38: step 4 reviewed; C116 and C117 name the tests that pin them
+C117	2026-10-18	9f7bd9f69	-32	trade import: closed — the record, the observations routed, the brief and note 38 deleted
+C117	2026-10-20	2f9537527	-159	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C117	2026-12-07	bea2d34e8	257	briefs: listing — `site` says what the seller's item search shows of an item, and C117 is restated to allow it (#37)
+C117	2026-12-07	c3f823905	39	site: the plan crate's rule of what the seller's item search shows of an item, its twelve rows in order (#37)
+C118	2026-10-18	9f7bd9f69	-32	trade import: closed — the record, the observations routed, the brief and note 38 deleted
+C118	2026-10-20	2f9537527	-4	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C118	2026-11-03	f3db34275	146	decisions: C118 amended to the answer's subject, and C162, one coverage derivation
+C119	2026-10-18	9f7bd9f69	-32	trade import: closed — the record, the observations routed, the brief and note 38 deleted
+C119	2026-10-18	807f237ea	0	trade import: the close's review — the park's evidence, the sitting's two questions, row 8c, the re-sit's ruling
+C119	2026-10-20	2f9537527	-79	roadmap 1b: every registry entry rewritten under the entry rule, C120 added
+C120	2026-11-10	81cc5a1fe	-20	decisions, docs-check: the owner's quotes leave the registry's entries (#238)
+C121	2026-11-04	96d9205ec	76	decisions, roadmap: C165, C121 amended, and round E's brief (#165, #168)
+C121	2026-11-04	639131713	152	protocol, daemon, verbs: a name the account index never held is unknown_account
+C121	2026-11-04	06dbc6ad2	204	daemon: an unmatched selector is judged against the index on C148's counted path
+C121	2026-11-09	ff31d9349	-285	decisions: each *Pinned:* names at most three files, and only names that exist
+C121	2026-11-10	81cc5a1fe	-18	decisions, docs-check: the owner's quotes leave the registry's entries (#238)
+C121	2026-11-11	02b834660	-17	decisions: C187, the main account, and C121's clause on naming none among several (#246)
+C121	2026-11-11	69602ff14	17	decisions: the main account backed out, ACQ_ACCOUNT declined, and a job names its account among several (#246)
+C121	2026-12-02	a5daa7d10	53	verbs: an account that cannot be picked has one maker, the frontend's door, and a job meets it too (part of #300, #339, #374)
+C121	2026-12-02	1ffe7a813	65	frontends: C121 says the door judges the index and the daemon the session (part of #339)
+C121	2026-12-02	04b9037fa	114	decisions: an account is its id on both sides of the socket (C210, C211; #360, #443)
+C121	2026-12-02	de8080d81	0	account-id-design: an account is its id on both sides of the socket (#360, #443, #438)
+C121	2026-12-22	a4bee31a4	97	decisions: a window over several accounts opens on Sign in (#581)
+C121	2026-12-22	9c9fc55a5	3	decisions: a person forgets an account, and a forget deletes no file (C237, #618)
+C122	2026-10-21	bdb3b646a	16	roadmap 2b build: the records — C122's files, the checklist row, the suite's shape
+C123	2026-10-21	f38fa0019	111	roadmap 2c build 7: the records, C123's Pinned and a checklist row
+C123	2026-11-27	f97320688	-53	daemon: eleven rulings shed the sentences that said how the code keeps them (#347)
+C124	2026-11-09	ff31d9349	-37	decisions: each *Pinned:* names at most three files, and only names that exist
+C124	2026-11-20	579bccaa0	116	decisions: a stored shape older than the release is refused, never migrated (#293 cut 1, rulings first)
+C124	2026-11-20	d8852684b	50	registry, roadmap: the owner's sitting of 2026-11-20 — the facts door (C193, C124), three declines, and the road as it now stands
+C124	2026-12-03	957f64b22	155	store: a location's rows alone, and a place beside the facts for what a reader derived
+C126	2026-10-21	aa9db751b	82	2e rehearsal: launch morning over two leagues, pinned as a golden and a journal
+C127	2026-10-22	3bcbb8fa7	155	a client submits only the kinds the table lists, and a path param is one segment (C127)
+C127	2026-10-22	04eb4ff1c	101	a path segment is judged as any server may read it, has a bound, and the door and the renderer share one rule (C127)
+C127	2026-10-22	f3c70bde0	8	round A's review: a refused value is described, never echoed whole; the door's rules have one definition each (C127)
+C127	2026-10-22	7edfae9d5	5	round A's review, second look: the decode and logout refusals are bounded, and a submit's stored strings have a bound (C127)
+C127	2026-10-27	ea0b02555	-8	rulings: C53 amended three ways, C149 new, C84's one tree one artifact, C127's words, the owner's word
+C127	2026-11-27	f97320688	-253	daemon: eleven rulings shed the sentences that said how the code keeps them (#347)
+C128	2026-11-27	56b1af0c2	-65	network: four rulings shed what said how the code keeps them (#349)
+C128	2026-12-10	b1ecb54ad	-1	network: C21 retires to C222, and the words that claimed the send gate say a send's start (#528)
+C128	2026-12-11	75aec422e	-42	network: C20 retires to C223, and the rulings that named the probe say a route's opening (#528)
+C129	2026-10-22	ed5e1cc05	25	a page marker makes a block only where GGG's policy header is absent; "Ray ID" matches as a phrase (C129)
+C129	2026-10-22	bced3c6c4	3	Cloudflare's 5xx statuses halt by status alone, and the rails file keeps every owner's fields, atomically, under the world lock (C129, C24)
+C129	2026-10-31	e63ce2c7e	235	roadmap: t5 round 3 closed, the families as tables (roadmap/briefs/t5-r3.md)
+C129	2026-12-02	75fbd2a55	42	daemon, network: the rulings and comments say what the daemon does (closes #348, closes #210, closes #378)
+C129	2026-12-09	a67195767	-37	lanes-1: the drafts before the code — invariant 3's new words and the ladder's amendments to seven rulings (#509)
+C129	2026-12-09	4476d7509	61	lanes-1: the ladder through the choke point, and what it replaces retired (#509)
+C129	2026-12-11	fae993240	28	daemon: a route's first send is its opening HEAD, in its job's turn; the probe job goes (#528)
+C130	2026-10-22	bafa4cfd6	83	a 3xx's target is shown only redacted, wherever the daemon records or reports it (C130)
+C130	2026-10-22	2b68f3d5e	15	C130 widened: a 3xx's target is shown only redacted, and its body never, wherever the daemon records or reports one
+C130	2026-10-31	e63ce2c7e	144	roadmap: t5 round 3 closed, the families as tables (roadmap/briefs/t5-r3.md)
+C130	2026-12-10	b1ecb54ad	3	network: C21 retires to C222, and the words that claimed the send gate say a send's start (#528)
+C130	2026-12-11	75aec422e	31	network: C20 retires to C223, and the rulings that named the probe say a route's opening (#528)
+C131	2026-12-10	7af715e0d	-163	network: C18, C22, C26, C32 and C131 give way to C219 and C220, and C19 retires (#528)
+C132	2026-11-09	ff31d9349	7	decisions: each *Pinned:* names at most three files, and only names that exist
+C132	2026-11-27	f97320688	-125	daemon: eleven rulings shed the sentences that said how the code keeps them (#347)
+C132	2026-12-02	75fbd2a55	117	daemon, network: the rulings and comments say what the daemon does (closes #348, closes #210, closes #378)
+C133	2026-10-22	0c4a08299	-2	`daemon stop` and the idle exit take one path: admission closes, sends in flight have 15 s to land, then the daemon leaves (C133)
+C133	2026-10-22	1d72cf4f2	-23	the owner amends C133 and C134: the bound ends the drain and a hard end follows 3 s later; a probe's fault marker closes its route
+C133	2026-11-27	f97320688	-74	daemon: eleven rulings shed the sentences that said how the code keeps them (#347)
+C133	2026-12-12	d4c5fa021	79	lanes-3a: a job that sends is running only from its own request (#544)
+C134	2026-10-22	dd3825c85	35	a panic is logged, marks the job it ran in, and aborts; that job fails once on the next start; a token's lifetime is bounded where it is read (C134, C47)
+C134	2026-10-22	32e3a6e22	38	an accept error is logged with a backoff and served through; it never ends the daemon (C134)
+C134	2026-10-22	1d72cf4f2	36	the owner amends C133 and C134: the bound ends the drain and a hard end follows 3 s later; a probe's fault marker closes its route
+C134	2026-11-27	f97320688	-70	daemon: eleven rulings shed the sentences that said how the code keeps them (#347)
+C134	2026-12-11	75aec422e	-58	network: C20 retires to C223, and the rulings that named the probe say a route's opening (#528)
+C134	2026-12-11	425dcaba8	-80	lanes-2d: the registry says no word of the probe row's own handling (#528)
+C135	2026-10-27	38620e2eb	70	decisions: C135 built, pinned by its test
+C135	2026-10-27	0065e17d1	254	rulings C148 amended and C135 rewritten: the start's restore is the fifth landing, the owner's word
+C135	2026-11-27	f97320688	-64	daemon: eleven rulings shed the sentences that said how the code keeps them (#347)
+C135	2026-12-02	75fbd2a55	26	daemon, network: the rulings and comments say what the daemon does (closes #348, closes #210, closes #378)
+C135	2026-12-02	ed3e38a53	42	daemon, trade tools: C135 names the two refreshes before the margin, and the splitter cites the one sanitized export on record
+C135	2026-12-12	caabecf6e	-104	keyring-id: C224, a keyring entry is filed under its account's id (#447)
+C135	2026-12-12	8be295258	14	daemon: a job's request starts in the dispatcher's pass, which reads its token as the send starts (lanes-3b, #544)
+C136	2026-10-23	74eda0ad5	102	a client's submit that names the daemon as its submitter is refused at the door, before an id exists (C136)
+C136	2026-11-10	81cc5a1fe	-30	decisions, docs-check: the owner's quotes leave the registry's entries (#238)
+C136	2026-12-02	75fbd2a55	26	daemon, network: the rulings and comments say what the daemon does (closes #348, closes #210, closes #378)
+C137	2026-10-26	b3fc1ace5	20	roadmap h3: closed — the foundations a long-lived frontend sits on; the three groups done
+C137	2026-10-26	ae837d126	-20	C137: the owner's words — two sentences in the title, the knob list naming ACQ_STARTUP_WITHIN, a semicolon before the knob-at-zero rule
+C137	2026-10-31	e4e6b3059	2	4-0 ruled: C157 (a lifecycle that waits is a value), C137 amended, the store's clock declined, the door brief
+C137	2026-11-01	8de554bf0	143	store: the fixed 5 s waits under one knob, ACQ_STORE_WAIT, each expiry pinned at zero (#148)
+C137	2026-11-09	ff31d9349	-19	decisions: each *Pinned:* names at most three files, and only names that exist
+C137	2026-12-02	75fbd2a55	283	daemon, network: the rulings and comments say what the daemon does (closes #348, closes #210, closes #378)
+C137	2026-12-08	19cf8a123	19	decisions: C137 names ACQ_STOP_WITHIN, the stop's wait as a liveness deadline (#222)
+C138	2026-10-25	fba1b03ee	19	acq web: a loopback renderer over the verbs, the search and refresh pages
+C138	2026-11-28	6b57a2264	116	loopback: the listener's guard moves to a crate of its own
+C139	2026-10-25	fba1b03ee	72	acq web: a loopback renderer over the verbs, the search and refresh pages
+C139	2026-11-28	6b57a2264	48	loopback: the listener's guard moves to a crate of its own
+C139	2026-12-02	1a96371af	-39	frontends: comments cite rulings that exist, and the skills and README match the tools
+C139	2026-12-11	8e7b1c8a9	-7	build-world 2: no rule says who may start a real-mode daemon (#458)
+C140	2026-10-25	fba1b03ee	55	acq web: a loopback renderer over the verbs, the search and refresh pages
+C141	2026-10-25	f29506bcd	31	C141: the trade decoder reads a league beside the query object
+C141	2026-11-23	bbdffb52d	-39	registry: C141's why no longer says a site link cannot be composed (closes #310)
+C142	2026-10-25	f55a43afa	78	search, acq web: the trade envelope names its defences' reading (C142)
+C143	2026-10-25	459c79ba4	26	search: a shared refusal speaks the request's words; the count keys' parse is shared
+C143	2026-11-05	ddef49802	248	decisions: the owner's rulings on the night run's drafts (roadmap/reviews/night-run-2026-11-04.md)
+C143	2026-11-05	39a6d7b7a	76	search: describe and the price notes speak the request's words; the MCP rule holds every text (roadmap/briefs/97-c143-reach.md)
+C143	2026-12-22	bd1c6d7e7	22	decisions: C143 lets each surface spell how a person signs in (#581)
+C144	2026-10-25	eb1241f6c	42	protocol, daemon, store: a store that cannot record fails the job and keeps the body; the index is written atomically
+C144	2026-11-27	f97320688	-69	daemon: eleven rulings shed the sentences that said how the code keeps them (#347)
+C144	2026-11-27	f32ed9d0e	69	daemon: C144 keeps "the account index is written atomically, synced" — the review's finding (#347)
+C144	2026-12-12	caabecf6e	114	keyring-id: C224, a keyring entry is filed under its account's id (#447)
+C145	2026-10-25	ab67bc547	38	store: a present key of the wrong type is malformed at every seam; an absent key is empty
+C145	2026-11-09	ff31d9349	7	decisions: each *Pinned:* names at most three files, and only names that exist
+C146	2026-10-26	45badda4b	98	h2: a count says what it counts — the words nobody understood, on every surface
+C146	2026-10-27	a4e4db41c	18	ruling C146 amended: on the MCP a count's gloss stands in the describe entry the tool names, the owner's word
+C146	2026-11-09	ff31d9349	98	decisions: each *Pinned:* names at most three files, and only names that exist
+C146	2026-11-10	81cc5a1fe	-30	decisions, docs-check: the owner's quotes leave the registry's entries (#238)
+C147	2026-10-26	37fae0e5c	6	h3: a door and a ledger read take the world they act on
+C147	2026-12-02	75fbd2a55	-18	daemon, network: the rulings and comments say what the daemon does (closes #348, closes #210, closes #378)
+C148	2026-10-26	19c8a7592	46	r2 registry: C148 built, its tests pinned; the review pending
+C148	2026-10-27	0065e17d1	181	rulings C148 amended and C135 rewritten: the start's restore is the fifth landing, the owner's word
+C148	2026-12-10	b1ecb54ad	7	network: C21 retires to C222, and the words that claimed the send gate say a send's start (#528)
+C149	2026-10-27	4b6f71f61	347	store refused: its `--json` one document; C149 pinned on both surfaces and at the MCP's one door; round 3 built
+C149	2026-11-09	ff31d9349	-83	decisions: each *Pinned:* names at most three files, and only names that exist
+C150	2026-12-10	b1ecb54ad	-22	network: C21 retires to C222, and the words that claimed the send gate say a send's start (#528)
+C151	2026-10-28	6fd0da513	131	price: a row this build cannot read is named in the list and replaced or cleared by its revision (C151)
+C151	2026-11-09	ff31d9349	-16	decisions: each *Pinned:* names at most three files, and only names that exist
+C152	2026-11-09	ff31d9349	-37	decisions: each *Pinned:* names at most three files, and only names that exist
+C154	2026-11-10	efbe658da	18	close: process-237, a dependency edge's features hold a retirement (C154)
+C155	2026-10-30	b85dc2d8b	23	ci: a push to main may run the Windows gate on the owner's runner VM (C155)
+C155	2026-11-24	68dbe7ef0	0	ci: C155, the self-hosted gate runs in the project's dedicated runner pool
+C155	2026-11-27	4dba8cc19	-45	ci: C155 sheds the names of its repository variables (#349)
+C156	2026-10-30	ee0b63972	-63	words: printed commands are for POSIX or PowerShell 7.3+, read from the environment, with no pipe and no -- (review findings 1 and 2)
+C156	2026-10-31	84d46ca94	462	frontends: C156 amended, a declared shell over detection (#146, the owner's word)
+C156	2026-10-31	80181f0f4	136	search: the four declared shells' quoting, one table run through each shell (#146, Do 2 and 3)
+C156	2026-11-09	ff31d9349	-152	decisions: each *Pinned:* names at most three files, and only names that exist
+C156	2026-11-10	81cc5a1fe	-24	decisions, docs-check: the owner's quotes leave the registry's entries (#238)
+C156	2026-11-11	f3e847930	4	cli: main.rs splits into the command tree, the dispatch and each verb's text (#203)
+C157	2026-10-31	5c9cd487b	73	roadmap: 4-0 step 1 closed, the client's door as a machine (roadmap/briefs/4-0-door.md)
+C157	2026-10-31	f280fbc3e	92	roadmap: 4-0 step 2 closed, the daemon's lifecycle as a machine (roadmap/briefs/4-0-life.md)
+C157	2026-11-01	7287b42c7	417	daemon: C160 entered, the criterion folded into C157, the owner's rulings of 2026-11-01 ("yes to all")
+C157	2026-11-10	81cc5a1fe	-102	decisions, docs-check: the owner's quotes leave the registry's entries (#238)
+C158	2026-10-31	372751367	168	roadmap: t5 round 1 closed, the clock and the door (roadmap/briefs/t5-r1.md)
+C159	2026-10-31	1f42b30da	47	roadmap: round 5c's brief re-cut by the cold review's seven findings; C159 narrowed to the owner's words (t5-r5c.md; decisions/network.md)
+C159	2026-11-01	e139e522c	31	roadmap: t5 round 5c closed, the sweep (roadmap/briefs/t5-r5c.md)
+C159	2026-12-11	fae993240	19	daemon: a route's first send is its opening HEAD, in its job's turn; the probe job goes (#528)
+C159	2026-12-11	033af6751	-1	lanes-2d: one word for the opening, NO_HEAD_ROUTES and head_exempt (#528)
+C159	2026-12-22	8ffc70da0	-1	tools: CI runs the live-run verifier's self-test, and the persistence driver's retirement names a holder that runs (#287)
+C160	2026-11-01	132a43ef4	-518	roadmap: the stuck-verdict brief re-cut under its first review, C160 narrowed (roadmap/briefs/151-stuck-verdict.md, #151)
+C160	2026-11-01	2e0fa403d	2	roadmap: the stuck-verdict brief's third cut under its second review, C160 qualified for the beside door (roadmap/briefs/151-stuck-verdict.md, #151)
+C160	2026-11-01	8ad6030cd	-5	roadmap: 151-stuck-verdict closed, the daemon's one clock and the stuck verdict (roadmap/briefs/151-stuck-verdict.md, #151)
+C160	2026-11-01	e12442324	-35	daemon: C160's first amendment, before the transport seam's step 2 (the owner's word of 2026-11-01, "Accept as drafted", transport-seam-design.md §7)
+C160	2026-11-02	4f372d1cc	-10	daemon: C160's second amendment, before the transport seam's step 3 (the owner's word of 2026-11-01, "Accept as drafted", transport-seam-design.md §7)
+C160	2026-11-03	514fdeb91	154	daemon: C160's third amendment, before 151-component-waits' Do 4 (the owner's word of 2026-11-03, "Rule it as drafted")
+C161	2026-11-01	d6208e382	34	tools: check 13, reqwest in the one transport's file (transport seam step 1, Do 4)
+C161	2026-11-01	24052df03	114	transport: the one HTTP client in its own crate, check 5's edges, check 13 retired (#160)
+C161	2026-11-02	9fea3a309	335	roadmap: transport seam step 3 closed (briefs/transport-seam-3.md)
+C161	2026-11-09	ff31d9349	-52	decisions: each *Pinned:* names at most three files, and only names that exist
+C162	2026-11-10	1a75bde70	29	decisions: nine rulings name the tests and checks that already held them (#231)
+C163	2026-11-04	ef1a8dbf5	14	decisions: C163 amended, a declared path for a time inside identity, the walk of times not null
+C164	2026-11-04	accf270f3	290	daemon: a client's stash job for a tab its stored listing does not name is refused
+C164	2026-11-04	22c9bc4db	317	daemon: a refused substash names its parent's fetch, the one that lets it through
+C164	2026-11-10	81cc5a1fe	-18	decisions, docs-check: the owner's quotes leave the registry's entries (#238)
+C165	2026-11-04	59fa4a2e4	759	protocol, store, daemon, verbs: a job's record says when it was submitted, started and finished
+C165	2026-11-04	f9254373c	838	protocol, daemon, verbs: a failed job says its kind and offers the way on
+C165	2026-11-04	9a17fe7f1	162	daemon: a failure's kind is read from its typed cause through every adapter
+C165	2026-11-04	69910e686	109	daemon: a job's start is set at its transition into running and nowhere else
+C165	2026-11-04	b8020a81a	247	verbs, cli: refresh --apply's landing is the apply job's shared result
+C165	2026-11-04	dff983377	116	daemon: a refresh's or a HEAD's 403 or 503 is not_retried, as a GET's is
+C165	2026-11-04	8aa469137	136	daemon: a route closed by its probe hands its jobs the probe's kind
+C165	2026-11-09	ff31d9349	-2004	decisions: each *Pinned:* names at most three files, and only names that exist
+C165	2026-11-10	81cc5a1fe	-18	decisions, docs-check: the owner's quotes leave the registry's entries (#238)
+C166	2026-11-05	3efeb5fda	106	roadmap: #56's wire step closed on C166 and C85 (roadmap/briefs/56-list-paging.md)
+C166	2026-11-09	ff31d9349	14	decisions: each *Pinned:* names at most three files, and only names that exist
+C167	2026-11-06	7a72de859	-12	roadmap: the owner's word on 4-full's three drafts, recorded in the prompt and the rulings list
+C167	2026-11-07	39f3b7dca	193	saved search: user.db, the verbs, `acq saved` and `acq search --saved`
+C167	2026-11-07	c0fb7673a	7	saved search, fix round 1: the review of 39f3b7dc, five findings
+C167	2026-11-10	81cc5a1fe	-58	decisions, docs-check: the owner's quotes leave the registry's entries (#238)
+C167	2026-11-21	22337d17d	-16	registry, roadmap: the owner's ruling of the search form's design — the saved row keeps its source (C194), a search's way back to the trade site (C195), and the road as it stands
+C168	2026-11-07	5429b5f5f	241	web: the saved pages, the save form and the basis line (4-full part 1, step 3)
+C168	2026-11-10	81cc5a1fe	-57	decisions, docs-check: the owner's quotes leave the registry's entries (#238)
+C168	2026-12-02	531b71557	62	frontends: C168 says a page's write answers the receipt document where JSON is asked, and a browser the list (part of #299)
+C169	2026-11-09	9af731766	58	arch-check, decisions: the TLS stack's check holds what C169 says (#204's review)
+C170	2026-11-20	9a67168b0	1	process: a delegated decision is filed closed, a question names its test, and an entry holds a property (C179, C170, C192)
+C170	2026-11-25	6062ff90c	80	process: a session owns the registry's wording, and the build review asks what could be removed
+C170	2026-11-26	b2cd41a8f	129	process: the owner's classes are one list in two places, and how the work is run is otherwise a session's to change (C170)
+C170	2026-12-06	c543b5dad	65	process: a session owns how the work is governed outside the owner's classes (C170)
+C170	2026-12-22	bdabdfbc3	336	process: a change to the protocol's wire is asked before it is built (#616)
+C171	2026-11-26	e42d6bfa6	494	process: a series the owner approved runs to its end on that one approval (C171)
+C171	2026-11-27	10c635148	283	process: a push is what the gate guards, and a part of a step commits after its own tests (closes #336)
+C172	2026-11-09	70a6d65c9	-23	decisions: C172 says who plans, and C185 takes the machine's rules
+C172	2026-11-28	c6df41f21	128	process: Sonnet may build a step that existing tests or a table's own test judge (C172)
+C172	2026-11-29	613520ca0	206	decisions: Fable may build a step whose first shape later work builds on (C172)
+C172	2026-12-12	65533d328	-20	process: a session runs a bounded live run itself (C228)
+C176	2026-11-12	e5efab99c	110	process: review rounds counted by what is reviewed, a build three, a brief two, a spike's brief one (C176; #265)
+C176	2026-11-27	7ecbd1b17	85	process: a brief gets one cold review (C176; #355)
+C176	2026-11-29	d66411d1d	84	decisions: a fix made under its own issue is a build of its own (C176)
+C177	2026-12-22	58d2b885a	62	decisions: a step's brief and its saved reviews live until the step's close (#539)
+C178	2026-12-06	2f47d37d7	13	process: the road is the order of what is next, as issue numbers, and holds no text of its own (C180)
+C178	2026-12-22	27f87edb7	146	process: a step's close names the commit that saved each review (#537)
+C178	2026-12-22	58d2b885a	263	decisions: a step's brief and its saved reviews live until the step's close (#539)
+C178	2026-12-22	5eb91cf8b	94	docs-check: a brief or a saved review whose step has closed is refused (#539)
+C179	2026-11-20	9a67168b0	270	process: a delegated decision is filed closed, a question names its test, and an entry holds a property (C179, C170, C192)
+C180	2026-11-09	793555eb4	-5	governance: the documents' review answered, four findings by one rule each, one left to the owner
+C180	2026-11-09	b7fccaa45	50	docs-check: the state file's cap fails, and the gate's stage list is checked
+C180	2026-12-06	2f47d37d7	79	process: the road is the order of what is next, as issue numbers, and holds no text of its own (C180)
+C180	2026-12-06	c38e66e27	80	road: the road is written by a tool as an order of issues, and the cap, its check and the prune are gone (C180)
+C180	2026-12-06	8b28220e7	7	process-470: the cold review answered by removing the writer — the road keeps numbers alone, and the tool prints them with their titles
+C180	2026-12-06	13f92e68d	-33	process-470: the second review answered by removing the print — the road's script checks the file and does nothing else
+C182	2026-11-26	649e80ca2	99	process: a builder checks its diff against the reviewer's shapes, the checklist takes no new row, and the road's next step is said where it is read
+C182	2026-11-26	5a7e43c5d	69	process: a check's reason is the comment on the check, and it takes no entry (C182)
+C184	2026-11-09	793555eb4	4	governance: the documents' review answered, four findings by one rule each, one left to the owner
+C184	2026-11-09	4e960da26	58	githooks: an agent's commit that names no assistant is refused
+C186	2026-11-10	cc82e750f	196	committer: CI reports a Claude committer on main, by the hook's own test (C186, #241)
+C187	2026-11-11	bbdf3b87f	78	decisions: C187 names the logout as the one verb that takes no main account (#246)
+C187	2026-11-12	45f45de7d	125	cli tests: the browser-driven check, the count's rule and the picker's, in the gate
+C187	2026-11-23	a17bec8a7	68	web: rows and groups added and removed from the page (4-full-1-form-rows)
+C187	2026-11-23	02770e1f5	71	web: the switch that hides what a search does not run (4-full-1-form-rides, Decisions 3 and 4)
+C187	2026-11-28	e0b716013	3	harness: the browser-driven check's client moves to the shared harness
+C187	2026-12-02	1a96371af	50	frontends: comments cite rulings that exist, and the skills and README match the tools
+C188	2026-11-17	0ad749324	248	store-277: closed — an answer says when its tables and its characters are from different releases
+C190	2026-11-18	39947ef23	368	network-288: closed — a run of invalid answers closes a route for a cooldown, and it reopens by itself (C190)
+C190	2026-11-18	8109cd865	-77	network: C190 loses its closed-for-good state; a closed route's cooldown doubles to a cap and stays
+C190	2026-11-18	6725e97bd	97	network-291: closed — C190 loses its closed-for-good state; a closed route's cooldown doubles to a cap and stays
+C190	2026-12-09	a67195767	-34	lanes-1: the drafts before the code — invariant 3's new words and the ladder's amendments to seven rulings (#509)
+C190	2026-12-09	4476d7509	-17	lanes-1: the ladder through the choke point, and what it replaces retired (#509)
+C190	2026-12-11	75aec422e	63	network: C20 retires to C223, and the rulings that named the probe say a route's opening (#528)
+C193	2026-11-27	d215e53cf	156	store-backup: a manifest counts every row it holds, a printed restore runs for every directory, and the floor's refusal gives the verb
+C193	2026-12-07	c942482c6	308	verbs: a frontend's writes of the facts go through one door, which refuses where a daemon could be hurt (#212)
+C193	2026-12-07	081db57af	151	facts-door: the second review answered — a lock's error says held from unopened by its type, and a link to nothing is something at the name (#212)
+C194	2026-11-21	2fea4663d	83	saved search: 4-full-1-form-source's build review at 01cdf862 answered
+C195	2026-11-23	19015729d	299	records: the link is built — SURFACES.md's row and C195's Pinned (#303)
+C195	2026-11-24	4cac5642f	200	registry: C195, a site link may carry a league the person names for it alone; the sitting's fates
+C196	2026-11-23	5bd19a856	19	gate: the full gate builds the docs, and a staged broken link proves the stage refuses it
+C198	2026-11-23	b09722d91	29	trade-check: the class, defence and forms tables are checked against their generators wherever the clone is
+C199	2026-11-23	27efaeed4	103	ci: the Keychain round trip is one reusable workflow, called by the release and the weekly run
+C201	2026-11-27	aea988a21	203	store-backup: `acq store backup` and `restore` keep an account's facts, history included, with its intent
+C201	2026-11-28	88949f60b	124	next-b6: a renamed account keeps its facts file, and its open jobs follow the rename
+C202	2026-12-02	1a96371af	-3	frontends: comments cite rulings that exist, and the skills and README match the tools
+C202	2026-12-22	a4bee31a4	435	decisions: a window over several accounts opens on Sign in (#581)
+C202	2026-12-22	2df264f89	66	desktop: over several accounts with none named, open on Sign in (#581)
+C204	2026-11-28	d8ee283e9	85	tree-answers: a search's scope may name places, read and counted alone
+C204	2026-12-03	51d345ac8	83	search: a live load reads what an earlier reader kept, and derives the locations whose key moved
+C205	2026-11-28	b1014b2e6	100	network: a send's journal line says when GGG set a session, so a live run can count them (C205)
+C206	2026-11-28	6ef559555	30	window: the read-only window's rules, as a skeleton that compiles
+C206	2026-12-03	b060eedcf	51	store: the kept file is proven its own before a byte is written, and a rebuild that cannot drop it says so
+C206	2026-12-15	f94b48067	156	decisions: C206 says what a window keeps of the store alone (#567)
+C207	2026-11-28	6b57a2264	123	loopback: the listener's guard moves to a crate of its own
+C210	2026-12-02	7832d7c1f	314	account-id-design: closed — an account is its id on both sides of the socket (closes #360, closes #443)
+C211	2026-12-02	7832d7c1f	324	account-id-design: closed — an account is its id on both sides of the socket (closes #360, closes #443)
+C211	2026-12-09	a67195767	-38	lanes-1: the drafts before the code — invariant 3's new words and the ladder's amendments to seven rulings (#509)
+C212	2026-12-03	51d345ac8	70	search: a live load reads what an earlier reader kept, and derives the locations whose key moved
+C212	2026-12-03	b060eedcf	156	store: the kept file is proven its own before a byte is written, and a rebuild that cannot drop it says so
+C212	2026-12-03	1899b4d0f	46	store: a rebuild removes nothing, and whose a kept file is is read without writing
+C212	2026-12-03	c50ea8307	25	store: a file at the kept path that is not ours is never opened as a database
+C213	2026-12-03	3a68ebed8	329	arch: the one allocator's declaration is held, not its edge alone
+C213	2026-12-03	31555b20c	91	audits: stage 1 measured on a Mac, and what mimalloc buys there (C213)
+C213	2026-12-15	0307ae43c	462	decisions: C213, the programs that hold a corpus allocate through mimalloc (#569)
+C213	2026-12-15	ef8a83128	34	decisions: C213's why says how much slower an ask was, not that none was (#569)
+C214	2026-12-06	41831a684	67	process-460: the second review answered — the pruner's rule is whole in C214, and the breaker sizes the road by a bounded write
+C215	2026-12-07	768933d45	131	values-1: sum( … ) takes several values, each weighed, and a query, a sort, a row's value and --sum take it
+C216	2026-12-09	1861ffade	415	lanes-1: a crash, a damaged file and a race held at the door, and C216 and C217 pinned (#509)
+C216	2026-12-10	a05194491	4	lanes-2b: one step starts each send, and the send holds its lane until its answer (#528)
+C216	2026-12-21	47edc302c	97	rulings: C216, a closure is over its lane as the lane stands at each start (#601)
+C217	2026-12-09	1861ffade	199	lanes-1: a crash, a damaged file and a race held at the door, and C216 and C217 pinned (#509)
+C218	2026-12-09	3cfb8a82c	317	lanes-1c: a live run's driver stops by the journal (#524)
+C218	2026-12-09	f893190c6	235	lanes-1c: the owner's ruling, the stop is the ceiling's (#524)
+C218	2026-12-09	d4650d638	-25	lanes-1c: the review answered, and a wait ends at a halt that strands it (#524)
+C219	2026-12-10	4517dd89a	54	lanes-2a: a lane's count is its last report and the sends since, and a 2xx keeps its body (#528)
+C219	2026-12-10	555f62bcf	44	network: C219 counts the sends started after the report's request, and the discovery overlap is the one over (#530, #528)
+C219	2026-12-17	4036774d5	220	pacing-3's review answered: a timeline pins two retired rows' exact starts (#594)
+C220	2026-12-10	4517dd89a	221	lanes-2a: a lane's count is its last report and the sends since, and a 2xx keeps its body (#528)
+C222	2026-12-10	a05194491	176	lanes-2b: one step starts each send, and the send holds its lane until its answer (#528)
+C222	2026-12-10	db369b44f	43	lanes-2b: the fix round: the journal hears each answer, and the pacing oracle replays it (#528)
+C223	2026-12-11	7772931de	60	lanes-2c: the brief's review answered, uncut (#528)
+C223	2026-12-11	fae993240	232	daemon: a route's first send is its opening HEAD, in its job's turn; the probe job goes (#528)
+C223	2026-12-12	d4c5fa021	65	lanes-3a: a job that sends is running only from its own request (#544)
+C224	2026-12-12	c63997504	265	keyring-id: a saved login is filed under its account's id (#447)
+C225	2026-12-12	d4c5fa021	139	lanes-3a: a job that sends is running only from its own request (#544)
+C225	2026-12-12	8be295258	27	daemon: a job's request starts in the dispatcher's pass, which reads its token as the send starts (lanes-3b, #544)
+C226	2026-12-12	b3cf64603	90	lanes-3b: a job's request starts in the dispatcher's pass, closed (closes #544)
+C226	2026-12-12	19d95102f	204	one-wait: the brief for #551 with #379, and C226 says how a wait at a start ends
+C226	2026-12-12	e4f94c127	-18	one-wait: a wait at a start ends at what ends it, on either clock (#551, #379)
+C227	2026-12-12	6fa8610f0	90	daemon: a landing ends the waiting stash fetches the store no longer names (C227, #546)
+C227	2026-12-12	81f86d5cb	77	daemon-546: a plan's stash fetch is judged as it is queued (C227, #546)
+C227	2026-12-12	d7514cf66	-14	daemon-546: the dispatcher takes no stash job the store was not asked about (C227, #546)
+C227	2026-12-12	cd9af8b31	42	daemon-546: one judging of a stash fetch, before its send (C227, #546, #552)
+C227	2026-12-16	e6ce0bfea	19	plans-559: a fetch the stored listing no longer names ends skipped, and an apply over one ends done (#559)
+C230	2026-12-15	886ab35be	155	store: a change records what it replaced of an item's stack size and note (#574)
+C231	2026-12-16	e6ce0bfea	331	plans-559: a fetch the stored listing no longer names ends skipped, and an apply over one ends done (#559)
+C232	2026-12-16	cc7541aba	247	close: the desktop window has Update, the refresh's lines, Stop and the refresh's end (closes #578)
+C233	2026-12-16	551459348	-77	rulings: C233 loses a sentence that described no door `acq` has (#578)
+C233	2026-12-16	74f6ec0b9	182	close: a window from before an update opens no door to a daemon (#578)
+C233	2026-12-16	cc7541aba	-16	close: the desktop window has Update, the refresh's lines, Stop and the refresh's end (closes #578)
+C233	2026-12-22	99e3d02b0	292	decisions: C233 says when the window asks the daemon, the design's two looks included (#580)
+C233	2026-12-22	2c820bce9	67	decisions: C233 states the property its three moments protect (#580)
+C233	2026-12-22	044baf6c3	160	verbs: every refresh a window shows, those started elsewhere too (#580)
+C233	2026-12-22	0ba483b17	166	decisions: C233 names a pending login as a moment the window asks the daemon (#581)
+C233	2026-12-22	75b732122	56	window: Sign in, and a window with no account opens on it (#581)
+C233	2026-12-22	ff59f4195	-13	decisions: a window's login ends by the daemon's word alone (#581)
+C234	2026-12-16	0f8eb5888	267	close: a live run's driver passes a cycle that skipped a fetch, by exact arithmetic (closes #559)
+C235	2026-12-21	242f39f50	310	frontends: the unnamed place is about a request that needs one (#473)
+C235	2026-12-22	f503cc47f	277	place: a price read takes the only place held, or is refused with each (#473)
+C235	2026-12-22	767ceebda	173	frontends: an offer answers, and says where it reads (#473)
+C235	2026-12-22	887ba10c3	175	frontends: only the resolver lists places, and an offer names one read or none (#473)
+C235	2026-12-22	106b3e7fb	67	frontends: C235's sentence on offers lists the request itself, and the second half's brief follows it (#473)
+C235	2026-12-22	a2b5f5c25	27	verbs, cli: a verb left without a place takes the one its answer comes from (#473)
+C235	2026-12-22	7b2dae710	2	plan: the policy's places settle every request, and one writer refuses it (#630)
+C235	2026-12-22	c5ab98722	-24	frontends: C235 and C236 say what the one writer now does (#630)
+C236	2026-12-21	242f39f50	157	frontends: the unnamed place is about a request that needs one (#473)
+C236	2026-12-22	f503cc47f	183	place: a price read takes the only place held, or is refused with each (#473)
+C236	2026-12-22	d2a38d442	109	place: every way on serves the place named, and a character with no league is held in each (#473)
+C236	2026-12-22	a2b5f5c25	66	verbs, cli: a verb left without a place takes the one its answer comes from (#473)
+C236	2026-12-22	afb89796d	562	frontends: C236 names the policy's places first, and the brief of #630's second step (#630)
+C236	2026-12-22	39cd8b891	8	briefs: the second step of #630, answered from its cold review (#630)
+C236	2026-12-22	7b2dae710	-49	plan: the policy's places settle every request, and one writer refuses it (#630)
+C236	2026-12-22	c5ab98722	55	frontends: C235 and C236 say what the one writer now does (#630)
+C237	2026-12-22	d439941e5	80	briefs, decisions: a forgotten account keeps its facts file's name (C237, #618)
+C237	2026-12-22	6e0fd2c26	404	decisions: forgetting an account is built, and three tests hold it (C237, #618)
+C237	2026-12-22	c1445d0b6	162	review: a forgotten account is hidden in a diagnosis, and three smaller faults (C237, #618)

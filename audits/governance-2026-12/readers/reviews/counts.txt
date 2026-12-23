@@ -1,0 +1,27 @@
+build reviews by week: n, share with no labelled finding, P1,P2,P3 per review
+2026-W43 40 0.15 0.28 2.02 0.8
+2026-W44 126 0.18 0.05 1.1 0.63
+2026-W45 51 0.31 0.06 0.96 0.75
+2026-W46 59 0.25 0.24 0.85 0.54
+2026-W47 47 0.17 0.11 0.66 0.91
+2026-W48 77 0.32 0.03 0.82 0.7
+2026-W49 44 0.27 0.23 0.64 0.8
+2026-W50 99 0.07 0.7 1.69 1.33
+2026-W51 53 0.06 0.32 0.74 2.32
+2026-W52 43 0.0 0.26 1.26 2.12
+by round of the step (4 = 4th and later)
+1 363 0.14 0.26 1.29 1.13 total [93, 467, 410]
+2 197 0.24 0.19 0.83 0.87 total [37, 163, 171]
+3 69 0.22 0.22 0.91 0.91 total [15, 63, 63]
+4 10 0.2 0.3 0.8 1.6 total [3, 8, 16]
+brief reviews by week: n, mean 'changes what gets built', mean 'wording'
+2026-W44 48 0.0 0.0
+2026-W45 33 0.0 0.0
+2026-W46 11 3.4 1.8
+2026-W47 12 3.2 1.5
+2026-W48 42 3.3 2.1
+2026-W49 8 3.8 1.2
+2026-W50 23 6.7 2.1
+2026-W51 15 5.5 2.0
+2026-W52 3 9.0 3.0
+left out, findings carry no label: 43 roadmap-a987d02f.md 0c-e8a229be.md 0a-54f4ceea.md 1-trial-7470a3b8.md 1b-fixes-484fce3b.md 2d-c670f112.md p82-bfd3a410.md 2g-r7-e871a496.md 85-def14c78.md daemon-safety-3b22e8d7.md daemon-safety-fixes-f9bf220b.md daemon-safety-fixes-ddf055ab.md t5-design-6284d681.md t5-design-189792f5.md t5-design-75c7690e.md t5-r3-771eb616.md transport-seam-design-855ddcf6.md transport-seam-design-74423db0.md transport-seam-design-94339bf3.md transport-seam-design-3f0b778c.md transport-seam-design-b1455e76.md answer-facts-map-a064b508.md answer-facts-map-fixes-d3cbb0c2.md 155-subject-block-21a8a28c.md 108-client-env-d94fbe04.md 4-full-1-design-2db2a07d.md 4-full-1-answer-build-7c1ce05a.md 4-full-1-cards-build-f562ca83.md 204-tls-stack-d9d882a7.md hindsight-4-design-1cd24d25.md hindsight-4-design-6b85dd1d.md hindsight-4-design-9bc4d330.md process-460-bb1baf12.md listing-audit-2fdf33a9.md lanes-0-871c6eb15.md lanes-3a-fixes-fcf5730a6.md issue-569-d76bd214d.md place-473-fixes-8c239bc9b.md place-473-fixes-1867411a9.md desktop-581-fixes-cd73c50b8.md desktop-581-fixes-fb067985.md process-540-fixes-0a1a72e6c.md process-540-fixes-52b2a5005.md

@@ -1,0 +1,61 @@
+class	commit	date and files | subject
+rule-or-design	1c5cb7dac	2026-10-14 plans.md | plans: C111 names the race it leaves open, and the park states its cost
+upkeep	bf10d74f0	2026-10-17 daemon.md,frontends.md,network.md,plans.md,pricing.md,store.md | registry: the park rules read once — six area files point at CONTEXT.md's "Parked"
+rule-or-design	111bcce48	2026-10-18 SKILL.md | session-close: gate a commit on each stage's own status, never a grep of the summary
+upkeep	07243ce9e	2026-10-19 AGENTS.md,docs-check.sh,frontends.md | docs: the README leaves the agents' reading list and loses its budget — the users' document, held true by the gate and never short
+upkeep	a86d96d5f	2026-10-20 docs-check-breakers.sh | roadmap 1e fix: the docs breakers refuse to start over an existing zz-breaker.md
+upkeep	484fce3b8	2026-10-20 1b-d234a953.md,search.md,trade.md | roadmap 1b fix round: C90's and C114's reasons without their measurements
+upkeep	12b567483	2026-10-20 GUI-NOTES.md,PARKS.md,TEMPLATE.md | roadmap 1e: two citations name the path as it was; a breaker rides with its check
+upkeep	14c65bbac	2026-10-20 REVIEW-CHECKLIST.md,SKILL.md | roadmap 1d: a reset wakes the whole queue; the MCP sorts refusals in three helpers
+upkeep	36f5e5fb1	2026-10-21 GUI-NOTES.md,README.md,REVIEW-PROMPT.md,SKILL.md,roadmap-fold-5acd9ea5 | roadmap fold: the review's three findings taken, and the prompt's checklist pointer
+rule-or-design	5ecbc59a2	2026-10-21 AGENTS.md,daemon.md,docs-check.sh,frontends.md | roadmap 2a build: the five rulings, recorded before the code
+rule-or-design	35e0b03c0	2026-10-21 plans.md,search.md | 2e rulings: the tables name their export, and a league the list lacks is a note
+upkeep	aff308468	2026-10-21 SKILL.md | roadmap 2b build, fix round: the session-close skill names the gate's runner
+rule-or-design	00e440d1f	2026-10-25 AGENTS.md,SURFACES.md,frontends.md | 4a rulings: the web UI is a loopback renderer in acq, its listener, its art
+rule-or-design	8619b2833	2026-10-26 AGENTS.md,README.md,TEMPLATE.md | rulings (a) and (b) applied: reviews stay, the delegated class written after
+upkeep	16ef9210f	2026-10-26 AGENTS.md,GLOSSARY.md,SKILL.md,docs-check.sh,gate.sh | p0's fix round: the review's four findings
+rule-or-design	e258a4c82	2026-10-27 daemon.md | ruling C6 amended: a concluded, persisted tree may leave memory, the owner's word
+record-or-tool	5df58a64a	2026-10-27 DEBRIEF.md,GLOSSARY.md,README.md,REPORT.md,SEAT-LEDGER.md,SKILL.md,cal | seat: the readiness seat's run, the seat ledger and its first row (#84)
+upkeep	e1e8fad77	2026-10-27 gate.sh,p88-f264866e.md | tools: the artifacts stage compares only valid digests of cargo's own output (#88 fix round, review findings 1 and 2)
+rule-or-design	64b7f5053	2026-10-28 AGENTS.md,README.md,REVIEW-PROMPT.md,network.md | roadmap p1: the owner's answers to the packet, and their homes
+upkeep	6e7610c64	2026-10-29 gate-breakers.sh,gate.sh | gate: the fixtures stage retired; the unset before every stage holds its property
+upkeep	79658fc2d	2026-10-29 gate-linux.yml,gate.sh | gate: the doc stage's cost as measured, 81 s after one store touch on a 10-core M4
+upkeep	9041d562d	2026-10-29 gate-breakers.sh,gate.sh | gate: the features stage refuses a matrix row it cannot read, and tells cargo's failure from a split
+upkeep	10ad1ac37	2026-10-29 TEST-SHAPE.md,gate-linux.yml,gate.sh | gate: features checks feature-graph equality, artifacts executable equality
+upkeep	3c3cabad9	2026-10-30 daemon.md | decisions: C84's Pinned names the MCP's c84_ test
+rule-or-design	61ae24967	2026-10-30 ci.md,gate-linux.yml | ci: a push to main may run the Linux gate on the owner's runner VM (C155)
+rule-or-design	4e6c330c1	2026-10-31 network.md,t5-r5c.md | roadmap: round 5c's brief, the sweep, and C159 entered (t5-r5c.md; decisions/network.md)
+rule-or-design	4f7b1b85b	2026-10-31 4-0-design.md,TIME-SEAM.md | roadmap: the 4-0 design, time as an event (TIME-SEAM.md §4 and §6)
+record-or-tool	7be04af94	2026-11-01 mutants-compare.py | tools: mutants-compare.py, two cargo-mutants runs compared mutant by mutant (t5 round 6, #141)
+rule-or-design	4f372d1cc	2026-11-02 daemon.md | daemon: C160's second amendment, before the transport seam's step 3 (the owner's word of 2026-11-01, "Accept as drafted", transport-seam-des
+record-or-tool	8e5c077e2	2026-11-04 SKILL.md,seat.py | seat: the door refuses a --store that holds no store
+rule-or-design	e42484f2d	2026-11-06 frontends.md | decisions: C168, a page writes user-scoped intent as the verbs write it
+rule-or-design	84df44186	2026-11-06 frontends.md | decisions: two frontends parks, a build step in the gate and a login from a page
+upkeep	4ea724fc5	2026-11-09 bothy-breakers.sh,bothy.py,shape-baseline.tsv | bothy: an entry is held by its shape, and pack --path leads with what the file cites
+upkeep	81cc5a1fe	2026-11-10 AGENTS.md,bothy.py,daemon.md,docs-check-breakers.sh,docs-check.sh,fron | decisions, docs-check: the owner's quotes leave the registry's entries (#238)
+upkeep	efbe658da	2026-11-10 AGENTS.md | close: process-237, a dependency edge's features hold a retirement (C154)
+rule-or-design	8be3a57d9	2026-11-10 AGENTS.md,githooks-breakers.sh,pre-push,process.md | process, .githooks: main takes no commit whose committer is Claude (C186, #240)
+rule-or-design	f7e1e10d1	2026-11-19 frontends.md | decisions: C191, `acq web` bootstraps development and is never reshaped into a desktop app
+rule-or-design	e42d6bfa6	2026-11-26 process.md | process: a series the owner approved runs to its end on that one approval (C171)
+upkeep	56b1af0c2	2026-11-27 network.md | network: four rulings shed what said how the code keeps them (#349)
+rule-or-design	f98372208	2026-11-28 frontends.md | frontends: a resident frontend may keep what it derived from the search on screen (C206; #398)
+rule-or-design	b9d1371fe	2026-12-03 README.md,search.md | decisions: a basis that tells two intent files apart is not doing (#451)
+rule-or-design	c543b5dad	2026-12-06 process.md | process: a session owns how the work is governed outside the owner's classes (C170)
+record-or-tool	1cebbcc71	2026-12-06 HISTORY.md,README.md,commits.py,commits_weekly.tsv,counts.tsv,flows.py | audits: the governance investigation of 2026-12-06 — what was measured, six ideas, a first experiment and the session's choice
+rule-or-design	4b7b63856	2026-12-07 search.md,values-design.md | briefs: values-design — sum takes several values, each counted alone, and the translation is rebuilt on a stat filter's value (#316, #46, #2
+rule-or-design	00f76391d	2026-12-09 network.md | network: C219 and C220, a lane's count and a kept body, recorded unbuilt (#528)
+record-or-tool	fbfbaac22	2026-12-12 RUN-LEDGER.md | run ledger: the fresh copy's two runs, Standard and Covens
+rule-or-design	d495b1f09	2026-12-12 daemon.md | decisions: a landing ends the waiting stash fetches the store no longer names (C227, #546)
+record-or-tool	64e49ab84	2026-12-12 RUN-LEDGER.md | RUN-LEDGER: the live run after lanes step 3 and #546, a pass
+rule-or-design	caabecf6e	2026-12-12 daemon.md | keyring-id: C224, a keyring entry is filed under its account's id (#447)
+record-or-tool	ed0886d32	2026-12-12 RUN-LEDGER.md | RUN-LEDGER: the first live run a session started itself, a pass (C228)
+rule-or-design	15ad60182	2026-12-16 daemon.md,frontends.md | rulings: C232 and C233, a click in the desktop window is a command typed at the terminal (closes #576, closes #577)
+rule-or-design	5fe15902f	2026-12-17 network.md | C33 drafted: the limiter's spec is its tables and its simulation (#594)
+upkeep	38389e4fd	2026-12-17 arch-check-breakers.sh,arch-check.sh | The pacing crate's breaker case stages a member no row names (#594)
+rule-or-design	83e529e54	2026-12-17 AGENTS.md,daemon.md | rulings: the drafts for the limiter as a crate of its own (#594)
+upkeep	2ed8fe79e	2026-12-17 AGENTS.md,breakers.yml,ci.md,gate-linux.yml,mutants-compare-breakers.s | The breakers are a workflow of their own, so no later push cancels their run (#592)
+rule-or-design	47edc302c	2026-12-21 network.md | rulings: C216, a closure is over its lane as the lane stands at each start (#601)
+rule-or-design	242f39f50	2026-12-21 frontends.md | frontends: the unnamed place is about a request that needs one (#473)
+record-or-tool	5c662b763	2026-12-22 PROMPT.md,README.md,REPORT-1.md,REPORT.md,SEAT-LEDGER.md,calls-1.csv,c | audits: the reading sitting run again at 275687d96, twice, and read against the first (#476)
+rule-or-design	ff59f4195	2026-12-22 daemon.md | decisions: a window's login ends by the daemon's word alone (#581)
+rule-or-design	39cd8b891	2026-12-22 frontends.md,policy-630-first.md | briefs: the second step of #630, answered from its cold review (#630)

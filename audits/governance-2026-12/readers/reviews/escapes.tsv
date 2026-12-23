@@ -1,0 +1,94 @@
+issue	created	finder	kind(P product T test K tool)	title
+95	2026-10-27	measure	P	acq-mcp's resident size grows about 36 MB per corpus reload: freed large blocks the allocator keeps
+96	2026-10-27	measure	T	readme_tour leaks a mock acqd on some runs
+107	2026-10-28	builder	P	The price refusal's remedy ignores the realm
+110	2026-10-29	review	P	A 401 landing under an unreadable index restores the rejected bearer once after a restart
+130	2026-10-29	ci	P	On Windows a stopped daemon's pipe can outlive the stop's reply
+136	2026-10-30	ci	P	On Windows, daemon stop returned with the daemon's endpoint still there
+144	2026-10-30	ci	T	A c137 contract test's fake peer reads a hang-up as a reset and fails
+145	2026-10-30	owner	K	The trade check's sheet stage fails on a host whose Python links zlib-ng
+149	2026-10-31	ci	T	price_json: every_offer_a_refusal_prints_runs_as_printed compares two runs across a second boundary (Gate (Windows) 41237037443)
+150	2026-11-01	ci	P	An inverted site range (min above max) translates to text the reader refuses (c113 proptest, red Linux gate)
+155	2026-11-01	seat	P	A search answer's oldest and newest fetch are the scope's; the matches' stand nowhere
+156	2026-11-01	seat	P	shop_render's freshness says nothing of the positions' age without a sync policy
+165	2026-11-04	seat	P	A job's record carries no time, and a failed fetch offers no way on
+166	2026-11-04	seat	P	A stash job for a tab the stored listing does not name is sent
+167	2026-11-04	seat	P	A create's undo goes stale after a replace; no receipt offers the way back to before the first write
+168	2026-11-04	seat	P	A name never seen is refused as not_logged_in, and a refusal naming several accounts gives no ready command in text
+169	2026-11-04	seat	P	shop_render with page drops freshness, left_out and policy
+170	2026-11-04	seat	P	price status does not count invalid price text in tab names
+171	2026-11-04	seat	P	A tab price's receipt does not say how many items take it
+172	2026-11-04	seat	P	A store's status and a league's tabs carry no facts block of their own
+173	2026-11-04	seat	P	A cross view omits the leagues the scope holds with no items, and does not say so
+174	2026-11-04	seat	P	A search refusal of a bare flag word offers no has: form
+175	2026-11-05	ci	T	Process tests compare two runs read at two clocks: the age flake's class, a third time
+179	2026-11-05	ci	P	A search property case failed on Linux CI: a sum term moved when every occurrence was written twice
+180	2026-11-08	owner	P	acq web: the quality checkbox reads "assume 20% quality", ticked by default
+182	2026-11-08	owner	P	acq web: a finished job does not say what it brought, and the jobs and refresh pages' smaller faults
+186	2026-11-08	seat	P	acq web: the query box and the save form drop the sort, and the page does not say so
+189	2026-11-08	seat	P	acq web: a fresh account's refresh loop dead-ends on the pages (list the league's tabs and characters; a policy to plan under)
+190	2026-11-08	seat	P	acq web: a refusal page keeps the input it refused, so it can be fixed and run again
+191	2026-11-08	seat	P	plan: the pages advice for a map or unique tab repeats after a fetch that listed no pages
+192	2026-11-08	ci	T	Linux gate red: the refresh loop golden's plan basis holds stash listing response 4, Linux renders 5
+193	2026-11-08	seat	P	A saved search made from a trade site search keeps the site search and its translation's fidelity
+194	2026-11-08	seat	P	acq web: no link to the never-fetched tabs of the scope's other leagues, and a place link drops its query
+205	2026-11-09	audit	P	A tab fetch overwrites the listing's name and type; the character upsert guards them (C54)
+208	2026-11-09	audit	P	The idle hour is spent during a long job, so the next command re-probes every route (C3, C20)
+236	2026-11-10	seat	K	bothy pack --path refuses a file at the workspace root
+243	2026-11-11	owner	P	acq web: the stat picker takes the site's ~, a kind's word, and lists pseudo first
+247	2026-11-11	owner	P	A save refused over several accounts says a realm is what it wanted, and offers it
+259	2026-11-11	builder	K	tools/persist-check.sh --mock aborts before its halt: a fresh mock world fetches no named tab
+260	2026-11-11	ci	T	A minted saved-search id that PowerShell reads as a number fails the saved_json golden on Windows
+262	2026-11-11	ci	T	Flake: a_probe_whose_bearer_is_cleared_twice_retries_once_and_gives_up failed once on Linux CI
+273	2026-11-12	ci	P	A query's values compare a field by its spelling: `SOCKETS.Red>=1 or sockets.red>=2` has two values and no default order
+292	2026-11-19	ci	P	Invariant 7 fails on a drawn seed: a rewrite inside line(...) changes the answer
+306	2026-11-23	ci	K	The Linux gate is red on main: `url` 2.5.8 carries RUSTSEC-2026-0592
+308	2026-11-23	ci	T	A browser test of the value finder failed the gate once: it reads the marked option before the arrow keys land
+312	2026-11-24	ci	T	A browser test of the stat pane failed twice under a full gate: two_stat_groups_one_weighted_are_made_edited_and_run_from_the_page
+313	2026-11-24	seat	P	The count beside Search gives a number alone when part of the search is not run
+314	2026-11-24	seat	P	An empty search form asks for 20 rows where every other door's default is 10
+315	2026-11-24	seat	P	The abyssal stat with a bound skips "Has 1 Abyssal Socket": min 1 finds 0 implicit and 5 explicit of 71
+319	2026-11-24	seat	P	"Add a column" beside the form's Search sends the empty form when the answer came from the query box
+322	2026-11-25	owner	K	The gate's browser tests do not find Brave on Linux
+328	2026-11-26	ci	T	A browser test times out on the Windows gate: two_stat_groups_one_weighted_are_made_edited_and_run_from_the_page
+332	2026-11-27	builder	T	Browser tests leave their scratch folders behind on Windows
+359	2026-11-28	ci	T	A rejected token's test failed once on the Linux gate: the keyring entry still held an access token
+363	2026-11-28	builder	T	A daemon scenario that reads a landing's effect right after a job ends can race the start's late dispatcher wake
+379	2026-11-28	audit	P	`ChokePoint::check` takes the larger of a monotonic wait and a wall-clock closure
+394	2026-11-28	audit	P	The `refresh` help says a first sync takes two rounds; both doors took three applies
+403	2026-11-29	ci	K	Gate (Linux) is red: a choke-point breaker's anchor no longer matches the daemon
+408	2026-11-29	review	P	loopback: the default-browser opener has no Windows command
+417	2026-11-30	ci	T	Gate (Linux): the held-ask browser test timed out on W3's close; the page did not send an ask
+419	2026-11-30	owner	P	Desktop window: rows and heads stack on separate lines when a search adds no value column
+424	2026-12-01	seat	P	The window's card shows no sockets, links or influence, and a worn item's slot is not said
+426	2026-12-01	seat	P	The window's query box has no help: no reference, a pointer to `describe`, choices that cannot be clicked
+428	2026-12-01	seat	P	By Tab orders within each place and does not say so
+429	2026-12-01	seat	P	The list's keys cannot open or close a place
+430	2026-12-02	seat	P	The desktop window: a text an input cannot read stops the search
+431	2026-12-02	seat	P	The desktop window: small faults from the page seat's rerun
+432	2026-12-02	owner	P	The browser tests leave a copy of the browser behind at every start on macOS
+433	2026-12-02	builder	P	acq-desktop leaves a copy of the browser behind on macOS when its window is closed
+446	2026-12-02	ci	T	The Windows browser-test harness: desktop tests meet net::ERR_NO_BUFFER_SPACE, and browser tests leave processes and folders behind
+450	2026-12-03	builder	K	`tools/tracer-rung.sh` picks its account's status row by username
+480	2026-12-07	builder	P	The window's first run: a login alone leaves it refused, and an account with nothing fetched opens empty with no word on how to fetch
+487	2026-12-07	builder	P	The parser's reading for a mistyped term of a sum can be one the search refuses for another term
+501	2026-12-08	audit	P	A daemon restarted in the middle of a large refresh reads every finished tab of it into memory at once
+504	2026-12-08	audit	P	The limiter anchors a full window on a hit of ours the server may have let go
+506	2026-12-09	review	K	The bucket probe reads a 429 as a certain hit, and skips a journal line it cannot read
+518	2026-12-09	review	P	The job list's "next starts in" leaves out a waiting job that is due now
+519	2026-12-09	builder	P	acq diagnose with no daemon says nothing of a closure on disk
+521	2026-12-09	builder	P	A blocked job's message names "invariant 3", and the CLI copies the hour's cap as a number
+546	2026-12-12	live	P	An apply sends a stash fetch for a tab its own fresh listing has just dropped
+560	2026-12-13	owner	P	Six characters the account's list has not named for 101 days still stand in the store, five with items
+571	2026-12-15	ci	K	The weekly mutation run has failed two weeks running: 22 mutants missed on 2026-12-14 in the ladder, the choke point, the limiter and the kinds
+583	2026-12-16	builder	P	A refresh lands into whatever facts file sits at the account's path, another account's included
+584	2026-12-16	builder	P	The reading offered for a signed placeholder drops the group's other conditions
+593	2026-12-17	audit	P	A policy with both an Account and an Ip rule is kept as one shared state, so one account can be admitted into another's 429. Fix it now, or when such a route arrives?
+601	2026-12-17	audit	P	A route that joins a lane after its 429 is not held by the closure, and is sent into the restriction
+605	2026-12-22	review	P	When GGG changes a policy's scopes, the account's other routes stay on the old lane until their own next report
+613	2026-12-22	builder	T	A window test hangs now and then under load: the send ceiling is reached with a job still waiting
+619	2026-12-22	ci	T	Windows gate red: Sign in's no-token scan cannot read the lock file a running daemon holds
+620	2026-12-22	ci	T	Windows gate red now and then: a page left on a window program the test has ended reads it, and the failed request fails the test
+631	2026-12-23	review	P	A stored name with a line break or a control character is printed as stored, by every verb's text
+632	2026-12-23	builder	P	A refresh that names a character the listing gave no league plans in the policy's realm, not the character's
+633	2026-12-23	builder	P	On Windows, a daemon started over ssh ends with the ssh session, its jobs in flight

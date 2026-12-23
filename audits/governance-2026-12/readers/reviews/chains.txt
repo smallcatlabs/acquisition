@@ -1,0 +1,8 @@
+2026-10-19 2026-11-12 builds 171 last review still has P1/P2: 59 | of one-review builds 25 / 76 | of chains 34 / 95 | exactly 3: 18 with P1/P2 in the 3rd: 11 / 23 4+: 5
+   3rd had P1/P2 and no 4th: ['2a', '2f-a', 'r4', '2g-r4', 't4', '4-full-1-saved', 'frontends-246', '4-full-1-step6-spike']
+2026-11-12 2026-12-06 builds 111 last review still has P1/P2: 23 | of one-review builds 14 / 66 | of chains 9 / 45 | exactly 3: 18 with P1/P2 in the 3rd: 5 / 18 4+: 0
+   3rd had P1/P2 and no 4th: ['process-286', 'next-a2', 'desktop-window-w2', 'desktop-window-w2b', 'desktop-window-w4c']
+2026-12-06 2026-12-24 builds 102 last review still has P1/P2: 46 | of one-review builds 17 / 38 | of chains 29 / 64 | exactly 3: 23 with P1/P2 in the 3rd: 25 / 32 4+: 9
+   3rd had P1/P2 and no 4th: ['process-470', 'frontends-480', 'values-1', 'listing', 'frontends-256', 'apply-memory', '506-probe-429', 'lanes-1', 'lanes-1b', 'lanes-2a', 'lanes-2b', 'lanes-2c', 'frontends-479', 'plans-559-driver', 'search-reference-check', 'place-473-doors']
+[('4-full-1', 106), ('lanes', 43), ('t5', 39), ('desktop-window', 38), ('layout', 20), ('transport-seam', 19), ('2g', 18), ('cut-293', 12), ('plans-559', 10), ('values', 9), ('frontends-479', 9), ('place-473', 9), ('desktop-578', 8), ('4-0-life', 7)]
+[('4-full-1', 356510), ('lanes', 198325), ('t5', 133634), ('desktop-window', 77730), ('layout', 64113), ('transport-seam', 72093), ('2g', 98828), ('cut-293', 16306)]

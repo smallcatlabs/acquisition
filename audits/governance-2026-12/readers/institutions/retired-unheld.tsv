@@ -1,0 +1,26 @@
+2026-10-31	015ccce13	refresh.rs's session_refresh_token; held by nothing (no caller remains)
+2026-10-31	b00c6e99f	the harness's test_daemon_scenario; held by nothing (no caller remains)
+2026-11-09	8bd924bb6	the template's "Settled in the round" and "what the brief's writer adds" lines; not held: they served the brief's own account of the tree, which C174 removes (whole in roadmap/briefs/TEMPLATE.md at 73e7e77c)
+2026-11-11	bfb3c1981	the `[env: ACQ_ACCOUNT=]` case of `cli_reference.rs`'s global-option count; held by nothing, as the env line it counted no longer exists (the option's description stays counted)
+2026-11-18	6725e97bd	acquisition-cli/src/jobs_cmd.rs, c190_the_progress_line_says_a_closed_route's closed-for-good line; held by nothing: C190 as amended withdraws the property (#291)
+2026-11-18	6725e97bd	acquisition-cli/tests/apply_loop.rs, c190_an_apply_on_a_route_closed_for_good_ends_with_its_jobs_waiting's fault words and held assertions; held by nothing: C190 as amended withdraws the property (#291)
+2026-11-18	6725e97bd	acquisition-daemon/src/daemon/tests/idle.rs, idle_verdict_follows_the_clock_the_connections_and_the_queue's closed-for-good case; held by nothing: C190 as amended withdraws the property (#291)
+2026-11-18	6725e97bd	acquisition-daemon/src/daemon/tests/list.rs, c190_a_parent_is_held_when_every_job_below_it_waits_on_a_route_closed_for_good; held by nothing: C190 as amended withdraws the property (#291)
+2026-11-18	6725e97bd	acquisition-daemon/src/daemon/tests/quote.rs, c190_a_route_closed_for_good_is_quoted_with_no_eta_whatever_its_state; held by nothing: C190 as amended withdraws the property (#291)
+2026-11-18	6725e97bd	acquisition-daemon/src/daemon/tests/quote.rs, quote_projects_per_scope_reserves_nothing_and_names_what_it_cannot_see's closed-for-good half; held by nothing: C190 as amended withdraws the property (#291)
+2026-11-18	6725e97bd	acquisition-daemon/src/rails.rs, c190_a_run_of_invalid_answers_closes_a_route_until_a_trial_reopens_it's closed-for-good half; held by nothing: C190 as amended withdraws the property (#291)
+2026-11-18	6725e97bd	the protocol fixtures' `held`, and the web golden's ROUTE CLOSED UNTIL RESET state; held by nothing: C190 as amended withdraws the property (#291)
+2026-11-18	6725e97bd	the wire table's past-the-cap row's halt of a route and its "halted on fetch" log line; held by nothing: C190 as amended withdraws the property (#291)
+2026-11-18	9ca22041a	acquisition-cli/src/jobs_cmd.rs, c190_the_progress_line_says_a_closed_route's closed-for-good line; held by nothing: C190 as amended withdraws the property (#291)
+2026-11-18	9ca22041a	acquisition-cli/tests/apply_loop.rs, c190_an_apply_on_a_route_closed_for_good_ends_with_its_jobs_waiting's fault words and held assertions; held by nothing: C190 as amended withdraws the property (#291)
+2026-11-18	9ca22041a	acquisition-daemon/src/daemon/tests/idle.rs, idle_verdict_follows_the_clock_the_connections_and_the_queue's closed-for-good case; held by nothing: C190 as amended withdraws the property (#291)
+2026-11-18	9ca22041a	acquisition-daemon/src/daemon/tests/list.rs, c190_a_parent_is_held_when_every_job_below_it_waits_on_a_route_closed_for_good; held by nothing: C190 as amended withdraws the property (#291)
+2026-11-18	9ca22041a	acquisition-daemon/src/daemon/tests/quote.rs, c190_a_route_closed_for_good_is_quoted_with_no_eta_whatever_its_state; held by nothing: C190 as amended withdraws the property (#291)
+2026-11-18	9ca22041a	acquisition-daemon/src/daemon/tests/quote.rs, quote_projects_per_scope_reserves_nothing_and_names_what_it_cannot_see's closed-for-good half; held by nothing: C190 as amended withdraws the property (#291)
+2026-11-18	9ca22041a	acquisition-daemon/src/rails.rs, c190_a_run_of_invalid_answers_closes_a_route_until_a_trial_reopens_it's closed-for-good half; held by nothing: C190 as amended withdraws the property (#291)
+2026-11-18	9ca22041a	the protocol fixtures' `held`, and the web golden's ROUTE CLOSED UNTIL RESET state; held by nothing: C190 as amended withdraws the property (#291)
+2026-11-18	9ca22041a	the wire table's past-the-cap row's halt of a route and its "halted on fetch" log line; held by nothing: C190 as amended withdraws the property (#291)
+2026-12-11	6fc41a49c	c6_a_probe_row_the_restore_cannot_delete_fails_the_queue; held by nothing of its own: the delete it pinned is removed, and a write the restore makes that the queue refuses stays pinned by exit.rs, a_fault_marker_outlives_a_failure_the_queue_could_not_write
+2026-12-14	f93df391a	a_byte_no_encoder_writes_is_refused's map with a key twice; held by nothing, its codec being gone
+2026-12-22	65b665c29	its check that every send is a 2xx, and its count of two lifetimes; held by nothing, as they judged this driver's own journal and none is written now
+2026-12-22	d06710f30	the none_follows half of a_price_at_the_last_revision_is_refused_in_the_prices_words; held by nothing, the behaviour it held being gone; the half on main stays.

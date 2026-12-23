@@ -1,0 +1,11 @@
+commit	date	registry -/+	root docs -/+	skills -/+	rust comment -/+	rust code -/+	tools+hooks -/+	records -/+	other -/+	subject
+56b9d2f52	2026-09-02	-0/+0	-37975/+4560	-0/+0	-0/+0	-0/+0	-29/+170	-0/+0	-0/+0	context: settle — the three slice narratives cut to their ru
+56bec9546	2026-09-02	-0/+0	-67481/+27700	-0/+0	-0/+58509	-0/+0	-105/+1763	-0/+0	-0/+924	context: the decision registry — C1–C63, one bullet each und
+12faa649f	2026-09-02	-0/+23803	-23941/+4540	-307/+372	-825/+1743	-0/+0	-147/+778	-0/+808	-0/+0	context: the registry splits by area — 12 cross-cutting deci
+2f9537527	2026-10-20	-70579/+64655	-8431/+6307	-0/+0	-0/+0	-0/+0	-0/+0	-0/+0	-0/+0	roadmap 1b: every registry entry rewritten under the entry r
+c54111125	2026-10-20	-37555/+6518	-3889/+1756	-0/+0	-0/+0	-0/+0	-0/+0	-0/+0	-0/+0	roadmap 1b: the parks retired: twenty "Not doing" lines, 48 
+3ce989f7a	2026-10-20	-4517/+4559	-14039/+0	-783/+679	-1662/+1652	-0/+0	-136/+135	-0/+0	-752/+779	roadmap 1c: CONTEXT.md deleted, whole at d3116d8f — every po
+8bd924bb6	2026-11-09	-0/+9670	-1263/+3683	-632/+5210	-0/+0	-0/+0	-0/+0	-64955/+22173	-418/+773	governance: process rulings as a registry area, the road cut
+9a67168b0	2026-11-20	-1277/+2120	-149/+248	-114/+342	-0/+0	-0/+0	-120/+192	-0/+0	-0/+0	process: a delegated decision is filed closed, a question na
+81cc5a1fe	2026-11-10	-13810/+13380	-293/+273	-0/+0	-0/+0	-0/+0	-390/+2385	-0/+0	-0/+0	decisions, docs-check: the owner's quotes leave the registry
+total		-127738/+124705	-157461/+49067	-1836/+6603	-2487/+61904	-0/+0	-927/+5423	-64955/+22981	-1170/+2476	
