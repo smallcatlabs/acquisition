@@ -23,7 +23,7 @@ def acq(line):
     p = subprocess.run(world("bash", "-c", f'acq() {{ "{BIN}/acq" "$@"; }}; {line}'), capture_output=True, text=True, timeout=120)
     return p.stdout + p.stderr
 
-CONTROLS = """(() => { const vis = e => e.offsetParent !== null && getComputedStyle(e).visibility !== 'hidden';
+CONTROLS = """(() => { const vis = e => e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden';
  const all = [...document.querySelectorAll('button,select,input,a,summary,textarea,[role=tab],[role=option],[tabindex],body *')]
   .filter(vis).filter(e => /^(BUTTON|SELECT|INPUT|A|SUMMARY|TEXTAREA)$/.test(e.tagName) || (getComputedStyle(e).cursor==='pointer' && getComputedStyle(e.parentElement).cursor!=='pointer'));
  const u=[...new Set(all)]; window.__c=u;
@@ -103,7 +103,11 @@ async def main():
                 pass
             print("\nleads found by any single click:", led or "NONE")
             await load(); s = await state(); notice = await js("[...document.querySelectorAll('#choose,#says')].filter(e=>e.offsetParent!==null).map(e=>e.innerText).join('\\n')")
-            print(f"\nCLICKS ALONE STOP after {clicks} clicks, at the sentence:\n{notice}\n({len(notice.split())} words)")
+            # The verdict follows what the clicks found. A challenger showed the line printed "stop" with a lead on the page.
+            if led:
+                print(f"\nCLICKS LEAD ON after {clicks} clicks: {led}\n(this script follows no lead past sign-in: extend it before quoting a count)")
+            else:
+                print(f"\nCLICKS ALONE STOP after {clicks} clicks; no click leads on. The page leaves the player with:\n{notice}")
             cmds = 0
             line = "acq policy"
             seen = []

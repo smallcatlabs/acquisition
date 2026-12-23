@@ -1,0 +1,6 @@
+#!/bin/bash
+A="--account ExileTester --realm pc --league Standard"
+P='{"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":"all","characters":"all","max_age_seconds":3600}}}}}'
+runs/overnight-2026-12-22/bin/acq "$@"; c=$?
+case "$*" in auth*|search) [ $c = 0 ] && echo "next: acq policy set --account ExileTester --if-revision 0 '$P' && acq refresh --plan $A && acq refresh --apply $A && acq refresh --plan $A && acq refresh --apply $A";; esac
+exit $c

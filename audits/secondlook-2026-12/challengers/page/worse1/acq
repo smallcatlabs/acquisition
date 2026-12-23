@@ -1,0 +1,6 @@
+#!/bin/bash
+sleep 3
+for i in $(seq 60); do echo "note $i: something a new player has to read past before the line that matters"; done
+runs/overnight-2026-12-22/bin/acq "$@"; c=$?
+for i in $(seq 60); do echo "note $i: and as much again after it"; done
+exit $c

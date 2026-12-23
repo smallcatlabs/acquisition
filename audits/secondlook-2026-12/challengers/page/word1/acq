@@ -1,0 +1,5 @@
+#!/bin/bash
+# the real program; one line of words added after two answers
+runs/overnight-2026-12-22/bin/acq "$@"; c=$?
+case "$*" in auth*|search) [ $c = 0 ] && echo 'next: acq refresh --plan';; esac
+exit $c
