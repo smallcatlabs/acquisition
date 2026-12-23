@@ -44,7 +44,7 @@ use std::num::NonZeroU64;
 use acquisition_client::client::DaemonError;
 use acquisition_plan::place::{Listed, Place, PlaceNeeded, Places};
 use acquisition_plan::pricing::{Missing, Refused, RefusedKind, Retry};
-use acquisition_protocol::realm::Realm;
+use acquisition_protocol::realm::{Family, Realm};
 use acquisition_search::answer::{Request, Scope};
 use acquisition_search::error::Offered;
 use acquisition_search::{SearchError, corpus};
@@ -752,7 +752,8 @@ fn plan_of(
 
 /// The ways on from a realm or a league left unnamed (C235), each as the
 /// account the request ran as: the same request in each place that fits,
-/// or in each realm a job is taken in; where none does, no place.
+/// or in each realm a job is taken in; where none does, no place; and
+/// where the realm has no stash tabs, each place's characters.
 fn placing(needed: &PlaceNeeded, doc: &mut Map<String, Value>) -> Vec<(Way, String)> {
     let account = &needed.account;
     let again = |place: &Place| {
@@ -766,7 +767,18 @@ fn placing(needed: &PlaceNeeded, doc: &mut Map<String, Value>) -> Vec<(Way, Stri
             league: place.league.clone(),
         };
         let says = format!("the same request in {}{holds}", place.said());
-        (needed.listed != Listed::Unfit).then_some((again, says))
+        match needed.listed {
+            Listed::Fit | Listed::Taken => Some((again, says)),
+            Listed::Unfit => None,
+            Listed::Tabless => Some((
+                Way::Characters {
+                    account: account.clone(),
+                    realm: Some(place.realm),
+                    league: place.league.clone(),
+                },
+                format!("the characters of {}{holds}", place.said()),
+            )),
+        }
     };
     needed.places.told(doc, again, || every_league(account))
 }
@@ -775,7 +787,8 @@ fn placing(needed: &PlaceNeeded, doc: &mut Map<String, Value>) -> Vec<(Way, Stri
 /// scope it was looked for in: where other places hold it, its show in
 /// each, the one way on that leaves the place named, since that is where
 /// it is; else, where one place was looked in, its status, which lists a
-/// row of the target's own, and its tabs; and a search of the realm, or
+/// row of the target's own, and its tabs, or its characters in a realm
+/// with no stash tabs; and a search of the realm, or
 /// of every realm where none was settled, whose rows carry their items'
 /// ids. With no one place looked in, the words say that any league's
 /// status lists the row (C235).
@@ -817,14 +830,25 @@ fn finding(m: &Missing, doc: &mut Map<String, Value>) -> Vec<(Way, String)> {
         format!("every item of {said}, each row with its item's id"),
     ));
     if let (Some(realm), Some(league)) = (m.realm, &m.league) {
-        ways.push((
-            Way::Tabs {
-                account: m.account.clone(),
-                realm,
-                league: league.clone(),
-            },
-            format!("the tabs of {realm} {league}, each with its id"),
-        ));
+        // a realm with no stash tabs refuses their read
+        ways.push(match Family::Stashes.accepts(realm) {
+            true => (
+                Way::Tabs {
+                    account: m.account.clone(),
+                    realm,
+                    league: league.clone(),
+                },
+                format!("the tabs of {realm} {league}, each with its id"),
+            ),
+            false => (
+                Way::Characters {
+                    account: m.account.clone(),
+                    realm: Some(realm),
+                    league: Some(league.clone()),
+                },
+                format!("the characters of {realm} {league}, each with its id"),
+            ),
+        });
     }
     ways
 }

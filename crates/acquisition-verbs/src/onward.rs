@@ -12,7 +12,7 @@
 
 use acquisition_plan::listing::{GameText, ListView, ListingReport, Relation, ShowView};
 use acquisition_plan::price::{PriceTarget, PriceWrite};
-use acquisition_plan::shop::ShopRender;
+use acquisition_plan::shop::{ShopRender, lists_realm};
 use acquisition_plan::{LeagueNote, NotedList, PlanNotes, RefreshPlan, Spent, SyncPolicy};
 use acquisition_protocol::protocol::Response;
 use acquisition_protocol::realm::Realm;
@@ -238,7 +238,8 @@ pub fn accounts(listed: &Accounts) -> Vec<Said> {
 
 /// `tabs`: with no tab on record, the two requests that would list them;
 /// else the league's characters, every tab where some are left out, and,
-/// over the whole league, what a query matches by tab.
+/// over the whole league, what a query matches by tab. A realm GGG serves
+/// no stash for never gets here: `Asks::Tabs` refuses it.
 pub fn tabs(
     listed: &Tabs,
     held: &LeaguesHeld,
@@ -887,14 +888,14 @@ pub fn price_written(write: &PriceWrite, live: bool, account: &Selector) -> Vec<
 }
 
 /// A shop render or one of its pages: the league's status where it has no
-/// item, the refresh plan where a posted item's facts are past the
+/// item or its realm is one the site does not list, the refresh plan where a posted item's facts are past the
 /// policy's window, and the items the game decides where nothing is posted
 /// or blocked.
 pub fn shop(render: &ShopRender, held: &LeaguesHeld, account: &Selector) -> Vec<Said> {
     let list = price_list(&render.listing, account);
     let c = &render.counts;
     let mut ways = Vec::new();
-    if c.items == 0 {
+    if c.items == 0 || !lists_realm(list.realm) {
         ways.push(list.status());
     } else if c.posted > 0 && render.freshness.stale_total > 0 {
         ways.push(plan(account, list.realm, &list.league, None));

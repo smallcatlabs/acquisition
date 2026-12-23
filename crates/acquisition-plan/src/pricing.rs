@@ -511,7 +511,12 @@ fn not_on_record(
     let (places, unread) = (elsewhere.said(), elsewhere.unread());
     let hint = match (elsewhere.is_empty(), realm, &league) {
         (true, Some(realm), Some(league)) => {
-            format!("a search of {realm} finds an item's id, the tabs of {realm} {league} a tab's")
+            // what holds the items there, as the offers have it
+            let holders = match Family::Stashes.accepts(realm) {
+                true => format!("the tabs of {realm} {league} a tab's"),
+                false => format!("the characters of {realm} {league} a character's"),
+            };
+            format!("a search of {realm} finds an item's id, {holders}")
         }
         (true, Some(realm), None) => format!("a search of {realm} finds an item's id"),
         (true, None, _) => "a search of every realm finds an item's id".into(),

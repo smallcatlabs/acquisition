@@ -175,6 +175,14 @@ impl Verdict {
     }
 }
 
+/// Whether the trade site, and so a forum shop, lists the items of `realm`:
+/// it lists pc, xbox and sony (T4), by name, and any other realm is one the
+/// table has no row for ([`Cell::RealmUnlisted`]). The one place that
+/// knowledge lives.
+pub fn lists_realm(realm: Realm) -> bool {
+    matches!(realm, Realm::Pc | Realm::Xbox | Realm::Sony)
+}
+
 /// The policy table's rows, in the order the reads are made.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -714,10 +722,8 @@ fn cell(
     if s.league_unknown {
         return Err(Cell::LeagueUnknown);
     }
-    // The realms the site lists (T4), by name: any other word is a
-    // realm this table has no row for.
     let realm = report.header.realm;
-    if !matches!(realm, Realm::Pc | Realm::Xbox | Realm::Sony) {
+    if !lists_realm(realm) {
         return Err(Cell::RealmUnlisted);
     }
     if s.socketed_in.is_some() {

@@ -18,6 +18,10 @@
 //!   where no place does, so naming a target never refuses a request that
 //!   would have run without it.
 //!
+//! A read of a league's stash tabs in a realm GGG serves no stash for is
+//! refused whether or not its league is named, with the characters of each
+//! place it could mean, since the items there are on them (`no_tabs`).
+//!
 //! A character the listing gave no league is in no place of its own
 //! (C61) and holds its realm; named, it is held in each league its realm
 //! holds, since each league's report carries it.
@@ -141,9 +145,18 @@ pub(crate) fn candidates(
     policy: Option<&SyncPolicy>,
     family: Family,
 ) -> Result<Candidates> {
+    candidates_in(store, policy, |realm| family.accepts(realm))
+}
+
+/// [`candidates`] over the realms `takes` picks.
+fn candidates_in(
+    store: &Store,
+    policy: Option<&SyncPolicy>,
+    takes: impl Fn(Realm) -> bool,
+) -> Result<Candidates> {
     let (mut named, mut held) = (of_policy(policy), of_facts(store)?);
     for places in [&mut named, &mut held] {
-        places.retain(|p| family.accepts(p.realm));
+        places.retain(|p| takes(p.realm));
     }
     let from_policy = !named.is_empty();
     Ok(Candidates {
@@ -298,6 +311,22 @@ impl Asks<'_> {
         }
     }
 
+    /// Whether it reads stash tabs in a realm GGG serves none for.
+    fn has_no_tabs(&self, realm: Option<Realm>) -> bool {
+        matches!(self, Asks::Tabs) && realm.is_some_and(|r| !self.family().accepts(r))
+    }
+
+    /// The place it names whole, which is read as named with no file read;
+    /// none where [`resolve`] has a place to find or a refusal to make.
+    pub fn named_whole(
+        &self,
+        realm: Option<Realm>,
+        league: Option<&str>,
+    ) -> Option<(Realm, String)> {
+        let place = (realm?, league?.to_string());
+        (!self.has_no_tabs(realm)).then_some(place)
+    }
+
     /// The places the facts hold each thing it names in that the endpoints
     /// take: none for one held only where they do not.
     fn targets(&self, store: &Store, league: Option<&str>) -> Result<Vec<Vec<Place>>> {
@@ -344,10 +373,15 @@ pub fn resolve(
     asks: &Asks<'_>,
     account: &Selector,
 ) -> Result<(Realm, String)> {
-    if let (Some(realm), Some(league)) = (realm, league) {
-        return Ok((realm, league.to_string()));
-    }
     let family = asks.family();
+    // the places in the realms its endpoints refuse
+    let refused = || candidates_in(store, policy, |r| !family.accepts(r));
+    if asks.has_no_tabs(realm) {
+        return Err(no_tabs(realm, league, &refused()?, account));
+    }
+    if let Some(place) = asks.named_whole(realm, league) {
+        return Ok(place);
+    }
     if let Some(realm) = realm {
         // a realm the endpoints refuse, in their one sentence
         family
@@ -359,6 +393,12 @@ pub fn resolve(
     match find(realm, league, true, &list, &asks.targets(store, league)?) {
         Found::One(place) => Ok((place.realm, place.league.unwrap_or_default())),
         found => {
+            if matches!(asks, Asks::Tabs) && realm.is_none() && found == Found::Nothing {
+                let refused = refused()?;
+                if !refused.places.is_empty() {
+                    return Err(no_tabs(realm, league, &refused, account));
+                }
+            }
             let taken = by_hand.then_some(family);
             Err(unnamed(realm, league, true, &list, found, taken, account))
         }
@@ -477,6 +517,9 @@ pub enum Listed {
     Taken,
     /// The candidates, none of which fits: no request in any.
     Unfit,
+    /// Those a read of stash tabs could mean, in a realm that has none:
+    /// the characters of each.
+    Tabless,
 }
 
 /// A request refused for the realm or the league it leaves unnamed, whose
@@ -494,7 +537,7 @@ impl PlaceNeeded {
     pub fn kind(&self) -> &'static str {
         match self.listed {
             Listed::Fit => "several_places",
-            Listed::Taken | Listed::Unfit => "refused",
+            Listed::Taken | Listed::Unfit | Listed::Tabless => "refused",
         }
     }
 
@@ -582,6 +625,47 @@ pub(crate) fn unnamed(
         places,
     }
     .refused(message)
+}
+
+/// The refusal of a read of stash tabs where GGG serves none, which is
+/// Path of Exile 2 alone (`Family::accepts`). `list` is the candidates in
+/// such realms, and the places are those of them the request could mean,
+/// found as any request's are. Where it names no realm, the words say what
+/// settled it on one.
+fn no_tabs(
+    realm: Option<Realm>,
+    league: Option<&str>,
+    list: &Candidates,
+    account: &Selector,
+) -> anyhow::Error {
+    let places = match find(realm, league, true, list, &[]) {
+        Found::One(place) => vec![place],
+        Found::Several { places, .. } => places,
+        Found::Nothing => Vec::new(),
+    };
+    let settled = match realm {
+        Some(_) => String::new(),
+        None => format!(
+            "; {} {}: {} another",
+            match list.from_policy {
+                true => "the sync policy names",
+                false => "the store holds",
+            },
+            Places(list.places.clone()).said(),
+            match league {
+                Some(_) => "`realm` names",
+                None => "`realm` and `league` name",
+            }
+        ),
+    };
+    PlaceNeeded {
+        account: account.clone(),
+        listed: Listed::Tabless,
+        places: Places(places.into_iter().map(|p| list.counted(p)).collect()),
+    }
+    .refused(format!(
+        "GGG offers no stash tabs for Path of Exile 2, whose items are on its characters{settled}"
+    ))
 }
 
 /// The refusal of a request whose targets no one place holds: each with

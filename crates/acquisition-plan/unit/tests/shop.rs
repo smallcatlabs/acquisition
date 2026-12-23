@@ -325,7 +325,9 @@ fn c74_every_item_is_posted_omitted_blocked_or_off_the_page_and_counted() {
     expect(Cell::InvalidIndex, &[]);
     expect(Cell::UnruledKind, &[]);
 
-    // A poe2 report: nothing the site lists (T4).
+    // A poe2 report: nothing the site lists (T4), and no other realm is so.
+    let unlisted = Realm::ALL.into_iter().filter(|r| !lists_realm(*r));
+    assert_eq!(unlisted.collect::<Vec<_>>(), [Realm::Poe2]);
     let mut poe2 = snapshot();
     poe2.realm = "poe2".into();
     poe2.tabs.clear();

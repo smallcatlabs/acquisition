@@ -4401,7 +4401,7 @@ fn c236_every_request_is_settled_by_the_policys_places_first() {
                     let plan = opened.compile(*realm, league, 20, *max_requests);
                     assert!(plan.is_ok(), "{case}: {way:?}: {plan:?}");
                 }
-                Way::PolicySet { .. } | Way::PolicyShow { .. } => {}
+                Way::PolicySet { .. } | Way::PolicyShow { .. } | Way::Characters { .. } => {}
                 way => panic!("{case}: no way on of a place's: {way:?}"),
             }
         }
@@ -4418,7 +4418,7 @@ fn c236_every_request_is_settled_by_the_policys_places_first() {
         deep: false,
     };
     let (pc, xbox, poe2) = (Some(Realm::Pc), Some(Realm::Xbox), Some(Realm::Poe2));
-    let (new, bare) = (Some("New"), (None, None));
+    let (new, standard, bare) = (Some("New"), Some("Standard"), (None, None));
 
     // nothing held and no policy: a read has nothing to offer, and a job
     // is offered the realms where a realm is all it lacks
@@ -4455,6 +4455,7 @@ fn c236_every_request_is_settled_by_the_policys_places_first() {
         ("poe2 held, the tabs", bare, &Asks::Tabs),
         ("poe2 held, a stash list", bare, &Asks::Stashes),
         ("the tabs of poe2", (poe2, None), &Asks::Tabs),
+        ("the tabs of poe2 Standard", (poe2, standard), &Asks::Tabs),
     ];
     for &(case, at, asks) in cases {
         tell(case, Some(asks), at, place(at.0, at.1, asks).unwrap_err());
@@ -4675,6 +4676,20 @@ fn the_rows_are_the_list(
         return;
     }
     let rows = doc["places"].as_array().cloned().unwrap_or_default();
+    // where GGG serves no stash, each row is offered its characters
+    if error.starts_with("GGG offers no stash tabs for Path of Exile 2") {
+        let read = |way: &Way| match way {
+            Way::Characters { realm, league, .. } => json!([realm.map(|r| r.as_str()), league]),
+            way => panic!("{case}: {way:?}"),
+        };
+        let row = |row: &Value| json!([row["realm"], row["league"]]);
+        assert_eq!(
+            ways.iter().map(read).collect::<Vec<_>>(),
+            rows.iter().map(row).collect::<Vec<_>>(),
+            "{case}: {doc}"
+        );
+        return;
+    }
     let said = |league: bool| {
         let more = match doc["left_out"].as_u64() {
             Some(n) if n > 0 => format!(", and {n} more"),

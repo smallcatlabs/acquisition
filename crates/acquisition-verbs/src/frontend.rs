@@ -968,7 +968,8 @@ impl Account {
 
     /// C235 (the unnamed place): the realm and the league a request that
     /// takes both is answered in, `realm` and `league` as it named them:
-    /// named whole, as named, with no file read; else the one place of
+    /// named whole, as named, with no file read, but for a read of stash
+    /// tabs in a realm that has none, which is refused; else the one place of
     /// its candidates (C236, a request's places), or its refusal.
     /// It contacts no daemon, so a frontend calls it before it reaches
     /// one. A plan of the stored policy is refused here where none is
@@ -980,8 +981,8 @@ impl Account {
         league: Option<&str>,
         asks: &Asks<'_>,
     ) -> anyhow::Result<(Realm, String)> {
-        if let (Some(realm), Some(league)) = (realm, league) {
-            return Ok((realm, league.to_string()));
+        if let Some(place) = asks.named_whole(realm, league) {
+            return Ok(place);
         }
         let policy = match asks {
             Asks::Policy => Some(self.policy_compiled()?),

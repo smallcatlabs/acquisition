@@ -10,6 +10,7 @@ use crate::harness;
 
 use std::path::Path;
 
+use acquisition_protocol::realm::{Family, Realm};
 use acquisition_store::index::{Index, account_path};
 use acquisition_store::{Endpoint, FactsWriter};
 use harness::seeded::{ALICE, ALICE_UUID, EARLY, Seeded};
@@ -18,7 +19,8 @@ use serde_json::{Value, json};
 
 /// The commands an answer prints that no document offers, each with a
 /// value left open to its reader: how it opens, and how it ends.
-const HOLES: [(&str, &str); 6] = [
+const HOLES: [(&str, &str); 7] = [
+    ("acq price show ", " <target>"),
     ("acq price show ", " item/<id>"),
     ("acq price set ", " <tag>"),
     ("acq policy set ", " --account 'Alice#1234'"),
@@ -157,9 +159,26 @@ fn left_out(document: &Value) -> u64 {
     }
 }
 
+/// Whether the command `argv` spells is one its realm refuses: a fetch of
+/// stash tabs in a realm GGG serves none for. With no daemon to refuse it,
+/// [`sends`] would not see it.
+fn refused_by_its_realm(argv: &[&str]) -> bool {
+    let fetches_tabs = match argv {
+        words if words.contains(&"refresh") => {
+            words.contains(&"--all") || words.contains(&"--tabs")
+        }
+        words => words.contains(&"stashes") || words.contains(&"stash"),
+    };
+    let realm = argv
+        .iter()
+        .position(|word| *word == "--realm")
+        .and_then(|at| Realm::parse(argv.get(at + 1)?));
+    fetches_tabs && realm.is_some_and(|realm| !Family::Stashes.accepts(realm))
+}
+
 /// An offer sent back as it stands: answered, with no row left out where
 /// it asks for every one; or, for one that needs a daemon, refused only
-/// because none may start here.
+/// because none may start here, and one its realm takes.
 fn sends(world: &Path, offer: &Value) {
     if offer["request"].is_object() {
         let file = world.join("offer.json");
@@ -175,6 +194,7 @@ fn sends(world: &Path, offer: &Value) {
         .iter()
         .map(|word| word.as_str().unwrap())
         .collect();
+    assert!(!refused_by_its_realm(&argv), "{offer}");
     let out = offline_acq(world, &argv[1..]);
     if needs_a_daemon(&argv[1..]) {
         let words = String::from_utf8_lossy(&out.stderr);
@@ -621,6 +641,82 @@ fn c238_every_step_an_answer_names_is_in_its_document_and_each_offer_runs() {
             ..row(&["accounts"], &[])
         }],
     );
+}
+
+/// No answer over a Path of Exile 2 league, a refusal among them, offers
+/// a command that league refuses: GGG serves no stash there, and the shop
+/// lists no item of it.
+#[test]
+fn every_offer_over_a_poe2_league_is_one_the_league_takes() {
+    const CHARACTERS: &str =
+        "acq store characters --account 'Alice#1234' --realm poe2 --league Standard";
+    const STATUS: &str = "acq price status --account 'Alice#1234' --realm poe2 --league Standard";
+    let world = scratch("offered-poe2");
+    let mut poe2 = Seeded::read("poe2");
+    poe2.write(&world.0, harness::now());
+    let shop = row(&["shop", "render"], &[STATUS]);
+    holds(
+        &world.0,
+        &[
+            row(shop.args, shop.offers),
+            // a league with nothing on record
+            row(
+                &["shop", "render", "--realm", "poe2", "--league", "New"],
+                &["acq price status --account 'Alice#1234' --realm poe2 --league New"],
+            ),
+            row(
+                &["price", "status"],
+                &["acq price list --account 'Alice#1234' --realm poe2 --league Standard"],
+            ),
+            row(&["price", "list"], &[STATUS]),
+            row(&["store", "characters"], &[]),
+            row(
+                &["store", "characters", "--realm", "poe2", "--league", "New"],
+                &["acq characters --account 'Alice#1234' --realm poe2"],
+            ),
+        ],
+    );
+    let search = "search ";
+    for (args, offers) in [
+        (&["tabs"][..], &[CHARACTERS][..]),
+        (&["tabs", "--realm", "poe2"], &[CHARACTERS]),
+        (&["tabs", "--league", "Standard"], &[CHARACTERS]),
+        (
+            &["tabs", "--realm", "poe2", "--league", "Standard"],
+            &[CHARACTERS],
+        ),
+        (
+            &["tabs", "--realm", "poe2", "--league", "New"],
+            &["acq store characters --account 'Alice#1234' --realm poe2 --league New"],
+        ),
+        (
+            &["price", "show", "item/nope", "--league", "Standard"],
+            &[search, CHARACTERS],
+        ),
+    ] {
+        let out = offline_acq(&world.0, &[args, &["--json"]].concat());
+        assert!(!out.status.success(), "{args:?}: {out:?}");
+        let document = sole_json(&out);
+        let lines: Vec<String> = document["offers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|offer| match offer["request"].is_object() {
+                true => search.to_string(),
+                false => harness::offered_line(offer),
+            })
+            .collect();
+        assert_eq!(lines, offers, "{args:?}: {document}");
+        for offer in document["offers"].as_array().unwrap() {
+            sends(&world.0, offer);
+        }
+    }
+    // priced by hand, the item is blocked, and the way on is the same
+    poe2.add("as Alice#1234\nprice item/cold {\"version\":1,\"type\":\"exact\",\"amount\":\"3\",\"currency\":\"chaos\"}");
+    let priced = scratch("offered-poe2-priced");
+    poe2.write(&priced.0, harness::now());
+    let blocked = held(&priced.0, &priced.0, &shop);
+    assert_eq!(blocked["counts"]["blocked"], 1, "{blocked}");
 }
 
 /// What a command spelled by hand in a frontend's source is.

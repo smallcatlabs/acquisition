@@ -27,7 +27,7 @@
 use std::path::Path;
 
 use acquisition_plan::pricing;
-use acquisition_plan::shop::{Cell, LeftOut, Page, ShopRender, Verdict};
+use acquisition_plan::shop::{Cell, LeftOut, Page, ShopRender, Verdict, lists_realm};
 use acquisition_protocol::realm::Realm;
 use anyhow::{Context, Result};
 
@@ -343,10 +343,17 @@ fn head_text(
     let mut out = String::new();
     let c = &r.counts;
     let place = format!("{}{}", realm_prefix(r.listing.realm), r.listing.league);
+    // the one realm the site does not list is Path of Exile 2's
+    let unlisted = (!lists_realm(r.listing.realm)).then(|| {
+        format!(
+            "the forum shop lists no Path of Exile 2 items, so nothing of {place} can be posted"
+        )
+    });
     if c.items == 0 {
-        out.push_str(&format!(
-            "no items on record for {place}: nothing to render\n"
-        ));
+        out.push_str(&match &unlisted {
+            Some(why) => format!("{why}: no items on record\n"),
+            None => format!("no items on record for {place}: nothing to render\n"),
+        });
         out.push_str(leagues);
         if let Some(status) = offers.line(|way| matches!(way, Way::PriceStatus { .. })) {
             out.push_str(&format!("next: `{status}` says what is on record\n"));
@@ -373,7 +380,8 @@ fn head_text(
     );
     if c.posted == 0 {
         out.push_str(&format!(
-            "nothing to paste for {place}: {} — {tail}\n",
+            "{}: {} — {tail}\n",
+            unlisted.unwrap_or_else(|| format!("nothing to paste for {place}")),
             plural(c.items, "item", "items")
         ));
     } else {
@@ -491,6 +499,14 @@ fn render_text(
             } else {
                 ""
             }
+        )
+    } else if !lists_realm(r.listing.realm) {
+        // a price by hand here is blocked, so none is named
+        format!(
+            "`{}` says what is on record",
+            offers
+                .line(|way| matches!(way, Way::PriceStatus { .. }))
+                .unwrap_or_default()
         )
     } else if c.blocked > 0 {
         format!(

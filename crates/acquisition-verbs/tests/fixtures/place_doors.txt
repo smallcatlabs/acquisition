@@ -133,8 +133,26 @@
 
 == poe2 held, the tabs
 {
-  "error": "the sync policy names no league for this request and the store holds none: `realm` and `league` name one",
-  "kind": "refused"
+  "error": "GGG offers no stash tabs for Path of Exile 2, whose items are on its characters; the store holds poe2 Standard: `realm` and `league` name another",
+  "kind": "refused",
+  "places": [
+    {
+      "realm": "poe2",
+      "league": "Standard",
+      "tabs": 0,
+      "characters": 1,
+      "covered": false
+    }
+  ],
+  "total": 1,
+  "left_out": 0,
+  "offers": [
+    {
+      "request": "Characters { account: \"Alice#1234\", realm: Some(Poe2), league: Some(\"Standard\") }",
+      "says": "the characters of poe2 Standard (1 character)",
+      "tool": "characters"
+    }
+  ]
 }
 
 == poe2 held, a stash list
@@ -145,8 +163,50 @@
 
 == the tabs of poe2
 {
-  "error": "the stashes endpoints do not take realm poe2 (documented: pc, xbox, sony)",
-  "kind": "refused"
+  "error": "GGG offers no stash tabs for Path of Exile 2, whose items are on its characters",
+  "kind": "refused",
+  "places": [
+    {
+      "realm": "poe2",
+      "league": "Standard",
+      "tabs": 0,
+      "characters": 1,
+      "covered": false
+    }
+  ],
+  "total": 1,
+  "left_out": 0,
+  "offers": [
+    {
+      "request": "Characters { account: \"Alice#1234\", realm: Some(Poe2), league: Some(\"Standard\") }",
+      "says": "the characters of poe2 Standard (1 character)",
+      "tool": "characters"
+    }
+  ]
+}
+
+== the tabs of poe2 Standard
+{
+  "error": "GGG offers no stash tabs for Path of Exile 2, whose items are on its characters",
+  "kind": "refused",
+  "places": [
+    {
+      "realm": "poe2",
+      "league": "Standard",
+      "tabs": 0,
+      "characters": 1,
+      "covered": false
+    }
+  ],
+  "total": 1,
+  "left_out": 0,
+  "offers": [
+    {
+      "request": "Characters { account: \"Alice#1234\", realm: Some(Poe2), league: Some(\"Standard\") }",
+      "says": "the characters of poe2 Standard (1 character)",
+      "tool": "characters"
+    }
+  ]
 }
 
 == two held, a price status

@@ -1,0 +1,64 @@
+# golden store_answers/a_poe2_league: acq's text, normalised (C122). Each `# holds` line is a fact checked in that command's own output; regenerate under ACQ_UPDATE_FIXTURES=1 and read the diff.
+
+$ acq tabs --realm poe2 --league Standard
+# holds "GGG offers no stash tabs for Path of Exile 2, whose items are on its characters"
+# holds "the characters of poe2 Standard (1 character): acq store characters "
+--- stderr
+Error: GGG offers no stash tabs for Path of Exile 2, whose items are on its characters
+    the characters of poe2 Standard (1 character): acq store characters --account 'Alice#1234' --realm poe2 --league Standard
+--- exit 1
+
+$ acq tabs --realm poe2
+# holds "GGG offers no stash tabs for Path of Exile 2, whose items are on its characters"
+# holds "the characters of poe2 Standard (1 character): acq store characters "
+--- stderr
+Error: GGG offers no stash tabs for Path of Exile 2, whose items are on its characters
+    the characters of poe2 Standard (1 character): acq store characters --account 'Alice#1234' --realm poe2 --league Standard
+--- exit 1
+
+$ acq tabs
+# holds "GGG offers no stash tabs for Path of Exile 2, whose items are on its characters"
+# holds "the characters of poe2 Standard (1 character): acq store characters "
+--- stderr
+Error: GGG offers no stash tabs for Path of Exile 2, whose items are on its characters; the store holds poe2 Standard: `realm` and `league` name another
+    the characters of poe2 Standard (1 character): acq store characters --account 'Alice#1234' --realm poe2 --league Standard
+--- exit 1
+
+$ acq price show item/nope --league Standard
+# holds "the characters of poe2 Standard a character's"
+--- stderr
+Error: item/nope is not in the facts for poe2/Standard (9 items, 1 tabs and characters on record); a search of poe2 finds an item's id, the characters of poe2 Standard a character's
+    every item of poe2, each row with its item's id: acq search --account 'Alice#1234' --realm poe2 ''
+    the characters of poe2 Standard, each with its id: acq store characters --account 'Alice#1234' --realm poe2 --league Standard
+--- exit 1
+
+$ acq shop render
+# holds "the forum shop lists no Path of Exile 2 items, so nothing of poe2/Standard can be posted: "
+# holds "` says what is on record"
+--- stdout
+the forum shop lists no Path of Exile 2 items, so nothing of poe2/Standard can be posted: 9 items — 0 omitted; 0 blocked; 9 nothing applies
+leagues: Standard (this); none other
+next: `acq price status --account 'Alice#1234' --realm poe2 --league Standard` says what is on record
+
+$ acq price set item/cold exact 3 chaos
+--- stdout
+item/cold: 3 chaos (revision 1), was unset
+next: `acq price show item/cold --account 'Alice#1234'` reads it beside the game side; `acq price clear --account 'Alice#1234' item/cold --if-revision 1` undoes it
+
+$ acq shop render
+# holds "the forum shop lists no Path of Exile 2 items, so nothing of poe2/Standard can be posted: "
+# holds "1 blocked (1 a realm the site does not list)"
+# holds "` says what is on record"
+--- stdout
+the forum shop lists no Path of Exile 2 items, so nothing of poe2/Standard can be posted: 9 items — 0 omitted; 1 blocked (1 a realm the site does not list); 8 nothing applies
+leagues: Standard (this); none other
+blocked:
+  realm_unlisted     Frost Maul                       character/w1                             item/cold
+next: `acq price status --account 'Alice#1234' --realm poe2 --league Standard` says what is on record
+
+$ acq shop render --league New
+# holds "so nothing of poe2/New can be posted: no items on record"
+--- stdout
+the forum shop lists no Path of Exile 2 items, so nothing of poe2/New can be posted: no items on record
+leagues: New (this); also held: Standard (1 character, no policy)
+next: `acq price status --account 'Alice#1234' --realm poe2 --league New` says what is on record

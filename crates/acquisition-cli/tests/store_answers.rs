@@ -1271,3 +1271,45 @@ fn a_backup_into_a_directory_opening_with_a_hyphen_prints_a_restore_that_runs() 
         "{line}: {ran:?}"
     );
 }
+
+/// A Path of Exile 2 league as a terminal reads it: its stash tabs are
+/// refused in one sentence, the league named or not, and the shop says
+/// that nothing of it can be posted, an item priced by hand or none.
+#[test]
+fn a_poe2_league_has_no_stash_tabs_and_no_shop() {
+    let scratch = harness::scratch("poe2-league");
+    let base = scratch.0.clone();
+    harness::seeded::Seeded::read("poe2").write(&base, harness::now());
+    let mut t = harness::Transcript::offline(&base);
+    let none = "GGG offers no stash tabs for Path of Exile 2, whose items are on its characters";
+    let characters = "the characters of poe2 Standard (1 character): acq store characters ";
+    for args in [
+        &["tabs", "--realm", "poe2", "--league", "Standard"][..],
+        &["tabs", "--realm", "poe2"],
+        &["tabs"],
+    ] {
+        let out = t.run(args, &[none, characters]);
+        assert!(!out.status.success(), "{out:?}");
+    }
+    t.run(
+        &["price", "show", "item/nope", "--league", "Standard"],
+        &["the characters of poe2 Standard a character's"],
+    );
+    let unlisted = "the forum shop lists no Path of Exile 2 items, so nothing of poe2/Standard can be posted: ";
+    let next = "` says what is on record";
+    t.run(&["shop", "render"], &[unlisted, next]);
+    t.run(&["price", "set", "item/cold", "exact", "3", "chaos"], &[]);
+    t.run(
+        &["shop", "render"],
+        &[
+            unlisted,
+            "1 blocked (1 a realm the site does not list)",
+            next,
+        ],
+    );
+    t.run(
+        &["shop", "render", "--league", "New"],
+        &["so nothing of poe2/New can be posted: no items on record"],
+    );
+    golden(file!(), "a_poe2_league", &t);
+}

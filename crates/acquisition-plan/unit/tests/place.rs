@@ -192,3 +192,112 @@ fn c235_a_request_that_takes_no_league_resolves_over_distinct_realms() {
         (3, 1, 0)
     );
 }
+
+/// A read of stash tabs in a realm GGG serves no stash for is refused in
+/// one sentence, its league named or not, with the places it could mean;
+/// so is one that names no realm where the policy's places and the facts'
+/// are all in such a realm. A stash realm's place beside them is read.
+#[test]
+fn a_read_of_tabs_where_ggg_serves_no_stash_is_one_refusal() {
+    use acquisition_store::{Endpoint, FactsWriter};
+
+    use crate::pricing::Refused;
+
+    let mut store = FactsWriter::open_memory().unwrap();
+    let mages = json!({ "characters": [
+        { "id": "m", "name": "Mage", "league": "Standard" },
+        { "id": "n", "name": "Monk", "league": "Hardcore" } ] });
+    let listed = Endpoint::Characters {
+        realm: "poe2".into(),
+    };
+    store.record(&listed, &json!({}), 200, &mages, 10).unwrap();
+    let policy =
+        |realms: Value| SyncPolicy::from_value(&json!({ "version": 3, "realms": realms })).unwrap();
+    let mage = json!({ "characters": "all", "max_age_seconds": 60 });
+    let every = json!({ "tabs": "all", "max_age_seconds": 60 });
+    let of_poe2 = policy(json!({ "poe2": { "leagues": { "Standard": mage } } }));
+    let of_both = policy(json!({
+        "pc": { "leagues": { "Settlers": every } },
+        "poe2": { "leagues": { "Standard": mage } } }));
+    let account = Selector::typed("a");
+    let (poe2, none) = (Some(Realm::Poe2), None);
+    let sentence =
+        "GGG offers no stash tabs for Path of Exile 2, whose items are on its characters";
+    // the sentence names the one game the rule holds for
+    let stashless = Realm::ALL
+        .into_iter()
+        .filter(|r| !Family::Stashes.accepts(*r));
+    assert_eq!(stashless.collect::<Vec<_>>(), [Realm::Poe2]);
+    // (policy, realm, league, what the sentence adds, the places)
+    for (policy, realm, league, more, places) in [
+        (none, poe2, Some("Standard"), "", &["Standard"][..]),
+        // held nowhere, it is read as named
+        (none, poe2, Some("New"), "", &["New"]),
+        (none, poe2, None, "", &["Hardcore", "Standard"]),
+        // the facts' in the realm named, whatever another the policy names
+        (Some(&of_both), poe2, Some("Hardcore"), "", &["Hardcore"]),
+        (
+            none,
+            None,
+            None,
+            "; the store holds poe2 Hardcore, poe2 Standard: `realm` and `league` name another",
+            &["Hardcore", "Standard"],
+        ),
+        (
+            none,
+            None,
+            Some("Standard"),
+            "; the store holds poe2 Hardcore, poe2 Standard: `realm` names another",
+            &["Standard"],
+        ),
+        (
+            Some(&of_poe2),
+            None,
+            None,
+            "; the sync policy names poe2 Standard: `realm` and `league` name another",
+            &["Standard"],
+        ),
+    ] {
+        let refused = resolve(&store, policy, realm, league, &Asks::Tabs, &account).unwrap_err();
+        let refused = Refused::find(&refused).unwrap();
+        assert_eq!(refused.message, format!("{sentence}{more}"));
+        let RefusedKind::Place(needed) = &refused.kind else {
+            panic!("{refused:?}");
+        };
+        assert_eq!(needed.listed, Listed::Tabless);
+        let at = |league: &&str| (Realm::Poe2, Some(league.to_string()));
+        assert_eq!(
+            needed
+                .places
+                .0
+                .iter()
+                .map(|p| (p.realm, p.league.clone()))
+                .collect::<Vec<_>>(),
+            places.iter().map(at).collect::<Vec<_>>(),
+        );
+    }
+
+    // every other read of the place stands, and so does a stash realm's
+    let place = |store: &Store, policy, realm, league, asks: &Asks<'_>| {
+        let (realm, league) = resolve(store, policy, realm, league, asks, &account).unwrap();
+        format!("{realm} {league}")
+    };
+    let standard = Some("Standard");
+    assert_eq!(
+        place(&store, none, poe2, standard, &Asks::League),
+        "poe2 Standard"
+    );
+    assert_eq!(
+        place(&store, Some(&of_both), None, None, &Asks::Tabs),
+        "pc Settlers"
+    );
+    let stashes = Endpoint::Stashes {
+        realm: "xbox".into(),
+        league: "New".into(),
+    };
+    let tab = json!({ "stashes": [{ "id": "t", "name": "T", "type": "PremiumStash" }] });
+    store.record(&stashes, &json!({}), 200, &tab, 10).unwrap();
+    for policy in [none, Some(&of_poe2)] {
+        assert_eq!(place(&store, policy, None, None, &Asks::Tabs), "xbox New");
+    }
+}

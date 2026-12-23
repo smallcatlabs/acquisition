@@ -15,6 +15,12 @@ fn sent_back(mcp: &mut Mcp, tool: &str, args: &Value) -> Vec<String> {
     let result = mcp.result(tool, args.clone());
     let document = harness::document(&result);
     assert_ne!(result["isError"], json!(true), "{tool} {args}: {document}");
+    taken(mcp, tool, args, &document)
+}
+
+/// The tools the offers of `document`, an answer or a refusal, name, each
+/// sent back and answered.
+fn taken(mcp: &mut Mcp, tool: &str, args: &Value, document: &Value) -> Vec<String> {
     // a replace's `clear`, beside its undo, is `pricing_tools.rs`' to send
     let receipt = document.get("undo");
     let offers = document["offers"].as_array().into_iter().flatten();
@@ -129,5 +135,33 @@ fn c238_an_offered_fetch_is_submitted_as_printed() {
         ("leagues", &json!({ "stored": true }), &["submit_job"]),
     ] {
         assert_eq!(sent_back(&mut mcp, tool, args), offers, "{tool} {args}");
+    }
+}
+
+/// Over a Path of Exile 2 league, which has no stash tabs and no item the
+/// shop lists, each answer and each refusal offers only what is taken.
+#[test]
+fn every_offer_over_a_poe2_league_is_taken_as_printed() {
+    let scratch = scratch("offered-poe2");
+    Seeded::read("poe2").write(&scratch.0.join("store"), harness::now());
+    let mut mcp = Mcp::start(&scratch.0, &[("ACQ_NO_SPAWN", "1")]);
+    let place = json!({ "realm": "poe2", "league": "Standard" });
+    for (tool, args, refused, offers) in [
+        ("tabs", json!({}), true, &["characters"][..]),
+        ("tabs", json!({ "realm": "poe2" }), true, &["characters"]),
+        ("tabs", place.clone(), true, &["characters"]),
+        (
+            "price_show",
+            json!({ "target": "item/nope", "league": "Standard" }),
+            true,
+            &["search", "characters"],
+        ),
+        ("shop_render", place, false, &["price_status"]),
+    ] {
+        let result = mcp.result(tool, args.clone());
+        let document = harness::document(&result);
+        assert_eq!(result["isError"] == json!(true), refused, "{document}");
+        let sent = taken(&mut mcp, tool, &args, &document);
+        assert_eq!(sent, offers, "{tool} {args}");
     }
 }
