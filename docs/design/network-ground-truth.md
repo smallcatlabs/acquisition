@@ -813,7 +813,13 @@ GETs that followed read `1:10:0` … `5:10:0`. The names differ from
 the pc policies of N23 by the `-poe2` suffix only; the windows are
 identical. By N6 (same name shares state, different name does not)
 the pc and PoE2 counters are separate: a client can list or fetch on
-both realms without one realm's hits pacing the other's. The realm
+both realms without one realm's hits pacing the other's. **Observed on
+December 23, 2026 (UTC; `RUN-LEDGER.md`, the download of 2026-12-22):**
+the policies read as above, and each pc counter started from nothing
+while the PoE2 one stood inside its 300 s window. The pc list's HEAD
+read `0:300:0` and its GET `1:300:0`, 48 s after the PoE2 list's GET had
+read `1:300:0`; the pc character HEAD read `0:300:0` 4 s after the
+eighth PoE2 character GET, and the next pc GET `1:300:0`. The realm
 segment sits in the path (`/character/poe2`, `/character/poe2/{name}`);
 the pc routes are the unsuffixed ones, and the two are distinct routes
 for probing (one HEAD each per daemon lifetime).
@@ -1198,6 +1204,13 @@ millisecond of NTP, and each deciding request was 0.4 s past the
 instant this reading drops the hit and at least 1.5 s short of the
 instant a sliding window would. Record:
 `audits/lanes-2026-12/bucket-probe-2026-12-09.txt`.
+
+The download of 2026-12-22 (`RUN-LEDGER.md`) adds 337
+`stash-request-limit` and 46 `character-request-limit` reports, read by
+`tools/bucket-probe.py read`. This reading explains every one, on both
+windows; a round-up is refuted again on both policies. It does not tell this
+reading from a sliding window, since the limiter waits a hit's whole
+period and so sends nothing in the minute where the two differ.
 
 ## Open questions
 
