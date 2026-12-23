@@ -124,13 +124,11 @@ pub(crate) enum Found {
 /// C235 and C236, whole but for their words. `held` is every place the
 /// request could be answered in, and each of `targets` the places the
 /// facts hold one thing the request names in, empty for one they do not
-/// know. A place in a realm `family` refuses is no candidate, whichever
-/// list it is on. A request that takes no league leaves `league` none.
+/// know. A request that takes no league leaves `league` none.
 pub(crate) fn find(
     realm: Option<Realm>,
     league: Option<&str>,
     takes_a_league: bool,
-    family: Family,
     held: &[Place],
     targets: &[Vec<Place>],
 ) -> Found {
@@ -144,15 +142,15 @@ pub(crate) fn find(
     let league_unheld = league.is_some() && !held.iter().any(|p| agrees(&p));
     // the places of a list that agree, as the request could name them
     let fitting = |places: &[Place]| -> Vec<Place> {
-        let places = places.iter().filter(|p| family.accepts(p.realm));
         match (takes_a_league, league_unheld) {
-            (false, _) => distinct(places.map(|p| Place {
+            (false, _) => distinct(places.iter().map(|p| Place {
                 league: None,
                 ..p.clone()
             })),
-            (true, true) => distinct(places.map(|p| Place::at(p.realm, league))),
+            (true, true) => distinct(places.iter().map(|p| Place::at(p.realm, league))),
             (true, false) => distinct(
                 places
+                    .iter()
                     .filter(|p| p.league.is_some())
                     .filter(agrees)
                     .cloned(),
@@ -260,7 +258,8 @@ impl Asks<'_> {
         }
     }
 
-    /// Each thing it names, with the places the facts hold it in.
+    /// Each thing it names, with the places the facts hold it in that the
+    /// endpoints take: none for one held only where they do not.
     fn targets(&self, store: &Store, league: Option<&str>) -> Result<Vec<(String, Vec<Place>)>> {
         let (tabs, characters): (&[String], &[String]) = match self {
             Asks::League | Asks::Tabs | Asks::Policy { .. } | Asks::Stashes => (&[], &[]),
@@ -287,7 +286,8 @@ impl Asks<'_> {
         }
         for id in characters {
             let character = PriceTarget::Character { id: id.clone() };
-            let held = held_places(store, &character, league)?;
+            let mut held = held_places(store, &character, league)?;
+            held.retain(|p| self.family().accepts(p.realm));
             targets.push((format!("character {id}"), held));
         }
         Ok(targets)
@@ -325,7 +325,7 @@ pub fn resolve(
     held.retain(|p| family.accepts(p.realm));
     let (named, held_in): (Vec<String>, Vec<Vec<Place>>) =
         asks.targets(store, league)?.into_iter().unzip();
-    let found = find(realm, league, true, family, &held, &held_in);
+    let found = find(realm, league, true, &held, &held_in);
     if let Found::One(place) = found {
         return Ok((place.realm, place.league.unwrap_or_default()));
     }
@@ -394,17 +394,15 @@ pub fn resolve_realm(
             .map(|realm| Place::at(realm, None))
             .collect(),
     };
-    Err(
-        match find(None, None, false, Family::Characters, &held, &[listed]) {
-            Found::One(place) => return Ok(place.realm),
-            Found::Several { places, narrowed } => {
-                let target = character.map(|name| format!("character {name}"));
-                let target = target.as_deref().filter(|_| narrowed);
-                several(None, None, target, places, account)
-            }
-            Found::Nothing => unsettled(None, None, false, Family::Characters, account),
-        },
-    )
+    Err(match find(None, None, false, &held, &[listed]) {
+        Found::One(place) => return Ok(place.realm),
+        Found::Several { places, narrowed } => {
+            let target = character.map(|name| format!("character {name}"));
+            let target = target.as_deref().filter(|_| narrowed);
+            several(None, None, target, places, account)
+        }
+        Found::Nothing => unsettled(None, None, false, Family::Characters, account),
+    })
 }
 
 /// Places as a refusal lists them, in its words, its fields and its

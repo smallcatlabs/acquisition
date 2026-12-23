@@ -3861,18 +3861,11 @@ fn c236_each_request_is_settled_by_the_places_it_answers_from() {
         assert_eq!(place(None, None, &asks).unwrap(), at, "{asks:?}");
     }
     assert_eq!(account.realm(None, Some("Mage")).unwrap(), Realm::Poe2);
-    let apart = selected(&["Keepers-1"], &["m"]);
     let two: &[Case] = &[
         ("three held, a price status", None, None, &Asks::League),
         ("facts and policy, a stash list", None, None, &Asks::Stashes),
         ("a tab held nowhere", None, None, &Asks::Stash("new")),
         ("a selection of it", None, None, &Asks::Selection(&neither)),
-        (
-            "a selection held apart",
-            None,
-            None,
-            &Asks::Selection(&apart),
-        ),
         ("every tab and a poe2 character", None, None, &every),
         ("a plan of xbox", Some(Realm::Xbox), None, &budget),
     ];
@@ -3905,6 +3898,36 @@ fn c236_each_request_is_settled_by_the_places_it_answers_from() {
     let three = std::num::NonZeroU64::new(3);
     let refused = opened.compile(Realm::Pc, "New", 20, three).unwrap_err();
     tell("a plan of a league pc does not cover", None, refused.into());
+
+    // two leagues of pc and two characters of PoE2, which a selection of
+    // tabs does not know: they narrow nothing and are in no refusal
+    holding(&account, "pc", "Later");
+    let mages = json!({ "characters": [
+        { "id": "m", "name": "Mage", "league": "Standard" },
+        { "id": "n", "name": "Monk", "league": "Standard" } ] });
+    ingest(&account)
+        .record(&poe2, &json!({}), 200, &mages, 20)
+        .unwrap();
+    let keepers =
+        json!({ "version": 3, "realms": { "pc": { "leagues": { "Keepers": settlers } } } });
+    account
+        .set_policy(&keepers, Expect::Exactly(2), PolicyWrite::Replace)
+        .unwrap();
+    let every = PlanSelection {
+        tabs: Some(Selection::All),
+        ..selected(&[], &["m", "n"])
+    };
+    let apart = selected(&["Keepers-1", "Later-1"], &[]);
+    for (case, selection) in [
+        ("every tab and two poe2 characters", &every),
+        ("a selection held apart", &apart),
+    ] {
+        let asks = Asks::Selection(selection);
+        tell(case, Some(&asks), place(None, None, &asks).unwrap_err());
+    }
+    let beside = selected(&["Later-1"], &["m"]);
+    let at = place(None, None, &Asks::Selection(&beside));
+    assert_eq!(at.map_err(|e| e.to_string()), Ok("pc Later".into()));
 
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/place_doors.txt");
     if std::env::var_os("ACQ_UPDATE_FIXTURES").is_some() {

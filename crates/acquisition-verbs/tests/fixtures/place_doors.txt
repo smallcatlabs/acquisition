@@ -267,12 +267,6 @@
   ]
 }
 
-== a selection held apart
-{
-  "error": "no one place holds every target named: tab Keepers-1 is held in pc Keepers; character m is held in poe2 Standard",
-  "kind": "refused"
-}
-
 == every tab and a poe2 character
 {
   "error": "several places are held or covered by the sync policy (pc Keepers, pc Settlers): `realm` and `league` name one",
@@ -469,5 +463,45 @@
       "tool": "refresh_plan"
     }
   ]
+}
+
+== every tab and two poe2 characters
+{
+  "error": "several places are held (pc Keepers, pc Later): `realm` and `league` name one",
+  "kind": "several_places",
+  "places": [
+    {
+      "realm": "pc",
+      "league": "Keepers",
+      "tabs": 2,
+      "characters": 0,
+      "covered": true
+    },
+    {
+      "realm": "pc",
+      "league": "Later",
+      "tabs": 2,
+      "characters": 0,
+      "covered": false
+    }
+  ],
+  "total": 2,
+  "left_out": 0,
+  "offers": [
+    {
+      "request": "Again { account: \"Alice#1234\", realm: Some(Pc), league: Some(\"Keepers\") }",
+      "says": "the same request in pc Keepers (2 tabs, covered by the sync policy)"
+    },
+    {
+      "request": "Again { account: \"Alice#1234\", realm: Some(Pc), league: Some(\"Later\") }",
+      "says": "the same request in pc Later (2 tabs)"
+    }
+  ]
+}
+
+== a selection held apart
+{
+  "error": "no one place holds every target named: tab Keepers-1 is held in pc Keepers; tab Later-1 is held in pc Later",
+  "kind": "refused"
 }
 

@@ -315,8 +315,9 @@ else every known account's.
   and `character` take a realm alone, the only one either names. What
   you name narrows it: `stash <id>`, `character <name>` and `price
   show` go where the store holds that tab, character or item. Over
-  several, the verb is refused with a command for each of the first ten
-  and nothing is read or sent; a saved plan carries its own.
+  several, the verb is refused and nothing is read or sent; where
+  naming a league or a realm settles it, the refusal gives a command
+  for each of the first ten. A saved plan carries its own.
   `store characters` lists every league, and `acq leagues` yours.
 - **A new league.** `acq leagues --stored` reads the list last
   fetched with no daemon, the league that started last first, each
