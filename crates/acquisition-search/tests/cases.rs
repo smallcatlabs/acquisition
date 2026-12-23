@@ -38,7 +38,8 @@
 //! `*` gives a list of lists. `#` ends its path.
 //!
 //! Every check of every row is made, and each that fails is said with its
-//! row, its question, its line and what stood there.
+//! row, its question, its line and what stood there. A row that panics
+//! stops there: that is said after what it had found, and the next is run.
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -126,6 +127,7 @@ impl Held {
 
 /// What stands at `path` in `doc`.
 fn at(doc: &Value, path: &str) -> Result<Value, String> {
+    assert!(!path.contains("/#/"), "`{path}` goes on past a count");
     if path.is_empty() {
         return Ok(doc.clone());
     }
@@ -133,10 +135,7 @@ fn at(doc: &Value, path: &str) -> Result<Value, String> {
     let steps = steps.unwrap_or_else(|| panic!("`{path}` is no path: one begins with `/`"));
     let (step, rest) = steps.split_at(steps.find('/').unwrap_or(steps.len()));
     let next = match (step, doc.as_array()) {
-        ("#", Some(list)) => {
-            assert!(rest.is_empty(), "`{path}` goes on past a count");
-            return Ok(Value::from(list.len()));
-        }
+        ("#", Some(list)) => return Ok(Value::from(list.len())),
         ("*", Some(list)) => {
             return Ok(list
                 .iter()
@@ -216,10 +215,10 @@ fn differs(line: &str, answer: &Value, last: &Value) -> Option<(String, String)>
     (!so).then_some((says, stood))
 }
 
-/// One row run, and every check of it that failed. A row that is not
-/// written as the tables above say panics with its line.
-fn faults(row: &[(usize, String)]) -> Vec<String> {
-    let (mut held, mut last, mut faults) = (Held::new(), Value::Null, Vec::new());
+/// One row run, and every check of it that failed put in `faults`. A row
+/// that is not written as the tables above say panics with its line.
+fn faults(row: &[(usize, String)], faults: &mut Vec<String>) {
+    let (mut held, mut last) = (Held::new(), Value::Null);
     let mut asked = 0;
     for lines in row.chunk_by(|_, next| next.1.starts_with(' ')) {
         let ((n, head), checks) = lines.split_first().expect("a chunk's first line");
@@ -268,7 +267,6 @@ fn faults(row: &[(usize, String)]) -> Vec<String> {
     if asked == 0 {
         faults.push("  it asks nothing".to_string());
     }
-    faults
 }
 
 /// The rows of a file's `text`, run: what fails, a row's name, the file and
@@ -286,11 +284,16 @@ fn failed(file: &str, text: &str, names: &mut BTreeSet<String>) -> String {
             _ if !names.insert(name.to_string()) => vec!["  a second row of its name".to_string()],
             None => vec!["  its second line says no `why`".to_string()],
             // a row that panics fails as itself, and the rest are run
-            Some(_) => std::thread::scope(|s| s.spawn(|| faults(row)).join()).unwrap_or_else(|e| {
-                let words = e.downcast_ref::<String>().map(String::as_str);
-                let words = words.or(e.downcast_ref::<&str>().copied());
-                vec![format!("  it panicked: {}", words.unwrap_or("see above"))]
-            }),
+            Some(_) => {
+                let mut found = Vec::new();
+                let ran = std::thread::scope(|s| s.spawn(|| faults(row, &mut found)).join());
+                if let Err(e) = ran {
+                    let words = e.downcast_ref::<String>().map(String::as_str);
+                    let words = words.or(e.downcast_ref::<&str>().copied());
+                    found.push(format!("  it panicked: {}", words.unwrap_or("see above")));
+                }
+                found
+            }
         };
         if !faults.is_empty() {
             let (why, faults) = (why.unwrap_or(""), faults.join("\n"));
@@ -352,6 +355,11 @@ fn a_row_that_holds_nothing_or_is_half_read_fails() {
         ("ids i", "lacks IRON", "- no `IRON`"),
         ("ids i", "refused unknown_value", "line 7: answered"),
         ("ids i", "/rows/#/id 1", "goes on past a count"),
+        (
+            "ids i",
+            "/rows/*/matched/*/#/id [[]]",
+            "goes on past a count",
+        ),
         ("ids i", "/rows/*/matched/*/path [\"0\"]", "+ [[]]"),
         ("ask rarity=rare\n  ids i\n", "", "it asks nothing"),
         // what the answer before lacks is one fault among the row's others
@@ -359,6 +367,12 @@ fn a_row_that_holds_nothing_or_is_half_read_fails() {
             "ids i",
             "ids j\nfollow /no/such\n  ids i\nask\n  ids k",
             "+ i\n  follow /no/such\n  line 9: nothing stands at `no` before\n  ask\n  line 12:",
+        ),
+        // and so is a panic, after those the row had found
+        (
+            "ids i",
+            "ids j\nfollow /total\n  ids i",
+            "+ i\n  it panicked: a request",
         ),
         ("ids i", "/rows as /no", "- nothing stands at `no` before"),
         // its world
