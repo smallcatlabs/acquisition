@@ -138,7 +138,7 @@
 //!   request naming another account than the one selected is refused at
 //!   the door, by the account index, before the search is asked (the
 //!   verbs' `Account::names`, #479). A door names one it admits by the
-//!   words that pick the account alone there, or by none (a page, which
+//!   words that pick the account alone there, or by none (the window, which
 //!   knows its account by its id), and the answer keeps them as
 //!   `scope.account.selector`, every route, `next` and offer repeating
 //!   them, else the id; rebinding is deliberate and shown. A
@@ -4845,12 +4845,6 @@ impl Answer {
         })
     }
 
-    /// The one league the answer's query fixes (`fixed_league`'s
-    /// rule): a page's way to that league's places.
-    pub fn fixed_league(&self) -> Option<&str> {
-        fixed_league(&self.query.tree)
-    }
-
     /// The account this answer was made for, as a request names it: the
     /// words the request named it by (`scope.account.selector`), else its
     /// name, or its uuid where the facts hold none.
@@ -5326,7 +5320,7 @@ fn crt_escaped(text: &str, wrapped: bool) -> String {
 /// The realm a site search names, as the request reads it: a URL's,
 /// and none for a bare id, the query JSON, or an input that does not read
 /// (the request refuses that in its own words). The terminal's `--realm`
-/// beside one and the page's carried realm are read against it.
+/// beside one is read against it.
 pub fn trade_realm(trade: &str) -> Option<String> {
     crate::answer::QueryInput {
         trade: Some(serde_json::Value::String(trade.to_string())),

@@ -17,7 +17,7 @@ const FILTERS: &str = catalogue::FILTERS_JSON;
 const STATS: &str = include_str!("../../../search/trade-query/data/stats-2026-11-17.json");
 const GRAMMAR: &str = include_str!("../../../search/trade-query/data/grammar.json");
 
-/// The filters capture this build ships, which `acq web`'s form and
+/// The filters capture this build ships, which the window's form and
 /// these tests read, is the owner's capture byte for byte: the sha256 of
 /// its evidence row in `search/trade-query/MANIFEST.md`.
 #[test]

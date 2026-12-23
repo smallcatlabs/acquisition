@@ -1271,7 +1271,7 @@ fn a_trade_reports_exact_clause_is_where_it_stands_and_its_term_alone() {
 /// and the translated text name the field used; the option is read beside
 /// `league` (C141, the league beside the JSON) and nothing else of the
 /// envelope changes. The site cannot ask for a defence as the item stands,
-/// and one reading named beside the query serves a page's checkbox and
+/// and one reading named beside the query serves the window's form and
 /// `--trade` alike, without a control per field. This file holds Armour
 /// here, the other three in the fixtures' `as displayed` and `at 20 %
 /// quality` cases, each clause's term and note naming its field, and the

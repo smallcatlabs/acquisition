@@ -1947,15 +1947,7 @@ fn terms_of(s: &Store, realm: &str, place: &Value) -> Option<String> {
         "character" => Some(format!("id:{id}")),
         _ => {
             let league = place["league"].as_str().unwrap();
-            let doc = places(
-                s,
-                Listed::Tabs,
-                realm,
-                league,
-                &acquisition_search::places::Asking::default(),
-                0,
-            )
-            .ok()?;
+            let doc = places(s, Listed::Tabs, realm, league, None, 0).ok()?;
             let place = doc.every().into_iter().find(|p| p.id() == id)?;
             place.request.as_ref()?.query.text.clone()
         }

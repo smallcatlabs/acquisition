@@ -1468,8 +1468,8 @@ fn vocabulary(
 }
 
 /// A count's keys as a list spells them, the one parse of it: the CLI's
-/// `--count` and `--cross`, and the web UI's count control, call it; the
-/// MCP's `keys` array takes each key whole and has no list to read. A
+/// `--count` and `--cross` call it; the MCP's `keys` array takes each key
+/// whole and has no list to read. A
 /// comma list, where `line:` takes the rest of the list as its texts —
 /// `line:resist,life` is the vocabulary narrowed twice, a table each
 /// (`line[:text,…]`) — and a text is a pattern after `~`. A text with a

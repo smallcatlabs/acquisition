@@ -70,7 +70,7 @@ use serde::Serialize;
 use serde_json::{Map, Value, json};
 
 use crate::fault::Fault;
-use crate::frontend::{Account, Frontend};
+use crate::frontend::Frontend;
 use crate::refusal::{self, Arguments, Pointed, Way};
 
 /// The characters of an id: twelve lowercase hex digits.
@@ -370,23 +370,11 @@ pub fn request_of(
     }
 }
 
-/// Whose facts a create reads its realm from, where neither its realm
-/// nor a site search's URL names one (#479: an account already resolved
-/// is never resolved again by its words).
-#[derive(Clone, Copy)]
-pub enum Whose<'a> {
-    /// The words a person or a request typed, or none, resolved at this
-    /// write as every selection is (C51, C121).
-    Typed(Option<&'a str>),
-    /// An account a surface holds, its facts opened as they are: a page
-    /// that resolved its account when it opened, whose name the index
-    /// may since have given another.
-    Held(&'a Account),
-}
-
-/// Write a saved search ([`Set`]'s rule, the module doc). `whose` is
-/// the account a create resolves its realm over where neither `set.realm`
-/// nor a site search's URL names one; `mint` makes a create's id, called
+/// Write a saved search ([`Set`]'s rule, the module doc). `account` is
+/// the words a person or a request typed for the account a create
+/// resolves its realm over where neither `set.realm` nor a site search's
+/// URL names one, or none, resolved at this write as every selection is
+/// (C51, C121); `mint` makes a create's id, called
 /// at most twice.
 ///
 /// C194's door, in two moments: what the write names, its source read
@@ -395,7 +383,7 @@ pub enum Whose<'a> {
 /// among them, read once more before the write.
 pub fn set(
     frontend: &Frontend,
-    whose: Whose<'_>,
+    account: Option<&str>,
     set: &Set,
     mint: &mut dyn FnMut() -> Result<String, String>,
 ) -> anyhow::Result<SavedWritten> {
@@ -462,7 +450,7 @@ pub fn set(
     let Some(id) = &set.id else {
         let realm = match realm {
             Some(realm) => realm,
-            None => resolved_realm(frontend, whose, set, now)?,
+            None => resolved_realm(frontend, account, set, now)?,
         };
         let value = SavedSearch {
             version: SavedSearch::VERSION,
@@ -1101,9 +1089,9 @@ fn conflicted(
 
 /// The realm a create names none of, settled as a search settles one
 /// (C96) over the realms the facts hold, tabs or characters, live or
-/// retired: the realms of the account held, or of the account named, or of the one account
-/// known, or, among several known with none named, of every account
-/// known, since a saved search is the world's and no account's (C167).
+/// retired: the realms of the account named, or of the one account known,
+/// or, among several known with none named, of every account known, since
+/// a saved search is the world's and no account's (C167).
 /// One realm held is taken; none held, or no account known, is `all`;
 /// several are refused as `realm_needed`, each offered as the same
 /// create over it and over `all`. Only which realms exist is read,
@@ -1112,41 +1100,32 @@ fn conflicted(
 /// matches several accounts is, as it is everywhere (C121).
 fn resolved_realm(
     frontend: &Frontend,
-    whose: Whose<'_>,
+    account: Option<&str>,
     set: &Set,
     now: i64,
 ) -> anyhow::Result<String> {
     // each store's realms read, and the store dropped before the next
     // opens: a scan over every account holds one connection at a time
     let mut held = std::collections::BTreeSet::new();
-    let realms_of = |account: &Account, held: &mut std::collections::BTreeSet<String>| {
-        held.extend(
-            account
-                .facts()?
-                .coverage(None, None, false, now)?
-                .realms_held,
-        );
-        anyhow::Ok(format!("the facts of {}", account.entry.username))
-    };
-    let whose = match whose {
-        Whose::Held(account) => realms_of(account, &mut held)?,
-        Whose::Typed(words) => match frontend.account(words) {
-            Ok(one) => realms_of(&one, &mut held)?,
-            Err(Fault::NoAccounts { .. }) => return Ok(corpus::Realm::All.as_str().to_string()),
-            Err(Fault::AmbiguousAccount { .. }) if words.is_none() => {
-                let every = frontend.every_account()?;
-                for account in &every {
-                    held.extend(
-                        account
-                            .facts()?
-                            .coverage(None, None, false, now)?
-                            .realms_held,
-                    );
-                }
-                format!("the facts of the {} accounts known", every.len())
+    let whose = match frontend.account(account) {
+        Ok(one) => {
+            held.extend(one.facts()?.coverage(None, None, false, now)?.realms_held);
+            format!("the facts of {}", one.entry.username)
+        }
+        Err(Fault::NoAccounts { .. }) => return Ok(corpus::Realm::All.as_str().to_string()),
+        Err(Fault::AmbiguousAccount { .. }) if account.is_none() => {
+            let every = frontend.every_account()?;
+            for account in &every {
+                held.extend(
+                    account
+                        .facts()?
+                        .coverage(None, None, false, now)?
+                        .realms_held,
+                );
             }
-            Err(fault) => return Err(fault.into()),
-        },
+            format!("the facts of the {} accounts known", every.len())
+        }
+        Err(fault) => return Err(fault.into()),
     };
     let held: Vec<String> = held.into_iter().collect();
     match held.as_slice() {
@@ -1234,7 +1213,7 @@ pub fn trade_word(trade: &serde_json::Value) -> String {
 }
 
 /// The CLI's `query_words` of a row as its JSON holds it: the one maker
-/// of a row's query in words, the terminal's and the saved pages'.
+/// of a row's query in words, the terminal's.
 pub fn query_said(row: &serde_json::Value) -> String {
     let word = |key: &str| row.get(key).and_then(serde_json::Value::as_str);
     match (word("text"), row.pointer("/query/trade")) {

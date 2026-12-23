@@ -16,9 +16,8 @@ autotests = false
 # click on Update starts a refresh, as `acq refresh --apply` does, through
 # the verbs (C232), and the window shows those started elsewhere; when it
 # contacts the daemon is C233's.
-# Its dependencies are ones the CLI declares, at the same features; a
-# feature pin stands in the CLI's one block (C84, the artifact mismatch),
-# never here.
+# A feature pin stands in the CLI's one block (C84, the artifact
+# mismatch), never here.
 
 [[bin]]
 name = "acq-desktop"
@@ -36,7 +35,7 @@ anyhow.workspace = true
 # the allocator of this program (C213)
 mimalloc.workspace = true
 clap.workspace = true
-axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "query", "form"] }
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
 
 [dev-dependencies]
 # the shared process harness (`acquisition-client/tests/harness`), which

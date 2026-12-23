@@ -1872,9 +1872,10 @@ fn rows_sorted_by_name_stand_in_the_order_a_person_reads_them() {
     let acquisition_search::answer::ViewOut::Rows(rows) = &a.view else {
         panic!("a rows view");
     };
-    assert_eq!(
-        acquisition_search::words::values_left_out_words(rows).as_deref(),
-        Some("1 more value the query compares is not carried: a row carries at most 12")
+    let said = acquisition_search::words::rows_shown_words(&a, rows);
+    assert!(
+        said.ends_with("1 more value the query compares is not carried: a row carries at most 12"),
+        "{said}"
     );
     let counted: Request = serde_json::from_value(
         json!({ "query": { "text": "" }, "view": { "counts": { "keys": ["rarity"], "sum": "name" } } }),
@@ -2717,20 +2718,6 @@ fn every_value_a_shown_item_carries_is_the_number_it_stands_beside() {
                 );
             }
         }
-        // each displayed row is its pieces joined, a field's piece its text
-        let displays = shown.displays();
-        let joined = |parts: &[acquisition_search::show::Part]| {
-            parts.iter().map(|p| p.text.as_str()).collect::<String>()
-        };
-        for (at, property) in shown.item.properties.iter().enumerate() {
-            assert_eq!(joined(&displays.property_row(at)), property.text);
-        }
-        if let Some(level) = &shown.item.item_level {
-            assert_eq!(&joined(&displays.item_level_row()), level);
-        }
-        if let Some(requires) = &shown.item.requires {
-            assert_eq!(&joined(&displays.requires_row()), requires);
-        }
     }
     assert!(lines_valued >= 10, "{lines_valued}");
     // the coat: its displayed numbers, each its field, in the item's order
@@ -2738,34 +2725,6 @@ fn every_value_a_shown_item_carries_is_the_number_it_stands_beside() {
     assert_eq!(
         serde_json::to_value(&coat.number_fields).unwrap(),
         json!({ "quality": 20, "armour": 553, "ilvl": 84, "reqlevel": 64, "str": 16 })
-    );
-    let pieces = |parts: Vec<acquisition_search::show::Part>| {
-        parts
-            .into_iter()
-            .map(|p| (p.text, p.value))
-            .collect::<Vec<_>>()
-    };
-    let some = |s: &str| Some(s.to_string());
-    assert_eq!(
-        pieces(coat.displays().requires_row()),
-        [
-            ("Requires ".to_string(), None),
-            ("Level".to_string(), None),
-            (" ".to_string(), None),
-            ("64".to_string(), some("reqlevel")),
-            (", ".to_string(), None),
-            ("16".to_string(), some("str")),
-            (" ".to_string(), None),
-            ("Str".to_string(), None),
-        ]
-    );
-    assert_eq!(
-        pieces(coat.displays().property_row(1)),
-        [
-            ("Armour".to_string(), None),
-            (": ".to_string(), None),
-            ("553".to_string(), some("armour")),
-        ]
     );
     let value = |id: &str, text: &str| {
         let shown = show(&s, id, false).unwrap();
@@ -2799,16 +2758,6 @@ fn every_value_a_shown_item_carries_is_the_number_it_stands_beside() {
     assert_eq!(
         serde_json::to_value(&blueprint.number_fields).unwrap(),
         json!({ "wings_revealed": 1, "wings_revealed.of": 3, "ilvl": 84 }),
-    );
-    assert_eq!(
-        pieces(blueprint.displays().property_row(0)),
-        [
-            ("Wings Revealed".to_string(), None),
-            (": ".to_string(), None),
-            ("1".to_string(), some("wings_revealed")),
-            ("/".to_string(), None),
-            ("3".to_string(), some("wings_revealed.of")),
-        ]
     );
 }
 

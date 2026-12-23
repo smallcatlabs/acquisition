@@ -10,7 +10,7 @@ use std::num::NonZeroU64;
 use std::path::Path;
 use std::time::Duration;
 
-use acquisition_client::client::{Client, DaemonError, Observed};
+use acquisition_client::client::{Client, Observed};
 use acquisition_plan::{
     PlanError, PlanNotes, PlanSelection, RefreshPlan, Spent, SpentBy, SyncPolicy, apply_params_of,
     plan_notes, plan_refresh, plan_selection,
@@ -557,14 +557,7 @@ pub async fn quote_within(world: &Path, plan: RefreshPlan, limit: Duration) -> P
         };
         client.quote(jobs, Some(account)).await.map_err(|e| {
             let why = format!("{e:#}");
-            // The daemon observed no session for the account; every other
-            // miss observed none and says none
-            match DaemonError::find(&e) {
-                Some(refused) if refused.kind == ErrorKind::NotLoggedIn => {
-                    QuoteNote::NotLoggedIn(why)
-                }
-                _ => QuoteNote::Other(why),
-            }
+            QuoteNote::Other(why)
         })
     };
     let miss = match tokio::time::timeout(limit, attempt).await {
@@ -608,13 +601,8 @@ pub enum QuoteNote {
     Timeout(Duration),
     /// The daemon answered about something other than this plan.
     Rejected(String),
-    /// The daemon refused the quote `not_logged_in`: it holds no session
-    /// for the plan's account. Its sentence is [`QuoteNote::Other`]'s,
-    /// so the JSON and the CLI's text say it as any other miss; a page
-    /// reads the variant.
-    NotLoggedIn(String),
-    /// Another daemon, an unresponsive peer, a failed conversation: its
-    /// words.
+    /// Another daemon, an unresponsive peer, a failed conversation, a
+    /// daemon that holds no session for the plan's account: its words.
     Other(String),
     /// The note a saved plan document recorded at its compile, read back
     /// whole ([`read_plan`]): its sentence as written, whatever its cause.
@@ -632,7 +620,7 @@ impl std::fmt::Display for QuoteNote {
                 "no quote: the daemon did not answer within {limit:?} — plan compiled offline"
             ),
             QuoteNote::Rejected(e) => write!(f, "daemon quote rejected: {e}"),
-            QuoteNote::NotLoggedIn(why) | QuoteNote::Other(why) => {
+            QuoteNote::Other(why) => {
                 write!(f, "no quote: {why} — plan compiled offline")
             }
             QuoteNote::Recorded(said) => f.write_str(said),
@@ -787,8 +775,8 @@ impl Opened {
     }
 
     /// The selection compiled, then a running daemon's quote, as
-    /// [`Opened::plan`] is for the policy: the page's "Refresh selected"
-    /// and the CLI's `refresh --tabs` land here.
+    /// [`Opened::plan`] is for the policy: the CLI's `refresh --tabs` lands
+    /// here.
     pub async fn plan_selection(
         &mut self,
         realm: Realm,

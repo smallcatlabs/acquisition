@@ -21,7 +21,7 @@ mod generated;
 use std::time::Instant;
 
 use acquisition_search::answer::{Request, Scope};
-use acquisition_search::places::{Asking, HeldPlaces, Reading};
+use acquisition_search::places::{HeldPlaces, Reading};
 use acquisition_search::{Holder, Realm};
 use acquisition_store::{Annotations, Endpoint};
 use serde_json::{Value, json};
@@ -99,11 +99,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ..Request::default()
     };
     let corpus = holder.corpus(&live, &store, &intent)?;
-    let asking = Asking {
-        query: Some(QUERY.to_string()),
-        ..Asking::default()
-    };
-    let league = held.asked(&corpus, &asking, now)?;
+    let league = held.asked(&corpus, Some(QUERY), now)?;
     let most = league
         .tabs
         .every()
@@ -131,7 +127,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         Ok(())
     })?;
     let counted = timed(|| {
-        held.asked(&corpus, &asking, now)?;
+        held.asked(&corpus, Some(QUERY), now)?;
         Ok(())
     })?;
     let in_view = timed(|| {

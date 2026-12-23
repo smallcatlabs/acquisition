@@ -4754,14 +4754,13 @@ mod kept {
 /// count of the query's matches lying in the tab itself; `listed` is
 /// whether it holds a match or a listed place (`places.rs`); the
 /// matches the league's places hold and those `elsewhere` make the
-/// query's total. The document held and counted over the corpus
-/// (`HeldPlaces`, the league's tabs and characters asked once) is each
-/// document asked whole.
+/// query's total.
 #[test]
 fn over_the_seeded_world_each_place_counts_what_its_request_matches() {
     use acquisition_search::Holder;
-    use acquisition_search::answer::{Request, Rows, Shape, View};
-    use acquisition_search::places::{Asking, HeldPlaces, Kind, Place, Places, Reading};
+    use acquisition_search::Realm;
+    use acquisition_search::answer::{Request, Rows, Scope, Shape, View};
+    use acquisition_search::places::{HeldPlaces, Kind, Place, Reading};
     use acquisition_store::index::account_path;
     use acquisition_store::{Annotations, FactsWriter};
     use serde_json::Value;
@@ -4851,20 +4850,18 @@ fn over_the_seeded_world_each_place_counts_what_its_request_matches() {
     let mut checked = 0;
     for (realm, league) in leagues {
         let held = HeldPlaces::read(at, realm, league, now).unwrap();
+        let live = Request {
+            scope: Scope {
+                realm: Some(Realm::One(realm.to_string())),
+                ..Scope::default()
+            },
+            ..Request::default()
+        };
+        let corpus = holder.corpus(&live, &store, &intent).unwrap();
         for query in queries {
-            let asking = Asking {
-                query: Some(query.to_string()),
-                ..Asking::default()
-            };
-            for (whole, listed) in [
-                (Places::tabs(at, realm, league, &asking, now).unwrap(), 0),
-                (
-                    Places::characters(at, realm, league, &asking, now).unwrap(),
-                    1,
-                ),
-            ] {
+            let league_held = held.asked(&corpus, Some(query), now).unwrap();
+            for whole in [&league_held.tabs, &league_held.characters] {
                 let queried = whole.query.as_ref().unwrap();
-                let corpus = holder.corpus(&queried.request, &store, &intent).unwrap();
                 let lying = lying(&queried.request, &corpus);
                 assert_eq!(lying.len(), queried.total.matched);
                 walk(&whole.places, &corpus, &lying, &mut checked);
@@ -4874,13 +4871,6 @@ fn over_the_seeded_world_each_place_counts_what_its_request_matches() {
                 assert_eq!(
                     top + elsewhere,
                     queried.total.matched,
-                    "{realm} {league} {query}"
-                );
-                let league_held = held.asked(&corpus, &asking, now).unwrap();
-                let counted = [&league_held.tabs, &league_held.characters][listed];
-                assert_eq!(
-                    serde_json::to_value(counted).unwrap(),
-                    serde_json::to_value(&whole).unwrap(),
                     "{realm} {league} {query}"
                 );
             }

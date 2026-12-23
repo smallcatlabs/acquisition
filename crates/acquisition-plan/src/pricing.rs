@@ -297,10 +297,6 @@ impl std::fmt::Display for Refused {
 
 impl std::error::Error for Refused {}
 
-/// The league a page of `acq web` opens on when its address names none; no
-/// verb reads it (C235).
-pub const DEFAULT_LEAGUE: &str = "Standard";
-
 /// The state of one (realm, league), from one account's facts and intent.
 pub fn report(
     store: &Store,

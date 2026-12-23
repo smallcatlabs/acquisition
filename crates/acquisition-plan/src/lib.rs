@@ -203,8 +203,6 @@ pub mod price;
 pub(crate) mod price_notes_fixture;
 pub mod pricing;
 
-/// The league an `acq web` page opens on when its address names none.
-pub use pricing::DEFAULT_LEAGUE;
 #[cfg(test)]
 #[path = "../unit/tests/real_scale_fixture.rs"]
 pub(crate) mod real_scale_fixture;

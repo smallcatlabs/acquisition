@@ -12,7 +12,6 @@
 
 use crate::common;
 
-use acquisition_search::places::Asking;
 use acquisition_search::tabs::{Selection, Tabs};
 use acquisition_store::bound::LISTED;
 use acquisition_store::{FactsWriter, Store};
@@ -317,7 +316,7 @@ fn a_selection_narrows_the_rows_under_the_leagues_counts() {
 fn the_places_are_the_stash_tree_in_order_and_each_request_lists_its_items() {
     use acquisition_search::places::Kind;
     let s = stash_tree();
-    let places = places(&s, Listed::Tabs, "pc", "Standard", &Asking::default(), NOW).unwrap();
+    let places = places(&s, Listed::Tabs, "pc", "Standard", None, NOW).unwrap();
     let doc = serde_json::to_value(&places).unwrap();
 
     // the tree, in stash order, each place's kind
@@ -410,31 +409,6 @@ fn the_places_are_the_stash_tree_in_order_and_each_request_lists_its_items() {
     // pages'
     assert_eq!(at("s1").item_count(), 2);
     assert_eq!(at("t1").item_count(), 2);
-
-    // an item's place and each place holding it, top first:
-    // the place an item's row names is the document's
-    let placed = |item: &str| {
-        let request: acquisition_search::Request = serde_json::from_value(json!({
-            "query": { "text": format!("id:{item}") },
-            "view": { "rows": { "limit": 1 } },
-        }))
-        .unwrap();
-        let a = as_json(&answer(&corpus, &request).unwrap());
-        a["rows"][0]["place"]["id"].as_str().unwrap().to_string()
-    };
-    for (item, path) in [
-        ("r1", &["t1"][..]),
-        ("o1", &["f1", "c1"]),
-        ("map1", &["m1", "s1"]),
-        ("lost1", &["p1"]),
-    ] {
-        assert_eq!(
-            places.holders(&placed(item)).as_deref(),
-            Some(path),
-            "{item}"
-        );
-    }
-    assert_eq!(places.holders("nowhere"), None);
 }
 
 /// A league's characters as places: the store's order, each its request
@@ -461,15 +435,7 @@ fn a_leagues_characters_are_places_each_with_its_request() {
                 "inventory": [item("bag", "Doom Loop", "Iron Ring", "Rare", json!({}))], "equipment": [] }),
         20,
     );
-    let places = places(
-        &s,
-        Listed::Characters,
-        "pc",
-        "Standard",
-        &Asking::default(),
-        NOW,
-    )
-    .unwrap();
+    let places = places(&s, Listed::Characters, "pc", "Standard", None, NOW).unwrap();
     let doc = serde_json::to_value(&places).unwrap();
     let order: Vec<&str> = places.places.iter().map(|p| p.id()).collect();
     assert_eq!(order, ["ch2", "ch1"], "the store's order: level first");
@@ -491,9 +457,6 @@ fn a_leagues_characters_are_places_each_with_its_request() {
     let request: acquisition_search::Request = serde_json::from_value(request).unwrap();
     let a = as_json(&answer(&corpus, &request).unwrap());
     assert_eq!(ids(&a), ["bag"]);
-    // the place an item's row names is the character's, held alone
-    let place = a["rows"][0]["place"]["id"].as_str().unwrap();
-    assert_eq!(places.holders(place).as_deref(), Some(&["ch2"][..]));
 }
 
 /// A place of a places document by its id, anywhere in the tree.
@@ -588,24 +551,12 @@ fn stash_tree() -> FactsWriter {
     s
 }
 
-/// What an answer's rows say of their order and values: the view a
-/// place's request answers.
-fn rows_view(a: &acquisition_search::Answer) -> (Vec<String>, Option<String>, bool) {
-    match &a.view {
-        acquisition_search::answer::ViewOut::Rows(rows) => {
-            (rows.values.clone(), rows.sort.clone(), rows.desc)
-        }
-        other => panic!("no rows: {other:?}"),
-    }
-}
-
 /// Each place's `matched` held to its own request: a place with a
 /// request, that request's `total.matched`; a folder, its places' sum;
 /// the top level's sum the document's `query.matched`; and the query's
-/// own `total` its request's. Each request answers the query's own
-/// values, sort and order. Returns the document.
-fn held_to_their_requests(s: &Store, league: &str, asking: &Asking) -> Value {
-    let places = places(s, Listed::Tabs, "pc", league, asking, NOW).unwrap();
+/// own `total` its request's. Returns the document.
+fn held_to_their_requests(s: &Store, league: &str, query: &str) -> Value {
+    let places = places(s, Listed::Tabs, "pc", league, Some(query), NOW).unwrap();
     let doc = serde_json::to_value(&places).unwrap();
     let corpus = load(s, Some("pc"));
     let queried = places.query.as_ref().expect("a query");
@@ -620,7 +571,6 @@ fn held_to_their_requests(s: &Store, league: &str, asking: &Asking) -> Value {
             Some(request) => {
                 let answered = answer(&corpus, request).unwrap();
                 assert_eq!(answered.total.matched, matched, "{}: {doc}", place.id());
-                assert_eq!(rows_view(&answered), rows_view(&own), "{}", place.id());
             }
             None => assert_eq!(
                 place
@@ -637,7 +587,7 @@ fn held_to_their_requests(s: &Store, league: &str, asking: &Asking) -> Value {
     let top: usize = places.places.iter().map(|p| p.matched.unwrap()).sum();
     assert_eq!(queried.matched, top, "{doc}");
     // the matches this league's places do not hold are said where they
-    // stand, so the page's count and the rest make the query's whole
+    // stand, so the document's count and the rest make the query's whole
     let elsewhere: usize = queried.elsewhere.iter().map(|e| e.matched).sum();
     assert_eq!(queried.matched + elsewhere, queried.total.matched, "{doc}");
     doc
@@ -646,13 +596,11 @@ fn held_to_their_requests(s: &Store, league: &str, asking: &Asking) -> Value {
 /// Under a query: each place's matches are its request's, a folder's
 /// its places' sum, the top level's the document's, over the stash
 /// tree's fixture with a map tab holding an item of its own beside its
-/// pages, which says it as `own`; in a view that names a value, a sort
-/// and an order too; and over one tab id listed under two spellings of
+/// pages, which says it as `own`; and over one tab id listed under two spellings of
 /// a league (`seat_faults.rs`), each spelling's place its own match
 /// alone.
 #[test]
 fn under_a_query_each_place_counts_what_its_request_matches() {
-    use acquisition_search::answer::Rows;
     use acquisition_store::Endpoint;
     let mut s = stash_tree();
     s.record(
@@ -671,12 +619,7 @@ fn under_a_query_each_place_counts_what_its_request_matches() {
         40,
     )
     .unwrap();
-    let asked = |text: &str, view: Rows| Asking {
-        query: Some(text.to_string()),
-        view,
-        ..Asking::default()
-    };
-    let doc = held_to_their_requests(&s, "Standard", &asked("rarity=normal", Rows::default()));
+    let doc = held_to_their_requests(&s, "Standard", "rarity=normal");
     let place = |id: &str| doc_place(&doc, id).clone();
     assert_eq!(
         (&place("m1")["matched"], &place("m1")["own"]),
@@ -690,25 +633,13 @@ fn under_a_query_each_place_counts_what_its_request_matches() {
     }
     assert_eq!(doc["query"]["text"], "rarity=normal");
     assert_eq!(doc["query"]["matched"], 3);
-    let doc = held_to_their_requests(&s, "Standard", &asked("rarity=rare", Rows::default()));
+    let doc = held_to_their_requests(&s, "Standard", "rarity=rare");
     assert_eq!(
         doc_place(&doc, "f1")["matched"],
         1,
         "a folder, its tabs' sum"
     );
     assert_eq!(doc_place(&doc, "t1")["matched"], 2);
-    let ordered = Rows {
-        values: vec!["ilvl".to_string()],
-        sort: Some("ilvl".to_string()),
-        desc: true,
-        ..Rows::default()
-    };
-    let doc = held_to_their_requests(&s, "Standard", &asked("ilvl>=1", ordered));
-    assert_eq!(
-        doc["query"]["request"]["view"]["rows"]["sort"], "ilvl",
-        "{doc}"
-    );
-
     // one tab id under two spellings of a league
     let mut s = store();
     for (league, id, at) in [("Standard", "a", 10), ("standard", "b", 11)] {
@@ -724,7 +655,7 @@ fn under_a_query_each_place_counts_what_its_request_matches() {
         );
     }
     for league in ["Standard", "standard"] {
-        let doc = held_to_their_requests(&s, league, &asked("rarity=rare", Rows::default()));
+        let doc = held_to_their_requests(&s, league, "rarity=rare");
         assert_eq!(doc_place(&doc, "d1")["matched"], 1, "{league}: {doc}");
         assert_eq!(doc["query"]["total"]["matched"], 2, "every league's");
         let other = if league == "Standard" {
@@ -759,15 +690,7 @@ fn under_a_query_each_place_counts_what_its_request_matches() {
         20,
     );
     fetch_tab(&mut s, "pc", "Standard", "t2", "Dump", vec![], 20);
-    let places = places(
-        &s,
-        Listed::Tabs,
-        "pc",
-        "Standard",
-        &asked("rarity=rare", Rows::default()),
-        NOW,
-    )
-    .unwrap();
+    let places = places(&s, Listed::Tabs, "pc", "Standard", Some("rarity=rare"), NOW).unwrap();
     let corpus = load(&s, Some("pc"));
     for (id, matched) in [("t1", 1), ("t2", 1)] {
         let place = places.every().into_iter().find(|p| p.id() == id).unwrap();
@@ -783,18 +706,15 @@ fn under_a_query_each_place_counts_what_its_request_matches() {
     assert_eq!(places.query.as_ref().unwrap().matched, 2);
 }
 
-/// A league's places held ([`HeldPlaces::asked`]) are its two documents
-/// asked apart, the tabs and the characters, unasked, under a filter,
-/// under a query, under both and in a view that sorts, their ages said at
-/// the time they are asked whatever the time they were read; a corpus of
-/// another basis, realm or membership is refused, and so is a type, which
-/// the characters have not, and a query the search refuses.
+/// A league's places held ([`HeldPlaces::asked`]) say their ages at the
+/// time they are asked, whatever the time they were read, unasked and
+/// under a query; a corpus of another basis, realm or membership is
+/// refused, and so is a query the search refuses, as it refuses it.
 ///
 /// [`HeldPlaces::asked`]: acquisition_search::places::HeldPlaces::asked
 #[test]
-fn a_leagues_held_places_are_its_two_documents_asked_apart() {
-    use acquisition_search::answer::{Membership, Rows};
-    use acquisition_search::places::Filter;
+fn a_leagues_held_places_age_as_asked_and_refuse_another_corpus() {
+    use acquisition_search::answer::Membership;
     let mut s = stash_tree();
     list_characters(
         &mut s,
@@ -812,75 +732,34 @@ fn a_leagues_held_places_are_its_two_documents_asked_apart() {
                 "inventory": [item("bag", "Doom Loop", "Iron Ring", "Rare", json!({}))], "equipment": [] }),
         20,
     );
-    let asked = |name: Option<&str>, query: Option<&str>, view: Rows| Asking {
-        filter: Filter::read(name, None, None).unwrap(),
-        query: query.map(str::to_string),
-        view,
-    };
-    let sorted = Rows {
-        sort: Some("ilvl".to_string()),
-        desc: true,
-        ..Rows::default()
-    };
-    let askings = [
-        Asking::default(),
-        asked(Some("old"), None, Rows::default()),
-        asked(Some("high"), None, Rows::default()),
-        asked(None, Some("rarity=rare"), Rows::default()),
-        asked(Some("old"), Some("rarity=rare"), Rows::default()),
-        asked(None, Some("rarity=normal"), sorted),
-    ];
     let (held, corpus) = held_places(&s, "pc", "Standard", NOW - 86_400);
     assert_eq!(held.basis(), &corpus.basis);
-    for asking in &askings {
-        let league = held.asked(&corpus, asking, NOW).unwrap();
+    for query in [None, Some("rarity=rare"), Some("rarity=normal")] {
+        let league = held.asked(&corpus, query, NOW).unwrap();
         for (listed, counted) in [
             (Listed::Tabs, &league.tabs),
             (Listed::Characters, &league.characters),
         ] {
-            let whole = places(&s, listed, "pc", "Standard", asking, NOW).unwrap();
+            let read_now = places(&s, listed, "pc", "Standard", query, NOW).unwrap();
             assert_eq!(
                 serde_json::to_value(counted).unwrap(),
-                serde_json::to_value(&whole).unwrap(),
-                "{:?}",
-                asking.query
+                serde_json::to_value(&read_now).unwrap(),
+                "{query:?}"
             );
         }
     }
-    // what either document refuses: a type, which a character has not,
-    // and a query the search refuses
-    let typed = Asking {
-        filter: Filter::read(None, Some("PremiumStash"), None).unwrap(),
-        ..Asking::default()
-    };
+    let search = ask(&corpus, "rarity=").unwrap_err().kind();
     assert_eq!(
-        places(&s, Listed::Characters, "pc", "Standard", &typed, NOW)
+        held.asked(&corpus, Some("rarity="), NOW)
             .unwrap_err()
             .kind(),
-        "filter"
-    );
-    assert_eq!(
-        held.asked(&corpus, &typed, NOW).unwrap_err().kind(),
-        "filter"
-    );
-    let refused = Asking {
-        query: Some("rarity=".to_string()),
-        ..Asking::default()
-    };
-    assert_eq!(
-        held.asked(&corpus, &refused, NOW).unwrap_err().kind(),
-        places(&s, Listed::Tabs, "pc", "Standard", &refused, NOW)
-            .unwrap_err()
-            .kind()
+        search
     );
 
     // the corpus refused: another membership, another realm, another basis
     let (held, _) = held_places(&s, "pc", "Standard", NOW);
-    let refused = |corpus: &acquisition_search::Corpus| {
-        held.asked(corpus, &Asking::default(), NOW)
-            .unwrap_err()
-            .kind()
-    };
+    let refused =
+        |corpus: &acquisition_search::Corpus| held.asked(corpus, None, NOW).unwrap_err().kind();
     let intent = intent(&s);
     let all = held_to_fresh(
         acquisition_search::Corpus::load_of(
@@ -920,25 +799,23 @@ fn folds(doc: &Value) -> (Vec<String>, Value, Vec<(String, Value)>) {
     (listed, doc["folded"].clone(), parents)
 }
 
-/// The filter and the query fold: a place is listed where it passes
-/// every field and, under a query, holds a match, or where it holds a
-/// listed place; each level counts what it folds and of that the never
-/// fetched. Unasked, no key of the fold stands, as in the places'
-/// document. A `fetched` that is not `never`, a type on the characters,
-/// and a query the search refuses are refused.
+/// A query folds: a place is listed where it holds a match, or where it
+/// holds a listed place; each level counts what it folds and of that the
+/// never fetched. Unasked, or asked a blank query, no key of the fold
+/// stands.
 #[test]
-fn a_filter_and_a_query_fold_the_places_the_page_does_not_list() {
-    use acquisition_search::places::Filter;
+fn a_query_folds_the_places_that_hold_no_match() {
     let s = stash_tree();
-    let doc = |asking: &Asking| {
-        serde_json::to_value(places(&s, Listed::Tabs, "pc", "Standard", asking, NOW).unwrap())
+    let doc = |query: Option<&str>| {
+        serde_json::to_value(places(&s, Listed::Tabs, "pc", "Standard", query, NOW).unwrap())
             .unwrap()
     };
-    let unasked = doc(&Asking::default());
-    for key in ["filter", "query", "basis", "folded"] {
+    let unasked = doc(None);
+    assert_eq!(doc(Some(" ")), unasked);
+    for key in ["query", "basis", "folded"] {
         assert!(unasked.get(key).is_none(), "{key}: {unasked}");
     }
-    for place in places(&s, Listed::Tabs, "pc", "Standard", &Asking::default(), NOW)
+    for place in places(&s, Listed::Tabs, "pc", "Standard", None, NOW)
         .unwrap()
         .every()
     {
@@ -947,87 +824,15 @@ fn a_filter_and_a_query_fold_the_places_the_page_does_not_list() {
             assert!(place.get(key).is_none(), "{key}: {place}");
         }
     }
-    let filtered = |name: Option<&str>, r#type: Option<&str>, fetched: Option<&str>| Asking {
-        filter: Filter::read(name, r#type, fetched).unwrap(),
-        ..Asking::default()
-    };
     let id = |ids: &[&str]| ids.iter().map(|s| s.to_string()).collect::<Vec<_>>();
     let n = |places: usize, never: usize| json!({ "places": places, "never_fetched": never });
-    // words the name holds, each, case aside: a folder listed for a tab
-    // it holds
-    let (listed, top, parents) = folds(&doc(&filtered(Some("old 2"), None, None)));
-    assert_eq!(listed, id(&["f1", "c2"]));
-    assert_eq!(top, n(4, 0), "t1, m1, e1, p1");
-    assert_eq!(
-        parents,
-        [("f1".to_string(), n(1, 0)), ("m1".to_string(), n(2, 1))]
-    );
-    // the type, whole, case aside: a map tab and its pages
-    let asked = doc(&filtered(None, Some("mapstash"), None));
-    assert_eq!(asked["filter"], json!({ "type": "mapstash" }));
-    let (listed, top, _) = folds(&asked);
-    assert_eq!(listed, id(&["m1", "s1", "s2"]));
-    assert_eq!(top, n(4, 0), "t1, f1, e1, p1");
-    // never fetched: each with the parent that holds it
-    let (listed, top, parents) = folds(&doc(&filtered(None, None, Some("never"))));
-    assert_eq!(listed, id(&["f1", "c2", "m1", "s2"]));
-    assert_eq!(top, n(3, 0), "t1, e1, p1");
-    assert_eq!(
-        parents,
-        [("f1".to_string(), n(1, 0)), ("m1".to_string(), n(1, 0))]
-    );
     // a query: the places that hold a match, the never fetched counted
     // where they fold
-    let (listed, top, parents) = folds(&doc(&Asking {
-        query: Some("rarity=rare".to_string()),
-        ..Asking::default()
-    }));
+    let (listed, top, parents) = folds(&doc(Some("rarity=rare")));
     assert_eq!(listed, id(&["t1", "f1", "c1"]));
     assert_eq!(top, n(3, 0), "m1, e1, p1");
     assert_eq!(
         parents,
         [("f1".to_string(), n(1, 1)), ("m1".to_string(), n(2, 1))]
     );
-    // a filter and a query together: both
-    let (listed, top, _) = folds(&doc(&Asking {
-        query: Some("rarity=rare".to_string()),
-        ..filtered(Some("rings"), None, None)
-    }));
-    assert_eq!(listed, id(&["t1"]));
-    assert_eq!(top, n(4, 0));
-
-    // refused: a fetch other than never, a character's type, a query the
-    // search refuses, each as the search refuses it
-    let kind = |asking: Result<Asking, acquisition_search::SearchError>, listed: Listed| {
-        asking
-            .and_then(|asking| places(&s, listed, "pc", "Standard", &asking, NOW))
-            .unwrap_err()
-            .kind()
-    };
-    assert_eq!(
-        kind(
-            Filter::read(None, None, Some("yesterday")).map(|filter| Asking {
-                filter,
-                ..Asking::default()
-            }),
-            Listed::Tabs
-        ),
-        "filter"
-    );
-    assert_eq!(
-        kind(
-            Ok(filtered(None, Some("Premium"), None)),
-            Listed::Characters
-        ),
-        "filter"
-    );
-    let refused = kind(
-        Ok(Asking {
-            query: Some("ilvl>=".to_string()),
-            ..Asking::default()
-        }),
-        Listed::Tabs,
-    );
-    let search = ask(&load(&s, Some("pc")), "ilvl>=").unwrap_err().kind();
-    assert_eq!(refused, search);
 }

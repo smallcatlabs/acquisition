@@ -83,7 +83,7 @@ pub struct TabCounts {
     /// locations, and when its stash listing was seen, each age in words
     /// at the answer's time, under the keys a search's scope names them
     /// by. Filled where the store is read ([`Tabs::read`],
-    /// [`crate::places::Places::tabs`]); none on a document made from
+    /// [`crate::places::HeldPlaces::read`]); none on a document made from
     /// rows alone.
     #[serde(flatten)]
     pub span: FetchSpan,

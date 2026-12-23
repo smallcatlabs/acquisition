@@ -37,9 +37,6 @@
 //! itself, and for a line that displays as no site stat the sum over its
 //! own group by the translation's rule and writer (`line_value`); and
 //! `number_fields`, each number field the item displays with its number.
-//! Where a field is displayed is a row's pieces ([`Displays`]), made by
-//! the one function that composes the row (`derive.rs`), so a page links
-//! a number without reading a text again.
 //!
 //! **`--against '<query>'`** (C100: the why-not) puts beside the item the query's canonical
 //! text and tree, the root's outcome on this item — match, no match,
@@ -105,8 +102,6 @@ pub struct Shown {
     /// [`ShownItem::number_fields`]).
     #[serde(skip_serializing_if = "serde_json::Map::is_empty")]
     pub number_fields: serde_json::Map<String, serde_json::Value>,
-    #[serde(skip)]
-    displayed: Vec<(Displayed, String)>,
     /// Why the item does or does not match a query, when one is given.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub against: Option<Against>,
@@ -145,10 +140,6 @@ pub struct ShownItem {
     /// displays, in the item's order. Absent where it displays none.
     #[serde(skip_serializing_if = "serde_json::Map::is_empty")]
     pub number_fields: serde_json::Map<String, serde_json::Value>,
-    /// Where each of `number_fields` is displayed, for a page's pieces
-    /// ([`ShownItem::property_row`]); not a key of the document.
-    #[serde(skip)]
-    displayed: Vec<(Displayed, String)>,
 }
 
 /// Where a number field is displayed: a value of a property, or of its
@@ -166,115 +157,6 @@ enum Side {
     Whole,
     Numerator,
     Denominator,
-}
-
-/// An item's displayed rows with the number fields each displays,
-/// borrowed from `show`'s document or a row's item: each row in its
-/// pieces, a piece the item displays as one of `number_fields` carrying
-/// that field's text, which a page writes as a link without reading the
-/// row's text again.
-#[derive(Clone, Copy)]
-pub struct Displays<'a> {
-    item: &'a Item,
-    displayed: &'a [(Displayed, String)],
-}
-
-impl Displays<'_> {
-    /// The value text the number displayed at `at` is read by, where one
-    /// of `number_fields` is.
-    fn read_at(&self, at: Displayed) -> Option<String> {
-        self.displayed
-            .iter()
-            .find(|(place, _)| *place == at)
-            .map(|(_, field)| field.clone())
-    }
-
-    /// The item's property at `at` (of `item.properties`) in its pieces,
-    /// each value the item displays as one of `number_fields` with that
-    /// field's text: what a page writes as a link.
-    /// A value displayed `a/b` that a field reads a side of is three
-    /// pieces, each side its own field's (`properties::split_pair`, the
-    /// one reading of where they are).
-    pub fn property_row(&self, at: usize) -> Vec<Part> {
-        let Some(p) = self.item.properties.get(at) else {
-            return Vec::new();
-        };
-        let mut parts = Vec::new();
-        for piece in &p.pieces {
-            let words = || Part {
-                text: piece.text.clone(),
-                value: None,
-            };
-            let Some(v) = piece.value else {
-                parts.push(words());
-                continue;
-            };
-            let side = |side| self.read_at(Displayed::Property(at, v, side));
-            let (a, b) = (side(Side::Numerator), side(Side::Denominator));
-            match crate::properties::split_pair(&piece.text).filter(|_| a.is_some() || b.is_some())
-            {
-                Some((top, bottom)) => {
-                    parts.push(Part {
-                        text: top.to_string(),
-                        value: a,
-                    });
-                    parts.push(Part {
-                        text: "/".to_string(),
-                        value: None,
-                    });
-                    parts.push(Part {
-                        text: bottom.to_string(),
-                        value: b,
-                    });
-                }
-                None => parts.push(Part {
-                    value: side(Side::Whole),
-                    ..words()
-                }),
-            }
-        }
-        parts
-    }
-
-    /// The item level's row in its pieces, the number with `ilvl`'s text;
-    /// none where the item displays no level.
-    pub fn item_level_row(&self) -> Vec<Part> {
-        self.item.ilvl.map_or_else(Vec::new, |ilvl| {
-            crate::derive::item_level_row(ilvl, self.item.frame.as_deref())
-                .into_iter()
-                .map(|piece| Part {
-                    value: piece.value.and_then(|_| self.read_at(Displayed::ItemLevel)),
-                    text: piece.text,
-                })
-                .collect()
-        })
-    }
-
-    /// The requirements' row in its pieces, each requirement's number with
-    /// the text of the field that reads it; none where it requires nothing.
-    pub fn requires_row(&self) -> Vec<Part> {
-        if self.item.requirements.is_empty() {
-            return Vec::new();
-        }
-        crate::derive::requires_row(&self.item.requirements)
-            .into_iter()
-            .map(|(piece, of)| Part {
-                value: of
-                    .zip(piece.value)
-                    .and_then(|(r, v)| self.read_at(Displayed::Requirement(r, v))),
-                text: piece.text,
-            })
-            .collect()
-    }
-}
-
-/// One piece of a displayed row: its words, and the text of the value that
-/// reads them where one does. The row's string is its pieces joined, by
-/// construction.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Part {
-    pub text: String,
-    pub value: Option<String>,
 }
 
 impl ShownItem {
@@ -305,29 +187,14 @@ impl ShownItem {
                 line,
             })
             .collect();
-        let displayed = number_fields(held.body(), &item);
+        let number_fields = number_fields(held.body(), &item);
         ShownItem {
             category: categories.shown(held.body(), &class, &category),
             class,
             price,
-            number_fields: displayed
-                .iter()
-                .map(|(_, field, n)| (field.clone(), number_json(*n)))
-                .collect(),
-            displayed: displayed
-                .into_iter()
-                .map(|(at, field, _)| (at, field))
-                .collect(),
+            number_fields,
             item,
             lines,
-        }
-    }
-
-    /// Where each number field the item displays is, for a page's pieces.
-    pub fn displays(&self) -> Displays<'_> {
-        Displays {
-            item: &self.item,
-            displayed: &self.displayed,
         }
     }
 
@@ -475,14 +342,14 @@ fn trade_value(line: &Line) -> Option<crate::tree::ValueRef> {
     Some(one.value)
 }
 
-/// Each number field an item displays, where it is displayed, by its
-/// text, with its number, in the item's order: the property table's rows
+/// Each number field an item displays, by its text, with its number, in
+/// the item's order: the property table's rows
 /// that read a displayed number (`number`, `numerator`, `denominator`:
 /// never a percent, a q20 or a tier, which the item does not display),
 /// each where it read one property, its value the one the row names; the
 /// item level; the level required. A displayed number two rows read is
 /// the first's; an `a/b`'s two sides are two numbers.
-fn number_fields(body: BodyRef<'_>, item: &Item) -> Vec<(Displayed, String, f64)> {
+fn number_fields(body: BodyRef<'_>, item: &Item) -> serde_json::Map<String, serde_json::Value> {
     use crate::properties::{FieldRead, Reads};
     use crate::tree::ValueRef;
     let text = |name: &str| crate::print::print_value(&ValueRef::Field(name.to_string()));
@@ -545,6 +412,9 @@ fn number_fields(body: BodyRef<'_>, item: &Item) -> Vec<(Displayed, String, f64)
     let mut seen = std::collections::BTreeSet::new();
     found.retain(|(at, ..)| seen.insert(*at));
     found
+        .into_iter()
+        .map(|(_, field, n)| (field, number_json(n)))
+        .collect()
 }
 
 /// One item against one query (the module doc).
@@ -671,15 +541,6 @@ fn shown(
 }
 
 impl Shown {
-    /// Where each number field the item displays is (as
-    /// [`ShownItem::displays`]).
-    pub fn displays(&self) -> Displays<'_> {
-        Displays {
-            item: &self.item,
-            displayed: &self.displayed,
-        }
-    }
-
     /// C53 (an age the text prints stands in words beside its epoch,
     /// made at the answer's own time) and C163 (every time a document
     /// carries has its words beside it): the place's fetch, the item's
@@ -787,7 +648,6 @@ fn read_one(
         price,
         lines,
         number_fields,
-        displayed,
     } = ShownItem::of(held, categories);
     Ok(Some(Shown {
         basis,
@@ -798,7 +658,6 @@ fn read_one(
         price,
         lines,
         number_fields,
-        displayed,
         against,
         body: body.then_some(stored),
         snapshot_at_age: None,

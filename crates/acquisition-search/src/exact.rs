@@ -205,7 +205,7 @@ pub(crate) fn read_number(literal: &str) -> Option<crate::tree::Number> {
 /// rule's limits, nothing of the field the box is for: a field's own
 /// narrower rule, a weight's four whole digits, is applied by the
 /// translation, which says it in words. The one reader of a form's number
-/// box, the window's and `acq web`'s (C46).
+/// box, the window's (C46).
 pub fn read_box(text: &str) -> Option<crate::tree::Number> {
     if text.contains(['e', 'E']) {
         let float = text.parse::<f64>().ok()?;

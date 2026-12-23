@@ -933,7 +933,7 @@ fn placeholders(text: &str) -> Vec<&str> {
 /// reads (`"80"`) is refused by [`quoted`], which says to write it
 /// without them; any other value outside the rule, a number or not, by
 /// one error naming what was sent and saying the rule. A form's box the
-/// rule refuses is sent as its text (`acq web`'s fold), so a person meets
+/// rule refuses is sent as its text (the window's fold), so a person meets
 /// the rule beside what they typed.
 fn number(value: Option<&Map<String, Json>>, key: &str) -> Result<Option<Number>, String> {
     let sent = match value.and_then(|v| v.get(key)) {

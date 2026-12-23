@@ -235,8 +235,7 @@ pub fn fidelity_words(t: &TradeOut) -> String {
 
 /// A site search's link back to the site (C195), as each surface says
 /// it: the URL, or `none` and why; what beside the query the site cannot
-/// be asked; each note. A word and what it says, the page drawing the
-/// URL as its link.
+/// be asked; each note. A word and what it says.
 pub fn link_words(link: &Link) -> Vec<(&'static str, String)> {
     match link {
         Link::None { none } => vec![("link", format!("none — {none}"))],
@@ -540,7 +539,7 @@ pub fn span_words(
 }
 
 /// A row's line in its parts, each in words: the one maker of what the
-/// CLI's row and the page's table row say of an answer's row, so a part
+/// CLI's row and the window's say of an answer's row, so a part
 /// one door adds the other has (#296). Each door destructures it whole,
 /// and a part it leaves out is named there with why.
 pub struct Line {
@@ -650,7 +649,7 @@ pub enum RowPiece {
 /// for each occurrence the part showing it most shows, and, for each term
 /// that touched more than it shows, how many more and the term's path —
 /// the words a surface follows with its way to the item whole (the text's
-/// `acq show` line, the page's link to the item). A row that carries the
+/// `acq show` line). A row that carries the
 /// item whole says no "more": every line stands in its item.
 pub fn row_shows(a: &Answer, row: &crate::answer::Row) -> (Vec<RowPiece>, Vec<(usize, String)>) {
     // each part of the row — the sort, each term — shows a set of the
@@ -774,19 +773,6 @@ pub fn row_shows(a: &Answer, row: &crate::answer::Row) -> (Vec<RowPiece>, Vec<(u
     (shows, more)
 }
 
-/// The counts a page shows with no link, and why, plainly ("carries those
-/// routes only where every route is asked" is not understood).
-pub fn unrouted_words(n: usize) -> String {
-    format!(
-        "{} no link: a count's route is listed only when every route is asked for, which a page never does",
-        if n == 1 {
-            "1 count has".to_string()
-        } else {
-            format!("{n} counts have")
-        }
-    )
-}
-
 /// The sort's lines a row leaves out.
 pub fn more_sorted_words(n: usize) -> String {
     format!("{n} more sorted")
@@ -845,7 +831,7 @@ pub fn order_words(rows: &crate::answer::RowsOut) -> Option<String> {
 /// The values the query compares past the most a row carries, where
 /// there are any: counted, never dropped unsaid. An order word is no
 /// value, and is never said to be among them.
-pub fn values_left_out_words(rows: &crate::answer::RowsOut) -> Option<String> {
+fn values_left_out_words(rows: &crate::answer::RowsOut) -> Option<String> {
     let n = rows.values_left_out;
     let by_word = rows
         .sort
@@ -1311,8 +1297,8 @@ pub struct Block {
     pub head: &'static str,
 }
 
-/// The blocks' heads and their order, the one home both renderers read
-/// (`describe_text` and the page's): words that name no flag, a
+/// The blocks' heads and their order, the one home the text renderer reads
+/// (`describe_text`): words that name no flag, a
 /// terminal adding its own after a head where it spells one. A head
 /// that carries a fact of the document (the totals table's version, the
 /// catalogue's) is followed by it, in each renderer.
@@ -1423,7 +1409,7 @@ pub fn trade_said(trade: &crate::describe::TradeCatalogue) -> String {
 
 /// The five parts `show` carries of an item, borrowed from `show`'s
 /// document or from a row that carries the item ([`ShownItem`]): what
-/// the item's block of text and the page's card are made from, so a row's
+/// the item's block of text is made from, so a row's
 /// item and `show`'s are said by the same calls.
 #[derive(Clone, Copy)]
 pub struct ItemParts<'a> {
@@ -1432,9 +1418,6 @@ pub struct ItemParts<'a> {
     pub category: &'a crate::category::Shown,
     pub price: &'a Priced,
     pub lines: &'a [ShownLine],
-    /// Its displayed rows in their pieces, each number field's with its
-    /// text: what a card links.
-    pub displays: crate::show::Displays<'a>,
 }
 
 impl<'a> ItemParts<'a> {
@@ -1445,7 +1428,6 @@ impl<'a> ItemParts<'a> {
             category: &s.category,
             price: &s.price,
             lines: &s.lines,
-            displays: s.displays(),
         }
     }
 
@@ -1456,7 +1438,6 @@ impl<'a> ItemParts<'a> {
             category: &s.category,
             price: &s.price,
             lines: &s.lines,
-            displays: s.displays(),
         }
     }
 }

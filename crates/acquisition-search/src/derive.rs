@@ -91,7 +91,7 @@
 //! - **The item level** is a field, `ilvl`, and a displayed string, `Item
 //!   Level: 84`, where the item has one (the owner); a corpse's, whose
 //!   frame is `Necropolis`, is `Monster Level: 84`, as the trade site
-//!   words it ([`item_level_row`]).
+//!   words it (`item_level_row`).
 //! - **A whole-number field is held to ten whole digits** — `ilvl`,
 //!   `stack` and `reqlevel`, as every number the deriver reads is
 //!   (`exact::reads`): a wider one is unread under its field, as one that
@@ -225,7 +225,7 @@ pub struct Item {
     /// GGG's `ilvl`; its 0 is absent.
     pub ilvl: Option<i64>,
     /// The row it is displayed as: `Item Level: 84`, a corpse's
-    /// `Monster Level: 84` ([`item_level_row`]).
+    /// `Monster Level: 84` (`item_level_row`).
     pub item_level: Option<String>,
     /// GGG's `stackSize`.
     pub stack: Option<i64>,
@@ -321,8 +321,7 @@ pub struct Property {
     pub text: String,
     /// The string the player sees in its pieces, in order: made by the
     /// one function that composes it, so the text is these joined by
-    /// construction, and a page writes a value's piece as a link without
-    /// reading the text again. Not a key of the document: the text is.
+    /// construction. Not a key of the document: the text is.
     #[serde(skip)]
     pub pieces: Vec<Piece>,
     /// A divider of its array (`displayMode` 4, which displays nothing)
@@ -350,7 +349,7 @@ impl Piece {
 }
 
 /// Pieces joined: the row's string.
-pub fn joined(pieces: &[Piece]) -> String {
+fn joined(pieces: &[Piece]) -> String {
     pieces.iter().map(|p| p.text.as_str()).collect()
 }
 
@@ -359,7 +358,7 @@ pub fn joined(pieces: &[Piece]) -> String {
 /// corpse's, whose frame is `Necropolis`, is `Monster Level: 84`, as the
 /// trade site words it by the frame (#422): what its card draws, `show`
 /// prints and a phrase is tested against, one row.
-pub fn item_level_row(ilvl: i64, frame: Option<&str>) -> Vec<Piece> {
+fn item_level_row(ilvl: i64, frame: Option<&str>) -> Vec<Piece> {
     let words = if frame.is_some_and(|f| f.eq_ignore_ascii_case("necropolis")) {
         "Monster Level: "
     } else {
@@ -377,7 +376,7 @@ pub fn item_level_row(ilvl: i64, frame: Option<&str>) -> Vec<Piece> {
 /// The monster level's row, `Monster Level: 83`, in its pieces, as
 /// [`item_level_row`] makes the item level's: the one maker of
 /// [`Item::monster_level`].
-pub fn monster_level_row(level: i64) -> Vec<Piece> {
+fn monster_level_row(level: i64) -> Vec<Piece> {
     vec![
         Piece::words("Monster Level: "),
         Piece {
@@ -387,16 +386,15 @@ pub fn monster_level_row(level: i64) -> Vec<Piece> {
     ]
 }
 
-/// The requirements' row, `Requires Level 67, 159 Str`, in its pieces,
-/// each with the requirement it is of (from 0) and that requirement's
-/// own piece: the one maker of [`Item::requires`].
-pub fn requires_row(requirements: &[Property]) -> Vec<(Piece, Option<usize>)> {
-    let mut row = vec![(Piece::words("Requires "), None)];
+/// The requirements' row, `Requires Level 67, 159 Str`, in its pieces:
+/// the one maker of [`Item::requires`].
+fn requires_row(requirements: &[Property]) -> Vec<Piece> {
+    let mut row = vec![Piece::words("Requires ")];
     for (at, requirement) in requirements.iter().enumerate() {
         if at > 0 {
-            row.push((Piece::words(", "), None));
+            row.push(Piece::words(", "));
         }
-        row.extend(requirement.pieces.iter().map(|p| (p.clone(), Some(at))));
+        row.extend(requirement.pieces.iter().cloned());
     }
     row
 }
@@ -696,11 +694,7 @@ pub fn derive(facts: Facts, body: &str) -> Item {
     }
     item.read_properties(&body, "requirements", "requirements");
     if !item.requirements.is_empty() {
-        let row: Vec<Piece> = requires_row(&item.requirements)
-            .into_iter()
-            .map(|(piece, _)| piece)
-            .collect();
-        item.requires = Some(joined(&row));
+        item.requires = Some(joined(&requires_row(&item.requirements)));
     }
     // one status: the number stands only while nothing under `reqlevel`
     // is unread — an unread element may be a second `Level` row

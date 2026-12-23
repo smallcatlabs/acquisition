@@ -156,8 +156,8 @@
 //! - [`mod@price`] — the effective price, joined read-only (C81, C100).
 //! - [`mod@tabs`] — a league's tabs as `tabs` gives them, counted first,
 //!   then listed under the read economy's rule (C53).
-//! - [`mod@places`] — a league's places as a page lists them, its stash
-//!   tabs or its characters, and, asked a filter or a query, which of them
+//! - [`mod@places`] — a league's places as the window lists them, its
+//!   stash tabs and its characters, and, asked a query, which of them
 //!   are listed and how many matches each holds.
 //! - [`counts`] — the counts view (C95, C105) and the vocabulary read
 //!   (C97): the matches by a key, one table each or one crossed table, a

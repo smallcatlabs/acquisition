@@ -3035,8 +3035,8 @@ impl Corpus {
 }
 
 /// One corpus held across asks by a process that answers many (C98, the
-/// consumer holds the corpus and checks before every answer): `acq web`
-/// and `acq-mcp` each hold one, and a GUI's server will.
+/// consumer holds the corpus and checks before every answer): `acq-mcp`
+/// and the desktop window each hold one.
 ///
 /// One slot, keyed on what [`Request::corpus`] loads by — the realm the
 /// request resolves to, a site search's URL's where the scope names none

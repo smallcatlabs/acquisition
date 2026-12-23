@@ -4,8 +4,6 @@
 //! lacks — is answered and shown, never refused, each carrying the state
 //! a reader is told it by: undecided with its reason, the flag unknown
 //! and the part unread, the clause not run and the answer not the site's.
-//! The web UI's badges render these states and nothing else (the CLI's
-//! `tests/web.rs`).
 
 use crate::common;
 

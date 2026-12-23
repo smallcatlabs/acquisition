@@ -19,7 +19,7 @@ use acquisition_search::answer::{
     PlaceKind, QueryInput, Request, Row, Rows, Scope, ScopePlace, Shape, View, ViewOut,
 };
 use acquisition_search::corpus::{Basis, Corpus};
-use acquisition_search::places::{Asking, HeldPlaces, Kind, Place, Reading, Row as PlaceRow};
+use acquisition_search::places::{HeldPlaces, Kind, Place, Reading, Row as PlaceRow};
 use acquisition_store::coverage::location_name;
 
 use crate::columns::Values;
@@ -211,13 +211,10 @@ impl Counted {
     pub(crate) fn of(
         (corpus, listing, meant): (&Corpus, &Listing, &Meant),
     ) -> Result<Counted, SearchError> {
-        let asking = Asking {
-            query: meant.filters().then(|| meant.text().to_string()),
-            ..Asking::default()
-        };
+        let query = meant.filters().then(|| meant.text());
         let league = listing
             .places
-            .asked(corpus, &asking, corpus.basis.snapshot.at)?;
+            .asked(corpus, query, corpus.basis.snapshot.at)?;
         let places = [league.tabs.places, league.characters.places];
         let spots: Vec<Spot> = places
             .iter()

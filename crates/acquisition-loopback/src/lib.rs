@@ -142,21 +142,6 @@ where
         self
     }
 
-    /// `step`, with `state`, runs before each route mounted so far, after
-    /// the guard: not before one mounted later, nor before the refusal of
-    /// a path no route holds.
-    pub fn route_layer<T, F, Fut>(mut self, state: T, step: F) -> Self
-    where
-        T: Clone + Send + Sync + 'static,
-        F: Fn(State<T>, Request, Next) -> Fut + Clone + Send + Sync + 'static,
-        Fut: Future<Output = Response> + Send + 'static,
-    {
-        self.router = self
-            .router
-            .route_layer(middleware::from_fn_with_state(state, step));
-        self
-    }
-
     /// The routes behind the guard, over `state`: a path none of them
     /// holds is refused, and the guard stands before every one of them and
     /// before that refusal.

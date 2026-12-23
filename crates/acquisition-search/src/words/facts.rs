@@ -1,6 +1,6 @@
 //! A facts line's words: the counts and the fetch span every facts line
 //! says (C162), `price status`'s, a shop render's, `store status`'s and
-//! the tabs' and characters' pages' alike, and a table's items cell.
+//! `tabs`' alike, and a table's items cell.
 
 use acquisition_store::age::ago;
 
@@ -66,8 +66,7 @@ pub fn items_cell(fetched_at: Option<i64>, item_count: i64) -> String {
     }
 }
 
-/// `store characters`' footer: the counts, in words (C146), the
-/// characters page's counts line too.
+/// `store characters`' footer: the counts, in words (C146).
 pub fn characters_counts_line(counts: &crate::places::CharacterCounts) -> String {
     let mut summary = format!("{} fetched", counts.fetched);
     if counts.empty_bodies > 0 {

@@ -1607,7 +1607,7 @@ fn render_decision_quote_note(note: &QuoteNote) -> String {
         QuoteNote::NoDaemon => "no daemon running".to_string(),
         QuoteNote::Timeout(limit) => format!("the daemon did not answer within {limit:?}"),
         QuoteNote::Rejected(e) => format!("daemon quote rejected: {e}"),
-        QuoteNote::NotLoggedIn(why) | QuoteNote::Other(why) => why.clone(),
+        QuoteNote::Other(why) => why.clone(),
         // a saved document's note, as its compile said it
         QuoteNote::Recorded(said) => return format!("quote, when compiled: {said}\n"),
     };

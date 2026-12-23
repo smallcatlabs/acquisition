@@ -8,7 +8,6 @@ pub mod routes;
 use std::collections::BTreeMap;
 
 use acquisition_search::kept::{self, Kept};
-use acquisition_search::places::Asking;
 use acquisition_search::show::Shown;
 use acquisition_search::{Answer, Corpus, Realm, Request, SearchError};
 use acquisition_store::corpus::RealmScope;
@@ -919,7 +918,7 @@ pub fn stats_moved_at_330() -> std::collections::BTreeSet<String> {
 /// The request the places document (`places.rs`) gives a place of a
 /// league's stash tabs, by its id, as JSON.
 pub fn place_request(s: &Store, realm: &str, league: &str, id: &str) -> Value {
-    let places = places(s, Listed::Tabs, realm, league, &Asking::default(), 0).unwrap();
+    let places = places(s, Listed::Tabs, realm, league, None, 0).unwrap();
     let place = places
         .every()
         .into_iter()
@@ -977,26 +976,20 @@ pub enum Listed {
     Characters,
 }
 
-/// A league's places document (`places.rs`) asked `asking`, over a
-/// holder of its own and an empty intent file.
+/// A league's places document (`places.rs`) asked `query`, read and
+/// asked at `now` ([`held_places`]).
 pub fn places(
     s: &Store,
     listed: Listed,
     realm: &str,
     league: &str,
-    asking: &Asking,
+    query: Option<&str>,
     now: i64,
 ) -> Result<acquisition_search::places::Places, SearchError> {
-    use acquisition_search::places::{Places, Reading};
-    let intent = intent(s);
-    let holder = acquisition_search::Holder::new();
-    let at = Reading {
-        store: s,
-        intent: &intent,
-        holder: &holder,
-    };
-    match listed {
-        Listed::Tabs => Places::tabs(at, realm, league, asking, now),
-        Listed::Characters => Places::characters(at, realm, league, asking, now),
-    }
+    let (held, corpus) = held_places(s, realm, league, now);
+    let asked = held.asked(&corpus, query, now)?;
+    Ok(match listed {
+        Listed::Tabs => asked.tabs,
+        Listed::Characters => asked.characters,
+    })
 }
