@@ -27,7 +27,7 @@ use acquisition_search::answer::QueryInput;
 use acquisition_search::trade::translate::{Status, Translation};
 use acquisition_search::tree::{self, Node};
 use acquisition_search::{
-    ErrorKind, decode, decode_json, from_json, parse_query, print, translate,
+    ErrorKind, decode, decode_json, from_json, parse_query, print, translate, translate_in,
 };
 use common::generated::{config, site_query};
 use common::routes::{Ids, members};
@@ -1331,6 +1331,108 @@ fn c142_the_defences_reading_lands_the_field_it_names() {
         .unwrap();
         let a = as_json(&answer(&load(&s, Some("pc")), &request).unwrap());
         assert_eq!(a["total"]["matched"], matched, "{defences}");
+    }
+}
+
+/// C114 (the property bridge): the realm changes what a filter asks in
+/// PoE2 alone, and of the site's filters only the six the site reads at
+/// 20 % quality; under every other realm, and over all of them, the
+/// translation is the one no realm is stated for.
+#[test]
+fn c114_the_realm_changes_the_six_filters_at_20_quality_and_in_poe2_alone() {
+    use acquisition_search::corpus::Realm;
+    let mut moved = Vec::new();
+    for row in acquisition_search::trade::catalogue::catalogue()
+        .unwrap()
+        .rows()
+    {
+        let Some((group, filter)) = row
+            .key
+            .split_once('.')
+            .filter(|(group, _)| group.ends_with("_filters"))
+        else {
+            continue;
+        };
+        let query =
+            json!({ "filters": { group: { "filters": { filter: { "min": 2, "max": 9 } } } } });
+        let decoded = decode(&query.to_string()).unwrap();
+        let stated = translate(&decoded).unwrap();
+        let inside =
+            |realm: &str| translate_in(&decoded, Some(&Realm::parse(realm).unwrap())).unwrap();
+        for realm in ["pc", "xbox", "sony", "all"] {
+            assert_eq!(json!(inside(realm)), json!(stated), "{realm}: {}", row.key);
+        }
+        let poe2 = inside("poe2");
+        if json!(poe2) != json!(stated) {
+            moved.push((row.key.clone(), stated.text, poe2.text));
+        }
+    }
+    let moved: Vec<(&str, &str, &str)> = moved
+        .iter()
+        .map(|(key, stated, poe2)| (key.as_str(), stated.as_str(), poe2.as_str()))
+        .collect();
+    assert_eq!(
+        moved,
+        [
+            (
+                "weapon_filters.dps",
+                "pseudo.dps_q20=2..9",
+                "pseudo.dps=2..9"
+            ),
+            (
+                "weapon_filters.pdps",
+                "pseudo.pdps_q20=2..9",
+                "pseudo.pdps=2..9"
+            ),
+            ("armour_filters.ar", "armour.q20=2..9", "armour=2..9"),
+            (
+                "armour_filters.ev",
+                "evasion_rating.q20=2..9",
+                "evasion_rating=2..9"
+            ),
+            (
+                "armour_filters.es",
+                "energy_shield.q20=2..9",
+                "energy_shield=2..9"
+            ),
+            ("armour_filters.ward", "ward.q20=2..9", "ward=2..9"),
+        ]
+    );
+}
+
+/// C114: a request that names no realm is read in the one its answer is
+/// of, an account's only one; so the routes that answer prints, which name
+/// it, run as printed, and its query beside an item is not refused as
+/// another build's.
+#[test]
+fn c114_a_site_search_naming_no_realm_is_read_in_the_realm_it_is_answered_in() {
+    let s = crate::cases::Held::of("poe2").store;
+    let trade = json!({ "query": { "filters": { "armour_filters": { "filters": { "ar": { "min": 110, "max": 110 } } } } } });
+    let request =
+        serde_json::from_value(json!({ "query": { "trade": trade }, "view": { "routes": true } }))
+            .unwrap();
+    let a = as_json(&answer(&load(&s, None), &request).unwrap());
+    assert_eq!(a["scope"]["realm"], "poe2");
+    assert_eq!(a["query"]["text"], "armour=110..110");
+    assert_eq!(ids(&a), ["shield"]);
+
+    // as printed, the text beside the search and the realm named
+    let printed = json!({ "trade": trade, "text": a["query"]["text"] });
+    let again =
+        serde_json::from_value(json!({ "scope": { "realm": "poe2" }, "query": printed })).unwrap();
+    let again = as_json(&answer(&load(&s, Some("poe2")), &again).unwrap());
+    assert_eq!(ids(&again), ["shield"]);
+    let input: QueryInput = serde_json::from_value(printed.clone()).unwrap();
+    let shown =
+        acquisition_search::show::against(&s, &intent(&s), "shield", false, &input).unwrap();
+    assert_eq!(json!(shown)["against"]["outcome"], "match");
+
+    // the site's own text is no text of a search in PoE2, nor PoE2's of one in pc
+    for (realm, text) in [("poe2", "armour.q20=110..110"), ("pc", "armour=110..110")] {
+        let input: QueryInput =
+            serde_json::from_value(json!({ "trade": trade, "text": text })).unwrap();
+        let realm = acquisition_search::corpus::Realm::parse(realm).unwrap();
+        assert_eq!(input.read(Some(&realm)).unwrap_err().kind, ErrorKind::Trade);
     }
 }
 

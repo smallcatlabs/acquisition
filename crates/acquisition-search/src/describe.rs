@@ -333,7 +333,7 @@ pub fn trade_report() -> Vec<Named> {
     vec![
         key(
             "query.trade",
-            "a site search — its URL, its id or its query JSON as a string, or the query JSON as an object (PoE1) — translated with no network to the text a person would type, and reported: every clause with its status — exact, ambiguous, unsupported, listing_only, disabled; an exact one with a term of its own its `at`, `term` and `path` alone, any other — a sum's filter, a group, a clause not exact — the site's filter and what the catalogue says of it. A URL's realm is the scope; an id or JSON takes a realm as a text does, and a `league` beside the JSON's `query` is a term, as a URL's league is; `defences: \"displayed\"` beside it reads the four defence filters as the item stands, where the site reads them at 20 % quality",
+            "a site search — its URL, its id or its query JSON as a string, or the query JSON as an object (PoE1) — translated with no network to the text a person would type, and reported: every clause with its status — exact, ambiguous, unsupported, listing_only, disabled; an exact one with a term of its own its `at`, `term` and `path` alone, any other — a sum's filter, a group, a clause not exact — the site's filter and what the catalogue says of it. A URL's realm is the scope; an id or JSON takes a realm as a text does, and a `league` beside the JSON's `query` is a term, as a URL's league is; `defences: \"displayed\"` beside it reads the four defence filters as the item stands, where the site reads them at 20 % quality; in PoE2 those four, Damage per Second and Physical DPS are read at the item's own quality whatever is asked",
         ),
         key("remainder", "the clauses that did not run"),
         key(

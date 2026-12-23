@@ -121,6 +121,8 @@ pub struct Decoded {
 /// Ward — are read (C142): on the site's normalised fields at 20 %
 /// quality, its own reading and the default, or on the displayed fields
 /// as the item stands, which an envelope asks with `defences: "displayed"`.
+/// In PoE2 a search reads them as the item stands whichever is asked
+/// ([`translate::translate_in`]).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Defences {

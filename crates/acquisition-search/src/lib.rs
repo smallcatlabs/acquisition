@@ -295,7 +295,7 @@ pub use print::{print, print_value};
 pub use properties::{PROPERTY_TABLE_VERSION, PropertyTable, PropertyTableError};
 pub use show::show;
 pub use totals::{TOTALS_TABLE_VERSION, TotalGap, TotalsTable, TotalsTableError};
-pub use trade::translate::{Fidelity, Translation, translate};
+pub use trade::translate::{Fidelity, Translation, translate, translate_in};
 pub use trade::{Decoded, Defences, Source, decode, decode_json};
 pub use tree::{Collection, Member, Node, Number, Op, Probe, Value, ValueRef, check};
 pub use tree::{Weighed, sum_of};

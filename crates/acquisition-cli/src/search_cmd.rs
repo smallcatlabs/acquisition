@@ -168,7 +168,8 @@ pub struct SearchArgs {
     /// the query is the search's league, a term as a URL's league is, and
     /// `"defences": "displayed"` reads the Armour, Evasion, Energy Shield
     /// and Ward filters as the item stands, where the site reads them at
-    /// 20 % quality.
+    /// 20 % quality. In PoE2 those four, Damage per Second and Physical
+    /// DPS are read at the item's own quality whatever is asked.
     #[arg(long, value_name = "FILE|-", conflicts_with_all = ["query", "query_file", "trade"])]
     pub trade_file: Option<String>,
     // the help is `sort_help`'s, which names the order words from the

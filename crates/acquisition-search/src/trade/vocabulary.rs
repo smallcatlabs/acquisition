@@ -48,12 +48,13 @@
 use serde::Serialize;
 use serde_json::{Value as Json, json};
 
+use crate::corpus::Realm;
 use crate::error::{ErrorKind, LanguageError};
 
 use crate::totals;
 
 use super::stats;
-use super::translate::{Status, translate};
+use super::translate::{Status, translate, translate_in};
 use super::{Decoded, Source};
 
 /// The most entries one listing translates.
@@ -287,26 +288,34 @@ pub(crate) fn compared_of(entry: Valued) -> Option<crate::values::Compared> {
     if let Some(held) = ASKED.lock().ok().and_then(|held| held.get(&key).cloned()) {
         return held;
     }
-    let compared = entry.bounded().and_then(|query| {
-        let decoded = Decoded {
-            source: Source::Json,
-            realm: None,
-            league: None,
-            query,
-            defences: Default::default(),
-            sort: None,
-            beside: serde_json::Map::new(),
-        };
-        translate(&decoded).ok().and_then(|translation| {
-            crate::values::compared(&translation.tree)
-                .into_iter()
-                .next()
-        })
-    });
+    let compared = first_compared(entry, None);
     if let Ok(mut held) = ASKED.lock() {
         held.insert(key, compared.clone());
     }
     compared
+}
+
+/// [`value_of`] of a filter asked in `realm`, not held: PoE2's reading of
+/// a filter may compare another value ([`translate_in`]).
+pub fn value_in(entry: Valued, realm: &Realm) -> Option<String> {
+    first_compared(entry, Some(realm)).map(|one| one.text)
+}
+
+/// The first value the translation of `entry`'s filter alone compares.
+fn first_compared(entry: Valued, realm: Option<&Realm>) -> Option<crate::values::Compared> {
+    let decoded = Decoded {
+        source: Source::Json,
+        realm: None,
+        league: None,
+        query: entry.bounded()?,
+        defences: Default::default(),
+        sort: None,
+        beside: serde_json::Map::new(),
+    };
+    let translation = translate_in(&decoded, realm).ok()?;
+    crate::values::compared(&translation.tree)
+        .into_iter()
+        .next()
 }
 
 /// The group a number field is listed under: the site's filters, beside

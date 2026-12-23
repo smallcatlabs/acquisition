@@ -28,11 +28,14 @@ character poe2/Marauder {"id":"w1","name":"Marauder","realm":"poe2","league":"St
     {"name":"[Physical] Damage","values":[["10-20",1]],"displayMode":0,"type":9},
     {"name":"[ElementalDamage|Elemental] Damage","values":[["3-5",4],["1-9",6]],"displayMode":0,"type":10},
     {"name":"[Attack|Attacks] per Second","values":[["1",0]],"displayMode":0,"type":13}]}
+  # invented: no one PoE2 item was seen to display all three defences
   gear shield "Oak Wall" "Splintered Tower Shield" Rare {"realm":"poe2","properties":[
     {"name":"[Shield|Tower Shield]","values":[],"displayMode":0,"type":109},
     {"name":"[Quality]","values":[["+10%",1]],"displayMode":0,"type":6},
     {"name":"[Block] chance","values":[["26%",0]],"displayMode":0,"type":15},
-    {"name":"[Armour]","values":[["110",1]],"displayMode":0,"type":16}],
+    {"name":"[Armour]","values":[["110",1]],"displayMode":0,"type":16},
+    {"name":"[Evasion|Evasion Rating]","values":[["55",1]],"displayMode":0,"type":17},
+    {"name":"[EnergyShield|Energy Shield]","values":[["33",1]],"displayMode":0,"type":18}],
     "requirements":[{"name":"Level","values":[["12",0]],"displayMode":0},{"name":"[Strength|Str]","values":[["21",0]],"displayMode":1}]}
   # invented: no PoE2 item with a catalyst's quality was seen, so its words are not known
   gear ring "Dull Loop" "Iron Ring" Rare {"realm":"poe2","properties":[

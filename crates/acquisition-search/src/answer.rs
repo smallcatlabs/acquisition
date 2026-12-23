@@ -949,7 +949,21 @@ impl QueryInput {
             (Some(asked), _) => Some(asked.clone()),
             (None, url) => url.clone().map(Realm::One),
         };
-        let translation = trade::translate::translate(&decoded)?;
+        let mut translation = trade::translate::translate_in(&decoded, realm.as_ref())?;
+        // asked in no realm, a text beside the search may be the one an
+        // answer in PoE2 printed, whose reading is its own
+        if realm.is_none()
+            && let Some(given) = &given
+            && given.text() != translation.text
+        {
+            let poe2 = trade::translate::translate_in(
+                &decoded,
+                Some(&Realm::One(crate::properties::POE2.to_string())),
+            )?;
+            if given.text() == poe2.text {
+                translation = poe2;
+            }
+        }
         if let Some(given) = given
             && given.text() != translation.text
         {
@@ -1017,13 +1031,14 @@ impl Request {
         self.read().map(|read| read.realm)
     }
 
-    /// The query the answer is of, and the one set aside: under `corpus`
-    /// the empty query, the typed one beside it — still read, so that one
-    /// that does not bind is the error it is in any context. Explain is
+    /// The query the answer in `realm` is of, and the one set aside:
+    /// under `corpus` the empty query, the typed one beside it — still
+    /// read, so that one that does not bind is the error it is in any
+    /// context. Explain is
     /// of the query typed, so beside `corpus` it is the view's error.
     /// The site search's translation, where the query is one, is the
     /// typed query's, and stands with it.
-    fn asked(&self) -> Result<Asking, LanguageError> {
+    fn asked(&self, realm: Option<&Realm>) -> Result<Asking, LanguageError> {
         if self.context == Context::Corpus && matches!(self.view.shape, Shape::Explain(_)) {
             return Err(LanguageError::new(
                 crate::error::ErrorKind::View,
@@ -1034,7 +1049,7 @@ impl Request {
             query: typed,
             translation,
             ..
-        } = self.read()?;
+        } = self.query.read(realm)?;
         Ok(match self.context {
             Context::Matches => Asking {
                 query: typed,
@@ -1129,7 +1144,7 @@ impl Request {
         {
             return Err(LanguageError::new(crate::error::ErrorKind::Tree, fault));
         }
-        let asking = self.asked()?;
+        let asking = self.asked(realm.as_ref())?;
         self.view
             .shape
             .bound()?
@@ -3393,11 +3408,12 @@ fn prepare(corpus: &Corpus, request: &Request) -> Result<Prepared, SearchError> 
             ),
         ));
     }
+    // in the corpus's realm, which a request that names none is answered in
     let Asking {
         query,
         set_aside,
         translation,
-    } = request.asked()?;
+    } = request.asked(Some(&corpus.realm))?;
     let view = request.view.shape.bound()?.filled(&query.root)?;
     let explained = view.of(&query)?;
     let typed = set_aside.as_ref().unwrap_or(&query).text();

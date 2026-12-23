@@ -228,8 +228,10 @@ use super::catalogue::{self, Catalogue, Disposition, MaxZero, Row};
 use super::forms::{self, FormsTable, Kind, Summed};
 use super::stats::{self, StatTable};
 use super::{Decoded, Defences, Source};
+use crate::corpus::Realm;
 use crate::error::{ErrorKind, LanguageError};
 use crate::exact::{self, Exact, Ratio};
+use crate::properties;
 use crate::sockets::SOCKET_WORDS;
 use crate::totals::{self, TotalsTable};
 use crate::tree::{self, Node, Number, Op, Value, ValueRef, Weighed};
@@ -496,6 +498,18 @@ pub(crate) fn displayed_as(category: &str, template: &str) -> Vec<&'static str> 
 /// build ships that does not load, or a translation that broke its own
 /// guard — a build defect, said, never a partial answer.
 pub fn translate(decoded: &Decoded) -> Result<Translation, LanguageError> {
+    translate_in(decoded, None)
+}
+
+/// [`translate`], for a search that runs in `realm`: whoever runs the
+/// text it writes says where. In PoE2 a filter the site reads at 20 %
+/// quality lands the value at the item's own quality (`Translator::land`);
+/// elsewhere, over every realm and where none is stated, the realm changes
+/// nothing.
+pub fn translate_in(
+    decoded: &Decoded,
+    realm: Option<&Realm>,
+) -> Result<Translation, LanguageError> {
     let asked = decoded.clone();
     // a key a site object sends null is absent (u059), said once, here,
     // before anything reads a key: every reader below meets the query as if
@@ -529,6 +543,7 @@ pub fn translate(decoded: &Decoded) -> Result<Translation, LanguageError> {
         pieces: Vec::new(),
         pending: Vec::new(),
         defences: decoded.defences,
+        poe2: realm.is_some_and(|realm| properties::is_poe2(realm.as_str())),
     };
     if let Some(league) = &decoded.league {
         t.input("url.league", "url.league", &Json::String(league.clone()))?;
@@ -759,6 +774,9 @@ struct Translator<'a> {
     pending: Vec<Option<Pending>>,
     /// The envelope's reading of the four defence filters (C142).
     defences: Defences,
+    /// Whether the search runs in PoE2, where no value at 20 % quality is
+    /// known (C93).
+    poe2: bool,
 }
 
 /// The site's four defence filters, whose reading the envelope names
@@ -770,6 +788,19 @@ const DEFENCE_ROWS: [&str; 4] = [
     "armour_filters.es",
     "armour_filters.ward",
 ];
+
+/// The field that reads `field`'s value at the item's own quality, where
+/// `field` reads it at 20 %: `armour` of `armour.q20`, `pseudo.dps` of
+/// `pseudo.dps_q20`.
+fn at_own_quality(field: &str) -> Option<&str> {
+    field
+        .strip_suffix(".q20")
+        .or_else(|| field.strip_suffix("_q20"))
+}
+
+/// What a filter the site reads at 20 % quality says of itself in PoE2, in
+/// a player's words: the window draws it by the filter.
+const POE2_OWN_QUALITY: &str = "In Path of Exile 2 this asks the value at the item's own quality: what 20% quality would make it is not known.";
 
 /// What fills a placeholder (the catalogue's header).
 enum Fill {
@@ -1410,18 +1441,28 @@ impl Translator<'_> {
         let Some(lands) = &row.lands else {
             return Ok(landed);
         };
-        // C142: under `defences: displayed` a defence filter lands the
-        // displayed field, exact, its note naming the field it read
+        // a value at 20 % quality is asked at the item's own instead where
+        // the envelope says so of the defences (C142), exact; and in PoE2,
+        // where every item that displays it would be undecided (C93), the
+        // row's status kept, since that is not the site's question
         let displayed = self.defences == Defences::Displayed && DEFENCE_ROWS.contains(&key);
-        let lands = if displayed {
-            let field = lands.trim_end_matches("{bounds}").trim_end_matches(".q20");
-            landed.status = Status::Exact;
-            landed.notes = vec![format!(
-                "`{field}` as the item stands, at its own quality: the envelope asks the displayed defences, not the site's reading at 20 %"
-            )];
-            lands.replace(".q20", "")
-        } else {
-            lands.clone()
+        let own = match row.fields.as_slice() {
+            [field] if displayed || self.poe2 => at_own_quality(field).map(|own| (field, own)),
+            _ => None,
+        };
+        let lands = match own {
+            Some((field, own)) => {
+                landed.notes = vec![if displayed {
+                    landed.status = Status::Exact;
+                    format!(
+                        "`{own}` as the item stands, at its own quality: the envelope asks the displayed defences, not the site's reading at 20 %"
+                    )
+                } else {
+                    POE2_OWN_QUALITY.to_string()
+                }];
+                lands.replace(field.as_str(), own)
+            }
+            None => lands.clone(),
         };
         let text = fill(&lands, get).unwrap_or_else(|| "true()".to_string());
         // the row's other reading, its placeholders the clause fills as
@@ -1429,7 +1470,7 @@ impl Translator<'_> {
         landed.reading = row
             .other
             .as_ref()
-            .filter(|_| !displayed)
+            .filter(|_| own.is_none())
             .and_then(|template| {
                 Pending::of(
                     row,

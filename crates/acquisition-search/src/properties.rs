@@ -718,8 +718,10 @@ impl FieldRead<'_> {
 }
 
 /// The realm whose items are Path of Exile 2's: every other is PoE1's.
+pub(crate) const POE2: &str = "poe2";
+
 pub(crate) fn is_poe2(realm: &str) -> bool {
-    realm == "poe2"
+    realm == POE2
 }
 
 /// Why a value is not known of a PoE2 item, whatever the item displays.

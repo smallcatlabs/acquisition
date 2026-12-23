@@ -57,6 +57,42 @@ request {"scope":{"realm":"poe2"},"query":{"text":"pseudo.dps_q20>=1"}}
 request {"scope":{"realm":"poe2"},"query":{"text":"undecided(pseudo.pdps_q20)"}}
   ids cold odd two
 
+case c114_the_sites_filters_at_20_quality_ask_a_poe2_item_the_value_it_displays
+why C114: nothing recorded says how PoE2's quality counts, so each of the six asks at the item's own quality there, and the clause says so; each item is of 10 % quality, so its value at 20 % by PoE1's rule is another
+@ use poe2
+request {"scope":{"realm":"poe2"},"query":{"trade":{"query":{"filters":{"weapon_filters":{"filters":{"dps":{"min":30,"max":30}}}}}}}}
+  ids cold
+  /query/text "pseudo.dps=30..30"
+  /query/trade/fidelity "ambiguous"
+  /query/trade/clauses/0/notes ["In Path of Exile 2 this asks the value at the item's own quality: what 20% quality would make it is not known."]
+  # the damage in words not known, and nothing for its quality
+  /total/undecided/count 1
+request {"scope":{"realm":"poe2"},"query":{"trade":{"query":{"filters":{"weapon_filters":{"filters":{"pdps":{"min":22.5,"max":22.5}}}}}}}}
+  ids cold
+  /query/text "pseudo.pdps=22.5..22.5"
+  /total/undecided/count 0
+request {"scope":{"realm":"poe2"},"query":{"trade":{"query":{"filters":{"armour_filters":{"filters":{"ar":{"min":110,"max":110}}}}}}}}
+  ids shield
+  /query/text "armour=110..110"
+  /query/trade/clauses/0/notes ["In Path of Exile 2 this asks the value at the item's own quality: what 20% quality would make it is not known."]
+  /total/undecided/count 0
+request {"scope":{"realm":"poe2"},"query":{"trade":{"query":{"filters":{"armour_filters":{"filters":{"ev":{"min":55,"max":55}}}}}}}}
+  ids shield
+  /query/text "evasion_rating=55..55"
+  /total/undecided/count 0
+request {"scope":{"realm":"poe2"},"query":{"trade":{"query":{"filters":{"armour_filters":{"filters":{"es":{"min":33,"max":33}}}}}}}}
+  ids shield
+  /query/text "energy_shield=33..33"
+  /total/undecided/count 0
+# asked at 20 % by name, it is no more known
+request {"scope":{"realm":"poe2"},"query":{"trade":{"defences":"q20","query":{"filters":{"armour_filters":{"filters":{"ar":{"min":110,"max":110}}}}}}}}
+  ids shield
+  /query/text "armour=110..110"
+# every realm at once is one text, and PoE1's items are asked as the site asks them
+request {"scope":{"realm":"all"},"query":{"trade":{"query":{"filters":{"armour_filters":{"filters":{"ar":{"min":110,"max":110}}}}}}}}
+  /query/text "armour.q20=110..110"
+  /total/undecided/count 1
+
 case c93_a_property_no_poe2_item_was_seen_to_display_is_undecided_there
 why C93: what GGG calls it there is not known, so no item is said to lack it; and a kind of quality in words not seen is not said to be no quality
 @ use poe2
