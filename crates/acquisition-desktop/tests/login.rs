@@ -47,6 +47,22 @@ fn over(desk: &Desktop, heard: &mut Vec<String>) -> Value {
     }
 }
 
+/// Waits until the daemon says no login is waiting or being recorded, with
+/// no window reading it. The account index lists the account before that,
+/// while the daemon still refuses another login.
+fn recorded(base: &Path) {
+    let deadline = Instant::now() + harness::HANG;
+    loop {
+        let told = harness::acq(base, &["auth", "status", "--json"]);
+        let told: Value = serde_json::from_str(&told).expect("JSON");
+        if told["pending"] == false {
+            return;
+        }
+        assert!(Instant::now() < deadline, "the login did not end: {told}");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
 #[cfg(unix)]
 fn is_socket(path: &Path) -> bool {
     use std::os::unix::fs::FileTypeExt as _;
@@ -347,19 +363,10 @@ fn a_window_over_an_account_whose_login_no_window_ended_opens_on_sign_in() {
     let link = sign_in(&closed, &mut heard);
     drop(closed);
     harness::approve(&link, Some("alice"));
+    recorded(&base);
     let world = base.join("store").join("mock");
-    let deadline = Instant::now() + harness::HANG;
-    let uuid = loop {
-        let index = acquisition_store::Index::load(&world);
-        if let Some(entry) = index
-            .ok()
-            .and_then(|index| index.entries().first().cloned())
-        {
-            break entry.uuid.expect("an id");
-        }
-        assert!(Instant::now() < deadline, "the daemon recorded no login");
-        std::thread::sleep(Duration::from_millis(20));
-    };
+    let index = acquisition_store::Index::load(&world).expect("the accounts");
+    let uuid = index.entries()[0].uuid.clone().expect("an id");
     let file = acquisition_store::annotations_path(&world, &uuid);
 
     let desk = harness::start_with(harness::exe(), &base, &["--account", "alice"]);
@@ -475,16 +482,7 @@ fn a_sign_in_and_a_reading_cut_before_their_answers_are_done_whole() {
     let link = link.unwrap_or_else(|| panic!("the click was dropped: {clicked}"));
     let link = link.strip_prefix("To log in, open: ").expect("its words");
     harness::approve(link, Some("alice"));
-    let deadline = Instant::now() + harness::HANG;
-    loop {
-        let told = harness::acq(&base, &["auth", "status", "--json"]);
-        let told: Value = serde_json::from_str(&told).expect("JSON");
-        if told["pending"] == false {
-            break;
-        }
-        assert!(Instant::now() < deadline, "the login did not end: {told}");
-        std::thread::sleep(Duration::from_millis(20));
-    }
+    recorded(&base);
     let read = cut("GET", "update");
     assert_eq!(read["account"], "alice", "the reading was dropped: {read}");
     assert_eq!(read["login"]["pending"], false, "{read}");
