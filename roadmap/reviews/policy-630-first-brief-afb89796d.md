@@ -1,0 +1,39 @@
+`roadmap/briefs/policy-630-first.md` at `afb89796d` — A builder should wait for corrections to the MCP scope, refusal contract and acceptance criteria.
+
+## Findings
+
+1. **Done when, Not in scope — changes what gets built.** Requiring bare `stashes` to resolve through the policy on MCP contradicts C235’s exclusion of raw jobs. `MCP-REFERENCE.md` exposes `stashes` through `submit_job`, whose parameters pass verbatim. The MCP split test in `pricing_tools.rs:171` exercises four tools and has no equivalent of the CLI’s `stashes`. Require `stashes` on CLI alone and explicitly exclude raw job submission and its decode defaults.
+
+2. **Decision 6 — changes what gets built.** The proposed rule for `kind` changes an existing JSON classification while claiming to preserve it. `place.rs:494–495` assigns `refused` to `Listed::Taken`, even with several offers. The empty-world `characters` test in `store_answers.rs` requires `refused` alongside four offers, and `place_doors.txt` does likewise for `stashes` with league `New`. Preserve `several_places` for several fitting candidates and `refused` for endpoint realms offered because no candidate exists. This also respects C53’s additive contract.
+
+3. **Decisions 2, 7 and Done when — changes what gets built.** The requirement that every offer be for a row contradicts the existing bounded-list continuation required by C53. `Places::told` appends `rest()` when `left_out > 0`, and the `twelve held` case in `place.txt` offers the listing of every league after ten rows. Require correspondence for place-specific offers, preserve the continuation separately, and require the overflow case to survive the fixture changes.
+
+4. **Decisions 1 and 4 — changes what gets built.** The first thing a builder must guess is whether an unknown target prevents a known target from narrowing the candidates. Amended C236 says the facts must hold *every* target, while `find` discards empty target lists and its unit table explicitly resolves `[pc/New, unknown]` to `pc/New`. With policy `pc/Std`, those readings now give different answers. Reconcile C236 and the brief explicitly, retaining the existing known-target rule if that is intended.
+
+5. **Decisions 1 and 5 — changes what gets built.** The fallback rule includes an unreadable policy, but the exception for a plan of the stored policy mentions only an absent policy. `Account::place` in `frontend.rs:966–970` calls `policy_compiled()` for that plan, which propagates an unreadable policy’s error before resolution. Say that both absent and unreadable stored policies retain their compile errors for policy plans, and test both against facts that would otherwise settle the request.
+
+6. **Decisions 6 and 7 — changes what gets built.** The draft can make false claims about the policy and store after endpoint filtering. The `poe2 held, the tabs` case in `documents.rs:3988` has a league the store holds but the stash endpoint cannot take. With only a PoE2 policy and PoE2 facts, the draft says neither names or holds a league. Qualify an empty list as empty *for this request*, and distinguish a job’s permitted realms from places the policy or facts supply.
+
+7. **Decision 8 and Done when — changes what gets built.** The proposed experiment for retiring `apart` can pass solely because the golden’s policy happens to settle the request. `documents.rs:3785–3836` sets a single `pc Settlers` policy before testing the two tabs in Settlers and Standard. Without that policy, `placed` reaches `Found::Several` and removing `apart` would offer requests that each miss a target. Try the same targets with both a single candidate and several candidates. Require the resulting behavior in the commit, and exempt a retained `apart` from the row-correspondence test unless its document is changed too.
+
+8. **Done when — changes what gets built.** The checks permit a shared candidate function that falls back to facts after filtering by the named realm, despite Decision 3 expressly forbidding that behavior. The split fixture and the two-place bare read both leave the realm unnamed. Add a case with policy `pc Settlers`, facts `xbox Standard`, and a read naming only `xbox`. Require refusal with the policy list and no place offer. Also pin the converse endpoint case, where a PoE2-only policy leaves `tabs` free to use eligible facts.
+
+9. **Done when — changes what gets built.** The refusal test checks only one direction of each relationship, so a writer can omit offers or include extra rows and still pass. The existing replay tests exercise selected requests, and do not establish completeness across the resolver table. Require equality between the displayed places and bounded rows, and exactly one same-request offer per fitting row, with the continuation handled separately.
+
+10. **Decision 9 and Find first — changes what gets built.** The brief assumes an existing sentence can express an unfetched place on all three reads without naming its source or distinguishing an empty fetch from no fetch. `acquisition-verbs/src/words.rs` already distinguishes fetched-empty and never-fetched counts, while `Seeded::split()` supplies only the unfetched side of that distinction. Name the existing shared wording or specify the criterion for introducing it if none fits. Require a fetched-empty control and check both CLI text and MCP documents.
+
+11. **Find first — wording.** The `Listed::|Asks::` search finds unrelated jobs, web, search and window types, while the golden search misses the desktop assertion in `acquisition-desktop/tests/launch.rs:212` and finds unrelated search commentary in `acquisition-search/tests/answer.rs:2278`. Restrict the former to the place variants and relevant modules. Add `no league to read`, `no league is held`, `several realms` and `nothing in the store or` to the latter, and distinguish fixtures from assertions. The writer, source and `c235_`/`c236_` searches found their intended sites.
+
+12. **Inputs, Find first and Done when — wording.** The brief carries tree claims without discovery commands and puts a completion measurement solely in the report. The split fixture’s contents, the README paragraph, the sweep of both flags and the before-and-after size of `place.rs` lack commands. Add searches for `fn split`, the README wording and flag declarations, plus `git show afb89796d:crates/acquisition-plan/src/place.rs | wc -l` and `wc -l crates/acquisition-plan/src/place.rs`. Put the measurement in the commit message or remove it from Done when. The template also asks for the last CI runs and their conclusions, which the Inputs section delegates without recording.
+
+13. **Not in scope — wording.** The one-writer instruction invites removal of refresh offers that belong to a fully named, uncovered policy plan. `refusal.rs:480–500` uses `plan_of` independently of `placing` for `Fault::NotCovered`, preserving the request budget. Explicitly retain this compile refusal, pricing’s independent `not_found` diagnostics and the C235 exclusions for search and all-place listings.
+
+## What I did not check
+
+I did not build, run the mock commands, execute tests or the gate, or inspect live CI and issue state. The review was restricted to committed evidence. I ran all five read-only Find first searches against the specified commit. I found no direct conflict with the five GGG and credential invariants or the workspace dependency edges.
+
+## Form and prompt
+
+The brief’s numbered decisions made individual rules easy to trace. Its use of “each offer” across resolver choices, continuations and unrelated refusals obscured which contract the acceptance test should enforce.
+
+The prompt’s read-only restriction prevented checking the runtime wording assumed by Decision 9. The checkout was at a different commit, so I supplied `afb89796d` explicitly to the searches.
