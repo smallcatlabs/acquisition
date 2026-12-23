@@ -351,10 +351,11 @@ else every known account's.
   prints it.
 - **After an update**, the next job command replaces the older build's
   daemon. `jobs`, `status` and `daemon status` only observe: they
-  report a daemon and never start or replace one. The first read, or the
-  window's start, brings an older release's store to the new format; it
-  is refused while the older release's daemon still runs, up to an hour
-  after its last use or until `acq daemon stop`.
+  report a daemon and never start or replace one. The first
+  command that reads your items, or the window as it opens, brings an
+  older release's store to the new format. It is refused while that
+  release's daemon still runs: stop it with `acq daemon stop`, or wait,
+  since by default it exits after an idle hour.
 
 ## Knobs
 

@@ -10,8 +10,8 @@
 //!
 //! # As built
 //!
-//! - **One account, read and not written**: the account is resolved once
-//!   at the start, as every human frontend resolves one
+//! - **One account, read-only once it is open**: it is resolved once at
+//!   the start, as every human frontend resolves one
 //!   (`Frontend::window`, `Frontend::account`, `--account`), opened once
 //!   by the verbs' writing door, which brings a file an older build wrote
 //!   to this build's format (C124, C193), and read through their
