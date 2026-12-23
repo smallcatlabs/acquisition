@@ -16,14 +16,12 @@ not in the league list, fetched for pc alone; known from what is on disk: Standa
 
 $ acq leagues
 # holds "3 leagues"
-# holds "not in the league list, fetched for pc alone; known from what is on disk: Standard (poe2, "
 --- stdout
 3 leagues
 league     realm  category   started
 Standard   pc     Standard   <age> ago
 Hardcore   pc     Standard   <age> ago
 Rehearsal  pc     Rehearsal  <age> ago
-not in the league list, fetched for pc alone; known from what is on disk: Standard (poe2, named, 1 character)
 --- stderr
 job <j1> (00000000-0000-4000-8000-85b8bb136b8e): done; submitted <age> ago, started <age> ago, finished <age> ago
 

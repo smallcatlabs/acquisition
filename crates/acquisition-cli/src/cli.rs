@@ -100,14 +100,14 @@ pub(crate) enum Cmd {
     /// List the account's Path of Exile 1 leagues on pc, fetched from GGG:
     /// one a line, with its realm, its category and when it started
     /// (`--json`: GGG's answer whole). A new league is listed the day it
-    /// opens. A league of another realm (`poe2`, `xbox`, `sony`) is not in
-    /// that list: it is known once a tab or a character in it is on disk
-    /// (`acq characters --realm poe2` lists yours), and the text names those
-    /// after the list. `--stored` reads the list last fetched instead, with
-    /// no daemon: the newest start first, each league beside when it
-    /// started, whether the sync policy names it and what the store holds of
-    /// it, ten unless `--expand`; then the leagues known only from what is on
-    /// disk, ten a realm (in `--json` each says `known_from`: `disk`).
+    /// opens. `--stored` reads the list last fetched instead, with no
+    /// daemon: the newest start first, each league beside when it started,
+    /// whether the sync policy names it and what the store holds of it, ten
+    /// unless `--expand`. It also lists the leagues of the other realms
+    /// (`poe2`, `xbox`, `sony`), which the list does not hold, known from
+    /// the tabs and characters on disk (`acq characters --realm poe2`
+    /// fetches yours): ten a realm, in `--json` each with `known_from`:
+    /// `disk`.
     Leagues {
         /// Read the stored list (the latest fetch) with no daemon, the
         /// newest start first, each league beside its start, the policy's

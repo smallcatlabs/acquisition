@@ -116,13 +116,13 @@ pub(crate) fn policy_held_line(held: &[LeaguesHeld], every: Option<&str>) -> Str
 /// `acq leagues --stored`'s text: the list's line, then the line of the
 /// leagues known from disk alone ([`on_disk_text`]).
 pub(crate) fn list_text(l: &LeagueListShown, offers: &Offers) -> String {
-    fetched_text(l, offers) + &on_disk_text(l, offers.whole())
+    fetched_text(l, offers) + &on_disk_text(l, offers)
 }
 
 /// The leagues of the realms GGG's list as fetched here is not of, known
 /// from the tabs and characters on disk: each with its realm, the
 /// policy's word and what is on disk. Nothing where there is none.
-pub(crate) fn on_disk_text(l: &LeagueListShown, every: Option<&str>) -> String {
+fn on_disk_text(l: &LeagueListShown, offers: &Offers) -> String {
     let leagues: Vec<String> = l
         .leagues
         .iter()
@@ -142,7 +142,7 @@ pub(crate) fn on_disk_text(l: &LeagueListShown, every: Option<&str>) -> String {
     format!(
         "not in the league list, fetched for pc alone; known from what is on disk: {}{}\n",
         leagues.join(", "),
-        more(l.on_disk_left_out, every)
+        more(l.on_disk_left_out, offers.whole())
     )
 }
 

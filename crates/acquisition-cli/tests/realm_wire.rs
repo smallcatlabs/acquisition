@@ -16,7 +16,7 @@
 //! - a realm the stash family does not take (poe2) is refused at admission,
 //!   with nothing journaled;
 //! - a PoE2 league is known from the characters listed: named after
-//!   GGG's list and in the stored one, noted on no policy or plan, where a
+//!   the stored list and not in GGG's answer, noted on no policy or plan, where a
 //!   misspelled one is; and a league list job for poe2 is refused, with
 //!   nothing journaled.
 
@@ -219,7 +219,8 @@ fn a_poe2_league_is_known_from_the_characters_listed() {
         &["leagues", "--stored"],
         &["no league list on record; `acq leagues", on_disk],
     );
-    t.run(&["leagues"], &["3 leagues", on_disk]);
+    let fetched = t.run(&["leagues"], &["3 leagues"]);
+    assert!(!harness::text(&fetched).contains("poe2"), "{fetched:?}");
     t.run(
         &["leagues", "--stored"],
         &["league list fetched ", "Standard (pc, ", on_disk],
