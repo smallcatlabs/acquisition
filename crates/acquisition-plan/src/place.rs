@@ -507,8 +507,9 @@ impl PlaceNeeded {
 }
 
 /// C236: the one refusal of a request that no one place settles, in the
-/// request's own words (C143): where the list is from, the list, and the
-/// field that names one, with nothing of why. The list is the places that
+/// request's own words (C143): where the list is from, the list, the realm
+/// named where none of it is there, and the field that names one, with
+/// nothing of why. The list is the places that
 /// fit, else every candidate; with no candidate, the realms `taken` takes,
 /// for a job sent by hand that lacks its realm alone.
 pub(crate) fn unnamed(
@@ -552,6 +553,10 @@ pub(crate) fn unnamed(
         (None, false) => "`realm` names one",
     };
     let realms = Places(places.iter().map(|p| Place::at(p.realm, None)).collect()).said();
+    let none_in = realm
+        .filter(|r| places.iter().all(|p| p.realm != *r))
+        .map(|r| format!(", none in {r}"))
+        .unwrap_or_default();
     let places = Places(places.into_iter().map(|p| list.counted(p)).collect());
     let from_policy = list.from_policy && !narrowed;
     let none = "the sync policy names no league for this request and the store holds none";
@@ -568,8 +573,8 @@ pub(crate) fn unnamed(
                  ({realms}): {names}"
             )
         }
-        _ if from_policy => format!("the sync policy names {}: {names}", places.said()),
-        _ => format!("the store holds {}: {names}", places.said()),
+        _ if from_policy => format!("the sync policy names {}{none_in}: {names}", places.said()),
+        _ => format!("the store holds {}{none_in}: {names}", places.said()),
     };
     PlaceNeeded {
         account: account.clone(),

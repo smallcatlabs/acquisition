@@ -4301,12 +4301,17 @@ fn the_rows_are_the_list(
         rows.iter().map(word).collect::<Vec<_>>().join(", ") + &more
     };
     let (places, realms) = (said(true), said(false));
+    // a realm named that no row is in is said, and is no place
+    let none_in = realm
+        .filter(|r| rows.iter().all(|row| row["realm"] != r.as_str()))
+        .map(|r| format!(", none in {r}"))
+        .unwrap_or_default();
     let none = "the sync policy names no league for this request and the store holds none: ";
     let lists = match rows.is_empty() {
         true => error.starts_with(none) && !error.contains(" of "),
         false => {
-            error.starts_with(&format!("the sync policy names {places}: "))
-                || error.starts_with(&format!("the store holds {places}: "))
+            error.starts_with(&format!("the sync policy names {places}{none_in}: "))
+                || error.starts_with(&format!("the store holds {places}{none_in}: "))
                 // the league each has is the one named: the realms are said
                 || (error.starts_with("no realm ") && error.contains(&format!(" ({realms}): ")))
                 || (error.starts_with(none) && error.ends_with(&format!(" of {realms}")))

@@ -170,7 +170,7 @@
 
 == a realm that holds nothing
 {
-  "error": "the store holds pc Settlers, pc Standard, xbox Standard: `league` names one",
+  "error": "the store holds pc Settlers, pc Standard, xbox Standard, none in poe2: `league` names one",
   "kind": "refused",
   "places": [
     {
@@ -385,7 +385,7 @@
 
 == no league to read it in
 {
-  "error": "the store holds pc Settlers, pc Standard, xbox Standard: `league` names one",
+  "error": "the store holds pc Settlers, pc Standard, xbox Standard, none in sony: `league` names one",
   "kind": "refused",
   "places": [
     {
@@ -543,7 +543,7 @@
 
 == a policy of one, a realm it names nothing in
 {
-  "error": "the sync policy names pc Settlers: `league` names one",
+  "error": "the sync policy names pc Settlers, none in xbox: `league` names one",
   "kind": "refused",
   "places": [
     {

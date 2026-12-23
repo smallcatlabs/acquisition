@@ -249,7 +249,7 @@
 
 == a policy of pc, a read of poe2
 {
-  "error": "the sync policy names pc Settlers: `league` names one",
+  "error": "the sync policy names pc Settlers, none in poe2: `league` names one",
   "kind": "refused",
   "places": [
     {
@@ -266,7 +266,7 @@
 
 == a policy of pc, a plan of xbox
 {
-  "error": "the sync policy names pc Settlers: `league` names one",
+  "error": "the sync policy names pc Settlers, none in xbox: `league` names one",
   "kind": "refused",
   "places": [
     {
@@ -283,7 +283,7 @@
 
 == a policy of pc, a list of xbox
 {
-  "error": "the sync policy names pc Settlers: `league` names one",
+  "error": "the sync policy names pc Settlers, none in xbox: `league` names one",
   "kind": "refused",
   "places": [
     {
