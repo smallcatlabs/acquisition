@@ -328,7 +328,7 @@ pub(crate) fn held_places(
     let mut places: Vec<(Realm, Option<String>)> = Vec::new();
     for (word, league) in store
         .places_of(&FactAddress::from(target))
-        .context("reading where the facts hold the target")?
+        .context("reading the facts for the target")?
     {
         let Some(realm) = Realm::parse(&word) else {
             continue;
@@ -1147,13 +1147,15 @@ pub fn set(
     // the facts hold the target at all, in any league, removed included.
     // The container's counts are read after it and never fail it
     // (`covering`).
+    // `live` is read first: a target a fetch lands between the two reads is
+    // then known and not offered a show, never shown and called unknown.
+    let live = !store
+        .places_of(&FactAddress::from(&target))
+        .context("reading the facts for the target")?
+        .is_empty();
     let in_facts = store
         .holds(&FactAddress::from(&target))
         .context("reading the facts for the target")?;
-    let live = !store
-        .places_of(&FactAddress::from(&target))
-        .context("reading where the facts hold the target")?
-        .is_empty();
     let note = in_substash(store, annotations, &target)
         .context("reading the facts for the target's place")?
         .then(substash_note);

@@ -559,6 +559,10 @@ fn c238_every_step_an_answer_names_is_in_its_document_and_each_offer_runs() {
         };
         let (texts, json) = (world("offered-text"), world("offered-json"));
         let document = held(&texts.0, &json.0, &row);
+        // an item since removed is still in the facts: only its show goes
+        if row.args.contains(&"item/i-gone") {
+            assert_eq!(document["in_facts"], true, "{document}");
+        }
         // the receipt's two ways each take the write as it left the row
         for (key, over) in [("undo", &texts), ("clear", &json)] {
             if let Some(offer) = document.get(key) {
