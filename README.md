@@ -227,7 +227,7 @@ acq <verb> --help   # every verb's reference
 
 # the session
 acq auth [--no-browser]   # log in on GGG's page
-acq auth status | check | logout   # live sessions, or with no daemon what one would restore; token check; logout, the keyring's entry cleared, a daemon running or not
+acq auth status | check | logout   # live sessions, or with no daemon what one would restore; token check; logout, with no daemon running too where one account is known or `--account` names it
 acq accounts [--expand]   # accounts this machine has logged into, ten and their count (no daemon)
 acq accounts forget --account <name>   # stop listing one: logged out, none of its files deleted, listed again when it signs in again
 
