@@ -151,10 +151,14 @@ cut, naming what each cut lost. Screenshots beside it.
   rewrites the database's side files, which he accepts. His account's
   name and ids stay out of the note, the screenshots you commit and
   anything sent off this machine.
-- On his store, click neither Update nor Sign in, and start no
-  daemon: `ACQ_NO_SPAWN=1` holds that, and if a daemon for it is
-  already running, stop and leave it. A refresh of his store sends to
-  GGG and is not this study's; every refresh you watch is the mock's.
+- On his store, click neither Update, Stop nor Sign in, and start no
+  daemon: `ACQ_NO_SPAWN=1` holds that. A daemon may be running on it
+  tonight: the owner asked for a download of Standard and Covens (no
+  map or unique tabs) and of his two PoE2 leagues' characters, started
+  the evening of 2026-12-22 by the session that wrote this brief. Read
+  beside it and touch nothing of it; a Stop clicked in the window
+  would cancel his download. A refresh of his store sends to GGG and
+  is not this study's; every refresh you start is the mock's.
 - No login to GGG.
 - Fetch nothing from the trade sites, the forums or any third-party
   site: `SURFACES.md` governs those and tooling reads one only with
