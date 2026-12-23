@@ -27,7 +27,8 @@
 //!   asker, and its pick is an act.
 //! - `listen.js` listens: an event in, an act or the rows wanted out.
 //! - `update.js` is the bar's login and refreshes (C232, Update is `acq
-//!   refresh --apply`, Sign in `acq auth`): the program's last answer
+//!   refresh --apply --to-end`, Sign in `acq auth`) and an account's first
+//!   run, its leagues to pick from: the program's last answer
 //!   drawn, and nothing else kept of it. The login's lines are its
 //!   document's texts, its link a text and no control, and its button,
 //!   Sign in, is off while it waits; the bar names the account the

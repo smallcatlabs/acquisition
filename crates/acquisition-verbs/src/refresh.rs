@@ -1127,8 +1127,8 @@ impl Opened {
 /// so is a success read from the ledger, with no daemon to submit to. The
 /// changes said are of every round, and beside them how it ended: a last
 /// apply that submitted nothing in that apply's own words, and a next plan
-/// or submit refused as the fault. The window's Update starts one round
-/// alone (#658).
+/// or submit refused as the fault. The window's Update is one of these,
+/// and it goes on only as it is read, so a window closed starts no other.
 ///
 /// [`round_to_end`]: crate::frontend::Account::round_to_end
 ///

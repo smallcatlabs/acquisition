@@ -787,7 +787,6 @@ const SPELLED: &[(&str, Class)] = &[
     ("acq dash --json", Class::Refusal),
     ("acq daemon status", Class::Refusal),
     ("acq jobs --watch", Class::Refusal),
-    ("acq refresh --help", Class::Refusal),
     ("acq refresh --plan --json", Class::Refusal),
     ("acq refresh --plan --max-requests N", Class::Refusal),
     ("acq accounts", Class::Prose),

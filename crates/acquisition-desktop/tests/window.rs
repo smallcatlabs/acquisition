@@ -443,171 +443,6 @@ fn a_picked_items_card_draws_its_blocks_by_kind_and_its_art_once_loaded() {
 /// The account a first run logs in as.
 const NEWCOMER: &str = "Newcomer#1";
 
-/// A sync policy keeping a league other than the one a first policy
-/// keeps (`acquisition_verbs::frontend::POLICY_EXAMPLE`): pc Hardcore.
-const HARDCORE_POLICY: &str = r#"{"version":3,"realms":{"pc":{"leagues":{"Hardcore":{"tabs":"all","characters":"all","max_age_seconds":3600}}}}}"#;
-
-/// `command` as a POSIX shell runs it in the world at `root`.
-fn in_world(root: &std::path::Path, command: &str) -> String {
-    format!(
-        "ACQ_PROVIDER=mock ACQ_STORE_DIR={} {command}",
-        acquisition_search::answer::posix_quoted(&root.display().to_string())
-    )
-}
-
-/// What the window over [`NEWCOMER`] says where the store under `root`
-/// lists no league of its items: what the store holds, what fills it in
-/// words, and the one line it prints, for a POSIX shell in that world,
-/// which shows the account's sync policy, the first step.
-fn no_league_held(root: &std::path::Path) -> (String, String) {
-    let line = in_world(root, "acq policy --account 'Newcomer#1'");
-    let sentence = format!(
-        "This store holds no league of items for Newcomer#1. The account's sync policy names \
-         the leagues to keep, and a refresh of a league it names fetches that league's items \
-         (`acq refresh --help` says how). The first step: a person shows the account's sync \
-         policy from a terminal: `{line}`, whose answer is the policy stored, which names its \
-         leagues, or where none is stored the line that writes a first one."
-    );
-    (sentence, line)
-}
-
-/// A first run (#480): after a mock login and nothing else, the window
-/// opens over the account, and where the leagues to choose from would
-/// stand, its document and its page say that the store holds no league of
-/// its items and give the first step, one command that guesses no
-/// argument, read whole in a narrow window. A shell that keeps the
-/// variables a line sets is told so. The line runs as printed (`ACQ_SHELL`
-/// declares POSIX, and a POSIX shell runs it where there is one) in every
-/// world of fact the sentence stands in: a login alone, where its answer
-/// is the line that writes a first policy, and a policy stored keeping a
-/// league other than that one, where its answer is that policy and the
-/// sentence is the same. Once that league is refreshed, the window lists
-/// it and says nothing of the store. An account with a league held says
-/// nothing there, and its page asks for a league to be chosen.
-#[test]
-fn a_login_alone_opens_the_window_saying_what_the_store_holds_and_the_first_step() {
-    let scratch = harness::scratch("login-alone");
-    let base = scratch.0.clone();
-    let root = base.join("store");
-    let acq = harness::sibling(harness::exe(), "acq");
-    let (_daemon, _) = harness::start_daemon(&acq, &harness::acqd_beside(&acq), &base);
-    harness::login(&acq, &base, Some(NEWCOMER), &[]);
-    let (sentence, line) = no_league_held(&root);
-    let window = |shell: &str| {
-        let desk = harness::start_as(&root, NEWCOMER, &[], &[("ACQ_SHELL", shell)]);
-        let document = desk.ask(&json!({ "address": "" }));
-        (desk, document)
-    };
-    let (desk, document) = window("posix");
-    assert_eq!(document["leagues"], json!([]), "{document}");
-    assert_eq!(document["body"], json!("choose"), "{document}");
-
-    // the chooser's notice in a narrow window, read whole: it wraps where
-    // a word is wider than its box, as the list's notice does (a store
-    // root or a name may be one word longer than any pane), no wider than
-    // its box, its box inside the pane, and scrolling where it is taller
-    let chooser = "document.getElementById('choose')";
-    let mut page = Page::blank(&harness::profile_of(&scratch));
-    size(&mut page, 640, 300);
-    page.navigate(&desk.url);
-    page.cdp.until(&format!("!{chooser}.hidden"));
-    let read = page.cdp.eval(&format!(
-        "(() => {{ const c = {chooser}, pane = document.getElementById('list-pane'); \
-           const p = c.querySelector('p'); \
-           return {{ text: p.textContent, \
-                     wraps: getComputedStyle(p).overflowWrap \
-                       === getComputedStyle(document.getElementById('says')).overflowWrap \
-                       && getComputedStyle(p).overflowWrap === 'anywhere', \
-                     wide: c.scrollWidth <= c.clientWidth, \
-                     inside: c.getBoundingClientRect().bottom <= pane.getBoundingClientRect().bottom + 1, \
-                     scrolls: c.scrollHeight <= c.clientHeight \
-                       || ['auto', 'scroll'].includes(getComputedStyle(c).overflowY) }}; }})()"
-    ));
-    assert_eq!(
-        read,
-        json!({ "text": sentence, "wraps": true, "wide": true, "inside": true, "scrolls": true })
-    );
-    leave(&mut page);
-    drop(desk);
-
-    // a shell that keeps the variables a line sets is told so, in the
-    // words every person's act has
-    let (_desk, kept) = window("pwsh");
-    let kept = kept["notice"].as_str().expect("a notice").to_string();
-    assert!(
-        kept.contains("acq policy --account")
-            && kept.contains("`, which leaves the variables it sets in that window, whose answer"),
-        "{kept}"
-    );
-    assert_eq!(document["notice"], json!(sentence), "{document}");
-
-    // the line as printed, by a POSIX shell with this build's `acq` first
-    // on its path, in each world of fact the sentence stands in
-    if cfg!(unix) {
-        let run = |line: &str| {
-            let out = harness::printed_posix(&base, line)
-                .output()
-                .expect("running sh");
-            assert_eq!(out.status.code(), Some(0), "{line}: {out:?}");
-            String::from_utf8(out.stdout).expect("utf-8")
-        };
-        assert!(run("acq refresh --help").contains("--league"));
-        // a login alone: the answer is the line that writes a first policy
-        let shown = run(&line);
-        assert!(
-            shown.contains(
-                "no sync policy is set — write one with `acq policy set --account 'Newcomer#1' --if-revision 0 "
-            ),
-            "{shown}"
-        );
-        // a policy keeping another league: the answer shows it, and the
-        // window says the same
-        run(&in_world(
-            &root,
-            &format!("acq policy set --account 'Newcomer#1' '{HARDCORE_POLICY}'"),
-        ));
-        let (desk, document) = window("posix");
-        assert_eq!(document["notice"], json!(sentence), "{document}");
-        drop(desk);
-        let shown = run(&line);
-        assert!(
-            shown.contains("\"Hardcore\"") && !shown.contains("Standard"),
-            "{shown}"
-        );
-        // that league refreshed: the window lists it and says nothing of
-        // the store
-        run(&in_world(
-            &root,
-            "acq refresh --apply --account 'Newcomer#1' --realm pc --league Hardcore",
-        ));
-        let (_desk, document) = window("posix");
-        assert!(
-            document["leagues"]
-                .as_array()
-                .unwrap()
-                .contains(&json!({ "realm": "pc", "name": "Hardcore", "shown": false })),
-            "{document}"
-        );
-        assert!(document.get("notice").is_none(), "{document}");
-    }
-
-    let held = harness::world("league-held");
-    let desk = harness::start(&held.0, &[]);
-    let document = desk.ask(&json!({ "address": "" }));
-    assert_eq!(document["body"], json!("choose"));
-    assert!(document.get("notice").is_none(), "{document}");
-    page.navigate(&desk.url);
-    page.cdp.until(&format!(
-        "!{chooser}.hidden && {chooser}.querySelectorAll('button').length > 0"
-    ));
-    assert_eq!(
-        page.cdp
-            .eval(&format!("{chooser}.querySelector('p').textContent")),
-        json!("Choose a league:")
-    );
-    drop(page);
-}
-
 /// The seeded world's hostile tab and its item's note, each drawn as its
 /// own characters: the tab's head, the league chosen in the bar, shows the
 /// name as written and no element of its markup; the item, picked by a
@@ -617,6 +452,11 @@ fn the_hostile_names_are_drawn_as_their_own_characters() {
     let (_scratch, _desk, mut page) = opened("hostile", &[], 1280, 720);
     // the window opens on the leagues to choose from
     page.cdp.until("!document.getElementById('choose').hidden");
+    assert_eq!(
+        page.cdp
+            .eval("document.querySelector('#choose p').textContent"),
+        "Choose a league:"
+    );
     page.cdp.click(
         "Array.from(document.querySelectorAll('#choose button')).find((b) => b.dataset.name === 'Hardcore' && b.dataset.realm === 'pc')",
     );
@@ -4189,13 +4029,12 @@ fn draws_login(page: &mut Page, body: &str) -> Value {
 /// shows Sign in, why, and nothing else to click. A click draws the
 /// login's lines, the link among them as text, a control of no kind, and
 /// the button is off while the login waits; once it is approved, the page
-/// draws the account's own document with no other act, says who signed in,
-/// and shows every control. The page of the
-/// login is never opened in this one, which stands at its own address. A
-/// window over the account with its file of prices gone shows the same,
-/// and says that; and so does one over two accounts with none named, which
-/// says it of the one whose file is gone, and whose bar then names the one
-/// that signed in, and still does once the other has signed in too.
+/// draws the account's first run with no other act and says who signed in.
+/// The page of the login is never opened in this one, which stands at its own
+/// address. A window over the account with its file of prices gone shows the
+/// same, and says that; and so does one over two accounts with none named,
+/// which says it of the one whose file is gone, and whose bar then names the
+/// one that signed in, and still does once the other has signed in too.
 #[test]
 fn sign_in_is_all_a_window_with_no_account_shows_until_an_account_signs_in() {
     let scratch = harness::scratch("signpage");
@@ -4236,30 +4075,15 @@ fn sign_in_is_all_a_window_with_no_account_shows_until_an_account_signs_in() {
     let link = login["link"].as_str().expect("a link");
     let link = link.strip_prefix("To log in, open: ").expect("its words");
     harness::approve(link, Some(NEWCOMER));
-    page.cdp.until(
-        "!document.getElementById('choose').hidden \
-         && document.getElementById('choose').getClientRects().length > 0",
-    );
+    // its first run, drawn alone (`first.rs`)
+    page.cdp
+        .until("document.getElementById('first').getClientRects().length > 0");
+    assert_eq!(page.cdp.eval(fits), true, "the leagues wrap");
     let (_, body) = reading(&desk);
     let login = draws_login(&mut page, &body);
     let ended = login["ended"].as_str().expect("its end");
     assert!(ended.contains(NEWCOMER), "{ended}");
     assert_eq!(page.cdp.eval(NAMED), NEWCOMER);
-    let document = desk.ask(&json!({ "address": "" }));
-    assert_eq!(
-        page.cdp
-            .eval("document.querySelector('#choose p').textContent"),
-        document["notice"]
-    );
-    for control in ["league", "by", "adds", "update"] {
-        assert_eq!(
-            page.cdp.eval(&format!(
-                "document.getElementById('{control}').getClientRects().length > 0"
-            )),
-            true,
-            "{control}"
-        );
-    }
     assert_eq!(page.cdp.eval("location.href.split('#')[0]"), desk.root());
 
     leave(&mut page);

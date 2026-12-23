@@ -852,7 +852,7 @@ async fn a_stopped_round_ends_cancelled_and_one_stopped_after_its_end_says_its_e
     login_in_process(&mut client, Some("alice")).await;
     let mut shown = account.refreshes().unwrap();
     shown
-        .update_to_end(Ok(("pc", "Standard")))
+        .update(Ok(("pc", "Standard")))
         .await
         .expect("the click");
     let own = |shown: &Refreshes| shown.document(&Plain).round.expect("the refresh");
@@ -1819,6 +1819,48 @@ async fn refreshes_whose_daemon_stopped_are_shown_again_once_one_goes_on_with_th
     shown.read().await;
     assert_eq!(others(&shown), [theirs, mine]);
     assert!(open(&shown), "{:?}", shown.document(&Plain));
+}
+
+/// C232: a refresh the window did not start is read to its end and never
+/// gone on with, though its policy has more to send by then: no apply but
+/// the terminal's is on the daemon's list. The window's own, which does go
+/// on, is
+/// `a_stopped_round_ends_cancelled_and_one_stopped_after_its_end_says_its_end`.
+#[tokio::test]
+async fn a_refresh_started_elsewhere_is_read_to_its_end_and_never_gone_on_with() {
+    let s = session("others-end");
+    let (_daemon, frontend, opened, mut client) = world(&s).await;
+    let account = opened.account.clone();
+    let alice = account.id().expect("her id").to_string();
+    // several sends, each 200 ms after the one before, so it is open as
+    // the window first reads; the maps' pages are what is left to send
+    let tab = |id: &str| json!({ "kind": "stash", "params": { "league": "Standard", "realm": "pc", "id": id } });
+    let tabs = ["cur1", "dump", "old1", "old2", "maps"].map(tab);
+    let jobs = json!({ "jobs": tabs });
+    let theirs = submit(&frontend, &mut client, "apply", jobs, 0, Some(&alice))
+        .await
+        .expect("the apply");
+    let mut shown = account.refreshes().unwrap();
+    shown.read().await;
+    assert_eq!(others(&shown), [theirs], "found while it was open");
+    let deadline = Instant::now() + harness::HANG;
+    while shown.document(&Plain).again.is_some() {
+        assert!(Instant::now() < deadline, "it did not end");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        shown.read().await;
+    }
+    shown.read().await;
+    let more = opened
+        .compile(Realm::Pc, "Standard", harness::now(), None)
+        .unwrap();
+    assert!(!more.actions.is_empty(), "nothing was left to go on to");
+    let applies: Vec<u64> = harness::every_job(&mut client)
+        .await
+        .iter()
+        .filter(|job| job.kind == "apply")
+        .map(|job| job.id)
+        .collect();
+    assert_eq!(applies, [theirs]);
 }
 
 /// C3 and C233: a window that watches no refresh never keeps a daemon
@@ -3276,15 +3318,7 @@ fn c147_the_printed_start_command_names_the_default_world_too() {
             "acq policy --account Alice",
         ),
         (
-            acquisition_verbs::frontend::Act::ShowPolicy { account: &alice },
-            "acq policy --account Alice",
-        ),
-        (
             acquisition_verbs::frontend::Act::FirstRead { account: &minus },
-            hyphened.as_str(),
-        ),
-        (
-            acquisition_verbs::frontend::Act::ShowPolicy { account: &minus },
             hyphened.as_str(),
         ),
     ] {
@@ -5258,4 +5292,70 @@ fn over_the_seeded_world_each_place_counts_what_its_request_matches() {
         checked > 50,
         "the table reached the world's places: {checked}"
     );
+}
+
+// ---- a new account's first league (C232, C233) ------------------------------
+
+/// C232: one job of the look-up cancelled while the others wait is said at
+/// every reading after, beside the others while they are open, though the
+/// daemon has no more to tell of it, until the next look-up. With none
+/// open, a reading contacts no daemon: one that is not running is not
+/// said.
+#[tokio::test]
+async fn a_look_up_cancelled_while_others_wait_is_said_until_the_next() {
+    let s = session("first-look-up");
+    // the login's two sends and no other: every job of the look-up waits
+    let _daemon = start_daemon_in_process_with(&s, &acqd_built(), &[("ACQ_MAX_SENDS", "2")]).await;
+    let frontend = Frontend::agent("test").expect("the scratch environment");
+    let mut client = frontend.connect().await.expect("the daemon");
+    login_in_process(&mut client, Some("alice")).await;
+    let deadline = Instant::now() + harness::HANG;
+    while halt(&mut client).await.is_none() {
+        assert!(
+            Instant::now() < deadline,
+            "the login's sends met no ceiling"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    // opened once by the owner door, as a login in a window opens it
+    let account = frontend.account(None).unwrap();
+    account.open().expect("the files");
+    let mut first = account.first_run().unwrap();
+    first.look_up(false).await;
+    let asked: Vec<_> = harness::every_job(&mut client)
+        .await
+        .into_iter()
+        .filter(|job| job.state == acquisition_protocol::job::JobState::Waiting)
+        .collect();
+    assert_eq!(asked.len(), 3, "{asked:?}");
+    let leagues = asked
+        .iter()
+        .find(|job| job.kind == "leagues")
+        .expect("the leagues' job");
+    frontend.cancel(leagues.id).await.expect("the cancel");
+
+    let said = "The look-up of your leagues was cancelled.".to_string();
+    first.read().await;
+    let doc = first.document(&Plain).expect("it stands");
+    assert_eq!((doc.faults, doc.again), (vec![said.clone()], Some(1)));
+    past_a_poll().await;
+    for _ in 0..2 {
+        first.read().await;
+        let doc = first.document(&Plain).expect("it stands");
+        assert!(doc.faults.contains(&said), "{doc:?}");
+        // the others are held by the ceiling, which a wait gives up on
+        assert_eq!((doc.faults.len(), doc.again), (3, None), "{doc:?}");
+        assert!(doc.look_up.is_some(), "{doc:?}");
+    }
+
+    drop(client);
+    stopped(&frontend).await;
+    let before = first.document(&Plain);
+    first.read().await;
+    assert_eq!(first.document(&Plain), before, "nothing was open to read");
+
+    s.set_knob("ACQ_MAX_SENDS", Some("0"));
+    first.look_up(true).await;
+    let doc = first.document(&Plain).expect("it stands");
+    assert!(!doc.faults.contains(&said), "{doc:?}");
 }

@@ -334,6 +334,18 @@ main {
    scrolls where it is taller */
 #choose { flex: 1; min-height: 0; overflow: auto; padding: 8px; overflow-wrap: anywhere; }
 #choose button { display: block; margin: 4px 0; font: inherit; }
+/* a first run stands alone but for the bar's lines: there is nothing yet
+   to choose, search or refresh */
+.first :is(#form-pane, #card-pane, #says, #list, #choose, #league, #by, #searches, #adds, #update) { display: none; }
+.first main { grid-template-columns: minmax(0, 1fr); }
+#first { flex: 1; min-height: 0; overflow: auto; padding: 16px; overflow-wrap: anywhere; }
+#first p { margin: 0 0 8px; max-width: 60ch; }
+#first p.fault { color: var(--fault-line); }
+#first button { font: inherit; padding: 6px 12px; }
+#first button.league { display: block; margin: 6px 0; text-align: left; }
+#first .name { display: block; font-weight: 600; }
+#first .has { display: block; color: var(--dim); }
+#first summary { margin: 8px 0; }
 
 /* the card: its head coloured by the item's frame, then the panel's
    blocks with a rule between two, each line coloured by its kind and

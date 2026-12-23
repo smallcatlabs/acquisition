@@ -25,7 +25,7 @@ use acquisition_verbs::leagues::{PolicyRead, PolicyState};
 use acquisition_verbs::refresh::{NOTHING_TO_DO, StoreChanges, spent_phrase};
 use acquisition_verbs::refusal::Way;
 use acquisition_verbs::{
-    Account, Apply, DaemonReport, Door, Fault, Frontend, Job, JobResult, Jobs, Kept, Opened,
+    Account, Apply, DaemonReport, Door, Fault, Frontend, Job, JobResult, Jobs, Kept, Offer, Opened,
     PersistedSummary, QuoteNote,
 };
 use serde_json::{Value, json};
@@ -1340,26 +1340,28 @@ async fn a_plan_whose_policy_revision_moved_is_refused_before_any_daemon() {
     assert!(client.is_none(), "the gate ran after a connect");
 }
 
+/// A surface that spells each value as its debug form.
+struct Debugged;
+impl acquisition_verbs::ways::Spelling for Debugged {
+    fn way(&self, way: &Way) -> Option<String> {
+        Some(format!("{way:?}"))
+    }
+    fn verb(&self, verb: &acquisition_verbs::ways::Verb) -> String {
+        format!("{verb:?}")
+    }
+    fn field(&self, field: &acquisition_verbs::ways::Field) -> Option<String> {
+        Some(format!("{field:?}"))
+    }
+    fn act(&self, act: &acquisition_verbs::ways::Act<'_>) -> String {
+        format!("{act:?}")
+    }
+}
+
 /// C42 (the cut where compiled): a plan compiled under a budget whose
 /// policy moved is refused, and the plan it offers again, in the words and
 /// as the document's offer alike, is compiled under the same budget.
 #[tokio::test]
 async fn a_budgeted_plan_whose_policy_moved_offers_its_plan_again_under_the_budget() {
-    struct Debugged;
-    impl acquisition_verbs::ways::Spelling for Debugged {
-        fn way(&self, way: &Way) -> Option<String> {
-            Some(format!("{way:?}"))
-        }
-        fn verb(&self, verb: &acquisition_verbs::ways::Verb) -> String {
-            format!("{verb:?}")
-        }
-        fn field(&self, field: &acquisition_verbs::ways::Field) -> Option<String> {
-            Some(format!("{field:?}"))
-        }
-        fn act(&self, act: &acquisition_verbs::ways::Act<'_>) -> String {
-            format!("{act:?}")
-        }
-    }
     let s = scratch();
     let opened = opened(&s.mock);
     let budget = std::num::NonZeroU64::new(1);
@@ -8010,4 +8012,171 @@ fn c167_a_padded_name_opens_by_its_trimmed_spelling() {
         saved::show(&world, "spaced").unwrap().name(),
         Some(" spaced ")
     );
+}
+
+/// pc's character list: two in Rehearsal and one with no league.
+fn rehearsing(store: &mut FactsWriter) {
+    store
+        .record(
+            &Endpoint::Characters { realm: "pc".into() },
+            &json!({}),
+            200,
+            &json!({ "characters": [
+                { "id": "c1", "name": "R1", "class": "Witch", "level": 1, "league": "Rehearsal" },
+                { "id": "c2", "name": "R2", "class": "Witch", "level": 1, "league": "Rehearsal" },
+                { "id": "c3", "name": "None", "class": "Witch", "level": 1 },
+            ] }),
+            1_000,
+        )
+        .unwrap();
+}
+
+/// [`profiled`], its files made as a login in a window makes them.
+fn signed_in(dir: &Path) -> Account {
+    let account = profiled(dir);
+    account.open().unwrap();
+    account
+}
+
+/// The stored policy's revision.
+fn policy_revision(account: &Account) -> Option<i64> {
+    let opened = account.open_read_only().unwrap();
+    PolicyRead::read(&opened.intent).unwrap().revision
+}
+
+/// C168 (a page writes intent as the verbs do): a click on a league of a
+/// first run that is over writes nothing and says why: over by facts that
+/// arrived another way, a tab listed or a character fetched, with nothing
+/// of the window's read between; or by a click before it.
+#[test]
+fn a_click_on_a_league_of_a_first_run_that_is_over_writes_nothing() {
+    let a_tab = |store: &mut FactsWriter| {
+        let tab = json!([{ "id": "s1", "name": "s1", "type": "PremiumStash", "index": 0 }]);
+        listing(store, 2_000, tab);
+    };
+    let a_character = |store: &mut FactsWriter| {
+        store
+            .record(
+                &Endpoint::Character {
+                    realm: "pc".into(),
+                    name: "R1".into(),
+                },
+                &json!({ "name": "R1" }),
+                200,
+                &json!({ "character": { "id": "c1", "name": "R1", "class": "Witch", "level": 1,
+                                        "league": "Rehearsal", "equipment": [], "inventory": [] } }),
+                2_000,
+            )
+            .unwrap();
+    };
+    let arrivals: [&dyn Fn(&mut FactsWriter); 2] = [&a_tab, &a_character];
+    for arrive in arrivals {
+        let s = scratch();
+        let account = signed_in(&s.mock);
+        let mut store = ingest(&account);
+        rehearsing(&mut store);
+        let mut first = account.first_run().unwrap();
+        let offered = first.document(&Debugged).expect("a listed character alone");
+        arrive(&mut store);
+        let refused = first
+            .keep(Realm::Pc, "Rehearsal", offered.revision)
+            .map(|_| ())
+            .expect_err("facts arrived");
+        assert!(
+            refused.to_string().contains("on this computer already"),
+            "{refused}"
+        );
+        assert_eq!(policy_revision(&account), None);
+        assert!(first.document(&Debugged).is_none());
+    }
+
+    let s = scratch();
+    let account = signed_in(&s.mock);
+    let mut first = account.first_run().unwrap();
+    assert!(first.keep(Realm::Pc, "Standard", 4).is_err());
+    assert_eq!(policy_revision(&account), None);
+    assert!(
+        first.document(&Debugged).is_some(),
+        "a stale offer ends nothing"
+    );
+    let kept = first.keep(Realm::Pc, "Standard", 0).unwrap();
+    assert!(matches!(kept, Kept::Written(_)));
+    let refused = first
+        .keep(Realm::Pc, "Hardcore", 1)
+        .map(|_| ())
+        .expect_err("a second click");
+    assert!(
+        refused
+            .to_string()
+            .contains("picked in this window already"),
+        "{refused}"
+    );
+    assert_eq!(policy_revision(&account), Some(1));
+}
+
+/// C168: a click on a league the policy names already leaves its entry as
+/// it is, narrower than all of it, and is answered with what stands.
+#[test]
+fn a_click_on_a_league_already_named_leaves_its_narrower_entry() {
+    let s = scratch();
+    let account = signed_in(&s.mock);
+    account
+        .set_policy(&policy(), Expect::Create, PolicyWrite::Replace)
+        .unwrap();
+    let mut first = account.first_run().unwrap();
+    let offered = first.document(&Debugged).expect("it stands").revision;
+    let Kept::Stood(stood) = first.keep(Realm::Pc, "Standard", offered).unwrap() else {
+        panic!("a league the policy names was written");
+    };
+    assert_eq!(stood.stands.revision, 1);
+    assert_eq!(policy_revision(&account), Some(1), "nothing was written");
+}
+
+/// C232: a first run offers each league a character of the player's is in,
+/// one GGG's list does not name too, and folds the other listed leagues
+/// away; with no character known those are offered as they are.
+#[test]
+fn a_first_run_offers_the_leagues_of_the_players_characters() {
+    let s = scratch();
+    let account = signed_in(&s.mock);
+    let mut store = ingest(&account);
+    let mut first = account.first_run().unwrap();
+    let names = |offers: &[Offer]| -> Vec<(Realm, String)> {
+        offers.iter().map(|o| (o.realm, o.league.clone())).collect()
+    };
+    let bare = first.document(&Debugged).expect("it stands");
+    assert!(
+        bare.leagues.is_empty() && bare.look_up.is_some(),
+        "{bare:?}"
+    );
+
+    store
+        .record(
+            &Endpoint::Leagues,
+            &json!({}),
+            200,
+            &json!({ "leagues": [
+                { "id": "Standard", "realm": "pc", "startAt": "2013-01-23T21:00:00Z" },
+                { "id": "Mirage", "realm": "pc", "startAt": "2026-11-02T20:00:00Z" },
+            ] }),
+            1_000,
+        )
+        .unwrap();
+    let listed = first.document(&Debugged).expect("it stands");
+    let two = [
+        (Realm::Pc, "Mirage".to_string()),
+        (Realm::Pc, "Standard".to_string()),
+    ];
+    assert_eq!(names(&listed.leagues), two);
+    assert!(listed.more.is_empty(), "{listed:?}");
+
+    rehearsing(&mut store);
+    let theirs = first.document(&Debugged).expect("it stands");
+    assert_eq!(
+        names(&theirs.leagues),
+        [(Realm::Pc, "Rehearsal".to_string())],
+        "a league GGG's list does not name"
+    );
+    assert_eq!(theirs.leagues[0].has, "2 characters: R1, R2");
+    assert_eq!(names(&theirs.more), two);
 }

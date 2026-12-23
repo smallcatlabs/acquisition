@@ -142,7 +142,7 @@ what fails if it breaks, and says where nothing does yet.
 | `acquisition-window` | a resident window's rules: its state and address, its form and columns as tables, what it keeps, and the document a page draws; no listener and no page (C208) | `decisions/frontends.md` |
 | `acquisition-cli` (`acq`) | clap and rendering; generated help `CLI-REFERENCE.md` | `decisions/frontends.md` |
 | `acquisition-mcp` (`acq-mcp`) | the stdio MCP frontend, sharing semantics through plan and search; generated tools `MCP-REFERENCE.md` | `decisions/frontends.md` |
-| `acquisition-desktop` (`acq-desktop`) | the desktop window: one account read-only, the window's rules served on the listener as one page that draws them, and its launch in a browser's app window | `decisions/frontends.md` |
+| `acquisition-desktop` (`acq-desktop`) | the desktop window: one account, read-only but for a first league kept, the window's rules served on the listener as one page that draws them, and its launch in a browser's app window | `decisions/frontends.md` |
 
 Before changing a file, read your brief or issue and what it names,
 the module doc, and the rulings the file and its tests cite:

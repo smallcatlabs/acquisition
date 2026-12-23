@@ -23,6 +23,9 @@
         the variables set here that would redirect a live run, a name a
         line: the live drivers refuse one, and clear nothing for it
 
+The mock-session skill writes `in_world` for `run`, a shell function of
+the session's own.
+
 `run`, `env` and `leftovers` run or print nothing where the definition
 cannot be read. `login` and `approve` do not read it: they act in the
 environment they are given.

@@ -1,12 +1,12 @@
 //! The refresh a click starts (C232, a click in the desktop window is a
-//! command typed at the terminal: Update is `acq refresh --apply`, Stop
-//! its cancel; C233, the window reaches a daemon as `acq` does, at a
-//! click, unless it is from before an update), through the program's
-//! three routes with no browser. What a round says and when it ends is
-//! the verbs' (`acquisition-verbs/tests/daemon.rs` and the round's golden,
-//! `fixtures/round.txt`); what is pinned here is what the program adds:
-//! the league the window stands in, one round a window, a Stop that names
-//! the window's own job, the refusals' kind and words, and no daemon
+//! command typed at the terminal: Update is `acq refresh --apply --to-end`,
+//! Stop its cancel; C233, the window reaches a daemon as `acq` does, at a
+//! click, unless it is from before an update), through the program's three
+//! routes with no browser. What a round says and when it ends is the verbs'
+//! (`acquisition-verbs/tests/daemon.rs` and the round's golden,
+//! `fixtures/round.txt`); what is pinned here is what the program adds: the
+//! league the window stands in, one refresh of its own a window, a Stop that
+//! names the window's own job, the refusals' kind and words, and no daemon
 //! reached before a click.
 
 use std::path::{Path, PathBuf};
@@ -101,9 +101,10 @@ fn stop_daemon(base: &Path) {
 /// C232: Update in a logged-in world answers the round it submitted,
 /// open, its job named; a second click while that round is open starts
 /// nothing and answers the same round, as a terminal runs one command at
-/// a time; readings, one a request, come to the round's end, no fault,
-/// and the job succeeded in the daemon. Before the click there is no
-/// round, and one that is over reads the same end again. What a click
+/// a time; readings, one a request, come through a later round to the
+/// refresh's end, no fault, with nothing of the league left to send.
+/// Before the click there is no round, and one that is over reads the
+/// same end again. What a click
 /// before each was refused for is gone once the click is accepted. The
 /// document's keys, their order and its interval are the verbs' golden's
 /// (C122).
@@ -139,7 +140,6 @@ fn update_answers_its_round_and_readings_come_to_its_end() {
     let deadline = Instant::now() + harness::HANG;
     let end = loop {
         let said = read(&desk);
-        assert_eq!(said["job_id"], id, "{said}");
         assert!(said.get("fault").is_none(), "{said}");
         if said["open"] == false {
             break said;
@@ -148,7 +148,15 @@ fn update_answers_its_round_and_readings_come_to_its_end() {
         std::thread::sleep(Duration::from_millis(200));
     };
     assert_eq!(state(&base, id), "done");
-    assert_eq!(read(&desk), end, "a round that is over");
+    let last = end["job_id"].as_u64().expect("the last round's job");
+    assert!(last > id, "the maps' pages are a later round's: {end}");
+    assert_eq!(state(&base, last), "done");
+    let left = [
+        "refresh", "--plan", "--realm", "pc", "--league", "Standard", "--json",
+    ];
+    let left: Value = serde_json::from_str(&harness::acq(&base, &left)).expect("JSON");
+    assert_eq!(left["plan"]["logical_requests"], 0, "{left}");
+    assert_eq!(read(&desk), end, "a refresh that is over");
 }
 
 /// C232 (a click has the command's words) and C116: a click is refused,
@@ -333,7 +341,9 @@ fn a_refresh_whose_daemon_stopped_names_the_button_and_no_command() {
 /// reaches no daemon, and none appears in its world. What it does say is
 /// that a basis moved (C16, the one feed line): each reading says the
 /// basis an ask answers, and another once a response lands by another
-/// handle, which the next ask then answers.
+/// handle, which the next ask then answers. The same of a window over an
+/// account that signed in before with nothing fetched, whose first run
+/// offers a look-up and does none.
 #[test]
 fn a_window_never_clicked_reaches_no_daemon() {
     let scratch = harness::scratch("unclick");
@@ -366,6 +376,11 @@ fn a_window_never_clicked_reaches_no_daemon() {
         ("update/stop", r#"{"job_id": "1"}"#),
         ("update/stop", "not json"),
         ("update/dismiss", "{}"),
+        ("keep", r#"{"realm": "pc", "league": "Standard"}"#),
+        (
+            "keep",
+            r#"{"realm": "pc", "league": "Standard", "revision": 0, "account": "bob"}"#,
+        ),
     ] {
         let (status, said) = answer(desk.post(route, body));
         assert_eq!(
@@ -375,6 +390,25 @@ fn a_window_never_clicked_reaches_no_daemon() {
         );
     }
     assert_eq!(read(&desk), stopped.1);
+    assert!(harness::no_daemon_appeared(&base), "a daemon appeared");
+
+    let scratch = harness::scratch("unclicked");
+    let base = scratch.0.clone();
+    let daemon = harness::daemon(&base, &[]);
+    harness::login(&harness::acq_exe(), &base, Some("alice"), &[]);
+    // a terminal's first `acq policy` makes the account's files
+    harness::acq(&base, &["policy"]);
+    stop_daemon(&base);
+    drop(daemon);
+    let desk = harness::start_with(harness::exe(), &base, &[]);
+    for _ in 0..3 {
+        let said: Value = serde_json::from_str(&desk.get("update").body).expect("JSON");
+        assert_eq!(said["first"]["look_up"], "Look up my leagues", "{said}");
+        assert!(said.get("again").is_none(), "{said}");
+        let document = desk.ask(&json!({ "address": "" }));
+        assert_eq!(document["body"], "choose", "{document}");
+        assert!(document["notice"].is_string(), "no league held: {document}");
+    }
     assert!(harness::no_daemon_appeared(&base), "a daemon appeared");
 }
 

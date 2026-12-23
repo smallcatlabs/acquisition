@@ -5,6 +5,7 @@
 mod harness;
 
 mod browser;
+mod first;
 mod launch;
 mod login;
 mod served;

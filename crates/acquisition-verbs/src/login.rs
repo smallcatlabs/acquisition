@@ -35,6 +35,7 @@ use serde::Serialize;
 
 use crate::AccountRow;
 use crate::fault::{Fault, Unmade, named};
+use crate::first::FirstRun;
 use crate::frontend::{Account, Act, Frontend, Opened};
 use crate::refreshes::Refreshes;
 use crate::ways::{Spelling, login_spelled, rerun_spelled};
@@ -332,12 +333,13 @@ impl NoAccount {
     }
 }
 
-/// An account opened as a window reads one (C124): its handles, and its
-/// refreshes, none yet known.
+/// An account opened as a window reads one (C124): its handles, its
+/// refreshes, none yet known, and its first run, nothing looked up.
 pub struct WindowAccount {
     pub account: Account,
     pub opened: Opened,
     pub refreshes: Refreshes,
+    pub first: FirstRun,
 }
 
 impl WindowAccount {
@@ -345,6 +347,7 @@ impl WindowAccount {
         Ok(WindowAccount {
             opened: account.open_read_only()?,
             refreshes: account.refreshes()?,
+            first: account.first_run()?,
             account,
         })
     }
@@ -514,6 +517,12 @@ impl SignIn {
     /// Whether the last login ended, and succeeded.
     pub fn succeeded(&self) -> bool {
         matches!(self.state, State::Over(End::Done { .. }))
+    }
+
+    /// Whether the last login ended, and signed in the account the window
+    /// showed as it was read, or stood in from then on.
+    pub fn signed_in_the_one_shown(&self) -> bool {
+        matches!(self.state, State::Over(End::Done { other: false, .. }))
     }
 
     /// How the last login ended, shown no more.

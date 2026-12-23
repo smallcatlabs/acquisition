@@ -2,16 +2,19 @@
 // buttons and the page's one timer (`page.rs`, each script owns one thing). Sign in is
 // the program's `acq auth`, whose link the program opens in the
 // person's own browser, never this page. Update is its `acq refresh
-// --apply` for the league the window stands in (one round a click),
-// and Stop its cancel; the program answers each, and each reading,
-// with all there is to draw: the account the window stands in
-// (`account`), null with none, and then that there is none (`nobody`);
-// the login (`login`), where there is one; the window's own round
-// (`round`) and the refreshes started elsewhere (`others`), documents
-// whose texts are the terminal's sentences; when to read again
-// (`again`); what the last click was refused for (`refused`), until
-// one is accepted or a login succeeds; and the basis the store stands
-// at (`basis`).
+// --apply --to-end` for the league the window stands in, each later
+// round begun by a reading of this page's, and Stop its cancel; the program
+// answers each, and each reading, with all there is to draw: the account the
+// window stands in (`account`), null with none, and then that there is none
+// (`nobody`); the login (`login`), where there is one; the window's own round
+// (`round`) and the refreshes started elsewhere (`others`), documents whose
+// texts are the terminal's sentences; when to read again (`again`); what the
+// last click was refused for (`refused`), until one is accepted or a login
+// succeeds; that a league picked was set up before and stands as it was
+// (`stands`); the account's first run (`first`) while it has one, drawn alone
+// but for these lines; and the basis the store stands at (`basis`). A click on
+// a league of the first run sends it with the revision it was offered at, and
+// stands the window in the league its answer names (`league`).
 //
 // It decides nothing: it draws the program's last answer, which takes
 // the place of the one before it whole, and keeps nothing else. The
@@ -61,6 +64,7 @@
   const login = $('login');
   const lines = $('refresh');
   const others = $('others');
+  const first = $('first');
   // the program's last answer, and the lines each node was drawn with, as
   // text
   let said = {};
@@ -77,6 +81,7 @@
   // a person waits, that
   function draw(lost) {
     const texts = textsOf(said.round ?? {});
+    if (said.stands) texts.push(['stands', said.stands]);
     if (said.refused) texts.push(['refused', said.refused.words]);
     if (lost && (unanswered || said.again !== undefined)) texts.push(['unanswered', Asker.NOT_ANSWERING]);
     write(lines, texts);
@@ -90,7 +95,43 @@
     if (account.textContent !== name) account.textContent = name;
     document.body.classList.toggle('nobody', said.account === null);
     elsewhere(said.others ?? []);
+    pickable(said.first);
     clickable();
+  }
+
+  // the first run: its words, the leagues to pick from, the others folded,
+  // and its look-up's button; left as it stands where none of it changed
+  function pickable(run) {
+    document.body.classList.toggle('first', run !== undefined);
+    first.hidden = run === undefined;
+    const { says, faults = [], leagues = [], more, more_says: folded, look_up: look } = run ?? {};
+    const text = JSON.stringify([says, faults, leagues, more, folded, look]);
+    if (written.get(first) === text) return;
+    written.set(first, text);
+    const make = (tag, name, words) => {
+      const el = document.createElement(tag);
+      if (name) el.className = name;
+      if (words !== undefined) el.textContent = words;
+      if (tag === 'button') el.type = 'button';
+      return el;
+    };
+    const offered = (offer) => {
+      const el = make('button', 'league');
+      el.dataset.realm = offer.realm;
+      el.dataset.league = offer.league;
+      el.append(make('span', 'name', offer.name), make('span', 'has', offer.has));
+      return el;
+    };
+    const drawn = faults.map((words) => make('p', 'fault', words));
+    if (says) drawn.unshift(make('p', 'says', says));
+    drawn.push(...leagues.map(offered));
+    if (more) {
+      const rest = make('details');
+      rest.append(make('summary', null, folded), ...more.map(offered));
+      drawn.push(rest);
+    }
+    if (look) drawn.push(make('button', 'look', look));
+    first.replaceChildren(...drawn);
   }
 
   // a login's or a refresh's document's texts, with their keys
@@ -153,6 +194,7 @@
       draw(!answer);
       if (click && !answer) read();
       else timer = setTimeout(read, (said.again ?? IDLE) * 1000);
+      if (click && answer?.league) Asker.act({ league: answer.league });
       if (answer?.basis !== undefined) Asker.stands(answer.basis);
     });
   }
@@ -162,7 +204,9 @@
   function clickable() {
     button.disabled = unanswered || (!said.round?.open && !Asker.current());
     signin.disabled = unanswered || said.login?.pending === true;
-    for (const act of others.querySelectorAll('button')) act.disabled = unanswered;
+    for (const at of [others, first]) {
+      for (const act of at.querySelectorAll('button')) act.disabled = unanswered;
+    }
   }
 
   function read() {
@@ -193,6 +237,14 @@
     const job = act.parentElement.dataset.job;
     const refresh = said.others.find((one) => String(one.job_id) === job);
     click(refresh.open ? 'update/stop' : 'update/dismiss', { job_id: refresh.job_id });
+  });
+
+  first.addEventListener('click', (event) => {
+    const act = event.target.closest('button');
+    if (!act || unanswered || !said.first) return;
+    const { realm, league } = act.dataset;
+    if (league === undefined) click('first', {});
+    else click('keep', { realm, league, revision: said.first.revision });
   });
 
   Asker.watch(clickable);
