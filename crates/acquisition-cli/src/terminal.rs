@@ -267,7 +267,7 @@ pub(crate) enum Repeat {
 pub(crate) struct ParsedLine {
     options: Vec<String>,
     positionals: Vec<String>,
-    /// The command's own flag that lists every row ([`Way::Whole`]):
+    /// The command's own flag that lists every row ([`acquisition_verbs::refusal::Way::Whole`]):
     /// `--all` for the job list, `--expand` for any other.
     every: &'static str,
 }

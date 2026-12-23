@@ -8,7 +8,7 @@
 //!
 //! - a request the reader sends as printed is an offer: `offers`, each
 //!   `{request, says}`, made from a [`Way`] and spelled by the surface
-//!   ([`Surface::request`]); it always runs as printed;
+//!   ([`crate::refusal::Surface::request`]); it always runs as printed;
 //! - an act only a person may take (a login, a daemon started) is `next`,
 //!   one sentence;
 //! - a way with a hole (a policy to write, a league to name) is words,
