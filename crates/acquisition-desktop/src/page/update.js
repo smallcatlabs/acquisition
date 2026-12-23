@@ -2,12 +2,15 @@
 // buttons and the page's one timer (`page.rs`, each script owns one thing). Sign in is
 // the program's `acq auth`, whose link the program opens in the
 // person's own browser, never this page. Update is its `acq refresh
-// --apply` for the league the window stands in (one round a click),
-// and Stop its cancel; the program answers each, and each reading,
+// --apply --to-end` for the league the window stands in, and Stop its
+// cancel; the program answers each, and each reading,
 // with all there is to draw: the account the window stands in
 // (`account`), null with none, and then that there is none (`nobody`);
 // the login (`login`), where there is one; the window's own round
-// (`round`) and the refreshes started elsewhere (`others`), documents
+// (`round`), the account's first run (`first`), the leagues to pick from
+// while nothing of it was ever updated, a click on one of which sends that
+// league and the revision it was offered at and stands the window where
+// the answer says (`league`); and the refreshes started elsewhere (`others`), documents
 // whose texts are the terminal's sentences; when to read again
 // (`again`); what the last click was refused for (`refused`), until
 // one is accepted or a login succeeds; and the basis the store stands
@@ -61,6 +64,7 @@
   const login = $('login');
   const lines = $('refresh');
   const others = $('others');
+  const first = $('first');
   // the program's last answer, and the lines each node was drawn with, as
   // text
   let said = {};
@@ -90,7 +94,51 @@
     if (account.textContent !== name) account.textContent = name;
     document.body.classList.toggle('nobody', said.account === null);
     elsewhere(said.others ?? []);
+    pickable(said.first);
     clickable();
+  }
+
+  // the first run: what it says, its leagues, the rest of them folded, and
+  // its look-up; left as it stands where nothing of it changed
+  function pickable(run) {
+    document.body.classList.toggle('first', run !== undefined);
+    const text = JSON.stringify(run ?? null);
+    if (written.get(first) === text) return;
+    written.set(first, text);
+    const make = (tag, name, words) => {
+      const el = document.createElement(tag);
+      if (name) el.className = name;
+      if (words !== undefined) el.textContent = words;
+      return el;
+    };
+    const button = (name) => {
+      const el = make('button', name);
+      el.type = 'button';
+      return el;
+    };
+    const offered = (league) => {
+      const el = button('league');
+      el.dataset.realm = league.realm;
+      el.dataset.league = league.league;
+      el.append(make('span', 'name', league.name), make('span', 'has', league.has));
+      return el;
+    };
+    const drawn = [];
+    if (run) {
+      drawn.push(make('p', null, run.says), ...(run.faults ?? []).map((words) => make('p', 'fault', words)));
+      drawn.push(...run.leagues.map(offered));
+      if (run.more) {
+        const more = make('details');
+        more.append(make('summary', null, run.more_says), ...run.more.map(offered));
+        drawn.push(more);
+      }
+      if (run.look_up) {
+        const look = button('look');
+        look.textContent = run.look_up;
+        drawn.push(look);
+      }
+    }
+    first.replaceChildren(...drawn);
   }
 
   // a login's or a refresh's document's texts, with their keys
@@ -153,6 +201,7 @@
       draw(!answer);
       if (click && !answer) read();
       else timer = setTimeout(read, (said.again ?? IDLE) * 1000);
+      if (click && answer?.league) Asker.act({ league: answer.league });
       if (answer?.basis !== undefined) Asker.stands(answer.basis);
     });
   }
@@ -163,6 +212,7 @@
     button.disabled = unanswered || (!said.round?.open && !Asker.current());
     signin.disabled = unanswered || said.login?.pending === true;
     for (const act of others.querySelectorAll('button')) act.disabled = unanswered;
+    for (const act of first.querySelectorAll('button')) act.disabled = unanswered;
   }
 
   function read() {
@@ -193,6 +243,14 @@
     const job = act.parentElement.dataset.job;
     const refresh = said.others.find((one) => String(one.job_id) === job);
     click(refresh.open ? 'update/stop' : 'update/dismiss', { job_id: refresh.job_id });
+  });
+
+  first.addEventListener('click', (event) => {
+    const act = event.target.closest('button');
+    if (!act || unanswered) return;
+    const { realm, league } = act.dataset;
+    if (league === undefined) click('first', {});
+    else click('keep', { realm, league, revision: said.first.revision });
   });
 
   Asker.watch(clickable);

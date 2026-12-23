@@ -519,28 +519,6 @@ impl Frontend {
         shell.with_environment(&env, command)
     }
 
-    /// What a reader says where the store lists no league of `account`'s
-    /// items (#480): what the store holds now, what fills it in words,
-    /// and the first step as a person's act ([`Act::ShowPolicy`]), whose
-    /// answer is the account's policy as it stands or the line that
-    /// writes a first one. It prints no argument the window does not
-    /// know, only the account and its world: a league, a realm or a
-    /// policy printed here is a guess some account's policy makes false.
-    /// So it is true of an account with no policy, of one whose policy
-    /// keeps any league and was never refreshed, and of one whose fetches
-    /// found nothing a league holds.
-    pub fn no_league_held(&self, account: &Account) -> String {
-        format!(
-            "This store holds no league of items for {}. The account's sync policy \
-             names the leagues to keep, and a refresh of a league it names fetches that \
-             league's items (`acq refresh --help` says how). The first step: {}.",
-            account.username(),
-            self.act(Act::ShowPolicy {
-                account: account.selector()
-            }),
-        )
-    }
-
     /// What a no-daemon refusal's `next` says ([`Act::StartDaemon`]).
     pub(crate) fn next(&self) -> String {
         self.act(Act::StartDaemon)
@@ -582,13 +560,6 @@ impl Frontend {
                 policy_line(shell, account),
                 " (showing the account's sync policy makes each of its files that is missing)",
             ),
-            Act::ShowPolicy { account } => (
-                "",
-                "shows the account's sync policy",
-                policy_line(shell, account),
-                ", whose answer is the policy stored, which names its leagues, or where none \
-                 is stored the line that writes a first one",
-            ),
             // no account named: the reader has several, and the command
             // named alone answers with a line for each; an account
             // forgotten since leaves one, which it forgets
@@ -607,8 +578,7 @@ impl Frontend {
     }
 }
 
-/// `acq policy` as `account`, the one line [`Act::FirstRead`] and
-/// [`Act::ShowPolicy`] print, each word quoted for `shell`: the account
+/// `acq policy` as `account`, the line [`Act::FirstRead`] prints, each word quoted for `shell`: the account
 /// through [`option_words`], so a name that opens with a hyphen is the
 /// option's value and never a flag.
 fn policy_line(shell: Shell, account: &str) -> String {
@@ -671,11 +641,6 @@ pub enum Act<'a> {
     /// read the sync policy and the facts to count what is held, and needs
     /// no daemon.
     FirstRead { account: &'a Selector },
-    /// The sync policy of the account `account` names shown in this world,
-    /// the first step where its store holds no league (#480): `acq
-    /// policy`, whose answer is the policy stored or the line that writes
-    /// a first one, and which needs no daemon.
-    ShowPolicy { account: &'a Selector },
     /// C237: an account of this world forgotten, which one left to the
     /// person: `acq accounts forget`, whose refusal over several accounts
     /// lists them and prints the line that forgets each.

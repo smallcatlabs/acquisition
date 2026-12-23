@@ -96,6 +96,9 @@ pub struct Counted {
     key: (Basis, (Basis, League), String),
     spots: Vec<Spot>,
     items: usize,
+    /// Whether a fetch has filled any tab, page or character of the
+    /// league, under the query or not.
+    filled: bool,
     /// Every place of the league as a scope names it, listed under the
     /// query or not: what the list of values is asked over
     /// ([`crate::columns::Values::of`]).
@@ -126,7 +129,7 @@ pub struct Spot {
     pub own: usize,
     /// Its own and those of every place it holds: what its head counts.
     pub all: usize,
-    /// Listed, and no fetch has filled it.
+    /// Listed, and no fetch has filled it; a folder, none of its tabs.
     pub never_fetched: bool,
     /// The places it holds, in the store's order: a folder's tabs, a
     /// tab's pages.
@@ -148,6 +151,11 @@ impl Spot {
             .iter()
             .filter_map(|held| Spot::of(held, queried))
             .collect();
+        // a folder is as its tabs are, where none of them is filled
+        let never_fetched = match place.place {
+            Kind::Folder => !holds.is_empty() && holds.iter().all(|spot| spot.never_fetched),
+            _ => place.never_fetched(),
+        };
         let own = match place.place {
             Kind::Folder => 0,
             _ if queried => place.own.or(place.matched).unwrap_or(0),
@@ -162,7 +170,7 @@ impl Spot {
             place: scope_place(place),
             own,
             all: own + holds.iter().map(|spot| spot.all).sum::<usize>(),
-            never_fetched: place.never_fetched(),
+            never_fetched,
             holds,
         })
     }
@@ -199,6 +207,11 @@ fn scope_place(place: &Place) -> Option<ScopePlace> {
     })
 }
 
+/// Whether a fetch has filled `place` or one it holds.
+fn filled(place: &Place) -> bool {
+    place.fetched_at().is_some() || place.places.iter().any(filled)
+}
+
 impl Counted {
     /// The places of `listing` counted under `meant` over `corpus`: the
     /// league's two places documents asked that query
@@ -233,6 +246,7 @@ impl Counted {
             })
             .collect();
         Ok(Counted {
+            filled: places.iter().flatten().any(filled),
             key: (corpus, listing, meant).key(),
             items: spots.iter().map(|spot| spot.all).sum(),
             spots,
@@ -248,6 +262,11 @@ impl Counted {
     /// Every item counted: the top places' sum.
     pub fn items(&self) -> usize {
         self.items
+    }
+
+    /// Whether anything of the league is filled, whatever the query.
+    pub fn filled(&self) -> bool {
+        self.filled
     }
 
     /// The query counted under, as the search prints it.
@@ -658,6 +677,7 @@ mod tests {
             name: "Standard".to_string(),
         };
         Counted {
+            filled: true,
             key: (basis.clone(), (basis, league), String::new()),
             items: spots.iter().map(|s| s.all).sum(),
             every: spots.iter().flat_map(Spot::scope).collect(),

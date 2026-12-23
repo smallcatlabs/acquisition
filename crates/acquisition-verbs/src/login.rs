@@ -302,7 +302,12 @@ impl NoAccount {
             )
         };
         match self {
-            NoAccount::Empty(none) => crate::ways::fault_words(none, spelling),
+            // a player's first sight of a window: where nothing is kept is
+            // no news to them
+            NoAccount::Empty(none) => match spelling.login() {
+                Some(way) => format!("To see your items, {way}"),
+                None => crate::ways::fault_words(none, spelling),
+            },
             NoAccount::Several {
                 accounts,
                 unmade,
@@ -331,6 +336,7 @@ pub struct WindowAccount {
     pub account: Account,
     pub opened: Opened,
     pub refreshes: Refreshes,
+    pub first: crate::first::FirstRun,
 }
 
 impl WindowAccount {
@@ -338,6 +344,7 @@ impl WindowAccount {
         Ok(WindowAccount {
             opened: account.open_read_only()?,
             refreshes: account.refreshes()?,
+            first: account.first_run()?,
             account,
         })
     }

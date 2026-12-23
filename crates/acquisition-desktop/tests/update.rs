@@ -5,7 +5,7 @@
 //! three routes with no browser. What a round says and when it ends is
 //! the verbs' (`acquisition-verbs/tests/daemon.rs` and the round's golden,
 //! `fixtures/round.txt`); what is pinned here is what the program adds:
-//! the league the window stands in, one round a window, a Stop that names
+//! the league the window stands in, one refresh a window, taken to its end, a Stop that names
 //! the window's own job, the refusals' kind and words, and no daemon
 //! reached before a click.
 
@@ -101,8 +101,8 @@ fn stop_daemon(base: &Path) {
 /// C232: Update in a logged-in world answers the round it submitted,
 /// open, its job named; a second click while that round is open starts
 /// nothing and answers the same round, as a terminal runs one command at
-/// a time; readings, one a request, come to the round's end, no fault,
-/// and the job succeeded in the daemon. Before the click there is no
+/// a time; readings, one a request, come to the end of the last round,
+/// each of whose jobs succeeded in the daemon, nothing left to plan. Before the click there is no
 /// round, and one that is over reads the same end again. What a click
 /// before each was refused for is gone once the click is accepted. The
 /// document's keys, their order and its interval are the verbs' golden's
@@ -137,18 +137,32 @@ fn update_answers_its_round_and_readings_come_to_its_end() {
     assert_eq!(click(&desk), (200, started), "a second click");
 
     let deadline = Instant::now() + harness::HANG;
+    let mut jobs = std::collections::BTreeSet::from([id]);
     let end = loop {
         let said = read(&desk);
-        assert_eq!(said["job_id"], id, "{said}");
         assert!(said.get("fault").is_none(), "{said}");
+        jobs.insert(said["job_id"].as_u64().expect("the round's job"));
         if said["open"] == false {
             break said;
         }
         assert!(Instant::now() < deadline, "the round did not end: {said}");
         std::thread::sleep(Duration::from_millis(200));
     };
-    assert_eq!(state(&base, id), "done");
+    // the tabs, then the pages of the map and unique tabs they revealed
+    assert_eq!(jobs.len(), 2, "{jobs:?}");
+    assert_eq!(end["job_id"].as_u64(), jobs.last().copied(), "{end}");
+    for job in &jobs {
+        assert_eq!(state(&base, *job), "done");
+    }
+    let landed = end["landed"].as_str().expect("the landing");
+    assert!(
+        landed.ends_with("left: nothing — every covered entry is fresh"),
+        "{landed}"
+    );
     assert_eq!(read(&desk), end, "a round that is over");
+    // a Stop of its first round's job is one of this refresh
+    let stopped = stop(&desk, id);
+    assert_eq!(stopped, (200, end));
 }
 
 /// C232 (a click has the command's words) and C116: a click is refused,

@@ -118,10 +118,11 @@ that reads an account's store or submits a job need `--account`.
 out as acquisition-qt lays them out: the search form, the items listed
 by tab or by item, and the picked item's card. It reads what has been
 fetched into the store on this computer, and writes to it only the
-files a login needs. Its Update button is `acq refresh --apply` for the
-league on screen: the account's sync policy compiled and applied, one
-refresh a click, its progress and its end said under the bar in the
-terminal's words, with Stop to cancel it. A click starts a refresh, and
+files a login needs and the first league you pick. Its Update button is
+`acq refresh --apply --to-end` for the league on screen: the account's
+sync policy compiled and applied until nothing is left to fetch, its
+progress and its end said under the bar in the terminal's words, with
+Stop to cancel it. A click starts a refresh, and
 the daemon where none runs, as `acq` does.
 
 Its Sign in button is `acq auth`: it asks your system to open GGG's
@@ -144,15 +145,17 @@ shows is open; one that begins and ends between two looks shows only as
 changes in the list. Its report stays until you dismiss it or an Update
 is accepted. The window contacts the daemon at those times and while a
 login waits, and at no other, so it never keeps an unused daemon
-running. Closing the window stops no refresh.
+running. Closing the window stops no request already
+planned, but nothing they reveal is fetched until the next Update.
 
 The list redraws by itself within seconds of the store changing,
 whoever changed it: it stays scrolled where you left it, though items
 that come or go above move the rows you see, and your pick stays while
-the item is still in the league. The window does not set a sync policy,
-price or render the shop; `acq` does. Refresh a league from the
-terminal first: where the store holds no league, the window says so and
-gives the command that shows the account's sync policy, the first step.
+the item is still in the league. A new account needs no terminal: after
+Sign in the window looks up your leagues and characters (`acq leagues`,
+`acq characters`) and offers the leagues, and a click on one keeps all of
+it (`acq policy keep`) and fetches it. Beyond that first league the
+window does not set a sync policy, price or render the shop; `acq` does.
 A window left open across an update of Acquisition says to close it and
 open it again before it reaches a daemon.
 
@@ -246,8 +249,10 @@ acq set-priority <id> <n>   # change priority
 
 # keeping a league fresh: a policy, then a plan you read before it runs
 acq policy [show]   # the sync policy in words, its revision and its JSON; each realm's leagues on disk, named or not
+acq policy keep --realm R --league L [--if-revision N]   # add one league to the policy, every tab and character of it, beside the leagues it names already
 acq policy set '<json>'|-|@FILE [--if-revision N] [--replace]   # {"version":3,"realms":{"pc":{"leagues":{…}}}}: a realm is written whole, so name every league it keeps; realms not named are kept; prints what is now stored in words
 acq refresh --plan [--realm R] [--league L] [--max-requests N] [--expand] [--json]   # compile offline, likeliest changed first; a budget keeps the first N and says how many it left out; a running daemon adds its quote; --json the plan document, its envelope under `plan`
+acq refresh --apply --to-end [--realm R] [--league L]   # plan and apply again as each apply lands, until nothing is left that this command has not sent
 acq refresh --apply[=plan.json] [--max-requests N]   # fetch exactly the plan: compiled now, or a file holding what `--plan --json` prints or its `plan` alone; a budget cuts the plan compiled now, never a file; ends on what a new plan would still fetch
 
 # pricing and the shop: offline, no daemon

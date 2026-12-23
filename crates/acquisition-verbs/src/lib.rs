@@ -84,6 +84,7 @@ pub mod ways;
 pub mod words;
 
 pub use acquisition_plan::place::Asks;
+pub use acquisition_plan::pricing::Expect;
 pub use characters::Characters;
 pub use daemon::{DaemonReport, PersistedSummary};
 pub use diagnose::{Diagnosis, Redactions, Tails};

@@ -1,5 +1,5 @@
 == opened over no account ==
-no account is listed in <store> (provider mock) — click Sign in
+To see your items, click Sign in
 == opened over an account with no file of prices ==
 the prices and the sync policy of alice were not found in this store. If you have a backup of them, put it back before signing in: signing in as alice starts them empty; click Sign in to do that
 == opened over several accounts ==

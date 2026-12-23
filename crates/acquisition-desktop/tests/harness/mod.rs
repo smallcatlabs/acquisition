@@ -250,26 +250,6 @@ pub fn handed(base: &Path) -> Vec<String> {
     said.lines().map(str::to_string).collect()
 }
 
-/// A whole line the window prints for a person to run, as they paste it
-/// into a POSIX shell (`sh -c`, the line as written), with the `acq` this
-/// build wrote beside the program first on the path, under the isolation
-/// of `base` (the world at `base/store`): the line may set variables
-/// before `acq` (C156). The CLI's harness holds the other shells' runners;
-/// the window's lines are printed for POSIX where a test declares it.
-pub fn printed_posix(base: &Path, line: &str) -> Command {
-    let bin = sibling(exe(), "acq");
-    let bin = bin.parent().expect("acq has a directory");
-    let path = std::env::join_paths(std::iter::once(bin.to_path_buf()).chain(
-        std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()),
-    ))
-    .expect("joining PATH");
-    let mut cmd = Command::new("sh");
-    cmd.arg("-c").arg(line);
-    isolate(&mut cmd, base);
-    cmd.env("PATH", path);
-    cmd
-}
-
 /// `acq-desktop` running `--no-window`, the test owning its process: the
 /// URL it printed first on stdout, and the address and token read from
 /// it.

@@ -260,7 +260,8 @@ pub struct Drawn {
     /// each line or stat group of the form that holds a text or a stat
     /// and is not run, by the label the form draws it under and with what
     /// it is told, so a list drawn without it says so; then, where the
-    /// list holds no item, that no item matches.
+    /// list holds no item, that no item matches, or that the league's
+    /// tabs and characters are not filled yet.
     /// Empty for a list that is the whole answer and holds an item.
     pub says: Vec<String>,
     pub list: List,

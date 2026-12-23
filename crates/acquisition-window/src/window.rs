@@ -213,7 +213,7 @@ impl Window {
             }),
             (Some(_), Ok(_), Some(listed)) => {
                 let mut drawn = listed.drawn(&state, ask.rows, reveal, now)?;
-                drawn.says = says(&drawn_form, drawn.items);
+                drawn.says = says(&drawn_form, drawn.items, listed.counted.filled());
                 Body::Drawn(Box::new(drawn))
             }
             (Some(_), Ok(_), None) => Body::Choose,
@@ -634,8 +634,9 @@ fn choices(held: &[League], shown: Option<&League>) -> Vec<LeagueChoice> {
 /// each line that holds a text, and each stat group a person added or a
 /// stat of one whose group runs, that the search does not run it, by the
 /// label the form draws it under and with what it is told; then, where
-/// the list holds no item (`items`), that no item matches.
-fn says(drawn: &[FormGroup], items: usize) -> Vec<String> {
+/// the list holds no item (`items`), that no item matches, or, where
+/// nothing of the league is filled yet (`filled`), that.
+fn says(drawn: &[FormGroup], items: usize, filled: bool) -> Vec<String> {
     let not_run = |label: &str, told: &Told| {
         let words = told.words.join(" ");
         match words.is_empty() {
@@ -675,10 +676,17 @@ fn says(drawn: &[FormGroup], items: usize) -> Vec<String> {
         }
     }
     if items == 0 {
-        says.push(NO_MATCH.to_string());
+        says.push(match filled {
+            true => NO_MATCH.to_string(),
+            false => NOT_UPDATED.to_string(),
+        });
     }
     says
 }
+
+/// What a list says where no tab and no character of the league is filled:
+/// a search has nothing to match yet.
+pub const NOT_UPDATED: &str = "Nothing in this league has been updated yet.";
 
 /// What a list that holds no item says.
 pub const NO_MATCH: &str = "No item matches this search.";

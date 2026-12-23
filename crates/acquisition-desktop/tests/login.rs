@@ -134,10 +134,7 @@ fn a_window_with_no_account_opens_on_sign_in_and_stands_in_the_one_that_signed_i
     );
     assert!(nobody.get("login").is_none(), "{nobody}");
     let words = nobody["nobody"].as_str().expect("why, and the way");
-    assert!(
-        words.starts_with("no account is listed in ") && words.ends_with(" \u{2014} click Sign in"),
-        "{words}"
-    );
+    assert_eq!(words, "To see your items, click Sign in");
     let unasked = desk.post_ask(&ask);
     assert_eq!((unasked.status, unasked.body.as_str()), (204, ""));
     let click = answer(

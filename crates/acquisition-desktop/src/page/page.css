@@ -322,6 +322,9 @@ main {
 .row.place .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .row.place .count { color: var(--dim); font-weight: normal; }
 .row.place.never .name { color: var(--dim); }
+/* its words beside its name, in view however narrow the list is */
+.row.place.never .name { flex: 0 1 auto; }
+.row.place.never .count { margin-left: 8px; font-style: italic; }
 .row.picked { background: var(--pick); }
 .refused #body { opacity: 0.45; }
 .row.item[data-rarity="Magic"] .cell:first-child { color: #3b5bdb; }
@@ -332,6 +335,28 @@ main {
    scrolls where it is taller */
 #choose { flex: 1; min-height: 0; overflow: auto; padding: 8px; overflow-wrap: anywhere; }
 #choose button { display: block; margin: 4px 0; font: inherit; }
+
+/* a first run stands in the chooser's place, alone but for the bar: there
+   is nothing yet to search, lay out or refresh */
+#first { display: none; }
+.first #choose { display: none; }
+.first #choose:not([hidden]) ~ #first {
+  display: block;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 16px;
+  overflow-wrap: anywhere;
+}
+.first:has(#choose:not([hidden])) :is(#form-pane, #card-pane, #league, #by, #searches, #adds, #update, #status) { display: none; }
+.first:has(#choose:not([hidden])) main { grid-template-columns: minmax(0, 1fr); }
+#first p { margin: 0 0 8px; max-width: 60ch; }
+#first p.fault { color: var(--fault-line); }
+#first button { font: inherit; padding: 6px 12px; }
+#first button.league { display: block; margin: 6px 0; text-align: left; }
+#first button.league .name { display: block; font-weight: 600; }
+#first button.league .has { display: block; color: var(--dim); }
+#first summary { margin: 8px 0; }
 
 /* the card: its head coloured by the item's frame, then the panel's
    blocks with a rule between two, each line coloured by its kind and

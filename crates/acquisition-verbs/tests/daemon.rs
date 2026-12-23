@@ -2902,15 +2902,7 @@ fn c147_the_printed_start_command_names_the_default_world_too() {
             "acq policy --account Alice",
         ),
         (
-            acquisition_verbs::frontend::Act::ShowPolicy { account: &alice },
-            "acq policy --account Alice",
-        ),
-        (
             acquisition_verbs::frontend::Act::FirstRead { account: &minus },
-            hyphened.as_str(),
-        ),
-        (
-            acquisition_verbs::frontend::Act::ShowPolicy { account: &minus },
             hyphened.as_str(),
         ),
     ] {
