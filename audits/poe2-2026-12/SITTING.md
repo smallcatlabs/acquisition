@@ -13,8 +13,9 @@ what the site is, before any search is composed from rows.
    The PoE2 site needs its own words in those two rows, by a commit
    that says why (the file's rule), and `decisions/trade.md`'s "Not
    doing" line on PoE2 trade is lifted or kept.
-2. You sign in and sit. About twenty minutes: four files to save, the
-   page to save, and nine searches by hand. No tool opens anything.
+2. You sign in and sit: four files to save, the page to save, and
+   nine searches by hand. My guess is under half an hour; nothing here
+   measured it. No tool opens anything.
 
 ## Part 1. What the site is (four files and a page)
 
@@ -41,19 +42,22 @@ carry; the private list of which item to type for each is
 | # | Search | Question |
 | --- | --- | --- |
 | p1 | A unique you own, by name | The address and the query's shape; the status choices; how the listed item's body differs from the API's (keys only) |
-| p2 | Your own account as seller | Does anything of yours show, and from where? How does an item come to be listed in PoE2: a public tab with a note, a tab's name, or a price set in game with no note at all? What does `listing` carry (price, its kind, the stash)? |
-| p3 | A one-hand mace with one element, damage per second at least 50 | Does the site add `Cold Damage` into its DPS? (The tool leaves it out today: 43.5 for a displayed 66.7.) Does it count quality as PoE1's site does? |
+| p2 | Your own account as seller | Probably nothing: everything of yours the tool holds is worn or socketed, and nothing recorded says a worn PoE2 item is listed. If something does show: from where, and how does an item come to be listed in PoE2 (a public tab with a note, a tab's name, a price set in game with no note)? What does `listing` carry? |
+| p3 | Any listed one-hand mace with one element, damage per second between 55 and 65 | Does the site add `Cold Damage` into its DPS, and does it count quality as PoE1's site does? Read the answer's own computed figures against the item's ranges and speed. (For the tool's own case the readings are 43.5 or 52.2 without the element and 66.7 or 75.4 with it, so only a bound between 52.2 and 66.7 tells them apart.) |
 | p4 | The same weapon, critical chance at least 5 | The filter's name and what it reads |
 | p5 | A shield, block at least 20 | The same, for block |
 | p6 | A piece of gear with a rune socket, by socket count | What a socket filter counts in PoE2: rune sockets alone, or a gem's too? Is there a filter by socket kind? |
-| p7 | Body armour, armour at least 100, quality left out | Whether a defence is read at the item's quality or at a maximum, as PoE1's is (the tool's `armour.q20` answers in PoE2 today on PoE1's rule, unverified) |
+| p7 | Any listed body armour of low quality, with an armour bound just above what it displays | Whether a defence is read at the item's quality or at a maximum, as PoE1's is (the tool's `armour.q20` answers in PoE2 today on PoE1's rule, unverified). The bound must lie between the displayed value and that value at 20 %: for a piece showing 107, about 120 |
 | p8 | A ring with `+# to maximum Life` at least 30, as an explicit stat, and again as a rune's line | Whether a rune's line counts under the explicit id, and whether a rune's conditional (bonded) line counts at all |
 | p9 | A skill gem and a support gem, by category and level | The gem categories, and what of a gem the site can be asked |
 
-Each search has its control built in: it is asked for a thing you own
-and can see. A search that finds nothing has found nothing about the
-site until the same search with one bound loosened finds something
-(the skill's rule).
+The site answers with other sellers' items, so each search is read
+from what it returns: a listed item's own ranges, speed and quality
+against the figure the site computed or the bound it passed. A search
+that finds nothing has found nothing about the site until the same
+search with one bound loosened finds something (the skill's rule).
+These were written without sight of the site; the first page of Part 1
+may show that a search here has no filter to ask it with.
 
 ## What the answers become
 

@@ -7,43 +7,48 @@ Seen with the programs kept at `1149a1881`, over your real store read
 with no daemon (8 PoE2 characters, 156 items, downloaded 2026-12-22),
 and in mock worlds. Code read at `99f139264` (`main` with `acq web`
 removed). Method: six Opus readers, one question set each, none seeing
-another's work; my synthesis; one challenger told to break it. Each
-number below sits beside its command. Scripts and outputs are on disk
-under `runs/overnight-2026-12-22/poe2/<reader>/` (ignored by git: they
-hold your characters); the two reports that hold nothing private are
+another's work; my synthesis; one challenger told to break it, whose
+report changed about a third of this text (the foot says what). Each
+number sits beside its command. Scripts and outputs are on disk under
+`runs/overnight-2026-12-22/poe2/<reader>/` (ignored by git: they hold
+your characters); the two reports that hold nothing private are
 `readers/gt-diff.md` and `readers/cpp-poe2.md` here.
+
+One premise of my brief was wrong, and tonight's issues repeat it:
+this is not the first real PoE2 data here. Five PoE2 characters were
+fetched on 2026-09-02 (`RUN-LEDGER.md`) and a November seat counted 98
+PoE2 items in a copy of your store. It is the first since the launch
+and since GGG's format change of 12-18.
 
 ## In short
 
-1. **For PoE2, GGG gives a tool the character and nothing else**: what
-   it wears, its skill gems with their supports, its passives. No
-   stash, no backpack, no league list. Eight characters arrive in 11
-   seconds.
-2. **This tool reads all of that without a fault, and is honest
-   about most of what it cannot say.** All 156 items derive, none with
-   anything reported unread. Class, category, totals and the trade
-   site's view are "undecided", with the reason, on every item.
-3. **It is wrong without saying so in a few places, and most have
-   one root.** Damage per second on 2 of 4 weapons, critical chance
-   on 14 items, block on 2, a trade search called "exact", a PoE1
-   currency taken on a PoE2 item: each comes from PoE1 knowledge that
-   does not say which game it is for. And in the window, "No item
-   matches" where the search could not decide.
-4. **The framing: PoE2 is a second game and the code has a realm.**
-   Where a table names its realms the tool is honest; where it does
-   not, it is silently PoE1's. Twelve tables ship; five name their
-   realms.
-5. **Your own C++ app shipped PoE2, characters only, a few hours ago**
-   (v0.19.0). It is the window for a PoE2 player today. What only this
-   workspace can be is the same characters for a player's agent, and
-   the tool that is ready the day GGG serves PoE2 stashes.
-6. **The wait was put on the wrong event.** Everything PoE2 is parked
-   behind "GGG documents a stash endpoint". Only the route needs that.
-   The names, the class, the leagues, the form, the currencies and a
-   true mock need bodies you now hold and one sitting of yours.
-7. **The branch prepared for that day has rotted in a dangerous way**:
-   its checklist's commands would now talk to the mock and look like a
-   pass.
+1. **For PoE2, GGG gives a tool the character**: what it wears, its
+   skill gems with their supports, its passives. No stash and no
+   backpack. Eight characters arrive in 11 seconds.
+2. **This tool takes all of that in, and is honest about most of what
+   it cannot say.** All 156 items derive and every mod line is read.
+   Class, category, totals and the trade site's view are "undecided",
+   with the reason, on every item.
+3. **It is wrong without saying so in a dozen places, from two
+   roots.** PoE1 knowledge that never says which game it is for (a
+   price in PoE1 currency, a trade search called "exact", the quality
+   rule, the league list). And words GGG changed that the tool did not
+   recognise and did not report (damage per second, critical chance,
+   block, a granted skill, a gem's own text).
+4. **You have already ruled most of this, in the other repository.**
+   On 12-07: the game is derived from the realm by one function. On
+   12-14: character support goes ahead without waiting for stashes,
+   "because it might be months". Your C++ app shipped exactly that a
+   few hours ago (v0.19.0). None of it has reached this workspace,
+   where PoE2 is still parked behind the stash route.
+5. **Only the route needs GGG.** The names, the class, the leagues,
+   the form, the currencies and a true mock need bodies you have held
+   since September and one sitting of yours.
+6. **GGG documents one PoE2 endpoint this tool has never asked**: the
+   account's league list. One request, yours to allow, and the
+   cheapest rehearsal of the stash day there is.
+7. **The branch prepared for the stash day has rotted**: in a signed-in
+   mock world its checklist's commands would now pass against the mock.
 
 ## 1. What GGG gives, and what is not written here
 
@@ -54,82 +59,99 @@ characters, under `character-list-request-limit-poe2`
 (`2:10:60,5:300:300`) and `character-request-limit-poe2`
 (`5:10:60,30:300:300`), rule `Account`, HEADs uncounted. The 8
 characters took 11.4 s, about 10 s of it one wait after the fifth GET
-filled the ten-second window. No league endpoint was asked for PoE2,
-by this tool or ever by either project.
+filled the ten-second window. The limit is 30 characters in five
+minutes, so a larger account waits.
 
 **What the bodies show** (`python3 -I items/q3.py`, `q45.py`,
 `lead/claims_counts.py`): still `equipment`, `jewels`, `skills`, no
 `inventory`, on 8 of 8. `metadata.version` is `1.0.0c` (our ledger says
-`4.5.4f`, September's). Two characters' `class` ends in a digit
-(`Witch3`, `Warrior1`). 33 passive overrides on 5 characters.
+`4.5.4f`, September's). Two characters' `class` ends in a digit. 33
+passive overrides on 5 characters.
 
-**The two ledgers.** Your brief had the C++ file as a copy that
-drifted. It is not, by your own ruling there: on 2026-12-02 the C++
-repository recorded that each app keeps its own ledger
-(`acquisition-qt@dff58224`, its ADR 0003). This repository's
-`AGENTS.md` and live-run skill still say "`acquisition-qt` takes
-copies, never the reverse". Nothing was renumbered: N1 to N46 and T1
-to T34 are the same claims on both sides, and each side then counted on
-alone, so N47 to N60 are different claims in the two files
-(`python3 -I gt-diff/claims.py`: ours 62 N-claims and 53 T; theirs 60
-and 35 at `ff21bc4f`).
+**What GGG's reference says, as your C++ session read it on
+2026-12-13** (its issue 492, which I read; nobody here opened GGG's
+page):
+
+| Endpoint | For `poe2` | Asked by either app |
+| --- | --- | --- |
+| The account's characters | yes | yes, both |
+| The account's stashes | no: headed "(PoE1 only)" | never |
+| The account's league list, `/account/leagues/poe2` | yes: "realm can either be xbox, sony, or poe2"; its 3.30.0 changelog says the PoE2 form "is now correctly documented as enabled" | **never** |
+| The public league list | yes, with a scope neither app holds | once, with no login: it answered PoE1's leagues |
+
+This workspace's realm table still says the account's leagues are
+"PoE1 only" (`crates/acquisition-protocol/src/realm.rs`, its module
+doc, and C59). So the tool's belief that PoE2 has no league list rests
+on a reading older than GGG's correction. What is observed: the
+unsuffixed list answered 16 leagues, all PoE1's, while you hold 8 PoE2
+characters in 2 leagues (`acq leagues --stored --expand --json`).
+
+**The two ledgers.** My brief had the C++ file as a copy that drifted.
+By your ruling there it is not: on 2026-12-02 the C++ repository
+recorded that each app keeps its own (`acquisition-qt@dff58224`, its
+ADR 0003). This repository's `AGENTS.md` and live-run skill still say
+"`acquisition-qt` takes copies, never the reverse". Nothing was
+renumbered: N1 to N46 and T1 to T34 are the same claims on both sides,
+and each side then counted on alone, so N47 to N60 are different
+claims in the two files (`python3 -I gt-diff/claims.py`: ours 62
+N-claims and 53 T; theirs 60 and 35 at `ff21bc4f`).
 
 Ours lacks 13 of theirs. Nine are PoE2 after the launch, from one
-capture of 2026-12-13 on your account; your download of last night
-re-observes eight of them in our own store, after the format change of
-12-18 (the ninth is your own statement that the launch changed
-nothing). `CLAIMS.md` drafts twelve claims and eight amendments
-in our file's form, ours as the observation and theirs as the second
-sample, and says what a merge takes: no renumbering (36 files here and
-16 there cite N47 and up), every citation across the two names its
-repository, and one sentence of `AGENTS.md` changed on your word.
-Nothing checks the ledger: `docs/design` is outside `docs-check`.
+capture of 2026-12-13 on your account. Last night's download sees six
+of them again in our own store, reads two differently (the version is
+now `1.0.0c`; no passive override is `null` any more), and the ninth
+is your own statement that the launch changed nothing. `CLAIMS.md`
+drafts twelve claims and six amendments in our file's form, ours as
+the observation and theirs as the second sample, and says what a merge
+takes: no renumbering (36 files here and 16 there cite N47 and up),
+every citation across the two names its repository, and one sentence
+of `AGENTS.md` changed on your word. Nothing checks the ledger:
+`docs/design` is outside `docs-check`.
 
-Three facts in it a PoE2 design leans on:
-
-- **A PoE2 item names its own class.** The first property of every
-  item that is neither gem nor rune has type 109, no value, and the
-  class as its name: 84 of 84 (`items/q45.py`). The search research
-  recorded this in September (`search/DIGEST.md`, S9), and nothing
-  reads it.
-- **An account's PoE2 leagues are known from its characters alone.**
-  GGG's league list for the account came back with 16 leagues, all
-  PoE1's, while you hold 8 PoE2 characters in 2 leagues
-  (`acq leagues --stored --expand --json`). The public list asked for
-  PoE2 answers PoE1's leagues (theirs, N57).
-- **Whether GGG serves PoE2 stashes is unasked.** The C++ records say
-  it two ways (its issue 492: the stash endpoints are headed "PoE1
-  only"; a comment in its source: the reference lists `poe2`). Nobody
-  has sent one, and C59 forbids sending a shape nobody has seen.
+One fact in it a design can lean on: **a PoE2 item names its own
+class.** The first property of every worn item has type 109, no value,
+and the class as its name: 84 of 84, both uniques among them, and none
+of 21,292 PoE1 items (`items/q45.py`; recounted by the challenger).
+The search research recorded this in September (`search/DIGEST.md`,
+S9) and nothing reads it. Its limits: the 72 gems and runes carry no
+such property and need the frame and the `support` flag; GGG's words
+(`Ring`, `Flask`) are not the class table's (`Rings`, `Life Flasks`),
+so they need a mapping or `class=Rings` becomes a new silent miss; and
+everything seen is level 33 or lower. Your C++ app chose PoE2's game
+data export instead, and guards against the one time it was published
+with its translations empty.
 
 ## 2. What the tool makes of real PoE2 items
 
 All counts are over your 156 items (66 gems, 84 worn items, 6 runes;
 `items/REPORT.md`, `form/REPORT.md`). A control of 1,859 of your PoE1
-items read with the same script left nothing unread either, so "PoE2
-reads worse" is true of class and category and not of lines.
+items read with the same script left nothing reported unread either,
+so "PoE2 reads worse" is true of class and category, not of mod lines.
 
 | A player asks | PoE1 | PoE2 today |
 | --- | --- | --- |
 | Which leagues am I in? | listed | not listed: 0 of 16; the name is typed by hand |
-| Download my things | tabs and characters | characters: 11 sends, 11 s |
-| Find by name, rarity, base, words of a mod, a mod's number, level | works | works: all 314 lines read, 295 with numbers; markup on 63 % of them reduced; rune and bonded lines read with no change |
+| Download my things | tabs and characters | characters: 11 sends, 11 s for 8 |
+| Find by name, rarity, base, words of a mod, a mod's number, level | works | works: all 314 lines read, 295 with numbers; markup on 63 % of them reduced; rune lines read with no change |
 | Item category, class | works | terminal: undecided on 156, says why. Window: "No item matches this search" (#641) |
 | Total life, total resistance | works | undecided on 156, says why |
-| Damage per second | works | **wrong on 2 of 4 weapons**: 43.5 for a displayed 66.7; 9.8 for 25.2 |
+| Damage per second | works | **wrong on 2 of 4 weapons**: 43.5 where the item's own ranges and speed give 66.7; 9.8 for 25.2. The window's filter, at 20 % quality: 52.2 for 75.4, 11.9 for 27.3 |
 | Critical chance, block | works | **"lacks it"** on 14 items and 2 shields that show it (#643) |
-| Sockets and links | colours, links | counts a gem's support sockets with gear's rune sockets (35 of the 40 items found are gems); links can never match |
-| What a gem does; a skill a weapon grants | in the mod lines | not shown, not searchable (66 gems, 6 items), while `show` says nothing is unread |
+| A mod with a number | works | a rune's conditional "Bonded:" line counts as the item's own: 6 of 21 matches for life of 20 or more are the runes themselves |
+| Sockets and links | colours, links | a gem's support sockets are counted with gear's rune sockets (35 of the 40 items found are gems); links can never match |
+| What a gem does; a skill a weapon grants | in the mod lines | not shown, not searchable (66 gems, 6 items), while `show` says nothing is unread (#648) |
 | Its price | notes, tab names, by hand | by hand only, and `3 divine` is accepted on a PoE2 item (#27) |
-| The same search on the trade site | a link | refused by name; a query JSON runs as "exact, as the site reads it" on PoE1's vocabulary |
-| My character: class, level, slots, passives | not shown | not shown; the store holds all of it |
+| The same search on the trade site | a link | an address is refused by name; the same search as JSON runs as "exact, as the site reads it" (#647) |
+| My character: class, level, slots, passives | not shown | not shown; the store holds the body |
 
-**The window in a PoE2 league** (`form/shots/`, private). The chooser
-lists `Early Access (poe2)` after seven PoE1 leagues; "Path of Exile 2"
-is written nowhere. By Tab shows the characters where tabs would be,
-each with its count, and reads well. The form is PoE1's whole: 11
-groups, 90 lines. Against your items (`python3 -I form/ask.py poe2`,
-375 searches):
+**The window in a PoE2 league** (`form/shots/`, private; item art was
+blocked in the run, so nobody has yet seen a PoE2 card as a player
+will, and Update was never clicked there). The chooser lists
+`Early Access (poe2)` after seven PoE1 leagues; "Path of Exile 2" is
+written nowhere. By Tab shows the characters where tabs would be, each
+with its count, and reads well. The form is PoE1's whole: 11 groups,
+90 lines. Against your items (`python3 -I form/ask.py poe2`, 375
+searches):
 
 | Of the form's 90 lines | Lines |
 | --- | --- |
@@ -143,17 +165,20 @@ groups, 90 lines. Against your items (`python3 -I form/ask.py poe2`,
 Item Category is the form's first chooser: all 87 options leave every
 item undecided, and the window draws that as a red "No item matches
 this search." It tells a PoE2 player they own no boots. The Price
-column reads "site undecided: …" on every row (#642). The card is right
-in what it draws and leaves out the granted skill (6), gear's sockets
-and what is in them (10 and 6), and a gem's own numbers (66).
+column reads "site undecided: …" on every row (#642). Adding a stat
+offers PoE1's list: 47 of the 85 kinds of line on your PoE2 items have
+no entry. The card is right in what it draws and leaves out the
+granted skill (6), gear's sockets and what is in them (10 and 6), and
+a gem's own numbers (66).
 
-**Getting there.** For PoE2 alone, last night took five commands and
-one hand-written settings document: sign in, list the PoE2 characters,
-read the league names off them, write the policy with each name exact
-and no `tabs`, apply once per league (`prep/REPORT.md`, section 5). A
+**Getting there.** For PoE2 alone, last night took about five commands
+and one hand-written settings document: sign in, list the PoE2
+characters, read the league names off them, write the policy with each
+name exact and no `tabs`, apply once per league (`prep/REPORT.md`,
+section 5; the first three are inferred from the journal's order). A
 misspelled league draws the same note as a right one ("not among the
 leagues fetched"), since the list it is checked against holds PoE1's
-leagues only.
+leagues only (#644).
 
 ## 3. Where the code assumes PoE1
 
@@ -162,9 +187,10 @@ Found by command (`code-poe1/REPORT.md`, each row with its own).
 | Assumption | Count | Command |
 | --- | --- | --- |
 | Shipped reference tables, all PoE1's | 12 | `find crates -path '*reference*' -type f`, then `include_str!` in `src/` |
-| … that name their realms, and so say "undecided" | 5 | classes, categories, beast colours, defences, totals |
-| … that name none, and so answer as PoE1 | 7 | properties, the trade catalogue, the site's filters, two form tables, the stat list, and currency (a column, read by nothing) |
-| Places that assume a league has tabs | 10 | `git grep -n 'no tabs known\|by tab\b\|priced tab names' -- '*/src/*.rs'`, and the outputs read |
+| … with a `realms` key | 6 | classes, categories, beast colours, defences, totals, currency |
+| … whose reader asks the item's realm, and so says "undecided" | 5 | the first five; currency's column is read by nothing |
+| … with no realm at all | 6 | properties, the trade catalogue, the site's filters, two form tables, the stat list |
+| Places that assume a league has tabs | 10 | by reading the outputs; `git grep -n 'no tabs known\|priced tab names' -- '*/src/*.rs'` finds some |
 | A league defaulting to `Standard` in production code | 4 | `git grep -n 'unwrap_or("Standard")' -- crates` |
 | The one place a trade address is built | 1 | `crates/acquisition-search/src/trade.rs:402` |
 | Sentences in README and the two references false for a PoE2 player | 9 | by reading; listed in the report |
@@ -173,25 +199,21 @@ Found by command (`code-poe1/REPORT.md`, each row with its own).
 | PoE2 characters the mock plays | 1 | `crates/acquisition-daemon/src/mockggg.rs:521` |
 
 **Which mislead a PoE2 player** (a wrong thing shown as right, or a way
-on that is a dead end):
+on that is a dead end), with the root of each:
 
-1. The window's "No item matches" for an undecided search (#641).
-2. Damage per second without the element; critical chance and block
-   as "lacks it" (#643, with tonight's comment).
-3. A trade search's JSON run as "exact — every clause … as the site
-   reads it" with PoE1's words.
-4. `acq leagues` and its help ("a new league is listed here the day it
-   opens"): a PoE2 player's leagues are never there.
-5. The note "not among the leagues fetched" on every PoE2 plan, right
-   or misspelled.
-6. `acq tabs` in a PoE2 league offers two commands, and both are
-   refused. `acq shop render` says to price an item, then blocks it.
-7. `acq show` says "unread nothing" on an item whose granted skill it
-   does not show.
-8. A price in a PoE1 currency is taken on a PoE2 item.
-9. The `.q20` defences and DPS at 20 % quality answer by PoE1's site's
-   rule. Whether PoE2's works so is not known here.
-10. README: "Path of Exile 2 follows at its launch." It launched.
+| # | What | Root |
+| --- | --- | --- |
+| 1 | The window's "No item matches" for an undecided search (#641) | the window drops an honest answer |
+| 2 | Damage per second without the element; critical chance and block as "lacks it" (#643) | a word GGG changed, not recognised, not reported |
+| 3 | `show` says "unread nothing" over a granted skill and a gem's text (#648) | the same |
+| 4 | A rune's conditional line read as the item's own | the same: a new array, read as an old one |
+| 5 | A trade search's JSON run as "exact … as the site reads it" (#647) | PoE1 knowledge with no game on it |
+| 6 | A price in a PoE1 currency taken on a PoE2 item (#27) | the same; the table names its realms and nothing asks |
+| 7 | Defences and DPS "at 20 % quality" by the PoE1 site's rule | the same; whether PoE2 works so is not known here |
+| 8 | `acq leagues` ("a new league is listed here the day it opens"); the note on every PoE2 plan; a `leagues` job that names `poe2` and returns PoE1's (#644) | the same: an answer that is PoE1's and does not say so |
+| 9 | `acq tabs` offers two commands, both refused; `shop render` says to price an item, then blocks it (#645) | words that assume a stash |
+| 10 | Sockets counted across gems and gear; links | a PoE1 idea with nothing to read |
+| 11 | README: "Path of Exile 2 follows at its launch." | it launched |
 
 **Which only waste:** the form's 32 PoE1-only lines and its Map, Heist
 and Sanctum groups; "site undecided: …" on 156 of 156 rows; the list of
@@ -199,113 +221,114 @@ every PoE1 category id in each `show --json` (1,652 of 4,429 bytes);
 "no stash tabs" on every PoE2 policy line; the words "By Tab" and
 "Tab"; "(poe2)" for the game's name.
 
-**And one that misleads the builders.** The mock's PoE2 is PoE1 with a
-label: its two PoE2 routes answer under PoE1's policy names and share
-PoE1's counters, where the real ones end in `-poe2` and count apart;
-its PoE2 character has an `inventory`, which no real one has. Every
-PoE2 test rehearses a game that does not exist.
+**And one that misleads the builders** (#646). The mock's PoE2 routes
+answer under PoE1's policy names and share PoE1's counters, where the
+real ones end in `-poe2` and count apart; its PoE2 character has an
+`inventory`, which no real one has. A test or a seat in a PoE2 mock
+world rehearses a service that is not GGG's.
 
-## 4. The framing: a second game, and the code has a realm
+## 4. Two roots, and what you have already ruled
 
-GGG's API writes PoE2 as a fourth value of `realm`, beside `pc`, `xbox`
-and `sony`. The workspace copied that faithfully at the wire, and it
-was right to: C58 and C59 are why the download, the store and the
-search took PoE2 with no fault (admission, routing, pacing, storage,
-the tabs read, the search's scope and the window's places are all
-keyed by realm; `prep/REPORT.md`, section 2).
+**What went right, first.** GGG writes PoE2 as a fourth `realm`. The
+workspace copied that at the wire (C58, C59), keeps GGG's body as it
+came, and reads every array whose name ends in `Mods`. That is why
+PoE2 loaded with no fault and rune lines appeared unasked.
 
-But to a player the first three are platforms of one game and the
-fourth is another game: other items, other words on them, another
-trade site, other currencies, another way to socket, no stash. Nothing
-in the code says "game" (`git grep -n 'enum Game' -- crates` finds
-none). So each piece of PoE1 knowledge had to remember, by itself, to
-say which realms it speaks for. Five tables did, and each of them
-answers a PoE2 question "undecided: no table for realm poe2". Seven did
-not, nor did the damage rows written in the code, and every wrong
-answer the search gave tonight comes from that list (2, 3, 8 and 9 of
-the ten above). The league list is the same fault in another place: an
-answer that is PoE1's and does not say so (4 and 5). The other four
-are words that assume a stash, and the one place where an honest
-answer is lost on its way to the window (1).
+**Root one: PoE1 knowledge that does not say which game it is for.**
+To a player three realms are platforms of one game and the fourth is
+another game. Nothing in the code says "game" (`git grep -n 'enum Game'
+-- crates` finds none), so each table had to remember by itself. Five
+have a reader that asks the item's realm, and each answers a PoE2
+question "undecided: no table for realm poe2". The currency table shows
+that a column is not enough: all 42 rows name their realms, the loader
+refuses a row that names none, and `3 divine` was still accepted on a
+PoE2 item, because no reader asks.
 
-That is a rule that can be broken silently, which this project's own
-principle says to turn into structure (P4). Three shapes:
+You ruled this for the C++ app on 2026-12-07: "The game is derived
+from the realm … one function gives the game: `poe2` is Path of Exile
+2; `pc`, `sony` and `xbox` are Path of Exile 1", and no game is stored.
+The same ruling fits here. What it means in this tree is narrower than
+"add a column": a reader of PoE1 knowledge takes the item's realm and
+answers "undecided" for the other game, and the property table needs it
+per name, since ten of the twenty form lines that work in PoE2 today
+(attack speed, armour, evasion, energy shield, the attributes, quality,
+gem level) work because PoE2 shares those names.
 
-- **A. The loader refuses a table that names no realms, and a reader
-  must pass the item's realm to get a row** (recommended). Absent
-  means "undecided, no table for this game", by construction. The
-  seven gain a column; the damage rows and the property names become a
-  table's rows. The next PoE1-only table cannot ship silent.
-- **B. A `Game` beside `Realm`** (PoE1 for three realms, PoE2 for
-  one), and tables keyed by game. Truer to the player; a new word at
-  every table and in the basis line, for one extra game.
-- **C. Fix the five wrong answers one by one.** Cheapest today; the
-  sixth arrives with the next table.
+**Root two: what the tool did not recognise, it did not report.** The
+bodies held `Cold Damage`, `Critical Hit Chance`, `Block chance`,
+`grantedSkills` and `gemTabs`. The store kept them; no reader knew the
+words; and the answers were "lacks it" and "unread nothing". The
+damage names are constants in the code, which no table's column would
+have caught. This root is not about PoE2: it is what will happen in
+PoE1 the next time GGG renames a thing, as it did on 12-18. The tool
+already has the place to say it, `unread`, and an item's displayed
+property or key that no reader takes is not put there. Said there, the
+first look at real PoE2 items would have listed "Critical Hit Chance:
+14 items" on the day, where it took six readers to find.
 
-This is internal design and a session's to choose; A is the smaller
-move and can become B. It is here because it changes what "PoE2
-support" is: a page of capabilities by game where no cell says "wrong",
-which is the table of section 2 with its bold rows gone.
+Neither root alone is the honest account; the table above marks which
+is which. Both are internal design, a session's to build.
 
-**The same pattern, in the parking.** The governance study's "decided
-once" shows here in a clean form. PoE2 was decided as "the stash
-route", on 2026-11-27, and parked behind one event, GGG documenting an
-endpoint. Since then four other events happened and nothing weighed the
-park again:
-
-| Event | What waited on it | State |
-| --- | --- | --- |
-| PoE2 launched (your word, 12-12) | README: "follows at its launch" | still says so |
-| PoE2 trade is in use (I believe, from the launch) | "Not doing: PoE2 on the trade site" | not looked at |
-| GGG changed the item format, under PoE2's name (12-18) | nothing scanned GGG's changelog | you pasted it four days later |
-| The C++ app shipped PoE2 (12-23) | nothing here knows | its ledger and ours disagree on fourteen numbers |
-| Real PoE2 bodies are in a store here (12-22) | every "needs a first body" in #27 and S9's class | this note |
-
-And of what was parked, only the route needs GGG. The rest was parked
-with it by association.
+**The parking.** PoE2 was parked here as "the stash route". You weighed
+that on 12-12, against the launch: no new endpoint, so the route came
+off the road and the branch "stays as it is". That was right for the
+route. What was not looked at then, because it sat in the same park:
+the README's promise, the class GGG states (known since September),
+the trade site's "Not doing" line, the realm table's "PoE1 only" on a
+league list GGG has since corrected, and your own two rulings in the
+other repository. This is the governance study's "decided once" in a
+milder form than I first wrote: the decision was weighed again, and
+only against the event it named.
 
 ## 5. The strategy
 
 ### What Acquisition should be for a PoE2 player this month
 
-Three things are true at once. The stash is what a player opens
-Acquisition for, and nobody can give it for PoE2. Your C++ app now
-gives a PoE2 player a window over their characters, with categories
-from PoE2's own data, the price and shop menus hidden and a guide that
-says what works (`readers/cpp-poe2.md`). And nobody outside has asked:
-across that repository's 310 issues and 7 discussions, one comment by
-someone else names PoE2, from 2024. Ten players to one is the size of
-the crowd, not a count of people waiting for a viewer of worn gear.
+What is known. The stash is what a player opens Acquisition for, and
+GGG documents none for PoE2. You expect that to last ("it might be
+months") and you chose, for the C++ app, to give players their
+characters meanwhile; v0.19.0 does, with categories from PoE2's game
+data, the price and shop menus hidden, and a guide that says what
+works (`readers/cpp-poe2.md`). You put PoE2's players at ten to one.
+On record in that repository's 310 issues and 7 discussions, one
+comment by someone else names PoE2, from 2024; its forum, Discord and
+the older upstream repository were not read, so that is a floor.
 
-So this workspace should not build a second PoE2 window this month.
-It should be three things, in this order:
+What follows for this workspace, in order:
 
-1. **Honest.** Say what it is before sign-in and in the README: for
-   PoE2, your characters' worn gear and skill gems, because GGG offers
-   tools nothing else; for a window today, acquisition-qt 0.19. And
-   give no wrong answer: the list of section 3.
-2. **The character, for a player's agent.** This is what the C++ app
-   cannot be. An agent asked "what should I upgrade" needs the
-   character as a character: class and level, what is in each slot,
-   each skill with its supports and what the gem does, the passives.
-   The store already holds every one of these and no verb prints them:
-   the slot is never shown, `passives` occurs in no crate's source, a
-   gem's numbers and a granted skill are not derived. In PoE1 the unit
-   is the tab and the instrument is a search over 20,000 items. In
-   PoE2 today the unit is the character and 20 items need a sheet, not
-   a form of 90 lines.
-3. **Ready.** Below.
+1. **Honest, before anything else.** Say what it is before sign-in
+   and in the README: for PoE2, your characters' worn gear and skill
+   gems, because GGG offers tools nothing else. And give no wrong
+   answer: the eleven rows of section 3. This is one or two steps, and
+   it needs no data from anyone.
+2. **Read what GGG's body already says.** The slot an item is worn in,
+   the class it states, a gem's own text, a weapon's granted skill: all
+   are in the stored body and none is shown. With them an agent can be
+   handed a character as a character, which is this workspace's own
+   ground (the terminal and the MCP server). The limits are real: a
+   passive is a number until PoE2's tree data is held, and a class
+   reads `Witch3` until someone learns what the digit says.
+3. **Ready for the stash day.** Below.
+
+What I would not build this month is a second PoE2 window to match the
+C++ app's. That is a judgment, and the same lack of evidence cuts
+against my second point: nobody on record has asked for an agent's
+view either. If `alpha.2` goes out, its first PoE2 users are the count.
 
 ### The day GGG ships a PoE2 stash endpoint
 
 **What changes that day.** Three contacts, yours, a fresh daemon each,
 under a ceiling of three sends: the list, one tab, one page of a tab
-if there is one. Then the claims, and one row of the realm table. By
-the code that is all: admission, the route, the pacing (the policy's
+if there is one. Then the claims, and one row of the realm table. Most
+of the path is ready: admission, the route, the pacing (the policy's
 name and limits are learned from the headers), storage, the tab list,
-the search and the window's places are keyed by realm already, and the
-shared test world already stores and searches a PoE2 stash tab
-(`acquisition-client/tests/harness/seeded.rs:598`).
+the search and the window's places are keyed by realm, and the shared
+test world already stores and searches a PoE2 stash tab
+(`acquisition-client/tests/harness/seeded.rs:598`). Not ready, by
+reading (`prep/REPORT.md`, section 2): the tests that pin "a PoE2
+league has no tabs" in three crates; the words "map or unique tab";
+and two things that would be new wrong answers on the day, a tab's
+name read as a price in PoE1's currencies, and shop links.
 
 **What must wait for the first real body:** the list's shape, tab
 types, whether folders and pages exist, a stash item's place and
@@ -313,146 +336,175 @@ types, whether folders and pages exist, a stash item's place and
 anywhere a tool can read. A mock PoE2 stash written before that is a
 guess.
 
-**The branch `prep/poe2-stash` is not that readiness.** It is 1,640
-commits behind (`git rev-list --count 9df29bc6d..99f139264`); replaying
-it conflicts in 8 files (`prep/conflicts.sh`), all words or a test's
-expectation, and main has tests it never met that the change would
-break. Worse, its checklist's contact commands name no provider, and
-since C88 a build made in the tree talks to the mock: in a signed-in
-mock world the first contact would answer 204, 200 and an empty list,
-which is what a pass looks like. Its one change is one arm of one
-function. A branch cannot be held true by the gate; this one was
-prepared once and not read again.
+**The branch `prep/poe2-stash`.** Your word on 12-12 was that it
+"stays as it is". Since then: it is 1,640 commits behind
+(`git rev-list --count 9df29bc6d..99f139264`); replaying it conflicts
+in 8 files (`prep/conflicts.sh`), all words or a test's expectation;
+and its checklist's contact commands name no provider, where since C88
+a build made in the tree talks to the mock. Run as written they would
+fail for want of a login, or, in a signed-in mock world, answer 204,
+200 and an empty list: what a pass looks like. Its one change is one
+arm of one function. A branch is held true by nothing.
 
-**What could be ready before the day, each of which is also true
-today** (so none is lost if the endpoint never comes):
+**A rehearsal exists today.** The stash day's procedure is: GGG
+documents a realm on a route; one row of the realm table; one first
+contact; a claim; the mock follows. GGG documents exactly that for the
+account's league list, and this tool has never asked it. One GET with
+no HEAD (N39; the PoE1 form of the route allows 5 in 10 seconds). It would give
+PoE2 a league list, settle the realm table's stale "PoE1 only", and
+run the whole first-contact path once with nothing at stake. Its
+product value is small (a PoE2 player's leagues are on their
+characters); its value is the rehearsal.
 
-1. The wrong answers gone, by the rule of section 4.
-2. PoE2 leagues from the characters, in the list a player meets.
-3. Class from GGG's own property; the character's sheet.
-4. A mock that plays PoE2 as it is: the `-poe2` policies, no
-   `inventory`, a body cut from real ones with the names replaced.
-5. The first-contact checklist corrected and kept on `main`; the
-   branch deleted.
+**What else could be ready, each of which is also true today** (so
+none is lost if the endpoint never comes):
+
+1. The wrong answers gone, by the two rules of section 4.
+2. PoE2 leagues in the list a player meets.
+3. The class, the slot, a gem's text, a granted skill.
+4. A mock that plays PoE2 as it is (#646): a body cut from real ones
+   with the names replaced.
+5. The first-contact checklist corrected and kept on `main`.
 6. Your sitting at the PoE2 trade site (`SITTING.md`): the form, the
    categories, the currencies for #27, and whether pricing has a PoE2
    form at all.
 7. A release path that has run. The governance study counts 4,039
-   commits since the last pre-release. If the day comes before `alpha.2`, the tool
-   that is ready in code cannot reach a player.
-8. Someone watching for the day. The only notice is GGG's changelog
-   page, and the last change reached this project four days late.
+   commits since the last pre-release. If the day comes before
+   `alpha.2`, a tool ready in code cannot reach a player.
+8. Someone watching for the day. The only notice is GGG's changelog.
+   Its 12-18 change reached this workspace four days later, and your
+   C++ app three days later.
 
 ### The smallest honest thing to ship first
 
-One step, no data from anyone, no decision but the first below:
-**"PoE2 says what it is."**
+One step: **"PoE2 says what it is."**
 
 - The README's and the release notes' line (the release department
-  drafted it: characters only, since GGG offers no PoE2 stash).
+  drafted it).
 - A PoE2 league is listed where the store holds a character in it;
-  the false note goes; `acq tabs` in a PoE2 league says GGG offers no
-  stash there instead of offering two refused commands.
-- The damage rows and the two property names read PoE2's words (the
-  evidence is GGG's own bodies in your store), or say undecided.
+  the false note goes; `acq tabs` there says GGG offers no stash for
+  Path of Exile 2 (#644, #645).
+- Damage, critical chance and block read PoE2's words (the evidence is
+  GGG's own bodies in your store), or say undecided (#643).
 - The window says "undecided" where the search did (#641), and its
   Price cell holds a price or nothing (#642).
 
-Then the class and the sheet; then, after your sitting, the form.
-
-**One thing for the first-run design.** The player study's first run
-has the window look up "the account's leagues and characters" after
-sign-in. If that lookup is PoE1's alone, a PoE2-only player signs in
-and is offered sixteen PoE1 leagues that hold nothing of theirs, and
-their own are absent. If it also lists the PoE2 characters (two more
-requests), PoE2 becomes the best first run the tool has: a click, and
-every character is there in seconds, where a PoE1 stash of 300 tabs
-takes fifty minutes.
+**One thing for the first-run design.** The player study has the
+window look up "the account's leagues and characters" after sign-in.
+If that lookup is PoE1's alone, a PoE2-only player signs in and is
+offered sixteen PoE1 leagues that hold nothing of theirs, and their
+own are absent. If it also lists the PoE2 characters (two more sends,
+one of them counted), a PoE2 player's first run is short: a click, and
+eight characters in eleven seconds.
 
 ## 6. Your decisions, in asking order
 
-Recommended first in each.
+Two of these are the player note's own, with a part added; they are
+marked, so that each is asked once. Recommended first in each.
 
-1. **What does this tool tell a PoE2 player it is, this month?**
-   *Your characters' worn gear and skill gems, for you and your agent;
-   no stash until GGG offers one; for a window today, acquisition-qt*
-   (recommended), with the wrong answers of section 3 fixed or named
-   in the notes. *Nothing until its window matches the C++ app's:*
-   a second PoE2 window, for people nobody has heard from. *That PoE2
-   is not supported yet:* gives up what already works and the agent's
-   use.
-2. **After sign-in, does the tool look up a player's PoE2 characters
-   too, so their PoE2 leagues appear without typing?** *Yes, for
-   everyone* (recommended): two more small requests at sign-in, PoE1-only
-   players included, and one list of leagues with what is in each.
-   *Only after the player picks "Path of Exile 2":* nothing asked for
-   PoE1-only players; one more choice before the first item. *As now:*
-   the league's name typed from a terminal.
-3. **Should the tool show a character as a character**: class, level,
-   each slot, each skill with its supports and what it does, the
-   passives? The store holds it all today. *Yes, at the terminal and
-   for agents first* (recommended): the one PoE2 thing only this tool
-   can be. *In the window too:* a second view to design. *No:*
-   Acquisition is for stashes, and PoE2 waits.
-4. **In PoE2, may the item's class come from what GGG's item says of
-   itself?** *Yes* (recommended): 84 of 84 worn items, today, with no
-   outside data. *Wait for a PoE2 game-data export, as PoE1 did:* your
-   C++ app found that export published empty once under an unchanged
-   version. *Leave it undecided.*
-5. **Will you sit once at the PoE2 trade site?** About twenty
-   minutes: four files, the page, nine searches (`SITTING.md`).
-   *Yes, before the stash day* (recommended): the form, the categories,
-   the currencies, and whether pricing exists there. It needs your word
-   on `SURFACES.md` and on the "Not doing" line. *On the stash day.*
+1. **What is a PoE2 player told, and does this tool get a PoE2 window
+   of its own now?** (The player note's decision 8, widened.) *Told
+   before sign-in: your characters' worn gear and skill gems only, and
+   why; the wrong answers fixed first; no second window this month,
+   the C++ app has one* (recommended). *The same, and bring this
+   window up to the C++ app's for PoE2:* you expect months without a
+   stash, and the window is how a new player comes in; it is several
+   steps for people not yet heard from. *Hide PoE2 until stashes
+   exist:* gives up what works.
+2. **After sign-in, are a player's PoE2 characters looked up too, so
+   their PoE2 leagues appear without typing?** (The player note's
+   decision 4, which counted "two small requests"; with PoE2 it is
+   two more sends.) *Yes, for everyone* (recommended): one list of
+   leagues, each with what the player has there. *Only after the
+   player picks "Path of Exile 2":* nothing extra for PoE1-only
+   players; a choice before the first item. *As now:* the league typed
+   at a terminal.
+3. **Is a character, shown as a character, part of what Acquisition
+   is?** Class, level, what is in each slot, each skill with its
+   supports and its text. *Yes, at the terminal and for agents first*
+   (recommended); passives stay numbers until tree data is held. *In
+   the window too.* *No:* Acquisition is for stashes, and PoE2 waits.
+4. **May the tool ask GGG once for your PoE2 league list?** One
+   request to an endpoint GGG documents for PoE2 and neither app has
+   sent. *Yes, as a first contact you run, and as the rehearsal of the
+   stash day* (recommended). *No:* leagues from characters are enough,
+   as the C++ app does. *Later.*
+5. **Will you sit once at the PoE2 trade site?** Four files, the page
+   and nine searches (`SITTING.md`); my guess is under half an hour.
+   It needs your word that the PoE2 site may be read as the PoE1 site
+   is, and it ends the standing refusal to look at PoE2 trade. *Yes,
+   before the stash day* (recommended): the form, the categories, the
+   currencies, and whether pricing exists there. *On the stash day.*
    *Not until someone asks.*
-6. **Which is true of the two lists of facts about GGG?** Your C++
-   repository ruled that each app keeps its own; this one's entry file
-   says the C++ app copies ours. *Each keeps its own, and a fact
-   crosses by a claim that names its source* (recommended): we take the
-   twelve of `CLAIMS.md`, and `AGENTS.md` changes one sentence. *Ours
-   is the one home:* reverses your ruling there. *Leave both.*
-7. **What becomes of the branch prepared for the stash day?** *Delete
-   it; keep its checklist, corrected, on `main`, and its one change as
-   three lines in #475* (recommended). *Replay it now and at each
-   release:* 8 files of conflicts each time. *Leave it:* its commands
-   now pass against the mock.
-8. **How will you know the day GGG ships PoE2 stashes?** *A weekly
-   session reads GGG's developer changelog page, a sanctioned page,
-   and writes on #475 when the stash section changes* (recommended):
-   one page a week, read by a tool, never by the daemon. *You look, as
-   now:* four days late last time. *Your users tell you.*
+6. **Do your two C++ rulings hold here too?** That each app keeps its
+   own list of facts about GGG (this repository's entry file says the
+   C++ app copies ours), and that the game is derived from the realm.
+   *Yes to both* (recommended): we take the twelve facts of
+   `CLAIMS.md` as claims of our own that name their source, and one
+   sentence of the entry file changes. *Ours is the one home:*
+   reverses your ruling there. *Leave both.*
+7. **What becomes of the branch prepared for the stash day?** You said
+   on 12-12 that it stays. *Delete it now; its checklist, corrected,
+   goes on `main` and its one change is three lines in the issue*
+   (recommended): as written its commands no longer reach GGG. *Replay
+   it at each release:* 8 files of conflicts each time. *Leave it.*
+8. **How will you know the day GGG ships PoE2 stashes?** *A session
+   reads GGG's developer changelog each day one runs, and writes on
+   the issue when the stash section changes* (recommended): one page,
+   which the register of outside sources already counts as sanctioned,
+   read by a tool and never by the daemon. *You look, as now.* *Your
+   users tell you.*
 
 ## 7. Filed, and added to issues
 
-- Filed: a PoE2 league is in no league list and its note always fires
-  (with `acq tabs` offering refused commands); the mock's PoE2 is not
-  PoE2's shape; a trade search's JSON is called exact over PoE2;
-  `show` says nothing is unread where a granted skill and a gem's
-  numbers are not read. Numbers are in `NOTE.md`.
+- Filed, each a plain fault with its evidence: #644 (a PoE2 league is
+  in no league list, and its note always fires), #645 (`acq tabs` and
+  `shop render` send a PoE2 player to refused commands), #646 (the
+  mock's PoE2), #647 (a trade search called exact over PoE2), #648
+  (`show` says nothing is unread).
 - Comments with evidence: #643 (damage per second), #27 (a PoE1
   currency taken on a PoE2 item), #475 (the checklist against the
-  mock, the distance, the conflicts).
-- Already filed tonight by the `real` department, and confirmed here:
-  #641, #642, #643.
+  mock, the distance, the conflicts), #644 (a correction, below).
+- Filed tonight by the `real` department and confirmed here: #641,
+  #642, #643.
+- A correction I owe: #644 to #648 each say "the first real PoE2 data
+  in a store here". It is the first since the launch.
 
 ## 8. What I did not check
 
-- GGG's developer pages: nothing was fetched, so whether a PoE2 stash
-  endpoint is documented today rests on the C++ repository's records,
-  which disagree.
+- GGG's developer pages: nothing was fetched. What the reference says
+  is as your C++ session recorded it on 12-13.
 - Anything of the PoE2 trade site, and whether PoE2 prices are written
   where a tool can read them. Every statement here about what PoE2 the
   game has or lacks beyond your 156 items is a reader's belief.
 - Characters above level 33: no jewel, waystone, corrupted or
   desecrated item, and two uniques. A zero is not evidence.
 - The MCP server was read, not run. No test was run and nothing was
-  compiled, so the tests the stash change would break are named by
+  compiled: the tests the stash change would break, and what a realm
+  on the property table would do to the ten shared lines, are by
   reading.
-- The window over a PoE2 league was driven headless, with item art
+- The window over a PoE2 league was driven headless with item art
   blocked; nothing behind Update, Stop or Sign in was tried.
-- "Ten to one" is your estimate; nothing here measures it.
-- One reader read the C++ repository's issues, releases and
-  discussions with `gh`, beyond what I had allowed (reading only).
-- A file `user.db` appeared in your real store's folder at 00:18 during
-  the readers' work. A read of the saved searches creates it; which
-  session's read did was not traced.
+- "Ten to one" is your estimate; nothing here measures it. No other
+  tool was looked at.
+- Whether the registration's scopes would cover a PoE2 stash.
+
+**Conduct, plainly.** Two readers and I read your C++ repository's
+issues, releases and discussions with `gh`, which my rules for them
+had not allowed (reading only; nothing changed). One reader clicked a
+character's row in the window over your store, outside the clicks I
+had listed. A file `user.db` appeared in your real store's folder at
+00:18: a read of the saved searches creates it; which session's read
+did was not traced.
+
+## What the challenge changed
+
+Withdrawn: "no league list" as a fact about GGG; "nothing weighed the
+park again"; "the first real PoE2 data"; "every wrong answer comes
+from a table with no realm" (two roots now, and the currency table as
+the counter-case); "the loader refuses" as the remedy; "only this tool
+can"; the class from GGG's property as a question for you (it is a
+session's, with its limits stated); a weekly watch. Added: your two
+rulings and your words of 12-14; the league list as a decision; the
+sitting's bounds, which could not tell two readings apart as first
+written.

@@ -24,7 +24,7 @@ Where both saw a thing, ours is the observation and theirs the second
 sample. A fact is restated here in this file's words; nothing of the
 C++ file is copied (C110).
 
-## A. Amendments in place (the file's own rule: upgraded in place)
+## A. Six amendments in place, and two notes (7 and 8)
 
 1. **N43, the version.** `metadata.version` on a PoE2 character read
    `4.5.4f` on 2026-09-02, `1.0.0` on 2026-12-13 (theirs, N49) and
@@ -85,8 +85,12 @@ Each entry of `GET /character/poe2` names its `league`: 6 in
 with no realm answered 16 leagues, all pc. The public list asked for
 `realm=poe2` answered pc's leagues byte for byte (theirs, N57: one
 request with no login, 2026-12-14). `/account/leagues/poe2` has been
-asked by neither project; the C++ repository's issue 492 records GGG's
-reference as documenting it.
+asked by neither project. GGG's reference, as the C++ repository's
+issue 492 read it on 2026-12-13, documents it ("realm can either be
+xbox, sony, or poe2"; the 3.30.0 changelog: the PoE2 form "is now
+correctly documented as enabled"), though the page's side menu still
+headed it "(PoE1 only)". Our realm table's doc and C59 still say PoE1
+only.
 Consequence: a PoE2 league with no character in it is invisible to a
 client, and a league list that carries no PoE2 league is not evidence
 that the account plays none. A `leagues` job that names `poe2` must
@@ -95,10 +99,10 @@ refuse or say whose list it returned; today it returns pc's
 
 **Draft 3. A character's `class` can end in a digit.** [OBSERVED —
 High; 2 of 8 characters, 2026-12-22. Theirs, N51]
-`Witch3` (level 26) and `Warrior1` (level 29); the other six are
-`Witch`, `Warrior` and `Ranger`. On 2026-12-13 the C++ capture read
-`Witch3` and two `Warrior`. GGG's reference gives `class` as a string
-and lists no values. [HYP] the digit names an ascendancy: the
+`Witch3` and `Warrior1`; the other six are `Witch`, `Warrior` and
+`Ranger`. On 2026-12-13 the C++ capture read `Witch3` and two
+`Warrior`. The reference types the field as a string, with no list of
+what it may hold. [HYP] the digit names an ascendancy: the
 account's two `Warrior` of 2026-12-13 are a `Warrior` and a `Warrior1`
 nine days later. Not confirmed.
 Consequence: a class is text to show, never one of a known set.
@@ -129,8 +133,12 @@ its name.** [OBSERVED — High; 84 of 84 such items, 2026-12-22; S9 of
 (`[Mace|One Hand Mace]`). The other 72 items are 35 skill gems, 31
 supports (`support: true`) and 6 runes (a property named `Rune`). No
 pc item of the store has such a property.
-Consequence: a PoE2 item's class needs no game-data export; GGG says
-it. Not known: whether a unique, a jewel or a waystone does the same.
+Both uniques seen carry it. Consequence: a PoE2 worn item's class can
+be read from GGG's own body. GGG's words are not the class table's
+(`Ring` against `Rings`, `Flask` against `Life Flasks`), so a reader
+needs a mapping. Not known: whether a jewel or a waystone does the
+same. The C++ app takes its categories from PoE2's game-data export
+instead (its issue 644).
 
 **Draft 6. PoE2 displays some properties under other names than
 PoE1.** [OBSERVED — High; 2026-12-22. The C++ app's v0.19.0 maps the
@@ -173,8 +181,8 @@ three. DOC since 2026-12-18]
 Each of the three also has `fractured: true`, and one explicit line
 on each is flagged both. What the mark means is not known here.
 
-**Draft 10. A value of `passives.skill_overrides` can be `null`, and
-an override carries keys the reference does not list.** [OBSERVED —
+**Draft 10. An entry of `passives.skill_overrides` may be `null`, and
+one that is present has keys the reference lacks.** [OBSERVED —
 High for the keys, 33 overrides on 5 of 8 characters, 2026-12-22.
 Theirs, N55, for the `null`: 1 of 31 on 2026-12-13; ours saw none]
 Every override's key is among its character's `hashes`. Each has `id`,
@@ -194,12 +202,14 @@ agrees with our N39.
 Consequence for us: none today. It is recorded so that nobody adds the
 route believing it lists PoE2.
 
-**Draft 12. Whether GGG serves PoE2 stashes is unasked and its
-documentation is recorded two ways.** [HYP — open; no observation in
-either project]
-The C++ repository's issue 492 (read 2026-12-13) has the stash
-endpoints headed "(PoE1 only)"; a comment in its source says the
-reference lists `poe2` for them. Nobody has sent one. C59 forbids
+**Draft 12. GGG documents no PoE2 stash, and nobody has asked for
+one.** [DOC — High, at second hand: the C++ repository's issue 492
+quotes the reference as read on 2026-12-13. No observation in either
+project]
+The stash endpoints are headed "(PoE1 only)", "realm can either be
+xbox or sony". One undated comment in the C++ source says the
+reference lists `poe2` for them; it is likely the mistake. Nobody has
+sent one. C59 forbids
 sending a shape nobody has observed, so the first send is the owner's
 first contact (issue 475).
 
@@ -222,7 +232,7 @@ here: check its access method before it is cited as ours.
   copies ours. The C++ repository's own ruling of 2026-12-02
   (`dff58224`, its ADR 0003) says each keeps its own. That is the
   owner's to settle (decision 6).
-- **Twelve drafts and eight amendments**, each under its own source
+- **Twelve drafts and six amendments**, each under its own source
   tag. Nothing checks the ledger (`tools/docs-check.sh` does not govern
   `docs/design`), so the landing is one commit and a reader's eye.
 - **The code already leans on the September claims.** N42 to N44 are
