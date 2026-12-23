@@ -35,7 +35,7 @@
 //! A path's step is a key, an element's number, `key=text` the first
 //! element whose key holds that text, `#` how many there are, or `*` each
 //! of them: one that lacks what follows gives a null, and a `*` under a
-//! `*` gives one list.
+//! `*` gives a list of lists. `#` ends its path.
 //!
 //! Every check of every row is made, and each that fails is said with its
 //! row, its question, its line and what stood there.
@@ -92,23 +92,21 @@ impl Held {
         }
     }
 
-    /// What `verb` answers; `last` is what the question before
-    /// answered.
-    fn asked(&self, verb: &str, rest: &str, last: &Value) -> Result<Value, SearchError> {
+    /// What `verb` answers; what a `follow` follows is handed as its request.
+    fn asked(&self, verb: &str, rest: &str) -> Result<Value, SearchError> {
         if verb == "describe" {
             return describe(&[rest.to_string()]).map(|d| json!(d));
         }
         let store = &self.store;
         let intent = self.intent.as_ref().expect("a world before its questions");
         let corpus = || load_with(store, intent, Some("pc"));
-        let request = |request: Value| {
-            let request: Request = serde_json::from_value(request).expect("a request");
-            answered(&corpus(), &request).map(|a| as_json(&a))
-        };
         match verb {
             "ask" => ask(&corpus(), rest).map(|a| as_json(&a)),
-            "request" => request(serde_json::from_str(rest).expect("a request's JSON")),
-            "follow" => request(at(last, rest).expect("a request to follow")),
+            "request" | "follow" => {
+                let request = serde_json::from_str(rest).expect("a request's JSON");
+                let request: Request = serde_json::from_value(request).expect("a request");
+                answered(&corpus(), &request).map(|a| as_json(&a))
+            }
             "show" | "show-body" => {
                 acquisition_search::show(store, intent, rest, verb == "show-body").map(|s| json!(s))
             }
@@ -135,18 +133,15 @@ fn at(doc: &Value, path: &str) -> Result<Value, String> {
     let steps = steps.unwrap_or_else(|| panic!("`{path}` is no path: one begins with `/`"));
     let (step, rest) = steps.split_at(steps.find('/').unwrap_or(steps.len()));
     let next = match (step, doc.as_array()) {
-        ("#", Some(list)) => return Ok(Value::from(list.len())),
+        ("#", Some(list)) => {
+            assert!(rest.is_empty(), "`{path}` goes on past a count");
+            return Ok(Value::from(list.len()));
+        }
         ("*", Some(list)) => {
-            let found = list.iter().map(|one| at(one, rest).unwrap_or_default());
-            return Ok(if rest.split('/').any(|step| step == "*") {
-                let lists = found.map(|one| match one {
-                    Value::Array(list) => list,
-                    other => vec![other],
-                });
-                lists.flatten().collect()
-            } else {
-                found.collect()
-            });
+            return Ok(list
+                .iter()
+                .map(|one| at(one, rest).unwrap_or_default())
+                .collect());
         }
         (step, Some(list)) => match step.split_once('=') {
             Some((key, text)) => list.iter().find(|one| one[key] == text),
@@ -206,8 +201,10 @@ fn differs(line: &str, answer: &Value, last: &Value) -> Option<(String, String)>
                     (so, format!("… {part} …"), stood)
                 }
                 Some(("as", before)) => {
-                    let says = at(last, before).expect("what the answer before says");
-                    (found.as_ref() == Ok(&says), says.to_string(), stood)
+                    let says = at(last, before);
+                    let so = says.is_ok() && found == says;
+                    let says = says.map_or_else(|e| format!("{e} before"), |v| v.to_string());
+                    (so, says, stood)
                 }
                 _ => {
                     let says = json(says);
@@ -223,6 +220,7 @@ fn differs(line: &str, answer: &Value, last: &Value) -> Option<(String, String)>
 /// written as the tables above say panics with its line.
 fn faults(row: &[(usize, String)]) -> Vec<String> {
     let (mut held, mut last, mut faults) = (Held::new(), Value::Null, Vec::new());
+    let mut asked = 0;
     for lines in row.chunk_by(|_, next| next.1.starts_with(' ')) {
         let ((n, head), checks) = lines.split_first().expect("a chunk's first line");
         let (verb, rest) = head.split_once(' ').unwrap_or((head, ""));
@@ -234,8 +232,20 @@ fn faults(row: &[(usize, String)]) -> Vec<String> {
             continue;
         }
         assert!(!checks.is_empty(), "line {n} asks, and checks nothing");
+        asked += 1;
         held.land();
-        let answer = held.asked(verb, rest, &last);
+        // a request to follow that the answer before lacks is a fault as a
+        // check's is: what the row has found and goes on to ask still stand
+        let request = (verb == "follow").then(|| at(&last, rest));
+        let rest = match request {
+            Some(Ok(request)) => request.to_string(),
+            Some(Err(e)) => {
+                faults.push(format!("  {head}\n  line {n}: {e} before"));
+                continue;
+            }
+            None => rest.to_string(),
+        };
+        let answer = held.asked(verb, &rest);
         let refused = answer.is_err();
         let answer = answer.unwrap_or_else(|e| e.to_json());
         let says_so = |(_, check): &(usize, String)| check.trim().starts_with("refused ");
@@ -254,6 +264,9 @@ fn faults(row: &[(usize, String)]) -> Vec<String> {
         if matches!(verb, "ask" | "request" | "describe") {
             last = answer;
         }
+    }
+    if asked == 0 {
+        faults.push("  it asks nothing".to_string());
     }
     faults
 }
@@ -338,6 +351,16 @@ fn a_row_that_holds_nothing_or_is_half_read_fails() {
         ("ids i", "lacks", "names no word"),
         ("ids i", "lacks IRON", "- no `IRON`"),
         ("ids i", "refused unknown_value", "line 7: answered"),
+        ("ids i", "/rows/#/id 1", "goes on past a count"),
+        ("ids i", "/rows/*/matched/*/path [\"0\"]", "+ [[]]"),
+        ("ask rarity=rare\n  ids i\n", "", "it asks nothing"),
+        // what the answer before lacks is one fault among the row's others
+        (
+            "ids i",
+            "ids j\nfollow /no/such\n  ids i\nask\n  ids k",
+            "+ i\n  follow /no/such\n  line 9: nothing stands at `no` before\n  ask\n  line 12:",
+        ),
+        ("ids i", "/rows as /no", "- nothing stands at `no` before"),
         // its world
         ("login A u-1", "login A u-1 more", "nothing reads `more`"),
         (
@@ -354,7 +377,7 @@ fn a_row_that_holds_nothing_or_is_half_read_fails() {
         (
             "tab t1 One",
             "tab t1 One more",
-            "`tab` takes 2 words, not 3",
+            "`tab` does not read each of its 3 words",
         ),
         ("tab t1 One", "tab t1 One [1]", "no object: [1]"),
         ("tab t1 One", "tabs t1 One", "no shape `tabs`"),
@@ -368,6 +391,11 @@ fn a_row_that_holds_nothing_or_is_half_read_fails() {
             "tab t1 One\n",
             "tab t1 One\n@ as A\n",
             "an element of no answer",
+        ),
+        (
+            "stash pc/L/t1",
+            "shape second {\"id\":\"$2\"}\n@ stash pc/L/t2 second t1 t2\n@ stash pc/L/t1",
+            "`second` does not read each of its 2 words",
         ),
         (
             "login A u-1\n",

@@ -38,6 +38,7 @@
 //! at it.
 #![allow(dead_code)] // each consumer uses the part it needs
 
+use std::collections::BTreeSet;
 use std::path::Path;
 
 use acquisition_plan::price::{Buyout, PriceTarget, set_buyout};
@@ -209,10 +210,11 @@ impl World {
         let shape = self.shapes.iter().find(|(known, _)| *known == name);
         let (_, shape) = shape.ok_or(format!("no shape `{name}`"))?;
         let words: Vec<String> = words.collect();
-        let mut used = 0;
-        let mut filled = fill(shape, &words, &mut used)?;
-        if used != words.len() {
-            return Err(format!("`{name}` takes {used} words, not {}", words.len()));
+        let mut read = BTreeSet::new();
+        let mut filled = fill(shape, &words, &mut read)?;
+        if !read.into_iter().eq(1..=words.len()) {
+            let given = words.len();
+            return Err(format!("`{name}` does not read each of its {given} words"));
         }
         for (key, value) in more.iter_mut().flatten() {
             filled[key] = value.take();
@@ -320,7 +322,8 @@ fn endpoint(verb: &str, place: &str) -> Option<Endpoint> {
     })
 }
 
-/// The request's parameters as the daemon would have sent them.
+/// The request's place, as the daemon sends it: what else the endpoint
+/// names (a tab's id, its page's) the store writes in as it records.
 fn params(endpoint: &Endpoint) -> Value {
     match endpoint {
         Endpoint::Leagues | Endpoint::Profile => json!({}),
@@ -346,12 +349,12 @@ fn elements(r: &mut Response) -> Option<&mut Vec<Value>> {
     body.entry(inner).or_insert(json!([])).as_array_mut()
 }
 
-/// `shape` with each `$n` the nth of `words`; `used` is the highest n met.
-fn fill(shape: &Value, words: &[String], used: &mut usize) -> Result<Value, String> {
+/// `shape` with each `$n` the nth of `words`; `read` gathers each n.
+fn fill(shape: &Value, words: &[String], read: &mut BTreeSet<usize>) -> Result<Value, String> {
     Ok(match shape {
         Value::String(text) => match text.strip_prefix('$').and_then(|n| n.parse::<usize>().ok()) {
             Some(n) => {
-                *used = n.max(*used);
+                read.insert(n);
                 let word = n.checked_sub(1).and_then(|n| words.get(n));
                 Value::from(word.ok_or(format!("its word {n} is missing"))?.as_str())
             }
@@ -360,7 +363,7 @@ fn fill(shape: &Value, words: &[String], used: &mut usize) -> Result<Value, Stri
         Value::Object(keys) => {
             let mut filled = serde_json::Map::new();
             for (key, value) in keys {
-                filled.insert(key.clone(), fill(value, words, used)?);
+                filled.insert(key.clone(), fill(value, words, read)?);
             }
             Value::Object(filled)
         }

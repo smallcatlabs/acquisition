@@ -13,8 +13,8 @@ ask class:ring rarity=rare (line(template:resistance) or line(template:strength)
   /terms/0/resolved/values [{"value":"Rings","items":6}]
   /terms/0/matched/count 6
   # the class shown first is no line; then by source word, as the body orders them
-  /rows/id=ring_res/matched/*/shows/*/line/text [null,"+40% to Fire Resistance","+30% to Cold Resistance","+12% to Fire and Cold Resistances"]
-  /rows/id=ring_str/matched/*/shows/*/line/text [null,"+45 to Strength"]
+  /rows/id=ring_res/matched/*/shows/*/line/text [[null],["+40% to Fire Resistance","+30% to Cold Resistance","+12% to Fire and Cold Resistances"]]
+  /rows/id=ring_str/matched/*/shows/*/line/text [[null],["+45 to Strength"]]
   # over the whole scope, the magic ring's line among them (C93): the most carried first, then by name
   /terms/2/path "2.0"
   /terms/2/term "line(template:resistance)"
@@ -248,7 +248,7 @@ request {"scope":{"realm":"pc"},"query":{"text":"\"+# to maximum Life\">=90"},
     "view":{"rows":{"sort":"line(\"+# to maximum Life\").arg1","desc":true,"limit":10}}}
   /total/matched 3
   /rows/*/id ["belt","ring_res","amu"]
-  /rows/*/values/*/value [110,95,92]
+  /rows/*/values/*/value [[110],[95],[92]]
   /rows/*/matched/0/shows/0/line/source ["explicit","explicit","implicit"]
   # veil's 50 failed; the eight others carry no such line
   /terms/0/matched/count 3
