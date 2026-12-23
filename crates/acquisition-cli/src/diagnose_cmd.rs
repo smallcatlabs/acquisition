@@ -22,9 +22,10 @@ pub async fn run(cx: &Ctx, lines: Option<usize>, json: bool) -> Result<()> {
     }
     let (body, made) = diagnosis.redact_text(&text(&diagnosis));
     println!(
-        "acq diagnose: paste all of it into the issue, between two lines of three backticks.\n\
+        "acq diagnose: read it, then paste all of it into the issue, between two lines of three backticks.\n\
          Replaced before printing: {} of account names and uuids, {} of this machine's paths, \
-         {} of token-shaped strings; character, league and tab names are kept.",
+         {} of token-shaped strings; character, league and tab names are kept, and a name an \
+         account had before it was renamed may be too.",
         counted(made.accounts, "occurrence"),
         counted(made.paths, "occurrence"),
         counted(made.tokens, "occurrence"),

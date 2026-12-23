@@ -21,7 +21,7 @@
 //! issue should not carry: the account names and uuids (from the index,
 //! those it lists and those a person had it forget, the journal's route
 //! keys and the rails' marks), the names an account had before a rename
-//! at GGG, where its facts file records them ([`earlier_names`] says
+//! at GGG, where its facts file records them (`earlier_names` says
 //! which it cannot know), the store root, this world's log directory
 //! and the home directory. Each is replaced by a placeholder that tells
 //! instances apart (`<account 1>`, `<account 2>`, `<token 1>`), so a
@@ -709,10 +709,10 @@ impl Redactor {
     /// where the index names one (a rename leaves it under an older name,
     /// C201), the name without its `#discriminator` (three characters or
     /// more), each earlier name in the same spellings, and its uuid, each
-    /// a whole word; a string one account has now is that account's,
-    /// whoever had it before. A path is matched wherever it stands. The
-    /// longest needle is tried first, so a path under another goes to the
-    /// nearer placeholder.
+    /// a whole word. An earlier name's spelling that some account has now
+    /// takes that account's placeholder. A path is matched wherever it
+    /// stands. The longest needle is tried first, so a path under another
+    /// goes to the nearer placeholder.
     pub fn new(accounts: &[Named], paths: &[(PathBuf, &str)]) -> Redactor {
         let mut needles = Vec::new();
         // The spellings of a name: whole, as a file name (an account met

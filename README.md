@@ -276,7 +276,7 @@ acq store backup <dir> | restore <dir>   # the facts with their history, the pri
 acq daemon status | stop   # inspect, closures included (no verb ends a closure); stop (a login not in the keyring goes too)
 acq dash --json   # one snapshot of the running daemon: each rate-limit policy's windows, the routes with no policy or closed, the recent sends and errors
 acq version [--json]   # build identity and sibling acqd
-acq diagnose [--lines N]   # what a bug report needs, account names, paths and tokens replaced: paste it into the issue
+acq diagnose [--lines N]   # what a bug report needs, account names, paths and tokens replaced: read it, then paste it into the issue
 ```
 
 Every command takes `--json`, and it is total: a failure is

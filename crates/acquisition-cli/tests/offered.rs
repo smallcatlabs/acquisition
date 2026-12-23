@@ -673,7 +673,7 @@ const SPELLED: &[(&str, Class)] = &[
     ("acq refresh --plan --max-requests N", Class::Refusal),
     ("acq accounts", Class::Prose),
     (
-        "acq diagnose: paste all of it into the issue, between two lines of three backticks.",
+        "acq diagnose: read it, then paste all of it into the issue, between two lines of three backticks.",
         Class::Prose,
     ),
     ("acq profile", Class::Prose),

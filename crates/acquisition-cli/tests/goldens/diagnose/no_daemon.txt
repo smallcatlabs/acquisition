@@ -18,8 +18,8 @@ $ acq diagnose
 # holds "{\"code\":\t\"<token 4>\"}"
 # holds "Bearer\t<token 5>"
 --- stdout
-acq diagnose: paste all of it into the issue, between two lines of three backticks.
-Replaced before printing: 7 occurrences of account names and uuids, 7 occurrences of this machine's paths, 5 occurrences of token-shaped strings; character, league and tab names are kept.
+acq diagnose: read it, then paste all of it into the issue, between two lines of three backticks.
+Replaced before printing: 7 occurrences of account names and uuids, 7 occurrences of this machine's paths, 5 occurrences of token-shaped strings; character, league and tab names are kept, and a name an account had before it was renamed may be too.
 
 == build
 acq <version> (contract <contract>), provider mock, <platform>
