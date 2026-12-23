@@ -1,0 +1,22 @@
+# OQ5's eight items: what is worn at a low level, and what is not.
+use shapes
+login A u-1 at=1
+stashes pc/Standard at=10
+  tab l1 Leveling
+  tab l2 Odds
+stash pc/Standard/l1 at=20 tab l1 Leveling
+  gear boots "Dusk Stride" "Iron Greaves" Rare {"explicitMods":["+30 to maximum Life"],
+    "requirements":[{"name":"Level","values":[["20",0]],"displayMode":0}]}
+  gear gloves "Grim Grip" "Iron Gauntlets" Rare {"explicitMods":["+20% to Fire Resistance"],
+    "requirements":[{"name":"Level","values":[["45",0]],"displayMode":0}]}
+  gear helm "" "Iron Hat" Normal {"explicitMods":[]}
+  {"id":"gem","name":"","typeLine":"Fireball","baseType":"Fireball","frameTypeId":"Gem","identified":true,
+    "ilvl":0,"x":0,"y":0,"requirements":[{"name":"Level","values":[["1",0]],"displayMode":0}],
+    "explicitMods":["Deals 9 to 14 Fire Damage"]}
+stash pc/Standard/l2 at=21 tab l2 Odds
+  gear ring "" "Iron Ring" Magic {"explicitMods":["+15% to Cold Resistance"]}
+  gear map "" "Beach Map" Normal {"explicitMods":["Monsters deal 20% extra Physical Damage"]}
+  {"id":"chaos","name":"","typeLine":"Chaos Orb","baseType":"Chaos Orb","frameTypeId":"Currency",
+    "identified":true,"ilvl":0,"stackSize":7,"x":1,"y":0}
+  # its requirements cannot be read
+  gear odd "Odd Tread" "Iron Greaves" Rare {"requirements":"Level 12","explicitMods":["+25 to maximum Life"]}

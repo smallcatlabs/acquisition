@@ -1,0 +1,376 @@
+# The acceptance set (`search/DIGEST.md`, "The acceptance set"): one row a
+# question, every count worked by hand from its world. What a row cannot
+# say of it stands in `acceptance.rs`.
+
+case oq1_a_rare_ring_for_resistances_or_attributes_with_its_lines_on_the_row
+why OQ1 as worded: the query names the lines it wants to see, so the rows show them; a ring with neither line must not appear
+@ use acceptance
+ask class:ring rarity=rare (line(template:resistance) or line(template:strength))
+  ids ring_frac ring_res ring_str
+  /scope/items 12
+  # resolved to the one class whose name holds the word, beside the selector as authored; every ring is of it, whatever its rarity
+  /terms/0/term "class:ring"
+  /terms/0/resolved/values [{"value":"Rings","items":6}]
+  /terms/0/matched/count 6
+  # the class shown first is no line; then by source word, as the body orders them
+  /rows/id=ring_res/matched/*/shows/*/line/text [null,"+40% to Fire Resistance","+30% to Cold Resistance","+12% to Fire and Cold Resistances"]
+  /rows/id=ring_str/matched/*/shows/*/line/text [null,"+45 to Strength"]
+  # over the whole scope, the magic ring's line among them (C93): the most carried first, then by name
+  /terms/2/path "2.0"
+  /terms/2/term "line(template:resistance)"
+  /terms/2/resolved/values [{"value":"#% to Fire Resistance","items":2},{"value":"#% to Chaos Resistance","items":1},
+    {"value":"#% to Cold Resistance","items":1},{"value":"#% to Fire and Cold Resistances","items":1}]
+# the spelling by the base finds the same
+ask base:ring rarity=rare (line(template:resistance) or line(template:strength))
+  ids ring_frac ring_res ring_str
+ask base:ring rarity=rare line(template:resistance is:fractured)
+  ids ring_frac
+  /rows/0/matched/0/shows/0/line/flags ["fractured"]
+
+case oq2_a_unique_by_name_its_place_and_every_line_through_show
+why OQ2: one item and its place, or a zero answer naming the scope; then show for every line with its values. Nothing says legacy (C107)
+@ use acceptance
+ask name="Ashes of the Stars"
+  ids ash
+  /rows/0/place/kind "stash"
+  /rows/0/place/name "Gear"
+  /rows/0/place/id "g1"
+  /rows/0/place/league "Standard"
+  lacks legacy
+ask name="Headhunter"
+  /total/matched 0
+  /rows []
+  /scope/realm "pc"
+  /scope/items 12
+  /scope/never_fetched 1
+  /zero/resolved_to_nothing/0/path "0"
+  lacks legacy
+show ash
+  /item/name "Ashes of the Stars"
+  /place/name "Gear"
+  # the lines are said once: an empty list under the item read as an item with none
+  /item/lines absent
+  /lines/0/source "explicit"
+  /lines/0/template "#% increased Reservation Efficiency of Skills"
+  /lines/0/slots [["arg1",20]]
+  /lines/1/source "implicit"
+  /lines/1/template "# to all Attributes"
+  /lines/1/slots [["arg1",16]]
+  lacks legacy
+# the word stands in the description alone, as what the search never says
+describe all
+  /limits/5/said holds "legacy is the user's knowledge; the search finds what the user names and never says"
+
+case oq3_a_mod_a_base_a_unique_socket_colours_each_its_own_query
+why OQ3: the colours two ways (C101): over the whole item, and within one link group, where every count named holds together (S59)
+@ use acceptance
+ask "#% increased Spell Damage"
+  ids staff
+ask base="Iron Ring"
+  ids ring_none ring_str
+ask rarity=unique name:ashes
+  ids ash
+ask sockets.blue>=2
+  ids staff
+ask sockets.blue>=1 sockets.green>=1
+  ids staff
+ask linked(blue>=2 red>=1)
+  ids staff
+# B-B-R G: no group holds both
+ask linked(blue>=1 green>=1)
+  ids
+ask links=3 sockets=4
+  ids staff
+# the row shows the group that held, as the game shows it
+ask linked(blue>=2)
+  /rows/0/matched/0/shows [{"shown":{"part":"link group","text":"B-B-R"}}]
+# every other item has no sockets: known absence, never undecided
+ask -has:sockets
+  # eleven match and ten are listed
+  /total/matched 11
+  lacks staff
+  /total/undecided/count 0
+
+case oq4_a_staff_by_what_is_remembered_and_league_is_place_never_origin
+why OQ4 as worded: its class, a phrase, item and tab; a Judgement Staff is of the game's Warstaves, and a word no class name holds is an error offering the near ones, never a match made for the author (S107)
+@ use acceptance
+ask class:staves "spell skill"
+  ids staff
+  /rows/0/matched/0/shows/0 {"value":{"name":"class","value":"Warstaves"}}
+  /rows/0/matched/1/shows/0 {"shown":{"part":"explicit line","text":"+2 to Level of all Spell Skill Gems"}}
+  /rows/0/place/name "Crucible leftovers"
+ask class:staff "spell skill"
+  refused unknown_value
+  /readings ["class=Staves","class=Warstaves"]
+ask base:staff "spell skill"
+  ids staff
+ask tab:crucible
+  ids chaos staff
+# league says place, never origin (S177)
+describe league
+  /fields/0/what holds "its place, never where it came from"
+  /fields/0/what holds "league of origin is not a fact the search holds"
+
+case the_shapes_of_330_are_each_a_word_that_finds_their_items
+why 3.30 (Covens) as the owner's launch-day fetches carried it (N53): each new shape is a word that finds its items
+@ use covens
+ask container=wickerman
+  ids furnace maw
+  /rows/0/place/container "wickerman"
+# the two frames beyond N43's nine (N54): a Viscera in a tab, and an Enshrouded Boots, stored before 3.30
+@ stash pc/Covens/c1 at=13 tab c1 "Covens loot"
+@   gear skull "" "Blazing Skull" Normal {"frameType":15,"frameTypeId":"Viscera","ilvl":75,"inventoryId":"Stash1","w":2,"h":2,
+    "properties":[{"name":"Head","values":[],"displayMode":0}],
+    "implicitMods":[{"description":"49% increased Damage with Hits against Rare monsters"}]}
+@   gear boots "" "Enshrouded Boots" Normal {"frameType":14,"frameTypeId":"CocoonedItem","vestigial":true,
+    "properties":[{"name":"Original Unique","values":[["Victario's Flight",10]],"displayMode":0}]}
+ask frame=viscera
+  ids furnace maw skull
+ask frame=CocoonedItem
+  ids boots
+# an item corrupted twice says so beside `corrupted` (N55)
+@ stash pc/Covens/c1 at=14 tab c1 "Covens loot"
+@   gear oppressor "The Oppressor" "Elegant Round Shield" Unique {"corrupted":true,"doubleCorrupted":true}
+@   gear once "" "Onyx Amulet" Magic {"corrupted":true}
+ask is:doublecorrupted
+  ids oppressor
+ask is:corrupted -is:doubleCorrupted
+  ids once
+# a 3.30 map: Atlas Drops where it would have displayed Item Quantity, which it does not (N57)
+@ stash pc/Covens/c1 at=15 tab c1 "Covens loot"
+@   gear map "" "Map (Tier 4)" Magic {"typeLine":"Resistant Map of Blinding (Tier 4)","properties":[
+    {"name":"[AtlasDropScaling|Atlas Drops]","values":[["+23%",1]],"displayMode":0,"type":112},
+    {"name":"Item Rarity","values":[["+14%",1]],"displayMode":0,"type":3},
+    {"name":"Monster Pack Size","values":[["+9%",1]],"displayMode":0,"type":4}],
+    "explicitMods":[{"description":"Monsters [Blind] on Hit"}]}
+ask atlas_drops=23 -has:item_quantity
+  ids map
+
+case oq7_one_line_across_every_tab_and_character
+why OQ7: item and place on each row; place is terms like any other (C96)
+@ use acceptance
+ask "+# to maximum Life"
+  ids amu belt ring_res veil
+  /rows/*/place/kind ["character","character","stash","stash"]
+  /rows/*/place/name ["Mover","Mover","Gear","Gear"]
+  /rows/0/place/container "equipment"
+ask "+# to maximum Life" character:mover
+  ids amu belt
+ask "+# to maximum Life" -has:character
+  ids ring_res veil
+# a substash's item is found by its own name and by its tab's
+ask tab:maps
+  ids map1
+  /rows/0/place/parent {"id":"m1","name":"Maps"}
+ask tab="Tier 1"
+  ids map1
+
+case aq2_a_refinement_is_the_old_query_parenthesised_and_a_new_term
+why AQ2 as worded: OQ1's matches under 60 leave, ring_frac at 35 and ring_str lacking the total; the total counts a two-resistance line twice (C94's weight), so ring_res is 12, 12, 40 and 30
+@ use acceptance
+ask (class:ring rarity=rare (line(template:resistance) or line(template:strength))) pseudo.total_res>=60
+  ids ring_res
+  # the lines the total counted are what the row shows of it (C100)
+  /rows/0/matched/path=1/shows/0 {"value":{"name":"pseudo.total_res","value":94}}
+  /rows/0/matched/path=1/shows/# 4
+  # a total of nothing is lacked (C94): 35 and 30 fail, and the nine other items carry no resistance line
+  /terms/# 5
+  /terms/4/term "pseudo.total_res>=60"
+  /terms/4/failed/count 2
+  /terms/4/lacked/count 9
+ask has:pseudo.total_res pseudo.total_res<60
+  ids ring_frac ring_magic
+# the mechanism: the same refinement as a sum
+ask (class:ring rarity=rare (line(template:resistance) or line(template:strength))) sum(line(template:resistance).arg1)>=60
+  ids ring_res
+
+case aq3_a_row_names_what_matched_and_a_zero_answer_names_the_scope
+why AQ3: a zero answer names what its selectors resolved to and offers what explains it; a template nothing carries is never fuzzy-matched (S107, C102); what a zero offers runs, and is offered as the requests it is
+@ use acceptance
+ask (name:doom or "reservation") ilvl>=80
+  # the term by its path, its text the terms block's (C115); a phrase shows the string it hit
+  /rows/id=ash/matched/0/path "0.1"
+  /terms/path=0.1/term "\"reservation\""
+  /rows/id=ash/matched/0/shows/0/shown/text "20% increased Reservation Efficiency of Skills"
+  # the header is on the row already
+  /rows/id=ring_res/matched [{"path":"1","shows":[{"value":{"name":"ilvl","value":84}}]}]
+# the why-not: ring_none is no doom and shows no reservation, so the or fails beside an item level that holds
+against ring_none (name:doom or "reservation") ilvl>=80
+  /against/query/text as /query/text
+  /against/outcome "no_match"
+  /against/nodes/*/path ["0","0.0","0.1","1"]
+  /against/nodes/*/outcome ["no_match","failed","failed","matched"]
+against ash (name:doom or "reservation") ilvl>=80
+  /against/outcome "match"
+  /against/nodes/*/path ["0","0.0","0.1","1"]
+  /against/nodes/*/outcome ["match","failed","matched","matched"]
+  /against/nodes/2/shows/0/shown/text "20% increased Reservation Efficiency of Skills"
+ask "+#% to Fire Resistances">=30
+  /total/matched 0
+  /zero/resolved_to_nothing/0/path "0"
+  /zero/resolved_to_nothing/0/of "template"
+  /zero/resolved_to_nothing/0/suggestions/0 {"value":"#% to Fire Resistance","items":2,"term":"line(\"#% to Fire Resistance\")"}
+  /zero/said "a line the search cannot name is shown as unknown, with what it knows of it, and never fuzzy-matched; a value that shares a word with the term is offered beside it as a suggestion with its own count, never as a match"
+  /zero/not_built absent
+  /zero/offers/explain/# 1
+  /zero/offers/explain/0/path "0"
+# the one term forced true is every item in scope
+follow /zero/offers/explain/0/request
+  /view/explain/forced_true/matched/count 12
+  /view/explain/forced_true/query/text "true()"
+follow /zero/offers/context/request
+  /total/matched 12
+  /set_aside/text "line(\"#% to Fire Resistances\" arg1>=30)"
+# a selector something carries is not listed, though the query matched nothing
+ask base:ring rarity=unique
+  /zero/resolved_to_nothing []
+ask base="Iron Rings"
+  /zero/resolved_to_nothing/0/suggestions/0/term "base=\"Iron Ring\""
+
+case aq4_a_places_id_finds_what_is_in_it_and_is_no_item
+why AQ4: every id an answer printed is accepted back (S198); one that is no item says what it is, and one the store lacks says so
+@ use acceptance
+ask id:g1
+  /total/matched 7
+ask id:c1
+  ids amu belt
+ask id:m1
+  ids map1
+show g1
+  refused not_an_item
+show nope
+  refused item_not_found
+
+case aq5_life_at_ninety_or_more_counted_and_sorted_across_every_mod_array
+why AQ5: one whole-corpus mod query with a value, a count and a sorted list, across every mod array
+@ use acceptance
+request {"scope":{"realm":"pc"},"query":{"text":"\"+# to maximum Life\">=90"},
+    "view":{"rows":{"sort":"line(\"+# to maximum Life\").arg1","desc":true,"limit":10}}}
+  /total/matched 3
+  /rows/*/id ["belt","ring_res","amu"]
+  /rows/*/values/*/value [110,95,92]
+  /rows/*/matched/0/shows/0/line/source ["explicit","explicit","implicit"]
+  # veil's 50 failed; the eight others carry no such line
+  /terms/0/matched/count 3
+  /terms/0/failed/count 1
+  /terms/0/lacked/count 8
+  /terms/0/together/count 0
+
+case c102_s12_a_veiled_line_is_found_by_its_words_and_no_value_matches_it
+why S12 (C102): a veiled line says that a suffix is veiled and never which mod it is: its words, its source and its flag find it, and no value and no identifier does; the shape it had before is `derive.rs`'s
+@ use acceptance
+ask line(source=veiled)
+  ids veil
+ask is:veiled
+  ids veil
+ask line(is:veiled)
+  ids veil
+ask "Veiled Suffix"
+  ids veil
+ask text:"veiled suffix"
+  ids veil
+ask text:Suffix01
+  /total/matched 0
+ask line(source=veiled arg1>=0)
+  /total/matched 0
+ask line(source=veiled arg1<=100)
+  /total/matched 0
+ask sum(line(source=veiled).arg1)>=1
+  /total/matched 0
+# the line's limit is the first of those the description lists
+describe all
+  /limits/0/said holds "a veiled line says that a prefix or a suffix is veiled"
+show veil
+  /lines/source=veiled/text "Veiled Suffix"
+  /lines/source=veiled/template "Veiled Suffix"
+  /lines/source=veiled/slots []
+  /lines/source=veiled/limit as /limits/0/said
+
+case c102_s52_the_description_says_which_mods_made_a_line_is_never_guessed
+why S52 (C102): a line's description says what a line is matched as
+describe template
+  /line/0/what holds "a line is matched as displayed text and value; which mods made it is not known and never guessed"
+
+case c100_show_is_the_derived_item_and_the_stored_body_on_request
+why C100: the item as the deriver sees it, what was unread, and the stored body on request, still there when part of the item could not be derived
+@ use acceptance
+@ stash pc/Standard/n1 at=40 tab n1 Unopened
+@   gear odd "Odd One" "Iron Ring" Rare {"explicitMods":"not an array","ilvl":"high"}
+ask
+  /scope/items 13
+show-body odd
+  /item/name "Odd One"
+  /lines []
+  /item/unread/*/part ["field","lines"]
+  # the whole text, as it is stored
+  /body "{\"id\":\"odd\",\"name\":\"Odd One\",\"typeLine\":\"Iron Ring\",\"baseType\":\"Iron Ring\",\"rarity\":\"Rare\",\"frameTypeId\":\"Rare\",\"identified\":true,\"ilvl\":\"high\",\"x\":0,\"y\":0,\"explicitMods\":\"not an array\"}"
+  # the basis is the answer's: the same snapshot names both
+  /basis as /basis
+show ash
+  /body absent
+# removed from its tab: shown as it was last seen, marked with when it left
+@ stash pc/Standard/n1 at=50 tab n1 Unopened {"items":[]}
+show odd
+  /item/facts/removed_at 50
+  /place/name "Unopened"
+
+case oq5_leveling_gear_from_the_owners_words_wearable_low_level_with_the_lines
+why OQ5 (G6): items that can be equipped at a low character level with basic resistance, life and damage modifiers; what can be equipped is the fixture's wearable classes spelled out, and claims no more
+@ use leveling
+# the boots whose requirements could not be read are undecided
+ask (class:boots or class:gloves or class:helmet or class:ring) (reqlevel=..30 or -has:reqlevel) (line(template:resistance) or line(template:life) or line(template:damage))
+  ids boots ring
+  /total/undecided/count 1
+  /scope/items 8
+# each part alone admits what the others refuse: the gem and the map by their damage lines, the helm by its level, the gloves by class
+ask (line(template:resistance) or line(template:life) or line(template:damage))
+  ids boots gem gloves map odd ring
+ask (reqlevel=..30 or -has:reqlevel)
+  ids boots chaos gem helm map ring
+ask (class:boots or class:gloves or class:helmet or class:ring)
+  ids boots gloves helm odd ring
+request {"scope":{"realm":"pc"},"view":{"counts":{"keys":["tab"]}},
+    "query":{"text":"(class:boots or class:gloves or class:helmet or class:ring) (reqlevel=..30 or -has:reqlevel) (line(template:resistance) or line(template:life) or line(template:damage))"}}
+  /view/counts/tables/0/buckets/*/value ["Leveling","Odds"]
+  /view/counts/tables/0/buckets/*/count [1,1]
+# sorted by level, the unlevelled and the unread last
+request {"scope":{"realm":"pc"},"query":{"text":"(class:boots or class:gloves or class:helmet or class:ring)"},
+    "view":{"rows":{"sort":"reqlevel","desc":true}}}
+  /rows/0/id "gloves"
+  /rows/1/id "boots"
+  ids boots gloves helm odd ring
+
+case oq5_by_category_answers_as_the_class_spelling_does
+why OQ5 by category (C106): the wearable spelled as two of the trade site's categories finds what the four classes find in the row above, and no distractor; the ids are the world's and claim no more
+@ use leveling
+ask (category=armour or category=accessory) (reqlevel=..30 or -has:reqlevel) (line(template:resistance) or line(template:life) or line(template:damage))
+  ids boots ring
+  /total/undecided/count 1
+  /scope/items 8
+  # each match's row names the category it was found by
+  /rows/id=boots/matched/0/shows [{"value":{"name":"category","value":"armour.boots"}}]
+  /rows/id=ring/matched/0/shows [{"value":{"name":"category","value":"accessory.ring"}}]
+ask (category=armour or category=accessory)
+  ids boots gloves helm odd ring
+# the fixture's eight, each under its leaf
+request {"scope":{"realm":"pc"},"query":{"text":""},"view":{"counts":{"keys":["category"]}}}
+  /view/counts/tables/0/buckets/*/value ["armour.boots","accessory.ring","armour.gloves","armour.helmet","currency","gem.activegem","map"]
+  /view/counts/tables/0/buckets/*/count [2,1,1,1,1,1,1]
+
+case oq6_the_item_found_with_the_owners_own_price_and_no_valuation
+why OQ6: the price as the owner set it, 30 divine by hand, and no valuation: the answer carries what the listing state resolved (C81) and nothing worked out about worth (C102)
+@ use acceptance
+# before the row, the item and no price: known absence, and the lacked route names it
+ask name="Ashes of the Stars" has:priced
+  /total/matched 0
+  /terms/1/lacked/count 12
+@ price item/ash {"version":1,"type":"exact","amount":"30","currency":"divine"}
+ask name="Ashes of the Stars" has:priced
+  ids ash
+  # the name is on the row's header and shows nothing; the price does
+  /rows/0/matched/0/path "1"
+  /terms/path=1/term "has:priced"
+  /rows/0/matched/0/shows [{"value":{"name":"price","value":"30 divine"}},{"value":{"name":"price.side","value":"manual"}}]
+  # no rate, no worth, only what was set, in the currency it was set in
+  lacks worth valuation estimate market
+  /basis/intent 1

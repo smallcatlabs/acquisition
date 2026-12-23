@@ -10,6 +10,7 @@ mod acceptance;
 mod against;
 mod answer;
 mod build_name;
+mod cases;
 mod category;
 mod class;
 mod counts;

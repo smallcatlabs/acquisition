@@ -140,6 +140,14 @@ corpus:
 - **The search.** The oracle is the answer: query text in, answer JSON
   out, over items entered through the store's ingest, with the
   metamorphic properties and the trade oracle over captured searches.
+  A question asked of a written world is a row (C239): `case` and its
+  `why` in a file of `crates/acquisition-search/tests/cases/`, over a
+  world of `crates/acquisition-client/tests/worlds/`. Adding one
+  compiles nothing. The words a row has are in `tests/cases.rs`'s
+  module doc, a world's in the harness's `world.rs`; every count is
+  worked by hand from the world, and nothing writes a row from a run.
+  To run the rows:
+  `cargo nextest run -p acquisition-search every_row_is_answered`.
 - **The doors.** The oracle is the CLI's golden transcript and the
   MCP's field-for-field comparison over one facts table ("The
   journey"), beside the protocol's wire fixtures and the fixture

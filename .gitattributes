@@ -11,6 +11,8 @@
 *.sh text eol=lf
 *.lock text eol=lf
 *.sql text eol=lf
+*.cases text eol=lf
+*.world text eol=lf
 
 *.png binary
 *.db binary

@@ -136,6 +136,9 @@ that says "door" says which it means.
 - **route** (in the daemon): the endpoint key a send is paced and
   journaled under.
 - **route** (as a verb): to move a text to its home.
+- **row** (of the search's tests): one `case` of
+  `acquisition-search/tests/cases/`: a world, what is asked of it and
+  what the answer must say (C239, a question is a row).
 - **rung**: one live run on the ladder that proved the rate limiter,
   rehearsed first against the mock; in the principles, a layer of the
   tree, knowledge sitting at the lowest one that holds it.
@@ -166,3 +169,5 @@ that says "door" says which it means.
 - **world**: one store directory, which one daemon locks and serves and
   whose socket is derived from it; a mock world is one made under
   scratch for an agent's session.
+- **world** (in a test): what a test's store holds before it asks
+  anything, written as a file of `acquisition-client/tests/worlds/`.
