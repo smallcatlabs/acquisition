@@ -137,7 +137,25 @@ cut, naming what each cut lost. Screenshots beside it.
   A plain fault you meet (the window does something wrong) may be
   filed as an issue with its labels; design is not filed, it goes in
   the note.
-- No run against the real API and no login to GGG. The mock only.
+- **The owner's real store may be read, in place.** His words,
+  2026-12-22: "I would like these sessions to be able to read my data
+  directory without copying it. I have no prices I care about keeping
+  and a fresh download doesn't take long, so I am fine accepting any
+  risk." Read it with the kept binaries and no daemon:
+  `env ACQ_PROVIDER=ggg ACQ_STORE_DIR=$HOME/.local/share/acq/store ACQ_NO_SPAWN=1 <bin>/acq …`,
+  and the same before `acq-desktop --no-window`. Never through
+  `mock_world.py run`, which clears those. As read that evening it
+  holds one account, seven leagues, 354 tabs listed in Standard with
+  one fetched (81 items), and no sync policy: the shape of a large
+  account with few items, unless he has refreshed it since. A read
+  rewrites the database's side files, which he accepts. His account's
+  name and ids stay out of the note, the screenshots you commit and
+  anything sent off this machine.
+- On his store, click neither Update nor Sign in, and start no
+  daemon: `ACQ_NO_SPAWN=1` holds that, and if a daemon for it is
+  already running, stop and leave it. A refresh of his store sends to
+  GGG and is not this study's; every refresh you watch is the mock's.
+- No login to GGG.
 - Fetch nothing from the trade sites, the forums or any third-party
   site: `SURFACES.md` governs those and tooling reads one only with
   the permission its row records (C79). What you know of PoE2 and its
