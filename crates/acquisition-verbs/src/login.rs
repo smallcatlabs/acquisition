@@ -109,8 +109,9 @@ impl Frontend {
     /// answer gives, opened once through the writing door, which makes
     /// each of its two files that is missing (#480): the daemon's login
     /// makes the facts file with its profile and not the file of prices
-    /// and the sync policy, and a reader (the desktop window) makes
-    /// neither, so a login alone would leave a reader refused. Every login ends here, so this is the one place it is made.
+    /// and the sync policy, and a window's start does not make that one
+    /// ([`Frontend::window_opens`]), so a login alone would leave the
+    /// window on Sign in. Every login ends here, so this is the one place it is made.
     pub fn open_once(&self, id: &str) -> Result<Account, Fault> {
         let account = self.account_by_id(id)?;
         account.open()?;
@@ -125,8 +126,13 @@ impl Frontend {
     /// is made by the login that ends ([`Frontend::open_once`]), so one
     /// approved after its frontend had gone leaves none, and the store
     /// does not tell that from a file lost: either way a login makes it,
-    /// empty, as `acq auth` does. Nothing is written here. Any other
-    /// refusal stands, an account named that an empty store does not hold
+    /// empty, as `acq auth` does, and here neither file is made. An
+    /// account whose file of prices stands is opened once through the
+    /// writing door ([`Account::open`], as `acq`'s reading verbs open
+    /// one), which brings a file an older build wrote to this build's
+    /// format and makes a missing facts file, and is then read as every
+    /// window reads one. Any other refusal stands, that door's
+    /// ([`crate::facts_door`]), an account named that an empty store does not hold
     /// and a name that two accounts have among them.
     pub fn window_opens(&self, selector: Option<&str>) -> Result<Opens, Fault> {
         let account = match (self.account(selector), selector) {
@@ -154,7 +160,8 @@ impl Frontend {
             (account, _) => account?,
         };
         let user = account.username().to_string();
-        match WindowAccount::of(account) {
+        let opened = account.intent_made().and_then(|()| account.open());
+        match opened.and_then(|_| WindowAccount::of(account)) {
             Ok(stands) => Ok(Opens::In(Box::new(stands))),
             Err(Fault::NotMadeYet {
                 file: Unmade::Intent,

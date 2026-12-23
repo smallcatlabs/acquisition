@@ -116,8 +116,10 @@ that reads an account's store or submits a job need `--account`.
 `acq-desktop` shows one account's items in a window of their own, laid
 out as acquisition-qt lays them out: the search form, the items listed
 by tab or by item, and the picked item's card. It reads what has been
-fetched into the store on this computer, and writes to it only the
-files a login needs. Its Update button is `acq refresh --apply` for the
+fetched into the store on this computer. What it writes there is what
+`acq` writes to read it: a file the account lacks, and a file an older
+release wrote brought to this release's format, which the older release
+then cannot open. Its Update button is `acq refresh --apply` for the
 league on screen: the account's sync policy compiled and applied, one
 refresh a click, its progress and its end said under the bar in the
 terminal's words, with Stop to cancel it. A click starts a refresh, and
@@ -349,7 +351,10 @@ else every known account's.
   prints it.
 - **After an update**, the next job command replaces the older build's
   daemon. `jobs`, `status` and `daemon status` only observe: they
-  report a daemon and never start or replace one.
+  report a daemon and never start or replace one. The first read, or the
+  window's start, brings an older release's store to the new format; it
+  is refused while the older release's daemon still runs, up to an hour
+  after its last use or until `acq daemon stop`.
 
 ## Knobs
 

@@ -919,8 +919,7 @@ impl Account {
     /// refuses it.
     pub fn open_read_only(&self) -> Result<Opened, Fault> {
         let dir = self.frontend.dir();
-        let intent_file = acquisition_store::annotations_path(&dir, self.uuid()?);
-        self.made(&intent_file, Unmade::Intent)?;
+        self.intent_made()?;
         let intent = Annotations::open_read_only_for(&dir, self.uuid()?)
             .map_err(|e| Fault::Unopened(e.into()))?;
         self.made(&self.facts_path(), Unmade::Facts)?;
@@ -930,6 +929,12 @@ impl Account {
             facts,
             intent,
         })
+    }
+
+    /// [`Account::made`] of the file of prices and sync policy.
+    pub(crate) fn intent_made(&self) -> Result<(), Fault> {
+        let file = acquisition_store::annotations_path(&self.frontend.dir(), self.uuid()?);
+        self.made(&file, Unmade::Intent)
     }
 
     /// [`Account::open_read_only`]'s look before it opens `path`, the

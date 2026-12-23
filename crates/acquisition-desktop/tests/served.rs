@@ -1,6 +1,6 @@
 //! What the program serves and what it leaves: the page's files, each
-//! script owning one thing (`src/page.rs`), and the world read and never
-//! written (C124, a reader never migrates).
+//! script owning one thing (`src/page.rs`), and a world at this
+//! build's format read and never written.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -123,8 +123,8 @@ fn files_under(dir: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
     files
 }
 
-/// The window reads and never writes (C124): after the program has
-/// answered asks of every kind of act and a body that is no ask, and has
+/// Over files at this build's format the window reads and never writes:
+/// after the program has answered asks of every kind of act and a body that is no ask, and has
 /// been stopped, every file of the world is there as it was before it
 /// ran, byte for byte. The only files beside them are SQLite's own, which
 /// it makes to read a file in WAL mode and a read-only connection cannot

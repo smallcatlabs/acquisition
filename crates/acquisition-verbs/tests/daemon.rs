@@ -3939,7 +3939,7 @@ enum Found {
     Unstamped,
     /// Stamped below the released format.
     BelowFloor,
-    /// Stamped one version behind this build's.
+    /// Stamped at the released format, the oldest this build migrates.
     Migratable,
     /// Stamped at this build's version.
     Current,
@@ -4044,7 +4044,8 @@ fn read_only_says(found: Found) -> Option<&'static str> {
 /// for it and nothing is made, the link's target least of all. The read-only
 /// doors (`open_read_only`, `facts_read`) answer each state as they did
 /// before there was a writing door, under every holder, and change
-/// nothing. No row starts a daemon or ends the test's own.
+/// nothing. A window opens in the account where its facts are read, and
+/// is refused in the same words where they are not (#639). No row starts a daemon or ends the test's own.
 #[tokio::test]
 async fn c193_the_facts_are_read_made_migrated_or_refused_by_what_the_file_is_and_who_holds_the_world()
  {
@@ -4095,7 +4096,7 @@ async fn c193_the_facts_are_read_made_migrated_or_refused_by_what_the_file_is_an
                 .execute_batch("CREATE TABLE tabs (id TEXT);")
                 .unwrap(),
             Found::BelowFloor => stamped(7),
-            Found::Migratable => stamped(current - 1),
+            Found::Migratable => stamped(8),
             Found::Current => stamped(current),
             Found::Newer => stamped(current + 1),
             Found::Directory => std::fs::create_dir(&path).unwrap(),
@@ -4153,6 +4154,7 @@ async fn c193_the_facts_are_read_made_migrated_or_refused_by_what_the_file_is_an
             assert_eq!(bytes(), before, "{row}: a read-only door changed the file");
 
             let answered = account.facts();
+            let refused = answered.as_ref().err().map(ToString::to_string);
             let after = bytes();
             match answers[column] {
                 Answer::Read => {
@@ -4238,6 +4240,23 @@ async fn c193_the_facts_are_read_made_migrated_or_refused_by_what_the_file_is_an
                     assert_eq!(after, before, "{row}: a refusal changed the file");
                     assert_eq!(path.exists(), found != Found::Absent, "{row}");
                 }
+            }
+
+            // a window as it opens: in the account where the facts are
+            // read, and else refused in the same words
+            plant(found);
+            let before = bytes();
+            match (frontend.window_opens(None), refused) {
+                (Ok(Opens::In(stands)), None) => {
+                    stands.opened.facts.status().unwrap();
+                    assert_eq!(version(), current, "{row}: a window");
+                }
+                (Err(fault), Some(words)) => {
+                    assert_eq!(fault.to_string(), words, "{row}: a window");
+                    assert_eq!(bytes(), before, "{row}: a refused window wrote");
+                }
+                (Ok(_), refused) => panic!("{row}: a window opened, or on Sign in: {refused:?}"),
+                (Err(fault), None) => panic!("{row}: a window: {fault}"),
             }
         }
         match &daemon {

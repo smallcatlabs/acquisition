@@ -10,10 +10,12 @@
 //!
 //! # As built
 //!
-//! - **One account, opened read-only** (C124, a reader never migrates): the
-//!   account is resolved once at the start, as every human frontend
-//!   resolves one (`Frontend::window`, `Frontend::account`, `--account`),
-//!   and opened by the verbs' read-only door (`Account::open_read_only`).
+//! - **One account, read and not written**: the account is resolved once
+//!   at the start, as every human frontend resolves one
+//!   (`Frontend::window`, `Frontend::account`, `--account`), opened once
+//!   by the verbs' writing door, which brings a file an older build wrote
+//!   to this build's format (C124, C193), and read through their
+//!   read-only door (`Account::open_read_only`).
 //!   A refusal is printed before anything is bound; no account on disk,
 //!   several with none named, and one whose file of prices and sync policy
 //!   is missing, are none to stand in, and the window opens on Sign in
@@ -21,9 +23,9 @@
 //!   account is set once, at the start or by the first login that
 //!   succeeds, and never changes: the list, the bar and what Update is for
 //!   read it from one value ([`Shared::stood`]). The program writes
-//!   nothing to the store, but where a login it made ends: the account
-//!   opened once by the verbs' writing door, which makes the files a
-//!   reader needs.
+//!   nothing else to the store, but where a login it made ends: the
+//!   account opened once by that door, which makes the files a reader
+//!   needs.
 //! - **Sign in is `acq auth`** (C13, a person's act; C232): a login the
 //!   daemon makes and holds (`acquisition_verbs::SignIn`), its link handed
 //!   once to the person's own browser, never to the window's and to none
