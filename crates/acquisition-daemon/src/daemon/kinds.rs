@@ -56,6 +56,13 @@ pub(super) fn token_failure(refusal: &Refusal) -> FailureKind {
 const SUPERSEDED_LOGIN_WORDS: &str = "this profile fetch was a login's, and a newer login took \
 its place before it was sent, so nothing is sent for it";
 
+/// C201: what a login ends with, after the index's fault, where the
+/// account index cannot be read as its profile lands. Read at every
+/// frontend, so it names no command.
+const INDEX_UNREAD_AT_LOGIN_WORDS: &str = "without it a login cannot tell which file holds this \
+account's items, so this login was not kept; repair that file or put back a copy of it, then log in \
+again";
+
 /// C87 — who hears of a 401 on a session's token: the daemon, which
 /// clears that token from the session that holds it and no other
 /// ([`Daemon::reject_access_token`], its compare the 401 rule: a token
@@ -151,6 +158,16 @@ enum Unlisted {
     Unnamed(String),
 }
 
+/// The account index's fault in words, naming the file. Bounded: a
+/// malformed index's parse error can quote a stored value whole (C127, no
+/// refusal quotes a value whole).
+pub(super) fn index_fault(e: &anyhow::Error) -> String {
+    format!(
+        "accounts index: {}",
+        bounded_message(&format_args!("{e:#}"), "")
+    )
+}
+
 impl Daemon {
     /// Apply one change to the account index, reporting failure to the
     /// caller. The one writer of the index: it requires the credentials
@@ -168,12 +185,7 @@ impl Daemon {
         };
         Index::load(dir)
             .and_then(|mut index| f(&mut index))
-            .map_err(|e| {
-                format!(
-                    "accounts index: {}",
-                    bounded_message(&format_args!("{e:#}"), "")
-                )
-            })
+            .map_err(|e| index_fault(&e))
     }
 
     /// Hand a successful API body to the shared store. The daemon's whole
@@ -733,17 +745,23 @@ impl Daemon {
                 let logged_in_as = match (logins_own, v.get("uuid").and_then(Value::as_str)) {
                     (true, Some(uuid)) => {
                         if let Some(dir) = &self.store_dir {
-                            // An index that cannot be read binds what
-                            // the username gives; the login then fails
-                            // at its index write, in that write's words.
-                            let file = Index::load(dir)
-                                .map(|index| index.facts_for(uuid, username))
-                                .ok();
-                            let mut s = self.shared.lock().unwrap();
-                            match file {
-                                Some(file) => s.auth.facts.bind(uuid, file),
-                                None => s.auth.facts.bind_unbound(uuid, username),
-                            }
+                            // An index that cannot be read cannot say
+                            // whose file the username's is, so nothing is
+                            // bound or recorded and the login fails here.
+                            // The failure keeps the body (C144).
+                            let file = match Index::load(dir) {
+                                Ok(index) => index.facts_for(uuid, username),
+                                Err(e) => {
+                                    return Outcome::failure_keeping(
+                                        format!(
+                                            "{}; {INDEX_UNREAD_AT_LOGIN_WORDS}",
+                                            index_fault(&e)
+                                        ),
+                                        json!({ "params": params, "body": v }),
+                                    );
+                                }
+                            };
+                            self.shared.lock().unwrap().auth.facts.bind(uuid, file);
                         }
                         Some(uuid)
                     }

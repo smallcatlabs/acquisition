@@ -588,17 +588,8 @@ impl Daemon {
                 "no account index in this daemon",
             ));
         };
-        // A malformed index's parse error can quote a stored value whole
-        // (C127: no refusal quotes a value whole).
-        let index = Index::load(dir).map_err(|e| {
-            Refusal::new(
-                ErrorKind::Internal,
-                format!(
-                    "accounts index: {}",
-                    bounded_message(&format_args!("{e:#}"), "")
-                ),
-            )
-        })?;
+        let index = Index::load(dir)
+            .map_err(|e| Refusal::new(ErrorKind::Internal, kinds::index_fault(&e)))?;
         if index.entries().is_empty() {
             return Err(Refusal::new(
                 ErrorKind::NotLoggedIn,

@@ -40,6 +40,7 @@ use crate::daemon::*;
 use acquisition_protocol::protocol::KeyringOutcome;
 use acquisition_protocol::status::RailsStatus;
 use acquisition_store::Store;
+use acquisition_store::index::account_path;
 use acquisition_store::jobs::daemon_db_path;
 
 // ---- uuid-at-login (C50) ---------------------------------------------
@@ -666,35 +667,76 @@ fn c210_two_accounts_under_one_name_each_send_as_themselves() {
     }
 }
 
-/// A login the account index cannot record fails whole: the session
-/// never becomes visible and no keyring entry is left (the index cannot
-/// hold the name, so none is saved) — a session without its uuid
-/// mapping could neither be restored nor find its annotation file.
+/// C201: a login whose profile lands while the account index cannot be
+/// read fails whole, in words that name the file and what to do. The
+/// username's own file is another account's here (`u-old` was renamed
+/// away from the name and keeps the file), which only the index can say:
+/// nothing is recorded in it, no session appears and no keyring entry is
+/// saved. Once the index reads again, a second login lands the account
+/// in a file of its own, on the same daemon.
 #[test]
-fn a_login_the_index_cannot_record_fails_whole_and_leaves_no_keyring_entry() {
+fn a_login_under_an_unreadable_index_fails_whole_and_records_nothing() {
     let clock = Arc::new(ParkingClock::new());
     let credentials = Arc::new(RecordingCredentialStore::default());
     let store_dir = TestPath::dir();
-    // A directory where the index file should be: every index read and
-    // write fails, while the profile's facts file opens and records (a
-    // store that cannot record fails the profile job first, C144).
-    std::fs::create_dir_all(acquisition_store::index_path(&store_dir)).unwrap();
+    let dir = store_dir.to_path_buf();
+    let mut index = Index::load(&dir).unwrap();
+    index.record_login("Alice#1234", "u-old", false, 1).unwrap();
+    index.record_login("Moved#1", "u-old", false, 2).unwrap();
+    let theirs = index.by_id("u-old").unwrap().facts_path(&dir);
+    assert_eq!(theirs, account_path(&dir, "Alice#1234"));
+    let path = acquisition_store::index_path(&dir);
+    let good = std::fs::read(&path).unwrap();
+    std::fs::write(&path, "not an index").unwrap();
+    let files = |dir: &std::path::Path| {
+        let mut names: Vec<_> = std::fs::read_dir(dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect();
+        names.sort();
+        names
+    };
+    let before = files(&dir);
     let store = credentials.clone();
     let script = vec![
         exchange("200 OK", token_body("at-x", "rt-x", "Alice#1234")),
+        profile("200 OK", profile_of("Alice#1234")),
+        exchange("200 OK", token_body("at-y", "rt-y", "Alice#1234")),
         profile("200 OK", profile_of("Alice#1234")),
     ];
     logged_out(Server::Script(script), &clock, &credentials, &store_dir).run(
         |mut door| async move {
             let ended = log_in(&mut door, "code-x").await;
             assert!(!ended.logged_in && ended.login_ok.is_none(), "{ended:?}");
+            assert_eq!(files(&dir), before, "no facts file was made or opened");
             let error = ended.login_error.expect("the login failed");
-            assert!(error.contains("account index"), "{error}");
+            for words in [
+                path.to_str().unwrap(),
+                "this login was not kept",
+                "repair that file or put back a copy of it, then log in again",
+            ] {
+                assert!(error.contains(words), "{words:?} is not in: {error}");
+            }
             assert!(ended.accounts.is_empty(), "the session never appeared");
-            // C144: the index could not hold the name first, so no
-            // keyring write happened and there is nothing to roll back.
             assert!(store.saves.lock().unwrap().is_empty());
             assert!(store.entries.lock().unwrap().is_empty());
+            assert_eq!(std::fs::read(&path).unwrap(), b"not an index");
+
+            std::fs::write(&path, good).unwrap();
+            let landed = log_in(&mut door, "code-y").await;
+            assert_eq!(landed.login_ok.as_deref(), Some("Alice#1234"), "{landed:?}");
+            assert_eq!(store.entries.lock().unwrap().len(), 1);
+            let index = Index::load(&dir).unwrap();
+            let own = index.by_id("uuid-Alice#1234").unwrap().facts_path(&dir);
+            assert_ne!(own, theirs);
+            assert_eq!(
+                Store::open_read_only(&own)
+                    .unwrap()
+                    .account_uuids()
+                    .unwrap(),
+                ["uuid-Alice#1234"]
+            );
+            assert!(!theirs.exists(), "the other account's file is untouched");
             door.finish().await;
         },
     );
