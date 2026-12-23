@@ -539,7 +539,7 @@ impl From<PutPolicyError> for Fault {
 }
 
 /// The CLI's `failure_words` with a layer fault in `words`: a surface
-/// that spells some faults' remedies otherwise (the web's pages).
+/// that spells some faults' remedies otherwise.
 pub fn failure_words_by(e: &anyhow::Error, words: impl Fn(&Fault) -> String) -> String {
     let mut parts = Vec::new();
     for link in e.chain() {

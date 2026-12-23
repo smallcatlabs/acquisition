@@ -2060,7 +2060,7 @@ fn rows_stand_in_each_order_words_order_either_way() {
         .unwrap(),
     )
     .unwrap();
-    // the table's price cell, the web's and the window's (`Line::of`): a
+    // a list's price cell, the window's (`Line::of`): a
     // stated price the order could not read kept and marked as a value's
     // cell marks a number not read; a price not established says so in
     // its own words; a price read, and none, unmarked; and what the trade

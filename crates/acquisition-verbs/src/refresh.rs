@@ -216,8 +216,8 @@ const AGES: [&str; 5] = [
 
 /// C38 (a plan is a strict, binding envelope) and C46 (one reader for
 /// every door): a serialized plan as an apply or a review takes it, the
-/// document [`Planned`] serializes (what `refresh_plan`, the plan page
-/// and `acq refresh --plan --json` answer) or its envelope alone. The
+/// document [`Planned`] serializes (what `refresh_plan` and
+/// `acq refresh --plan --json` answer) or its envelope alone. The
 /// form is told by its shape, never by a parse tried and fallen back
 /// from: a top level holding the document's `plan` is the document;
 /// anything else is read as a bare envelope. So a malformed plan is

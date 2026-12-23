@@ -9,7 +9,7 @@
 //! - [`LeagueListShown`]: the stored league list (C126: the latest
 //!   successful leagues response), each league beside whether the policy
 //!   names it and what the store holds of it; `acq leagues --stored`, the
-//!   MCP's `leagues` and the web's league control read it, no daemon.
+//!   MCP's `leagues` read it, no daemon.
 //!
 //! The store's reads are neutral (C39): the policy's word is added here.
 //! Both lists are bounded by the one bound (C53), counted whole beside

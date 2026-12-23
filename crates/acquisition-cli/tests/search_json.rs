@@ -3214,6 +3214,16 @@ fn c113_a_realm_beside_a_url_conflicts_and_an_id_takes_one() {
         assert_eq!(e["kind"], "trade", "{e}");
         assert!(e["error"].as_str().unwrap().contains(said), "{e}");
     }
+    // an id names no realm, so the one asked is the search's, a console's
+    // among them: the store holds nothing there, and nothing of pc's is
+    // answered
+    let console = sole_json(&acq(
+        &base,
+        &["--json", "search", "--trade", TRADE_ID, "--realm", "xbox"],
+    ));
+    assert_eq!(console["query"]["trade"]["source"], "id", "{console}");
+    assert_eq!(console["scope"]["realm"], "xbox", "{console}");
+    assert_eq!(console["total"]["matched"], 0, "{console}");
     let by_id = sole_json(&acq(
         &base,
         &["--json", "search", "--trade", TRADE_ID, "--realm", "pc"],

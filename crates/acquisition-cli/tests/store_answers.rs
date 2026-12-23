@@ -684,8 +684,8 @@ fn c235_each_place_a_bare_verb_is_offered_answers_there_as_it_was_asked() {
 /// never-fetched tab, both prices, the saved search and the policy's
 /// league held nowhere; the hostile tab name and note come back as
 /// written. A leaf that needs a daemon (a fetch, `auth check`, `dash`),
-/// writes (a set, a clear, `store rebuild`), serves (`web`) or reads
-/// nothing the world wrote (`version`, `reference currency`, `jobs` and
+/// writes (a set, a clear, `store rebuild`) or reads nothing
+/// the world wrote (`version`, `reference currency`, `jobs` and
 /// `daemon status`, which read only a daemon's queue and rails) is not
 /// read here.
 #[test]

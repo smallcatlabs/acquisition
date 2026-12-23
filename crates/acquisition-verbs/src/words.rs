@@ -586,8 +586,7 @@ pub(crate) fn leagues_of(job: &JobInfo) -> Vec<(Realm, String)> {
 /// C216: one closure in words, at the answer's `now`: what it is over
 /// (every route, or its routes), what made it, since when and for how
 /// long, and its trial: out now, due with the next send, or when. The one
-/// renderer `daemon status` and a progress line share; the web jobs page
-/// says it in its own words.
+/// renderer `daemon status` and a progress line share.
 pub fn closure_words(closure: &Closure, now: i64) -> String {
     use acquisition_store::age::{ago, span};
     let scope = if closure.routes.is_empty() {

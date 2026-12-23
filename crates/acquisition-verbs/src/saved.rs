@@ -282,7 +282,7 @@ impl SavedWritten {
 }
 
 /// The production mint: twelve hex characters from the system's
-/// randomness, as the web mints its token; fallible, as that is.
+/// randomness, as the listener mints its token; fallible, as that is.
 pub fn mint() -> Result<String, String> {
     let mut bytes = [0u8; ID_LEN / 2];
     getrandom::fill(&mut bytes).map_err(|e| format!("no randomness for an id: {e}"))?;

@@ -2,7 +2,7 @@
 
 This is an experimental rewrite of [acquisition-qt](https://github.com/smallcatlabs/acquisition-qt).
 
-This project is changing rapidly, but still incomplete. For example, the desktop app only shows your items so far, and the documentation is mainly for agents. All you get right now are a CLI, an MCP, that app, and the ability to run trade site searches against your own downloaded stash by copying and pasting search URLs as arguments. It will probably take several months of work to get this into a decent enough shape to seriously compete with the original acquisition, so I plan on maintaining both.
+This project is changing rapidly, but still incomplete. For example, the desktop app only shows and refreshes your items so far, and the documentation is mainly for agents. All you get right now are a CLI, an MCP, that app, and the ability to run trade site searches against your own downloaded stash by copying and pasting search URLs as arguments. It will probably take several months of work to get this into a decent enough shape to seriously compete with the original acquisition, so I plan on maintaining both.
 
 It is open source and built in the open, mostly with AI coding agents, but I am not taking code from outside yet: the design still changes every day, so pull requests are closed for now. Bug reports are very welcome as issues, and ideas and questions in [Discussions](https://github.com/smallcatlabs/acquisition/discussions). Most of the open issues are my working backlog, written for me and the agents, so do not let them put you off filing yours. `CONTRIBUTING.md` says more.
 

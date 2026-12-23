@@ -2340,8 +2340,7 @@ pub struct RowsOut {
     pub values_left_out: usize,
     /// What each row carries past its compact fields, as the view asked
     /// them: the view as it ran, so a reader sees why `limit` is the item
-    /// rows' bound where more was asked, and a page reads its
-    /// presentation from the document it renders. Absent where none.
+    /// rows' bound where more was asked. Absent where none.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub fields: Vec<RowField>,
     pub limit: usize,
