@@ -440,6 +440,9 @@ Options:
       --max-requests <N>
           Cut the plan to its first N requests where it is compiled, and say how many it left out: a plan is in one order, likeliest changed first (the listings, then what a newer listing disputes, then what was never fetched, then the oldest fetch). With a bare --plan, a bare --apply, or a selection; refused beside a plan file, whose budget was given where it was compiled. The next step a budgeted plan prints carries it
 
+      --to-end
+          With a bare --apply: go on to the end. As each apply lands, the league is planned again and what is new in that plan applied, such as a map or unique tab's pages, until a plan holds nothing this command has not sent. It sends each request once, so what goes stale while it runs waits for the next refresh. It stops before that where an apply does not succeed, or sends nothing because another job holds its requests, and its exit is the last apply's. With --json, one document at the end: `rounds`, each apply's own, and `total`, how many. Refused beside a plan file, a selection or --max-requests
+
       --league <LEAGUE>
           The league. Without it, the only one the sync policy names; --tabs and --characters take first the one the store holds all they name in, and where the policy names none, the only one the store holds. Over several, it is refused as `acq tabs` is. With `--plan=FILE` or `--apply=FILE`, the plan's own league governs; giving --league too asserts they agree
 

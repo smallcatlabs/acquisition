@@ -21,7 +21,8 @@
 //!   [`Account`] (C121, resolved per verb) and [`Opened`] (the facts and
 //!   intent), the doors (C10, C13) and the policy read and write (C52).
 //! - [`refresh`]: compile, quote, apply and what landed (C38, C44, C111),
-//!   and one [`Round`] of it for a frontend that does not wait (C232).
+//!   what a refresh to its end sends and what it leaves ([`refresh::Sent`]),
+//!   and a [`Round`] of either for a frontend that does not wait (C232).
 //! - [`refreshes`]: every refresh of one account a window shows, its own
 //!   round and those started elsewhere, and when a daemon is asked (C233).
 //! - [`jobs`]: submit, wait and its one reading, and the queue's reads,

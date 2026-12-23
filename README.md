@@ -253,6 +253,7 @@ acq policy [show]   # the sync policy in words, its revision and its JSON; each 
 acq policy set '<json>'|-|@FILE [--if-revision N] [--replace]   # {"version":3,"realms":{"pc":{"leagues":{…}}}}: a realm is written whole, so name every league it keeps; realms not named are kept; prints what is now stored in words
 acq refresh --plan [--realm R] [--league L] [--max-requests N] [--expand] [--json]   # compile offline, likeliest changed first; a budget keeps the first N and says how many it left out; a running daemon adds its quote; --json the plan document, its envelope under `plan`
 acq refresh --apply[=plan.json] [--max-requests N]   # fetch exactly the plan: compiled now, or a file holding what `--plan --json` prints or its `plan` alone; a budget cuts the plan compiled now, never a file; ends on what a new plan would still fetch
+acq refresh --apply --to-end [--realm R] [--league L]   # plan and apply again as each apply lands, until nothing is left that this command has not sent
 
 # pricing and the shop: offline, no daemon
 acq reference currency [WORD] [--expand]   # the currency table

@@ -1,7 +1,9 @@
 //! The intent layer's CLI surface: `acq policy` reads and writes the
 //! per-account sync-policy annotation (through the store crate, under
-//! compare-and-swap), and `acq refresh --plan` compiles it into a
-//! [`RefreshPlan`] — offline, spending nothing. A running
+//! compare-and-swap);
+//! `acq refresh --plan` compiles it into a [`RefreshPlan`] — offline,
+//! spending nothing — and `--apply` runs one, or with `--to-end` one
+//! after another until nothing is left to send. A running
 //! daemon enriches the plan with its read-only quote; the command never
 //! spawns one just to decorate output the planner computed with the
 //! daemon down.
@@ -77,13 +79,14 @@ use acquisition_protocol::protocol::{Quote, QuoteScope};
 use acquisition_protocol::realm::Realm;
 use acquisition_store::Selector;
 use acquisition_verbs::onward::{self, Offered, Offers, PlanFrom, Said};
-use acquisition_verbs::refresh::PlanSpans;
+use acquisition_verbs::refresh::{PlanSpans, Sent};
 use acquisition_verbs::refusal::Way;
 use acquisition_verbs::words::{
     changes_line, dur, facts_line, render_nothing_to_do, render_skips, requests,
 };
 use acquisition_verbs::{Apply, Asks, At, Planned, QuoteNote, UncoveredTabs};
 use anyhow::{Context, Result, bail};
+use serde::Serialize;
 use serde_json::Value;
 
 use crate::run::Ctx;
@@ -608,28 +611,139 @@ pub async fn refresh_selection(
     apply_plan(&mut opened, &plan, noted, json).await
 }
 
-/// A plan applied through the layer (C38, C44, C111) and what landed
-/// said: the one road every apply takes, a reviewed file's, the stored
-/// policy's compiled now, and a selection's, whose compile's `noted` way
-/// on stands in its one document.
+/// The one document of `acq refresh --apply --to-end`: each apply's own
+/// in the order they ran, and how many.
+#[derive(Serialize)]
+struct Rounds {
+    rounds: Vec<Value>,
+    total: usize,
+}
+
+/// `acq refresh --apply --to-end`: the stored policy's plan applied, then
+/// the plan of what that revealed, until the verbs' one rule ([`Sent`])
+/// finds nothing left to send, or an apply submits nothing or does not
+/// succeed. The exit is the last apply's, and the last alone says what is
+/// left. A fault between applies is the command's one answer; what landed
+/// before it stands in the store.
+pub async fn refresh_to_end(
+    cx: &Ctx,
+    realm: Option<Realm>,
+    league: Option<&str>,
+    plan_source: Option<&str>,
+    json: bool,
+) -> Result<()> {
+    if plan_source.is_some() {
+        bail!(
+            "--to-end plans the league again as each apply lands, and a plan file is applied \
+             exactly as it is: apply the file without --to-end, or leave the file out"
+        );
+    }
+    let mut opened = cx.account()?.open()?;
+    let (realm, league) = opened.account.place(realm, league, &Asks::Policy)?;
+    let first = opened.compile(realm, &league, acquisition_store::now(), None)?;
+    say_place(&first, json);
+    let mut sent = Sent::default();
+    let mut rounds = Vec::new();
+    let mut next = Some(first);
+    let mut succeeded = true;
+    while let Some(plan) = next {
+        let applied = apply_round(&mut opened, &plan, None, Some(&mut sent), json).await?;
+        rounds.extend(applied.document);
+        succeeded = applied.succeeded;
+        next = applied.next;
+    }
+    if json {
+        let rounds = At {
+            answer: Rounds {
+                total: rounds.len(),
+                rounds,
+            },
+            realm,
+            league: Some(league),
+        };
+        println!("{}", serde_json::to_string_pretty(&rounds)?);
+    }
+    ended(succeeded)
+}
+
+/// The document says the place (C235), and the text on stderr.
+fn say_place(plan: &RefreshPlan, json: bool) {
+    if !json {
+        eprintln!("{}", at((), plan).line());
+    }
+}
+
+fn at<T>(answer: T, plan: &RefreshPlan) -> At<T> {
+    At {
+        answer,
+        realm: plan.realm,
+        league: Some(plan.league.clone()),
+    }
+}
+
+/// An apply's exit, its report already printed.
+fn ended(succeeded: bool) -> Result<()> {
+    match succeeded {
+        true => Ok(()),
+        false => Err(crate::terminal::AlreadyReported.into()),
+    }
+}
+
+/// A plan applied alone and what landed said.
 async fn apply_plan(
     opened: &mut acquisition_verbs::Opened,
     plan: &RefreshPlan,
     noted: Option<Said>,
     json: bool,
 ) -> Result<()> {
-    let plan = plan.clone();
-    // the document says the place (C235), and the text on stderr
-    fn at<T>(answer: T, plan: &RefreshPlan) -> At<T> {
-        At {
-            answer,
-            realm: plan.realm,
-            league: Some(plan.league.clone()),
+    say_place(plan, json);
+    let applied = apply_round(opened, plan, noted, None, json).await?;
+    match (applied.document, applied.submitted) {
+        (None, _) => {}
+        (Some(landed), true) => println!("{}", serde_json::to_string_pretty(&landed)?),
+        (Some(nothing), false) => println!("{nothing}"),
+    }
+    ended(applied.succeeded)
+}
+
+/// One apply, over: its text is printed as it goes, and its document,
+/// where one was asked, is the caller's to print.
+struct Applied {
+    document: Option<Value>,
+    /// Whether a job was submitted, the plan holding something to send.
+    submitted: bool,
+    /// False for a job that failed, was cancelled or was skipped.
+    succeeded: bool,
+    /// The plan a refresh to its end goes on with.
+    next: Option<RefreshPlan>,
+}
+
+impl Applied {
+    /// An apply that submitted nothing, which is no failure.
+    fn nothing(document: Option<Value>) -> Applied {
+        Applied {
+            document,
+            submitted: false,
+            succeeded: true,
+            next: None,
         }
     }
-    if !json {
-        eprintln!("{}", at((), &plan).line());
-    }
+}
+
+/// A plan applied through the layer (C38, C44, C111) and what landed
+/// said: the one road every apply takes, a reviewed file's, the stored
+/// policy's compiled now, a selection's, whose compile's `noted` way on
+/// stands in its one document, and each of a refresh to its end, which
+/// passes what it has `sent`: one that another follows leaves what is
+/// left for that one to say.
+async fn apply_round(
+    opened: &mut acquisition_verbs::Opened,
+    plan: &RefreshPlan,
+    noted: Option<Said>,
+    mut sent: Option<&mut Sent>,
+    json: bool,
+) -> Result<Applied> {
+    let plan = plan.clone();
     // every printed next step names the account this apply runs as
     let account = opened.account.selector().clone();
     // what the apply offers next, after what its compile noted
@@ -642,7 +756,10 @@ async fn apply_plan(
         Offers::of(ways, &Terminal::writing())
     };
     let mut slot = None;
-    let applied = opened.apply_to_land(&plan, &mut slot).await;
+    let applied = match sent.as_deref_mut() {
+        Some(sent) => opened.apply_next(&plan, &mut slot, sent).await,
+        None => opened.apply_to_land(&plan, &mut slot).await,
+    };
     if let Some(client) = &slot {
         crate::note_spawn(client);
     }
@@ -654,24 +771,19 @@ async fn apply_plan(
             // plan can be empty for reasons besides freshness, and the
             // plan's own skipped/unknown reporting says which.
             if json {
-                println!(
-                    "{}",
-                    serde_json::to_string(&at(
-                        Offered {
-                            answer: nothing,
-                            offers: onward(&[], None, false),
-                            next: None,
-                        },
-                        &plan
-                    ))?
-                );
-            } else {
-                print!(
-                    "{}",
-                    render_nothing_to_do(&plan, acquisition_store::now(), true)
-                );
+                let nothing = Offered {
+                    answer: nothing,
+                    offers: onward(&[], None, false),
+                    next: None,
+                };
+                let document = serde_json::to_value(at(nothing, &plan))?;
+                return Ok(Applied::nothing(Some(document)));
             }
-            return Ok(());
+            print!(
+                "{}",
+                render_nothing_to_do(&plan, acquisition_store::now(), true)
+            );
+            return Ok(Applied::nothing(None));
         }
         spent @ Apply::Spent { .. } => {
             if let Apply::Spent {
@@ -688,15 +800,15 @@ async fn apply_plan(
                         offers,
                         next: None,
                     };
-                    println!("{}", serde_json::to_string(&at(spent, &plan))?);
-                    return Ok(());
+                    let document = serde_json::to_value(at(spent, &plan))?;
+                    return Ok(Applied::nothing(Some(document)));
                 }
                 println!("{note}{}", wait_hint(&offers));
                 if let Some(line) = remaining_line(*remaining_requests, &plan, &offers) {
                     println!("{line}");
                 }
             }
-            return Ok(());
+            return Ok(Applied::nothing(None));
         }
         Apply::Submitted(submitted) => submitted,
     };
@@ -731,8 +843,14 @@ async fn apply_plan(
         .await?
         // C165 and C143: a failure's way on as this terminal's commands
         .offered(&crate::terminal::Terminal::writing());
-    let remaining = match landed.result.outcome {
-        Outcome::Success { .. } => landed.remaining_requests,
+    let succeeded = matches!(landed.result.outcome, Outcome::Success { .. });
+    // a plan that cannot be made is said after what this apply landed
+    let next = match sent {
+        Some(sent) if succeeded => opened.plan_after(&plan, sent),
+        _ => Ok(None),
+    };
+    let remaining = match next {
+        Ok(None) if succeeded => landed.remaining_requests,
         _ => None,
     };
     let offers = onward(
@@ -741,12 +859,13 @@ async fn apply_plan(
         landed.store_changes.items_changed(),
     );
     if json {
-        let landed = at(landed.followed(&offers), &plan);
-        println!("{}", serde_json::to_string_pretty(&landed)?);
-        return match landed.answer.result.outcome {
-            Outcome::Success { .. } => Ok(()),
-            _ => Err(crate::terminal::AlreadyReported.into()),
-        };
+        let document = serde_json::to_value(at(landed.followed(&offers), &plan))?;
+        return Ok(Applied {
+            document: Some(document),
+            submitted: true,
+            succeeded,
+            next: next?,
+        });
     }
     // The job's report on the stream `acq result` prints it on: stdout
     // for a success, stderr for a failure or a cancel, which left nothing
@@ -765,7 +884,6 @@ async fn apply_plan(
             if let Some(line) = remaining_line(remaining, &plan, &offers) {
                 println!("{line}");
             }
-            Ok(())
         }
         Outcome::Failure { .. } => {
             eprint!("{report}");
@@ -773,16 +891,20 @@ async fn apply_plan(
             if let Some(log) = crate::daemon_cmd::daemon_log_path(&mut client).await {
                 eprintln!("{}", acquisition_verbs::words::daemon_log_line(&log));
             }
-            Err(crate::terminal::AlreadyReported.into())
         }
         // an apply sends, so the stored facts never make it moot (C231):
         // its end is reported as a cancellation's is, as no success
         Outcome::Cancelled | Outcome::Skipped { .. } => {
             eprint!("{report}");
             println!("{changes}");
-            Err(crate::terminal::AlreadyReported.into())
         }
     }
+    Ok(Applied {
+        document: None,
+        submitted: true,
+        succeeded,
+        next: next?,
+    })
 }
 
 /// The CLI's way to wait for the job holding a spent request, after the

@@ -305,6 +305,21 @@ summary.")]
         /// compiled. The next step a budgeted plan prints carries it.
         #[arg(long, value_name = "N")]
         max_requests: Option<std::num::NonZeroU64>,
+        /// With a bare --apply: go on to the end. As each apply lands, the
+        /// league is planned again and what is new in that plan applied,
+        /// such as a map or unique tab's pages, until a plan holds nothing
+        /// this command has not sent. It sends each request once, so what
+        /// goes stale while it runs waits for the next refresh. It stops
+        /// before that where an apply does not succeed, or sends nothing
+        /// because another job holds its requests, and its exit is the last
+        /// apply's. With --json, one document at the end: `rounds`, each
+        /// apply's own, and `total`, how many. Refused beside a plan file,
+        /// a selection or --max-requests.
+        // the modes named too: one that conflicts with `--apply` would
+        // otherwise excuse the want of it
+        #[arg(long, requires = "apply",
+              conflicts_with_all = ["max_requests", "plan", "all", "tabs", "characters", "deep"])]
+        to_end: bool,
         /// The league. Without it, the only one the sync policy names;
         /// --tabs and --characters take first the one the store holds all
         /// they name in, and where the policy names none, the only one the
@@ -1201,12 +1216,18 @@ mod tests {
             vec!["acq", "refresh", "--apply", "--plan"],
             vec!["acq", "refresh", "--apply", "--max-requests", "0"],
             vec!["acq", "refresh", "--apply", "--max-requests", "-1"],
+            vec!["acq", "refresh", "--to-end"],
+            vec!["acq", "refresh", "--plan", "--to-end"],
+            vec!["acq", "refresh", "--tabs", "a", "--to-end"],
+            vec!["acq", "refresh", "--apply", "--to-end", "--tabs", "a"],
+            vec!["acq", "refresh", "--apply", "--to-end", "--max-requests=5"],
         ] {
             assert!(Cli::try_parse_from(&bad).is_err(), "{bad:?} must not parse");
         }
         assert!(Cli::try_parse_from(["acq", "refresh", "--apply"]).is_ok());
         assert!(Cli::try_parse_from(["acq", "refresh", "--apply=plan.json"]).is_ok());
         assert!(Cli::try_parse_from(["acq", "refresh", "--apply=-"]).is_ok());
+        assert!(Cli::try_parse_from(["acq", "refresh", "--apply", "--to-end"]).is_ok());
         for budgeted in [
             &["acq", "refresh", "--apply", "--max-requests", "5"][..],
             &["acq", "refresh", "--plan", "--max-requests", "5"],

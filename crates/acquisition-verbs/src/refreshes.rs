@@ -146,17 +146,18 @@ impl Refreshes {
             let left = |round: &Round| round.unfinished() && round.job_id() == Some(job.id);
             self.own.take_if(|round| left(round));
             self.found.retain(|round| !left(round));
-            if self.shown().all(|round| round.job_id() != Some(job.id)) {
+            if !self.shown().any(|round| round.is_of(job.id)) {
                 self.found.push(Round::found(&self.opened.account, job));
             }
         }
     }
 
-    /// A click on Stop of job `id` ([`Round::stop`]); false, and nothing
-    /// contacted, where no refresh shown is that job: a look finds this
+    /// A click on Stop of job `id` ([`Round::stop`]), the job of any round
+    /// of its refresh, since a page can show an earlier one; false, and
+    /// nothing contacted, where no refresh shown is of it: a look finds this
     /// account's alone, so none stops another's.
     pub async fn stop(&mut self, id: u64) -> bool {
-        match self.shown_mut().find(|round| round.job_id() == Some(id)) {
+        match self.shown_mut().find(|round| round.is_of(id)) {
             Some(round) => {
                 round.stop().await;
                 true

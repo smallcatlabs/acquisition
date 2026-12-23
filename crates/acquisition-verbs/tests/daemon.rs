@@ -454,6 +454,9 @@ async fn a_plan_held_whole_by_a_queued_job_has_no_remaining_count() {
 /// send, and every job after it waits (C25), held whole.
 const SETUP_SENDS: &str = "4";
 
+/// Those of them that are the login's.
+const LOGIN_SENDS: usize = 3;
+
 /// A spelling for a fault's words with no command of any surface's: a
 /// way is never spelled, and a person's act is said without the line
 /// that takes it, whose shell and world vary by run.
@@ -634,9 +637,95 @@ async fn a_second_round_while_the_first_holds_its_requests_is_spent_and_stops_no
     held(&mut client, id, requests).await;
 }
 
+/// C232: a refresh to its end goes on past its first round, to the pages
+/// its map and unique tabs reveal, and ends where every fact is stale as
+/// it lands, each of its requests sent once: the policy's age is nothing,
+/// and the daemon's one instant, which its facts are stamped with, is a
+/// minute before this process's.
+#[tokio::test]
+async fn a_refresh_to_its_end_sends_what_each_round_reveals_and_each_request_once() {
+    let s = session("round-to-end");
+    let (knob, journal) = harness::journal_on(&s.base);
+    let earlier = (harness::now() - 60).to_string();
+    let env = [(knob, journal.as_str()), ("ACQ_NOW", &earlier)];
+    let (_daemon, frontend, _opened, client) = world_with(&s, &env).await;
+    drop(client);
+    let account = frontend.account(None).unwrap();
+    account
+        .set_policy(
+            &json!({ "version": 3, "realms": { "pc": { "leagues": { "Standard":
+                { "tabs": "all", "max_age_seconds": 0 } } } } }),
+            Expect::Current,
+            PolicyWrite::Replace,
+        )
+        .expect("the policy");
+    let before = harness::sends(&s.base).len();
+    let mut round = account.round_to_end("pc", "Standard").await.unwrap();
+    let first = round.job_id().expect("the refresh submitted its plan");
+    let end = to_its_end(&mut round).await;
+    assert_ne!(end.job_id, Some(first), "it went on: {end:?}");
+    assert!(round.is_of(first), "{end:?}");
+
+    let mut sent: Vec<String> = harness::sends(&s.base)
+        .into_iter()
+        .skip(before)
+        .filter(|send| send.method == "GET")
+        .map(|send| send.path)
+        .collect();
+    let all = sent.len();
+    sent.sort();
+    sent.dedup();
+    assert_eq!(sent.len(), all, "a request sent twice: {sent:?}");
+    for path in [
+        "/stash/Standard",
+        "/stash/Standard/cur1",
+        "/stash/Standard/maps",
+        "/stash/Standard/maps/m001",
+        "/stash/Standard/uniq/u003",
+    ] {
+        assert!(sent.iter().any(|sent| sent == path), "{path}: {sent:?}");
+    }
+}
+
+/// C111 and C232: a refresh to its end counts as sent what it submitted
+/// alone, so a request another job holds is still its to send.
+#[tokio::test]
+async fn a_request_another_job_holds_is_not_sent_by_a_refresh_to_its_end() {
+    let s = session("round-unsent");
+    let (_daemon, frontend, mut opened, mut client) =
+        world_with(&s, &[("ACQ_MAX_SENDS", SETUP_SENDS)]).await;
+    assert!(
+        halt(&mut client).await.is_some(),
+        "the setup met the ceiling"
+    );
+    let plan = opened
+        .compile(Realm::Pc, "Standard", harness::now(), None)
+        .unwrap();
+    let held = plan.actions.last().expect("a plan of several requests");
+    let (kind, params) = held.job();
+    submit(&frontend, &mut client, kind, params, 0, None)
+        .await
+        .expect("another's job");
+
+    let mut sent = acquisition_verbs::refresh::Sent::default();
+    let (applied, _) = opened
+        .apply_next(&plan, &mut Some(client), &mut sent)
+        .await
+        .unwrap();
+    let Apply::Submitted(submitted) = applied else {
+        panic!("{applied:?}")
+    };
+    assert_eq!(submitted.requests, plan.actions.len() - 1);
+    assert_eq!(sent.unsent(&plan).collect::<Vec<_>>(), [held]);
+    let next = opened.plan_after(&plan, &sent).unwrap();
+    assert!(next.is_some(), "the refresh is not at its end");
+}
+
 /// C232 (Stop is `acq cancel` of the round's job): a round whose job
 /// reads open is stopped and ends cancelled, its end said; a round
-/// stopped after its end contacts nothing and says its end again.
+/// stopped after its end contacts nothing and says its end again. A
+/// refresh to its end is stopped in a later round by an earlier round's
+/// job, and no round follows.
 #[tokio::test]
 async fn a_stopped_round_ends_cancelled_and_one_stopped_after_its_end_says_its_end() {
     let s = session("round-stop");
@@ -686,6 +775,29 @@ async fn a_stopped_round_ends_cancelled_and_one_stopped_after_its_end_says_its_e
 
     round.stop().await;
     assert_eq!(round.document(&Plain), end);
+
+    // a daemon that lets the login and one round through, no more
+    stopped(&frontend).await;
+    let ceiling = (LOGIN_SENDS + requests).to_string();
+    let _again =
+        start_daemon_in_process_with(&s, &acqd_built(), &[("ACQ_MAX_SENDS", &ceiling)]).await;
+    let mut client = frontend.connect().await.expect("the daemon");
+    login_in_process(&mut client, Some("alice")).await;
+    let mut round = account.round_to_end("pc", "Standard").await.unwrap();
+    let first = round.job_id().expect("the refresh submitted");
+    let deadline = Instant::now() + harness::HANG;
+    while round.job_id() == Some(first) {
+        assert!(round.open() && Instant::now() < deadline, "no later round");
+        round.read().await;
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    let later = round.job_id().expect("the later round's job");
+    assert!(round.is_of(first) && round.is_of(later) && !round.is_of(id));
+    round.stop().await;
+    assert!(!round.open(), "{:?}", round.document(&Plain));
+    assert_eq!(round.job_id(), Some(later), "no round after the stop");
+    let result = frontend.result(later).await.unwrap();
+    assert!(matches!(result.outcome, Outcome::Cancelled), "{result:?}");
 }
 
 /// C45 (the ledger answers) and C27: with the daemon stopped and the

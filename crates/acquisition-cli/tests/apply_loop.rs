@@ -131,7 +131,16 @@ fn the_plan_apply_replan_loop_closes_against_the_mock() {
         assert_eq!(out.status.code(), Some(1), "{out:?}");
         assert!(out.stdout.is_empty(), "{out:?}");
     }
-    golden(file!(), "a_budget_beside_a_plan_file_is_refused", &refusals);
+    let out = refusals.run(
+        &["refresh", &apply_arg, "--to-end"],
+        &["a plan file is applied exactly as it is"],
+    );
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    golden(
+        file!(),
+        "what_a_plan_file_is_applied_without_is_refused",
+        &refusals,
+    );
     assert_eq!(plan(&base).logical_requests, 9);
     let payload = apply(&base, &["refresh", &apply_arg, "--json"]);
     assert_eq!(payload["requests"], json!(9));
@@ -853,4 +862,56 @@ fn c190_an_apply_over_a_route_closed_at_the_cap_waits_saying_the_closure() {
     assert_eq!(closures[0]["until"], json!(now + 3600), "{status}");
     drop(apply);
     assert!(acq(&base, &["daemon", "stop"]).status.success());
+}
+
+/// C149 and C232: `refresh --apply --to-end` answers one document, each
+/// apply's own under `rounds` and counted, the last alone offering what is
+/// left; its exit is the last apply's.
+#[test]
+fn a_refresh_to_its_end_is_one_document_of_its_applies() {
+    let scratch = harness::scratch("te");
+    let base = scratch.0.clone();
+    // a daemon whose one instant is before the commands', under a policy
+    // whose age is nothing: every fact is stale, so something is always left
+    let earlier = (harness::now() - 60).to_string();
+    let _daemon = login_as_mock(&base, &[("ACQ_NOW", &earlier)]);
+    // the mock holds no Nope
+    let policy = r#"{"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":"all","max_age_seconds":0},"Nope":{"tabs":"all","max_age_seconds":0}}}}}"#;
+    assert!(acq(&base, &["policy", "set", policy]).status.success());
+    let to_end = |league: &str| {
+        let out = acq(
+            &base,
+            &[
+                "refresh", "--apply", "--to-end", "--league", league, "--json",
+            ],
+        );
+        let document = sole_json(&out);
+        let rounds = document["rounds"].as_array().expect("rounds").clone();
+        assert_eq!(document["total"], json!(rounds.len()), "{document}");
+        assert_eq!(
+            (&document["realm"], &document["league"]),
+            (&json!("pc"), &json!(league)),
+            "{document}"
+        );
+        (out.status.code(), rounds)
+    };
+
+    let (exit, rounds) = to_end("Standard");
+    assert_eq!(exit, Some(0));
+    assert!(rounds.len() > 1, "{rounds:?}");
+    let last = rounds.len() - 1;
+    for (n, round) in rounds.iter().enumerate() {
+        assert_eq!(round["outcome"], json!("success"), "{round}");
+        let plans = round["offers"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .any(|offer| harness::offered_line(offer).starts_with("acq refresh --plan"));
+        assert_eq!(plans, n == last, "round {n} of {last}: {round}");
+    }
+
+    let (exit, rounds) = to_end("Nope");
+    assert_eq!(exit, Some(1), "{rounds:?}");
+    assert_eq!(rounds.len(), 1, "{rounds:?}");
+    assert_eq!(rounds[0]["outcome"], json!("failure"), "{rounds:?}");
 }
