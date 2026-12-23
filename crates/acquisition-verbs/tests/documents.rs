@@ -4420,8 +4420,9 @@ fn c236_every_request_is_settled_by_the_policys_places_first() {
     let (pc, xbox, poe2) = (Some(Realm::Pc), Some(Realm::Xbox), Some(Realm::Poe2));
     let (new, standard, bare) = (Some("New"), Some("Standard"), (None, None));
 
-    // nothing held and no policy: a read has nothing to offer, and a job
-    // is offered the realms where a realm is all it lacks
+    // nothing held and no policy: a read has nothing to offer, but the
+    // tabs of a realm with no stash, offered the realm's characters; and
+    // a job is offered the realms where a realm is all it lacks
     type Case<'a> = (&'a str, At<'a>, &'a Asks<'a>);
     let nothing: &[Case] = &[
         ("no policy, a plan of it", bare, &Asks::Policy),
@@ -4643,6 +4644,23 @@ fn c236_every_request_is_settled_by_the_policys_places_first() {
     tell(
         "a plan of an unreadable policy",
         Some(&Asks::Policy),
+        at,
+        refused,
+    );
+
+    // PoE2 leagues past the list's bound: the first ten's characters, then
+    // the one request that lists every league
+    let many: Vec<Value> = (0..11)
+        .map(|n| json!({ "id": format!("c{n}"), "name": format!("C{n}"), "league": format!("L{n:02}") }))
+        .collect();
+    ingest(&account)
+        .record(&listed, &json!({}), 200, &json!({ "characters": many }), 30)
+        .unwrap();
+    let refused = place(poe2, None, &Asks::Tabs).unwrap_err();
+    let at = (poe2, None);
+    tell(
+        "the tabs of poe2, eleven leagues",
+        Some(&Asks::Tabs),
         at,
         refused,
     );

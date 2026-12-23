@@ -214,12 +214,31 @@ fn a_read_of_tabs_where_ggg_serves_no_stash_is_one_refusal() {
     assert_eq!(needed.listed, Listed::Tabless);
     let whole: Vec<_> = needed.places.0.iter().map(|p| p.said()).collect();
     assert_eq!(whole, ["poe2"]);
-    let mages = json!({ "characters": [
-        { "id": "m", "name": "Mage", "league": "Standard" },
-        { "id": "n", "name": "Monk", "league": "Hardcore" } ] });
+    // and so where no realm is named and its one character has no league
     let listed = Endpoint::Characters {
         realm: "poe2".into(),
     };
+    let drifter = json!({ "characters": [{ "id": "d", "name": "Drifter" }] });
+    store.record(&listed, &json!({}), 200, &drifter, 5).unwrap();
+    let refused = resolve(&store, None, None, None, &Asks::Tabs, &account).unwrap_err();
+    let refused = Refused::find(&refused).unwrap();
+    assert!(
+        refused
+            .message
+            .ends_with("; the store holds poe2: `realm` and `league` name another"),
+        "{refused:?}"
+    );
+    let RefusedKind::Place(needed) = &refused.kind else {
+        panic!("{refused:?}");
+    };
+    let whole: Vec<_> = needed.places.0.iter().map(|p| p.said()).collect();
+    assert_eq!(
+        (needed.listed, whole),
+        (Listed::Tabless, vec!["poe2".to_string()])
+    );
+    let mages = json!({ "characters": [
+        { "id": "m", "name": "Mage", "league": "Standard" },
+        { "id": "n", "name": "Monk", "league": "Hardcore" } ] });
     store.record(&listed, &json!({}), 200, &mages, 10).unwrap();
     let policy =
         |realms: Value| SyncPolicy::from_value(&json!({ "version": 3, "realms": realms })).unwrap();

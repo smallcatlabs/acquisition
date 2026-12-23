@@ -647,3 +647,140 @@
   "kind": "refused"
 }
 
+== the tabs of poe2, eleven leagues
+{
+  "error": "GGG offers no stash tabs for Path of Exile 2, whose items are on its characters",
+  "kind": "refused",
+  "places": [
+    {
+      "realm": "poe2",
+      "league": "L00",
+      "tabs": 0,
+      "characters": 1,
+      "covered": false
+    },
+    {
+      "realm": "poe2",
+      "league": "L01",
+      "tabs": 0,
+      "characters": 1,
+      "covered": false
+    },
+    {
+      "realm": "poe2",
+      "league": "L02",
+      "tabs": 0,
+      "characters": 1,
+      "covered": false
+    },
+    {
+      "realm": "poe2",
+      "league": "L03",
+      "tabs": 0,
+      "characters": 1,
+      "covered": false
+    },
+    {
+      "realm": "poe2",
+      "league": "L04",
+      "tabs": 0,
+      "characters": 1,
+      "covered": false
+    },
+    {
+      "realm": "poe2",
+      "league": "L05",
+      "tabs": 0,
+      "characters": 1,
+      "covered": false
+    },
+    {
+      "realm": "poe2",
+      "league": "L06",
+      "tabs": 0,
+      "characters": 1,
+      "covered": false
+    },
+    {
+      "realm": "poe2",
+      "league": "L07",
+      "tabs": 0,
+      "characters": 1,
+      "covered": false
+    },
+    {
+      "realm": "poe2",
+      "league": "L08",
+      "tabs": 0,
+      "characters": 1,
+      "covered": false
+    },
+    {
+      "realm": "poe2",
+      "league": "L09",
+      "tabs": 0,
+      "characters": 1,
+      "covered": false
+    }
+  ],
+  "total": 11,
+  "left_out": 1,
+  "offers": [
+    {
+      "request": "Characters { account: \"Alice#1234\", realm: Some(Poe2), league: Some(\"L00\") }",
+      "says": "the characters of poe2 L00 (1 character)",
+      "tool": "characters"
+    },
+    {
+      "request": "Characters { account: \"Alice#1234\", realm: Some(Poe2), league: Some(\"L01\") }",
+      "says": "the characters of poe2 L01 (1 character)",
+      "tool": "characters"
+    },
+    {
+      "request": "Characters { account: \"Alice#1234\", realm: Some(Poe2), league: Some(\"L02\") }",
+      "says": "the characters of poe2 L02 (1 character)",
+      "tool": "characters"
+    },
+    {
+      "request": "Characters { account: \"Alice#1234\", realm: Some(Poe2), league: Some(\"L03\") }",
+      "says": "the characters of poe2 L03 (1 character)",
+      "tool": "characters"
+    },
+    {
+      "request": "Characters { account: \"Alice#1234\", realm: Some(Poe2), league: Some(\"L04\") }",
+      "says": "the characters of poe2 L04 (1 character)",
+      "tool": "characters"
+    },
+    {
+      "request": "Characters { account: \"Alice#1234\", realm: Some(Poe2), league: Some(\"L05\") }",
+      "says": "the characters of poe2 L05 (1 character)",
+      "tool": "characters"
+    },
+    {
+      "request": "Characters { account: \"Alice#1234\", realm: Some(Poe2), league: Some(\"L06\") }",
+      "says": "the characters of poe2 L06 (1 character)",
+      "tool": "characters"
+    },
+    {
+      "request": "Characters { account: \"Alice#1234\", realm: Some(Poe2), league: Some(\"L07\") }",
+      "says": "the characters of poe2 L07 (1 character)",
+      "tool": "characters"
+    },
+    {
+      "request": "Characters { account: \"Alice#1234\", realm: Some(Poe2), league: Some(\"L08\") }",
+      "says": "the characters of poe2 L08 (1 character)",
+      "tool": "characters"
+    },
+    {
+      "request": "Characters { account: \"Alice#1234\", realm: Some(Poe2), league: Some(\"L09\") }",
+      "says": "the characters of poe2 L09 (1 character)",
+      "tool": "characters"
+    },
+    {
+      "request": "PolicyShow { account: \"Alice#1234\", expand: true }",
+      "says": "the sync policy, and every league on disk in every realm",
+      "tool": "sync_policy"
+    }
+  ]
+}
+
