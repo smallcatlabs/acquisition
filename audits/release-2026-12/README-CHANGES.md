@@ -28,8 +28,7 @@ table, the shell lines and the PowerShell lines:
 >   your items changes their file to the new format, and `alpha.1` then
 >   refuses it ("facts file uses schema v11, newer than this build's
 >   v8"). Copy the data folder first (its place is under "Before the
->   first command") if you might return. Prices and the policy are read
->   by both.
+>   first command") if you might return.
 > - **Sign in again**, with `acq auth`. The login `alpha.1` saved is not
 >   read. It stays in the keyring under your account's name until you
 >   delete it there.

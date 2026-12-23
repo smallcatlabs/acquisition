@@ -60,8 +60,7 @@ acq policy set --if-revision 0 '{"version":3,"realms":{"poe2":{"leagues":{"Early
 
 - **Copy your data folder first if you might go back.** The new version
   changes the file your items are in the first time it reads it, and
-  `alpha.1` cannot read it after that. Your prices and settings are
-  readable by both. The folder is `~/.local/share/acq` on Linux,
+  `alpha.1` can show neither items nor prices after that. The folder is `~/.local/share/acq` on Linux,
   `~/Library/Application Support/com.smallcatlabs.acq` on macOS and
   `%APPDATA%\smallcatlabs\acq\data` on Windows.
 - **Sign in again**, once: run `acq auth`. The sign-in `alpha.1` saved is

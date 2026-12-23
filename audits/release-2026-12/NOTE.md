@@ -41,8 +41,9 @@ policy came through. Three things a person meets:
   tonight). Any `acq` command that reads the store, or a login, cures it.
   Few meet it now, but after `alpha.2` everyone who uses only the window
   would, at any release that changes the file's format.
-- **There is no way back.** `alpha.1` refuses the items afterwards
-  (prices and policy still read). The README does not say so.
+- **There is no way back.** `alpha.1` refuses the items afterwards, and
+  its price list with them; the policy still reads. The README does not
+  say so.
 - If `alpha.1`'s background program is still running, reads are refused
   until a login or a stop. It exits by itself after a minute idle.
 
