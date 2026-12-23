@@ -21,6 +21,8 @@ league list fetched <age> ago: Rehearsal (pc, started <age> ago, not named, noth
 $ acq policy
 # holds "revision 1"
 --- stdout
+sync policy, revision 1, updated <age> ago:
+  pc Standard: every stash tab and every character, when older than 1h
 {
   "version": 3,
   "realms": {
@@ -35,13 +37,14 @@ $ acq policy
     }
   }
 }
-revision 1, updated <age> ago
 held: pc Standard (named)
 
 $ acq policy set '{"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":"all","characters":"all","max_age_seconds":3600},"Rehearsal":{"tabs":"all","characters":"all","max_age_seconds":3600}}}}}'
 # holds "revision 2"
 --- stdout
 sync policy written (revision 2) — preview the work with `acq refresh --plan --account ExileTester --realm pc --league Rehearsal`, `acq refresh --plan --account ExileTester --realm pc --league Standard`
+  pc Rehearsal: every stash tab and every character, when older than 1h
+  pc Standard: every stash tab and every character, when older than 1h
 
 $ acq refresh --plan --league Rehearsal
 # holds "refresh Rehearsal on mock"
@@ -211,6 +214,9 @@ $ acq policy set '{"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":"al
 # holds "note: Typo is not among the leagues fetched"
 --- stdout
 sync policy written (revision 3) — preview the work with `acq refresh --plan --account ExileTester --realm pc --league Rehearsal`, `acq refresh --plan --account ExileTester --realm pc --league Standard`, `acq refresh --plan --account ExileTester --realm pc --league Typo`
+  pc Rehearsal: every stash tab and every character, when older than 1h
+  pc Standard: every stash tab and every character, when older than 1h
+  pc Typo: every stash tab and no characters, when older than 1h
 note: Typo is not among the leagues fetched <age> ago (`acq leagues --account ExileTester`)
 
 $ acq refresh --plan --league Typo

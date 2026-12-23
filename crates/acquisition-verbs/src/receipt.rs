@@ -25,8 +25,9 @@
 //!   prior back). Absent where the undo is that clear (a create) and
 //!   where no row stands (a clear), and on a policy's or a saved search's
 //!   write;
-//! - the write's own facts: `in_facts` on a price set, `league_notes` on a
-//!   policy write (C126), and on a price set or clear over a container's
+//! - the write's own facts: `in_facts` on a price set, `said`, the
+//!   stored policy in words, and `league_notes` (C126) on a policy write,
+//!   and on a price set or clear over a container's
 //!   row `items_here_counts` and `items_covered_below_counts`, what its
 //!   items resolve to after it, as `price show` counts them, or
 //!   `counts_unavailable` where they cannot be counted: `why`, and

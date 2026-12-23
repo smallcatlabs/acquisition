@@ -181,9 +181,17 @@ fn json_stdout_is_the_contract_surface() {
     let written = receipt.shift_remove("written");
     assert_eq!(receipt.shift_remove("prior"), Some(Value::Null));
     assert!(receipt.shift_remove("target").is_some() && receipt.shift_remove("undo").is_some());
+    // the policy in words: the receipt's lines are the read's, and the
+    // text of each prints them; their wording is the verbs' golden
+    let said = receipt.shift_remove("said").unwrap();
     assert_eq!(written.as_ref(), Some(&row));
     let out = acq(&base, &["policy", "show", "--json"]);
-    assert_eq!(sole_json(&out)["policy"].clone(), row);
+    let shown = sole_json(&out);
+    assert_eq!((&shown["policy"], &shown["said"]), (&row, &said));
+    let line = said[0].as_str().unwrap();
+    let out = acq(&base, &["policy", "show"]);
+    let printed = String::from_utf8_lossy(&out.stdout);
+    assert!(printed.contains(&format!("\n  {line}\n")), "{printed}");
 
     // A conflicting --if-revision is {"error": …} naming the current
     // revision, exit 1.

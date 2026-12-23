@@ -1,9 +1,9 @@
 //! Words over a verb's document that take the protocol's or the
 //! planner's types, which the search crate cannot name (C1, the crate
-//! edges): a league's place in a message, the tabs' first line, and every
-//! sentence an apply says before its wait, while it waits and at its end,
-//! made once here for every door that says them (C46, shared semantics in
-//! Rust; C53, text is a function of the JSON; C232, a click in the window
+//! edges): a league's place in a message, the tabs' first line, the sync
+//! policy a line a league, and every sentence an apply says before its
+//! wait, while it waits and at its end, made once here for every door that
+//! says them (C46, shared semantics in Rust; C53, text is a function of the JSON; C232, a click in the window
 //! is a command typed at the terminal, its words included).
 //!
 //! A command a sentence names is an argument its caller spells (C143, a
@@ -11,11 +11,18 @@
 //! the terminal does; with none, the clause that names it is left out and
 //! the rest of the sentence stands.
 
-use acquisition_plan::{CharacterSkipReason, RefreshAction, RefreshPlan, SkipReason};
+use std::collections::BTreeMap;
+
+use acquisition_plan::place::Place;
+use acquisition_plan::{
+    CharacterSkipReason, RefreshAction, RefreshPlan, Selection, SkipReason, SyncPolicy,
+};
 use acquisition_protocol::job::{Children, FailureKind, JobInfo, JobState, JobTimes, Outcome};
 use acquisition_protocol::realm::Realm;
 use acquisition_protocol::status::{Closure, ClosureKind};
 use acquisition_search::words::plural;
+use acquisition_store::Store;
+use acquisition_store::bound::bounded;
 
 use crate::jobs::{ChildTally, JobResult, Progress, said};
 use crate::refresh::{PlanSpans, StoreChanges, Submitted, spent_phrase};
@@ -91,6 +98,78 @@ fn policy_window(seconds: u32) -> String {
     } else {
         format!("{seconds}s")
     }
+}
+
+/// The sync policy as a player reads it, the one maker of its words
+/// (C46): a line for each league it names, in realm and league order —
+/// which stash tabs, which characters, and the age past which a refresh
+/// fetches them again. A facet the entry leaves out is said, since it is
+/// what the policy never fetches. `facts` names the listed tabs and characters;
+/// where there are none to read, each is said as its id. Ten leagues a
+/// realm and ten names a list, the rest counted; every one under `expand`
+/// (C53).
+pub fn policy_said(policy: &SyncPolicy, facts: Option<&Store>, expand: bool) -> Vec<String> {
+    let mut lines = Vec::new();
+    for (realm, covered) in &policy.realms {
+        let (leagues, left_out) = bounded(covered.leagues.iter().collect(), None, expand);
+        for (league, entry) in leagues {
+            let tabs = selection_said(&entry.tabs, "stash tab", expand, || {
+                let rows = facts?.tabs(realm.as_str(), league).ok()?;
+                Some(rows.into_iter().map(|t| (t.id, t.name)).collect())
+            });
+            let characters = selection_said(&entry.characters, "character", expand, || {
+                let rows = facts?.characters(Some(realm.as_str()), Some(league)).ok()?;
+                Some(rows.into_iter().map(|c| (c.id, c.name)).collect())
+            });
+            lines.push(format!(
+                "{}: {tabs} and {characters}, when older than {}",
+                Place::at(*realm, Some(league)).said(),
+                policy_window(entry.max_age_seconds)
+            ));
+        }
+        if left_out > 0 {
+            lines.push(format!(
+                "{}: {}",
+                Place::at(*realm, None).said(),
+                plural(left_out, "more league", "more leagues")
+            ));
+        }
+    }
+    if lines.is_empty() {
+        lines.push("no league named: nothing is kept fresh".to_string());
+    }
+    lines
+}
+
+/// One facet of a league's entry: `every stash tab`, `no characters`, or
+/// `2 stash tabs (Currency, Maps)`, each by the name `names` holds for its
+/// id in that league, or by the id where it holds none.
+fn selection_said(
+    selection: &Option<Selection>,
+    noun: &str,
+    expand: bool,
+    names: impl FnOnce() -> Option<BTreeMap<String, String>>,
+) -> String {
+    let ids = match selection {
+        None => return format!("no {noun}s"),
+        Some(Selection::All) => return format!("every {noun}"),
+        Some(Selection::Ids(ids)) => ids,
+    };
+    let names = names().unwrap_or_default();
+    let (listed, left_out) = bounded(ids.iter().collect(), None, expand);
+    let mut listed: Vec<String> = listed
+        .into_iter()
+        .map(|id| names.get(id).filter(|name| !name.is_empty()).unwrap_or(id))
+        .cloned()
+        .collect();
+    if left_out > 0 {
+        listed.push(format!("and {left_out} more"));
+    }
+    format!(
+        "{} ({})",
+        plural(ids.len(), noun, &format!("{noun}s")),
+        listed.join(", ")
+    )
 }
 
 /// The plan's facts line: how old each listing it reads was when it was

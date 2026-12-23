@@ -478,8 +478,8 @@ The per-account sync policy: the declared coverage and freshness that `acq refre
 Usage: acq policy [OPTIONS] [COMMAND]
 
 Commands:
-  show   Print the stored policy value and its revision (the default), and each realm's leagues on disk with whether the policy names them, ten a realm
-  set    Write the policy: inline JSON, `-` to read stdin, or `@<path>` to read a file. Validated before it is stored — a typo'd field or an unknown version is refused, never half-honored. Each realm the value names replaces that realm's policy, every league of it; a realm it does not name stays as stored, and a realm named with no leagues (`"poe2":{"leagues":{}}`) is removed. To add a league, read the policy with `acq policy show` and write its realm back with the league added; `--replace` writes the whole policy instead
+  show   Print the policy in words with its revision (the default): each league it names, which tabs and characters, and the age past which they are fetched again. Then its stored value, and each realm's leagues on disk with whether the policy names them, ten a realm
+  set    Write the policy: inline JSON, `-` to read stdin, or `@<path>` to read a file. Validated before it is stored — a typo'd field or an unknown version is refused, never half-honored. Each realm the value names replaces that realm's policy, every league of it; a realm it does not name stays as stored, and a realm named with no leagues (`"poe2":{"leagues":{}}`) is removed. To add a league, read the policy with `acq policy show` and write its realm back with the league added; `--replace` writes the whole policy instead. Prints the policy now stored in words
   clear  Remove the policy: the account is then as one that never wrote one. Prints what it removed and the command that puts it back. A clear takes a revision too, so the next write's revision continues from it
   help   Print this message or the help of the given subcommand(s)
 
@@ -490,19 +490,19 @@ Options:
 ## `acq policy show`
 
 ```text
-Print the stored policy value and its revision (the default), and each realm's leagues on disk with whether the policy names them, ten a realm
+Print the policy in words with its revision (the default): each league it names, which tabs and characters, and the age past which they are fetched again. Then its stored value, and each realm's leagues on disk with whether the policy names them, ten a realm
 
 Usage: acq policy show [OPTIONS]
 
 Options:
-      --expand             List every league on disk, not ten a realm
+      --expand             List every league, tab and character named and every league on disk, not ten
   -h, --help               Print help
 ```
 
 ## `acq policy set`
 
 ```text
-Write the policy: inline JSON, `-` to read stdin, or `@<path>` to read a file. Validated before it is stored — a typo'd field or an unknown version is refused, never half-honored. Each realm the value names replaces that realm's policy, every league of it; a realm it does not name stays as stored, and a realm named with no leagues (`"poe2":{"leagues":{}}`) is removed. To add a league, read the policy with `acq policy show` and write its realm back with the league added; `--replace` writes the whole policy instead
+Write the policy: inline JSON, `-` to read stdin, or `@<path>` to read a file. Validated before it is stored — a typo'd field or an unknown version is refused, never half-honored. Each realm the value names replaces that realm's policy, every league of it; a realm it does not name stays as stored, and a realm named with no leagues (`"poe2":{"leagues":{}}`) is removed. To add a league, read the policy with `acq policy show` and write its realm back with the league added; `--replace` writes the whole policy instead. Prints the policy now stored in words
 
 Usage: acq policy set [OPTIONS] <VALUE>
 

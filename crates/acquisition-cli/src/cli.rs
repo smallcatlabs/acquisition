@@ -936,11 +936,13 @@ pub(crate) enum StoreCmd {
 
 #[derive(Subcommand)]
 pub(crate) enum PolicyCmd {
-    /// Print the stored policy value and its revision (the default), and
-    /// each realm's leagues on disk with whether the policy names them,
-    /// ten a realm.
+    /// Print the policy in words with its revision (the default): each
+    /// league it names, which tabs and characters, and the age past which
+    /// they are fetched again. Then its stored value, and each realm's
+    /// leagues on disk with whether the policy names them, ten a realm.
     Show {
-        /// List every league on disk, not ten a realm.
+        /// List every league, tab and character named and every league on
+        /// disk, not ten.
         #[arg(long)]
         expand: bool,
     },
@@ -951,7 +953,8 @@ pub(crate) enum PolicyCmd {
     /// realm it does not name stays as stored, and a realm named with no
     /// leagues (`"poe2":{"leagues":{}}`) is removed. To add a league, read
     /// the policy with `acq policy show` and write its realm back with the
-    /// league added; `--replace` writes the whole policy instead.
+    /// league added; `--replace` writes the whole policy instead. Prints
+    /// the policy now stored in words.
     #[command(after_long_help = "\
 The policy, version 3:
   {\"version\":3,\"realms\":{\"pc\":{\"leagues\":{\"Standard\":{\"tabs\":\"all\",\"characters\":\"all\",\"max_age_seconds\":3600}}}}}

@@ -2806,6 +2806,7 @@ fn c149_every_document_a_verb_returns_is_one_json_object() {
             "policy shown",
             serde_json::to_value(acquisition_verbs::PolicyShown {
                 policy: None,
+                said: None,
                 leagues_held: Vec::new(),
                 leagues_held_unavailable: None,
             })
@@ -2866,6 +2867,155 @@ fn c149_every_document_a_verb_returns_is_one_json_object() {
 }
 
 // ---- what the store holds beyond the league -----------------------------
+
+/// The one owner of the words a sync policy is said in: a table of
+/// policies over the facts of one account, each said as `policy show` and
+/// `policy set` say it, in the golden `tests/fixtures/policy_said.txt`.
+///
+/// Regenerate with `ACQ_UPDATE_FIXTURES=1 cargo nextest run -p
+/// acquisition-verbs --test documents a_sync_policy_is_said`, then read
+/// the diff.
+#[test]
+fn a_sync_policy_is_said_in_words_a_line_a_league() {
+    let s = scratch();
+    let mut store = FactsWriter::open(&s.mock.join("facts.db")).unwrap();
+    let listed: Vec<Value> = [("t1", "Currency"), ("t2", "Maps"), ("t3", "")]
+        .iter()
+        .enumerate()
+        .map(
+            |(i, (id, name))| json!({ "id": id, "name": name, "type": "PremiumStash", "index": i }),
+        )
+        .collect();
+    store
+        .record(
+            &Endpoint::Stashes {
+                realm: "pc".into(),
+                league: "Standard".into(),
+            },
+            &json!({ "league": "Standard" }),
+            200,
+            &json!({ "stashes": listed }),
+            10,
+        )
+        .unwrap();
+    store
+        .record(
+            &Endpoint::Characters { realm: "pc".into() },
+            &json!({}),
+            200,
+            &json!({ "characters": [
+                { "id": "c1", "name": "Ada", "league": "Standard" },
+                { "id": "c2", "name": "Ben", "league": "Keepers" },
+            ] }),
+            10,
+        )
+        .unwrap();
+    let many = |n: usize| (1..=n).map(|i| format!("x{i:02}")).collect::<Vec<_>>();
+    let all = json!({ "tabs": "all", "characters": "all", "max_age_seconds": 3600 });
+    let eleven: serde_json::Map<String, Value> = many(11)
+        .into_iter()
+        .map(|league| (league, all.clone()))
+        .collect();
+    let standard = |entry: Value| json!({ "pc": { "leagues": { "Standard": entry } } });
+    let bounded = [false];
+    let both = [false, true];
+    let cases: [(&str, Value, &[bool]); 13] = [
+        (
+            "every tab and every character, an hour",
+            standard(all.clone()),
+            &bounded,
+        ),
+        (
+            "two tabs by name, one with no name and one not on disk; no characters; a day",
+            standard(json!({ "tabs": ["t2", "t1", "t3", "gone"], "max_age_seconds": 86400 })),
+            &bounded,
+        ),
+        (
+            "one tab, and an age that is neither",
+            standard(json!({ "tabs": ["t1"], "max_age_seconds": 5400 })),
+            &bounded,
+        ),
+        (
+            "characters by name, one of them in another league; no tabs",
+            standard(json!({ "characters": ["c1", "c2"], "max_age_seconds": 3600 })),
+            &bounded,
+        ),
+        (
+            "the same tab id in a league that does not hold it",
+            json!({ "pc": { "leagues": { "Keepers":
+                { "tabs": ["t1"], "characters": ["c2"], "max_age_seconds": 3600 } } } }),
+            &bounded,
+        ),
+        (
+            "eleven tabs listed",
+            standard(json!({ "tabs": many(11), "max_age_seconds": 3600 })),
+            &both,
+        ),
+        (
+            "eleven characters listed",
+            standard(json!({ "characters": many(11), "max_age_seconds": 3600 })),
+            &both,
+        ),
+        (
+            "eleven leagues",
+            json!({ "pc": { "leagues": eleven } }),
+            &both,
+        ),
+        (
+            "two realms, two leagues in one",
+            json!({
+                "xbox": { "leagues": { "Standard": all.clone() } },
+                "pc": { "leagues": { "Standard": all.clone(), "Keepers": all.clone() } },
+            }),
+            &bounded,
+        ),
+        (
+            "PoE2",
+            json!({ "poe2": { "leagues": { "Standard":
+                { "characters": "all", "max_age_seconds": 3600 } } } }),
+            &bounded,
+        ),
+        (
+            "an age of seconds",
+            standard(json!({ "tabs": "all", "max_age_seconds": 90 })),
+            &bounded,
+        ),
+        (
+            "a realm with no leagues",
+            json!({ "pc": { "leagues": {} } }),
+            &bounded,
+        ),
+        ("no realm", json!({}), &bounded),
+    ];
+    let mut told = String::new();
+    let mut tell =
+        |case: &str, realms: &Value, facts: Option<&acquisition_store::Store>, expand| {
+            let policy = acquisition_plan::SyncPolicy::from_value(
+                &json!({ "version": 3, "realms": realms }),
+            )
+            .unwrap();
+            let said = acquisition_verbs::words::policy_said(&policy, facts, expand).join("\n");
+            let under = if expand { ", under `expand`" } else { "" };
+            told += &format!("== {case}{under}\n{said}\n\n");
+        };
+    for (case, realms, expands) in &cases {
+        for expand in *expands {
+            tell(case, realms, Some(&store), *expand);
+        }
+    }
+    tell(
+        "the two tabs, the facts unreadable",
+        &cases[1].1,
+        None,
+        false,
+    );
+
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/policy_said.txt");
+    if std::env::var_os("ACQ_UPDATE_FIXTURES").is_some() {
+        std::fs::write(&path, &told).unwrap();
+    }
+    assert_eq!(told, std::fs::read_to_string(&path).unwrap_or_default());
+}
 
 /// The world of these documents: in pc, Standard with two tabs,
 /// Allflame with one, Rehearsal with two characters and one character
@@ -3100,6 +3250,18 @@ fn a_malformed_policy_row_is_unreadable_on_every_answer_that_carries_its_word() 
 
     let refused = account.policy_shown(false).unwrap_err().to_string();
     assert!(refused.contains("revision 1"), "{refused}");
+
+    // JSON of a newer version is a row that can be shown, and is not said
+    rusqlite::Connection::open(acquisition_store::annotations_path(&s.mock, UUID))
+        .unwrap()
+        .execute(
+            r#"UPDATE annotations SET value = '{"version":99}' WHERE kind = ?1"#,
+            [SYNC_POLICY_KIND],
+        )
+        .unwrap();
+    let shown = serde_json::to_value(account.policy_shown(false).unwrap()).unwrap();
+    assert_eq!(shown["policy"]["value"], json!({ "version": 99 }));
+    assert_eq!(shown.get("said"), None, "{shown}");
 }
 
 /// A facts file this build cannot read (a newer schema's stamp) beside
@@ -3119,6 +3281,11 @@ fn a_facts_file_this_build_cannot_read_leaves_the_policy_shown_and_its_leagues_u
         .unwrap();
     let shown = serde_json::to_value(account.policy_shown(false).unwrap()).unwrap();
     assert_eq!(shown["policy"]["revision"], 1, "{shown}");
+    assert_eq!(
+        shown["said"].as_array().map(Vec::len),
+        Some(2),
+        "the policy is said with no facts to name by: {shown}"
+    );
     assert_eq!(shown["leagues_held"], json!([]), "{shown}");
     let why = shown["leagues_held_unavailable"]
         .as_str()

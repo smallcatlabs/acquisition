@@ -46,6 +46,7 @@ use serde_json::{Value, json};
 use crate::fault::{Fault, Unmade};
 use crate::leagues::{LeagueListShown, LeaguesHeld, PolicyRead};
 use crate::refusal::{self, Pointed, Way};
+use crate::words::policy_said;
 
 /// The connect policy a frontend's verbs use (C10, the doors; C13, the
 /// MCP never replaces a daemon). Every door starts a daemon into an
@@ -999,19 +1000,23 @@ impl Account {
     /// unless `expand` ([`LeaguesHeld::every_realm`]). A facts file this
     /// build cannot read leaves the policy shown (it is intent alone) and
     /// `leagues_held` unknown, its failure under
-    /// `leagues_held_unavailable`, never a claim the store holds nothing.
+    /// `leagues_held_unavailable`, never a claim the store holds nothing;
+    /// `said` then names a listed tab or character by its id.
     pub fn policy_shown(&self, expand: bool) -> Result<PolicyShown, Fault> {
         let row = self.policy()?;
         let policy = PolicyRead::of(row.as_ref());
-        let held = self
-            .facts()
-            .map_err(anyhow::Error::from)
-            .and_then(|facts| LeaguesHeld::every_realm(&facts, &policy, expand));
+        let facts = self.facts().map_err(anyhow::Error::from);
+        let said = policy
+            .policy
+            .as_ref()
+            .map(|p| policy_said(p, facts.as_ref().ok(), expand));
+        let held = facts.and_then(|facts| LeaguesHeld::every_realm(&facts, &policy, expand));
         let mut shown = PolicyShown::of(
             row,
             held.as_ref().cloned().unwrap_or_default(),
             acquisition_store::now(),
         );
+        shown.said = said;
         shown.leagues_held_unavailable = held.err().map(|e| format!("{e:#}"));
         Ok(shown)
     }
@@ -1036,6 +1041,7 @@ impl Account {
     /// carries a note for each league the value names that the account's
     /// fetched league list does not hold (C126); nothing refuses on it, and
     /// a facts file this build cannot read leaves the receipt without notes.
+    /// `said` is the policy now stored, in words ([`policy_said`]).
     ///
     /// The row the write replaces is read once, before the put, and
     /// checked as a price write's is: under [`Expect::Exactly`] the row at
@@ -1122,18 +1128,24 @@ impl Account {
             selector: self.selector.clone(),
         };
         let now = acquisition_store::now();
+        let facts = self.facts().ok();
         let notes = match (
             SyncPolicy::from_value(value),
-            self.facts().ok().map(|f| f.league_list()),
+            facts.as_ref().map(|f| f.league_list()),
         ) {
             (Ok(written), Some(Ok(list))) => league_notes(written.leagues(), list.as_ref(), now),
             _ => Vec::new(),
         };
+        // a value just written parses; the write stands whatever is said
+        let said = SyncPolicy::from_value(&row.value)
+            .map(|policy| policy_said(&policy, facts.as_ref(), false))
+            .unwrap_or_default();
         // C163: each row the receipt carries says its times at the answer's
         let row = row.aged(now);
         Ok(PolicyWritten {
             written: row.clone(),
             row,
+            said,
             target,
             prior: prior.map(|prior| prior.aged(now)),
             league_notes: notes,
@@ -1304,11 +1316,15 @@ fn replaced_realms(value: &Value, prior: Option<&AnnotationRow>, write: PolicyWr
 
 /// The sync policy as both doors show it (C149: every answer one object,
 /// so a success is never a bare `null`): `policy`, the stored row, null
-/// when none is set; `leagues_held`, one per realm the store holds tabs
-/// or characters of, each league beside whether the policy names it.
+/// when none is set; `said`, the same policy in words; `leagues_held`,
+/// one per realm the store holds tabs or characters of, each league beside whether the policy names it.
 #[derive(Clone, Debug, Serialize)]
 pub struct PolicyShown {
     pub policy: Option<ShownPolicy>,
+    /// The policy a line a league ([`policy_said`]); absent where none is
+    /// set and where this build cannot read the row.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub said: Option<Vec<String>>,
     pub leagues_held: Vec<LeaguesHeld>,
     /// Why `leagues_held` is unknown, where the facts file could not be
     /// read: the read's failure in words, `leagues_held` then empty for
@@ -1329,9 +1345,11 @@ pub struct ShownPolicy {
 }
 
 impl PolicyShown {
-    /// The stored row, or none, its times said as ages at `now`.
+    /// The stored row, or none, its times said as ages at `now`; `said`
+    /// is [`Account::policy_shown`]'s to add, which has the facts.
     pub fn of(row: Option<AnnotationRow>, leagues_held: Vec<LeaguesHeld>, now: i64) -> PolicyShown {
         PolicyShown {
+            said: None,
             leagues_held,
             leagues_held_unavailable: None,
             policy: row.map(|row| ShownPolicy { row: row.aged(now) }),
@@ -1353,6 +1371,8 @@ impl PolicyShown {
 pub struct PolicyWritten {
     #[serde(flatten)]
     pub row: AnnotationRow,
+    /// The policy now stored, a line a league ([`policy_said`]).
+    pub said: Vec<String>,
     pub target: PolicyTarget,
     pub written: AnnotationRow,
     pub prior: Option<AnnotationRow>,

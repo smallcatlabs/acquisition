@@ -207,7 +207,7 @@ Item search over the store (no daemon): a query in the language `describe` print
 
 ### `set_sync_policy`
 
-Write the account's sync policy, validated strictly, compare-and-swap on `if_revision`. Local only: it sends nothing. Each realm the value names replaces that realm alone, the others stay; `replace: true` writes the whole policy. Returns the stored row with the receipt — `target`, `written`, `prior`, `undo` (a request that puts `prior` back) or `no_undo` (why none) — and `league_notes` for a league the fetched league list lacks, with `list_fetched_at` (null if never fetched; a `leagues` job fetches it) and its age in words (`describe` ["ages"]). Nothing refuses on a note.
+Write the account's sync policy, compare-and-swap on `if_revision`. Local: it sends nothing. Each realm the value names replaces that realm alone, the others stay; `replace: true` writes the whole policy. Returns the stored row with the receipt — `said`, the policy in words to show, `target`, `written`, `prior`, `undo` (a request that puts `prior` back) or `no_undo` (why none) — and `league_notes` for a league the fetched league list lacks, with `list_fetched_at` (null if never fetched; a `leagues` job fetches it) and its age in words (`describe` ["ages"]). Nothing refuses on a note.
 
 - `account` (string | null) — A username, with or without its #discriminator, or a uuid; needed only when several are known. A name read that no account known holds is unknown_account (none known: not_logged_in if needed). A job tool also needs the account logged in now, else not_logged_in; a store read needs only its store.
 - `if_revision` (integer | null) — The revision this write replaces, from sync_policy: required when a policy exists, `replace` or not; omitted, or 0, only to create the first.
@@ -260,10 +260,10 @@ Submit a job to the daemon and return its id at once; poll job_status, then job_
 
 ### `sync_policy`
 
-The account's sync policy (declared coverage and freshness) with its revision — what refresh_plan compiles (no daemon). `policy` is null when none is set; `leagues_held`, each realm's leagues on disk with `named` where the policy names them, ten a realm, `expand` all (`describe` ["store"]). Each age is in words beside its time (`describe` with names ["ages"]).
+The account's sync policy (declared coverage and freshness) with its revision — what refresh_plan compiles (no daemon). `policy` is null when none is set; `said`, the policy in words to show the player, a line a league; `leagues_held`, each realm's leagues on disk with `named` where the policy names them, ten a realm, `expand` all (`describe` ["store"]). Each age is in words beside its time (`describe` with names ["ages"]).
 
 - `account` (string | null) — A username, with or without its #discriminator, or a uuid; needed only when several are known. A name read that no account known holds is unknown_account (none known: not_logged_in if needed). A job tool also needs the account logged in now, else not_logged_in; a store read needs only its store.
-- `expand` (boolean | null) — List every league on disk in `leagues_held`, not ten a realm.
+- `expand` (boolean | null) — List every league and name in `said` and `leagues_held`, not ten.
 
 ### `tabs`
 

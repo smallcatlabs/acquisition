@@ -1,0 +1,73 @@
+== every tab and every character, an hour
+pc Standard: every stash tab and every character, when older than 1h
+
+== two tabs by name, one with no name and one not on disk; no characters; a day
+pc Standard: 4 stash tabs (Maps, Currency, t3, gone) and no characters, when older than 1d
+
+== one tab, and an age that is neither
+pc Standard: 1 stash tab (Currency) and no characters, when older than 90m
+
+== characters by name, one of them in another league; no tabs
+pc Standard: no stash tabs and 2 characters (Ada, c2), when older than 1h
+
+== the same tab id in a league that does not hold it
+pc Keepers: 1 stash tab (t1) and 1 character (Ben), when older than 1h
+
+== eleven tabs listed
+pc Standard: 11 stash tabs (x01, x02, x03, x04, x05, x06, x07, x08, x09, x10, and 1 more) and no characters, when older than 1h
+
+== eleven tabs listed, under `expand`
+pc Standard: 11 stash tabs (x01, x02, x03, x04, x05, x06, x07, x08, x09, x10, x11) and no characters, when older than 1h
+
+== eleven characters listed
+pc Standard: no stash tabs and 11 characters (x01, x02, x03, x04, x05, x06, x07, x08, x09, x10, and 1 more), when older than 1h
+
+== eleven characters listed, under `expand`
+pc Standard: no stash tabs and 11 characters (x01, x02, x03, x04, x05, x06, x07, x08, x09, x10, x11), when older than 1h
+
+== eleven leagues
+pc x01: every stash tab and every character, when older than 1h
+pc x02: every stash tab and every character, when older than 1h
+pc x03: every stash tab and every character, when older than 1h
+pc x04: every stash tab and every character, when older than 1h
+pc x05: every stash tab and every character, when older than 1h
+pc x06: every stash tab and every character, when older than 1h
+pc x07: every stash tab and every character, when older than 1h
+pc x08: every stash tab and every character, when older than 1h
+pc x09: every stash tab and every character, when older than 1h
+pc x10: every stash tab and every character, when older than 1h
+pc: 1 more league
+
+== eleven leagues, under `expand`
+pc x01: every stash tab and every character, when older than 1h
+pc x02: every stash tab and every character, when older than 1h
+pc x03: every stash tab and every character, when older than 1h
+pc x04: every stash tab and every character, when older than 1h
+pc x05: every stash tab and every character, when older than 1h
+pc x06: every stash tab and every character, when older than 1h
+pc x07: every stash tab and every character, when older than 1h
+pc x08: every stash tab and every character, when older than 1h
+pc x09: every stash tab and every character, when older than 1h
+pc x10: every stash tab and every character, when older than 1h
+pc x11: every stash tab and every character, when older than 1h
+
+== two realms, two leagues in one
+pc Keepers: every stash tab and every character, when older than 1h
+pc Standard: every stash tab and every character, when older than 1h
+xbox Standard: every stash tab and every character, when older than 1h
+
+== PoE2
+poe2 Standard: no stash tabs and every character, when older than 1h
+
+== an age of seconds
+pc Standard: every stash tab and no characters, when older than 90s
+
+== a realm with no leagues
+no league named: nothing is kept fresh
+
+== no realm
+no league named: nothing is kept fresh
+
+== the two tabs, the facts unreadable
+pc Standard: 4 stash tabs (t2, t1, t3, gone) and no characters, when older than 1d
+

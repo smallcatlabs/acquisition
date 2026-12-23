@@ -1463,6 +1463,14 @@ fn a_policy_receipts_undo_sent_back_as_printed_puts_the_prior_back() {
     );
     assert!(ok, "{merged}");
     assert_eq!(merged["prior"]["value"], pc);
+    // the policy in words, the same lines on the receipt, the read and
+    // the CLI's; their wording is the verbs' golden
+    let said = &merged["said"];
+    assert_eq!(said.as_array().map(Vec::len), Some(2), "{merged}");
+    let (_, shown) = tool(&mut mcp, "sync_policy", json!({}));
+    let out = harness::acq_with(&dir.0, &["policy", "show", "--json"], &[]);
+    let by_cli: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!((&shown["said"], &by_cli["said"]), (said, said));
     assert_eq!(
         merged["undo"],
         json!({

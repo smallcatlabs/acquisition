@@ -232,7 +232,7 @@ pub(crate) struct RefusedParams {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct PolicyShowParams {
-    /// List every league on disk in `leagues_held`, not ten a realm.
+    /// List every league and name in `said` and `leagues_held`, not ten.
     pub(crate) expand: Option<bool>,
     #[schemars(description = ACCOUNT)]
     pub(crate) account: Option<String>,

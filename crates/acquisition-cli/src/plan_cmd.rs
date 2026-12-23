@@ -96,11 +96,12 @@ pub(crate) const WRITTEN_VIA: &str = "cli";
 /// groups are counted (the ruling's threshold; `--expand` lists every one).
 const LIST_UP_TO: usize = 10;
 
-/// `acq policy show`: the stored row and its revision, then the `held:`
-/// line, each realm's leagues on disk with the policy's word on each,
-/// ten a realm unless `--expand`; `--json` the MCP's `sync_policy`
-/// document, `{"policy": row, "leagues_held": […]}`, row null when none
-/// is set (C149: a success is never a bare `null`).
+/// `acq policy show`: the policy in words under its revision, its stored
+/// value, which a person edits to write the next one, then the `held:`
+/// line, each realm's leagues on disk with the policy's word on each, ten
+/// a realm unless `--expand`; `--json` the MCP's `sync_policy`
+/// document, `{"policy": row, "said": […], "leagues_held": […]}`, row null
+/// when none is set (C149: a success is never a bare `null`).
 pub fn policy_show(cx: &Ctx, expand: bool, json: bool) -> Result<()> {
     let account = cx.account()?;
     let shown = account.policy_shown(expand)?;
@@ -112,6 +113,7 @@ pub fn policy_show(cx: &Ctx, expand: bool, json: bool) -> Result<()> {
         Some(why) => format!("held: unknown, the facts file could not be read: {why}\n"),
         None => crate::leagues_cmd::policy_held_line(&shown.leagues_held),
     };
+    let said = shown.said;
     match shown.policy {
         None => {
             println!(
@@ -122,16 +124,26 @@ pub fn policy_show(cx: &Ctx, expand: bool, json: bool) -> Result<()> {
             )
         }
         Some(shown) => {
-            println!("{}", serde_json::to_string_pretty(&shown.row.value)?);
-            println!(
+            let value = serde_json::to_string_pretty(&shown.row.value)?;
+            let revision = format!(
                 "revision {}, updated {}",
                 shown.row.revision,
                 acquisition_store::age::ago(acquisition_store::now(), Some(shown.row.updated_at))
             );
+            match said {
+                Some(said) => print!("sync policy, {revision}:\n{}{value}\n", said_lines(&said)),
+                // a policy this build cannot read (C151): its value alone
+                None => println!("{value}\n{revision}"),
+            }
         }
     }
     print!("{held}");
     Ok(())
+}
+
+/// The verbs' lines of a policy, each indented under the line before.
+fn said_lines(said: &[String]) -> String {
+    said.iter().map(|line| format!("  {line}\n")).collect()
 }
 
 /// The CLI's policy write, through the layer's (C52, C35): validate, then
@@ -176,6 +188,7 @@ pub fn policy_set(
             written.row.revision,
             preview_line(&written)
         );
+        print!("{}", said_lines(&written.said));
         print!(
             "{}",
             league_note_lines(
