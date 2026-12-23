@@ -1128,7 +1128,10 @@ impl Opened {
 /// changes said are of every round, and beside them how it ended: a last
 /// apply that submitted nothing in that apply's own words, and a next plan
 /// or submit refused as the fault. The window's Update is one of these,
-/// and it goes on only as it is read, so a window closed starts no other.
+/// and it goes on only as it is read, so a window closed starts no other. A
+/// daemon that took the place of the one a round was submitted to, unseen
+/// between two readings, answers for the same job, and the next round
+/// follows there.
 ///
 /// [`round_to_end`]: crate::frontend::Account::round_to_end
 ///

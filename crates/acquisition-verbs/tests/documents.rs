@@ -8115,7 +8115,8 @@ fn a_click_on_a_league_of_a_first_run_that_is_over_writes_nothing() {
 }
 
 /// C168: a click on a league the policy names already leaves its entry as
-/// it is, narrower than all of it, and is answered with what stands.
+/// it is, narrower than all of it, and is answered with what stands: what
+/// its offer said is kept of it, where another league's says nothing.
 #[test]
 fn a_click_on_a_league_already_named_leaves_its_narrower_entry() {
     let s = scratch();
@@ -8123,11 +8124,35 @@ fn a_click_on_a_league_already_named_leaves_its_narrower_entry() {
     account
         .set_policy(&policy(), Expect::Create, PolicyWrite::Replace)
         .unwrap();
+    ingest(&account)
+        .record(
+            &Endpoint::Leagues,
+            &json!({}),
+            200,
+            &json!({ "leagues": [{ "id": "Standard", "realm": "pc" }, { "id": "Mirage", "realm": "pc" }] }),
+            1_000,
+        )
+        .unwrap();
     let mut first = account.first_run().unwrap();
-    let offered = first.document(&Debugged).expect("it stands").revision;
-    let Kept::Stood(stood) = first.keep(Realm::Pc, "Standard", offered).unwrap() else {
+    let offered = first.document(&Debugged).expect("it stands");
+    let keeps = |league: &str| {
+        let offer = offered.leagues.iter().find(|one| one.league == league);
+        offer.expect("its offer").keeps.clone()
+    };
+    assert_eq!(keeps("Mirage"), None);
+    let Kept::Stood(stood) = first.keep(Realm::Pc, "Standard", offered.revision).unwrap() else {
         panic!("a league the policy names was written");
     };
+    let [kept] = stood.said.as_slice() else {
+        panic!("one league's line: {:?}", stood.said);
+    };
+    assert!(
+        kept.contains("every stash tab and no characters")
+            && keeps("Standard").is_some_and(|keeps| keeps.contains(kept)),
+        "{kept}: {:?}",
+        keeps("Standard")
+    );
+    assert!(offered.says.contains("set up before"), "{}", offered.says);
     assert_eq!(stood.stands.revision, 1);
     assert_eq!(policy_revision(&account), Some(1), "nothing was written");
 }

@@ -16,7 +16,7 @@ use acquisition_plan::{
 };
 use acquisition_protocol::realm::{Family, Realm};
 use acquisition_store::{
-    AnnotationError, AnnotationRow, SYNC_POLICY_KEY, SYNC_POLICY_KIND, SYNC_POLICY_SCOPE,
+    AnnotationError, AnnotationRow, SYNC_POLICY_KEY, SYNC_POLICY_KIND, SYNC_POLICY_SCOPE, Store,
 };
 use serde::Serialize;
 use serde_json::{Map, json};
@@ -96,7 +96,6 @@ impl Account {
             &stands,
             policy.as_ref().and_then(|p| p.league(realm, league)),
         ) {
-            let alone = policy_of(realm, BTreeMap::from([(league.to_string(), entry.clone())]));
             return Ok(Kept::Stood(Box::new(PolicyStood {
                 written: (),
                 note: format!(
@@ -104,7 +103,7 @@ impl Account {
                      it is: nothing was written",
                     row.revision
                 ),
-                said: policy_said(&alone, self.facts().ok().as_ref(), false),
+                said: entry_said(realm, league, entry, self.facts().ok().as_ref()),
                 stands: row.clone().aged(acquisition_store::now()),
             })));
         }
@@ -157,6 +156,17 @@ impl Account {
             vec![(way, says)]
         })
     }
+}
+
+/// What the policy keeps of one league it names, in a policy's words.
+pub(crate) fn entry_said(
+    realm: Realm,
+    league: &str,
+    entry: &LeaguePolicy,
+    facts: Option<&Store>,
+) -> Vec<String> {
+    let alone = policy_of(realm, BTreeMap::from([(league.to_string(), entry.clone())]));
+    policy_said(&alone, facts, false)
 }
 
 /// A policy of one realm's leagues.

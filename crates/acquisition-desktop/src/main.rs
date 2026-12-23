@@ -86,7 +86,9 @@
 //!   where that is sooner); `first`, the first run's document
 //!   (`acquisition_verbs::FirstRunDocument`), while it stands; `stands`,
 //!   that the league last picked was set up before, until the next click;
-//!   `refused`, what the last click was refused for, until one is
+//!   `refused`, what the last click was refused for, its `kind` and its
+//!   words, `error`, and for a league's click the verbs' refusal whole
+//!   (C168; `acquisition_verbs::refusal::document`), until one is
 //!   accepted or a login succeeds; and `basis`, the one the store stands
 //!   at, the feed line that says only that a basis moved (C16).
 //!   The ask and the find are POSTs for their bodies and write
@@ -170,11 +172,11 @@ const MEANWHILE: &str = "This can take a while: what has arrived is in the list 
 /// Your items in a window of their own: search, browse and read them from
 /// this computer's store, and bring the league on screen up to date with
 /// Update, as `acq refresh --apply --to-end` does. A new account picks its
-/// first league here, which the window then downloads whole. Sign in logs an
-/// account in through your own browser, as `acq auth` does; with no account on
-/// this computer, or with several and none named, the window opens on it and
-/// shows the one that signs in. A window shows one account for as long as it is
-/// open.
+/// first league here, which the window then downloads whole, or what its
+/// sync policy names of it already. Sign in logs an account in through your own
+/// browser, as `acq auth` does; with no account on this computer, or with
+/// several and none named, the window opens on it and shows the one that signs
+/// in. A window shows one account for as long as it is open.
 #[derive(Parser)]
 #[command(name = "acq-desktop", version)]
 struct Args {
@@ -738,6 +740,10 @@ struct Receipt;
 
 impl acquisition_verbs::refusal::Surface for Receipt {
     fn words(&self, e: &anyhow::Error) -> String {
+        let pointed = e.downcast_ref::<acquisition_verbs::refusal::Pointed>();
+        if pointed.is_some_and(|refused| refused.kind == "conflict") {
+            return CHANGED_ELSEWHERE.into();
+        }
         acquisition_verbs::fault::failure_words_by(e, |fault| {
             acquisition_verbs::ways::fault_words(fault, &Spelled::Window)
         })
@@ -754,7 +760,8 @@ impl acquisition_verbs::refusal::Surface for Receipt {
 /// `POST /keep`, a click on a league of the first run (C232: `acq policy
 /// keep`, then Update for that league). C168: the write is the verbs', at
 /// the revision the league was offered at ([`FirstRun::keep`]). Refused,
-/// nothing is written and no Update starts. Else this one answer has,
+/// nothing is written, no Update starts, and the bar's `refused` is the
+/// verbs' refusal whole. Else this one answer has,
 /// beside the bar's, `kept`, the write's receipt or that the league stands
 /// as it was, and `league`, where the page then stands, whatever the
 /// Update was refused for.
@@ -781,13 +788,7 @@ async fn keep(State(desk): State<Desk>, body: Bytes) -> Response {
         let kept = match kept {
             Ok(kept) => kept,
             Err(e) => {
-                let said = acquisition_verbs::refusal::document(&e, &Receipt);
-                let kind = said["kind"].as_str().unwrap_or("refused");
-                let words = match kind {
-                    "conflict" => CHANGED_ELSEWHERE,
-                    _ => said["error"].as_str().unwrap_or_default(),
-                };
-                bar.refuse(kind, words);
+                bar.refused = Some(acquisition_verbs::refusal::document(&e, &Receipt));
                 return answered(&desk, &bar).await;
             }
         };
@@ -881,7 +882,7 @@ fn field(body: &[u8], name: &str) -> Option<serde_json::Value> {
 impl Bar {
     /// A click refused: what the bar shows is left as it stands.
     fn refuse(&mut self, kind: &str, words: &str) {
-        self.refused = Some(serde_json::json!({ "kind": kind, "words": words }));
+        self.refused = Some(serde_json::json!({ "error": words, "kind": kind }));
     }
 
     fn refuse_for(&mut self, fault: &Fault) {

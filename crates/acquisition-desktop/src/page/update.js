@@ -13,8 +13,9 @@
 // succeeds; that a league picked was set up before and stands as it was
 // (`stands`); the account's first run (`first`) while it has one, drawn alone
 // but for these lines; and the basis the store stands at (`basis`). A click on
-// a league of the first run sends it with the revision it was offered at, and
-// stands the window in the league its answer names (`league`).
+// a league of the first run sends it with the revision its button was drawn at,
+// each drawn again where that moved, and stands the window in the league its
+// answer names (`league`).
 //
 // It decides nothing: it draws the program's last answer, which takes
 // the place of the one before it whole, and keeps nothing else. The
@@ -82,7 +83,7 @@
   function draw(lost) {
     const texts = textsOf(said.round ?? {});
     if (said.stands) texts.push(['stands', said.stands]);
-    if (said.refused) texts.push(['refused', said.refused.words]);
+    if (said.refused) texts.push(['refused', said.refused.error]);
     if (lost && (unanswered || said.again !== undefined)) texts.push(['unanswered', Asker.NOT_ANSWERING]);
     write(lines, texts);
     lines.hidden = texts.length === 0;
@@ -104,8 +105,8 @@
   function pickable(run) {
     document.body.classList.toggle('first', run !== undefined);
     first.hidden = run === undefined;
-    const { says, faults = [], leagues = [], more, more_says: folded, look_up: look } = run ?? {};
-    const text = JSON.stringify([says, faults, leagues, more, folded, look]);
+    const { says, faults = [], leagues = [], more, more_says: folded, look_up: look, revision } = run ?? {};
+    const text = JSON.stringify([says, faults, leagues, more, folded, look, revision]);
     if (written.get(first) === text) return;
     written.set(first, text);
     const make = (tag, name, words) => {
@@ -119,7 +120,9 @@
       const el = make('button', 'league');
       el.dataset.realm = offer.realm;
       el.dataset.league = offer.league;
+      el.dataset.revision = revision;
       el.append(make('span', 'name', offer.name), make('span', 'has', offer.has));
+      if (offer.keeps) el.append(make('span', 'has', offer.keeps));
       return el;
     };
     const drawn = faults.map((words) => make('p', 'fault', words));
@@ -241,10 +244,10 @@
 
   first.addEventListener('click', (event) => {
     const act = event.target.closest('button');
-    if (!act || unanswered || !said.first) return;
-    const { realm, league } = act.dataset;
+    if (!act || unanswered) return;
+    const { realm, league, revision } = act.dataset;
     if (league === undefined) click('first', {});
-    else click('keep', { realm, league, revision: said.first.revision });
+    else click('keep', { realm, league, revision: Number(revision) });
   });
 
   Asker.watch(clickable);

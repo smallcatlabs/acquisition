@@ -18,6 +18,7 @@
 
 use std::collections::BTreeMap;
 
+use acquisition_plan::SyncPolicy;
 use acquisition_plan::pricing::Expect;
 use acquisition_protocol::job::Outcome;
 use acquisition_protocol::protocol::ErrorKind;
@@ -29,7 +30,7 @@ use serde_json::json;
 use crate::fault::Fault;
 use crate::frontend::{Account, Opened};
 use crate::jobs::Watch;
-use crate::keep::Kept;
+use crate::keep::{Kept, entry_said};
 use crate::leagues::PolicyRead;
 use crate::ways::{Spelling, fault_words, login_spelled};
 
@@ -127,6 +128,10 @@ pub struct Offer {
     pub name: String,
     /// What the player has there, as far as it is known.
     pub has: String,
+    /// What the sync policy keeps of it, where it names it already: a
+    /// click leaves that as it is, and it may be less than all.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub keeps: Option<String>,
 }
 
 impl Account {
@@ -317,24 +322,29 @@ impl FirstRun {
         };
         let looking = !self.open.is_empty();
         let mut unread = Vec::new();
+        // one read of the policy: what an offer says is kept is so at the
+        // revision a click on it names
+        let (revision, policy) = match PolicyRead::read(&opened.intent) {
+            Ok(read) => (read.revision, read.policy),
+            Err(e) => {
+                unread.push(format!("What this account keeps could not be read: {e:#}"));
+                (None, None)
+            }
+        };
         // a list that grew under the pointer would put one league where
         // another was: they are offered once the look-up is over
         let (leagues, more) = match looking {
             true => Default::default(),
-            false => offers(opened).unwrap_or_else(|e| {
+            false => offers(opened, policy.as_ref()).unwrap_or_else(|e| {
                 unread.push(format!("Your leagues could not be read: {e:#}"));
                 Default::default()
             }),
         };
-        let revision = PolicyRead::read(&opened.intent).map(|read| read.revision);
-        let revision = revision.unwrap_or_else(|e| {
-            unread.push(format!("What this account keeps could not be read: {e:#}"));
-            None
-        });
         let (leagues, more) = match leagues.is_empty() {
             true => (more, Vec::new()),
             false => (leagues, more),
         };
+        let named = leagues.iter().chain(&more).any(|one| one.keeps.is_some());
         let (says, look_up) = match (looking, leagues.is_empty()) {
             (true, _) => (
                 "Looking up your leagues and characters. This takes a moment, or longer where \
@@ -365,8 +375,12 @@ impl FirstRun {
             Ended::Met(fault) => fault_words(fault, spelling),
         });
         let met = self.met.iter().map(|fault| fault_words(fault, spelling));
+        let kept = match named {
+            true => " A league set up before keeps what is said under it.",
+            false => "",
+        };
         Some(FirstRunDocument {
-            says: says.into(),
+            says: format!("{says}{kept}"),
             faults: ended.chain(met).chain(unread).collect(),
             more_says: match more.len() {
                 0 => None,
@@ -387,8 +401,9 @@ impl FirstRun {
 
 /// The leagues a character of the account's is in, whether or not GGG's
 /// list names them, and the others that list names: each the newest start
-/// first, those with none known last.
-fn offers(opened: &Opened) -> Result<(Vec<Offer>, Vec<Offer>)> {
+/// first, those with none known last, and what `policy` keeps of each it
+/// names.
+fn offers(opened: &Opened, policy: Option<&SyncPolicy>) -> Result<(Vec<Offer>, Vec<Offer>)> {
     let mut known: BTreeMap<(Realm, String), (Option<i64>, Vec<String>)> = BTreeMap::new();
     for entry in opened
         .facts
@@ -417,6 +432,10 @@ fn offers(opened: &Opened) -> Result<(Vec<Offer>, Vec<Offer>)> {
             console => format!("{league} ({console})"),
         },
         has: has(realm, &characters),
+        keeps: policy.and_then(|p| p.league(realm, &league)).map(|entry| {
+            let said = entry_said(realm, &league, entry, Some(&opened.facts)).join("; ");
+            format!("set up before, and stays as it is: {said}")
+        }),
         realm,
         league,
     };

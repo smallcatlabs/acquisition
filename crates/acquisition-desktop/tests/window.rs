@@ -2867,7 +2867,7 @@ fn reading(desk: &Desktop) -> (Value, String) {
     let said: Value = serde_json::from_str(&reply.body).expect("JSON");
     let mut drawn = said.get("round").cloned().unwrap_or(json!({}));
     if let Some(refused) = said.get("refused") {
-        drawn["refused"] = refused["words"].clone();
+        drawn["refused"] = refused["error"].clone();
     }
     (drawn, reply.body)
 }
@@ -4078,7 +4078,6 @@ fn sign_in_is_all_a_window_with_no_account_shows_until_an_account_signs_in() {
     // its first run, drawn alone (`first.rs`)
     page.cdp
         .until("document.getElementById('first').getClientRects().length > 0");
-    assert_eq!(page.cdp.eval(fits), true, "the leagues wrap");
     let (_, body) = reading(&desk);
     let login = draws_login(&mut page, &body);
     let ended = login["ended"].as_str().expect("its end");

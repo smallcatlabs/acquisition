@@ -69,7 +69,7 @@ fn refused(answered: &(u16, Value), kind: &str) -> String {
     assert_eq!(*status, 200, "{said}");
     let refusal = &said["refused"];
     assert_eq!(refusal["kind"], kind, "{said}");
-    let words = refusal["words"].as_str().expect("the refusal's words");
+    let words = refusal["error"].as_str().expect("the refusal's words");
     for word in words.split(|c: char| !c.is_ascii_alphanumeric()) {
         let mut chars = word.chars();
         let id = chars.next().is_some_and(|c| c.is_ascii_uppercase())

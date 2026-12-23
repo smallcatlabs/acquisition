@@ -160,7 +160,7 @@ fn a_window_with_no_account_opens_on_sign_in_and_stands_in_the_one_that_signed_i
         desk.post("update", &json!({ "address": at }).to_string()),
         &mut heard,
     );
-    assert_eq!(click["refused"]["words"], nobody["nobody"], "{click}");
+    assert_eq!(click["refused"]["error"], nobody["nobody"], "{click}");
     assert!(harness::no_daemon_appeared(&base), "a daemon appeared");
 
     let _daemon = harness::daemon(&base, &[]);

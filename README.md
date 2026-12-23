@@ -127,16 +127,17 @@ the terminal's words, with Stop to cancel it. A click starts a refresh, and
 the daemon where none runs, as `acq` does. If the daemon stops with a
 refresh unfinished, the window says so within seconds and its button is
 Update again: a click with anything left to fetch starts a daemon, which
-goes on with that refresh.
+goes on with that refresh. Where another daemon has taken its place before
+the window looked, the refresh goes on with no click.
 
 A new account needs no terminal: sign in, and the window looks up your
 leagues and characters, as `acq leagues` and `acq characters` do, and
-lists the leagues you have characters in, the others folded under them.
-Click one: that is `acq policy keep` for the league, every tab and every
-character of it, and then Update. A large account can take a while; what
-has arrived is listed as it comes, and what has not says it is not
-updated yet. An account that signed in before with nothing fetched has a
-button for the look-up.
+lists the leagues you have characters in, the others folded under them. Click
+one: that is `acq policy keep` for the league, every tab and every character of
+it, and then Update; a league your sync policy names already says what it keeps,
+and stays as it was. A large account can take a while; what has arrived is
+listed as it comes, and what has not says it is not updated yet. An account that
+signed in before with nothing fetched has a button for the look-up.
 
 Its Sign in button is `acq auth`: it asks your system to open GGG's
 login page in your own browser, shows the link in case no page appears,
