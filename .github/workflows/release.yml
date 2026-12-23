@@ -203,7 +203,9 @@ jobs:
     uses: ./.github/workflows/keyring-macos.yml
 
   # A tag drafts the release: every archive and SHA256SUMS. Published by
-  # the owner, by hand.
+  # the owner, by hand. A tag with a `-` in it (`v1.0.0-alpha.2`) is
+  # drafted as a pre-release, which GitHub never makes the latest release;
+  # any other is drafted as a full one.
   draft:
     needs: [build, sign-macos, keyring-macos]
     if: startsWith(github.ref, 'refs/tags/v')
@@ -221,4 +223,8 @@ jobs:
       - name: Draft the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "${{ github.ref_name }}" dist/* --repo "${{ github.repository }}" --draft --verify-tag --title "${{ github.ref_name }}"
+        # Plain shell, no expression: tools/gate-breakers.sh runs it as it
+        # stands, against a stub `gh`.
+        run: |
+          case $GITHUB_REF_NAME in *-*) pre=true ;; *) pre=false ;; esac
+          gh release create --draft --prerelease=$pre --verify-tag --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" "$GITHUB_REF_NAME" dist/*

@@ -8,7 +8,8 @@
 # it names on each host, a stage that skips a check passing as one that
 # ran it, and the
 # verdict record, which a run appends and whose failure leaves the exit
-# status as the stages made it.
+# status as the stages made it. Beside the gate it holds one step of
+# release.yml, the draft, which nothing else runs before a tag is pushed.
 #
 # A refusal is evidence only when it names the property, so each case
 # states the words the gate must print; a case that passes states the
@@ -254,6 +255,28 @@ echo '== a skip is no pass'
 skips_one() { stage_does diff "echo 'one check of its own' >>\"\$GATE_SKIPS\""; }
 run_case 'a stage that skips a check says so in its row'          pass   $'  skipped: one check of its own\ngate: green, with checks skipped in diff' skips_one $gate --only diff
 run_case 'the trade stage with no clone of the export'            pass   'skipped: the drift line and the class, defence and forms tables (no poe1 clone at' none env "ACQ_CLONES=$scratch" $gate --only trade
+
+echo '== the release draft: a pre-release tag is drafted as one, a plain tag as a full release (#640)'
+# The step's own shell, cut from release.yml and run as the runner does
+# (`bash -e`) where `gh` is a stub that prints its arguments: nothing
+# reaches GitHub.
+mkdir -p "$scratch/draft/bin" "$scratch/draft/dist"
+printf '#!/bin/sh\necho "gh $*"\n' >"$scratch/draft/bin/gh"; chmod +x "$scratch/draft/bin/gh"
+: >"$scratch/draft/dist/SHA256SUMS"
+drafts() {  # drafts <tag>
+  python3 -I - >"$scratch/draft/step.sh" <<'PY' || return
+import pathlib, re, textwrap
+s = pathlib.Path('.github/workflows/release.yml').read_text()
+found = re.findall(r'(?m)^      - name: Draft the release\n(?:(?!      - ).*\n)*?        run: \|\n((?:          .*\n)+)', s)
+assert len(found) == 1, 'no one step "Draft the release" with a run block'
+print(textwrap.dedent(found[0]), end='')
+PY
+  (cd "$scratch/draft" && PATH="$PWD/bin:$PATH" GITHUB_REF_NAME=$1 GITHUB_REPOSITORY=owner/repo bash -e step.sh)
+}
+for tag in v1.0.0-alpha.2 v1.0.0-beta.1 v1.0.0-rc.1; do
+  run_case "$tag"                                                pass   '--draft --prerelease=true'  none drafts "$tag"
+done
+run_case 'v1.0.0'                                                pass   '--draft --prerelease=false' none drafts v1.0.0
 echo
 printf '%d ok, %d failed\n' "$pass" "$failed"
 ((failed == 0))
