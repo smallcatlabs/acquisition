@@ -18,9 +18,10 @@ one of:
 
 It grew from `runs/overnight-2026-12-22/shot.py` (one address, one
 picture). It sends nothing but to the address it is given: the browser
-runs on a profile of its own under PROFILE-DIR, removed at the end.
+runs on a profile of its own under PROFILE-DIR, removed at the end,
+and in a process group of its own, ended whole.
 """
-import asyncio, base64, json, os, re, shutil, subprocess, sys, tempfile, urllib.request
+import asyncio, base64, json, os, re, shutil, signal, subprocess, sys, tempfile, urllib.request
 
 import websockets
 
@@ -32,7 +33,8 @@ async def main(url, outdir, profiles, steps):
     p = subprocess.Popen(
         ["brave-browser", "--headless=new", f"--user-data-dir={prof}", "--remote-debugging-port=0",
          "--no-first-run", "--no-default-browser-check", "--window-size=1280,800", "about:blank"],
-        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
+        start_new_session=True)
     try:
         port = None
         for line in p.stderr:
@@ -123,11 +125,17 @@ async def main(url, outdir, profiles, steps):
                 else:
                     raise SystemExit(f"no such step: {step}")
     finally:
-        p.terminate()
-        try:
-            p.wait(5)
-        except Exception:
-            p.kill()
+        # `brave-browser` is a wrapper: the browser is its child, so the
+        # whole group is ended, never the wrapper alone
+        for sig in (signal.SIGTERM, signal.SIGKILL):
+            try:
+                os.killpg(p.pid, sig)
+                p.wait(5)
+                break
+            except ProcessLookupError:
+                break
+            except subprocess.TimeoutExpired:
+                continue
         shutil.rmtree(prof, ignore_errors=True)
 
 
