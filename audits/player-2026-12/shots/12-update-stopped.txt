@@ -1,0 +1,72 @@
+NewPlayer
+Choose a league
+Standard (pc)
+By Tab
+By Item
+Search 1
+[49]
+×
++
+Update
+Sign in
+applying 18 requests as job 42
+job 42 (00000000-0000-4000-8000-3f214e599881): 6/18 done, 12 cancelled; submitted 16s ago, started 16s ago, finished 0s ago
+job 42 was cancelled
+changed: no items — 6 responses recorded, nothing added, changed, moved, or removed
+Tab
+Name
+Query
+▸
+Type Filters
+▸
+Weapon Filters
+▸
+Armour Filters
+▸
+Socket Filters
+▸
+Requirements
+▸
+Map Filters
+▸
+Heist Filters
+▸
+Sanctum Filters
+▸
+Miscellaneous
+▸
+Stat Filters
+Name
+Price
+Stack Size
+▸
+Currency
+3
+▸
+Dump
+11
+▾
+Old leagues
+4
+▸
+Old 1
+2
+▸
+Old 2
+2
+▸
+Uniques
+9
+▸
+Maps
+10
+▸
+Maps (empty)
+0
+▸
+StashHoarder
+7
+▸
+MuleQuadTab
+5
+49 items

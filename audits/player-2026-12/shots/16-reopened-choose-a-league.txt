@@ -1,0 +1,37 @@
+NewPlayer
+Choose a league
+Standard (pc)
+By Tab
+By Item
+Search 1
+×
++
+Update
+Sign in
+Tab
+Name
+Query
+▸
+Type Filters
+▸
+Weapon Filters
+▸
+Armour Filters
+▸
+Socket Filters
+▸
+Requirements
+▸
+Map Filters
+▸
+Heist Filters
+▸
+Sanctum Filters
+▸
+Miscellaneous
+▸
+Stat Filters
+
+Choose a league:
+
+Standard (pc)

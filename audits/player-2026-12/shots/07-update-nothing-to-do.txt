@@ -1,0 +1,72 @@
+NewPlayer
+Choose a league
+Standard (pc)
+By Tab
+By Item
+Search 1
+[49]
+×
++
+Update
+Sign in
+nothing to do in Standard: covered entries are fresh (under 1h) or do not need fetching
+facts: stash listed 27s before the plan; characters listed 26s before the plan; plan made 0s ago
+skipped 15 tabs: 14 fresh, 1 folder — container only
+skipped 2 characters: 2 fresh
+Tab
+Name
+Query
+▸
+Type Filters
+▸
+Weapon Filters
+▸
+Armour Filters
+▸
+Socket Filters
+▸
+Requirements
+▸
+Map Filters
+▸
+Heist Filters
+▸
+Sanctum Filters
+▸
+Miscellaneous
+▸
+Stat Filters
+Name
+Price
+Stack Size
+▸
+Currency
+3
+▸
+Dump
+11
+▾
+Old leagues
+4
+▸
+Old 1
+2
+▸
+Old 2
+2
+▸
+Uniques
+9
+▸
+Maps
+10
+▸
+Maps (empty)
+0
+▸
+StashHoarder
+7
+▸
+MuleQuadTab
+5
+49 items

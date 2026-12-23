@@ -1,0 +1,62 @@
+NewPlayer
+Choose a league
+Standard (pc)
+By Tab
+By Item
+Search 1
+×
++
+Update
+Sign in
+nothing to do in Standard: covered entries are fresh (under 1h) or do not need fetching
+facts: stash listed 27s before the plan; characters listed 26s before the plan; plan made 0s ago
+skipped 15 tabs: 14 fresh, 1 folder — container only
+skipped 2 characters: 2 fresh
+Tab
+Name
+Query
+
+whitespace separates terms, so an operator sits against its name and its value: lvl>…
+
+▸
+Type Filters
+▸
+Weapon Filters
+▸
+Armour Filters
+▸
+Socket Filters
+▸
+Requirements
+▸
+Map Filters
+▸
+Heist Filters
+▸
+Sanctum Filters
+▸
+Miscellaneous
+▾
+Stat Filters
+Add a group…
+And
+Not
+If
+Count
+Weighted Sum
+Weighted Sum v2
+
+This search is not run until Query can be read: whitespace separates terms, so an operator sits against its name and its value: lvl>…
+
+Name
+Price
+▾
+Dump
+5
+Faster Attacks Support
+Awakened Elemental Damage with Attacks Support
+Awakened Added Lightning Damage Support
+Multistrike Support
+Ruthless Support
+5 items
+name:supp or typeline:supp

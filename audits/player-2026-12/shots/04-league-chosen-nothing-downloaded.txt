@@ -1,0 +1,73 @@
+NewPlayer
+Choose a league
+Standard (pc)
+By Tab
+By Item
+Search 1
+[0]
+×
++
+Update
+Sign in
+the login succeeded: NewPlayer signed in
+warning: keyring unavailable: disabled by ACQ_NO_KEYRING; session will not survive a daemon restart
+Update refreshes the league the window stands in: choose a league first
+Tab
+Name
+Query
+▸
+Type Filters
+▸
+Weapon Filters
+▸
+Armour Filters
+▸
+Socket Filters
+▸
+Requirements
+▸
+Map Filters
+▸
+Heist Filters
+▸
+Sanctum Filters
+▸
+Miscellaneous
+▸
+Stat Filters
+
+No item matches this search.
+
+Name
+Price
+▸
+Currency
+0
+▸
+Dump
+0
+▾
+Old leagues
+0
+▸
+Old 1
+0
+▸
+Old 2
+0
+▸
+Uniques
+0
+▸
+Maps
+0
+▸
+Maps (empty)
+0
+▸
+StashHoarder
+0
+▸
+MuleQuadTab
+0
+0 items

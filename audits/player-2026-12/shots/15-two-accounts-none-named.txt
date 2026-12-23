@@ -1,0 +1,3 @@
+Sign in
+2 accounts are in this store: NewPlayer, SecondAccount. This window shows the one that signs in; click Sign in
+to stop listing an account that is not used here, a person forgets it from a terminal: `ACQ_PROVIDER=mock ACQ_STORE_DIR=<world>/w-empty/store acq accounts forget`, which over several accounts lists them and the line for each one a name or an id picks, and over a single account forgets it

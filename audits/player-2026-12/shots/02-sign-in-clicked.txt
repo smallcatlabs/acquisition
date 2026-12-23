@@ -1,0 +1,4 @@
+Sign in
+To log in, open: http://127.0.0.1:43757/authorize?response_type=code&client_id=acq-mock&redirect_uri=http%3A%2F%2F127.0.0.1%3A33109%2Fauth%2Fpath-of-exile&state=st-eVGh4MPYLpHaahL1SxUwNBrJF3L3tS6y&code_challenge=RoH7exRb330Jw63W7JY_8h1OiXKG7c9q0YkzKPT9bMQ&code_challenge_method=S256&scope=account%3Aprofile+account%3Aleagues+account%3Astashes+account%3Acharacters
+(this window opens no browser: open the link above in your browser)
+waiting for login to complete...

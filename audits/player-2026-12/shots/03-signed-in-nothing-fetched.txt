@@ -1,0 +1,36 @@
+NewPlayer
+Choose a league
+By Tab
+By Item
+Search 1
+×
++
+Update
+Sign in
+the login succeeded: NewPlayer signed in
+warning: keyring unavailable: disabled by ACQ_NO_KEYRING; session will not survive a daemon restart
+Tab
+Name
+Query
+▸
+Type Filters
+▸
+Weapon Filters
+▸
+Armour Filters
+▸
+Socket Filters
+▸
+Requirements
+▸
+Map Filters
+▸
+Heist Filters
+▸
+Sanctum Filters
+▸
+Miscellaneous
+▸
+Stat Filters
+
+This store holds no league of items for NewPlayer. The account's sync policy names the leagues to keep, and a refresh of a league it names fetches that league's items (`acq refresh --help` says how). The first step: a person shows the account's sync policy from a terminal: `ACQ_PROVIDER=mock ACQ_STORE_DIR=<world>/w-empty/store acq policy --account NewPlayer`, whose answer is the policy stored, which names its leagues, or where none is stored the line that writes a first one.
