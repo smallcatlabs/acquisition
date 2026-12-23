@@ -175,10 +175,21 @@ fn a_window_with_no_account_opens_on_sign_in_and_stands_in_the_one_that_signed_i
     let ended = signed["login"]["ended"].as_str().expect("its end");
     assert!(ended.contains("alice"), "{ended}");
     assert!(signed.get("nobody").is_none(), "{signed}");
+    // the login's look-up of the account's leagues lands its answers in
+    // the store, so the basis is compared once it is over
+    let deadline = Instant::now() + harness::HANG;
+    let settled = loop {
+        let said = answer(desk.get("update"), &mut heard);
+        if said.get("again").is_none() {
+            break said;
+        }
+        assert!(Instant::now() < deadline, "the look-up did not end: {said}");
+        std::thread::sleep(Duration::from_millis(50));
+    };
     let document = desk.post_ask(&ask);
     assert_eq!(document.status, 200, "{}", document.body);
     let shown: Value = serde_json::from_str(&document.body).expect("JSON");
-    assert_eq!(shown["basis"], signed["basis"], "{shown}");
+    assert_eq!(shown["basis"], settled["basis"], "{shown}");
     assert_eq!(address_of(&desk), shown["address"], "in the league named");
     heard.push(document.body);
     assert_eq!(harness::handed(&base), [""; 0], "--no-window opens nothing");
@@ -487,7 +498,11 @@ fn a_sign_in_and_a_reading_cut_before_their_answers_are_done_whole() {
     assert_eq!(read["account"], "alice", "the reading was dropped: {read}");
     assert_eq!(read["login"]["pending"], false, "{read}");
     let list = desk.ask(&json!({ "address": "" }));
-    assert_eq!(list["basis"], read["basis"], "one account for both");
+    // the account alone: the login's look-up moves the snapshot meanwhile
+    assert_eq!(
+        list["basis"]["account"], read["basis"]["account"],
+        "one account for both"
+    );
 }
 
 /// The link is handed to the person's own browser, once, as the click
