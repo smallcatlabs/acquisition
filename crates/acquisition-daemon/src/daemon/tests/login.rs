@@ -713,7 +713,7 @@ fn a_login_under_an_unreadable_index_fails_whole_and_records_nothing() {
             for words in [
                 path.to_str().unwrap(),
                 "this login was not kept",
-                "repair that file or put back a copy of it, then log in again",
+                "repair that file, then log in again",
             ] {
                 assert!(error.contains(words), "{words:?} is not in: {error}");
             }

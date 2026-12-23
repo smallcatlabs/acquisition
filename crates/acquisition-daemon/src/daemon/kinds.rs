@@ -58,10 +58,11 @@ its place before it was sent, so nothing is sent for it";
 
 /// C201: what a login ends with, after the index's fault, where the
 /// account index cannot be read as its profile lands. Read at every
-/// frontend, so it names no command.
+/// frontend, so it names no command. It offers no older copy of the
+/// index: one made before an account was listed would give that account's
+/// file away, the fault the login fails for.
 const INDEX_UNREAD_AT_LOGIN_WORDS: &str = "without it a login cannot tell which file holds this \
-account's items, so this login was not kept; repair that file or put back a copy of it, then log in \
-again";
+account's items, so this login was not kept; repair that file, then log in again";
 
 /// C87 — who hears of a 401 on a session's token: the daemon, which
 /// clears that token from the session that holds it and no other
@@ -158,7 +159,7 @@ enum Unlisted {
     Unnamed(String),
 }
 
-/// The account index's fault in words, naming the file. Bounded: a
+/// The account index's fault in words, its file first. Bounded: a
 /// malformed index's parse error can quote a stored value whole (C127, no
 /// refusal quotes a value whole).
 pub(super) fn index_fault(e: &anyhow::Error) -> String {

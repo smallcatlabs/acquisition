@@ -89,6 +89,6 @@ exclude_re = [
     # sent: a second ask that reads it may end the job unsent where the
     # code would send it. Only a store fault reaches that, which no test
     # stages.
-    'kinds\.rs:421:17: replace && with \|\| in Daemon::unjudge_after$',
-    'kinds\.rs:422:17: replace && with \|\| in Daemon::unjudge_after$',
+    'kinds\.rs:434:17: replace && with \|\| in Daemon::unjudge_after$',
+    'kinds\.rs:435:17: replace && with \|\| in Daemon::unjudge_after$',
 ]
