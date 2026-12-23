@@ -476,7 +476,6 @@ KEPT = {
     BRIEFS + "desktop-refresh.md": 582,
     BRIEFS + "desktop-refresh-decisions.md": 582,
     REVIEWS + "desktop-refresh-brief-4e98f8f32.md": 582,
-    BRIEFS + "place-design.md": 473,
 }
 git = lambda *a: subprocess.run(["git", *a], capture_output=True, text=True, check=True).stdout
 if git("rev-parse", "--is-shallow-repository").strip() != "false":
