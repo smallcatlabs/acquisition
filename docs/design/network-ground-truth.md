@@ -699,6 +699,9 @@ is not evidence that the stash changed, and any future change-detection
 or conditional-fetch design should assume other fields may prove
 volatile until a wider sample says otherwise.
 
+Since December 18, 2026 an entry is an object, and the identifier is
+its `image` (N63).
+
 **N37. `Account`-scoped rules count per account: two accounts on one
 machine and one IP do not share policy counters.** [OBSERVED — High;
 one run of two accounts, August 30, 2026]
@@ -1198,6 +1201,44 @@ millisecond of NTP, and each deciding request was 0.4 s past the
 instant this reading drops the hit and at least 1.5 s short of the
 instant a sliding window would. Record:
 `audits/lanes-2026-12/bucket-probe-2026-12-09.txt`.
+
+**N63. A veiled mod is sent as an object, where it was a string, and the
+string is the object's `image`.** [DOC for the change; OBSERVED — High
+for the shape on `pc`, 13 items; the rest as marked below]
+
+What GGG's changelog says, updated December 18, 2026 (read by the owner,
+December 22): "The veiledMods property on Item has changed from an array
+of strings to an array of ItemMods." It adds an `image` property to
+ItemMod; `veiled`, `breach`, `forgemark` and `forgemarked` to ItemMod's
+flags; `forgemarked` to Item; `theme` to Item's `incubatedItem`; `squire`
+to Character; and most passives gained by quests to a character's
+`passives.hashes` and `passives.skill_overrides`.
+
+What has been observed, in the 21,448 items of one store after a refresh
+on December 22 (21,292 `pc`, 156 `poe2`; #634):
+
+- `veiledMods` is on 13 items, all `pc` rares with `veiled: true` beside
+  it, and holds 18 entries, every one an object of the same three keys:
+  `{"description":"Veiled Suffix","image":"Suffix05","flags":{"veiled":true}}`.
+  The description is `Veiled Prefix` or `Veiled Suffix` and nothing else;
+  the images are `Prefix01` to `Prefix06` and `Suffix03` to `Suffix06`.
+  No string and no `null` is among them.
+- `image` is the identifier that was the whole entry: one ring the C++
+  app fetched on both sides of the change had `["Suffix05"]` and then
+  `image` `Suffix02` (`acquisition-qt@43d8b696`, its N58). So it was
+  drawn anew across the change. Two fetches of one item, both in the new
+  shape, have not been compared.
+- `forgemarked` is on 3 `poe2` items, and as a flag on one explicit mod
+  of each.
+- Not seen: a veiled mod on a `poe2` item; the flags `breach` and
+  `forgemark`; `theme`, on 86 items with an incubator; `squire`, on 53
+  characters (45 `pc`, 8 `poe2`). What changed in `passives` was not
+  judged, for want of an earlier copy.
+
+Consequence: a tab not fetched since the change still holds strings, so
+a reader meets both shapes until each is fetched again. The array stays
+out of a comparison of two fetches (N36), so the change of shape alone
+is no change to an item.
 
 ## Open questions
 
