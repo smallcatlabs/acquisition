@@ -1,41 +1,32 @@
 # The governance, read with hindsight
 
-For the owner. 2026-12-23, on the branch `study/governance`. Nothing
-here is built from until you have read it. This is the long text; the
-one cut to 14,000 bytes replaces it in the next commit.
+For the owner, 2026-12-23, branch `study/governance`. Nothing here is
+built from until you have read it. The long text is this file at
+`de4fb75d2`; the foot says what the cut lost.
 
 ## The short of it
 
-1. **The rules are not running away.** Since late October the rules'
-   text has grown in step with the product, about 1.4 bytes for each
-   product line, and rulings for each thousand lines have fallen from
-   3.4 to 1.3. Most of the registry stands on something real: 87% of
-   its bytes are about a hazard or the product's correctness.
-2. **What did outgrow the product is the machinery.** Checks and the
-   scripts that test the checks went from 1.7 to 3.1 bytes a product
-   line between mid-October and mid-November and have stayed there.
-   About half of them guard text about the work. Tests doubled against
-   the product. Nobody priced either.
-3. **The ratchet you suspect is real in form.** 237 rulings have been
-   entered and none has ever been withdrawn. All 56 that "retired"
-   named something that holds them now, and 52 of the 56 went on two
-   days, at your word.
-4. **The framing I offer: this project decides once.** It finds its
-   faults and writes them down truthfully. It has no moment at which
-   something already decided is weighed again: a rule, a gap it
-   accepted, a trial's condition, a promise to count later. You are
-   that moment, when you sit down or ask a wide question. A rule that
-   never leaves is one case of it. The window's first day is another.
-5. **So I would not order a fourth clean-up of the rules.** I would
-   give the second look three moments that already exist, make the
-   exit honest, cut the entry file as you chose, and bring you eight
-   decisions.
+1. **The rules are not running away.** Since late October their text
+   has grown in step with the product, and 87% of the registry's bytes
+   stand on a hazard or on the product's correctness.
+2. **The machinery did outgrow the product**: the checks, the scripts
+   that test the checks, and the tests. Nobody priced it.
+3. **The ratchet is real in form.** 237 rulings entered, none ever
+   withdrawn; 52 of the 56 that "retired" went on two days, at your
+   word.
+4. **The framing: this project decides once.** It finds its faults and
+   records them truthfully, and has no moment at which a thing already
+   decided is weighed again. You are that moment. A rule that never
+   leaves is one case; the window's first day is another.
+5. **So: no fourth clean-up of the rules.** Give the second look three
+   moments that already exist, make the exit honest, cut the entry
+   file as you chose, and take eight decisions.
 
-How this was done: eleven Opus readers, each with one lens and none
-seeing another's work; my synthesis; then two challengers told to
-break it. They broke its framing and half its proposals. What is here
-is what stood, and section 7 says what fell. Every number stands in a
-reader's report under `readers/` or `challengers/`, beside its script.
+Method: eleven Opus readers, one lens each, none seeing another's
+work; my synthesis; two challengers told to break it. They broke its
+framing ("the project does what its events ask") and half its
+proposals; what is here is what stood. Every number is in a report
+under `readers/` or `challengers/`, beside its script.
 
 ## 1. The trajectory
 
@@ -47,410 +38,220 @@ reader's report under `readers/` or `challengers/`, beside its script.
 | Entry file and rulings, bytes a product line | 2.2 | 1.4 | 1.6 | 1.4 |
 | Checks and their breaker scripts, bytes a product line | 1.1 | 1.9 | 3.0 | 3.2 |
 | Test lines for each product line | 0.76 | 1.28 | 1.47 | 1.53 |
-| The entry file every session loads, KB | 5.2 | 15.2 | 20.8 | 24.4 |
-| Releases | 0 | 1 | 1 | 1 |
+| Entry file every session loads, KB | 5.2 | 15.2 | 20.8 | 24.4 |
 
-(`challengers/framing/ratios.py`, over the readers' tables;
-`readers/work/reading.txt` for the entry file.)
+(`challengers/framing/ratios.py`; `readers/work/reading.txt`.)
 
-| What happened to the rules | Count |
-| --- | --- |
-| Rulings entered, 2026-09-02 to 12-22 | 237 |
-| Live | 181 |
-| Retired, each naming what holds it now | 56 |
-| Withdrawn with no successor | 0 |
-| Days on which rulings arrived, after the founding | 55 |
-| Days on which rulings left | 5 (52 of the 56 on two) |
-| Amendments that made an entry longer, of 525 since 10-21 | 406 |
-| What bore them: design work, audits, live runs, reviews, build faults | 128, 45, 17, 11, 6 |
-
-(`readers/rules`, `readers/institutions`.)
-
-| Where the work went, since the pre-release of 2026-10-22 | |
-| --- | --- |
-| Commits since the tag | 4,039 |
-| Of 242 closed steps, gave or fixed something a user or agent meets | 133 (55%) |
-| Commits in a step that adds a capability | 12.9, of which 5.1 product, 1.9 briefs, 2.9 saved reviews |
-| Verbs in the CLI on 2026-11-08, and now | 56, 57 |
-| Steps spent on `acq web`, never released, now to be removed | 23 of the 133 |
-| Issues opened by anyone but your account | 0 of 604 |
-| Questions put to you; about how the work is run; needing what only you have | 91; 44; 28 |
-
-(`readers/work`, `readers/outsider`, `readers/owner`.)
-
-Two numbers you have seen before and should now discount. "Half of all
-commits are governance" is steady at 40 to 55% in every week and moved
-under no remedy, because one commit in five only saves a review; with
-those set aside, the share of commits that change the product has
-risen slightly since October. And reading the rules was priced at
-about 6% of a session's bill when last measured, in November.
+- Rulings arrived on 55 days of ordinary work and left on five. 406 of
+  525 amendments made an entry longer. What bore them: design work
+  128, audits 45, live runs 17, reviews 11, build faults 6.
+- Since the pre-release of 2026-10-22: 4,039 commits, no release. 133
+  of 242 closed steps gave a user or an agent something. A step that
+  adds a capability takes 12.9 commits, 5.1 of them product. The CLI
+  had 56 of today's 57 verbs by 11-08. `acq web` took 23 of the 133
+  steps and is to be removed unreleased.
+- All 604 issues were opened from your account. Of 91 questions put to
+  you, 44 were about how the work is run and 28 needed what only you
+  have.
+- Discount two familiar numbers. "Half of commits are governance" is
+  40 to 55% every week under every remedy, because one commit in five
+  only saves a review. Reading the rules was about 6% of a session's
+  bill in November.
 
 ## 2. The patterns
 
-**The exit asks for a successor.** A ruling may leave only by naming
-the test, check or hook that holds it now. So a rule about how
-sessions behave, which no machine can hold, cannot leave; 32 rulings
-are held by nothing and one of those has ever gone. Two plain repeals
-(the road's pruning rule, the probe job) are filed as "held by" files
-that say the thing is gone. About seventeen tests were retired with
-the words "held by nothing", against the rule. Practice has invented
-repeal because the rule does not offer it.
-
-**Rulings leave in campaigns.** 158 arrived over 55 days of ordinary
-work. 56 left on five days. The one standing duty to look for what can
-go, a sweep at each phase's close, left no trace. All twelve studies
-and clean-ups on record began with you.
-
-**Cuts of words come back; the product explains most of it.** The
-rulings files were cut on 10-20 and 11-27 and passed their old size in
-12 and 10 days. Against the product's size they have not come back:
-the level before each cut has not been reached since. So a cut buys a
-lower ratio that holds, and the bytes return because the product
-grows. What has held in bytes is a change of form: the road as issue
-numbers has been 624 bytes for sixteen days.
-
-**The machinery jumped and stayed.** Checks, their breakers, the gate
-and the registry tool were 107 KB on 10-19 and are 433 KB. Of the runs
-that failed among CI's last 1,000, none failed at the document,
-architecture, trade or registry check. The breaker scripts turned twelve commits red:
-eleven were the breaker's own rot and one repeated a failure another
-step had shown. No study has taken the machinery as its subject.
-
-**A plain sentence works when it names an act at a moment a session is
-already at.** One review for a brief: 2.6 fell to 1.0. A retirement
-names its holder: 0 of 5 before, 23 of 27 after. A close says in plain
-words what a player can now do: 3% of closes, then 55%. A sentence
-with no moment did nothing: "retire what is proven" for 80 days, "when
-next amended", the sweep at a phase close, every trial "to be counted
-later". A refusal by a machine is surer than either.
-
-**Review finds real faults and does not stop by itself.** 45% of
-findings in a sample are about what a user, an agent or GGG would
-meet, and thirteen of 39 of those would be met in ordinary use. 311 of
-384 builds stopped at one or two reviews. But of those that reached a
-third in the last seventeen days, 25 of 32 still had a serious finding
-in it, and 72% of later rounds' serious findings sit on lines written
-since the previous review. Three times a session answered a finding
-with a rule wider than the finding and the next round faulted the
-rule. A reader given the whole history, used five times and mostly at
-your asking, reported that on three.
-
-**Estimates of what can go run high.** Six were later measured. All
-six were too high, five by two to nine times. A reader sees
-redundancy; the attempt to remove it finds what it was holding. That
-applies to this note's own count.
+- **The exit asks for a successor.** A ruling leaves only by naming
+  what holds it now, so a rule no machine can hold cannot leave: 32
+  are held by nothing and one has ever gone. Two plain repeals are
+  filed as "held by" files that say the thing is gone.
+- **Rulings leave in campaigns**, and all twelve studies and clean-ups
+  began with you. The standing duty to sweep at each phase's close
+  left no trace.
+- **Cut words return because the product grows.** The rulings files
+  passed their old size 12 and 10 days after each cut; against product
+  size neither level has returned. What held in bytes was a change of
+  form: the road as issue numbers, 624 bytes for sixteen days.
+- **The machinery jumped and stayed**: 107 KB to 433 KB in nine weeks,
+  about half guarding text about the work. Of CI's failed runs, none
+  failed at the document, architecture, trade or registry check. The
+  breaker scripts turned twelve commits red, eleven by their own rot.
+- **A sentence works when it names an act at a moment a session is
+  already at** (one review a brief: 2.6 to 1.0; a close in plain
+  words: 3% to 55%). A wish with no moment did nothing ("retire what
+  is proven", "when next amended", every trial "to be counted later").
+  A machine's refusal is surer than either.
+- **Review finds real faults and does not stop by itself.** 45% of
+  sampled findings are about what someone would meet. 311 of 384
+  builds stopped at one or two reviews; of recent ones that reached a
+  third, 25 of 32 still had a serious finding, and 72% of later
+  rounds' serious findings sit on lines the last fix wrote.
+- **Estimates of what can go run high**: six of six, five by two to
+  nine times. That applies to this note's count.
 
 ## 3. The blind spots
 
-- **A second look.** Section 4.
-- **What a new player meets.** No look had been made from an empty
-  computer before yours on 2026-12-22. The seats at the window ran on
-  a copy of your store and had no daemon. Seats are agents who know
-  the command line; reviewers do not run the product; you know the
-  whole design.
-- **Cost.** The system hears "a fault got through". It has no ear for
-  "we spent too much stopping faults". Nobody waits for a release, so
-  a delay costs nothing anyone sees.
-- **Whether a rule works.** All 237 rulings are cited somewhere, and
-  71 are only named. Of 31 rulings nothing holds, 17 have turned work;
-  of 44 that never turned anything, 36 name a holder. Silence, pins
-  and citations all fail to tell a dead rule from one that works. And
-  a holder that exists may hold less than the sentence: four of
-  sixteen sampled did. Of seventeen breaches dated, the rule's own
-  test found none; audits and reviews found them.
-- **Hazards outside the ones already watched.** Three are in section
-  8. And everything the daemon does after a 429 or a Cloudflare block
-  has met only the mock: about 6,900 real sends, no 429, no block. The
-  rules you fear most for are the least tested by the world.
-- **Its own measures.** The one guard set in November to show a
-  lighter process "did not cost quality" was read on 12-02 as holding.
-  It then rose, from 0.98 serious findings for each step's first
-  review to 2.05 from 12-07 (1.74 without the rate limiter's rewrite).
-  The session kept the rule, with reasons. The issue that would settle
-  it has been open since 12-02. I found no record that you were told.
+- **A second look** (section 4).
+- **A new player.** No look from an empty computer before yours. The
+  window's seats ran on a copy of your store with no daemon.
+- **Cost.** It hears "a fault got through", never "we spent too much".
+  Nobody waits for a release, so delay costs nothing anyone sees.
+- **Whether a rule works.** Citations, pins and silence all fail to
+  tell a dead rule from a working one. Of 31 rulings nothing holds, 17
+  have turned work. A holder may hold less than its sentence: 4 of 16.
+- **The feared hazard is the least tested.** About 6,900 real sends,
+  no 429, no block: everything after either has met only the mock.
+- **Its own measure.** The guard set in November, serious findings for
+  each step's first review, read 0.98, then 2.05 from 12-07. The rule
+  it guarded was kept, with reasons; the issue that would settle it is
+  open since 12-02. I found no record that you were told.
 
 ## 4. The framing: decided once
 
-**The project makes each decision once, well, and writes it down
-truthfully. It has no moment at which a thing already decided is
-weighed again against what is being built next. Only you supply that
-moment.**
+**Each decision is made once, well, and written down truthfully.
+Nothing weighs a decided thing again against what is built next. Only
+you do.**
 
-A session starts with no memory and must take the record as settled;
-that is what lets it start at all, and it is what the rules were built
-to give. The same property means nothing becomes unsettled. The review
-prompt says a case the brief accepts "is no finding". The road holds
-what is next and has no way back for what was set aside.
+A session with no memory must take the record as settled; that is what
+the rules were built to give, and why nothing becomes unsettled. The
+review prompt says an accepted case "is no finding". The road has no
+way back for what was set aside.
 
-The cases, which I took for separate problems until a challenger put
-them side by side:
-
-| Decided once | What happened after |
+| Decided once | After |
 | --- | --- |
-| A new account needs a terminal before the window can fetch | On record six times from 11-08. Accepted 12-16. Four reviews of 12-22 listed it as accepted. You met it that evening |
-| The quality guard "must not rise" | Rose from 12-07. Kept. Not put to you |
-| A small test that the daemon can send only known methods and paths | Open since 11-11, waits on nothing, about 128 steps since, not on the road |
-| The breaker scripts stay (your word, 10-30) | Since then twelve reds, eleven their own rot; rescheduled in December, not asked again |
-| 146 parked items, each with a trigger | "Nothing scans for firing"; turned into issues |
-| A "Not doing" line for a thing since built | Stood 41 days |
+| A new account needs a terminal before the window can fetch | On record six times from 11-08; accepted 12-16; listed as accepted by four reviews on 12-22; you met it that evening |
+| The quality guard "must not rise" | Rose; kept; not put to you |
+| A small test that the daemon sends only known methods and paths | Open since 11-11, waits on nothing, 128 steps since |
+| The breaker scripts stay (your word, 10-30) | Twelve reds since, eleven their own rot; never asked again |
+| 146 parked items with triggers; a "Not doing" line for a thing built | Nothing scanned for firing; the line stood 41 days |
 | "A seat after each window step" | Four steps closed without one |
-| A count promised on the road's new form | "Was not made" |
 | Each ruling | None weighed again outside a campaign |
-| The weekly mutation run, red | Two weeks before anyone read it; it then found a real fault |
 
-And every second look that did happen had a moment: your thirteen
-sittings, your twelve studies, the five whole-history readings, one
-sealed test opened at a series' end, one census. Once, a number put in
-front of a session did it: the mutation run's misses made removal a
-standing answer.
+Every second look on record had a moment: your thirteen sittings, your
+twelve studies, five whole-history readings, one sealed test, one
+census. So the ratchet and the window's first day are one problem, and
+a smaller one: a few moments at which what is known is weighed again.
+You need not be all of them.
 
-So the ratchet is one face of a wider thing, and the window's first
-day is another face of the same thing. That makes the problem smaller.
-It does not need a way to forget rules. It needs a few moments at
-which what is known gets weighed again, and you need not be all of
-them.
+It predicts, and each can fail:
 
-What it predicts, each of which can fail:
+1. Unchanged, entry file and rulings stay between 1.3 and 1.6 bytes a
+   product line to 2027-02-15. Past 1.6, the ratchet is the better
+   reading.
+2. A look from an empty computer finds mostly what is on file (over
+   half its stops in an open issue) and changes the product only if
+   its first stop goes to the head of the road.
+3. Of the later reads promised today, fewer than a third are done by
+   2027-02-15 unless each gets a place on the road.
+4. A second exit, as a permission, yields under three withdrawals in
+   60 days outside a step ordered to remove.
+5. The thin entry file gains 4 KB in 60 days if sessions amend it
+   freely, under 1 KB if a change needs your word.
 
-1. With nothing changed, entry file and rulings stay between 1.3 and
-   1.6 bytes a product line to 2027-02-15. If they pass 1.6, the
-   ratchet is the stronger reading and I am wrong.
-2. A look from an empty computer at the next window step finds mostly
-   what is already on file: over half its stops are in an open issue.
-   It changes the product only if its first stop goes to the head of
-   the road.
-3. Of the later reads the record promises today (the guard's issue,
-   the next sealed test, the lifetime of the audits, the two live-run
-   rulings whose test nothing runs), fewer than a third are done by
-   2027-02-15 unless each gets a place on the road or you ask.
-4. A second exit opened as a permission yields fewer than three
-   withdrawals in 60 days outside a step ordered to remove.
-5. The thin entry file gains at least 4 KB in 60 days if sessions may
-   amend it freely, and under 1 KB if a change needs your word.
+## 5. Three ways, each replayed against the record
 
-## 5. Three ways to end the ratchet
+Cases. *Should have gone:* the review checklist (27 KB, named in 17 of
+877 reviews); the gate's stage list in the entry file, with its check;
+the unbuilt legacy price import. *Left:* the road's pruning rule; a
+brief's second review; the documentation stage, which came back.
+*Look dead, carry weight:* never posting; the duties to order a review
+and file a decision; the `artifacts` stage.
 
-Each was replayed against cases the readers and challengers named.
-*Should have gone and did not:* the review checklist (27 KB, closed to
-new rows on 11-26, named in 17 of 877 reviews, still on every
-reviewer's path); the gate's stage list in the entry file with the
-check that guards the copy; the legacy price import, an unbuilt ruling
-that is also a "Not doing" line. *Left:* the road's prose and its
-pruning rule; a brief's second review; the documentation stage of the
-gate, which left and came back. *Look dead and carry weight:* never
-posting and never touching the trade site, held by nothing and named
-almost nowhere; the duties to order a review and to file a decision
-taken for you; the `artifacts` stage, retired and restored in twenty
-minutes.
+**Way 1. Three moments for the second look.** *Yours:* when a session
+asks you to approve the next series, one page replacing the last: how
+far a new player gets; sends, 429s, blocks; days since a release;
+accepted gaps, ranked; each guard and promised read, or "not read";
+rules, checks and tests for each product line; what nothing holds and
+nothing has used, for you to strike. *The step's:* one that changes
+what a person meets closes with a look from an empty world, in place
+of a second cold review. *The review's:* a third round is one reading
+with the whole history, asked what to remove. Costs: the page is
+written by the party it measures, so each number is a command. Against
+the cases: the wall, the guard, the checklist and the import would
+have been in front of you; nothing that carries weight is lost. It
+removes only what you strike.
 
-### Way 1. Give the second look three moments
+**Way 2. An honest exit.** A ruling on no hazard may be withdrawn: one
+line, the reason, and a cold read asking "what did this hold?". On a
+hazard, as today. Against the cases: the pruning rule is filed
+truthfully; the checklist goes but for two rows only a reviewer holds;
+the import stays yours, since it promises never to overwrite a
+person's prices; the `artifacts` stage, saved by a review in twenty
+minutes, is why the cold read. It will not remove much.
 
-- **Yours, when a session asks you to approve the next series.** One
-  page, written fresh each time and replacing the last: how far a new
-  player gets from an empty computer; sends, 429s and blocks; days
-  since a release; the gaps accepted that every new person meets,
-  ranked; each guard and promised later read, with its reading or "not
-  read"; rules, checks and tests for each product line; alarms nobody
-  has read; what was decided for you that changed what a player meets;
-  and what nothing holds and nothing has used, for you to strike.
-- **The step's, at its close.** A step that changes what a person
-  meets closes with one look from an empty world, in place of a second
-  cold review of it. The seat skill has asked for this since 12-02 and
-  nothing refuses a close without it.
-- **The review's, at a third round.** One reading with the whole
-  history, asked what to remove.
+**Way 3. Dates on every rule nothing holds.** Renewal would be by
+rote: trials here end in "keep". Both challengers agreed. Not taken.
 
-*Costs:* the page is written by the party it measures, so each number
-is a command and its first line is a look no builder made. *Buys:* the
-missing moment, and it removes whatever you strike. *Against the
-cases:* the accepted wall and the crossed guard would have been in
-front of you before the sitting. The checklist, the legacy import and
-the red mutation run would have been lines on the page. Nothing that
-carries weight is lost, because you keep hazards. *It fails to remove*
-anything the page does not show, and it rests on you. And the
-challenger's hardest cases stay as they were: three losses made by an
-edit nobody knew was a withdrawal (20, 11 and 43 days unseen) were
-found by a later look, which is the same lesson.
+**Where the weight is:** one step whose work is deletion, on the
+checks that guard text and the scripts that test them (decision 6).
+Try a tenth first.
 
-### Way 2. Make the exit honest
-
-A ruling that stands on no hazard may be **withdrawn** by a session:
-one line, the reason, and what would bring it back. Each withdrawal is
-read cold by one reader asked only "what did this hold?". A ruling on
-a hazard (GGG, what cannot be refetched, a token, your classes) leaves
-as today.
-
-*Costs:* a line of grammar in the registry tool and its check. Some
-withdrawals will be wrong. *Buys:* plain repeals stop being filed as
-fictions, and the few process rules nothing uses can go. *Against the
-cases:* the road's pruning rule is filed truthfully; the checklist
-goes, but for two rows only a reviewer holds, one of them about the
-choke point, which move into the review prompt. The legacy import
-cannot be withdrawn this way: it promises never to overwrite a
-person's prices, so it is yours. The `artifacts` stage shows why the
-cold read is needed: a review found in twenty minutes that its named
-successor held less. *It will not remove much.* Naming in advance what
-brings a rule back was tried as the parked items and nobody watched
-them. It is honesty, and a small door.
-
-What I proposed first and withdraw: cutting every held ruling to one
-line with its reason at the code. It was tried on 11-27, moved 1.6 KB
-of a forecast 9 to 11, and its own record says not to run another. In
-a sample of ten rulings, three had a clause outside the headline that
-changed work, and one was wider than its test and right: a real fault
-was later fixed by arguing from the entry. The entry is what audits
-read the code against. Also withdrawn: moving the process rulings into
-the skills. The skills point at the rulings and do not restate them.
-
-### Way 3. Dates
-
-Every rule nothing holds carries a date, and the gate fails past it
-until the rule is deleted or renewed with a case. *Buys:* removal by
-default. *Costs:* a new check and renewal by rote. The record says
-rote: trials here end in "keep", and the duty to order a review was
-kept in 56 of 60 closes and left a trace in 2, so it would have lapsed
-or bred ceremony. Both challengers agreed. I would not take it.
-
-### And one step where the weight is
-
-The machinery is the part that outgrew the product, and no way above
-touches it. It wants what has worked before: a step whose work is
-deletion, on the checks that guard text about the work and the scripts
-that test them, and the sealed test on the next ritual. Both are in
-your classes. By the record, halve what anyone says can go, and try a
-tenth first.
+Withdrawn after the challenge: cutting each held ruling to one line
+(tried 11-27; it moved 1.6 KB of a forecast 9 to 11, and the entry is
+what audits read the code against), and moving process rulings into
+the skills, which only point at them.
 
 ## 6. The thin entry file
 
-`AGENTS-thin.md`, beside this note: 9,477 bytes against 24,445. Every
-sentence kept is the current file's own; nothing of yours is reworded.
-`AGENTS-thin.MAP.md` says where each part went.
+`AGENTS-thin.md`: 9,477 bytes against 24,445, every sentence the
+current file's own. `AGENTS-thin.MAP.md` has the detail. The eighteen
+cross-cutting rulings move whole to `decisions/workspace.md`, and the
+registry tool prints their headlines before an edit. What holds each
+invariant moves to `decisions/invariants.md`. The principles, the
+table of crates, the stage and command lists and the list of skills
+go. The registry tool's root stays the entry file, for the invariants'
+words alone. One sentence is new: a session changes this file only on
+your word.
 
-- The eighteen cross-cutting rulings move whole to one area file,
-  `decisions/workspace.md`. A session meets their headlines when it
-  runs the registry tool before changing a file.
-- The lists of what holds each invariant move to
-  `decisions/invariants.md`, with a line on when each was last met on
-  the real service.
-- The principles go. No reader found a decision settled by one.
-- The table of crates, the gate's stage list, the command list and the
-  list of skills go. The check that kept the stage list equal to the
-  gate goes with the copy it guarded.
-- The registry tool still reads the entry file as its root, for the
-  invariants' words alone.
-- One sentence is new: a session changes this file only on your word,
-  and it takes no new section. That is prediction 5.
+## 7. Your decisions, in order
 
-The bytes are the smaller reason to cut. The larger is that each copy
-in that file has bred a guard: the stage list has a check, the check a
-breaker case, the case a workflow.
+1. **The entry file.** Shall it become the draft? *A (recommended):*
+   yes, and it changes only on your word. *B:* yes, amended freely, the
+   form that grew from 15 to 24 KB. *C:* leave it.
+2. **What you are shown.** Before you approve the next run of work, do
+   you want the page of Way 1? *A (recommended):* yes, about ten
+   lines; you name the numbers you judge by. *B:* you ask when you
+   want to know, as now.
+3. **A new player's first ten minutes.** Fix the terminal step before
+   `alpha.2`? *A (recommended):* cut `alpha.2` when its two steps are
+   done, say so in its notes, and put the policy page at the head of
+   the road: the first people outside are the look nobody inside can
+   give. *B:* the page first, then the cut. *C:* neither yet.
+4. **Stops at a third review.** Of 21, fourteen closed as recommended;
+   you changed seven; ten were on the send path. *A (recommended):*
+   on that code the stop stays yours; elsewhere the session takes the
+   whole-history reading, decides, and tells you. *B:* all yours.
+5. **The gate's stages.** You never departed from a recommendation,
+   and the wait cost twelve red days. *A (recommended):* a session
+   moves or retires an existing stage and reports; a new cap, or
+   ending a kind of check, is asked. *B:* as now.
+6. **The scripts that test the checks**, kept on 10-30. *A
+   (recommended):* keep those for the choke point and the live-run
+   rails; delete the rest, about 115 KB. *B:* keep all.
+7. **Withdrawing a rule.** You ruled that a wording test with no
+   holder may not go. Does that hold for a rule about how the work is
+   run? *A (recommended):* it may be withdrawn, read cold. *B:* no.
+8. **Found on the way.** `docs/design/network-ground-truth.md` quotes
+   GGG's staff from your private mail in a public repository: may it
+   stay? And what should someone building their own copy be told
+   about the registration?
 
-## 7. What the challengers broke
-
-- My first framing, that the project does what its events ask and its
-  events come from inside. The work follows the road: 96 of 143 closes
-  tied to an issue were planned next steps, and the week with no seat
-  and no sitting had 71% of its closes user-facing.
-- "Every remedy that failed was a sentence." Five sentences worked.
-- "You are the only remover." Sessions removed things unasked when a
-  number was in front of them, and proposed removals that you refused
-  (the breaker scripts in October, a wording test with no holder last
-  week).
-- "The inside cannot see a player." A blind agent said "stuck on day
-  one" on 11-08. The senses worked; the ranking did not.
-- "No technical blocker to a release." Two steps are not started, and
-  not having users yet is your stated choice.
-- Two of my proposals, in section 5, and most of my count.
-
-## 8. Your decisions, in the order I would ask
-
-**1. The entry file.** Shall the file every session loads become the
-9.5 KB draft, with the eighteen rulings moved whole to a file a
-session meets before it edits? *A (recommended):* yes, and the file
-changes only on your word from then. *B:* yes, and sessions keep
-amending it as now. *C:* leave it. A costs you a yes for each later
-change; B is the form that grew from 15 to 24 KB.
-
-**2. What is put in front of you, and when.** When a session asks you
-to approve the next run of work, do you want one page first: how far a
-new player gets, how GGG stands, what was accepted and not revisited,
-which measures were crossed? *A (recommended):* yes, replaced each
-time, about ten lines, each beside its command; you say which numbers
-you judge the sessions by. *B:* no page; you ask when you want to
-know. B is what you have, and under it the terminal step and the
-guard reached you by your own sitting and by this study.
-
-**3. A new player's first ten minutes.** The window cannot take a new
-account to its first items without a terminal. Should that be fixed
-before `alpha.2`, or does `alpha.2` ship as the tool for terminals and
-agents with the window as a preview? *A (recommended):* cut `alpha.2`
-when its two remaining steps are done, say so in its notes, and put
-the policy page at the head of the road. *B:* the policy page first,
-then the cut. *C:* neither yet. A gets you the first people outside
-soonest, and they are the second look nobody inside can give.
-
-**4. Stops at a third review.** Of 21, about fourteen closed as the
-session recommended; your answer changed the outcome in seven, and
-ten were on the send path or live-run code. *A (recommended):* on
-that code the stop stays yours. Elsewhere a session orders one
-whole-history reading, then lands, parks or cuts, and tells you on the
-page. *B:* all stops stay yours. *C:* all go to sessions.
-
-**5. The gate's stages.** In four weeks of stage changes you never
-departed from the recommendation, and the cost was the wait: twelve
-days of red before the documentation stage came back. *A
-(recommended):* a session moves or retires an existing stage and
-reports it; a new cap, or ending a whole kind of check, is still
-asked. *B:* as now.
-
-**6. The scripts that test the checks.** You kept them on 2026-10-30
-because a passing check cannot prove it would refuse. Since then they
-turned twelve commits red, eleven by their own rot, and took 19 to 26
-minutes of CI before they were rescheduled. *A (recommended):* keep
-those for the choke point's checks and the live-run rails, and delete
-the rest in one step, a tenth first. *B:* keep all.
-
-**7. Withdrawing a rule.** You ruled on 2026-12-22 that a wording test
-no golden holds may not be deleted without a holder. Does the same
-hold for a rule about how the work is run that nothing can hold?
-*A (recommended):* such a rule may be withdrawn with its reason and a
-cold read; tests stay as you ruled. *B:* nothing leaves without a
-holder.
-
-**8. Two matters found on the way, each a question of its own.**
-`docs/design/network-ground-truth.md` quotes GGG's staff from your
-private correspondence and calls the source "Not public"; the
-repository is public. May it stay? And the client id is in public
-source under a permissive licence: what should someone who builds
-their own copy be told about the registration?
-
-## 9. The count
-
-A review of governance that adds governance has failed, so here it is,
-with what the first count left out.
+## 8. The count
 
 | | Adds | Removes |
 | --- | --- | --- |
-| Loaded by every session | one sentence | 14,968 bytes (8,553 move to the moment before an edit, as 1,821 bytes of headlines; 1,861 to a lookup file; about 4,700 deleted) |
-| On every reviewer's path | two checklist rows, in the prompt | the 26,687-byte checklist |
-| Rules | a second exit; "this file is his" | three principles and their six ids |
-| Standing procedures | the page; the look from an empty world, in place of a second cold review of such a step; the whole-history reading, in place of a third cold round | the count of open decisions at each close; the question to you after a third review off the send path |
-| Checks and tools | the withdrawn line's grammar; the holders' file read; headlines printed | the stage-list check and its breaker case; the principles' parsing and cases; if you say so, about 115 KB of breaker scripts |
+| Loaded by every session | one sentence | 14,968 bytes: 8,553 move to before an edit (1,821 as headlines), 1,861 to a lookup, 4,700 deleted |
+| Every reviewer's path | two rows | the 26,687-byte checklist |
+| Rules | a second exit | three principles |
+| Procedures | the page; two looks, each replacing a cold round | the count at each close; your stop off the send path |
+| Tools | the exit's grammar; two files read | the stage-list check; with decision 6, 115 KB |
 
-In bytes a session must read it removes more than it adds. In
-procedures it is one for two. In machinery it is about even unless you
-take decision 6. By this project's own record, expect half of it.
+Least sure: "decided once" rests on ten cases chosen by judgment and
+has not itself been attacked; a steady ratio is not a right one; every
+reader classified alone.
 
-## 10. What I am least sure of
+---
 
-- "Decided once" rests on about ten cases chosen by judgment, and its
-  best evidence is one wall. It was proposed by a challenger and I
-  have not had it attacked in turn.
-- A steady ratio of rules to product is not a right one. Nobody has
-  decided whether rules should grow with code at all.
-- The page is a report by the party it measures.
-- The 6% for reading is from November. The cost of tests and checks in
-  a session's bill has never been measured.
-- Every reader classified alone. Where two readers counted the same
-  thing they agreed within a few points; where they judged, there was
-  no second judge.
+*Lost in the cut from `de4fb75d2`:* the tables of the rules' lives and
+of the work; three rows of the framing's table; each way's costs in
+full; the list of what the challengers broke; the options' prices in
+decisions 1 to 7; the count's caveats; three of five doubts.
