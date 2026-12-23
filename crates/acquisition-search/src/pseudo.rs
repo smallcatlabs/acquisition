@@ -1039,7 +1039,9 @@ const PHYSICAL: &str = "Physical Damage";
 /// Several elements under one name, as every PoE1 weapon displays its
 /// own. A PoE2 weapon with one element displays it under that element's
 /// name instead (N64): `Cold Damage` and `Fire Damage` were seen, and
-/// `Lightning Damage` is presumed from them.
+/// `Lightning Damage` is presumed from them, as `Chaos Damage` is from
+/// PoE1: were GGG to name one otherwise, the damage is open
+/// (`properties::strange_in_poe2`).
 const ELEMENTAL: [&str; 4] = [
     "Elemental Damage",
     "Fire Damage",
@@ -1085,7 +1087,7 @@ fn derived_of(derived: Derived, held: ItemRef<'_>) -> Valued {
 
 /// The damage a damage field reads, beside the attack speed; the
 /// percentile's properties are its own ([`percentile`]).
-fn damage(derived: Derived) -> &'static [&'static str] {
+fn damage_names(derived: Derived) -> &'static [&'static str] {
     match derived {
         Derived::Pdps | Derived::PdpsQ20 => &[PHYSICAL],
         Derived::Edps => &ELEMENTAL,
@@ -1111,7 +1113,7 @@ fn damage(derived: Derived) -> &'static [&'static str] {
 /// whose product the units cannot hold, is unread under `properties`.
 fn inputs(derived: Derived, held: ItemRef<'_>) -> Result<Read<'_>, Inputs<'_>> {
     let item = held.body();
-    let names = damage(derived);
+    let names = damage_names(derived);
     let unread = properties::unread_under(item, "properties", &|name| {
         name.eq_ignore_ascii_case(ATTACKS_PER_SECOND)
             || names.iter().any(|n| n.eq_ignore_ascii_case(name))
@@ -1129,7 +1131,20 @@ fn inputs(derived: Derived, held: ItemRef<'_>) -> Result<Read<'_>, Inputs<'_>> {
         }
     }
     let speed = properties::attacks_per_second(item);
-    if matches!(speed, FieldRead::Lacked) || (damage.is_empty() && problems.is_empty()) {
+    // a PoE2 weapon's damage under a name not known may be any but the
+    // physical, whose name is
+    let strange = match derived {
+        Derived::Pdps | Derived::PdpsQ20 => Vec::new(),
+        _ => properties::strange_in_poe2(item, "properties", &|name| {
+            name.to_ascii_lowercase().ends_with(" damage")
+                && !damage_names(Derived::Dps)
+                    .iter()
+                    .any(|n| n.eq_ignore_ascii_case(name))
+        }),
+    };
+    if matches!(speed, FieldRead::Lacked)
+        || (damage.is_empty() && problems.is_empty() && strange.is_empty())
+    {
         return Err(Inputs::Lacked);
     }
     let q20 = matches!(derived, Derived::DpsQ20 | Derived::PdpsQ20);
@@ -1142,6 +1157,9 @@ fn inputs(derived: Derived, held: ItemRef<'_>) -> Result<Read<'_>, Inputs<'_>> {
             &format!("pseudo.{}", derived.name()),
             &format!("pseudo.{}", displayed.name()),
         )]));
+    }
+    if !strange.is_empty() {
+        return Err(Inputs::Unread(strange));
     }
     let (speed, aps) = match speed {
         FieldRead::Value { value, shown, .. } => (Some(value), shown.first().copied()),

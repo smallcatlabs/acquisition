@@ -21,15 +21,17 @@
 //!   the language already has — a field, a word it reads in a field's
 //!   place, `pseudo.`, every row reading what its `reads` takes and nothing
 //!   it does not, an array the deriver keeps properties under, a property
-//!   name given and none twice, no two rows reading one value the same
-//!   way, the rows the search's own values read by name (`quality`,
+//!   name given and none twice, no two rows reading one PoE1 value the
+//!   same way, the rows the search's own values read by name (`quality`,
 //!   `attacks_per_second`), a definition.
 //! - **A name is a game's.** A row reads a PoE2 item by the names seen on
 //!   one (`poe2`), and any other by its own. What is not known of PoE2 is
 //!   undecided there and never lacked (C93): a row with no such name, on
 //!   every item; a q20 row, on an item displaying the defence, its rule
-//!   being the PoE1 site's; and a row's name with words in brackets after
-//!   it that no row holds (`Quality (…)`, a catalyst's kind).
+//!   being the PoE1 site's; and what may be the value under a name not
+//!   known (`strange_in_poe2`): a row's with words in brackets after it
+//!   (`Quality (…)`, a catalyst's kind), and to a damage field any other
+//!   `… Damage`.
 //! - **The q20 rule** (S26): the site's figure for a defence is the display
 //!   with the item's quality taken out and 20 % put in, and the display
 //!   itself at 20 % or more or under the enchant that drops quality —
@@ -925,6 +927,30 @@ pub(crate) fn one<'a>(
     )
 }
 
+/// What a PoE2 item displays, readable or not, under a name the search
+/// does not know and `strange` says may be what is asked: GGG's names
+/// there are known from few bodies (N64), so such a one leaves the value
+/// open and is never passed over. None on a PoE1 item.
+pub(crate) fn strange_in_poe2<'a>(
+    item: BodyRef<'a>,
+    array: &str,
+    strange: &dyn Fn(&str) -> bool,
+) -> Vec<Cow<'a, Unread>> {
+    if !is_poe2(item.realm()) {
+        return Vec::new();
+    }
+    let part = Part::Properties(array.to_string());
+    item.properties_in(array)
+        .filter(|p| p.array() == array && strange(p.name()))
+        .map(|p| problem(p, "a name the search does not know in PoE2"))
+        .chain(
+            item.unread()
+                .filter(|u| u.part == part && u.name.as_deref().is_some_and(strange))
+                .map(Cow::Borrowed),
+        )
+        .collect()
+}
+
 /// The one property of the item the row reads, none, or what left that
 /// open: what was unread that may be it, a property of the row's shape
 /// that does not say whose it is, or it displayed more than once.
@@ -948,23 +974,14 @@ fn found<'a>(
         return Err(unread);
     }
     // a name with words in brackets after it is a kind of the property (a
-    // catalyst's `Quality (…)`), and PoE2's kinds have not been seen
-    if is_poe2(item.realm()) {
-        let kind = |name: &str, known: &str| {
-            name.split_once(" (")
-                .is_some_and(|(head, _)| head.eq_ignore_ascii_case(known))
-        };
-        for (array, names) in &places {
-            if let Some(property) = item.properties_in(array).find(|p| {
-                p.array() == *array
-                    && names.iter().any(|n| kind(p.name(), n))
-                    && !names.iter().any(|n| n.eq_ignore_ascii_case(p.name()))
-            }) {
-                return Err(vec![problem(
-                    property,
-                    "a name the search does not know in PoE2",
-                )]);
-            }
+    // catalyst's `Quality (…)`)
+    for (array, names) in &places {
+        let strange = strange_in_poe2(item, array, &|name| {
+            let is = |of: &str| names.iter().any(|n| n.eq_ignore_ascii_case(of));
+            !is(name) && name.split_once(" (").is_some_and(|(head, _)| is(head))
+        });
+        if !strange.is_empty() {
+            return Err(strange);
         }
     }
     let mut its: Vec<PropRef<'a>> = Vec::new();
