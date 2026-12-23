@@ -46,7 +46,9 @@ October's: all 146 became issues or "Not doing" lines on 2026-10-20
 issues, each with one `trigger:` label: 62 on an event (a user 33, a
 live run or a sitting or a game event 10, the window 6, a second
 consumer 6, a red CI run 4, a seat 2, your ruling 1) and 52 on "the
-next step" (`python3 -I readers/counts/issues.py`).
+next step". That is the copy taken at 00:13; by morning 123 were open,
+the nine new ones all on a step (`python3 -I readers/counts/issues.py`
+counts them live).
 
 **The verdicts**, after the challenger. Of the 126 that wait on an
 event:
