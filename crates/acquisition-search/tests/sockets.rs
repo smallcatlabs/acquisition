@@ -347,6 +347,46 @@ fn c101_an_abyssal_socket_is_asked_by_its_word_over_the_item_and_in_a_group() {
     assert_eq!(asked("SOCKETS.Abyssal>=2"), ["enthroned"]);
 }
 
+/// #185: a site search on the stat `Has # Abyssal Sockets`, or on the
+/// Sockets filter's `a`, finds the item whose line is the singular `Has 1
+/// Abyssal Socket` and not one with no such line, unbounded and at a
+/// minimum of 1: the singular's 1 is the stat's number.
+#[test]
+fn a_site_search_on_abyssal_sockets_finds_the_singular_line_alone() {
+    let mut s = store();
+    list_tabs(&mut s, "pc", "Standard", json!([tab("t1", "T")]), 10);
+    let mut abyss = sockets_of(&[("A", 0)]);
+    abyss["implicitMods"] = json!(["Has 1 Abyssal Socket"]);
+    let plain = json!({ "implicitMods": ["+30 to maximum Life"] });
+    fetch_tab(
+        &mut s,
+        "pc",
+        "Standard",
+        "t1",
+        "T",
+        vec![
+            item("abyss", "Doom Clasp", "Stygian Vise", "Rare", abyss),
+            item("plain", "Doom Clasp", "Stygian Vise", "Rare", plain),
+        ],
+        20,
+    );
+    let corpus = load(&s, Some("pc"));
+    let stat = |value: Value| {
+        json!({ "stats": [{ "type": "and", "filters": [
+            { "id": "implicit.stat_3527617737", "value": value } ] }] })
+    };
+    for site in [
+        stat(json!({})),
+        stat(json!({ "min": 1 })),
+        json!({ "filters": { "socket_filters": { "filters": { "sockets": { "a": 1 } } } } }),
+    ] {
+        let request: Request =
+            serde_json::from_value(json!({ "query": { "trade": { "query": site } } })).unwrap();
+        let answered = as_json(&answer(&corpus, &request).unwrap());
+        assert_eq!(ids(&answered), ["abyss"], "{site}: {answered}");
+    }
+}
+
 /// C105: `--count sockets` and `--count links` account for every match —
 /// a value, `none` where the item lacks the count, `undecided` where the
 /// count is not established — the buckets summing to the total, each
