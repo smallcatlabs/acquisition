@@ -33,8 +33,11 @@ use anyhow::{Context, Result};
 
 use crate::run::Ctx;
 use crate::store_cmd::clip;
+use crate::terminal::Terminal;
 use acquisition_store::Selector;
 use acquisition_store::age::ago;
+use acquisition_verbs::onward::{self, Offered, Offers};
+use acquisition_verbs::refusal::Way;
 use acquisition_verbs::words::realm_prefix;
 
 use acquisition_search::words::plural;
@@ -120,10 +123,12 @@ pub fn render_cmd(
             league,
             args.expand,
         )?;
+        let ways = onward::shop(&rendered, &held.leagues_held, opened.account.selector());
+        let held = Offered::with(held, ways, &Terminal::this_command());
         if args.json {
             println!("{}", serde_json::to_string_pretty(&held)?);
         } else {
-            let page = &held.answer.page;
+            let page = &held.answer.answer.page;
             eprint!(
                 "{}{}",
                 head_text(
@@ -131,7 +136,8 @@ pub fn render_cmd(
                     now,
                     args.expand,
                     opened.account.selector(),
-                    &crate::leagues_cmd::held_line(&held.leagues_held)
+                    &crate::leagues_cmd::held_line(&held.answer.leagues_held, held.offers.whole()),
+                    &held.offers,
                 ),
                 page_label(page)
             );
@@ -148,6 +154,8 @@ pub fn render_cmd(
         league,
         args.expand,
     )?;
+    let ways = onward::shop(&held.answer, &held.leagues_held, opened.account.selector());
+    let held = Offered::with(held, ways, &Terminal::this_command());
     if args.json {
         println!("{}", serde_json::to_string_pretty(&held)?);
         return Ok(());
@@ -155,12 +163,13 @@ pub fn render_cmd(
     print!(
         "{}",
         render_text(
-            &held.answer,
+            &held.answer.answer,
             now,
             args.expand,
             opened.account.selector(),
             args.page_words().as_deref(),
-            &crate::leagues_cmd::held_line(&held.leagues_held)
+            &crate::leagues_cmd::held_line(&held.answer.leagues_held, held.offers.whole()),
+            &held.offers,
         )
     );
     Ok(())
@@ -205,7 +214,13 @@ fn breakdown(r: &ShopRender, verdict: Verdict) -> String {
 
 /// The C72 lines: only those that change the next decision; the
 /// `leagues:` line after the facts line, or first where none prints.
-fn freshness_lines(r: &ShopRender, now: i64, account: &Selector, leagues: &str) -> String {
+fn freshness_lines(
+    r: &ShopRender,
+    now: i64,
+    account: &Selector,
+    leagues: &str,
+    offers: &Offers,
+) -> String {
     let mut out = String::new();
     let f = &r.freshness;
     if r.counts.posted == 0 {
@@ -275,14 +290,9 @@ fn freshness_lines(r: &ShopRender, now: i64, account: &Selector, leagues: &str) 
             if f.stale_total > 0 {
                 // the plan of the render's league, as the account it
                 // ran as, so it runs as printed
-                let plan = crate::terminal::printed_line(&crate::terminal::way_words(
-                    &acquisition_verbs::refusal::Way::RefreshPlan {
-                        account: account.clone(),
-                        realm: r.listing.realm,
-                        league: r.listing.league.clone(),
-                        max_requests: None,
-                    },
-                ));
+                let plan = offers
+                    .line(|way| matches!(way, Way::RefreshPlan { .. }))
+                    .unwrap_or_default();
                 let remedy = match (f.refresh_requests, &f.refresh_problem) {
                     (Some(n), _) => format!("`{plan}` would send {n} requests"),
                     (None, Some(why)) => format!("`{plan}` could not be compiled: {why}"),
@@ -322,9 +332,14 @@ fn left_out_line(l: &LeftOut) -> String {
 /// What a render says before its pages: the one line, the C72 lines,
 /// the policy table and the left out under `--expand`, the blocked; the
 /// whole answer where no item is on record.
-fn head_text(r: &ShopRender, now: i64, expand: bool, account: &Selector, leagues: &str) -> String {
-    // every printed `acq price` command carries the render's scope
-    let flags = crate::price_cmd::scope_flags(&r.listing, account);
+fn head_text(
+    r: &ShopRender,
+    now: i64,
+    expand: bool,
+    account: &Selector,
+    leagues: &str,
+    offers: &Offers,
+) -> String {
     let mut out = String::new();
     let c = &r.counts;
     let place = format!("{}{}", realm_prefix(r.listing.realm), r.listing.league);
@@ -333,9 +348,9 @@ fn head_text(r: &ShopRender, now: i64, expand: bool, account: &Selector, leagues
             "no items on record for {place}: nothing to render\n"
         ));
         out.push_str(leagues);
-        out.push_str(&format!(
-            "next: `acq price status {flags}` says what is on record\n"
-        ));
+        if let Some(status) = offers.line(|way| matches!(way, Way::PriceStatus { .. })) {
+            out.push_str(&format!("next: `{status}` says what is on record\n"));
+        }
         return out;
     }
     let omitted = breakdown(r, Verdict::Omit);
@@ -369,7 +384,7 @@ fn head_text(r: &ShopRender, now: i64, expand: bool, account: &Selector, leagues
             plural(c.pages, "page", "pages")
         ));
     }
-    out.push_str(&freshness_lines(r, now, account, leagues));
+    out.push_str(&freshness_lines(r, now, account, leagues, offers));
     let blocked: Vec<_> = r
         .left_out
         .iter()
@@ -442,9 +457,10 @@ fn render_text(
     account: &Selector,
     given: Option<&[String]>,
     leagues: &str,
+    offers: &Offers,
 ) -> String {
     let c = &r.counts;
-    let mut out = head_text(r, now, expand, account, leagues);
+    let mut out = head_text(r, now, expand, account, leagues, offers);
     if c.items == 0 {
         return out;
     }
@@ -483,7 +499,10 @@ fn render_text(
         )
     } else {
         format!(
-            "`acq price set {write} item/<id> exact <amount> <tag>` prices one by hand; `acq price list {flags} --effective game` lists the items the game decides, which a page leaves out"
+            "`acq price set {write} item/<id> exact <amount> <tag>` prices one by hand; `{}` lists the items the game decides, which a page leaves out",
+            offers
+                .line(|way| matches!(way, Way::PriceList { .. }))
+                .unwrap_or_default()
         )
     };
     out.push_str(&format!("next: {next}\n"));
@@ -493,6 +512,21 @@ fn render_text(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The render's text as `shop render` prints it, its offers made as
+    /// that verb makes them.
+    fn render_text(
+        r: &ShopRender,
+        now: i64,
+        expand: bool,
+        account: &Selector,
+        policy: Option<&[String]>,
+        leagues: &str,
+    ) -> String {
+        let held = acquisition_verbs::LeaguesHeld::none(r.listing.realm, &r.listing.league);
+        let offers = Offers::of(onward::shop(r, &held, account), &Terminal::writing());
+        super::render_text(r, now, expand, account, policy, leagues, &offers)
+    }
     use crate::real_scale_fixture;
     use acquisition_plan::listing::{Facts, ReportHeader, resolve};
     use acquisition_plan::price::PriceTarget;

@@ -101,6 +101,17 @@ pub enum Fault {
     },
     /// A malformed plan or policy. Kind `refused`.
     Plan(PlanError),
+    /// A plan handed over that is no envelope this build reads (its
+    /// words), whose account and scope are readable all the same: the
+    /// remedy is the plan compiled again there, under the budget it
+    /// names, if any (C42). Kind `refused`.
+    UnreadPlan {
+        error: PlanError,
+        selector: Selector,
+        realm: acquisition_protocol::realm::Realm,
+        league: String,
+        max_requests: Option<std::num::NonZeroU64>,
+    },
     /// The policy covers no such league on the realm a plan was asked
     /// for ([`PlanError::LeagueNotCovered`], its words), as the account
     /// it was asked for: the refusal offers the plan of each league the
@@ -270,6 +281,7 @@ impl Fault {
             | Fault::NotCovered { .. }
             | Fault::Spend(_)
             | Fault::Replan { .. }
+            | Fault::UnreadPlan { .. }
             | Fault::Policy(_)
             | Fault::UnreadablePolicy { .. }
             | Fault::Other(_) => "refused",
@@ -485,6 +497,7 @@ impl fmt::Display for Fault {
             ),
             Fault::Spend(e) => write!(f, "{e}"),
             Fault::Replan { error, .. } => write!(f, "{error}"),
+            Fault::UnreadPlan { error, .. } => write!(f, "{error}; compile it again"),
             Fault::Policy(e) => write!(f, "{e}"),
             Fault::UnreadablePolicy {
                 revision, detail, ..

@@ -10,6 +10,8 @@ use acquisition_protocol::job::Outcome;
 use acquisition_protocol::protocol::{ErrorKind, KeyringOutcome, Request, Response};
 use acquisition_protocol::realm::Realm;
 use acquisition_verbs::jobs::result_live;
+use acquisition_verbs::onward::{self, Offered, Offers};
+use acquisition_verbs::refusal::Way;
 use acquisition_verbs::{Account, Asks, DaemonReport, Fault, Frontend, Job, Jobs};
 use anyhow::{Result, bail};
 use serde_json::json;
@@ -21,11 +23,11 @@ use crate::cli::{
 };
 use crate::daemon_cmd::daemon_text;
 use crate::jobs_cmd::{
-    block_on_job, block_on_job_at, jobs_text, persisted_queue_text, print_outcome,
+    block_on_job, block_on_job_at, jobs_text, offered_jobs, persisted_queue_text, print_outcome,
     print_persisted_job, print_result, print_table, submit, wait_for_job, watch_jobs,
 };
 use crate::note_spawn;
-use crate::terminal::AlreadyReported;
+use crate::terminal::{AlreadyReported, Terminal};
 use crate::{
     dash, diagnose_cmd, leagues_cmd, plan_cmd, price_cmd, reference_cmd, saved_cmd, search_cmd,
     shop_cmd, store_cmd,
@@ -124,7 +126,7 @@ pub(crate) async fn run(cli: Cli) -> Result<()> {
                     return store_cmd::auth_status_absent(cx, cli.json);
                 };
                 let status = client.request(&Request::AuthStatus {}).await?;
-                print_auth(&status, cli.json)?;
+                print_auth(cx, &status, cli.json)?;
                 if !cli.json {
                     store_cmd::print_other_accounts(
                         cx,
@@ -161,7 +163,7 @@ pub(crate) async fn run(cli: Cli) -> Result<()> {
                                 _ => println!("session verified (live token round-trip succeeded)"),
                             }
                         }
-                        print_auth(&status, cli.json)
+                        print_auth(cx, &status, cli.json)
                     }
                 }
             }
@@ -537,11 +539,19 @@ pub(crate) async fn run(cli: Cli) -> Result<()> {
             let (mut client, account) = connect_as(cx, &kind).await?;
             let id = submit(cx, &mut client, account.as_deref(), kind, params, priority).await?;
             if detach {
+                let sent = Offered::with(
+                    json!({ "job_id": id }),
+                    onward::submitted(id),
+                    &Terminal::writing(),
+                );
                 if cli.json {
-                    println!("{}", json!({ "job_id": id }));
+                    println!("{}", serde_json::to_string(&sent)?);
                 } else {
+                    let line = |is: fn(&Way) -> bool| sent.offers.line(is).unwrap_or_default();
                     println!(
-                        "job {id} submitted (`acq status {id}` reads its state, `acq result {id} --wait` collects it)"
+                        "job {id} submitted (`{}` reads its state, `{}` collects it)",
+                        line(|way| matches!(way, Way::Job { .. })),
+                        line(|way| matches!(way, Way::Result { .. }))
                     );
                 }
                 Ok(())
@@ -554,8 +564,13 @@ pub(crate) async fn run(cli: Cli) -> Result<()> {
         Cmd::Version => {
             // The candidate, not the daemon running (C84): the sibling
             // `acqd` as found, with no hash — the run record hashes it.
+            let document = Offered::with(
+                acquisition_verbs::diagnose::version_document(),
+                onward::daemon(),
+                &Terminal::writing(),
+            );
             if cli.json {
-                println!("{}", acquisition_verbs::diagnose::version_document());
+                println!("{}", serde_json::to_string(&document)?);
             } else {
                 let sibling = acquisition_client::artifact::sibling();
                 println!(
@@ -565,8 +580,13 @@ pub(crate) async fn run(cli: Cli) -> Result<()> {
                 );
                 match sibling {
                     Ok(s) => println!(
-                        "acqd: {} ({} bytes) — what a job command would start; `acq daemon status` reports the daemon running",
-                        s.identity.path, s.identity.len
+                        "acqd: {} ({} bytes) — what a job command would start; `{}` reports the daemon running",
+                        s.identity.path,
+                        s.identity.len,
+                        document
+                            .offers
+                            .line(|way| matches!(way, Way::Daemon))
+                            .unwrap_or_default()
                     ),
                     Err(e) => println!("acqd: none — {e}"),
                 }
@@ -577,16 +597,17 @@ pub(crate) async fn run(cli: Cli) -> Result<()> {
             if watch {
                 return watch_jobs(cx, cli.json, state, all).await;
             }
-            let jobs = cx.frontend.jobs(state, all).await?;
+            let jobs = offered_jobs(cx, cx.frontend.jobs(state, all).await?);
             if cli.json {
                 println!("{}", serde_json::to_string_pretty(&jobs)?);
                 return Ok(());
             }
-            match &jobs {
-                Jobs::Live(listed) => print!("{}", jobs_text(listed)),
+            let every = jobs.offers.whole();
+            match &jobs.answer {
+                Jobs::Live(listed) => print!("{}", jobs_text(listed, every)),
                 // C45: no daemon, the persisted queue
                 Jobs::Absent { persisted } => {
-                    print!("{}", persisted_queue_text(persisted.as_ref())?)
+                    print!("{}", persisted_queue_text(persisted.as_ref(), every)?)
                 }
             }
             Ok(())
@@ -632,13 +653,21 @@ pub(crate) async fn run(cli: Cli) -> Result<()> {
             print_result(&mut client, id, cli.json, waited).await
         }
         Cmd::Cancel { id } => {
-            let asked = cx.frontend.cancel(id).await?;
+            let asked = Offered::with(
+                cx.frontend.cancel(id).await?,
+                onward::cancelled(id),
+                &Terminal::writing(),
+            );
             if cli.json {
                 println!("{}", serde_json::to_string(&asked)?);
             } else {
                 println!(
                     "job {id} cancel requested — a running job stops at its next check; \
-                     `acq result {id} --wait` returns once it has"
+                     `{}` returns once it has",
+                    asked
+                        .offers
+                        .line(|way| matches!(way, Way::Result { .. }))
+                        .unwrap_or_default()
                 );
             }
             Ok(())
@@ -661,14 +690,28 @@ pub(crate) async fn run(cli: Cli) -> Result<()> {
                 // daemon reported and left alone — never spawned or
                 // replaced. The document is the layer's (C45, C84, C86).
                 let report = cx.frontend.daemon().await?;
+                let document = Offered::with(
+                    report.document(),
+                    onward::daemon_ways(&report),
+                    &Terminal::writing(),
+                );
                 if cli.json {
+                    let document =
+                        document.next(onward::daemon_act(&report).map(|act| cx.frontend.act(act)));
                     match &report {
-                        DaemonReport::Absent { .. } => println!("{}", report.document()),
-                        _ => println!("{}", serde_json::to_string_pretty(&report.document())?),
+                        DaemonReport::Absent { .. } => {
+                            println!("{}", serde_json::to_string(&document)?)
+                        }
+                        _ => println!("{}", serde_json::to_string_pretty(&document)?),
                     }
                     return Ok(());
                 }
                 print!("{}", daemon_text(&report));
+                for line in document.offers.lines(|way| matches!(way, Way::Jobs)) {
+                    println!(
+                        "next:   `{line}` lists the queued jobs, which resume under the next daemon"
+                    );
+                }
                 Ok(())
             }
             DaemonCmd::Stop => {
@@ -709,22 +752,28 @@ pub(crate) async fn run(cli: Cli) -> Result<()> {
                             }
                             _ => Vec::new(),
                         };
+                        // a login that went with the daemon is a person's to make again
+                        let again = (!sessions.is_empty())
+                            .then(|| cx.frontend.act(acquisition_verbs::frontend::Act::LogIn));
                         match stopped {
                             Stopped::Gone => {
                                 if cli.json {
                                     println!(
                                         "{}",
-                                        json!({
-                                            "stopped": true,
-                                            "exit_confirmed": true,
-                                            "pid": found.pid(),
-                                            "version": found.version(),
-                                            "provider": found.provider(),
-                                            "compatible": found.is_ours(),
-                                            "socket": found.socket(),
-                                            "sessions_ended": sessions,
-                                            "sessions_ending": [],
-                                        })
+                                        serde_json::to_string(
+                                            &Offered::plain(json!({
+                                                "stopped": true,
+                                                "exit_confirmed": true,
+                                                "pid": found.pid(),
+                                                "version": found.version(),
+                                                "provider": found.provider(),
+                                                "compatible": found.is_ours(),
+                                                "socket": found.socket(),
+                                                "sessions_ended": sessions,
+                                                "sessions_ending": [],
+                                            }))
+                                            .next(again)
+                                        )?
                                     );
                                 } else if found.is_ours() {
                                     println!("daemon stopped (pid {})", found.pid());
@@ -745,23 +794,28 @@ pub(crate) async fn run(cli: Cli) -> Result<()> {
                             // Nothing is said to have ended: the sessions it
                             // held end when it exits.
                             Stopped::Acknowledged { within } => {
+                                let standing = Offers::of(onward::daemon(), &Terminal::writing());
                                 if cli.json {
                                     println!(
                                         "{}",
-                                        json!({
-                                            "stopped": true,
-                                            "exit_confirmed": false,
-                                            "pid": found.pid(),
-                                            "version": found.version(),
-                                            "provider": found.provider(),
-                                            "compatible": found.is_ours(),
-                                            "socket": found.socket(),
-                                            // Kept so a reader that requires
-                                            // it reads this answer too; empty,
-                                            // for nothing is confirmed ended.
-                                            "sessions_ended": [],
-                                            "sessions_ending": sessions,
-                                        })
+                                        serde_json::to_string(&Offered {
+                                            offers: standing,
+                                            next: again,
+                                            answer: json!({
+                                                "stopped": true,
+                                                "exit_confirmed": false,
+                                                "pid": found.pid(),
+                                                "version": found.version(),
+                                                "provider": found.provider(),
+                                                "compatible": found.is_ours(),
+                                                "socket": found.socket(),
+                                                // Kept so a reader that requires
+                                                // it reads this answer too; empty,
+                                                // for nothing is confirmed ended.
+                                                "sessions_ended": [],
+                                                "sessions_ending": sessions,
+                                            })
+                                        })?
                                     );
                                 } else {
                                     let daemon = if found.is_ours() {
@@ -770,8 +824,11 @@ pub(crate) async fn run(cli: Cli) -> Result<()> {
                                         found.to_string()
                                     };
                                     eprintln!(
-                                        "{daemon} {}: `acq daemon status` says whether it is",
-                                        unconfirmed_exit(within)
+                                        "{daemon} {}: `{}` says whether it is",
+                                        unconfirmed_exit(within),
+                                        standing
+                                            .line(|way| matches!(way, Way::Daemon))
+                                            .unwrap_or_default()
                                     );
                                     if !sessions.is_empty() {
                                         eprintln!(

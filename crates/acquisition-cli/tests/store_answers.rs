@@ -98,7 +98,7 @@ fn store_characters_lists_ten_beside_its_counts_and_prints_the_command_for_all()
     );
     assert!(
         text.ends_with(
-            "10 of 13 listed: `acq store characters --account 'Alice#1234' --league Standard --expand` lists every one\n"
+            "10 of 13 listed: `acq --account 'Alice#1234' store characters --league=Standard --expand` lists every one\n"
         ),
         "{text}"
     );
@@ -208,9 +208,8 @@ fn store_events_summary_counts_every_location_and_prints_the_command_for_all() {
 
     // C146 (a count says what it counts): a limit met is not proof of
     // more, so the counts are the returned events', the newest, said as
-    // such, with what reads more; the default invocation's footer prints
-    // the command that lists every location the returned events touched,
-    // with the request's account, window and limit
+    // such, with what reads more; an answer that lists every location the
+    // returned events touched prints no command
     let text = |args: &[&str]| String::from_utf8_lossy(&acq(&base, args).stdout).to_string();
     let reached = "(the window may hold more; a larger `--limit` reads more events)";
     let default = text(&["store", "events"]);
@@ -220,16 +219,7 @@ fn store_events_summary_counts_every_location_and_prints_the_command_for_all() {
         )),
         "{default}"
     );
-    assert!(
-        default.ends_with(
-            "(`acq store events --account 'Alice#1234' --hours 24 --limit 10 --summary --expand` lists every location the returned events touched)\n"
-        ),
-        "{default}"
-    );
-    let every = run_printed(&base, &default);
-    assert_eq!(every.len(), 1, "{default}");
-    assert_eq!(every[0]["events"], 10, "{}", every[0]);
-    assert_eq!(every[0]["locations"], 10, "{}", every[0]);
+    assert!(!default.contains("`acq "), "{default}");
     // a window of exactly the limit's events sets it too: the words say
     // "may"
     let exactly = text(&["store", "events", "--limit", "12"]);
@@ -247,12 +237,19 @@ fn store_events_summary_counts_every_location_and_prints_the_command_for_all() {
         )),
         "{five}"
     );
+    // where some are left out, the command that lists every one carries
+    // the request's account, window and limit
+    let eleven = text(&["store", "events", "--hours", "0.09", "--limit", "11"]);
     assert!(
-        five.contains(
-            "`acq store events --account 'Alice#1234' --hours 0.09 --limit 5 --summary --expand`"
+        eleven.ends_with(
+            "10 of 11 locations listed: `acq store events --account 'Alice#1234' --hours 0.09 --limit 11 --summary --expand` lists every one\n"
         ),
-        "{five}"
+        "{eleven}"
     );
+    let every = run_printed(&base, &eleven);
+    assert_eq!(every.len(), 1, "{eleven}");
+    assert_eq!(every[0]["events"], 11, "{}", every[0]);
+    assert_eq!(every[0]["rows"].as_array().map(Vec::len), Some(11));
     // a limit of zero reads none, and the window is not said empty
     let zero = text(&["store", "events", "--limit", "0"]);
     assert_eq!(

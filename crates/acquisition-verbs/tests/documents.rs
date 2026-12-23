@@ -591,9 +591,44 @@ fn c51_every_way_naming_an_account_resolves_to_the_one_of_two_of_one_name_it_was
     let status = pricing::report(&facts, &intent, Realm::Pc, "Standard")
         .unwrap()
         .status(false, now);
-    for (way, _) in acquisition_verbs::ways::price_status(&status, &words) {
+    let held = acquisition_verbs::LeaguesHeld::none(Realm::Pc, "Standard");
+    for (way, _) in acquisition_verbs::onward::price_status(&status, &held, &words, true, false) {
         made.push(("an empty league's status", way, "u-b"));
     }
+    // one that holds an item, its other leagues cut to ten
+    let mut some = status.clone();
+    some.counts.items = 1;
+    let cut = acquisition_verbs::LeaguesHeld {
+        left_out: 1,
+        ..held
+    };
+    for (way, _) in acquisition_verbs::onward::price_status(&some, &cut, &words, true, false) {
+        made.push(("a league's status", way, "u-b"));
+    }
+    // no tab on record, a store with items a next fetch reads, and the
+    // events after an apply
+    let (tabs, _) = acquisition_search::tabs::Tabs::read(
+        &facts,
+        "pc",
+        "Nowhere",
+        &Default::default(),
+        None,
+        false,
+        now,
+    )
+    .unwrap();
+    for (way, _) in acquisition_verbs::onward::tabs(&tabs, &cut, &words, Realm::Pc, "Nowhere") {
+        made.push(("no tabs known", way, "u-b"));
+    }
+    let unread = acquisition_store::Status {
+        next_fetch_items: 1,
+        ..facts.status().unwrap()
+    };
+    for (way, _) in acquisition_verbs::onward::store_status(&unread, &words) {
+        made.push(("a store's status", way, "u-b"));
+    }
+    let (events, _) = acquisition_verbs::onward::landed_events(&words);
+    made.push(("an apply's changes", events, "u-b"));
 
     // a refused body not held: their list
     let refused = acquisition_verbs::RefusedBodies::one(&facts, 9, now, &words).unwrap_err();
@@ -627,6 +662,15 @@ fn c51_every_way_naming_an_account_resolves_to_the_one_of_two_of_one_name_it_was
     let named = |way: &Way| -> (&'static str, Option<String>) {
         match way {
             Way::Again { account, .. } => ("Again", Some(account.to_string())),
+            Way::Whole { account } => ("Whole", account.as_ref().map(|a| a.to_string())),
+            Way::RefreshAll { account, .. } => ("RefreshAll", Some(account.to_string())),
+            Way::PriceList { account, .. } => ("PriceList", Some(account.to_string())),
+            Way::Characters { account, .. } => ("Characters", Some(account.to_string())),
+            Way::Events { account, .. } => ("Events", Some(account.to_string())),
+            Way::Job { .. } => ("Job", None),
+            Way::StoreRestore { account, .. } => ("StoreRestore", Some(account.to_string())),
+            Way::Jobs => ("Jobs", None),
+            Way::Daemon => ("Daemon", None),
             Way::Search(request) => ("Search", request.scope.account.clone()),
             Way::Describe { .. } => ("Describe", None),
             Way::Tabs { account, .. } => ("Tabs", Some(account.to_string())),
@@ -643,7 +687,7 @@ fn c51_every_way_naming_an_account_resolves_to_the_one_of_two_of_one_name_it_was
             Way::Accounts => ("Accounts", None),
             Way::PolicyShow { account, .. } => ("PolicyShow", Some(account.to_string())),
             Way::Currencies => ("Currencies", None),
-            Way::RefusedBodies { account } => ("RefusedBodies", Some(account.to_string())),
+            Way::RefusedBodies { account, .. } => ("RefusedBodies", Some(account.to_string())),
             Way::SavedSearches { .. } => ("SavedSearches", None),
             Way::SavedSearchShow { .. } => ("SavedSearchShow", None),
             Way::SavedSearchRun { account, .. } => {
@@ -667,19 +711,24 @@ fn c51_every_way_naming_an_account_resolves_to_the_one_of_two_of_one_name_it_was
         covered.into_iter().collect::<Vec<_>>(),
         [
             "Again",
+            "Characters",
+            "Events",
             "PolicyClear",
             "PolicySet",
             "PolicyShow",
             "PriceClear",
+            "PriceList",
             "PriceSet",
             "PriceShow",
             "PriceStatus",
+            "RefreshAll",
             "RefreshPlan",
             "RefusedBodies",
             "SavedSearchRun",
             "Search",
             "Submit",
             "Tabs",
+            "Whole",
         ],
         "every variant that names an account but RefreshApply, made: {made:?}"
     );
@@ -1667,6 +1716,15 @@ fn one_reader_takes_the_plan_document_or_its_envelope_alone() {
     let bare = read_plan(&envelope).unwrap();
     assert_eq!(bare.plan, plan);
     assert_eq!(bare.quote_note, None);
+    // the offers an answer carries are taken with it and never read; as
+    // anything but a list, refused
+    let mut offered = document.clone();
+    offered["offers"] = json!([{ "request": "acq refresh --apply", "says": "sends it" }]);
+    let taken = read_plan(&offered).unwrap();
+    assert_eq!(taken.plan, plan);
+    offered["offers"] = json!({ "actions": [] });
+    let words = read_plan(&offered).unwrap_err().to_string();
+    assert!(words.contains("`offers`"), "{words}");
     // a recorded age is said again at the reading, never taken from the
     // file: the plan's, and the league note's list fetch
     let mut stale = document.clone();
@@ -1695,8 +1753,34 @@ fn one_reader_takes_the_plan_document_or_its_envelope_alone() {
     for (value, in_document) in [(&forged, false), (&forged_document, true), (&both, true)] {
         let fault = read_plan(value).unwrap_err();
         let words = fault.to_string();
+        // the plan compiled again, where the envelope names its scope
+        let again: Vec<Way> = acquisition_verbs::refusal::fault_ways(&fault, false)
+            .into_iter()
+            .map(|(w, _)| w)
+            .collect();
+        let named = value != &both;
+        assert_eq!(
+            again,
+            named
+                .then(|| Way::RefreshPlan {
+                    account: Selector::typed(plan.account_name.clone().unwrap()),
+                    realm: plan.realm,
+                    league: plan.league.clone(),
+                    max_requests: plan.budget.map(|b| b.max_requests),
+                })
+                .into_iter()
+                .collect::<Vec<_>>(),
+            "{words}"
+        );
         assert!(
-            matches!(fault, Fault::Plan(PlanError::MalformedPlan { .. })),
+            matches!(
+                fault,
+                Fault::Plan(PlanError::MalformedPlan { .. })
+                    | Fault::UnreadPlan {
+                        error: PlanError::MalformedPlan { .. },
+                        ..
+                    }
+            ),
             "{fault:?}"
         );
         assert_eq!(fault.kind(), "refused", "{words}");
@@ -2540,7 +2624,7 @@ fn c53_the_events_the_refused_bodies_and_the_policy_shown_say_their_ages() {
     assert_eq!(
         doc["offers"],
         json!([{
-            "request": format!("{:?}", Way::RefusedBodies { account: Selector::typed(USER) }),
+            "request": format!("{:?}", Way::RefusedBodies { account: Selector::typed(USER), limit: None }),
             "says": "the refused bodies, each with its id",
             "tool": "store_refused",
         }]),
@@ -3557,7 +3641,15 @@ impl acquisition_verbs::refusal::Surface for Plain {
         way: &acquisition_verbs::refusal::Way,
     ) -> Option<(Value, Option<&'static str>)> {
         let tool = match way {
-            Way::Again { .. } => None,
+            Way::Again { .. } | Way::Whole { .. } => None,
+            Way::RefreshAll { .. } => Some("refresh_plan"),
+            Way::PriceList { .. } => Some("price_list"),
+            Way::Characters { .. } => Some("characters"),
+            Way::Events { .. } => Some("item_events"),
+            Way::Job { .. } => Some("job_status"),
+            Way::StoreRestore { .. } => None,
+            Way::Jobs => Some("list_jobs"),
+            Way::Daemon => Some("daemon_status"),
             Way::Search(_) => Some("search"),
             Way::Describe { .. } => Some("describe"),
             Way::Tabs { .. } => Some("tabs"),
@@ -5670,7 +5762,7 @@ async fn populated() -> Vec<(&'static str, Value)> {
         .unwrap();
         docs.push((
             "saved receipt",
-            serde_json::to_value(receipt::saved(&replaced, &Plain)).unwrap(),
+            serde_json::to_value(receipt::saved(&replaced, None, &Plain)).unwrap(),
         ));
         let refused = saved::set(
             &world,
@@ -5683,7 +5775,7 @@ async fn populated() -> Vec<(&'static str, Value)> {
         let cleared = saved::clear(&world, &id, Expect::Current).unwrap();
         docs.push((
             "saved clear receipt",
-            serde_json::to_value(receipt::saved(&cleared, &Plain)).unwrap(),
+            serde_json::to_value(receipt::saved(&cleared, None, &Plain)).unwrap(),
         ));
     }
     docs
@@ -6740,7 +6832,8 @@ fn c167_a_clears_undo_lands_over_the_tombstone() {
     let id = saved_create(&world, "rings", "rarity=rare");
     let cleared = saved::clear(&world, &id, Expect::Current).unwrap();
     assert_eq!((cleared.revision, cleared.written.is_none()), (2, true));
-    let doc = serde_json::to_value(acquisition_verbs::receipt::saved(&cleared, &Plain)).unwrap();
+    let doc =
+        serde_json::to_value(acquisition_verbs::receipt::saved(&cleared, None, &Plain)).unwrap();
     assert!(
         doc.get("undo").is_some() && doc.get("no_undo").is_none(),
         "{doc}"
@@ -7052,7 +7145,8 @@ fn c167_a_later_versions_row_is_named_refused_when_run_and_cleared_at_its_revisi
     .unwrap_err();
     assert_eq!(document(&partial, &Plain)["kind"], "arguments");
     let cleared = saved::clear(&world, &id, Expect::Exactly(1)).unwrap();
-    let doc = serde_json::to_value(acquisition_verbs::receipt::saved(&cleared, &Plain)).unwrap();
+    let doc =
+        serde_json::to_value(acquisition_verbs::receipt::saved(&cleared, None, &Plain)).unwrap();
     assert!(doc.get("undo").is_none(), "{doc}");
     assert_eq!(
         doc["no_undo"],
@@ -7422,7 +7516,8 @@ fn c167_a_recovery_write_is_offered_only_where_it_would_pass() {
             "the cleared search cannot be put back: this build would refuse it as a write",
         ),
     ] {
-        let doc = serde_json::to_value(acquisition_verbs::receipt::saved(written, &Plain)).unwrap();
+        let doc =
+            serde_json::to_value(acquisition_verbs::receipt::saved(written, None, &Plain)).unwrap();
         assert!(doc.get("undo").is_none(), "{doc}");
         assert!(
             doc["no_undo"].as_str().unwrap().starts_with(said)

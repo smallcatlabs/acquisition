@@ -145,7 +145,7 @@ fn a_price_target_outside_standard_reads_back_as_its_set_printed() {
     let said = text(&out);
     assert!(out.status.success(), "{said}");
     assert!(
-        said.contains("next: `acq price show --account 'Alice#1234' tab/pc/b1` reads it"),
+        said.contains("next: `acq price show tab/pc/b1 --account 'Alice#1234'` reads it"),
         "{said}"
     );
 
@@ -592,12 +592,13 @@ fn c165_a_failed_fetch_offers_the_listing_that_names_its_target() {
         offers[0]["argv"],
         json!([
             "acq",
+            "stashes",
             "--account",
             id.as_str(),
-            "submit",
-            "stashes",
-            "--params",
-            r#"{"realm":"pc","league":"Standard"}"#
+            "--realm",
+            "pc",
+            "--league",
+            "Standard"
         ]),
         "{doc}"
     );
@@ -608,7 +609,7 @@ fn c165_a_failed_fetch_offers_the_listing_that_names_its_target() {
         &[
             "returned 404",
             &format!(
-                "GGG has nothing there now; fetch what lists it again: `acq --account {id} submit stashes"
+                "GGG has nothing there now; fetch what lists it again: `acq stashes --account {id} --realm pc --league Standard`"
             ),
         ],
     );
@@ -1104,7 +1105,7 @@ fn tabs_says_its_counts_first_and_that_its_items_are_the_tabs_alone() {
         &["tabs", "--league", "Standard"],
         &[
             "41 tabs in Standard: 1 fetched, 40 never fetched; 1 items",
-            "next: `acq tabs --account 'Alice#1234' --realm pc --league Standard --expand` lists all 41",
+            "next: `acq --account 'Alice#1234' tabs --league=Standard --expand` lists all 41",
         ],
     ));
     assert!(
@@ -1134,7 +1135,7 @@ fn tabs_says_its_counts_first_and_that_its_items_are_the_tabs_alone() {
     t.run(
         &["tabs", "--league", "Hard Mode"],
         &[
-            "`acq tabs --account 'Alice#1234' --realm pc --league 'Hard Mode' --expand` lists all 41",
+            "`acq --account 'Alice#1234' tabs '--league=Hard Mode' --expand` lists all 41",
             r#"`acq search --account 'Alice#1234' --realm pc 'league="Hard Mode"' --count tab`"#,
         ],
     );
@@ -1160,7 +1161,7 @@ fn tabs_says_its_counts_first_and_that_its_items_are_the_tabs_alone() {
         &[
             "20 tabs in Small: 0 fetched, 20 never fetched; 0 items",
             "the 10 with the most items:",
-            "`acq tabs --account 'Alice#1234' --realm pc --league Small --expand` lists all 20",
+            "`acq --account 'Alice#1234' tabs --league=Small --expand` lists all 20",
         ],
     );
     t.run(
@@ -1225,7 +1226,7 @@ fn tabs_lists_the_never_fetched_of_one_type() {
         &["tabs", "--league", "Standard", "--type", "UniqueStash", "--never-fetched"],
         &[
             "40 never-fetched UniqueStash tabs",
-            "10 of 40 shown: `acq tabs --account 'Alice#1234' --realm pc --league Standard --expand --type UniqueStash --never-fetched` lists all",
+            "10 of 40 shown: `acq --account 'Alice#1234' tabs --type=UniqueStash --never-fetched --league=Standard --expand` lists all",
         ],
     );
     t.run(
@@ -1237,7 +1238,7 @@ fn tabs_lists_the_never_fetched_of_one_type() {
             "--limit",
             "25",
         ],
-        &["25 of 40 shown: `acq tabs --account 'Alice#1234' --realm pc --league Standard --expand --type UniqueStash --never-fetched` lists all"],
+        &["25 of 40 shown: `acq --account 'Alice#1234' tabs --limit=25 --type=UniqueStash --never-fetched --league=Standard --expand` lists all"],
     );
     golden(file!(), "tabs_never_fetched_of_a_type", &t);
     let all = stdout(&acq(
@@ -3303,7 +3304,7 @@ fn an_answer_about_one_league_says_what_else_the_store_holds() {
     }
     t.run(
         &["tabs", "--realm", "pc", "--league", "Standard"],
-        &["Extra8 (1 tab, policy unreadable) … and 2 more: `--expand` lists them"],
+        &["Extra8 (1 tab, policy unreadable) … and 2 more: `acq --account 'Alice#1234' tabs --league=Standard --realm=pc --expand` lists them"],
     );
     for (args, at) in [
         (

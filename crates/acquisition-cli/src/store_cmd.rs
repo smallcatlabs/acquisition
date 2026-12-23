@@ -4,15 +4,19 @@
 use crate::printed::Printed as _;
 
 use acquisition_protocol::realm::Realm;
+use acquisition_store::Store;
 use acquisition_store::age::ago;
-use acquisition_store::{Selector, Store};
 use acquisition_verbs::AccountRow;
 use acquisition_verbs::events::LocationChanges;
+use acquisition_verbs::frontend::Act;
+use acquisition_verbs::onward::{self, Offered, Offers};
+use acquisition_verbs::refusal::Way;
 use acquisition_verbs::words::{realm_prefix, tabs_head};
 use anyhow::Result;
 use serde_json::{Value, json};
 
 use crate::run::Ctx;
+use crate::terminal::Terminal;
 
 /// After `auth status`: the other accounts the index knows, those no
 /// live session's id names (C210: of two accounts under one name with
@@ -59,9 +63,16 @@ pub fn auth_status_absent(cx: &Ctx, json: bool) -> Result<()> {
                              "last_login": e.last_login, "uuid": e.uuid })
             })
             .collect();
+        let next = accounts
+            .accounts
+            .iter()
+            .all(|e| !e.persisted)
+            .then(|| cx.frontend.act(Act::LogIn));
         println!(
             "{}",
-            serde_json::to_string_pretty(&json!({ "running": false, "accounts": rows }))?
+            serde_json::to_string_pretty(
+                &Offered::plain(json!({ "running": false, "accounts": rows })).next(next)
+            )?
         );
         return Ok(());
     }
@@ -92,11 +103,16 @@ pub fn auth_status_absent(cx: &Ctx, json: bool) -> Result<()> {
 /// `--expand` (C53); the text reads it.
 pub fn accounts(cx: &Ctx, expand: bool, json: bool) -> Result<()> {
     let accounts = cx.frontend.accounts()?.bounded(expand);
+    let none = accounts.accounts.is_empty();
+    let ways = onward::accounts(&accounts);
+    let accounts = Offered::with(accounts, ways, &Terminal::this_command())
+        .next(none.then(|| cx.frontend.act(Act::LogIn)));
     if json {
         println!("{}", serde_json::to_string_pretty(&accounts)?);
         return Ok(());
     }
-    if accounts.accounts.is_empty() {
+    let (accounts, offers) = (accounts.answer, accounts.offers);
+    if none {
         println!(
             "no accounts known for {} (run `acq auth`)",
             accounts.provider
@@ -122,9 +138,9 @@ pub fn accounts(cx: &Ctx, expand: bool, json: bool) -> Result<()> {
                 .unwrap_or_default()
         );
     }
-    if accounts.left_out > 0 {
+    if let Some(every) = offers.whole() {
         println!(
-            "{} of {} accounts listed: `acq accounts --expand` lists every one",
+            "{} of {} accounts listed: `{every}` lists every one",
             accounts.accounts.len(),
             accounts.total
         );
@@ -133,39 +149,15 @@ pub fn accounts(cx: &Ctx, expand: bool, json: bool) -> Result<()> {
 }
 
 /// No tabs on record for a league, and the two jobs that would list
-/// them, each as `account` in the realm and league asked, so each runs
-/// as printed.
-pub(crate) fn no_tabs_text(realm: Realm, league: &str, store: &Store, account: &str) -> String {
-    let scope = [
-        crate::terminal::option_words("--account", account),
-        crate::terminal::option_words("--realm", realm.as_str()),
-        crate::terminal::option_words("--league", league),
-    ]
-    .concat();
-    let job = |verb: &[&str]| {
-        let words: Vec<String> = verb.iter().map(|w| w.to_string()).collect();
-        crate::terminal::printed_line(&[words, scope.clone()].concat())
-    };
+/// them, as the document offers them.
+fn no_tabs_text(realm: Realm, league: &str, store: &Store, offers: &Offers) -> String {
+    let job = |is: &dyn Fn(&Way) -> bool| offers.line(is).unwrap_or_default();
     format!(
         "no tabs known for {}{league} in {} (run `{}` or `{}`)",
         realm_prefix(realm),
         store.path().display(),
-        job(&["acq", "stashes"]),
-        job(&["acq", "refresh", "--all"])
-    )
-}
-
-/// The command that lists one league's characters, as `account`, in the
-/// quoting every printed command takes (C156).
-fn characters_line(account: &str, realm: Realm, league: &str) -> String {
-    crate::terminal::printed_line(
-        &[
-            ["acq", "store", "characters"].map(String::from).to_vec(),
-            crate::terminal::option_words("--account", account),
-            crate::terminal::option_words("--realm", realm.as_str()),
-            crate::terminal::option_words("--league", league),
-        ]
-        .concat(),
+        job(&|way| matches!(way, Way::Submit { .. })),
+        job(&|way| matches!(way, Way::RefreshAll { .. }))
     )
 }
 
@@ -265,14 +257,17 @@ pub fn tabs(
         league,
         expand,
     );
+    let ways = onward::tabs(&held.answer, &held.leagues_held, &selector, realm, league);
+    let held = Offered::with(held, ways, &Terminal::this_command());
     if json {
         println!("{}", serde_json::to_string_pretty(&held)?);
         return Ok(());
     }
-    let leagues = crate::leagues_cmd::held_line(&held.leagues_held);
-    let listed = held.answer;
+    let offers = held.offers;
+    let leagues = crate::leagues_cmd::held_line(&held.answer.leagues_held, offers.whole());
+    let listed = held.answer.answer;
     if listed.counts.tabs == 0 {
-        println!("{}", no_tabs_text(realm, league, &store, &selector));
+        println!("{}", no_tabs_text(realm, league, &store, &offers));
         print!(
             "{}",
             acquisition_search::words::facts::tabs_facts_line(&listed.counts, now)
@@ -281,11 +276,8 @@ pub fn tabs(
         return Ok(());
     }
     // The answer first (C53), so it is never under a screen of rows.
-    let characters = characters_line(&selector, realm, league);
-    println!(
-        "{}",
-        tabs_head(&listed.counts, realm, league, Some(&characters))
-    );
+    let characters = offers.line(|way| matches!(way, Way::Characters { .. }));
+    println!("{}", tabs_head(&listed.counts, realm, league, characters));
     print!(
         "{}",
         acquisition_search::words::facts::tabs_facts_line(&listed.counts, now)
@@ -300,17 +292,9 @@ pub fn tabs(
             print!("{}", render_tabs_table(&listed.rows, now));
         }
         print!("{}", remove_only_said(&listed.rows));
-        if listed.left_out > 0 {
-            let (expand, _) = tabs_next(&selector, realm, league);
-            let mut expand = expand;
-            if let Some(kind) = &selection.kind {
-                expand.push_str(&format!(" --type {kind}"));
-            }
-            if selection.never_fetched {
-                expand.push_str(" --never-fetched");
-            }
+        if let Some(every) = offers.whole().filter(|_| listed.left_out > 0) {
             println!(
-                "{} of {selected} shown: `{expand}` lists all",
+                "{} of {selected} shown: `{every}` lists all",
                 listed.rows.len()
             );
         }
@@ -346,10 +330,17 @@ pub fn tabs(
         print!("{}", render_tabs_table(&listed.rows, now));
     }
     print!("{}", remove_only_said(&listed.rows));
-    let (expand, count) = tabs_next(&selector, realm, league);
     println!(
-        "next: `{expand}` lists all {}; `{count}` counts what a query matches by tab",
-        listed.counts.tabs
+        "next: `{}` lists all {}; `{}` counts what a query matches by tab",
+        offers.whole().unwrap_or_default(),
+        listed.counts.tabs,
+        offers
+            .ways()
+            .find_map(|way| match way {
+                Way::Search(request) => Some(request.command()),
+                _ => None,
+            })
+            .unwrap_or_default()
     );
     Ok(())
 }
@@ -366,52 +357,6 @@ fn remove_only_said(rows: &[acquisition_store::TabRow]) -> &'static str {
     } else {
         ""
     }
-}
-
-/// The large league's next commands, as `account`, over the league and
-/// realm just shown: `tabs` as the refusal's way to the tabs spells it
-/// (the account, realm and league named) with `--expand`, and the search,
-/// whose scope is the account and a realm, takes the league as a term —
-/// printed as every route is, so each runs as printed with a second
-/// account known.
-fn tabs_next(account: &Selector, realm: Realm, league: &str) -> (String, String) {
-    use acquisition_search::answer::{Counts, QueryInput, Request, Scope, Shape};
-    use acquisition_search::tree::{Node, Op, Value as Term};
-    let mut words = crate::terminal::way_words(&acquisition_verbs::refusal::Way::Tabs {
-        account: account.clone(),
-        realm,
-        league: league.to_string(),
-    });
-    words.push("--expand".to_string());
-    let expand = crate::terminal::printed_line(&words);
-    let term = Node::Test {
-        field: "league".into(),
-        op: Op::Eq,
-        value: Term::Text(league.into()),
-    };
-    let count = Request {
-        scope: Scope {
-            account: Some(account.to_string()),
-            realm: Some(acquisition_search::corpus::Realm::One(
-                realm.as_str().into(),
-            )),
-            ..Scope::default()
-        },
-        query: QueryInput {
-            text: Some(acquisition_search::print::print(&term)),
-            tree: None,
-            trade: None,
-        },
-        view: Shape::Counts(Counts {
-            keys: vec!["tab".into()],
-            sum: None,
-            limit: None,
-        })
-        .into(),
-        ..Request::default()
-    }
-    .command();
-    (expand, count)
 }
 
 /// `acq store characters`: the characters on record, from the shared
@@ -439,18 +384,20 @@ pub fn characters(
         expand,
         now,
     );
+    let ways = onward::characters(&listed, account.selector());
+    let listed = Offered::with(listed, ways, &Terminal::this_command());
     if json {
         println!("{}", serde_json::to_string_pretty(&listed)?);
         return Ok(());
     }
-    if listed.counts.characters == 0 {
+    if listed.answer.counts.characters == 0 {
         println!(
             "{}",
-            no_characters_text(realm, league, &store, account.selector())?
+            no_characters_text(realm, league, &store, &listed.offers)?
         );
         return Ok(());
     }
-    print!("{}", characters_text(&listed, account.selector(), now));
+    print!("{}", characters_text(&listed.answer, &listed.offers, now));
     Ok(())
 }
 
@@ -459,25 +406,17 @@ pub fn characters(
 /// whole store holds none. Where a league holds none and its realm holds
 /// some, it says how many are known and in which leagues, so a listing that
 /// ran is not read as one that never did. The command in parentheses is
-/// the fetch as `account` in the realm asked, so it runs as printed
-/// (C156).
-pub(crate) fn no_characters_text(
+/// the document's offer, the fetch in the realm asked.
+fn no_characters_text(
     realm: Option<Realm>,
     league: Option<&str>,
     store: &Store,
-    account: &str,
+    offers: &Offers,
 ) -> Result<String> {
     let (cause, elsewhere) = no_characters(realm, league, store)?;
-    let fetch = crate::terminal::printed_line(
-        &[
-            vec!["acq".to_string(), "characters".into()],
-            crate::terminal::option_words("--account", account),
-            realm
-                .map(|realm| crate::terminal::option_words("--realm", realm.as_str()))
-                .unwrap_or_default(),
-        ]
-        .concat(),
-    );
+    let fetch = offers
+        .line(|way| matches!(way, Way::Submit { .. }))
+        .unwrap_or_default();
     Ok(format!(
         "{cause} ({})",
         match elsewhere {
@@ -541,11 +480,10 @@ fn no_characters(
 
 /// `store characters`' text, a function of its document (C53, C149): the
 /// rows listed, the footer's counts read from the document, and where
-/// some are left out the command that lists every one, carrying the
-/// account and the selection it ran over so it runs as printed.
+/// some are left out the document's offer that lists every one.
 pub(crate) fn characters_text(
     listed: &acquisition_verbs::Characters,
-    account: &str,
+    offers: &Offers,
     now: i64,
 ) -> String {
     let rows = &listed.rows;
@@ -583,22 +521,9 @@ pub(crate) fn characters_text(
             c.id,
         ));
     }
-    if listed.left_out > 0 {
-        let mut every = format!(
-            "acq store characters {}",
-            crate::price_cmd::write_flags(account)
-        );
-        if let Some(realm) = &listed.realm {
-            every.push_str(&format!(" --realm {realm}"));
-        }
-        if let Some(league) = &listed.league {
-            every.push_str(&format!(
-                " {}",
-                crate::terminal::printed_line(&crate::terminal::option_words("--league", league))
-            ));
-        }
+    if let Some(every) = offers.whole() {
         out.push_str(&format!(
-            "{} of {} listed: `{every} --expand` lists every one\n",
+            "{} of {} listed: `{every}` lists every one\n",
             rows.len(),
             listed.counts.characters
         ));
@@ -610,10 +535,13 @@ pub fn status(cx: &Ctx, json: bool) -> Result<()> {
     let account = cx.account()?;
     let store = account.facts()?;
     let st = store.status()?;
+    let ways = onward::store_status(&st, account.selector());
+    let st = Offered::with(st, ways, &Terminal::writing());
     if json {
         println!("{}", serde_json::to_string_pretty(&st)?);
     } else {
-        print!("{}", status_text(&st, Some(account.selector())));
+        let fetch = next_fetch(account.selector());
+        print!("{}", status_text(&st.answer, &st.offers, Some(&fetch)));
     }
     Ok(())
 }
@@ -629,14 +557,21 @@ fn counted(n: i64, one: &str, many: &str) -> String {
 /// `store status`'s text. Each count beyond the first line says what it
 /// counted, where it came from and what the reader can do next (C146, a
 /// count says what it counts): a bare `withheld`, `unlifted` or `granted`
-/// names a mechanism a reader cannot resolve. Each command it prints
-/// names `account` where the text is one account's answer (#479: an
-/// account in hand is named, so the line runs as printed); `diagnose`,
-/// whose rows are pasted into an issue and never run, names none.
-pub(crate) fn status_text(st: &acquisition_store::Status, account: Option<&str>) -> String {
-    let flags = account
-        .map(|account| format!(" {}", crate::price_cmd::write_flags(account)))
-        .unwrap_or_default();
+/// names a mechanism a reader cannot resolve. The commands it prints are
+/// `offers`, its document's, and `fetch`, the character's fetch with its
+/// ids to fill in; `diagnose`, whose rows are pasted into an issue and
+/// never run, has neither and prints none.
+pub(crate) fn status_text(
+    st: &acquisition_store::Status,
+    offers: &Offers,
+    fetch: Option<&str>,
+) -> String {
+    let line = |is: &dyn Fn(&Way) -> bool, before: &str, after: &str| {
+        offers
+            .line(is)
+            .map(|line| format!("{before}`{line}`{after}"))
+            .unwrap_or_default()
+    };
     let mut out = format!("{}  ({:.1} MB)\n", st.path, st.bytes as f64 / 1e6);
     // the counts say what they count: `leagues 0` beside tabs in seven
     // leagues, and 3,444 tabs beside `tabs`'s 3,347 in one, read as a
@@ -649,7 +584,10 @@ pub(crate) fn status_text(st: &acquisition_store::Status, account: Option<&str>)
         st.responses,
         st.leagues,
         match latest.count {
-            None => format!("never fetched: `acq leagues{flags}`"),
+            None => format!(
+                "never fetched{}",
+                line(&|way| matches!(way, Way::Submit { .. }), ": ", "")
+            ),
             Some(n) => format!(
                 "the latest fetch: {}, {}",
                 counted(n as i64, "league", "leagues"),
@@ -682,9 +620,18 @@ pub(crate) fn status_text(st: &acquisition_store::Status, account: Option<&str>)
         // not drift, and the way on is the character's fetch, not a
         // newer acq.
         out.push_str(&format!(
-            "next fetch: {} in characters' data, stored before this build read their kind of item list, so no search counts them yet: each becomes an item at its character's next fetch (`{}`, the ids as `acq store characters{flags}` lists them)\n",
+            "next fetch: {} in characters' data, stored before this build read their kind of item list, so no search counts them yet: each becomes an item at its character's next fetch{}\n",
             counted(st.next_fetch_items, "item-shaped object", "item-shaped objects"),
-            next_fetch(&flags),
+            fetch
+                .map(|fetch| format!(
+                    " (`{fetch}`{})",
+                    line(
+                        &|way| matches!(way, Way::Characters { .. }),
+                        ", the ids as ",
+                        " lists them"
+                    )
+                ))
+                .unwrap_or_default(),
         ));
     }
     if st.granted_skills > 0 {
@@ -695,12 +642,13 @@ pub(crate) fn status_text(st: &acquisition_store::Status, account: Option<&str>)
     }
     if st.refused_bodies > 0 {
         out.push_str(&format!(
-            "refused: {} the store would not ingest, kept verbatim as evidence{} (`acq store refused{flags}`)\n",
+            "refused: {} the store would not ingest, kept verbatim as evidence{}{}\n",
             counted(st.refused_bodies, "body", "bodies"),
             st.refused_latest_at_age
                 .as_deref()
                 .map(|age| format!(", the newest {age}"))
                 .unwrap_or_default(),
+            line(&|way| matches!(way, Way::RefusedBodies { .. }), " (", ")"),
         ));
     }
     out
@@ -709,10 +657,12 @@ pub(crate) fn status_text(st: &acquisition_store::Status, account: Option<&str>)
 /// The way on for the counts stored before this build read their kind
 /// of item list: the command with its argument shown, the ids
 /// the sentence says where to find. Its test parses it with an id in
-/// place of `<ids>`, so the printed step runs once filled in; `flags`
-/// the account's, each with its leading space, or none.
-fn next_fetch(flags: &str) -> String {
-    format!("acq refresh{flags} --characters <ids>")
+/// place of `<ids>`, so the printed step runs once filled in.
+fn next_fetch(account: &str) -> String {
+    format!(
+        "acq refresh {} --characters <ids>",
+        crate::price_cmd::write_flags(account)
+    )
 }
 
 /// `store status`'s facts line: every realm and league's
@@ -769,10 +719,13 @@ pub fn refused(cx: &Ctx, id: Option<i64>, limit: Option<usize>, json: bool) -> R
     // `total` beside them
     let now = acquisition_store::now();
     let listed = acquisition_verbs::RefusedBodies::read(&store, limit, now)?;
+    let ways = onward::refused_bodies(&listed, account.selector());
+    let listed = Offered::with(listed, ways, &Terminal::writing());
     if json {
         println!("{}", serde_json::to_string_pretty(&listed)?);
         return Ok(());
     }
+    let (listed, offers) = (listed.answer, listed.offers);
     let rows = listed.rows;
     for r in &rows {
         println!(
@@ -785,19 +738,15 @@ pub fn refused(cx: &Ctx, id: Option<i64>, limit: Option<usize>, json: bool) -> R
         );
     }
     // C146: the rows shown of the whole on record, and where they are
-    // part of it the command that lists them all, carrying the account
-    // read (C156: a printed command runs as printed)
+    // part of it the document's offer that lists them all
     let bodies = |n: usize| acquisition_search::words::plural(n, "refused body", "refused bodies");
-    let counted = if listed.returned < listed.total {
-        format!(
-            "{} shown of {} on record; `acq store refused {} --limit {}` lists them all",
+    let counted = match offers.line(|way| matches!(way, Way::RefusedBodies { .. })) {
+        Some(every) => format!(
+            "{} shown of {} on record; `{every}` lists them all",
             bodies(listed.returned),
             listed.total,
-            crate::price_cmd::write_flags(account.selector()),
-            listed.total
-        )
-    } else {
-        format!("{} on record", bodies(listed.total))
+        ),
+        None => format!("{} on record", bodies(listed.total)),
     };
     println!(
         "{counted}{}",
@@ -857,11 +806,16 @@ pub fn events(
     let summarize = summary || (!expand && !json);
     if summarize {
         let listed = EventSummary::read(&store, &ev, summary && expand, now)?;
+        let ways = onward::event_summary(&listed, account.selector());
+        let listed = Offered::with(listed, ways, &Terminal::writing());
         if json {
             println!("{}", serde_json::to_string_pretty(&listed)?);
             return Ok(());
         }
-        print!("{}", event_summary_text(&listed, account.selector(), now));
+        print!(
+            "{}",
+            event_summary_text(&listed.answer, &listed.offers, now)
+        );
         return Ok(());
     }
     if json {
@@ -917,11 +871,10 @@ fn hours_words(hours: f64) -> String {
 
 /// The summary's text, a function of its document (C53, C149): the line
 /// of counts read from it, the locations listed, and where some are left
-/// out the command that lists every one, carrying the account and the
-/// window it ran over so it runs as printed.
+/// out the document's offer that lists every one.
 pub(crate) fn event_summary_text(
     listed: &acquisition_verbs::events::EventSummary,
-    account: &str,
+    offers: &Offers,
     now: i64,
 ) -> String {
     let hours = hours_words(listed.hours);
@@ -997,27 +950,11 @@ pub(crate) fn event_summary_text(
             ago(now, Some(r.last))
         ));
     }
-    // a printed command carries the request's values exactly, never
-    // their display rounding (`--hours 0.04` printed as `--hours 0.0`
-    // reads an empty window): the hours as the
-    // request held them, shortest round-trip
-    let every = format!(
-        "`acq store events {} --hours {} --limit {} --summary --expand`",
-        crate::price_cmd::write_flags(account),
-        listed.hours,
-        listed.limit
-    );
-    // the command is said once: with the count of the locations left
-    // out where there are some, else as the footer
-    if listed.left_out > 0 {
+    if let Some(every) = offers.line(|way| matches!(way, Way::Events { .. })) {
         out.push_str(&format!(
-            "{} of {} locations listed: {every} lists every one\n",
+            "{} of {} locations listed: `{every}` lists every one\n",
             rows.len(),
             listed.locations,
-        ));
-    } else {
-        out.push_str(&format!(
-            "({every} lists every location the returned events touched)\n"
         ));
     }
     out
@@ -1111,10 +1048,12 @@ fn leagues_text_at(payload: &Value, now: i64) -> String {
 pub fn backup(cx: &Ctx, dir: &std::path::Path, json: bool) -> Result<()> {
     let account = cx.account()?;
     let made = acquisition_verbs::backup::backup(&account, dir, acquisition_store::now())?;
+    let ways = onward::backed_up(account.selector(), &made.dir);
+    let made = Offered::with(made, ways, &Terminal::writing());
     if json {
         println!("{}", serde_json::to_string_pretty(&made)?);
     } else {
-        print!("{}", backup_text(&made, account.selector()));
+        print!("{}", backup_text(&made));
     }
     Ok(())
 }
@@ -1124,10 +1063,15 @@ pub fn backup(cx: &Ctx, dir: &std::path::Path, json: bool) -> Result<()> {
 pub fn restore(cx: &Ctx, dir: &std::path::Path, json: bool) -> Result<()> {
     let account = cx.account()?;
     let restored = acquisition_verbs::backup::restore(&account, dir, acquisition_store::now())?;
+    let ways = match restored.standing.is_empty() {
+        true => Vec::new(),
+        false => onward::backed_up(account.selector(), &restored.dir),
+    };
+    let restored = Offered::with(restored, ways, &Terminal::writing());
     if json {
         println!("{}", serde_json::to_string_pretty(&restored)?);
     } else {
-        print!("{}", restored_text(&restored, account.selector()));
+        print!("{}", restored_text(&restored));
     }
     Ok(())
 }
@@ -1200,26 +1144,20 @@ fn listed(words: &[String]) -> String {
     }
 }
 
-/// The command that puts the backup at `dir` back, as `account`, quoted
-/// for the declared shell (C156), in the shape the terminal reprints any
-/// command in (`terminal::parsed_line`): the options first, then `--`
-/// before a directory whose name opens with a hyphen, so it runs as
-/// printed for every directory the verb took.
-fn restore_line(dir: &str, account: &str) -> String {
-    let mut words = ["acq", "store", "restore"].map(String::from).to_vec();
-    words.extend(crate::terminal::option_words("--account", account));
-    if dir.starts_with('-') {
-        words.push("--".to_string());
-    }
-    words.push(dir.to_string());
-    crate::terminal::printed_line(&words)
+/// The restore a document offers, as the terminal prints it (C156).
+fn restore_line(offers: &onward::Offers) -> &str {
+    offers
+        .line(|way| matches!(way, Way::StoreRestore { .. }))
+        .unwrap_or_default()
 }
 
 /// `store backup`'s text, a function of its document (C53): what was
 /// kept, counted, what the store held none of, what no backup holds, and
-/// the command that puts it back, as `account` (#479: the words that pick
-/// the account backed up alone).
-fn backup_text(made: &acquisition_verbs::backup::BackupMade, account: &Selector) -> String {
+/// the restore it offers, as the words that pick the account backed up
+/// alone (#479).
+fn backup_text(made: &Offered<acquisition_verbs::backup::BackupMade>) -> String {
+    let restore = restore_line(&made.offers);
+    let made = &made.answer;
     let m = &made.manifest;
     let kept: Vec<String> = held_in(m)
         .into_iter()
@@ -1250,17 +1188,16 @@ fn backup_text(made: &acquisition_verbs::backup::BackupMade, account: &Selector)
         ));
     }
     out.push_str("a backup holds no login and no job queue\n");
-    out.push_str(&format!(
-        "it puts back what a store lacks: {}\n",
-        restore_line(&made.dir, account)
-    ));
+    out.push_str(&format!("it puts back what a store lacks: {restore}\n"));
     out
 }
 
 /// `store restore`'s text, a function of its document (C53): what was
 /// put back, counted, then each file left standing with the three files
-/// to move aside and the command to run again, as `account`.
-fn restored_text(r: &acquisition_verbs::backup::Restored, account: &Selector) -> String {
+/// to move aside and the restore it offers, to run again.
+fn restored_text(r: &Offered<acquisition_verbs::backup::Restored>) -> String {
+    let restore = restore_line(&r.offers);
+    let r = &r.answer;
     let m = &r.manifest;
     let held = held_in(m).iter().filter(|(_, held)| *held).count();
     let put: Vec<String> = r.restored.iter().map(|p| held_words(m, p.file)).collect();
@@ -1286,9 +1223,8 @@ fn restored_text(r: &acquisition_verbs::backup::Restored, account: &Selector) ->
     }
     out.push_str(&format!(
         "left standing {}, the store's own: with no Acquisition process running, move each \
-         aside, its -wal and -shm with it where they stand, then run it again: {}\n",
-        r.standing.len(),
-        restore_line(&r.dir, account)
+         aside, its -wal and -shm with it where they stand, then run it again: {restore}\n",
+        r.standing.len()
     ));
     for left in &r.standing {
         let what = match left.file {
@@ -1350,7 +1286,13 @@ mod tests {
             league_list_latest: Default::default(),
             facts: Default::default(),
         };
-        let text = status_text(&st, Some("a"));
+        let offers = |st: &acquisition_store::Status| {
+            Offers::of(
+                onward::store_status(st, &acquisition_store::Selector::typed("a")),
+                &Terminal::writing(),
+            )
+        };
+        let text = status_text(&st, &offers(&st), Some(&next_fetch("a")));
         // the kept count names its set, beside the latest list (C146)
         assert!(
             text.contains(
@@ -1369,6 +1311,7 @@ mod tests {
                 },
                 ..st.clone()
             },
+            &Offers::default(),
             None,
         );
         assert!(
@@ -1386,9 +1329,9 @@ mod tests {
         ] {
             assert!(text.contains(line), "{text}");
         }
-        // diagnose's rows, pasted into an issue, name no account
+        // diagnose's rows, pasted into an issue, print no command
         assert!(
-            status_text(&st, None).contains("evidence (`acq store refused`)\n"),
+            !status_text(&st, &Offers::default(), None).contains("`acq "),
             "{text}"
         );
         // Only the stored counts this build reads: the new
@@ -1399,6 +1342,7 @@ mod tests {
                 next_fetch_items: 1,
                 ..st.clone()
             },
+            &Offers::default(),
             None,
         );
         assert!(
@@ -1408,7 +1352,7 @@ mod tests {
         assert!(!only_next.contains("drift:"), "{only_next}");
         // The printed step parses once an id fills `<ids>` (the bare flag
         // is a usage error).
-        let filled = next_fetch(" --account a").replace("<ids>", "c1");
+        let filled = next_fetch("a").replace("<ids>", "c1");
         assert!(
             <crate::cli::Cli as clap::Parser>::try_parse_from(filled.split(' ')).is_ok(),
             "{filled}"

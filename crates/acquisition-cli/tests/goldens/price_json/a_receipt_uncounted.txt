@@ -5,4 +5,4 @@ $ acq price set tab/pc/tw exact 4 chaos --if-revision 0
 --- stdout
 tab/pc/tw: 4 chaos (revision 3), was unset
 items here: not counted: tab/pc/tw is held in several places (pc Big, pc Standard); `acq price show tab/pc/tw --account 'Alice#1234'` counts its items where the facts hold it
-next: `acq price show --account 'Alice#1234' tab/pc/tw` reads it beside the game side; `acq price clear --account 'Alice#1234' tab/pc/tw --if-revision 3` undoes it
+next: `acq price show tab/pc/tw --account 'Alice#1234'` reads it beside the game side; `acq price clear --account 'Alice#1234' tab/pc/tw --if-revision 3` undoes it

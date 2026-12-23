@@ -181,6 +181,22 @@ fn json_stdout_is_the_contract_surface() {
     let written = receipt.shift_remove("written");
     assert_eq!(receipt.shift_remove("prior"), Some(Value::Null));
     assert!(receipt.shift_remove("target").is_some() && receipt.shift_remove("undo").is_some());
+    // what follows it: the plan of the league it covers, and the league
+    // list its note says was never fetched
+    let offers = receipt.shift_remove("offers").unwrap();
+    let lines: Vec<String> = offers
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(harness::offered_line)
+        .collect();
+    assert_eq!(
+        lines,
+        [
+            "acq refresh --plan --account 'Alice#1234' --realm pc --league Standard",
+            "acq leagues --account 'Alice#1234'"
+        ]
+    );
     // the policy in words: the receipt's lines are the read's, and the
     // read's text prints them; their wording is the verbs' golden
     let said = receipt.shift_remove("said").unwrap();
@@ -301,12 +317,16 @@ fn json_stdout_is_the_contract_surface() {
         let out = acq(&base, &["refresh", &apply_arg, "--json"]);
         assert_eq!(out.status.code(), Some(1), "{out:?}");
         // the reader's refusal, its words the verbs' to hold: one
-        // document on stdout, nothing on stderr, refused and offering no
-        // replan, which the staleness gate behind it would
+        // document on stdout, nothing on stderr, refused and offering the
+        // plan compiled again
         let err = sole_json(&out);
         assert!(err["error"].is_string(), "{err}");
         assert_eq!(err["kind"], json!("refused"), "{err}");
-        assert_eq!(err.get("offers"), None, "{err}");
+        assert_eq!(
+            harness::offered_line(&err["offers"][0]),
+            "acq refresh --plan --account 'Alice#1234' --realm pc --league Standard",
+            "{err}"
+        );
         assert_eq!(String::from_utf8_lossy(&out.stderr), "", "{out:?}");
     }
 

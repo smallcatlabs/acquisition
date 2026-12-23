@@ -168,7 +168,7 @@ pub(crate) fn rails_text(rails: &acquisition_protocol::status::RailsStatus, now:
     // The ceiling is this lifetime's and never persisted (rails.rs): the
     // next daemon starts under a fresh one.
     line(
-        "        the ceiling is this daemon's alone: `acq daemon stop`, and the next one starts fresh (`acq jobs` first: queued jobs resume under it)",
+        "        the ceiling is this daemon's alone: `acq daemon stop`, and the next one starts fresh",
     );
     out
 }

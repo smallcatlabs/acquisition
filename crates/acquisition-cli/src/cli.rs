@@ -24,12 +24,12 @@ use crate::search_cmd;
 )]
 pub(crate) struct Cli {
     /// Emit structured JSON instead of human-readable output: one
-    /// document on stdout, a failure included: `{"error", "kind"}`, and
-    /// where it has them `offers` (each `{request, says}`, a command line
-    /// to run as printed, its words unquoted beside it as `argv` for a
-    /// program to run with no shell, or a request `acq search --request`
-    /// reads),
-    /// `readings`, `next` (a person's act) and the kind's own fields. A
+    /// document on stdout, a failure included: `{"error", "kind"}`,
+    /// `readings` where it has them and the kind's own fields. An answer
+    /// or a failure with a next step carries it: `offers` (each `{request,
+    /// says}`, a command line to run as printed, its words unquoted beside
+    /// it as `argv` for a program to run with no shell, or a request `acq
+    /// search --request` reads) and `next` (a person's act). A
     /// job verb's is `{"outcome", "payload", "job_id", "account"}`, and a
     /// failed job's carries `error` in place of `payload`; without the
     /// flag it prints the payload alone.

@@ -130,10 +130,10 @@ fn each_saved_read_is_the_document_the_cli_prints() {
         (json!({ "saved": "rings" }), &["saved", "show", "rings"][..]),
     ] {
         let by_tool = answered(&mut mcp, "saved_searches", args.clone());
-        assert_eq!(
-            by_tool,
-            printed(base, verb),
-            "saved_searches {args} is not acq {verb:?}"
+        assert_spoken_as(
+            &by_tool,
+            &printed(base, verb),
+            &format!("saved_searches {args} is not acq {verb:?}"),
         );
     }
     let listed = answered(&mut mcp, "saved_searches", json!({}));

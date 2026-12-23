@@ -63,4 +63,4 @@ no items on record for Hardcore: 0 tabs and characters listed, none fetched, non
 facts: no locations; characters listed <age> ago
 leagues: Hardcore (this); also held: Standard (7 tabs, 1 character, named)
 rows: 0 of 3 apply here; 1 name nothing in this league's facts, 0 unreadable, 2 for other leagues, 0 for other realms
-next: `acq refresh --plan --account 'Alice#1234' --realm pc --league Hardcore` shows what a refresh would fetch
+next: the sync policy does not cover Hardcore, so no refresh plan fetches it: `acq policy set --account 'Alice#1234'` covers a league

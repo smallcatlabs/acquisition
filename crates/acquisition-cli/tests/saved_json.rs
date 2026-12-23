@@ -292,8 +292,28 @@ fn saved_searches_are_listed_shown_set_and_cleared_at_a_terminal() {
         serde_json::to_value(acquisition_verbs::saved::list(&frontend, None, false).unwrap())
             .unwrap()
     );
+    // beside a row, its run and its clear
+    let mut shown = json_of(&base, &["saved", "show", "0000000000a2"]);
+    let offers = shown
+        .as_object_mut()
+        .unwrap()
+        .shift_remove("offers")
+        .unwrap();
+    let lines: Vec<String> = offers
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(harness::offered_line)
+        .collect();
     assert_eq!(
-        json_of(&base, &["saved", "show", "0000000000a2"]),
+        lines,
+        [
+            "acq search --saved 0000000000a2",
+            "acq saved clear 0000000000a2 --if-revision 1"
+        ]
+    );
+    assert_eq!(
+        shown,
         serde_json::to_value(acquisition_verbs::saved::show(&frontend, "0000000000a2").unwrap())
             .unwrap()
     );

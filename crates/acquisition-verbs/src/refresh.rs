@@ -232,14 +232,16 @@ const AGES: [&str; 5] = [
 /// `notes`, `uncovered_tabs`) read by its own type and written back equal
 /// to the member as given, returned as recorded for a review to say
 /// again; each age accepted as words and not read, since a reading says
-/// them again ([`Planned::aged`]); any other member refused, one of the
+/// them again ([`Planned::aged`]), and the document's `offers` accepted as
+/// a list and not read, since they are requests to send and authorize
+/// nothing here; any other member refused, one of the
 /// envelope's own at the top (a second action set beside the reviewed
 /// one) naming the set under `plan`. Nothing beside the envelope
 /// authorizes anything: an apply takes the returned `plan` alone.
 pub fn read_plan(value: &Value) -> Result<Planned, Fault> {
     let (Some(envelope), Some(document)) = (value.get("plan"), value.as_object()) else {
         return Ok(Planned {
-            plan: RefreshPlan::from_value(value).map_err(Fault::from)?,
+            plan: RefreshPlan::from_value(value).map_err(|e| unread(e, value))?,
             ages: PlanAges::default(),
             quote_note: None,
             notes: PlanNotes::default(),
@@ -267,10 +269,13 @@ pub fn read_plan(value: &Value) -> Result<Planned, Fault> {
     // the envelope first, so a document whose `plan` is not one is refused
     // for that in the planner's words, whatever lies beside it
     let plan = RefreshPlan::from_value(envelope).map_err(|e| match e {
-        PlanError::MalformedPlan { detail } => Fault::Plan(PlanError::MalformedPlan {
-            detail: format!("the plan document's `plan`, the envelope it carries: {detail}"),
-        }),
-        other => Fault::Plan(other),
+        PlanError::MalformedPlan { detail } => unread(
+            PlanError::MalformedPlan {
+                detail: format!("the plan document's `plan`, the envelope it carries: {detail}"),
+            },
+            envelope,
+        ),
+        other => unread(other, envelope),
     })?;
     let mut quote_note = None;
     let mut notes = PlanNotes::default();
@@ -299,6 +304,16 @@ pub fn read_plan(value: &Value) -> Result<Planned, Fault> {
                     )));
                 }
             }
+            // what the answer offered next, never read
+            "offers" => {
+                if !member.is_array() {
+                    return Err(document_refused(
+                        "the plan document's `offers` is not what a plan document writes there \
+                         (a list of requests)"
+                            .into(),
+                    ));
+                }
+            }
             stray if envelope.get(stray).is_some() => {
                 return Err(document_refused(format!(
                     "the plan document carries `{stray}` beside its `plan`, a second copy of the \
@@ -319,6 +334,29 @@ pub fn read_plan(value: &Value) -> Result<Planned, Fault> {
         notes,
         uncovered_tabs,
     })
+}
+
+/// An envelope this build does not read, refused with the plan compiled
+/// again where the envelope names its account, realm and league as one
+/// does, and in the planner's words alone where it does not.
+fn unread(error: PlanError, envelope: &Value) -> Fault {
+    let word = |key: &str| envelope[key].as_str();
+    let scope = word("account_name")
+        .or_else(|| word("account_uuid"))
+        .zip(word("realm").and_then(Realm::parse))
+        .zip(word("league"));
+    match scope {
+        Some(((account, realm), league)) => Fault::UnreadPlan {
+            error,
+            selector: Selector::typed(account),
+            realm,
+            league: league.to_string(),
+            max_requests: envelope["budget"]["max_requests"]
+                .as_u64()
+                .and_then(NonZeroU64::new),
+        },
+        None => Fault::Plan(error),
+    }
 }
 
 /// The one refusal of a member beside a plan document's `plan`
@@ -440,6 +478,13 @@ impl Landed {
         self.result = self.result.offered(surface);
         self
     }
+
+    /// The landing with `next`, what its apply offers beside its result's
+    /// way on, after it in the one `offers`.
+    pub fn followed(mut self, next: &crate::onward::Offers) -> Landed {
+        self.result.offers.extend(next.sent.iter().cloned());
+        self
+    }
 }
 
 /// What the store recorded between an apply's submit and its end: the
@@ -456,6 +501,11 @@ pub struct StoreChanges {
 }
 
 impl StoreChanges {
+    /// Whether any item changed, so the item events hold one of this apply.
+    pub fn items_changed(&self) -> bool {
+        self.added + self.changed + self.moved + self.removed > 0
+    }
+
     /// C34 (facts through the store): the difference between `before`
     /// and the store now, and the item events committed after `before`
     /// was taken: by its event watermark, never by the clock, whose whole

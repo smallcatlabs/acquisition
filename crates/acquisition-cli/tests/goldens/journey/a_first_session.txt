@@ -120,7 +120,7 @@ Currency    CurrencyStash      3  <age> ago                 cur1
   Old 1     PremiumStash       2  <age> ago    fold         old1
   Old 2     QuadStash          2  <age> ago    fold         old2
   (unnamed) UniqueStash        2  <age> ago    uniq         u001
-next: `acq tabs --account ExileTester --realm pc --league Standard --expand` lists all 15; `acq search --account ExileTester --realm pc league=Standard --count tab` counts what a query matches by tab
+next: `acq --account ExileTester tabs --expand` lists all 15; `acq search --account ExileTester --realm pc league=Standard --count tab` counts what a query matches by tab
 
 $ acq search 'class=Rings rarity=rare'
 # holds "total   1 match"
@@ -221,7 +221,7 @@ $ acq price set item/51e6c1055b1d94f8c53921012d459ec5d2f4e353f674f4b03192c79375c
 # holds "`acq price clear --account ExileTester item/51e6c1055b1d94f8c53921012d459ec5d2f4e353f674f4b03192c79375c4c682 --if-revision 1` undoes it"
 --- stdout
 item/51e6c1055b1d94f8c53921012d459ec5d2f4e353f674f4b03192c79375c4c682: 5 chaos (revision 1), was unset
-next: `acq price show --account ExileTester item/51e6c1055b1d94f8c53921012d459ec5d2f4e353f674f4b03192c79375c4c682` reads it beside the game side; `acq price clear --account ExileTester item/51e6c1055b1d94f8c53921012d459ec5d2f4e353f674f4b03192c79375c4c682 --if-revision 1` undoes it
+next: `acq price show item/51e6c1055b1d94f8c53921012d459ec5d2f4e353f674f4b03192c79375c4c682 --account ExileTester` reads it beside the game side; `acq price clear --account ExileTester item/51e6c1055b1d94f8c53921012d459ec5d2f4e353f674f4b03192c79375c4c682 --if-revision 1` undoes it
 
 $ acq show 51e6c1055b1d94f8c53921012d459ec5d2f4e353f674f4b03192c79375c4c682
 # holds "price   5 chaos · manual"

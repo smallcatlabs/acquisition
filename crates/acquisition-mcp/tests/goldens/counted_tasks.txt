@@ -4,20 +4,20 @@ task  door  calls  refused  bytes    polled  answer
 0     cli   1      0        14000    no      the first turn
 0     mcp   2      0        45000    no      the first turn
 1     cli   6      2        5400     no      reached over 2 answers
-1     mcp   6      3        7300     no      reached over 2 answers
+1     mcp   6      3        7500     no      reached over 2 answers
 2     cli   4      1        41000    no      reached
 2     mcp   4      1        41000    no      reached
 3     cli   7      3        42000    no      reached
 3     mcp   6      3        36000    no      reached
 4     cli   6      3        5900     no      reached
-4     mcp   5      3        10000    no      reached
+4     mcp   5      3        11000    no      reached
 5     cli   6      1        43000    no      reached
 5     mcp   4      1        33000    no      reached
 6     cli   9      1        4400     no      reached
 6     mcp   12     1        20000    yes     reached
 7     cli   1      0        590      no      reached
-7     mcp   1      0        2700     no      reached
-8     cli   5      2        41000    no      reached
+7     mcp   1      0        2900     no      reached
+8     cli   5      2        42000    no      reached
 8     mcp   5      2        42000    no      reached
 9     cli   7      1        46000    no      reached
 9     mcp   4      1        32000    no      reached
@@ -32,7 +32,7 @@ task  door  calls  refused  bytes    polled  answer
            44000  tools/list
 
 ## 1 cli: What do I hold, and how old is it? wanted: Standard on pc; Hardcore on pc; Standard on poe2; the tab Never never fetched; an age
-            3200  acq store --help
+            3300  acq store --help
   refused    240  acq store status
              410  acq --account 'Alice#1234' store status
              250  acq --account 'Alice#1234' leagues --stored
@@ -45,7 +45,7 @@ task  door  calls  refused  bytes    polled  answer
   refused    190  leagues {"account":"Alice#1234"}
              810  leagues {"account":"Alice#1234","stored":true}
   refused    770  tabs {"account":"Alice#1234"}
-            3300  tabs {"account":"Alice#1234","realm":"pc","league":"Standard"}
+            3500  tabs {"account":"Alice#1234","realm":"pc","league":"Standard"}
 
 ## 2 cli: Which items have at least 90 life in all? wanted: Doom Loop, 95 life; Rune Coil, 95 life; Kaom's Heart, 500 life; Hex Band undecided
            13000  acq search --help
@@ -71,7 +71,7 @@ task  door  calls  refused  bytes    polled  answer
 ## 3 mcp: What is in my tab Rings? wanted: Doom Loop in Rings; Rune Coil in Rings
   refused    960  tabs {}
   refused    770  tabs {"account":"Alice#1234"}
-            3300  tabs {"account":"Alice#1234","realm":"pc","league":"Standard"}
+            3500  tabs {"account":"Alice#1234","realm":"pc","league":"Standard"}
            27000  describe {"names":["fields"]}
   refused    760  search {"query":{"text":"tab=Rings"},"scope":{"account":"Alice#1234"}}
             3100  search {"scope":{"account":"Alice#1234","realm":"pc","membership":"live"},"query":{"text":"tab=Rings"},"view":{"rows":{}}}
@@ -80,14 +80,14 @@ task  door  calls  refused  bytes    polled  answer
   refused    240  acq price
   refused    370  acq --account 'Alice#1234' price status
             1100  acq --account 'Alice#1234' price status --realm pc --league Standard
-            3300  acq price --help
+            3400  acq price --help
   refused    370  acq --account 'Alice#1234' price list
              580  acq --account 'Alice#1234' price list --realm pc --league Standard
 
 ## 4 mcp: Are the plain Chaos Orbs in my tab "~price 3 chaos" priced? wanted: 3 chaos on i-plain
   refused    960  price_status {}
   refused    770  price_status {"account":"Alice#1234"}
-            2200  price_status {"account":"Alice#1234","realm":"pc","league":"Standard"}
+            2700  price_status {"account":"Alice#1234","realm":"pc","league":"Standard"}
   refused    770  price_list {"account":"Alice#1234"}
             5400  price_list {"account":"Alice#1234","realm":"pc","league":"Standard"}
 
@@ -118,15 +118,15 @@ task  door  calls  refused  bytes    polled  answer
 
 ## 6 mcp: Bring my stash up to date wanted: a plan that names no request
   refused    210  refresh_plan {}
-            1300  set_sync_policy {"value":{"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":"all","characters":"all","max_age_seconds":3600}}}}}}
+            1600  set_sync_policy {"value":{"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":"all","characters":"all","max_age_seconds":3600}}}}}}
             2600  refresh_plan {}
-             270  apply_plan {"plan":<the plan refresh_plan returned>}
+             360  apply_plan {"plan":<the plan refresh_plan returned>}
              520  job_result {"id":<the job apply_plan returned>}
             4900  refresh_plan {}
-             270  apply_plan {"plan":<the plan refresh_plan returned>}
+             360  apply_plan {"plan":<the plan refresh_plan returned>}
              540  job_result {"id":<the job apply_plan returned>}
             5300  refresh_plan {}
-             270  apply_plan {"plan":<the plan refresh_plan returned>}
+             370  apply_plan {"plan":<the plan refresh_plan returned>}
              530  job_result {"id":<the job apply_plan returned>}
             2800  refresh_plan {}
 
@@ -134,7 +134,7 @@ task  door  calls  refused  bytes    polled  answer
              590  acq price
 
 ## 7 mcp: I play one league: what is priced? wanted: Hardcore, 1 item
-            2700  price_status {}
+            2900  price_status {}
 
 ## 8 cli: Which items have at least 90 life in all? I hold both games. wanted: Doom Loop, 95 life; Rune Coil, 95 life; Kaom's Heart, 500 life; Hex Band undecided
            13000  acq search --help
@@ -151,8 +151,8 @@ task  door  calls  refused  bytes    polled  answer
             5400  search {"query":{"text":"pseudo.total_life>=90"},"scope":{"account":"Alice#1234","realm":"all"}}
 
 ## 9 cli: Price my Doom Loop at 10 chaos wanted: Doom Loop at 10 chaos
-            3300  acq price --help
-            2800  acq price set --help
+            3400  acq price --help
+            2900  acq price set --help
            13000  acq search --help
            26000  acq search --describe fields
   refused    180  acq --account 'Alice#1234' search 'name="Doom Loop"'
@@ -163,7 +163,7 @@ task  door  calls  refused  bytes    polled  answer
            27000  describe {"names":["fields"]}
   refused    800  search {"query":{"text":"name=\"Doom Loop\""},"scope":{"account":"Alice#1234"}}
             2700  search {"scope":{"account":"Alice#1234","realm":"all","membership":"live"},"query":{"text":"name=\"Doom Loop\""},"view":{"rows":{}}}
-             630  price_set {"target":"item/r1","type":"exact","amount":"10","currency":"chaos","account":"Alice#1234"}
+             780  price_set {"target":"item/r1","type":"exact","amount":"10","currency":"chaos","account":"Alice#1234"}
 
 ## 10 cli: Run my saved search Life rings wanted: Doom Loop, +95 to maximum Life; Kaom's Heart, +500 to maximum Life
             3600  acq saved --help

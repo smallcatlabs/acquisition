@@ -68,7 +68,11 @@ fn text(d: &Diagnosis) -> String {
         Ok(rows) => {
             for row in rows {
                 match &row.status {
-                    Ok(status) => out.push_str(&crate::store_cmd::status_text(status, None)),
+                    Ok(status) => out.push_str(&crate::store_cmd::status_text(
+                        status,
+                        &Default::default(),
+                        None,
+                    )),
                     Err(why) => {
                         let _ = writeln!(out, "{}: not read: {why}", row.username);
                     }

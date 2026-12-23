@@ -45,9 +45,9 @@ use crate::run::Ctx;
 use crate::store_cmd::clip;
 use crate::terminal::Terminal;
 use acquisition_store::age::ago;
+use acquisition_verbs::onward::{self, Offered, Offers};
 use acquisition_verbs::receipt;
-use acquisition_verbs::refusal::{Surface as _, Way};
-use acquisition_verbs::ways::Offered;
+use acquisition_verbs::refusal::{Only, Surface as _, Way};
 use acquisition_verbs::words::realm_prefix;
 use acquisition_verbs::{Asks, Held};
 
@@ -83,8 +83,9 @@ pub fn status(
     let held = Held::read(r, &store, &annotations, realm, league, expand)?;
     // its ways on in the document, as this terminal sends them; the text
     // reads them there
-    let ways = acquisition_verbs::ways::price_status(&held.answer, &account);
-    let document = Offered::with(held, ways, &Terminal::writing());
+    let covered = onward::covers(&annotations, realm, league);
+    let ways = onward::price_status(&held.answer, &held.leagues_held, &account, covered, expand);
+    let document = Offered::with(held, ways, &Terminal::this_command());
     if json {
         println!("{}", serde_json::to_string_pretty(&document)?);
         return Ok(());
@@ -96,7 +97,7 @@ pub fn status(
             now,
             expand,
             &account,
-            &crate::leagues_cmd::held_line(&document.answer.leagues_held),
+            &crate::leagues_cmd::held_line(&document.answer.leagues_held, document.offers.whole()),
             &document.offers,
         )
     );
@@ -114,13 +115,21 @@ pub fn show(
 ) -> Result<()> {
     let (store, annotations, account) = opened(cx)?;
     let view = pricing::show(&store, &annotations, target, realm, league, bound, &account)?;
+    let ways = onward::price_shown(&view, &account);
+    let view = Offered::with(view, ways, &Terminal::this_command());
     if json {
         println!("{}", serde_json::to_string_pretty(&view)?);
         return Ok(());
     }
     print!(
         "{}",
-        render_show(&view, acquisition_store::now(), bound, &account)
+        render_show(
+            &view.answer,
+            acquisition_store::now(),
+            bound,
+            &account,
+            &view.offers
+        )
     );
     Ok(())
 }
@@ -136,11 +145,16 @@ pub fn list(
 ) -> Result<()> {
     let (store, annotations, account) = opened(cx)?;
     let view = pricing::list(&store, &annotations, realm, league, args, &account)?;
+    let ways = onward::price_listed(&view, &account);
+    let view = Offered::with(view, ways, &Terminal::this_command());
     if json {
         println!("{}", serde_json::to_string_pretty(&view)?);
         return Ok(());
     }
-    print!("{}", render_list(&view, expand, &account));
+    print!(
+        "{}",
+        render_list(&view.answer, expand, &account, &view.offers)
+    );
     Ok(())
 }
 
@@ -227,7 +241,7 @@ fn rows_line(r: &ListingReport) -> Option<String> {
     )
 }
 
-fn rows_detail(r: &ListingReport, account: &str) -> String {
+fn rows_detail(r: &ListingReport, offers: &Offers) -> String {
     let mut out = String::new();
     let rows = &r.rows;
     if !rows.unmatched.is_empty() {
@@ -241,25 +255,20 @@ fn rows_detail(r: &ListingReport, account: &str) -> String {
     }
     if rows.unreadable_total > 0 {
         // C151: the row is named and can be cleared; the command that
-        // clears it names its revision, with the flags a write takes
-        // (the account alone: its target names the realm).
-        let flags = write_flags(account);
+        // clears it names its revision.
         out.push_str("rows that cannot be read:\n");
         for p in &rows.unreadable {
             out.push_str(&format!(
                 "  {}/{} revision {}: {}",
                 p.scope, p.key, p.revision, p.why
             ));
-            // Only an address a write can name gets the command: a stored
-            // address no target reads back from is named with its fault
-            // alone, since `clear` would refuse it.
-            if PriceTarget::from_address(&p.scope, &p.key).is_ok() {
-                let word =
-                    acquisition_search::answer::shell_quoted(&format!("{}/{}", p.scope, p.key));
-                out.push_str(&format!(
-                    "; `acq price clear {flags} {word} --if-revision {}` clears it",
-                    p.revision
-                ));
+            // A stored address no target reads back from is offered no
+            // clear, since `clear` would refuse it: its fault stands alone.
+            let row = format!("{}/{}", p.scope, p.key);
+            if let Some(clear) =
+                offers.line(|way| matches!(way, Way::PriceClear { target, .. } if *target == row))
+            {
+                out.push_str(&format!("; `{clear}` clears it"));
             }
             out.push('\n');
         }
@@ -340,7 +349,7 @@ pub(crate) fn facts_line(lead: &str, facts: &Facts, h: &ReportHeader, now: i64) 
 
 /// `leagues` is the `leagues:` line ([`crate::leagues_cmd::held_line`]),
 /// printed after the facts line on every path. `offers` are the
-/// document's (`acquisition_verbs::ways::price_status`, as this terminal
+/// document's (`acquisition_verbs::onward::price_status`, as this terminal
 /// sends them): a next step that is one is printed from it.
 fn render_status(
     r: &ListingReport,
@@ -348,10 +357,14 @@ fn render_status(
     expand: bool,
     account: &str,
     leagues: &str,
-    offers: &[serde_json::Value],
+    offers: &Offers,
 ) -> String {
-    // Every command the next step prints, as it runs ([`scope_flags`]).
     let scope = scope_flags(&r.header, account);
+    let list_of = |only: Only| {
+        offers
+            .line(|way| matches!(way, Way::PriceList { only: Some(o), .. } if *o == only))
+            .unwrap_or_default()
+    };
     let mut out = String::new();
     let h = &r.header;
     let place = format!("{}{}", realm_prefix(h.realm), h.league);
@@ -392,17 +405,22 @@ fn render_status(
             ));
         }
         if expand {
-            out.push_str(&rows_detail(r, account));
+            out.push_str(&rows_detail(r, offers));
         }
         if r.rows.unreadable_total > 0 {
-            out.push_str(&format!(
-                "next: `acq price status {scope} --expand` lists the rows that cannot be read\n"
-            ));
-        } else if let Some(plan) = offers.first().and_then(|o| o["request"].as_str()) {
-            // the document's offer, the refresh plan of the answer's
-            // league as the account it ran as
+            if let Some(every) = offers.whole() {
+                out.push_str(&format!(
+                    "next: `{every}` lists the rows that cannot be read\n"
+                ));
+            }
+        } else if let Some(plan) = offers.line(|way| matches!(way, Way::RefreshPlan { .. })) {
             out.push_str(&format!(
                 "next: `{plan}` shows what a refresh would fetch\n"
+            ));
+        } else {
+            out.push_str(&format!(
+                "next: the sync policy does not cover {place}, so no refresh plan fetches it: `acq policy set {}` covers a league\n",
+                write_flags(account)
             ));
         }
         return out;
@@ -453,12 +471,13 @@ fn render_status(
     // has no tab to publish
     if c.residue > 0 {
         out.push_str(&format!(
-            "{}: a note on a character's item decides no price until the item is moved into a public stash tab, and a note or tab name in a tab that is not public decides none until the tab is made public in the game; `acq price list {scope} --game-text residue` lists them\n",
+            "{}: a note on a character's item decides no price until the item is moved into a public stash tab, and a note or tab name in a tab that is not public decides none until the tab is made public in the game; `{}` lists them\n",
             plural(
                 c.residue,
                 "item carries price text the trade site cannot see",
                 "items carry price text the trade site cannot see"
-            )
+            ),
+            list_of(Only::GameText(GameText::Residue))
         ));
     }
     let skipped = reading_count(r, "skip");
@@ -467,13 +486,16 @@ fn render_status(
         // each count names what lists it, where it is not zero (C146;
         // without it the skips had no route)
         let skip_route = if skipped > 0 {
-            format!("; `acq price list {scope} --game-text skip` lists them")
+            format!("; `{}` lists them", list_of(Only::GameText(GameText::Skip)))
         } else {
             String::new()
         };
         // the invalid notes' list, where there are any to list
         let listed = if invalid > 0 {
-            format!("; `acq price list {scope} --game-text invalid_note` lists them")
+            format!(
+                "; `{}` lists them",
+                list_of(Only::GameText(GameText::InvalidNote))
+            )
         } else {
             String::new()
         };
@@ -481,13 +503,14 @@ fn render_status(
         // on the same line
         let tab_names = if c.invalid_tab_names > 0 {
             format!(
-                ", {}, over {} (no price comes of such a name: a note or a hand row applies, where either does; `acq price list {scope} --game-text invalid_tab_name` lists them)",
+                ", {}, over {} (no price comes of such a name: a note or a hand row applies, where either does; `{}` lists them)",
                 plural(
                     c.invalid_tab_names,
                     "tab name starts like a price and does not read as one",
                     "tab names start like a price and do not read as one"
                 ),
-                plural(c.invalid_tab_name_items, "item", "items")
+                plural(c.invalid_tab_name_items, "item", "items"),
+                list_of(Only::GameText(GameText::InvalidTabName))
             )
         } else {
             String::new()
@@ -546,19 +569,30 @@ fn render_status(
             basis(h.character_listing),
             ago(now, Some(h.taken_at))
         ));
-        out.push_str(&rows_detail(r, account));
+        out.push_str(&rows_detail(r, offers));
     }
     let next = if unresolved > 0 {
         format!(
-            "`acq price list {scope} --effective unresolved --expand` names each unresolved item and what is not known of it"
+            "`{}` names each unresolved item and what is not known of it",
+            list_of(Only::Effective("unresolved"))
         )
     } else if count_of(r, Relation::Conflict) > 0 {
-        format!("`acq price list {scope} --relation conflict --expand` names each conflict")
-    } else if rows.unreadable_total > 0 {
-        format!("`acq price status {scope} --expand` lists the rows that cannot be read")
-    } else {
         format!(
-            "`acq price list {scope}` groups the listed items by tab; `acq price show {scope} <target>` is one listing"
+            "`{}` names each conflict",
+            list_of(Only::Relation(Relation::Conflict))
+        )
+    } else if rows.unreadable_total > 0 {
+        match offers.whole() {
+            Some(every) => format!("`{every}` lists the rows that cannot be read"),
+            // this answer lists them
+            None => return out,
+        }
+    } else {
+        let list = offers
+            .line(|way| matches!(way, Way::PriceList { only: None, .. }))
+            .unwrap_or_default();
+        format!(
+            "`{list}` groups the listed items by tab; `acq price show {scope} <target>` is one listing"
         )
     };
     out.push_str(&format!("next: {next}\n"));
@@ -735,7 +769,7 @@ fn container_label(containers: &[Listing], c: &Listing) -> String {
     }
 }
 
-fn render_list(view: &ListView, expand: bool, account: &str) -> String {
+fn render_list(view: &ListView, expand: bool, account: &str, offers: &Offers) -> String {
     let mut out = String::new();
     let h = &view.header;
     let flags = scope_flags(h, account);
@@ -793,9 +827,9 @@ fn render_list(view: &ListView, expand: bool, account: &str) -> String {
             format!("{} items on record, none match", view.items_on_record)
         };
         out.push_str(&format!("{nothing} for {place}{scope}\n"));
-        out.push_str(&format!(
-            "next: `acq price status {flags}` says what is on record\n"
-        ));
+        if let Some(status) = offers.line(|way| matches!(way, Way::PriceStatus { .. })) {
+            out.push_str(&format!("next: `{status}` says what is on record\n"));
+        }
         return out;
     }
     // Groups by container, in the containers' order (tabs in listing
@@ -861,14 +895,9 @@ fn render_list(view: &ListView, expand: bool, account: &str) -> String {
             }
         }
     }
-    if cut && view.filter.limit.is_some() {
+    if let Some(every) = offers.whole() {
         out.push_str(&format!(
-            "next: `--limit {}` lists every one; `acq price show {flags} item/<id>` is one\n",
-            view.total
-        ));
-    } else if cut {
-        out.push_str(&format!(
-            "next: `--expand` lists every item; `acq price show {flags} item/<id>` is one\n"
+            "next: `{every}` lists every item; `acq price show {flags} item/<id>` is one\n"
         ));
     } else {
         out.push_str(&format!(
@@ -878,7 +907,13 @@ fn render_list(view: &ListView, expand: bool, account: &str) -> String {
     out
 }
 
-fn render_show(view: &ShowView, now: i64, bound: pricing::Bound, account: &str) -> String {
+fn render_show(
+    view: &ShowView,
+    now: i64,
+    bound: pricing::Bound,
+    account: &str,
+    offers: &Offers,
+) -> String {
     let expand = bound.expand;
     let mut out = String::new();
     let h: &ReportHeader = &view.header;
@@ -1016,6 +1051,7 @@ fn render_show(view: &ShowView, now: i64, bound: pricing::Bound, account: &str) 
         }
     }
 
+    let beside = offers.line(|way| matches!(way, Way::PriceList { .. }));
     if !s.is_item() {
         let (here, here_counts) = (&view.items_here, &view.items_here_counts);
         let (below, below_counts) = (&view.items_covered_below, &view.items_covered_below_counts);
@@ -1062,14 +1098,15 @@ fn render_show(view: &ShowView, now: i64, bound: pricing::Bound, account: &str) 
         }
         if deferred {
             out.push_str(&format!(
-                "next: `acq price show {flags} {target} --expand` lists every item of both sets; `acq price list {flags} --in {target} --expand` is the filtered route, every item physically here a price applies to (`--covered-by` the covered set)\n",
-                target = s.target
+                "next: `{}` lists every item of both sets; `{}` is the filtered route, every item physically here a price applies to (`--covered-by` the covered set)\n",
+                offers.whole().unwrap_or_default(),
+                beside.unwrap_or_default(),
             ));
             return out;
         }
     }
-    let next = match &s.location {
-        Some(loc) => format!("`acq price list {flags} --in {loc}` is its neighbours"),
+    let next = match beside {
+        Some(list) => format!("`{list}` is its neighbours"),
         None => format!("`acq price show {flags} item/<id>` is one item"),
     };
     out.push_str(&format!("next: {next}\n"));
@@ -1166,13 +1203,6 @@ fn value_text(row: &AnnotationRow) -> String {
     }
 }
 
-/// `acq price <verb>` as a printed command types it: with the account
-/// the command ran with, so it runs as printed once a second account is
-/// known.
-fn price_verb(verb: &str, account: &str) -> String {
-    format!("acq price {verb} {}", write_flags(account))
-}
-
 /// An offer's request as this terminal prints it: the command line.
 fn offered_line(way: &Way) -> String {
     Terminal::writing()
@@ -1203,9 +1233,10 @@ fn render_write(
     account: &Selector,
 ) -> String {
     let target = &write.target;
-    // The target as a command word: quoted where a shell would split it.
-    let word = acquisition_search::answer::shell_quoted(&target.to_string());
-    let show = price_verb("show", account);
+    let show: Vec<String> = onward::price_written(write, account)
+        .iter()
+        .map(|(way, says)| format!("`{}` {says}; ", offered_line(way)))
+        .collect();
     let was = match (&write.prior, &write.prior_unreadable) {
         (Some(prior), _) => format!("was {} (revision {})", value_text(prior), prior.revision),
         // C151: what stood could not be read; its revision and fault are
@@ -1235,17 +1266,14 @@ fn render_write(
             if in_facts == Some(false) {
                 out.push_str(&format!(
                     "note: the facts hold no {target} (not fetched yet, or a typo); the row stands, \
-                     and `{}` counts it under \"name nothing in this league's facts\"\n",
-                    price_verb("status", account)
+                     and a price status counts it under \"name nothing in this league's facts\"\n"
                 ));
             }
             if let Some(note) = note {
                 out.push_str(&format!("note: {note}\n"));
             }
             out.push_str(&covered_line(covered, write, account));
-            out.push_str(&format!(
-                "next: `{show} {word}` reads it beside the game side; {undo}\n"
-            ));
+            out.push_str(&format!("next: {}{undo}\n", show.concat()));
         }
         None => {
             out.push_str(&format!("{target}: cleared, {was}\n"));
@@ -1311,9 +1339,26 @@ mod tests {
         leagues: &str,
     ) -> String {
         // a test's account, typed: no index stands behind it
-        let ways = acquisition_verbs::ways::price_status(r, &Selector::typed(account));
-        let offers = Offered::with((), ways, &Terminal::writing()).offers;
+        let held: acquisition_verbs::LeaguesHeld =
+            acquisition_verbs::LeaguesHeld::none(r.header.realm, &r.header.league);
+        let ways = onward::price_status(r, &held, &Selector::typed(account), true, expand);
+        let offers = Offers::of(ways, &Terminal::typed(&["price", "status"]));
         super::render_status(r, now, expand, account, leagues, &offers)
+    }
+
+    /// The list's text as `list` prints it, as [`render_status`].
+    fn render_list(view: &ListView, expand: bool, account: &str) -> String {
+        let ways = onward::price_listed(view, &Selector::typed(account));
+        let offers = Offers::of(ways, &Terminal::typed(&["price", "list"]));
+        super::render_list(view, expand, account, &offers)
+    }
+
+    /// The show's text as `show` prints it, as [`render_status`].
+    fn render_show(view: &ShowView, now: i64, bound: pricing::Bound, account: &str) -> String {
+        let ways = onward::price_shown(view, &Selector::typed(account));
+        let target = view.listing.subject.target.to_string();
+        let offers = Offers::of(ways, &Terminal::typed(&["price", "show", &target]));
+        super::render_show(view, now, bound, account, &offers)
     }
     use crate::real_scale_fixture;
     use acquisition_plan::listing::{GameText, ListFilter, resolve};
@@ -1798,7 +1843,7 @@ mod tests {
         assert_eq!(
             lines.last().copied(),
             Some(
-                "next: `--expand` lists every item; `acq price show --account a --realm pc --league Standard item/<id>` is one"
+                "next: `acq --account a price list --expand` lists every item; `acq price show --account a --realm pc --league Standard item/<id>` is one"
             )
         );
 
@@ -2010,7 +2055,7 @@ mod tests {
         );
         assert!(!text.contains("covered through children"), "{text}");
         assert!(
-            text.ends_with("next: `acq price show --account a --realm pc --league Standard tab/pc/c1 --expand` lists every item of both sets; `acq price list --account a --realm pc --league Standard --in tab/pc/c1 --expand` is the filtered route, every item physically here a price applies to (`--covered-by` the covered set)\n"),
+            text.ends_with("next: `acq --account a price show --expand tab/pc/c1` lists every item of both sets; `acq price list --account a --realm pc --league Standard --in tab/pc/c1 --expand` is the filtered route, every item physically here a price applies to (`--covered-by` the covered set)\n"),
             "{text}"
         );
         let text = render_show(
@@ -2071,7 +2116,7 @@ mod tests {
             "no items on record for Standard: 4 tabs and characters listed, 4 fetched, none with items\n\
              facts: 4 locations, 4 fetched (the oldest fetch 1h ago, pc · Standard / ~price 3 chaos (A); the newest 1h ago, pc · Standard / Exile (character)); stash listing 1h ago, characters listed 1h ago\n\
              rows: 0 of 3 apply here; 2 name nothing in this league's facts, 1 unreadable, 0 for other leagues, 0 for other realms\n\
-             next: `acq price status --account a --realm pc --league Standard --expand` lists the rows that cannot be read\n"
+             next: `acq --account a price status --expand` lists the rows that cannot be read\n"
         );
         let text = render_status(&r, 8_000, true, "a", "");
         assert!(
@@ -2119,7 +2164,7 @@ mod tests {
         assert_eq!(
             render_write(&created, None, None, None, &Selector::typed("a")),
             "item/i1: 12.5 chaos (revision 1), was unset\n\
-             next: `acq price show --account a item/i1` reads it beside the game side; \
+             next: `acq price show item/i1 --account a` reads it beside the game side; \
              `acq price clear --account a item/i1 --if-revision 1` undoes it\n"
         );
         // A target the facts do not hold is noted between the row and the
@@ -2132,8 +2177,8 @@ mod tests {
             render_write(&created, Some(false), None, None, &Selector::typed("a")),
             "item/i1: 12.5 chaos (revision 1), was unset\n\
              note: the facts hold no item/i1 (not fetched yet, or a typo); the row stands, \
-             and `acq price status --account a` counts it under \"name nothing in this league's facts\"\n\
-             next: `acq price show --account a item/i1` reads it beside the game side; \
+             and a price status counts it under \"name nothing in this league's facts\"\n\
+             next: `acq price show item/i1 --account a` reads it beside the game side; \
              `acq price clear --account a item/i1 --if-revision 1` undoes it\n"
         );
         // Every command carries the account the command ran with, quoted
@@ -2141,7 +2186,7 @@ mod tests {
         assert_eq!(
             render_write(&created, None, None, None, &Selector::typed("Alice#1234")),
             "item/i1: 12.5 chaos (revision 1), was unset\n\
-             next: `acq price show --account 'Alice#1234' item/i1` reads it beside the game side; \
+             next: `acq price show item/i1 --account 'Alice#1234'` reads it beside the game side; \
              `acq price clear --account 'Alice#1234' item/i1 --if-revision 1` undoes it\n"
         );
         let replaced = PriceWrite {
@@ -2154,7 +2199,7 @@ mod tests {
         assert_eq!(
             render_write(&replaced, None, None, None, &Selector::typed("a")),
             "item/i1: 1/5 divine b/o (revision 2), was 12.5 chaos (revision 1)\n\
-             next: `acq price show --account a item/i1` reads it beside the game side; \
+             next: `acq price show item/i1 --account a` reads it beside the game side; \
              `acq price set --account a item/i1 exact 12.5 chaos --if-revision 2` puts the prior back; \
              `acq price clear --account a item/i1 --if-revision 2` clears it: no price by hand\n"
         );
@@ -2202,7 +2247,7 @@ mod tests {
         let text = render_write(&overwritten, None, None, None, &Selector::typed("a"));
         assert!(
             text.ends_with(
-                "next: `acq price show --account a item/i1` reads it beside the game side; \
+                "next: `acq price show item/i1 --account a` reads it beside the game side; \
                  the prior cannot be put back: this build cannot read it; \
                  `acq price clear --account a item/i1 --if-revision 4` clears it: no price by hand\n"
             ),

@@ -267,6 +267,9 @@ pub(crate) enum Repeat {
 pub(crate) struct ParsedLine {
     options: Vec<String>,
     positionals: Vec<String>,
+    /// The command's own flag that lists every row ([`Way::Whole`]):
+    /// `--all` for the job list, `--expand` for any other.
+    every: &'static str,
 }
 
 impl Terminal {
@@ -295,6 +298,23 @@ impl Terminal {
     }
 }
 
+#[cfg(test)]
+impl Terminal {
+    /// The surface of a command run as `args` name it.
+    pub(crate) fn typed(args: &[&str]) -> Terminal {
+        let cmd = <Cli as clap::CommandFactory>::command();
+        let matches = cmd
+            .clone()
+            .try_get_matches_from(["acq"].iter().chain(args))
+            .unwrap();
+        let mut line = ParsedLine::default();
+        parsed_level(&cmd, &matches, true, &mut line).unwrap();
+        Terminal {
+            repeat: Repeat::Line(line),
+        }
+    }
+}
+
 /// `acq policy show` as `account`: what lists a policy's leagues past the
 /// ten a refusal or a receipt names (C53).
 pub(crate) fn policy_show_words(account: &str) -> Vec<String> {
@@ -311,6 +331,29 @@ pub(crate) fn policy_show_words(account: &str) -> Vec<String> {
 /// as every word is ([`printed_line`]). The verbs' one rule, which the
 /// lines they print for a person take too.
 pub(crate) use acquisition_verbs::frontend::option_words;
+
+/// The terminal's own verb for a job that fetches a list, and the options
+/// that say its params: none for any other kind, or where the params hold
+/// what the verb has no option for.
+fn fetch_words(kind: &str, params: &serde_json::Value) -> Option<(&'static str, Vec<String>)> {
+    let (verb, takes): (_, &[&str]) = match kind {
+        "leagues" => ("leagues", &[]),
+        "characters" => ("characters", &["realm"]),
+        "stashes" => ("stashes", &["realm", "league"]),
+        _ => return None,
+    };
+    let params = params.as_object()?;
+    if params.keys().any(|key| !takes.contains(&key.as_str())) {
+        return None;
+    }
+    let mut options = Vec::new();
+    for key in takes {
+        if let Some(value) = params.get(*key) {
+            options.extend(option_words(&format!("--{key}"), value.as_str()?));
+        }
+    }
+    Some((verb, options))
+}
 
 /// C42: `--max-requests N` where a next step carries a budget, nothing
 /// where it carries none.
@@ -377,6 +420,7 @@ impl acquisition_verbs::refusal::Surface for Terminal {
             ]
             .concat()
         };
+        let every = |expand: bool| words(if expand { &["--expand"] } else { &[] });
         Some(match way {
             Way::Again {
                 account,
@@ -407,6 +451,20 @@ impl acquisition_verbs::refusal::Surface for Terminal {
                 }
                 Repeat::Request(_) | Repeat::None => return None,
             },
+            Way::Whole { account } => match &self.repeat {
+                Repeat::Line(line) => [
+                    words(&["acq"]),
+                    account
+                        .as_deref()
+                        .map(|a| option_words("--account", a))
+                        .unwrap_or_default(),
+                    line.options.clone(),
+                    words(&[line.every]),
+                    line.positionals.clone(),
+                ]
+                .concat(),
+                Repeat::Request(_) | Repeat::None => return None,
+            },
             Way::Search(_) => return None,
             // the index bare; each name a value of its own, `=` joined so
             // none is read as a flag and a pattern's commas stay its own
@@ -430,6 +488,15 @@ impl acquisition_verbs::refusal::Surface for Terminal {
             } => [
                 words(&["acq", "refresh", "--plan"]),
                 budget_words(*max_requests),
+                scope(account, realm, league),
+            ]
+            .concat(),
+            Way::RefreshAll {
+                account,
+                realm,
+                league,
+            } => [
+                words(&["acq", "refresh", "--all"]),
                 scope(account, realm, league),
             ]
             .concat(),
@@ -475,9 +542,29 @@ impl acquisition_verbs::refusal::Surface for Terminal {
                 account,
                 realm,
                 league,
+                expand,
             } => [
-                words(&["acq", "price", "status", "--expand"]),
+                words(&["acq", "price", "status"]),
+                every(*expand),
                 scope(account, realm, league),
+            ]
+            .concat(),
+            Way::PriceList {
+                account,
+                realm,
+                league,
+                only,
+                expand,
+            } => [
+                words(&["acq", "price", "list"]),
+                scope(account, realm, league),
+                only.as_ref()
+                    .map(|only| {
+                        let (word, value) = only.word();
+                        option_words(&format!("--{}", word.replace('_', "-")), value)
+                    })
+                    .unwrap_or_default(),
+                every(*expand),
             ]
             .concat(),
             // a receipt's undo, as its text receipt prints it: the price
@@ -540,8 +627,25 @@ impl acquisition_verbs::refusal::Surface for Terminal {
                 words(&["--if-revision", &if_revision.to_string()]),
             ]
             .concat(),
-            // a failed job's way on (C165): the job as `acq submit` takes
-            // it, its params whole
+            // a job the terminal has a verb for is that verb
+            Way::Submit {
+                account,
+                kind,
+                params,
+            } if fetch_words(kind, params).is_some() => {
+                let (verb, options) = fetch_words(kind, params)?;
+                [
+                    words(&["acq", verb]),
+                    account
+                        .as_deref()
+                        .map(|a| option_words("--account", a))
+                        .unwrap_or_default(),
+                    options,
+                ]
+                .concat()
+            }
+            // any other, a failed job's way on (C165), is the job as
+            // `acq submit` takes it, its params whole
             Way::Submit {
                 account,
                 kind,
@@ -557,6 +661,57 @@ impl acquisition_verbs::refusal::Surface for Terminal {
             .concat(),
             Way::Result { id, wait: false } => words(&["acq", "result", &id.to_string(), "--json"]),
             Way::Result { id, wait: true } => words(&["acq", "result", &id.to_string(), "--wait"]),
+            Way::Job { id } => words(&["acq", "status", &id.to_string()]),
+            // `--` before a directory whose name opens with a hyphen, so it
+            // runs as printed for every directory the verb took
+            Way::StoreRestore { account, dir } => [
+                words(&["acq", "store", "restore"]),
+                option_words("--account", account),
+                match dir.starts_with('-') {
+                    true => words(&["--", dir]),
+                    false => words(&[dir]),
+                },
+            ]
+            .concat(),
+            Way::Jobs => words(&["acq", "jobs"]),
+            Way::Daemon => words(&["acq", "daemon", "status"]),
+            Way::Characters {
+                account,
+                realm,
+                league,
+            } => [
+                words(&["acq", "store", "characters"]),
+                option_words("--account", account),
+                realm
+                    .map(|r| option_words("--realm", r.as_str()))
+                    .unwrap_or_default(),
+                league
+                    .as_deref()
+                    .map(|l| option_words("--league", l))
+                    .unwrap_or_default(),
+            ]
+            .concat(),
+            // the hours as the request held them, shortest round-trip,
+            // never their display rounding, which could read another window
+            Way::Events {
+                account,
+                hours,
+                limit,
+                summary,
+                expand,
+            } => [
+                words(&["acq", "store", "events"]),
+                option_words("--account", account),
+                hours
+                    .map(|h| option_words("--hours", &h.to_string()))
+                    .unwrap_or_default(),
+                limit
+                    .map(|n| option_words("--limit", &n.to_string()))
+                    .unwrap_or_default(),
+                words(if *summary { &["--summary"][..] } else { &[] }),
+                every(*expand),
+            ]
+            .concat(),
             Way::Accounts => words(&["acq", "accounts"]),
             Way::PolicyShow { account, expand } => {
                 let mut line = policy_show_words(account);
@@ -564,9 +719,12 @@ impl acquisition_verbs::refusal::Surface for Terminal {
                 line
             }
             Way::Currencies => words(&["acq", "reference", "currency"]),
-            Way::RefusedBodies { account } => [
+            Way::RefusedBodies { account, limit } => [
                 words(&["acq", "store", "refused"]),
                 option_words("--account", account),
+                limit
+                    .map(|n| option_words("--limit", &n.to_string()))
+                    .unwrap_or_default(),
             ]
             .concat(),
             Way::SavedSearches { expand } => match expand {
@@ -686,9 +844,17 @@ fn parsed_level(
         line.options.append(&mut line.positionals);
         line.options.push(name.to_string());
         parsed_level(cmd.find_subcommand(name)?, sub, false, line)?;
-    } else if cmd.get_name() == "price" {
-        // bare, it is its status, whose options a repeat fills
-        line.options.push("status".into());
+    } else {
+        // bare, it is its default verb, whose options a repeat fills
+        match cmd.get_name() {
+            "price" => line.options.push("status".into()),
+            "policy" => line.options.push("show".into()),
+            _ => {}
+        }
+        line.every = match cmd.get_name() {
+            "jobs" => "--all",
+            _ => "--expand",
+        };
     }
     Some(())
 }
@@ -785,6 +951,7 @@ mod tests {
             repeat: Repeat::Line(ParsedLine {
                 options: ["tabs", "--league=Standard"].map(String::from).to_vec(),
                 positionals: Vec::new(),
+                every: "--expand",
             }),
         };
         for fault in remedy_rows() {

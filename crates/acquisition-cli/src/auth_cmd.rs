@@ -10,6 +10,7 @@ use acquisition_loopback::open_browser;
 use acquisition_protocol::protocol::{KeyringOutcome, Response};
 use acquisition_protocol::provider::GGG;
 use acquisition_verbs::login::{self as flow, Standing};
+use acquisition_verbs::onward::{self, Offered};
 use anyhow::{Result, bail};
 use serde_json::json;
 
@@ -59,7 +60,7 @@ pub(crate) async fn login(cx: &Ctx, no_browser: bool, json: bool) -> Result<()> 
         };
         let unopened = cx.frontend.open_once(&id).err();
         if json {
-            print_auth(&status, true)?;
+            print_auth(cx, &status, true)?;
         } else {
             println!("logged in as {user}");
             if let Some(warning) = flow::keyring_warning(&keyring) {
@@ -111,12 +112,14 @@ pub(crate) fn keyring_said(keyring: KeyringOutcome) -> &'static str {
     }
 }
 
-pub(crate) fn print_auth(status: &Response, json: bool) -> Result<()> {
+pub(crate) fn print_auth(cx: &Ctx, status: &Response, json: bool) -> Result<()> {
     if json {
         if !matches!(status, Response::Auth { .. }) {
             bail!("unexpected response: {status:?}");
         }
-        println!("{}", serde_json::to_string_pretty(status)?);
+        let document =
+            Offered::plain(status).next(onward::auth_act(status).map(|act| cx.frontend.act(act)));
+        println!("{}", serde_json::to_string_pretty(&document)?);
         return Ok(());
     }
     print!("{}", auth_text(status)?);

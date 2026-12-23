@@ -938,7 +938,7 @@ fn tabs_counts_first_and_lists_the_ten_with_the_most_items() {
     assert_eq!(tabs["rows"].as_array().unwrap().len(), 10);
     let (printed, ok) = cli(&seat.base, &["tabs", "--league", "Standard"]);
     assert!(ok);
-    assert_eq!(printed, tabs.clone());
+    assert_spoken_as(&tabs, &printed, "tabs");
     // the league's facts block over its tabs, and the store's over
     // every realm and league, alike on both surfaces
     for key in ["oldest_fetch", "newest_fetch_location", "list_seen"] {
@@ -958,7 +958,7 @@ fn tabs_counts_first_and_lists_the_ten_with_the_most_items() {
     let (all, _) = seat.call("tabs", &json!({ "league": "Standard", "expand": true }));
     assert_eq!(all["rows"].as_array().unwrap().len(), 41);
     let (printed, _) = cli(&seat.base, &["tabs", "--league", "Standard", "--expand"]);
-    assert_eq!(printed, all);
+    assert_spoken_as(&all, &printed, "tabs expanded");
 
     let (more, _) = seat.call("tabs", &json!({ "league": "Standard", "limit": 25 }));
     assert_eq!(more["rows"].as_array().unwrap().len(), 25, "{more}");
@@ -967,7 +967,7 @@ fn tabs_counts_first_and_lists_the_ten_with_the_most_items() {
         &seat.base,
         &["tabs", "--league", "Standard", "--limit", "25"],
     );
-    assert_eq!(printed, more);
+    assert_spoken_as(&more, &printed, "tabs cut");
 
     // twenty tabs of another league: ten listed, ten counted
     let mut store = FactsWriter::open(&account_path(&stores(&seat.base), USER)).unwrap();
@@ -996,7 +996,7 @@ fn tabs_counts_first_and_lists_the_ten_with_the_most_items() {
         "{small}"
     );
     let (printed, _) = cli(&seat.base, &["tabs", "--league", "Small"]);
-    assert_eq!(printed, small);
+    assert_spoken_as(&small, &printed, "tabs");
 
     // a map tab the listing retired leaves its substash's row (C54), and
     // the leagues held beside the rows count it out as the rows do
@@ -1045,7 +1045,7 @@ fn tabs_counts_first_and_lists_the_ten_with_the_most_items() {
         "{held}"
     );
     let (printed, _) = cli(&seat.base, &["tabs", "--league", "Maps"]);
-    assert_eq!(printed, held);
+    assert_spoken_as(&held, &printed, "tabs");
 }
 
 /// Pc Standard listed again as 41 tabs: Rings and Dump, and 39 of `kind`
@@ -1122,7 +1122,7 @@ fn tabs_lists_the_never_fetched_of_one_type() {
         ],
     );
     assert!(ok);
-    assert_eq!(printed, tabs);
+    assert_spoken_as(&tabs, &printed, "tabs");
     let (all, _) = seat.call(
         "tabs",
         &json!({ "league": "Standard", "type": "UniqueStash", "never_fetched": true, "expand": true }),
@@ -1151,7 +1151,7 @@ fn tabs_lists_the_never_fetched_of_one_type() {
             "20",
         ],
     );
-    assert_eq!(printed, more);
+    assert_spoken_as(&more, &printed, "tabs cut");
 }
 
 /// C118: a row's place carries its location's `fetched_at`, and the
@@ -1482,9 +1482,13 @@ fn the_leagues_tool_reads_the_stored_list_and_each_one_league_tool_says_what_els
     let mut seat = Seat::over(scratch);
     let (never, refused) = seat.call("leagues", &json!({ "stored": true }));
     assert!(!refused, "{never}");
+    // with none fetched, the job that fetches it
     assert_eq!(
         never,
-        json!({ "fetched_at": null, "fetched_at_age": "never", "policy": "none",
+        json!({ "offers": [ { "tool": "submit_job",
+                              "request": { "account": USER, "kind": "leagues", "params": {} },
+                              "says": "the league list, fetched" } ],
+                "fetched_at": null, "fetched_at_age": "never", "policy": "none",
                 "policy_revision": null, "leagues_total": 0, "leagues": [], "left_out": 0 })
     );
     let (e, refused) = seat.call("leagues", &json!({ "stored": false }));

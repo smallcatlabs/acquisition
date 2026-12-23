@@ -25,6 +25,9 @@
 //!   prior back). Absent where the undo is that clear (a create) and
 //!   where no row stands (a clear), and on a policy's or a saved search's
 //!   write;
+//! - `offers`, what a reader does next with what was written
+//!   ([`crate::onward`]): a price read beside the game's side, each league
+//!   a policy names planned, a saved search run;
 //! - the write's own facts: `in_facts` on a price set, `said`, the
 //!   stored policy in words, and `league_notes` (C126) on a policy write,
 //!   and on a price set or clear over a container's
@@ -41,6 +44,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::frontend::{PolicyCleared, PolicyWritten, writable};
+use crate::onward::{self, Offers};
 use crate::refusal::{Surface, Way, offer};
 use crate::saved::SavedWritten;
 
@@ -56,6 +60,7 @@ pub fn price_set<'a>(
         .and_then(|(way, says)| offer(&way, &says, surface));
     shaped.counts_unavailable =
         unavailable(receipt.uncounted.as_ref(), &receipt.write, account, surface);
+    shaped.offers = Offers::of(onward::price_written(&receipt.write, account), surface);
     shaped
 }
 
@@ -183,7 +188,9 @@ pub fn price_set_way(
 /// The sync policy's write's receipt: [`PolicyWritten`], then its `undo`
 /// or `no_undo`.
 pub fn policy<'a>(written: &'a PolicyWritten, surface: &dyn Surface) -> Receipt<'a, PolicyWritten> {
-    shaped(written, policy_undo(written), surface)
+    let mut shaped = shaped(written, policy_undo(written), surface);
+    shaped.offers = Offers::of(onward::policy_written(written), surface);
+    shaped
 }
 
 /// What puts a policy write's prior back: after a create, the clear at
@@ -246,9 +253,16 @@ pub fn policy_cleared_undo(cleared: &PolicyCleared) -> Result<(Way, String), Str
 }
 
 /// A saved search's write's receipt (C167; [`crate::saved`]): the
-/// write's document, then its `undo` or `no_undo` ([`SavedWritten::undo`]).
-pub fn saved<'a>(written: &'a SavedWritten, surface: &dyn Surface) -> Receipt<'a, SavedWritten> {
-    shaped(written, written.undo(), surface)
+/// write's document, then its `undo` or `no_undo` ([`SavedWritten::undo`]),
+/// its run as `account` where the request named one.
+pub fn saved<'a>(
+    written: &'a SavedWritten,
+    account: Option<&Selector>,
+    surface: &dyn Surface,
+) -> Receipt<'a, SavedWritten> {
+    let mut shaped = shaped(written, written.undo(), surface);
+    shaped.offers = Offers::of(onward::saved_written(written, account), surface);
+    shaped
 }
 
 /// A write's document with its `undo`, spelled by a surface, or its
@@ -271,6 +285,9 @@ pub struct Receipt<'a, T: Serialize> {
     /// `reads`, each `price show` that counts them, spelled as `undo` is.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub counts_unavailable: Option<Value>,
+    /// What a reader does next with what was written ([`crate::onward`]).
+    #[serde(flatten)]
+    pub offers: Offers,
 }
 
 /// `document` with `undo` spelled by `surface`, or `no_undo` beside its
@@ -293,5 +310,6 @@ fn shaped<'a, T: Serialize>(
         no_undo,
         clear: None,
         counts_unavailable: None,
+        offers: Offers::default(),
     }
 }

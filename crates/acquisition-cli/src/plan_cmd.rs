@@ -76,7 +76,8 @@ use acquisition_protocol::job::Outcome;
 use acquisition_protocol::protocol::{Quote, QuoteScope};
 use acquisition_protocol::realm::Realm;
 use acquisition_store::Selector;
-use acquisition_verbs::refresh::{PlanSpans, holding_jobs};
+use acquisition_verbs::onward::{self, Offered, Offers, PlanFrom, Said};
+use acquisition_verbs::refresh::PlanSpans;
 use acquisition_verbs::refusal::Way;
 use acquisition_verbs::words::{
     changes_line, dur, facts_line, render_nothing_to_do, render_skips, requests,
@@ -86,6 +87,7 @@ use anyhow::{Context, Result, bail};
 use serde_json::Value;
 
 use crate::run::Ctx;
+use crate::terminal::Terminal;
 
 use acquisition_search::words::plural;
 
@@ -105,13 +107,16 @@ const LIST_UP_TO: usize = 10;
 pub fn policy_show(cx: &Ctx, expand: bool, json: bool) -> Result<()> {
     let account = cx.account()?;
     let shown = account.policy_shown(expand)?;
+    let ways = onward::policy_shown(&shown, account.selector());
+    let shown = Offered::with(shown, ways, &Terminal::this_command());
     if json {
         println!("{}", serde_json::to_string_pretty(&shown)?);
         return Ok(());
     }
+    let (shown, every) = (shown.answer, shown.offers);
     let held = match &shown.leagues_held_unavailable {
         Some(why) => format!("held: unknown, the facts file could not be read: {why}\n"),
-        None => crate::leagues_cmd::policy_held_line(&shown.leagues_held),
+        None => crate::leagues_cmd::policy_held_line(&shown.leagues_held, every.whole()),
     };
     let said = shown.said;
     match shown.policy {
@@ -178,15 +183,14 @@ pub fn policy_set(
     let written =
         cx.account()?
             .set_policy(&value, Expect::or(if_revision, Expect::Current), write)?;
+    let receipt = acquisition_verbs::receipt::policy(&written, &Terminal::writing());
     if json {
-        let receipt =
-            acquisition_verbs::receipt::policy(&written, &crate::terminal::Terminal::writing());
         println!("{}", serde_json::to_string_pretty(&receipt)?);
     } else {
         println!(
             "sync policy written (revision {}){}",
             written.row.revision,
-            preview_line(&written)
+            preview_line(&written, &receipt.offers)
         );
         print!("{}", said_lines(&written.said));
         print!(
@@ -194,7 +198,7 @@ pub fn policy_set(
             league_note_lines(
                 &written.league_notes,
                 acquisition_store::now(),
-                Some(&written.target.selector)
+                &receipt.offers
             )
         );
     }
@@ -242,53 +246,38 @@ pub fn policy_clear(cx: &Ctx, if_revision: Option<i64>, json: bool) -> Result<()
 /// second account known and plans the league written, never Standard
 /// unasked. None where the realms written
 /// cover no league (a realm removed).
-fn preview_line(written: &acquisition_verbs::frontend::PolicyWritten) -> String {
+fn preview_line(written: &acquisition_verbs::frontend::PolicyWritten, offers: &Offers) -> String {
     let Ok(policy) = acquisition_plan::SyncPolicy::from_value(&written.row.value) else {
         return String::new();
     };
-    let lines: Vec<String> = written
+    let plans: Vec<String> = offers
+        .lines(|way| matches!(way, Way::RefreshPlan { .. }))
+        .map(|line| format!("`{line}`"))
+        .collect();
+    // C53: ten plans named, the rest counted, and what lists them
+    let covered: usize = written
         .target
         .realms
         .iter()
-        .filter_map(|realm| Some((*realm, policy.realms.get(realm)?)))
-        .flat_map(|(realm, covered)| {
-            covered.leagues.keys().map(move |league| {
-                format!(
-                    "`{}`",
-                    crate::terminal::printed_line(&crate::terminal::way_words(&Way::RefreshPlan {
-                        account: written.target.selector.clone(),
-                        realm,
-                        league: league.clone(),
-                        max_requests: None,
-                    }))
-                )
-            })
-        })
-        .collect();
-    // C53: ten plans named, the rest counted, and what lists them
-    let (lines, more) = acquisition_store::bound::bounded(lines, None, false);
-    let more = match more {
-        0 => String::new(),
-        n => format!(
-            ", and {n} more: `{}` lists them",
-            crate::terminal::printed_line(&crate::terminal::policy_show_words(
-                &written.target.selector
-            ))
-        ),
+        .filter_map(|realm| Some(policy.realms.get(realm)?.leagues.len()))
+        .sum();
+    let more = match offers.line(|way| matches!(way, Way::PolicyShow { .. })) {
+        Some(show) => format!(", and {} more: `{show}` lists them", covered - plans.len()),
+        None => String::new(),
     };
-    match lines.is_empty() {
+    match plans.is_empty() {
         true => String::new(),
-        false => format!(" — preview the work with {}{more}", lines.join(", ")),
+        false => format!(" — preview the work with {}{more}", plans.join(", ")),
     }
 }
 
 /// C126 (a league the list lacks is a note): one line for each league
 /// the fetched league list does not hold, or one line naming every
 /// league when no list was ever fetched. Nothing refuses on it. The
-/// fetch it names is `acq leagues` as `account`, a job that needs one;
-/// none where no words pick the account alone.
-fn league_note_lines(notes: &[LeagueNote], now: i64, account: Option<&str>) -> String {
-    let fetch = account.map(|a| format!("acq leagues {}", crate::price_cmd::write_flags(a)));
+/// fetch it names is the document's offer; none where no words pick the
+/// account alone.
+fn league_note_lines(notes: &[LeagueNote], now: i64, offers: &Offers) -> String {
+    let fetch = offers.line(|way| matches!(way, Way::Submit { .. }));
     let mut out = String::new();
     let unread: Vec<String> = notes
         .iter()
@@ -331,13 +320,8 @@ fn league_note_lines(notes: &[LeagueNote], now: i64, account: Option<&str>) -> S
 
 /// The compile's notes under a plan (C126; a covered league with no
 /// character listed in it).
-fn plan_note_lines(
-    plan: &RefreshPlan,
-    notes: &PlanNotes,
-    now: i64,
-    account: Option<&str>,
-) -> String {
-    let mut out = league_note_lines(notes.league.as_slice(), now, account);
+fn plan_note_lines(plan: &RefreshPlan, notes: &PlanNotes, now: i64, offers: &Offers) -> String {
+    let mut out = league_note_lines(notes.league.as_slice(), now, offers);
     if notes.no_characters_listed {
         let listed = plan
             .basis
@@ -419,19 +403,27 @@ pub async fn refresh_plan(
             )
         }
     };
+    let from = match source {
+        Some("-") => PlanFrom::Spent,
+        Some(path) => PlanFrom::File(path),
+        None => PlanFrom::Compiled,
+    };
+    let ways = onward::planned(&planned.plan, &planned.notes, account.selector(), from);
+    let planned = Offered::with(planned, ways, &Terminal::this_command());
     if json {
         // the one document, which `--apply` takes whole as it takes its
         // `plan` alone
         println!("{}", serde_json::to_string_pretty(&planned)?);
         return Ok(());
     }
+    let offers = planned.offers;
     let Planned {
         plan,
         ages,
         quote_note,
         notes,
         uncovered_tabs,
-    } = planned;
+    } = planned.answer;
     // the answer's time: the instant the plan's ages were said at, one
     // read for the compile, its quote and its words
     let now = ages.at.unwrap_or_else(acquisition_store::now);
@@ -445,7 +437,8 @@ pub async fn refresh_plan(
             expand,
             source,
             &account,
-            uncovered_tabs.as_ref()
+            uncovered_tabs.as_ref(),
+            &offers
         )
     );
     Ok(())
@@ -485,8 +478,8 @@ pub(crate) enum PlanAccount {
 }
 
 impl PlanAccount {
-    /// The words a command names the account by, where there are any.
-    fn words(&self) -> Option<&str> {
+    /// The account as a command names it, where any words do.
+    fn selector(&self) -> Option<&Selector> {
         match self {
             PlanAccount::Picked(selector) => Some(selector),
             PlanAccount::Unpicked | PlanAccount::Unknown => None,
@@ -546,7 +539,7 @@ pub async fn refresh_apply(
         }
     };
     check_flags(&plan, realm_flag, league_flag)?;
-    apply_plan(&mut opened, &plan, json).await
+    apply_plan(&mut opened, &plan, None, json).await
 }
 
 /// `acq refresh --tabs`, `--all` and `--characters` (C44, C76):
@@ -574,6 +567,7 @@ pub async fn refresh_selection(
     } = opened
         .plan_selection(realm, &league, &selection, max_requests)
         .await?;
+    let noted = onward::noted(&notes, Some(opened.account.selector()));
     if !json {
         print!(
             "{}",
@@ -585,19 +579,22 @@ pub async fn refresh_selection(
                 false,
                 None,
                 &PlanAccount::Picked(opened.account.selector().clone()),
-                None
+                None,
+                &Offers::of(noted.iter().cloned().collect(), &Terminal::writing())
             )
         );
     }
-    apply_plan(&mut opened, &plan, json).await
+    apply_plan(&mut opened, &plan, noted, json).await
 }
 
 /// A plan applied through the layer (C38, C44, C111) and what landed
 /// said: the one road every apply takes, a reviewed file's, the stored
-/// policy's compiled now, and a selection's.
+/// policy's compiled now, and a selection's, whose compile's `noted` way
+/// on stands in its one document.
 async fn apply_plan(
     opened: &mut acquisition_verbs::Opened,
     plan: &RefreshPlan,
+    noted: Option<Said>,
     json: bool,
 ) -> Result<()> {
     let plan = plan.clone();
@@ -614,6 +611,15 @@ async fn apply_plan(
     }
     // every printed next step names the account this apply runs as
     let account = opened.account.selector().clone();
+    // what the apply offers next, after what its compile noted
+    let onward = |spent: &[Spent], remaining: Option<u64>, changed: bool| {
+        let mut ways: Vec<Said> = noted.iter().cloned().collect();
+        ways.extend(onward::applied(&plan, spent, remaining, &account));
+        if changed {
+            ways.push(onward::landed_events(&account));
+        }
+        Offers::of(ways, &Terminal::writing())
+    };
     let mut slot = None;
     let applied = opened.apply_to_land(&plan, &mut slot).await;
     if let Some(client) = &slot {
@@ -627,7 +633,17 @@ async fn apply_plan(
             // plan can be empty for reasons besides freshness, and the
             // plan's own skipped/unknown reporting says which.
             if json {
-                println!("{}", serde_json::to_string(&at(nothing, &plan))?);
+                println!(
+                    "{}",
+                    serde_json::to_string(&at(
+                        Offered {
+                            answer: nothing,
+                            offers: onward(&[], None, false),
+                            next: None,
+                        },
+                        &plan
+                    ))?
+                );
             } else {
                 print!(
                     "{}",
@@ -637,19 +653,25 @@ async fn apply_plan(
             return Ok(());
         }
         spent @ Apply::Spent { .. } => {
-            if json {
-                println!("{}", serde_json::to_string(&at(spent, &plan))?);
-                return Ok(());
-            }
             if let Apply::Spent {
                 note,
-                spent,
+                spent: requests,
                 remaining_requests,
                 ..
             } = &spent
             {
-                println!("{note}{}", wait_hint(spent));
-                if let Some(line) = remaining_line(*remaining_requests, &plan, &account) {
+                let offers = onward(requests, *remaining_requests, false);
+                if json {
+                    let spent = Offered {
+                        answer: &spent,
+                        offers,
+                        next: None,
+                    };
+                    println!("{}", serde_json::to_string(&at(spent, &plan))?);
+                    return Ok(());
+                }
+                println!("{note}{}", wait_hint(&offers));
+                if let Some(line) = remaining_line(*remaining_requests, &plan, &offers) {
                     println!("{line}");
                 }
             }
@@ -670,7 +692,7 @@ async fn apply_plan(
                 &submitted,
                 &plan,
                 acquisition_store::now(),
-                &wait_hint(&submitted.spent)
+                &wait_hint(&onward(&submitted.spent, None, false))
             )
         );
     }
@@ -688,8 +710,17 @@ async fn apply_plan(
         .await?
         // C165 and C143: a failure's way on as this terminal's commands
         .offered(&crate::terminal::Terminal::writing());
+    let remaining = match landed.result.outcome {
+        Outcome::Success { .. } => landed.remaining_requests,
+        _ => None,
+    };
+    let offers = onward(
+        &landed.spent,
+        remaining,
+        landed.store_changes.items_changed(),
+    );
     if json {
-        let landed = at(landed, &plan);
+        let landed = at(landed.followed(&offers), &plan);
         println!("{}", serde_json::to_string_pretty(&landed)?);
         return match landed.answer.result.outcome {
             Outcome::Success { .. } => Ok(()),
@@ -702,17 +733,15 @@ async fn apply_plan(
     // result` says it. What the store took is stdout either way.
     let mut report = crate::jobs_cmd::report(&landed.result);
     report.push_str(&crate::jobs_cmd::way_on_line(&landed.result));
-    // the events' read as the apply's account
-    let events = format!(
-        "acq store events {}",
-        crate::price_cmd::write_flags(&account)
+    let changes = changes_line(
+        &landed.store_changes,
+        offers.line(|way| matches!(way, Way::Events { .. })),
     );
-    let changes = changes_line(&landed.store_changes, Some(&events));
     match landed.result.outcome {
         Outcome::Success { .. } => {
             print!("{report}");
             println!("{changes}");
-            if let Some(line) = remaining_line(landed.remaining_requests, &plan, &account) {
+            if let Some(line) = remaining_line(remaining, &plan, &offers) {
                 println!("{line}");
             }
             Ok(())
@@ -737,9 +766,9 @@ async fn apply_plan(
 
 /// The CLI's way to wait for the job holding a spent request, after the
 /// shared phrase names it (C111): the `acq result` of that job with `--wait`.
-fn wait_hint(spent: &[Spent]) -> String {
-    match holding_jobs(spent).first() {
-        Some(first) => format!(" (`acq result {first} --wait`)"),
+fn wait_hint(offers: &Offers) -> String {
+    match offers.line(|way| matches!(way, Way::Result { .. })) {
+        Some(result) => format!(" (`{result}`)"),
         None => String::new(),
     }
 }
@@ -750,18 +779,9 @@ fn wait_hint(spent: &[Spent]) -> String {
 /// and league, so it plans the league just applied as printed whatever
 /// else is known, and the budget the plan was compiled under (C42), so
 /// the next plan is cut as this one was.
-fn remaining_line(
-    remaining: Option<u64>,
-    plan: &RefreshPlan,
-    account: &Selector,
-) -> Option<String> {
-    let command = crate::terminal::printed_line(&crate::terminal::way_words(&Way::RefreshPlan {
-        account: account.clone(),
-        realm: plan.realm,
-        league: plan.league.clone(),
-        max_requests: plan.budget.map(|b| b.max_requests),
-    }));
-    acquisition_verbs::words::remaining_said(remaining, plan, Some(&command))
+fn remaining_line(remaining: Option<u64>, plan: &RefreshPlan, offers: &Offers) -> Option<String> {
+    let command = offers.line(|way| matches!(way, Way::RefreshPlan { .. }));
+    acquisition_verbs::words::remaining_said(remaining, plan, command)
 }
 
 /// The CLI's own check of a reviewed envelope, read or applied, before
@@ -983,6 +1003,7 @@ pub(crate) fn render_plan(
     source: Option<&str>,
     account: &PlanAccount,
     uncovered: Option<&UncoveredTabs>,
+    offers: &Offers,
 ) -> String {
     let mut out = if plan.actions.is_empty() && !expand {
         render_nothing_to_do(plan, now, true)
@@ -1023,8 +1044,9 @@ pub(crate) fn render_plan(
         notes,
         now,
         expand,
-        account.words(),
+        account.selector().map(|a| &**a),
         uncovered,
+        offers,
     ));
     if plan.actions.is_empty() {
         return out;
@@ -1033,46 +1055,37 @@ pub(crate) fn render_plan(
         out.push_str(&render_wire(plan));
     }
     // a selection compiled here is applied by the command that compiled
-    // it: no command to name but a reviewed file's
-    // either names the plan's account, realm and league, so it runs as
-    // printed with a second account known
-    // C42: a plan compiled under a budget is applied under it, compiled
-    // again as it was; a file carries its own, and names the file alone
-    // where the index establishes no words for the plan's account, no
-    // apply is printed, and the line says why
-    let account = match account {
-        PlanAccount::Picked(selector) => selector,
+    // it: no command to name but a reviewed file's. Where the index
+    // establishes no words for the plan's account, no apply is printed,
+    // and the line says why
+    let accounts = offers
+        .line(|way| matches!(way, Way::Accounts))
+        .map(|line| format!("; `{line}` lists them"))
+        .unwrap_or_default();
+    match account {
+        PlanAccount::Picked(_) => {}
         PlanAccount::Unpicked => {
-            out.push_str(
+            out.push_str(&format!(
                 "next: no name or id picks the plan's account alone among the accounts known, so \
-                 no apply is printed; `acq accounts` lists them\n",
-            );
+                 no apply is printed{accounts}\n"
+            ));
             return out;
         }
         PlanAccount::Unknown => {
-            out.push_str(
+            out.push_str(&format!(
                 "next: the plan's account is not among the accounts known here, so no apply is \
-                 printed; `acq accounts` lists them\n",
-            );
+                 printed{accounts}\n"
+            ));
             return out;
         }
-    };
-    let apply = |plan_file: Option<&str>| {
-        crate::terminal::printed_line(&crate::terminal::way_words(&Way::RefreshApply {
-            account: account.clone(),
-            realm: plan.realm,
-            league: plan.league.clone(),
-            plan: plan_file.map(str::to_string),
-            max_requests: match plan_file {
-                Some(_) => None,
-                None => plan.budget.map(|b| b.max_requests),
-            },
-        }))
-    };
-    match (source, plan.basis.policy_revision) {
-        (Some(path), _) => out.push_str(&format!("next: {}\n", apply(Some(path)))),
-        (None, Some(_)) => out.push_str(&format!("next: {}\n", apply(None))),
-        _ => {}
+    }
+    if let Some(apply) = offers.line(|way| matches!(way, Way::RefreshApply { .. })) {
+        out.push_str(&format!("next: {apply}\n"));
+    } else if source == Some("-") {
+        out.push_str(
+            "next: the plan came on standard input, which is spent: `acq refresh --apply=FILE` \
+             applies one kept in a file\n",
+        );
     }
     out
 }
@@ -1082,6 +1095,7 @@ pub(crate) fn render_plan(
 /// saved document: the compile's notes, the tabs outside the policy, and
 /// the quote or why there is none. The one place each is said, so no path
 /// says the plan and leaves out what its JSON carries beside it.
+#[allow(clippy::too_many_arguments)]
 fn render_observed(
     plan: &RefreshPlan,
     quote_note: Option<&QuoteNote>,
@@ -1090,8 +1104,9 @@ fn render_observed(
     expand: bool,
     account: Option<&str>,
     uncovered: Option<&UncoveredTabs>,
+    offers: &Offers,
 ) -> String {
-    let mut out = plan_note_lines(plan, notes, now, account);
+    let mut out = plan_note_lines(plan, notes, now, offers);
     out.push_str(&uncovered_line(uncovered, account));
     let quote = match (&plan.quote, quote_note) {
         (Some(quote), _) if expand => render_quote(quote, now, true),
@@ -1764,6 +1779,27 @@ fn render_scope(scope: &QuoteScope, width: usize, expand: bool) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The plan's text as `refresh --plan` prints it, its offers made as
+    /// that verb makes them.
+    #[allow(clippy::too_many_arguments)]
+    fn render_plan(
+        plan: &RefreshPlan,
+        quote_note: Option<&QuoteNote>,
+        notes: &PlanNotes,
+        now: i64,
+        expand: bool,
+        source: Option<&str>,
+        account: &PlanAccount,
+        uncovered: Option<&UncoveredTabs>,
+    ) -> String {
+        let from = source.map_or(PlanFrom::Compiled, PlanFrom::File);
+        let ways = onward::planned(plan, notes, account.selector(), from);
+        let offers = Offers::of(ways, &Terminal::writing());
+        super::render_plan(
+            plan, quote_note, notes, now, expand, source, account, uncovered, &offers,
+        )
+    }
     use acquisition_plan::SkipReason;
     use acquisition_store::{
         AnnotationRow, ListingBasis, RefreshSnapshot, SYNC_POLICY_KEY, SYNC_POLICY_KIND,

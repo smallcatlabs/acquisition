@@ -341,8 +341,8 @@ fn price_set_and_clear_print_the_receipt_and_show_reads_it_back() {
         text.ends_with(
             "), was unset\n\
              note: the facts hold no item/i-typo (not fetched yet, or a typo); the row stands, \
-             and `acq price status --account 'Alice#1234'` counts it under \"name nothing in this league's facts\"\n\
-             next: `acq price show --account 'Alice#1234' item/i-typo` reads it beside the game side; \
+             and a price status counts it under \"name nothing in this league's facts\"\n\
+             next: `acq price show item/i-typo --account 'Alice#1234'` reads it beside the game side; \
              `acq price clear --account 'Alice#1234' item/i-typo --if-revision 3` undoes it\n"
         ),
         "{text}"
@@ -537,7 +537,7 @@ fn price_list_is_bounded_by_a_limit_and_says_how_many_of_how_many() {
         "{said}"
     );
     assert!(
-        said.contains(&format!("`--limit {all}` lists every one")),
+        said.contains("next: `acq --account 'Alice#1234' price list --league=Standard --effective=none --limit=1 --expand` lists every item;"),
         "{said}"
     );
 }
@@ -1276,7 +1276,7 @@ fn price_show_lists_ten_of_each_set_beside_the_whole_counts_and_expand_lists_eve
         &[
             "items here: 13 items — 13 unpriced",
             "items covered through children: 14 items — 14 unpriced",
-            "next: `acq price show --account 'Alice#1234' --realm pc --league Big tab/pc/b1 --expand` lists every item of both sets; `acq price list --account 'Alice#1234' --realm pc --league Big --in tab/pc/b1 --expand` is the filtered route",
+            "next: `acq --account 'Alice#1234' price show --expand tab/pc/b1` lists every item of both sets; `acq price list --account 'Alice#1234' --realm pc --league Big --in tab/pc/b1 --expand` is the filtered route",
         ],
     );
     let out = acq(&base, &["price", "show", "tab/pc/b1", "--expand"]);
@@ -1336,7 +1336,7 @@ fn price_list_lists_ten_and_expand_returns_every_item_of_a_selection_past_ten() 
         "{text}"
     );
     assert!(
-        text.ends_with("next: `--expand` lists every item; `acq price show --account 'Alice#1234' --realm pc --league Big item/<id>` is one\n"),
+        text.ends_with("next: `acq --account 'Alice#1234' price list --league=Big --effective=none --expand` lists every item; `acq price show --account 'Alice#1234' --realm pc --league Big item/<id>` is one\n"),
         "{text}"
     );
 }
@@ -1349,7 +1349,7 @@ fn printed_price_commands(text: &str, fills: &[(&str, &str)]) -> Vec<String> {
     text.split('`')
         .skip(1)
         .step_by(2)
-        .filter(|c| c.starts_with("acq price "))
+        .filter(|c| c.starts_with("acq price ") || c.contains("' price "))
         .map(|c| {
             c.split(' ')
                 .map(|w| {
@@ -1385,7 +1385,7 @@ fn run_printed(base: &Path, command: &str) -> Value {
 }
 
 /// A printed `acq price` read carries the account it ran as and the realm and
-/// league the answer resolved, always; a write carries the account alone; a
+/// league the answer resolved, or is the command run with `--expand` added; a write carries the account alone; a
 /// read that promises each or every item adds `--expand`, since the default
 /// lists ten (C53). Staged with two accounts known, over the league Big (a map
 /// tab of 13 over a substash of 14), an xbox tab of 12, a tab `tw` live in both
@@ -1568,7 +1568,7 @@ fn every_printed_price_command_carries_its_scope_and_runs_as_printed() {
         |realm: &str, league: &str| format!("--account '{USER}' --realm {realm} --league {league}");
 
     // the show's two audit routes: both whole sets, in the league shown
-    let audit = format!("acq price show {} tab/pc/b1 --expand", read("pc", "Big"));
+    let audit = format!("acq --account '{USER}' price show --expand tab/pc/b1");
     assert!(answers[0].contains(&audit), "{}", answers[0]);
     let doc = run_printed(&base, &audit);
     assert_eq!(
@@ -1585,19 +1585,13 @@ fn every_printed_price_command_carries_its_scope_and_runs_as_printed() {
     );
     assert!(answers[0].contains(&filtered), "{}", answers[0]);
     // a realm not the default
-    let audit = format!(
-        "acq price show {} tab/xbox/x1 --expand",
-        read("xbox", "Standard")
-    );
+    let audit = format!("acq --account '{USER}' price show --expand tab/xbox/x1");
     assert!(answers[1].contains(&audit), "{}", answers[1]);
     let doc = run_printed(&base, &audit);
     assert_eq!(doc["items_here"].as_array().unwrap().len(), 12, "{doc}");
     // a tab live in two leagues, shown in the default one named: both
     // routes name it, and each returns Standard's twelve whole
-    let audit = format!(
-        "acq price show {} tab/pc/tw --expand",
-        read("pc", "Standard")
-    );
+    let audit = format!("acq --account '{USER}' price show --league=Standard --expand tab/pc/tw");
     let filtered = format!(
         "acq price list {} --in tab/pc/tw --expand",
         read("pc", "Standard")

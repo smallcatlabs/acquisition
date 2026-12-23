@@ -15,68 +15,13 @@
 //!   the document's own sentence, never a request with a blank.
 //!
 //! An answer's keys are the refusal's, meaning the same: `offers` and
-//! `next`, absent, never null, where it has none ([`Offered`]).
+//! `next`, absent, never null, where it has none ([`crate::onward`], which
+//! holds what each answer offers).
 
-use acquisition_plan::listing::ListingReport;
 use acquisition_store::Selector;
-use serde::Serialize;
-use serde_json::Value;
 
 use crate::fault::Fault;
-use crate::refusal::{Surface, Way, offer};
-
-/// An answer with its ways on beside its own keys: `offers`, each spelled
-/// by the surface that answers, and `next`, a person's act; each absent
-/// where the answer has none.
-#[derive(Clone, Debug, Serialize)]
-pub struct Offered<T> {
-    #[serde(flatten)]
-    pub answer: T,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub offers: Vec<Value>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub next: Option<String>,
-}
-
-impl<T> Offered<T> {
-    /// `answer` with `ways` as `surface` sends them, each a request the
-    /// reader sends as printed; a way this surface sends no request for
-    /// is left out, as a refusal's is.
-    pub fn with(answer: T, ways: Vec<(Way, String)>, surface: &dyn Surface) -> Offered<T> {
-        Offered {
-            answer,
-            offers: ways
-                .iter()
-                .filter_map(|(way, says)| offer(way, says, surface))
-                .collect(),
-            next: None,
-        }
-    }
-}
-
-/// `price status`'s ways on, as `account`: for a league whose facts hold
-/// no items and whose rows all read, the refresh plan of that league,
-/// which shows what a refresh would fetch. None on every other branch,
-/// whose next step is still its text's own.
-pub fn price_status(report: &ListingReport, account: &Selector) -> Vec<(Way, String)> {
-    let h = &report.header;
-    if report.counts.items > 0 || report.rows.unreadable_total > 0 {
-        return Vec::new();
-    }
-    vec![(
-        Way::RefreshPlan {
-            account: account.clone(),
-            realm: h.realm,
-            league: h.league.clone(),
-            max_requests: None,
-        },
-        format!(
-            "what a refresh of {} {} would fetch",
-            h.realm.as_str(),
-            h.league
-        ),
-    )]
-}
+use crate::refusal::Way;
 
 /// A verb a fault's words name, where its remedy is a way with a hole
 /// the reader fills: its name, or where a surface shows it by example,
@@ -274,6 +219,13 @@ pub fn fault_words(fault: &Fault, spelling: &dyn Spelling) -> String {
             league,
             max_requests,
             ..
+        }
+        | Fault::UnreadPlan {
+            selector,
+            realm,
+            league,
+            max_requests,
+            ..
         } => format!(
             "{fault}{}",
             said(
@@ -399,7 +351,7 @@ pub fn remedy(fault: &Fault) -> Vec<Remedy> {
             n if n <= acquisition_store::bound::LISTED => vec![Offer, Words],
             _ => vec![Offer, Words],
         },
-        Fault::Replan { .. } => vec![Offer],
+        Fault::Replan { .. } | Fault::UnreadPlan { .. } => vec![Offer],
         Fault::UnreadablePolicy { .. } => vec![Offer, Words],
         Fault::NoDaemon { .. } | Fault::NoJobOnDisk { .. } => vec![Next],
         Fault::Unfinished { .. } => vec![Offer, Next],
@@ -572,6 +524,15 @@ pub fn remedy_rows() -> Vec<Fault> {
             league: "Standard".into(),
             max_requests: None,
         },
+        Fault::UnreadPlan {
+            error: PlanError::MalformedPlan {
+                detail: "unknown field".into(),
+            },
+            selector: selector.clone(),
+            realm: Realm::Pc,
+            league: "Standard".into(),
+            max_requests: None,
+        },
         Fault::Policy(PutPolicyError::Invalid(PlanError::MalformedPolicy {
             detail: "unknown field".into(),
         })),
@@ -630,7 +591,7 @@ mod tests {
     fn the_rows_hold_every_cause() {
         let causes: std::collections::HashSet<_> =
             remedy_rows().iter().map(std::mem::discriminant).collect();
-        assert_eq!(causes.len(), 26);
+        assert_eq!(causes.len(), 27);
     }
 
     /// A surface's spelling with no word for any field, and a word for

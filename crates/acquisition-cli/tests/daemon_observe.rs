@@ -47,12 +47,18 @@ fn c10_observation_never_spawns_or_replaces_and_reports_the_mismatch() {
     // created (a spawn creates it first, C83), so no socket can derive
     // from it.
     let absent = serde_json::json!({ "running": false, "persisted": null });
+    // the list names the person's act that starts one, beside it
+    let absent_queue = |mut listed: serde_json::Value| {
+        let next = listed.as_object_mut().unwrap().shift_remove("next");
+        assert!(next.unwrap().to_string().contains(" acq auth check`"));
+        listed
+    };
     let out = acq(&base, &["daemon", "status", "--json"]);
     assert!(out.status.success(), "{out:?}");
     assert_eq!(sole_json(&out), absent);
     let out = acq(&base, &["jobs", "--json"]);
     assert!(out.status.success(), "{out:?}");
-    assert_eq!(sole_json(&out), absent);
+    assert_eq!(absent_queue(sole_json(&out)), absent);
     assert!(
         !base.join("store").exists(),
         "jobs created the world's root — a spawn"

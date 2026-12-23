@@ -31,7 +31,8 @@ use serde_json::Value;
 use crate::harness;
 
 use harness::{
-    Proc, TEMP_VARS, Transcript, acqd, golden, scratch, scratch_tmp, sockets_under, sole_json, text,
+    Proc, TEMP_VARS, Transcript, acqd, golden, offered_line, scratch, scratch_tmp, sockets_under,
+    sole_json, text,
 };
 
 /// `acq` under one isolation: a store root (the world, whose socket
@@ -515,7 +516,11 @@ fn c83_a_shell_on_another_world_has_its_own_rendezvous_and_never_replaces_this_d
     assert_eq!(sole_json(&out), absent);
     let out = acq(base, "elsewhere", &["jobs", "--json"]);
     assert!(out.status.success(), "{out:?}");
-    assert_eq!(sole_json(&out), absent);
+    let mut listed = sole_json(&out);
+    // the person's act that starts one there stands beside it
+    let next = listed.as_object_mut().unwrap().shift_remove("next");
+    assert!(next.unwrap().to_string().contains("elsewhere"), "{out:?}");
+    assert_eq!(listed, absent);
     assert_eq!(
         sockets_under(&scratch_tmp(base)),
         vec![home_socket.clone()],
@@ -792,6 +797,13 @@ fn a_ceiling_halt_is_advised_as_the_lifetimes() {
             &ceiling,
         ));
         if status["rails"]["halted"].is_string() {
+            assert_eq!(offered_line(&status["offers"][0]), "acq jobs", "{status}");
+            assert!(
+                status["next"]
+                    .as_str()
+                    .is_some_and(|next| next.contains("acq daemon stop")),
+                "{status}"
+            );
             break;
         }
         assert!(
@@ -802,7 +814,9 @@ fn a_ceiling_halt_is_advised_as_the_lifetimes() {
     }
     let said = text(&acq_in(base, "store", &["daemon", "status"], &ceiling));
     assert!(
-        said.contains("HALTED: ceiling") && said.contains("the next one starts fresh"),
+        said.contains("HALTED: ceiling")
+            && said.contains("the next one starts fresh")
+            && said.contains("next:   `acq jobs` lists the queued jobs"),
         "{said}"
     );
     let waited = Instant::now();

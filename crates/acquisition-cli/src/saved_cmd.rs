@@ -10,7 +10,8 @@
 //! Rulings: `decisions/frontends.md`, `decisions/store.md`.
 
 use acquisition_plan::pricing::Expect;
-use acquisition_store::SavedQuery;
+use acquisition_store::{SavedQuery, Selector};
+use acquisition_verbs::onward::{self, Offered};
 use acquisition_verbs::refusal::{Arguments, Way};
 use acquisition_verbs::saved::{self, SavedRow, SavedSearches, SavedWritten, Set};
 use anyhow::{Context as _, Result};
@@ -23,6 +24,8 @@ use acquisition_search::words::plural;
 pub fn list(cx: &Ctx, limit: Option<usize>, expand: bool, json: bool) -> Result<()> {
     let listed = saved::list(&cx.frontend, limit, expand)?;
     if json {
+        let ways = onward::saved_searches(&listed);
+        let listed = Offered::with(listed, ways, &Terminal::writing());
         println!("{}", serde_json::to_string_pretty(&listed)?);
         return Ok(());
     }
@@ -34,6 +37,9 @@ pub fn list(cx: &Ctx, limit: Option<usize>, expand: bool, json: bool) -> Result<
 pub fn show(cx: &Ctx, id_or_name: &str, json: bool) -> Result<()> {
     let row = saved::show(&cx.frontend, id_or_name)?;
     if json {
+        let account = cx.account.as_deref().map(Selector::typed);
+        let ways = onward::saved_search(&row, account.as_ref());
+        let row = Offered::with(row, ways, &Terminal::writing());
         println!("{}", serde_json::to_string_pretty(&row)?);
         return Ok(());
     }
@@ -112,7 +118,9 @@ pub fn clear(cx: &Ctx, id: &str, if_revision: Option<i64>, json: bool) -> Result
 /// as this terminal runs it; the text its lines, its run as `account`.
 fn print_written(written: &SavedWritten, account: Option<&str>, json: bool) -> Result<()> {
     if json {
-        let receipt = acquisition_verbs::receipt::saved(written, &Terminal::writing());
+        let account = account.map(Selector::typed);
+        let receipt =
+            acquisition_verbs::receipt::saved(written, account.as_ref(), &Terminal::writing());
         println!("{}", serde_json::to_string_pretty(&receipt)?);
         return Ok(());
     }

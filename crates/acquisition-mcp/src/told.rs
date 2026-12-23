@@ -232,6 +232,15 @@ impl refusal::Surface for Spoken<'_> {
                 }
                 Some((Value::Object(arguments), None))
             }
+            // the arguments as sent, `expand` beside them
+            Way::Whole { account } => {
+                let mut arguments = called?.arguments;
+                if let Some(account) = account {
+                    arguments.insert("account".into(), json!(account));
+                }
+                arguments.insert("expand".into(), json!(true));
+                Some((Value::Object(arguments), None))
+            }
             Way::Search(request) => Some((serde_json::to_value(request).ok()?, other("search"))),
             // the index where no names are asked: `{}`
             Way::Describe { names } => Some((
@@ -263,6 +272,17 @@ impl refusal::Surface for Spoken<'_> {
                 }
                 Some((request, other("refresh_plan")))
             }
+            Way::RefreshAll {
+                account,
+                realm,
+                league,
+            } => Some((
+                json!({
+                    "account": account, "realm": realm.as_str(), "league": league,
+                    "selection": { "tabs": "all" },
+                }),
+                other("refresh_plan"),
+            )),
             // apply_plan takes the plan refresh_plan returns, never a
             // scope it compiles: no request here applies one by its league
             Way::RefreshApply { .. } => None,
@@ -285,12 +305,32 @@ impl refusal::Surface for Spoken<'_> {
                 account,
                 realm,
                 league,
-            } => Some((
-                json!({
-                    "account": account, "realm": realm.as_str(), "league": league, "expand": true,
-                }),
-                other("price_status"),
-            )),
+                expand,
+            } => {
+                let mut request =
+                    json!({ "account": account, "realm": realm.as_str(), "league": league });
+                if *expand {
+                    request["expand"] = json!(true);
+                }
+                Some((request, other("price_status")))
+            }
+            Way::PriceList {
+                account,
+                realm,
+                league,
+                only,
+                expand,
+            } => {
+                let mut request =
+                    json!({ "account": account, "realm": realm.as_str(), "league": league });
+                if let Some((word, value)) = only.as_ref().map(refusal::Only::word) {
+                    request[word] = json!(value);
+                }
+                if *expand {
+                    request["expand"] = json!(true);
+                }
+                Some((request, other("price_list")))
+            }
             // a receipt's undo: the write tool's own arguments, the
             // amount and currency only where the type carries a price,
             // the revision only where it names one (a create names none)
@@ -359,6 +399,46 @@ impl refusal::Surface for Spoken<'_> {
             // this server neither waits on a job nor starts a daemon: a job
             // recorded unfinished is resumed by the person's act (`next`)
             Way::Result { wait: true, .. } => None,
+            Way::Job { id } => Some((json!({ "id": id }), other("job_status"))),
+            // no tool restores a backup
+            Way::StoreRestore { .. } => None,
+            Way::Jobs => Some((json!({}), other("list_jobs"))),
+            Way::Daemon => Some((json!({}), other("daemon_status"))),
+            Way::Characters {
+                account,
+                realm,
+                league,
+            } => {
+                let mut request = json!({ "account": account });
+                if let Some(realm) = realm {
+                    request["realm"] = json!(realm.as_str());
+                }
+                if let Some(league) = league {
+                    request["league"] = json!(league);
+                }
+                Some((request, other("characters")))
+            }
+            Way::Events {
+                account,
+                hours,
+                limit,
+                summary,
+                expand,
+            } => {
+                let mut request = json!({ "account": account });
+                if let Some(hours) = hours {
+                    request["hours"] = json!(hours);
+                }
+                if let Some(limit) = limit {
+                    request["limit"] = json!(limit);
+                }
+                for (word, set) in [("summary", summary), ("expand", expand)] {
+                    if *set {
+                        request[word] = json!(true);
+                    }
+                }
+                Some((request, other("item_events")))
+            }
             Way::Accounts => Some((json!({}), other("accounts"))),
             Way::PolicyShow { account, expand } => {
                 let mut request = json!({ "account": account });
@@ -368,8 +448,12 @@ impl refusal::Surface for Spoken<'_> {
                 Some((request, other("sync_policy")))
             }
             Way::Currencies => Some((json!({}), other("reference_currency"))),
-            Way::RefusedBodies { account } => {
-                Some((json!({ "account": account }), other("store_refused")))
+            Way::RefusedBodies { account, limit } => {
+                let mut request = json!({ "account": account });
+                if let Some(limit) = limit {
+                    request["limit"] = json!(limit);
+                }
+                Some((request, other("store_refused")))
             }
             // the saved search's ways as its three tools' arguments, and
             // a run as `search`'s `saved`

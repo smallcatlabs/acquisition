@@ -169,7 +169,7 @@ Currency    CurrencyStash      3  <age> ago                 cur1
   Old 1     PremiumStash       2  <age> ago    fold         old1
   Old 2     QuadStash          2  <age> ago    fold         old2
   (unnamed) UniqueStash        2  <age> ago    uniq         u001
-next: `acq tabs --account ExileTester --realm pc --league Standard --expand` lists all 15; `acq search --account ExileTester --realm pc league=Standard --count tab` counts what a query matches by tab
+next: `acq --account ExileTester tabs --league=Standard --expand` lists all 15; `acq search --account ExileTester --realm pc league=Standard --count tab` counts what a query matches by tab
 
 $ acq search --count league
 # holds "count   league · 1 value"

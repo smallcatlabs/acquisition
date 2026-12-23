@@ -11,7 +11,9 @@ use acquisition_protocol::realm::Realm;
 use acquisition_search::answer::{Asked, QueryInput};
 use acquisition_search::{Holder, SearchError};
 use acquisition_store::{Annotations, Provenance, SavedQuery, Selector, Store};
+use acquisition_verbs::frontend::Act;
 use acquisition_verbs::leagues::PolicyRead;
+use acquisition_verbs::onward::{self, Offered};
 use acquisition_verbs::receipt;
 use acquisition_verbs::refusal::Arguments;
 use acquisition_verbs::saved::{self, Set};
@@ -29,6 +31,9 @@ use crate::told::{
     refusing, settled, told,
 };
 
+/// How this server spells an answer's ways on: as its tools' requests.
+const SPOKEN: Spoken = Spoken { named: "account" };
+
 /// The server: one frontend for its lifetime (C46), an agent's door
 /// (C13), the account resolved per call.
 pub(crate) struct AcqMcp {
@@ -41,11 +46,6 @@ impl AcqMcp {
     /// C121: the account a call's selector names.
     fn account(&self, selector: Option<&str>) -> Result<Account, Fault> {
         self.frontend.account(selector)
-    }
-
-    /// The selected account's facts, as the CLI's store verbs open them.
-    fn facts(&self, selector: Option<&str>) -> Result<Store, Fault> {
-        self.account(selector)?.facts()
     }
 
     /// The selected account, its facts and its intent file, as `acq
@@ -163,7 +163,11 @@ impl AcqMcp {
     fn accounts(&self, Parameters(p): Parameters<Args<AccountsParams>>) -> Told {
         answer(|| {
             let expand = p.parse()?.expand.unwrap_or(false);
-            Ok(self.frontend.accounts()?.bounded(expand))
+            let listed = self.frontend.accounts()?.bounded(expand);
+            let ways = onward::accounts(&listed);
+            let none = listed.accounts.is_empty();
+            Ok(Offered::with(listed, ways, &SPOKEN)
+                .next(none.then(|| self.frontend.act(Act::LogIn))))
         })
     }
 
@@ -194,7 +198,10 @@ impl AcqMcp {
                 acquisition_store::now(),
             )?;
             let policy = PolicyRead::of_account(&account);
-            Ok(Held::of(listed, holdings, &policy, realm, league, expand))
+            let held = Held::of(listed, holdings, &policy, realm, league, expand);
+            let selector = account.selector();
+            let ways = onward::tabs(&held.answer, &held.leagues_held, selector, realm, league);
+            Ok(Offered::with(held, ways, &SPOKEN))
         })
     }
 
@@ -205,16 +212,19 @@ impl AcqMcp {
         answer(|| {
             let p = p.parse()?;
             let realm = realm_param(p.realm.as_deref())?;
-            let store = self.facts(p.account.as_deref())?;
+            let account = self.account(p.account.as_deref())?;
+            let store = account.facts()?;
             let realm = realm.map(Realm::as_str);
-            Ok(acquisition_verbs::Characters::of(
+            let listed = acquisition_verbs::Characters::of(
                 realm,
                 p.league.as_deref(),
                 store.characters(realm, p.league.as_deref())?,
                 p.limit,
                 p.expand.unwrap_or(false),
                 acquisition_store::now(),
-            ))
+            );
+            let ways = onward::characters(&listed, account.selector());
+            Ok(Offered::with(listed, ways, &SPOKEN))
         })
     }
 
@@ -381,7 +391,12 @@ impl AcqMcp {
         description = "Store file path, size, and row counts (no daemon), and `facts`: how old the facts are over every realm and league, the oldest and newest fetch with their locations; `describe` with names [\"store\"] says what each count counts."
     )]
     fn store_status(&self, Parameters(p): Parameters<Args<StoreParams>>) -> Told {
-        answer(|| self.facts(p.parse()?.account.as_deref())?.status())
+        answer(|| {
+            let account = self.account(p.parse()?.account.as_deref())?;
+            let status = account.facts()?.status()?;
+            let ways = onward::store_status(&status, account.selector());
+            Ok(Offered::with(status, ways, &SPOKEN))
+        })
     }
 
     #[tool(
@@ -391,7 +406,8 @@ impl AcqMcp {
         use acquisition_verbs::events::{EventSummary, Events};
         answer(|| -> Result<Value> {
             let p = p.parse()?;
-            let store = self.facts(p.account.as_deref())?;
+            let account = self.account(p.account.as_deref())?;
+            let store = account.facts()?;
             let now = acquisition_store::now();
             let events = Events::read(
                 &store,
@@ -400,12 +416,10 @@ impl AcqMcp {
                 p.limit,
             )?;
             Ok(if p.summary.unwrap_or(false) {
-                serde_json::to_value(EventSummary::read(
-                    &store,
-                    &events,
-                    p.expand.unwrap_or(false),
-                    now,
-                )?)?
+                let expand = p.expand.unwrap_or(false);
+                let listed = EventSummary::read(&store, &events, expand, now)?;
+                let ways = onward::event_summary(&listed, account.selector());
+                serde_json::to_value(Offered::with(listed, ways, &SPOKEN))?
             } else {
                 serde_json::to_value(events)?
             })
@@ -426,7 +440,11 @@ impl AcqMcp {
                 Some(id) => {
                     serde_json::to_value(RefusedBodies::one(&store, id, now, account.selector())?)?
                 }
-                None => serde_json::to_value(RefusedBodies::read(&store, p.limit, now)?)?,
+                None => {
+                    let listed = RefusedBodies::read(&store, p.limit, now)?;
+                    let ways = onward::refused_bodies(&listed, account.selector());
+                    serde_json::to_value(Offered::with(listed, ways, &SPOKEN))?
+                }
             })
         })
     }
@@ -439,9 +457,10 @@ impl AcqMcp {
     fn sync_policy(&self, Parameters(p): Parameters<Args<PolicyShowParams>>) -> Told {
         answer(|| {
             let p = p.parse()?;
-            Ok(self
-                .account(p.account.as_deref())?
-                .policy_shown(p.expand.unwrap_or(false))?)
+            let account = self.account(p.account.as_deref())?;
+            let shown = account.policy_shown(p.expand.unwrap_or(false))?;
+            let ways = onward::policy_shown(&shown, account.selector());
+            Ok(Offered::with(shown, ways, &SPOKEN))
         })
     }
 
@@ -457,9 +476,10 @@ impl AcqMcp {
                 )
                 .into());
             }
-            Ok(self
-                .account(p.account.as_deref())?
-                .league_list(p.expand.unwrap_or(false))?)
+            let account = self.account(p.account.as_deref())?;
+            let shown = account.league_list(p.expand.unwrap_or(false))?;
+            let ways = onward::league_list_shown(&shown, account.selector());
+            Ok(Offered::with(shown, ways, &SPOKEN))
         })
     }
 
@@ -483,7 +503,7 @@ impl AcqMcp {
             Ok(written)
         })();
         match written {
-            Ok(w) => told(&receipt::policy(&w, &Spoken { named: "account" })),
+            Ok(w) => told(&receipt::policy(&w, &SPOKEN)),
             Err(e) => failed(e),
         }
     }
@@ -499,7 +519,7 @@ impl AcqMcp {
                 .clear_policy(Expect::Exactly(p.if_revision))
         })();
         match cleared {
-            Ok(c) => told(&receipt::policy_cleared(&c, &Spoken { named: "account" })),
+            Ok(c) => told(&receipt::policy_cleared(&c, &SPOKEN)),
             Err(e) => failed(e),
         }
     }
@@ -519,14 +539,21 @@ impl AcqMcp {
                     None => Asks::Policy,
                 };
                 let (realm, league) = opened.account.place(realm, p.league.as_deref(), &asks)?;
-                Ok(match &p.selection {
+                let planned = match &p.selection {
                     Some(selection) => {
                         opened
                             .plan_selection(realm, &league, selection, max_requests)
                             .await?
                     }
                     None => opened.plan(realm, &league, max_requests).await?,
-                })
+                };
+                let ways = onward::planned(
+                    &planned.plan,
+                    &planned.notes,
+                    Some(opened.account.selector()),
+                    onward::PlanFrom::Compiled,
+                );
+                Ok(Offered::with(planned, ways, &SPOKEN))
             }
             .await,
         )
@@ -542,6 +569,8 @@ impl AcqMcp {
                 let mut opened = self.account(p.account.as_deref())?.open()?;
                 let plan = acquisition_verbs::refresh::read_plan(&p.plan)?.plan;
                 let answer = opened.apply(&plan, &mut None).await?;
+                let ways = onward::apply_answered(&plan, &answer, opened.account.selector());
+                let answer = Offered::with(answer, ways, &SPOKEN);
                 Ok(At {
                     answer,
                     realm: plan.realm,
@@ -577,14 +606,16 @@ impl AcqMcp {
             let (realm, league) = account.place(realm, p.league.as_deref(), &Asks::League)?;
             let r = acquisition_plan::pricing::report(store, intent, realm, &league)?
                 .status(expand, acquisition_store::now());
-            // its ways on, as this server's requests
-            let ways = acquisition_verbs::ways::price_status(&r, account.selector());
             let held = Held::read(r, store, intent, realm, &league, expand)?;
-            Ok(acquisition_verbs::ways::Offered::with(
-                held,
-                ways,
-                &Spoken { named: "account" },
-            ))
+            // its ways on, as this server's requests
+            let ways = onward::price_status(
+                &held.answer,
+                &held.leagues_held,
+                account.selector(),
+                onward::covers(intent, realm, &league),
+                expand,
+            );
+            Ok(Offered::with(held, ways, &SPOKEN))
         })())
     }
 
@@ -604,7 +635,7 @@ impl AcqMcp {
             Ok(opened) => opened,
             Err(refusal) => return Ok(*refusal),
         };
-        priced(acquisition_plan::pricing::list(
+        let listed = acquisition_plan::pricing::list(
             &store,
             &intent,
             realm,
@@ -619,7 +650,11 @@ impl AcqMcp {
                 expand: p.expand.unwrap_or(false),
             },
             &account,
-        ))
+        );
+        priced(listed.map(|view| {
+            let ways = onward::price_listed(&view, &account);
+            Offered::with(view, ways, &SPOKEN)
+        }))
     }
 
     #[tool(
@@ -638,7 +673,7 @@ impl AcqMcp {
             Ok(opened) => opened,
             Err(refusal) => return Ok(*refusal),
         };
-        priced(acquisition_plan::pricing::show(
+        let shown = acquisition_plan::pricing::show(
             &store,
             &intent,
             &p.target,
@@ -649,7 +684,11 @@ impl AcqMcp {
                 expand: p.expand.unwrap_or(false),
             },
             &account,
-        ))
+        );
+        priced(shown.map(|view| {
+            let ways = onward::price_shown(&view, &account);
+            Offered::with(view, ways, &SPOKEN)
+        }))
     }
 
     #[tool(
@@ -673,6 +712,7 @@ impl AcqMcp {
             Ok(place) => place,
             Err(e) => return priced::<()>(Err(e)),
         };
+        let selector = opened.account.selector().clone();
         let (store, intent, league) = (opened.facts, opened.intent, league.as_str());
         let rendered = acquisition_plan::pricing::shop_render(
             &store,
@@ -691,11 +731,15 @@ impl AcqMcp {
         match p.page {
             Some(n) => priced(rendered.and_then(|r| {
                 let page = acquisition_plan::pricing::shop_page_answer(&r, n)?;
-                Held::read(page, &store, &intent, realm, league, expand)
+                let held = Held::read(page, &store, &intent, realm, league, expand)?;
+                let ways = onward::shop(&r, &held.leagues_held, &selector);
+                Ok(Offered::with(held, ways, &SPOKEN))
             })),
-            None => {
-                priced(rendered.and_then(|r| Held::read(r, &store, &intent, realm, league, expand)))
-            }
+            None => priced(rendered.and_then(|r| {
+                let held = Held::read(r, &store, &intent, realm, league, expand)?;
+                let ways = onward::shop(&held.answer, &held.leagues_held, &selector);
+                Ok(Offered::with(held, ways, &SPOKEN))
+            })),
         }
     }
 
@@ -740,11 +784,7 @@ impl AcqMcp {
             &selector,
         );
         match written {
-            Ok(r) => told(&receipt::price_set(
-                &r,
-                &selector,
-                &Spoken { named: "account" },
-            )),
+            Ok(r) => told(&receipt::price_set(&r, &selector, &SPOKEN)),
             Err(e) => priced::<()>(Err(e)),
         }
     }
@@ -783,11 +823,7 @@ impl AcqMcp {
             &selector,
         );
         match written {
-            Ok(w) => told(&receipt::price_clear(
-                &w,
-                &selector,
-                &Spoken { named: "account" },
-            )),
+            Ok(w) => told(&receipt::price_clear(&w, &selector, &SPOKEN)),
             Err(e) => priced::<()>(Err(e)),
         }
     }
@@ -803,11 +839,11 @@ impl AcqMcp {
             Err(refusal) => return Ok(*refusal),
         };
         let Some(id_or_name) = p.saved else {
-            return settled(saved::list(
-                &self.frontend,
-                p.limit,
-                p.expand.unwrap_or(false),
-            ));
+            let listed = saved::list(&self.frontend, p.limit, p.expand.unwrap_or(false));
+            return settled(listed.map(|listed| {
+                let ways = onward::saved_searches(&listed);
+                Offered::with(listed, ways, &SPOKEN)
+            }));
         };
         // a row is never a list (C53): the bound of one has nowhere to
         // stand beside it
@@ -823,7 +859,10 @@ impl AcqMcp {
                 .into(),
             );
         }
-        settled(saved::show(&self.frontend, &id_or_name))
+        settled(saved::show(&self.frontend, &id_or_name).map(|row| {
+            let ways = onward::saved_search(&row, None);
+            Offered::with(row, ways, &SPOKEN)
+        }))
     }
 
     #[tool(
@@ -858,8 +897,12 @@ impl AcqMcp {
             realm: p.realm,
             membership: p.membership,
         };
-        match saved::set(&self.frontend, p.account.as_deref(), &set, &mut saved::mint) {
-            Ok(written) => told(&receipt::saved(&written, &Spoken { named: "account" })),
+        let account = p.account.as_deref();
+        match saved::set(&self.frontend, account, &set, &mut saved::mint) {
+            Ok(written) => {
+                let account = account.map(acquisition_store::Selector::typed);
+                told(&receipt::saved(&written, account.as_ref(), &SPOKEN))
+            }
             Err(e) => failed(e),
         }
     }
@@ -874,7 +917,7 @@ impl AcqMcp {
         };
         // a clear is no create: the revision named, exactly
         match saved::clear(&self.frontend, &p.id, Expect::Exactly(p.if_revision)) {
-            Ok(written) => told(&receipt::saved(&written, &Spoken { named: "account" })),
+            Ok(written) => told(&receipt::saved(&written, None, &SPOKEN)),
             Err(e) => failed(e),
         }
     }
@@ -909,7 +952,11 @@ impl AcqMcp {
                     account.as_deref(),
                 )
                 .await?;
-                Ok(json!({ "job_id": id }))
+                Ok(Offered::with(
+                    json!({ "job_id": id }),
+                    onward::submitted(id),
+                    &SPOKEN,
+                ))
             }
             .await,
         )
@@ -930,7 +977,15 @@ impl AcqMcp {
             Ok(read) => read,
             Err(e) => return failed(e),
         };
-        settled(async { Ok(self.frontend.jobs(state, expand).await?) }.await)
+        settled(
+            async {
+                let jobs = self.frontend.jobs(state, expand).await?;
+                let ways = onward::jobs(&jobs);
+                let next = onward::jobs_act(&jobs).map(|act| self.frontend.act(act));
+                Ok(Offered::with(jobs, ways, &SPOKEN).next(next))
+            }
+            .await,
+        )
     }
 
     #[tool(
@@ -953,8 +1008,7 @@ impl AcqMcp {
             Err(refusal) => return Ok(*refusal),
         };
         // C165 and C143: a failure's way on as this server's tool calls
-        let spoken = Spoken { named: "account" };
-        settled(async { Ok(self.frontend.result(p.id).await?.offered(&spoken)) }.await)
+        settled(async { Ok(self.frontend.result(p.id).await?.offered(&SPOKEN)) }.await)
     }
 
     #[tool(description = "Cancel a waiting or running job; cascades to its descendants.")]
@@ -963,7 +1017,13 @@ impl AcqMcp {
             Ok(p) => p,
             Err(refusal) => return Ok(*refusal),
         };
-        settled(async { Ok(self.frontend.cancel(p.id).await?) }.await)
+        settled(
+            async {
+                let asked = self.frontend.cancel(p.id).await?;
+                Ok(Offered::with(asked, onward::cancelled(p.id), &SPOKEN))
+            }
+            .await,
+        )
     }
 
     #[tool(
@@ -973,7 +1033,15 @@ impl AcqMcp {
         if let Err(refusal) = p.read() {
             return Ok(*refusal);
         }
-        settled(async { Ok(self.frontend.daemon().await?) }.await)
+        settled(
+            async {
+                let report = self.frontend.daemon().await?;
+                let next = onward::daemon_act(&report).map(|act| self.frontend.act(act));
+                let ways = onward::daemon_ways(&report);
+                Ok(Offered::with(report, ways, &SPOKEN).next(next))
+            }
+            .await,
+        )
     }
 }
 

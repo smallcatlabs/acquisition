@@ -26,7 +26,7 @@ use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 pub use shared::*;
 
@@ -491,13 +491,17 @@ fn spoken_under(server: &Value, cli: &Value, path: &str, payload: bool) -> Optio
             .zip(c)
             .enumerate()
             .find_map(|(i, (s, c))| spoken_under(s, c, &format!("{path}[{i}]"), payload)),
-        (Value::Object(s), Value::Object(c))
-            if s.keys().collect::<Vec<_>>() == c.keys().collect::<Vec<_>>() =>
-        {
+        (Value::Object(s), Value::Object(c)) if shape(s) == shape(c) => {
+            let none = Value::Null;
+            let offers = |v: &Map<String, Value>| v.get("offers").unwrap_or(&none).clone();
+            let differ = offered_otherwise(&offers(s), &offers(c), &format!("{path}.offers"));
+            if !payload && differ.is_some() {
+                return differ;
+            }
             s.iter().find_map(|(k, v)| {
                 let here = format!("{path}.{k}");
                 if k == "offers" {
-                    return offered_otherwise(v, &c[k], &here);
+                    return None;
                 }
                 let under = payload || PAYLOAD.contains(&k.as_str());
                 spoken_under(v, &c[k], &here, under)
@@ -507,11 +511,25 @@ fn spoken_under(server: &Value, cli: &Value, path: &str, payload: bool) -> Optio
     }
 }
 
-/// Offers on two surfaces: as many, each saying the same.
+/// An object's keys in order, its `offers` apart: one surface may have
+/// none where the other has some it alone sends ([`offered_otherwise`]).
+fn shape(object: &Map<String, Value>) -> Vec<&String> {
+    object.keys().filter(|k| *k != "offers").collect()
+}
+
+/// Offers on two surfaces: as many, each saying the same; the terminal's
+/// apply of a plan apart, which this server takes the plan itself for and
+/// offers no request for.
 fn offered_otherwise(server: &Value, cli: &Value, path: &str) -> Option<String> {
     let says = |v: &Value| -> Vec<Value> {
         v.as_array()
-            .map(|offers| offers.iter().map(|o| o["says"].clone()).collect())
+            .map(|offers| {
+                offers
+                    .iter()
+                    .filter(|o| !o["request"].to_string().contains("refresh --apply"))
+                    .map(|o| o["says"].clone())
+                    .collect()
+            })
             .unwrap_or_default()
     };
     (says(server) != says(cli)).then(|| format!("{path}: {server} does not say {cli}"))

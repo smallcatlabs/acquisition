@@ -23,7 +23,8 @@
 //!   write a conflict refused re-aimed at the revision it names now
 //!   ([`Retry`]), the leagues a policy covers (`Fault::NotCovered`), the
 //!   plan compiled again where the policy moved under one
-//!   (`Fault::Replan`) —
+//!   (`Fault::Replan`) or the one handed over does not read
+//!   (`Fault::UnreadPlan`) —
 //!   never by reading scope again; the surface spells it
 //!   ([`Surface::request`]).
 //! - `readings`: how what was typed could be read, payload on every
@@ -65,6 +66,11 @@ pub enum Way {
         realm: Option<Realm>,
         league: Option<String>,
     },
+    /// This request with every row listed (C238, a next step has one
+    /// home): what an answer that left some out offers, its account named
+    /// where the request takes one. Every other word of the request
+    /// stands, its filters among them.
+    Whole { account: Option<Selector> },
     /// A search, as the search tool and `acq search --request` read one.
     Search(Box<Request>),
     /// The language described, asked with `names`: none for the index.
@@ -83,6 +89,13 @@ pub enum Way {
         realm: Realm,
         league: String,
         max_requests: Option<NonZeroU64>,
+    },
+    /// Every tab of one league selected for a refresh, its listing
+    /// fetched first, whatever the sync policy covers.
+    RefreshAll {
+        account: Selector,
+        realm: Realm,
+        league: String,
     },
     /// The refresh of one league applied: its stored policy compiled now,
     /// cut to `max_requests` where it carries one, or with `plan` the
@@ -105,11 +118,21 @@ pub enum Way {
         realm: Option<Realm>,
         league: Option<String>,
     },
-    /// One league's pricing state, every row listed.
+    /// One league's pricing state; every row listed under `expand`.
     PriceStatus {
         account: Selector,
         realm: Realm,
         league: String,
+        expand: bool,
+    },
+    /// One league's priced items, cut to what `only` names; every one
+    /// under `expand`.
+    PriceList {
+        account: Selector,
+        realm: Realm,
+        league: String,
+        only: Option<Only>,
+        expand: bool,
     },
     /// A price written on one target, as `price set` takes it: the `type`
     /// word, its amount and currency where it has a price, and the
@@ -154,6 +177,31 @@ pub enum Way {
     /// run it. A surface that neither waits nor starts a daemon sends
     /// none for it ([`Surface::request`]).
     Result { id: u64, wait: bool },
+    /// One job's state.
+    Job { id: u64 },
+    /// The backup at `dir` put back, where the store lacks it.
+    StoreRestore { account: Selector, dir: String },
+    /// The jobs, open and ended.
+    Jobs,
+    /// The daemon of this world as it stands.
+    Daemon,
+    /// The characters the store holds, of one realm and league where they
+    /// are named.
+    Characters {
+        account: Selector,
+        realm: Option<Realm>,
+        league: Option<String>,
+    },
+    /// The item events of the last `hours`, at most `limit`, each the
+    /// verb's own where none; under `summary` counted by location, every
+    /// one with `expand`.
+    Events {
+        account: Selector,
+        hours: Option<f64>,
+        limit: Option<usize>,
+        summary: bool,
+        expand: bool,
+    },
     /// The accounts this machine has logged into, as the index lists them:
     /// what a name no listed account has is checked against.
     Accounts,
@@ -163,8 +211,12 @@ pub enum Way {
     PolicyShow { account: Selector, expand: bool },
     /// The currency table this build ships, every word listed.
     Currencies,
-    /// The bodies the store refused as malformed, listed with their ids.
-    RefusedBodies { account: Selector },
+    /// The bodies the store refused as malformed, listed with their ids,
+    /// at most `limit` where one is named.
+    RefusedBodies {
+        account: Selector,
+        limit: Option<usize>,
+    },
     /// The saved searches listed, each with its id; every one under
     /// `expand`.
     SavedSearches { expand: bool },
@@ -180,6 +232,29 @@ pub enum Way {
     SavedSearchSet(Box<crate::saved::Set>),
     /// One saved search cleared at `if_revision`. A receipt's undo.
     SavedSearchClear { id: String, if_revision: i64 },
+}
+
+/// What a price list is cut to, one selector of its request.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Only {
+    /// The items in one container.
+    In(String),
+    Relation(acquisition_plan::listing::Relation),
+    /// The items one side decides, or none does.
+    Effective(&'static str),
+    GameText(acquisition_plan::listing::GameText),
+}
+
+impl Only {
+    /// The request's own word for the selector, and its value.
+    pub fn word(&self) -> (&'static str, &str) {
+        match self {
+            Only::In(target) => ("in", target),
+            Only::Relation(relation) => ("relation", relation.as_str()),
+            Only::Effective(side) => ("effective", side),
+            Only::GameText(text) => ("game_text", text.as_str()),
+        }
+    }
 }
 
 /// What a surface adds to the one shape: its words, the remedy in its
@@ -497,9 +572,16 @@ fn ways_over(
             || policy(username, selector),
         ));
     }
-    // a plan whose policy moved: the plan compiled again, as the account
-    // and in the scope it was applied in
+    // a plan whose policy moved, or that is no envelope this build reads:
+    // the plan compiled again, as the account and in the scope it names
     if let Fault::Replan {
+        selector,
+        realm,
+        league,
+        max_requests,
+        ..
+    }
+    | Fault::UnreadPlan {
         selector,
         realm,
         league,
@@ -709,6 +791,7 @@ fn finding(m: &Missing, doc: &mut Map<String, Value>) -> Vec<(Way, String)> {
                 account: m.account.clone(),
                 realm,
                 league: league.clone(),
+                expand: true,
             },
             format!(
                 "the pricing state of {realm} {league}, every row listed: {target}'s own row, at revision {revision}, among them"

@@ -8,18 +8,22 @@
 //! counted, with the flag that lists them.
 
 use acquisition_verbs::leagues::{HeldLeague, PolicyState};
+use acquisition_verbs::onward::{self, Offered, Offers};
+use acquisition_verbs::refusal::Way;
 use acquisition_verbs::{LeagueListShown, LeaguesHeld};
 use anyhow::Result;
 
 use crate::run::Ctx;
+use crate::terminal::Terminal;
 use acquisition_search::words::plural;
 
-/// The rest a bounded list left out, and the flag that lists them.
-fn more(left_out: usize) -> String {
-    if left_out == 0 {
-        String::new()
-    } else {
-        format!(" … and {left_out} more: `--expand` lists them")
+/// The rest a bounded list left out, and `every`, the answer's own command
+/// that lists them, where it offers one.
+fn more(left_out: usize, every: Option<&str>) -> String {
+    match (left_out, every) {
+        (0, _) => String::new(),
+        (n, Some(every)) => format!(" … and {n} more: `{every}` lists them"),
+        (n, None) => format!(" … and {n} more"),
     }
 }
 
@@ -48,7 +52,7 @@ fn coverage(policy: PolicyState, named: bool) -> &'static str {
 
 /// The `leagues:` line: the league the answer read, then every other
 /// league the realm holds on disk with its counts and the policy's word.
-pub(crate) fn held_line(h: &LeaguesHeld) -> String {
+pub(crate) fn held_line(h: &LeaguesHeld, every: Option<&str>) -> String {
     let read = h.league.as_deref().unwrap_or("");
     let others: Vec<String> = h
         .leagues
@@ -71,7 +75,7 @@ pub(crate) fn held_line(h: &LeaguesHeld) -> String {
     format!(
         "leagues: {read} (this); also held: {}{}\n",
         others.join(", "),
-        more(h.left_out)
+        more(h.left_out, every)
     )
 }
 
@@ -90,7 +94,7 @@ fn policy_held_league(h: &LeaguesHeld, l: &HeldLeague) -> String {
 
 /// `policy show`'s `held:` line: each realm the store holds, its leagues
 /// with the policy's word on each.
-pub(crate) fn policy_held_line(held: &[LeaguesHeld]) -> String {
+pub(crate) fn policy_held_line(held: &[LeaguesHeld], every: Option<&str>) -> String {
     if held.is_empty() {
         return "held: no tabs or characters on disk in any realm\n".into();
     }
@@ -102,7 +106,7 @@ pub(crate) fn policy_held_line(held: &[LeaguesHeld]) -> String {
                 "{} {}{}",
                 h.realm.as_str(),
                 leagues.join(", "),
-                more(h.left_out)
+                more(h.left_out, every)
             )
         })
         .collect();
@@ -112,10 +116,11 @@ pub(crate) fn policy_held_line(held: &[LeaguesHeld]) -> String {
 /// `acq leagues --stored`'s text: the list's age, then each league, the
 /// newest start first, with its realm, when it started, the policy's word
 /// and what the store holds of it, "on disk" said once; the fetch it
-/// names where the list holds none is `acq leagues` as `account`, a job
-/// that needs one.
-pub(crate) fn list_text(l: &LeagueListShown, account: &str) -> String {
-    let fetch = format!("acq leagues {}", crate::price_cmd::write_flags(account));
+/// names where the list holds none is the document's offer.
+pub(crate) fn list_text(l: &LeagueListShown, offers: &Offers) -> String {
+    let fetch = offers
+        .line(|way| matches!(way, Way::Submit { .. }))
+        .unwrap_or_default();
     if l.fetched_at.is_none() {
         return format!("no league list on record; `{fetch}` fetches it\n");
     }
@@ -159,7 +164,7 @@ pub(crate) fn list_text(l: &LeagueListShown, account: &str) -> String {
         "league list fetched {}: {}{}\n",
         l.fetched_at_age,
         leagues.join(", "),
-        more(l.left_out)
+        more(l.left_out, offers.whole())
     )
 }
 
@@ -167,10 +172,12 @@ pub(crate) fn list_text(l: &LeagueListShown, account: &str) -> String {
 pub fn stored(cx: &Ctx, expand: bool, json: bool) -> Result<()> {
     let account = cx.account()?;
     let shown = account.league_list(expand)?;
+    let ways = onward::league_list_shown(&shown, account.selector());
+    let shown = Offered::with(shown, ways, &Terminal::this_command());
     if json {
         println!("{}", serde_json::to_string_pretty(&shown)?);
     } else {
-        print!("{}", list_text(&shown, account.selector()));
+        print!("{}", list_text(&shown.answer, &shown.offers));
     }
     Ok(())
 }

@@ -348,7 +348,7 @@
   "kind": "not_found",
   "offers": [
     {
-      "request": "PriceStatus { account: \"Alice#1234\", realm: Pc, league: \"New\" }",
+      "request": "PriceStatus { account: \"Alice#1234\", realm: Pc, league: \"New\", expand: true }",
       "says": "the pricing state of pc New, every row listed: item/gone's own row, at revision 1, among them",
       "tool": "price_status"
     },

@@ -12,6 +12,7 @@ use acquisition_protocol::job::{JobInfo, JobTimes, Outcome};
 use acquisition_protocol::protocol::ListState;
 use acquisition_protocol::realm::Realm;
 use acquisition_verbs::jobs::{job_info, result_live};
+use acquisition_verbs::onward::{self, Offered};
 use acquisition_verbs::words::times_said;
 use acquisition_verbs::{
     At, Fault, Job, JobCounts, JobResult, Jobs, Listed, PersistedJobs, Progress,
@@ -22,12 +23,31 @@ use crate::run::{Ctx, attach};
 use crate::terminal::{AlreadyReported, Terminal};
 use acquisition_search::words::plural;
 
+/// The job list with its ways on, as this terminal sends them: every job
+/// where some are left out, and with no daemon the person's act that
+/// starts one.
+pub(crate) fn offered_jobs(cx: &Ctx, jobs: Jobs) -> Offered<Jobs> {
+    let ways = onward::jobs(&jobs);
+    let next = onward::jobs_act(&jobs).map(|act| cx.frontend.act(act));
+    Offered::with(jobs, ways, &Terminal::this_command()).next(next)
+}
+
+/// ` (`every`)`, the command that lists what a text says it left out.
+fn listed_by(every: Option<&str>) -> String {
+    every
+        .map(|every| format!(" (`{every}`)"))
+        .unwrap_or_default()
+}
+
 /// The persisted queue as text (C45): what `jobs` says with no daemon —
 /// the same table as the live list,
 /// without ETAs, under a line that says how old the picture is and what
 /// restores it. `persisted` is [`Jobs::Absent`]'s, none where this world
 /// has no queue yet.
-pub(crate) fn persisted_queue_text(persisted: Option<&PersistedJobs>) -> Result<String> {
+pub(crate) fn persisted_queue_text(
+    persisted: Option<&PersistedJobs>,
+    every: Option<&str>,
+) -> Result<String> {
     let spawns = "a job command or `acq auth` starts one";
     Ok(match persisted {
         None => format!("daemon is not running; no queue on disk ({spawns})\n"),
@@ -52,8 +72,9 @@ pub(crate) fn persisted_queue_text(persisted: Option<&PersistedJobs>) -> Result<
             );
             if p.left_out > 0 {
                 text.push_str(&format!(
-                    "{} more waiting or recorded running on disk not listed (`acq jobs --all`)\n",
-                    p.left_out
+                    "{} more waiting or recorded running on disk not listed{}\n",
+                    p.left_out,
+                    listed_by(every)
                 ));
             }
             text
@@ -117,10 +138,11 @@ pub(crate) async fn watch_jobs(cx: &Ctx, json: bool, view: ListState, all: bool)
     // ten finished beside the counts of every job, every one under
     // `--all` (C53, C166)
     let print_snapshot = |listed: Listed| -> Result<()> {
+        let jobs = offered_jobs(cx, Jobs::Live(listed));
         if json {
-            println!("{}", serde_json::to_string_pretty(&Jobs::Live(listed))?);
-        } else {
-            print!("{}", jobs_text(&listed));
+            println!("{}", serde_json::to_string_pretty(&jobs)?);
+        } else if let Jobs::Live(listed) = &jobs.answer {
+            print!("{}", jobs_text(listed, jobs.offers.whole()));
         }
         Ok(())
     };
@@ -417,8 +439,8 @@ fn latest_said(times: &JobTimes) -> String {
 /// `jobs` as text, a function of its document (C53, C149): the rows,
 /// the counts by state read from the document, and what it left out —
 /// the earliest open and finished past the newest ten of each — with
-/// `--all`, which lists every one.
-pub(crate) fn jobs_text(listed: &Listed) -> String {
+/// `every`, the document's offer that lists them.
+pub(crate) fn jobs_text(listed: &Listed, every: Option<&str>) -> String {
     let mut out = String::new();
     if !listed.rows.is_empty() {
         out.push_str(&rows_text(&listed.rows));
@@ -426,14 +448,16 @@ pub(crate) fn jobs_text(listed: &Listed) -> String {
     out.push_str(&summary_text(&listed.counts, Counted::Live));
     if listed.open_left_out > 0 {
         out.push_str(&format!(
-            "{} earlier open jobs not listed (`acq jobs --all`)\n",
-            listed.open_left_out
+            "{} earlier open jobs not listed{}\n",
+            listed.open_left_out,
+            listed_by(every)
         ));
     }
     if listed.finished_left_out > 0 {
         out.push_str(&format!(
-            "{} earlier finished jobs not listed (`acq jobs --all`)\n",
-            listed.finished_left_out
+            "{} earlier finished jobs not listed{}\n",
+            listed.finished_left_out,
+            listed_by(every)
         ));
     }
     out
@@ -632,7 +656,10 @@ mod tests {
             .map(|id| job(id, JobState::Done))
             .chain((19..=28).map(|id| job(id, JobState::Waiting)))
             .collect();
-        let text = jobs_text(&Listed::of(newest, &counts, ListState::All));
+        let text = jobs_text(
+            &Listed::of(newest, &counts, ListState::All),
+            Some("acq jobs --all"),
+        );
         assert_eq!(text.lines().filter(|l| l.contains(" sleep ")).count(), 20);
         assert!(
             text.contains(
@@ -650,12 +677,18 @@ mod tests {
             .map(|id| job(id, JobState::Done))
             .chain((16..=28).map(|id| job(id, JobState::Waiting)))
             .collect();
-        let all = jobs_text(&Listed::of(every, &counts, ListState::All));
+        let all = jobs_text(
+            &Listed::of(every, &counts, ListState::All),
+            Some("acq jobs --all"),
+        );
         assert_eq!(all.lines().filter(|l| l.contains(" sleep ")).count(), 28);
         assert!(!all.contains("not listed"), "{all}");
         // a view narrowed to the open jobs leaves out none of the finished
         let open: Vec<JobInfo> = (19..=28).map(|id| job(id, JobState::Waiting)).collect();
-        let narrowed = jobs_text(&Listed::of(open, &counts, ListState::Open));
+        let narrowed = jobs_text(
+            &Listed::of(open, &counts, ListState::Open),
+            Some("acq jobs --all"),
+        );
         assert!(
             narrowed.ends_with("3 earlier open jobs not listed (`acq jobs --all`)\n"),
             "{narrowed}"

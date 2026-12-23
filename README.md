@@ -281,7 +281,7 @@ acq diagnose [--lines N]   # what a bug report needs, account names, paths and t
 
 Every command takes `--json`, and it is total: a failure is
 `{"error":…,"kind":…}` on stdout with exit 1, its `offers` the commands
-that would get past it, a refused command line the same with
+that would get past it as an answer's are the ones to send next, a refused command line the same with
 `"kind":"usage"` and exit 2; a job that fails is its outcome record,
 `outcome: "failure"` with `error`, not a refusal. Every command takes
 `--account <username|name|uuid>` too, named each time: nothing

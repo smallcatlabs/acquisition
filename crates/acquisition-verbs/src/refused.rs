@@ -55,6 +55,7 @@ impl RefusedBodies {
                 ways: vec![(
                     Way::RefusedBodies {
                         account: account.clone(),
+                        limit: None,
                     },
                     "the refused bodies, each with its id".to_string(),
                 )],

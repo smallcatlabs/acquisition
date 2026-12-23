@@ -243,6 +243,24 @@ pub struct Held<T> {
     pub leagues_held: LeaguesHeld,
 }
 
+impl LeaguesHeld {
+    /// Nothing held in `realm` beside `league`, and no policy: what a test
+    /// of an answer's own text stands beside it.
+    pub fn none(realm: Realm, league: &str) -> LeaguesHeld {
+        LeaguesHeld {
+            realm,
+            league: Some(league.to_string()),
+            policy: PolicyState::None,
+            policy_revision: None,
+            policy_names_realm: false,
+            leagues_total: 0,
+            leagues: Vec::new(),
+            left_out: 0,
+            left_out_needs: None,
+        }
+    }
+}
+
 impl<T> Held<T> {
     /// `answer`, an answer about `league` of `realm`, beside what `store`
     /// holds of the realm's leagues, the policy read from `intent`.
