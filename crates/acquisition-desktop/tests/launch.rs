@@ -206,7 +206,11 @@ fn c235_a_league_named_alone_opens_in_the_realm_that_holds_it() {
             harness::world("realm-two"),
             "(pc Standard, poe2 Standard): `realm` names one",
         ),
-        (nothing, "the store holds no league to read"),
+        (
+            nothing,
+            "`--realm` beside `--league Standard` names the realm to open it in: \
+             the store holds no league to read",
+        ),
     ] {
         let child = harness::command(&world.0, &args)
             .stdout(std::process::Stdio::piped())

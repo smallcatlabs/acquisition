@@ -337,19 +337,16 @@ pub fn resolve(
     {
         return Err(uncovered(realm, league, held, *max_requests, account));
     }
-    let known: Vec<(String, Places)> = named
+    let known: Vec<String> = named
         .into_iter()
         .zip(held_in)
         .filter(|(_, places)| !places.is_empty())
-        .map(|(target, places)| (target, Places(places)))
+        .map(|(target, _)| target)
         .collect();
     Err(match found {
-        Found::Several {
-            narrowed: false, ..
-        } if known.len() > 1 => apart(known, account),
         Found::Several { places, narrowed } => {
             let target = match known.as_slice() {
-                [(target, _)] => target,
+                [target] => target,
                 _ => "everything named",
             };
             several(realm, league, narrowed.then_some(target), places, account)
@@ -564,7 +561,7 @@ pub(crate) fn apart(targets: Vec<(String, Places)>, account: &Selector) -> anyho
         .iter()
         .map(|(target, places)| format!("{target} is held in {}", places.said()))
         .collect::<Vec<_>>();
-    // a selection names any number (C53)
+    // a request names any number (C53)
     let (held, left_out) = acquisition_store::bound::bounded(held, None, false);
     let more = match left_out {
         0 => String::new(),
@@ -629,18 +626,20 @@ fn unsettled(
         .map(|r| Place::at(r, league))
         .collect::<Vec<_>>();
     let said = Places(taken.iter().map(|p| Place::at(p.realm, None)).collect()).said();
-    let a_league = match family {
-        Family::Stashes => "a league with stash tabs",
-        _ => "a league",
+    let with_tabs = match family {
+        Family::Stashes => " with stash tabs",
+        _ => "",
     };
     let neither = "neither the store nor the sync policy has";
     let words = match (realm, league) {
         (Some(realm), _) => format!("{neither} a league of {realm}: name one as `league`"),
         (None, Some(league)) => {
-            format!("{neither} a league {league}: name its `realm`, one of {said}")
+            format!("{neither} a league {league}{with_tabs}: name its `realm`, one of {said}")
         }
         (None, None) if takes_a_league => {
-            format!("{neither} {a_league}: name one as `league`, and its `realm`, one of {said}")
+            format!(
+                "{neither} a league{with_tabs}: name one as `league`, and its `realm`, one of {said}"
+            )
         }
         (None, None) => format!(
             "nothing in the store or the sync policy says which realm: name it as `realm`, one of {said}"

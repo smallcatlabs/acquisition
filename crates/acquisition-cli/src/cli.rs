@@ -325,11 +325,10 @@ summary.")]
         /// The league. Without it, --plan and --apply take the only one the
         /// sync policy covers, and --tabs, --all and --characters the one
         /// the store holds all they name in, else the only one it or the
-        /// policy holds; over several, it is refused, with a command for
-        /// each where naming one settles it, ten at most, then the one
-        /// that lists every league. With `--plan=FILE` or `--apply=FILE`,
-        /// the plan's own league governs; giving --league too asserts they
-        /// agree.
+        /// policy holds; over several, it is refused with a command for
+        /// each, ten at most, then the one that lists every league. With
+        /// `--plan=FILE` or `--apply=FILE`, the plan's own league governs;
+        /// giving --league too asserts they agree.
         #[arg(long)]
         league: Option<String>,
         /// pc, xbox, sony, or poe2 (a poe2 policy entry can cover

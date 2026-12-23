@@ -160,8 +160,8 @@ struct Args {
     league: Option<String>,
     /// The realm of --league: pc, xbox, sony or poe2. With none, the one
     /// the store holds the league in, or the only one it holds; where
-    /// there are several, name one. A window that opens on Sign in needs
-    /// it, and with none opens on the leagues to choose from.
+    /// there are several or none, name one. A window that opens on Sign
+    /// in needs it, and with none opens on the leagues to choose from.
     #[arg(long, requires = "league")]
     realm: Option<String>,
     /// The browser to open the window in, by its executable, one of the
@@ -309,10 +309,15 @@ impl Stood {
         }
     }
 
-    /// The realm the league `name` is read in where none is named (C235).
+    /// The realm the league `name` is read in where none is named (C235),
+    /// or its refusal behind the flag that names one, which the shared
+    /// words do not say (C143).
     fn realm_of(&self, name: &str) -> Result<String> {
         let held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
-        let (realm, _) = held.opened.read_place(None, Some(name))?;
+        let read = held.opened.read_place(None, Some(name));
+        let (realm, _) = read.with_context(|| {
+            format!("`--realm` beside `--league {name}` names the realm to open it in")
+        })?;
         Ok(realm.to_string())
     }
 

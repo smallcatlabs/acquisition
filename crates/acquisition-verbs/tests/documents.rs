@@ -3899,8 +3899,8 @@ fn c236_each_request_is_settled_by_the_places_it_answers_from() {
     let refused = opened.compile(Realm::Pc, "New", 20, three).unwrap_err();
     tell("a plan of a league pc does not cover", None, refused.into());
 
-    // two leagues of pc and two characters of PoE2, which a selection of
-    // tabs does not know: they narrow nothing and are in no refusal
+    // two leagues of pc and two characters of PoE2: targets no place that
+    // fits holds together narrow nothing and are in no refusal
     holding(&account, "pc", "Later");
     let mages = json!({ "characters": [
         { "id": "m", "name": "Mage", "league": "Standard" },
@@ -3917,13 +3917,15 @@ fn c236_each_request_is_settled_by_the_places_it_answers_from() {
         tabs: Some(Selection::All),
         ..selected(&[], &["m", "n"])
     };
+    let mages = selected(&[], &["m", "n"]);
     let apart = selected(&["Keepers-1", "Later-1"], &[]);
-    for (case, selection) in [
-        ("every tab and two poe2 characters", &every),
-        ("a selection held apart", &apart),
+    for (case, realm, selection) in [
+        ("every tab and two poe2 characters", None, &every),
+        ("two poe2 characters in pc", Some(Realm::Pc), &mages),
+        ("a selection held apart", None, &apart),
     ] {
         let asks = Asks::Selection(selection);
-        tell(case, Some(&asks), place(None, None, &asks).unwrap_err());
+        tell(case, Some(&asks), place(realm, None, &asks).unwrap_err());
     }
     let beside = selected(&["Later-1"], &["m"]);
     let at = place(None, None, &Asks::Selection(&beside));
