@@ -433,6 +433,11 @@ pub fn policy_written(written: &PolicyWritten) -> Vec<Said> {
     ways
 }
 
+/// A league the policy named before it was kept: its plan.
+pub fn league_stood(account: &Selector, realm: Realm, league: &str) -> Vec<Said> {
+    vec![plan(account, realm, league, None)]
+}
+
 /// C126 (a league no listing names is a note): the fetch of each list a
 /// note was read against, once.
 fn league_notes(notes: &[LeagueNote], account: Option<&Selector>) -> Vec<Said> {

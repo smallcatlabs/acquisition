@@ -1,6 +1,6 @@
 //! The intent layer's CLI surface: `acq policy` reads and writes the
 //! per-account sync-policy annotation (through the store crate, under
-//! compare-and-swap);
+//! compare-and-swap), `acq policy keep` adding one league to it;
 //! `acq refresh --plan` compiles it into a [`RefreshPlan`] — offline,
 //! spending nothing — and `--apply` runs one, or with `--to-end` one
 //! after another until nothing is left to send. A running
@@ -84,7 +84,7 @@ use acquisition_verbs::refusal::Way;
 use acquisition_verbs::words::{
     changes_line, dur, facts_line, render_nothing_to_do, render_skips, requests,
 };
-use acquisition_verbs::{Apply, Asks, At, Planned, QuoteNote, UncoveredTabs};
+use acquisition_verbs::{Apply, Asks, At, Kept, Planned, PolicyStood, QuoteNote, UncoveredTabs};
 use anyhow::{Context, Result, bail};
 use serde::Serialize;
 use serde_json::Value;
@@ -186,14 +186,19 @@ pub fn policy_set(
     let written =
         cx.account()?
             .set_policy(&value, Expect::or(if_revision, Expect::Current), write)?;
-    let receipt = acquisition_verbs::receipt::policy(&written, &Terminal::writing());
+    policy_written(&written, json)
+}
+
+/// A policy write's receipt, whichever verb made it.
+fn policy_written(written: &acquisition_verbs::frontend::PolicyWritten, json: bool) -> Result<()> {
+    let receipt = acquisition_verbs::receipt::policy(written, &Terminal::writing());
     if json {
         println!("{}", serde_json::to_string_pretty(&receipt)?);
     } else {
         println!(
             "sync policy written (revision {}){}",
             written.row.revision,
-            preview_line(&written, &receipt.offers)
+            preview_line(written, &receipt.offers)
         );
         print!("{}", said_lines(&written.said));
         print!(
@@ -204,6 +209,45 @@ pub fn policy_set(
                 &receipt.offers
             )
         );
+    }
+    Ok(())
+}
+
+/// `acq policy keep`: one league added through the verbs' one read and
+/// write of the policy ([`acquisition_verbs::Account::keep_league`]),
+/// `if_revision` as `policy set` takes it. A write answers as `policy
+/// set`'s; a league the policy named already, that it stands, what of it
+/// is kept and its plan.
+pub fn policy_keep(
+    cx: &Ctx,
+    realm: Realm,
+    league: &str,
+    if_revision: Option<i64>,
+    json: bool,
+) -> Result<()> {
+    let account = cx.account()?;
+    let expect = Expect::or(if_revision, Expect::Current);
+    let stood = match account.keep_league(realm, league, expect)? {
+        Kept::Written(written) => return policy_written(&written, json),
+        Kept::Stood(stood) => At {
+            answer: *stood,
+            realm,
+            league: Some(league.to_string()),
+        },
+    };
+    let ways = onward::league_stood(account.selector(), realm, league);
+    let stood = Offered::with(stood, ways, &Terminal::writing());
+    if json {
+        println!("{}", serde_json::to_string_pretty(&stood)?);
+        return Ok(());
+    }
+    let PolicyStood { note, said, .. } = &stood.answer.answer;
+    println!("{note}\n{}", said_lines(said).trim_end());
+    if let Some(plan) = stood
+        .offers
+        .line(|way| matches!(way, Way::RefreshPlan { .. }))
+    {
+        println!("next: `{plan}` previews the work");
     }
     Ok(())
 }

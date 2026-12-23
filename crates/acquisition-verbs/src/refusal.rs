@@ -161,6 +161,14 @@ pub enum Way {
         if_revision: i64,
         replace: bool,
     },
+    /// One league, all of it, added to the account's sync policy over
+    /// `if_revision` (0: where none stands). A refused keep's, again.
+    PolicyKeep {
+        account: Selector,
+        realm: Realm,
+        league: String,
+        if_revision: i64,
+    },
     /// The account's sync policy cleared at `if_revision`. A receipt's
     /// undo, and a conflict's clear again.
     PolicyClear { account: Selector, if_revision: i64 },

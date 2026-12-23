@@ -555,6 +555,11 @@ pub(crate) async fn run(cli: Cli) -> Result<()> {
                 if_revision,
                 replace,
             }) => plan_cmd::policy_set(cx, &value, if_revision, replace, cli.json),
+            Some(PolicyCmd::Keep {
+                realm,
+                league,
+                if_revision,
+            }) => plan_cmd::policy_keep(cx, realm, &league, if_revision, cli.json),
             Some(PolicyCmd::Clear { if_revision }) => {
                 plan_cmd::policy_clear(cx, if_revision, cli.json)
             }

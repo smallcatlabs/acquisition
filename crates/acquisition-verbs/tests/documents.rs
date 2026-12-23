@@ -25,7 +25,7 @@ use acquisition_verbs::leagues::{PolicyRead, PolicyState};
 use acquisition_verbs::refresh::{NOTHING_TO_DO, StoreChanges, spent_phrase};
 use acquisition_verbs::refusal::Way;
 use acquisition_verbs::{
-    Account, Apply, DaemonReport, Door, Fault, Frontend, Job, JobResult, Jobs, Opened,
+    Account, Apply, DaemonReport, Door, Fault, Frontend, Job, JobResult, Jobs, Kept, Opened,
     PersistedSummary, QuoteNote,
 };
 use serde_json::{Value, json};
@@ -473,6 +473,12 @@ fn c51_every_way_naming_an_account_resolves_to_the_one_of_two_of_one_name_it_was
         receipt::policy_undo(&first).unwrap().0,
         "u-b",
     ));
+    let refused = twin
+        .keep_league(Realm::Pc, "Hardcore", Expect::Exactly(9))
+        .unwrap_err();
+    for way in kept(&refused) {
+        made.push(("a refused keep", way, "u-b"));
+    }
     // a realm the policy covers no league of: the write, by its name
     let fault = twin
         .open()
@@ -693,6 +699,7 @@ fn c51_every_way_naming_an_account_resolves_to_the_one_of_two_of_one_name_it_was
             Way::PriceSet { account, .. } => ("PriceSet", Some(account.to_string())),
             Way::PriceClear { account, .. } => ("PriceClear", Some(account.to_string())),
             Way::PolicySet { account, .. } => ("PolicySet", Some(account.to_string())),
+            Way::PolicyKeep { account, .. } => ("PolicyKeep", Some(account.to_string())),
             Way::PolicyClear { account, .. } => ("PolicyClear", Some(account.to_string())),
             Way::Submit { account, .. } => ("Submit", account.as_ref().map(|a| a.to_string())),
             Way::Result { .. } => ("Result", None),
@@ -726,6 +733,7 @@ fn c51_every_way_naming_an_account_resolves_to_the_one_of_two_of_one_name_it_was
             "Characters",
             "Events",
             "PolicyClear",
+            "PolicyKeep",
             "PolicySet",
             "PolicyShow",
             "PriceClear",
@@ -3945,6 +3953,7 @@ impl acquisition_verbs::refusal::Surface for Plain {
             Way::PriceSet { .. } => Some("price_set"),
             Way::PriceClear { .. } => Some("price_clear"),
             Way::PolicySet { .. } => Some("set_sync_policy"),
+            Way::PolicyKeep { .. } => None,
             Way::PolicyClear { .. } => Some("policy_clear"),
             Way::Submit { .. } => Some("submit_job"),
             Way::Result { .. } => Some("job_result"),
@@ -5066,6 +5075,135 @@ fn a_policy_write_refused_for_its_revision_is_a_conflict_with_the_row() {
         .set_policy(&value, Expect::Exactly(1), PolicyWrite::Replace)
         .unwrap();
     assert_eq!(row.row.revision, 2);
+}
+
+/// C232 (a click is a command), C35 and C52 (no blind replace): a league
+/// kept is added whole, beside what the policy holds as it stood; one the
+/// policy names stands as it is, with no write. A revision that is not
+/// the one read is refused and writes nothing, and the refusal's offer is
+/// the keep again, which loses no league written since; over a policy
+/// this build cannot read, no revision named writes.
+#[test]
+fn a_league_kept_is_added_over_the_revision_read_and_loses_none() {
+    let s = scratch();
+    login(&s.mock, USER, UUID);
+    let account = frontend(&s.mock).account(None).unwrap();
+    let leagues =
+        |realm: &str| account.policy().unwrap().unwrap().value["realms"][realm]["leagues"].clone();
+    let revision = || account.policy().unwrap().map(|row| row.revision);
+    let ways = |refused: &anyhow::Error| -> Vec<Way> {
+        let pointed = refused
+            .downcast_ref::<acquisition_verbs::refusal::Pointed>()
+            .expect("a refusal with its ways");
+        pointed.ways.iter().map(|(way, _)| way.clone()).collect()
+    };
+    // a refused keep's one offer, sent as it is
+    let again = |refused: &anyhow::Error| {
+        let [
+            Way::PolicyKeep {
+                realm,
+                league,
+                if_revision,
+                ..
+            },
+        ] = &ways(refused)[..]
+        else {
+            panic!("not the keep again: {refused:?}");
+        };
+        account
+            .keep_league(
+                *realm,
+                league,
+                Expect::or(Some(*if_revision), Expect::Current),
+            )
+            .unwrap()
+    };
+    let all = json!({ "tabs": "all", "characters": "all", "max_age_seconds": 86400 });
+    let narrow = json!({ "tabs": ["x"], "max_age_seconds": 60 });
+    let with = |leagues: Value| json!({ "version": 3, "realms": { "pc": { "leagues": leagues } } });
+
+    // none stands: a revision named is refused, and the offer creates it
+    let refused = account
+        .keep_league(Realm::Pc, "Standard", Expect::Exactly(4))
+        .unwrap_err();
+    assert_eq!(revision(), None);
+    assert!(matches!(again(&refused), Kept::Written(_)));
+    assert_eq!(leagues("pc"), json!({ "Standard": all }));
+
+    // a league another writer added after revision 1 was read
+    account
+        .set_policy(
+            &with(json!({ "Standard": all, "Hardcore": narrow })),
+            Expect::Exactly(1),
+            PolicyWrite::Merge,
+        )
+        .unwrap();
+    for named in [Expect::Create, Expect::Exactly(1), Expect::Exactly(3)] {
+        let refused = account.keep_league(Realm::Pc, "Mirage", named).unwrap_err();
+        let doc = acquisition_verbs::refusal::document(&refused, &Plain);
+        assert_eq!(
+            (&doc["kind"], &doc["revision"], &doc["current"]["revision"]),
+            (&json!("conflict"), &json!(2), &json!(2)),
+            "{doc}"
+        );
+        assert_eq!(revision(), Some(2), "{doc}");
+    }
+    let refused = account
+        .keep_league(Realm::Pc, "Mirage", Expect::Exactly(1))
+        .unwrap_err();
+    again(&refused);
+    let three = json!({ "Hardcore": narrow, "Mirage": all, "Standard": all });
+    assert_eq!((leagues("pc"), revision()), (three.clone(), Some(3)));
+
+    // one named already, narrower than all of it
+    let Kept::Stood(stood) = account
+        .keep_league(Realm::Pc, "Hardcore", Expect::Exactly(3))
+        .unwrap()
+    else {
+        panic!("a league the policy names was written");
+    };
+    assert_eq!((stood.stands.revision, revision()), (3, Some(3)));
+    assert_eq!(leagues("pc"), three);
+
+    // poe2 has no tabs to keep
+    account
+        .keep_league(Realm::Poe2, "Standard", Expect::Current)
+        .unwrap();
+    assert_eq!(
+        leagues("poe2"),
+        json!({ "Standard": { "characters": "all", "max_age_seconds": 86400 } })
+    );
+    assert_eq!(leagues("pc"), three);
+
+    // a value of a newer build's, and a text that is no JSON
+    let db =
+        rusqlite::Connection::open(acquisition_store::annotations_path(&s.mock, UUID)).unwrap();
+    let show = Way::PolicyShow {
+        account: Selector::typed(USER),
+        expand: false,
+    };
+    for (stored, offered) in [
+        (r#"{"version":99,"realms":{}}"#, vec![show]),
+        ("{", Vec::new()),
+    ] {
+        db.execute(
+            "UPDATE annotations SET value = ?1 WHERE kind = ?2",
+            [stored, SYNC_POLICY_KIND],
+        )
+        .unwrap();
+        for named in [Expect::Current, Expect::Exactly(4), Expect::Exactly(1)] {
+            let refused = account.keep_league(Realm::Pc, "Mirage", named).unwrap_err();
+            assert_eq!(ways(&refused), offered, "{refused}");
+            let stands: (String, i64) = db
+                .query_row(
+                    "SELECT value, revision FROM annotations WHERE kind = ?1",
+                    [SYNC_POLICY_KIND],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )
+                .unwrap();
+            assert_eq!(stands, (stored.to_string(), 4), "{refused}");
+        }
+    }
 }
 
 /// The one rule both surfaces repeat a request read whole by: the

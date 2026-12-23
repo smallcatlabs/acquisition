@@ -1135,14 +1135,27 @@ impl Account {
             Expect::Create => None,
             Expect::Current => self.current_policy(&intent)?,
         };
+        self.put_policy(&mut intent, value, prior, write)
+            .map_err(refused)
+    }
+
+    /// The one put of a sync policy, over `prior`, the row its caller read
+    /// and checked ([`Account::set_policy`], [`Account::keep_league`]), and
+    /// its receipt.
+    pub(crate) fn put_policy(
+        &self,
+        intent: &mut Annotations,
+        value: &Value,
+        prior: Option<AnnotationRow>,
+        write: PolicyWrite,
+    ) -> Result<PolicyWritten, PutPolicyError> {
         let row = put_sync_policy_over(
-            &mut intent,
+            intent,
             value,
             prior.as_ref(),
             write,
             &Provenance::via(self.frontend.via),
-        )
-        .map_err(refused)?;
+        )?;
         let target = PolicyTarget {
             account: self.entry.username.clone(),
             realms: replaced_realms(value, prior.as_ref(), write),
@@ -1296,7 +1309,7 @@ fn nothing_to_clear(intent: &Annotations, account: &str) -> anyhow::Error {
 /// answer's (C163), none where it is one this build cannot read (C151),
 /// and `ways` over the two (none where no row stands); any other refusal
 /// the layer's fault.
-fn policy_refused(
+pub(crate) fn policy_refused(
     e: PutPolicyError,
     ways: impl Fn(Option<i64>, Option<&AnnotationRow>) -> Vec<(Way, String)>,
 ) -> anyhow::Error {

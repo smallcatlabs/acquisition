@@ -618,6 +618,17 @@ impl acquisition_verbs::refusal::Surface for Terminal {
                 ]),
             ]
             .concat(),
+            Way::PolicyKeep {
+                account,
+                realm,
+                league,
+                if_revision,
+            } => [
+                words(&["acq", "policy", "keep"]),
+                scope(account, realm, league),
+                words(&["--if-revision", &if_revision.to_string()]),
+            ]
+            .concat(),
             Way::PolicyClear {
                 account,
                 if_revision,

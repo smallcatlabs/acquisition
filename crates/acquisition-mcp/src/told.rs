@@ -376,6 +376,8 @@ impl refusal::Surface for Spoken<'_> {
                 }),
                 other("set_sync_policy"),
             )),
+            // no tool keeps a league: set_sync_policy writes its realm
+            Way::PolicyKeep { .. } => None,
             Way::PolicyClear {
                 account,
                 if_revision,

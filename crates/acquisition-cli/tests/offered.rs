@@ -558,6 +558,27 @@ fn c238_every_step_an_answer_names_is_in_its_document_and_each_offer_runs() {
             ],
         ),
         row(
+            &[
+                "policy",
+                "keep",
+                "--realm",
+                "poe2",
+                "--league",
+                "Standard",
+                "--if-revision",
+                "1",
+            ],
+            &[
+                "acq refresh --plan --account 'Alice#1234' --realm poe2 --league Standard",
+                "acq policy set --account 'Alice#1234' --replace --if-revision 2 '{\"version\":3,\"realms\":{\"pc\":{\"leagues\":{\"Standard\":{\"tabs\":\"all\",\"characters\":\"all\",\"max_age_seconds\":86400},\"Settlers\":{\"tabs\":\"all\",\"max_age_seconds\":86400}}}}}'",
+            ],
+        ),
+        // a league named already stands, narrower than all of it
+        row(
+            &["policy", "keep", "--realm", "pc", "--league", "Settlers"],
+            &["acq refresh --plan --account 'Alice#1234' --realm pc --league Settlers"],
+        ),
+        row(
             &["saved", "set", "--id", "5eed5eed5eed", "--name", "Rings"],
             &[
                 "acq search --saved 5eed5eed5eed",

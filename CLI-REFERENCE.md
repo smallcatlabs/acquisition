@@ -469,7 +469,8 @@ Usage: acq policy [OPTIONS] [COMMAND]
 
 Commands:
   show   Print the policy in words with its revision (the default): each league it names, which tabs and characters, and the age past which they are fetched again. Then its stored value, and each realm's leagues on disk with whether the policy names them, ten a realm
-  set    Write the policy: inline JSON, `-` to read stdin, or `@<path>` to read a file. Validated before it is stored — a typo'd field or an unknown version is refused, never half-honored. Each realm the value names replaces that realm's policy, every league of it; a realm it does not name stays as stored, and a realm named with no leagues (`"poe2":{"leagues":{}}`) is removed. To add a league, read the policy with `acq policy show` and write its realm back with the league added; `--replace` writes the whole policy instead. Prints the policy now stored in words
+  set    Write the policy: inline JSON, `-` to read stdin, or `@<path>` to read a file. Validated before it is stored — a typo'd field or an unknown version is refused, never half-honored. Each realm the value names replaces that realm's policy, every league of it; a realm it does not name stays as stored, and a realm named with no leagues (`"poe2":{"leagues":{}}`) is removed. `acq policy keep` adds a league, all of it; to add part of one, read the policy with `acq policy show` and write its realm back with the league added. `--replace` writes the whole policy instead. Prints the policy now stored in words
+  keep   Add one league to the policy, all of it: every tab (poe2 has none) and every character, those that come later included, each fetched again once a day old. The other leagues stay as they are. A league the policy names already stays as it is too, even where it keeps less: nothing is written, and the answer says so. Prints the policy now stored in words; `acq refresh --apply --to-end` then fetches it
   clear  Remove the policy: the account is then as one that never wrote one. Prints what it removed and the command that puts it back. A clear takes a revision too, so the next write's revision continues from it
   help   Print this message or the help of the given subcommand(s)
 
@@ -492,7 +493,7 @@ Options:
 ## `acq policy set`
 
 ```text
-Write the policy: inline JSON, `-` to read stdin, or `@<path>` to read a file. Validated before it is stored — a typo'd field or an unknown version is refused, never half-honored. Each realm the value names replaces that realm's policy, every league of it; a realm it does not name stays as stored, and a realm named with no leagues (`"poe2":{"leagues":{}}`) is removed. To add a league, read the policy with `acq policy show` and write its realm back with the league added; `--replace` writes the whole policy instead. Prints the policy now stored in words
+Write the policy: inline JSON, `-` to read stdin, or `@<path>` to read a file. Validated before it is stored — a typo'd field or an unknown version is refused, never half-honored. Each realm the value names replaces that realm's policy, every league of it; a realm it does not name stays as stored, and a realm named with no leagues (`"poe2":{"leagues":{}}`) is removed. `acq policy keep` adds a league, all of it; to add part of one, read the policy with `acq policy show` and write its realm back with the league added. `--replace` writes the whole policy instead. Prints the policy now stored in words
 
 Usage: acq policy set [OPTIONS] <VALUE>
 
@@ -518,6 +519,20 @@ The policy, version 3:
   characters        "all", or a list of character ids (`acq store characters`)
   max_age_seconds   required: what is older than this is fetched again; a plan made sooner says nothing to do
 A league entry names tabs, characters or both. Nothing is fetched by setting a policy: `acq refresh --plan` shows what it asks for, `acq refresh --apply` fetches it.
+```
+
+## `acq policy keep`
+
+```text
+Add one league to the policy, all of it: every tab (poe2 has none) and every character, those that come later included, each fetched again once a day old. The other leagues stay as they are. A league the policy names already stays as it is too, even where it keeps less: nothing is written, and the answer says so. Prints the policy now stored in words; `acq refresh --apply --to-end` then fetches it
+
+Usage: acq policy keep [OPTIONS] --realm <REALM> --league <LEAGUE>
+
+Options:
+      --realm <REALM>              pc, xbox, sony, or poe2
+      --league <LEAGUE>            The league, by its name
+      --if-revision <IF_REVISION>  Only write over exactly this revision; see `set`
+  -h, --help                       Print help
 ```
 
 ## `acq policy clear`

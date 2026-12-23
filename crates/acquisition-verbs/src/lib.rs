@@ -20,6 +20,7 @@
 //! - [`frontend`]: [`Frontend`] (the channel, the door, the world),
 //!   [`Account`] (C121, resolved per verb) and [`Opened`] (the facts and
 //!   intent), the doors (C10, C13) and the policy read and write (C52).
+//! - [`keep`]: one league added to the policy, all of it (C232).
 //! - [`refresh`]: compile, quote, apply and what landed (C38, C44, C111),
 //!   what a refresh to its end sends and what it leaves ([`refresh::Sent`]),
 //!   and a [`Round`] of either for a frontend that does not wait (C232).
@@ -70,6 +71,7 @@ pub mod facts_door;
 pub mod fault;
 pub mod frontend;
 pub mod jobs;
+pub mod keep;
 pub mod leagues;
 pub mod login;
 pub mod onward;
@@ -95,6 +97,7 @@ pub use jobs::{
     ByState, ChildTally, FailedChild, Job, JobCounts, JobResult, Jobs, Listed, PersistedJobs,
     Progress, SkippedChild,
 };
+pub use keep::{Kept, PolicyStood};
 pub use leagues::{At, Held, LeagueListShown, LeaguesHeld};
 pub use login::{NoAccount, Opens, SignIn, SignInDocument, WindowAccount};
 pub use refresh::{

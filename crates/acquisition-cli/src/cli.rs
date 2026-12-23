@@ -954,10 +954,11 @@ pub(crate) enum PolicyCmd {
     /// unknown version is refused, never half-honored. Each realm the
     /// value names replaces that realm's policy, every league of it; a
     /// realm it does not name stays as stored, and a realm named with no
-    /// leagues (`"poe2":{"leagues":{}}`) is removed. To add a league, read
-    /// the policy with `acq policy show` and write its realm back with the
-    /// league added; `--replace` writes the whole policy instead. Prints
-    /// the policy now stored in words.
+    /// leagues (`"poe2":{"leagues":{}}`) is removed. `acq policy keep` adds
+    /// a league, all of it; to add part of one, read the policy with `acq
+    /// policy show` and write its realm back with the league added.
+    /// `--replace` writes the whole policy instead. Prints the policy now
+    /// stored in words.
     #[command(after_long_help = "\
 The policy, version 3:
   {\"version\":3,\"realms\":{\"pc\":{\"leagues\":{\"Standard\":{\"tabs\":\"all\",\"characters\":\"all\",\"max_age_seconds\":3600}}}}}
@@ -984,6 +985,23 @@ A league entry names tabs, characters or both. Nothing is fetched by setting a p
         /// is removed.
         #[arg(long)]
         replace: bool,
+    },
+    /// Add one league to the policy, all of it: every tab (poe2 has none)
+    /// and every character, those that come later included, each fetched
+    /// again once a day old. The other leagues stay as they are. A league
+    /// the policy names already stays as it is too, even where it keeps
+    /// less: nothing is written, and the answer says so. Prints the policy
+    /// now stored in words; `acq refresh --apply --to-end` then fetches it.
+    Keep {
+        /// pc, xbox, sony, or poe2.
+        #[arg(long, value_parser = acquisition_verbs::realm)]
+        realm: Realm,
+        /// The league, by its name.
+        #[arg(long)]
+        league: String,
+        /// Only write over exactly this revision; see `set`.
+        #[arg(long)]
+        if_revision: Option<i64>,
     },
     /// Remove the policy: the account is then as one that never wrote
     /// one. Prints what it removed and the command that puts it back. A
