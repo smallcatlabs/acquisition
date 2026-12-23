@@ -370,7 +370,10 @@ summary.")]
     /// directory and anything shaped like a token are replaced by
     /// placeholders that still tell two accounts apart (`<account 1>`,
     /// `<store>`, `~`, `<token 1>`); character, league and tab names are
-    /// kept. Observes only: never starts a daemon or changes the store.
+    /// kept. A name an account had before it was renamed is replaced where
+    /// the account logged in here under it and its facts file still says
+    /// so; otherwise nothing here knows that name, and an old line of the
+    /// log may show it: read the report before you post it. Observes only: never starts a daemon or changes the store.
     /// Exits 0 whatever it finds; a part it could not read says why in
     /// its place. `--json` is the whole document, with `redactions`
     /// counting what was replaced.

@@ -3093,12 +3093,15 @@ async fn c147_a_frontend_over_another_world_acts_in_its_world_not_the_environmen
 /// in the log, and a third account the index never knew, named only by
 /// the journal's route key. Beside them, an account forgotten after a
 /// rename: its name, its uuid and its facts file, which its older name
-/// gave.
+/// gave. The first account and the forgotten one were renamed, and the
+/// log still says the name each had before.
 const PLANTED_USER: &str = "Alice#1234";
+const PLANTED_EARLIER: &str = "Alma#1234";
 const PLANTED_UUID: &str = "u-diagnose-7d1e";
 const PLANTED_TWIN_UUID: &str = "u-diagnose-twin-2a9c";
 const PLANTED_OTHER: &str = "Bob#5678";
 const PLANTED_FORGOTTEN: &str = "Carol#9012";
+const PLANTED_FORGOTTEN_EARLIER: &str = "Carla#9012";
 const PLANTED_FORGOTTEN_UUID: &str = "u-diagnose-gone-4b3f";
 const PLANTED_ACCESS: &str = "sentinel-access-55d0";
 const PLANTED_BEARER: &str = "sentinel-bearer-91c4";
@@ -3119,7 +3122,9 @@ const PLANTED_TABBED_BEARER: &str = "sentinel-bearer-t2";
 /// taken out), the facts file of the account the journal alone names
 /// (it has no index row, and its file is the one its name gives), the
 /// name, uuid and facts file of an account forgotten (C237), which the
-/// log alone still names, the store root and the home directory written into the
+/// log alone still names, the name a listed and a forgotten account each
+/// had before a rename, which the index no longer holds and each one's
+/// facts file does, the store root and the home directory written into the
 /// log, and six tokens, four of them quoted, spaced or tabbed. A torn
 /// last journal line is reported, never pasted.
 #[tokio::test]
@@ -3144,23 +3149,36 @@ async fn a_diagnosis_with_no_daemon_reads_every_section_and_holds_nothing_plante
     assert_ne!(twin_file, "Alice_1234", "the twin has a file of its own");
     // an account renamed, its file the one its older name gave, and then
     // forgotten
-    for name in ["Carla#9012", PLANTED_FORGOTTEN] {
+    for name in [PLANTED_FORGOTTEN_EARLIER, PLANTED_FORGOTTEN] {
         index
             .record_login(name, PLANTED_FORGOTTEN_UUID, false, 400)
             .unwrap();
     }
     index.forget(PLANTED_FORGOTTEN_UUID).unwrap();
     let store_file = acquisition_store::index::account_path(&mock, PLANTED_USER);
-    acquisition_store::FactsWriter::open(&store_file)
-        .unwrap()
-        .record(
-            &acquisition_store::Endpoint::Profile,
-            &json!({}),
-            200,
-            &json!({ "uuid": PLANTED_UUID, "name": PLANTED_USER }),
-            1_000,
-        )
-        .unwrap();
+    // the profile each login of the two renamed accounts recorded
+    let forgotten_file = acquisition_store::index::account_path(&mock, PLANTED_FORGOTTEN_EARLIER);
+    for (file, uuid, names) in [
+        (&store_file, PLANTED_UUID, [PLANTED_EARLIER, PLANTED_USER]),
+        (
+            &forgotten_file,
+            PLANTED_FORGOTTEN_UUID,
+            [PLANTED_FORGOTTEN_EARLIER, PLANTED_FORGOTTEN],
+        ),
+    ] {
+        let mut facts = acquisition_store::FactsWriter::open(file).unwrap();
+        for name in names {
+            facts
+                .record(
+                    &acquisition_store::Endpoint::Profile,
+                    &json!({}),
+                    200,
+                    &json!({ "uuid": uuid, "name": name }),
+                    1_000,
+                )
+                .unwrap();
+        }
+    }
     let world = World::observe_at(&s.base.join("store")).unwrap();
     let home = std::env::home_dir().expect("a home directory");
     let log = world.log_path("mock");
@@ -3180,7 +3198,9 @@ async fn a_diagnosis_with_no_daemon_reads_every_section_and_holds_nothing_plante
              [    8s] store: {} checkpointed on exit\n\
              [    9s] logged in as {PLANTED_USER} ({PLANTED_TWIN_UUID}), facts in {twin_file}.db\n\
              [   10s] logged in as {PLANTED_FORGOTTEN} ({PLANTED_FORGOTTEN_UUID}), facts in Carla_9012.db\n\
-             [   11s] forgot {PLANTED_FORGOTTEN} (keyring entry cleared)\n",
+             [   11s] forgot {PLANTED_FORGOTTEN} (keyring entry cleared)\n\
+             [   12s] access token refreshed for {PLANTED_EARLIER}\n\
+             [   13s] logged in as {PLANTED_FORGOTTEN_EARLIER} ({PLANTED_FORGOTTEN_UUID})\n",
             world.root().display(),
             store_file.display(),
             home.join(".config").display(),
@@ -3196,9 +3216,10 @@ async fn a_diagnosis_with_no_daemon_reads_every_section_and_holds_nothing_plante
     std::fs::write(
         world.journal_path("mock"),
         format!(
-            "{}\n{}\n{{\"route\":\"stash@{PLANTED_USER}",
+            "{}\n{}\n{}\n{{\"route\":\"stash@{PLANTED_USER}",
             send(PLANTED_USER),
-            send(PLANTED_OTHER)
+            send(PLANTED_OTHER),
+            send(PLANTED_EARLIER)
         ),
     )
     .unwrap();
@@ -3219,7 +3240,8 @@ async fn a_diagnosis_with_no_daemon_reads_every_section_and_holds_nothing_plante
         "Bob_5678",
         PLANTED_FORGOTTEN,
         "Carol",
-        "Carla_9012",
+        "Carla",
+        "Alma",
         PLANTED_FORGOTTEN_UUID,
         PLANTED_ACCESS,
         PLANTED_BEARER,
@@ -3241,7 +3263,7 @@ async fn a_diagnosis_with_no_daemon_reads_every_section_and_holds_nothing_plante
 
     assert_eq!(document["daemon"]["running"], json!(false), "{document:#}");
     assert_eq!(document["store"][0]["account"], json!("<account 1>"));
-    assert_eq!(document["store"][0]["status"]["responses"], json!(1));
+    assert_eq!(document["store"][0]["status"]["responses"], json!(2));
     assert_eq!(
         (
             document["rails"]["from"].clone(),
@@ -3256,23 +3278,25 @@ async fn a_diagnosis_with_no_daemon_reads_every_section_and_holds_nothing_plante
         (
             journal[0]["route"].clone(),
             journal[1]["route"].clone(),
+            journal[2]["route"].clone(),
             journal[0]["path"].clone()
         ),
         (
             json!("stash@<account 1>"),
             json!("stash@<account 4>"),
+            json!("stash@<account 1>"),
             json!("/stash/Standard/a1")
         ),
         "each account its own placeholder, the rest of the line kept: {document:#}"
     );
     assert!(
-        journal[2]["unread"]
+        journal[3]["unread"]
             .as_str()
             .is_some_and(|why| why.contains("not JSON")),
         "the torn line reported: {document:#}"
     );
     let log_lines = document["log"]["lines"].as_array().unwrap();
-    assert_eq!(log_lines.len(), 14, "{document:#}");
+    assert_eq!(log_lines.len(), 16, "{document:#}");
     // A path is read with forward slashes: the log writes the platform's
     // separator, and Windows' is `\`.
     let shown = |line: &serde_json::Value| line.as_str().unwrap_or("").replace('\\', "/");
@@ -3318,6 +3342,15 @@ async fn a_diagnosis_with_no_daemon_reads_every_section_and_holds_nothing_plante
     assert_eq!(
         log_lines[13],
         json!("[   11s] forgot <account 3> (keyring entry cleared)")
+    );
+    // each under the name it had before
+    assert_eq!(
+        log_lines[14],
+        json!("[   12s] access token refreshed for <account 1>")
+    );
+    assert_eq!(
+        log_lines[15],
+        json!("[   13s] logged in as <account 3> (<account 3 uuid>)")
     );
     assert_eq!(
         document["redactions"]["tokens"],

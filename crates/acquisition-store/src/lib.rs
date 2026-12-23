@@ -1650,6 +1650,21 @@ impl Store {
         Ok(account_uuids_in(&self.conn)?)
     }
 
+    /// Every name the account's recorded profiles gave it, each once, the
+    /// earliest first. Each login records a profile and no response is
+    /// deleted, so a name the account logged in under before a rename at
+    /// GGG is still here, where the index holds only the one it has now.
+    /// A name met only by a token refresh has no profile, and is not.
+    pub fn profile_names(&self) -> Result<Vec<String>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT json_extract(envelope, '$.name') AS given FROM responses
+              WHERE endpoint = 'profile' AND json_type(envelope, '$.name') = 'text'
+              GROUP BY given ORDER BY min(id)",
+        )?;
+        let names = stmt.query_map([], |r| r.get(0))?;
+        Ok(names.collect::<rusqlite::Result<_>>()?)
+    }
+
     pub fn path(&self) -> &Path {
         &self.path
     }

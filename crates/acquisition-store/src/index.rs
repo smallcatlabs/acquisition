@@ -613,8 +613,9 @@ impl Index {
 
     /// C237 — what a diagnosis takes out of a report for each account
     /// forgotten and not signed in since: its name, its id and its facts
-    /// file's name, each as the account was forgotten. For the redaction
-    /// alone: whatever picks, lists or restores an account reads
+    /// file's name, each as the account was forgotten; the file is read
+    /// for the names the account had before ([`crate::Store::profile_names`]).
+    /// For the redaction alone: whatever picks, lists or restores an account reads
     /// [`Self::entries`].
     pub fn forgotten(&self) -> impl Iterator<Item = (&str, &str, &str)> {
         self.forgotten

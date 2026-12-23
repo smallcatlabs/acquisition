@@ -20,7 +20,9 @@
 //! is a belt over both, never the one line; it also takes out what a public
 //! issue should not carry: the account names and uuids (from the index,
 //! those it lists and those a person had it forget, the journal's route
-//! keys and the rails' marks), the store root, this world's log directory
+//! keys and the rails' marks), the names an account had before a rename
+//! at GGG, where its facts file records them ([`earlier_names`] says
+//! which it cannot know), the store root, this world's log directory
 //! and the home directory. Each is replaced by a placeholder that tells
 //! instances apart (`<account 1>`, `<account 2>`, `<token 1>`), so a
 //! reader can still see that two sends were one account's. Character,
@@ -313,8 +315,9 @@ impl Frontend {
         // account of its own, whatever name it shares with another (two
         // accounts can hold one name, C210), so each row's id and facts
         // file are taken out; a key met in the journal or the rails is an
-        // account of its own only when it is no row's name or id.
-        let mut accounts: Vec<(String, Option<String>, Option<String>)> = Vec::new();
+        // account of its own only when it is no row's name, earlier name
+        // or id.
+        let mut accounts: Vec<Named> = Vec::new();
         if let Ok(known) = &known {
             for row in known.accounts.iter().filter(|r| !r.username.is_empty()) {
                 // C201: the facts file the entry names, which a rename
@@ -323,25 +326,36 @@ impl Frontend {
                     .store
                     .file_stem()
                     .map(|s| s.to_string_lossy().into_owned());
-                accounts.push((row.username.clone(), row.uuid.clone(), file));
+                accounts.push(Named {
+                    name: row.username.clone(),
+                    id: row.uuid.clone(),
+                    file,
+                    earlier: earlier_names(&row.store),
+                });
             }
         }
         if let Ok(index) = &index {
             for (name, id, file) in index.forgotten().filter(|(name, ..)| !name.is_empty()) {
-                let file = Path::new(file).file_stem();
-                accounts.push((
-                    name.to_string(),
-                    Some(id.to_string()),
-                    file.map(|s| s.to_string_lossy().into_owned()),
-                ));
+                let stem = Path::new(file).file_stem();
+                accounts.push(Named {
+                    name: name.to_string(),
+                    id: Some(id.to_string()),
+                    file: stem.map(|s| s.to_string_lossy().into_owned()),
+                    earlier: earlier_names(&self.dir().join(file)),
+                });
             }
         }
         let mut add = |name: &str| {
-            let held = |(known, id, _): &(String, Option<String>, Option<String>)| {
-                known == name || id.as_deref() == Some(name)
+            let held = |known: &Named| {
+                known.name == name
+                    || known.id.as_deref() == Some(name)
+                    || known.earlier.iter().any(|earlier| earlier == name)
             };
             if !name.is_empty() && !accounts.iter().any(held) {
-                accounts.push((name.to_string(), None, None));
+                accounts.push(Named {
+                    name: name.to_string(),
+                    ..Named::default()
+                });
             }
         };
         if let Ok(tail) = &journal {
@@ -434,6 +448,19 @@ fn rails_on_disk(path: &Path) -> Result<Rails, String> {
                 unread.remedy()
             )
         })
+}
+
+/// The names the account whose facts file is `facts` logged in under, as
+/// the file's profiles record them, for the log's older lines. None where
+/// the file is gone, or another build's format: a diagnosis reads what it
+/// can and migrates nothing (C124, a read never migrates). So an
+/// earlier name is not known, and stays where the log says it, when no
+/// profile was read under it (a token refresh brought it, and the account
+/// was renamed again before a login) or when the file cannot be read.
+fn earlier_names(facts: &Path) -> Vec<String> {
+    Store::open_read_only(facts)
+        .and_then(|store| store.profile_names())
+        .unwrap_or_default()
 }
 
 /// The last `n` lines of the file at `path`, read from its end so a
@@ -654,6 +681,18 @@ struct Needle {
     kind: Kind,
 }
 
+/// One account the redaction takes out.
+#[derive(Clone, Debug, Default)]
+pub struct Named {
+    /// The name it has now.
+    pub name: String,
+    pub id: Option<String>,
+    /// Its facts file's stem, where the index names the file.
+    pub file: Option<String>,
+    /// The names it had before, where its facts file records them.
+    pub earlier: Vec<String>,
+}
+
 /// The one redaction: its needles, the tokens met so far and the count of
 /// what it replaced.
 #[derive(Clone, Debug)]
@@ -664,48 +703,51 @@ pub struct Redactor {
 }
 
 impl Redactor {
-    /// Over `accounts` (each name with its uuid and its facts file's stem
-    /// when known, in the order the placeholders number them) and `paths`
-    /// (each with its placeholder). An account is matched as its name, the
-    /// name as a file name spells it, its facts file's stem where the
-    /// index names one (a rename leaves it under an older name, C201), the
-    /// name without its `#discriminator` (three characters or more), and
-    /// its uuid, each a whole word; a path
-    /// wherever it stands. The longest needle is tried first, so a path
-    /// under another goes to the nearer placeholder.
-    pub fn new(
-        accounts: &[(String, Option<String>, Option<String>)],
-        paths: &[(PathBuf, &str)],
-    ) -> Redactor {
+    /// Over `accounts` (in the order the placeholders number them) and
+    /// `paths` (each with its placeholder). An account is matched as its
+    /// name, the name as a file name spells it, its facts file's stem
+    /// where the index names one (a rename leaves it under an older name,
+    /// C201), the name without its `#discriminator` (three characters or
+    /// more), each earlier name in the same spellings, and its uuid, each
+    /// a whole word; a string one account has now is that account's,
+    /// whoever had it before. A path is matched wherever it stands. The
+    /// longest needle is tried first, so a path under another goes to the
+    /// nearer placeholder.
+    pub fn new(accounts: &[Named], paths: &[(PathBuf, &str)]) -> Redactor {
         let mut needles = Vec::new();
-        for (at, (name, uuid, file)) in accounts.iter().enumerate() {
-            let placeholder = format!("<account {}>", at + 1);
-            // an account met only in the journal or the rails has no
-            // entry, and its file is still the one its name gives
-            let spelled = acquisition_store::index::facts_stem_of(name);
-            let file = file.clone().filter(|file| *file != spelled);
+        // The spellings of a name: whole, as a file name (an account met
+        // only in the journal or the rails has no entry, and its file is
+        // still the one its name gives), and bare.
+        let spellings = |name: &str| {
             let bare = name.split_once('#').map(|(bare, _)| bare.to_string());
-            for text in [
-                Some(name.clone()),
-                Some(spelled),
-                file,
+            [
+                Some(name.to_string()),
+                Some(acquisition_store::index::facts_stem_of(name)),
                 bare.filter(|b| b.chars().count() >= 3),
             ]
             .into_iter()
             .flatten()
-            {
-                needles.push(Needle {
-                    text,
-                    placeholder: placeholder.clone(),
-                    kind: Kind::Account,
-                });
+        };
+        let mut push = |at: usize, text: String, what: &str| {
+            needles.push(Needle {
+                text,
+                placeholder: format!("<account {}{what}>", at + 1),
+                kind: Kind::Account,
+            });
+        };
+        for (at, account) in accounts.iter().enumerate() {
+            for text in spellings(&account.name).chain(account.file.clone()) {
+                push(at, text, "");
             }
-            if let Some(uuid) = uuid {
-                needles.push(Needle {
-                    text: uuid.clone(),
-                    placeholder: format!("<account {} uuid>", at + 1),
-                    kind: Kind::Account,
-                });
+            if let Some(id) = &account.id {
+                push(at, id.clone(), " uuid");
+            }
+        }
+        // After every account's own: the first pushed of equal texts is
+        // the one kept.
+        for (at, account) in accounts.iter().enumerate() {
+            for text in account.earlier.iter().flat_map(|name| spellings(name)) {
+                push(at, text, "");
             }
         }
         for (path, placeholder) in paths.iter().filter(|(p, _)| p.is_absolute()) {
@@ -881,16 +923,25 @@ mod tests {
         }
     }
 
+    /// An account known by its name alone.
+    fn named(name: &str) -> Named {
+        Named {
+            name: name.into(),
+            ..Named::default()
+        }
+    }
+
     fn redactor() -> Redactor {
         Redactor::new(
             &[
-                (
-                    "Alice#1234".into(),
-                    Some("u-alice-uuid".into()),
+                Named {
+                    name: "Alice#1234".into(),
+                    id: Some("u-alice-uuid".into()),
                     // the file its entry names, kept from an older name
-                    Some("Alicia_9".into()),
-                ),
-                ("Bob#5678".into(), None, None),
+                    file: Some("Alicia_9".into()),
+                    earlier: vec!["Alys#77".into(), "Bob#1".into()],
+                },
+                named("Bob#5678"),
             ],
             &[
                 (PathBuf::from(abs("/srv/acq/store")), "<store>"),
@@ -902,7 +953,9 @@ mod tests {
     /// An account is a whole word: its name inside another word stays,
     /// and each file name's spelling of it goes: the one its name gives,
     /// and the one its index entry names after a rename (C201); an
-    /// account with no entry (Bob) has the first.
+    /// account with no entry (Bob) has the first. A name it had before
+    /// goes in the same spellings, but for one another account has now,
+    /// which is that account's.
     #[test]
     fn an_account_is_replaced_as_a_whole_word_in_each_spelling() {
         let mut r = redactor();
@@ -922,9 +975,13 @@ mod tests {
             "<account 1>.db and <account 2>.db"
         );
         assert_eq!(
+            r.redact("Alys#77, Alys_77.db, Alys and Bob#1; Bob"),
+            "<account 1>, <account 1>.db, <account 1> and <account 1>; <account 2>"
+        );
+        assert_eq!(
             r.made(),
             Redactions {
-                accounts: 7,
+                accounts: 12,
                 paths: 1,
                 tokens: 0
             }
@@ -936,7 +993,7 @@ mod tests {
     /// dot, an `@` and a quote do not.
     #[test]
     fn a_hyphenated_word_holding_an_account_name_stays_whole() {
-        let mut r = Redactor::new(&[("seat".into(), None, None)], &[]);
+        let mut r = Redactor::new(&[named("seat")], &[]);
         assert_eq!(
             r.redact("~/seat-worlds/league stays; seat.db, stash@seat and \"seat\" go"),
             "~/seat-worlds/league stays; <account 1>.db, stash@<account 1> and \"<account 1>\" go"
@@ -947,7 +1004,7 @@ mod tests {
     #[test]
     fn a_path_under_another_takes_the_nearer_placeholder() {
         let mut r = Redactor::new(
-            &[("store#1".into(), None, None)],
+            &[named("store#1")],
             &[
                 (PathBuf::from(abs("/home/al/s")), "<store>"),
                 (PathBuf::from(abs("/home/al")), "~"),
