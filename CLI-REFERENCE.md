@@ -454,7 +454,7 @@ Options:
           Cut the plan to its first N requests where it is compiled, and say how many it left out: a plan is in one order, likeliest changed first (the listings, then what a newer listing disputes, then what was never fetched, then the oldest fetch). With a bare --plan, a bare --apply, or a selection; refused beside a plan file, whose budget was given where it was compiled. The next step a budgeted plan prints carries it
 
       --league <LEAGUE>
-          The league. Without it, --tabs and --characters take the one the store holds all they name in; else the only one the sync policy names, or where it names none, the only one the store holds; over several, it is refused as `acq tabs` is. With `--plan=FILE` or `--apply=FILE`, the plan's own league governs; giving --league too asserts they agree
+          The league. Without it, the only one the sync policy names; --tabs and --characters take first the one the store holds all they name in, and where the policy names none, the only one the store holds. Over several, it is refused as `acq tabs` is. With `--plan=FILE` or `--apply=FILE`, the plan's own league governs; giving --league too asserts they agree
 
       --realm <REALM>
           pc, xbox, sony, or poe2 (a poe2 policy entry can cover characters only). Without it, as --league says. With `--plan=FILE` or `--apply=FILE`, the plan's own realm governs; giving --realm too asserts they agree

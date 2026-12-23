@@ -3940,6 +3940,16 @@ fn c235_a_place_no_request_settles_is_refused_with_its_candidates() {
     for &(case, named, at) in cases {
         tell(case, named, at, read(named, at));
     }
+    // the character with no league names its realm: the one place there is
+    // read, and several are refused with each offered
+    let at = priced(&account, &leagueless, None, None).unwrap();
+    assert_eq!(at, (Realm::Sony, "Settlers".to_string()));
+    let realms = json!({
+        "pc": { "leagues": { "Settlers": every } },
+        "sony": { "leagues": { "Settlers": every, "Standard": every } } });
+    policy(realms, Expect::Current);
+    let case = "a policy of three, two where a character has no league";
+    tell(case, &leagueless, sony, read(&leagueless, bare));
 
     // a write resolves no place, so its read-back is the bare show
     let target = "tab/pc/both";

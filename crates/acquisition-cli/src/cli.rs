@@ -324,10 +324,10 @@ summary.")]
         /// compiled. The next step a budgeted plan prints carries it.
         #[arg(long, value_name = "N")]
         max_requests: Option<std::num::NonZeroU64>,
-        /// The league. Without it, --tabs and --characters take the one the
-        /// store holds all they name in; else the only one the sync policy
-        /// names, or where it names none, the only one the store holds;
-        /// over several, it is refused as `acq tabs` is. With
+        /// The league. Without it, the only one the sync policy names;
+        /// --tabs and --characters take first the one the store holds all
+        /// they name in, and where the policy names none, the only one the
+        /// store holds. Over several, it is refused as `acq tabs` is. With
         /// `--plan=FILE` or `--apply=FILE`, the plan's own league governs;
         /// giving --league too asserts they agree.
         #[arg(long)]

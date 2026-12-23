@@ -828,6 +828,40 @@
   "kind": "refused"
 }
 
+== a policy of three, two where a character has no league
+{
+  "error": "the sync policy names sony Settlers, sony Standard: `league` names one",
+  "kind": "several_places",
+  "places": [
+    {
+      "realm": "sony",
+      "league": "Settlers",
+      "tabs": 0,
+      "characters": 0,
+      "covered": true
+    },
+    {
+      "realm": "sony",
+      "league": "Standard",
+      "tabs": 0,
+      "characters": 0,
+      "covered": true
+    }
+  ],
+  "total": 2,
+  "left_out": 0,
+  "offers": [
+    {
+      "request": "Again { account: \"Alice#1234\", realm: Some(Sony), league: Some(\"Settlers\") }",
+      "says": "the same request in sony Settlers (covered by the sync policy)"
+    },
+    {
+      "request": "Again { account: \"Alice#1234\", realm: Some(Sony), league: Some(\"Standard\") }",
+      "says": "the same request in sony Standard (covered by the sync policy)"
+    }
+  ]
+}
+
 == a write over a row
 {
   "error": "tab/pc/both has a price row of its own at revision 1: a write over it names the revision it replaces (1) with `if_revision` 1, never a row it has not read — its show reads it",

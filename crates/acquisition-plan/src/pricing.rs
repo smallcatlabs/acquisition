@@ -401,8 +401,9 @@ pub fn realm_of(targets: &[&PriceTarget], given: Option<Realm>) -> Result<Option
 /// target the facts hold nowhere, or nowhere that agrees with what is
 /// named, is `not_found`: which place was meant is not the mistake.
 /// Targets no one place holds together are refused with where each is. A
-/// character with no league, in a realm that holds none, is refused for
-/// the league: with one named, that league's report carries it.
+/// character with no league, in a realm that holds none, names that realm
+/// where the request names none, and no place: the league is resolved as
+/// for any request of the realm, whose every report carries it.
 fn placed(
     store: &Store,
     annotations: &Annotations,
@@ -420,17 +421,14 @@ fn placed(
         .iter()
         .map(|t| held_places(store, t, league))
         .collect::<Result<Vec<Vec<Place>>>>()?;
-    let unplaced = held_in
+    let mut places = held_in.iter().flatten();
+    let realm = realm.or_else(|| places.find(|p| p.league.is_none()).map(|p| p.realm));
+    let leagueless = |p: &Place| p.league.is_none() && Some(p.realm) == realm;
+    let (targets, held_in): (Vec<&PriceTarget>, Vec<Vec<Place>>) = targets
         .iter()
-        .flatten()
-        .find(|p| p.league.is_none() && realm.is_none_or(|r| r == p.realm));
-    if let Some(unplaced) = unplaced {
-        let realm = Some(unplaced.realm);
-        let found = Found::Nothing;
-        return Err(place::unnamed(
-            realm, league, true, &list, found, None, account,
-        ));
-    }
+        .zip(held_in)
+        .filter(|(_, held)| !held.iter().any(leagueless))
+        .unzip();
     let found = place::find(realm, league, true, &list, &held_in);
     if let Found::One(place) = &found {
         return Ok((place.realm, place.league.clone().unwrap_or_default()));

@@ -313,15 +313,15 @@ else every known account's.
   only one your sync policy names, or where it names none, the only one
   the store holds; `characters` and `character` take a realm alone, by
   the same rule. So a league you hold that your policy does not name is
-  read by naming it, and right after you point the policy at a new
-  league, `tabs` answers for that one, with nothing fetched yet. What
-  you name narrows it: `stash <id>`, `character <name>`, `refresh
-  --tabs` and `price show` go where the store holds that tab, character
-  or item, whatever the policy names. Over several, the verb is refused
-  and nothing is read or sent; where naming a league or a realm settles
-  it, the refusal gives a command for each of the first ten. A saved
-  plan carries its own. `store characters` lists every league, and
-  `acq leagues` yours.
+  read by naming it, and its realm where that is not the policy's, and
+  right after you point the policy at a new league, `tabs` answers for
+  that one, with nothing fetched yet. What you name narrows it: `stash
+  <id>`, `character <name>`, `refresh --tabs` and `price show` go where
+  the store holds that tab, character or item, whatever the policy
+  names. Over several, the verb is refused and nothing is read or sent;
+  where naming a league or a realm settles it, the refusal gives a
+  command for each of the first ten. A saved plan carries its own.
+  `store characters` lists every league, and `acq leagues` yours.
 - **A new league.** `acq leagues --stored` reads the list last
   fetched with no daemon, the league that started last first, each
   beside when it started, whether your policy names it and what the

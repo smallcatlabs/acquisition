@@ -195,6 +195,8 @@ fn c235_a_league_named_alone_opens_in_the_realm_the_policy_names_it_in() {
         let named = harness::start(&scratch.0, &["--realm", realm, "--league", STANDARD]);
         assert!(at(&desk).is_some(), "{tag}: {}", desk.url);
         assert_eq!(at(&desk), at(&named), "{tag}");
+        let in_poe2 = desk.url.contains(POE2);
+        assert_eq!(in_poe2, realm == POE2, "{tag}: {}", desk.url);
     }
 
     let two = harness::scratch("realm-two");

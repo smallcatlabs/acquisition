@@ -343,8 +343,9 @@ pub(crate) struct SetPolicyParams {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct PlanParams {
-    /// The league; omitted, a `selection`'s own, else the only one the
-    /// sync policy names, or where it names none, the only one held.
+    /// The league; omitted, the only one the sync policy names. A
+    /// `selection` takes its own first, and where the policy names none,
+    /// the only one held.
     pub(crate) league: Option<String>,
     /// pc, xbox, sony or poe2 (characters only); omitted, as `league`.
     pub(crate) realm: Option<String>,
