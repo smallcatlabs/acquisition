@@ -69,7 +69,8 @@ pub(crate) const ACCOUNT: &str = "A username, with or without its #discriminator
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct TabsParams {
-    /// The league; omitted, the only one held.
+    /// The league; omitted, the only one the sync policy names, or where
+    /// it names none, the only one held.
     pub(crate) league: Option<String>,
     /// List this many tabs in place of ten: the most items first where
     /// some are left out, else in the listing's order.
@@ -342,7 +343,8 @@ pub(crate) struct SetPolicyParams {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct PlanParams {
-    /// The league; omitted, the policy's only one, or a `selection`'s own.
+    /// The league; omitted, a `selection`'s own, else the only one the
+    /// sync policy names, or where it names none, the only one held.
     pub(crate) league: Option<String>,
     /// pc, xbox, sony or poe2 (characters only); omitted, as `league`.
     pub(crate) realm: Option<String>,
@@ -376,7 +378,8 @@ pub(crate) struct ApplyParams {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct PriceStatusParams {
-    /// The league; omitted, the only one held.
+    /// The league; omitted, the only one the sync policy names, or where
+    /// it names none, the only one held.
     pub(crate) league: Option<String>,
     /// pc, xbox, sony or poe2; omitted, as `league`.
     pub(crate) realm: Option<String>,
@@ -416,8 +419,9 @@ pub(crate) struct PriceShowParams {
 #[serde(deny_unknown_fields)]
 pub(crate) struct PriceListParams {
     /// The league. Omitted, the one the facts hold the containers `in` and
-    /// `covered_by` name in, else the only one held; over several, refused
-    /// as price_show is.
+    /// `covered_by` name in, else the only one the sync policy names, or
+    /// where it names none, the only one held; over several, refused as
+    /// price_show is.
     pub(crate) league: Option<String>,
     /// pc, xbox, sony or poe2, omitted as `league`; a tab or substash
     /// address in `in` or `covered_by` carries its own.
@@ -452,7 +456,8 @@ pub(crate) struct PriceListParams {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ShopRenderParams {
-    /// The league; omitted, the only one held.
+    /// The league; omitted, the only one the sync policy names, or where
+    /// it names none, the only one held.
     pub(crate) league: Option<String>,
     /// pc, xbox, sony or poe2; omitted, as `league`.
     pub(crate) realm: Option<String>,

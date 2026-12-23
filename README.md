@@ -157,9 +157,10 @@ A window left open across an update of Acquisition says to close it and
 open it again before it reaches a daemon.
 
 Run `acq-desktop` and it opens on the leagues the store holds;
-`--league <name>` opens it in one, with `--realm` where several
-realms hold it, and `--account <name>` opens it in that account where
-there are several. The window is an app window of a
+`--league <name>` opens it in one, in the realm your sync policy names
+it in, and `--realm` names the realm where that leaves several.
+`--account <name>` opens it in that account where there are several.
+The window is an app window of a
 Chromium-family browser (Chrome, Brave, Edge or Chromium; Windows has
 Edge): the first it finds where it looks, or the one `--browser <path>`
 names, on a browser profile made for the window and removed when it
@@ -307,18 +308,20 @@ else every known account's.
   one and see only what was fetched. Your own writes are offline as
   well: `price set` and `policy set` write your prices and policy
   beside the facts.
-- **The one league you hold, unless you name one.** Without
-  `--league` or `--realm`, `tabs`, `price status` and `shop render`
-  read the only league the store holds, `refresh --plan` and
-  `--apply` take the only one your policy covers, and `stashes`,
-  `stash` and `refresh --tabs` the only one either names; `characters`
-  and `character` take a realm alone, the only one either names. What
-  you name narrows it: `stash <id>`, `character <name>` and `price
-  show` go where the store holds that tab, character or item. Over
-  several, the verb is refused and nothing is read or sent; where
-  naming a league or a realm settles it, the refusal gives a command
-  for each of the first ten. A saved plan carries its own.
-  `store characters` lists every league, and `acq leagues` yours.
+- **The league your policy names, unless you name one.** Without
+  `--league` or `--realm`, a verb that answers for one league takes the
+  only one your sync policy names, or where it names none, the only one
+  the store holds; `characters` and `character` take a realm alone, by
+  the same rule. So a league you hold that your policy does not name is
+  read by naming it, and right after you point the policy at a new
+  league, `tabs` answers for that one, with nothing fetched yet. What
+  you name narrows it: `stash <id>`, `character <name>`, `refresh
+  --tabs` and `price show` go where the store holds that tab, character
+  or item, whatever the policy names. Over several, the verb is refused
+  and nothing is read or sent; where naming a league or a realm settles
+  it, the refusal gives a command for each of the first ten. A saved
+  plan carries its own. `store characters` lists every league, and
+  `acq leagues` yours.
 - **A new league.** `acq leagues --stored` reads the list last
   fetched with no daemon, the league that started last first, each
   beside when it started, whether your policy names it and what the

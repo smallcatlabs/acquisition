@@ -159,7 +159,8 @@ struct Args {
     #[arg(long)]
     league: Option<String>,
     /// The realm of --league: pc, xbox, sony or poe2. With none, the one
-    /// the store holds the league in, or the only one it holds; where
+    /// the sync policy names the league in, or the only one it names;
+    /// where it names none, the same of the realms the store holds. Where
     /// there are several or none, name one. A window that opens on Sign
     /// in needs it, and with none opens on the leagues to choose from.
     #[arg(long, requires = "league")]

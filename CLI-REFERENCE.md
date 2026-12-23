@@ -130,7 +130,7 @@ List characters on the logged-in account. The route's first use in a daemon's li
 Usage: acq characters [OPTIONS]
 
 Options:
-      --realm <REALM>      pc, xbox, sony, or poe2. Without it, the only realm the store or the sync policy holds; over several, or none, it is refused with a command for each. pc is omitted on the wire; another realm is its own route segment, with its own first HEAD
+      --realm <REALM>      pc, xbox, sony, or poe2. Without it, the only realm the sync policy names, or where it names none, the only one the store holds; over several, or none, it is refused with a command for each. pc is omitted on the wire; another realm is its own route segment, with its own first HEAD
   -h, --help               Print help
 ```
 
@@ -201,7 +201,7 @@ Options:
       --expand             List every tab of the league, or of the selection
       --type <TYPE>        Only tabs of this type, as GGG names it (UniqueStash, MapStash, PremiumStash …; the counts by type list them)
       --never-fetched      Only tabs never fetched
-      --league <LEAGUE>    The league. Without it, the only one the store holds; over several, it is refused with a command for each, ten at most, then the one that lists every league
+      --league <LEAGUE>    The league. Without it, the only one the sync policy names, or where it names none, the only one the store holds; over several, it is refused with a command for each, ten at most, then the one that lists every league
       --realm <REALM>      pc, xbox, or sony — stashes are PoE1 only. Without it, as --league says
   -h, --help               Print help
 ```
@@ -398,7 +398,7 @@ List stash tabs for a league: a second rate-limit policy, paced in parallel with
 Usage: acq stashes [OPTIONS]
 
 Options:
-      --league <LEAGUE>    The league. Without it, the only one the store or the sync policy holds; over several, it is refused with a command for each, ten at most, then the one that lists every league
+      --league <LEAGUE>    The league. Without it, the only one the sync policy names, or where it names none, the only one the store holds; over several, it is refused as `acq tabs` is
       --realm <REALM>      pc, xbox, or sony — the stash endpoints are PoE1 only, and poe2 is refused. Without it, as --league says
   -h, --help               Print help
 ```
@@ -454,7 +454,7 @@ Options:
           Cut the plan to its first N requests where it is compiled, and say how many it left out: a plan is in one order, likeliest changed first (the listings, then what a newer listing disputes, then what was never fetched, then the oldest fetch). With a bare --plan, a bare --apply, or a selection; refused beside a plan file, whose budget was given where it was compiled. The next step a budgeted plan prints carries it
 
       --league <LEAGUE>
-          The league. Without it, --plan and --apply take the only one the sync policy covers, and --tabs, --all and --characters the one the store holds all they name in, else the only one it or the policy holds; over several, it is refused with a command for each, ten at most, then the one that lists every league. With `--plan=FILE` or `--apply=FILE`, the plan's own league governs; giving --league too asserts they agree
+          The league. Without it, --tabs and --characters take the one the store holds all they name in; else the only one the sync policy names, or where it names none, the only one the store holds; over several, it is refused as `acq tabs` is. With `--plan=FILE` or `--apply=FILE`, the plan's own league governs; giving --league too asserts they agree
 
       --realm <REALM>
           pc, xbox, sony, or poe2 (a poe2 policy entry can cover characters only). Without it, as --league says. With `--plan=FILE` or `--apply=FILE`, the plan's own realm governs; giving --realm too asserts they agree
@@ -692,7 +692,7 @@ One line on the league's listing state and the next action (the default); --expa
 Usage: acq price status [OPTIONS]
 
 Options:
-      --league <LEAGUE>    The league. Without it, the only one the store holds; over several, it is refused as `acq tabs` is
+      --league <LEAGUE>    The league. Without it, the only one the sync policy names, or where it names none, the only one the store holds; over several, it is refused as `acq tabs` is
       --realm <REALM>      pc, xbox, sony or poe2. Without it, as --league says
       --expand             The game side, the rows and the basis beside the line; `--json`, every row past the first ten
   -h, --help               Print help
@@ -724,7 +724,7 @@ Listed items grouped by container: the first ten of the selection, counted whole
 Usage: acq price list [OPTIONS]
 
 Options:
-      --league <LEAGUE>          The league. Without it, the one the facts hold the containers --in and --covered-by name in, else the only one held; over several, it is refused as `acq price show` is
+      --league <LEAGUE>          The league. Without it, the one the facts hold the containers --in and --covered-by name in, else the only one the sync policy names, or where it names none, the only one the store holds; over several, it is refused as `acq price show` is
       --realm <REALM>            The realm; a tab or substash address given to --in or --covered-by carries its own. Without it, as --league says
       --relation <RELATION>      none, manual_only, game_only, agree or conflict
       --effective <EFFECTIVE>    Who decides: game, manual, none or unresolved
@@ -903,7 +903,7 @@ Render the shop pages to stdout for pasting by hand: one link code per posted it
 Usage: acq shop render [OPTIONS]
 
 Options:
-      --league <LEAGUE>      The league. Without it, the only one the store holds; over several, it is refused as `acq tabs` is
+      --league <LEAGUE>      The league. Without it, the only one the sync policy names, or where it names none, the only one the store holds; over several, it is refused as `acq tabs` is
       --realm <REALM>        pc, xbox, sony or poe2. Without it, as --league says
       --size <SIZE>          Characters per page, the template included (the forum's hard limit) [default: 50000]
       --template <TEMPLATE>  A file whose `[items]` token each page replaces; without it the page is the items alone
