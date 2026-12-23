@@ -220,7 +220,7 @@ use acquisition_protocol::protocol::Quote;
 use acquisition_protocol::realm::{Family, Realm};
 use acquisition_store::{
     AnnotationError, AnnotationRow, Annotations, CharacterSnapshot, Endpoint, Fetched, IntentValue,
-    LeagueList, ListingBasis, Provenance, RefreshSnapshot, SYNC_POLICY_KEY, SYNC_POLICY_KIND,
+    LeagueListings, ListingBasis, Provenance, RefreshSnapshot, SYNC_POLICY_KEY, SYNC_POLICY_KIND,
     SYNC_POLICY_SCOPE, TabSnapshot, ValueError, check_value,
 };
 
@@ -684,11 +684,12 @@ impl StoredPolicy {
     }
 }
 
-/// C126 — a league the list lacks is a note: a league a policy or a plan
-/// names that the account's fetched league list does not hold. The list
-/// is the latest successful leagues response (`LeagueList`), never an
-/// accumulated table; `list_fetched_at` is when it was fetched, `None`
-/// when no list was ever fetched, so every league is unread against it.
+/// C126 — a league no listing names is a note: a league a policy or a
+/// plan names that no listing of its realm does ([`LeagueListings::names`]:
+/// the league list last fetched, or a tab or character on disk). The note
+/// says the list a fetch of which could name it ([`NotedList`]), and
+/// `list_fetched_at` when that was fetched, `None` when it never was, so
+/// the league is unread against it.
 /// Nothing refuses on it: the list is stale on launch morning before the
 /// user fetches it, and the note is what keeps a typo from spending a
 /// request on a league that does not exist. The policy receipt says it
@@ -699,35 +700,69 @@ impl StoredPolicy {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LeagueNote {
-    /// The realm the league is named under: the list holds a league in
-    /// its own realm (`LeagueList::holds`).
+    /// The realm the league is named under: a listing names a league in
+    /// its own realm.
     pub realm: Realm,
     pub league: String,
+    /// The list `list_fetched_at` is of; written only where it is not the
+    /// league list.
+    #[serde(default, skip_serializing_if = "NotedList::is_leagues")]
+    pub list: NotedList,
     pub list_fetched_at: Option<i64>,
     /// C53: `list_fetched_at` in words at the answer's time (`2d ago`,
     /// `never`), as the note's text says it.
     pub list_fetched_at_age: String,
 }
 
-/// C126: a note for each of `leagues`, each a (realm, league), the list
-/// does not hold, in the order given, each once, the list's fetch said as
-/// an age at `now`, the answer's time (C53). The match is by realm and
-/// league where the list's entry carries a realm, by id where it carries
-/// none ([`LeagueList::holds`]).
+/// The list a [`LeagueNote`]'s league was read against: the league list
+/// in a realm whose league list this build asks GGG for
+/// ([`Family::Leagues`]), and the realm's character list in any other,
+/// whose entries each name a league (ground truth N42).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum NotedList {
+    #[default]
+    Leagues,
+    Characters,
+}
+
+impl NotedList {
+    fn is_leagues(&self) -> bool {
+        *self == NotedList::Leagues
+    }
+}
+
+/// C126: a note for each of `leagues`, each a (realm, league), that no
+/// listing names ([`LeagueListings::names`]), in the order given, each
+/// once, its list's fetch said as an age at `now`, the answer's time
+/// (C53).
 pub fn league_notes<'a>(
     leagues: impl IntoIterator<Item = (Realm, &'a str)>,
-    list: Option<&LeagueList>,
+    listings: &LeagueListings,
     now: i64,
 ) -> Vec<LeagueNote> {
     let mut notes: Vec<LeagueNote> = Vec::new();
     for (realm, league) in leagues {
-        let held = list.is_some_and(|l| l.holds(realm.as_str(), league));
-        if !held && !notes.iter().any(|n| n.realm == realm && n.league == league) {
+        let named = listings.names(realm.as_str(), league);
+        if !named && !notes.iter().any(|n| n.realm == realm && n.league == league) {
+            let (list, fetched_at) = match Family::Leagues.accepts(realm) {
+                true => (
+                    NotedList::Leagues,
+                    listings.list.as_ref().map(|l| l.fetched_at),
+                ),
+                false => (
+                    NotedList::Characters,
+                    listings
+                        .realm(realm.as_str())
+                        .and_then(|r| r.characters_fetched_at),
+                ),
+            };
             notes.push(LeagueNote {
                 realm,
                 league: league.to_string(),
-                list_fetched_at: list.map(|l| l.fetched_at),
-                list_fetched_at_age: acquisition_store::age::ago(now, list.map(|l| l.fetched_at)),
+                list,
+                list_fetched_at: fetched_at,
+                list_fetched_at_age: acquisition_store::age::ago(now, fetched_at),
             });
         }
     }
@@ -751,8 +786,9 @@ impl SyncPolicy {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PlanNotes {
-    /// C126: the plan's league, when a fetched league list lacks it; none
-    /// when no list was ever fetched (the receipt said so).
+    /// C126: the plan's league, when no listing names it and the list it
+    /// was read against was fetched; none when that never was (the
+    /// receipt said so).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub league: Option<LeagueNote>,
     /// The policy covers this league's characters, the realm's character
@@ -803,7 +839,7 @@ pub fn plan_notes(snapshot: &RefreshSnapshot, now: i64, generated_at: i64) -> Pl
             .and_then(|realm| {
                 league_notes(
                     [(realm, snapshot.league.as_str())],
-                    snapshot.league_list.as_ref(),
+                    &snapshot.league_listings,
                     now,
                 )
                 .pop()

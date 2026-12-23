@@ -56,9 +56,12 @@ impl Daemon {
             // The account's leagues: `GET /account/leagues` (account:leagues).
             // `/league` is the public league list and needs `service:leagues`,
             // which the registration does not have (N39: 403
-            // `insufficient_scope`). Not realm-aware: no
-            // consumer asks, and the plan never lists leagues.
-            "leagues" => Some(("league".into(), format!("{base}/account/leagues"))),
+            // `insufficient_scope`). Asked for pc alone, whose URL names no
+            // realm; the plan never lists leagues.
+            "leagues" => {
+                realm(Family::Leagues)?;
+                Some(("league".into(), format!("{base}/account/leagues")))
+            }
             // The account profile (account:profile).
             "profile" => Some(("profile".into(), format!("{base}/profile"))),
             "stashes" => {

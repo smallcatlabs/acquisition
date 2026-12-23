@@ -97,16 +97,22 @@ pub(crate) enum Cmd {
         #[arg(long, value_parser = acquisition_verbs::realm)]
         realm: Option<Realm>,
     },
-    /// List the account's leagues: one a line, with its realm, its category
-    /// and when it started (`--json`: GGG's answer whole). A new league is
-    /// listed here the day it opens. `--stored` reads the list last fetched
-    /// instead, with no daemon: the newest start first, each league beside
-    /// when it started, whether the sync policy names it and what the store
-    /// holds of it, ten unless `--expand`.
+    /// List the account's Path of Exile 1 leagues on pc, fetched from GGG:
+    /// one a line, with its realm, its category and when it started
+    /// (`--json`: GGG's answer whole). A new league is listed the day it
+    /// opens. A league of another realm (`poe2`, `xbox`, `sony`) is not in
+    /// that list: it is known once a tab or a character in it is on disk
+    /// (`acq characters --realm poe2` lists yours), and the text names those
+    /// after the list. `--stored` reads the list last fetched instead, with
+    /// no daemon: the newest start first, each league beside when it
+    /// started, whether the sync policy names it and what the store holds of
+    /// it, ten unless `--expand`; then the leagues known only from what is on
+    /// disk, ten a realm (in `--json` each says `known_from`: `disk`).
     Leagues {
         /// Read the stored list (the latest fetch) with no daemon, the
         /// newest start first, each league beside its start, the policy's
-        /// word and its tabs and characters on disk.
+        /// word and its tabs and characters on disk; then the leagues of the
+        /// other realms, known only from what is on disk.
         #[arg(long)]
         stored: bool,
         /// With `--stored`, list every league, not ten.

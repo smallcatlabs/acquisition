@@ -527,11 +527,13 @@ fn c238_every_step_an_answer_names_is_in_its_document_and_each_offer_runs() {
             &[
                 "policy",
                 "set",
-                "{\"version\":3,\"realms\":{\"pc\":{\"leagues\":{\"Hardcore\":{\"tabs\":\"all\",\"max_age_seconds\":3600}}}}}",
+                "{\"version\":3,\"realms\":{\"pc\":{\"leagues\":{\"Mirage\":{\"tabs\":\"all\",\"max_age_seconds\":3600}}},\"poe2\":{\"leagues\":{\"Standrad\":{\"characters\":\"all\",\"max_age_seconds\":3600}}}}}",
             ],
             &[
-                "acq refresh --plan --account 'Alice#1234' --realm pc --league Hardcore",
+                "acq refresh --plan --account 'Alice#1234' --realm pc --league Mirage",
+                "acq refresh --plan --account 'Alice#1234' --realm poe2 --league Standrad",
                 "acq leagues --account 'Alice#1234'",
+                "acq characters --account 'Alice#1234' --realm poe2",
                 "acq policy set --account 'Alice#1234' --replace --if-revision 2 '{\"version\":3,\"realms\":{\"pc\":{\"leagues\":{\"Standard\":{\"tabs\":\"all\",\"characters\":\"all\",\"max_age_seconds\":86400},\"Settlers\":{\"tabs\":\"all\",\"max_age_seconds\":86400}}}}}'",
             ],
         ),

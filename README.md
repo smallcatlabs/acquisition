@@ -235,7 +235,7 @@ acq accounts forget --account <name>   # stop listing one: logged out, none of i
 
 # jobs: fetched through the daemon, which starts on demand; a route's first use, but profile's and leagues', sends a HEAD first, which teaches its limits when its answer reports them
 acq profile   # profile
-acq leagues   # account leagues
+acq leagues   # the account's Path of Exile 1 leagues on pc
 acq characters [--realm R]   # character list
 acq character <name> [--realm R]   # equipment and inventory
 acq stashes [--league L] [--realm R]   # tab list (PoE1 only)
@@ -262,7 +262,7 @@ acq price clear <target> [--if-revision N]   # remove a price, with undo
 acq shop render [--size N] [--template FILE] [--page N] [--expand]   # forum pages to paste, omissions counted
 
 # the store: no daemon, no network
-acq leagues --stored [--expand]   # the league list last fetched, the newest start first, each league beside when it started, whether the policy names it and its tabs and characters on disk
+acq leagues --stored [--expand]   # the league list last fetched, the newest start first, each league beside when it started, whether the policy names it and its tabs and characters on disk; then the leagues of other realms (poe2) known from what is on disk
 acq tabs [--league L] [--realm R] [--type T] [--never-fetched] [--limit N] [--expand]   # counts, then the ten tabs with the most items; --limit more, --expand all
 acq store characters [--realm R] [--league L] [--limit N] [--expand]   # counts, then ten characters: locations, ages and live items; --expand all
 acq search [--realm R] ['<query>'] [--sort V [--desc]] [--value V …] [--limit N] [--fields icon,item] [--routes]   # item search, items as they lie in their place unless --sort names a value, a sum of several among them ('sum(pseudo.total_res, 2*"# to maximum Life")'), or an order word of a table's columns (--help names them, --describe answer says how each orders); a store of two realms needs --realm (pc, poe2, all)
@@ -325,12 +325,15 @@ else every known account's.
   or item, whatever the policy names. Over several, the verb is refused and nothing is read or sent;
   where naming a league or a realm settles it, the refusal gives a
   command for each of the first ten. A saved plan carries its own.
-  `store characters` lists every league, and `acq leagues` yours.
+  `store characters` lists every league, and `acq leagues` yours on pc.
 - **A new league.** `acq leagues --stored` reads the list last
   fetched with no daemon, the league that started last first, each
   beside when it started, whether your policy names it and what the
   store holds of it; `acq leagues` fetches the list anew, a new league
-  among it the day it opens. The first
+  among it the day it opens. That list is Path of Exile 1's on pc. A
+  Path of Exile 2 league is known from your characters: `acq characters
+  --realm poe2` fetches their list, and `acq leagues --stored` then names
+  each league one is in. The first
   policy is written with `--if-revision 0` (the MCP's `if_revision: 0`
   the same), which lands only where none is stored, and `acq policy
   clear` undoes it; add the league to a

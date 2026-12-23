@@ -1082,6 +1082,71 @@ pub struct LeagueHeld {
     pub characters: i64,
 }
 
+/// What names an account's leagues, for the realms asked: the league list
+/// as last fetched, and what the store holds of each realm's leagues with
+/// when the realm's characters were last listed. The one read behind
+/// every answer to "is this league known" and "which leagues are there"
+/// ([`Store::league_listings`], and a refresh snapshot's for its own
+/// realm), so no two of them disagree. Neutral (C39): which realms the
+/// league list is of is the reader's to know.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LeagueListings {
+    /// `None` when no league list was ever fetched.
+    pub list: Option<LeagueList>,
+    /// One per realm asked, in the order asked.
+    pub realms: Vec<RealmListings>,
+}
+
+/// One realm's part of [`LeagueListings`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RealmListings {
+    pub realm: String,
+    /// When the realm's character list was last fetched; `None` when it
+    /// never was.
+    pub characters_fetched_at: Option<i64>,
+    /// The realm's leagues with live tabs or characters
+    /// ([`Store::leagues_held`]).
+    pub held: Vec<LeagueHeld>,
+}
+
+impl LeagueListings {
+    /// Whether any listing names `league` in `realm`: the league list
+    /// ([`LeagueList::holds`]), or a live tab or character in it. A
+    /// character with no league names none.
+    pub fn names(&self, realm: &str, league: &str) -> bool {
+        self.list.as_ref().is_some_and(|l| l.holds(realm, league))
+            || self
+                .realm(realm)
+                .is_some_and(|r| r.held.iter().any(|h| h.league.as_deref() == Some(league)))
+    }
+
+    /// One realm's part, where it was asked.
+    pub fn realm(&self, realm: &str) -> Option<&RealmListings> {
+        self.realms.iter().find(|r| r.realm == realm)
+    }
+}
+
+/// [`Store::league_listings`] in a transaction a document's reads share.
+pub(crate) fn league_listings_in(
+    tx: &rusqlite::Transaction,
+    realms: &[&str],
+) -> Result<LeagueListings> {
+    Ok(LeagueListings {
+        list: league_list_in(tx)?,
+        realms: realms
+            .iter()
+            .map(|realm| {
+                Ok(RealmListings {
+                    realm: realm.to_string(),
+                    characters_fetched_at: snapshot::character_basis(tx, realm)?
+                        .map(|listing| listing.fetched_at),
+                    held: leagues_held_in(tx, realm)?,
+                })
+            })
+            .collect::<Result<_>>()?,
+    })
+}
+
 /// The latest successful `leagues` response's list, or none when no list
 /// was ever fetched. Latest is the response recorded last, by its id, as
 /// the stash and character listing readers take it: a clock set back
@@ -2555,6 +2620,15 @@ impl Store {
     /// [`LeagueList`].
     pub fn league_list(&self) -> Result<Option<LeagueList>> {
         league_list_in(&self.conn)
+    }
+
+    /// What names the leagues of `realms` ([`LeagueListings`]), read in
+    /// one transaction.
+    pub fn league_listings(&self, realms: &[&str]) -> Result<LeagueListings> {
+        let tx = self.conn.unchecked_transaction()?;
+        let listings = league_listings_in(&tx, realms)?;
+        tx.finish()?;
+        Ok(listings)
     }
 
     /// What the store holds of each league of `realm`: its live tabs and

@@ -69,8 +69,8 @@ use std::num::NonZeroU64;
 
 use acquisition_plan::pricing::Expect;
 use acquisition_plan::{
-    FetchReason, LeagueNote, ListingReason, PlanNotes, PolicyWrite, RefreshAction, RefreshPlan,
-    Spent,
+    FetchReason, LeagueNote, ListingReason, NotedList, PlanNotes, PolicyWrite, RefreshAction,
+    RefreshPlan, Spent,
 };
 use acquisition_protocol::job::Outcome;
 use acquisition_protocol::protocol::{Quote, QuoteScope};
@@ -271,32 +271,51 @@ fn preview_line(written: &acquisition_verbs::frontend::PolicyWritten, offers: &O
     }
 }
 
-/// C126 (a league the list lacks is a note): one line for each league
-/// the fetched league list does not hold, or one line naming every
-/// league when no list was ever fetched. Nothing refuses on it. The
-/// fetch it names is the document's offer; none where no words pick the
-/// account alone.
+/// C126 (a league no listing names is a note): one line for each league
+/// no listing names, or for each list never fetched one line naming every
+/// league to be read against it. Nothing refuses on it. The fetch it
+/// names is the document's offer; none where no words pick the account
+/// alone.
 fn league_note_lines(notes: &[LeagueNote], now: i64, offers: &Offers) -> String {
-    let fetch = offers.line(|way| matches!(way, Way::Submit { .. }));
-    let mut out = String::new();
-    let unread: Vec<String> = notes
-        .iter()
-        .filter(|n| n.list_fetched_at.is_none())
-        .map(|n| {
-            format!(
-                "{}{}",
-                acquisition_verbs::words::realm_prefix(n.realm),
-                n.league
-            )
+    // the note's list: the league list, or a realm's characters
+    let of = |n: &LeagueNote| (n.list == NotedList::Characters).then_some(n.realm);
+    let fetch = |list: Option<Realm>| {
+        offers.line(|way| match (way, list) {
+            (Way::Submit { kind, .. }, None) => kind == "leagues",
+            (Way::Submit { kind, params, .. }, Some(realm)) => {
+                kind == "characters" && params["realm"] == realm.as_str()
+            }
+            _ => false,
         })
-        .collect();
-    if !unread.is_empty() {
+    };
+    let league = |n: &LeagueNote| {
+        format!(
+            "{}{}",
+            acquisition_verbs::words::realm_prefix(n.realm),
+            n.league
+        )
+    };
+    let mut out = String::new();
+    let mut said = Vec::new();
+    for list in notes.iter().filter(|n| n.list_fetched_at.is_none()).map(of) {
+        if said.contains(&list) {
+            continue;
+        }
+        said.push(list);
+        let unread: Vec<String> = notes
+            .iter()
+            .filter(|n| n.list_fetched_at.is_none() && of(n) == list)
+            .map(league)
+            .collect();
+        let name = match list {
+            None => "league list".to_string(),
+            Some(realm) => format!("{realm} character list"),
+        };
         out.push_str(&format!(
-            "note: the league list was never fetched, so {} {} not read against it{}\n",
+            "note: the {name} was never fetched, so {} {} not read against it{}\n",
             unread.join(", "),
             if unread.len() == 1 { "is" } else { "are" },
-            fetch
-                .as_ref()
+            fetch(list)
                 .map(|f| format!(" (`{f}` fetches it)"))
                 .unwrap_or_default()
         ));
@@ -304,12 +323,14 @@ fn league_note_lines(notes: &[LeagueNote], now: i64, offers: &Offers) -> String 
     for note in notes {
         if let Some(at) = note.list_fetched_at {
             out.push_str(&format!(
-                "note: {}{} is not among the leagues fetched {}{}\n",
-                acquisition_verbs::words::realm_prefix(note.realm),
-                note.league,
+                "note: {} is not among the leagues {}fetched {}{}\n",
+                league(note),
+                match note.list {
+                    NotedList::Leagues => "",
+                    NotedList::Characters => "of the characters ",
+                },
                 acquisition_store::age::ago(now, Some(at)),
-                fetch
-                    .as_ref()
+                fetch(of(note))
                     .map(|f| format!(" (`{f}`)"))
                     .unwrap_or_default()
             ));
@@ -1835,7 +1856,7 @@ mod tests {
             tabs: Vec::new(),
             character_listing: None,
             characters: Vec::new(),
-            league_list: None,
+            league_listings: Default::default(),
             policy: Some(AnnotationRow {
                 scope: SYNC_POLICY_SCOPE.into(),
                 key: SYNC_POLICY_KEY.into(),

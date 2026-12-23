@@ -1542,6 +1542,7 @@ pub(super) fn admit_realm(kind: &str, params: &Value) -> Result<(), Refusal> {
     let family = match kind {
         "characters" | "character" => Family::Characters,
         "stashes" | "stash" => Family::Stashes,
+        "leagues" => Family::Leagues,
         _ => return Ok(()),
     };
     match params.get("realm") {

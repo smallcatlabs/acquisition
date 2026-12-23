@@ -10,9 +10,11 @@
 //! Which realms each endpoint family accepts is declared here, once, and
 //! read by the daemon (URL rendering and admission), the mock (path
 //! classification), and the planner (a policy naming tabs under `poe2` is
-//! a parse error). GGG's API reference: characters take `xbox|sony|poe2`;
-//! stashes and account leagues take `xbox|sony` and are titled "PoE1
-//! only". When GGG extends PoE2 to the other families, the change is one
+//! a parse error), and the notes on a league no listing names (whose
+//! realm has a league list to be read against). GGG's API reference:
+//! characters take `xbox|sony|poe2`; stashes take `xbox|sony`, "PoE1
+//! only". The account's leagues this build asks for with no realm alone,
+//! whatever GGG documents. When a family gains a realm, the change is one
 //! arm in [`Family::accepts`] plus a first-contact sample under
 //! the live-run skill's standing rule — an unobserved URL shape is never
 //! sent.
@@ -31,8 +33,8 @@
 //!   pre-realm jobs still decode.
 //! - **C59** (which realms each route accepts is declared once): in the
 //!   `declare_route_knowledge` mold, [`Family::accepts`]. `/character` and
-//!   `/character/{name}` take `xbox|sony|poe2`; `/stash…` and
-//!   `/account/leagues` take `xbox|sony` and are titled "PoE1 only".
+//!   `/character/{name}` take `xbox|sony|poe2`; `/stash…` takes
+//!   `xbox|sony`; `/account/leagues` is asked with no realm, which is pc.
 //!
 //! ## C58 — The realm as built
 //!
@@ -56,8 +58,9 @@
 //!   side of "no code path renders a stash URL with poe2"; the planner
 //!   side is the policy parse.
 //! - **Items carry realm beside league** (stamped from the seam); the
-//!   ad-hoc `refresh` kind forwards realm to its children; `leagues`
-//!   stays realm-less (no consumer, not in the plan).
+//!   ad-hoc `refresh` kind forwards realm to its children; `leagues` is
+//!   pc's alone, and a job naming another realm is refused, never
+//!   answered with pc's list.
 //! - **Mock consoles are truthful, not colliding**: an xbox/sony stash
 //!   listing is empty and a tab fetch 404s (tab and item ids are
 //!   GGG-unique, so pc's are never reused under another realm); the
@@ -150,18 +153,22 @@ pub enum Family {
     Characters,
     /// `/stash[/realm]/{league}[/{id}[/{sub}]]` — PoE1 only.
     Stashes,
-    /// `/account/leagues[/realm]` — PoE1 only.
+    /// `/account/leagues`, sent with no realm.
     Leagues,
 }
 
 impl Family {
-    /// Whether the family's endpoints take this realm, as documented. The
-    /// one place that knowledge lives.
+    /// Whether this build asks the family's endpoints for this realm: as
+    /// GGG documents them for characters and stashes, and pc alone for
+    /// leagues, whose other URLs this build never sends. The one place that
+    /// knowledge lives.
     pub fn accepts(self, realm: Realm) -> bool {
         match (self, realm) {
-            (_, Realm::Pc | Realm::Xbox | Realm::Sony) => true,
-            (Family::Characters, Realm::Poe2) => true,
-            (Family::Stashes | Family::Leagues, Realm::Poe2) => false,
+            (_, Realm::Pc) => true,
+            (Family::Characters, _) => true,
+            (Family::Stashes, Realm::Xbox | Realm::Sony) => true,
+            (Family::Stashes, Realm::Poe2) => false,
+            (Family::Leagues, _) => false,
         }
     }
 
@@ -179,6 +186,13 @@ impl Family {
     pub fn realm_of(self, params: &Value) -> Result<Realm, String> {
         let realm = Realm::from_params(params)?;
         if !self.accepts(realm) {
+            if self == Family::Leagues {
+                return Err(format!(
+                    "this build asks GGG for the pc league list alone, so a leagues job takes no \
+                     realm but pc, not {realm}; a characters job for {realm} lists its \
+                     characters, each with its league"
+                ));
+            }
             return Err(format!(
                 "the {} endpoints do not take realm {realm} (documented: {})",
                 self.name(),
@@ -235,7 +249,7 @@ mod tests {
         for realm in [Realm::Pc, Realm::Xbox, Realm::Sony] {
             assert!(Family::Characters.accepts(realm));
             assert!(Family::Stashes.accepts(realm));
-            assert!(Family::Leagues.accepts(realm));
+            assert_eq!(Family::Leagues.accepts(realm), realm == Realm::Pc);
         }
         assert!(Family::Characters.accepts(Realm::Poe2));
         assert!(!Family::Stashes.accepts(Realm::Poe2));
@@ -248,6 +262,14 @@ mod tests {
             "{refused}"
         );
         assert!(refused.contains("pc, xbox, sony"), "{refused}");
+        // what this build asks, and never a claim of what GGG has
+        let refused = Family::Leagues
+            .realm_of(&json!({ "realm": "poe2" }))
+            .unwrap_err();
+        assert!(
+            refused.contains("this build asks GGG for the pc league list alone"),
+            "{refused}"
+        );
         assert_eq!(
             Family::Characters.realm_of(&json!({ "realm": "poe2" })),
             Ok(Realm::Poe2)

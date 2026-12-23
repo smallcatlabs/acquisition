@@ -14,7 +14,11 @@
 //!   realm's and league's listing named with its age, and nothing is
 //!   sent for it (C164);
 //! - a realm the stash family does not take (poe2) is refused at admission,
-//!   with nothing journaled.
+//!   with nothing journaled;
+//! - a PoE2 league is known from the characters listed: named after
+//!   GGG's list and in the stored one, noted on no policy or plan, where a
+//!   misspelled one is; and a league list job for poe2 is refused, with
+//!   nothing journaled.
 
 use std::path::Path;
 use std::process::Output;
@@ -192,4 +196,58 @@ fn realm_is_on_the_wire_exactly_as_ruled() {
 
     let out = acq(&base, &["daemon", "stop"]);
     assert!(out.status.success(), "{out:?}");
+}
+
+#[test]
+fn a_poe2_league_is_known_from_the_characters_listed() {
+    let scratch = harness::scratch("rw-poe2");
+    let base = scratch.0.clone();
+    let _daemon = login_journaled(&base);
+    let policy = |league: &str| {
+        format!(
+            r#"{{"version":3,"realms":{{"poe2":{{"leagues":{{"{league}":{{"characters":"all","max_age_seconds":3600}}}}}}}}}}"#
+        )
+    };
+    let on_disk = "not in the league list, fetched for pc alone; known from what is on disk: Standard (poe2, ";
+    let mut t = Transcript::new(&base);
+    t.run(
+        &["policy", "set", &policy("Standard")],
+        &["note: the poe2 character list was never fetched, so poe2/Standard is not read against it (`acq characters --account ExileTester --realm poe2` fetches it)"],
+    );
+    payload(&base, &["characters", "--realm", "poe2", "--json"]);
+    t.run(
+        &["leagues", "--stored"],
+        &["no league list on record; `acq leagues", on_disk],
+    );
+    t.run(&["leagues"], &["3 leagues", on_disk]);
+    t.run(
+        &["leagues", "--stored"],
+        &["league list fetched ", "Standard (pc, ", on_disk],
+    );
+    let right = t.run(&["policy", "set", &policy("Standard")], &["revision 2"]);
+    assert!(!harness::text(&right).contains("note:"), "{right:?}");
+    let right = t.run(
+        &[
+            "refresh", "--plan", "--realm", "poe2", "--league", "Standard",
+        ],
+        &["refresh poe2/Standard"],
+    );
+    assert!(!harness::text(&right).contains("note:"), "{right:?}");
+    let noted = "note: poe2/Standrad is not among the leagues of the characters fetched ";
+    t.run(&["policy", "set", &policy("Standrad")], &[noted]);
+    t.run(
+        &[
+            "refresh", "--plan", "--realm", "poe2", "--league", "Standrad",
+        ],
+        &[noted],
+    );
+    let sent = harness::journal_path(&base);
+    let before = std::fs::read_to_string(&sent).unwrap();
+    let refused = t.run(
+        &["submit", "leagues", "--params", r#"{"realm":"poe2"}"#],
+        &["this build asks GGG for the pc league list alone, so a leagues job takes no realm but pc, not poe2"],
+    );
+    assert_eq!(refused.status.code(), Some(1), "{refused:?}");
+    assert_eq!(std::fs::read_to_string(&sent).unwrap(), before);
+    golden(file!(), "poe2_leagues", &t);
 }

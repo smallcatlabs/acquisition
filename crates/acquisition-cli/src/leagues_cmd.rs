@@ -113,27 +113,61 @@ pub(crate) fn policy_held_line(held: &[LeaguesHeld], every: Option<&str>) -> Str
     format!("held: {}\n", realms.join("; "))
 }
 
-/// `acq leagues --stored`'s text: the list's age, then each league, the
-/// newest start first, with its realm, when it started, the policy's word
-/// and what the store holds of it, "on disk" said once; the fetch it
-/// names where the list holds none is the document's offer.
+/// `acq leagues --stored`'s text: the list's line, then the line of the
+/// leagues known from disk alone ([`on_disk_text`]).
 pub(crate) fn list_text(l: &LeagueListShown, offers: &Offers) -> String {
+    fetched_text(l, offers) + &on_disk_text(l, offers.whole())
+}
+
+/// The leagues of the realms GGG's list as fetched here is not of, known
+/// from the tabs and characters on disk: each with its realm, the
+/// policy's word and what is on disk. Nothing where there is none.
+pub(crate) fn on_disk_text(l: &LeagueListShown, every: Option<&str>) -> String {
+    let leagues: Vec<String> = l
+        .leagues
+        .iter()
+        .filter(|league| league.known_from.is_some())
+        .map(|league| {
+            let mut words: Vec<String> = league.realm.iter().cloned().collect();
+            words.push(coverage(l.policy, league.named).to_string());
+            words.extend(holding(league.held.tabs, league.held.characters));
+            format!("{} ({})", league.id, words.join(", "))
+        })
+        .collect();
+    if leagues.is_empty() {
+        return String::new();
+    }
+    format!(
+        "not in the league list, fetched for pc alone; known from what is on disk: {}{}\n",
+        leagues.join(", "),
+        more(l.on_disk_left_out, every)
+    )
+}
+
+/// The league list's age, then each league of it, the newest start first,
+/// with its realm, when it started, the policy's word and what the store
+/// holds of it, "on disk" said once; the fetch it names where the list
+/// holds none is the document's offer.
+fn fetched_text(l: &LeagueListShown, offers: &Offers) -> String {
     let fetch = offers
         .line(|way| matches!(way, Way::Submit { .. }))
         .unwrap_or_default();
     if l.fetched_at.is_none() {
         return format!("no league list on record; `{fetch}` fetches it\n");
     }
-    if l.leagues.is_empty() {
+    let listed = || {
+        l.leagues
+            .iter()
+            .filter(|league| league.known_from.is_none())
+    };
+    if listed().next().is_none() {
         return format!(
             "league list fetched {}: no leagues; `{fetch}` fetches it again\n",
             l.fetched_at_age
         );
     }
     let mut on_disk_said = false;
-    let leagues: Vec<String> = l
-        .leagues
-        .iter()
+    let leagues: Vec<String> = listed()
         .map(|league| {
             let mut words = Vec::new();
             if let Some(realm) = &league.realm {
@@ -164,7 +198,7 @@ pub(crate) fn list_text(l: &LeagueListShown, offers: &Offers) -> String {
         "league list fetched {}: {}{}\n",
         l.fetched_at_age,
         leagues.join(", "),
-        more(l.left_out, offers.whole())
+        more(l.left_out - l.on_disk_left_out, offers.whole())
     )
 }
 

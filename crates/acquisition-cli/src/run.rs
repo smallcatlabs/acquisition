@@ -274,6 +274,12 @@ pub(crate) async fn run(cli: Cli) -> Result<()> {
             match &result.outcome {
                 Outcome::Success { payload } => {
                     print!("{}", store_cmd::leagues_text(payload));
+                    // GGG's answer is pc's list: the leagues known only
+                    // from disk after it, where the store reads
+                    let shown = cx.account().ok().and_then(|a| a.league_list(false).ok());
+                    if let Some(shown) = shown {
+                        print!("{}", leagues_cmd::on_disk_text(&shown, None));
+                    }
                     Ok(())
                 }
                 _ => print_outcome(&cx.frontend, &result, false, true),

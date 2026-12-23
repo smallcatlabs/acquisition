@@ -7,7 +7,9 @@
 //!   `tabs` beside the league they read ([`Held`]), and by `policy show`
 //!   once per realm the store holds.
 //! - [`LeagueListShown`]: the stored league list (C126: the latest
-//!   successful leagues response), each league beside whether the policy
+//!   successful leagues response) and, for each realm this build has no
+//!   league list of ([`Family::Leagues`]), the leagues its tabs and
+//!   characters on disk are in; each league beside whether the policy
 //!   names it and what the store holds of it; `acq leagues --stored`, the
 //!   MCP's `leagues` read it, no daemon.
 //!
@@ -17,7 +19,7 @@
 
 use acquisition_plan::place::Place;
 use acquisition_plan::{StoredPolicy, SyncPolicy, stored_policy};
-use acquisition_protocol::realm::Realm;
+use acquisition_protocol::realm::{Family, Realm};
 use acquisition_store::bound::bounded;
 use acquisition_store::{AnnotationRow, Annotations, LeagueHeld, Store};
 use serde::Serialize;
@@ -335,8 +337,11 @@ impl<T> At<T> {
 }
 
 /// The stored league list (C126: the latest successful leagues response,
-/// never an accumulated table), each league beside the policy's word and
-/// what the store holds of it, read with no daemon.
+/// never an accumulated table), and after it the leagues on disk of each
+/// realm that list is not of, so a PoE2 league is listed as what is known
+/// of it; each league beside the policy's word and what the store holds
+/// of it, read with no daemon ([`acquisition_store::LeagueListings`], the
+/// read a league's note is made from too).
 #[derive(Clone, Debug, Serialize)]
 pub struct LeagueListShown {
     /// When the list was fetched; null when it never was.
@@ -348,25 +353,43 @@ pub struct LeagueListShown {
     pub policy: PolicyState,
     /// The policy row's revision, where one stands.
     pub policy_revision: Option<i64>,
-    /// Every league the list holds.
+    /// Every league the list holds, and every league on disk listed with
+    /// it.
     pub leagues_total: usize,
     /// The leagues listed: ten, the newest start first, those with no
     /// start after them in the list's order; every one under `expand`
-    /// (in the list's order alone, nothing marked the new league).
+    /// (in the list's order alone, nothing marked the new league). After
+    /// them ten of each realm the list is not of, by name.
     pub leagues: Vec<ListedLeague>,
     /// The leagues not in `leagues`.
     pub left_out: usize,
+    /// Those of `left_out` known from what is on disk, for the text, which
+    /// says them apart.
+    #[serde(skip)]
+    pub on_disk_left_out: usize,
     /// What lists them all: the request's `expand`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub left_out_needs: Option<&'static str>,
 }
 
-/// One league of the stored list.
+/// What a listed league is known from where that is not GGG's list.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum KnownFrom {
+    /// The tabs and characters on disk that are in it, counted in `held`.
+    Disk,
+}
+
+/// One league listed.
 #[derive(Clone, Debug, Serialize)]
 pub struct ListedLeague {
     pub id: String,
     /// The realm the list's entry names; null where it names none.
     pub realm: Option<String>,
+    /// `disk` where GGG's list is not where it is known from; absent for
+    /// an entry of that list.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub known_from: Option<KnownFrom>,
     /// When the league started: the entry's `startAt` as GGG gives it,
     /// null where it gives none (C163, a time the document carries).
     pub started_at: Option<i64>,
@@ -392,42 +415,33 @@ pub struct Holding {
 impl LeagueListShown {
     /// The stored list read from `store`, each entry beside `policy`'s
     /// word and the store's holdings, said at `now`, cut by the one bound
-    /// (C53) unless `expand`.
+    /// (C53) unless `expand`; the leagues on disk of a realm the list is
+    /// not of cut apart, so neither crowds the other out.
     pub fn read(
         store: &Store,
         policy: &PolicyRead,
         expand: bool,
         now: i64,
     ) -> anyhow::Result<LeagueListShown> {
-        let Some(list) = store.league_list()? else {
-            return Ok(LeagueListShown {
-                fetched_at: None,
-                fetched_at_age: acquisition_store::age::ago(now, None),
-                policy: policy.state,
-                policy_revision: policy.revision,
-                leagues_total: 0,
-                leagues: Vec::new(),
-                left_out: 0,
-                left_out_needs: None,
-            });
-        };
-        let mut held: Vec<(Realm, Vec<LeagueHeld>)> = Vec::new();
-        for realm in Realm::ALL {
-            held.push((realm, store.leagues_held(realm.as_str())?));
-        }
+        let listings = store.league_listings(&Realm::ALL.map(Realm::as_str))?;
+        let held: Vec<(Realm, &[LeagueHeld])> = Realm::ALL
+            .into_iter()
+            .filter_map(|realm| Some((realm, listings.realm(realm.as_str())?.held.as_slice())))
+            .collect();
         let holding = |realm: Option<Realm>, id: &str| {
             held.iter()
                 .filter(|(r, _)| realm.is_none_or(|realm| realm == *r))
-                .flat_map(|(_, rows)| rows)
+                .flat_map(|(_, rows)| rows.iter())
                 .filter(|row| row.league.as_deref() == Some(id))
                 .fold(Holding::default(), |sum, row| Holding {
                     tabs: sum.tabs + row.tabs,
                     characters: sum.characters + row.characters,
                 })
         };
-        let rows: Vec<ListedLeague> = list
-            .entries
+        let mut rows: Vec<ListedLeague> = listings
+            .list
             .iter()
+            .flat_map(|list| &list.entries)
             .map(|entry| {
                 let realm = entry.realm.as_deref().and_then(Realm::parse);
                 let named = match (&entry.realm, realm) {
@@ -439,6 +453,7 @@ impl LeagueListShown {
                 ListedLeague {
                     id: entry.id.clone(),
                     realm: entry.realm.clone(),
+                    known_from: None,
                     started_at: entry.started_at,
                     started_at_age: acquisition_store::age::ago(now, entry.started_at),
                     named,
@@ -451,18 +466,52 @@ impl LeagueListShown {
             .collect();
         // the newest start first, a stable sort: those with no start
         // after, in the list's order
-        let mut rows = rows;
         rows.sort_by_key(|l| std::cmp::Reverse(l.started_at.unwrap_or(i64::MIN)));
-        let leagues_total = rows.len();
-        let (leagues, left_out) = bounded(rows, None, expand);
+        let mut leagues_total = rows.len();
+        let (mut leagues, mut left_out) = bounded(rows, None, expand);
+        // a realm with no league list here: its leagues on disk, but one a
+        // list entry of no realm has counted already
+        let mut on_disk_left_out = 0;
+        for (realm, held) in &held {
+            if Family::Leagues.accepts(*realm) {
+                continue;
+            }
+            let rows: Vec<ListedLeague> = held
+                .iter()
+                .filter_map(|row| Some((row.league.as_deref()?, row)))
+                .filter(|(id, _)| {
+                    let list = listings.list.as_ref();
+                    !list.is_some_and(|list| list.holds(realm.as_str(), id))
+                })
+                .map(|(id, row)| ListedLeague {
+                    id: id.to_string(),
+                    realm: Some(realm.as_str().to_string()),
+                    known_from: Some(KnownFrom::Disk),
+                    started_at: None,
+                    started_at_age: acquisition_store::age::ago(now, None),
+                    named: policy.names(*realm, id),
+                    held: Holding {
+                        tabs: row.tabs,
+                        characters: row.characters,
+                    },
+                })
+                .collect();
+            leagues_total += rows.len();
+            let (rows, more) = bounded(rows, None, expand);
+            leagues.extend(rows);
+            on_disk_left_out += more;
+        }
+        left_out += on_disk_left_out;
+        let fetched_at = listings.list.as_ref().map(|list| list.fetched_at);
         Ok(LeagueListShown {
-            fetched_at: Some(list.fetched_at),
-            fetched_at_age: acquisition_store::age::ago(now, Some(list.fetched_at)),
+            fetched_at,
+            fetched_at_age: acquisition_store::age::ago(now, fetched_at),
             policy: policy.state,
             policy_revision: policy.revision,
             leagues_total,
             leagues,
             left_out,
+            on_disk_left_out,
             left_out_needs: (left_out > 0).then_some("expand"),
         })
     }

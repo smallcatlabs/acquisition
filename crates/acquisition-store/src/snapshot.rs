@@ -198,10 +198,9 @@ pub struct RefreshSnapshot {
     /// (realm, league) policy can cover and every league plan of the
     /// realm therefore reports. Read in the same transaction.
     pub characters: Vec<CharacterSnapshot>,
-    /// The account's league list as last fetched (C126, a league the list
-    /// lacks is a note), read in the same transaction; `None` when no list
-    /// was ever fetched.
-    pub league_list: Option<crate::LeagueList>,
+    /// What names the realm's leagues (C126, a league no listing names is
+    /// a note), read in the same transaction.
+    pub league_listings: crate::LeagueListings,
     /// The sync-policy annotation at its revision — the annotation basis
     /// a plan cites. `None` means exactly "no sync policy": the
     /// annotations handle is required, so absent intent is never
@@ -355,7 +354,7 @@ impl Store {
         let character_listing = character_basis(&tx, realm)?;
         let tabs = read_tabs(&tx, realm, league)?;
         let characters = read_characters(&tx, realm, league)?;
-        let league_list = crate::league_list_in(&tx)?;
+        let league_listings = crate::league_listings_in(&tx, &[realm])?;
         let (response_watermark, fetches) = read_fetches(&tx, realm, league)?;
         tx.finish()?;
         let policy = annotations.get(SYNC_POLICY_SCOPE, SYNC_POLICY_KEY, SYNC_POLICY_KIND)?;
@@ -369,7 +368,7 @@ impl Store {
             tabs,
             character_listing,
             characters,
-            league_list,
+            league_listings,
             policy,
             response_watermark,
             fetches,
@@ -658,7 +657,10 @@ fn stash_basis(
 
 /// The character list is per realm: the latest listing response, the
 /// one the rows are stamped to.
-fn character_basis(tx: &rusqlite::Transaction, realm: &str) -> Result<Option<ListingBasis>> {
+pub(crate) fn character_basis(
+    tx: &rusqlite::Transaction,
+    realm: &str,
+) -> Result<Option<ListingBasis>> {
     Ok(tx
         .query_row(
             "SELECT id, fetched_at FROM responses

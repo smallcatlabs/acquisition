@@ -13,6 +13,7 @@ $ acq leagues --stored
 # holds "no league list on record; `acq leagues --account 'Alice#1234'` fetches it"
 --- stdout
 no league list on record; `acq leagues --account 'Alice#1234'` fetches it
+not in the league list, fetched for pc alone; known from what is on disk: Standard (xbox, no policy, 1 tab)
 
 $ acq price status --league Allflame
 # holds "leagues: Allflame (this); also held: Rehearsal (3 tabs, 2 characters, named), Standard (1 tab, named), no league (1 character)"
@@ -97,6 +98,7 @@ $ acq leagues --stored
 # holds "Standard (pc, no start given, named, 1 tab on disk), Rehearsal (pc, no start given, named, 3 tabs, 2 characters), Mirage (pc, no start given, not named, nothing on disk)"
 --- stdout
 league list fetched <age> ago: Standard (pc, no start given, named, 1 tab on disk), Rehearsal (pc, no start given, named, 3 tabs, 2 characters), Mirage (pc, no start given, not named, nothing on disk)
+not in the league list, fetched for pc alone; known from what is on disk: Standard (xbox, not named, 1 tab)
 
 $ acq tabs --realm pc --league Standard
 # holds "leagues: Standard (this); also held: Allflame (1 tab, policy unreadable)"

@@ -13,7 +13,7 @@
 use acquisition_plan::listing::{GameText, ListView, ListingReport, Relation, ShowView};
 use acquisition_plan::price::{PriceTarget, PriceWrite};
 use acquisition_plan::shop::ShopRender;
-use acquisition_plan::{LeagueNote, PlanNotes, RefreshPlan, Spent, SyncPolicy};
+use acquisition_plan::{LeagueNote, NotedList, PlanNotes, RefreshPlan, Spent, SyncPolicy};
 use acquisition_protocol::protocol::Response;
 use acquisition_protocol::realm::Realm;
 use acquisition_search::answer::{Counts, QueryInput, Request, Scope, Shape};
@@ -173,6 +173,22 @@ fn league_list(account: &Selector) -> Said {
     )
 }
 
+/// The fetch of a realm's character list: with no realm, the one the
+/// request resolves.
+fn character_list(account: &Selector, realm: Option<&str>) -> Said {
+    (
+        Way::Submit {
+            account: Some(account.clone()),
+            kind: "characters".into(),
+            params: match realm {
+                Some(realm) => json!({ "realm": realm }),
+                None => json!({}),
+            },
+        },
+        "the character list, fetched".to_string(),
+    )
+}
+
 fn price_list(report: &acquisition_plan::listing::ReportHeader, account: &Selector) -> ListOf {
     ListOf {
         account: account.clone(),
@@ -299,18 +315,7 @@ pub fn characters(listed: &Characters, account: &Selector) -> Vec<Said> {
     if listed.counts.characters > 0 {
         return whole(listed.left_out, Some(account));
     }
-    let params = match &listed.realm {
-        Some(realm) => json!({ "realm": realm }),
-        None => json!({}),
-    };
-    vec![(
-        Way::Submit {
-            account: Some(account.clone()),
-            kind: "characters".into(),
-            params,
-        },
-        "the character list, fetched".to_string(),
-    )]
+    vec![character_list(account, listed.realm.as_deref())]
 }
 
 /// `store status`: the league list where none was fetched, the characters
@@ -375,13 +380,15 @@ pub fn event_summary(listed: &EventSummary, account: &Selector) -> Vec<Said> {
     )]
 }
 
-/// The stored league list: its fetch where it holds no league, every
-/// league where some are left out.
+/// The stored league list: its fetch where it holds no league, whatever
+/// is known from disk beside it, and every league where some are left out.
 pub fn league_list_shown(listed: &LeagueListShown, account: &Selector) -> Vec<Said> {
-    if listed.fetched_at.is_none() || listed.leagues.is_empty() {
-        return vec![league_list(account)];
+    let mut ways = Vec::new();
+    if listed.leagues.iter().all(|l| l.known_from.is_some()) {
+        ways.push(league_list(account));
     }
-    whole(listed.left_out, Some(account))
+    ways.extend(whole(listed.left_out, Some(account)));
+    ways
 }
 
 /// The sync policy shown: every league on disk where some are left out.
@@ -392,7 +399,7 @@ pub fn policy_shown(shown: &PolicyShown, account: &Selector) -> Vec<Said> {
 
 /// A policy's write: the plan of each league the realms it wrote cover,
 /// ten of them and past them the policy, which names every one; and the
-/// league list's fetch where a league written is not among those fetched.
+/// fetch of the list each league no listing names was read against.
 pub fn policy_written(written: &PolicyWritten) -> Vec<Said> {
     let account = &written.target.selector;
     let mut ways = Vec::new();
@@ -425,16 +432,35 @@ pub fn policy_written(written: &PolicyWritten) -> Vec<Said> {
     ways
 }
 
-/// C126 (a league the list lacks is a note): the league list's fetch
-/// where a note stands.
-fn league_notes(notes: &[LeagueNote], account: Option<&Selector>) -> Option<Said> {
-    account.filter(|_| !notes.is_empty()).map(league_list)
+/// C126 (a league no listing names is a note): the fetch of each list a
+/// note was read against, once.
+fn league_notes(notes: &[LeagueNote], account: Option<&Selector>) -> Vec<Said> {
+    let Some(account) = account else {
+        return Vec::new();
+    };
+    let mut lists: Vec<Option<Realm>> = Vec::new();
+    for note in notes {
+        let list = match note.list {
+            NotedList::Leagues => None,
+            NotedList::Characters => Some(note.realm),
+        };
+        if !lists.contains(&list) {
+            lists.push(list);
+        }
+    }
+    lists
+        .into_iter()
+        .map(|list| match list {
+            None => league_list(account),
+            Some(realm) => character_list(account, Some(realm.as_str())),
+        })
+        .collect()
 }
 
-/// The way on of what a compile saw beside its plan: the league list's
-/// fetch where the list lacks the league.
+/// The way on of what a compile saw beside its plan: the fetch of the
+/// list its league was read against, where no listing names it.
 pub fn noted(notes: &PlanNotes, account: Option<&Selector>) -> Option<Said> {
-    league_notes(notes.league.as_slice(), account)
+    league_notes(notes.league.as_slice(), account).pop()
 }
 
 /// Where a plan's text was read from, which decides how it is applied.
@@ -450,8 +476,7 @@ pub enum PlanFrom<'a> {
 }
 
 /// A refresh plan: its apply, as `account`, where it holds work and
-/// something can apply it, and the league list's fetch where its note
-/// asks for one; with no `account` known for it here, the accounts.
+/// something can apply it, and the fetch its league note asks for; with no `account` known for it here, the accounts.
 pub fn planned(
     plan: &RefreshPlan,
     notes: &PlanNotes,

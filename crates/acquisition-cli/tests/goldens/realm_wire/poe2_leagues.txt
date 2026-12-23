@@ -1,0 +1,80 @@
+# golden realm_wire/poe2_leagues: acq's text, normalised (C122). Each `# holds` line is a fact checked in that command's own output; regenerate under ACQ_UPDATE_FIXTURES=1 and read the diff.
+
+$ acq policy set '{"version":3,"realms":{"poe2":{"leagues":{"Standard":{"characters":"all","max_age_seconds":3600}}}}}'
+# holds "note: the poe2 character list was never fetched, so poe2/Standard is not read against it (`acq characters --account ExileTester --realm poe2` fetches it)"
+--- stdout
+sync policy written (revision 1) — preview the work with `acq refresh --plan --account ExileTester --realm poe2 --league Standard`
+  poe2 Standard: no stash tabs and every character, when older than 1h
+note: the poe2 character list was never fetched, so poe2/Standard is not read against it (`acq characters --account ExileTester --realm poe2` fetches it)
+
+$ acq leagues --stored
+# holds "no league list on record; `acq leagues"
+# holds "not in the league list, fetched for pc alone; known from what is on disk: Standard (poe2, "
+--- stdout
+no league list on record; `acq leagues --account ExileTester` fetches it
+not in the league list, fetched for pc alone; known from what is on disk: Standard (poe2, named, 1 character)
+
+$ acq leagues
+# holds "3 leagues"
+# holds "not in the league list, fetched for pc alone; known from what is on disk: Standard (poe2, "
+--- stdout
+3 leagues
+league     realm  category   started
+Standard   pc     Standard   <age> ago
+Hardcore   pc     Standard   <age> ago
+Rehearsal  pc     Rehearsal  <age> ago
+not in the league list, fetched for pc alone; known from what is on disk: Standard (poe2, named, 1 character)
+--- stderr
+job <j1> (00000000-0000-4000-8000-85b8bb136b8e): done; submitted <age> ago, started <age> ago, finished <age> ago
+
+$ acq leagues --stored
+# holds "league list fetched "
+# holds "Standard (pc, "
+# holds "not in the league list, fetched for pc alone; known from what is on disk: Standard (poe2, "
+--- stdout
+league list fetched <age> ago: Rehearsal (pc, started <age> ago, not named, nothing on disk), Standard (pc, started <age> ago, not named, nothing on disk), Hardcore (pc, started <age> ago, not named, nothing on disk)
+not in the league list, fetched for pc alone; known from what is on disk: Standard (poe2, named, 1 character)
+
+$ acq policy set '{"version":3,"realms":{"poe2":{"leagues":{"Standard":{"characters":"all","max_age_seconds":3600}}}}}'
+# holds "revision 2"
+--- stdout
+sync policy written (revision 2) — preview the work with `acq refresh --plan --account ExileTester --realm poe2 --league Standard`
+  poe2 Standard: no stash tabs and every character, when older than 1h
+
+$ acq refresh --plan --realm poe2 --league Standard
+# holds "refresh poe2/Standard"
+--- stdout
+refresh poe2/Standard on mock as ExileTester — policy 2
+facts: characters listed <age> before the plan; plan made <age> ago
+
+1 request:
+  fetch 1 character
+    fake2001  SecondExile
+reason: selected characters never fetched
+
+quote: ETA unavailable until 1 rate-limit policy is learned
+wire: 1–3 sends; plus first-contact HEADs and token refresh if needed
+next: acq refresh --apply --account ExileTester --realm poe2 --league Standard
+
+$ acq policy set '{"version":3,"realms":{"poe2":{"leagues":{"Standrad":{"characters":"all","max_age_seconds":3600}}}}}'
+# holds "note: poe2/Standrad is not among the leagues of the characters fetched "
+--- stdout
+sync policy written (revision 3) — preview the work with `acq refresh --plan --account ExileTester --realm poe2 --league Standrad`
+  poe2 Standrad: no stash tabs and every character, when older than 1h
+note: poe2/Standrad is not among the leagues of the characters fetched <age> ago (`acq characters --account ExileTester --realm poe2`)
+
+$ acq refresh --plan --realm poe2 --league Standrad
+# holds "note: poe2/Standrad is not among the leagues of the characters fetched "
+--- stdout
+nothing to do in poe2/Standrad: no requests authorized
+facts: no covered facts; plan made <age> ago
+note: poe2/Standrad is not among the leagues of the characters fetched <age> ago (`acq characters --account ExileTester --realm poe2`)
+characters: none in poe2/Standrad (the realm's character listing, listed <age> before the plan)
+
+quote: no rate-limited work
+
+$ acq submit leagues --params '{"realm":"poe2"}'
+# holds "this build asks GGG for the pc league list alone, so a leagues job takes no realm but pc, not poe2"
+--- stderr
+Error: this build asks GGG for the pc league list alone, so a leagues job takes no realm but pc, not poe2; a characters job for poe2 lists its characters, each with its league
+--- exit 1

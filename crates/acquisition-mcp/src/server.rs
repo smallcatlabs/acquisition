@@ -465,7 +465,7 @@ impl AcqMcp {
     }
 
     #[tool(
-        description = "The league list last fetched, read from the store with no daemon (`stored: true`): each league with its realm, `started_at` (the newest start first), `named` (whether the sync policy names it) and `held` (its tabs and characters on disk), ten, `expand` every one, `leagues_total` all of them; `policy` says whether one is set. Never fetched: `fetched_at` null and no leagues; a `leagues` job (submit_job) fetches the list. `describe` with names [\"store\"] says what each count counts."
+        description = "The league list last fetched, which is Path of Exile 1's on pc, read from the store with no daemon (`stored: true`): each league with its realm, `started_at` (newest first), `named` (whether the sync policy names it) and `held` (its tabs and characters on disk), ten, `expand` every one, `leagues_total` all; then other realms' leagues (`poe2`), known from disk alone. Never fetched: `fetched_at` null; a `leagues` job (submit_job) fetches it, a `characters` job a realm's characters with their leagues. `describe` with names [\"store\"] says what each count counts."
     )]
     fn leagues(&self, Parameters(p): Parameters<Args<LeaguesParams>>) -> Told {
         answer(|| {
@@ -484,7 +484,7 @@ impl AcqMcp {
     }
 
     #[tool(
-        description = "Write the account's sync policy, compare-and-swap on `if_revision`. Local: it sends nothing. Each realm the value names replaces that realm alone, the others stay; `replace: true` writes the whole policy. Returns the stored row with the receipt — `said`, the policy in words to show, `target`, `written`, `prior`, `undo` (a request that puts `prior` back) or `no_undo` (why none) — and `league_notes` for a league the fetched league list lacks, with `list_fetched_at` (null if never fetched; a `leagues` job fetches it) and its age in words (`describe` [\"ages\"]). Nothing refuses on a note."
+        description = "Write the account's sync policy, compare-and-swap on `if_revision`. Local: it sends nothing. Each realm the value names replaces that realm alone, the others stay; `replace: true` writes the whole policy. Returns the stored row with the receipt — `said`, the policy in words to show, `target`, `written`, `prior`, `undo` (a request that puts `prior` back) or `no_undo` (why none) — and `league_notes` for a league no listing names, with the `list_fetched_at` of the list it was read against (null if never; its fetch is in `offers`) and its age (`describe` [\"ages\"]). Nothing refuses on a note."
     )]
     fn set_sync_policy(&self, Parameters(p): Parameters<Args<SetPolicyParams>>) -> Told {
         let written = (|| -> Result<_> {

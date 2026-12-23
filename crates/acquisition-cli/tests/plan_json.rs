@@ -156,19 +156,16 @@ fn json_stdout_is_the_contract_surface() {
     let out = acq(&base, &["policy", "show", "--json"]);
     assert_eq!(sole_json(&out), no_policy);
 
-    // A valid write answers the stored row, and C126's note on a league
-    // the fetched league list does not hold: here no list was ever
-    // fetched. Show answers the same row.
+    // A valid write answers the stored row, with no note (C126) on a
+    // league a tab on disk is in, though no league list was ever fetched.
+    // Show answers the same row.
     let policy = r#"{"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":"all","max_age_seconds":3600}}}}}"#;
     let out = acq(&base, &["policy", "set", policy, "--json"]);
     assert!(out.status.success(), "{out:?}");
     let mut row = sole_json(&out);
     assert_eq!(
         row.as_object_mut().unwrap().shift_remove("league_notes"),
-        Some(
-            json!([{ "realm": "pc", "league": "Standard", "list_fetched_at": null,
-                       "list_fetched_at_age": "never" }])
-        )
+        None
     );
     assert_eq!(row["revision"], json!(1));
     assert_eq!(row["value"], serde_json::from_str::<Value>(policy).unwrap());
@@ -181,8 +178,7 @@ fn json_stdout_is_the_contract_surface() {
     let written = receipt.shift_remove("written");
     assert_eq!(receipt.shift_remove("prior"), Some(Value::Null));
     assert!(receipt.shift_remove("target").is_some() && receipt.shift_remove("undo").is_some());
-    // what follows it: the plan of the league it covers, and the league
-    // list its note says was never fetched
+    // what follows it: the plan of the league it covers
     let offers = receipt.shift_remove("offers").unwrap();
     let lines: Vec<String> = offers
         .as_array()
@@ -192,10 +188,7 @@ fn json_stdout_is_the_contract_surface() {
         .collect();
     assert_eq!(
         lines,
-        [
-            "acq refresh --plan --account 'Alice#1234' --realm pc --league Standard",
-            "acq leagues --account 'Alice#1234'"
-        ]
+        ["acq refresh --plan --account 'Alice#1234' --realm pc --league Standard"]
     );
     // the policy in words: the receipt's lines are the read's, and the
     // read's text prints them; their wording is the verbs' golden

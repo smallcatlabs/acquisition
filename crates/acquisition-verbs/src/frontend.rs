@@ -1151,9 +1151,11 @@ impl Account {
         let facts = self.facts().ok();
         let notes = match (
             SyncPolicy::from_value(value),
-            facts.as_ref().map(|f| f.league_list()),
+            facts
+                .as_ref()
+                .map(|f| f.league_listings(&Realm::ALL.map(Realm::as_str))),
         ) {
-            (Ok(written), Some(Ok(list))) => league_notes(written.leagues(), list.as_ref(), now),
+            (Ok(written), Some(Ok(listings))) => league_notes(written.leagues(), &listings, now),
             _ => Vec::new(),
         };
         // a value just written parses; the write stands whatever is said

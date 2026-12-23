@@ -3555,7 +3555,7 @@ mod generated {
             tabs,
             character_listing: listing(d.character_listing, 2),
             characters,
-            league_list: None,
+            league_listings: Default::default(),
             policy: Some(AnnotationRow {
                 scope: SYNC_POLICY_SCOPE.into(),
                 key: SYNC_POLICY_KEY.into(),

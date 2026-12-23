@@ -1636,7 +1636,7 @@ fn c53_a_plans_ages_stand_beside_an_envelope_that_round_trips_unchanged() {
 /// and refused by the reader until the reader knows it.
 #[test]
 fn the_reader_knows_every_member_a_plan_document_writes() {
-    use acquisition_plan::{LeagueNote, PlanNotes};
+    use acquisition_plan::{LeagueNote, NotedList, PlanNotes};
     use acquisition_verbs::refresh::{PlanAges, Planned, UncoveredTabs, read_plan};
     let s = scratch();
     let opened = opened(&s.mock);
@@ -1651,6 +1651,7 @@ fn the_reader_knows_every_member_a_plan_document_writes() {
         league: Some(LeagueNote {
             realm: Realm::Pc,
             league: "Standard".into(),
+            list: NotedList::Characters,
             list_fetched_at: Some(1_000),
             list_fetched_at_age: "16m ago".into(),
         }),
@@ -3545,7 +3546,7 @@ fn twelve_leagues_held_list_ten_with_the_one_read_first() {
 /// whether the policy names it — in the entry's realm, or in any realm
 /// for an entry naming none — and what the store holds of it; never
 /// fetched is a document that says so; a list of twelve is ten and the
-/// rest counted; with no policy or an unreadable one `named` is false.
+/// rest counted, xbox's league on disk beside them; with no policy or an unreadable one `named` is false.
 #[test]
 fn the_stored_league_list_reads_beside_the_policy_and_the_store() {
     let s = scratch();
@@ -3588,7 +3589,7 @@ fn the_stored_league_list_reads_beside_the_policy_and_the_store() {
     assert_eq!(doc["fetched_at"], 1_000, "{doc}");
     assert_eq!(
         (&doc["policy"], &doc["leagues_total"]),
-        (&json!("set"), &json!(4))
+        (&json!("set"), &json!(5))
     );
     // the newest start first, then those with none in the list's order;
     // each start with its age, `never` where GGG gives none (in the
@@ -3613,6 +3614,7 @@ fn the_stored_league_list_reads_beside_the_policy_and_the_store() {
             { "id": "Standard", "realm": "pc", "started_at": 1_358_974_800, "named": true, "held": { "tabs": 2, "characters": 0 } },
             { "id": "Allflame", "realm": "pc", "started_at": null, "named": false, "held": { "tabs": 1, "characters": 0 } },
             { "id": "Rehearsal", "realm": null, "started_at": null, "named": true, "held": { "tabs": 0, "characters": 2 } },
+            { "id": "Standard", "realm": "xbox", "known_from": "disk", "started_at": null, "named": false, "held": { "tabs": 1, "characters": 0 } },
         ]),
         "{doc}"
     );
@@ -3634,10 +3636,10 @@ fn the_stored_league_list_reads_beside_the_policy_and_the_store() {
             &doc["left_out"],
             &doc["left_out_needs"]
         ),
-        (10, &json!(12), &json!(2), &json!("expand")),
+        (11, &json!(13), &json!(2), &json!("expand")),
         "{doc}"
     );
-    assert_eq!(account.league_list(true).unwrap().leagues.len(), 12);
+    assert_eq!(account.league_list(true).unwrap().leagues.len(), 13);
 
     rusqlite::Connection::open(acquisition_store::annotations_path(&s.mock, UUID))
         .unwrap()
@@ -3648,6 +3650,194 @@ fn the_stored_league_list_reads_beside_the_policy_and_the_store() {
         .unwrap();
     let doc = serde_json::to_value(account.league_list(false).unwrap()).unwrap();
     assert_eq!(doc["policy"], "unreadable", "{doc}");
+}
+
+/// A PoE2 character list: one in Standard, a name pc's list holds too,
+/// two in Early Access, one with no league.
+fn poe2_characters(store: &mut FactsWriter, at: i64) {
+    store
+        .record(
+            &Endpoint::Characters {
+                realm: "poe2".into(),
+            },
+            &json!({ "realm": "poe2" }),
+            200,
+            &json!({ "characters": [
+                { "id": "p1", "name": "P1", "realm": "poe2", "class": "Monk", "level": 1, "league": "Standard" },
+                { "id": "p2", "name": "P2", "realm": "poe2", "class": "Monk", "level": 1, "league": "Early Access" },
+                { "id": "p3", "name": "P3", "realm": "poe2", "class": "Monk", "level": 1, "league": "Early Access" },
+                { "id": "p4", "name": "P4", "realm": "poe2", "class": "Monk", "level": 1 },
+            ] }),
+            at,
+        )
+        .unwrap();
+}
+
+/// A realm whose league list this build does not fetch has its leagues
+/// listed as known from what is on disk, after GGG's list and never
+/// crowding it: a PoE2 league a character is in, apart from the pc league
+/// of its name, a character with no league naming none, and the fetch of
+/// the league list still offered where that alone is missing.
+#[test]
+fn a_league_known_from_a_character_is_listed_as_that_where_no_list_names_it() {
+    let s = scratch();
+    let account = profiled(&s.mock);
+    let mut store = ingest(&account);
+    poe2_characters(&mut store, 1_000);
+    account
+        .set_policy(
+            &json!({ "version": 3, "realms": { "poe2": { "leagues": {
+                "Early Access": { "characters": "all", "max_age_seconds": 3600 } } } } }),
+            Expect::Create,
+            PolicyWrite::Replace,
+        )
+        .unwrap();
+    let on_disk = json!([
+        { "id": "Early Access", "realm": "poe2", "known_from": "disk", "started_at": null,
+          "started_at_age": "never", "named": true, "held": { "tabs": 0, "characters": 2 } },
+        { "id": "Standard", "realm": "poe2", "known_from": "disk", "started_at": null,
+          "started_at_age": "never", "named": false, "held": { "tabs": 0, "characters": 1 } },
+    ]);
+    let shown = account.league_list(false).unwrap();
+    let doc = serde_json::to_value(&shown).unwrap();
+    assert_eq!(doc["fetched_at"], Value::Null, "{doc}");
+    assert_eq!(
+        (&doc["leagues_total"], &doc["leagues"]),
+        (&json!(2), &on_disk)
+    );
+    let ways = acquisition_verbs::onward::league_list_shown(&shown, account.selector());
+    assert!(
+        matches!(&ways[..], [(Way::Submit { kind, .. }, _)] if kind == "leagues"),
+        "{ways:?}"
+    );
+
+    // twelve on pc's list, Standard among them with nothing on disk
+    let ids = (1..=11)
+        .map(|n| format!("L{n:02}"))
+        .chain(["Standard".into()]);
+    let entries: Vec<Value> = ids.map(|id| json!({ "id": id, "realm": "pc" })).collect();
+    store
+        .record(
+            &Endpoint::Leagues,
+            &json!({}),
+            200,
+            &json!({ "leagues": entries }),
+            1_100,
+        )
+        .unwrap();
+    let doc = serde_json::to_value(account.league_list(false).unwrap()).unwrap();
+    let leagues = doc["leagues"].as_array().unwrap();
+    assert_eq!(
+        (leagues.len(), &doc["leagues_total"], &doc["left_out"]),
+        (12, &json!(14), &json!(2)),
+        "{doc}"
+    );
+    assert_eq!(json!(leagues[10..]), on_disk, "{doc}");
+    assert!(
+        leagues[..10].iter().all(|l| l.get("known_from").is_none()),
+        "{doc}"
+    );
+    let all = serde_json::to_value(account.league_list(true).unwrap()).unwrap();
+    assert_eq!(
+        all["leagues"][11],
+        json!({ "id": "Standard", "realm": "pc", "started_at": null, "started_at_age": "never",
+                "named": false, "held": { "tabs": 0, "characters": 0 } }),
+        "the pc league of the same name holds none of poe2's"
+    );
+}
+
+/// C126 (a league no listing names is a note), on the policy's receipt
+/// and on a plan: a league a character of its realm is in draws none and
+/// a misspelled one does, read against the realm's own character list,
+/// whose fetch is offered; a realm with nothing fetched says that; a pc
+/// league that left GGG's list and still holds a character draws none.
+#[tokio::test]
+async fn a_league_is_noted_only_where_no_listing_of_its_realm_names_it() {
+    use acquisition_plan::NotedList;
+    let s = scratch();
+    let account = profiled(&s.mock);
+    let mut store = ingest(&account);
+    let covers = |realm: &str, leagues: &[&str]| {
+        let leagues: serde_json::Map<String, Value> = leagues
+            .iter()
+            .map(|l| {
+                (
+                    l.to_string(),
+                    json!({ "characters": "all", "max_age_seconds": 3600 }),
+                )
+            })
+            .collect();
+        json!({ "version": 3, "realms": { realm: { "leagues": leagues } } })
+    };
+    let write = |value: &Value| {
+        account
+            .set_policy(value, Expect::Current, PolicyWrite::Replace)
+            .unwrap()
+    };
+    let noted = |written: &acquisition_verbs::frontend::PolicyWritten| -> Vec<Value> {
+        written
+            .league_notes
+            .iter()
+            .map(|n| {
+                let n = serde_json::to_value(n).unwrap();
+                json!([n["realm"], n["league"], n["list"], n["list_fetched_at"]])
+            })
+            .collect()
+    };
+    let fetches = |written: &acquisition_verbs::frontend::PolicyWritten| -> Vec<Value> {
+        acquisition_verbs::onward::policy_written(written)
+            .into_iter()
+            .filter_map(|(way, _)| match way {
+                Way::Submit { kind, params, .. } => Some(json!([kind, params])),
+                _ => None,
+            })
+            .collect()
+    };
+    // pc's league list is on record throughout and names a Standard
+    three_leagues(&mut store, 1_000);
+    store
+        .record(
+            &Endpoint::Leagues,
+            &json!({}),
+            200,
+            &json!({ "leagues": [{ "id": "Standard", "realm": "pc" }] }),
+            1_000,
+        )
+        .unwrap();
+
+    let poe2 = covers("poe2", &["Early Access", "Standard", "Standrad"]);
+    let unfetched = write(&poe2);
+    assert_eq!(
+        noted(&unfetched),
+        [
+            json!(["poe2", "Early Access", "characters", null]),
+            json!(["poe2", "Standard", "characters", null]),
+            json!(["poe2", "Standrad", "characters", null]),
+        ]
+    );
+    let fetch = [json!(["characters", { "realm": "poe2" }])];
+    assert_eq!(fetches(&unfetched), fetch);
+
+    poe2_characters(&mut store, 1_100);
+    let written = write(&poe2);
+    assert_eq!(
+        noted(&written),
+        [json!(["poe2", "Standrad", "characters", 1_100])]
+    );
+    assert_eq!(fetches(&written), fetch);
+    let mut opened = account.open().unwrap();
+    for (league, note) in [
+        ("Early Access", None),
+        ("Standard", None),
+        ("Standrad", Some(NotedList::Characters)),
+    ] {
+        let planned = opened.plan(Realm::Poe2, league, None).await.unwrap();
+        assert_eq!(planned.notes.league.map(|n| n.list), note, "{league}");
+    }
+
+    let pc = write(&covers("pc", &["Early Access", "Rehearsal", "Standard"]));
+    assert_eq!(noted(&pc), [json!(["pc", "Early Access", null, 1_000])]);
+    assert_eq!(fetches(&pc), [json!(["leagues", {}])]);
 }
 
 /// A policy plan counts the league's non-folder tabs its entry does not

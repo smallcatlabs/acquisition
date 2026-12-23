@@ -375,6 +375,31 @@ fn realm_is_a_segment_before_league_or_name_and_pc_is_silent() {
         ),
         None
     );
+    // The league list is asked for pc alone, with no realm on its URL.
+    assert_eq!(
+        route("leagues", json!({})),
+        route("leagues", json!({ "realm": "pc" }))
+    );
+    for realm in ["poe2", "xbox", "sony"] {
+        assert_eq!(route("leagues", json!({ "realm": realm })), None);
+        let refused = daemon
+            .submit(
+                "leagues".into(),
+                json!({ "realm": realm }),
+                0,
+                "test".into(),
+                None,
+            )
+            .unwrap_err();
+        assert_eq!(refused.kind, ErrorKind::Refused);
+        assert!(
+            refused.message.contains(&format!(
+                "this build asks GGG for the pc league list alone, so a leagues job takes no \
+                 realm but pc, not {realm}"
+            )),
+            "{refused}"
+        );
+    }
     // Admission refuses before a job id exists — and inside an apply's
     // tuple list, where the vocabulary check already lives.
     let refused = daemon

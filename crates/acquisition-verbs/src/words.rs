@@ -965,7 +965,7 @@ mod tests {
             tabs: Vec::new(),
             character_listing: None,
             characters: Vec::new(),
-            league_list: None,
+            league_listings: Default::default(),
             policy: Some(AnnotationRow {
                 scope: SYNC_POLICY_SCOPE.into(),
                 key: SYNC_POLICY_KEY.into(),

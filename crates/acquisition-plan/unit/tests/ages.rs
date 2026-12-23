@@ -7,7 +7,7 @@ use super::*;
 #[test]
 fn c53_a_note_and_a_spent_fetch_say_their_epochs_as_ages() {
     let now = 1_000 + 2 * 86_400;
-    let list = LeagueList {
+    let list = acquisition_store::LeagueList {
         fetched_at: 1_000,
         ids: vec!["Standard".into()],
         entries: vec![acquisition_store::LeagueEntry {
@@ -16,16 +16,20 @@ fn c53_a_note_and_a_spent_fetch_say_their_epochs_as_ages() {
             started_at: None,
         }],
     };
+    let listings = LeagueListings {
+        list: Some(list),
+        realms: Vec::new(),
+    };
     let notes = league_notes(
         [(Realm::Pc, "Mirage"), (Realm::Pc, "Standard")],
-        Some(&list),
+        &listings,
         now,
     );
     assert_eq!(notes.len(), 1, "{notes:?}");
     let note = serde_json::to_value(&notes[0]).unwrap();
     assert_eq!(note["list_fetched_at"], 1_000);
     assert_eq!(note["list_fetched_at_age"], "2d ago", "{note}");
-    let unread = league_notes([(Realm::Pc, "Mirage")], None, now);
+    let unread = league_notes([(Realm::Pc, "Mirage")], &LeagueListings::default(), now);
     assert_eq!(unread[0].list_fetched_at_age, "never");
 
     let spent = Spent {
@@ -55,10 +59,14 @@ fn c126_a_league_the_list_holds_in_another_realm_is_noted() {
         realm: realm.map(str::to_string),
         started_at: None,
     };
-    let list = LeagueList {
+    let list = acquisition_store::LeagueList {
         fetched_at: 1_000,
         ids: vec!["Standard".into(), "Hardcore".into()],
         entries: vec![entry("Standard", Some("pc")), entry("Hardcore", None)],
+    };
+    let listings = LeagueListings {
+        list: Some(list),
+        realms: Vec::new(),
     };
     let notes = league_notes(
         [
@@ -66,7 +74,7 @@ fn c126_a_league_the_list_holds_in_another_realm_is_noted() {
             (Realm::Xbox, "Standard"),
             (Realm::Xbox, "Hardcore"),
         ],
-        Some(&list),
+        &listings,
         2_000,
     );
     assert_eq!(
