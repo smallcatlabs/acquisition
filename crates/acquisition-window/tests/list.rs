@@ -894,26 +894,43 @@ const UNREAD: &str = "1 item could not be checked against this search, so this l
 #[test]
 fn c93_a_list_says_how_many_items_its_search_could_not_decide_and_why() {
     use acquisition_window::window::NO_MATCH;
-    const POE2: &str = "2 items could not be checked against this search, so this list leaves them out: Acquisition cannot work out what the search asks of Path of Exile 2 items.";
+    const POE2: &str = "2 items could not be checked against this search, so this list leaves them out: Acquisition has no Path of Exile 2 data for what the search asks.";
     const NEW_BASE: &str = "1 item could not be checked against this search, so this list leaves it out: Acquisition's game data does not hold the base type.";
+    const SITE: &str = "1 item could not be checked against this search, so this list leaves it out: what is known of the item and of the trade site does not settle whether the site shows it.";
     const SEVERAL: &str = "2 items could not be checked against this search, so this list leaves them out. One of the reasons: part of what GGG sent could not be read.";
     let query = |text: &str| serde_json::json!({ "edit": { "input": "query", "text": text } });
     let category = serde_json::json!({ "edit": { "input": "type_filters.category.option", "text": "weapon" } });
     let life = |least: u32| format!(r##"line("# to maximum Life" arg1>={least})"##);
-    // and on pc a ring of a base the class table lacks, as a new league's
-    let mut world = crate::world::world_with(vec![seeded::Response {
-        endpoint: acquisition_store::Endpoint::Stash {
-            realm: seeded::PC.into(),
-            league: seeded::STANDARD.into(),
-            id: "t3".into(),
-            sub: None,
-        },
-        body: serde_json::json!({ "stash": { "id": "t3", "name": "Never", "type": "PremiumStash",
+    // and on pc a ring of a base the class table lacks, as a new league's,
+    // and in the public tab a stack of cards alone
+    let mut world = crate::world::world_with(vec![
+        seeded::Response {
+            endpoint: acquisition_store::Endpoint::Stash {
+                realm: seeded::PC.into(),
+                league: seeded::STANDARD.into(),
+                id: "t3".into(),
+                sub: None,
+            },
+            body: serde_json::json!({ "stash": { "id": "t3", "name": "Never", "type": "PremiumStash",
             "items": [{ "id": "i-new", "name": "", "typeLine": "Unheard Of Ring",
                 "baseType": "Unheard Of Ring", "rarity": "Normal", "frameTypeId": "Normal",
                 "identified": true, "ilvl": 80, "w": 1, "h": 1, "x": 0, "y": 0 }] } }),
-        age: 0,
-    }]);
+            age: 0,
+        },
+        seeded::Response {
+            endpoint: acquisition_store::Endpoint::Stash {
+                realm: seeded::PC.into(),
+                league: seeded::STANDARD.into(),
+                id: "c1".into(),
+                sub: None,
+            },
+            body: serde_json::json!({ "stash": { "id": "c1", "name": "~price 3 chaos", "type": "PremiumStash",
+            "items": [{ "id": "i-cards", "name": "", "typeLine": "The Doctor",
+                "baseType": "The Doctor", "frameTypeId": "DivinationCard", "stackSize": 5,
+                "identified": true, "ilvl": 0, "w": 1, "h": 1, "x": 0, "y": 0 }] } }),
+            age: 0,
+        },
+    ]);
     for (realm, league, edit, items, says) in [
         // no table covers the realm: the form's own filter, and two tables
         // that say one thing
@@ -942,7 +959,9 @@ fn c93_a_list_says_how_many_items_its_search_could_not_decide_and_why() {
         ("pc", "Standard", query(&life(90)), 2, vec![UNREAD]),
         ("pc", "Standard", query(&life(600)), 0, vec![UNREAD]),
         ("pc", "Hardcore", query(&life(90)), 0, vec![NO_MATCH]),
-        // and both at once, two reasons to a player
+        // a rule the trade site's own evidence leaves open
+        ("pc", "Standard", query("site=search"), 0, vec![SITE]),
+        // and two of them at once, two reasons to a player
         (
             "pc",
             "Standard",
