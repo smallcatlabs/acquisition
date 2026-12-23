@@ -1,6 +1,6 @@
 # One morning from six notes
 
-For the owner, 2026-12-23. Six studies ended last night with 36
+For the owner, 2026-12-23. Six studies ended last night: 36
 questions. Here: seven for you now, settling eighteen; five the
 session takes; thirteen that wait (one is split). *Player 3* is that
 note's decision 3 (`audits/<name>-2026-12/NOTE.md` on
@@ -38,7 +38,7 @@ look 3).
 3. *A blind agent at each step?* Governance: yes. Second look:
    promised, kept 0 times in 8; before a release only.
 4. *Scan parked items?* Governance: a blind spot. The second look
-   scanned 178 and says no.
+   scanned 178: no.
 5. *Was last night's download `alpha.2`'s real refresh?* Release:
    yes, by its journal. Second look: no driver has judged the changed
    limiter.
