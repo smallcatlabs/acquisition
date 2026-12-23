@@ -5358,4 +5358,7 @@ async fn a_look_up_cancelled_while_others_wait_is_said_until_the_next() {
     first.look_up(true).await;
     let doc = first.document(&Plain).expect("it stands");
     assert!(!doc.faults.contains(&said), "{doc:?}");
+    // the click's door started a daemon no handle here holds: stopped, or
+    // it holds the scratch open past the test
+    stopped(&frontend).await;
 }
