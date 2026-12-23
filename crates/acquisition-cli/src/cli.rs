@@ -373,10 +373,10 @@ summary.")]
     /// kept. A name an account had before it was renamed is replaced where
     /// the account logged in here under it and its facts file still says
     /// so; otherwise nothing here knows that name, and an old line of the
-    /// log may show it: read the report before you post it. Observes only: never starts a daemon or changes the store.
-    /// Exits 0 whatever it finds; a part it could not read says why in
-    /// its place. `--json` is the whole document, with `redactions`
-    /// counting what was replaced.
+    /// log may show it: read the report before you post it. Observes only:
+    /// never starts a daemon or changes the store. Exits 0 whatever it
+    /// finds; a part it could not read says why in its place. `--json` is
+    /// the whole document, with `redactions` counting what was replaced.
     Diagnose {
         /// How many of the journal's and the log's last lines to carry
         /// (default 50 of the journal, 100 of the log).

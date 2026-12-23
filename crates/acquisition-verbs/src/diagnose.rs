@@ -709,10 +709,9 @@ impl Redactor {
     /// where the index names one (a rename leaves it under an older name,
     /// C201), the name without its `#discriminator` (three characters or
     /// more), each earlier name in the same spellings, and its uuid, each
-    /// a whole word. An earlier name's spelling that some account has now
-    /// takes that account's placeholder. A path is matched wherever it
-    /// stands. The longest needle is tried first, so a path under another
-    /// goes to the nearer placeholder.
+    /// a whole word. A path is matched wherever it stands. The longest
+    /// needle is tried first, so a path under another goes to the nearer
+    /// placeholder.
     pub fn new(accounts: &[Named], paths: &[(PathBuf, &str)]) -> Redactor {
         let mut needles = Vec::new();
         // The spellings of a name: whole, as a file name (an account met
