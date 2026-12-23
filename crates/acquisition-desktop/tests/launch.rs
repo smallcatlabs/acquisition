@@ -196,15 +196,33 @@ fn c235_a_league_named_alone_opens_in_the_realm_that_holds_it() {
     );
     assert_eq!(at(&desk), at(&named));
 
-    let both = harness::world("realm-two");
+    let nothing = harness::scratch("realm-nothing");
+    Seeded::owner()
+        .scopes(&[])
+        .write(&nothing.0, harness::now());
     let args = [&["--no-window", "--account", harness::ACCOUNT], &alone[..]].concat();
-    let refused = harness::command(&both.0, &args).output().unwrap();
-    assert!(!refused.status.success() && refused.stdout.is_empty());
-    let words = String::from_utf8_lossy(&refused.stderr);
-    assert!(
-        words.contains("(pc Standard, poe2 Standard): `realm` names one"),
-        "{words}"
-    );
+    for (world, said) in [
+        (
+            harness::world("realm-two"),
+            "(pc Standard, poe2 Standard): `realm` names one",
+        ),
+        (nothing, "the store holds no league to read"),
+    ] {
+        let child = harness::command(&world.0, &args)
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .expect("spawning acq-desktop");
+        // one that opened instead stays: it is ended, and the test fails,
+        // before the runner's own limit ends both
+        let mut proc = harness::Proc(child, harness::exe().to_path_buf());
+        proc.wait_exit(harness::HANG / 2);
+        assert!(!proc.0.wait().expect("its status").success());
+        let read = |from: &mut dyn std::io::Read| std::io::read_to_string(from).unwrap();
+        assert_eq!(read(&mut proc.0.stdout.take().unwrap()), "");
+        let words = read(&mut proc.0.stderr.take().unwrap());
+        assert!(words.contains(said), "{words}");
+    }
 
     let nobody = harness::scratch("realm-nobody");
     let desk = harness::start_with(harness::exe(), &nobody.0, &alone);

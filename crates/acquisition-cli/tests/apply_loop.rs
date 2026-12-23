@@ -422,15 +422,27 @@ fn c235_a_saved_plan_is_read_and_applied_in_its_own_place_among_several() {
     let _daemon = login_as_mock(&base, &[]);
     let policy = r#"{"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":"all","max_age_seconds":3600},"Hardcore":{"tabs":"all","max_age_seconds":3600}}}}}"#;
     assert!(acq(&base, &["policy", "set", policy]).status.success());
+    for league in ["Standard", "Hardcore"] {
+        let listed = acq(&base, &["stashes", "--league", league]);
+        assert!(listed.status.success(), "{listed:?}");
+    }
+    let facts = sole_json(&acq(&base, &["tabs", "--json"]));
+    assert_eq!(facts["kind"], "several_places", "the facts: {facts}");
     let plan = acq(
         &base,
-        &["refresh", "--plan", "--league", "Hardcore", "--json"],
+        &[
+            "refresh",
+            "--plan",
+            "--league",
+            "Hardcore",
+            "--max-requests",
+            "2",
+            "--json",
+        ],
     );
     assert!(plan.status.success(), "{plan:?}");
     let saved = base.join("hardcore.json");
     std::fs::write(&saved, &plan.stdout).unwrap();
-    let listed = acq(&base, &["stashes", "--league", "Standard"]);
-    assert!(listed.status.success(), "{listed:?}");
 
     for verb in ["--plan", "--apply"] {
         let bare = sole_json(&acq(&base, &["refresh", verb, "--json"]));
@@ -439,8 +451,21 @@ fn c235_a_saved_plan_is_read_and_applied_in_its_own_place_among_several() {
     let file = |verb: &str| format!("{verb}={}", saved.display());
     let read = sole_json(&acq(&base, &["refresh", &file("--plan"), "--json"]));
     assert_eq!(read["plan"]["league"], "Hardcore", "{read}");
+    // a place named beside the file is checked against its own
+    for verb in ["--plan", "--apply"] {
+        for (flag, other) in [("--league", "Standard"), ("--realm", "xbox")] {
+            let out = acq(&base, &["refresh", &file(verb), flag, other, "--json"]);
+            let said = sole_json(&out);
+            assert!(
+                said["error"].as_str().is_some_and(|e| {
+                    e.starts_with(&format!("{flag} {other} conflicts with the plan's"))
+                }),
+                "{verb} {flag}: {said}"
+            );
+        }
+    }
     // applied, then met spent: each document says the place
-    for key in ["applied", "applied again"] {
+    for key in ["applied", "spent"] {
         let out = acq(&base, &["refresh", &file("--apply"), "--json"]);
         assert!(out.status.success(), "{key}: {out:?}");
         let doc = sole_json(&out);
@@ -449,6 +474,11 @@ fn c235_a_saved_plan_is_read_and_applied_in_its_own_place_among_several() {
             (&json!("pc"), &json!("Hardcore")),
             "{key}: {doc}"
         );
+        let spent = doc["spent"].as_array().map(Vec::len);
+        match key {
+            "applied" => assert!(doc["job_id"].is_u64() && spent == Some(0), "{doc}"),
+            _ => assert!(doc["applied"] == false && spent == Some(2), "{doc}"),
+        }
     }
 }
 

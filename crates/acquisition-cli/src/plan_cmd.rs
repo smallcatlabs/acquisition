@@ -375,7 +375,8 @@ fn read_plan(source: &str) -> Result<Planned> {
 /// `max_requests` cuts the compiled plan to its first N (C42), and is
 /// refused beside a file, whose budget was given where it was compiled.
 /// The policy's place is taken where `realm` or `league` is none (C235);
-/// a file names its own, and nothing is resolved for it.
+/// a file names its own: nothing is resolved for it, and either flag
+/// beside it must agree ([`check_flags`]).
 pub async fn refresh_plan(
     cx: &Ctx,
     realm: Option<Realm>,
@@ -389,6 +390,7 @@ pub async fn refresh_plan(
     let (planned, account) = match source {
         Some(source) => {
             let planned = read_plan(source)?;
+            check_flags(&planned.plan, realm, league)?;
             let account = file_account(cx, &planned.plan)?;
             // a reviewed file is said at this run's instant, with what
             // its compile recorded where it is a plan document
@@ -748,9 +750,10 @@ fn remaining_line(
     acquisition_verbs::words::remaining_said(remaining, plan, Some(&command))
 }
 
-/// The CLI's own check before the layer's staleness gate (C44): a
-/// `--realm` or `--league` naming another than the reviewed envelope's is
-/// caller confusion, refused before any spend.
+/// The CLI's own check of a reviewed envelope, read or applied, before
+/// the layer's staleness gate (C44): a `--realm` or `--league` naming
+/// another place than its own is caller confusion, refused before any
+/// spend.
 fn check_flags(
     plan: &RefreshPlan,
     realm_flag: Option<Realm>,

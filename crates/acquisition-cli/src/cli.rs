@@ -327,14 +327,14 @@ summary.")]
         /// the store holds all they name in, else the only one it or the
         /// policy holds; over several, it is refused with a command for
         /// each, ten at most, then the one that lists every league. With
-        /// `--apply=FILE`, the plan's own league governs; giving --league
-        /// too asserts they agree.
+        /// `--plan=FILE` or `--apply=FILE`, the plan's own league governs;
+        /// giving --league too asserts they agree.
         #[arg(long)]
         league: Option<String>,
         /// pc, xbox, sony, or poe2 (a poe2 policy entry can cover
         /// characters only). Without it, as --league says. With
-        /// `--apply=FILE`, the plan's own realm governs; giving --realm
-        /// too asserts they agree.
+        /// `--plan=FILE` or `--apply=FILE`, the plan's own realm governs;
+        /// giving --realm too asserts they agree.
         #[arg(long, value_parser = acquisition_verbs::realm)]
         realm: Option<Realm>,
     },

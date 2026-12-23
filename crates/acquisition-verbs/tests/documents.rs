@@ -3826,6 +3826,24 @@ fn c236_each_request_is_settled_by_the_places_it_answers_from() {
     // the facts hold pc Keepers and poe2 Standard, the policy names pc
     // Settlers: a read is the facts', a plan the policy's, a job both's
     holding(&account, "pc", "Keepers");
+    // every tab and a PoE2 character: the tabs have no place in PoE2, and
+    // no place holds all that is named, so nothing narrows and the one
+    // place left answers, the character unknown to it and not fetched
+    let all = PlanSelection {
+        tabs: Some(Selection::All),
+        ..selected(&[], &["m"])
+    };
+    let every = Asks::Selection(&all);
+    assert_eq!(place(None, None, &every).unwrap(), "pc Keepers");
+    let opened = account.open().unwrap();
+    let plan = opened.compile_selection(Realm::Pc, "Keepers", &all, 20, None);
+    let plan = serde_json::to_value(plan.unwrap()).unwrap();
+    assert_eq!(plan["unknown_characters"], json!(["m"]), "{plan}");
+    let fetches = plan["actions"].as_array().unwrap();
+    assert!(
+        fetches.iter().all(|a| a["action"] != "fetch_character"),
+        "{plan}"
+    );
     let settlers = json!({ "tabs": "all", "max_age_seconds": 60 });
     let one = json!({ "version": 3, "realms": { "pc": { "leagues": { "Settlers": settlers } } } });
     account
@@ -3855,6 +3873,7 @@ fn c236_each_request_is_settled_by_the_places_it_answers_from() {
             None,
             &Asks::Selection(&apart),
         ),
+        ("every tab and a poe2 character", None, None, &every),
         ("a plan of xbox", Some(Realm::Xbox), None, &budget),
     ];
     for &(case, realm, league, asks) in two {

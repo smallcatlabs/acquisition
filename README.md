@@ -311,11 +311,12 @@ else every known account's.
   `--league` or `--realm`, `tabs`, `price status` and `shop render`
   read the only league the store holds, `refresh --plan` and
   `--apply` take the only one your policy covers, and `stashes`,
-  `stash`, `characters`, `character` and `refresh --tabs` the only one
-  either names. What you name narrows it: `stash <id>`, `character
-  <name>` and `price show` go where the store holds that tab,
-  character or item. Over several, the verb is refused with a command
-  for each and nothing is read or sent; a saved plan carries its own.
+  `stash` and `refresh --tabs` the only one either names; `characters`
+  and `character` take a realm alone, the only one either names. What
+  you name narrows it: `stash <id>`, `character <name>` and `price
+  show` go where the store holds that tab, character or item. Over
+  several, the verb is refused with a command for each of the first ten
+  and nothing is read or sent; a saved plan carries its own.
   `store characters` lists every league, and `acq leagues` yours.
 - **A new league.** `acq leagues --stored` reads the list last
   fetched with no daemon, the league that started last first, each

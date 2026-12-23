@@ -49,7 +49,7 @@
 
 use std::str::FromStr;
 
-use acquisition_protocol::realm::Realm;
+use acquisition_protocol::realm::{Family, Realm};
 use acquisition_store::{
     AnnotationError, AnnotationRow, Annotations, FactAddress, IntentValue, Provenance, Selector,
     Store, check_value,
@@ -438,7 +438,7 @@ fn placed(
             account,
         ));
     }
-    let found = place::find(realm, league, true, &held, &held_in);
+    let found = place::find(realm, league, true, Family::Characters, &held, &held_in);
     if let Found::One(place) = &found {
         return Ok((place.realm, place.league.clone().unwrap_or_default()));
     }

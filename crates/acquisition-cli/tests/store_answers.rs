@@ -612,18 +612,33 @@ fn c235_each_place_a_bare_verb_is_offered_answers_there_as_it_was_asked() {
     use harness::seeded::{ALICE, Seeded};
     let scratch = harness::scratch("offered-places");
     let base = scratch.0.clone();
-    Seeded::owner().write(&base, harness::now());
+    // more prices on things held nowhere than a status lists unasked
+    let mut owner = Seeded::owner();
+    assert_eq!(owner.accounts[0].name, ALICE);
+    owner.accounts[0].prices.extend((0..10).map(|n| {
+        let skip = json!({ "version": 1, "type": "skip" });
+        ("item".to_string(), format!("i-nowhere-{n}"), skip)
+    }));
+    owner.write(&base, harness::now());
+    // what an offer that dropped one of the request's flags would not
+    // answer: pc Standard holds other types, and four tabs of this one
     type Kept = fn(&Value) -> bool;
+    fn unmatched(doc: &Value) -> Option<usize> {
+        doc["rows"]["unmatched"].as_array().map(Vec::len)
+    }
     let held = ["pc Hardcore", "pc Standard", "poe2 Standard"];
     let cases: [(&[&str], &[&str], Kept); 5] = [
         (
             &["tabs", "--type", "PremiumStash", "--limit", "1"],
             &held[..2],
-            |doc| doc["rows"].as_array().map(Vec::len) == Some(1) && doc["selected"].is_u64(),
+            |doc| {
+                doc["rows"].as_array().map(Vec::len) == Some(1)
+                    && doc["selection"] == json!({ "type": "PremiumStash" })
+            },
         ),
-        (&["price"], &held, |doc| doc["rows"].is_object()),
+        (&["price"], &held, |doc| unmatched(doc) == Some(10)),
         (&["price", "status", "--expand"], &held, |doc| {
-            doc["rows"].is_object()
+            unmatched(doc) > Some(10)
         }),
         (&["shop", "render", "--size", "2000"], &held, |doc| {
             doc["size"] == 2000
@@ -631,7 +646,7 @@ fn c235_each_place_a_bare_verb_is_offered_answers_there_as_it_was_asked() {
         (
             &["refresh", "--plan", "--max-requests", "1"],
             &["pc Settlers", "pc Standard"],
-            |doc| doc["plan"]["actions"].as_array().map(Vec::len) == Some(1),
+            |doc| doc["plan"]["budget"]["max_requests"] == 1,
         ),
     ];
     for (args, places, kept) in cases {

@@ -101,9 +101,26 @@ fn c235_only_what_is_unnamed_is_resolved_over_what_is_held() {
             .collect();
         let realm = Realm::parse(realm);
         let league = (!league.is_empty()).then_some(*league);
-        let got = said(find(realm, league, true, &held, &targets));
+        let got = said(find(
+            realm,
+            league,
+            true,
+            Family::Characters,
+            &held,
+            &targets,
+        ));
         assert_eq!(got, *found, "{realm:?} {league:?} {held:?} {targets:?}");
     }
+    // a target's place in a realm the endpoints refuse is no candidate, as
+    // a place held there is none, and the target still counts as known
+    let tabs = |held: &[&str], targets: &[&str]| {
+        let held: Vec<Place> = held.iter().map(|w| at(w)).collect();
+        let targets: Vec<Vec<Place>> = targets.iter().map(|w| vec![at(w)]).collect();
+        said(find(None, None, true, Family::Stashes, &held, &targets))
+    };
+    assert_eq!(tabs(&["pc/New", "poe2/Std"], &["poe2/Std"]), "pc/New");
+    let apart = tabs(&two, &["poe2/Std", "pc/New"]);
+    assert_eq!(apart, "several pc/Std pc/New");
 }
 
 /// A request that takes no league: the distinct realms of what is held,
@@ -117,7 +134,14 @@ fn c235_a_request_that_takes_no_league_resolves_over_distinct_realms() {
             .iter()
             .map(|t| t.iter().map(|w| at(w)).collect())
             .collect();
-        find(Realm::parse(realm), None, false, &held, &targets)
+        find(
+            Realm::parse(realm),
+            None,
+            false,
+            Family::Characters,
+            &held,
+            &targets,
+        )
     };
     assert_eq!(said(find("sony", &["pc/Std"], &[])), "sony");
     assert_eq!(said(find("", &[], &[])), "nothing");
