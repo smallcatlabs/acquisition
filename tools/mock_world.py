@@ -6,7 +6,8 @@
         store is SCRATCH/store, its logs SCRATCH/logs): its environment
         is the caller's without a variable the definition clears,
         whatever left it, and with the world's own. Its streams and its
-        exit are the command's
+        exit are the command's. The mock-session skill writes `in_world`
+        for it, a shell function of the session's own
     lines=$(python3 -I tools/mock_world.py env SCRATCH) || exit 1; eval "$lines"
         the same for a shell that needs the variables itself. Never
         `eval` of the command in place: a failed one is an empty answer,

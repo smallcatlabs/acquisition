@@ -1064,8 +1064,10 @@ impl Opened {
 
 /// One round of `acq refresh --apply` for a frontend that does not wait
 /// on it (C232, a click in the desktop window is a command typed at the
-/// terminal: Update is one round a click): started, read, stopped and its
-/// end read, each one call, in the terminal's sentences. It computes
+/// terminal), or every round of it to the end, each in the last one's
+/// place ([`crate::frontend::Account::round_to_end`]): started, read,
+/// stopped and its end read, each one call, in the terminal's sentences.
+/// It computes
 /// nothing the apply, the wait and the cancel do not: it calls them.
 ///
 /// It holds no connection between calls (C233, a window holds none): a
