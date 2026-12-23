@@ -17,12 +17,12 @@ could not finish is as good a result as one you could.
 
 ## Rules that bind this run
 
-- **Your world is one directory and you stay in it:**
-  `/home/tom/seat-worlds/first-run-2026-12/page-opus` (`W` below). You
-  read three files in it and no others: this brief (`W/BRIEF.md`), the
-  program's own help as it prints it (`W/HELP.txt`), and what the
-  program printed when it started (`W/window.out`), whose first line is
-  the window's address. Open no other file anywhere: no source, no
+- **Your world is one directory and you stay in it:** the directory
+  this brief is in, where you were started (`W` below). You read three
+  files in it and no others: this brief (`W/BRIEF.md`), the program's
+  own help as it prints it (`W/HELP.txt`), and what the program printed
+  when it started (`W/window.out`), whose first line is the window's
+  address. Open no other file anywhere: no source, no
   document, no history, no directory listing outside `W`, and search
   the web for nothing. Everything else you learn about the tool you
   learn from its window.
