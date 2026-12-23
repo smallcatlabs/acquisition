@@ -39,8 +39,8 @@ pub(crate) struct Cli {
     /// named each time: nothing remembers it. With none, a verb takes the
     /// sole account known on disk (`acq accounts`); with more than one, it
     /// refuses and lists them (`ambiguous_account`), a job verb before any
-    /// daemon is reached (a login names none, and a logout ends the one
-    /// session logged in).
+    /// daemon is reached (a login names none, and a logout then ends the
+    /// one session a running daemon holds).
     /// With accounts known, a name that is none of them is refused as
     /// `unknown_account`; with none known, as `not_logged_in`. A job verb
     /// also needs the account logged in now (`not_logged_in` where it is
@@ -996,13 +996,17 @@ pub(crate) enum AuthCmd {
     /// Verify the session actually works: forces a token round-trip through
     /// the provider instead of trusting local state. Exit code 1 on failure.
     Check,
-    /// Drop the session and clear the keyring entry. With --account naming
-    /// another known account, clear only that account's keyring entry. A
-    /// keyring turned off (`ACQ_NO_KEYRING`) clears nothing and says so;
+    /// Log an account out: drop its session and clear its keyring entry.
+    /// `--account` names the account; with none, the sole account known,
+    /// or among several the one session a running daemon holds. An account
+    /// known and not logged in has its keyring entry cleared all the same.
+    /// With no daemon running one is started, which alone clears the
+    /// keyring; ending the login sends nothing, and a job left waiting on
+    /// disk goes on, as whenever a daemon starts.
+    /// A keyring turned off (`ACQ_NO_KEYRING`) clears nothing and says so;
     /// the logout still succeeds. A clear the keyring refuses, or an
-    /// account index that cannot be written, is a failure that says the
-    /// session was dropped and what was not done, and the command that
-    /// clears the entry.
+    /// account index that cannot be written, is a failure that says
+    /// what was and was not done, and the command that clears the entry.
     /// `--json`: `logged_out`, `account`, `keyring` — `cleared`; `off`,
     /// the keyring turned off and nothing cleared; `failed`, the session
     /// dropped but the keyring refused the clear, so the entry may

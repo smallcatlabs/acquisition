@@ -227,7 +227,7 @@ acq <verb> --help   # every verb's reference
 
 # the session
 acq auth [--no-browser]   # log in on GGG's page
-acq auth status | check | logout   # live sessions, or with no daemon what one would restore; token check; logout
+acq auth status | check | logout   # live sessions, or with no daemon what one would restore; token check; logout, the keyring's entry cleared, a daemon running or not
 acq accounts [--expand]   # accounts this machine has logged into, ten and their count (no daemon)
 acq accounts forget --account <name>   # stop listing one: logged out, none of its files deleted, listed again when it signs in again
 
@@ -291,7 +291,7 @@ that would get past it as an answer's are the ones to send next, a refused comma
 remembers it, neither the store nor the environment. Without it, a
 verb that needs an account takes the one account known on disk; where
 there are several, it refuses and names them, a job before any daemon
-is reached (a logout ends the one session logged in). The saved searches are the world's: `acq saved` needs no login,
+is reached (a logout then ends the one session a running daemon holds). The saved searches are the world's: `acq saved` needs no login,
 and a new search naming no realm takes the realm its site search's
 URL names, else the one realm the facts hold, the named account's or
 else every known account's.

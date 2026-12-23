@@ -1461,27 +1461,42 @@ fn c144_a_logout_whose_keyring_clear_fails_says_so_on_the_wire() {
 
 /// C144: a logout whose clear works is acknowledged with the keyring's
 /// outcome as data (no frontend reads it from a sentence), and the entry
-/// is gone.
+/// is gone. The same where the logout is the first thing asked of a daemon
+/// that restores the session from the keyring, as one started for it does:
+/// the restored grant, with no access token beside it, is dropped and
+/// nothing is sent.
 #[test]
 fn a_logout_clears_the_keyring_entry_and_acks() {
-    let store = Arc::new(RecordingCredentialStore::default());
-    let store_dir = TestPath::dir();
-    let credentials = store.clone();
-    keyring_door(Server::None, &store, &store_dir, true).run(|mut door| async move {
-        let answer = logout(&mut door, None).await;
-        assert!(
-            matches!(
-                answer,
-                Response::Ack {
-                    keyring: Some(KeyringOutcome::Cleared)
-                }
-            ),
-            "{answer:?}"
-        );
-        assert!(credentials.entries.lock().unwrap().is_empty());
-        assert_eq!(credentials.cleared.lock().unwrap().as_slice(), [TEST_ID]);
-        door.finish().await;
-    });
+    for restored in [false, true] {
+        let store = Arc::new(RecordingCredentialStore::default());
+        let store_dir = TestPath::dir();
+        let credentials = store.clone();
+        let mut door = keyring_door(Server::None, &store, &store_dir, !restored);
+        if restored {
+            door = door.restore();
+        }
+        door.run(|mut door| async move {
+            let answer = logout(&mut door, restored.then_some(TEST_ID)).await;
+            assert!(
+                matches!(
+                    answer,
+                    Response::Ack {
+                        keyring: Some(KeyringOutcome::Cleared)
+                    }
+                ),
+                "restored {restored}: {answer:?}"
+            );
+            assert!(credentials.entries.lock().unwrap().is_empty());
+            assert_eq!(credentials.cleared.lock().unwrap().as_slice(), [TEST_ID]);
+            let log = door.log_text();
+            assert!(
+                log.contains("logged out test-user (keyring entry cleared)"),
+                "restored {restored}: a live session was ended: {log}"
+            );
+            assert!(door.journal().is_empty(), "restored {restored}");
+            door.finish().await;
+        });
+    }
 }
 
 /// C144: a logout of an account with no live session clears the entry

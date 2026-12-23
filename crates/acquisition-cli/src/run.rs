@@ -88,10 +88,10 @@ async fn by_hand(
     block_on_job_at(&cx.frontend, &mut client, job, realm, league, json).await
 }
 
-/// C210 (an account is its id on the socket): the account a session
-/// verb (`auth check`, `auth logout`) names to the daemon: the id of the
-/// one `--account` picks at the door, or none where none is typed, which
-/// the daemon reads as it reads a job's.
+/// C210 (an account is its id on the socket): the account `auth check`
+/// names to the daemon: the id of the one `--account` picks at the door,
+/// or none where none is typed, which the daemon reads as it reads a
+/// job's.
 fn session_account(cx: &Ctx) -> Result<Option<String>> {
     let Some(selector) = cx.account.as_deref() else {
         return Ok(None);
@@ -100,6 +100,26 @@ fn session_account(cx: &Ctx) -> Result<Option<String>> {
         &cx.frontend,
         Some(selector),
     )?))
+}
+
+/// A logout's connect. The account is picked at the door as `accounts
+/// forget` picks it (C237), before a daemon is reached, and then the use
+/// door ([`connect`]): with no daemon running the keyring still holds the
+/// login, and only a daemon clears it. Named by its id, its entry is
+/// cleared though the start's restore could not read it. Where none is
+/// typed and the door cannot pick (none known, several, an index it
+/// cannot read), a daemon running is asked for the one session it holds,
+/// and with none running the door's refusal stands and starts none.
+async fn logout_door(cx: &Ctx) -> Result<(Client, Option<String>)> {
+    let picked = cx.account().and_then(|a| Ok(a.id()?.to_string()));
+    match picked {
+        Ok(id) => Ok((connect(cx).await?, Some(id))),
+        Err(refused) if cx.account.is_some() => Err(refused.into()),
+        Err(refused) => match cx.frontend.observe().await? {
+            Some(client) => Ok((client, None)),
+            None => Err(refused.into()),
+        },
+    }
 }
 
 /// The running daemon, for a verb that observes it or acts on it (C10):
@@ -168,8 +188,7 @@ pub(crate) async fn run(cli: Cli) -> Result<()> {
                 }
             }
             Some(AuthCmd::Logout) => {
-                let id = session_account(cx)?;
-                let mut client = attach(cx).await?;
+                let (mut client, id) = logout_door(cx).await?;
                 // the JSON echoes the selector as it was typed
                 let account = cx.account.clone();
                 let answer = client.request(&Request::AuthLogout { account: id }).await?;

@@ -478,8 +478,7 @@ impl Frontend {
     }
 
     /// C10: the observation door for a verb that acts on the daemon
-    /// running (a cancel, a priority, a logout): absence is
-    /// [`Fault::NoDaemon`].
+    /// running (a cancel, a priority): absence is [`Fault::NoDaemon`].
     pub async fn attach(&self) -> Result<Client, Fault> {
         self.observe().await?.ok_or_else(|| Fault::NoDaemon {
             because: None,

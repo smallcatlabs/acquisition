@@ -55,37 +55,65 @@ fn c85_a_refusal_carries_its_kind_in_json_and_only_its_message_in_text() {
 /// C144 (every keyring result reaches the words): `auth logout` says what the
 /// keyring did, text and `--json`, from the answer's `keyring` field. The mock
 /// world runs with the keyring off (`ACQ_NO_KEYRING`), where a clear tries
-/// nothing: a logout drops the session, exits 0 and says the keyring is off and
-/// nothing was cleared; a forget (a logout of a known account that is not live)
-/// says the same; a logout with no session left is the refusal's own document.
+/// nothing: a logout exits 0 and says the keyring is off and nothing was
+/// cleared, whether the sole account known is live, is not, or has no daemon
+/// running to be live in, which starts one (C237, the door a forget takes).
+/// With none named and several known a running daemon ends the one session it
+/// holds; with none known, or several and no daemon, the door refuses and
+/// starts none. A daemon that may not start is the refusal, never a logout.
 #[test]
 fn c144_logout_json_says_what_the_keyring_did() {
     let scratch = harness::scratch("logout");
     let base = scratch.0.clone();
+    let off = |args: &[&str]| {
+        let out = acq(&base, args);
+        assert_eq!(out.status.code(), Some(0), "{args:?}: {out:?}");
+        assert!(out.stderr.is_empty(), "{args:?}: {out:?}");
+        let said = String::from_utf8_lossy(&out.stdout);
+        assert_eq!(said.trim(), "logged out (keyring off, nothing cleared)");
+    };
+    let refused = |kind: &str| {
+        let out = acq(&base, &["auth", "logout", "--json"]);
+        assert_eq!(out.status.code(), Some(1), "{out:?}");
+        let report = sole_json(&out);
+        assert_eq!(report["kind"], kind, "{report}");
+    };
+    let stop = || {
+        let out = acq(&base, &["daemon", "stop"]);
+        assert_eq!(out.status.code(), Some(0), "{out:?}");
+    };
+
+    refused("not_logged_in");
+    assert!(harness::no_daemon_appeared(&base), "a refusal started one");
+
     let _daemon = harness::login(&base, "Alice");
-
     let out = acq(&base, &["auth", "logout", "--json"]);
     assert_eq!(out.status.code(), Some(0), "{out:?}");
-    let report = sole_json(&out);
-    assert_eq!(report["logged_out"], true, "{report}");
-    assert_eq!(report["keyring"], "off", "{report}");
+    assert_eq!(
+        sole_json(&out),
+        json!({ "logged_out": true, "account": null, "keyring": "off" })
+    );
+    off(&["auth", "logout"]);
 
-    let out = acq(&base, &["auth", "logout", "--json"]);
+    // no daemon running: one is started, or the logout is refused
+    stop();
+    let out = harness::command(&base, &["auth", "logout", "--json"])
+        .env("ACQ_NO_SPAWN", "1")
+        .output()
+        .unwrap();
     assert_eq!(out.status.code(), Some(1), "{out:?}");
-    let report = sole_json(&out);
-    assert_eq!(report["kind"], "not_logged_in", "{report}");
+    assert_eq!(sole_json(&out)["kind"], "no_daemon", "{out:?}");
+    off(&["auth", "logout"]);
+    stop();
+    off(&["auth", "logout", "--account", "Alice"]);
 
-    let out = acq(&base, &["auth", "logout", "--account", "Alice"]);
-    assert_eq!(out.status.code(), Some(0), "{out:?}");
-    let said = String::from_utf8_lossy(&out.stdout);
-    assert_eq!(said.trim(), "logged out (keyring off, nothing cleared)");
-
-    let _login = harness::login(&base, "Alice");
-    let out = acq(&base, &["auth", "logout"]);
-    assert_eq!(out.status.code(), Some(0), "{out:?}");
-    assert!(out.stderr.is_empty(), "{out:?}");
-    let said = String::from_utf8_lossy(&out.stdout);
-    assert_eq!(said.trim(), "logged out (keyring off, nothing cleared)");
+    // two known and one live
+    let _login = harness::login(&base, "Bob");
+    off(&["auth", "logout"]);
+    refused("not_logged_in");
+    stop();
+    refused("ambiguous_account");
+    assert!(harness::no_daemon_appeared(&base), "a refusal started one");
 }
 
 /// C144: `--json` reads the keyring's outcome from the answer's field,
