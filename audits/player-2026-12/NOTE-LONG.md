@@ -511,9 +511,9 @@ chooser every time, even with one league.
 Filed as issues, not design:
 
 - After a league is chosen, the red "choose a league first" stays
-  until an Update is accepted.
+  until an Update is accepted (#637).
 - The signed-out refusal names the account by its id where the bar
-  names it by its name.
+  names it by its name (a comment on #589).
 
 ## How this was made, and what it rests on
 
