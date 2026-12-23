@@ -1,0 +1,82 @@
+# The owner's world: what `seeded.rs` reads as `Seeded::owner()`, whose
+# constants name the parts of it a test asserts.
+use shapes
+
+# Alice holds pc Standard, pc Hardcore and poe2 Standard, lists Settlers
+# with nothing on disk, and prices and syncs.
+login "Alice#1234" u-alice
+leagues
+  {"id":"Standard","realm":"pc"}
+  {"id":"Hardcore","realm":"pc"}
+  {"id":"Settlers","realm":"pc"}
+  {"id":"Standard","realm":"poe2"}
+
+stashes pc/Standard
+  {"id":"f1","name":"Sale","type":"Folder","index":0,"children":[
+    {"id":"c1","name":"~price 3 chaos","type":"PremiumStash","index":1,"metadata":{"public":true}}]}
+  {"id":"m1","name":"Maps","type":"MapStash","index":2}
+  tab t1 Rings {"index":3}
+  tab t2 Dump {"index":4}
+  # listed and never fetched
+  tab t3 Never {"index":5}
+stash pc/Standard/c1 tab c1 "~price 3 chaos"
+  orb i-noted {"stackSize":5,"note":"~price 5 chaos"}
+  orb i-plain {"stackSize":5}
+stash pc/Standard/m1 {"id":"m1","name":"Maps","type":"MapStash","items":[],
+    "children":[{"id":"s1","name":"1","type":"MapStash","metadata":{"items":1}}]}
+stash pc/Standard/m1/s1 {"id":"s1","name":"1","type":"MapStash"}
+  orb i-map {"stackSize":5}
+# r1: life 95, fire resistance 65; r2: life 20 implicit and 75 explicit
+stash pc/Standard/t1 at=-20 tab t1 Rings
+  gear r1 "Doom Loop" "Two-Stone Ring" Rare {"explicitMods":["+95 to maximum Life","+65% to Fire Resistance"]}
+  gear r2 "Rune Coil" "Two-Stone Ring" Rare {"implicitMods":["+20 to maximum Life"],
+    "explicitMods":["+75 to maximum Life","+40% to Fire Resistance"]}
+# kaom's sockets are R-R-G B; r3's implicit lines cannot be read
+stash pc/Standard/t2 at=-10 tab t2 Dump
+  gear kaom "Kaom's Heart" "Glorious Plate" Unique {"explicitMods":["+500 to maximum Life"],"sockets":[
+    {"group":0,"attr":"S","sColour":"R"},{"group":0,"attr":"S","sColour":"R"},
+    {"group":0,"attr":"D","sColour":"G"},{"group":1,"attr":"I","sColour":"B"}]}
+  gear r3 "Hex Band" "Two-Stone Ring" Rare {"implicitMods":"unreadable","explicitMods":["+40 to maximum Life"]}
+  gear plain "Dull Turn" "Iron Ring" Rare {"explicitMods":["+20 to maximum Mana"]}
+  gear str "Grim Knot" "Iron Ring" Rare {"explicitMods":["+25 to Strength"]}
+characters pc
+  {"id":"ch1","name":"Exile","league":"Standard"}
+character pc/Exile {"id":"ch1","name":"Exile","league":"Standard","equipment":[],"inventory":[]}
+  orb i-worn {"stackSize":5,"note":"~b/o 2 divine"}
+
+stashes poe2/Standard
+  tab p1 Rings {"index":0}
+stash poe2/Standard/p1 tab p1 Rings
+  gear two "" "Iron Ring" Rare {"explicitMods":["+30 to Spirit"]}
+  gear twin "" "Iron Ring" Rare {"explicitMods":["+10 to maximum Life","+20 to maximum Life","+10 to maximum Life"]}
+
+# fetched, then left out of the listing
+stash pc/Hardcore/t-gone at=-60 tab t-gone Old
+  orb i-gone {"stackSize":1}
+# a tab's name and an item's note holding markup
+stashes pc/Hardcore
+  tab h1 "<script>alert(\"tab\")</script> & <b>\"Loot\"</b>" {"index":0}
+stash pc/Hardcore/h1 tab h1 "<script>alert(\"tab\")</script> & <b>\"Loot\"</b>"
+  orb i-hostile {"stackSize":5,"note":"<script>alert(\"note\")</script> & \"quoted\" <i>"}
+
+price item/i-plain {"version":1,"type":"exact","amount":"3","currency":"chaos"}
+price tab/pc/f1 {"version":1,"type":"skip"}
+# an item the world does not hold
+price item/i-elsewhere {"version":1,"type":"skip"}
+policy {"version":3,"realms":{"pc":{"leagues":{
+    "Standard":{"tabs":"all","characters":"all","max_age_seconds":86400},
+    "Settlers":{"tabs":"all","max_age_seconds":86400}}}}}
+
+login "Bob#9" u-bob
+stashes pc/Standard at=-10
+  tab b1 Bobs {"index":0}
+stash pc/Standard/b1 tab b1 Bobs
+  gear bob1 "Lone Band" "Iron Ring" Rare
+  gear bob2 "Cold Ring" "Iron Ring" Rare {"explicitMods":["+30% to Cold Resistance"]}
+  orb bob3 {"stackSize":5}
+
+# only logged in
+login "Carol#77" u-carol
+
+saved 5eed5eed5eed {"version":2,"name":"Life rings","query":{"text":"line(template:life arg1>=90)"},
+    "scope":{"realm":"pc","membership":"live"}}

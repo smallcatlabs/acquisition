@@ -56,8 +56,8 @@ in_world env ACQ_NO_SPAWN=1 ./target/debug/acq accounts   # no daemon: any conta
 ```
 
 It is for reads: a mock login over it orphans its prices and policy,
-and an apply runs over the mock's own world. Its table is
-`crates/acquisition-client/tests/harness/seeded.rs`.
+and an apply runs over the mock's own world. Its rows are
+`crates/acquisition-client/tests/worlds/seeded.world`.
 
 ## Log in without a browser
 

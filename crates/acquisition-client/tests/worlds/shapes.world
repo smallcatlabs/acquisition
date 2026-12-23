@@ -1,0 +1,7 @@
+# The shorthands the worlds beside this file use, a name each. A line that
+# needs an item with less than one of these holds writes its JSON whole.
+shape tab {"id":"$1","name":"$2","type":"PremiumStash"}
+shape orb {"id":"$1","name":"","typeLine":"Chaos Orb","baseType":"Chaos Orb","x":0,"y":0}
+shape gear {"id":"$1","name":"$2","typeLine":"$3","baseType":"$3","rarity":"$4","frameTypeId":"$4",
+    "identified":true,"ilvl":84,"x":0,"y":0}
+shape plain {"id":"$1","name":"","typeLine":"$2","baseType":"$2","identified":true,"ilvl":0,"x":0,"y":0}

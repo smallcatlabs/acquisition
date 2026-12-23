@@ -613,11 +613,12 @@ fn c235_each_place_a_bare_verb_is_offered_answers_there_as_it_was_asked() {
     let base = scratch.0.clone();
     // more prices on things held nowhere than a status lists unasked
     let mut owner = Seeded::owner();
-    assert_eq!(owner.accounts[0].name, ALICE);
-    owner.accounts[0].prices.extend((0..10).map(|n| {
-        let skip = json!({ "version": 1, "type": "skip" });
-        ("item".to_string(), format!("i-nowhere-{n}"), skip)
-    }));
+    owner.add(&format!("as {ALICE}"));
+    for n in 0..10 {
+        owner.add(&format!(
+            r#"price item/i-nowhere-{n} {{"version":1,"type":"skip"}}"#
+        ));
+    }
     // the reads over what the facts hold, the plan over what a policy names
     let planned = harness::scratch("offered-plans");
     owner.clone().write(&planned.0, harness::now());

@@ -1,0 +1,6 @@
+# The owner's tab `t3` fetched, holding a ring with eight Spirit lines:
+# more lines than a row shows.
+as "Alice#1234"
+stash pc/Standard/t3 tab t3 Never
+  gear many "" "Iron Ring" Rare {"explicitMods":["+1 to Spirit","+2 to Spirit","+3 to Spirit","+4 to Spirit",
+    "+5 to Spirit","+6 to Spirit","+7 to Spirit","+8 to Spirit"]}

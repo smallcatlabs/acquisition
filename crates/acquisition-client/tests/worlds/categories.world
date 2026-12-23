@@ -1,0 +1,11 @@
+# The owner's tab `t3` fetched, holding what the category tests ask for:
+# the captured Dune Hellion is yellow by the colour table, the captured
+# Bleached Crustacean unknown there, and the breachstone has no frame.
+as "Alice#1234"
+stash pc/Standard/t3 tab t3 Never
+  plain boots "Iron Greaves" {"frameTypeId":"Rare","rarity":"Rare",
+    "requirements":[{"name":"Level","values":[["20",0]],"displayMode":0}],"explicitMods":["+30 to maximum Life"]}
+  plain fire Fireball {"frameTypeId":"Gem","explicitMods":["Deals 9 to 14 Fire Damage"]}
+  plain hellion "Dune Hellion" {"frameTypeId":"Rare","descrText":"Right-click to add this to your bestiary."}
+  plain crab "Bleached Crustacean" {"frameTypeId":"Rare","descrText":"Right-click to add this to your bestiary."}
+  plain stone "Tul's Breachstone"
