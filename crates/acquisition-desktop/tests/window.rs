@@ -190,7 +190,7 @@ fn the_document_never_scrolls_and_each_pane_does() {
     let (_scratch, _desk, mut page) = opened_as(
         "layout",
         &[long_item()],
-        &["--league", "Standard"],
+        &harness::PC_STANDARD,
         1280,
         720,
         Page::blank,
@@ -368,7 +368,7 @@ fn a_picked_items_card_draws_its_blocks_by_kind_and_its_art_once_loaded() {
     let (_scratch, desk, mut page) = opened_as(
         "card",
         &card_items(),
-        &["--league", "Standard"],
+        &harness::PC_STANDARD,
         1280,
         720,
         Page::blank_holding,
@@ -672,7 +672,7 @@ fn stands_on_one_line(page: &mut Page, at: &str) -> Value {
 /// each drawn at its index times the row's height.
 #[test]
 fn the_rows_in_view_are_those_the_window_answers() {
-    let (_scratch, desk, mut page) = opened("rows", &["--league", "Standard"], 1000, 600);
+    let (_scratch, desk, mut page) = opened("rows", &harness::PC_STANDARD, 1000, 600);
     open_bulk(&mut page);
     let rows = page
         .cdp
@@ -749,7 +749,7 @@ fn the_rows_in_view_are_those_the_window_answers() {
 /// otherwise leaves be.
 #[test]
 fn a_reload_draws_the_same_search_and_pick_and_the_rows_at_the_pick() {
-    let (_scratch, desk, mut page) = opened_holding("reload", &["--league", "Standard"], 1000, 600);
+    let (_scratch, desk, mut page) = opened_holding("reload", &harness::PC_STANDARD, 1000, 600);
     page.cdp.click(NAME);
     page.cdp.keys("bulk 11");
     page.cdp
@@ -815,7 +815,7 @@ fn a_reload_draws_the_same_search_and_pick_and_the_rows_at_the_pick() {
 /// the input still as typed.
 #[test]
 fn text_typed_while_an_ask_is_held_is_never_rewritten() {
-    let (_scratch, desk, mut page) = opened_holding("typed", &["--league", "Standard"], 1000, 600);
+    let (_scratch, desk, mut page) = opened_holding("typed", &harness::PC_STANDARD, 1000, 600);
     let opened_at = address(&mut page);
     page.cdp.click(NAME);
     page.cdp.hold("*/ask");
@@ -872,7 +872,7 @@ fn text_typed_while_an_ask_is_held_is_never_rewritten() {
 /// view.
 #[test]
 fn a_heads_click_toggles_it_and_the_keys_move_the_pick_into_view() {
-    let (_scratch, desk, mut page) = opened("keys", &["--league", "Standard"], 1000, 600);
+    let (_scratch, desk, mut page) = opened("keys", &harness::PC_STANDARD, 1000, 600);
     let bulk = head(harness::BULK_TAB);
     page.cdp.until(&format!("{bulk} !== null"));
     let shut = page
@@ -962,7 +962,7 @@ fn a_heads_click_toggles_it_and_the_keys_move_the_pick_into_view() {
 /// the window.
 #[test]
 fn a_refused_form_keeps_its_rows_and_says_the_refusals_words() {
-    let (_scratch, desk, mut page) = opened("refused", &["--league", "Standard"], 1000, 600);
+    let (_scratch, desk, mut page) = opened("refused", &harness::PC_STANDARD, 1000, 600);
     open_bulk(&mut page);
     let held = page
         .cdp
@@ -1191,7 +1191,7 @@ fn a_refused_form_keeps_its_rows_and_says_the_refusals_words() {
 /// opened by hand and one holding a text are open after a reload.
 #[test]
 fn a_group_opens_at_its_heading_and_a_site_filter_draws_the_rows_the_window_answers() {
-    let (_scratch, desk, mut page) = opened("groups", &["--league", "Standard"], 1000, 600);
+    let (_scratch, desk, mut page) = opened("groups", &harness::PC_STANDARD, 1000, 600);
     let heading =
         |group: &str| format!("document.querySelector('#form .heading[data-group=\"{group}\"]')");
     let input = |name: &str| format!("document.querySelector('[data-input=\"{name}\"]')");
@@ -1313,7 +1313,7 @@ fn a_group_opens_at_its_heading_and_a_site_filter_draws_the_rows_the_window_answ
 /// drawn.
 #[test]
 fn a_heading_keeps_the_focus_and_an_input_typed_in_outlives_its_groups_closing_answer() {
-    let (_scratch, desk, mut page) = opened_holding("focus", &["--league", "Standard"], 1000, 600);
+    let (_scratch, desk, mut page) = opened_holding("focus", &harness::PC_STANDARD, 1000, 600);
     let heading = "document.querySelector('#form .heading[data-group=\"req_filters\"]')";
     let level = "document.querySelector('[data-input=\"req_filters.lvl.min\"]')";
     let focused = |page: &mut Page, element: &str| {
@@ -1389,8 +1389,7 @@ fn a_heading_keeps_the_focus_and_an_input_typed_in_outlives_its_groups_closing_a
 /// input is as typed.
 #[test]
 fn an_answer_the_page_cannot_draw_does_not_strand_the_text_typed_meanwhile() {
-    let (_scratch, desk, mut page) =
-        opened_holding("undrawn", &["--league", "Standard"], 1000, 600);
+    let (_scratch, desk, mut page) = opened_holding("undrawn", &harness::PC_STANDARD, 1000, 600);
     // the one test whose page is made to fail: said before it does
     page.expects_wrong("no drawing");
     page.cdp.click(NAME);
@@ -1569,7 +1568,7 @@ fn pick(page: &mut Page, desk: &Desktop, finder: &str, words: &str, id: &str) {
 /// removed takes its line and no other.
 #[test]
 fn a_stat_is_picked_by_the_finder_bounded_grouped_and_kept_through_a_reload() {
-    let (_scratch, desk, mut page) = opened("stats", &["--league", "Standard"], 1000, 700);
+    let (_scratch, desk, mut page) = opened("stats", &harness::PC_STANDARD, 1000, 700);
     let input = |name: &str| format!("document.querySelector('[data-input=\"{name}\"]')");
     let focused = |page: &mut Page| {
         page.cdp
@@ -1773,7 +1772,7 @@ fn heads_answered(desk: &Desktop, address: &str) -> Value {
 /// cells each time.
 #[test]
 fn a_column_is_added_by_the_heads_finder_kept_through_a_reload_and_removed_by_its_control() {
-    let (_scratch, desk, mut page) = opened("columns", &["--league", "Standard"], 1000, 600);
+    let (_scratch, desk, mut page) = opened("columns", &harness::PC_STANDARD, 1000, 600);
     // a filter in hand opens every tab: the rings' and the long one
     page.cdp.click(QUERY);
     page.cdp.keys("ilvl>=1");
@@ -1871,7 +1870,7 @@ fn a_column_is_added_by_the_heads_finder_kept_through_a_reload_and_removed_by_it
 /// address that holds no stat.
 #[test]
 fn a_finders_later_ask_stands_escape_empties_it_and_an_entry_that_cannot_be_picked_adds_nothing() {
-    let (_scratch, desk, mut page) = opened_holding("finder", &["--league", "Standard"], 1000, 700);
+    let (_scratch, desk, mut page) = opened_holding("finder", &harness::PC_STANDARD, 1000, 700);
     page.cdp.click(STATS);
     page.cdp
         .until(&format!("{LONE_FINDER} !== null && !{LONE_FINDER}.hidden"));
@@ -1988,7 +1987,7 @@ fn a_finders_later_ask_stands_escape_empties_it_and_an_entry_that_cannot_be_pick
 #[test]
 #[should_panic(expected = "the page threw: Error: thrown for the check")]
 fn a_page_that_threw_fails_its_test_as_the_test_ends() {
-    let (_scratch, _desk, mut page) = opened("threw", &["--league", "Standard"], 1000, 600);
+    let (_scratch, _desk, mut page) = opened("threw", &harness::PC_STANDARD, 1000, 600);
     page.cdp.eval(
         "setTimeout(() => { window.thrownForTheCheck = true; \
            throw new Error('thrown for the check'); }, 0); true",
@@ -2011,7 +2010,7 @@ fn a_page_that_cannot_load_its_own_asset_ends_its_wait_at_once_naming_it() {
     let cases: [(&str, &str, fn()); 3] = [
         ("read by the wait", WAIT, || {
             let (_scratch, mut desk, mut page) =
-                opened("unloaded", &["--league", "Standard"], 1000, 600);
+                opened("unloaded", &harness::PC_STANDARD, 1000, 600);
             stop(&mut desk);
             listen_again(&mut page, "read by the wait");
             page.cdp.until("window.listenedAgain === true");
@@ -2021,7 +2020,7 @@ fn a_page_that_cannot_load_its_own_asset_ends_its_wait_at_once_naming_it() {
             "so the wait for what the page sent before the hold of `*/never`",
             || {
                 let (_scratch, mut desk, mut page) =
-                    opened_holding("unloadedheld", &["--league", "Standard"], 1000, 600);
+                    opened_holding("unloadedheld", &harness::PC_STANDARD, 1000, 600);
                 stop(&mut desk);
                 page.cdp.hold("*listen.js?read%20by%20a%20hold");
                 listen_again(&mut page, "read by a hold");
@@ -2037,7 +2036,7 @@ fn a_page_that_cannot_load_its_own_asset_ends_its_wait_at_once_naming_it() {
         ),
         ("after one failed on purpose", WAIT, || {
             let (_scratch, mut desk, mut page) =
-                opened_holding("unloadedfailed", &["--league", "Standard"], 1000, 600);
+                opened_holding("unloadedfailed", &harness::PC_STANDARD, 1000, 600);
             page.cdp
                 .hold("*listen.js?after%20one%20failed%20on%20purpose");
             listen_again(&mut page, "after one failed on purpose");
@@ -2097,7 +2096,7 @@ fn listen_again(page: &mut Page, query: &str) {
 /// the two refusals below pin.
 #[test]
 fn an_ask_sent_at_once_after_a_hold_is_asked_for_is_held() {
-    let (_scratch, _desk, mut page) = opened_holding("held", &["--league", "Standard"], 1000, 600);
+    let (_scratch, _desk, mut page) = opened_holding("held", &harness::PC_STANDARD, 1000, 600);
     let answered = "window.answeredUnheld";
     page.cdp.hold("*/ask");
     page.cdp.eval(&format!(
@@ -2125,7 +2124,7 @@ fn an_ask_sent_at_once_after_a_hold_is_asked_for_is_held() {
 #[test]
 #[should_panic(expected = "a hold is asked of a page that was not opened to hold")]
 fn a_hold_asked_of_a_page_not_opened_to_hold_is_refused() {
-    let (_scratch, _desk, mut page) = opened("unheld", &["--league", "Standard"], 1000, 600);
+    let (_scratch, _desk, mut page) = opened("unheld", &harness::PC_STANDARD, 1000, 600);
     page.cdp.hold("*/ask");
 }
 
@@ -2134,7 +2133,7 @@ fn a_hold_asked_of_a_page_not_opened_to_hold_is_refused() {
 #[test]
 #[should_panic(expected = "a test holds a request through `Cdp::hold`")]
 fn a_test_cannot_switch_the_interception_on_itself() {
-    let (_scratch, _desk, mut page) = opened("direct", &["--league", "Standard"], 1000, 600);
+    let (_scratch, _desk, mut page) = opened("direct", &harness::PC_STANDARD, 1000, 600);
     page.cdp.call(
         "Fetch.enable",
         json!({ "patterns": [{ "urlPattern": "*/ask" }] }),
@@ -2207,7 +2206,7 @@ fn shown(page: &mut Page, desk: &Desktop, key: &str) {
 /// no other.
 #[test]
 fn searches_are_added_switched_named_and_closed_by_their_tabs_and_kept_through_a_reload() {
-    let (_scratch, desk, mut page) = opened("searches", &["--league", "Standard"], 1000, 600);
+    let (_scratch, desk, mut page) = opened("searches", &harness::PC_STANDARD, 1000, 600);
     shown(&mut page, &desk, "1");
     page.cdp.click(NAME);
     page.cdp.keys("bulk 11");
@@ -2458,7 +2457,7 @@ fn page_count(desk: &Desktop, address: &str) -> String {
 /// row and no card of the other.
 #[test]
 fn a_switch_of_search_lets_go_all_the_page_held_of_the_one_before() {
-    let (_scratch, desk, mut page) = opened("switch", &["--league", "Standard"], 1000, 700);
+    let (_scratch, desk, mut page) = opened("switch", &harness::PC_STANDARD, 1000, 700);
     let input = |name: &str| format!("document.querySelector('[data-input=\"{name}\"]')");
     let section = |page: &mut Page, at: &str| {
         let address = address(page);
@@ -2563,7 +2562,7 @@ fn a_switch_of_search_lets_go_all_the_page_held_of_the_one_before() {
 /// was, in the address and in its box once its tab is clicked.
 #[test]
 fn keys_typed_as_a_search_is_added_stay_out_of_the_new_search() {
-    let (_scratch, desk, mut page) = opened_holding("added", &["--league", "Standard"], 1000, 600);
+    let (_scratch, desk, mut page) = opened_holding("added", &harness::PC_STANDARD, 1000, 600);
     shown(&mut page, &desk, "1");
     page.cdp.click(QUERY);
     page.cdp.keys("ilvl>=1");
@@ -2706,7 +2705,7 @@ fn a_league_chosen_from_the_chooser_draws_the_rows_that_fill_the_view() {
 /// says no item matches.
 #[test]
 fn what_the_list_leaves_out_is_said_over_it_and_gone_with_the_line() {
-    let (_scratch, desk, mut page) = opened("says", &["--league", "Standard"], 1000, 600);
+    let (_scratch, desk, mut page) = opened("says", &harness::PC_STANDARD, 1000, 600);
     const SAYS: &str = "document.getElementById('says')";
     open_bulk(&mut page);
     page.cdp.click(STATS);
@@ -2821,7 +2820,7 @@ fn what_the_list_leaves_out_is_said_over_it_and_gone_with_the_line() {
 /// rename it.
 #[test]
 fn a_searchs_tab_is_reached_shown_and_named_by_the_keys() {
-    let (_scratch, desk, mut page) = opened("tabkeys", &["--league", "Standard"], 1000, 600);
+    let (_scratch, desk, mut page) = opened("tabkeys", &harness::PC_STANDARD, 1000, 600);
     page.cdp.click(ADDS);
     shown(&mut page, &desk, "2");
     page.cdp.click(ADDS);
@@ -2892,7 +2891,7 @@ fn a_cell_cut_short_shows_its_whole_text_as_its_tooltip() {
     let (_scratch, _desk, mut page) = opened_as(
         "cut",
         &[long_item()],
-        &["--league", "Standard"],
+        &harness::PC_STANDARD,
         800,
         600,
         Page::blank,
@@ -3073,7 +3072,7 @@ fn the_refresh_draws_the_rounds_lines_and_its_button_is_stop_while_the_round_is_
     // the setup's sends: the login's three and the listing
     let _daemon = harness::daemon(&base, &[("ACQ_MAX_SENDS", "4")]);
     harness::logged_in(&base, "alice");
-    let desk = harness::start_clicking(harness::exe(), &base, "alice", &["--league", "Standard"]);
+    let desk = harness::start_clicking(harness::exe(), &base, "alice", &harness::PC_STANDARD);
     let mut page = Page::blank_holding(&harness::profile_of(&scratch));
     size(&mut page, 1000, 600);
     page.navigate(&desk.url);
@@ -3261,7 +3260,7 @@ fn a_click_refreshes_the_league_shown_and_no_older_answer_of_the_round_is_drawn(
         &base,
         &["stashes", "--account", "alice", "--league", "Hardcore"],
     );
-    let desk = harness::start_clicking(harness::exe(), &base, "alice", &["--league", "Standard"]);
+    let desk = harness::start_clicking(harness::exe(), &base, "alice", &harness::PC_STANDARD);
     let mut page = Page::blank_holding(&harness::profile_of(&scratch));
     size(&mut page, 1000, 600);
     page.navigate(&desk.url);
@@ -3507,7 +3506,7 @@ fn held_by_itself(page: &mut Page) -> (Value, Value) {
 /// the store stands still the page reads on and asks for no list.
 #[test]
 fn a_landing_redraws_the_list_by_itself_and_touches_nothing_it_did_not_change() {
-    let (scratch, desk, mut page) = opened_holding("landing", &["--league", "Standard"], 1000, 600);
+    let (scratch, desk, mut page) = opened_holding("landing", &harness::PC_STANDARD, 1000, 600);
     open_bulk(&mut page);
     page.cdp
         .eval(&format!("{LIST}.scrollTop = {LIST}.scrollHeight / 2; true"));
@@ -3569,8 +3568,7 @@ fn a_landing_redraws_the_list_by_itself_and_touches_nothing_it_did_not_change() 
 /// is answered.
 #[test]
 fn a_person_scrolls_and_types_as_the_list_redraws_and_a_failed_redraw_is_made_again() {
-    let (scratch, desk, mut page) =
-        opened_holding("landings", &["--league", "Standard"], 1000, 600);
+    let (scratch, desk, mut page) = opened_holding("landings", &harness::PC_STANDARD, 1000, 600);
     open_bulk(&mut page);
     shows_the_answer(&mut page, &desk, "the top");
 
@@ -3627,7 +3625,7 @@ fn a_person_scrolls_and_types_as_the_list_redraws_and_a_failed_redraw_is_made_ag
 /// and the list follows the store again.
 #[test]
 fn a_list_whose_store_cannot_be_read_says_so_and_follows_it_once_it_reads() {
-    let (scratch, desk, mut page) = opened_holding("unread", &["--league", "Standard"], 1000, 600);
+    let (scratch, desk, mut page) = opened_holding("unread", &harness::PC_STANDARD, 1000, 600);
     open_bulk(&mut page);
     shows_the_answer(&mut page, &desk, "the top");
     page.expects_wrong("500");
@@ -3659,8 +3657,7 @@ fn a_list_whose_store_cannot_be_read_says_so_and_follows_it_once_it_reads() {
 /// words away, its entries in their place.
 #[test]
 fn a_finders_ask_that_fails_says_so_in_place_of_the_entries_before_it() {
-    let (_scratch, desk, mut page) =
-        opened_holding("unfound", &["--league", "Standard"], 1000, 700);
+    let (_scratch, desk, mut page) = opened_holding("unfound", &harness::PC_STANDARD, 1000, 700);
     page.cdp.click(STATS);
     page.cdp
         .until(&format!("{LONE_FINDER} !== null && !{LONE_FINDER}.hidden"));
@@ -3721,7 +3718,7 @@ fn a_click_on_update_fills_the_list_with_no_other_act() {
     let base = scratch.0.clone();
     let _daemon = harness::daemon(&base, &[]);
     harness::logged_in(&base, "alice");
-    let desk = harness::start_clicking(harness::exe(), &base, "alice", &["--league", "Standard"]);
+    let desk = harness::start_clicking(harness::exe(), &base, "alice", &harness::PC_STANDARD);
     let mut page = Page::blank(&harness::profile_of(&scratch));
     size(&mut page, 1000, 600);
     page.navigate(&desk.url);
@@ -3797,7 +3794,7 @@ fn a_refresh_started_elsewhere_is_drawn_with_a_button_of_its_own() {
     let base = scratch.0.clone();
     let _daemon = harness::daemon(&base, &[("ACQ_MAX_SENDS", "4")]);
     harness::logged_in(&base, "alice");
-    let desk = harness::start_clicking(harness::exe(), &base, "alice", &["--league", "Standard"]);
+    let desk = harness::start_clicking(harness::exe(), &base, "alice", &harness::PC_STANDARD);
     let mut page = Page::blank_holding(&harness::profile_of(&scratch));
     size(&mut page, 1000, 600);
     page.navigate(&desk.url);
@@ -3935,7 +3932,7 @@ fn the_bar_is_the_programs_last_answer_whichever_request_is_lost() {
     let base = scratch.0.clone();
     let mut daemon = harness::daemon(&base, &[("ACQ_MAX_SENDS", "4")]);
     harness::logged_in(&base, "alice");
-    let desk = harness::start_clicking(harness::exe(), &base, "alice", &["--league", "Standard"]);
+    let desk = harness::start_clicking(harness::exe(), &base, "alice", &harness::PC_STANDARD);
     let mut page = Page::blank_holding(&harness::profile_of(&scratch));
     size(&mut page, 1000, 600);
     page.navigate(&desk.url);

@@ -113,7 +113,7 @@ fn update_answers_its_round_and_readings_come_to_its_end() {
     let base = scratch.0.clone();
     let _daemon = harness::daemon(&base, &[]);
     harness::logged_in(&base, "alice");
-    let desk = harness::start_clicking(harness::exe(), &base, "alice", &["--league", "Standard"]);
+    let desk = harness::start_clicking(harness::exe(), &base, "alice", &harness::PC_STANDARD);
     assert_eq!(read(&desk), json!({}));
     refused(
         &answer(desk.post("update", r#"{"address": ""}"#)),
@@ -182,7 +182,7 @@ fn update_is_refused_with_no_league_no_session_or_no_policy() {
         harness::exe(),
         &base,
         harness::ACCOUNT,
-        &["--league", "Standard"],
+        &harness::PC_STANDARD,
     );
     let clicked = click(&unsigned);
     let words = refused(&clicked, "not_logged_in");
@@ -192,7 +192,7 @@ fn update_is_refused_with_no_league_no_session_or_no_policy() {
     // an account logged in whose files hold no sync policy
     harness::login(&harness::acq_exe(), &base, Some("dana"), &[]);
     harness::acq(&base, &["policy", "--account", "dana"]);
-    let unruled = harness::start_clicking(harness::exe(), &base, "dana", &["--league", "Standard"]);
+    let unruled = harness::start_clicking(harness::exe(), &base, "dana", &harness::PC_STANDARD);
     let clicked = click(&unruled);
     let words = refused(&clicked, "refused");
     assert!(words.contains("no sync policy"), "{words}");
@@ -213,8 +213,8 @@ fn stop_refuses_a_refresh_of_another_account() {
     let _daemon = harness::daemon(&base, &[("ACQ_MAX_SENDS", "8")]);
     harness::logged_in(&base, "alice");
     harness::logged_in(&base, "bob");
-    let alice = harness::start_clicking(harness::exe(), &base, "alice", &["--league", "Standard"]);
-    let bob = harness::start_clicking(harness::exe(), &base, "bob", &["--league", "Standard"]);
+    let alice = harness::start_clicking(harness::exe(), &base, "alice", &harness::PC_STANDARD);
+    let bob = harness::start_clicking(harness::exe(), &base, "bob", &harness::PC_STANDARD);
     let (status, mine) = click(&alice);
     assert_eq!(status, 200, "{mine}");
     let (status, theirs) = click(&bob);
@@ -259,7 +259,7 @@ fn stop_of_a_refresh_that_just_ended_answers_its_end() {
     let base = scratch.0.clone();
     let _daemon = harness::daemon(&base, &[]);
     harness::logged_in(&base, "alice");
-    let desk = harness::start_clicking(harness::exe(), &base, "alice", &["--league", "Standard"]);
+    let desk = harness::start_clicking(harness::exe(), &base, "alice", &harness::PC_STANDARD);
     let (status, started) = click(&desk);
     assert_eq!(status, 200, "{started}");
     let id = started["job_id"].as_u64().expect("the round's job");
@@ -306,7 +306,7 @@ fn a_window_never_clicked_reaches_no_daemon() {
         harness::exe(),
         &base,
         harness::ACCOUNT,
-        &["--league", "Standard"],
+        &harness::PC_STANDARD,
     );
     assert_eq!(read(&desk), json!({}));
     let asked =
@@ -354,7 +354,7 @@ fn a_refresh_started_elsewhere_is_in_the_answer_until_it_is_dismissed() {
     let _daemon = harness::daemon(&base, &[("ACQ_MAX_SENDS", "4")]);
     harness::logged_in(&base, "alice");
     let job = harness::elsewhere(&base, "alice");
-    let desk = harness::start_clicking(harness::exe(), &base, "alice", &["--league", "Standard"]);
+    let desk = harness::start_clicking(harness::exe(), &base, "alice", &harness::PC_STANDARD);
     let whole = |reply: harness::Reply| -> Value {
         assert_eq!(reply.status, 200, "{}", reply.body);
         serde_json::from_str(&reply.body).expect("JSON")
@@ -398,7 +398,7 @@ fn a_reading_over_a_store_that_cannot_be_read_says_its_basis_is_null() {
         harness::exe(),
         &base,
         harness::ACCOUNT,
-        &["--league", "Standard"],
+        &harness::PC_STANDARD,
     );
     let whole =
         |desk: &Desktop| -> Value { serde_json::from_str(&desk.get("update").body).expect("JSON") };
@@ -458,7 +458,7 @@ fn every_click_on_update_shows_a_refresh_started_elsewhere_whatever_it_is_refuse
     let [alices, danas] = ["alice", "dana"].map(|u| harness::elsewhere(&base, u));
     let (stale_in, stale) = installed();
     let window = |program: &Path, user: &str| {
-        harness::start_clicking(program, &base, user, &["--league", "Standard"])
+        harness::start_clicking(program, &base, user, &harness::PC_STANDARD)
     };
     let opened_before = window(&stale, "alice");
     place(
@@ -557,8 +557,7 @@ fn a_click_in_a_window_from_before_an_update_says_so_and_reaches_no_daemon() {
     let base = scratch.0.clone();
     seeded::Seeded::owner().write(&base.join("store"), harness::now() - 3600);
     let (installation, program) = installed();
-    let desk =
-        harness::start_clicking(&program, &base, harness::ACCOUNT, &["--league", "Standard"]);
+    let desk = harness::start_clicking(&program, &base, harness::ACCOUNT, &harness::PC_STANDARD);
     place(
         &harness::acqd_beside(harness::exe()),
         &installation.0.join(acquisition_client::locator::ACQD),

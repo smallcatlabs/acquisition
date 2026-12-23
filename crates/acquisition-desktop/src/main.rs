@@ -83,9 +83,11 @@
 //! - **The address is the URL's fragment** (C16, a page's identity is its
 //!   URL): the page sends it unread and writes each answer's back.
 //!   `--league` makes the address the window opens at, by asking the
-//!   window itself to stand there; with none it opens on the leagues to
-//!   choose from (no league is remembered: `decisions/frontends.md`, "Not
-//!   doing").
+//!   window itself to stand there, its realm where `--realm` names none
+//!   settled as a read's is (C235, `Opened::read_place`); with none, or
+//!   with no account to settle its realm over, the window opens on the
+//!   leagues to choose from (no league is remembered:
+//!   `decisions/frontends.md`, "Not doing").
 //! - **What the store holds is said** (#480): where the store lists no
 //!   league of the account's items, every document carries one sentence
 //!   (`acquisition_window::Document::notice`), made once as the window
@@ -156,9 +158,12 @@ struct Args {
     /// the store holds, to choose from.
     #[arg(long)]
     league: Option<String>,
-    /// The realm of --league: pc, xbox, sony or poe2.
-    #[arg(long, default_value = "pc", requires = "league")]
-    realm: String,
+    /// The realm of --league: pc, xbox, sony or poe2. With none, the one
+    /// the store holds the league in, or the only one it holds; where
+    /// there are several, name one. A window that opens on Sign in needs
+    /// it, and with none opens on the leagues to choose from.
+    #[arg(long, requires = "league")]
+    realm: Option<String>,
     /// The browser to open the window in, by its executable, one of the
     /// Chromium family (Chrome, Brave, Edge or Chromium). With none, the
     /// first this program finds where it looks on this system.
@@ -304,6 +309,13 @@ impl Stood {
         }
     }
 
+    /// The realm the league `name` is read in where none is named (C235).
+    fn realm_of(&self, name: &str) -> Result<String> {
+        let held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
+        let (realm, _) = held.opened.read_place(None, Some(name))?;
+        Ok(realm.to_string())
+    }
+
     fn ask(
         &self,
         ask: &Ask,
@@ -349,6 +361,16 @@ struct Bar {
 
 type Desk = Arc<Shared>;
 
+/// The league `name` of `realm`, or why there is none to stand in.
+fn league_named(realm: &str, name: &str) -> Result<League> {
+    League::read(realm, name).with_context(|| {
+        format!(
+            "no league {name:?} of the realm {realm:?}: a realm is pc, xbox, sony or poe2, \
+             and a league's name is not blank"
+        )
+    })
+}
+
 async fn run(args: Args) -> Result<()> {
     // what a finder's first ask and a stat line's first fold would load
     // is loaded now, on a thread of its own: a person's first keystroke
@@ -359,15 +381,17 @@ async fn run(args: Args) -> Result<()> {
         Opens::In(stands) => (OnceLock::from(Stood::of(&frontend, *stands)), None),
         Opens::OnSignIn(nobody) => (OnceLock::new(), Some(nobody)),
     };
-    let league = match &args.league {
-        Some(name) => Some(League::read(&args.realm, name).with_context(|| {
-            format!(
-                "no league {name:?} of the realm {:?}: a realm is pc, xbox, sony or poe2, \
-                 and a league's name is not blank",
-                args.realm
-            )
-        })?),
-        None => None,
+    let league = match (&args.league, &args.realm, stood.get()) {
+        (Some(name), Some(realm), _) => Some(league_named(realm, name)?),
+        (Some(name), None, Some(stood)) => Some(league_named(&stood.realm_of(name)?, name)?),
+        (Some(name), None, None) => {
+            eprintln!(
+                "the window opens on Sign in, and then on the leagues to choose from: \
+                 `--realm` beside `--league {name}` opens it in that league"
+            );
+            None
+        }
+        (None, ..) => None,
     };
     let opener = launch::Opener::chosen(args.no_window, args.browser.as_deref())?;
     // the address the window opens at: the window's own, after it is

@@ -152,7 +152,7 @@ fn the_world_is_as_it_was_before_the_window_read_it() {
         })
         .collect();
 
-    let mut desk: Desktop = harness::start(&scratch.0, &["--league", "Standard"]);
+    let mut desk: Desktop = harness::start(&scratch.0, &harness::PC_STANDARD);
     let opened =
         desk.ask(&json!({ "address": address_of(&desk), "rows": { "at": "pick", "count": 40 } }));
     let mut address = opened["address"].as_str().expect("an address").to_string();

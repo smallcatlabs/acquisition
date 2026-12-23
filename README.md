@@ -157,8 +157,9 @@ A window left open across an update of Acquisition says to close it and
 open it again before it reaches a daemon.
 
 Run `acq-desktop` and it opens on the leagues the store holds;
-`--league <name>` opens it in one, and `--account <name>` opens it in
-that account where there are several. The window is an app window of a
+`--league <name>` opens it in one, with `--realm` where several
+realms hold it, and `--account <name>` opens it in that account where
+there are several. The window is an app window of a
 Chromium-family browser (Chrome, Brave, Edge or Chromium; Windows has
 Edge): the first it finds where it looks, or the one `--browser <path>`
 names, on a browser profile made for the window and removed when it

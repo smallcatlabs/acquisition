@@ -174,6 +174,43 @@ fn the_window_opens_in_the_browser_named_and_ends_with_it_leaving_no_profile() {
     );
 }
 
+/// C235 (the unnamed place): `--league` alone opens the window in the realm
+/// that holds it, where none but PoE2 does; held in two, the start is
+/// refused with both before anything is printed; and with no account to
+/// look in, the window opens on Sign in at no league, saying what names one.
+#[test]
+fn c235_a_league_named_alone_opens_in_the_realm_that_holds_it() {
+    use harness::seeded::{HARDCORE, PC, POE2, STANDARD, Seeded};
+    let alone = ["--league", STANDARD];
+    let scratch = harness::scratch("realm-held");
+    Seeded::owner()
+        .scopes(&[(PC, HARDCORE), (POE2, STANDARD)])
+        .write(&scratch.0, harness::now());
+    let desk = harness::start(&scratch.0, &alone);
+    let named = harness::start(&scratch.0, &["--realm", POE2, "--league", STANDARD]);
+    let at = |desk: &harness::Desktop| desk.url.split_once('#').map(|(_, at)| at.to_string());
+    assert!(
+        at(&desk).is_some_and(|at| at.contains(POE2)),
+        "{}",
+        desk.url
+    );
+    assert_eq!(at(&desk), at(&named));
+
+    let both = harness::world("realm-two");
+    let args = [&["--no-window", "--account", harness::ACCOUNT], &alone[..]].concat();
+    let refused = harness::command(&both.0, &args).output().unwrap();
+    assert!(!refused.status.success() && refused.stdout.is_empty());
+    let words = String::from_utf8_lossy(&refused.stderr);
+    assert!(
+        words.contains("(pc Standard, poe2 Standard): `realm` names one"),
+        "{words}"
+    );
+
+    let nobody = harness::scratch("realm-nobody");
+    let desk = harness::start_with(harness::exe(), &nobody.0, &alone);
+    assert_eq!(at(&desk), None, "{}", desk.url);
+}
+
 /// A stand-in that stays, as a browser whose window is open does: it
 /// writes its process id beside `record` and its arguments into it, then
 /// waits on a sleep that only an ending ends. Asked to end by a hangup,

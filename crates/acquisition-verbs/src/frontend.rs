@@ -1402,6 +1402,28 @@ pub struct Opened {
     pub intent: Annotations,
 }
 
+impl Opened {
+    /// [`Account::place`] for a read, over the files already open: what a
+    /// window asks, whose files neither this nor any other read may make
+    /// or migrate (C124).
+    pub fn read_place(
+        &self,
+        realm: Option<Realm>,
+        league: Option<&str>,
+    ) -> anyhow::Result<(Realm, String)> {
+        let policy = PolicyRead::read(&self.intent)?.policy;
+        let (facts, account) = (&self.facts, self.account.selector());
+        place::resolve(
+            facts,
+            policy.as_ref(),
+            realm,
+            league,
+            &Asks::League,
+            account,
+        )
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

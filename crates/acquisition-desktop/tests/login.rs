@@ -121,7 +121,7 @@ fn a_window_with_no_account_opens_on_sign_in_and_stands_in_the_one_that_signed_i
         said.contains("no account listed here is named `alice`"),
         "{said}"
     );
-    let desk = harness::start_with(harness::exe(), &base, &["--league", "Standard"]);
+    let desk = harness::start_with(harness::exe(), &base, &harness::PC_STANDARD);
     let at = address_of(&desk);
     assert!(at.contains("Standard"), "{at}");
     let ask = json!({ "address": at, "rows": { "at": "pick", "count": 40 } }).to_string();

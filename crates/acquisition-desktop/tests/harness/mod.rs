@@ -63,6 +63,11 @@ pub fn world(tag: &str) -> Scratch {
     world_with(tag, &[])
 }
 
+/// The arguments of a window that opens in pc Standard, named whole: the
+/// seeded world holds a Standard in PoE2 too, and an account that only
+/// logged in holds none.
+pub const PC_STANDARD: [&str; 4] = ["--realm", "pc", "--league", "Standard"];
+
 /// The tab of items a card is drawn of ([`world_with`]).
 pub const CARDS_TAB: &str = "k1";
 
