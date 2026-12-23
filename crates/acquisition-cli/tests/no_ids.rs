@@ -40,27 +40,6 @@ fn ids(text: &str) -> Vec<String> {
     found
 }
 
-/// A page's line less its URLs' percent-escapes (`%E2%80%A6`, a link to
-/// the slot entry `arg1 arg2 …`): bytes of a link, which no reader reads
-/// as words, and whose hex digits are shaped as an id.
-fn without_escapes(line: &str) -> String {
-    let mut out = String::with_capacity(line.len());
-    let mut rest = line;
-    while let Some(at) = rest.find('%') {
-        out.push_str(&rest[..at]);
-        let after = &rest[at + 1..];
-        match after.get(..2) {
-            Some(hex) if hex.chars().all(|c| c.is_ascii_hexdigit()) => rest = &after[2..],
-            _ => {
-                out.push('%');
-                rest = after;
-            }
-        }
-    }
-    out.push_str(rest);
-    out
-}
-
 /// A sitting's search as a reader meets it, `t41`, `u090`, `i06`: a
 /// small letter and two or three digits, a whole word not after a dot (a
 /// field's `armour.q20` is one). Swept in the printed documents alone —
@@ -94,6 +73,10 @@ fn searches(text: &str) -> Vec<String> {
 /// The literals shaped as an id that are none: `S256`, the PKCE method's
 /// name the daemon sends GGG at a login, which no reader is shown.
 const NO_ID: &[&str] = &["S256"];
+
+/// The word of the window's page shaped as an id that is none: the key
+/// that renames a search tab.
+const NO_ID_ON_THE_PAGE: &str = "F2";
 
 /// The text of every string literal in a Rust source, with its line:
 /// what the binaries can print — every refusal, reason, note and tool
@@ -222,8 +205,8 @@ fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
 /// of every verb (`CLI-REFERENCE.md`, which `cli_reference.rs` keeps
 /// equal to the binary), the MCP server's instructions and tool listing
 /// (`MCP-REFERENCE.md`, kept so by `mcp_reference.rs`), the README,
-/// the first page a person reads, the web UI's pages (their goldens and
-/// the assets they are built from), `describe` whole
+/// the first page a person reads, the desktop window's page (the files
+/// it is built from), `describe` whole
 /// with the trade catalogue and the category rows — the reference
 /// tables' own words, a field's definition among them — and every string
 /// literal of every crate's `src`, which is where every refusal, reason,
@@ -256,26 +239,20 @@ fn c116_no_user_facing_text_cites_a_record_id() {
             met.push(format!("describe {asked:?}: {found:?}"));
         }
     }
-    // the web UI's pages as served — every page's golden — and the page
-    // template, stylesheet and script they are built from, which no Rust
-    // literal holds
-    let web = root.join("crates/acquisition-cli");
-    let mut pages: Vec<PathBuf> = ["tests/goldens/web", "src/web/assets"]
-        .iter()
-        .flat_map(|dir| std::fs::read_dir(web.join(dir)).unwrap())
-        .map(|entry| entry.unwrap().path())
-        .collect();
+    // the desktop window's document, stylesheet and scripts, which no
+    // Rust literal holds
+    let mut pages: Vec<PathBuf> =
+        std::fs::read_dir(root.join("crates/acquisition-desktop/src/page"))
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .collect();
     pages.sort();
-    assert!(pages.len() >= 6, "the web sweep found {pages:?}");
+    assert!(pages.len() >= 7, "the page sweep found {pages:?}");
     for page in &pages {
         let text = std::fs::read_to_string(page).unwrap();
-        // a golden's first line is the harness's, naming its rule
         for (n, line) in text.lines().enumerate() {
-            let found = if line.starts_with("# golden ") {
-                Vec::new()
-            } else {
-                ids(&without_escapes(line))
-            };
+            let mut found = ids(line);
+            found.retain(|word| word != NO_ID_ON_THE_PAGE);
             if !found.is_empty() {
                 let at = page.strip_prefix(root).unwrap_or(page).display();
                 met.push(format!("{at}:{}: {found:?}", n + 1));
@@ -307,8 +284,7 @@ fn c116_no_user_facing_text_cites_a_record_id() {
 }
 
 /// The sweep's own reader: a literal is read whole, a comment is not, and
-/// a test module's literals are no binary's; a page's percent-escapes
-/// are left out.
+/// a test module's literals are no binary's.
 #[test]
 fn c116_the_sweep_reads_literals_and_leaves_comments_and_tests() {
     let src = r##"
@@ -333,10 +309,5 @@ fn h() { "after the tests, N47" }
     assert_eq!(
         searches("as the site reads it (u090), armour.q20, v1, t41"),
         ["u090", "t41"]
-    );
-    // a link's percent-escape is no word; an id beside it still is
-    assert_eq!(
-        ids(&without_escapes("names=arg1%20arg2%20%E2%80%A6\">C81 100%")),
-        ["C81"]
     );
 }

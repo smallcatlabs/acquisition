@@ -122,41 +122,33 @@ so it is a skill (P6).
 
 ## The page door (a page through the browser pane)
 
-A seat at `acq web`'s pages (its record, `audits/web-2026-11/seat/`)
-or at the desktop window (`audits/desktop-2026-11/seat/`). The
+A seat at the desktop window (`audits/desktop-2026-11/seat/`). The
 runner is a started session, not a headless one: the browser pane is
 the desktop app's, and its tools (`mcp__Claude_Browser__*`) come with
 a session the app starts. What differs from the CLI and MCP doors:
 
-1. **The world** is made as a CLI world is (`setup --store PRISTINE/store
-   --daemon`, then `login <user>` by the world's maker, its row set aside
-   as `setup-login.csv`), with the release `acq` and `acqd` copied into
-   `W/bin` — the path the brief names, so the runner's first door call
-   finds them there and nowhere else. Copy `README.md`
-   and the brief in beside `seat.py`.
-2. **One page server per account**: `acq web` serves one account, and
-   a store with two (the facts copy with no session, the logged-in mock
-   account that can refresh) needs two. Start each from the world with
-   the door's environment, which runs nothing where it cannot be made:
-   `nohup python3 -I tools/mock_world.py run W -- env
-   ACQ_IDLE_SHUTDOWN=1800 W/bin/acq web --no-browser --json --account
-   <name> > W/web-<role>.out 2> W/web-<role>.err &`, and record the two
-   in `W/web.json`. The brief names each `.out` file as the address's
-   home. The servers are the maker's to stop (`pkill -f "W/bin/acq
-   web"`), before `teardown`.
-
-   **The desktop window** differs in these two: the world is made with
-   no `--daemon` and no login, with the release `acq-desktop` in
-   `W/bin`, and one `acq-desktop --no-window` (with `--account` where
-   the store holds several) is started by the maker with the door's
-   environment, its address the first line of its stdout. It connects
-   to no daemon; the maker stops it before `teardown`.
+1. **The world** is made as a CLI world is (`setup --store
+   PRISTINE/store`), with the release `acq` and `acq-desktop` copied
+   into `W/bin` — the path the brief names, so the runner's first door
+   call finds them there and nowhere else. With no `--daemon` and no
+   login the window sends nothing; a seat that refreshes or signs in
+   takes `acqd` in `W/bin` too, and the login by the world's maker
+   (`login <user>`, its row set aside as `setup-login.csv`). Copy
+   `README.md` and the brief in beside `seat.py`.
+2. **One window program per account.** The maker starts each from the
+   world with the door's environment, which runs nothing where it
+   cannot be made: `nohup python3 -I tools/mock_world.py run W -- env
+   ACQ_IDLE_SHUTDOWN=1800 W/bin/acq-desktop --no-window --account
+   <name> > W/window-<role>.out 2> W/window-<role>.err &`. Its address
+   is the first line of its stdout, and the brief names that file as
+   the address's home. The maker stops each by its process id, before
+   `teardown`.
 3. **The runner** is start_session (fresh, Opus, `cwd` the world,
    `use_worktree: false`) from a turn typed in the desktop app: the app
    refuses it over Remote Control, so keep the prompt in the world as PROMPT.md
    for a start by hand. In the world the session loads no project
    instructions, memory or git state. There are no rails: the brief
-   binds it (read the brief and the tour alone; the pages through the
+   binds it (read the brief and the tour alone; the window through the
    pane at the brief's addresses alone; the terminal through the door
    alone; write `REPORT.md`, `drafts/` and `work/` alone), and the
    report's "What I read or ran outside the world" is the record.

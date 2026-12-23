@@ -261,9 +261,9 @@ run_case 'the pacing crate links a runtime'                      refuse 'acquisi
 run_case 'the pacing crate links another member'                 refuse 'acquisition-pacing     links acquisition-helper' member_links_helper acquisition-pacing ''
 # Any HTTP client, not reqwest alone: a client crate is named by a
 # local stand-in under its name, so the cases need no registry; hyper is
-# the real one, which axum already brings the CLI to serve its pages.
+# the real one, which axum already brings the desktop program.
 UQ="ureq = { path = \"$scratch/x/fakeureq\" }"
-run_case 'the CLI serves its pages over hyper, through axum'     pass   'no HTTP client but through transport' none
+run_case 'the desktop serves its page over hyper, through axum'  pass   'no HTTP client but through transport' none
 run_case 'the client declares another HTTP client'              refuse 'acquisition-client     reaches ureq outside the transport crate' adddep crates/acquisition-client/Cargo.toml "$UQ"
 run_case 'the CLI links a crate that links another client'      refuse 'acquisition-cli → fetcher → ureq' adddep crates/acquisition-cli/Cargo.toml "fetcher = { path = \"$scratch/x/fetcher\" }"
 run_case 'the daemon declares another client beside the transport' refuse 'acquisition-daemon     reaches ureq outside the transport crate' adddep crates/acquisition-daemon/Cargo.toml "$UQ"

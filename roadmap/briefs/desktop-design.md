@@ -83,9 +83,9 @@ Options weighed:
 
 | | Buys | Costs |
 | --- | --- | --- |
-| **Its own crate and binary** (recommended) | The CLI crate stops growing; the page-per-act pages and the one-window program never share a router; C191 holds by construction | One more release artifact; C1's table gains a row |
-| A verb of the CLI, `acq desktop` | No new artifact | The CLI crate is already in 46% of product commits and holds `acq web`; two page models in one crate is the warp C191 forbids |
-| Reshape `acq web` | One GUI | Ruled out by the owner (C191) |
+| **Its own crate and binary** (recommended) | The CLI crate stops growing; the page-per-act pages and the one-window program never share a router | One more release artifact; C1's table gains a row |
+| A verb of the CLI, `acq desktop` | No new artifact | The CLI crate is already in 46% of product commits and holds `acq web`; two page models in one crate is the warp the owner ruled against |
+| Reshape `acq web` | One GUI | Ruled out by the owner |
 | A native toolkit | Nothing the measurements can find | A second rendering of every answer, outside Rust's documents; a toolkit's own supply chain |
 
 **What it keeps of `acq web`'s rulings.** The listener's guard
@@ -177,7 +177,7 @@ show. `acq web`'s 795 KB of markup goldens is the cost this avoids.
 
 - Written: C202 (`decisions/frontends.md`), the desktop GUI as a
   fourth frontend of its own, shown first in a browser's app window.
-  C191 and C16 stand as written beside it.
+  C16 stands as written beside it.
 - Written: the frontends' "Not doing" line that parks new work on
   `acq web`'s pages, and the road's item for the desktop GUI.
 - Still a draft, for the step that makes the crate: C1's edges gain

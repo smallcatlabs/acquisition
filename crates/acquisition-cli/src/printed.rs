@@ -2,7 +2,7 @@
 //! value, spelled by the surface that prints it). A request, a
 //! continuation, a route, the tabs an answer never fetched and an item
 //! to show are values the search crate makes; the command lines here are
-//! the CLI's alone, as the MCP's tools and a page's links are theirs.
+//! the CLI's alone, as the MCP's tools are its own.
 //! Every line is the one way the CLI prints a command, and every command
 //! printed runs as printed: the `*_runs_as_printed` tests run each one
 //! (`price_json.rs`, `saved_json.rs`, `plan_json.rs`, `seat_faults.rs`),

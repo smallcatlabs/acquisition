@@ -11,7 +11,6 @@ Usage: acq [OPTIONS] <COMMAND>
 
 Commands:
   auth          Log in via OAuth (real GGG, or the mock under ACQ_PROVIDER=mock). The login completes only once its own profile job lands the account uuid; the mock's page accepts any username, so a second account is one login apart
-  web           The web UI: a page over loopback that renders the documents these verbs answer — the search as a form shaped like the trade site's, or a trade site search's URL, id or query JSON run as `search --trade` runs it, its answer as a table, or as cards with each item's art on asking, one item, and the refresh loop (a league's tabs and characters to tick, the plan with its quote, apply, the jobs) — and the saved searches, the world's, whoever saved them: kept from any answer under its query, listed, opened, renamed and cleared, as `acq saved` writes them. The pages read the store as `search`, `show` and `tabs` do; a refresh or an apply reaches the daemon as `refresh` does. Binds 127.0.0.1 on a random port; the URL it prints carries a key no other page knows, and the server answers nothing without it. Runs until Ctrl-C. The item art is fetched by your browser from GGG's image host; a page reads whole without it. With no account on disk and none named (no --account) it starts all the same, every page saying to log in with `acq auth`; the first account found after is the one it serves until it stops. An account named that cannot be picked refuses before it starts
   profile       The account profile (account:profile)
   characters    List characters on the logged-in account. The route's first use in a daemon's life sends one HEAD before its request, not counted; when its answer reports the rate limit, it teaches the policy and the account's current counters
   character     Fetch one character with its equipment and inventory
@@ -96,18 +95,6 @@ Drop the session and clear the keyring entry. With --account naming another know
 Usage: acq auth logout [OPTIONS]
 
 Options:
-  -h, --help               Print help
-```
-
-## `acq web`
-
-```text
-The web UI: a page over loopback that renders the documents these verbs answer — the search as a form shaped like the trade site's, or a trade site search's URL, id or query JSON run as `search --trade` runs it, its answer as a table, or as cards with each item's art on asking, one item, and the refresh loop (a league's tabs and characters to tick, the plan with its quote, apply, the jobs) — and the saved searches, the world's, whoever saved them: kept from any answer under its query, listed, opened, renamed and cleared, as `acq saved` writes them. The pages read the store as `search`, `show` and `tabs` do; a refresh or an apply reaches the daemon as `refresh` does. Binds 127.0.0.1 on a random port; the URL it prints carries a key no other page knows, and the server answers nothing without it. Runs until Ctrl-C. The item art is fetched by your browser from GGG's image host; a page reads whole without it. With no account on disk and none named (no --account) it starts all the same, every page saying to log in with `acq auth`; the first account found after is the one it serves until it stops. An account named that cannot be picked refuses before it starts
-
-Usage: acq web [OPTIONS]
-
-Options:
-      --no-browser         Print the URL alone and open no browser. With --json the URL is `{"url"}`, one line, either way
   -h, --help               Print help
 ```
 

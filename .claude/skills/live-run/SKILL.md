@@ -30,7 +30,7 @@ live run (C189). The invariants in `AGENTS.md` apply.
 A live run answers a question about the wire (C189): a first contact
 on an endpoint, a change to the path a send takes, a first start on a
 platform. The owner refreshing his own store is use, with the verbs a
-user has (`acq refresh`, `acq web`): no driver, no ceiling unless he
+user has (`acq refresh`, the desktop window's Update): no driver, no ceiling unless he
 sets one, and no row unless the use halts a daemon or teaches a fact
 about GGG, which takes its row after. Never hand him a driver for a
 refresh. Every live

@@ -1,6 +1,6 @@
 // The finder: a box a person types words in and the list of what holds
 // them, wherever the drawer builds one (`page.rs`, each script owns one
-// thing). It behaves as `acq web`'s does. Words typed ask the program
+// thing). Words typed ask the program
 // through the asker, two letters at least; a newer ask retires an older
 // and so does an emptying, so no late reply fills a list. The list is
 // busy from an ask until it is answered, fails or is retired. An ask that

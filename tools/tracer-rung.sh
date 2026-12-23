@@ -7,7 +7,7 @@
 #
 # This is a live run's driver (C189): for a change to the path a send
 # takes, or a first start on a platform. Refreshing a store is `acq
-# refresh` or `acq web`, never this.
+# refresh` or the desktop window's Update, never this.
 #
 #   tools/tracer-rung.sh --account SEL [--realm R] [--league L] [--cycles K]               # live, a person at a terminal
 #   tools/tracer-rung.sh --account SEL --at-most N [--realm R] [--league L] [--cycles K]   # live, a session (C228)

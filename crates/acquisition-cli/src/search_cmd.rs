@@ -339,8 +339,7 @@ fn fail(e: SearchError, json: bool) -> anyhow::Error {
 }
 
 /// A search refusal's words: its message, then each reading on a line of
-/// its own — what a terminal prints after `Error:` (a page renders the
-/// refusal's document, its ways on as links: `web::Paged`).
+/// its own — what a terminal prints after `Error:`.
 pub(crate) fn search_error_text(e: &SearchError) -> String {
     match e {
         SearchError::Language(e) => std::iter::once(e.message.clone())
@@ -372,8 +371,7 @@ pub(crate) fn search_error_text(e: &SearchError) -> String {
 /// A way on as a terminal reads it (C143): the shared reading, in the
 /// request's words, and after a realm's the flag this terminal spells it
 /// with; a whole search, the command it is ([`Printed::command`]), which
-/// this terminal prints in its place (the shared words are the MCP's
-/// and the page's).
+/// this terminal prints in its place (the shared words are the MCP's).
 ///
 /// [`Printed::command`]: crate::printed::Printed::command
 pub(crate) fn terminal_reading(o: &acquisition_search::error::Offered) -> String {
@@ -854,7 +852,7 @@ fn open_as_asked(
 /// the catalogue holds, what that reading adds and drops (C119), its
 /// routes where the answer's routes are. The whole is the JSON's
 /// `query.trade`. The words are [`fidelity_words`], [`TRADE_OVER`],
-/// [`clauses_listed`] and [`stake_words`], the answer page's too.
+/// [`clauses_listed`] and [`stake_words`].
 pub(crate) fn trade_text(t: &TradeOut) -> Vec<String> {
     let mut out = vec![
         format!("trade   {}", fidelity_words(t)),
@@ -929,9 +927,7 @@ fn answer_text_of(a: &Answer, limit_beside_count: Option<usize>) -> String {
 }
 
 /// The answer's opening (C53, the answer first): a site search's
-/// translation, the query, the scope and the total — the text's; the
-/// answer page says the same facts in the same words, each made by the
-/// functions this calls, in its own layout.
+/// translation, the query, the scope and the total.
 fn answer_head(a: &Answer) -> String {
     let now = acquisition_store::now();
     let mut out = String::new();
@@ -1090,9 +1086,8 @@ fn row_text(a: &Answer, row: &acquisition_search::answer::Row, first: bool, now:
 }
 
 /// The rows' continuation as the text says it, where rows are left out;
-/// where none are, the rows shown and their order as the page says them,
-/// where there is an order to say or a value left out (a complete answer
-/// says them too).
+/// where none are, the rows shown and their order, where there is an
+/// order to say or a value left out (a complete answer says them too).
 fn answer_more(a: &Answer) -> Option<String> {
     match &a.view {
         ViewOut::Rows(rows)
@@ -1116,8 +1111,7 @@ fn answer_more(a: &Answer) -> Option<String> {
 
 /// Everything after the rows: a count's tables, an explain, what a zero
 /// answer offers, why items are undecided, the terms, the routes and the
-/// basis last — the text's; the answer page says the same facts in the
-/// same words in its own layout, its ways on its own.
+/// basis last.
 fn answer_tail(a: &Answer, limit_beside_count: Option<usize>) -> String {
     let now = acquisition_store::now();
     let mut out = String::new();
@@ -1723,8 +1717,7 @@ pub(crate) fn item_text(parts: ItemParts<'_>, realm: &str, account: &str) -> Str
 /// `show`'s text. `account` is the name of the account the item was shown
 /// for, which the price's why line opens with: the basis names the account
 /// by its uuid, a fingerprint, where every printed command names it as the
-/// person does. The item page says the same facts in the same words, each
-/// made by the functions this calls, with no why line.
+/// person does.
 pub(crate) fn shown_text(s: &Shown, account: &str) -> String {
     let item = &s.item;
     let mut out = String::new();

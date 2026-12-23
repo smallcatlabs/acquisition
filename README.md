@@ -2,7 +2,7 @@
 
 This is an experimental rewrite of [acquisition-qt](https://github.com/smallcatlabs/acquisition-qt).
 
-This project is changing rapidly, but still incomplete. For example, the desktop app only shows your items so far, there are only a few local web pages (`acq web`), and the documentation is mainly for agents. All you get right now are a CLI, an MCP, that app, those pages, and the ability to run trade site searches against your own downloaded stash by copying and pasting search URLs as arguments. It will probably take several months of work to get this into a decent enough shape to seriously compete with the original acquisition, so I plan on maintaining both.
+This project is changing rapidly, but still incomplete. For example, the desktop app only shows your items so far, and the documentation is mainly for agents. All you get right now are a CLI, an MCP, that app, and the ability to run trade site searches against your own downloaded stash by copying and pasting search URLs as arguments. It will probably take several months of work to get this into a decent enough shape to seriously compete with the original acquisition, so I plan on maintaining both.
 
 It is open source and built in the open, mostly with AI coding agents, but I am not taking code from outside yet: the design still changes every day, so pull requests are closed for now. Bug reports are very welcome as issues, and ideas and questions in [Discussions](https://github.com/smallcatlabs/acquisition/discussions). Most of the open issues are my working backlog, written for me and the agents, so do not let them put you off filing yours. `CONTRIBUTING.md` says more.
 
@@ -21,8 +21,7 @@ to search and read, and the daemon `acqd` that sends every request to
 Grinding Gear Games under their rate limits. It runs on macOS, Linux
 and Windows, for Path of Exile 1; Path of Exile 2 follows at its
 launch. The original desktop app, [acquisition-qt](https://github.com/smallcatlabs/acquisition-qt),
-keeps working beside it. `acq web` shows the stash and its searches as
-pages in your browser.
+keeps working beside it.
 
 You log in on GGG's own page. The tool keeps one refresh token in your
 operating system's keyring and sends it nowhere but GGG. It never reads
@@ -38,7 +37,7 @@ carries an archive per platform, holding `acq`, `acqd`, `acq-mcp`,
 `acq-desktop`, the licences and the third-party notices, and
 `SHA256SUMS`. This one is a pre-release, so GitHub does not mark it
 latest. The `alpha.1` archives named below hold `acq`, `acqd` and
-`acq-mcp`: `acq-desktop` and `acq web` arrive with `alpha.2`. Every
+`acq-mcp`: `acq-desktop` arrives with `alpha.2`. Every
 other file this page names is in the repository, not the archive.
 
 | Platform | Archive |
@@ -270,7 +269,6 @@ acq saved list | show <ID|NAME> | clear <ID> [--if-revision N]   # saved searche
 acq saved set [--id ID [--if-revision N]] [--name NAME] ['<query>' | --trade URL | --trade-file F] [--realm R] [--membership M]   # save a search or a trade site search, kept as given, or change one by its id, with undo
 acq search --saved <ID|NAME> [--limit N]   # run a saved search, its query and scope the row's
 acq show <id> [--body]   # one item as the search derives it; the stored body on request
-acq web [--no-browser]   # the search as a page shaped like the trade site's, or a trade site search's URL run as --trade runs it, each answer under the form filled with what was asked, to edit and run again; its results as a table, cards with item art on asking, and the number a form would match beside its button as it changes; the world's saved searches, saved from any answer, opened, renamed and cleared; the stash tabs and characters as pages, each a place opening its items, to list, tick, plan and apply; and the language's index, linked from the query box, each entry and block a page of its own; loopback only, until Ctrl-C; with no account yet and none named, the page says how to log in
 acq store status | events [--hours N] | refused [id]   # path and counts; ingest events; malformed bodies
 acq store rebuild   # re-extract derived columns from each item's own JSON, and drop what searches kept of the items, no daemon running
 acq store backup <dir> | restore <dir>   # the facts with their history, the prices, the policy and the saved searches, kept in a directory; put back where the store lacks them, no daemon running

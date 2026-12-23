@@ -14,7 +14,6 @@ body:
         - The command line (acq)
         - An AI agent, through acq-mcp
         - The desktop window (acq-desktop)
-        - The pages in the browser (acq web)
         - Somewhere else, or not sure
     validations:
       required: true

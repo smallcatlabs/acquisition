@@ -1,7 +1,7 @@
 //! One refusal shape on every surface (C11, the failure document; C149,
 //! every refusal one JSON object): [`document`] is the one function every
 //! frontend's refusal passes through — the MCP's tool refusals, the CLI's
-//! `--json` failure, the web page's — so no surface sorts a refusal
+//! `--json` failure, the window's — so no surface sorts a refusal
 //! alone.
 //!
 //! The document is `error`, the words, and `kind`, one word from the

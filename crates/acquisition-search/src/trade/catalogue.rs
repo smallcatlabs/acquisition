@@ -58,8 +58,8 @@ pub const FILTERS_CAPTURE: &str = "2026-11-17";
 /// trade-site row), copied verbatim from its evidence row in
 /// `search/trade-query/MANIFEST.md`, whose sha256 a test holds it to.
 /// No script generates it: a new capture is the owner's, and the copy
-/// moves with it. Read by `acq web`'s search form (C139), a control per
-/// filter.
+/// moves with it. Read by the desktop window's search form (C209), a
+/// control per filter.
 pub const FILTERS_JSON: &str = include_str!("../../reference/trade-filters-2026-11-17.json");
 
 /// What a row's `lands` may be filled with (the file's header): each a

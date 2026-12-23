@@ -1061,7 +1061,7 @@ fn first_seat_the_text_says_what_sorted_what_an_id_is_and_of_every_realm() {
     assert!(!err.contains("Abyss Jewels"), "{err}");
     // a row that leaves out what its sort and its term touched past what
     // it shows says how much, each with the command that shows the item
-    // whole (the words the web page's links to the item say)
+    // whole
     t.run(
         &[
             "search",

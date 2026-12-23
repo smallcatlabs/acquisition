@@ -5,8 +5,7 @@
 //! fewer on `limit`, every one on `expand` — and how many it left out.
 //! One maker for `acq store characters` (its text and `--json`), the
 //! MCP's `characters` (C46); its counts are the places document's too
-//! (`acquisition_search::places`), which the web UI's characters page
-//! renders.
+//! (`acquisition_search::places`).
 //!
 //! The rows are the store's own (`CharacterRow`), in the store's order
 //! (by realm, then league, then level, highest first, then name), so the

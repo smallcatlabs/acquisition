@@ -22,9 +22,8 @@
 //! come (#446).
 //!
 //! A page that said something went wrong fails its test as the test
-//! ends, with what it said, where the adapter says its frontend's pages
-//! say nothing (`QUIET_PAGES`) and the test did not say beforehand that
-//! it expects it ([`Page::expects_wrong`]). So a fault a page survives is
+//! ends, with what it said, where the test did not say beforehand that it
+//! expects it ([`Page::expects_wrong`]). So a fault a page survives is
 //! a failure that carries its stack, never a pass.
 //!
 //! **A hold is in effect before a test is given it.** A test holds a
@@ -51,7 +50,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
-use super::{Proc, QUIET_PAGES, isolate_at, known_browsers};
+use super::{Proc, isolate_at, known_browsers};
 
 /// One WebSocket to a debugging target: text frames, masked out, as
 /// RFC 6455 has a client send them, and the events read while waiting
@@ -425,8 +424,7 @@ impl Cdp {
         assert!(
             self.passing,
             "a hold is asked of a page that was not opened to hold: open it with \
-             `Page::blank_holding` or `Page::open_holding`, so the hold is in effect before \
-             the page sends anything"
+             `Page::blank_holding`, so the hold is in effect before the page sends anything"
         );
         self.read_to_here(format!("what the page sent before the hold of `{pattern}`"));
         assert!(
@@ -755,8 +753,7 @@ pub struct Page {
 
 /// As a test ends, what its page said went wrong ([`wrong`]). A test that
 /// already failed has it printed beside its failure. A test that did not
-/// fails here with it, where its frontend's pages say nothing
-/// (`QUIET_PAGES`, the adapter's word) and the test did not expect it
+/// fails here with it, where the test did not expect it
 /// ([`Page::expects_wrong`]): the socket is first read to now, so an
 /// error the page said last is among them.
 impl Drop for Page {
@@ -765,9 +762,6 @@ impl Drop for Page {
             for line in self.cdp.said_wrong() {
                 eprintln!("  {line}");
             }
-            return;
-        }
-        if !QUIET_PAGES {
             return;
         }
         self.cdp
@@ -794,19 +788,6 @@ impl Page {
     /// ends.
     pub fn expects_wrong(&mut self, part: &str) {
         self.cdp.expected.push(part.to_string());
-    }
-
-    pub fn open(profile: &std::path::Path, url: &str) -> Page {
-        let mut page = Page::blank(profile);
-        page.navigate(url);
-        page
-    }
-
-    /// [`Page::open`], for a test that holds requests ([`Cdp::hold`]).
-    pub fn open_holding(profile: &std::path::Path, url: &str) -> Page {
-        let mut page = Page::blank_holding(profile);
-        page.navigate(url);
-        page
     }
 
     /// [`Page::blank`], for a test that holds requests: every request of

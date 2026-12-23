@@ -27,7 +27,6 @@ mod search_cmd;
 mod shop_cmd;
 mod store_cmd;
 mod terminal;
-mod web;
 
 use acquisition_client::client::{Client, DaemonError};
 use acquisition_protocol::protocol::ErrorKind;
@@ -81,10 +80,10 @@ fn noting_the_spawn(e: anyhow::Error) -> anyhow::Error {
 }
 
 /// C213 — `acq` allocates through mimalloc, as `acq-mcp` and the desktop
-/// window do: every allocation Rust code makes in this program, `acq
-/// web`'s with it, and none a daemon it starts makes. A global allocator
-/// is a program's, and no library crate links one. It reads the
-/// `MIMALLOC_*` variables of the environment.
+/// window do: every allocation Rust code makes in this program, and none
+/// a daemon it starts makes. A global allocator is a program's, and no
+/// library crate links one. It reads the `MIMALLOC_*` variables of the
+/// environment.
 #[global_allocator]
 static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
 

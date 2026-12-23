@@ -7,7 +7,6 @@
 mod harness;
 
 mod apply_loop;
-mod browser;
 mod characters_wire;
 mod cli_reference;
 mod daemon_idle_exit;
@@ -34,5 +33,4 @@ mod search_json;
 mod seat_faults;
 mod shop_json;
 mod store_answers;
-mod web;
 mod world;

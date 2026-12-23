@@ -256,7 +256,7 @@ pub(crate) enum Repeat {
     /// the request or the object holding it — repeated by the verbs' one
     /// rule (`refusal::again`): what `acq search --request` reads.
     Request(serde_json::Value),
-    /// Nothing to repeat: a page, or a command that read its input from
+    /// Nothing to repeat: a write, or a command that read its input from
     /// stdin, which a line repeated would not carry.
     None,
 }

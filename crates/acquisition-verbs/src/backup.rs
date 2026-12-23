@@ -42,7 +42,7 @@
 //!   refusal that follows from that lock ([`Fault::Held`]): what the lock
 //!   shows of its holder, and both ways on. While the restore holds it,
 //!   no daemon starts and no second restore runs. The lock is the
-//!   kernel's: a restore that dies leaves none held. A frontend writing intent directly (the pages) is not
+//!   kernel's: a restore that dies leaves none held. A frontend writing intent directly is not
 //!   held by it, but every copy is published by `hard_link`, which the
 //!   kernel refuses where a file appeared meanwhile, so such a race ends
 //!   with that file named as standing, never replaced.
@@ -548,7 +548,7 @@ pub fn restore(account: &Account, dir: &Path, now: i64) -> anyhow::Result<Restor
                 file: *held,
                 path: dest.display().to_string(),
             }),
-            // A file appeared meanwhile (a page wrote intent): it stands.
+            // A file appeared meanwhile (a frontend wrote intent): it stands.
             Err(e)
                 if e.downcast_ref::<std::io::Error>()
                     .or_else(

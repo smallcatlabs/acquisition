@@ -1,5 +1,5 @@
 //! The item list's columns: Name, Price, and each value the search in
-//! hand compares, as `acq web`'s columns follow its search (the owner's
+//! hand compares, so the columns follow the search (the owner's
 //! direction: never the C++ app's columns copied).
 //!
 //! **The values are the search's default list** (`acquisition_search`'s
@@ -48,7 +48,7 @@
 //! is removed.
 //!
 //! A cell's text is made here, never on the page (C46, semantics in
-//! Rust): the words the CLI's row and `acq web` give the same item
+//! Rust): the words the CLI's row gives the same item
 //! (`words::Line::of`).
 
 use std::collections::HashMap;

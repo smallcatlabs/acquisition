@@ -168,4 +168,4 @@ spawn policy in `decisions/daemon.md` before its code.
 Not his, and told at each step's close: the "Not doing" lines and
 rulings that the steps would retire or reword (the GUI-hosted
 daemon's pointer, the login page's line, and at the pages'
-retirement C139 and C191), and the issues the design would close.
+retirement entries 139 and 191), and the issues the design would close.

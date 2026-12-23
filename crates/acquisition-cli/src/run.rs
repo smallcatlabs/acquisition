@@ -1,7 +1,7 @@
 //! The dispatch: the context a verb runs in ([`Ctx`]), the daemon
 //! connections it takes, and the one match from a parsed command to the
-//! verb that answers it. A verb with a module of its own (`*_cmd.rs`,
-//! `web/`) is called from here; the rest are answered inline.
+//! verb that answers it. A verb with a module of its own (`*_cmd.rs`)
+//! is called from here; the rest are answered inline.
 //!
 //! Rulings: `decisions/frontends.md`; the cross-cutting ones are `AGENTS.md`'s.
 
@@ -28,7 +28,7 @@ use crate::note_spawn;
 use crate::terminal::AlreadyReported;
 use crate::{
     dash, diagnose_cmd, leagues_cmd, plan_cmd, price_cmd, reference_cmd, saved_cmd, search_cmd,
-    shop_cmd, store_cmd, web,
+    shop_cmd, store_cmd,
 };
 use acquisition_verbs::words::{children_line, times_said};
 
@@ -205,7 +205,6 @@ pub(crate) async fn run(cli: Cli) -> Result<()> {
                 }
             }
         },
-        Cmd::Web { no_browser } => web::web(cli.account.clone(), no_browser, cli.json).await,
         Cmd::Profile => {
             let (mut client, account) = connect_as(cx, "profile").await?;
             let id = submit(

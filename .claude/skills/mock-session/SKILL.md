@@ -69,9 +69,9 @@ It runs `acq auth`, approves its URL at the mock and exits as `acq`
 does. Any username is accepted; policies count per username, so two
 accounts are one login apart.
 
-## Open the web UI
+## Open the desktop window
 
-`in_world ./target/debug/acq web --no-browser &` serves this world's pages on loopback and prints their URL, which a browser opens; `kill %1` (or Ctrl-C in the foreground) stops it.
+`in_world ./target/debug/acq-desktop --no-window &` serves this world's window on loopback and prints its address, which a browser opens; `kill %1` (or Ctrl-C in the foreground) stops it.
 
 ## Rehearse a rung
 

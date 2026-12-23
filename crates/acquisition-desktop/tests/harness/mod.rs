@@ -18,7 +18,7 @@ pub mod seeded;
 /// The browser-driven check's client (C187).
 #[path = "../../../acquisition-client/tests/harness/browser.rs"]
 mod browser;
-pub use browser::{Cdp, Page};
+pub use browser::{Cdp, Page, locate_browser, start_browser_at};
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -33,12 +33,6 @@ pub use shared::*;
 pub fn known_browsers() -> Vec<PathBuf> {
     acquisition_loopback::known_browsers()
 }
-
-/// The window's page says nothing went wrong in any test: a page that
-/// threw, or wrote an error to its console or the browser's log, fails
-/// its test as it ends, unless the test expected it
-/// (`Page::expects_wrong`).
-pub const QUIET_PAGES: bool = true;
 
 /// The program under test.
 pub fn exe() -> &'static Path {

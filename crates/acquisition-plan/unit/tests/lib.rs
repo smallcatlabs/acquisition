@@ -1745,7 +1745,7 @@ fn c44_a_selection_plan_is_authorized_by_its_selection() {
 }
 
 /// C76 (one door; retired, its rule and reason are this comment): an
-/// explicit selection (`--tabs`, `--all`, `--characters`, a page's ticks)
+/// explicit selection (`--tabs`, `--all`, `--characters`)
 /// compiles to a plan through the same envelope and apply as a policy's,
 /// and the ad hoc `refresh` kind is gone (the daemon's admission table
 /// refuses it, under C127). A selection plan derives from no stored
@@ -1756,9 +1756,8 @@ fn c44_a_selection_plan_is_authorized_by_its_selection() {
 /// selection's plan, its listing and the pages
 /// (`c44_a_selection_plan_is_authorized_by_its_selection`), characters
 /// (this test) and the realm rule (the next);
-/// `acquisition-cli/tests/web.rs` holds a page's ticks and `--all`
-/// through the apply, `acquisition-cli/tests/apply_loop.rs`
-/// `--characters`, and `acquisition-mcp/tests/plan_loop.rs` the MCP
+/// `acquisition-cli/tests/apply_loop.rs` holds `--characters` through
+/// the apply, and `acquisition-mcp/tests/plan_loop.rs` the MCP
 /// `selection`.
 ///
 /// C76 with C55 (a character's id is its identity, its name its

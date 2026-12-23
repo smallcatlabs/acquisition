@@ -458,10 +458,9 @@ pub fn characters(
 /// asked about, as a line about a league names it, or the file when the
 /// whole store holds none. Where a league holds none and its realm holds
 /// some, it says how many are known and in which leagues, so a listing that
-/// ran is not read as one that never did. Its cause is the characters
-/// page's sentence too ([`no_characters_cause`]); the command in
-/// parentheses is the terminal's alone, the fetch as `account` in the
-/// realm asked, so it runs as printed (C156).
+/// ran is not read as one that never did. The command in parentheses is
+/// the fetch as `account` in the realm asked, so it runs as printed
+/// (C156).
 pub(crate) fn no_characters_text(
     realm: Option<Realm>,
     league: Option<&str>,
@@ -486,17 +485,6 @@ pub(crate) fn no_characters_text(
             true => format!("run `{fetch}` again for one made since"),
         }
     ))
-}
-
-/// [`no_characters_text`]'s cause alone, no command: what the web UI's
-/// characters page says where the league holds none, beside its listing
-/// button.
-pub(crate) fn no_characters_cause(
-    realm: Option<Realm>,
-    league: Option<&str>,
-    store: &Store,
-) -> Result<String> {
-    Ok(no_characters(realm, league, store)?.0)
 }
 
 /// The cause of an empty selection of characters, and whether its realm

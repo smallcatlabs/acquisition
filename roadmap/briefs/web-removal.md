@@ -24,8 +24,8 @@ change to a verb's words was regenerated through 800 KB of their markup.
   first saves something (#302).
 - The entries whose words or pins speak of the pages, in
   `decisions/frontends.md`: C16 (the GUI is web rendering), C138 (the
-  loopback listener), C139 (the web UI is a verb), C140 (item art), C168,
-  C187 (the browser-driven check), C191 (`acq web` is never reshaped),
+  loopback listener), entry 139 (the web UI is a verb), C140 (item art), C168,
+  C187 (the browser-driven check), entry 191 (`acq web` is never reshaped),
   C202 (the desktop GUI), C207 (one guard), C213 (the allocator), C235
   (the unnamed place), and its "Not doing" lines. Read
   `tools/bothy.py`'s docstring (the entry rule, the retired rule) first.
@@ -42,7 +42,7 @@ change to a verb's words was regenerated through 800 KB of their markup.
 
 ## Decisions
 
-1. **C139 and C191 are deleted, not retired to a line.** Each rules a
+1. **Entries 139 and 191 are deleted, not retired to a line.** Each rules a
    surface that no longer exists, so no file can hold it, and the retired
    rule asks for one (as C18, C22 and C32 went when C219 and C220 took
    their place). Why the pages went stays said by one line under "Not
@@ -68,7 +68,7 @@ change to a verb's words was regenerated through 800 KB of their markup.
 ## Find first
 
 - Who speaks of the pages:
-  `git grep -n -i 'acq web\|web ui\|the pages\b\|C139\|C191\|tests/web\.rs\|goldens/web\|tests/browser\.rs' -- . ':!audits' ':!HISTORY.md' ':!roadmap' ':!*LEDGER.md'`,
+  `git grep -n -i 'acq web\|web ui\|the pages\b\|C13[9]\|C19[1]\|tests/web\.rs\|goldens/web\|tests/browser\.rs' -- . ':!audits' ':!HISTORY.md' ':!roadmap' ':!*LEDGER.md'`,
   and the skills, the workflows and the issue template by the same words.
 - What each deleted test pins: the doc comment above each `#[test]` of
   the two files and of `src/web/`; for each, the test elsewhere that

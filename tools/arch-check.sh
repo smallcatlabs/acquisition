@@ -307,7 +307,7 @@ fi
 # <member> <name> <path by names>` line per package it reaches whose name
 # is in `$clients` (a crate that is an HTTP client, or a client's
 # connector) or, by a direct edge, in `$wire` (an HTTP implementation
-# that serves as well as sends: axum serves the pages over hyper, so it
+# that serves as well as sends: axum serves a page over hyper, so it
 # is refused only where a member names it, which is the only way a
 # member's code can call its client). The rule below refuses any reach
 # line, and a read count short of the members.
@@ -565,9 +565,10 @@ forbid acquisition-store 'the store links no daemon, no client, no protocol, no 
 allow acquisition-protocol normal serde serde_json
 # C207, C1: the guard of a listener a page is served on is one crate,
 # below every crate of this workspace and linked by the frontends that
-# serve a page, never by the shared layer, which acq-mcp links.
+# serve a page or open a browser at one (the CLI's sign-in), never by the
+# shared layer, which acq-mcp links.
 no_member acquisition-loopback 'the listener'"'"'s crate links no workspace crate: a frontend hands it its routes (C1, C207)'
-only_self acquisition-loopback 'no package but acquisition-cli and acquisition-desktop links the listener'"'"'s crate: only a frontend that serves a page takes a web server (C1, C207)' acquisition-cli acquisition-desktop
+only_self acquisition-loopback 'no package but acquisition-cli and acquisition-desktop links the listener'"'"'s crate: only a frontend that serves a page or opens a browser takes a web server (C1, C207)' acquisition-cli acquisition-desktop
 # C208: a resident window's rules are a crate that links the search and
 # the store alone, so its documents are a function of an ask, a store and
 # a time: it can serve nothing (no listener, no HTTP), send nothing (no
@@ -652,8 +653,7 @@ fi
 # source, so a frontend that answers for itself is refused here, not
 # found by a review. `Client::observe` is not a door: `auth status` and
 # `daemon stop` observe with no semantics to move.
-# The grep reads every file under the source trees it names, the web UI's
-# module (`acquisition-cli/src/web`, C139) among them.
+# The grep reads every file under the source trees it names.
 # A door is named by its type and `::open`, so every opener of a facts,
 # intent or user file is one, the read-only ones among them (#404: the
 # pattern named `open_for` and missed `open_read_only_for` and

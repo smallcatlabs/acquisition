@@ -74,8 +74,7 @@ that says "door" says which it means.
 - **fixture** (in the daemon's tests): a test's stand-in for GGG,
   answering what a transport carries to it.
 - **fold**: what a phase close does to its steps' close commits
-  (many into one `HISTORY.md` line); in the web form, the turning of submitted fields into one
-  trade request.
+  (many into one `HISTORY.md` line).
 - **gate** (the quality gate): `tools/gate.sh` and its stages, whose
   exit status decides a push.
 - **gate** (C14's single gate): the daemon itself, the one sender
@@ -153,7 +152,7 @@ that says "door" says which it means.
 - **sitting** (at the instructions): a seat whose tool is the
   instructions themselves, a blind agent reading them read-only for
   set tasks (`audits/governance-2026-11/seat/`).
-- **sitting** (at the desktop window or the pages): the owner using a
+- **sitting** (at the desktop window): the owner using a
   GUI step as its user and noting what misbehaves.
 - **slice**: a closed body of work (the refresh, pricing, search and
   honesty slices) with one `HISTORY.md` line.

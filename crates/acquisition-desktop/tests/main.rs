@@ -4,6 +4,7 @@
 
 mod harness;
 
+mod browser;
 mod launch;
 mod login;
 mod served;

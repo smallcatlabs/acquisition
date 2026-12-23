@@ -79,7 +79,7 @@
 //! - **The corpus is held across calls** (C98, the consumer holds the
 //!   corpus and checks before every answer): `search` opens the
 //!   account's store and intent per call and asks the search
-//!   crate's `Holder` — the one `acq web` holds — for the corpus, which
+//!   crate's `Holder` — the one the desktop window holds — for the corpus, which
 //!   is reused while its scope is the request's and `is_current` says the
 //!   basis still holds. What a call pays where it does not is the
 //!   `Holder`'s to say (`Holder::corpus`), and no account of it is kept

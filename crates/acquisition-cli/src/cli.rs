@@ -70,31 +70,6 @@ pub(crate) enum Cmd {
         #[arg(long)]
         no_browser: bool,
     },
-    /// The web UI: a page over loopback that renders the documents these
-    /// verbs answer — the search as a form shaped like the trade site's, or a
-    /// trade site search's URL, id or query JSON run as `search --trade`
-    /// runs it, its answer as a table, or as cards with each item's art on
-    /// asking, one item, and the refresh
-    /// loop (a league's tabs and characters to tick, the plan with its
-    /// quote, apply, the jobs) — and the saved searches, the world's,
-    /// whoever saved them: kept from any answer under its query, listed,
-    /// opened, renamed and cleared, as `acq saved` writes them. The pages
-    /// read the store as `search`, `show` and `tabs` do; a refresh or an
-    /// apply reaches the daemon as `refresh` does. Binds 127.0.0.1 on a random port; the URL it
-    /// prints carries a key no other page knows, and the server answers
-    /// nothing without it. Runs until Ctrl-C. The item art is fetched by
-    /// your browser from GGG's image host; a page reads whole without it.
-    /// With no account on disk and none named (no --account) it starts
-    /// all the same, every page saying to log in
-    /// with `acq auth`; the first account found after is the one it
-    /// serves until it stops. An account named that cannot be picked
-    /// refuses before it starts.
-    Web {
-        /// Print the URL alone and open no browser. With --json the URL
-        /// is `{"url"}`, one line, either way.
-        #[arg(long)]
-        no_browser: bool,
-    },
     /// The account profile (account:profile).
     Profile,
     /// List characters on the logged-in account. The route's first use in

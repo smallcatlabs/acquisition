@@ -140,7 +140,7 @@ what fails if it breaks, and says where nothing does yet.
 | `acquisition-verbs` | the verbs that need the daemon and the store together, and every frontend's account, world and shared openers | `decisions/frontends.md` |
 | `acquisition-loopback` | the loopback listener a page is served on: the bind, the token, the guard and the browser opener, no page or route (C207) | `decisions/frontends.md` |
 | `acquisition-window` | a resident window's rules: its state and address, its form and columns as tables, what it keeps, and the document a page draws; no listener and no page (C208) | `decisions/frontends.md` |
-| `acquisition-cli` (`acq`) | clap, rendering and `acq web`; generated help `CLI-REFERENCE.md` | `decisions/frontends.md` |
+| `acquisition-cli` (`acq`) | clap and rendering; generated help `CLI-REFERENCE.md` | `decisions/frontends.md` |
 | `acquisition-mcp` (`acq-mcp`) | the stdio MCP frontend, sharing semantics through plan and search; generated tools `MCP-REFERENCE.md` | `decisions/frontends.md` |
 | `acquisition-desktop` (`acq-desktop`) | the desktop window: one account read-only, the window's rules served on the listener as one page that draws them, and its launch in a browser's app window | `decisions/frontends.md` |
 
