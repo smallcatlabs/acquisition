@@ -16,6 +16,29 @@
   "kind": "refused"
 }
 
+== nothing, the tabs of poe2
+{
+  "error": "GGG offers no stash tabs for Path of Exile 2, whose items are on its characters",
+  "kind": "refused",
+  "places": [
+    {
+      "realm": "poe2",
+      "tabs": 0,
+      "characters": 0,
+      "covered": false
+    }
+  ],
+  "total": 1,
+  "left_out": 0,
+  "offers": [
+    {
+      "request": "Characters { account: \"Alice#1234\", realm: Some(Poe2), league: None }",
+      "says": "the characters of poe2",
+      "tool": "characters"
+    }
+  ]
+}
+
 == nothing, a stash list
 {
   "error": "the sync policy names no league for this request and the store holds none: `realm` and `league` name one",

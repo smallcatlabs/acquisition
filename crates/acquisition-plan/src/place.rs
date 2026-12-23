@@ -630,8 +630,8 @@ pub(crate) fn unnamed(
 /// The refusal of a read of stash tabs where GGG serves none, which is
 /// Path of Exile 2 alone (`Family::accepts`). `list` is the candidates in
 /// such realms, and the places are those of them the request could mean,
-/// found as any request's are. Where it names no realm, the words say what
-/// settled it on one.
+/// found as any request's are, else the realm it names, whole. Where it
+/// names no realm, the words say what settled it on one.
 fn no_tabs(
     realm: Option<Realm>,
     league: Option<&str>,
@@ -641,7 +641,9 @@ fn no_tabs(
     let places = match find(realm, league, true, list, &[]) {
         Found::One(place) => vec![place],
         Found::Several { places, .. } => places,
-        Found::Nothing => Vec::new(),
+        // nothing held in the realm named: the realm whole, whose
+        // characters are still the way on
+        Found::Nothing => realm.map(|r| Place::at(r, None)).into_iter().collect(),
     };
     let settled = match realm {
         Some(_) => String::new(),

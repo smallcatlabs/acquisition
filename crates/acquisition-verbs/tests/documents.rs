@@ -4427,6 +4427,7 @@ fn c236_every_request_is_settled_by_the_policys_places_first() {
         ("no policy, a plan of it", bare, &Asks::Policy),
         ("nothing, the tabs", bare, &Asks::Tabs),
         ("nothing, the tabs of New", (None, new), &Asks::Tabs),
+        ("nothing, the tabs of poe2", (poe2, None), &Asks::Tabs),
         ("nothing, a stash list", bare, &Asks::Stashes),
         ("nothing, one of xbox", (xbox, None), &Asks::Stashes),
         ("nothing, one of New", (None, new), &Asks::Stashes),
@@ -4665,29 +4666,39 @@ fn the_rows_are_the_list(
     (realm, league): (Option<Realm>, Option<&str>),
     ways: &[Way],
 ) {
+    use acquisition_plan::place::Listed;
     use acquisition_plan::pricing::{Refused, RefusedKind};
     let error = doc["error"].as_str().unwrap();
-    let placed = matches!(
-        Refused::find(refused).map(|r| &r.kind),
-        Some(RefusedKind::Place(_))
-    );
+    let Some(RefusedKind::Place(needed)) = Refused::find(refused).map(|r| &r.kind) else {
+        return;
+    };
     // a price's targets held apart are pricing's own to say
-    if !placed || error.starts_with("no one place holds every target named: ") {
+    if error.starts_with("no one place holds every target named: ") {
         return;
     }
     let rows = doc["places"].as_array().cloned().unwrap_or_default();
-    // where GGG serves no stash, each row is offered its characters
-    if error.starts_with("GGG offers no stash tabs for Path of Exile 2") {
-        let read = |way: &Way| match way {
-            Way::Characters { realm, league, .. } => json!([realm.map(|r| r.as_str()), league]),
-            way => panic!("{case}: {way:?}"),
-        };
-        let row = |row: &Value| json!([row["realm"], row["league"]]);
-        assert_eq!(
-            ways.iter().map(read).collect::<Vec<_>>(),
-            rows.iter().map(row).collect::<Vec<_>>(),
-            "{case}: {doc}"
+    let past = doc["left_out"].as_u64().is_some_and(|n| n > 0);
+    // past the bound, the last offer is the one that lists every place
+    let ends = |rest: &[&Way]| {
+        let every = matches!(rest[..], [Way::PolicyShow { expand: true, .. }]);
+        assert!(
+            if past { every } else { rest.is_empty() },
+            "{case}: {rest:?}"
         );
+    };
+    // where GGG serves no stash, each row is offered its characters
+    if needed.listed == Listed::Tabless {
+        let mut offered: Vec<Value> = Vec::new();
+        let mut ways = ways.iter().peekable();
+        while let Some(Way::Characters { realm, league, .. }) = ways.peek() {
+            offered.push(json!([realm.map(|r| r.as_str()), league]));
+            ways.next();
+        }
+        let row = |row: &Value| json!([row["realm"], row["league"]]);
+        let rows: Vec<Value> = rows.iter().map(row).collect();
+        assert!(!rows.is_empty(), "{case}: {doc}");
+        assert_eq!(offered, rows, "{case}: {doc}");
+        ends(&ways.collect::<Vec<_>>());
         return;
     }
     let said = |league: bool| {
@@ -4736,13 +4747,7 @@ fn the_rows_are_the_list(
         .map(|row| json!([row["realm"], row.get("league")]))
         .collect();
     assert_eq!(offered, fitting, "{case}: {doc}");
-    let rest: Vec<&Way> = ways.collect();
-    let every = matches!(rest[..], [Way::PolicyShow { expand: true, .. }]);
-    let past = doc["left_out"].as_u64().is_some_and(|n| n > 0);
-    assert!(
-        if past { every } else { rest.is_empty() },
-        "{case}: {rest:?}"
-    );
+    ends(&ways.collect::<Vec<_>>());
 }
 
 /// C53: a count stands beside the list it counts, a refusal's `places` or

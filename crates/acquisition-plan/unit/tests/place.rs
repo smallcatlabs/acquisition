@@ -204,6 +204,16 @@ fn a_read_of_tabs_where_ggg_serves_no_stash_is_one_refusal() {
     use crate::pricing::Refused;
 
     let mut store = FactsWriter::open_memory().unwrap();
+    let account = Selector::typed("a");
+    // nothing on disk: the realm whole is the place, read for its characters
+    let refused = resolve(&store, None, Some(Realm::Poe2), None, &Asks::Tabs, &account);
+    let refused = refused.unwrap_err();
+    let RefusedKind::Place(needed) = &Refused::find(&refused).unwrap().kind else {
+        panic!("{refused:?}");
+    };
+    assert_eq!(needed.listed, Listed::Tabless);
+    let whole: Vec<_> = needed.places.0.iter().map(|p| p.said()).collect();
+    assert_eq!(whole, ["poe2"]);
     let mages = json!({ "characters": [
         { "id": "m", "name": "Mage", "league": "Standard" },
         { "id": "n", "name": "Monk", "league": "Hardcore" } ] });
@@ -219,7 +229,6 @@ fn a_read_of_tabs_where_ggg_serves_no_stash_is_one_refusal() {
     let of_both = policy(json!({
         "pc": { "leagues": { "Settlers": every } },
         "poe2": { "leagues": { "Standard": mage } } }));
-    let account = Selector::typed("a");
     let (poe2, none) = (Some(Realm::Poe2), None);
     let sentence =
         "GGG offers no stash tabs for Path of Exile 2, whose items are on its characters";
