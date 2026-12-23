@@ -1,5 +1,10 @@
 # First synthesis
 
+**Superseded by `NOTE.md`.** Two challengers (`challengers/`) broke this
+text's framing, its one-line form for held rulings, its move of the
+process rulings into the skills and most of its count. It stays as the
+record of what was argued first; nothing in it is the study's finding.
+
 2026-12-23, by the synthesising session, from the eleven readers'
 reports under `readers/` and its own guesses in `PREDICTIONS.md`.
 `HYPOTHESES.md` is unopened as this is written. No challenger has read
