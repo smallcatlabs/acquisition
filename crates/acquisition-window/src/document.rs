@@ -259,8 +259,9 @@ pub struct Drawn {
     /// notice beside the list, after the store's ([`Document::notice`]):
     /// each line or stat group of the form that holds a text or a stat
     /// and is not run, by the label the form draws it under and with what
-    /// it is told, so a list drawn without it says so; then, where the
-    /// list holds no item, that no item matches.
+    /// it is told, so a list drawn without it says so; then how many items
+    /// the search could not decide and why, or, where it decided every one
+    /// and the list holds none, that no item matches.
     /// Empty for a list that is the whole answer and holds an item.
     pub says: Vec<String>,
     pub list: List,

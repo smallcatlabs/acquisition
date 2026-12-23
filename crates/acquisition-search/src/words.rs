@@ -1011,6 +1011,54 @@ pub fn reason_words(reason: &crate::answer::Reason) -> String {
     format!("{}; {}", reason.problem, reason.hint)
 }
 
+/// Why something could not be established, to a player at a window: a
+/// clause that names no item and no table, where [`reason_words`] tells
+/// an agent the item's own problem and what may help. Kinds a player
+/// would do nothing different for are one clause, so several reasons are
+/// often one: every table that does not cover the realm says the same.
+/// Poe2 is the one realm the tables leave out.
+pub fn reason_to_a_player(reason: &crate::answer::Reason) -> &'static str {
+    use crate::derive::Part;
+    use crate::{ClassGap, PercentileGap, PriceGap, TotalGap, price::SiteGap};
+    match &reason.part {
+        Part::Class(ClassGap::NoTableForRealm)
+        | Part::Total(TotalGap::NoDefinitionForRealm)
+        | Part::Percentile(PercentileGap::NoTableForRealm)
+        | Part::Site(SiteGap::Realm) => {
+            "Acquisition cannot work out what the search asks of Path of Exile 2 items"
+        }
+        Part::Body
+        | Part::Field(_)
+        | Part::Properties(_)
+        | Part::Lines(_)
+        | Part::Flags(_)
+        | Part::Numbers(_)
+        | Part::Sockets
+        | Part::SocketGroup
+        | Part::SocketColour
+        | Part::Price(PriceGap::NoteUnread) => "part of what GGG sent could not be read",
+        Part::Class(ClassGap::NotInTable) | Part::Percentile(PercentileGap::BaseNotInTable) => {
+            "Acquisition's game data does not hold the base type"
+        }
+        Part::Class(ClassGap::NoBase) | Part::Percentile(PercentileGap::NoBase) => {
+            "there is no base type to go by"
+        }
+        Part::Class(ClassGap::Several) => {
+            "Acquisition's game data holds the base type under several classes"
+        }
+        Part::Percentile(_) => "the defences shown do not settle the base percentile",
+        Part::Colour => "Acquisition's game data does not give the beast's colour",
+        Part::Price(PriceGap::Unresolved) => "a price set in Acquisition could not be read",
+        Part::Price(PriceGap::NumberUnread) => "the price is a longer number than the search reads",
+        Part::Price(PriceGap::Visibility | PriceGap::Uncovered) | Part::TabPublic => {
+            "it is not known whether the stash tab is public"
+        }
+        Part::Site(_) => "it is not known what the trade site shows of such an item",
+        Part::TabType => "the stash tab's type is not known",
+        Part::Weight => "the sum comes to a number the search cannot hold",
+    }
+}
+
 /// The undecided reasons left out, and where the route that lists every
 /// item with its reasons stands on the surface: `below`, the text's
 /// routes block; `above`, the page's total line.

@@ -70,6 +70,7 @@ use crate::kept::Source;
 use crate::outline::Counted;
 use crate::state::{Order, Search};
 use crate::stats;
+use crate::window::undecided_says;
 
 /// The key of the name's column: the name's order.
 pub const NAME: &str = NAME_ORDER;
@@ -204,15 +205,23 @@ impl Source for &Added {
 /// The values every row of one list carries, in order, by their
 /// canonical texts: the fourth thing a window keeps (C206), found by
 /// the key of the places counted under the query, and the order's
-/// value.
+/// value. Beside them stands what the one answer they are read from says
+/// it could not decide.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Values {
     texts: Vec<String>,
+    undecided: Option<String>,
 }
 
 impl Values {
     pub fn texts(&self) -> &[String] {
         &self.texts
+    }
+
+    /// What the list says of the league's items the query left undecided
+    /// (`window::undecided_says`); none where it decided every one.
+    pub fn undecided(&self) -> Option<&str> {
+        self.undecided.as_deref()
     }
 
     /// The list of the query `counted` was counted under, in `order`,
@@ -229,7 +238,7 @@ impl Values {
     pub(crate) fn of(
         (corpus, counted, order, added): (&Corpus, &Counted, &Order, &Added),
     ) -> Result<Values, SearchError> {
-        let queried = Values::queried(corpus, counted, order, added)?;
+        let (queried, undecided) = Values::queried(corpus, counted, order, added)?;
         let kept = |text: &str| order.sort() == Some(text) || added.reads(text).is_some();
         let mut texts = queried.clone();
         texts.extend(
@@ -249,27 +258,29 @@ impl Values {
             }
         }
         debug_assert!(texts.len() <= VALUES, "{texts:?}");
-        Ok(Values { texts })
+        Ok(Values { texts, undecided })
     }
 
     /// The search's default list, under the order but where an added
-    /// column reads the order's value ([`Values::of`]).
+    /// column reads the order's value ([`Values::of`]), and what the same
+    /// answer left undecided.
     fn queried(
         corpus: &Corpus,
         counted: &Counted,
         order: &Order,
         added: &Added,
-    ) -> Result<Vec<String>, SearchError> {
+    ) -> Result<(Vec<String>, Option<String>), SearchError> {
         let sort = order
             .sort()
             .filter(|sort| added.reads(sort).is_none())
             .map(str::to_string);
         // an order word is no value, and heads no column of its own
         if counted.every().is_empty() {
-            return Ok(sort
+            let texts = sort
                 .into_iter()
                 .filter(|sort| order_word(sort).is_none())
-                .collect());
+                .collect();
+            return Ok((texts, None));
         }
         let asked = Request {
             scope: Scope {
@@ -289,12 +300,13 @@ impl Values {
             ..Request::default()
         };
         let answer = acquisition_search::answer(corpus, &asked)?;
+        let undecided = undecided_says(&answer.total);
         let texts = match answer.view {
             ViewOut::Rows(rows) => rows.values,
             _ => Vec::new(),
         };
         debug_assert!(texts.len() <= VALUES, "{texts:?}");
-        Ok(texts)
+        Ok((texts, undecided))
     }
 }
 

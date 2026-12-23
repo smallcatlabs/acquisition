@@ -5,9 +5,10 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use acquisition_search::SearchError;
-use acquisition_search::answer::{Request, Scope};
+use acquisition_search::answer::{Request, Scope, Total};
 use acquisition_search::corpus::{Basis, Corpus, Holder, ItemRef, REALMS, Realm, moved, reread};
 use acquisition_search::places::{Kind, Reading};
+use acquisition_search::words::{plural, reason_to_a_player};
 use acquisition_store::{Annotations, Revision, Store};
 
 use crate::columns::{self, Values};
@@ -213,7 +214,7 @@ impl Window {
             }),
             (Some(_), Ok(_), Some(listed)) => {
                 let mut drawn = listed.drawn(&state, ask.rows, reveal, now)?;
-                drawn.says = says(&drawn_form, drawn.items);
+                drawn.says = says(&drawn_form, drawn.items, listed.values.undecided());
                 Body::Drawn(Box::new(drawn))
             }
             (Some(_), Ok(_), None) => Body::Choose,
@@ -633,9 +634,11 @@ fn choices(held: &[League], shown: Option<&League>) -> Vec<LeagueChoice> {
 /// the form as drawn (`drawn`, made of the fold the list's query is): for
 /// each line that holds a text, and each stat group a person added or a
 /// stat of one whose group runs, that the search does not run it, by the
-/// label the form draws it under and with what it is told; then, where
-/// the list holds no item (`items`), that no item matches.
-fn says(drawn: &[FormGroup], items: usize) -> Vec<String> {
+/// label the form draws it under and with what it is told; then what the
+/// search left undecided (`undecided`), or, where it decided every item
+/// and the list holds none (`items`), that no item matches: absent and
+/// undecided are never one word (C93).
+fn says(drawn: &[FormGroup], items: usize, undecided: Option<&str>) -> Vec<String> {
     let not_run = |label: &str, told: &Told| {
         let words = told.words.join(" ");
         match words.is_empty() {
@@ -674,13 +677,45 @@ fn says(drawn: &[FormGroup], items: usize) -> Vec<String> {
             }
         }
     }
-    if items == 0 {
-        says.push(NO_MATCH.to_string());
+    match undecided {
+        Some(undecided) => says.push(undecided.to_string()),
+        None if items == 0 => says.push(NO_MATCH.to_string()),
+        None => {}
     }
     says
 }
 
-/// What a list that holds no item says.
+/// What a list says of the items its search left undecided, true of a
+/// list that holds others and of an empty one: how many, and why in a
+/// player's words. Where the reasons are several to a player, one is
+/// given as one of them. None where the search decided every item.
+pub(crate) fn undecided_says(total: &Total) -> Option<String> {
+    let count = total.undecided.count;
+    if count == 0 {
+        return None;
+    }
+    let left_out = format!(
+        "{} could not be checked against this search, so this list leaves {} out",
+        plural(count, "item", "items"),
+        if count == 1 { "it" } else { "them" },
+    );
+    let mut whys = total
+        .undecided_reasons
+        .iter()
+        .map(|why| reason_to_a_player(&why.reason));
+    let Some(first) = whys.next() else {
+        return Some(format!("{left_out}."));
+    };
+    Some(
+        match total.reasons_left_out == 0 && whys.all(|why| why == first) {
+            true => format!("{left_out}: {first}."),
+            false => format!("{left_out}. One of the reasons: {first}."),
+        },
+    )
+}
+
+/// What a list that holds no item says, where its search decided every
+/// one.
 pub const NO_MATCH: &str = "No item matches this search.";
 
 /// The words a stat group of `kind` is drawn by: the kind's words the

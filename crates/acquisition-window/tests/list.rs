@@ -883,6 +883,85 @@ fn with_the_list_full_a_column_added_and_the_orders_value_are_drawn_and_the_quer
     }
 }
 
+/// What a list says where the one ring whose implicit lines cannot be read
+/// is undecided under its search.
+const UNREAD: &str = "1 item could not be checked against this search, so this list leaves it out: part of what GGG sent could not be read.";
+
+/// C93, as a player meets it: an item the search could not decide is no
+/// item that does not match. A list says how many it leaves out so and
+/// why, whether it holds others or none, in its own league alone, and
+/// that no item matches only where every item was decided.
+#[test]
+fn c93_a_list_says_how_many_items_its_search_could_not_decide_and_why() {
+    use acquisition_window::window::NO_MATCH;
+    const POE2: &str = "2 items could not be checked against this search, so this list leaves them out: Acquisition cannot work out what the search asks of Path of Exile 2 items.";
+    const NEW_BASE: &str = "1 item could not be checked against this search, so this list leaves it out: Acquisition's game data does not hold the base type.";
+    const SEVERAL: &str = "2 items could not be checked against this search, so this list leaves them out. One of the reasons: part of what GGG sent could not be read.";
+    let query = |text: &str| serde_json::json!({ "edit": { "input": "query", "text": text } });
+    let category = serde_json::json!({ "edit": { "input": "type_filters.category.option", "text": "weapon" } });
+    let life = |least: u32| format!(r##"line("# to maximum Life" arg1>={least})"##);
+    // and on pc a ring of a base the class table lacks, as a new league's
+    let mut world = crate::world::world_with(vec![seeded::Response {
+        endpoint: acquisition_store::Endpoint::Stash {
+            realm: seeded::PC.into(),
+            league: seeded::STANDARD.into(),
+            id: "t3".into(),
+            sub: None,
+        },
+        body: serde_json::json!({ "stash": { "id": "t3", "name": "Never", "type": "PremiumStash",
+            "items": [{ "id": "i-new", "name": "", "typeLine": "Unheard Of Ring",
+                "baseType": "Unheard Of Ring", "rarity": "Normal", "frameTypeId": "Normal",
+                "identified": true, "ilvl": 80, "w": 1, "h": 1, "x": 0, "y": 0 }] } }),
+        age: 0,
+    }]);
+    for (realm, league, edit, items, says) in [
+        // no table covers the realm: the form's own filter, and two tables
+        // that say one thing
+        ("poe2", "Standard", category.clone(), 0, vec![POE2]),
+        (
+            "poe2",
+            "Standard",
+            query("category=weapon pseudo.total_life>=1"),
+            0,
+            vec![POE2],
+        ),
+        // decided there: a match, and none
+        ("poe2", "Standard", query("rarity=rare"), 2, vec![]),
+        (
+            "poe2",
+            "Standard",
+            query("rarity=unique"),
+            0,
+            vec![NO_MATCH],
+        ),
+        // the same filter where the table covers the realm and lacks a base
+        ("pc", "Standard", category.clone(), 0, vec![NEW_BASE]),
+        ("pc", "Hardcore", category, 0, vec![NO_MATCH]),
+        // one ring's implicit lines cannot be read: beside matches, alone,
+        // and not in another league of its realm
+        ("pc", "Standard", query(&life(90)), 2, vec![UNREAD]),
+        ("pc", "Standard", query(&life(600)), 0, vec![UNREAD]),
+        ("pc", "Hardcore", query(&life(90)), 0, vec![NO_MATCH]),
+        // and both at once, two reasons to a player
+        (
+            "pc",
+            "Standard",
+            query(&format!("{} or category=weapon", life(600))),
+            0,
+            vec![SEVERAL],
+        ),
+    ] {
+        for by in ["tab", "item"] {
+            let to = serde_json::json!({ "league": { "realm": realm, "name": league } });
+            let acts = serde_json::json!([to, edit, { "by": by }]);
+            let document = world.after(&standard(), &acts.to_string());
+            let drawn = drawn(&document);
+            assert_eq!(drawn.items, items, "{acts}");
+            assert_eq!(drawn.says, says, "{acts}");
+        }
+    }
+}
+
 /// A list says of itself what it leaves out and that nothing matches,
 /// so a filter the search does not run never drops out of the list
 /// unsaid, and a search that matches nothing never draws a blank list.
@@ -949,7 +1028,8 @@ fn a_list_says_what_the_search_leaves_out_and_that_no_item_matches() {
         "{}",
         drawn(&summed).query
     );
-    assert_eq!(says(&summed), Vec::<String>::new());
+    // but the ring whose implicit lines cannot be read has no sum
+    assert_eq!(says(&summed), [UNREAD]);
 
     // the same group with a total weighted 0, which the site has not
     // been asked: the group alone is said, by its kind's words and its

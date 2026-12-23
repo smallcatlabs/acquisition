@@ -190,6 +190,10 @@ pub struct Reason {
     pub unread: String,
     pub problem: String,
     pub hint: &'static str,
+    /// The part unread: what `words::reason_to_a_player` words it by. No
+    /// answer carries it, whose word for it is `unread`.
+    #[serde(skip)]
+    pub part: Part,
 }
 
 /// What may help a product a sum of several values could not hold
@@ -1923,6 +1927,7 @@ fn reason(unread: &Unread) -> Reason {
             Part::TabPublic => crate::price::TAB_PUBLIC_HINT,
             _ => UNREAD_HINT,
         },
+        part: unread.part.clone(),
     }
 }
 
