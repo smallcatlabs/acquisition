@@ -957,6 +957,11 @@ pub struct SetReceipt {
     /// included — wider than a status's "name nothing in this league's
     /// facts" (C146: two extents, two phrases).
     pub in_facts: bool,
+    /// Whether the facts hold the address live in some league, which a
+    /// show of it needs: an item since removed is in the facts and has
+    /// no listing.
+    #[serde(skip)]
+    pub live: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
     /// A container's row: what its items resolve to after the write.
@@ -1145,6 +1150,10 @@ pub fn set(
     let in_facts = store
         .holds(&FactAddress::from(&target))
         .context("reading the facts for the target")?;
+    let live = !store
+        .places_of(&FactAddress::from(&target))
+        .context("reading where the facts hold the target")?
+        .is_empty();
     let note = in_substash(store, annotations, &target)
         .context("reading the facts for the target's place")?
         .then(substash_note);
@@ -1170,6 +1179,7 @@ pub fn set(
     Ok(SetReceipt {
         write,
         in_facts,
+        live,
         note,
         covered,
         uncounted,

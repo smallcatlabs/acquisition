@@ -9,15 +9,14 @@ use harness::seeded::{ALICE, SAVED_ID, Seeded};
 use harness::{Mcp, scratch};
 use serde_json::{Value, json};
 
-/// The tools an answer's offers and its receipt's `undo` or `clear` name,
+/// The tools an answer's offers and its receipt's `undo` name,
 /// each sent back and answered.
 fn sent_back(mcp: &mut Mcp, tool: &str, args: &Value) -> Vec<String> {
     let result = mcp.result(tool, args.clone());
     let document = harness::document(&result);
     assert_ne!(result["isError"], json!(true), "{tool} {args}: {document}");
-    // a replace's `clear` stands at the revision its `undo` takes back, so
-    // only one of the two can follow (the test below sends the other)
-    let receipt = document.get("undo").or(document.get("clear"));
+    // a replace's `clear`, beside its undo, is `pricing_tools.rs`' to send
+    let receipt = document.get("undo");
     let offers = document["offers"].as_array().into_iter().flatten();
     let mut named = Vec::new();
     for offer in offers.chain(receipt) {
@@ -112,25 +111,6 @@ fn c238_every_offer_an_answer_makes_is_taken_as_printed() {
     ] {
         assert_eq!(sent_back(&mut mcp, tool, &args), offers, "{tool} {args}");
     }
-}
-
-/// A replace's `clear`, the way its `undo` leaves unsent above.
-#[test]
-fn c238_a_replaces_clear_is_taken_as_printed() {
-    let scratch = scratch("offered-clear");
-    Seeded::owner()
-        .alone(ALICE)
-        .write(&scratch.0.join("store"), harness::now());
-    let mut mcp = Mcp::start(&scratch.0, &[("ACQ_NO_SPAWN", "1")]);
-    let written = mcp.expect_ok(
-        "price_set",
-        json!({ "target": "item/i-plain", "type": "exact", "amount": "4",
-                "currency": "chaos", "if_revision": 1 }),
-    );
-    let clear = &written["clear"];
-    let to = clear["tool"].as_str().unwrap();
-    let cleared = mcp.expect_ok(to, clear["request"].clone());
-    assert_eq!(cleared["written"], Value::Null, "{cleared}");
 }
 
 /// The fetches an empty store's answers offer, submitted to a mock daemon.

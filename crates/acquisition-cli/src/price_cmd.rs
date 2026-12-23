@@ -1156,6 +1156,7 @@ pub fn set(
         "{}",
         render_write(
             &receipt.write,
+            receipt.live,
             Some(receipt.in_facts),
             receipt.note.as_deref(),
             Some((&receipt.covered, &receipt.uncounted)),
@@ -1190,6 +1191,7 @@ pub fn clear(cx: &Ctx, target: &str, if_revision: Option<i64>, json: bool) -> Re
         "{}",
         render_write(
             &receipt.write,
+            false,
             None,
             None,
             Some((&receipt.covered, &receipt.uncounted)),
@@ -1231,13 +1233,14 @@ fn offered_line(way: &Way) -> String {
 /// after the write, in `price show`'s words.
 fn render_write(
     write: &PriceWrite,
+    live: bool,
     in_facts: Option<bool>,
     note: Option<&str>,
     covered: Option<Covering<'_>>,
     account: &Selector,
 ) -> String {
     let target = &write.target;
-    let show: Vec<String> = onward::price_written(write, in_facts != Some(false), account)
+    let show: Vec<String> = onward::price_written(write, live, account)
         .iter()
         .map(|(way, says)| format!("`{}` {says}; ", offered_line(way)))
         .collect();
@@ -2178,7 +2181,7 @@ mod tests {
             revision: 1,
         };
         assert_eq!(
-            render_write(&created, None, None, None, &Selector::typed("a")),
+            render_write(&created, true, None, None, None, &Selector::typed("a")),
             "item/i1: 12.5 chaos (revision 1), was unset\n\
              next: `acq price show item/i1 --account a` reads it beside the game side; \
              `acq price clear --account a item/i1 --if-revision 1` undoes it\n"
@@ -2186,11 +2189,25 @@ mod tests {
         // A target the facts do not hold is noted between the row and the
         // next step, never refused (C64), and has no show to offer; one they do says nothing.
         assert_eq!(
-            render_write(&created, Some(true), None, None, &Selector::typed("a")),
-            render_write(&created, None, None, None, &Selector::typed("a"))
+            render_write(
+                &created,
+                true,
+                Some(true),
+                None,
+                None,
+                &Selector::typed("a")
+            ),
+            render_write(&created, true, None, None, None, &Selector::typed("a"))
         );
         assert_eq!(
-            render_write(&created, Some(false), None, None, &Selector::typed("a")),
+            render_write(
+                &created,
+                false,
+                Some(false),
+                None,
+                None,
+                &Selector::typed("a")
+            ),
             "item/i1: 12.5 chaos (revision 1), was unset\n\
              note: the facts hold no item/i1 (not fetched yet, or a typo); the row stands, \
              and a price status counts it under \"name nothing in this league's facts\"\n\
@@ -2199,7 +2216,14 @@ mod tests {
         // Every command carries the account the command ran with, quoted
         // for the shell that runs it as printed.
         assert_eq!(
-            render_write(&created, None, None, None, &Selector::typed("Alice#1234")),
+            render_write(
+                &created,
+                true,
+                None,
+                None,
+                None,
+                &Selector::typed("Alice#1234")
+            ),
             "item/i1: 12.5 chaos (revision 1), was unset\n\
              next: `acq price show item/i1 --account 'Alice#1234'` reads it beside the game side; \
              `acq price clear --account 'Alice#1234' item/i1 --if-revision 1` undoes it\n"
@@ -2212,7 +2236,7 @@ mod tests {
             revision: 2,
         };
         assert_eq!(
-            render_write(&replaced, None, None, None, &Selector::typed("a")),
+            render_write(&replaced, true, None, None, None, &Selector::typed("a")),
             "item/i1: 1/5 divine b/o (revision 2), was 12.5 chaos (revision 1)\n\
              next: `acq price show item/i1 --account a` reads it beside the game side; \
              `acq price set --account a item/i1 exact 12.5 chaos --if-revision 2` puts the prior back; \
@@ -2226,7 +2250,7 @@ mod tests {
             revision: 3,
         };
         assert_eq!(
-            render_write(&cleared, None, None, None, &Selector::typed("a")),
+            render_write(&cleared, true, None, None, None, &Selector::typed("a")),
             "item/i1: cleared, was 1/5 divine b/o (revision 2)\n\
              next: `acq price set --account a item/i1 negotiable 1/5 divine --if-revision 0` puts it back \
              (a create, which lands only where no price stands; the row's count continues past the clear)\n"
@@ -2239,7 +2263,7 @@ mod tests {
             prior_unreadable: None,
             revision: 4,
         };
-        let text = render_write(&unreadable, None, None, None, &Selector::typed("a"));
+        let text = render_write(&unreadable, true, None, None, None, &Selector::typed("a"));
         assert!(
             text.starts_with(
                 "item/i1: cleared, was an unreadable value {\"version\":9,\"type\":\"auction\"} (revision 3)\n"
@@ -2259,7 +2283,7 @@ mod tests {
             prior_unreadable: None,
             revision: 4,
         };
-        let text = render_write(&overwritten, None, None, None, &Selector::typed("a"));
+        let text = render_write(&overwritten, true, None, None, None, &Selector::typed("a"));
         assert!(
             text.ends_with(
                 "next: `acq price show item/i1 --account a` reads it beside the game side; \

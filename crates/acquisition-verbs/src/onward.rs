@@ -840,13 +840,13 @@ pub fn price_shown(view: &ShowView, account: &Selector) -> Vec<Said> {
 }
 
 /// A price's write: its target read beside the game's side, where a row
-/// now stands and the facts hold the target (`in_facts`), since a show of
-/// one they do not hold is refused.
-pub fn price_written(write: &PriceWrite, in_facts: bool, account: &Selector) -> Vec<Said> {
+/// now stands and the facts hold the target `live`, since a show of one
+/// they do not is refused.
+pub fn price_written(write: &PriceWrite, live: bool, account: &Selector) -> Vec<Said> {
     write
         .written
         .iter()
-        .filter(|_| in_facts)
+        .filter(|_| live)
         .map(|_| {
             (
                 Way::PriceShow {

@@ -415,6 +415,42 @@ fn c238_every_step_an_answer_names_is_in_its_document_and_each_offer_runs() {
         ],
     );
 
+    // the whole of a list keeps both its filters
+    let cut_twice = [
+        "tabs",
+        "--league",
+        "Wide",
+        "--type",
+        "UniqueStash",
+        "--never-fetched",
+        "--json",
+    ];
+    let offer = &sole_json(&offline_acq(&cut.0, &cut_twice))["offers"][0];
+    let whole = harness::run_argv(&cut.0, offer, &[]);
+    let ids: std::collections::BTreeSet<&str> = whole["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["id"].as_str().unwrap())
+        .collect();
+    let unique: Vec<String> = (0..12).map(|n| format!("u{n:02}")).collect();
+    assert!(ids.iter().eq(unique.iter()), "{offer}: {whole}");
+
+    // the league's apply compiles again, and says so; the plan's document,
+    // its offers among it, reads back as a file, whose apply is that plan
+    let says = |document: &Value| document["offers"][0]["says"].as_str().unwrap().to_string();
+    let compiled = offline_acq(
+        &cut.0,
+        &["refresh", "--plan", "--league", "Standard", "--json"],
+    );
+    let document = sole_json(&compiled);
+    assert!(says(&document).contains("compiled again"), "{document}");
+    let file = cut.0.join("plan.json");
+    std::fs::write(&file, &compiled.stdout).unwrap();
+    let read = format!("--plan={}", file.display());
+    let reread = sole_json(&offline_acq(&cut.0, &["refresh", &read, "--json"]));
+    assert_eq!(says(&reread), "this plan, applied", "{reread}");
+
     // the owner's world, its league list never fetched, an item in it
     // priced where the site cannot see it
     let owned = scratch("offered-owner");
@@ -473,7 +509,12 @@ fn c238_every_step_an_answer_names_is_in_its_document_and_each_offer_runs() {
                 "acq price clear --account 'Alice#1234' item/i-plain --if-revision 2",
             ],
         ),
-        // a target the facts do not hold has nothing to show
+        // a target the facts do not hold live has nothing to show: one
+        // never fetched, and one since removed
+        row(
+            &["price", "set", "item/i-gone", "exact", "4", "chaos"],
+            &["acq price clear --account 'Alice#1234' item/i-gone --if-revision 1"],
+        ),
         row(
             &["price", "set", "item/missing", "exact", "4", "chaos"],
             &["acq price clear --account 'Alice#1234' item/missing --if-revision 1"],
