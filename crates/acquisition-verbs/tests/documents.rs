@@ -2879,13 +2879,19 @@ fn c149_every_document_a_verb_returns_is_one_json_object() {
 fn a_sync_policy_is_said_in_words_a_line_a_league() {
     let s = scratch();
     let mut store = FactsWriter::open(&s.mock.join("facts.db")).unwrap();
-    let listed: Vec<Value> = [("t1", "Currency"), ("t2", "Maps"), ("t3", "")]
+    let mut listed: Vec<Value> = [("t1", "Currency"), ("t2", "Maps"), ("t3", "")]
         .iter()
         .enumerate()
         .map(
             |(i, (id, name))| json!({ "id": id, "name": name, "type": "PremiumStash", "index": i }),
         )
         .collect();
+    let tab = |id: &str, name: &str| json!({ "id": id, "name": name, "type": "PremiumStash" });
+    listed.push(
+        json!({ "id": "f1", "name": "Sales", "type": "Folder", "index": 3,
+                        "children": [tab("a1", "Rings"), tab("a2", "Belts")] }),
+    );
+    listed.push(json!({ "id": "m1", "name": "Atlas", "type": "MapStash", "index": 4 }));
     store
         .record(
             &Endpoint::Stashes {
@@ -2896,6 +2902,22 @@ fn a_sync_policy_is_said_in_words_a_line_a_league() {
             200,
             &json!({ "stashes": listed }),
             10,
+        )
+        .unwrap();
+    // a map tab's page, which its own fetch brings
+    store
+        .record(
+            &Endpoint::Stash {
+                realm: "pc".into(),
+                league: "Standard".into(),
+                id: "m1".into(),
+                sub: None,
+            },
+            &json!({ "league": "Standard" }),
+            200,
+            &json!({ "stash": { "id": "m1", "name": "Atlas", "type": "MapStash", "items": [],
+                "children": [{ "id": "s1", "name": "1", "type": "MapStash" }] } }),
+            20,
         )
         .unwrap();
     store
@@ -2920,7 +2942,7 @@ fn a_sync_policy_is_said_in_words_a_line_a_league() {
     let standard = |entry: Value| json!({ "pc": { "leagues": { "Standard": entry } } });
     let bounded = [false];
     let both = [false, true];
-    let cases: [(&str, Value, &[bool]); 14] = [
+    let cases: [(&str, Value, &[bool]); 16] = [
         (
             "every tab and every character, an hour",
             standard(all.clone()),
@@ -2934,6 +2956,19 @@ fn a_sync_policy_is_said_in_words_a_line_a_league() {
         (
             "one tab, and an age that is neither",
             standard(json!({ "tabs": ["t1"], "max_age_seconds": 5400 })),
+            &bounded,
+        ),
+        (
+            "a folder, one of its tabs beside it, and a map tab",
+            standard(json!({ "tabs": ["f1", "a1", "m1"], "max_age_seconds": 3600 })),
+            &bounded,
+        ),
+        (
+            "ids listed twice",
+            standard(
+                json!({ "tabs": ["t2", "t1", "t2"], "characters": ["c1", "c1"],
+                             "max_age_seconds": 3600 }),
+            ),
             &bounded,
         ),
         (

@@ -182,7 +182,7 @@ fn json_stdout_is_the_contract_surface() {
     assert_eq!(receipt.shift_remove("prior"), Some(Value::Null));
     assert!(receipt.shift_remove("target").is_some() && receipt.shift_remove("undo").is_some());
     // the policy in words: the receipt's lines are the read's, and the
-    // text of each prints them; their wording is the verbs' golden
+    // read's text prints them; their wording is the verbs' golden
     let said = receipt.shift_remove("said").unwrap();
     assert_eq!(written.as_ref(), Some(&row));
     let out = acq(&base, &["policy", "show", "--json"]);

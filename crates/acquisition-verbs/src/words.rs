@@ -11,7 +11,7 @@
 //! the terminal does; with none, the clause that names it is left out and
 //! the rest of the sentence stands.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use acquisition_plan::place::Place;
 use acquisition_plan::{
@@ -21,8 +21,8 @@ use acquisition_protocol::job::{Children, FailureKind, JobInfo, JobState, JobTim
 use acquisition_protocol::realm::Realm;
 use acquisition_protocol::status::{Closure, ClosureKind};
 use acquisition_search::words::plural;
-use acquisition_store::Store;
 use acquisition_store::bound::bounded;
+use acquisition_store::{Store, TabRow};
 
 use crate::jobs::{ChildTally, JobResult, Progress, said};
 use crate::refresh::{PlanSpans, StoreChanges, Submitted, spent_phrase};
@@ -104,19 +104,21 @@ fn policy_window(seconds: u32) -> String {
 /// (C46): a line for each league it names, in realm and league order —
 /// which stash tabs, which characters, and the age past which a refresh
 /// fetches them again. A facet the entry leaves out is said, since it is
-/// what the policy never fetches. `facts` names the listed tabs and characters;
-/// one they do not hold, or cannot be read for, is said as its id and
-/// `unknown`, a plan's word for it ([`render_skips`]). Ten leagues a
-/// realm and ten names a list, the rest counted; every one under `expand`
-/// (C53).
+/// what the policy never fetches. `facts` names the listed tabs and
+/// characters, and counts the tabs one covers with itself (C37); one they
+/// do not hold, or cannot be read for, is said as its id and `unknown`, a
+/// plan's word for it ([`render_skips`]). Ten leagues a realm and ten
+/// names a list, the rest counted; every one under `expand` (C53).
 pub fn policy_said(policy: &SyncPolicy, facts: Option<&Store>, expand: bool) -> Vec<String> {
     let mut lines = Vec::new();
     for (realm, covered) in &policy.realms {
         let (leagues, left_out) = bounded(covered.leagues.iter().collect(), None, expand);
         for (league, entry) in leagues {
             let tabs = selection_said(&entry.tabs, "stash tab", expand, || {
-                let rows = facts?.tabs(realm.as_str(), league).ok()?;
-                Some(rows.into_iter().map(|t| (t.id, t.name)).collect())
+                let (listed, rows) = (entry.tabs.as_ref()?, facts?);
+                let rows = rows.tabs(realm.as_str(), league).ok()?;
+                let named = rows.iter().filter(|t| listed.covers_id(&t.id));
+                Some(named.map(|t| (t.id.clone(), tab_said(t, &rows))).collect())
             });
             let characters = selection_said(&entry.characters, "character", expand, || {
                 let rows = facts?.characters(Some(realm.as_str()), None).ok()?;
@@ -124,7 +126,10 @@ pub fn policy_said(policy: &SyncPolicy, facts: Option<&Store>, expand: bool) -> 
                 let here = rows
                     .into_iter()
                     .filter(|c| c.league.as_ref().is_none_or(|l| l == league));
-                Some(here.map(|c| (c.id, c.name)).collect())
+                Some(
+                    here.map(|c| (c.id.clone(), name_or_id(c.name, c.id)))
+                        .collect(),
+                )
             });
             lines.push(format!(
                 "{}: {tabs} and {characters}, when older than {}",
@@ -147,39 +152,57 @@ pub fn policy_said(policy: &SyncPolicy, facts: Option<&Store>, expand: bool) -> 
 }
 
 /// One facet of a league's entry: `every stash tab`, `no characters`, or
-/// `2 stash tabs (Currency, Maps)`, each by the name `names` holds for its
-/// id in that league, by the id where that name is empty, and as
-/// `nope (unknown)` where it holds none: a name typed where an id belongs
-/// must not read as a tab or a character found.
+/// `2 stash tabs listed (Currency, Maps)`: the ids the entry lists, each
+/// once, as `held` says it, and as `nope (unknown)` where it holds none —
+/// a name typed where an id belongs must not read as a tab or a character
+/// found.
 fn selection_said(
     selection: &Option<Selection>,
     noun: &str,
     expand: bool,
-    names: impl FnOnce() -> Option<BTreeMap<String, String>>,
+    held: impl FnOnce() -> Option<BTreeMap<String, String>>,
 ) -> String {
     let ids = match selection {
         None => return format!("no {noun}s"),
         Some(Selection::All) => return format!("every {noun}"),
         Some(Selection::Ids(ids)) => ids,
     };
-    let names = names().unwrap_or_default();
-    let (listed, left_out) = bounded(ids.iter().collect(), None, expand);
+    let held = held().unwrap_or_default();
+    let mut seen = BTreeSet::new();
+    let ids: Vec<&String> = ids.iter().filter(|id| seen.insert(*id)).collect();
+    let count = plural(ids.len(), noun, &format!("{noun}s"));
+    let (listed, left_out) = bounded(ids, None, expand);
     let mut listed: Vec<String> = listed
         .into_iter()
-        .map(|id| match names.get(id) {
-            Some(name) if !name.is_empty() => name.clone(),
-            Some(_) => id.clone(),
+        .map(|id| match held.get(id) {
+            Some(said) => said.clone(),
             None => format!("{id} (unknown)"),
         })
         .collect();
     if left_out > 0 {
         listed.push(format!("and {left_out} more"));
     }
-    format!(
-        "{} ({})",
-        plural(ids.len(), noun, &format!("{noun}s")),
-        listed.join(", ")
-    )
+    format!("{count} listed ({})", listed.join(", "))
+}
+
+/// A listed tab by its name, and `Sales (and the 12 tabs in it)` where
+/// listing it covers others of `rows`, its league's tabs, by the
+/// planner's own rule ([`Selection::covers_tab`]).
+fn tab_said(tab: &TabRow, rows: &[TabRow]) -> String {
+    let alone = Selection::Ids(vec![tab.id.clone()]);
+    let within = rows
+        .iter()
+        .filter(|t| t.id != tab.id && alone.covers_tab(&t.id, t.parent.as_deref()))
+        .count();
+    let name = name_or_id(tab.name.clone(), tab.id.clone());
+    match within {
+        0 => name,
+        n => format!("{name} (and the {} in it)", plural(n, "tab", "tabs")),
+    }
+}
+
+fn name_or_id(name: String, id: String) -> String {
+    if name.is_empty() { id } else { name }
 }
 
 /// The plan's facts line: how old each listing it reads was when it was

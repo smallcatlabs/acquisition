@@ -54,7 +54,7 @@ $ acq policy show
 # holds "held: pc Allflame (not named), Rehearsal (named), Standard (named), characters with no league; xbox Standard (no policy for xbox)"
 --- stdout
 sync policy, revision 1, updated <age> ago:
-  pc Rehearsal: 1 stash tab (r1) and no characters, when older than 1h
+  pc Rehearsal: 1 stash tab listed (r1) and no characters, when older than 1h
   pc Standard: every stash tab and no characters, when older than 1h
 {
   "version": 3,

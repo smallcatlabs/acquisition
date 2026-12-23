@@ -2,31 +2,37 @@
 pc Standard: every stash tab and every character, when older than 1h
 
 == two tabs by name, one with no name and one not on disk; no characters; a day
-pc Standard: 4 stash tabs (Maps, Currency, t3, gone (unknown)) and no characters, when older than 1d
+pc Standard: 4 stash tabs listed (Maps, Currency, t3, gone (unknown)) and no characters, when older than 1d
 
 == one tab, and an age that is neither
-pc Standard: 1 stash tab (Currency) and no characters, when older than 90m
+pc Standard: 1 stash tab listed (Currency) and no characters, when older than 90m
+
+== a folder, one of its tabs beside it, and a map tab
+pc Standard: 3 stash tabs listed (Sales (and the 2 tabs in it), Rings, Atlas (and the 1 tab in it)) and no characters, when older than 1h
+
+== ids listed twice
+pc Standard: 2 stash tabs listed (Maps, Currency) and 1 character listed (Ada), when older than 1h
 
 == characters by name, one of them in another league; no tabs
-pc Standard: no stash tabs and 2 characters (Ada, c2 (unknown)), when older than 1h
+pc Standard: no stash tabs and 2 characters listed (Ada, c2 (unknown)), when older than 1h
 
 == a character's name where its id belongs, and one the listing gave no league
-pc Standard: no stash tabs and 2 characters (Ada (unknown), Cy), when older than 1h
+pc Standard: no stash tabs and 2 characters listed (Ada (unknown), Cy), when older than 1h
 
 == the same tab id in a league that does not hold it
-pc Keepers: 1 stash tab (t1 (unknown)) and 1 character (Ben), when older than 1h
+pc Keepers: 1 stash tab listed (t1 (unknown)) and 1 character listed (Ben), when older than 1h
 
 == eleven tabs listed
-pc Standard: 11 stash tabs (x01 (unknown), x02 (unknown), x03 (unknown), x04 (unknown), x05 (unknown), x06 (unknown), x07 (unknown), x08 (unknown), x09 (unknown), x10 (unknown), and 1 more) and no characters, when older than 1h
+pc Standard: 11 stash tabs listed (x01 (unknown), x02 (unknown), x03 (unknown), x04 (unknown), x05 (unknown), x06 (unknown), x07 (unknown), x08 (unknown), x09 (unknown), x10 (unknown), and 1 more) and no characters, when older than 1h
 
 == eleven tabs listed, under `expand`
-pc Standard: 11 stash tabs (x01 (unknown), x02 (unknown), x03 (unknown), x04 (unknown), x05 (unknown), x06 (unknown), x07 (unknown), x08 (unknown), x09 (unknown), x10 (unknown), x11 (unknown)) and no characters, when older than 1h
+pc Standard: 11 stash tabs listed (x01 (unknown), x02 (unknown), x03 (unknown), x04 (unknown), x05 (unknown), x06 (unknown), x07 (unknown), x08 (unknown), x09 (unknown), x10 (unknown), x11 (unknown)) and no characters, when older than 1h
 
 == eleven characters listed
-pc Standard: no stash tabs and 11 characters (x01 (unknown), x02 (unknown), x03 (unknown), x04 (unknown), x05 (unknown), x06 (unknown), x07 (unknown), x08 (unknown), x09 (unknown), x10 (unknown), and 1 more), when older than 1h
+pc Standard: no stash tabs and 11 characters listed (x01 (unknown), x02 (unknown), x03 (unknown), x04 (unknown), x05 (unknown), x06 (unknown), x07 (unknown), x08 (unknown), x09 (unknown), x10 (unknown), and 1 more), when older than 1h
 
 == eleven characters listed, under `expand`
-pc Standard: no stash tabs and 11 characters (x01 (unknown), x02 (unknown), x03 (unknown), x04 (unknown), x05 (unknown), x06 (unknown), x07 (unknown), x08 (unknown), x09 (unknown), x10 (unknown), x11 (unknown)), when older than 1h
+pc Standard: no stash tabs and 11 characters listed (x01 (unknown), x02 (unknown), x03 (unknown), x04 (unknown), x05 (unknown), x06 (unknown), x07 (unknown), x08 (unknown), x09 (unknown), x10 (unknown), x11 (unknown)), when older than 1h
 
 == eleven leagues
 pc x01: every stash tab and every character, when older than 1h
@@ -72,5 +78,5 @@ no league named: nothing is kept fresh
 no league named: nothing is kept fresh
 
 == the two tabs, the facts unreadable
-pc Standard: 4 stash tabs (t2 (unknown), t1 (unknown), t3 (unknown), gone (unknown)) and no characters, when older than 1d
+pc Standard: 4 stash tabs listed (t2 (unknown), t1 (unknown), t3 (unknown), gone (unknown)) and no characters, when older than 1d
 
