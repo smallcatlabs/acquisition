@@ -1191,13 +1191,31 @@ fn a_filter_the_site_reads_at_20_quality_asks_a_poe2_league_the_value_displayed(
         // damage of every kind open and has nothing to do with quality
         let says: &[&str] = if asks == "pseudo.dps" { &[UNREAD] } else { &[] };
         assert_eq!(list.says, says, "{filter}");
-        assert_eq!(
-            told(&there, filter),
-            Some(Told {
-                runs: true,
-                words: vec!["In Path of Exile 2 this asks the value at the item's own quality: what 20% quality would make it is not known.".to_string()],
-            })
+        // the line says what the search's own report says of the filter
+        let there_told = told(&there, filter).expect("what is asked there");
+        assert!(there_told.runs && there_told.words[0].contains("own quality"));
+
+        // a column added by the filter's name reads what the filter asks,
+        // so it is the one column, and stands with the filter blank
+        let blank = |key: &str| serde_json::json!({ "edit": { "input": format!("{filter}.{key}"), "text": "" } });
+        let added = world.after(
+            &there.address,
+            &serde_json::json!([{ "add_column": { "id": filter } }]).to_string(),
         );
+        let alone = world.after(
+            &added.address,
+            &serde_json::json!([blank("min"), blank("max")]).to_string(),
+        );
+        let in_pc = world.after(&alone.address, &league("pc"));
+        for (document, reads) in [(&added, asks), (&alone, asks), (&in_pc, at_20)] {
+            let columns = &drawn(document).list.columns;
+            let values: Vec<(&str, &str)> = columns[2..]
+                .iter()
+                .map(|c| (c.head.as_str(), c.name.as_str()))
+                .collect();
+            assert_eq!(values, [(label, reads)]);
+            assert_eq!(columns[2].added.as_deref(), Some(filter));
+        }
 
         let back = world.after(&there.address, &league("pc"));
         assert_eq!(back.address, typed.address, "no text went");

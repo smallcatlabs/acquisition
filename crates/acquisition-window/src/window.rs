@@ -27,8 +27,9 @@ use crate::stats;
 type CountedKey = (Basis, (Basis, League), String);
 
 /// The key of a list's values: the corpus's basis, the counted places'
-/// key, the order's value and the ids of the columns a person added.
-type ValuesKey = (Basis, CountedKey, Option<String>, Vec<String>);
+/// key, the order's value and the ids and values of the columns a person
+/// added.
+type ValuesKey = (Basis, CountedKey, Option<String>, Vec<(String, String)>);
 
 /// A resident window over one account's store. It holds the four things
 /// C206 lets a window keep and the leagues the store holds, and nothing
@@ -324,8 +325,9 @@ impl Lists<'_> {
             .counted
             .of((corpus.as_ref(), listing, &meant), Counted::of)?;
         let search = state.search();
+        let added = search.columns().in_realm(&league.realm);
         let values = self.values.of(
-            (corpus.as_ref(), counted, search.order(), search.columns()),
+            (corpus.as_ref(), counted, search.order(), &added),
             Values::of,
         )?;
         Ok(Some(Listed {

@@ -17,7 +17,10 @@
 //! list, each it lacks; where that passes [`VALUES`], the query's own
 //! values are cut from their end and the order's value and the added
 //! kept (a person's own choice outlasts what the query happens to
-//! compare). An added value the list is ordered by stands at its place
+//! compare). A filter's entry reads what the filter compares in the
+//! realm of the league shown (`Added::in_realm`), so a column and the
+//! filter it is named for are one value in every league. An added value
+//! the list is ordered by stands at its place
 //! among the added, and the default list is asked without that order: a
 //! click on its head moves no column.
 //!
@@ -169,6 +172,21 @@ impl Added {
         self.columns.len() != before
     }
 
+    /// The columns as `realm` reads them: a site filter's reads the value
+    /// the filter compares there, and any other the one it reads anywhere.
+    /// A field's entry has its filter's key for an id, and no stat's id
+    /// names a filter.
+    pub(crate) fn in_realm(&self, realm: &str) -> Added {
+        let realm = Realm::One(realm.to_string());
+        let columns = self.columns.iter().cloned().map(|column| Column {
+            value: value_in(Valued::Field(&column.id), &realm).unwrap_or(column.value),
+            ..column
+        });
+        Added {
+            columns: columns.collect(),
+        }
+    }
+
     /// The columns an address names, by their ids in order, each added as
     /// [`Added::add`] adds it: an id the listing lacks is dropped, and of
     /// two that read one value the first is kept.
@@ -192,13 +210,15 @@ pub(crate) fn text_of(entry: &ValueEntry) -> String {
         .clone()
 }
 
-/// Added columns are their ids: what each reads and is headed by is the
-/// build's listing's.
+/// Added columns are their ids and what each reads, which is the realm's
+/// too (`Added::in_realm`); what each is headed by is the build's
+/// listing's.
 impl Source for &Added {
-    type Key = Vec<String>;
+    type Key = Vec<(String, String)>;
 
-    fn key(&self) -> Vec<String> {
-        self.ids()
+    fn key(&self) -> Vec<(String, String)> {
+        let of = |c: &Column| (c.id.clone(), c.value.clone());
+        self.columns.iter().map(of).collect()
     }
 }
 
@@ -386,7 +406,7 @@ fn labels(realm: &str) -> HashMap<String, String> {
 /// that removes it where a person added it.
 pub fn heads(values: &Values, search: &Search, realm: &str) -> Vec<ColumnHead> {
     let order = search.order();
-    let added = search.columns();
+    let added = &search.columns().in_realm(realm);
     let lines = stat_lines(search);
     let ordered = |key: &str| {
         (order.sort() == Some(key)).then_some(if order.desc() {

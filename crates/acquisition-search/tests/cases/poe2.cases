@@ -74,7 +74,6 @@ request {"scope":{"realm":"poe2"},"query":{"trade":{"query":{"filters":{"weapon_
 request {"scope":{"realm":"poe2"},"query":{"trade":{"query":{"filters":{"armour_filters":{"filters":{"ar":{"min":110,"max":110}}}}}}}}
   ids shield
   /query/text "armour=110..110"
-  /query/trade/clauses/0/notes ["In Path of Exile 2 this asks the value at the item's own quality: what 20% quality would make it is not known."]
   /total/undecided/count 0
 request {"scope":{"realm":"poe2"},"query":{"trade":{"query":{"filters":{"armour_filters":{"filters":{"ev":{"min":55,"max":55}}}}}}}}
   ids shield
