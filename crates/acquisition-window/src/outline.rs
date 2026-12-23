@@ -96,6 +96,9 @@ pub struct Counted {
     key: (Basis, (Basis, League), String),
     spots: Vec<Spot>,
     items: usize,
+    /// Whether a fetch has filled any tab, page or character of the
+    /// league, listed under the query or not.
+    filled: bool,
     /// Every place of the league as a scope names it, listed under the
     /// query or not: what the list of values is asked over
     /// ([`crate::columns::Values::of`]).
@@ -199,6 +202,11 @@ fn scope_place(place: &Place) -> Option<ScopePlace> {
     })
 }
 
+/// Whether a fetch has filled `place` or one it holds.
+fn filled(place: &Place) -> bool {
+    place.fetched_at().is_some() || place.places.iter().any(filled)
+}
+
 impl Counted {
     /// The places of `listing` counted under `meant` over `corpus`: the
     /// league's two places documents asked that query
@@ -230,6 +238,7 @@ impl Counted {
             })
             .collect();
         Ok(Counted {
+            filled: places.iter().flatten().any(filled),
             key: (corpus, listing, meant).key(),
             items: spots.iter().map(|spot| spot.all).sum(),
             spots,
@@ -245,6 +254,12 @@ impl Counted {
     /// Every item counted: the top places' sum.
     pub fn items(&self) -> usize {
         self.items
+    }
+
+    /// Whether a fetch has filled anything of the league, whatever the
+    /// query.
+    pub fn filled(&self) -> bool {
+        self.filled
     }
 
     /// The query counted under, as the search prints it.
@@ -655,6 +670,7 @@ mod tests {
             name: "Standard".to_string(),
         };
         Counted {
+            filled: true,
             key: (basis.clone(), (basis, league), String::new()),
             items: spots.iter().map(|s| s.all).sum(),
             every: spots.iter().flat_map(Spot::scope).collect(),

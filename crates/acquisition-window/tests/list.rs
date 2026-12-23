@@ -890,10 +890,11 @@ const UNREAD: &str = "1 item could not be checked against this search, so this l
 /// C93, as a player meets it: an item the search could not decide is no
 /// item that does not match. A list says how many it leaves out so and
 /// why, whether it holds others or none, in its own league alone, and
-/// that no item matches only where every item was decided.
+/// that no item matches only where every item was decided. A league whose
+/// tabs are listed and none fetched is said as that, not as no match.
 #[test]
 fn c93_a_list_says_how_many_items_its_search_could_not_decide_and_why() {
-    use acquisition_window::window::NO_MATCH;
+    use acquisition_window::window::{NO_MATCH, NOT_UPDATED};
     const POE2: &str = "2 items could not be checked against this search, so this list leaves them out: Acquisition has no Path of Exile 2 data for what the search asks.";
     const NEW_BASE: &str = "1 item could not be checked against this search, so this list leaves it out: Acquisition's game data does not hold the base type.";
     const SITE: &str = "1 item could not be checked against this search, so this list leaves it out: what is known of the item and of the trade site does not settle whether the site shows it.";
@@ -902,8 +903,17 @@ fn c93_a_list_says_how_many_items_its_search_could_not_decide_and_why() {
     let category = serde_json::json!({ "edit": { "input": "type_filters.category.option", "text": "weapon" } });
     let life = |least: u32| format!(r##"line("# to maximum Life" arg1>={least})"##);
     // and on pc a ring of a base the class table lacks, as a new league's,
-    // and in the public tab a stack of cards alone
+    // and in the public tab a stack of cards alone; and a league whose
+    // one tab is listed alone
     let mut world = crate::world::world_with(vec![
+        seeded::Response {
+            endpoint: acquisition_store::Endpoint::Stashes {
+                realm: seeded::PC.into(),
+                league: "Listed".into(),
+            },
+            body: serde_json::json!({ "stashes": [{ "id": "l1", "name": "Listed", "type": "PremiumStash", "index": 0 }] }),
+            age: 0,
+        },
         seeded::Response {
             endpoint: acquisition_store::Endpoint::Stash {
                 realm: seeded::PC.into(),
@@ -968,6 +978,7 @@ fn c93_a_list_says_how_many_items_its_search_could_not_decide_and_why() {
         ("pc", "Standard", query(&life(90)), 2, vec![UNREAD]),
         ("pc", "Standard", query(&life(600)), 0, vec![UNREAD]),
         ("pc", "Hardcore", query(&life(90)), 0, vec![NO_MATCH]),
+        ("pc", "Listed", query("rarity=rare"), 0, vec![NOT_UPDATED]),
         // a rule the trade site's own evidence leaves open
         ("pc", "Standard", query("site=search"), 0, vec![SITE]),
         // and two of them at once, two reasons to a player

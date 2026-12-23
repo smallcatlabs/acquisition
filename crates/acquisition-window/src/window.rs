@@ -215,7 +215,12 @@ impl Window {
             }),
             (Some(_), Ok(_), Some(listed)) => {
                 let mut drawn = listed.drawn(ask.rows, reveal, now)?;
-                drawn.says = says(&drawn_form, drawn.items, listed.values.undecided());
+                drawn.says = says(
+                    &drawn_form,
+                    drawn.items,
+                    listed.counted.filled(),
+                    listed.values.undecided(),
+                );
                 Body::Drawn(Box::new(drawn))
             }
             (Some(_), Ok(_), None) => Body::Choose,
@@ -641,9 +646,10 @@ fn choices(held: &[League], shown: Option<&League>) -> Vec<LeagueChoice> {
 /// stat of one whose group runs, that the search does not run it, by the
 /// label the form draws it under and with what it is told; then what the
 /// search left undecided (`undecided`), or, where it decided every item
-/// and the list holds none (`items`), that no item matches: absent and
-/// undecided are never one word (C93).
-fn says(drawn: &[FormGroup], items: usize, undecided: Option<&str>) -> Vec<String> {
+/// and the list holds none (`items`), that no item matches, or, where
+/// nothing of the league is filled yet (`filled`), that: absent, undecided
+/// and not fetched are never one word (C93).
+fn says(drawn: &[FormGroup], items: usize, filled: bool, undecided: Option<&str>) -> Vec<String> {
     let not_run = |label: &str, told: &Told| {
         let words = told.words.join(" ");
         match words.is_empty() {
@@ -684,6 +690,7 @@ fn says(drawn: &[FormGroup], items: usize, undecided: Option<&str>) -> Vec<Strin
     }
     match undecided {
         Some(undecided) => says.push(undecided.to_string()),
+        None if items == 0 && !filled => says.push(NOT_UPDATED.to_string()),
         None if items == 0 => says.push(NO_MATCH.to_string()),
         None => {}
     }
@@ -718,6 +725,10 @@ pub(crate) fn undecided_says(total: &Total) -> Option<String> {
         },
     )
 }
+
+/// What a list says where no tab and no character of its league is filled:
+/// there is nothing yet for a search to match.
+pub const NOT_UPDATED: &str = "No tab or character of this league has been updated yet.";
 
 /// What a list that holds no item says, where its search decided every
 /// one.

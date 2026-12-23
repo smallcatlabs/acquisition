@@ -321,7 +321,9 @@ main {
 .row.place .mark { width: 1em; }
 .row.place .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .row.place .count { color: var(--dim); font-weight: normal; }
-.row.place.never .name { color: var(--dim); }
+/* its words beside its name, in view however narrow the list is */
+.row.place.never .name { flex: 0 1 auto; color: var(--dim); }
+.row.place.never .count { margin-left: 8px; font-style: italic; }
 .row.picked { background: var(--pick); }
 .refused #body { opacity: 0.45; }
 .row.item[data-rarity="Magic"] .cell:first-child { color: #3b5bdb; }

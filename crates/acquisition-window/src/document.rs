@@ -261,7 +261,8 @@ pub struct Drawn {
     /// and is not run, by the label the form draws it under and with what
     /// it is told, so a list drawn without it says so; then how many items
     /// the search could not decide and why, or, where it decided every one
-    /// and the list holds none, that no item matches.
+    /// and the list holds none, that no item matches, or that nothing of
+    /// the league has been updated yet.
     /// Empty for a list that is the whole answer and holds an item.
     pub says: Vec<String>,
     pub list: List,

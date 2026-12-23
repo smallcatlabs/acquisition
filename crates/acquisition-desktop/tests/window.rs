@@ -140,8 +140,12 @@ fn answered(desk: &Desktop, address: &str, first: u64, count: u64) -> Vec<Value>
         .iter()
         .map(|row| match (&row["head"], &row["item"]) {
             (head, Value::Null) => {
+                let count = match head["never_fetched"] == true {
+                    true => "not updated yet".to_string(),
+                    false => head["count"].to_string(),
+                };
                 json!({ "row": head["row"], "place": head["place"], "name": head["name"],
-                                           "count": head["count"].to_string() })
+                                           "count": count })
             }
             (_, item) => json!({ "row": item["row"], "id": item["id"], "cells": item["cells"] }),
         })

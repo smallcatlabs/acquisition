@@ -531,7 +531,7 @@ const Drawer = (() => {
       if (head.never_fetched) el.classList.add('never');
       const mark = head.open === true ? '▾' : head.open === false ? '▸' : '';
       el.append(make('span', 'mark', mark), make('span', 'name', head.name),
-        make('span', 'count', String(head.count)));
+        make('span', 'count', head.never_fetched ? 'not updated yet' : String(head.count)));
     } else {
       const item = drawn.item;
       el.className = 'row item';
