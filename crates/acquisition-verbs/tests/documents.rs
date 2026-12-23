@@ -2906,6 +2906,7 @@ fn a_sync_policy_is_said_in_words_a_line_a_league() {
             &json!({ "characters": [
                 { "id": "c1", "name": "Ada", "league": "Standard" },
                 { "id": "c2", "name": "Ben", "league": "Keepers" },
+                { "id": "c3", "name": "Cy" },
             ] }),
             10,
         )
@@ -2919,7 +2920,7 @@ fn a_sync_policy_is_said_in_words_a_line_a_league() {
     let standard = |entry: Value| json!({ "pc": { "leagues": { "Standard": entry } } });
     let bounded = [false];
     let both = [false, true];
-    let cases: [(&str, Value, &[bool]); 13] = [
+    let cases: [(&str, Value, &[bool]); 14] = [
         (
             "every tab and every character, an hour",
             standard(all.clone()),
@@ -2938,6 +2939,11 @@ fn a_sync_policy_is_said_in_words_a_line_a_league() {
         (
             "characters by name, one of them in another league; no tabs",
             standard(json!({ "characters": ["c1", "c2"], "max_age_seconds": 3600 })),
+            &bounded,
+        ),
+        (
+            "a character's name where its id belongs, and one the listing gave no league",
+            standard(json!({ "characters": ["Ada", "c3"], "max_age_seconds": 3600 })),
             &bounded,
         ),
         (

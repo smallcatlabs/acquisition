@@ -105,7 +105,8 @@ fn policy_window(seconds: u32) -> String {
 /// which stash tabs, which characters, and the age past which a refresh
 /// fetches them again. A facet the entry leaves out is said, since it is
 /// what the policy never fetches. `facts` names the listed tabs and characters;
-/// where there are none to read, each is said as its id. Ten leagues a
+/// one they do not hold, or cannot be read for, is said as its id and
+/// `unknown`, a plan's word for it ([`render_skips`]). Ten leagues a
 /// realm and ten names a list, the rest counted; every one under `expand`
 /// (C53).
 pub fn policy_said(policy: &SyncPolicy, facts: Option<&Store>, expand: bool) -> Vec<String> {
@@ -118,8 +119,12 @@ pub fn policy_said(policy: &SyncPolicy, facts: Option<&Store>, expand: bool) -> 
                 Some(rows.into_iter().map(|t| (t.id, t.name)).collect())
             });
             let characters = selection_said(&entry.characters, "character", expand, || {
-                let rows = facts?.characters(Some(realm.as_str()), Some(league)).ok()?;
-                Some(rows.into_iter().map(|c| (c.id, c.name)).collect())
+                let rows = facts?.characters(Some(realm.as_str()), None).ok()?;
+                // one the listing gave no league is known in each, as to a plan
+                let here = rows
+                    .into_iter()
+                    .filter(|c| c.league.as_ref().is_none_or(|l| l == league));
+                Some(here.map(|c| (c.id, c.name)).collect())
             });
             lines.push(format!(
                 "{}: {tabs} and {characters}, when older than {}",
@@ -143,7 +148,9 @@ pub fn policy_said(policy: &SyncPolicy, facts: Option<&Store>, expand: bool) -> 
 
 /// One facet of a league's entry: `every stash tab`, `no characters`, or
 /// `2 stash tabs (Currency, Maps)`, each by the name `names` holds for its
-/// id in that league, or by the id where it holds none.
+/// id in that league, by the id where that name is empty, and as
+/// `nope (unknown)` where it holds none: a name typed where an id belongs
+/// must not read as a tab or a character found.
 fn selection_said(
     selection: &Option<Selection>,
     noun: &str,
@@ -159,8 +166,11 @@ fn selection_said(
     let (listed, left_out) = bounded(ids.iter().collect(), None, expand);
     let mut listed: Vec<String> = listed
         .into_iter()
-        .map(|id| names.get(id).filter(|name| !name.is_empty()).unwrap_or(id))
-        .cloned()
+        .map(|id| match names.get(id) {
+            Some(name) if !name.is_empty() => name.clone(),
+            Some(_) => id.clone(),
+            None => format!("{id} (unknown)"),
+        })
         .collect();
     if left_out > 0 {
         listed.push(format!("and {left_out} more"));
