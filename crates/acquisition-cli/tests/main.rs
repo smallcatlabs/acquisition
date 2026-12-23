@@ -20,6 +20,7 @@ mod login_guard;
 mod new_league;
 mod no_ids;
 mod normaliser;
+mod offered;
 mod persisted_queue;
 mod plan_json;
 mod price_json;

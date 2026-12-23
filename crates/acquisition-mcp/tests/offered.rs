@@ -1,0 +1,122 @@
+//! C238 (a next step has one home) over MCP: what each tool's answer
+//! offers next, and every offer sent back as printed. The CLI's table of
+//! the same answers is `acquisition-cli/tests/offered.rs`; this one holds
+//! that the server's spelling of a way is arguments a tool takes.
+
+use crate::harness;
+
+use harness::seeded::{ALICE, SAVED_ID, Seeded};
+use harness::{Mcp, scratch};
+use serde_json::{Value, json};
+
+/// The tools an answer's offers and its receipt's `undo` or `clear` name,
+/// each sent back: answered, or, for one that talks to a daemon where none
+/// may start, refused for that alone.
+fn sent_back(mcp: &mut Mcp, tool: &str, args: &Value) -> Vec<String> {
+    let result = mcp.result(tool, args.clone());
+    let document = harness::document(&result);
+    assert_ne!(result["isError"], json!(true), "{tool} {args}: {document}");
+    let receipt = document.get("undo").or(document.get("clear"));
+    let offers = document["offers"].as_array().into_iter().flatten();
+    let mut named = Vec::new();
+    for offer in offers.chain(receipt) {
+        let to = offer["tool"].as_str().unwrap_or(tool);
+        let said = offer["request"].clone();
+        let (answer, _) = mcp.exchange("tools/call", json!({ "name": to, "arguments": said }));
+        let words = answer.to_string();
+        let refused = answer.get("error").is_some() || answer["result"]["isError"] == json!(true);
+        assert!(
+            !refused || (to == "submit_job" && words.contains("ACQ_NO_SPAWN")),
+            "{tool} {args}: {offer} is refused: {words}"
+        );
+        named.push(to.to_string());
+    }
+    named
+}
+
+#[test]
+fn c238_every_offer_an_answer_makes_is_taken_as_printed() {
+    let scratch = scratch("offered");
+    Seeded::owner()
+        .alone(ALICE)
+        .without_league_list()
+        .write(&scratch.0.join("store"), harness::now());
+    let mut mcp = Mcp::start(&scratch.0, &[("ACQ_NO_SPAWN", "1")]);
+    let place = |league: &str| json!({ "realm": "pc", "league": league });
+    let with = |league: &str, more: Value| {
+        let mut args = place(league);
+        for (key, value) in more.as_object().unwrap() {
+            args[key] = value.clone();
+        }
+        args
+    };
+    for (tool, args, offers) in [
+        ("tabs", place("Standard"), &["characters"][..]),
+        (
+            "tabs",
+            with("Standard", json!({ "never_fetched": true })),
+            &["characters"],
+        ),
+        ("tabs", place("Nowhere"), &["submit_job", "refresh_plan"]),
+        ("characters", place("Nowhere"), &["submit_job"]),
+        ("store_status", json!({}), &["submit_job"]),
+        ("leagues", json!({ "stored": true }), &["submit_job"]),
+        ("accounts", json!({}), &[]),
+        ("sync_policy", json!({}), &[]),
+        (
+            "price_status",
+            place("Standard"),
+            &["price_list", "price_list"],
+        ),
+        ("price_status", place("Settlers"), &["refresh_plan"]),
+        ("price_status", place("Hardcore"), &["price_list"]),
+        (
+            "price_list",
+            with("Standard", json!({ "limit": 1 })),
+            &["price_list"],
+        ),
+        ("price_list", place("Settlers"), &["price_status"]),
+        (
+            "price_show",
+            with("Standard", json!({ "target": "tab/pc/c1", "limit": 1 })),
+            &["price_show", "price_list"],
+        ),
+        ("shop_render", place("Standard"), &[]),
+        ("shop_render", place("Hardcore"), &["price_list"]),
+        (
+            "refresh_plan",
+            with("Standard", json!({ "max_requests": 1 })),
+            &[],
+        ),
+        ("saved_searches", json!({}), &[]),
+        ("list_jobs", json!({}), &[]),
+        ("daemon_status", json!({}), &[]),
+        (
+            "price_set",
+            json!({ "target": "item/i-noted", "type": "exact", "amount": "4", "currency": "chaos" }),
+            &["price_show", "price_clear"],
+        ),
+        (
+            "price_clear",
+            json!({ "target": "item/i-plain", "if_revision": 1 }),
+            &["price_set"],
+        ),
+        (
+            "set_sync_policy",
+            json!({ "value": { "version": 3, "realms": { "pc": { "leagues": { "Hardcore": { "tabs": "all", "max_age_seconds": 3600 } } } } }, "if_revision": 1, "replace": true }),
+            &["refresh_plan", "submit_job", "set_sync_policy"],
+        ),
+        (
+            "saved_search_set",
+            json!({ "id": SAVED_ID, "name": "Rings", "if_revision": 1 }),
+            &["search", "saved_search_set"],
+        ),
+        (
+            "saved_search_clear",
+            json!({ "id": SAVED_ID, "if_revision": 3 }),
+            &["saved_search_set"],
+        ),
+    ] {
+        assert_eq!(sent_back(&mut mcp, tool, &args), offers, "{tool} {args}");
+    }
+}

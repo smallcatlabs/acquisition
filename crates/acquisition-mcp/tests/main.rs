@@ -11,6 +11,7 @@ mod daemon_status;
 mod ggg_door;
 mod journey;
 mod mcp_reference;
+mod offered;
 mod persisted_queue;
 mod pricing_tools;
 mod provider_default;
