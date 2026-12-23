@@ -178,6 +178,10 @@ if out=$(bothy show "$(ids <<<@3)") && [[ $out == *'- **C3 — The store sends n
 n=$((n+1))
 if out=$(bothy show "$(ids <<<@2)") && [[ $out == *"$(ids <<<'Names: @1 (Every rule has one home.), @3 (retired: The store sends nothing.)')"* ]]; then echo "ok      show      an entry that names a retired id labels it"; else echo "MISSED  show      a retired id an entry names is not labelled:"; echo "$out"; bad=1; fi
 n=$((n+1))
+echo 'why kept as received (@2)' | ids >"$tmp/crates/acquisition-store/tests/rows.cases"
+if out=$(bothy show "$(ids <<<@2)") && [[ $out == *'Held in code'*'tests/rows.cases:1'* ]]; then echo "ok      show      a row that cites a ruling is among what holds it"; else echo "MISSED  show      a row that cites a ruling is not shown:"; echo "$out"; bad=1; fi
+rm "$tmp/crates/acquisition-store/tests/rows.cases"
+n=$((n+1))
 if out=$(bothy pack --path crates/acquisition-store/src/lib.rs) && [[ $out == *'- **C2 — Facts'* && $out != *'C3 —'* ]]; then echo "ok      pack      a retired line is no headline"; else echo "MISSED  pack      a retired line is printed:"; echo "$out"; bad=1; fi
 # Every file under a crate's src has an area. other.rs names none in its
 # doc, so it stands on the intro's naming its crate: it passes while the

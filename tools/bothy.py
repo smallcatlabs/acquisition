@@ -175,7 +175,7 @@ BASELINE = "decisions/shape-baseline.tsv"
 PIN_TICK = re.compile(r"`([^`]+)`")
 PIN_PATH = re.compile(r"/|\.(rs|sh|py|toml|yml|yaml|md|txt|tsv|json)$")
 SEARCHED = ("crates", "tools", ".github")
-CODE_EXT = (".rs", ".sh", ".py", ".sql", ".toml")
+CODE_EXT = (".rs", ".sh", ".py", ".sql", ".toml", ".cases", ".world")
 
 
 class Registry:
