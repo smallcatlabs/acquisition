@@ -315,9 +315,8 @@ impl Stood {
     fn realm_of(&self, name: &str) -> Result<String> {
         let held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
         let read = held.opened.read_place(None, Some(name));
-        let (realm, _) = read.with_context(|| {
-            format!("`--realm` beside `--league {name}` names the realm to open it in")
-        })?;
+        let (realm, _) =
+            read.context("`--realm` beside `--league` names the realm to open it in")?;
         Ok(realm.to_string())
     }
 
@@ -389,10 +388,10 @@ async fn run(args: Args) -> Result<()> {
     let league = match (&args.league, &args.realm, stood.get()) {
         (Some(name), Some(realm), _) => Some(league_named(realm, name)?),
         (Some(name), None, Some(stood)) => Some(league_named(&stood.realm_of(name)?, name)?),
-        (Some(name), None, None) => {
+        (Some(_), None, None) => {
             eprintln!(
                 "the window opens on Sign in, and then on the leagues to choose from: \
-                 `--realm` beside `--league {name}` opens it in that league"
+                 `--realm` beside `--league` opens it in that league"
             );
             None
         }

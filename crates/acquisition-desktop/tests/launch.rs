@@ -208,7 +208,7 @@ fn c235_a_league_named_alone_opens_in_the_realm_that_holds_it() {
         ),
         (
             nothing,
-            "`--realm` beside `--league Standard` names the realm to open it in: \
+            "`--realm` beside `--league` names the realm to open it in: \
              the store holds no league to read",
         ),
     ] {
