@@ -1,4 +1,4 @@
-# The property table — v1 (C114, C101, C106; decisions/trade.md).
+# The property table — v2 (C114, C101, C106; decisions/trade.md).
 #
 # Reference data: reviewed by hand, committed, shipped inside the binary
 # (`include_str!` in `src/properties.rs`), read-only, never in a store file,
@@ -27,7 +27,12 @@
 # item's own requirement, `Level {0} in {1}`, t48); `at_max`, on a
 # `percent` row, the value of an item displaying none whose `level` row
 # reads its value beside a mark — a gem at its maximum level displays no
-# experience, and the trade site reads it at 100 (u090). Four rows are as
+# experience, and the trade site reads it at 100 (u090). `poe2` is the
+# names the property has on a PoE2 item, read there in place of
+# `property`'s, each seen on a real body (N64). A row without it is known
+# of PoE1 alone: no PoE2 item displaying the property has been seen, so
+# what GGG calls it there is not known, and the field is undecided on
+# every PoE2 item. Four rows are as
 # wide as the site's filter reads them (the sitting of 2026-10-16,
 # tests/trade-oracle.toml): `area_level` a vessel's `Monster Level`
 # (t46), the heist skills a heist item's requirement (t48), `quality` the
@@ -52,6 +57,9 @@
 #                The `quality` and `attacks_per_second` rows are read by the
 #                search's own values (the q20 rows, the percentile, the
 #                damage fields), so the loader refuses a table without them.
+#                The rule is the PoE1 site's and nothing recorded says PoE2's
+#                quality works so: on a PoE2 item that displays the defence
+#                the field is undecided.
 #   tier         no property: the base type's ` (Tier N)`, the number N.
 #
 # One status (rule 8 of the crate, C93): an item that displays no such
@@ -79,7 +87,7 @@
 # nothing else; no property of the copy is displayed twice, and every value
 # a row reads is in the shape its row states.
 
-version = 1
+version = 2
 source = "GGG's displayed properties as the census's store copy holds them (2026-09-13, 22,623 pc items), named as displayed; the site's property bridge (S55, search/trade-query/data/grammar.json); the q20 rule S26, measured against search/pseudo-stats/data/captures.json and search/trade-query/data/fetch-census.json"
 
 # ---- weapons ------------------------------------------------------------
@@ -88,6 +96,7 @@ source = "GGG's displayed properties as the census's store copy holds them (2026
 name = "attacks_per_second"
 array = "properties"
 property = ["Attacks per Second"]
+poe2 = ["Attacks per Second"]
 reads = "number"
 definition = "a weapon's `Attacks per Second`, as displayed — local modifiers applied by the game"
 
@@ -95,6 +104,7 @@ definition = "a weapon's `Attacks per Second`, as displayed — local modifiers 
 name = "critical_strike_chance"
 array = "properties"
 property = ["Critical Strike Chance"]
+poe2 = ["Critical Hit Chance"]
 reads = "number"
 unit = "%"
 definition = "the displayed `Critical Strike Chance`, in percent: a weapon's, and a spell gem's, which the game displays under the same name"
@@ -105,6 +115,7 @@ definition = "the displayed `Critical Strike Chance`, in percent: a weapon's, an
 name = "chance_to_block"
 array = "properties"
 property = ["Chance to Block"]
+poe2 = ["Block chance"]
 reads = "number"
 unit = "%"
 whole = true
@@ -114,6 +125,7 @@ definition = "a shield's displayed `Chance to Block`, in percent"
 name = "armour.q20"
 array = "properties"
 property = ["Armour"]
+poe2 = ["Armour"]
 reads = "q20"
 definition = "the displayed `Armour` at 20 % quality, as the trade site's Armour filter states it: the display with the item's quality taken out and 20 % put in, rounded half up; at 20 % or more, or under `Quality does not increase Defences`, the display. Within one of the site's own figure, which works from the roll the display has rounded"
 
@@ -121,6 +133,7 @@ definition = "the displayed `Armour` at 20 % quality, as the trade site's Armour
 name = "evasion_rating.q20"
 array = "properties"
 property = ["Evasion Rating"]
+poe2 = ["Evasion Rating"]
 reads = "q20"
 definition = "the displayed `Evasion Rating` at 20 % quality, by `armour.q20`'s rule"
 
@@ -128,6 +141,7 @@ definition = "the displayed `Evasion Rating` at 20 % quality, by `armour.q20`'s 
 name = "energy_shield.q20"
 array = "properties"
 property = ["Energy Shield"]
+poe2 = ["Energy Shield"]
 reads = "q20"
 definition = "the displayed `Energy Shield` at 20 % quality, by `armour.q20`'s rule"
 
@@ -148,6 +162,7 @@ definition = "the displayed `Ward` at 20 % quality, by `armour.q20`'s rule"
 name = "armour"
 array = "properties"
 property = ["Armour"]
+poe2 = ["Armour"]
 reads = "number"
 whole = true
 definition = "the displayed `Armour`, as the item stands at its own quality; `armour.q20` is the trade site's reading at 20 %"
@@ -156,6 +171,7 @@ definition = "the displayed `Armour`, as the item stands at its own quality; `ar
 name = "evasion_rating"
 array = "properties"
 property = ["Evasion Rating"]
+poe2 = ["Evasion Rating"]
 reads = "number"
 whole = true
 definition = "the displayed `Evasion Rating`, as the item stands at its own quality; `evasion_rating.q20` is the trade site's reading at 20 %"
@@ -164,6 +180,7 @@ definition = "the displayed `Evasion Rating`, as the item stands at its own qual
 name = "energy_shield"
 array = "properties"
 property = ["Energy Shield"]
+poe2 = ["Energy Shield"]
 reads = "number"
 whole = true
 definition = "the displayed `Energy Shield`, as the item stands at its own quality; `energy_shield.q20` is the trade site's reading at 20 %"
@@ -182,6 +199,7 @@ definition = "the displayed `Ward`, as the item stands at its own quality; `ward
 name = "str"
 array = "requirements"
 property = ["Str", "Strength"]
+poe2 = ["Str", "Strength"]
 reads = "number"
 whole = true
 definition = "the Strength the item requires: its `Str` requirement, `Strength` on some items; an item with neither lacks it"
@@ -190,6 +208,7 @@ definition = "the Strength the item requires: its `Str` requirement, `Strength` 
 name = "dex"
 array = "requirements"
 property = ["Dex", "Dexterity"]
+poe2 = ["Dex", "Dexterity"]
 reads = "number"
 whole = true
 definition = "the Dexterity the item requires: its `Dex` requirement, `Dexterity` on some items"
@@ -198,6 +217,7 @@ definition = "the Dexterity the item requires: its `Dex` requirement, `Dexterity
 name = "int"
 array = "requirements"
 property = ["Int", "Intelligence"]
+poe2 = ["Int", "Intelligence"]
 reads = "number"
 whole = true
 definition = "the Intelligence the item requires: its `Int` requirement, `Intelligence` on some items"
@@ -468,16 +488,18 @@ property = [
     "Quality (Speed Modifiers)",
     "Quality (Suffix Modifiers)",
 ]
+poe2 = ["Quality"]
 reads = "number"
 plus = true
 unit = "%"
 whole = true
-definition = "the displayed `Quality`, in percent, and a catalysed ring's or amulet's, `Quality (Resistance Modifiers)` and its eleven kin, which the trade site's Quality reads too; a map's `Quality (Quantity)` and its kin are names of their own and not read"
+definition = "the displayed `Quality`, in percent, and a catalysed ring's or amulet's, `Quality (Resistance Modifiers)` and its eleven kin, which the trade site's Quality reads too; a map's `Quality (Quantity)` and its kin are names of their own and not read; in PoE2 `Quality` alone is read, and an item displaying a kind of it is undecided"
 
 [[field]]
 name = "level"
 array = "properties"
 property = ["Level"]
+poe2 = ["Level"]
 reads = "number"
 whole = true
 marks = [" (Max)"]

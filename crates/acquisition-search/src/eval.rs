@@ -384,7 +384,8 @@ fn unread_for(held: ItemRef<'_>, thing: Thing) -> Vec<Cow<'_, Unread>> {
                 | Part::TabPublic
                 | Part::Colour
                 | Part::Percentile(_)
-                | Part::Weight => false,
+                | Part::Weight
+                | Part::Poe2 => false,
             })
             .collect(),
         // the base, the bestiary line or the body unread leaves the class
@@ -689,7 +690,8 @@ fn leaves_lines_unread(unread: &Unread, group: &Group) -> bool {
         | Part::TabPublic
         | Part::Colour
         | Part::Percentile(_)
-        | Part::Weight => false,
+        | Part::Weight
+        | Part::Poe2 => false,
     }
 }
 
@@ -1914,6 +1916,7 @@ fn reason(unread: &Unread) -> Reason {
             Part::Colour => crate::category::COLOUR_UNREAD.to_string(),
             Part::Percentile(gap) => gap.unread().to_string(),
             Part::Weight => "a weighed sum's arithmetic".to_string(),
+            Part::Poe2 => "the value: not known for the realm".to_string(),
         },
         problem: unread.problem.clone(),
         hint: match &unread.part {
@@ -1924,6 +1927,7 @@ fn reason(unread: &Unread) -> Reason {
             Part::Colour => crate::category::COLOUR_HINT,
             Part::Percentile(gap) => gap.hint(),
             Part::Weight => WEIGHT_HINT,
+            Part::Poe2 => crate::properties::POE2_HINT,
             Part::TabPublic => crate::price::TAB_PUBLIC_HINT,
             _ => UNREAD_HINT,
         },

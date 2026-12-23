@@ -62,7 +62,7 @@
 # loader refuses one the build does not know (the C114 fields are named by
 # the displayed property, lowercased, spaces as
 # underscores, `.of` the denominator of a `#/#` value, `.q20` a defence at
-# 20 % quality: reference/properties-v1.toml). `lacked = "meets_maximum"`,
+# 20 % quality: reference/properties-v2.toml). `lacked = "meets_maximum"`,
 # on a row landing one field's `{bounds}` alone: an item lacking the field
 # meets a maximum, and a clause with a maximum and no minimum is
 # `(F<=max or -has:F)` — the site's requirement filters (u061).

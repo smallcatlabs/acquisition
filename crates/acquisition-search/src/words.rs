@@ -1024,9 +1024,8 @@ pub fn reason_to_a_player(reason: &crate::answer::Reason) -> &'static str {
         Part::Class(ClassGap::NoTableForRealm)
         | Part::Total(TotalGap::NoDefinitionForRealm)
         | Part::Percentile(PercentileGap::NoTableForRealm)
-        | Part::Site(SiteGap::Realm) => {
-            "Acquisition has no Path of Exile 2 data for what the search asks"
-        }
+        | Part::Site(SiteGap::Realm)
+        | Part::Poe2 => "Acquisition has no Path of Exile 2 data for what the search asks",
         Part::Body
         | Part::Field(_)
         | Part::Properties(_)

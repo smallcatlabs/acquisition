@@ -1,0 +1,77 @@
+# What a Path of Exile 2 item displays, read by the names GGG gives it there
+# (N64), and what nothing recorded says of that game, said and not guessed.
+
+case n64_a_poe2_critical_chance_and_a_block_chance_are_found_by_their_own_names
+why C93: absent is false only of an item that does not display the value, so one showing it under PoE2's name is found, and the rest lack it
+@ use poe2
+request {"scope":{"realm":"poe2"},"query":{"text":"critical_strike_chance>=5"}}
+  ids cold fire
+  /terms/0/lacked/count 4
+  /terms/0/undecided/count 0
+  /rows/id=cold/matched/0/shows/0/value {"name":"critical_strike_chance","value":5}
+request {"scope":{"realm":"poe2"},"query":{"text":"chance_to_block=26"}}
+  ids shield
+  /terms/0/lacked/count 5
+  /terms/0/undecided/count 0
+# the names the two games share
+request {"scope":{"realm":"poe2"},"query":{"text":"armour=110 str=21 quality=10"}}
+  ids shield
+  /total/undecided/count 0
+
+case n64_one_elements_damage_is_in_a_poe2_weapons_sums
+why the definition of `pseudo.dps`, every damage range the item displays: one element alone is displayed under its own name in PoE2, and is elemental damage
+@ use poe2
+request {"scope":{"realm":"poe2"},"query":{"text":"pseudo.dps>=1"},"view":{"rows":{"values":["pseudo.dps","pseudo.edps","pseudo.pdps"]}}}
+  ids cold fire lightning two
+  /terms/0/undecided/count 0
+request {"scope":{"realm":"poe2"},"query":{"text":"pseudo.dps=30 pseudo.edps=7.5 pseudo.pdps=22.5"}}
+  ids cold
+request {"scope":{"realm":"poe2"},"query":{"text":"pseudo.dps=24 pseudo.edps=24 -has:pseudo.pdps"}}
+  ids fire
+request {"scope":{"realm":"poe2"},"query":{"text":"pseudo.dps=10 pseudo.edps=10"}}
+  ids lightning
+request {"scope":{"realm":"poe2"},"query":{"text":"pseudo.dps=24 pseudo.edps=9 pseudo.pdps=15"}}
+  ids two
+
+case c93_a_value_at_20_quality_is_undecided_on_a_poe2_item_that_displays_it
+why C93: the rule was read from the PoE1 trade site, and nothing recorded says PoE2's quality counts so; an item that displays no such value still lacks it
+@ use poe2
+request {"scope":{"realm":"poe2"},"query":{"text":"armour.q20>=1"}}
+  /total/matched 0
+  /terms/0/undecided/count 1
+  /terms/0/lacked/count 5
+  /total/undecided_reasons/0/problem "`armour.q20` is not known for realm poe2: how quality counts was read from the PoE1 trade site alone; `armour` is the value at the item's own quality"
+request {"scope":{"realm":"poe2"},"query":{"text":"pseudo.dps_q20>=1"}}
+  /total/matched 0
+  /terms/0/undecided/count 4
+  /terms/0/lacked/count 2
+  /total/undecided_reasons/0/problem "`pseudo.dps_q20` is not known for realm poe2: how quality counts was read from the PoE1 trade site alone; `pseudo.dps` is the value at the item's own quality"
+request {"scope":{"realm":"poe2"},"query":{"text":"undecided(pseudo.pdps_q20)"}}
+  ids cold two
+
+case c93_a_property_no_poe2_item_was_seen_to_display_is_undecided_there
+why C93: what GGG calls it there is not known, so no item is said to lack it; and a kind of quality in words not seen is not said to be no quality
+@ use poe2
+request {"scope":{"realm":"poe2"},"query":{"text":"ward>=1"}}
+  /terms/0/undecided/count 6
+  /terms/0/lacked/count 0
+  /total/undecided_reasons/0/problem "`ward` is not known for realm poe2: no PoE2 item that displays it has been seen"
+request {"scope":{"realm":"poe2"},"query":{"text":"undecided(map_tier) undecided(experience)"}}
+  /total/matched 6
+request {"scope":{"realm":"poe2"},"query":{"text":"undecided(quality)"}}
+  ids ring
+# the same names in PoE1 are what they were: a chaos orb displays no ward, and lacks it
+@ stash pc/Standard/t1 tab t1 Gear
+@   orb chaos {}
+ask ward>=1
+  /terms/0/lacked/count 1
+  /terms/0/undecided/count 0
+
+case n64_describe_says_what_a_field_reads_in_each_game
+why a reader of `--describe` asks in either game: a name PoE2 has of its own is said, and so is a value it leaves undecided
+describe critical_strike_chance
+  /fields/0/what holds "in PoE2 displayed as `Critical Hit Chance`"
+describe ward
+  /fields/0/what holds "undecided in PoE2"
+describe armour.q20
+  /fields/0/what holds "undecided on a PoE2 item that displays it"

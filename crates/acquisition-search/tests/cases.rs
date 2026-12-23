@@ -13,7 +13,7 @@
 //! | `why <text>` | the rule it holds, with its ruling's id; the second line of every row |
 //! | `@ <a world's line>` | what the world holds, or what lands in it before the next question; one account's |
 //! | `ask <query>` | the query's answer over pc, every route asked |
-//! | `request <json>` | the request's answer over pc, as it is asked |
+//! | `request <json>` | the request's answer as it is asked, over the realm its scope names, or pc |
 //! | `follow <path>` | the answer to the request at that path of the question before |
 //! | `show <id>`, `show-body <id>`, `against <id> <query>`, `describe <word>` | the crate's own |
 //!
@@ -100,13 +100,16 @@ impl Held {
         }
         let store = &self.store;
         let intent = self.intent.as_ref().expect("a world before its questions");
-        let corpus = || load_with(store, intent, Some("pc"));
+        let over = |realm: &str| load_with(store, intent, Some(realm));
+        let corpus = || over("pc");
         match verb {
             "ask" => ask(&corpus(), rest).map(|a| as_json(&a)),
             "request" | "follow" => {
-                let request = serde_json::from_str(rest).expect("a request's JSON");
+                let request: Value = serde_json::from_str(rest).expect("a request's JSON");
+                let realm = request["scope"]["realm"].as_str().unwrap_or("pc");
+                let corpus = over(realm);
                 let request: Request = serde_json::from_value(request).expect("a request");
-                answered(&corpus(), &request).map(|a| as_json(&a))
+                answered(&corpus, &request).map(|a| as_json(&a))
             }
             "show" | "show-body" => {
                 acquisition_search::show(store, intent, rest, verb == "show-body").map(|s| json!(s))

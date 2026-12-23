@@ -28,7 +28,7 @@ use serde_json::{Value, json};
 fn c114_the_shipped_property_table_is_every_field_the_catalogue_names() {
     let t = properties::table().unwrap();
     assert_eq!(t.version(), PROPERTY_TABLE_VERSION);
-    assert_eq!(PROPERTY_TABLE_VERSION, 1);
+    assert_eq!(PROPERTY_TABLE_VERSION, 2);
     let names: Vec<&str> = t.fields().iter().map(|f| f.name()).collect();
     assert_eq!(names.len(), 44);
     assert_eq!(
@@ -48,7 +48,7 @@ fn c114_the_shipped_property_table_is_every_field_the_catalogue_names() {
             .unwrap_or_else(|| panic!("--describe fields lacks {name}"));
         assert_eq!(entry["kind"], "number", "{name}");
         let what = entry["what"].as_str().unwrap();
-        assert!(what.ends_with("(properties v1)"), "{name}: {what}");
+        assert!(what.ends_with("(properties v2)"), "{name}: {what}");
         assert_eq!(
             entry["examples"],
             json!([format!("{name}>=1"), format!("-has:{name}")]),
@@ -60,10 +60,10 @@ fn c114_the_shipped_property_table_is_every_field_the_catalogue_names() {
     assert_eq!(one["fields"][0]["name"], "armour.q20");
     // every basis cites the table
     let a = as_json(&ask(&load(&specs_store(&SPECS[0]), Some("pc")), "").unwrap());
-    assert_eq!(a["basis"]["properties"], 1);
+    assert_eq!(a["basis"]["properties"], 2);
 }
 
-const HEAD: &str = "version = 1\nsource = \"s\"\n";
+const HEAD: &str = "version = 2\nsource = \"s\"\n";
 
 fn row(name: &str, body: &str) -> String {
     format!("[[field]]\nname = \"{name}\"\n{body}\ndefinition = \"d\"\n")
@@ -85,14 +85,14 @@ fn c114_the_property_table_loader_refuses_what_a_reviewer_would() {
     // the shape of a good table, to break one part at a time
     assert!(PropertyTable::parse(&format!("{HEAD}{READ}{}", row("a", plain))).is_ok());
     assert_eq!(
-        refused(format!("version = 2\nsource = \"s\"\n{}", row("a", plain))),
+        refused(format!("version = 1\nsource = \"s\"\n{}", row("a", plain))),
         PropertyTableError::Version {
-            found: 2,
-            expected: 1
+            found: 1,
+            expected: 2
         }
     );
     assert_eq!(
-        refused(format!("version = 1\nsource = \" \"\n{}", row("a", plain))),
+        refused(format!("version = 2\nsource = \" \"\n{}", row("a", plain))),
         PropertyTableError::NoSource
     );
     assert_eq!(refused(HEAD.to_string()), PropertyTableError::NoField);
@@ -183,6 +183,10 @@ fn c114_the_property_table_loader_refuses_what_a_reviewer_would() {
         "names a unit, which only `number` reads",
     );
     shape(&format!("{plain}\nunit = \"\""), "names an empty unit");
+    shape(
+        &format!("{plain}\npoe2 = []"),
+        "names no property, or an empty one, for PoE2",
+    );
     shape(&format!("{plain}\nmarks = [\"\"]"), "names an empty mark");
     shape(
         &format!("{plain}\nselect = {{ value = 1, is = \" \" }}"),
@@ -277,9 +281,9 @@ fn c114_the_property_table_loader_refuses_what_a_reviewer_would() {
         PropertyTableError::NoDefinition(field("a"))
     );
     for broken in [
-        "version = 1\n",
+        "version = 2\n",
         "version = \"1\"\nsource = \"s\"\n",
-        "version = 1\nsource = \"s\"\n[[field]]\nname = \"a\"\n",
+        "version = 2\nsource = \"s\"\n[[field]]\nname = \"a\"\n",
         &format!("{HEAD}{}", row("a", &format!("{plain}\nextra = 1"))),
     ] {
         assert!(

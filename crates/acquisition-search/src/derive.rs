@@ -553,6 +553,11 @@ pub enum Part {
     /// only what asks that sum. Made where the sum is evaluated, never by
     /// the deriver.
     Weight,
+    /// A value nothing recorded gives a PoE2 item: a property whose name
+    /// there was never seen, or a rule read from PoE1 alone
+    /// (`properties.rs`): only what asks that value. Made where it is
+    /// read, never by the deriver.
+    Poe2,
 }
 
 /// What a slot word names on one occurrence.
@@ -1676,6 +1681,7 @@ impl Keep for Part {
                 gap.keep(w);
             }
             Part::TabPublic => w.byte(17),
+            Part::Poe2 => w.byte(18),
         }
     }
 
@@ -1699,6 +1705,7 @@ impl Keep for Part {
             15 => Part::Weight,
             16 => Part::Site(Keep::kept(r)?),
             17 => Part::TabPublic,
+            18 => Part::Poe2,
             _ => return None,
         })
     }

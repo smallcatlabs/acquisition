@@ -9,7 +9,7 @@
 //!
 //! # As built
 //!
-//! - **The table is `reference/properties-v1.toml`**, a reference table as
+//! - **The table is `reference/properties-v2.toml`**, a reference table as
 //!   the crate's doc states one ([`table`]); its header carries what a row
 //!   means, the one status, the q20 rule and what it was measured against,
 //!   and `--describe fields` prints each field with its definition and the
@@ -24,6 +24,12 @@
 //!   name given and none twice, no two rows reading one value the same
 //!   way, the rows the search's own values read by name (`quality`,
 //!   `attacks_per_second`), a definition.
+//! - **A name is a game's.** A row reads a PoE2 item by the names seen on
+//!   one (`poe2`), and any other by its own. What is not known of PoE2 is
+//!   undecided there and never lacked (C93): a row with no such name, on
+//!   every item; a q20 row, on an item displaying the defence, its rule
+//!   being the PoE1 site's; and a row's name with words in brackets after
+//!   it that no row holds (`Quality (…)`, a catalyst's kind).
 //! - **The q20 rule** (S26): the site's figure for a defence is the display
 //!   with the item's quality taken out and 20 % put in, and the display
 //!   itself at 20 % or more or under the enchant that drops quality —
@@ -71,11 +77,11 @@ use crate::derive::{Part, Unread};
 use crate::exact::{self, Exact, Ratio};
 
 /// The table this build ships, verbatim (the reviewed file).
-pub const PROPERTY_TABLE_TOML: &str = include_str!("../reference/properties-v1.toml");
+pub const PROPERTY_TABLE_TOML: &str = include_str!("../reference/properties-v2.toml");
 
 /// The table version this build expects and every basis cites; a file
 /// stamped otherwise is a build defect, not a runtime condition.
-pub const PROPERTY_TABLE_VERSION: u32 = 1;
+pub const PROPERTY_TABLE_VERSION: u32 = 2;
 
 /// The arrays a row may read: those the deriver keeps as properties.
 pub const ARRAYS: [&str; 3] = ["properties", "additionalProperties", "requirements"];
@@ -131,6 +137,7 @@ struct RowIn {
     select: Option<SelectIn>,
     also: Option<AlsoIn>,
     at_max: Option<u32>,
+    poe2: Option<Vec<String>>,
     reads: String,
     #[serde(default)]
     plus: bool,
@@ -196,6 +203,8 @@ pub struct Field {
     /// What an item displaying none reads where its gem is at its maximum
     /// level (`percent` rows alone).
     at_max: Option<u32>,
+    /// The property's names on a PoE2 item; none where none was seen.
+    poe2: Option<Vec<String>>,
     reads: Reads,
     plus: bool,
     unit: String,
@@ -236,12 +245,16 @@ impl Field {
         self.property.iter().any(|p| p.eq_ignore_ascii_case(name))
     }
 
-    /// The arrays the field reads, each with its names there: its own, and
-    /// the one it is also displayed in.
-    fn places(&self) -> Vec<(&str, &[String])> {
+    /// The arrays the field reads on an item of the realm, each with its
+    /// names there: its own, and the one it is also displayed in.
+    fn places(&self, realm: &str) -> Vec<(&str, &[String])> {
         let mut places: Vec<(&str, &[String])> = Vec::new();
+        let property = match &self.poe2 {
+            Some(names) if is_poe2(realm) => names,
+            _ => &self.property,
+        };
         if let Some(array) = &self.array {
-            places.push((array.as_str(), self.property.as_slice()));
+            places.push((array.as_str(), property.as_slice()));
         }
         if let Some((array, names)) = &self.also {
             places.push((array.as_str(), names.as_slice()));
@@ -470,6 +483,7 @@ impl PropertyTable {
                     || !row.property.is_empty()
                     || row.value.is_some()
                     || row.select.is_some()
+                    || row.poe2.is_some()
                 {
                     return Err(shape(&name, "reads the base and names a property"));
                 }
@@ -513,6 +527,13 @@ impl PropertyTable {
             }
             if row.marks.iter().any(|m| m.trim().is_empty()) {
                 return Err(shape(&name, "names an empty mark"));
+            }
+            if row
+                .poe2
+                .as_ref()
+                .is_some_and(|names| names.is_empty() || names.iter().any(|n| n.trim().is_empty()))
+            {
+                return Err(shape(&name, "names no property, or an empty one, for PoE2"));
             }
             let value = row.value;
             let select = match row.select {
@@ -587,8 +608,18 @@ impl PropertyTable {
             readings.push((name.clone(), reading));
             fields.push(Field {
                 what: format!(
-                    "{} (properties v{})",
+                    "{}{} (properties v{})",
                     row.definition.trim_end_matches('.'),
+                    match &row.poe2 {
+                        None => "; undecided in PoE2".to_string(),
+                        Some(_) if reads == Reads::Q20 => {
+                            "; undecided on a PoE2 item that displays it".to_string()
+                        }
+                        Some(names) if names.iter().any(|n| !row.property.contains(n)) => {
+                            format!("; in PoE2 displayed as `{}`", names.join("`, `"))
+                        }
+                        Some(_) => String::new(),
+                    },
                     file.version
                 ),
                 examples: [format!("{name}>=1"), format!("-has:{name}")],
@@ -599,6 +630,7 @@ impl PropertyTable {
                 select,
                 also,
                 at_max: row.at_max,
+                poe2: row.poe2,
                 reads,
                 plus: row.plus,
                 unit,
@@ -683,8 +715,45 @@ impl FieldRead<'_> {
     }
 }
 
+/// The realm whose items are Path of Exile 2's: every other is PoE1's.
+pub(crate) fn is_poe2(realm: &str) -> bool {
+    realm == "poe2"
+}
+
+/// Why a value is not known of a PoE2 item, whatever the item displays.
+pub(crate) fn unknown_in_poe2(value: &str, why: &str) -> Cow<'static, Unread> {
+    Cow::Owned(Unread {
+        part: Part::Poe2,
+        problem: format!("`{value}` is not known for realm poe2: {why}"),
+        line: None,
+        name: None,
+        socket: None,
+    })
+}
+
+/// [`unknown_in_poe2`] of a value at 20 % quality, with the value that is
+/// displayed.
+pub(crate) fn q20_in_poe2(value: &str, displayed: &str) -> Cow<'static, Unread> {
+    unknown_in_poe2(
+        value,
+        &format!(
+            "how quality counts was read from the PoE1 trade site alone; `{displayed}` is the value at the item's own quality"
+        ),
+    )
+}
+
+/// The hint on a value not known of PoE2.
+pub(crate) const POE2_HINT: &str =
+    "a refresh will not help: it needs a build that knows the value in PoE2";
+
 /// The one reading of a field on an item (the module doc).
 pub(crate) fn read<'a>(field: &Field, item: BodyRef<'a>) -> FieldRead<'a> {
+    if field.poe2.is_none() && is_poe2(item.realm()) {
+        return FieldRead::Unread(vec![unknown_in_poe2(
+            &field.name,
+            "no PoE2 item that displays it has been seen",
+        )]);
+    }
     match field.reads {
         Reads::Tier => tier(item),
         Reads::Q20 => q20(field, item),
@@ -863,7 +932,7 @@ fn found<'a>(
     field: &Field,
     item: BodyRef<'a>,
 ) -> Result<Option<PropRef<'a>>, Vec<Cow<'a, Unread>>> {
-    let places = field.places();
+    let places = field.places(item.realm());
     let mut unread: Vec<Cow<'a, Unread>> = Vec::new();
     for (array, names) in &places {
         for u in unread_under(item, array, &|name| {
@@ -877,6 +946,26 @@ fn found<'a>(
     }
     if !unread.is_empty() {
         return Err(unread);
+    }
+    // a name with words in brackets after it is a kind of the property (a
+    // catalyst's `Quality (…)`), and PoE2's kinds have not been seen
+    if is_poe2(item.realm()) {
+        let kind = |name: &str, known: &str| {
+            name.split_once(" (")
+                .is_some_and(|(head, _)| head.eq_ignore_ascii_case(known))
+        };
+        for (array, names) in &places {
+            if let Some(property) = item.properties_in(array).find(|p| {
+                p.array() == *array
+                    && names.iter().any(|n| kind(p.name(), n))
+                    && !names.iter().any(|n| n.eq_ignore_ascii_case(p.name()))
+            }) {
+                return Err(vec![problem(
+                    property,
+                    "a name the search does not know in PoE2",
+                )]);
+            }
+        }
     }
     let mut its: Vec<PropRef<'a>> = Vec::new();
     for property in places.iter().flat_map(|(array, names)| {
@@ -1011,6 +1100,12 @@ fn q20<'a>(field: &Field, item: BodyRef<'a>) -> FieldRead<'a> {
             Err(unread) => return FieldRead::Unread(vec![unread]),
         },
     };
+    if is_poe2(item.realm()) {
+        return FieldRead::Unread(vec![q20_in_poe2(
+            &field.name,
+            field.name.trim_end_matches(".q20"),
+        )]);
+    }
     // the quality and the enchant are asked only of an item displaying
     // the defence (rule 8)
     let quality = quality(item).map(|q| q.map_or((0, None), |(n, p)| (n, Some(p))));

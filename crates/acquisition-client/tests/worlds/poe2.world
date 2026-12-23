@@ -1,0 +1,40 @@
+# Path of Exile 2: one character's things, since GGG serves no PoE2 stash.
+# Each property is named and marked up as GGG's own bodies name it (N64),
+# but the two the comments call presumed or invented; the numbers are ours.
+use shapes
+login "Alice#1234" u-alice
+characters poe2
+  {"id":"w1","name":"Marauder","realm":"poe2","league":"Standard"}
+character poe2/Marauder {"id":"w1","name":"Marauder","realm":"poe2","league":"Standard","equipment":[],"skills":[],"jewels":[]}
+  # physical 15 and cold 5, the means, at 1.5 a second: 22.5 and 7.5
+  gear cold "Frost Maul" "Wooden Club" Rare {"realm":"poe2","properties":[
+    {"name":"[Mace|One Hand Mace]","values":[],"displayMode":0,"type":109},
+    {"name":"[Quality]","values":[["+10%",1]],"displayMode":0,"type":6},
+    {"name":"[Physical] Damage","values":[["10-20",1]],"displayMode":0,"type":9},
+    {"name":"[Cold] Damage","values":[["4-6",5]],"displayMode":0},
+    {"name":"[Critical|Critical Hit] Chance","values":[["5.00%",0]],"displayMode":0,"type":12},
+    {"name":"[Attack|Attacks] per Second","values":[["1.5",0]],"displayMode":0,"type":13}]}
+  # fire 12 at 2 a second, and no other damage: 24
+  gear fire "Ember Maul" "Wooden Club" Rare {"realm":"poe2","properties":[
+    {"name":"[Fire] Damage","values":[["10-14",4]],"displayMode":0},
+    {"name":"[Critical|Critical Hit] Chance","values":[["7.50%",0]],"displayMode":0,"type":12},
+    {"name":"[Attack|Attacks] per Second","values":[["2",0]],"displayMode":0,"type":13}]}
+  # presumed: no PoE2 item displaying lightning alone was seen. 10 at 1 a second
+  gear lightning "Storm Maul" "Wooden Club" Rare {"realm":"poe2","properties":[
+    {"name":"[Lightning] Damage","values":[["1-19",6]],"displayMode":0},
+    {"name":"[Attack|Attacks] per Second","values":[["1",0]],"displayMode":0,"type":13}]}
+  # physical 15, and two elements under one name, 4 and 5, at 1 a second: 15 and 9
+  gear two "Twin Maul" "Wooden Club" Rare {"realm":"poe2","properties":[
+    {"name":"[Physical] Damage","values":[["10-20",1]],"displayMode":0,"type":9},
+    {"name":"[ElementalDamage|Elemental] Damage","values":[["3-5",4],["1-9",6]],"displayMode":0,"type":10},
+    {"name":"[Attack|Attacks] per Second","values":[["1",0]],"displayMode":0,"type":13}]}
+  gear shield "Oak Wall" "Splintered Tower Shield" Rare {"realm":"poe2","properties":[
+    {"name":"[Shield|Tower Shield]","values":[],"displayMode":0,"type":109},
+    {"name":"[Quality]","values":[["+10%",1]],"displayMode":0,"type":6},
+    {"name":"[Block] chance","values":[["26%",0]],"displayMode":0,"type":15},
+    {"name":"[Armour]","values":[["110",1]],"displayMode":0,"type":16}],
+    "requirements":[{"name":"Level","values":[["12",0]],"displayMode":0},{"name":"[Strength|Str]","values":[["21",0]],"displayMode":1}]}
+  # invented: no PoE2 item with a catalyst's quality was seen, so its words are not known
+  gear ring "Dull Loop" "Iron Ring" Rare {"realm":"poe2","properties":[
+    {"name":"Ring","values":[],"displayMode":0,"type":109},
+    {"name":"[Quality] (Unheard Of Modifiers)","values":[["+20%",1]],"displayMode":0}]}

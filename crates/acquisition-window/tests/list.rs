@@ -942,6 +942,15 @@ fn c93_a_list_says_how_many_items_its_search_could_not_decide_and_why() {
             0,
             vec![POE2],
         ),
+        // a property no PoE2 item was seen to display, by the form's own
+        // filter
+        (
+            "poe2",
+            "Standard",
+            serde_json::json!({ "edit": { "input": "map_filters.area_level.min", "text": "1" } }),
+            0,
+            vec![POE2],
+        ),
         // decided there: a match, and none
         ("poe2", "Standard", query("rarity=rare"), 2, vec![]),
         (

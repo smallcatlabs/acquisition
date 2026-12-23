@@ -686,7 +686,8 @@ pub(crate) mod tests {
                 | Part::Percentile(_)
                 | Part::Weight
                 | Part::Site(_)
-                | Part::TabPublic => {}
+                | Part::TabPublic
+                | Part::Poe2 => {}
             }
         }
         let mut parts = vec![
@@ -704,6 +705,7 @@ pub(crate) mod tests {
             Part::TabPublic,
             Part::Colour,
             Part::Weight,
+            Part::Poe2,
         ];
         parts.extend(
             [

@@ -314,7 +314,8 @@ impl Owns for Part {
             | Part::TabPublic
             | Part::Colour
             | Part::Percentile(_)
-            | Part::Weight => 0,
+            | Part::Weight
+            | Part::Poe2 => 0,
         }
     }
 }

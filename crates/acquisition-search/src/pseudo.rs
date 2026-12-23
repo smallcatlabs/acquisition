@@ -52,7 +52,9 @@
 //!   (C93) — where a property the field reads is unread, or is displayed
 //!   as no number and no range, or its product needs more decimals than
 //!   the units hold (`exact::Exact::times`), the field is undecided with
-//!   that reason. An unread element of `properties` leaves a field open
+//!   that reason. The two at 20 % quality (`dps_q20`, `pdps_q20`) are
+//!   undecided on a PoE2 item that displays what they read, their rule
+//!   being the PoE1 site's (`properties.rs`). An unread element of `properties` leaves a field open
 //!   only when it may be one the field reads: its name unread, or one of
 //!   the field's (`derive::Unread::name`; rule 8 at the element's grain).
 //!   `has:` asks a computed value's presence, a derived field's or a
@@ -372,22 +374,22 @@ impl Derived {
     pub fn definition(self) -> String {
         match self {
             Derived::Dps => {
-                "damage per second: the attacks per second times the mean of every damage range the item displays — physical, each elemental, chaos — as `Physical Damage`, `Elemental Damage`, `Chaos Damage` and `Attacks per Second` show them, quality already applied by the game; an item with no attacks per second, or no damage range, lacks it".to_string()
+                "damage per second: the attacks per second times the mean of every damage range the item displays — physical, each elemental, chaos — as `Physical Damage`, `Elemental Damage`, `Chaos Damage` and `Attacks per Second` show them, and on a PoE2 item with one element `Fire Damage`, `Cold Damage` or `Lightning Damage`, quality already applied by the game; an item with no attacks per second, or no damage range, lacks it".to_string()
             }
             Derived::Pdps => {
                 "physical damage per second: the attacks per second times the mean of `Physical Damage`; an item lacking either property lacks it".to_string()
             }
             Derived::Edps => {
-                "elemental damage per second: the attacks per second times the mean of `Elemental Damage`, each of its ranges' means summed; an item lacking either property lacks it".to_string()
+                "elemental damage per second: the attacks per second times the mean of `Elemental Damage`, each of its ranges' means summed, or on a PoE2 item with one element of `Fire Damage`, `Cold Damage` or `Lightning Damage`; an item lacking either property lacks it".to_string()
             }
             Derived::Cdps => {
                 "chaos damage per second: the attacks per second times the mean of `Chaos Damage`, which quality does not raise; an item lacking either property lacks it".to_string()
             }
             Derived::DpsQ20 => {
-                "damage per second at 20 % quality, as the trade site's Damage per Second states it: `pseudo.dps` with the physical range as `pseudo.pdps_q20` reads it — elemental and chaos damage, which quality does not raise, as displayed".to_string()
+                "damage per second at 20 % quality, as the trade site's Damage per Second states it: `pseudo.dps` with the physical range as `pseudo.pdps_q20` reads it — elemental and chaos damage, which quality does not raise, as displayed; undecided on a PoE2 item that displays them".to_string()
             }
             Derived::PdpsQ20 => {
-                "physical damage per second at 20 % quality, as the trade site's Physical DPS states it: each end of `Physical Damage` with the item's quality taken out and 20 % put in — the display × 120 ÷ (100 + the quality), rounded half up, and the display at 20 % or more — its mean times the attacks per second; under the enchant `Quality does not increase Physical Damage`, the display. Not the site's own figure, which works from the roll the display has rounded: on the listings captured from it, the mean damage per hit has differed from the site's, rounded to the nearest half point, by one at most".to_string()
+                "physical damage per second at 20 % quality, as the trade site's Physical DPS states it: each end of `Physical Damage` with the item's quality taken out and 20 % put in — the display × 120 ÷ (100 + the quality), rounded half up, and the display at 20 % or more — its mean times the attacks per second; under the enchant `Quality does not increase Physical Damage`, the display. Not the site's own figure, which works from the roll the display has rounded: on the listings captured from it, the mean damage per hit has differed from the site's, rounded to the nearest half point, by one at most. Undecided on a PoE2 item that displays them, since the rule was read from the PoE1 site alone".to_string()
             }
             Derived::DefencePct => format!(
                 "{} Of the captured lines whose side the site's id names, each part holds on all: 442 of 442 explicit, 17 of 17 implicit on an eldritch item, 10 of 10 implicit on a synthesised item. {}",
@@ -1034,7 +1036,16 @@ fn least_of(
 /// The properties a derived field reads, by the name the game displays.
 const ATTACKS_PER_SECOND: &str = "Attacks per Second";
 const PHYSICAL: &str = "Physical Damage";
-const ELEMENTAL: &str = "Elemental Damage";
+/// Several elements under one name, as every PoE1 weapon displays its
+/// own. A PoE2 weapon with one element displays it under that element's
+/// name instead (N64): `Cold Damage` and `Fire Damage` were seen, and
+/// `Lightning Damage` is presumed from them.
+const ELEMENTAL: [&str; 4] = [
+    "Elemental Damage",
+    "Fire Damage",
+    "Cold Damage",
+    "Lightning Damage",
+];
 /// The enchant under which quality raises no physical damage, so the q20
 /// damage is the display.
 const NO_QUALITY: &str = "Quality does not increase Physical Damage";
@@ -1077,9 +1088,16 @@ fn derived_of(derived: Derived, held: ItemRef<'_>) -> Valued {
 fn damage(derived: Derived) -> &'static [&'static str] {
     match derived {
         Derived::Pdps | Derived::PdpsQ20 => &[PHYSICAL],
-        Derived::Edps => &[ELEMENTAL],
+        Derived::Edps => &ELEMENTAL,
         Derived::Cdps => &[CHAOS],
-        Derived::Dps | Derived::DpsQ20 => &[PHYSICAL, ELEMENTAL, CHAOS],
+        Derived::Dps | Derived::DpsQ20 => &[
+            PHYSICAL,
+            ELEMENTAL[0],
+            ELEMENTAL[1],
+            ELEMENTAL[2],
+            ELEMENTAL[3],
+            CHAOS,
+        ],
         Derived::DefencePct => &[],
     }
 }
@@ -1114,6 +1132,17 @@ fn inputs(derived: Derived, held: ItemRef<'_>) -> Result<Read<'_>, Inputs<'_>> {
     if matches!(speed, FieldRead::Lacked) || (damage.is_empty() && problems.is_empty()) {
         return Err(Inputs::Lacked);
     }
+    let q20 = matches!(derived, Derived::DpsQ20 | Derived::PdpsQ20);
+    if q20 && properties::is_poe2(item.realm()) {
+        let displayed = match derived {
+            Derived::PdpsQ20 => Derived::Pdps,
+            _ => Derived::Dps,
+        };
+        return Err(Inputs::Unread(vec![properties::q20_in_poe2(
+            &format!("pseudo.{}", derived.name()),
+            &format!("pseudo.{}", displayed.name()),
+        )]));
+    }
     let (speed, aps) = match speed {
         FieldRead::Value { value, shown, .. } => (Some(value), shown.first().copied()),
         FieldRead::Unread(unread) => {
@@ -1124,7 +1153,6 @@ fn inputs(derived: Derived, held: ItemRef<'_>) -> Result<Read<'_>, Inputs<'_>> {
     };
     // at 20 % quality, the physical range alone: the item's quality as
     // the `quality` row reads it (rule 10), none displayed none
-    let q20 = matches!(derived, Derived::DpsQ20 | Derived::PdpsQ20);
     let physical = |p: PropRef<'_>| p.name().eq_ignore_ascii_case(PHYSICAL);
     let mut quality_shown: Option<PropRef<'_>> = None;
     let quality: Option<i128> = if q20 && damage.iter().any(|p| physical(*p)) {

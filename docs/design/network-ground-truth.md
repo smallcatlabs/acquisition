@@ -1240,6 +1240,38 @@ a reader meets both shapes until each is fetched again. The array stays
 out of a comparison of two fetches (N36), so the change of shape alone
 is no change to an item.
 
+**N64. PoE2 displays some properties under other names than PoE1.**
+[OBSERVED — High for the names said to be seen, 156 `poe2` items of 8
+characters, none above level 33, fetched December 22, 2026; the rest as
+marked below; #643]
+
+- The critical chance is `[Critical|Critical Hit] Chance`, on 14 items, 4
+  of them weapons (PoE1: `Critical Strike Chance`).
+- A shield's block chance is `[Block] chance`, on 2 (PoE1: `Chance to
+  Block`).
+- A weapon with one element displays that element's own damage: `Cold
+  Damage` on 1 and `Fire Damage` on 1. One with two displays both ranges
+  under `Elemental Damage`, on 1, as a PoE1 weapon displays any number of
+  them. None of the store's 21,292 `pc` items has a property of either
+  name.
+- Shared with PoE1: `Attacks per Second` (4 weapons), `Physical Damage`,
+  `Armour`, `Evasion Rating` and `Energy Shield`, `Quality`, a gem's
+  `Level`, and the attributes an item requires.
+- Presumed and not seen: `Lightning Damage`, from its two siblings, and
+  `Chaos Damage`, from PoE1's. The C++ app reads the first
+  (`acquisition-qt@ff21bc4f`, `src/item.cpp`), which is no sight of it.
+- Not seen, so neither the name nor whether PoE2 has the property is
+  known: a ward, a waystone's or a tablet's properties, a relic's, a
+  catalyst's kind of quality, a gem's experience, and what PoE1's maps,
+  heists and sanctums display.
+
+How a PoE2 item's quality counts in the numbers it displays, and what
+PoE2's trade site makes of it, is not known either: the rule at 20 %
+quality was read from PoE1's site (`search/DIGEST.md`, S26).
+
+Consequence: a reader keyed on PoE1's names answers that an item lacks
+what it shows, or leaves its damage out of a sum.
+
 ## Open questions
 
 - **Q1. HEAD sanction verbatim. RESOLVED July 18, 2026** — Tom

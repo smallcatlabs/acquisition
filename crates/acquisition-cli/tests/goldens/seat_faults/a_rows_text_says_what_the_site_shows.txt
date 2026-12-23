@@ -16,7 +16,7 @@ rows    Loop Iron Ring · rare · Standard / Gear · x 0, y 0 · fetched <age> a
         Chaos Orb · Allflame / Gear · x 0, y 0 · fetched <age> ago
             id i-all
 order   rows 1–3 of 3 shown, as they lie in their place, top row first and left to right (no sort asked)
-basis   store <store> · build <build> · snapshot 7 · facts v11 · prices and policy revision 0 · derivation 14 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
+basis   store <store> · build <build> · snapshot 7 · facts v11 · prices and policy revision 0 · derivation 14 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v2 · currency v1 · notes v2
 
 $ acq price list --relation none --league Standard
 # holds "2 items listed in Standard with relation none: 2 unpriced; in 1 container"
@@ -91,4 +91,4 @@ order   rows 1–4 of 4 shown, as they lie in their place, top row first and lef
 terms   each term counted alone over all live pc items in all leagues, never over the matches
   0    undecided(site)  4 matched · 1 failed
 routes  each returns exactly the members counted (2 more: --routes)
-basis   store <store> · build <build> · snapshot 9 · facts v11 · prices and policy revision 0 · derivation 14 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
+basis   store <store> · build <build> · snapshot 9 · facts v11 · prices and policy revision 0 · derivation 14 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v2 · currency v1 · notes v2

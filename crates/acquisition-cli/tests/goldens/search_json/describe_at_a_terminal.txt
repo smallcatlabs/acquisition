@@ -38,50 +38,50 @@ fields
   character                  text        the name of the character the item is on
   container                  text        the array the item came in
   id                         id          any id an answer printed, whole
-  attacks_per_second         number      a weapon's `Attacks per Second`, as displayed — local modifiers applied by the game (properties v1)
+  attacks_per_second         number      a weapon's `Attacks per Second`, as displayed — local modifiers applied by the game (properties v2)
   critical_strike_chance     number      the displayed `Critical Strike Chance`, in percent
-  chance_to_block            number      a shield's displayed `Chance to Block`, in percent (properties v1)
+  chance_to_block            number      a shield's displayed `Chance to Block`, in percent; in PoE2 displayed as `Block chance` (properties v2)
   armour.q20                 number      the displayed `Armour` at 20 % quality, as the trade site's Armour filter states it
-  evasion_rating.q20         number      the displayed `Evasion Rating` at 20 % quality, by `armour.q20`'s rule (properties v1)
-  energy_shield.q20          number      the displayed `Energy Shield` at 20 % quality, by `armour.q20`'s rule (properties v1)
-  ward.q20                   number      the displayed `Ward` at 20 % quality, by `armour.q20`'s rule (properties v1)
-  armour                     number      the displayed `Armour`, as the item stands at its own quality; `armour.q20` is the trade site's reading at 20 % (properties v1)
-  evasion_rating             number      the displayed `Evasion Rating`, as the item stands at its own quality; `evasion_rating.q20` is the trade site's reading at 20 % (properties v1)
-  energy_shield              number      the displayed `Energy Shield`, as the item stands at its own quality; `energy_shield.q20` is the trade site's reading at 20 % (properties v1)
-  ward                       number      the displayed `Ward`, as the item stands at its own quality; `ward.q20` is the trade site's reading at 20 % (properties v1)
+  evasion_rating.q20         number      the displayed `Evasion Rating` at 20 % quality, by `armour.q20`'s rule; undecided on a PoE2 item that displays it (properties v2)
+  energy_shield.q20          number      the displayed `Energy Shield` at 20 % quality, by `armour.q20`'s rule; undecided on a PoE2 item that displays it (properties v2)
+  ward.q20                   number      the displayed `Ward` at 20 % quality, by `armour.q20`'s rule; undecided in PoE2 (properties v2)
+  armour                     number      the displayed `Armour`, as the item stands at its own quality; `armour.q20` is the trade site's reading at 20 % (properties v2)
+  evasion_rating             number      the displayed `Evasion Rating`, as the item stands at its own quality; `evasion_rating.q20` is the trade site's reading at 20 % (properties v2)
+  energy_shield              number      the displayed `Energy Shield`, as the item stands at its own quality; `energy_shield.q20` is the trade site's reading at 20 % (properties v2)
+  ward                       number      the displayed `Ward`, as the item stands at its own quality; `ward.q20` is the trade site's reading at 20 %; undecided in PoE2 (properties v2)
   str                        number      the Strength the item requires
   dex                        number      the Dexterity the item requires
   int                        number      the Intelligence the item requires
   map_tier                   number      a map's tier
   area_level                 number      the displayed `Area Level`
-  monster_pack_size          number      a map's displayed `Monster Pack Size`, in percent (properties v1)
+  monster_pack_size          number      a map's displayed `Monster Pack Size`, in percent; undecided in PoE2 (properties v2)
   item_quantity              number      the displayed `Item Quantity`, in percent
   atlas_drops                number      the displayed `Atlas Drops`, in percent
-  item_rarity                number      the displayed `Item Rarity`, in percent (properties v1)
-  memory_strands             number      the displayed `Memory Strands` (properties v1)
+  item_rarity                number      the displayed `Item Rarity`, in percent; undecided in PoE2 (properties v2)
+  memory_strands             number      the displayed `Memory Strands`; undecided in PoE2 (properties v2)
   wings_revealed             number      a blueprint's wings revealed
   wings_revealed.of          number      a blueprint's wings in all
   escape_routes_revealed     number      the first number of `Escape Routes Revealed
   escape_routes_revealed.of  number      the second number of `Escape Routes Revealed
   reward_rooms_revealed      number      the first number of `Reward Rooms Revealed
   reward_rooms_revealed.of   number      the second number of `Reward Rooms Revealed
-  lockpicking                number      the level of Lockpicking a contract or blueprint requires, `Requires Lockpicking (Level n)`, or a heist item requires of its wearer, `Requires Level n in Lockpicking`, which the trade site's skill filter reads too (properties v1)
-  brute_force                number      the level of Brute Force a contract or blueprint requires, as `lockpicking` (properties v1)
-  perception                 number      the level of Perception a contract or blueprint requires, as `lockpicking` (properties v1)
-  demolition                 number      the level of Demolition a contract or blueprint requires, as `lockpicking` (properties v1)
-  counter_thaumaturgy        number      the level of Counter-Thaumaturgy a contract or blueprint requires, as `lockpicking` (properties v1)
-  trap_disarmament           number      the level of Trap Disarmament a contract or blueprint requires, as `lockpicking` (properties v1)
-  agility                    number      the level of Agility a contract or blueprint requires, as `lockpicking` (properties v1)
-  deception                  number      the level of Deception a contract or blueprint requires, as `lockpicking` (properties v1)
-  engineering                number      the level of Engineering a contract or blueprint requires, as `lockpicking` (properties v1)
+  lockpicking                number      the level of Lockpicking a contract or blueprint requires, `Requires Lockpicking (Level n)`, or a heist item requires of its wearer, `Requires Level n in Lockpicking`, which the trade site's skill filter reads too; undecided in PoE2 (properties v2)
+  brute_force                number      the level of Brute Force a contract or blueprint requires, as `lockpicking`; undecided in PoE2 (properties v2)
+  perception                 number      the level of Perception a contract or blueprint requires, as `lockpicking`; undecided in PoE2 (properties v2)
+  demolition                 number      the level of Demolition a contract or blueprint requires, as `lockpicking`; undecided in PoE2 (properties v2)
+  counter_thaumaturgy        number      the level of Counter-Thaumaturgy a contract or blueprint requires, as `lockpicking`; undecided in PoE2 (properties v2)
+  trap_disarmament           number      the level of Trap Disarmament a contract or blueprint requires, as `lockpicking`; undecided in PoE2 (properties v2)
+  agility                    number      the level of Agility a contract or blueprint requires, as `lockpicking`; undecided in PoE2 (properties v2)
+  deception                  number      the level of Deception a contract or blueprint requires, as `lockpicking`; undecided in PoE2 (properties v2)
+  engineering                number      the level of Engineering a contract or blueprint requires, as `lockpicking`; undecided in PoE2 (properties v2)
   resolve                    number      a sanctum's resolve
   resolve.of                 number      a sanctum's maximum resolve
-  inspiration                number      a sanctum's displayed `Inspiration` (properties v1)
-  aureus                     number      a sanctum's displayed `Aureus` (properties v1)
-  quality                    number      the displayed `Quality`, in percent, and a catalysed ring's or amulet's, `Quality (Resistance Modifiers)` and its eleven kin, which the trade site's Quality reads too; a map's `Quality (Quantity)` and its kin are names of their own and not read (properties v1)
-  level                      number      a gem's displayed `Level`, `(Max)` beside it read and dropped; the level an item requires is `reqlevel` (properties v1)
+  inspiration                number      a sanctum's displayed `Inspiration`; undecided in PoE2 (properties v2)
+  aureus                     number      a sanctum's displayed `Aureus`; undecided in PoE2 (properties v2)
+  quality                    number      the displayed `Quality`, in percent, and a catalysed ring's or amulet's, `Quality (Resistance Modifiers)` and its eleven kin, which the trade site's Quality reads too; a map's `Quality (Quantity)` and its kin are names of their own and not read; in PoE2 `Quality` alone is read, and an item displaying a kind of it is undecided (properties v2)
+  level                      number      a gem's displayed `Level`, `(Max)` beside it read and dropped; the level an item requires is `reqlevel` (properties v2)
   experience                 number      a gem's experience as the percent of its level's
-  stored_experience          number      the displayed `Stored Experience` (properties v1)
+  stored_experience          number      the displayed `Stored Experience`; undecided in PoE2 (properties v2)
   pseudo.<total>             number      a total the trade site names as a pseudo stat, counted over the item's lines
   sockets.<word>             number      how many sockets of one kind the item has, over every link group; GGG's letter for the word (red R, green G, blue B, white W, abyssal A), so a resonator's socket (DV) counts in `sockets` and under no word
   is                         flag        every yes the item's body says, as GGG spells it; `-is:` is no, silence is any
@@ -360,7 +360,7 @@ $ acq search --describe '~resist'
 --- stdout
 pattern ~resist — 11 entries, one line each
 fields
-  quality         number      the displayed `Quality`, in percent, and a catalysed ring's or amulet's, `Quality (Resistance Modifiers)` and its eleven kin, which the trade site's Quality reads too; a map's `Quality (Quantity)` and its kin are names of their own and not read (properties v1)
+  quality         number      the displayed `Quality`, in percent, and a catalysed ring's or amulet's, `Quality (Resistance Modifiers)` and its eleven kin, which the trade site's Quality reads too; a map's `Quality (Quantity)` and its kin are names of their own and not read; in PoE2 `Quality` alone is read, and an item displaying a kind of it is undecided (properties v2)
 computed values — totals v6, 82 totals and 4 readings of them over pc, xbox, sony: the trade site’s pseudo stats, by what the site answered of each or, for a row a patch reworded, by its stats (search/pseudo-stats/data/table-changes.csv), over the C++ app’s pseudomod tables, src/pseudomods.cpp at acquisition-qt@946a4f51; a total leaves out a crucible node's lines and a flask's own lines: the arrays `crucibleMods` and `utilityMods`, and no other array
   pseudo.total_cold_res       total       the trade site's pseudo_total_cold_resistance (`+#% total to Cold Resistance`)
   pseudo.total_fire_res       total       the trade site's pseudo_total_fire_resistance (`+#% total to Fire Resistance`)
