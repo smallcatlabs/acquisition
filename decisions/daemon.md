@@ -54,6 +54,7 @@ What someone would propose and the project declines, each until the trigger it n
 - A second installation targeting one world: refused under C82; a consumer that needs one is a design event.
 - keyring 4's per-platform stores in place of keyring 3's backends: not until a sandboxed package or a provisioning-profile bundle.
 - A GUI-hosted daemon: refused; the desktop window spawns `acqd` as the CLI does (C233, the window reaches a daemon as `acq` does).
+- A contract for running `acqd` under a supervisor (launchd, systemd, a scheduled task: how it says it is ready, what its exits mean, a recipe for each): not until a user runs one. Every frontend starts a daemon where a verb needs one, a daemon kept running does nothing unasked (C34, the four layers), and a supervisor and `acq` would each replace a daemon after an update, so the contract owes a rule for which governs first (the owner, 2026-12-22, on #1).
 - musl static Linux builds below the glibc 2.35 floor: not until a user on an older distribution.
 - An allowlist of GGG's policy and rule names in the daemon log: not until there is a demonstrated need (the owner, 2026-10-29, daemon-safety's close).
 - Keeping GGG's text out of the send journal: refused; the journal keeps GGG's rate and header text verbatim, and invariant 5 is not touched, because no token reaches it (the owner, 2026-10-29).
