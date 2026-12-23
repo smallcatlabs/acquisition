@@ -1,0 +1,52 @@
+30	none	no event named	stands	sure	body "Waits on. Nothing"; no query generator in crates/acquisition-search/src/show.rs on main
+196	none for checks 10 and 12; "For the door grep, a staging first" (its own work)	no event named	stands	sure	tools/arch-check.sh:56,66,671 still hold the three; only clippy.toml and the search crate's exist
+197	none	no event named	stands	sure	no unwrap lint in the daemon's lib.rs; 252 lines by the issue's kind of grep (253 at filing's recount)
+201	none	no event named	stands	sure	no [profile.release] in Cargo.toml; tokio features = ["full"] (Cargo.toml:28)
+213	none ("Nothing for the test")	no event named	stands	likely	no commit cites #213 since d084e3a8a (12-02); no such test found in the plan crate's tests by grep
+214	none	no event named	partly	likely	columns, status filters (6), constant fields still there; the web items went with 31e5e2925
+251	none	no event named	stands	sure	C63 *Pinned:* nothing yet; the two tests unchanged in what they read of ids (not re-read line by line)
+252	none	no event named	stands	sure	C120 *Pinned:* nothing yet; C120 named in code only at acquisition-plan/src/shop.rs:7
+253	none	no event named	stands	sure	C150 *Pinned:* nothing yet; the transport crate has no tests/ directory
+254	none	no event named	stands	sure	C155 *Pinned:* nothing yet; no check under tools/ names self-hosted; the guard is now in three workflow files (breakers.yml too)
+290	"The next step in the frontends area that touches the apply's report"	fired	stands	sure	c0529cbc8 (2026-12-16, #578) moved job_report to acquisition-verbs/src/words.rs:724; it still says nothing of a closure
+326	none	no event named	partly	likely	query_said unchanged (verbs/src/saved.rs:1217); the search form that saved the other kind went with 31e5e2925, rows it saved stay
+366	#479, and #473 before it on the road	fired	stands	sure	#479 closed 2026-12-16, #473 closed 2026-12-23T01:25Z; the first search counts 172 lines on main, 162 at e48b4fce4; the web speller part is gone
+367	"to be taken by the next step in the search"	fired	stands	sure	many search steps closed since (layout-0 to 6, values-1 to 3, search-376, 382); the words stand at error.rs:225 and in no test or golden
+369	none ("Nothing but the harness, which is this issue's work")	no event named	stands	sure	GenerateConsoleCtrlEvent and CREATE_NEW_CONSOLE named nowhere in crates or tools
+385	none	no event named	partly	sure	C79, C110, C189 still "nothing yet"; C191 deleted by 31e5e2925; 31 rulings read so on main, 33 at 12-15
+389	none ("Nothing recorded")	no event named	stands	sure	db.prune called only at daemon/queue.rs:526
+392	none	no event named	stands	sure	near() (bind.rs:555) still sorts within a score, keeps three, and ranks a contained word last
+414	none (its old wait fired and was removed 12-15)	no event named	stands	sure	no selftest in tools/window-bar.py
+424	none ("Nothing recorded")	no event named	stands	likely	gemSockets on NOT_DRAWN (panel.rs); lies (window.rs:551) reads neither container nor socketed_in; no inventoryId in the search's src
+426	none ("Nothing recorded")	no event named	stands	sure	bind.rs:1349 "lists all"; draw.js:479-480 draws readings as code
+429	none ("Nothing recorded")	no event named	stands	sure	Move (state.rs:875) is By, First, Last; no ArrowRight or ArrowLeft in the page
+442	none	no event named	stands	likely	no record classing the 15; the comment of 12-22 re-reads the guard and classes none
+453	none	no event named	stands	sure	LEAST_RUN 2048, answer_on and answer_afresh public (answer.rs:3156, 3548, 3562)
+463	none	no event named	stands	sure	builtInSupport only on NOT_DRAWN (panel.rs:146); both catalogue rows still say no mark names it
+468	none	no event named	stands	likely	no sweep commit; comment lines in arch-check.sh 502 to 545 and docs-check.sh 184 to 216 since 12-07, gate.sh 152 both
+469	none	no event named	stands	likely	no commit or record of a second sealed test found by git log --all --grep
+499	none	no event named	stands	sure	params.rs:372-373 and server.rs:536 unchanged in the claim
+505	none	no event named	stands	sure	mockggg.rs:57-59 and hits_within (103) slide; per-daemon counters
+538	the design note, "for him to read before anything changes"	not fired	partly	sure	the note is written (origin/study/governance), his read is on no comment; step 1 is over by his word of 12-22
+542	none	no event named	stands	likely	keyring_disabled reads ACQ_NO_KEYRING alone (auth.rs:655); one driver it names, persist-check.sh, went with 65b665c29
+553	none	no event named	stands	sure	1,638 files under audits/ on main, 1,632 at 12-15; no table to the owner found
+555	none	no event named	stands	likely	tracer-rung.sh reads no earlier bundle; tracer-verify.py:87-90 still mirrors bucket_for, which no crate has
+563	none	no event named	stands	sure	seat_faults.rs asserts only shown["item"]["unread"][0]["part"]
+572	none	no event named	partly	sure	four of five stand: no workflow names tracer-rung-breakers.sh, no daemon site makes KeyringOutcome::Failed, jobs.rs:86-103 docs spliced, protocol.rs:247
+582	the owner's sitting at the window; his answer on decision 10	fired	going	sure	comments of 12-22 and 12-23; 31e5e2925 and 99f139264 on main, unpushed, no close commit yet
+588	"to weigh, with #580"	fired	stands	sure	#580 closed 2026-12-22; Round::read and met (verbs/src/refresh.rs:1245) keep the round open on any fault but an update
+589	none for its default way; #581 and #302 for "when"	no event named	stands	sure	the default "can go at any time"; #581 closed 12-22, #302 open; sentences at client.rs:426,442,484, daemon.rs:584,640,1694, index.rs:146
+605	none	no event named	stands	likely	limiter.rs unchanged since filing; a report moves its own endpoint alone
+607	none	no event named	stands	likely	line_value and displayed_as unchanged in kind; the pages, one of its named readers, are gone
+610	none for the kind; "a sitting for the bound's meaning"	not fired (the second half alone)	stands	sure	trade-game-forms-v1.toml:2609 and 2481 kind = "other"; no sitting since 12-22 in git log -- search
+621	none	no event named	stands	sure	run.rs:168-170 calls attach
+622	none	no event named	stands	sure	daemon/kinds.rs:736
+623	none	no event named	stands	sure	Redactor::new takes the index's one name; login.rs:398 logs the name
+624	none	no event named	stands	sure	the three tests in ratelimit/tests/spec.rs:866,1329,1409; post_form's route at choke.rs:1113
+626	none	no event named	stands	sure	basis_rule masks store and build alone; 13 literals in 8 test files (the issue says 9)
+627	none	no event named	stands	sure	97 tests in the MCP crate's tests (95 in the issue), 13 lines with assert_spoken_as(
+628	the design note for worlds and cases as data, "add it with that design, not before"; the owner asked whose key it is	not fired	stands	likely	the design half fired: he adopted the note 12-22 (comment on #143), its build is not made; no answer on the key found on #628 or #598
+634	none	no event named	stands	sure	derive.rs:52-54 still says Suffix#; no new claim in the ground truth
+636	none	no event named	stands	sure	take_locks before the log (start.rs:443); ggg_door.rs:59 still makes the empty log
+637	none	no event named	stands	sure	desktop main.rs:140, 625; refused cleared only on an accepted click or a login
+638	"Decide when the window's outline is next worked on"	not fired	stands	sure	outline.rs's last commit, 99f139264, is 61 s older than the issue; places.rs:99-114 still has the fields
