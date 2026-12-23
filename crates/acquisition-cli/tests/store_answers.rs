@@ -1170,6 +1170,16 @@ fn a_store_whose_files_are_gone_is_logged_into_and_restored() {
     let first = restore(&base);
     assert!(first.status.success(), "{first:?}");
     let first = sole_json(&first);
+    // the files left standing are a person's to move, then the restore
+    // is offered again
+    assert!(
+        first["next"]
+            .as_str()
+            .is_some_and(|next| next.contains("moves each file left standing aside")),
+        "{first}"
+    );
+    let again = harness::offered_line(&first["offers"][0]);
+    assert!(again.starts_with("acq store restore "), "{first}");
     assert_eq!(
         first["restored"]
             .as_array()

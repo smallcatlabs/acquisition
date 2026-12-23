@@ -23,9 +23,9 @@ use acquisition_search::words::plural;
 /// `acq saved list`: ten, `--limit` that many, `--expand` every one.
 pub fn list(cx: &Ctx, limit: Option<usize>, expand: bool, json: bool) -> Result<()> {
     let listed = saved::list(&cx.frontend, limit, expand)?;
+    let ways = onward::saved_searches(&listed);
+    let listed = Offered::with(listed, ways, &Terminal::writing());
     if json {
-        let ways = onward::saved_searches(&listed);
-        let listed = Offered::with(listed, ways, &Terminal::writing());
         println!("{}", serde_json::to_string_pretty(&listed)?);
         return Ok(());
     }
@@ -36,14 +36,14 @@ pub fn list(cx: &Ctx, limit: Option<usize>, expand: bool, json: bool) -> Result<
 /// `acq saved show <ID|NAME>`.
 pub fn show(cx: &Ctx, id_or_name: &str, json: bool) -> Result<()> {
     let row = saved::show(&cx.frontend, id_or_name)?;
+    let account = cx.account.as_deref().map(Selector::typed);
+    let ways = onward::saved_search(&row, account.as_ref());
+    let row = Offered::with(row, ways, &Terminal::writing());
     if json {
-        let account = cx.account.as_deref().map(Selector::typed);
-        let ways = onward::saved_search(&row, account.as_ref());
-        let row = Offered::with(row, ways, &Terminal::writing());
         println!("{}", serde_json::to_string_pretty(&row)?);
         return Ok(());
     }
-    print!("{}", show_text(&row, cx.account.as_deref()));
+    print!("{}", show_text(&row));
     Ok(())
 }
 
@@ -117,14 +117,14 @@ pub fn clear(cx: &Ctx, id: &str, if_revision: Option<i64>, json: bool) -> Result
 /// A write's receipt: `--json` the verbs' receipt whole, its undo spelled
 /// as this terminal runs it; the text its lines, its run as `account`.
 fn print_written(written: &SavedWritten, account: Option<&str>, json: bool) -> Result<()> {
+    let account = account.map(Selector::typed);
+    let receipt =
+        acquisition_verbs::receipt::saved(written, account.as_ref(), &Terminal::writing());
     if json {
-        let account = account.map(Selector::typed);
-        let receipt =
-            acquisition_verbs::receipt::saved(written, account.as_ref(), &Terminal::writing());
         println!("{}", serde_json::to_string_pretty(&receipt)?);
         return Ok(());
     }
-    print!("{}", written_text(written, account));
+    print!("{}", written_text(&receipt));
     Ok(())
 }
 
@@ -197,7 +197,12 @@ fn run_line(id: &str, account: Option<&str>) -> String {
 /// The listing: one line a row, the name first and the id last (C53), the
 /// rest counted with what lists them, the next action last, its run as
 /// `account`.
-fn list_text(listed: &SavedSearches, account: Option<&str>) -> String {
+fn list_text(listed: &Offered<SavedSearches>, account: Option<&str>) -> String {
+    let every = listed
+        .offers
+        .line(|way| matches!(way, Way::SavedSearches { .. }))
+        .unwrap_or_default();
+    let listed = &listed.answer;
     if listed.total == 0 {
         return "no saved searches: `acq saved set --name NAME 'QUERY'` saves one\n".to_string();
     }
@@ -231,10 +236,9 @@ fn list_text(listed: &SavedSearches, account: Option<&str>) -> String {
     }
     if listed.left_out > 0 {
         out.push_str(&format!(
-            "{} of {} listed: `{}` lists every one\n",
+            "{} of {} listed: `{every}` lists every one\n",
             listed.searches.len(),
-            listed.total,
-            printed_line(&way_words(&Way::SavedSearches { expand: true }))
+            listed.total
         ));
     }
     out.push_str(&format!(
@@ -244,10 +248,17 @@ fn list_text(listed: &SavedSearches, account: Option<&str>) -> String {
     out
 }
 
-/// One row, every field a line, the next actions last, its run as
-/// `account`.
-fn show_text(row: &SavedRow, account: Option<&str>) -> String {
-    match row {
+/// One row, every field a line, the next actions last.
+fn show_text(row: &Offered<SavedRow>) -> String {
+    let run = row
+        .offers
+        .line(|way| matches!(way, Way::SavedSearchRun { .. }))
+        .unwrap_or_default();
+    let clear = row
+        .offers
+        .line(|way| matches!(way, Way::SavedSearchClear { .. }))
+        .unwrap_or_default();
+    match &row.answer {
         SavedRow::Read(row) => format!(
             "{name}  ({id})\n  scope: {scope}\n  query: {text}\n{site}  revision {revision}, \
              written {updated} via {via}{actor}, created {created}\nnext: `{run}` runs it; \
@@ -270,11 +281,6 @@ fn show_text(row: &SavedRow, account: Option<&str>) -> String {
                 .map(|a| format!(" as {a}"))
                 .unwrap_or_default(),
             created = row.created_at_age,
-            run = run_line(&row.id, account),
-            clear = printed_line(&way_words(&Way::SavedSearchClear {
-                id: row.id.clone(),
-                if_revision: row.revision,
-            })),
         ),
         SavedRow::Unreadable(row) => format!(
             "{id}: this build cannot read it ({why}), at revision {revision}\nnext: `{clear}` \
@@ -282,10 +288,6 @@ fn show_text(row: &SavedRow, account: Option<&str>) -> String {
             id = row.id,
             why = row.unreadable,
             revision = row.revision,
-            clear = printed_line(&way_words(&Way::SavedSearchClear {
-                id: row.id.clone(),
-                if_revision: row.revision,
-            })),
         ),
     }
 }
@@ -310,22 +312,30 @@ fn row_words(row: &SavedRow) -> String {
 
 /// The receipt as text (C53, C78): what the row is now and what it was,
 /// then the next action and the undo, the receipt's own (`undo` or
-/// `no_undo`), its run as `account`.
-fn written_text(written: &SavedWritten, account: Option<&str>) -> String {
+/// `no_undo`).
+fn written_text(receipt: &acquisition_verbs::receipt::Receipt<'_, SavedWritten>) -> String {
+    let written = receipt.document;
     let id = &written.target.id;
     let was = match &written.prior {
         Some(prior) => format!("was {}", row_words(prior)),
         None => "was unset".to_string(),
     };
-    let undo = match written.undo() {
-        Ok((way, says)) => format!("`{}` {says}", printed_line(&way_words(&way))),
-        Err(why) => why,
+    let undo = match (&receipt.undo, &receipt.no_undo) {
+        (Some(undo), _) => format!(
+            "`{}` {}",
+            undo["request"].as_str().unwrap_or_default(),
+            undo["says"].as_str().unwrap_or_default()
+        ),
+        (None, why) => why.clone().unwrap_or_default(),
     };
+    let run = receipt
+        .offers
+        .line(|way| matches!(way, Way::SavedSearchRun { .. }))
+        .unwrap_or_default();
     match &written.written {
         Some(row) => format!(
-            "saved search {id}: {}, {was}\nnext: `{}` runs it; {undo}\n",
-            row_words(row),
-            run_line(id, account)
+            "saved search {id}: {}, {was}\nnext: `{run}` runs it; {undo}\n",
+            row_words(row)
         ),
         None => format!(
             "saved search {id}: cleared at revision {}, {was}\nnext: {undo}\n",

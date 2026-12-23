@@ -63,11 +63,8 @@ pub fn auth_status_absent(cx: &Ctx, json: bool) -> Result<()> {
                              "last_login": e.last_login, "uuid": e.uuid })
             })
             .collect();
-        let next = accounts
-            .accounts
-            .iter()
-            .all(|e| !e.persisted)
-            .then(|| cx.frontend.act(Act::LogIn));
+        let kept = accounts.accounts.iter().all(|e| e.persisted);
+        let next = (accounts.accounts.is_empty() || !kept).then(|| cx.frontend.act(Act::LogIn));
         println!(
             "{}",
             serde_json::to_string_pretty(
@@ -1067,7 +1064,8 @@ pub fn restore(cx: &Ctx, dir: &std::path::Path, json: bool) -> Result<()> {
         true => Vec::new(),
         false => onward::backed_up(account.selector(), &restored.dir),
     };
-    let restored = Offered::with(restored, ways, &Terminal::writing());
+    let aside = (!restored.standing.is_empty()).then(|| cx.frontend.act(Act::MoveAside));
+    let restored = Offered::with(restored, ways, &Terminal::writing()).next(aside);
     if json {
         println!("{}", serde_json::to_string_pretty(&restored)?);
     } else {

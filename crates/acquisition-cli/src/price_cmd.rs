@@ -80,11 +80,11 @@ pub fn status(
     let now = acquisition_store::now();
     let r = pricing::report(&store, &annotations, realm, league)?.status(expand, now);
     // what the store holds beyond this league, beside it (#19's comment)
-    let held = Held::read(r, &store, &annotations, realm, league, expand)?;
+    let policy = acquisition_verbs::leagues::PolicyRead::read(&annotations)?;
+    let held = Held::with(r, &store, &policy, realm, league, expand)?;
     // its ways on in the document, as this terminal sends them; the text
     // reads them there
-    let covered = onward::covers(&annotations, realm, league);
-    let ways = onward::price_status(&held.answer, &held.leagues_held, &account, covered, expand);
+    let ways = onward::price_status(&held.answer, &held.leagues_held, &account, &policy, expand);
     let document = Offered::with(held, ways, &Terminal::this_command());
     if json {
         println!("{}", serde_json::to_string_pretty(&document)?);
@@ -416,6 +416,10 @@ fn render_status(
         } else if let Some(plan) = offers.line(|way| matches!(way, Way::RefreshPlan { .. })) {
             out.push_str(&format!(
                 "next: `{plan}` shows what a refresh would fetch\n"
+            ));
+        } else if let Some(shown) = offers.line(|way| matches!(way, Way::PolicyShow { .. })) {
+            out.push_str(&format!(
+                "next: this build cannot read the sync policy, so what a refresh of {place} would fetch is not known: `{shown}` shows it\n"
             ));
         } else {
             out.push_str(&format!(
@@ -1233,7 +1237,7 @@ fn render_write(
     account: &Selector,
 ) -> String {
     let target = &write.target;
-    let show: Vec<String> = onward::price_written(write, account)
+    let show: Vec<String> = onward::price_written(write, in_facts != Some(false), account)
         .iter()
         .map(|(way, says)| format!("`{}` {says}; ", offered_line(way)))
         .collect();
@@ -1328,6 +1332,8 @@ fn covered_line(covered: Option<Covering<'_>>, write: &PriceWrite, account: &Sel
 #[cfg(test)]
 mod tests {
     use super::*;
+    use acquisition_plan::SyncPolicy;
+    use acquisition_verbs::leagues::{PolicyRead, PolicyState};
 
     /// The status text over `r` as `status` prints it: with the offers
     /// its document carries, as this terminal sends them.
@@ -1341,7 +1347,17 @@ mod tests {
         // a test's account, typed: no index stands behind it
         let held: acquisition_verbs::LeaguesHeld =
             acquisition_verbs::LeaguesHeld::none(r.header.realm, &r.header.league);
-        let ways = onward::price_status(r, &held, &Selector::typed(account), true, expand);
+        let mut covered = json!({});
+        covered[r.header.league.as_str()] = json!({ "tabs": "all", "max_age_seconds": 86400 });
+        let policy = PolicyRead {
+            state: PolicyState::Set,
+            revision: Some(1),
+            policy: SyncPolicy::from_value(
+                &json!({ "version": 3, "realms": { "pc": { "leagues": covered } } }),
+            )
+            .ok(),
+        };
+        let ways = onward::price_status(r, &held, &Selector::typed(account), &policy, expand);
         let offers = Offers::of(ways, &Terminal::typed(&["price", "status"]));
         super::render_status(r, now, expand, account, leagues, &offers)
     }
@@ -2168,7 +2184,7 @@ mod tests {
              `acq price clear --account a item/i1 --if-revision 1` undoes it\n"
         );
         // A target the facts do not hold is noted between the row and the
-        // next step, never refused (C64); one they do says nothing.
+        // next step, never refused (C64), and has no show to offer; one they do says nothing.
         assert_eq!(
             render_write(&created, Some(true), None, None, &Selector::typed("a")),
             render_write(&created, None, None, None, &Selector::typed("a"))
@@ -2178,8 +2194,7 @@ mod tests {
             "item/i1: 12.5 chaos (revision 1), was unset\n\
              note: the facts hold no item/i1 (not fetched yet, or a typo); the row stands, \
              and a price status counts it under \"name nothing in this league's facts\"\n\
-             next: `acq price show item/i1 --account a` reads it beside the game side; \
-             `acq price clear --account a item/i1 --if-revision 1` undoes it\n"
+             next: `acq price clear --account a item/i1 --if-revision 1` undoes it\n"
         );
         // Every command carries the account the command ran with, quoted
         // for the shell that runs it as printed.

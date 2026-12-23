@@ -814,6 +814,9 @@ pub struct JobResult {
     /// before the kinds.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub offers: Vec<Value>,
+    /// The person's act a failure asks for ([`JobResult::acted`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub next: Option<String>,
     /// The way on before a surface spells it ([`way_on`]).
     #[serde(skip)]
     pub way_on: Option<WayOn>,
@@ -826,6 +829,21 @@ pub struct JobResult {
 }
 
 impl JobResult {
+    /// The result with the person's act its failure always asks for: a
+    /// login where its account has no session. The login a 403 may ask
+    /// for is a person's to judge, and stays in the way on's words.
+    pub fn acted(mut self, frontend: &Frontend) -> JobResult {
+        let no_session = matches!(
+            self.outcome,
+            Outcome::Failure {
+                kind: Some(FailureKind::NotLoggedIn),
+                ..
+            }
+        );
+        self.next = no_session.then(|| frontend.act(crate::frontend::Act::LogIn));
+        self
+    }
+
     /// The result with its way on spelled by `surface` as `offers`.
     pub fn offered(mut self, surface: &dyn Surface) -> JobResult {
         if let Some(way_on) = &self.way_on {
@@ -1212,6 +1230,7 @@ pub async fn result_live(client: &mut Client, id: u64) -> Result<JobResult, Faul
         failed_children,
         skipped_children,
         offers: Vec::new(),
+        next: None,
         way_on,
         kind: job.map(|job| job.kind),
     })
@@ -1433,6 +1452,7 @@ impl Frontend {
             failed_children,
             skipped_children,
             offers: Vec::new(),
+            next: None,
             way_on,
             kind: Some(job.kind),
         })

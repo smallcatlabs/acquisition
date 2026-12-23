@@ -342,8 +342,7 @@ fn price_set_and_clear_print_the_receipt_and_show_reads_it_back() {
             "), was unset\n\
              note: the facts hold no item/i-typo (not fetched yet, or a typo); the row stands, \
              and a price status counts it under \"name nothing in this league's facts\"\n\
-             next: `acq price show item/i-typo --account 'Alice#1234'` reads it beside the game side; \
-             `acq price clear --account 'Alice#1234' item/i-typo --if-revision 3` undoes it\n"
+             next: `acq price clear --account 'Alice#1234' item/i-typo --if-revision 3` undoes it\n"
         ),
         "{text}"
     );

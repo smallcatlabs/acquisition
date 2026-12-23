@@ -211,15 +211,21 @@ pub(crate) async fn watch_jobs(cx: &Ctx, json: bool, view: ListState, all: bool)
 
 /// Default CLI mode: block with progress until the job finishes, then print
 /// its result. This is where "rate limited, retrying in 4m37s..." UX lives.
-pub(crate) async fn block_on_job(client: &mut Client, id: u64, json: bool) -> Result<()> {
+pub(crate) async fn block_on_job(
+    frontend: &acquisition_verbs::Frontend,
+    client: &mut Client,
+    id: u64,
+    json: bool,
+) -> Result<()> {
     wait_for_job(client, id, json).await?;
-    print_result(client, id, json, true).await
+    print_result(frontend, client, id, json, true).await
 }
 
 /// [`block_on_job`] for a job asked in one place, which its result says
 /// beside itself (C235): in the document, and in text on stderr, since
 /// stdout is GGG's answer.
 pub(crate) async fn block_on_job_at(
+    frontend: &acquisition_verbs::Frontend,
     client: &mut Client,
     id: u64,
     realm: Realm,
@@ -229,7 +235,7 @@ pub(crate) async fn block_on_job_at(
     wait_for_job(client, id, json).await?;
     let result = result_live(client, id).await?;
     let at = At {
-        answer: result.offered(&Terminal::writing()),
+        answer: result.acted(frontend).offered(&Terminal::writing()),
         realm,
         league,
     };
@@ -237,7 +243,7 @@ pub(crate) async fn block_on_job_at(
         return print_document(&at, &at.answer.outcome);
     }
     eprintln!("{}", at.line());
-    print_outcome(&at.answer, false, true)
+    print_outcome(frontend, &at.answer, false, true)
 }
 
 /// Progress is redrawn in place only on a tty; captured output (the
@@ -307,12 +313,13 @@ impl Progressor {
 /// `waited`: the job's last progress line said its times (C165), so the
 /// text says them no second time.
 pub(crate) async fn print_result(
+    frontend: &acquisition_verbs::Frontend,
     client: &mut Client,
     id: u64,
     json: bool,
     waited: bool,
 ) -> Result<()> {
-    print_job_result(&result_live(client, id).await?, json, waited)
+    print_job_result(frontend, &result_live(client, id).await?, json, waited)
 }
 
 /// `acq result` with no daemon (C45): the ledger's finished job, printed
@@ -322,7 +329,7 @@ pub(crate) fn print_result_on_disk(
     id: u64,
     json: bool,
 ) -> Result<()> {
-    print_job_result(&frontend.result_on_disk(id)?, json, false)
+    print_job_result(frontend, &frontend.result_on_disk(id)?, json, false)
 }
 
 /// A finished job's result, whoever read it. An apply's success, its
@@ -331,12 +338,17 @@ pub(crate) fn print_result_on_disk(
 /// progress line said them). Any other outcome prints through the one
 /// renderer, as does an apply's success whose kind went with a daemon's
 /// restart, which prints its payload.
-fn print_job_result(result: &JobResult, json: bool, waited: bool) -> Result<()> {
+fn print_job_result(
+    frontend: &acquisition_verbs::Frontend,
+    result: &JobResult,
+    json: bool,
+    waited: bool,
+) -> Result<()> {
     if json
         || !matches!(result.outcome, Outcome::Success { .. })
         || result.kind.as_deref() != Some("apply")
     {
-        return print_outcome(result, json, waited);
+        return print_outcome(frontend, result, json, waited);
     }
     print!("{}", report(result));
     if !waited && let Some(words) = times_said(&result.times) {
@@ -365,9 +377,14 @@ fn print_document(document: &impl serde::Serialize, outcome: &Outcome) -> Result
 /// is the report, and main adds no second message. Its times in words
 /// (C165) follow on stderr, a success's on a line of their own beside
 /// the payload, unless `waited`: the job's last progress line said them.
-pub(crate) fn print_outcome(result: &JobResult, json: bool, waited: bool) -> Result<()> {
+pub(crate) fn print_outcome(
+    frontend: &acquisition_verbs::Frontend,
+    result: &JobResult,
+    json: bool,
+    waited: bool,
+) -> Result<()> {
     // C165 and C143: a failure's way on as this terminal's command lines
-    let result = &result.clone().offered(&Terminal::writing());
+    let result = &result.clone().acted(frontend).offered(&Terminal::writing());
     if json {
         return print_document(result, &result.outcome);
     }
@@ -737,6 +754,7 @@ mod tests {
             failed_children: Vec::new(),
             skipped_children: Vec::new(),
             offers: Vec::new(),
+            next: None,
             way_on,
             kind: None,
         }
@@ -773,6 +791,7 @@ mod tests {
             failed_children: failed,
             skipped_children: Vec::new(),
             offers: Vec::new(),
+            next: None,
             way_on,
             kind: None,
         }

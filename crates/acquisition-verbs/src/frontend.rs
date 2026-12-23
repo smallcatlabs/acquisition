@@ -546,6 +546,12 @@ impl Frontend {
         self.act(Act::StartDaemon)
     }
 
+    /// The person's acts an answer asks for as its one `next`, or none.
+    pub fn acts(&self, acts: impl IntoIterator<Item = Act<'static>>) -> Option<String> {
+        let said: Vec<String> = acts.into_iter().map(|act| self.act(act)).collect();
+        (!said.is_empty()).then(|| said.join("; and "))
+    }
+
     /// A person's act as a refusal's `next` says it: the one maker of the
     /// sentence for every act only a person may take, its command run in
     /// this frontend's world (the provider and store root it was given, so
@@ -559,6 +565,13 @@ impl Frontend {
             ""
         };
         let (lead, who, command, after) = match act {
+            // files, and no command moves them
+            Act::MoveAside => {
+                return "with no Acquisition process running, a person moves each file left \
+                        standing aside, its -wal and -shm with it where they stand; then the \
+                        same restore puts back what it left"
+                    .to_string();
+            }
             Act::StartDaemon => (
                 "",
                 "starts one",
@@ -676,6 +689,9 @@ pub enum Act<'a> {
     /// policy`, whose answer is the policy stored or the line that writes
     /// a first one, and which needs no daemon.
     ShowPolicy { account: &'a Selector },
+    /// The files a restore left standing moved aside, which frees each
+    /// for the same restore run again.
+    MoveAside,
     /// C237: an account of this world forgotten, which one left to the
     /// person: `acq accounts forget`, whose refusal over several accounts
     /// lists them and prints the line that forgets each.

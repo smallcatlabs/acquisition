@@ -606,13 +606,14 @@ impl AcqMcp {
             let (realm, league) = account.place(realm, p.league.as_deref(), &Asks::League)?;
             let r = acquisition_plan::pricing::report(store, intent, realm, &league)?
                 .status(expand, acquisition_store::now());
-            let held = Held::read(r, store, intent, realm, &league, expand)?;
+            let policy = PolicyRead::read(intent)?;
+            let held = Held::with(r, store, &policy, realm, &league, expand)?;
             // its ways on, as this server's requests
             let ways = onward::price_status(
                 &held.answer,
                 &held.leagues_held,
                 account.selector(),
-                onward::covers(intent, realm, &league),
+                &policy,
                 expand,
             );
             Ok(Offered::with(held, ways, &SPOKEN))
@@ -1008,7 +1009,17 @@ impl AcqMcp {
             Err(refusal) => return Ok(*refusal),
         };
         // C165 and C143: a failure's way on as this server's tool calls
-        settled(async { Ok(self.frontend.result(p.id).await?.offered(&SPOKEN)) }.await)
+        settled(
+            async {
+                Ok(self
+                    .frontend
+                    .result(p.id)
+                    .await?
+                    .acted(&self.frontend)
+                    .offered(&SPOKEN))
+            }
+            .await,
+        )
     }
 
     #[tool(description = "Cancel a waiting or running job; cascades to its descendants.")]
@@ -1036,7 +1047,7 @@ impl AcqMcp {
         settled(
             async {
                 let report = self.frontend.daemon().await?;
-                let next = onward::daemon_act(&report).map(|act| self.frontend.act(act));
+                let next = self.frontend.acts(onward::daemon_acts(&report));
                 let ways = onward::daemon_ways(&report);
                 Ok(Offered::with(report, ways, &SPOKEN).next(next))
             }

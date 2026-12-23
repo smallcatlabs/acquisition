@@ -1089,6 +1089,7 @@ mod tests {
             }],
             skipped_children: Vec::new(),
             offers: Vec::new(),
+            next: None,
             way_on: None,
             kind: None,
         }
@@ -1172,6 +1173,7 @@ mod tests {
             failed_children: Vec::new(),
             skipped_children: Vec::new(),
             offers: Vec::new(),
+            next: None,
             way_on,
             kind: None,
         };
@@ -1266,6 +1268,7 @@ mod tests {
             failed_children: failed,
             skipped_children: Vec::new(),
             offers: Vec::new(),
+            next: None,
             way_on,
             kind: None,
         };

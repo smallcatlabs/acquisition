@@ -21,6 +21,7 @@ use acquisition_store::{
 };
 use acquisition_verbs::fault::Unmade;
 use acquisition_verbs::jobs::job_info;
+use acquisition_verbs::leagues::{PolicyRead, PolicyState};
 use acquisition_verbs::refresh::{NOTHING_TO_DO, StoreChanges, spent_phrase};
 use acquisition_verbs::refusal::Way;
 use acquisition_verbs::{
@@ -592,7 +593,18 @@ fn c51_every_way_naming_an_account_resolves_to_the_one_of_two_of_one_name_it_was
         .unwrap()
         .status(false, now);
     let held = acquisition_verbs::LeaguesHeld::none(Realm::Pc, "Standard");
-    for (way, _) in acquisition_verbs::onward::price_status(&status, &held, &words, true, false) {
+    let covering = PolicyRead {
+        state: PolicyState::Set,
+        revision: Some(1),
+        policy: acquisition_plan::SyncPolicy::from_value(
+            &json!({ "version": 3, "realms": { "pc": { "leagues": {
+            "Standard": { "tabs": "all", "max_age_seconds": 86400 } } } } }),
+        )
+        .ok(),
+    };
+    for (way, _) in
+        acquisition_verbs::onward::price_status(&status, &held, &words, &covering, false)
+    {
         made.push(("an empty league's status", way, "u-b"));
     }
     // one that holds an item, its other leagues cut to ten
@@ -602,7 +614,7 @@ fn c51_every_way_naming_an_account_resolves_to_the_one_of_two_of_one_name_it_was
         left_out: 1,
         ..held
     };
-    for (way, _) in acquisition_verbs::onward::price_status(&some, &cut, &words, true, false) {
+    for (way, _) in acquisition_verbs::onward::price_status(&some, &cut, &words, &covering, false) {
         made.push(("a league's status", way, "u-b"));
     }
     // no tab on record, a store with items a next fetch reads, and the
@@ -2211,6 +2223,81 @@ fn a_daemons_report_is_flat_whether_it_is_this_clients_or_another() {
     assert!(other.get("uptime_seconds").is_none(), "{other}");
 }
 
+/// C238 (a person's act is `next`): a daemon both at its ceiling and with a
+/// login that no longer refreshes asks for both acts, and a job refused
+/// for want of a session asks for the login.
+#[test]
+fn c238_a_next_names_every_act_the_text_asks_for() {
+    use acquisition_client::client::{DaemonId, Endpoint, Reported};
+    use acquisition_protocol::protocol::Response;
+    use acquisition_protocol::status::RailsStatus;
+    let s = scratch();
+    let f = frontend(&s.mock);
+    let report = |halted: bool, ended: bool| DaemonReport::Running {
+        status: Box::new(Response::DaemonStatus {
+            pid: 1,
+            version: "0.0.1".into(),
+            contract: "f".into(),
+            provider: "mock".into(),
+            uptime_seconds: 1,
+            idle_shutdown_seconds: 60,
+            connections: 1,
+            jobs_waiting: 0,
+            jobs_running: 0,
+            policies_known: 0,
+            in_flight: 0,
+            rails: RailsStatus {
+                halted: halted.then(|| "ceiling".into()),
+                refresh_failed: ended.then(|| "revoked".into()),
+                ..RailsStatus::default()
+            },
+            keyring: "ok".into(),
+            log: None,
+        }),
+        identity: Box::new(DaemonId::judged(
+            Reported {
+                pid: 1,
+                version: "0.0.1".into(),
+                contract: "f".into(),
+                artifact: None,
+                provider: "mock".into(),
+                world: "/w".into(),
+            },
+            Endpoint {
+                socket: "/s".into(),
+            },
+            Ok("/w".into()),
+        )),
+    };
+    for (halted, ended) in [(false, false), (true, false), (false, true), (true, true)] {
+        let next = f.acts(acquisition_verbs::onward::daemon_acts(&report(
+            halted, ended,
+        )));
+        let names = |act: &str| next.as_ref().is_some_and(|next| next.contains(act));
+        assert_eq!(names("acq daemon stop"), halted, "{next:?}");
+        assert_eq!(names("acq auth"), ended, "{next:?}");
+    }
+    for (kind, asks) in [
+        (FailureKind::NotLoggedIn, true),
+        (FailureKind::NotRetried, false),
+    ] {
+        let result = JobResult {
+            job_id: 4,
+            account: None,
+            outcome: Outcome::failure(kind, "words"),
+            times: Default::default(),
+            failed_children: vec![],
+            skipped_children: vec![],
+            offers: vec![],
+            next: None,
+            way_on: None,
+            kind: None,
+        };
+        let next = result.acted(&f).next;
+        assert_eq!(next.is_some_and(|n| n.contains("acq auth")), asks);
+    }
+}
+
 /// A result carries its job's id and account beside the outcome, and a
 /// parent's failure its children's tally as a field (C23) and its first
 /// failed children detailed, and its skipped ones (C231, a moot job ends
@@ -2250,6 +2337,7 @@ fn a_job_result_is_the_outcome_with_its_id_and_account() {
             reason: skipped.into(),
         }],
         offers: Vec::new(),
+        next: None,
         way_on: None,
         kind: None,
     };
@@ -2279,6 +2367,7 @@ fn a_plain_failure_serialises_without_failed_children() {
         failed_children: Vec::new(),
         skipped_children: Vec::new(),
         offers: Vec::new(),
+        next: None,
         way_on: None,
         kind: None,
     };

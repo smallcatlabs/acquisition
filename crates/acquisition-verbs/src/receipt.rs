@@ -60,7 +60,10 @@ pub fn price_set<'a>(
         .and_then(|(way, says)| offer(&way, &says, surface));
     shaped.counts_unavailable =
         unavailable(receipt.uncounted.as_ref(), &receipt.write, account, surface);
-    shaped.offers = Offers::of(onward::price_written(&receipt.write, account), surface);
+    shaped.offers = Offers::of(
+        onward::price_written(&receipt.write, receipt.in_facts, account),
+        surface,
+    );
     shaped
 }
 

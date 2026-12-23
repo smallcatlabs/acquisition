@@ -1024,7 +1024,9 @@ impl Opened {
         jobs: Option<&str>,
     ) -> Result<Landed, Fault> {
         wait(client, submitted.job_id, progress, jobs).await?;
-        let result = result_live(client, submitted.job_id).await?;
+        let result = result_live(client, submitted.job_id)
+            .await?
+            .acted(&self.account.frontend);
         self.landing(plan, &submitted, &before, result)
     }
 

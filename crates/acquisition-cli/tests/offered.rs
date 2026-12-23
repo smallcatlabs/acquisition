@@ -12,7 +12,7 @@ use std::path::Path;
 
 use acquisition_store::index::{Index, account_path};
 use acquisition_store::{Endpoint, FactsWriter};
-use harness::seeded::{ALICE, EARLY, Seeded};
+use harness::seeded::{ALICE, ALICE_UUID, EARLY, Seeded};
 use harness::{offline_acq, scratch, sole_json};
 use serde_json::{Value, json};
 
@@ -79,26 +79,15 @@ fn printed(text: &str) -> Vec<String> {
         .collect()
 }
 
-/// The verbs that need a daemon, or write: an offer of one is parsed, and
-/// with no `acqd` to start fails as anything but a usage error.
-const SENDS: [&str; 7] = [
-    "leagues",
-    "stashes",
-    "characters",
-    "submit",
-    "status",
-    "result",
-    "refresh",
-];
-
 fn holds(world: &Path, rows: &[Row]) {
     for row in rows {
         held(world, world, row);
     }
 }
 
-/// One row, its text answered over `texts` and its document over `world`.
-fn held(texts: &Path, world: &Path, row: &Row) {
+/// One row, its text answered over `texts` and its document over `world`,
+/// each offer sent back there; the document.
+fn held(texts: &Path, world: &Path, row: &Row) -> Value {
     let out = offline_acq(texts, row.args);
     let text = String::from_utf8_lossy(&out.stdout).to_string();
     assert!(out.status.success(), "{:?}: {out:?}", row.args);
@@ -131,16 +120,46 @@ fn held(texts: &Path, world: &Path, row: &Row) {
             row.args
         );
     }
-    // the receipt's own last: it takes the write back
-    let receipt = document.get("undo").or(document.get("clear"));
-    let offers = document["offers"].as_array().into_iter().flatten();
-    for offer in offers.chain(receipt) {
+    for offer in document["offers"].as_array().into_iter().flatten() {
         sends(world, offer);
+    }
+    document
+}
+
+/// Whether the command `argv` spells needs a daemon: its verb, the
+/// account and its value stepped over, and not a plan, which is compiled
+/// from the store.
+fn needs_a_daemon(argv: &[&str]) -> bool {
+    let words = match argv {
+        ["--account", _, rest @ ..] => rest,
+        words => words,
+    };
+    match words {
+        ["refresh", rest @ ..] => !rest.contains(&"--plan"),
+        ["leagues", rest @ ..] => !rest.contains(&"--stored"),
+        [verb, ..] => ["stashes", "characters", "submit", "status", "result"].contains(verb),
+        [] => false,
     }
 }
 
-/// An offer sent back as it stands: answered, or for one that needs a
-/// daemon read as a command.
+/// Every count of rows left out of `document`, at any depth.
+fn left_out(document: &Value) -> u64 {
+    match document {
+        Value::Object(map) => map
+            .iter()
+            .map(|(key, value)| match key.as_str() {
+                "left_out" => value.as_u64().unwrap_or(0),
+                _ => left_out(value),
+            })
+            .sum(),
+        Value::Array(rows) => rows.iter().map(left_out).sum(),
+        _ => 0,
+    }
+}
+
+/// An offer sent back as it stands: answered, with no row left out where
+/// it asks for every one; or, for one that needs a daemon, refused only
+/// because none may start here.
 fn sends(world: &Path, offer: &Value) {
     if offer["request"].is_object() {
         let file = world.join("offer.json");
@@ -157,13 +176,19 @@ fn sends(world: &Path, offer: &Value) {
         .map(|word| word.as_str().unwrap())
         .collect();
     let out = offline_acq(world, &argv[1..]);
-    let verb = argv[1..].iter().find(|word| SENDS.contains(*word));
-    // a plan of the league is compiled with no daemon
-    if verb.is_some() && !argv.contains(&"--plan") {
-        assert_ne!(out.status.code(), Some(2), "{offer}: {out:?}");
+    if needs_a_daemon(&argv[1..]) {
+        let words = String::from_utf8_lossy(&out.stderr);
+        assert!(
+            !out.status.success() && words.contains("ACQ_NO_SPAWN"),
+            "{offer}: {out:?}"
+        );
         return;
     }
     assert!(out.status.success(), "{offer}: {out:?}");
+    if argv.contains(&"--expand") {
+        let every = sole_json(&offline_acq(world, &[&argv[1..], &["--json"]].concat()));
+        assert_eq!(left_out(&every), 0, "{offer}: {every}");
+    }
 }
 
 /// The home world with, beside it, the league Wide of twelve unique tabs
@@ -448,6 +473,11 @@ fn c238_every_step_an_answer_names_is_in_its_document_and_each_offer_runs() {
                 "acq price clear --account 'Alice#1234' item/i-plain --if-revision 2",
             ],
         ),
+        // a target the facts do not hold has nothing to show
+        row(
+            &["price", "set", "item/missing", "exact", "4", "chaos"],
+            &["acq price clear --account 'Alice#1234' item/missing --if-revision 1"],
+        ),
         row(
             &["price", "clear", "item/i-plain"],
             &["acq price set --account 'Alice#1234' item/i-plain exact 3 chaos --if-revision 0"],
@@ -478,16 +508,41 @@ fn c238_every_step_an_answer_names_is_in_its_document_and_each_offer_runs() {
             ],
         ),
     ] {
-        let worlds = ["offered-text", "offered-json"].map(|name| {
+        let world = |name: &str| {
             let world = scratch(name);
             Seeded::owner()
                 .alone(ALICE)
                 .without_league_list()
                 .write(&world.0, harness::now());
             world
-        });
-        held(&worlds[0].0, &worlds[1].0, &row);
+        };
+        let (texts, json) = (world("offered-text"), world("offered-json"));
+        let document = held(&texts.0, &json.0, &row);
+        // the receipt's two ways each take the write as it left the row
+        for (key, over) in [("undo", &texts), ("clear", &json)] {
+            if let Some(offer) = document.get(key) {
+                sends(&over.0, offer);
+            }
+        }
     }
+
+    // a policy this build cannot read covers what it cannot say
+    let unread = scratch("offered-unread");
+    let mock = Seeded::owner().alone(ALICE).write(&unread.0, EARLY);
+    rusqlite::Connection::open(acquisition_store::annotations_path(&mock, ALICE_UUID))
+        .unwrap()
+        .execute(
+            "UPDATE annotations SET value = '{\"version\":99}' WHERE kind = 'sync-policy'",
+            [],
+        )
+        .unwrap();
+    holds(
+        &unread.0,
+        &[row(
+            &["price", "status", "--realm", "pc", "--league", "Settlers"],
+            &["acq policy show --account 'Alice#1234'"],
+        )],
+    );
 
     // eleven accounts known, and none
     let many = scratch("offered-many");
@@ -497,10 +552,20 @@ fn c238_every_step_an_answer_names_is_in_its_document_and_each_offer_runs() {
     for n in 0..11 {
         let (name, uuid) = (format!("Many{n:02}#1"), format!("u-{n:02}"));
         index
-            .record_login(&name, &uuid, false, harness::now())
+            .record_login(&name, &uuid, n == 0, harness::now())
             .unwrap();
     }
-    holds(&many.0, &[row(&["accounts"], &["acq accounts --expand"])]);
+    // one of them kept in the keyring, and the rest to log in again
+    holds(
+        &many.0,
+        &[
+            row(&["accounts"], &["acq accounts --expand"]),
+            Row {
+                next: Some("acq auth"),
+                ..row(&["auth", "status"], &[])
+            },
+        ],
+    );
     let none = scratch("offered-none");
     holds(
         &none.0,
@@ -522,6 +587,8 @@ enum Class {
     Refusal,
     /// Prose that names a command and asks nobody to send it.
     Prose,
+    /// The command that prints the document the text cut.
+    Whole,
     /// The spelling of an offer or of a command as typed.
     Speller,
 }
@@ -566,8 +633,7 @@ const SPELLED: &[(&str, Class)] = &[
     ),
     ("acq profile", Class::Prose),
     ("acq refresh --apply", Class::Prose),
-    // what the report it closes is, as its own `--json`
-    ("acq result {} --json", Class::Prose),
+    ("acq result {} --json", Class::Whole),
     ("acq {} (contract {}), provider {}, {}", Class::Prose),
     ("acq {}, provider {}", Class::Prose),
     ("acq {verb}", Class::Speller),

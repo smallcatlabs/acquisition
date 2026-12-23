@@ -10,12 +10,13 @@ use harness::{Mcp, scratch};
 use serde_json::{Value, json};
 
 /// The tools an answer's offers and its receipt's `undo` or `clear` name,
-/// each sent back: answered, or, for one that talks to a daemon where none
-/// may start, refused for that alone.
+/// each sent back and answered.
 fn sent_back(mcp: &mut Mcp, tool: &str, args: &Value) -> Vec<String> {
     let result = mcp.result(tool, args.clone());
     let document = harness::document(&result);
     assert_ne!(result["isError"], json!(true), "{tool} {args}: {document}");
+    // a replace's `clear` stands at the revision its `undo` takes back, so
+    // only one of the two can follow (the test below sends the other)
     let receipt = document.get("undo").or(document.get("clear"));
     let offers = document["offers"].as_array().into_iter().flatten();
     let mut named = Vec::new();
@@ -25,10 +26,7 @@ fn sent_back(mcp: &mut Mcp, tool: &str, args: &Value) -> Vec<String> {
         let (answer, _) = mcp.exchange("tools/call", json!({ "name": to, "arguments": said }));
         let words = answer.to_string();
         let refused = answer.get("error").is_some() || answer["result"]["isError"] == json!(true);
-        assert!(
-            !refused || (to == "submit_job" && words.contains("ACQ_NO_SPAWN")),
-            "{tool} {args}: {offer} is refused: {words}"
-        );
+        assert!(!refused, "{tool} {args}: {offer} is refused: {words}");
         named.push(to.to_string());
     }
     named
@@ -39,7 +37,6 @@ fn c238_every_offer_an_answer_makes_is_taken_as_printed() {
     let scratch = scratch("offered");
     Seeded::owner()
         .alone(ALICE)
-        .without_league_list()
         .write(&scratch.0.join("store"), harness::now());
     let mut mcp = Mcp::start(&scratch.0, &[("ACQ_NO_SPAWN", "1")]);
     let place = |league: &str| json!({ "realm": "pc", "league": league });
@@ -57,10 +54,6 @@ fn c238_every_offer_an_answer_makes_is_taken_as_printed() {
             with("Standard", json!({ "never_fetched": true })),
             &["characters"],
         ),
-        ("tabs", place("Nowhere"), &["submit_job", "refresh_plan"]),
-        ("characters", place("Nowhere"), &["submit_job"]),
-        ("store_status", json!({}), &["submit_job"]),
-        ("leagues", json!({ "stored": true }), &["submit_job"]),
         ("accounts", json!({}), &[]),
         ("sync_policy", json!({}), &[]),
         (
@@ -104,7 +97,7 @@ fn c238_every_offer_an_answer_makes_is_taken_as_printed() {
         (
             "set_sync_policy",
             json!({ "value": { "version": 3, "realms": { "pc": { "leagues": { "Hardcore": { "tabs": "all", "max_age_seconds": 3600 } } } } }, "if_revision": 1, "replace": true }),
-            &["refresh_plan", "submit_job", "set_sync_policy"],
+            &["refresh_plan", "set_sync_policy"],
         ),
         (
             "saved_search_set",
@@ -118,5 +111,43 @@ fn c238_every_offer_an_answer_makes_is_taken_as_printed() {
         ),
     ] {
         assert_eq!(sent_back(&mut mcp, tool, &args), offers, "{tool} {args}");
+    }
+}
+
+/// A replace's `clear`, the way its `undo` leaves unsent above.
+#[test]
+fn c238_a_replaces_clear_is_taken_as_printed() {
+    let scratch = scratch("offered-clear");
+    Seeded::owner()
+        .alone(ALICE)
+        .write(&scratch.0.join("store"), harness::now());
+    let mut mcp = Mcp::start(&scratch.0, &[("ACQ_NO_SPAWN", "1")]);
+    let written = mcp.expect_ok(
+        "price_set",
+        json!({ "target": "item/i-plain", "type": "exact", "amount": "4",
+                "currency": "chaos", "if_revision": 1 }),
+    );
+    let clear = &written["clear"];
+    let to = clear["tool"].as_str().unwrap();
+    let cleared = mcp.expect_ok(to, clear["request"].clone());
+    assert_eq!(cleared["written"], Value::Null, "{cleared}");
+}
+
+/// The fetches an empty store's answers offer, submitted to a mock daemon.
+#[test]
+fn c238_an_offered_fetch_is_submitted_as_printed() {
+    let scratch = scratch("offered-fetch");
+    let base = &scratch.0;
+    let (_daemon, _) = harness::start_daemon_with(base, &[]);
+    harness::login_as_mock(base);
+    let mut mcp = Mcp::start(base, &[]);
+    let place = json!({ "realm": "pc", "league": "Standard" });
+    for (tool, args, offers) in [
+        ("tabs", &place, &["submit_job", "refresh_plan"][..]),
+        ("characters", &place, &["submit_job"]),
+        ("store_status", &json!({}), &["submit_job"]),
+        ("leagues", &json!({ "stored": true }), &["submit_job"]),
+    ] {
+        assert_eq!(sent_back(&mut mcp, tool, args), offers, "{tool} {args}");
     }
 }

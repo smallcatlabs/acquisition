@@ -85,7 +85,7 @@ async fn by_hand(
     let id = account.id()?.to_string();
     let mut client = connect(cx).await?;
     let job = submit(cx, &mut client, Some(&id), kind.into(), params, 0).await?;
-    block_on_job_at(&mut client, job, realm, league, json).await
+    block_on_job_at(&cx.frontend, &mut client, job, realm, league, json).await
 }
 
 /// C210 (an account is its id on the socket): the account a session
@@ -218,7 +218,7 @@ pub(crate) async fn run(cli: Cli) -> Result<()> {
                 0,
             )
             .await?;
-            block_on_job(&mut client, id, cli.json).await
+            block_on_job(&cx.frontend, &mut client, id, cli.json).await
         }
         Cmd::Characters { realm } => {
             let account = cx.account()?;
@@ -248,7 +248,7 @@ pub(crate) async fn run(cli: Cli) -> Result<()> {
             )
             .await?;
             if cli.json {
-                return block_on_job(&mut client, id, true).await;
+                return block_on_job(&cx.frontend, &mut client, id, true).await;
             }
             wait_for_job(&mut client, id, false).await?;
             let result = result_live(&mut client, id).await?;
@@ -257,7 +257,7 @@ pub(crate) async fn run(cli: Cli) -> Result<()> {
                     print!("{}", store_cmd::leagues_text(payload));
                     Ok(())
                 }
-                _ => print_outcome(&result, false, true),
+                _ => print_outcome(&cx.frontend, &result, false, true),
             }
         }
         Cmd::Accounts { cmd, expand } => match cmd {
@@ -556,7 +556,7 @@ pub(crate) async fn run(cli: Cli) -> Result<()> {
                 }
                 Ok(())
             } else {
-                block_on_job(&mut client, id, cli.json).await
+                block_on_job(&cx.frontend, &mut client, id, cli.json).await
             }
         }
         Cmd::Dash => dash::run(cx, cli.json).await,
@@ -650,7 +650,7 @@ pub(crate) async fn run(cli: Cli) -> Result<()> {
             if waited {
                 wait_for_job(&mut client, id, cli.json).await?;
             }
-            print_result(&mut client, id, cli.json, waited).await
+            print_result(&cx.frontend, &mut client, id, cli.json, waited).await
         }
         Cmd::Cancel { id } => {
             let asked = Offered::with(
@@ -696,8 +696,7 @@ pub(crate) async fn run(cli: Cli) -> Result<()> {
                     &Terminal::writing(),
                 );
                 if cli.json {
-                    let document =
-                        document.next(onward::daemon_act(&report).map(|act| cx.frontend.act(act)));
+                    let document = document.next(cx.frontend.acts(onward::daemon_acts(&report)));
                     match &report {
                         DaemonReport::Absent { .. } => {
                             println!("{}", serde_json::to_string(&document)?)

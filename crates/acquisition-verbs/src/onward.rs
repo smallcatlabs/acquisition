@@ -13,14 +13,14 @@
 use acquisition_plan::listing::{GameText, ListView, ListingReport, Relation, ShowView};
 use acquisition_plan::price::{PriceTarget, PriceWrite};
 use acquisition_plan::shop::ShopRender;
-use acquisition_plan::{LeagueNote, PlanNotes, RefreshPlan, Spent, StoredPolicy, SyncPolicy};
+use acquisition_plan::{LeagueNote, PlanNotes, RefreshPlan, Spent, SyncPolicy};
 use acquisition_protocol::protocol::Response;
 use acquisition_protocol::realm::Realm;
 use acquisition_search::answer::{Counts, QueryInput, Request, Scope, Shape};
 use acquisition_search::corpus;
 use acquisition_search::tabs::Tabs;
 use acquisition_search::tree::{Node, Op, Value as Term};
-use acquisition_store::{Annotations, Selector, Status};
+use acquisition_store::{Selector, Status};
 use serde::Serialize;
 use serde_json::{Value, json};
 
@@ -28,6 +28,7 @@ use crate::daemon::DaemonReport;
 use crate::events::EventSummary;
 use crate::frontend::{Accounts, Act, PolicyShown, PolicyWritten};
 use crate::jobs::Jobs;
+use crate::leagues::{PolicyRead, PolicyState};
 use crate::refresh::{Apply, holding_jobs};
 use crate::refusal::{Only, Surface, Way, offer};
 use crate::saved::{SavedRow, SavedSearches, SavedWritten};
@@ -468,12 +469,16 @@ pub fn planned(
         ));
         return ways;
     };
-    let (file, max_requests) = match from {
-        PlanFrom::File(path) => (Some(path.to_string()), None),
+    // the league's apply compiles again as the facts and the policy then
+    // stand, so only a file's is the plan as reviewed
+    let (file, max_requests, says) = match from {
+        PlanFrom::File(path) => (Some(path.to_string()), None, "this plan, applied"),
         // a selection is applied by the request that compiled it
-        PlanFrom::Compiled if plan.basis.policy_revision.is_some() => {
-            (None, plan.budget.map(|b| b.max_requests))
-        }
+        PlanFrom::Compiled if plan.basis.policy_revision.is_some() => (
+            None,
+            plan.budget.map(|b| b.max_requests),
+            "the league's plan compiled again as things then stand, and applied",
+        ),
         PlanFrom::Compiled | PlanFrom::Spent => return ways,
     };
     ways.push((
@@ -484,7 +489,7 @@ pub fn planned(
             plan: file,
             max_requests,
         },
-        "this plan, applied".to_string(),
+        says.to_string(),
     ));
     ways
 }
@@ -611,19 +616,20 @@ pub fn daemon_ways(report: &DaemonReport) -> Vec<Said> {
     }
 }
 
-/// The person's act a daemon's standing asks for: a daemon this client
+/// The person's acts a daemon's standing asks for: a daemon this client
 /// will not use, one that does not answer and one at its ceiling are
 /// stopped, and one whose saved login no longer refreshes logs in again.
-pub fn daemon_act(report: &DaemonReport) -> Option<Act<'static>> {
+pub fn daemon_acts(report: &DaemonReport) -> Vec<Act<'static>> {
     match report {
-        DaemonReport::Absent { .. } => None,
-        DaemonReport::Incompatible(_) | DaemonReport::Unresponsive(_) => Some(Act::StopDaemon),
+        DaemonReport::Absent { .. } => Vec::new(),
+        DaemonReport::Incompatible(_) | DaemonReport::Unresponsive(_) => vec![Act::StopDaemon],
         DaemonReport::Running { status, .. } => match status.as_ref() {
-            Response::DaemonStatus { rails, .. } if rails.halted.is_some() => Some(Act::StopDaemon),
-            Response::DaemonStatus { rails, .. } if rails.refresh_failed.is_some() => {
-                Some(Act::LogIn)
+            Response::DaemonStatus { rails, .. } => {
+                let halted = rails.halted.is_some().then_some(Act::StopDaemon);
+                let ended = rails.refresh_failed.is_some().then_some(Act::LogIn);
+                halted.into_iter().chain(ended).collect()
             }
-            _ => None,
+            _ => Vec::new(),
         },
     }
 }
@@ -701,24 +707,16 @@ pub fn saved_written(written: &SavedWritten, account: Option<&Selector>) -> Vec<
         .collect()
 }
 
-/// Whether the stored policy covers one league: what decides that its
-/// refresh plan compiles.
-pub fn covers(intent: &Annotations, realm: Realm, league: &str) -> bool {
-    matches!(
-        acquisition_plan::stored_policy(intent),
-        Ok(StoredPolicy::Set { policy, .. }) if policy.league(realm, league).is_some()
-    )
-}
-
 /// `price status`, as `account`: the list of each count that has one, and
 /// the answer's next step last; for a league whose facts hold no items and
-/// whose rows all read, its refresh plan where `covered`. The clear of
+/// whose rows all read, its refresh plan where `policy` covers it, or the
+/// policy itself where this build cannot read what it covers. The clear of
 /// each row that cannot be read is offered where `expand` lists them.
 pub fn price_status(
     report: &ListingReport,
     held: &LeaguesHeld,
     account: &Selector,
-    covered: bool,
+    policy: &PolicyRead,
     expand: bool,
 ) -> Vec<Said> {
     let (h, c, rows) = (&report.header, &report.counts, &report.rows);
@@ -745,8 +743,18 @@ pub fn price_status(
     };
     if c.items == 0 {
         ways.extend(whole(unlisted, Some(account)));
-        if rows.unreadable_total == 0 && covered {
-            ways.push(plan(account, h.realm, &h.league, None));
+        if rows.unreadable_total == 0 {
+            if policy.names(h.realm, &h.league) {
+                ways.push(plan(account, h.realm, &h.league, None));
+            } else if policy.state == PolicyState::Unreadable {
+                ways.push((
+                    Way::PolicyShow {
+                        account: account.clone(),
+                        expand: false,
+                    },
+                    "the sync policy, which this build cannot read".to_string(),
+                ));
+            }
         }
         return ways;
     }
@@ -832,11 +840,13 @@ pub fn price_shown(view: &ShowView, account: &Selector) -> Vec<Said> {
 }
 
 /// A price's write: its target read beside the game's side, where a row
-/// now stands.
-pub fn price_written(write: &PriceWrite, account: &Selector) -> Vec<Said> {
+/// now stands and the facts hold the target (`in_facts`), since a show of
+/// one they do not hold is refused.
+pub fn price_written(write: &PriceWrite, in_facts: bool, account: &Selector) -> Vec<Said> {
     write
         .written
         .iter()
+        .filter(|_| in_facts)
         .map(|_| {
             (
                 Way::PriceShow {
