@@ -100,7 +100,8 @@ impl Refreshes {
         answered
     }
 
-    /// The click alone: a round of the league ([`Account::round`]), or the
+    /// The click alone: the league refreshed to its end
+    /// ([`Account::round_to_end`]), or the
     /// surface's refusal where it names none, a round open or not; with
     /// this window's own open, that one and nothing started, as a terminal
     /// runs one command at a time. An accepted click clears the refreshes
@@ -110,7 +111,7 @@ impl Refreshes {
         if self.own.as_ref().is_some_and(Round::open) {
             return Ok(());
         }
-        self.own = Some(self.opened.account.round(realm, league).await?);
+        self.own = Some(self.opened.account.round_to_end(realm, league).await?);
         self.found.retain(Round::open);
         Ok(())
     }
@@ -141,7 +142,7 @@ impl Refreshes {
             return;
         };
         for job in &open {
-            if self.shown().all(|round| round.job_id() != Some(job.id)) {
+            if !self.shown().any(|round| round.is_of(job.id)) {
                 self.found.push(Round::found(&self.opened.account, job));
             }
         }
@@ -151,7 +152,7 @@ impl Refreshes {
     /// contacted, where no refresh shown is that job: a look finds this
     /// account's alone, so none stops another's.
     pub async fn stop(&mut self, id: u64) -> bool {
-        match self.shown_mut().find(|round| round.job_id() == Some(id)) {
+        match self.shown_mut().find(|round| round.is_of(id)) {
             Some(round) => {
                 round.stop().await;
                 true

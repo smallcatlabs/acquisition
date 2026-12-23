@@ -17,6 +17,8 @@
 //!
 //! - [`fault`]: the one closed [`Fault`] every verb fails with, its wire
 //!   kind and fields; each frontend words the remedy in one match.
+//! - [`first`]: a new account's first league: its look-up, and the write
+//!   that adds one league to the policy.
 //! - [`frontend`]: [`Frontend`] (the channel, the door, the world),
 //!   [`Account`] (C121, resolved per verb) and [`Opened`] (the facts and
 //!   intent), the doors (C10, C13) and the policy read and write (C52).
@@ -67,6 +69,7 @@ pub mod diagnose;
 pub mod events;
 pub mod facts_door;
 pub mod fault;
+pub mod first;
 pub mod frontend;
 pub mod jobs;
 pub mod leagues;
@@ -85,6 +88,7 @@ pub use characters::Characters;
 pub use daemon::{DaemonReport, PersistedSummary};
 pub use diagnose::{Diagnosis, Redactions, Tails};
 pub use fault::Fault;
+pub use first::{FirstRun, FirstRunDocument, Kept};
 pub use frontend::{
     Account, AccountRow, Accounts, Beside, Door, Frontend, JournalKnob, Opened, PolicyShown,
     ShownPolicy, list_state, realm,

@@ -854,3 +854,54 @@ fn c190_an_apply_over_a_route_closed_at_the_cap_waits_saying_the_closure() {
     drop(apply);
     assert!(acq(&base, &["daemon", "stop"]).status.success());
 }
+
+/// `acq policy keep` then `acq refresh --apply --to-end`, the two commands
+/// a click on a league in the desktop window is (C232): the league is
+/// added beside what the policy holds, never over it, and one command
+/// takes an empty store to a plan that says nothing to do.
+#[test]
+fn a_league_kept_and_refreshed_to_its_end_leaves_nothing_to_plan() {
+    let scratch = harness::scratch("toend");
+    let base = scratch.0.clone();
+    let _daemon = login_as_mock(&base, &[]);
+    let json = |args: &[&str]| {
+        let out = acq(&base, args);
+        assert!(out.status.success(), "{args:?}: {out:?}");
+        sole_json(&out)
+    };
+    let keep = |realm: &str, league: &str, more: &[&str]| {
+        let args = ["policy", "keep", "--realm", realm, "--league", league];
+        acq(&base, &[&args[..], more].concat())
+    };
+
+    let narrow = r#"{"version":3,"realms":{"pc":{"leagues":{"Hardcore":{"tabs":["x"],"max_age_seconds":60}}}}}"#;
+    json(&["policy", "set", narrow, "--json"]);
+    let refused = keep("pc", "Standard", &["--if-revision", "0", "--json"]);
+    assert!(!refused.status.success(), "{refused:?}");
+    let kept = sole_json(&keep("pc", "Standard", &["--if-revision", "1", "--json"]));
+    let all = json!({ "tabs": "all", "characters": "all", "max_age_seconds": 86400 });
+    assert_eq!(
+        kept["value"]["realms"]["pc"]["leagues"],
+        json!({ "Hardcore": { "tabs": ["x"], "max_age_seconds": 60 }, "Standard": all })
+    );
+    // one named already is left as it is, and no write is made
+    assert!(keep("pc", "Hardcore", &[]).status.success());
+    let stands = json(&["policy", "--json"]);
+    assert_eq!(stands["policy"]["revision"], 2, "{stands}");
+    // Path of Exile 2 has no tabs to keep
+    let kept = sole_json(&keep("poe2", "Standard", &["--json"]));
+    assert_eq!(
+        kept["value"]["realms"]["poe2"]["leagues"]["Standard"],
+        json!({ "characters": "all", "max_age_seconds": 86400 })
+    );
+
+    let standard = ["--realm", "pc", "--league", "Standard", "--json"];
+    let done = json(&[&["refresh", "--apply", "--to-end"], &standard[..]].concat());
+    let rounds = done["rounds"].as_array().expect("the rounds");
+    assert_eq!(rounds.len(), 3, "the listings, the tabs, the pages: {done}");
+    for round in rounds {
+        assert_eq!(round["outcome"], "success", "{round}");
+    }
+    let plan = json(&[&["refresh", "--plan"], &standard[..]].concat());
+    assert_eq!(plan["plan"]["logical_requests"], 0, "{plan}");
+}

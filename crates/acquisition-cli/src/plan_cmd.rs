@@ -76,14 +76,14 @@ use acquisition_protocol::job::Outcome;
 use acquisition_protocol::protocol::{Quote, QuoteScope};
 use acquisition_protocol::realm::Realm;
 use acquisition_store::Selector;
-use acquisition_verbs::refresh::{PlanSpans, holding_jobs};
+use acquisition_verbs::refresh::{PlanSpans, Sent, holding_jobs};
 use acquisition_verbs::refusal::Way;
 use acquisition_verbs::words::{
     changes_line, dur, facts_line, render_nothing_to_do, render_skips, requests,
 };
-use acquisition_verbs::{Apply, Asks, At, Planned, QuoteNote, UncoveredTabs};
+use acquisition_verbs::{Apply, Asks, At, Kept, Planned, QuoteNote, UncoveredTabs};
 use anyhow::{Context, Result, bail};
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::run::Ctx;
 
@@ -178,15 +178,20 @@ pub fn policy_set(
     let written =
         cx.account()?
             .set_policy(&value, Expect::or(if_revision, Expect::Current), write)?;
+    policy_written(&written, json)
+}
+
+/// A policy write's answer, whichever verb made it.
+fn policy_written(written: &acquisition_verbs::frontend::PolicyWritten, json: bool) -> Result<()> {
     if json {
         let receipt =
-            acquisition_verbs::receipt::policy(&written, &crate::terminal::Terminal::writing());
+            acquisition_verbs::receipt::policy(written, &crate::terminal::Terminal::writing());
         println!("{}", serde_json::to_string_pretty(&receipt)?);
     } else {
         println!(
             "sync policy written (revision {}){}",
             written.row.revision,
-            preview_line(&written)
+            preview_line(written)
         );
         print!("{}", said_lines(&written.said));
         print!(
@@ -199,6 +204,40 @@ pub fn policy_set(
         );
     }
     Ok(())
+}
+
+/// `acq policy keep`: one league added through the verbs' own reading and
+/// writing of the policy ([`acquisition_verbs::Account::keep_league`]).
+/// One the policy names already is no write, and is said so.
+pub fn policy_keep(
+    cx: &Ctx,
+    realm: Realm,
+    league: &str,
+    if_revision: Option<i64>,
+    json: bool,
+) -> Result<()> {
+    let kept =
+        cx.account()?
+            .keep_league(realm, league, Expect::or(if_revision, Expect::Current))?;
+    match kept {
+        Kept::Written(written) => policy_written(&written, json),
+        Kept::Stood(row) if json => {
+            let row = row.aged(acquisition_store::now());
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&json!({ "written": null, "stands": row }))?
+            );
+            Ok(())
+        }
+        Kept::Stood(row) => {
+            println!(
+                "the sync policy (revision {}) names {}{league} already, and is left as it is",
+                row.revision,
+                acquisition_verbs::words::realm_prefix(realm),
+            );
+            Ok(())
+        }
+    }
 }
 
 /// `acq policy clear`: the clear through the layer's compare-and-swap,
@@ -600,7 +639,91 @@ async fn apply_plan(
     plan: &RefreshPlan,
     json: bool,
 ) -> Result<()> {
+    let round = apply_round(opened, plan, &mut Sent::default(), json, true).await?;
+    match (&round.document, round.submitted) {
+        (None, _) => {}
+        (Some(document), true) => println!("{}", serde_json::to_string_pretty(document)?),
+        (Some(document), false) => println!("{document}"),
+    }
+    match round.succeeded {
+        true => Ok(()),
+        false => Err(crate::terminal::AlreadyReported.into()),
+    }
+}
+
+/// One apply, done: its document where JSON was asked, which the caller
+/// prints; the text is printed as it goes.
+struct Applied {
+    document: Option<Value>,
+    /// Whether a job was submitted, not a plan with nothing to send.
+    submitted: bool,
+    /// False for a job that failed, was cancelled or skipped.
+    succeeded: bool,
+}
+
+/// `acq refresh --apply --to-end`: the league's plan applied, then the
+/// plan of what that left, until one holds nothing this run has not sent
+/// ([`Sent`]). The last line is what is left, as one apply's is; the JSON
+/// one document of every apply's.
+pub async fn refresh_to_end(
+    cx: &Ctx,
+    realm: Option<Realm>,
+    league: Option<&str>,
+    source: Option<&str>,
+    json: bool,
+) -> Result<()> {
+    if source.is_some() {
+        bail!(
+            "--to-end plans again as each apply lands, and a plan file is applied exactly: \
+             apply the file alone, or `acq refresh --apply --to-end`"
+        );
+    }
+    let mut opened = cx.account()?.open()?;
+    let (realm, league) = opened.account.place(realm, league, &Asks::Policy)?;
+    let mut sent = Sent::default();
+    let mut rounds = Vec::new();
+    let mut plan = opened.compile(realm, &league, acquisition_store::now(), None)?;
+    let succeeded = loop {
+        let round = apply_round(&mut opened, &plan, &mut sent, json, false).await?;
+        rounds.extend(round.document);
+        if !round.submitted || !round.succeeded {
+            break round.succeeded;
+        }
+        plan = opened.compile(realm, &league, acquisition_store::now(), None)?;
+        if !sent.leaves(&plan) {
+            let account = opened.account.selector();
+            if !json && let Some(line) = remaining_line(Some(plan.logical_requests), &plan, account)
+            {
+                println!("{line}");
+            }
+            break true;
+        }
+    };
+    if json {
+        let document = json!({ "rounds": rounds, "realm": realm, "league": league });
+        println!("{}", serde_json::to_string_pretty(&document)?);
+    }
+    match succeeded {
+        true => Ok(()),
+        false => Err(crate::terminal::AlreadyReported.into()),
+    }
+}
+
+/// What of `plan` this run has not `sent`, applied; `alone` where no
+/// other round follows, so its last line says what is left.
+async fn apply_round(
+    opened: &mut acquisition_verbs::Opened,
+    plan: &RefreshPlan,
+    sent: &mut Sent,
+    json: bool,
+    alone: bool,
+) -> Result<Applied> {
     let plan = plan.clone();
+    let nothing_sent = |document| Applied {
+        document,
+        submitted: false,
+        succeeded: true,
+    };
     // the document says the place (C235), and the text on stderr
     fn at<T>(answer: T, plan: &RefreshPlan) -> At<T> {
         At {
@@ -615,7 +738,7 @@ async fn apply_plan(
     // every printed next step names the account this apply runs as
     let account = opened.account.selector().clone();
     let mut slot = None;
-    let applied = opened.apply_to_land(&plan, &mut slot).await;
+    let applied = opened.apply_next(&plan, &mut slot, sent).await;
     if let Some(client) = &slot {
         crate::note_spawn(client);
     }
@@ -627,19 +750,19 @@ async fn apply_plan(
             // plan can be empty for reasons besides freshness, and the
             // plan's own skipped/unknown reporting says which.
             if json {
-                println!("{}", serde_json::to_string(&at(nothing, &plan))?);
-            } else {
-                print!(
-                    "{}",
-                    render_nothing_to_do(&plan, acquisition_store::now(), true)
-                );
+                return Ok(nothing_sent(Some(serde_json::to_value(at(
+                    nothing, &plan,
+                ))?)));
             }
-            return Ok(());
+            print!(
+                "{}",
+                render_nothing_to_do(&plan, acquisition_store::now(), true)
+            );
+            return Ok(nothing_sent(None));
         }
         spent @ Apply::Spent { .. } => {
             if json {
-                println!("{}", serde_json::to_string(&at(spent, &plan))?);
-                return Ok(());
+                return Ok(nothing_sent(Some(serde_json::to_value(at(spent, &plan))?)));
             }
             if let Apply::Spent {
                 note,
@@ -653,7 +776,7 @@ async fn apply_plan(
                     println!("{line}");
                 }
             }
-            return Ok(());
+            return Ok(nothing_sent(None));
         }
         Apply::Submitted(submitted) => submitted,
     };
@@ -688,13 +811,14 @@ async fn apply_plan(
         .await?
         // C165 and C143: a failure's way on as this terminal's commands
         .offered(&crate::terminal::Terminal::writing());
+    let mut done = Applied {
+        document: None,
+        submitted: true,
+        succeeded: matches!(landed.result.outcome, Outcome::Success { .. }),
+    };
     if json {
-        let landed = at(landed, &plan);
-        println!("{}", serde_json::to_string_pretty(&landed)?);
-        return match landed.answer.result.outcome {
-            Outcome::Success { .. } => Ok(()),
-            _ => Err(crate::terminal::AlreadyReported.into()),
-        };
+        done.document = Some(serde_json::to_value(at(landed, &plan))?);
+        return Ok(done);
     }
     // The job's report on the stream `acq result` prints it on: stdout
     // for a success, stderr for a failure or a cancel, which left nothing
@@ -712,10 +836,10 @@ async fn apply_plan(
         Outcome::Success { .. } => {
             print!("{report}");
             println!("{changes}");
-            if let Some(line) = remaining_line(landed.remaining_requests, &plan, &account) {
+            if alone && let Some(line) = remaining_line(landed.remaining_requests, &plan, &account)
+            {
                 println!("{line}");
             }
-            Ok(())
         }
         Outcome::Failure { .. } => {
             eprint!("{report}");
@@ -723,16 +847,15 @@ async fn apply_plan(
             if let Some(log) = crate::daemon_cmd::daemon_log_path(&mut client).await {
                 eprintln!("{}", acquisition_verbs::words::daemon_log_line(&log));
             }
-            Err(crate::terminal::AlreadyReported.into())
         }
         // an apply sends, so the stored facts never make it moot (C231):
         // its end is reported as a cancellation's is, as no success
         Outcome::Cancelled | Outcome::Skipped { .. } => {
             eprint!("{report}");
             println!("{changes}");
-            Err(crate::terminal::AlreadyReported.into())
         }
     }
+    Ok(done)
 }
 
 /// The CLI's way to wait for the job holding a spent request, after the

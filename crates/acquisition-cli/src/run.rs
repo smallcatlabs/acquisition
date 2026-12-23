@@ -333,6 +333,7 @@ pub(crate) async fn run(cli: Cli) -> Result<()> {
             expand,
             apply,
             max_requests,
+            to_end,
             league,
             realm,
         } => {
@@ -355,6 +356,16 @@ pub(crate) async fn run(cli: Cli) -> Result<()> {
                 // Bare `--apply` (clap's empty default_missing_value)
                 // means "compile the stored policy now and run that".
                 let source = (!source.is_empty()).then_some(source);
+                if to_end {
+                    return plan_cmd::refresh_to_end(
+                        cx,
+                        realm,
+                        league.as_deref(),
+                        source.as_deref(),
+                        cli.json,
+                    )
+                    .await;
+                }
                 return plan_cmd::refresh_apply(
                     cx,
                     realm,
@@ -524,6 +535,11 @@ pub(crate) async fn run(cli: Cli) -> Result<()> {
                 if_revision,
                 replace,
             }) => plan_cmd::policy_set(cx, &value, if_revision, replace, cli.json),
+            Some(PolicyCmd::Keep {
+                league,
+                realm,
+                if_revision,
+            }) => plan_cmd::policy_keep(cx, realm, &league, if_revision, cli.json),
             Some(PolicyCmd::Clear { if_revision }) => {
                 plan_cmd::policy_clear(cx, if_revision, cli.json)
             }

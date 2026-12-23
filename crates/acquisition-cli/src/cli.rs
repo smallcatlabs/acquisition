@@ -324,6 +324,14 @@ summary.")]
         /// compiled. The next step a budgeted plan prints carries it.
         #[arg(long, value_name = "N")]
         max_requests: Option<std::num::NonZeroU64>,
+        /// With a bare --apply: go on to the end. As each apply lands, what
+        /// it revealed is planned and applied, until a plan holds nothing
+        /// this command has not sent. A request is sent once, so what goes
+        /// stale meanwhile waits for the next refresh; an apply that fails
+        /// is the last. With --json, one document, its `rounds` each
+        /// apply's own. Refused beside a plan file.
+        #[arg(long, requires = "apply", conflicts_with = "max_requests")]
+        to_end: bool,
         /// The league. Without it, the only one the sync policy names;
         /// --tabs and --characters take first the one the store holds all
         /// they name in, and where the policy names none, the only one the
@@ -986,6 +994,21 @@ A league entry names tabs, characters or both. Nothing is fetched by setting a p
         #[arg(long)]
         replace: bool,
     },
+    /// Add one league to the policy, all of it: every tab (poe2 has none)
+    /// and every character, fetched again once a day old. The other
+    /// leagues stay as they are, and so does the policy where it names this
+    /// one already.
+    Keep {
+        /// The league's name.
+        #[arg(long)]
+        league: String,
+        /// pc, xbox, sony or poe2.
+        #[arg(long, value_parser = acquisition_verbs::realm)]
+        realm: Realm,
+        /// Only write over exactly this revision; see `set`.
+        #[arg(long)]
+        if_revision: Option<i64>,
+    },
     /// Remove the policy: the account is then as one that never wrote
     /// one. Prints what it removed and the command that puts it back. A
     /// clear takes a revision too, so the next write's revision continues
@@ -1211,6 +1234,15 @@ mod tests {
             vec!["acq", "refresh", "--apply", "--deep"],
             vec!["acq", "refresh", "--apply", "--plan"],
             vec!["acq", "refresh", "--apply", "--max-requests", "0"],
+            vec!["acq", "refresh", "--to-end"],
+            vec![
+                "acq",
+                "refresh",
+                "--apply",
+                "--to-end",
+                "--max-requests",
+                "5",
+            ],
             vec!["acq", "refresh", "--apply", "--max-requests", "-1"],
         ] {
             assert!(Cli::try_parse_from(&bad).is_err(), "{bad:?} must not parse");

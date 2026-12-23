@@ -12,8 +12,8 @@ use std::time::Duration;
 
 use acquisition_client::client::{Client, DaemonError, Observed};
 use acquisition_plan::{
-    PlanError, PlanNotes, PlanSelection, RefreshPlan, Spent, SpentBy, SyncPolicy, apply_params_of,
-    plan_notes, plan_refresh, plan_selection,
+    PlanError, PlanNotes, PlanSelection, RefreshAction, RefreshPlan, Spent, SpentBy, SyncPolicy,
+    apply_params_of, plan_notes, plan_refresh, plan_selection,
 };
 use acquisition_protocol::job::{JobInfo, Outcome};
 use acquisition_protocol::protocol::{ErrorKind, ListState, QuoteJob};
@@ -413,6 +413,29 @@ pub struct Submitted {
 /// the CLI's); its one reader is `landed`.
 #[derive(Debug)]
 pub struct Watermark(Box<Status>);
+
+/// The requests a refresh to its end has sent, over its rounds: each is
+/// sent once, so it ends however short the policy's age is, and whatever
+/// a listing goes on disputing.
+#[derive(Debug, Default)]
+pub struct Sent(BTreeSet<String>);
+
+impl Sent {
+    fn key(action: &RefreshAction) -> String {
+        let (kind, params) = action.job();
+        format!("{kind} {params}")
+    }
+
+    fn holds(&self, action: &RefreshAction) -> bool {
+        self.0.contains(&Sent::key(action))
+    }
+
+    /// Whether `plan` holds a request not sent yet: whether there is a
+    /// round after this one.
+    pub fn leaves(&self, plan: &RefreshPlan) -> bool {
+        plan.actions.iter().any(|action| !self.holds(action))
+    }
+}
 
 /// What an apply did once its job finished: its job's result, made by
 /// the one derivation every result is (`jobs::result_live`: the outcome,
@@ -844,7 +867,10 @@ impl Opened {
         plan: &RefreshPlan,
         client: &mut Option<Client>,
     ) -> Result<Apply, Fault> {
-        Ok(self.applying(plan, client, false).await?.0)
+        Ok(self
+            .applying(plan, client, false, &Sent::default())
+            .await?
+            .0)
     }
 
     /// [`Opened::apply`], for a caller that will wait and say what landed:
@@ -856,7 +882,23 @@ impl Opened {
         plan: &RefreshPlan,
         client: &mut Option<Client>,
     ) -> Result<(Apply, Option<Watermark>), Fault> {
-        self.applying(plan, client, true).await
+        self.applying(plan, client, true, &Sent::default()).await
+    }
+
+    /// [`Opened::apply_to_land`] of one round of a refresh that goes on to
+    /// its end: the actions of `plan` that no round before it sent, a
+    /// subset (C38), added to `sent` once submitted.
+    pub async fn apply_next(
+        &mut self,
+        plan: &RefreshPlan,
+        client: &mut Option<Client>,
+        sent: &mut Sent,
+    ) -> Result<(Apply, Option<Watermark>), Fault> {
+        let applied = self.applying(plan, client, true, sent).await?;
+        if matches!(applied.0, Apply::Submitted(_)) {
+            sent.0.extend(plan.actions.iter().map(Sent::key));
+        }
+        Ok(applied)
     }
 
     async fn applying(
@@ -864,6 +906,7 @@ impl Opened {
         plan: &RefreshPlan,
         client: &mut Option<Client>,
         watch: bool,
+        sent: &Sent,
     ) -> Result<(Apply, Option<Watermark>), Fault> {
         let frontend = self.account.frontend.clone();
         let username = self.account.entry.username.clone();
@@ -902,6 +945,7 @@ impl Opened {
         }
         let facts = self.snapshot(plan.realm, &plan.league)?;
         let (mut unspent, mut spent) = plan.unspent(&facts, &[]);
+        unspent.retain(|action| !sent.holds(action));
         if !unspent.is_empty() {
             if client.is_none() {
                 *client = Some(frontend.connect().await?);
@@ -910,6 +954,7 @@ impl Opened {
                 let jobs = crate::jobs::every(connected, ListState::Open).await?;
                 let facts = self.snapshot(plan.realm, &plan.league)?;
                 (unspent, spent) = plan.unspent(&facts, &jobs);
+                unspent.retain(|action| !sent.holds(action));
             }
         }
         // C53: each fetch that spent a request said as an age at the
@@ -1053,6 +1098,19 @@ pub struct Round {
     /// Of a refresh found that ended in a success: what says what is left,
     /// where it was all of one league.
     left: Option<(Way, String)>,
+    /// Of a refresh that goes on to its end: what its next round needs;
+    /// none for one round alone, for one found, and once it is stopped.
+    onward: Option<Onward>,
+    /// The jobs of the rounds before this one.
+    before: Vec<u64>,
+}
+
+/// A refresh that goes on: a round is the league's plan as it stands once
+/// the round before it landed, less what was sent.
+struct Onward {
+    realm: Realm,
+    league: String,
+    sent: Sent,
 }
 
 /// What a round watching its job holds.
@@ -1131,11 +1189,28 @@ impl crate::frontend::Account {
     /// read-only, so no ask of a frontend waits behind it, and the
     /// connection the submit took is dropped before this returns.
     pub async fn round(&self, realm: &str, league: &str) -> Result<Round, Fault> {
+        self.rounds(realm, league, false).await
+    }
+
+    /// `acq refresh --apply --to-end`: [`Account::round`], and as each
+    /// round's job succeeds the next one, submitted by the reading that
+    /// found the end, on the connection it was read on, until a plan holds
+    /// nothing not sent yet. A round that fails, is stopped, or whose end
+    /// is read from the ledger with no daemon running is the last. The
+    /// changes said at the end are of every round.
+    ///
+    /// [`Account::round`]: crate::frontend::Account::round
+    pub async fn round_to_end(&self, realm: &str, league: &str) -> Result<Round, Fault> {
+        self.rounds(realm, league, true).await
+    }
+
+    async fn rounds(&self, realm: &str, league: &str, to_end: bool) -> Result<Round, Fault> {
         let realm = crate::frontend::realm(realm).map_err(|e| Fault::Other(anyhow::anyhow!(e)))?;
         let mut opened = self.open_read_only()?;
         let plan = opened.compile(realm, league, acquisition_store::now(), None)?;
         let mut slot = None;
-        let (applied, before) = opened.apply_to_land(&plan, &mut slot).await?;
+        let mut sent = Sent::default();
+        let (applied, before) = opened.apply_next(&plan, &mut slot, &mut sent).await?;
         drop(slot);
         let now = acquisition_store::now();
         let (said, submitted) = match (applied, before) {
@@ -1180,11 +1255,13 @@ impl crate::frontend::Account {
                 before,
             })),
         });
-        Ok(Round::of(
-            self.frontend.clone(),
-            said.trim_end().to_string(),
-            watched,
-        ))
+        let mut round = Round::of(self.frontend.clone(), said.trim_end().to_string(), watched);
+        round.onward = to_end.then(|| Onward {
+            realm,
+            league: league.to_string(),
+            sent,
+        });
+        Ok(round)
     }
 }
 
@@ -1200,6 +1277,8 @@ impl Round {
             report: None,
             landed: None,
             left: None,
+            onward: None,
+            before: Vec::new(),
         }
     }
 
@@ -1239,6 +1318,11 @@ impl Round {
     /// submitted nothing.
     pub fn job_id(&self) -> Option<u64> {
         self.job_id
+    }
+
+    /// Whether `id` is this round's job, or of a round before it.
+    pub fn is_of(&self, id: u64) -> bool {
+        self.job_id == Some(id) || self.before.contains(&id)
     }
 
     /// Whether the round still watches its job.
@@ -1294,7 +1378,17 @@ impl Round {
         let read = read?;
         if read.outcome.is_some() {
             let result = result_live(&mut client, id).await?;
-            return self.ended(result);
+            let succeeded = matches!(result.outcome, Outcome::Success { .. });
+            let next = match succeeded {
+                true => self.next(client).await,
+                false => Ok(false),
+            };
+            // a next round refused is the refresh's end, and says why
+            return match next {
+                Ok(true) => Ok(()),
+                Ok(false) => self.ended(result),
+                Err(fault) => self.ended(result).and(Err(fault)),
+            };
         }
         // a status the reading went on without is this reading's fault:
         // no halt is judged from it, and the round is read again later
@@ -1311,6 +1405,45 @@ impl Round {
             return Err(crate::jobs::halted(id, &halt, None));
         }
         Ok(())
+    }
+
+    /// The next round of a refresh that goes on to its end, submitted on
+    /// `client`, whose job has ended in success; false where this round is
+    /// the last. The watermark stays the first round's.
+    async fn next(&mut self, client: Client) -> Result<bool, Fault> {
+        let (Some(onward), Some(watched)) = (&mut self.onward, &mut self.watched) else {
+            return Ok(false);
+        };
+        let Origin::Submitted(began) = &mut watched.origin else {
+            return Ok(false);
+        };
+        let now = acquisition_store::now();
+        let plan = began
+            .opened
+            .compile(onward.realm, &onward.league, now, None)?;
+        if !onward.sent.leaves(&plan) {
+            return Ok(false);
+        }
+        let applied = began
+            .opened
+            .apply_next(&plan, &mut Some(client), &mut onward.sent)
+            .await?;
+        let (Apply::Submitted(submitted), _) = applied else {
+            return Ok(false);
+        };
+        self.before.extend(self.job_id);
+        self.job_id = Some(submitted.job_id);
+        self.applied = format!(
+            "round {}: {}",
+            self.before.len() + 1,
+            crate::words::applying_line(&submitted, &plan, now, "")
+        );
+        self.progress = None;
+        watched.job_id = submitted.job_id;
+        watched.watch = Watch::default();
+        began.plan = plan;
+        began.submitted = submitted;
+        Ok(true)
     }
 
     /// The round's end, said from `result` as the terminal says it with
@@ -1360,6 +1493,8 @@ impl Round {
         let Some(id) = self.watched.as_ref().map(|w| w.job_id) else {
             return;
         };
+        // before the cancel, which may find the job just ended
+        self.onward = None;
         match self.frontend.cancel(id).await {
             Ok(_) | Err(Fault::NoDaemon { .. }) => {}
             Err(Fault::Daemon(refused)) if refused.kind == ErrorKind::WrongState => {}
@@ -1417,6 +1552,7 @@ mod tests {
         fn send<T: Send>(_: &T) {}
         let _ = |account: &crate::frontend::Account, round: &mut Round| {
             send(&account.round("pc", "Standard"));
+            send(&account.round_to_end("pc", "Standard"));
             send(&round.read());
             send(&round.stop());
             send(round);
