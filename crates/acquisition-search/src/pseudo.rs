@@ -1040,8 +1040,9 @@ const PHYSICAL: &str = "Physical Damage";
 /// own. A PoE2 weapon with one element displays it under that element's
 /// name instead (N64): `Cold Damage` and `Fire Damage` were seen, and
 /// `Lightning Damage` is presumed from them, as `Chaos Damage` is from
-/// PoE1: were GGG to name one otherwise, the damage is open
-/// (`properties::strange_in_poe2`).
+/// PoE1. Were GGG to name one otherwise, a name ending in ` Damage`, as
+/// every damage name seen does, leaves the damage open
+/// (`properties::strange_in_poe2`); one ending otherwise is not caught.
 const ELEMENTAL: [&str; 4] = [
     "Elemental Damage",
     "Fire Damage",
