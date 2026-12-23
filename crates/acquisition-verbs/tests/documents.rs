@@ -4360,8 +4360,10 @@ fn c235_a_place_no_request_settles_is_refused_with_its_candidates() {
 /// request, the policy's places and the facts' where it names none, and
 /// each refusal the call makes is an entry of the golden
 /// `tests/fixtures/place_doors.txt`. Its list is held to its count, its
-/// sentence and its offers, and each offer that names a place is sent and
-/// answers there.
+/// sentence and its offers. An offer of the same request in a place is
+/// sent and answers there, and a plan it offers compiles; an offer of a
+/// place's characters is held to its row here, and is sent as printed by
+/// the CLI's and the MCP's `offered.rs`.
 ///
 /// Regenerate as [`c235_a_place_no_request_settles_is_refused_with_its_candidates`].
 #[test]
