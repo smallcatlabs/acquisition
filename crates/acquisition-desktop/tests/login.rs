@@ -169,7 +169,18 @@ fn a_window_with_no_account_opens_on_sign_in_and_stands_in_the_one_that_signed_i
 
     // a send that carried one, after which the daemon holds both; then
     // the daemon is stopped, so every file is read, its locks included
-    harness::acq(&base, &["stashes", "--account", "alice"]);
+    harness::acq(
+        &base,
+        &[
+            "stashes",
+            "--account",
+            "alice",
+            "--realm",
+            "pc",
+            "--league",
+            "Standard",
+        ],
+    );
     harness::acq(&base, &["daemon", "stop"]);
     let mut files: Vec<(String, Vec<u8>)> = Vec::new();
     files_under(&base, &mut files);

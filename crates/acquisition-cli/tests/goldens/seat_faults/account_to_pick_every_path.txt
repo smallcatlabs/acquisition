@@ -1,11 +1,11 @@
 # golden seat_faults/account_to_pick_every_path: acq's text, normalised (C122). Each `# holds` line is a fact checked in that command's own output; regenerate under ACQ_UPDATE_FIXTURES=1 and read the diff.
 
-$ acq --account Missing tabs
+$ acq --account Missing tabs --realm pc --league Allflame
 # holds "no account listed here is named `Missing`"
 --- stderr
 Error: no account listed here is named `Missing`; the names known: Alice#1234, Bob#5678 (see `acq accounts`)
-  `acq --account 'Alice#1234' tabs`
-  `acq --account 'Bob#5678' tabs`
+  `acq --account 'Alice#1234' tabs --league=Allflame --realm=pc`
+  `acq --account 'Bob#5678' tabs --league=Allflame --realm=pc`
 --- exit 1
 
 $ acq search --request <scratch>/request.json

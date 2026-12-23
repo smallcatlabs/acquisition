@@ -1,10 +1,11 @@
 # golden seat_faults/a_failed_fetch_and_its_way_on: acq's text, normalised (C122). Each `# holds` line is a fact checked in that command's own output; regenerate under ACQ_UPDATE_FIXTURES=1 and read the diff.
 
-$ acq stash no-such-tab
+$ acq stash no-such-tab --realm pc --league Standard
 # holds "returned 404"
 # holds "GGG has nothing there now; fetch what lists it again: `acq --account 00000000-0000-4000-8000-000005899680 submit stashes"
 --- stderr
 job <j1> (00000000-0000-4000-8000-000005899680): failed; submitted <age> ago, started <age> ago, finished <age> ago
+place: pc Standard
 Error: job <j1> failed: GET /stash/Standard/no-such-tab returned 404 Not Found; no rate headers; a body of 25 bytes
   GGG has nothing there now; fetch what lists it again: `acq --account 00000000-0000-4000-8000-000005899680 submit stashes --params '{"realm":"pc","league":"Standard"}'`
 --- exit 1

@@ -68,7 +68,7 @@ fn a_new_league_starts_empty_beside_standard_and_a_typo_is_named() {
     let out = acq(&base, &["policy", "set", POLICY]);
     assert!(out.status.success(), "{out:?}");
     for _ in PLAN_REQUESTS {
-        let out = acq(&base, &["refresh", "--apply"]);
+        let out = acq(&base, &["refresh", "--apply", "--league", "Standard"]);
         assert!(out.status.success(), "{out:?}");
     }
 
@@ -154,7 +154,7 @@ fn a_new_league_starts_empty_beside_standard_and_a_typo_is_named() {
             )],
         ),
         step(
-            &["tabs"],
+            &["tabs", "--league", "Standard"],
             1,
             &[format!(
                 "{TABS_LISTED} tabs in Standard: {TABS_FETCHED} fetched, 1 folder (never fetched); {STASH_ITEMS} items"
@@ -181,7 +181,7 @@ fn a_new_league_starts_empty_beside_standard_and_a_typo_is_named() {
                 "no characters in {LEAGUE}: the 2 known are in Standard (run `acq characters --account ExileTester` again"
             )],
         ),
-        step(&["refresh", "--plan"], 1, &["nothing to do in Standard:".into()]),
+        step(&["refresh", "--plan", "--league", "Standard"], 1, &["nothing to do in Standard:".into()]),
         step(
             &["policy", "set", TYPO_POLICY],
             2,

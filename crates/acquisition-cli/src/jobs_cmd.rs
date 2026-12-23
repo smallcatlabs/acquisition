@@ -10,9 +10,12 @@ use std::time::{Duration, Instant};
 use acquisition_client::client::{Client, Observed, Signal, Subscription};
 use acquisition_protocol::job::{JobInfo, JobTimes, Outcome};
 use acquisition_protocol::protocol::ListState;
+use acquisition_protocol::realm::Realm;
 use acquisition_verbs::jobs::{job_info, result_live};
 use acquisition_verbs::words::times_said;
-use acquisition_verbs::{Fault, Job, JobCounts, JobResult, Jobs, Listed, PersistedJobs, Progress};
+use acquisition_verbs::{
+    At, Fault, Job, JobCounts, JobResult, Jobs, Listed, PersistedJobs, Progress,
+};
 use anyhow::{Result, bail};
 
 use crate::run::{Ctx, attach};
@@ -191,6 +194,30 @@ pub(crate) async fn block_on_job(client: &mut Client, id: u64, json: bool) -> Re
     print_result(client, id, json, true).await
 }
 
+/// [`block_on_job`] for a job asked in one place, which its result says
+/// beside itself (C235): in the document, and in text on stderr, since
+/// stdout is GGG's answer.
+pub(crate) async fn block_on_job_at(
+    client: &mut Client,
+    id: u64,
+    realm: Realm,
+    league: Option<String>,
+    json: bool,
+) -> Result<()> {
+    wait_for_job(client, id, json).await?;
+    let result = result_live(client, id).await?;
+    let at = At {
+        answer: result.offered(&Terminal::writing()),
+        realm,
+        league,
+    };
+    if json {
+        return print_document(&at, &at.answer.outcome);
+    }
+    eprintln!("{}", at.line());
+    print_outcome(&at.answer, false, true)
+}
+
 /// Progress is redrawn in place only on a tty; captured output (the
 /// driver's `.out` files, an agent's shell) gets a plain line per change,
 /// at most every this often — a 13-minute apply is not 1,500 lines.
@@ -296,6 +323,15 @@ fn print_job_result(result: &JobResult, json: bool, waited: bool) -> Result<()> 
     Ok(())
 }
 
+/// A terminal job's document on stdout, and the exit its outcome gives.
+fn print_document(document: &impl serde::Serialize, outcome: &Outcome) -> Result<()> {
+    println!("{}", serde_json::to_string_pretty(document)?);
+    match outcome {
+        Outcome::Success { .. } | Outcome::Skipped { .. } => Ok(()),
+        Outcome::Failure { .. } | Outcome::Cancelled => Err(AlreadyReported.into()),
+    }
+}
+
 /// A terminal job's outcome, from the daemon or from the ledger on disk.
 /// JSON is the layer's document, the outcome with the job's id, account
 /// and failed and skipped children beside it (additive, C53): a blocking
@@ -311,11 +347,7 @@ pub(crate) fn print_outcome(result: &JobResult, json: bool, waited: bool) -> Res
     // C165 and C143: a failure's way on as this terminal's command lines
     let result = &result.clone().offered(&Terminal::writing());
     if json {
-        println!("{}", serde_json::to_string_pretty(result)?);
-        return match result.outcome {
-            Outcome::Success { .. } | Outcome::Skipped { .. } => Ok(()),
-            Outcome::Failure { .. } | Outcome::Cancelled => Err(AlreadyReported.into()),
-        };
+        return print_document(result, &result.outcome);
     }
     let times = times_said(&result.times).filter(|_| !waited);
     match &result.outcome {

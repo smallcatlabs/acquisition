@@ -416,7 +416,7 @@ fn a_poe2_policy_set_alone_leaves_the_pc_policy_standing() {
     );
     assert!(both["value"]["realms"]["poe2"].is_object(), "{both}");
     // The pc plan still compiles: its coverage survived the poe2 write.
-    let out = acq(&base, &["refresh", "--plan", "--json"]);
+    let out = acq(&base, &["refresh", "--plan", "--realm", "pc", "--json"]);
     assert!(out.status.success(), "{out:?}");
     let gone = set(&[no_poe2]);
     assert_eq!(gone["revision"], json!(3));

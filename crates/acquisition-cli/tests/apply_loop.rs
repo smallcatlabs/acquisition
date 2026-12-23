@@ -322,7 +322,11 @@ fn a_failed_apply_counts_its_failed_requests_from_the_daemons_own_words() {
     let _daemon = login_as_mock(&base, &[(knob, journal.as_str())]);
     let policy = r#"{"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":"all","max_age_seconds":3600}}}}}"#;
     assert!(acq(&base, &["policy", "set", policy]).status.success());
-    assert!(acq(&base, &["stashes"]).status.success());
+    assert!(
+        acq(&base, &["stashes", "--realm", "pc", "--league", "Standard"])
+            .status
+            .success()
+    );
     let mut plan = sole_json(&acq(&base, &["refresh", "--plan", "--json"]))["plan"].clone();
     let planned = plan["logical_requests"].as_u64().expect("a count");
     assert!(planned > 1, "{plan}");
@@ -407,6 +411,47 @@ fn a_failed_apply_counts_its_failed_requests_from_the_daemons_own_words() {
     assert!(failed[0]["error"].is_string(), "{doc}");
 }
 
+/// C38 (a plan is binding): a saved plan carries its place, so its text and
+/// its apply run unasked where the facts and the policy hold several, and
+/// the apply's document says the place. The same verbs with no file are
+/// refused there.
+#[test]
+fn c235_a_saved_plan_is_read_and_applied_in_its_own_place_among_several() {
+    let scratch = harness::scratch("ps");
+    let base = scratch.0.clone();
+    let _daemon = login_as_mock(&base, &[]);
+    let policy = r#"{"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":"all","max_age_seconds":3600},"Hardcore":{"tabs":"all","max_age_seconds":3600}}}}}"#;
+    assert!(acq(&base, &["policy", "set", policy]).status.success());
+    let plan = acq(
+        &base,
+        &["refresh", "--plan", "--league", "Hardcore", "--json"],
+    );
+    assert!(plan.status.success(), "{plan:?}");
+    let saved = base.join("hardcore.json");
+    std::fs::write(&saved, &plan.stdout).unwrap();
+    let listed = acq(&base, &["stashes", "--league", "Standard"]);
+    assert!(listed.status.success(), "{listed:?}");
+
+    for verb in ["--plan", "--apply"] {
+        let bare = sole_json(&acq(&base, &["refresh", verb, "--json"]));
+        assert_eq!(bare["kind"], "several_places", "{verb}: {bare}");
+    }
+    let file = |verb: &str| format!("{verb}={}", saved.display());
+    let read = sole_json(&acq(&base, &["refresh", &file("--plan"), "--json"]));
+    assert_eq!(read["plan"]["league"], "Hardcore", "{read}");
+    // applied, then met spent: each document says the place
+    for key in ["applied", "applied again"] {
+        let out = acq(&base, &["refresh", &file("--apply"), "--json"]);
+        assert!(out.status.success(), "{key}: {out:?}");
+        let doc = sole_json(&out);
+        assert_eq!(
+            (&doc["realm"], &doc["league"]),
+            (&json!("pc"), &json!("Hardcore")),
+            "{key}: {doc}"
+        );
+    }
+}
+
 /// An apply whose daemon is halted ends naming the halt (C25, C218), and
 /// at the terminal the command that reads the job it leaves on disk: the
 /// apply's own wait, beside `submit`'s (`world.rs`). The setup's four
@@ -419,7 +464,11 @@ fn an_apply_under_a_halted_daemon_ends_naming_the_halt_and_jobs() {
     let _daemon = login_as_mock(&base, &[("ACQ_MAX_SENDS", "4")]);
     let policy = r#"{"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":"all","max_age_seconds":3600}}}}}"#;
     assert!(acq(&base, &["policy", "set", policy]).status.success());
-    assert!(acq(&base, &["stashes"]).status.success());
+    assert!(
+        acq(&base, &["stashes", "--realm", "pc", "--league", "Standard"])
+            .status
+            .success()
+    );
 
     let out = acq(&base, &["refresh", "--apply"]);
     let said = String::from_utf8_lossy(&out.stderr).into_owned();
@@ -691,7 +740,11 @@ fn c190_an_apply_over_a_route_closed_at_the_cap_waits_saying_the_closure() {
     let login = login_as_mock(&base, &[]);
     let policy = r#"{"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":"all","max_age_seconds":3600}}}}}"#;
     assert!(acq(&base, &["policy", "set", policy]).status.success());
-    assert!(acq(&base, &["stashes"]).status.success());
+    assert!(
+        acq(&base, &["stashes", "--realm", "pc", "--league", "Standard"])
+            .status
+            .success()
+    );
     assert!(acq(&base, &["daemon", "stop"]).status.success());
     while sole_json(&acq(&base, &["daemon", "status", "--json"]))["running"] != false {
         std::thread::sleep(std::time::Duration::from_millis(20));

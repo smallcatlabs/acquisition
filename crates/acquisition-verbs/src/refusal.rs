@@ -41,14 +41,13 @@
 use std::num::NonZeroU64;
 
 use acquisition_client::client::DaemonError;
-use acquisition_plan::place::{Listed, Place, PlaceNeeded};
+use acquisition_plan::place::{Listed, Place, PlaceNeeded, Places};
 use acquisition_plan::pricing::{Missing, Refused, RefusedKind, Retry};
 use acquisition_protocol::realm::Realm;
 use acquisition_search::answer::{Request, Scope};
 use acquisition_search::error::Offered;
 use acquisition_search::{SearchError, corpus};
 use acquisition_store::Selector;
-use acquisition_store::bound::bounded;
 use serde_json::{Map, Value, json};
 
 use crate::fault::Fault;
@@ -450,7 +449,7 @@ fn faulted(
     offers: &mut Vec<(Way, String)>,
 ) {
     doc.extend(fault.fields());
-    offers.extend(fault_ways(fault, repeats_from_its_start));
+    offers.extend(ways_over(fault, repeats_from_its_start, doc));
 }
 
 /// The ways on a layer fault's document carries, before a surface spells
@@ -458,32 +457,46 @@ fn faulted(
 /// the policy shown, a job's result waited on, the refused request as each
 /// name known and the accounts' list.
 pub fn fault_ways(fault: &Fault, repeats_from_its_start: bool) -> Vec<(Way, String)> {
+    ways_over(fault, repeats_from_its_start, &mut Map::new())
+}
+
+/// [`fault_ways`], the list of places they are over written into `doc`
+/// where the fault has one ([`Places::told`]).
+fn ways_over(
+    fault: &Fault,
+    repeats_from_its_start: bool,
+    doc: &mut Map<String, Value>,
+) -> Vec<(Way, String)> {
     let mut offers = Vec::new();
+    let policy = |username: &str, account: &Selector| {
+        (
+            Way::PolicyShow {
+                account: account.clone(),
+                expand: false,
+            },
+            format!("the sync policy of {username}, with its revision"),
+        )
+    };
     // a league the policy does not cover: the plan of each it does
+    // there, past the first ten the policy shown, as the words name them
     if let Fault::NotCovered {
+        username,
         selector,
         realm,
         covered,
+        max_requests,
         ..
     } = fault
     {
-        // C53: the first ten, as the words name them; the words count
-        // the rest and say what lists them
-        let (named, _) = bounded(covered.clone(), None, false);
-        offers.extend(named.iter().map(|league| {
-            (
-                Way::RefreshPlan {
-                    account: selector.clone(),
-                    realm: *realm,
-                    league: league.clone(),
-                    max_requests: None,
-                },
-                format!(
-                    "the plan of {} {league}, which the policy covers",
-                    realm.as_str()
-                ),
-            )
-        }));
+        let covered = covered.iter().map(|league| Place {
+            covered: true,
+            ..Place::at(*realm, Some(league))
+        });
+        offers.extend(Places::new(covered.collect()).told(
+            doc,
+            |place| plan_of(selector, place, *max_requests),
+            || policy(username, selector),
+        ));
     }
     // a plan whose policy moved: the plan compiled again, as the account
     // and in the scope it was applied in
@@ -508,29 +521,14 @@ pub fn fault_ways(fault: &Fault, repeats_from_its_start: bool) -> Vec<(Way, Stri
             ),
         ));
     }
-    // a policy past the ten a refusal names, or a value this build cannot
-    // read: the policy shown, as the account it was refused for
-    let policy = match fault {
-        Fault::NotCovered {
-            username,
-            selector,
-            covered,
-            ..
-        } if covered.len() > acquisition_store::bound::LISTED => Some((username, selector)),
-        Fault::UnreadablePolicy {
-            username, selector, ..
-        } => Some((username, selector)),
-        _ => None,
-    };
-    offers.extend(policy.map(|(username, selector)| {
-        (
-            Way::PolicyShow {
-                account: selector.clone(),
-                expand: false,
-            },
-            format!("the sync policy of {username}, with its revision"),
-        )
-    }));
+    // a value this build cannot read: the policy shown, as the account it
+    // was refused for
+    if let Fault::UnreadablePolicy {
+        username, selector, ..
+    } = fault
+    {
+        offers.push(policy(username, selector));
+    }
     // a job recorded unfinished: its result, once a daemon has resumed it
     if let Fault::Unfinished { id, .. } = fault {
         offers.push((
@@ -654,14 +652,31 @@ fn every_league(account: &Selector) -> (Way, String) {
     )
 }
 
+/// The refresh plan of one place the policy covers, cut as the request's
+/// was (C42).
+fn plan_of(
+    account: &Selector,
+    place: &Place,
+    max_requests: Option<NonZeroU64>,
+) -> Option<(Way, String)> {
+    let plan = Way::RefreshPlan {
+        account: account.clone(),
+        realm: place.realm,
+        league: place.league.clone()?,
+        max_requests,
+    };
+    let says = format!("the plan of {}, which the policy covers", place.said());
+    Some((plan, says))
+}
+
 /// The ways on from a realm or a league left unnamed (C235), each as the
-/// account the request ran as: the same request in each place that fits,
-/// or where none does the refresh plan of each the policy covers that the
+/// account the request ran as: the same request in each place that fits
+/// or each realm a job is taken in, or where none does the refresh plan of each the policy covers that the
 /// request could mean; with neither, the words alone.
 fn placing(needed: &PlaceNeeded, doc: &mut Map<String, Value>) -> Vec<(Way, String)> {
     let account = &needed.account;
     let way = |place: &Place| match needed.listed {
-        Listed::Fit => {
+        Listed::Fit | Listed::Taken => {
             let holds = match place.holds() {
                 held if held.is_empty() => String::new(),
                 held => format!(" ({held})"),
@@ -674,16 +689,7 @@ fn placing(needed: &PlaceNeeded, doc: &mut Map<String, Value>) -> Vec<(Way, Stri
             let says = format!("the same request in {}{holds}", place.said());
             Some((again, says))
         }
-        Listed::Covered => {
-            let plan = Way::RefreshPlan {
-                account: account.clone(),
-                realm: place.realm,
-                league: place.league.clone()?,
-                max_requests: None,
-            };
-            let says = format!("the plan of {}, which the policy covers", place.said());
-            Some((plan, says))
-        }
+        Listed::Covered { max_requests } => plan_of(account, place, max_requests),
     };
     needed.places.told(doc, way, || every_league(account))
 }

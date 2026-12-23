@@ -10,7 +10,7 @@ use acquisition_protocol::job::Outcome;
 use acquisition_protocol::protocol::{ErrorKind, KeyringOutcome, Request, Response};
 use acquisition_protocol::realm::Realm;
 use acquisition_verbs::jobs::result_live;
-use acquisition_verbs::{Account, DaemonReport, Fault, Frontend, Job, Jobs};
+use acquisition_verbs::{Account, Asks, DaemonReport, Fault, Frontend, Job, Jobs};
 use anyhow::{Result, bail};
 use serde_json::json;
 
@@ -21,8 +21,8 @@ use crate::cli::{
 };
 use crate::daemon_cmd::daemon_text;
 use crate::jobs_cmd::{
-    block_on_job, jobs_text, persisted_queue_text, print_outcome, print_persisted_job,
-    print_result, print_table, submit, wait_for_job, watch_jobs,
+    block_on_job, block_on_job_at, jobs_text, persisted_queue_text, print_outcome,
+    print_persisted_job, print_result, print_table, submit, wait_for_job, watch_jobs,
 };
 use crate::note_spawn;
 use crate::terminal::AlreadyReported;
@@ -67,6 +67,23 @@ pub(crate) async fn connect(cx: &Ctx) -> Result<Client> {
 pub(crate) async fn connect_as(cx: &Ctx, kind: &str) -> Result<(Client, Option<String>)> {
     let account = acquisition_verbs::jobs::job_account(&cx.frontend, kind, cx.account.as_deref())?;
     Ok((connect(cx).await?, account))
+}
+
+/// A job on one place sent by hand, and its result with the place beside
+/// it (C235). `account` is picked and the place settled before this
+/// reaches a daemon, so neither's refusal starts one.
+async fn by_hand(
+    cx: &Ctx,
+    account: &Account,
+    kind: &str,
+    (realm, league): (Realm, Option<String>),
+    params: serde_json::Value,
+    json: bool,
+) -> Result<()> {
+    let id = account.id()?.to_string();
+    let mut client = connect(cx).await?;
+    let job = submit(cx, &mut client, Some(&id), kind.into(), params, 0).await?;
+    block_on_job_at(&mut client, job, realm, league, json).await
 }
 
 /// C210 (an account is its id on the socket): the account a session
@@ -203,30 +220,16 @@ pub(crate) async fn run(cli: Cli) -> Result<()> {
             block_on_job(&mut client, id, cli.json).await
         }
         Cmd::Characters { realm } => {
-            let (mut client, account) = connect_as(cx, "characters").await?;
-            let id = submit(
-                cx,
-                &mut client,
-                account.as_deref(),
-                "characters".into(),
-                json!({ "realm": realm }),
-                0,
-            )
-            .await?;
-            block_on_job(&mut client, id, cli.json).await
+            let account = cx.account()?;
+            let realm = account.realm(realm, None)?;
+            let params = json!({ "realm": realm });
+            by_hand(cx, &account, "characters", (realm, None), params, cli.json).await
         }
         Cmd::Character { name, realm } => {
-            let (mut client, account) = connect_as(cx, "character").await?;
-            let id = submit(
-                cx,
-                &mut client,
-                account.as_deref(),
-                "character".into(),
-                character_params(realm, &name),
-                0,
-            )
-            .await?;
-            block_on_job(&mut client, id, cli.json).await
+            let account = cx.account()?;
+            let realm = account.realm(realm, Some(&name))?;
+            let params = character_params(realm, &name);
+            by_hand(cx, &account, "character", (realm, None), params, cli.json).await
         }
         Cmd::Leagues {
             stored: true,
@@ -270,7 +273,7 @@ pub(crate) async fn run(cli: Cli) -> Result<()> {
         } => store_cmd::tabs(
             cx,
             realm,
-            &league,
+            league.as_deref(),
             &acquisition_search::tabs::Selection {
                 kind: r#type,
                 never_fetched,
@@ -301,17 +304,11 @@ pub(crate) async fn run(cli: Cli) -> Result<()> {
             StoreCmd::Restore { dir } => store_cmd::restore(cx, &dir, cli.json),
         },
         Cmd::Stashes { league, realm } => {
-            let (mut client, account) = connect_as(cx, "stashes").await?;
-            let id = submit(
-                cx,
-                &mut client,
-                account.as_deref(),
-                "stashes".into(),
-                json!({ "realm": realm, "league": league }),
-                0,
-            )
-            .await?;
-            block_on_job(&mut client, id, cli.json).await
+            let account = cx.account()?;
+            let (realm, league) = account.place(realm, league.as_deref(), &Asks::Stashes)?;
+            let params = json!({ "realm": realm, "league": league });
+            let at = (realm, Some(league));
+            by_hand(cx, &account, "stashes", at, params, cli.json).await
         }
         Cmd::Stash {
             id,
@@ -320,17 +317,12 @@ pub(crate) async fn run(cli: Cli) -> Result<()> {
             league,
             realm,
         } => {
-            let (mut client, account) = connect_as(cx, "stash").await?;
-            let id = submit(
-                cx,
-                &mut client,
-                account.as_deref(),
-                "stash".into(),
-                json!({ "realm": realm, "league": league, "id": id, "sub": sub, "deep": deep }),
-                0,
-            )
-            .await?;
-            block_on_job(&mut client, id, cli.json).await
+            let account = cx.account()?;
+            let (realm, league) = account.place(realm, league.as_deref(), &Asks::Stash(&id))?;
+            let params =
+                json!({ "realm": realm, "league": league, "id": id, "sub": sub, "deep": deep });
+            let at = (realm, Some(league));
+            by_hand(cx, &account, "stash", at, params, cli.json).await
         }
         Cmd::Refresh {
             all,
@@ -350,10 +342,8 @@ pub(crate) async fn run(cli: Cli) -> Result<()> {
                 let source = (!source.is_empty()).then_some(source);
                 return plan_cmd::refresh_plan(
                     cx,
-                    realm.unwrap_or(Realm::DEFAULT),
-                    league
-                        .as_deref()
-                        .unwrap_or(acquisition_plan::DEFAULT_LEAGUE),
+                    realm,
+                    league.as_deref(),
                     source.as_deref(),
                     cli.json,
                     expand,
@@ -387,10 +377,8 @@ pub(crate) async fn run(cli: Cli) -> Result<()> {
             };
             plan_cmd::refresh_selection(
                 cx,
-                realm.unwrap_or(Realm::DEFAULT),
-                league
-                    .as_deref()
-                    .unwrap_or(acquisition_plan::DEFAULT_LEAGUE),
+                realm,
+                league.as_deref(),
                 acquisition_plan::PlanSelection {
                     tabs,
                     characters,
@@ -402,7 +390,7 @@ pub(crate) async fn run(cli: Cli) -> Result<()> {
             .await
         }
         Cmd::Price { cmd } => match cmd.unwrap_or(PriceCmd::Status {
-            league: acquisition_plan::pricing::DEFAULT_LEAGUE.into(),
+            league: None,
             realm: None,
             expand: false,
         }) {
@@ -410,13 +398,7 @@ pub(crate) async fn run(cli: Cli) -> Result<()> {
                 league,
                 realm,
                 expand,
-            } => price_cmd::status(
-                cx,
-                realm.unwrap_or(Realm::DEFAULT),
-                &league,
-                expand,
-                cli.json,
-            ),
+            } => price_cmd::status(cx, realm, league.as_deref(), expand, cli.json),
             PriceCmd::Show {
                 target,
                 league,
@@ -492,8 +474,8 @@ pub(crate) async fn run(cli: Cli) -> Result<()> {
                 expand,
             } => shop_cmd::render_cmd(
                 cx,
-                realm.unwrap_or(Realm::DEFAULT),
-                &league,
+                realm,
+                league.as_deref(),
                 &shop_cmd::RenderArgs {
                     size,
                     template: template.as_deref(),

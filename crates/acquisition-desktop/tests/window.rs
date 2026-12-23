@@ -3245,7 +3245,18 @@ fn a_click_refreshes_the_league_shown_and_no_older_answer_of_the_round_is_drawn(
             r#"{"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":"all","max_age_seconds":3600},"Hardcore":{"tabs":"all","max_age_seconds":3600}}}}}"#,
         ],
     );
-    harness::acq(&base, &["stashes", "--account", "alice"]);
+    harness::acq(
+        &base,
+        &[
+            "stashes",
+            "--account",
+            "alice",
+            "--realm",
+            "pc",
+            "--league",
+            "Standard",
+        ],
+    );
     harness::acq(
         &base,
         &["stashes", "--account", "alice", "--league", "Hardcore"],

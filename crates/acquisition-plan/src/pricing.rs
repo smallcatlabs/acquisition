@@ -296,7 +296,8 @@ impl std::fmt::Display for Refused {
 
 impl std::error::Error for Refused {}
 
-/// The league `status` and `shop render` read when none is given.
+/// The league a page of `acq web` opens on when its address names none; no
+/// verb reads it (C235).
 pub const DEFAULT_LEAGUE: &str = "Standard";
 
 /// The state of one (realm, league), from one account's facts and intent.
@@ -322,7 +323,11 @@ pub fn report(
 /// and an item it wears, is in every league's report of its realm: it is
 /// held in the league `named`, else in each its realm holds
 /// ([`Store::leagues_read`]); with none of either, in the realm alone.
-fn held_places(store: &Store, target: &PriceTarget, named: Option<&str>) -> Result<Vec<Place>> {
+pub(crate) fn held_places(
+    store: &Store,
+    target: &PriceTarget,
+    named: Option<&str>,
+) -> Result<Vec<Place>> {
     let mut places: Vec<(Realm, Option<String>)> = Vec::new();
     for (word, league) in store
         .places_of(&FactAddress::from(target))
@@ -414,7 +419,7 @@ fn placed(
         return Ok((realm, league.to_string()));
     }
     let (held, policy) = held_and_covered(store, annotations)?;
-    let policy = policy.as_ref();
+    let covered = || place::of_policy(policy.as_ref());
     let held_in = targets
         .iter()
         .map(|t| held_places(store, t, league))
@@ -428,7 +433,8 @@ fn placed(
             Some(unplaced.realm),
             league,
             &held,
-            policy,
+            false,
+            covered(),
             account,
         ));
     }
@@ -460,7 +466,9 @@ fn placed(
             let named = narrowed.then(|| named.join(" with "));
             place::several(realm, league, named.as_deref(), places, account)
         }
-        Found::One(_) | Found::Nothing => place::nothing(realm, league, &held, policy, account),
+        Found::One(_) | Found::Nothing => {
+            place::nothing(realm, league, &held, false, covered(), account)
+        }
     })
 }
 

@@ -1,6 +1,6 @@
 # golden seat_faults/tabs_counts_first: acq's text, normalised (C122). Each `# holds` line is a fact checked in that command's own output; regenerate under ACQ_UPDATE_FIXTURES=1 and read the diff.
 
-$ acq tabs
+$ acq tabs --league Standard
 # holds "1 tabs in Standard: 1 fetched; 1 items in tabs (characters apart: `acq store characters --account 'Alice#1234' --realm pc --league Standard`)"
 --- stdout
 1 tabs in Standard: 1 fetched; 1 items in tabs (characters apart: `acq store characters --account 'Alice#1234' --realm pc --league Standard`)
@@ -9,7 +9,7 @@ leagues: Standard (this); also held: Allflame (1 tab, no policy)
 name type          items  fetched      parent       id
 Gear PremiumStash      1  <age> ago                 a1
 
-$ acq tabs
+$ acq tabs --league Standard
 # holds "41 tabs in Standard: 1 fetched, 40 never fetched; 1 items"
 # holds "next: `acq tabs --account 'Alice#1234' --realm pc --league Standard --expand` lists all 41"
 --- stdout

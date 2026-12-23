@@ -516,6 +516,7 @@ pub fn compile(
             realm,
             league,
             covered,
+            max_requests: budget,
         },
         other => Fault::from(other),
     })

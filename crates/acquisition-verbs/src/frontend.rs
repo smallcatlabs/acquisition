@@ -27,6 +27,7 @@ use std::path::PathBuf;
 use acquisition_client::artifact::SiblingError;
 use acquisition_client::client::{Client, ConnectError, ConnectOptions, Observed};
 use acquisition_client::locator::LocateError;
+use acquisition_plan::place::{self, Asks};
 use acquisition_plan::pricing::Expect;
 use acquisition_plan::{
     LeagueNote, PolicyWrite, PutPolicyError, SyncPolicy, league_notes, put_sync_policy_over,
@@ -942,6 +943,54 @@ impl Account {
         self.intent()?
             .get(SYNC_POLICY_SCOPE, SYNC_POLICY_KEY, SYNC_POLICY_KIND)
             .map_err(|e| Fault::Other(e.into()))
+    }
+
+    /// C235 (the unnamed place): the realm and the league a request that
+    /// takes both is answered in, `realm` and `league` as it named them:
+    /// named whole, as named, with no file read; else the one place
+    /// `asks` finds held (C236, where a place is held), or its refusal.
+    /// It contacts no daemon, so a frontend calls it before it reaches
+    /// one. A plan of the stored policy is refused here where none is
+    /// stored or this build cannot read it, in the compile's own words;
+    /// any other request reads such a policy as covering nothing.
+    pub fn place(
+        &self,
+        realm: Option<Realm>,
+        league: Option<&str>,
+        asks: &Asks<'_>,
+    ) -> anyhow::Result<(Realm, String)> {
+        if let (Some(realm), Some(league)) = (realm, league) {
+            return Ok((realm, league.to_string()));
+        }
+        let policy = match asks {
+            Asks::Policy { .. } => Some(self.policy_compiled()?),
+            _ => PolicyRead::of_account(self).policy,
+        };
+        let facts = self.facts()?;
+        place::resolve(&facts, policy.as_ref(), realm, league, asks, &self.selector)
+    }
+
+    /// [`Account::place`] for a job on characters, which takes a realm and
+    /// no league: `character` is the one it names, if it names one.
+    pub fn realm(&self, realm: Option<Realm>, character: Option<&str>) -> anyhow::Result<Realm> {
+        if let Some(realm) = realm {
+            return Ok(realm);
+        }
+        let policy = PolicyRead::of_account(self).policy;
+        let facts = self.facts()?;
+        place::resolve_realm(&facts, policy.as_ref(), realm, character, &self.selector)
+    }
+
+    /// The stored sync policy as a compile reads it, or the fault the
+    /// compile gives ([`crate::refresh::compile`]).
+    fn policy_compiled(&self) -> Result<SyncPolicy, Fault> {
+        match self.policy()? {
+            Some(row) => SyncPolicy::from_value(&row.value).map_err(Fault::from),
+            None => Err(Fault::NoSyncPolicy {
+                username: self.entry.username.clone(),
+                selector: self.selector.clone(),
+            }),
+        }
     }
 
     /// The stored sync policy as an answer (C149): the row under

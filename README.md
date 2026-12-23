@@ -306,13 +306,16 @@ else every known account's.
   one and see only what was fetched. Your own writes are offline as
   well: `price set` and `policy set` write your prices and policy
   beside the facts.
-- **Standard unless you name a league.** `stashes`, `stash`,
-  `refresh --plan`, `refresh --apply`, `refresh --tabs`, `tabs`,
-  `price status` and `shop render` read or fetch Standard without
-  `--league` (a saved plan carries its own); `price show` reads the
-  realm and league the facts hold the target in, `store characters`
-  every league. `acq leagues` lists yours, and `price status`, `shop
-  render` and `tabs` name the other leagues the store holds.
+- **The one league you hold, unless you name one.** Without
+  `--league` or `--realm`, `tabs`, `price status` and `shop render`
+  read the only league the store holds, `refresh --plan` and
+  `--apply` take the only one your policy covers, and `stashes`,
+  `stash`, `characters`, `character` and `refresh --tabs` the only one
+  either names. What you name narrows it: `stash <id>`, `character
+  <name>` and `price show` go where the store holds that tab,
+  character or item. Over several, the verb is refused with a command
+  for each and nothing is read or sent; a saved plan carries its own.
+  `store characters` lists every league, and `acq leagues` yours.
 - **A new league.** `acq leagues --stored` reads the list last
   fetched with no daemon, the league that started last first, each
   beside when it started, whether your policy names it and what the

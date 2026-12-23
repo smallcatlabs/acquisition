@@ -86,15 +86,25 @@ fn realm_is_on_the_wire_exactly_as_ruled() {
     // exists, and nothing is sent for it (C164: the 404 the stored
     // listing predicts is a request spent for nothing). pc's listing
     // names the mock's tabs, and not `nope`.
-    let xbox = payload(&base, &["stashes", "--realm", "xbox", "--json"]);
+    let xbox = payload(
+        &base,
+        &[
+            "stashes", "--realm", "xbox", "--league", "Standard", "--json",
+        ],
+    );
     assert_eq!(xbox["stashes"], json!([]));
-    let out = acq(&base, &["stash", "cur1", "--realm", "xbox", "--json"]);
+    let out = acq(
+        &base,
+        &[
+            "stash", "cur1", "--realm", "xbox", "--league", "Standard", "--json",
+        ],
+    );
     assert_eq!(out.status.code(), Some(1), "{out:?}");
     let refused = sole_json(&out);
     assert_eq!(refused["kind"], json!("refused"), "{refused}");
     let mut t = Transcript::new(&base);
     t.run(
-        &["stash", "cur1", "--realm", "xbox"],
+        &["stash", "cur1", "--realm", "xbox", "--league", "Standard"],
         &[
             r#"the stash listing stored for xbox "Standard" (fetched "#,
             r#"names no tab "cur1" that stands"#,
@@ -126,7 +136,10 @@ fn realm_is_on_the_wire_exactly_as_ruled() {
     // The store keeps realms apart: pc's tabs are on record under pc only.
     let pc_tabs = sole_json(&acq(&base, &["tabs", "--json"]));
     assert!(!pc_tabs["rows"].as_array().unwrap().is_empty(), "{pc_tabs}");
-    let xbox_tabs = sole_json(&acq(&base, &["tabs", "--realm", "xbox", "--json"]));
+    let xbox_tabs = sole_json(&acq(
+        &base,
+        &["tabs", "--realm", "xbox", "--league", "Standard", "--json"],
+    ));
     assert_eq!(
         (&xbox_tabs["tabs"], &xbox_tabs["rows"]),
         (&json!(0), &json!([]))

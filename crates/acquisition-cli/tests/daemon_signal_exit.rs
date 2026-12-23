@@ -88,7 +88,10 @@ fn c133_a_sigterm_drains_the_running_job_checkpoints_and_leaves() {
     let (mut daemon, pid) = start_daemon(&base);
     let _login = login_as_mock(&base, &[]);
     // Facts in the account's file, so its WAL holds pages to checkpoint.
-    let out = acq(&base, &["stashes", "--json"]);
+    let out = acq(
+        &base,
+        &["stashes", "--realm", "pc", "--league", "Standard", "--json"],
+    );
     assert!(out.status.success(), "{out:?}");
     let log = log_path(&base);
     let id = running_sleep(&base, 2);

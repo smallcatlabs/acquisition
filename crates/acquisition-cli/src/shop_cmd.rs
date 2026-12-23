@@ -75,7 +75,12 @@ impl RenderArgs<'_> {
 }
 
 /// `acq shop render`.
-pub fn render_cmd(cx: &Ctx, realm: Realm, league: &str, args: &RenderArgs<'_>) -> Result<()> {
+pub fn render_cmd(
+    cx: &Ctx,
+    realm: Option<Realm>,
+    league: Option<&str>,
+    args: &RenderArgs<'_>,
+) -> Result<()> {
     let template = match args.template {
         Some(path) => Some(
             std::fs::read_to_string(path)
@@ -85,6 +90,10 @@ pub fn render_cmd(cx: &Ctx, realm: Realm, league: &str, args: &RenderArgs<'_>) -
     };
     let now = acquisition_store::now();
     let opened = cx.account()?.open()?;
+    let (realm, league) = opened
+        .account
+        .place(realm, league, &acquisition_verbs::Asks::League)?;
+    let league = league.as_str();
     let rendered = pricing::shop_render(
         &opened.facts,
         &opened.intent,

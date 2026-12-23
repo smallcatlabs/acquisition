@@ -45,11 +45,11 @@ use crate::run::Ctx;
 use crate::store_cmd::clip;
 use crate::terminal::Terminal;
 use acquisition_store::age::ago;
-use acquisition_verbs::Held;
 use acquisition_verbs::receipt;
 use acquisition_verbs::refusal::{Surface as _, Way};
 use acquisition_verbs::ways::Offered;
 use acquisition_verbs::words::realm_prefix;
+use acquisition_verbs::{Asks, Held};
 
 use acquisition_search::words::plural;
 
@@ -65,7 +65,15 @@ fn opened(cx: &Ctx) -> Result<(Store, Annotations, Selector)> {
 }
 
 /// `acq price status`.
-pub fn status(cx: &Ctx, realm: Realm, league: &str, expand: bool, json: bool) -> Result<()> {
+pub fn status(
+    cx: &Ctx,
+    realm: Option<Realm>,
+    league: Option<&str>,
+    expand: bool,
+    json: bool,
+) -> Result<()> {
+    let (realm, league) = cx.account()?.place(realm, league, &Asks::League)?;
+    let league = league.as_str();
     let (store, annotations, account) = opened(cx)?;
     // the document both print: its row lists ten unless --expand,
     // each counted whole (C53)

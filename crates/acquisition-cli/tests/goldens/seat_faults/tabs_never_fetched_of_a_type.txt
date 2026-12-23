@@ -1,6 +1,6 @@
 # golden seat_faults/tabs_never_fetched_of_a_type: acq's text, normalised (C122). Each `# holds` line is a fact checked in that command's own output; regenerate under ACQ_UPDATE_FIXTURES=1 and read the diff.
 
-$ acq tabs --type UniqueStash --never-fetched
+$ acq tabs --league Standard --type UniqueStash --never-fetched
 # holds "40 never-fetched UniqueStash tabs"
 # holds "10 of 40 shown: `acq tabs --account 'Alice#1234' --realm pc --league Standard --expand --type UniqueStash --never-fetched` lists all"
 --- stdout
@@ -21,7 +21,7 @@ Uniques 17 UniqueStash      -  never                     u17
 Uniques 18 UniqueStash      -  never                     u18
 10 of 40 shown: `acq tabs --account 'Alice#1234' --realm pc --league Standard --expand --type UniqueStash --never-fetched` lists all
 
-$ acq tabs --type UniqueStash --never-fetched --limit 25
+$ acq tabs --league Standard --type UniqueStash --never-fetched --limit 25
 # holds "25 of 40 shown: `acq tabs --account 'Alice#1234' --realm pc --league Standard --expand --type UniqueStash --never-fetched` lists all"
 --- stdout
 42 tabs in Standard: 1 fetched, 40 never fetched, 1 folder (never fetched); 1 items in tabs (characters apart: `acq store characters --account 'Alice#1234' --realm pc --league Standard`)

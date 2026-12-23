@@ -490,6 +490,7 @@ pub fn remedy_rows() -> Vec<Fault> {
         realm: Realm::Pc,
         league: "Standard".into(),
         covered,
+        max_requests: None,
     };
     let endpoint = || Endpoint {
         socket: "/run/acq/w.sock".into(),

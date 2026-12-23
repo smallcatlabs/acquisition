@@ -203,8 +203,7 @@ pub mod price;
 pub(crate) mod price_notes_fixture;
 pub mod pricing;
 
-/// The league a verb reads when none is given: one constant for the
-/// planner, the verbs crate and every frontend.
+/// The league an `acq web` page opens on when its address names none.
 pub use pricing::DEFAULT_LEAGUE;
 #[cfg(test)]
 #[path = "../unit/tests/real_scale_fixture.rs"]

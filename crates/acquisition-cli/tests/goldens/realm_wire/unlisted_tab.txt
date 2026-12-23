@@ -1,6 +1,6 @@
 # golden realm_wire/unlisted_tab: acq's text, normalised (C122). Each `# holds` line is a fact checked in that command's own output; regenerate under ACQ_UPDATE_FIXTURES=1 and read the diff.
 
-$ acq stash cur1 --realm xbox
+$ acq stash cur1 --realm xbox --league Standard
 # holds "the stash listing stored for xbox \"Standard\" (fetched "
 # holds "names no tab \"cur1\" that stands"
 # holds "a stashes job for xbox \"Standard\" fetches the listing again"

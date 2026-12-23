@@ -80,6 +80,7 @@ pub mod saved;
 pub mod ways;
 pub mod words;
 
+pub use acquisition_plan::place::Asks;
 pub use characters::Characters;
 pub use daemon::{DaemonReport, PersistedSummary};
 pub use diagnose::{Diagnosis, Redactions, Tails};
@@ -92,7 +93,7 @@ pub use jobs::{
     ByState, ChildTally, FailedChild, Job, JobCounts, JobResult, Jobs, Listed, PersistedJobs,
     Progress, SkippedChild,
 };
-pub use leagues::{Held, LeagueListShown, LeaguesHeld};
+pub use leagues::{At, Held, LeagueListShown, LeaguesHeld};
 pub use login::{NoAccount, Opens, SignIn, SignInDocument, WindowAccount};
 pub use refresh::{
     Apply, Landed, Planned, QuoteNote, Round, RoundDocument, Skipped, StoreChanges, Submitted,

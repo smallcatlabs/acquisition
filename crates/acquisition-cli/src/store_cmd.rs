@@ -231,8 +231,8 @@ fn render_tabs_table(tabs: &[acquisition_store::TabRow], now: i64) -> String {
 /// text, `--json` and the MCP's `tabs` (C115).
 pub fn tabs(
     cx: &Ctx,
-    realm: Realm,
-    league: &str,
+    realm: Option<Realm>,
+    league: Option<&str>,
     select: &acquisition_search::tabs::Selection,
     limit: Option<usize>,
     expand: bool,
@@ -241,6 +241,8 @@ pub fn tabs(
     let account = cx.account()?;
     // what each printed command names the account by (#479)
     let selector = account.selector().clone();
+    let (realm, league) = account.place(realm, league, &acquisition_verbs::Asks::Tabs)?;
+    let league = league.as_str();
     let store = account.facts()?;
     let now = acquisition_store::now();
     let (listed, holdings) = acquisition_search::tabs::Tabs::read(

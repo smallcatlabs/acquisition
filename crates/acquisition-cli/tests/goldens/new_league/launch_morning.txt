@@ -72,6 +72,7 @@ job <j2> done: 1 request (job <j3>), 1 done
 changed: no items — 1 response recorded, nothing added, changed, moved, or removed
 next: `acq refresh --plan --account ExileTester --realm pc --league Rehearsal` — 7 requests more are planned now (what this apply revealed, such as a map or unique tab's substashes, what it left undone, or what went stale since); plan and apply until the plan says nothing to do
 --- stderr
+place: pc Rehearsal
 job <j2> (00000000-0000-4000-8000-85b8bb136b8e): 1/1 done; submitted <age> ago, started <age> ago, finished <age> ago
 
 $ acq refresh --plan --league Rehearsal
@@ -111,6 +112,7 @@ job <j4> done: 7 requests (jobs <j5>–<j6>), 7 done
 changed: no items — 7 responses recorded, nothing added, changed, moved, or removed
 left: nothing — every covered entry is fresh
 --- stderr
+place: pc Rehearsal
 job <j4> (00000000-0000-4000-8000-85b8bb136b8e): 7/7 done; submitted <age> ago, started <age> ago, finished <age> ago
 
 $ acq refresh --plan --league Rehearsal
@@ -139,7 +141,7 @@ Uniques      UniqueStash        0  <age> ago                 rh-uniq
 Maps         MapStash           0  <age> ago                 rh-maps
 Maps (empty) MapStash           0  <age> ago                 rh-mape
 
-$ acq tabs
+$ acq tabs --league Standard
 # holds "15 tabs in Standard: 14 fetched, 1 folder (never fetched); 37 items"
 --- stdout
 15 tabs in Standard: 14 fetched, 1 folder (never fetched); 37 items in tabs (characters apart: `acq store characters --account ExileTester --realm pc --league Standard`)
@@ -195,7 +197,7 @@ $ acq store characters --league Rehearsal
 --- stdout
 no characters in Rehearsal: the 2 known are in Standard (run `acq characters --account ExileTester` again for one made since)
 
-$ acq refresh --plan
+$ acq refresh --plan --league Standard
 # holds "nothing to do in Standard:"
 --- stdout
 nothing to do in Standard: covered entries are fresh (under 1h) or do not need fetching
@@ -235,6 +237,7 @@ $ acq refresh --apply --league Typo
 applying 1 request as job <j7>
 changed: no items — 0 responses recorded, nothing added, changed, moved, or removed
 --- stderr
+place: pc Typo
 job <j7> (00000000-0000-4000-8000-85b8bb136b8e): 0/1 done, 1 failed; submitted <age> ago, started <age> ago, finished <age> ago
 job <j7> failed: 1 of 1 child jobs failed, 0 done
   job <j8>  stashes Typo  GET /stash/Typo returned 404 Not Found; no rate headers; a body of 26 bytes

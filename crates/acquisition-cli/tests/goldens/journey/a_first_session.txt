@@ -31,6 +31,7 @@ job <j1> done: 2 requests (jobs <j2>–<j3>), 2 done
 changed: no items — 2 responses recorded, nothing added, changed, moved, or removed
 next: `acq refresh --plan --account ExileTester --realm pc --league Standard` — 9 requests more are planned now (what this apply revealed, such as a map or unique tab's substashes, what it left undone, or what went stale since); plan and apply until the plan says nothing to do
 --- stderr
+place: pc Standard
 job <j1> (00000000-0000-4000-8000-85b8bb136b8e): 2/2 done; submitted <age> ago, started <age> ago, finished <age> ago
 
 $ acq refresh --plan
@@ -68,6 +69,7 @@ job <j4> done: 9 requests (jobs <j5>–<j6>), 9 done
 changed: +30 added at 6 locations since the apply started; 9 responses recorded (acq store events --account ExileTester)
 next: `acq refresh --plan --account ExileTester --realm pc --league Standard` — 7 requests more are planned now (what this apply revealed, such as a map or unique tab's substashes, what it left undone, or what went stale since); plan and apply until the plan says nothing to do
 --- stderr
+place: pc Standard
 job <j4> (00000000-0000-4000-8000-85b8bb136b8e): 9/9 done; submitted <age> ago, started <age> ago, finished <age> ago
 
 $ acq refresh --apply
@@ -79,6 +81,7 @@ job <j7> done: 7 requests (jobs <j8>–<j9>), 7 done
 changed: +19 added at 7 locations since the apply started; 7 responses recorded (acq store events --account ExileTester)
 left: nothing — every covered entry is fresh
 --- stderr
+place: pc Standard
 job <j7> (00000000-0000-4000-8000-85b8bb136b8e): 7/7 done; submitted <age> ago, started <age> ago, finished <age> ago
 
 $ acq refresh --plan

@@ -30,7 +30,10 @@ fn daemon_stop_checkpoints_the_facts_file_and_the_queue() {
     let _daemon = login_as_mock(&base, &[]);
 
     // A listing lands facts in the account's file through the daemon.
-    let out = acq(&base, &["stashes", "--json"]);
+    let out = acq(
+        &base,
+        &["stashes", "--realm", "pc", "--league", "Standard", "--json"],
+    );
     assert!(out.status.success(), "{out:?}");
     let listing = sole_json(&out);
     assert!(

@@ -104,14 +104,15 @@ pub enum Fault {
     /// The policy covers no such league on the realm a plan was asked
     /// for ([`PlanError::LeagueNotCovered`], its words), as the account
     /// it was asked for: the refusal offers the plan of each league the
-    /// policy covers there (`refusal::document`), each as `selector`.
-    /// Kind `refused`.
+    /// policy covers there (`refusal::document`), each as `selector` and
+    /// under the budget it was asked under, if any (C42). Kind `refused`.
     NotCovered {
         username: String,
         selector: Selector,
         realm: acquisition_protocol::realm::Realm,
         league: String,
         covered: Vec<String>,
+        max_requests: Option<std::num::NonZeroU64>,
     },
     /// A plan that may not be spent here: its policy gone or moved, the
     /// wrong provider or account (C44). Kind `refused`.

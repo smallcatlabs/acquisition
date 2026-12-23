@@ -130,7 +130,7 @@ List characters on the logged-in account. The route's first use in a daemon's li
 Usage: acq characters [OPTIONS]
 
 Options:
-      --realm <REALM>      pc (default), xbox, sony, or poe2. pc is omitted on the wire; another realm is its own route segment, with its own first HEAD [default: pc]
+      --realm <REALM>      pc, xbox, sony, or poe2. Without it, the only realm the store or the sync policy holds; over several, or none, it is refused with a command for each. pc is omitted on the wire; another realm is its own route segment, with its own first HEAD
   -h, --help               Print help
 ```
 
@@ -145,7 +145,7 @@ Arguments:
   <NAME>  The character's name, as `acq characters` lists it. The sync policy and `acq price` name a character by its id instead (`acq store characters`)
 
 Options:
-      --realm <REALM>      pc (default), xbox, sony, or poe2; pc is omitted on the wire [default: pc]
+      --realm <REALM>      pc, xbox, sony, or poe2; pc is omitted on the wire. Without it, the realm the store lists a character of that name in, else as `acq characters` takes one
   -h, --help               Print help
 ```
 
@@ -201,8 +201,8 @@ Options:
       --expand             List every tab of the league, or of the selection
       --type <TYPE>        Only tabs of this type, as GGG names it (UniqueStash, MapStash, PremiumStash …; the counts by type list them)
       --never-fetched      Only tabs never fetched
-      --league <LEAGUE>    [default: Standard]
-      --realm <REALM>      pc (default), xbox, or sony — stashes are PoE1 only [default: pc]
+      --league <LEAGUE>    The league. Without it, the only one the store holds; over several, it is refused with a command for each, ten at most, then the one that lists every league
+      --realm <REALM>      pc, xbox, or sony — stashes are PoE1 only. Without it, as --league says
   -h, --help               Print help
 ```
 
@@ -398,8 +398,8 @@ List stash tabs for a league: a second rate-limit policy, paced in parallel with
 Usage: acq stashes [OPTIONS]
 
 Options:
-      --league <LEAGUE>    [default: Standard]
-      --realm <REALM>      pc (default), xbox, or sony — the stash endpoints are PoE1 only; poe2 is refused at admission [default: pc]
+      --league <LEAGUE>    The league. Without it, the only one the store or the sync policy holds; over several, it is refused with a command for each, ten at most, then the one that lists every league
+      --realm <REALM>      pc, xbox, or sony — the stash endpoints are PoE1 only, and poe2 is refused. Without it, as --league says
   -h, --help               Print help
 ```
 
@@ -416,8 +416,8 @@ Arguments:
 Options:
       --sub <SUB>          One substash of this map or unique tab, by its id, fetched in place of the tab
       --deep               Follow a map/unique tab's substashes as child jobs. Opt-in per tab: one map tab can hold hundreds
-      --league <LEAGUE>    [default: Standard]
-      --realm <REALM>      pc (default), xbox, or sony — the stash endpoints are PoE1 only; poe2 is refused at admission [default: pc]
+      --league <LEAGUE>    The league. Without it, the one the store holds the tab in, else as `acq stashes` takes one
+      --realm <REALM>      pc, xbox, or sony — the stash endpoints are PoE1 only, and poe2 is refused. Without it, as --league says
   -h, --help               Print help
 ```
 
@@ -454,10 +454,10 @@ Options:
           Cut the plan to its first N requests where it is compiled, and say how many it left out: a plan is in one order, likeliest changed first (the listings, then what a newer listing disputes, then what was never fetched, then the oldest fetch). With a bare --plan, a bare --apply, or a selection; refused beside a plan file, whose budget was given where it was compiled. The next step a budgeted plan prints carries it
 
       --league <LEAGUE>
-          Defaults to Standard. With `--apply=FILE`, the plan's own league governs; giving --league too asserts they agree
+          The league. Without it, --plan and --apply take the only one the sync policy covers, and --tabs, --all and --characters the one the store holds all they name in, else the only one it or the policy holds; over several, it is refused with a command for each, ten at most, then the one that lists every league. With `--apply=FILE`, the plan's own league governs; giving --league too asserts they agree
 
       --realm <REALM>
-          pc (default), xbox, sony, or poe2 (a poe2 policy entry can cover characters only). With `--apply=FILE`, the plan's own realm governs; giving --realm too asserts they agree
+          pc, xbox, sony, or poe2 (a poe2 policy entry can cover characters only). Without it, as --league says. With `--apply=FILE`, the plan's own realm governs; giving --realm too asserts they agree
 
   -h, --help
           Print help (see a summary with '-h')
@@ -692,8 +692,8 @@ One line on the league's listing state and the next action (the default); --expa
 Usage: acq price status [OPTIONS]
 
 Options:
-      --league <LEAGUE>    [default: Standard]
-      --realm <REALM>      pc (default), xbox, sony or poe2
+      --league <LEAGUE>    The league. Without it, the only one the store holds; over several, it is refused as `acq tabs` is
+      --realm <REALM>      pc, xbox, sony or poe2. Without it, as --league says
       --expand             The game side, the rows and the basis beside the line; `--json`, every row past the first ten
   -h, --help               Print help
 ```
@@ -903,8 +903,8 @@ Render the shop pages to stdout for pasting by hand: one link code per posted it
 Usage: acq shop render [OPTIONS]
 
 Options:
-      --league <LEAGUE>      [default: Standard]
-      --realm <REALM>
+      --league <LEAGUE>      The league. Without it, the only one the store holds; over several, it is refused as `acq tabs` is
+      --realm <REALM>        pc, xbox, sony or poe2. Without it, as --league says
       --size <SIZE>          Characters per page, the template included (the forum's hard limit) [default: 50000]
       --template <TEMPLATE>  A file whose `[items]` token each page replaces; without it the page is the items alone
       --page <PAGE>          Print one page's text alone on stdout, for the clipboard, and the render's lines (counts, facts, coverage, the page's label) on stderr; with --json, the page's own fields and beside them every key of the whole render but `pages`

@@ -250,6 +250,24 @@ impl Seeded {
         Seeded::owner().alone(ALICE).scopes(&[(PC, STANDARD)])
     }
 
+    /// Alice alone where the two places a bare request could mean are
+    /// apart, neither of them pc Standard: her facts hold pc Hardcore and
+    /// nothing else, and her policy names pc Settlers alone.
+    pub fn split() -> Seeded {
+        let mut split = Seeded::owner().alone(ALICE).scopes(&[(PC, HARDCORE)]);
+        for a in &mut split.accounts {
+            a.responses.retain(|r| {
+                !matches!(
+                    r.endpoint,
+                    Endpoint::Characters { .. } | Endpoint::Character { .. }
+                )
+            });
+            a.policy = Some(json!({ "version": 3, "realms": { PC: { "leagues": {
+                SETTLERS: { "tabs": "all", "max_age_seconds": 86400 } } } } }));
+        }
+        split
+    }
+
     /// What this table holds beyond `written`, a table already on disk:
     /// the responses `written` lacks, of the accounts that have any, with
     /// no intent and no saved search. Written after `written`, it brings

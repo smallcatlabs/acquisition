@@ -450,7 +450,18 @@ pub fn logged_in(base: &Path, user: &str) {
             r#"{"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":"all","max_age_seconds":3600}}}}}"#,
         ],
     );
-    acq(base, &["stashes", "--account", user]);
+    acq(
+        base,
+        &[
+            "stashes",
+            "--account",
+            user,
+            "--realm",
+            "pc",
+            "--league",
+            "Standard",
+        ],
+    );
 }
 
 /// A refresh of `user` started elsewhere, two of the mock's tabs in

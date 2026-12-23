@@ -686,6 +686,9 @@ fn parsed_level(
         line.options.append(&mut line.positionals);
         line.options.push(name.to_string());
         parsed_level(cmd.find_subcommand(name)?, sub, false, line)?;
+    } else if cmd.get_name() == "price" {
+        // bare, it is its status, whose options a repeat fills
+        line.options.push("status".into());
     }
     Some(())
 }
@@ -902,6 +905,7 @@ mod tests {
                 realm: acquisition_protocol::realm::Realm::Xbox,
                 league: "Standard".into(),
                 covered: Vec::new(),
+                max_requests: None,
             },
             &Spelled,
         );

@@ -194,7 +194,7 @@ fn another_leagues_price_row_is_never_counted_as_naming_nothing() {
 
     let mut t = Transcript::new(&base);
     t.run(
-        &["price", "status"],
+        &["price", "status", "--league", "Standard"],
         &[
             "facts: 1 location, 1 fetched (fetched ",
             "Standard / Gear); stash listing ",
@@ -204,7 +204,10 @@ fn another_leagues_price_row_is_never_counted_as_naming_nothing() {
             "2 for other leagues",
         ],
     );
-    let report = sole_json(&acq(&base, &["price", "status", "--json"]));
+    let report = sole_json(&acq(
+        &base,
+        &["price", "status", "--league", "Standard", "--json"],
+    ));
     assert_eq!(
         report["rows"]["other_league"],
         json!([{ "scope": "item", "id": "i-all" }, { "scope": "tab", "realm": "pc", "id": "b1" }]),
@@ -343,11 +346,11 @@ fn an_account_that_cannot_be_picked_says_which_failure_and_lists_the_accounts() 
     drop(FactsWriter::open(&account_path(&base.join("store").join("mock"), "Bob#5678")).unwrap());
     let mut t = Transcript::new(&base);
     let out = t.run(
-        &["tabs", "--league", "Allflame"],
+        &["tabs", "--realm", "pc", "--league", "Allflame"],
         &[
             "2 accounts are known and one is to be picked: Alice#1234, Bob#5678; name one with --account\n",
-            "  `acq --account 'Alice#1234' tabs --league=Allflame`\n",
-            "  `acq --account 'Bob#5678' tabs --league=Allflame`\n",
+            "  `acq --account 'Alice#1234' tabs --league=Allflame --realm=pc`\n",
+            "  `acq --account 'Bob#5678' tabs --league=Allflame --realm=pc`\n",
         ],
     );
     let said = stderr(&out);
@@ -443,7 +446,15 @@ fn an_account_that_cannot_be_picked_says_which_failure_and_lists_the_accounts() 
     let mut t = Transcript::new(&base);
     for (args, said) in [
         (
-            vec!["--account", "Missing", "tabs"],
+            vec![
+                "--account",
+                "Missing",
+                "tabs",
+                "--realm",
+                "pc",
+                "--league",
+                "Allflame",
+            ],
             "no account listed here is named `Missing`",
         ),
         (
@@ -556,7 +567,18 @@ fn c165_a_failed_fetch_offers_the_listing_that_names_its_target() {
     let _login = login(&base, "alice");
 
     let id = harness::indexed_id(&base, "alice");
-    let out = acq(&base, &["stash", "no-such-tab", "--json"]);
+    let out = acq(
+        &base,
+        &[
+            "stash",
+            "no-such-tab",
+            "--realm",
+            "pc",
+            "--league",
+            "Standard",
+            "--json",
+        ],
+    );
     assert_eq!(out.status.code(), Some(1), "{out:?}");
     let doc = sole_json(&out);
     assert_eq!(
@@ -582,7 +604,7 @@ fn c165_a_failed_fetch_offers_the_listing_that_names_its_target() {
 
     let mut t = Transcript::new(&base);
     let out = t.run(
-        &["stash", "no-such-tab"],
+        &["stash", "no-such-tab", "--realm", "pc", "--league", "Standard"],
         &[
             "returned 404",
             &format!(
@@ -599,7 +621,18 @@ fn c165_a_failed_fetch_offers_the_listing_that_names_its_target() {
         .unwrap_or_else(|| panic!("no command printed: {}", stderr(&out)));
     let ran = run_as_printed(&base, &printed);
     assert!(ran.status.success(), "`{printed}`: {}", text(&ran));
-    let again = sole_json(&acq(&base, &["stash", "no-such-tab", "--json"]));
+    let again = sole_json(&acq(
+        &base,
+        &[
+            "stash",
+            "no-such-tab",
+            "--realm",
+            "pc",
+            "--league",
+            "Standard",
+            "--json",
+        ],
+    ));
     assert_eq!(
         again["kind"], "refused",
         "the listing now refuses it: {again}"
@@ -783,7 +816,11 @@ fn a_deep_selection_of_a_tab_with_no_pages_on_record_promises_none() {
     let base = scratch.0.clone();
     let (_daemon, _pid) = start_daemon(&base);
     let _login = login(&base, "alice");
-    assert!(acq(&base, &["stashes"]).status.success());
+    assert!(
+        acq(&base, &["stashes", "--realm", "pc", "--league", "Standard"])
+            .status
+            .success()
+    );
     let line = "pages of \"Maps (empty)\": none to fetch on record — its fetch lists any it has, \
                 and one that lists none means it has none";
     let mut t = Transcript::new(&base);
@@ -809,7 +846,11 @@ fn an_apply_ends_by_saying_what_a_new_plan_would_still_fetch() {
     let policy = r#"{"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":"all","characters":"all","max_age_seconds":3600}}}}}"#;
     assert!(acq(&base, &["policy", "set", policy]).status.success());
     // The listings a plan compiles from.
-    assert!(acq(&base, &["stashes"]).status.success());
+    assert!(
+        acq(&base, &["stashes", "--realm", "pc", "--league", "Standard"])
+            .status
+            .success()
+    );
     assert!(acq(&base, &["characters"]).status.success());
 
     let mut t = Transcript::new(&base);
@@ -1027,7 +1068,7 @@ fn tabs_says_its_counts_first_and_that_its_items_are_the_tabs_alone() {
     let base = scratch.0.clone();
     seed_two_leagues(&base);
     let mut t = Transcript::new(&base);
-    let said = stdout(&t.run(&["tabs"], &["1 tabs in Standard: 1 fetched; 1 items in tabs (characters apart: `acq store characters --account 'Alice#1234' --realm pc --league Standard`)"]));
+    let said = stdout(&t.run(&["tabs", "--league", "Standard"], &["1 tabs in Standard: 1 fetched; 1 items in tabs (characters apart: `acq store characters --account 'Alice#1234' --realm pc --league Standard`)"]));
     assert!(
         said.contains("a1"),
         "a small league is listed whole:\n{said}"
@@ -1060,7 +1101,7 @@ fn tabs_says_its_counts_first_and_that_its_items_are_the_tabs_alone() {
     drop(store);
 
     let said = stdout(&t.run(
-        &["tabs"],
+        &["tabs", "--league", "Standard"],
         &[
             "41 tabs in Standard: 1 fetched, 40 never fetched; 1 items",
             "next: `acq tabs --account 'Alice#1234' --realm pc --league Standard --expand` lists all 41",
@@ -1070,7 +1111,7 @@ fn tabs_says_its_counts_first_and_that_its_items_are_the_tabs_alone() {
         said.lines().count() < 25,
         "a large league is counted, never listed:\n{said}"
     );
-    let all = stdout(&acq(&base, &["tabs", "--expand"]));
+    let all = stdout(&acq(&base, &["tabs", "--league", "Standard", "--expand"]));
     assert!(all.contains("q40") && all.lines().count() > 41, "{all}");
     // The document `--json` prints is the search crate's (`tabs.rs`).
 
@@ -1181,7 +1222,7 @@ fn tabs_lists_the_never_fetched_of_one_type() {
     // and what lists the rest
     let mut t = Transcript::new(&base);
     t.run(
-        &["tabs", "--type", "UniqueStash", "--never-fetched"],
+        &["tabs", "--league", "Standard", "--type", "UniqueStash", "--never-fetched"],
         &[
             "40 never-fetched UniqueStash tabs",
             "10 of 40 shown: `acq tabs --account 'Alice#1234' --realm pc --league Standard --expand --type UniqueStash --never-fetched` lists all",
@@ -1189,7 +1230,7 @@ fn tabs_lists_the_never_fetched_of_one_type() {
     );
     t.run(
         &[
-            "tabs",
+            "tabs", "--league", "Standard",
             "--type",
             "UniqueStash",
             "--never-fetched",
@@ -1203,6 +1244,8 @@ fn tabs_lists_the_never_fetched_of_one_type() {
         &base,
         &[
             "tabs",
+            "--league",
+            "Standard",
             "--type",
             "UniqueStash",
             "--never-fetched",
@@ -1245,7 +1288,11 @@ fn a_saved_plan(base: &Path) -> (String, Value, harness::StopOnDrop) {
     let guard = login(base, "alice");
     let policy = r#"{"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":"all","max_age_seconds":3600}}}}}"#;
     assert!(acq(base, &["policy", "set", policy]).status.success());
-    assert!(acq(base, &["stashes"]).status.success());
+    assert!(
+        acq(base, &["stashes", "--realm", "pc", "--league", "Standard"])
+            .status
+            .success()
+    );
     let out = acq(base, &["refresh", "--plan", "--json"]);
     let plan = sole_json(&out)["plan"].clone();
     let path = base.join("plan.json");
@@ -2447,7 +2494,10 @@ fn price_text_in_a_tab_no_listing_was_received_for_is_no_residue() {
             .unwrap();
     }
     drop(store);
-    let status = sole_json(&acq(&base, &["price", "status", "--json"]));
+    let status = sole_json(&acq(
+        &base,
+        &["price", "status", "--league", "Standard", "--json"],
+    ));
     assert_eq!(status["counts"]["residue"], 1, "{status}");
     let out = acq(
         &base,
@@ -2483,7 +2533,7 @@ fn price_text_in_a_tab_no_listing_was_received_for_is_no_residue() {
         ],
     );
     t.run(
-        &["price", "status"],
+        &["price", "status", "--league", "Standard"],
         &["for 1 item whether the game states"],
     );
     let said = stdout(&shown);
@@ -2561,12 +2611,15 @@ fn an_invalid_tab_name_is_counted_with_the_list_that_holds_its_items() {
     drop(store);
     let mut t = Transcript::new(&base);
     let said = stdout(&t.run(
-        &["price", "status"],
+        &["price", "status", "--league", "Standard"],
         &[
             "1 tab name starts like a price and does not read as one, over 2 items (no price comes of such a name: a note or a hand row applies, where either does; `acq price list --account 'Alice#1234' --realm pc --league Standard --game-text invalid_tab_name` lists them)",
         ],
     ));
-    let status = sole_json(&acq(&base, &["price", "status", "--json"]));
+    let status = sole_json(&acq(
+        &base,
+        &["price", "status", "--league", "Standard", "--json"],
+    ));
     assert_eq!(status["counts"]["invalid_tab_names"], 1, "{status}");
     assert_eq!(status["counts"]["invalid_tab_name_items"], 2, "{status}");
     assert_eq!(status["counts"]["invalid_notes"], 0, "{status}");
@@ -2733,14 +2786,22 @@ fn a_count_of_none_says_which_none_and_what_to_do() {
     drop(store);
     let mut t = Transcript::new(&base);
     let said = stdout(&t.run(
-        &["tabs", "--limit", "0"],
+        &["tabs", "--league", "Standard", "--limit", "0"],
         &[
             "1 tabs in Standard: 1 fetched; 2 items in tabs",
             "lists all 1",
         ],
     ));
     let selected = stdout(&t.run(
-        &["tabs", "--type", "PremiumStash", "--limit", "0"],
+        &[
+            "tabs",
+            "--league",
+            "Standard",
+            "--type",
+            "PremiumStash",
+            "--limit",
+            "0",
+        ],
         &["0 of 1 shown: "],
     ));
     for said in [said, selected] {
@@ -2922,14 +2983,14 @@ fn cli172_store_status_and_tabs_say_how_old_their_facts_are() {
     assert_eq!(status["refused_latest_at"], json!(at + 1800), "{status}");
     assert!(status["refused_latest_at_age"].is_string(), "{status}");
     t.run(
-        &["tabs"],
+        &["tabs", "--league", "Standard"],
         &[
             "facts: 2 tabs, 2 fetched (the oldest fetch ",
             ", pc · Standard / Gear; the newest ",
             ", pc · Standard / Spare); stash listing ",
         ],
     );
-    let tabs = sole_json(&acq(&base, &["tabs", "--json"]));
+    let tabs = sole_json(&acq(&base, &["tabs", "--league", "Standard", "--json"]));
     assert_eq!(
         (
             &tabs["oldest_fetch"],
@@ -2974,7 +3035,7 @@ fn cli172_store_status_and_tabs_say_how_old_their_facts_are() {
         &["tabs", "--league", "Maps"],
         &["facts: 1 tab, none fetched"],
     );
-    t.run(&["tabs"], &["Maps (1 tab, "]);
+    t.run(&["tabs", "--league", "Standard"], &["Maps (1 tab, "]);
     let maps = sole_json(&acq(&base, &["tabs", "--league", "Maps", "--json"]));
     assert_eq!(
         (&maps["tabs"], &maps["leagues_held"]["leagues"][0]),
@@ -3104,7 +3165,7 @@ fn an_answer_about_one_league_says_what_else_the_store_holds() {
     seed_held(&base);
     let mut t = Transcript::new(&base);
     t.run(
-        &["price", "status"],
+        &["price", "status", "--realm", "pc", "--league", "Standard"],
         &["leagues: Standard (this); also held: Allflame (1 tab, no policy), Rehearsal (3 tabs, 2 characters, no policy), no league (1 character)"],
     );
     t.run(
@@ -3125,14 +3186,14 @@ fn an_answer_about_one_league_says_what_else_the_store_holds() {
         &["leagues: Allflame (this); also held: Rehearsal (3 tabs, 2 characters, named), Standard (1 tab, named), no league (1 character)"],
     );
     t.run(
-        &["shop", "render"],
+        &["shop", "render", "--realm", "pc", "--league", "Standard"],
         &[
             "nothing to paste for Standard",
             "leagues: Standard (this); also held: Allflame (1 tab, not named)",
         ],
     );
     t.run(
-        &["tabs"],
+        &["tabs", "--realm", "pc", "--league", "Standard"],
         &[
             "1 tabs in Standard",
             "leagues: Standard (this); also held: Allflame (1 tab, not named)",
@@ -3162,9 +3223,13 @@ fn an_answer_about_one_league_says_what_else_the_store_holds() {
     );
     assert_eq!(String::from_utf8_lossy(&out.stderr), "", "{}", text(&out));
     for args in [
-        &["price", "status", "--json"][..],
-        &["shop", "render", "--json"],
-        &["tabs", "--json"],
+        &[
+            "price", "status", "--realm", "pc", "--league", "Standard", "--json",
+        ][..],
+        &[
+            "shop", "render", "--realm", "pc", "--league", "Standard", "--json",
+        ],
+        &["tabs", "--realm", "pc", "--league", "Standard", "--json"],
     ] {
         let held = &sole_json(&acq(&base, args))["leagues_held"];
         assert_eq!(
@@ -3208,7 +3273,7 @@ fn an_answer_about_one_league_says_what_else_the_store_holds() {
         )
         .unwrap();
     t.run(
-        &["tabs"],
+        &["tabs", "--realm", "pc", "--league", "Standard"],
         &["leagues: Standard (this); also held: Allflame (1 tab, policy unreadable)"],
     );
 
@@ -3230,13 +3295,26 @@ fn an_answer_about_one_league_says_what_else_the_store_holds() {
             .unwrap();
     }
     t.run(
-        &["tabs"],
+        &["tabs", "--realm", "pc", "--league", "Standard"],
         &["Extra8 (1 tab, policy unreadable) … and 2 more: `--expand` lists them"],
     );
     for (args, at) in [
-        (&["price", "status", "--json"][..], "/leagues_held"),
-        (&["shop", "render", "--json"], "/leagues_held"),
-        (&["tabs", "--json"], "/leagues_held"),
+        (
+            &[
+                "price", "status", "--realm", "pc", "--league", "Standard", "--json",
+            ][..],
+            "/leagues_held",
+        ),
+        (
+            &[
+                "shop", "render", "--realm", "pc", "--league", "Standard", "--json",
+            ],
+            "/leagues_held",
+        ),
+        (
+            &["tabs", "--realm", "pc", "--league", "Standard", "--json"],
+            "/leagues_held",
+        ),
         (&["policy", "show", "--json"], "/leagues_held/0"),
     ] {
         let held = sole_json(&acq(&base, args));
@@ -3531,7 +3609,7 @@ fn the_tabs_list_says_once_what_the_remove_only_mark_is() {
     let base = scratch.0.clone();
     seed_two_leagues(&base);
     let said = "a name ending (Remove-only) is GGG's mark on a tab whose items can only be taken out; a search asks it as tab.remove_only";
-    let plain = stdout(&acq(&base, &["tabs"]));
+    let plain = stdout(&acq(&base, &["tabs", "--league", "Standard"]));
     assert!(!plain.contains("Remove-only"), "{plain}");
     let mock = base.join("store").join("mock");
     let mut store = FactsWriter::open(&account_path(&mock, "Alice#1234")).unwrap();
@@ -3551,7 +3629,7 @@ fn the_tabs_list_says_once_what_the_remove_only_mark_is() {
         )
         .unwrap();
     drop(store);
-    let listed = stdout(&acq(&base, &["tabs"]));
+    let listed = stdout(&acq(&base, &["tabs", "--league", "Standard"]));
     assert_eq!(listed.matches(said).count(), 1, "{listed}");
     // and a search asks it by that field: both fetched tabs, `Gear` in
     // each league, carry no mark
@@ -4016,7 +4094,7 @@ fn an_empty_price_list_says_none_match_where_a_selector_was_given() {
     );
     let out = acq(&base, &["price", "set", "item/i-std", "skip"]);
     assert!(out.status.success(), "{}", text(&out));
-    let shop = stdout(&acq(&base, &["shop", "render"]));
+    let shop = stdout(&acq(&base, &["shop", "render", "--league", "Standard"]));
     let route = shop
         .split('`')
         .find(|c| c.ends_with("--effective game"))
@@ -4423,7 +4501,7 @@ fn a_plan_of_an_uncovered_league_names_and_offers_the_covered_ones() {
     assert!(acq(&base, &["policy", "set", policy]).status.success());
 
     // Stays a literal: one refusal line, which a golden holds no better.
-    let out = acq(&base, &["refresh", "--plan"]);
+    let out = acq(&base, &["refresh", "--plan", "--league", "Standard"]);
     assert!(!out.status.success());
     let said = text(&out);
     assert!(
@@ -4433,7 +4511,10 @@ fn a_plan_of_an_uncovered_league_names_and_offers_the_covered_ones() {
         "{said}"
     );
 
-    let out = acq(&base, &["refresh", "--plan", "--json"]);
+    let out = acq(
+        &base,
+        &["refresh", "--plan", "--league", "Standard", "--json"],
+    );
     assert!(!out.status.success());
     let refused = sole_json(&out);
     let offers = refused["offers"].as_array().cloned().unwrap_or_default();
@@ -4471,7 +4552,7 @@ fn a_plan_of_an_uncovered_league_names_and_offers_the_covered_ones() {
         said.contains(", and 1 more: `acq policy show --account 'Alice#1234'` lists them"),
         "{said}"
     );
-    let out = acq(&base, &["refresh", "--plan"]);
+    let out = acq(&base, &["refresh", "--plan", "--league", "Standard"]);
     let said = text(&out);
     assert!(
         said.contains(
@@ -4481,11 +4562,32 @@ fn a_plan_of_an_uncovered_league_names_and_offers_the_covered_ones() {
         ),
         "{said}"
     );
-    let refused = sole_json(&acq(&base, &["refresh", "--plan", "--json"]));
-    // the ten plans, and the policy shown, which the words name
+    let refused = sole_json(&acq(
+        &base,
+        &[
+            "refresh",
+            "--plan",
+            "--league",
+            "Standard",
+            "--max-requests",
+            "5",
+            "--json",
+        ],
+    ));
+    // the ten plans, each under the budget asked, and the policy shown, which the words name
     assert_eq!(
         refused["offers"].as_array().map(Vec::len),
         Some(11),
+        "{refused}"
+    );
+    let budgeted = refused["offers"].as_array().unwrap()[..10]
+        .iter()
+        .filter(|o| harness::offered_line(o).contains("--max-requests 5"))
+        .count();
+    assert_eq!(budgeted, 10, "{refused}");
+    assert_eq!(
+        (&refused["total"], &refused["left_out"]),
+        (&json!(11), &json!(1)),
         "{refused}"
     );
     assert_eq!(
@@ -4661,6 +4763,8 @@ fn a_twins_refresh_plan_prints_an_apply_that_runs_as_its_account() {
     let tabs = |account: &str| {
         let args = [
             "tabs",
+            "--realm",
+            "pc",
             "--league",
             "Rehearsal",
             "--account",

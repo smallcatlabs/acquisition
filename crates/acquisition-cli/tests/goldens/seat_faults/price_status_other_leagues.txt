@@ -1,6 +1,6 @@
 # golden seat_faults/price_status_other_leagues: acq's text, normalised (C122). Each `# holds` line is a fact checked in that command's own output; regenerate under ACQ_UPDATE_FIXTURES=1 and read the diff.
 
-$ acq price status
+$ acq price status --league Standard
 # holds "facts: 1 location, 1 fetched (fetched "
 # holds "Standard / Gear); stash listing "
 # holds "leagues: Standard (this); also held: Allflame (1 tab, no policy)"

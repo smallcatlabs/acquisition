@@ -1,6 +1,6 @@
 # golden seat_faults/invalid_tab_name_counted: acq's text, normalised (C122). Each `# holds` line is a fact checked in that command's own output; regenerate under ACQ_UPDATE_FIXTURES=1 and read the diff.
 
-$ acq price status
+$ acq price status --league Standard
 # holds "1 tab name starts like a price and does not read as one, over 2 items (no price comes of such a name: a note or a hand row applies, where either does; `acq price list --account 'Alice#1234' --realm pc --league Standard --game-text invalid_tab_name` lists them)"
 --- stdout
 3 items in Standard: 0 the game decides, 0 decided by hand, 3 nothing applies

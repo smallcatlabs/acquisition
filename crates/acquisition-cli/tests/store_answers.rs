@@ -538,6 +538,121 @@ fn c149_every_json_answer_the_step_wrapped_is_one_object() {
     );
 }
 
+/// The place a document says it answers, a plan's and a page's where each
+/// holds it.
+fn place_said(doc: &Value) -> (String, String) {
+    let at = [&doc["plan"], &doc["listing"], doc]
+        .into_iter()
+        .find(|at| at["realm"].is_string())
+        .unwrap_or_else(|| panic!("no place said: {doc}"));
+    let word = |key: &str| at[key].as_str().unwrap_or_default().to_string();
+    (word("realm"), word("league"))
+}
+
+/// C236 (where a place is held): over facts that hold one place and a
+/// policy that names another, neither pc Standard, a bare read answers
+/// the facts' place, a bare plan the policy's, and a job sent by hand is
+/// refused with both.
+#[test]
+fn c236_a_bare_verb_answers_the_place_its_answer_comes_from() {
+    use harness::seeded::{CAROL, HARDCORE, SETTLERS, Seeded};
+    let scratch = harness::scratch("split-places");
+    let base = scratch.0.clone();
+    Seeded::split().write(&base, harness::now());
+    let bare = |args: &[&str]| sole_json(&acq(&base, &[args, &["--json"]].concat()));
+    for (args, league) in [
+        (&["tabs"][..], HARDCORE),
+        (&["price"], HARDCORE),
+        (&["price", "status"], HARDCORE),
+        (&["shop", "render"], HARDCORE),
+        (&["refresh", "--plan"], SETTLERS),
+    ] {
+        let said = place_said(&bare(args));
+        assert_eq!(said, ("pc".into(), league.into()), "{args:?}");
+    }
+    let refused = bare(&["stashes"]);
+    assert_eq!(refused["kind"], "several_places", "{refused}");
+    let offered: Vec<&Value> = refused["places"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| &p["league"])
+        .collect();
+    assert_eq!(offered, [HARDCORE, SETTLERS], "{refused}");
+
+    // nothing held and no policy: a job on characters is refused with the
+    // four realms, by the rule and before a daemon, which it may start
+    let scratch = harness::scratch("no-places");
+    let base = scratch.0.clone();
+    Seeded::owner()
+        .alone(CAROL)
+        .write(&base.join("store"), harness::now());
+    let refused = sole_json(&harness::acq(&base, &["characters", "--json"]));
+    assert_eq!(refused["kind"], "refused", "{refused}");
+    let offered: Vec<String> = refused["offers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(harness::offered_line)
+        .collect();
+    let realms = ["pc", "xbox", "sony", "poe2"];
+    let each = realms.map(|r| format!("acq --account 'Carol#77' --json characters --realm {r}"));
+    assert_eq!(offered, each, "{refused}");
+    let status = sole_json(&harness::acq(&base, &["daemon", "status", "--json"]));
+    assert_eq!(status["running"], json!(false), "{status}");
+}
+
+/// C235 (the unnamed place): each verb left without a place, over an
+/// account that holds several beside two others, is refused with the
+/// command of each, and each, run as printed, answers there as that
+/// account with the filters and the budget the refused one carried. A
+/// PoE2 league is no candidate of a verb on tabs.
+#[test]
+fn c235_each_place_a_bare_verb_is_offered_answers_there_as_it_was_asked() {
+    use harness::seeded::{ALICE, Seeded};
+    let scratch = harness::scratch("offered-places");
+    let base = scratch.0.clone();
+    Seeded::owner().write(&base, harness::now());
+    type Kept = fn(&Value) -> bool;
+    let held = ["pc Hardcore", "pc Standard", "poe2 Standard"];
+    let cases: [(&[&str], &[&str], Kept); 5] = [
+        (
+            &["tabs", "--type", "PremiumStash", "--limit", "1"],
+            &held[..2],
+            |doc| doc["rows"].as_array().map(Vec::len) == Some(1) && doc["selected"].is_u64(),
+        ),
+        (&["price"], &held, |doc| doc["rows"].is_object()),
+        (&["price", "status", "--expand"], &held, |doc| {
+            doc["rows"].is_object()
+        }),
+        (&["shop", "render", "--size", "2000"], &held, |doc| {
+            doc["size"] == 2000
+        }),
+        (
+            &["refresh", "--plan", "--max-requests", "1"],
+            &["pc Settlers", "pc Standard"],
+            |doc| doc["plan"]["actions"].as_array().map(Vec::len) == Some(1),
+        ),
+    ];
+    for (args, places, kept) in cases {
+        let refused = [&["--account", ALICE], args, &["--json"]].concat();
+        let refused = sole_json(&acq(&base, &refused));
+        assert_eq!(refused["kind"], "several_places", "{args:?}: {refused}");
+        let offers = refused["offers"].as_array().unwrap();
+        let answered: Vec<String> = offers
+            .iter()
+            .map(|offer| {
+                assert!(harness::offered_line(offer).contains("--account 'Alice#1234'"));
+                let doc = harness::run_argv(&base, offer, &[]);
+                assert!(kept(&doc), "{offer}: {doc}");
+                let (realm, league) = place_said(&doc);
+                format!("{realm} {league}")
+            })
+            .collect();
+        assert_eq!(answered, places, "{args:?}: {refused}");
+    }
+}
+
 /// The seeded world (`acquisition-client/tests/harness/seeded.rs`) read
 /// through every leaf that answers from the store, with no daemon: each
 /// is given its account, realm and league by name, exits 0, and answers
@@ -937,8 +1052,10 @@ fn a_store_whose_files_are_gone_is_logged_into_and_restored() {
     // refresh fetches more than the stash policy's window admits at once
     for deep in [false, true] {
         let args: &[&str] = match deep {
-            false => &["refresh", "--all"],
-            true => &["refresh", "--all", "--deep"],
+            false => &["refresh", "--all", "--realm", "pc", "--league", "Standard"],
+            true => &[
+                "refresh", "--all", "--deep", "--realm", "pc", "--league", "Standard",
+            ],
         };
         let fetched = harness::acq(&base, args);
         assert!(fetched.status.success(), "{fetched:?}");

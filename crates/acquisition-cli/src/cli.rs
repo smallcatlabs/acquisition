@@ -102,10 +102,12 @@ pub(crate) enum Cmd {
     /// when its answer reports the rate limit, it teaches the policy and
     /// the account's current counters.
     Characters {
-        /// pc (default), xbox, sony, or poe2. pc is omitted on the wire;
-        /// another realm is its own route segment, with its own first HEAD.
-        #[arg(long, default_value = "pc", value_parser = acquisition_verbs::realm)]
-        realm: Realm,
+        /// pc, xbox, sony, or poe2. Without it, the only realm the store or
+        /// the sync policy holds; over several, or none, it is refused with
+        /// a command for each. pc is omitted on the wire; another realm is
+        /// its own route segment, with its own first HEAD.
+        #[arg(long, value_parser = acquisition_verbs::realm)]
+        realm: Option<Realm>,
     },
     /// Fetch one character with its equipment and inventory.
     Character {
@@ -113,9 +115,11 @@ pub(crate) enum Cmd {
         /// policy and `acq price` name a character by its id instead
         /// (`acq store characters`).
         name: String,
-        /// pc (default), xbox, sony, or poe2; pc is omitted on the wire.
-        #[arg(long, default_value = "pc", value_parser = acquisition_verbs::realm)]
-        realm: Realm,
+        /// pc, xbox, sony, or poe2; pc is omitted on the wire. Without it,
+        /// the realm the store lists a character of that name in, else as
+        /// `acq characters` takes one.
+        #[arg(long, value_parser = acquisition_verbs::realm)]
+        realm: Option<Realm>,
     },
     /// List the account's leagues: one a line, with its realm, its category
     /// and when it started (`--json`: GGG's answer whole). A new league is
@@ -168,11 +172,15 @@ pub(crate) enum Cmd {
         /// Only tabs never fetched.
         #[arg(long)]
         never_fetched: bool,
-        #[arg(long, default_value = acquisition_plan::DEFAULT_LEAGUE)]
-        league: String,
-        /// pc (default), xbox, or sony — stashes are PoE1 only.
-        #[arg(long, default_value = "pc", value_parser = acquisition_verbs::realm)]
-        realm: Realm,
+        /// The league. Without it, the only one the store holds; over
+        /// several, it is refused with a command for each, ten at most,
+        /// then the one that lists every league.
+        #[arg(long)]
+        league: Option<String>,
+        /// pc, xbox, or sony — stashes are PoE1 only. Without it, as
+        /// --league says.
+        #[arg(long, value_parser = acquisition_verbs::realm)]
+        realm: Option<Realm>,
     },
     /// Search the items the store holds (no daemon): a query over every
     /// live item of one realm, answered with the canonical query, the
@@ -202,12 +210,15 @@ pub(crate) enum Cmd {
     /// List stash tabs for a league: a second rate-limit policy, paced in
     /// parallel with the character routes.
     Stashes {
-        #[arg(long, default_value = acquisition_plan::DEFAULT_LEAGUE)]
-        league: String,
-        /// pc (default), xbox, or sony — the stash endpoints are PoE1 only;
-        /// poe2 is refused at admission.
-        #[arg(long, default_value = "pc", value_parser = acquisition_verbs::realm)]
-        realm: Realm,
+        /// The league. Without it, the only one the store or the sync
+        /// policy holds; over several, it is refused with a command for
+        /// each, ten at most, then the one that lists every league.
+        #[arg(long)]
+        league: Option<String>,
+        /// pc, xbox, or sony — the stash endpoints are PoE1 only, and
+        /// poe2 is refused. Without it, as --league says.
+        #[arg(long, value_parser = acquisition_verbs::realm)]
+        realm: Option<Realm>,
     },
     /// Fetch one stash tab (or one substash of a map/unique tab).
     Stash {
@@ -221,12 +232,14 @@ pub(crate) enum Cmd {
         /// tab: one map tab can hold hundreds.
         #[arg(long)]
         deep: bool,
-        #[arg(long, default_value = acquisition_plan::DEFAULT_LEAGUE)]
-        league: String,
-        /// pc (default), xbox, or sony — the stash endpoints are PoE1 only;
-        /// poe2 is refused at admission.
-        #[arg(long, default_value = "pc", value_parser = acquisition_verbs::realm)]
-        realm: Realm,
+        /// The league. Without it, the one the store holds the tab in, else
+        /// as `acq stashes` takes one.
+        #[arg(long)]
+        league: Option<String>,
+        /// pc, xbox, or sony — the stash endpoints are PoE1 only, and
+        /// poe2 is refused. Without it, as --league says.
+        #[arg(long, value_parser = acquisition_verbs::realm)]
+        realm: Option<Realm>,
     },
     /// Refresh tabs and characters. `--tabs`, `--all` and `--characters`
     /// name a selection, compiled into a plan, printed and applied at
@@ -309,13 +322,19 @@ summary.")]
         /// compiled. The next step a budgeted plan prints carries it.
         #[arg(long, value_name = "N")]
         max_requests: Option<std::num::NonZeroU64>,
-        /// Defaults to Standard. With `--apply=FILE`, the plan's own
-        /// league governs; giving --league too asserts they agree.
+        /// The league. Without it, --plan and --apply take the only one the
+        /// sync policy covers, and --tabs, --all and --characters the one
+        /// the store holds all they name in, else the only one it or the
+        /// policy holds; over several, it is refused with a command for
+        /// each, ten at most, then the one that lists every league. With
+        /// `--apply=FILE`, the plan's own league governs; giving --league
+        /// too asserts they agree.
         #[arg(long)]
         league: Option<String>,
-        /// pc (default), xbox, sony, or poe2 (a poe2 policy entry can
-        /// cover characters only). With `--apply=FILE`, the plan's own
-        /// realm governs; giving --realm too asserts they agree.
+        /// pc, xbox, sony, or poe2 (a poe2 policy entry can cover
+        /// characters only). Without it, as --league says. With
+        /// `--apply=FILE`, the plan's own realm governs; giving --realm
+        /// too asserts they agree.
         #[arg(long, value_parser = acquisition_verbs::realm)]
         realm: Option<Realm>,
     },
@@ -538,9 +557,11 @@ pub(crate) enum PriceCmd {
     /// `--json`: the rows naming nothing, unreadable and of other leagues
     /// ten each beside their counts, every one under --expand.
     Status {
-        #[arg(long, default_value = acquisition_plan::DEFAULT_LEAGUE)]
-        league: String,
-        /// pc (default), xbox, sony or poe2.
+        /// The league. Without it, the only one the store holds; over
+        /// several, it is refused as `acq tabs` is.
+        #[arg(long)]
+        league: Option<String>,
+        /// pc, xbox, sony or poe2. Without it, as --league says.
         #[arg(long, value_parser = acquisition_verbs::realm)]
         realm: Option<Realm>,
         /// The game side, the rows and the basis beside the line;
@@ -759,8 +780,11 @@ pub(crate) enum ShopCmd {
     /// page's label, each `Stash<n>` its links write is named by its
     /// tab's name.
     Render {
-        #[arg(long, default_value = acquisition_plan::DEFAULT_LEAGUE)]
-        league: String,
+        /// The league. Without it, the only one the store holds; over
+        /// several, it is refused as `acq tabs` is.
+        #[arg(long)]
+        league: Option<String>,
+        /// pc, xbox, sony or poe2. Without it, as --league says.
         #[arg(long, value_parser = acquisition_verbs::realm)]
         realm: Option<Realm>,
         /// Characters per page, the template included (the forum's hard

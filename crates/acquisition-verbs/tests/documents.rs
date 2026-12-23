@@ -3714,6 +3714,186 @@ fn c235_a_place_no_request_settles_is_refused_with_what_is_held() {
     assert_eq!(told, std::fs::read_to_string(&path).unwrap_or_default());
 }
 
+/// C235 (the unnamed place) and C236 (where a place is held), through the
+/// one call a frontend settles a place by ([`Account::place`], and
+/// [`Account::realm`] for a job on characters): what each request is
+/// answered from, and each refusal the call makes, an entry of the golden
+/// `tests/fixtures/place_doors.txt`. Its list is held to its count, and
+/// each offer that names a place is sent and answers there.
+///
+/// Regenerate as [`c235_a_place_no_request_settles_is_refused_with_what_is_held`].
+#[test]
+fn c236_each_request_is_settled_by_the_places_it_answers_from() {
+    use acquisition_plan::{PlanSelection, Selection};
+    use acquisition_verbs::Asks;
+    let s = scratch();
+    let account = profiled(&s.mock);
+    let mut told = String::new();
+    let mut tell = |case: &str, asks: Option<&Asks<'_>>, refused: anyhow::Error| {
+        let doc = acquisition_verbs::refusal::document(&refused, &Plain);
+        counted(&doc);
+        let doc = serde_json::to_string_pretty(&doc).unwrap();
+        told += &format!("== {case}\n{doc}\n\n");
+        let sent = Sent::default();
+        acquisition_verbs::refusal::document(&refused, &sent);
+        for way in sent.0.into_inner() {
+            match &way {
+                Way::Again { realm, league, .. } => {
+                    let league = league.as_deref();
+                    let at = match asks {
+                        Some(asks) => account.place(*realm, league, asks).map(|(r, _)| r),
+                        None => account.realm(*realm, None),
+                    };
+                    assert_eq!(at.ok(), *realm, "{case}: {way:?}");
+                }
+                Way::RefreshPlan {
+                    realm,
+                    league,
+                    max_requests,
+                    ..
+                } => {
+                    let opened = account.open().unwrap();
+                    let plan = opened.compile(*realm, league, 20, *max_requests);
+                    assert!(plan.is_ok(), "{case}: {way:?}: {plan:?}");
+                }
+                Way::PolicySet { .. } | Way::PolicyShow { .. } => {}
+                way => panic!("{case}: no way on of a place's: {way:?}"),
+            }
+        }
+    };
+    let place = |realm: Option<Realm>, league: Option<&str>, asks: &Asks<'_>| {
+        account
+            .place(realm, league, asks)
+            .map(|(realm, league)| format!("{realm} {league}"))
+    };
+    let budget = Asks::Policy {
+        max_requests: std::num::NonZeroU64::new(3),
+    };
+    let selected = |tabs: &[&str], characters: &[&str]| PlanSelection {
+        tabs: (!tabs.is_empty())
+            .then(|| Selection::Ids(tabs.iter().map(|t| t.to_string()).collect())),
+        characters: characters.iter().map(|c| c.to_string()).collect(),
+        deep: false,
+    };
+
+    // nothing held and no policy: a job names a league it cannot, and is
+    // offered the realms where a realm is all it lacks
+    type Case<'a> = (&'a str, Option<Realm>, Option<&'a str>, &'a Asks<'a>);
+    let nothing: &[Case] = &[
+        ("no policy, a plan of it", None, None, &budget),
+        ("nothing, a stash list", None, None, &Asks::Stashes),
+        (
+            "nothing, one of xbox",
+            Some(Realm::Xbox),
+            None,
+            &Asks::Stashes,
+        ),
+        ("nothing, one of New", None, Some("New"), &Asks::Stashes),
+    ];
+    for &(case, realm, league, asks) in nothing {
+        tell(case, Some(asks), place(realm, league, asks).unwrap_err());
+    }
+    tell(
+        "nothing, the characters",
+        None,
+        account.realm(None, None).unwrap_err(),
+    );
+    // named whole, no file says otherwise
+    let new = place(Some(Realm::Sony), Some("New"), &Asks::Stashes);
+    assert_eq!(new.unwrap(), "sony New");
+
+    // PoE2 characters alone: a league, and none with stash tabs
+    let mage = json!({ "characters": [ { "id": "m", "name": "Mage", "league": "Standard" } ] });
+    let poe2 = Endpoint::Characters {
+        realm: "poe2".into(),
+    };
+    ingest(&account)
+        .record(&poe2, &json!({}), 200, &mage, 10)
+        .unwrap();
+    assert_eq!(place(None, None, &Asks::League).unwrap(), "poe2 Standard");
+    for (case, asks) in [
+        ("poe2 held, the tabs", Asks::Tabs),
+        ("poe2 held, a stash list", Asks::Stashes),
+    ] {
+        tell(case, Some(&asks), place(None, None, &asks).unwrap_err());
+    }
+    tell(
+        "the tabs of poe2",
+        Some(&Asks::Tabs),
+        place(Some(Realm::Poe2), None, &Asks::Tabs).unwrap_err(),
+    );
+
+    // the facts hold pc Keepers and poe2 Standard, the policy names pc
+    // Settlers: a read is the facts', a plan the policy's, a job both's
+    holding(&account, "pc", "Keepers");
+    let settlers = json!({ "tabs": "all", "max_age_seconds": 60 });
+    let one = json!({ "version": 3, "realms": { "pc": { "leagues": { "Settlers": settlers } } } });
+    account
+        .set_policy(&one, Expect::Create, PolicyWrite::Replace)
+        .unwrap();
+    let mage = selected(&[], &["m"]);
+    let (tab, neither) = (selected(&["Keepers-1"], &[]), selected(&["new"], &[]));
+    for (asks, at) in [
+        (Asks::Tabs, "pc Keepers"),
+        (budget, "pc Settlers"),
+        (Asks::Stash("Keepers-1"), "pc Keepers"),
+        (Asks::Selection(&tab), "pc Keepers"),
+        (Asks::Selection(&mage), "poe2 Standard"),
+    ] {
+        assert_eq!(place(None, None, &asks).unwrap(), at, "{asks:?}");
+    }
+    assert_eq!(account.realm(None, Some("Mage")).unwrap(), Realm::Poe2);
+    let apart = selected(&["Keepers-1"], &["m"]);
+    let two: &[Case] = &[
+        ("three held, a price status", None, None, &Asks::League),
+        ("facts and policy, a stash list", None, None, &Asks::Stashes),
+        ("a tab held nowhere", None, None, &Asks::Stash("new")),
+        ("a selection of it", None, None, &Asks::Selection(&neither)),
+        (
+            "a selection held apart",
+            None,
+            None,
+            &Asks::Selection(&apart),
+        ),
+        ("a plan of xbox", Some(Realm::Xbox), None, &budget),
+    ];
+    for &(case, realm, league, asks) in two {
+        tell(case, Some(asks), place(realm, league, asks).unwrap_err());
+    }
+    for (case, name) in [
+        ("the characters of two realms", None),
+        ("a character held nowhere", Some("Nobody")),
+    ] {
+        tell(case, None, account.realm(None, name).unwrap_err());
+    }
+
+    // a policy of two realms, its plan asked under a budget
+    let two = json!({ "version": 3, "realms": {
+        "pc": { "leagues": { "Settlers": settlers } },
+        "poe2": { "leagues": { "Standard": { "characters": "all", "max_age_seconds": 60 } } } } });
+    account
+        .set_policy(&two, Expect::Exactly(1), PolicyWrite::Replace)
+        .unwrap();
+    for (case, league) in [
+        ("a plan of two covered", None),
+        ("a plan of a league neither covers", Some("New")),
+    ] {
+        let refused = place(None, league, &budget).unwrap_err();
+        tell(case, Some(&budget), refused);
+    }
+    // the realm named, the compile says what it covers, under the budget
+    let opened = account.open().unwrap();
+    let three = std::num::NonZeroU64::new(3);
+    let refused = opened.compile(Realm::Pc, "New", 20, three).unwrap_err();
+    tell("a plan of a league pc does not cover", None, refused.into());
+
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/place_doors.txt");
+    if std::env::var_os("ACQ_UPDATE_FIXTURES").is_some() {
+        std::fs::write(&path, &told).unwrap();
+    }
+    assert_eq!(told, std::fs::read_to_string(&path).unwrap_or_default());
+}
+
 /// C53: a count stands beside the list it counts, a refusal's `places` or
 /// `searches`, and no list without its count.
 fn counted(doc: &Value) {

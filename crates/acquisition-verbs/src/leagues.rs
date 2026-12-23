@@ -15,6 +15,7 @@
 //! Both lists are bounded by the one bound (C53), counted whole beside
 //! the rows they keep, `expand` listing all (C149).
 
+use acquisition_plan::place::Place;
 use acquisition_plan::{StoredPolicy, SyncPolicy, stored_policy};
 use acquisition_protocol::realm::Realm;
 use acquisition_store::bound::bounded;
@@ -292,6 +293,26 @@ impl<T> Held<T> {
             answer,
             leagues_held: LeaguesHeld::read(store, policy, realm, Some(league), expand)?,
         })
+    }
+}
+
+/// An answer that does not say its own place, with the realm and, where
+/// its request takes one, the league it was asked in (C235): the answer's
+/// own keys and these beside them (C53, additive).
+#[derive(Clone, Debug, Serialize)]
+pub struct At<T> {
+    #[serde(flatten)]
+    pub answer: T,
+    pub realm: Realm,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub league: Option<String>,
+}
+
+impl<T> At<T> {
+    /// The place as a terminal's line says it: `place: pc Standard`.
+    pub fn line(&self) -> String {
+        let place = Place::at(self.realm, self.league.as_deref());
+        format!("place: {}", place.said())
     }
 }
 

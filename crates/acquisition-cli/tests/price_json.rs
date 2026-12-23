@@ -1496,7 +1496,10 @@ fn every_printed_price_command_carries_its_scope_and_runs_as_printed() {
         (text(&["show", "item/i-b00"]), "item/i-b01"),
         (text(&["status", "--league", "Clash"]), "item/i-k00"),
         (text(&["status", "--league", "Murk"]), "item/i-u00"),
-        (text(&["status"]), "item/i-noted"),
+        (
+            text(&["status", "--realm", "pc", "--league", "Standard"]),
+            "item/i-noted",
+        ),
         (
             text(&["list", "--league", "Big", "--relation", "agree"]),
             "item/i-b02",

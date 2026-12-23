@@ -13,6 +13,9 @@
 //! - the PoE2 body's `skills` array is lifted, so the skill item is on
 //!   record at the character with container `skills`;
 //! - the loop closes: the next plan is empty and applies with no daemon.
+//!
+//! And a job on characters sent by hand takes a realm and no league, so two
+//! leagues held in one realm settle it (C235).
 
 use std::path::Path;
 use std::process::Output;
@@ -221,4 +224,37 @@ fn a_character_only_poe2_policy_closes_its_loop_on_the_poe2_routes() {
 
     let out = acq(&base, &["daemon", "stop"]);
     assert!(out.status.success(), "{out:?}");
+}
+
+/// C235 (the unnamed place): two leagues of one realm held leave a job that
+/// takes no league nothing to choose. It runs, and says the realm it ran in
+/// beside its result, in the document and on stderr, and no league.
+#[test]
+fn c235_two_leagues_of_one_realm_leave_the_characters_one_realm() {
+    let scratch = harness::scratch("cr");
+    let base = scratch.0.clone();
+    let _daemon = login_journaled(&base);
+    for league in ["Standard", "Hardcore"] {
+        let out = acq(&base, &["stashes", "--realm", "pc", "--league", league]);
+        assert!(out.status.success(), "{out:?}");
+        let said = String::from_utf8_lossy(&out.stderr).into_owned();
+        assert!(said.contains(&format!("\nplace: pc {league}\n")), "{said}");
+    }
+    let out = acq(&base, &["characters", "--json"]);
+    assert!(out.status.success(), "{out:?}");
+    let doc = sole_json(&out);
+    assert_eq!(doc["outcome"], "success", "{doc}");
+    assert_eq!(
+        (&doc["realm"], doc.get("league")),
+        (&json!("pc"), None),
+        "{doc}"
+    );
+    // a name the listing holds is narrowed to its realm
+    let name = doc["payload"]["characters"][0]["name"].as_str().unwrap();
+    let out = acq(&base, &["character", name]);
+    let said = String::from_utf8_lossy(&out.stderr).into_owned();
+    assert!(
+        out.status.success() && said.contains("\nplace: pc\n"),
+        "{said}"
+    );
 }

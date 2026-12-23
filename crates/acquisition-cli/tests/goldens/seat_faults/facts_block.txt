@@ -11,7 +11,7 @@ responses 7  league ids seen across every league fetch: 0 (never fetched: `acq l
 facts: 3 locations, 3 fetched (the oldest fetch <age> ago, pc · Allflame / Gear; the newest <age> ago, pc · Standard / Spare); location lists seen, the oldest <age> ago
 refused: 1 body the store would not ingest, kept verbatim as evidence, the newest <age> ago (`acq store refused --account 'Alice#1234'`)
 
-$ acq tabs
+$ acq tabs --league Standard
 # holds "facts: 2 tabs, 2 fetched (the oldest fetch "
 # holds ", pc · Standard / Gear; the newest "
 # holds ", pc · Standard / Spare); stash listing "
@@ -48,7 +48,7 @@ leagues: Maps (this); also held: Allflame (1 tab, no policy), Standard (2 tabs, 
 name type          items  fetched      parent       id
 Keep PremiumStash      -  never                     k1
 
-$ acq tabs
+$ acq tabs --league Standard
 # holds "Maps (1 tab, "
 --- stdout
 2 tabs in Standard: 2 fetched; 2 items in tabs (characters apart: `acq store characters --account 'Alice#1234' --realm pc --league Standard`)

@@ -15,7 +15,7 @@ in game: unresolved (whether the game states its text is not known)
   tab x1 "~price 4 chaos" reads 4 chaos, not known whether public: no listing of the tab was received
 next: `acq price list --account 'Alice#1234' --realm pc --league Standard --in tab/pc/x1` is its neighbours
 
-$ acq price status
+$ acq price status --league Standard
 # holds "for 1 item whether the game states"
 --- stdout
 2 items in Standard: 0 the game decides, 0 decided by hand, 1 nothing applies, 1 unresolved (a statement that could decide is not known)

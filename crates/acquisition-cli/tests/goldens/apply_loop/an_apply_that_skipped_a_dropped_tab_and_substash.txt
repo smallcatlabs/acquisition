@@ -13,6 +13,7 @@ job <j1> done: 4 requests (jobs <j2>–<j3>), 2 done; 2 skipped, which the accou
 changed: +4 added at 2 locations since the apply started; 2 responses recorded (acq store events --account ExileTester)
 next: `acq refresh --plan --account ExileTester --realm pc --league Standard` — 8 requests more are planned now (what this apply revealed, such as a map or unique tab's substashes, what it left undone, or what went stale since); plan and apply until the plan says nothing to do
 --- stderr
+place: pc Standard
 job <j1> (00000000-0000-4000-8000-85b8bb136b8e): 2/4 done, 2 skipped; submitted <age> ago, started <age> ago, finished <age> ago
 
 $ acq result <j3>

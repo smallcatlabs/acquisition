@@ -81,7 +81,7 @@ use acquisition_verbs::refusal::Way;
 use acquisition_verbs::words::{
     changes_line, dur, facts_line, render_nothing_to_do, render_skips, requests,
 };
-use acquisition_verbs::{Apply, Planned, QuoteNote, UncoveredTabs};
+use acquisition_verbs::{Apply, Asks, At, Planned, QuoteNote, UncoveredTabs};
 use anyhow::{Context, Result, bail};
 use serde_json::Value;
 
@@ -374,10 +374,12 @@ fn read_plan(source: &str) -> Result<Planned> {
 /// compile recorded beside it, its ages said at this run, no store read.
 /// `max_requests` cuts the compiled plan to its first N (C42), and is
 /// refused beside a file, whose budget was given where it was compiled.
+/// The policy's place is taken where `realm` or `league` is none (C235);
+/// a file names its own, and nothing is resolved for it.
 pub async fn refresh_plan(
     cx: &Ctx,
-    realm: Realm,
-    league: &str,
+    realm: Option<Realm>,
+    league: Option<&str>,
     source: Option<&str>,
     json: bool,
     expand: bool,
@@ -395,8 +397,9 @@ pub async fn refresh_plan(
         None => {
             let account = cx.account()?;
             let selector = account.selector().clone();
+            let (realm, league) = account.place(realm, league, &Asks::Policy { max_requests })?;
             (
-                account.open()?.plan(realm, league, max_requests).await?,
+                account.open()?.plan(realm, &league, max_requests).await?,
                 PlanAccount::Picked(selector),
             )
         }
@@ -520,12 +523,11 @@ pub async fn refresh_apply(
     let mut opened = cx.account()?.open()?;
     let plan = match plan_source {
         Some(source) => read_plan(source)?.plan,
-        None => opened.compile(
-            realm_flag.unwrap_or(Realm::DEFAULT),
-            league_flag.unwrap_or(acquisition_plan::DEFAULT_LEAGUE),
-            acquisition_store::now(),
-            max_requests,
-        )?,
+        None => {
+            let asks = Asks::Policy { max_requests };
+            let (realm, league) = opened.account.place(realm_flag, league_flag, &asks)?;
+            opened.compile(realm, &league, acquisition_store::now(), max_requests)?
+        }
     };
     check_flags(&plan, realm_flag, league_flag)?;
     apply_plan(&mut opened, &plan, json).await
@@ -537,13 +539,16 @@ pub async fn refresh_apply(
 /// `--json` prints the apply's document alone, as `--apply --json` does.
 pub async fn refresh_selection(
     cx: &Ctx,
-    realm: Realm,
-    league: &str,
+    realm: Option<Realm>,
+    league: Option<&str>,
     selection: acquisition_plan::PlanSelection,
     max_requests: Option<NonZeroU64>,
     json: bool,
 ) -> Result<()> {
     let mut opened = cx.account()?.open()?;
+    let (realm, league) = opened
+        .account
+        .place(realm, league, &Asks::Selection(&selection))?;
     let Planned {
         plan,
         ages,
@@ -551,7 +556,7 @@ pub async fn refresh_selection(
         notes,
         ..
     } = opened
-        .plan_selection(realm, league, &selection, max_requests)
+        .plan_selection(realm, &league, &selection, max_requests)
         .await?;
     if !json {
         print!(
@@ -580,6 +585,17 @@ async fn apply_plan(
     json: bool,
 ) -> Result<()> {
     let plan = plan.clone();
+    // the document says the place (C235), and the text on stderr
+    fn at<T>(answer: T, plan: &RefreshPlan) -> At<T> {
+        At {
+            answer,
+            realm: plan.realm,
+            league: Some(plan.league.clone()),
+        }
+    }
+    if !json {
+        eprintln!("{}", at((), &plan).line());
+    }
     // every printed next step names the account this apply runs as
     let account = opened.account.selector().clone();
     let mut slot = None;
@@ -595,7 +611,7 @@ async fn apply_plan(
             // plan can be empty for reasons besides freshness, and the
             // plan's own skipped/unknown reporting says which.
             if json {
-                println!("{}", serde_json::to_string(&nothing)?);
+                println!("{}", serde_json::to_string(&at(nothing, &plan))?);
             } else {
                 print!(
                     "{}",
@@ -606,7 +622,7 @@ async fn apply_plan(
         }
         spent @ Apply::Spent { .. } => {
             if json {
-                println!("{}", serde_json::to_string(&spent)?);
+                println!("{}", serde_json::to_string(&at(spent, &plan))?);
                 return Ok(());
             }
             if let Apply::Spent {
@@ -657,8 +673,9 @@ async fn apply_plan(
         // C165 and C143: a failure's way on as this terminal's commands
         .offered(&crate::terminal::Terminal::writing());
     if json {
+        let landed = at(landed, &plan);
         println!("{}", serde_json::to_string_pretty(&landed)?);
-        return match landed.result.outcome {
+        return match landed.answer.result.outcome {
             Outcome::Success { .. } => Ok(()),
             _ => Err(crate::terminal::AlreadyReported.into()),
         };
