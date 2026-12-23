@@ -388,8 +388,9 @@ struct Shared {
 /// an answer, or is loaded again, reads the same.
 struct Bar {
     login: SignIn,
-    /// What the last click was refused for, its `kind` and its `words`;
-    /// none once a click is accepted or a login succeeds.
+    /// What the last click was refused for: its `kind` and its text,
+    /// `error`, and for a league's click the verbs' refusal whole
+    /// ([`keep`]); none once a click is accepted or a login succeeds.
     refused: Option<serde_json::Value>,
     /// That the league last picked was set up before, and how; none once
     /// another click is accepted.

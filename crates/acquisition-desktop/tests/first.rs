@@ -242,23 +242,34 @@ fn listed(base: &std::path::Path, long: &str) {
 }
 
 /// C168: a league's button is one offer at one revision. A terminal's
-/// write that keeps less of the league lands and the page takes a reading:
-/// the button drawn before it is gone, so its click writes nothing and
-/// starts no Update; the one in its place says what is kept, and its click
-/// is answered by that. The leagues, one named in a word wider than the
-/// window, are drawn whole in a narrow one.
+/// write that leaves the offers' words as they were lands, and the page
+/// takes a reading: the button drawn before it is gone, so its click sends
+/// nothing; the one in its place reads the same, and its click sends the
+/// revision it was offered at and is kept. A league the policy names says
+/// on its button what is kept of it. The leagues, one named in a word wider
+/// than the window, are drawn whole in a narrow one, and the last button is
+/// reached in one too short for them.
 #[test]
 fn a_leagues_button_is_drawn_again_once_the_policy_moved() {
     let scratch = harness::scratch("firststale");
     let base = scratch.0.clone();
     let long = "Unbroken".repeat(20);
     listed(&base, &long);
+    let entry = json!({ "tabs": "all", "max_age_seconds": 60 });
+    let keep = |leagues: Value| {
+        let policy = json!({ "version": 3, "realms": { "pc": { "leagues": leagues } } });
+        harness::acq(&base, &["policy", "set", &policy.to_string()]);
+    };
+    keep(json!({ (long.as_str()): entry }));
     let desk = harness::start_with(harness::exe(), &base, &[]);
     let mut page = Page::blank(&harness::profile_of(&scratch));
-    page.cdp.call(
-        "Emulation.setDeviceMetricsOverride",
-        json!({ "width": 400, "height": 600, "deviceScaleFactor": 1, "mobile": false }),
-    );
+    let tall = |page: &mut Page, height: u32| {
+        page.cdp.call(
+            "Emulation.setDeviceMetricsOverride",
+            json!({ "width": 400, "height": height, "deviceScaleFactor": 1, "mobile": false }),
+        );
+    };
+    tall(&mut page, 600);
     page.navigate(&desk.url);
     let offer =
         |league: &str| format!("document.querySelector('#first [data-league=\"{league}\"]')");
@@ -281,39 +292,66 @@ fn a_leagues_button_is_drawn_again_once_the_policy_moved() {
         json!({ "page": true, "pane": true, "buttons": [true, true, true], "wraps": true })
     );
 
+    // turned by a wheel, as a person scrolls: what hides its overflow
+    // moves under a script and not under that
+    tall(&mut page, 200);
+    let last = "document.querySelector('#first > button:last-child').getBoundingClientRect()";
+    assert_eq!(
+        page.cdp.eval(&format!("{last}.top > innerHeight")),
+        true,
+        "the last button is below the window"
+    );
+    page.cdp.wheel("document.getElementById('first')", 5000.0);
+    page.cdp
+        .until(&format!("{last}.top >= 0 && {last}.bottom <= innerHeight"));
+    tall(&mut page, 600);
+
     // the revision of the last reading drawn, and the clicks sent
     page.cdp.eval(&format!(
-        "(() => {{ window.before = {standard}; window.read = null; window.kept = 0; \
+        "(() => {{ window.before = {standard}; window.read = null; window.kept = []; \
            const fetched = window.fetch; \
-           window.fetch = async function (url) {{ \
-             if (url === 'keep') window.kept += 1; \
+           window.fetch = async function (url, asked) {{ \
+             if (url === 'keep') window.kept.push(JSON.parse(asked.body)); \
              const reply = await fetched.apply(this, arguments); \
              if (url === 'update') {{ const said = await reply.clone().json(); \
                setTimeout(() => {{ window.read = said.first?.revision; }}, 0); }} \
              return reply; }}; return true; }})()"
     ));
-    let narrow = r#"{"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":"all","max_age_seconds":60}}}}}"#;
-    harness::acq(&base, &["policy", "set", narrow]);
-    let stands = policy(&base)["policy"].clone();
-    page.cdp
-        .until(&format!("window.read === {}", stands["revision"]));
-    page.cdp.eval("window.before.click()");
-    assert_eq!(page.cdp.eval("window.kept"), 0, "a stale offer was sent");
+    let reads = page.cdp.eval(&format!("{standard}.innerText"));
+    let offered = answer(desk.get("update"))["first"]["leagues"].clone();
+    keep(json!({ (long.as_str()): entry, "Hardcore": entry }));
+    let stands = policy(&base)["policy"]["revision"].clone();
+    page.cdp.until(&format!("window.read === {stands}"));
     let said = answer(desk.get("update"));
-    assert!(said.get("round").is_none(), "{said}");
-    assert_eq!(policy(&base)["policy"]["value"], stands["value"]);
-
-    let words = page.cdp.eval(&format!("{standard}.innerText"));
-    let keeps = said["first"]["leagues"]
+    assert_eq!(said["first"]["leagues"], offered, "the words moved");
+    page.cdp.eval("window.before.click()");
+    assert_eq!(
+        page.cdp.eval("window.kept"),
+        json!([]),
+        "a stale offer was sent"
+    );
+    assert_eq!(page.cdp.eval(&format!("{standard}.innerText")), reads);
+    let kept = offered
         .as_array()
         .expect("the leagues")
         .iter()
-        .find(|one| one["league"] == "Standard")
-        .and_then(|one| one["keeps"].as_str());
-    let keeps = keeps.expect("what is kept of it");
+        .find_map(|one| one["keeps"].as_str())
+        .expect("what is kept of the long one");
+    let words = page.cdp.eval(&format!("{}.innerText", offer(&long)));
     assert!(
-        words.as_str().is_some_and(|words| words.contains(keeps)),
-        "{keeps}: {words}"
+        words.as_str().is_some_and(|words| words.contains(kept)),
+        "{kept}: {words}"
     );
     assert!(harness::no_daemon_appeared(&base), "a daemon appeared");
+
+    // the click starts Update, on a daemon the test owns
+    let _daemon = harness::daemon(&base, &[]);
+    page.cdp.click(&standard);
+    page.cdp.until("document.getElementById('first').hidden");
+    assert_eq!(
+        page.cdp.eval("window.kept"),
+        json!([{ "realm": "pc", "league": "Standard", "revision": stands }])
+    );
+    let leagues = policy(&base)["policy"]["value"]["realms"]["pc"]["leagues"].clone();
+    assert_eq!(leagues["Standard"]["characters"], "all", "{leagues}");
 }
