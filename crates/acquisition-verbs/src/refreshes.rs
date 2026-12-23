@@ -134,13 +134,18 @@ impl Refreshes {
     }
 
     /// The account's open refreshes on the daemon's list, each not yet
-    /// shown added. No daemon, another build's, or one that does not
-    /// answer adds none: nobody asked, so nothing is said.
+    /// shown added; one whose daemon stopped under it, that this daemon
+    /// goes on with, takes the place of what was shown of it, this window's
+    /// own too. No daemon, another build's, or one that does not answer
+    /// adds none: nobody asked, so nothing is said.
     async fn look(&mut self) {
         let Ok(open) = open_applies(&self.opened.account).await else {
             return;
         };
         for job in &open {
+            let left = |round: &Round| round.unfinished() && round.job_id() == Some(job.id);
+            self.own.take_if(|round| left(round));
+            self.found.retain(|round| !left(round));
             if self.shown().all(|round| round.job_id() != Some(job.id)) {
                 self.found.push(Round::found(&self.opened.account, job));
             }

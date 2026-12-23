@@ -8,7 +8,7 @@
 use std::collections::BTreeSet;
 use std::num::NonZeroU64;
 use std::path::Path;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use acquisition_client::client::{Client, Observed};
 use acquisition_plan::{
@@ -1090,15 +1090,21 @@ pub struct Round {
     report: Option<String>,
     /// This submitter's: the changes, and what is left after a success.
     landed: Option<String>,
-    /// Of a refresh found that ended in a success: what says what is left,
-    /// where it was all of one league.
+    /// Of a refresh found that ended in a success, or of one whose daemon
+    /// stopped before it ended: what says what is left, where it was all of
+    /// one league.
     left: Option<(Way, String)>,
+    /// The round is over with its job unfinished, no daemon running it.
+    unfinished: bool,
 }
 
 /// What a round watching its job holds.
 struct Watched {
     job_id: u64,
     watch: Watch,
+    /// Since when each reading found no daemon running and the job
+    /// unfinished; none where the last to look found a daemon.
+    absent: Option<Instant>,
     origin: Origin,
 }
 
@@ -1145,7 +1151,8 @@ pub struct RoundDocument {
     /// The last progress line a daemon gave, which stays above the end.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub progress: Option<String>,
-    /// The last reading's fault, in the spelling's words.
+    /// The last reading's fault, in the spelling's words; or, the round
+    /// over, that its daemon stopped before the job ended, and the way on.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fault: Option<String>,
     /// The job's report and its way on.
@@ -1213,6 +1220,7 @@ impl crate::frontend::Account {
         let watched = submitted.map(|(submitted, before)| Watched {
             job_id: submitted.job_id,
             watch: Watch::default(),
+            absent: None,
             origin: Origin::Submitted(Box::new(Began {
                 opened,
                 plan,
@@ -1240,6 +1248,7 @@ impl Round {
             report: None,
             landed: None,
             left: None,
+            unfinished: false,
         }
     }
 
@@ -1251,21 +1260,13 @@ impl Round {
     pub fn found(account: &crate::frontend::Account, job: &JobInfo) -> Round {
         let leagues = crate::words::leagues_of(job);
         let left = match leagues.as_slice() {
-            [(realm, league)] => Some((
-                Way::RefreshApply {
-                    account: account.selector.clone(),
-                    realm: *realm,
-                    league: league.clone(),
-                    plan: None,
-                    max_requests: None,
-                },
-                format!("{league} ({})", realm.as_str()),
-            )),
+            [(realm, league)] => Some(way_to_what_is_left(account, *realm, league)),
             _ => None,
         };
         let watched = Watched {
             job_id: job.id,
             watch: Watch::default(),
+            absent: None,
             origin: Origin::Found(left),
         };
         Round::of(
@@ -1286,12 +1287,20 @@ impl Round {
         self.watched.is_some()
     }
 
+    /// Whether the round is over with its job unfinished, no daemon running
+    /// it: a daemon started since goes on with the job, unwatched here.
+    pub fn unfinished(&self) -> bool {
+        self.unfinished
+    }
+
     /// One reading of the round's job, on a connection of its own that is
     /// dropped before this returns: the daemon observed, never started
     /// (C10), and the job read as the wait reads it, its progress asked.
     /// Its end, by the daemon or, with none running, by the ledger, is
-    /// said and the round is over; so is a halt the wait would end on,
-    /// and a window from before an update (C233). Any other fault is this
+    /// said and the round is over; so is a halt the wait would end on, a
+    /// daemon gone with the job unfinished at two readings a poll apart
+    /// (one being replaced is absent for a moment, which ends nothing), and
+    /// a window from before an update (C233). Any other fault is this
     /// reading's, and the round stays open. A round that is over, or that
     /// submitted nothing, contacts nothing.
     pub async fn read(&mut self) {
@@ -1318,9 +1327,17 @@ impl Round {
         let Some(id) = self.watched.as_ref().map(|w| w.job_id) else {
             return Ok(());
         };
-        let Some(mut client) = self.frontend.observe().await? else {
-            let result = self.frontend.result_on_disk(id)?;
-            return self.ended(result);
+        let observed = self.frontend.observe().await;
+        if !matches!(observed, Ok(None))
+            && let Some(watched) = &mut self.watched
+        {
+            watched.absent = None;
+        }
+        let Some(mut client) = observed? else {
+            return match self.frontend.result_on_disk(id) {
+                Err(fault @ Fault::Unfinished { .. }) => self.absent(fault),
+                read => self.ended(read?),
+            };
         };
         let mut line = None;
         let mut keep = |p: &Progress| {
@@ -1350,6 +1367,29 @@ impl Round {
             // the halt's refusal names no command that reads the job here
             return Err(crate::jobs::halted(id, &halt, None));
         }
+        Ok(())
+    }
+
+    /// No daemon runs and the ledger holds the job unfinished, as `fault`
+    /// says: this reading's fault, or the round over where the readings
+    /// have found so for a poll or longer.
+    fn absent(&mut self, fault: Fault) -> Result<(), Fault> {
+        let Some(watched) = &mut self.watched else {
+            return Ok(());
+        };
+        if watched.absent.get_or_insert_with(Instant::now).elapsed() < crate::jobs::POLL {
+            return Err(fault);
+        }
+        self.left = match &watched.origin {
+            Origin::Submitted(began) => Some(way_to_what_is_left(
+                &began.opened.account,
+                began.plan.realm,
+                &began.plan.league,
+            )),
+            Origin::Found(left) => left.clone(),
+        };
+        self.unfinished = true;
+        self.watched = None;
         Ok(())
     }
 
@@ -1412,11 +1452,27 @@ impl Round {
     }
 
     /// The round as it stands, all a page is handed: `spelling` makes the
-    /// fault's words, the way to what a found refresh left and how to
-    /// sign in where the report says to, every other text being made with
-    /// no command.
+    /// fault's words, the way to what a refresh left and how to sign in
+    /// where the report says to, every other text being made with no
+    /// command.
     pub fn document(&self, spelling: &dyn crate::ways::Spelling) -> RoundDocument {
         let open = self.watched.is_some();
+        let choose = self.left.as_ref().and_then(|(way, league)| {
+            let way = spelling.way(way)?;
+            Some(format!(
+                "to refresh what is left, choose {league} and click {way}"
+            ))
+        });
+        let stopped = match self.job_id {
+            // true once a daemon runs again too, whatever came of the job
+            Some(id) if self.unfinished => Some(format!(
+                "the daemon stopped before job {id} ended: {}",
+                choose.as_deref().unwrap_or(
+                    "the next refresh started here starts a daemon, which goes on with the job"
+                )
+            )),
+            _ => None,
+        };
         RoundDocument {
             job_id: self.job_id,
             open,
@@ -1425,17 +1481,16 @@ impl Round {
             fault: self
                 .fault
                 .as_ref()
-                .map(|fault| crate::ways::fault_words(fault, spelling)),
+                .map(|fault| crate::ways::fault_words(fault, spelling))
+                .or(stopped),
             report: self
                 .report
                 .as_ref()
                 .map(|report| crate::ways::login_spelled(report, spelling)),
             landed: self.landed.clone().or_else(|| {
-                let (way, league) = self.left.as_ref()?;
-                let way = spelling.way(way)?;
+                let choose = choose.filter(|_| !self.unfinished)?;
                 Some(format!(
-                    "left: this window cannot say, as it did not start this refresh; \
-                     to refresh what is left, choose {league} and click {way}"
+                    "left: this window cannot say, as it did not start this refresh; {choose}"
                 ))
             }),
             again: open.then_some(match self.fault {
@@ -1444,6 +1499,25 @@ impl Round {
             }),
         }
     }
+}
+
+/// The way to what a refresh of `league` left, and that league as a
+/// window's chooser names it, its realm always said.
+fn way_to_what_is_left(
+    account: &crate::frontend::Account,
+    realm: Realm,
+    league: &str,
+) -> (Way, String) {
+    (
+        Way::RefreshApply {
+            account: account.selector.clone(),
+            realm,
+            league: league.to_string(),
+            plan: None,
+            max_requests: None,
+        },
+        format!("{league} ({})", realm.as_str()),
+    )
 }
 
 #[cfg(test)]

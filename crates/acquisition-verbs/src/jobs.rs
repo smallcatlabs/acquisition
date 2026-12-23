@@ -28,7 +28,7 @@ use crate::frontend::Frontend;
 use crate::refusal::{Surface, Way, offer};
 
 /// How often [`wait`] reads the job while it runs.
-const POLL: Duration = Duration::from_millis(500);
+pub(crate) const POLL: Duration = Duration::from_millis(500);
 
 /// What the children of a parent job are doing right now: `children` in
 /// the parent's document ([`Job`]), under the words a result's tally

@@ -690,10 +690,13 @@ async fn a_stopped_round_ends_cancelled_and_one_stopped_after_its_end_says_its_e
 
 /// C45 (the ledger answers) and C27: with the daemon stopped and the
 /// round's job unfinished, a reading says the ledger's words and the
-/// round stays open, read again in five seconds; once a daemon runs
-/// again, a reading has no fault.
+/// round stays open, read again in five seconds, so a daemon that is
+/// being replaced loses it nothing: once one runs again, a reading has no
+/// fault. A daemon still gone a poll later ends the round, and an absence
+/// a daemon has answered since counts toward none. A daemon after that
+/// changes nothing of a round that is over.
 #[tokio::test]
-async fn a_round_whose_daemon_stopped_says_the_ledgers_words_until_one_runs_again() {
+async fn a_round_outlives_a_daemon_absent_once_and_ends_where_it_stays_gone() {
     let s = session("round-ledger");
     let (_daemon, frontend, opened, mut client) =
         world_with(&s, &[("ACQ_MAX_SENDS", SETUP_SENDS)]).await;
@@ -730,10 +733,41 @@ async fn a_round_whose_daemon_stopped_says_the_ledgers_words_until_one_runs_agai
         Some(acquisition_verbs::ways::fault_words(&unfinished, &Plain))
     );
 
-    let _again = start_daemon_in_process(&s, &acqd_built()).await;
+    // a daemon that sends nothing, so the job it goes on with stays open
+    let held_whole = [("ACQ_MAX_SENDS", "0")];
+    let again = start_daemon_in_process_with(&s, &acqd_built(), &held_whole).await;
     round.read().await;
     let said = round.document(&Plain);
-    assert_eq!(said.fault, None, "{said:?}");
+    assert_eq!((said.open, said.fault.as_deref()), (true, None), "{said:?}");
+
+    stopped(&frontend).await;
+    drop(again);
+    past_a_poll().await;
+    round.read().await;
+    let said = round.document(&Plain);
+    assert_eq!((said.open, said.again), (true, Some(5)), "{said:?}");
+    past_a_poll().await;
+    round.read().await;
+    let over = round.document(&Plain);
+    assert_eq!((over.open, over.again), (false, None), "{over:?}");
+    assert_eq!(over.progress, said.progress, "the last line stands");
+    assert!(
+        over.fault
+            .as_deref()
+            .is_some_and(|said| said.contains("choose Standard (pc) and click Update")),
+        "{over:?}"
+    );
+
+    let _again = start_daemon_in_process_with(&s, &acqd_built(), &held_whole).await;
+    round.read().await;
+    round.stop().await;
+    assert_eq!(round.document(&Plain), over, "a round that is over");
+    held(&mut frontend.connect().await.unwrap(), id, requests).await;
+}
+
+/// Wait until a reading now is a poll after any before it.
+async fn past_a_poll() {
+    tokio::time::sleep(Duration::from_millis(600)).await;
 }
 
 /// C45: a round whose job ended, then whose daemon stopped before the
@@ -1528,6 +1562,78 @@ async fn a_click_shows_a_refresh_started_elsewhere_which_is_stopped_dismissed_an
     assert_eq!(said.round.and_then(|round| round.job_id), Some(own));
 }
 
+/// C232 and C233: with the daemon stopped under the window's own round and
+/// a refresh started elsewhere, readings end both and start no daemon. A
+/// click then starts one, as any click does; it goes on with both, and
+/// each is shown once, as a refresh the window did not start, beside the
+/// click's own answer. A daemon started elsewhere is found as the facts
+/// move, and the same comes of it with no click.
+#[tokio::test]
+async fn refreshes_whose_daemon_stopped_are_shown_again_once_one_goes_on_with_them() {
+    let s = session("others-stopped");
+    let (_daemon, frontend, opened, mut client) =
+        world_with(&s, &[("ACQ_MAX_SENDS", SETUP_SENDS)]).await;
+    let account = opened.account.clone();
+    let alice = account.id().expect("her id").to_string();
+    let theirs = elsewhere(&frontend, &mut client, &alice).await;
+    let mut shown = account.refreshes().unwrap();
+    shown
+        .update(Ok(("pc", "Standard")))
+        .await
+        .expect("the click");
+    let own = |shown: &Refreshes| shown.document(&Plain).round.and_then(|round| round.job_id);
+    let mine = own(&shown).expect("a round");
+    assert_eq!(others(&shown), [theirs]);
+    drop(client);
+    // each daemon after this one sends nothing, a click's too
+    s.set_knob("ACQ_MAX_SENDS", Some("0"));
+
+    let gone = async |shown: &mut Refreshes| {
+        stopped(&frontend).await;
+        shown.read().await;
+        assert_eq!(shown.document(&Plain).again, Some(5), "absent once");
+        past_a_poll().await;
+        shown.read().await;
+        let said = shown.document(&Plain);
+        let open = said.round.iter().chain(&said.others).any(|r| r.open);
+        assert_eq!((open, said.again), (false, None), "{said:?}");
+        landing(&opened);
+        shown.read().await;
+        assert_eq!(shown.document(&Plain), said, "no daemon to look at");
+        assert!(
+            matches!(frontend.observe().await, Ok(None)),
+            "a reading started a daemon"
+        );
+    };
+    gone(&mut shown).await;
+    assert_eq!((own(&shown), others(&shown)), (Some(mine), vec![theirs]));
+
+    let open = |shown: &Refreshes| {
+        let said = shown.document(&Plain).others;
+        said.iter().all(|r| r.open && r.fault.is_none())
+    };
+    shown
+        .update(Ok(("pc", "Standard")))
+        .await
+        .expect("the click");
+    let said = shown.document(&Plain).round.expect("the click's answer");
+    assert!(
+        said.job_id.is_none() && said.applied.contains(&format!("in jobs {theirs}, {mine}")),
+        "{said:?}"
+    );
+    assert_eq!(others(&shown), [theirs, mine]);
+    assert!(open(&shown), "{:?}", shown.document(&Plain));
+
+    gone(&mut shown).await;
+    let _again = start_daemon_in_process_with(&s, &acqd_built(), &[("ACQ_MAX_SENDS", "0")]).await;
+    shown.read().await;
+    assert!(!open(&shown), "the facts did not move");
+    landing(&opened);
+    shown.read().await;
+    assert_eq!(others(&shown), [theirs, mine]);
+    assert!(open(&shown), "{:?}", shown.document(&Plain));
+}
+
 /// C3 and C233: a window that watches no refresh never keeps a daemon
 /// from its idle exit: one whose idle exit is a few seconds leaves by it
 /// while the window is read again and again and intent is written before
@@ -1945,7 +2051,9 @@ async fn listed(client: &mut Client, id: u64) -> acquisition_protocol::job::JobI
 /// `acqd` beside the window is another build's (C233, run from an
 /// installation of its own, [`installed`]); the landed, the held and the
 /// stopped as a window that did not start them shows them; a round whose daemon stopped
-/// with its job unfinished, then failed under a daemon with no session;
+/// with its job unfinished, read once, and as two windows that did not
+/// start it show it once the daemon stays gone, one that cannot name its
+/// league; that round failed under a daemon with no session;
 /// and an empty plan. Regenerate with `ACQ_UPDATE_FIXTURES=1
 /// cargo nextest run -p acquisition-verbs --test daemon
 /// the_rounds_document_at_each_state`, then read the diff.
@@ -2057,10 +2165,30 @@ async fn the_rounds_document_at_each_state() {
         .expect("a round after the cancel submitted");
     held(&mut client, e_id, requests).await;
     unfinished.read().await;
+    let job = listed(&mut client, e_id).await;
+    let mut seen = Round::found(&account, &job);
+    let mut unplaced = Round::found(
+        &account,
+        &acquisition_protocol::job::JobInfo {
+            params: json!({ "jobs": [{ "kind": "character", "params": { "name": "Hero" } }] }),
+            ..job
+        },
+    );
     drop(client);
     stopped(&frontend).await;
     unfinished.read().await;
     states.push(("no daemon, the job unfinished", unfinished.document(&Plain)));
+    for round in [&mut seen, &mut unplaced] {
+        round.read().await;
+    }
+    past_a_poll().await;
+    for (name, round) in [
+        ("started elsewhere, the daemon gone", &mut seen),
+        ("of no league, the daemon gone", &mut unplaced),
+    ] {
+        round.read().await;
+        states.push((name, round.document(&Plain)));
+    }
 
     // a daemon again, with no session: the restored job sends nothing as
     // an account that is not logged in, and fails
@@ -2149,6 +2277,17 @@ async fn the_rounds_document_at_each_state() {
         &doc("no daemon, the job unfinished").fault,
         &format!("job {e_id} is recorded")
     ));
+    for (name, on) in [
+        ("started elsewhere, the daemon gone", "click Update"),
+        ("of no league, the daemon gone", "starts a daemon"),
+    ] {
+        let gone = doc(name);
+        assert_eq!((gone.open, gone.again), (false, None), "{gone:?}");
+        assert!(
+            has(&gone.fault, &format!("stopped before job {e_id} ended")) && has(&gone.fault, on),
+            "{gone:?}"
+        );
+    }
     let failed = doc("failed");
     assert!(has(&failed.report, &format!("job {e_id} failed: ")));
     assert!(

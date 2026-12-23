@@ -289,6 +289,43 @@ fn stop_of_a_refresh_that_just_ended_answers_its_end() {
     );
 }
 
+/// C232 (Update is the way on, and no command is): a window whose daemon
+/// stopped under its refresh names no command and no terminal, neither
+/// while the refresh is open nor once it is over, when what it says ends
+/// at the button; and its readings started no daemon. When a refresh is
+/// over so is the verbs' (`tests/daemon.rs`).
+#[test]
+fn a_refresh_whose_daemon_stopped_names_the_button_and_no_command() {
+    let scratch = harness::scratch("gone");
+    let base = scratch.0.clone();
+    // the setup's sends: a daemon that sends no more holds the job open
+    let _daemon = harness::daemon(&base, &[("ACQ_MAX_SENDS", "4")]);
+    harness::logged_in(&base, "alice");
+    let desk = harness::start_clicking(harness::exe(), &base, "alice", &harness::PC_STANDARD);
+    let (status, started) = click(&desk);
+    assert_eq!((status, &started["open"]), (200, &json!(true)), "{started}");
+    stop_daemon(&base);
+
+    let mut said = read(&desk);
+    assert_eq!(said["open"], true, "absent once: {said}");
+    let deadline = Instant::now() + harness::HANG;
+    loop {
+        let words = said["fault"].as_str().expect("what it met");
+        assert!(
+            !words.contains("acq ") && !words.contains("terminal"),
+            "{words}"
+        );
+        if said["open"] == false {
+            assert!(words.ends_with("click Update"), "{words}");
+            break;
+        }
+        assert!(Instant::now() < deadline, "the round did not end: {said}");
+        std::thread::sleep(Duration::from_millis(200));
+        said = read(&desk);
+    }
+    assert!(harness::no_daemon_appeared(&base), "a daemon appeared");
+}
+
 /// C233 (a look starts no daemon): a program asked everything but Update,
 /// read as it opens and once a landing moved the facts, each of them a
 /// look for a refresh started elsewhere, its asks answered, a Stop of a

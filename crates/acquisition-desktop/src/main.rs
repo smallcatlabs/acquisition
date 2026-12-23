@@ -211,9 +211,10 @@ async fn main() -> ExitCode {
 /// - where the window has no way of its own, a person's act at a
 ///   terminal, the CLI's command, which the person who has this program
 ///   has too (C143): a policy written until the window edits one (#302);
-///   a daemon started or stopped while a round stays open, which Update
-///   answers with the open round and Stop with a cancel, neither starting
-///   one (C10, #588);
+///   another build's daemon stopped while a round stays open, which Update
+///   answers with the open round and Stop with a cancel, neither replacing
+///   it (C10); but no daemon running needs no act of a terminal's: the
+///   round is over once it is seen to be gone, and Update starts one;
 /// - a login, by its button in the window; at the start, where a refusal
 ///   leaves no window to click in, by the CLI's command.
 enum Spelled {
@@ -262,7 +263,7 @@ impl acquisition_verbs::ways::Spelling for Spelled {
             // each as its fault places it: before the fault, after its
             // colon, after its semicolon
             Act::DaemonAbsent { next, .. } => format!("no daemon running ({next}): "),
-            Act::ResumeJob { next } => format!("a daemon resumes it ({next})"),
+            Act::ResumeJob { .. } => "the next daemon resumes it".into(),
             Act::ReplaceDaemon { next, .. } => (*next).to_string(),
         }
     }

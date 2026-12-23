@@ -86,6 +86,20 @@
   "fault": "job 35 is recorded running on disk and the daemon is not running: a daemon started resumes it",
   "again": 5
 }
+== started elsewhere, the daemon gone ==
+{
+  "job_id": 35,
+  "open": false,
+  "applied": "job 35: 7 requests in Standard, submitted by test:<pid>",
+  "fault": "the daemon stopped before job 35 ended: to refresh what is left, choose Standard (pc) and click Update"
+}
+== of no league, the daemon gone ==
+{
+  "job_id": 35,
+  "open": false,
+  "applied": "job 35: 1 request, submitted by test:<pid>",
+  "fault": "the daemon stopped before job 35 ended: the next refresh started here starts a daemon, which goes on with the job"
+}
 == failed ==
 {
   "job_id": 35,
