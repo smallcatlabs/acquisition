@@ -101,7 +101,8 @@ fn stash() -> FactsWriter {
                 "Veil Knot",
                 "Coral Ring",
                 json!({
-                "explicitMods": ["+50 to maximum Life"], "veiledMods": ["Suffix01"], "veiled": true }),
+                "explicitMods": ["+50 to maximum Life"], "veiled": true,
+                "veiledMods": [{ "description": "Veiled Suffix", "image": "Suffix01", "flags": { "veiled": true } }] }),
             ),
         ],
         20,
@@ -853,14 +854,23 @@ fn aq5_life_at_ninety_or_more_counted_and_sorted_across_every_mod_array() {
     assert_eq!(term["together"]["count"], 0);
 }
 
-/// S12 (C102): a veiled line is shown as the placeholder it is, and a
-/// value query never matches it.
+/// S12 (C102): a veiled line says that a suffix is veiled and never which
+/// mod it is: its words, its source and its flag find it, and no value
+/// and no identifier does. The shape it had before is `derive.rs`'s.
 #[test]
-fn c102_s12_a_veiled_line_is_shown_as_its_placeholder_and_no_value_matches_it() {
+fn c102_s12_a_veiled_line_is_found_by_its_words_and_no_value_matches_it() {
     let s = stash();
-    assert_eq!(ids(&asked(&s, "line(source=veiled)")), ["veil"]);
-    assert_eq!(ids(&asked(&s, "is:veiled")), ["veil"]);
+    for found in [
+        "line(source=veiled)",
+        "is:veiled",
+        "line(is:veiled)",
+        "\"Veiled Suffix\"",
+        "text:\"veiled suffix\"",
+    ] {
+        assert_eq!(ids(&asked(&s, found)), ["veil"], "{found}");
+    }
     for value in [
+        "text:Suffix01",
         "line(source=veiled arg1>=0)",
         "line(source=veiled arg1<=100)",
         "sum(line(source=veiled).arg1)>=1",
@@ -876,11 +886,11 @@ fn c102_s12_a_veiled_line_is_shown_as_its_placeholder_and_no_value_matches_it() 
         .unwrap();
     assert_eq!(
         (&veiled["text"], &veiled["template"], &veiled["slots"]),
-        (&json!("Suffix01"), &json!("Suffix#"), &json!([]))
+        (&json!("Veiled Suffix"), &json!("Veiled Suffix"), &json!([]))
     );
     assert_eq!(
         veiled["limit"],
-        "a veiled line is shown as the placeholder it is; a value query never matches it"
+        "a veiled line says that a prefix or a suffix is veiled, `Veiled Prefix` or `Veiled Suffix`, and never which mod it is; a value query never matches it"
     );
 }
 

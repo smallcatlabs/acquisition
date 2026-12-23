@@ -25,4 +25,4 @@ terms   each term counted alone over all live pc items in all leagues, never ove
 routes  each returns exactly the members counted (3 more: --routes)
   clause socket_filters.links read the other way, adds (1), over the scope:
     acq search --account 'Alice#1234' --realm pc ' -has:links -links<=1 line(("Recover #% of Mana on Kill" or "Lose #% of Mana on Kill") source=explicit)'
-basis   store <store> · build <build> · snapshot 3 · facts v11 · prices and policy revision 0 · derivation 13 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2
+basis   store <store> · build <build> · snapshot 3 · facts v11 · prices and policy revision 0 · derivation 14 · classes v1 · categories v1 · beast colours v1 · totals v6 · defences v1 · properties v1 · currency v1 · notes v2

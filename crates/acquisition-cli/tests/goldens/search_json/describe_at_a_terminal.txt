@@ -329,7 +329,7 @@ not built, refused by name
   rebind (--rebind)          waits for a consumer that asks  run another account's request deliberately
   show basis (show --basis)  waits for a consumer that asks  one item as a named basis held it
 limits, as the search states them
-  a veiled line is shown as the placeholder it is; a value query never matches it
+  a veiled line says that a prefix or a suffix is veiled, `Veiled Prefix` or `Veiled Suffix`, and never which mod it is; a value query never matches it
   a line is matched as displayed text and value; which mods made it is not known and never guessed
   an item's class is a derivation the search owns — read from its base by the class table, never a fact GGG gives — and an item the table cannot class is undecided with its reason
   a line the search cannot name is shown as unknown, with what it knows of it, and never fuzzy-matched

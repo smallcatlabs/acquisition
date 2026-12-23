@@ -50,9 +50,14 @@
 //!   about GGG's body and not a choice of meaning: `ultimatumMods` holds
 //!   ids (`FrostInfection`, tier 3) of what `explicitMods` already
 //!   displays (`Blistering Cold III`) and is no source; a `veiledMods`
-//!   line is a placeholder re-rolled per response (S12), so it keeps its
-//!   template (`Suffix#`) and carries no number — a value query never
-//!   matches it.
+//!   line says that a prefix or a suffix is veiled, never which mod it is
+//!   (S12), so it carries no number and a value query never matches it.
+//! - **A veiled line reads the same in both shapes a store holds** (N63):
+//!   the object GGG sends, `Veiled Suffix` under the flag `veiled`, and
+//!   the string it sent before, `Suffix05`, which is read as that object
+//!   (`veiled_before`). The identifier in the string is the object's
+//!   `image`; it is drawn anew at each fetch (N36) and names nothing, so
+//!   it is read in neither.
 //! - **A mod displayed over several rows** is one occurrence (C90): one
 //!   source, one set of flags, its whole text one template with `\n` at
 //!   each row break, its numbers in order. Each row is kept beside that as
@@ -1115,6 +1120,11 @@ impl Item {
         };
         for (i, element) in elements.iter().enumerate() {
             let at = format!("`{key}[{i}]`");
+            let before = match element {
+                Value::String(text) if source == "veiled" => veiled_before(text),
+                _ => None,
+            };
+            let element = before.as_ref().unwrap_or(element);
             let (text, flags) = match element {
                 Value::String(text) => (text, None),
                 Value::Object(line) => match line.get("description") {
@@ -1220,6 +1230,19 @@ impl Item {
             });
         }
     }
+}
+
+/// A `veiledMods` string, `Prefix01` or `Suffix05`, as the object GGG
+/// sends in its place (the module doc); any other text is none, and stands
+/// as it came.
+fn veiled_before(text: &str) -> Option<Value> {
+    let affix = text.trim_end_matches(|c: char| c.is_ascii_digit());
+    (affix.len() < text.len() && ["Prefix", "Suffix"].contains(&affix)).then(|| {
+        serde_json::json!({
+            "description": format!("Veiled {affix}"),
+            "flags": { "veiled": true },
+        })
+    })
 }
 
 /// The template two rows or more display, in any case as `=` compares

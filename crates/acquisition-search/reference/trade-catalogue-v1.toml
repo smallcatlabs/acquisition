@@ -1299,7 +1299,7 @@ says = "A mercenary's skill is not read; not run."
 [[row]]
 key = "stat.veiled"
 disposition = "unsupported"
-note = "a veiled affix by its name; a veiled line shows a placeholder (S12)"
+note = "a veiled affix by its name; a veiled line never says which mod it is (S12)"
 says = "A veiled modifier is not read; not run."
 
 [[row]]

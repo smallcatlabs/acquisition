@@ -185,8 +185,7 @@ pub struct Limit {
 }
 
 /// A veiled line's limit (S12), which a veiled line in `show` carries.
-pub const VEILED: &str =
-    "a veiled line is shown as the placeholder it is; a value query never matches it";
+pub const VEILED: &str = "a veiled line says that a prefix or a suffix is veiled, `Veiled Prefix` or `Veiled Suffix`, and never which mod it is; a value query never matches it";
 
 /// A line's limit (S52), which the `template` entry carries.
 pub const AS_DISPLAYED: &str = "a line is matched as displayed text and value; which mods made it is not known and never guessed";

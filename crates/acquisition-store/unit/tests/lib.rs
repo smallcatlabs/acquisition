@@ -748,7 +748,10 @@ fn volatile_fields_are_not_changes() {
     a["veiledMods"] = json!(["Prefix04"]);
     s.record(&stash_ep("a"), &p, 200, &stash("a", vec![a.clone()]), 1)
         .unwrap();
-    a["veiledMods"] = json!(["Prefix01"]);
+    // the identifier drawn anew, and in the shape GGG sends now (N63)
+    a["veiledMods"] = json!([
+        {"description": "Veiled Prefix", "image": "Prefix01", "flags": {"veiled": true}}
+    ]);
     let ing = s
         .record(&stash_ep("a"), &p, 200, &stash("a", vec![a.clone()]), 2)
         .unwrap();

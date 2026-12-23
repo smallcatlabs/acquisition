@@ -226,7 +226,7 @@ Agent (`agent-seat/data/questions.json`, 2026-09-14; the seven owner questions w
 Every `limit` claim, with what the search says when it meets it (an
 unknown shown, never guessed, is the model).
 
-- S12 — a veiled line is shown as the placeholder it is; a value query never matches it.
+- S12 — a veiled line says that a prefix or a suffix is veiled, `Veiled Prefix` or `Veiled Suffix`, and never which mod it is; a value query never matches it.
 - S14 — a map's area is not a fact the search holds; a query for one gets an unknown, never the icon's art.
 - S52 — a line is matched as displayed text and value; which mods made it is not known and never guessed.
 - S53 — an item's class is not a field; a class the search names is a derivation it owns, and an item it cannot class is shown unclassed.

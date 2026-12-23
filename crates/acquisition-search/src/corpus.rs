@@ -189,7 +189,7 @@ pub(crate) use handle::{Lone, Shown};
 
 /// The version of [`derive()`]'s reading of a body: it moves when the same
 /// body would derive to another item.
-pub const DERIVATION: u32 = 13;
+pub const DERIVATION: u32 = 14;
 
 /// The realms GGG has (the owner: "the full list").
 pub const REALMS: [&str; 4] = ["pc", "xbox", "sony", "poe2"];

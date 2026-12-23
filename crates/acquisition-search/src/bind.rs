@@ -222,7 +222,7 @@ pub(crate) const SOURCES: &[&str] = &[
 ];
 
 /// The flags a line carries (S17).
-pub(crate) const LINE_FLAGS: &[&str] = &["crafted", "fractured", "mutated"];
+pub(crate) const LINE_FLAGS: &[&str] = &["crafted", "fractured", "mutated", "veiled"];
 
 /// Something of an item a term names.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -595,7 +595,7 @@ fn review_two_reqlevel_has_one_status_and_markup_hides_no_level_row() {
             .iter()
             .any(|u| u["of"] == "reqlevel")
     );
-    // the basis names the current derivation, 13: the one that holds a
-    // whole-number field to ten whole digits
-    assert_eq!(shown["basis"]["derivation"], 13);
+    // the basis names the current derivation, 14: the one that reads a
+    // veiled mod's two shapes as one line
+    assert_eq!(shown["basis"]["derivation"], 14);
 }

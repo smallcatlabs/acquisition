@@ -606,8 +606,9 @@ fn a_vaal_gems_base_skill_is_the_source_hybrid() {
 
 /// Every `*Mods` array is a source, string elements as object ones —
 /// except `ultimatumMods`, ids of what `explicitMods` already displays.
-/// S12: a veiled line keeps its template and carries no number, so a value
-/// query never matches it. An empty line displays nothing.
+/// S12: a veiled line carries no number, so a value query never matches it,
+/// and it is one line in both shapes GGG has sent (N63). An empty line
+/// displays nothing.
 #[test]
 fn sources_are_the_mods_arrays() {
     let it = item(json!({
@@ -631,11 +632,16 @@ fn sources_are_the_mods_arrays() {
             ("explicit", "Blistering Cold III"),
             ("someNew", "#% more of something GGG adds tomorrow"),
             ("utility", "#% to Fire Resistance"),
-            ("veiled", "Suffix#"),
+            ("veiled", "Veiled Suffix"),
         ]
     );
-    let veiled = line(&it, "Suffix#");
-    assert_eq!(veiled.text, "Suffix02");
+    let veiled = line(&it, "Veiled Suffix");
+    let object =
+        json!({"description": "Veiled Suffix", "image": "Suffix05", "flags": {"veiled": true}});
+    let since = item(json!({"veiledMods": [object]}));
+    assert_eq!(&since.lines[0], veiled);
+    assert_eq!(veiled.text, "Veiled Suffix");
+    assert_eq!(veiled.flags, ["veiled"]);
     assert!(veiled.numbers.is_empty());
     assert_eq!(veiled.slot("arg1"), Slot::Absent);
     assert!(veiled.slots().is_empty());
