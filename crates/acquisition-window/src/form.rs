@@ -13,7 +13,8 @@
 //! semantics; C113, a site search is a spelling of a query). The fold
 //! writes the site lines' texts as the site's own query object, each
 //! filter where the site puts it, and asks the search to translate that
-//! object, the call `acq search --trade` makes. The translation gives
+//! object for the realm of the league the window stands in, the call
+//! `acq search --trade` makes. The translation gives
 //! the query's tree, and for each filter a clause naming it, whether it
 //! runs and what a reader should know of it ([`Told`]). So this file
 //! reads no catalogue row's text and cannot disagree with the
@@ -50,6 +51,7 @@
 use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
+use acquisition_search::corpus::Realm;
 use acquisition_search::sockets::SOCKET_WORDS;
 use acquisition_search::trade::catalogue::{self, FILTERS_JSON};
 use acquisition_search::{ErrorKind, LanguageError, NUMBER_RULE, Node, Number, Op, Value};
@@ -575,7 +577,11 @@ pub struct Refusal {
     pub error: LanguageError,
 }
 
-/// What `texts` and the stat lines `stats` mean (the module doc).
+/// What `texts` and the stat lines `stats` mean (the module doc) in
+/// `realm`, the league's the window stands in: none before one is chosen.
+/// The texts are the same in every league, and only what the site lines
+/// mean of them is the realm's, so a league chosen under a filled form
+/// changes no text.
 ///
 /// Every text an input holds is read as its kind first (`read`),
 /// trimmed. Each own line that holds a text adds a tree, in the form's
@@ -592,7 +598,7 @@ pub struct Refusal {
 /// its path, each key the value its text was read as. The stat lines
 /// are written as the object's `stats` ([`Stats::site`], which reads
 /// their texts as numbers). The object is decoded and translated by the
-/// search, once (`decode_json`, `translate`), whose tree is the lines'
+/// search, once (`decode_json`, `translate_in`), whose tree is the lines'
 /// and whose clauses say what each line is told: a clause that does not
 /// run, or has notes, by its line's name, a stat line's being its key
 /// (`Site::line_at`: a group that holds no stat is not written, so a
@@ -621,7 +627,7 @@ pub struct Refusal {
 /// form can cause: it is a table this build ships that does not load.
 /// No row of [`OWN`] can be refused: the table's test holds every term
 /// to bind.
-pub fn fold(texts: &Texts, stats: &Stats) -> Folded {
+pub fn fold(texts: &Texts, stats: &Stats, realm: Option<&Realm>) -> Folded {
     let mut told = BTreeMap::new();
     let mut trees = Vec::new();
     let mut site = Map::new();
@@ -752,7 +758,7 @@ pub fn fold(texts: &Texts, stats: &Stats) -> Folded {
     if !site.is_empty() {
         let envelope = Json::Object(Map::from_iter([("query".to_string(), Json::Object(site))]));
         match acquisition_search::decode_json(&envelope)
-            .and_then(|decoded| acquisition_search::translate(&decoded))
+            .and_then(|decoded| acquisition_search::translate_in(&decoded, realm))
         {
             Ok(translation) => {
                 for clause in translation.clauses {

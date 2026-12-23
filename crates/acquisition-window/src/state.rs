@@ -275,12 +275,6 @@ impl Search {
         &self.stats
     }
 
-    /// What the form means: its texts and its stat lines, folded
-    /// ([`form::fold`]).
-    pub fn fold(&self) -> form::Folded {
-        form::fold(&self.texts, &self.stats)
-    }
-
     pub fn by(&self) -> By {
         self.by
     }
@@ -538,6 +532,17 @@ impl State {
     /// The search shown.
     pub fn search(&self) -> &Search {
         &self.searches[self.at_shown()]
+    }
+
+    /// What the form of the search shown means in the league the window
+    /// stands in: its texts and its stat lines, folded ([`form::fold`]).
+    pub fn fold(&self) -> form::Folded {
+        let search = self.search();
+        let realm = self
+            .league
+            .as_ref()
+            .map(|league| Realm::One(league.realm.clone()));
+        form::fold(&search.texts, &search.stats, realm.as_ref())
     }
 
     pub(crate) fn search_mut(&mut self) -> &mut Search {

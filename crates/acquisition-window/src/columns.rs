@@ -59,9 +59,9 @@ use acquisition_search::answer::{
     NAME_ORDER, PRICE_ORDER, QueryInput, Request, Row, Rows, Scope, Shape, VALUES, View, ViewOut,
     order_word,
 };
-use acquisition_search::corpus::Corpus;
+use acquisition_search::corpus::{Corpus, REALMS, Realm};
 use acquisition_search::price::Priced;
-use acquisition_search::trade::vocabulary::{ValueEntry, Valued, value_entry, value_of};
+use acquisition_search::trade::vocabulary::{ValueEntry, Valued, value_entry, value_in, value_of};
 use acquisition_search::words::Line;
 
 use crate::document::{ColumnHead, Ordered};
@@ -332,10 +332,10 @@ fn head_of(
         .unwrap_or_else(|| value.to_string())
 }
 
-/// The label of the form's line that compares `value`, where one does
-/// (`value_of` of the site filter's key is the value's text).
-fn label(value: &str) -> Option<String> {
-    LABELS.get(value).cloned()
+/// The label of the form's line that compares `value` in `realm`, where
+/// one does (`value_in` of the site filter's key is the value's text).
+fn label(realm: &str, value: &str) -> Option<String> {
+    LABELS.get(realm)?.get(value).cloned()
 }
 
 /// Each stat line `search` holds, in order, as the value it reads and the
@@ -355,28 +355,36 @@ fn stat_lines(search: &Search) -> Vec<(String, String)> {
         .collect()
 }
 
-/// Each value a site line of the form compares, with the line's label:
-/// the first line in the form's order where two compare one.
-static LABELS: LazyLock<HashMap<String, String>> = LazyLock::new(|| {
+/// By realm, each value a site line of the form compares there, with the
+/// line's label: the first line in the form's order where two compare one.
+static LABELS: LazyLock<HashMap<&str, HashMap<String, String>>> = LazyLock::new(|| {
+    REALMS
+        .into_iter()
+        .map(|realm| (realm, labels(realm)))
+        .collect()
+});
+
+fn labels(realm: &str) -> HashMap<String, String> {
+    let realm = Realm::One(realm.to_string());
     let mut labels = HashMap::new();
     for group in form::groups() {
         for line in &group.lines {
             if !matches!(line.asks, Asks::Site { .. }) || line.inputs.is_empty() {
                 continue;
             }
-            if let Some(value) = value_of(Valued::Field(&line.name)) {
+            if let Some(value) = value_in(Valued::Field(&line.name), &realm) {
                 labels.entry(value).or_insert_with(|| line.label.clone());
             }
         }
     }
     labels
-});
+}
 
-/// The columns of a list of `values` of `search`, as drawn: Name, Price,
-/// then each value headed by the module doc's rule, each with whether a
+/// The columns of a list of `values` of `search` in `realm`, as drawn:
+/// Name, Price, then each value headed by the module doc's rule, each with whether a
 /// click orders by it, whether the list stands in its order, and the id
 /// that removes it where a person added it.
-pub fn heads(values: &Values, search: &Search) -> Vec<ColumnHead> {
+pub fn heads(values: &Values, search: &Search, realm: &str) -> Vec<ColumnHead> {
     let order = search.order();
     let added = search.columns();
     let lines = stat_lines(search);
@@ -413,7 +421,7 @@ pub fn heads(values: &Values, search: &Search) -> Vec<ColumnHead> {
     ];
     heads.extend(values.texts().iter().map(|value| ColumnHead {
         name: value.clone(),
-        head: head_of(value, label, &lines, added),
+        head: head_of(value, |value| label(realm, value), &lines, added),
         orders: true,
         ordered: ordered(value),
         said: None,
@@ -484,10 +492,10 @@ mod tests {
         )
         .expect("the item level filter compares a value");
         assert!(
-            label(&ilvl).is_some_and(|l| l != ilvl),
+            label("pc", &ilvl).is_some_and(|l| l != ilvl),
             "headed by the line's label"
         );
-        assert_eq!(label("sum(\"# to maximum Life\")"), None);
+        assert_eq!(label("pc", "sum(\"# to maximum Life\")"), None);
     }
 
     /// The head's four sources in their order, case by case. No stat of

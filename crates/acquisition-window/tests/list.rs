@@ -1103,3 +1103,105 @@ fn a_list_says_what_the_search_leaves_out_and_that_no_item_matches() {
         [not_run("Weighted Sum", &told.words), NO_MATCH.to_string()]
     );
 }
+
+/// The site's filters at 20 % quality in a PoE2 league, whose items it is
+/// not known of (C93): each finds the item by the value it displays, its
+/// column headed as the filter is, and says on its line what it asks. The
+/// text typed is the form's in every league: chosen under it, a PC league
+/// asks at 20 % of the same text, and the PoE2 league again the value
+/// displayed.
+#[test]
+fn a_filter_the_site_reads_at_20_quality_asks_a_poe2_league_the_value_displayed() {
+    use acquisition_window::form::Told;
+    let mut world = crate::world::poe2();
+    let league = |realm: &str| {
+        serde_json::json!([{ "league": { "realm": realm, "name": "Standard" } }]).to_string()
+    };
+    let told = |document: &Document, filter: &str| -> Option<Told> {
+        let min = format!("{filter}.min");
+        let mut lines = document.form.iter().flat_map(|group| &group.lines);
+        let line = lines.find(|line| line.inputs.iter().any(|input| input.name == min));
+        line.unwrap().told.clone()
+    };
+    for (filter, label, value, asks, at_20, found) in [
+        (
+            "weapon_filters.dps",
+            "Damage per Second",
+            "30",
+            "pseudo.dps",
+            "pseudo.dps_q20",
+            "cold",
+        ),
+        (
+            "weapon_filters.pdps",
+            "Physical DPS",
+            "22.5",
+            "pseudo.pdps",
+            "pseudo.pdps_q20",
+            "cold",
+        ),
+        (
+            "armour_filters.ar",
+            "Armour",
+            "110",
+            "armour",
+            "armour.q20",
+            "shield",
+        ),
+        (
+            "armour_filters.ev",
+            "Evasion",
+            "55",
+            "evasion_rating",
+            "evasion_rating.q20",
+            "shield",
+        ),
+        (
+            "armour_filters.es",
+            "Energy Shield",
+            "33",
+            "energy_shield",
+            "energy_shield.q20",
+            "shield",
+        ),
+    ] {
+        let edits: Vec<serde_json::Value> = ["min", "max"]
+            .map(|key| serde_json::json!({ "edit": { "input": format!("{filter}.{key}"), "text": value } }))
+            .into();
+        let typed = world.after(&standard(), &serde_json::json!(edits).to_string());
+        let on_pc = drawn(&typed).query.clone();
+        assert_eq!(on_pc, format!("{at_20}={value}..{value}"));
+        let told_on_pc = told(&typed, filter).expect("what the site figures");
+        assert!(told_on_pc.words[0].contains("20% quality, as the site figures it"));
+
+        let there = world.after(&typed.address, &league("poe2"));
+        let list = drawn(&there);
+        assert_eq!(list.query, format!("{asks}={value}..{value}"));
+        assert_eq!(list.items, 1, "{filter}");
+        assert!(
+            list.list
+                .drawn
+                .iter()
+                .any(|row| matches!(row, Row::Item { id, .. } if id == found)),
+            "{filter}"
+        );
+        let heads: Vec<&str> = list.list.columns.iter().map(|c| c.head.as_str()).collect();
+        assert_eq!(heads, ["Name", "Price", label]);
+        // the one item with a damage in words not known, which leaves the
+        // damage of every kind open and has nothing to do with quality
+        let says: &[&str] = if asks == "pseudo.dps" { &[UNREAD] } else { &[] };
+        assert_eq!(list.says, says, "{filter}");
+        assert_eq!(
+            told(&there, filter),
+            Some(Told {
+                runs: true,
+                words: vec!["In Path of Exile 2 this asks the value at the item's own quality: what 20% quality would make it is not known.".to_string()],
+            })
+        );
+
+        let back = world.after(&there.address, &league("pc"));
+        assert_eq!(back.address, typed.address, "no text went");
+        assert_eq!(drawn(&back).query, on_pc);
+        assert_eq!(told(&back, filter), Some(told_on_pc));
+    }
+}

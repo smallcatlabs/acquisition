@@ -84,6 +84,12 @@ pub fn no_character_found() -> World {
     }])
 }
 
+/// Alice's PoE2 character and what it wears: the world `poe2.world` says,
+/// her intent file made and holding nothing.
+pub fn poe2() -> World {
+    alone_with(seeded::Seeded::read("poe2").accounts.remove(0).responses)
+}
+
 /// Alice alone, her facts her profile and `responses`, her intent file
 /// made and holding nothing.
 fn alone_with(responses: Vec<seeded::Response>) -> World {

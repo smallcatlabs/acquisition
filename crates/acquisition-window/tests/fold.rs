@@ -3,11 +3,13 @@
 
 use std::collections::BTreeMap;
 
+use acquisition_search::corpus::Realm;
 use acquisition_search::sockets::SOCKET_WORDS;
 use acquisition_search::trade::catalogue::{self, FILTERS_JSON};
 use acquisition_search::{Node, Number, Translation};
 use acquisition_window::document::{Control, FormGroup};
 use acquisition_window::form::{Asks, Folded, NO, OWN, Takes, Texts, Told, YES, fold};
+use acquisition_window::stats::Stats;
 use serde_json::{Value, json};
 
 use crate::world::world;
@@ -17,7 +19,14 @@ fn form(texts: &[(&str, &str)]) -> Folded {
     for (input, text) in texts {
         assert!(held.set(input, text), "the form has no input {input}");
     }
-    fold(&held, &acquisition_window::stats::Stats::default())
+    // PoE1's leagues, on each platform, mean one thing, as a window does
+    // before a league is chosen
+    let folded = fold(&held, &Stats::default(), None);
+    for realm in ["pc", "xbox", "sony"] {
+        let realm = Realm::parse(realm).unwrap();
+        assert_eq!(fold(&held, &Stats::default(), Some(&realm)), folded);
+    }
+    folded
 }
 
 /// What the search's trade translation makes of a site query object:

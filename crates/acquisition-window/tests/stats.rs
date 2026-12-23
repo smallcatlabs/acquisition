@@ -147,7 +147,7 @@ fn means_the_site_query(
     }
     // nothing is told at any other name: not at the empty group before
     // it, nor at a place among the site's `stats`
-    assert_eq!(state(&filled).search().fold().told, told, "{kind}");
+    assert_eq!(state(&filled).fold().told, told, "{kind}");
     (translation, told)
 }
 

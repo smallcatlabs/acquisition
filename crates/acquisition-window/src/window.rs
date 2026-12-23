@@ -191,7 +191,7 @@ impl Window {
         }
         // the one fold of the form: the query the list is asked under, the
         // form drawn and what the list says of itself are all made of it
-        let folded = state.search().fold();
+        let folded = state.fold();
         let drawn_form = form(state.search(), &folded);
         let listed = lists.listed(&state, &folded)?;
         // the list's corpus's, else the store's as it stands
@@ -268,7 +268,7 @@ impl Lists<'_> {
             SearchAct::By(by) => search.lay_out(*by),
             SearchAct::Pick { item } => search.pick_item(Some(item.clone())),
             SearchAct::Toggle { place } => {
-                if let Some(listed) = self.listed(state, &state.search().fold())?
+                if let Some(listed) = self.listed(state, &state.fold())?
                     && let Some(spot) = listed.counted.spot(place)
                 {
                     let (folder, filtered) = (spot.kind == Kind::Folder, listed.meant.filters());
@@ -276,7 +276,7 @@ impl Lists<'_> {
                 }
             }
             SearchAct::Move(by) => {
-                if let Some(listed) = self.listed(state, &state.search().fold())?
+                if let Some(listed) = self.listed(state, &state.fold())?
                     && let Some((row, id)) = listed.moved(state.search(), *by)?
                 {
                     state.search_mut().pick_item(Some(id));
@@ -501,7 +501,7 @@ impl Listed<'_> {
             says: Vec::new(),
             list: List {
                 key: self.key(search, &outline),
-                columns: columns::heads(self.values, search),
+                columns: columns::heads(self.values, search, &self.league.realm),
                 rows: outline.rows(),
                 drawn,
                 reveal,
