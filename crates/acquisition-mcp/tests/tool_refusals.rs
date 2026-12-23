@@ -150,6 +150,22 @@ fn a_tool_refusal_is_a_result_marked_is_error_with_its_kind() {
         );
     }
 
+    // The schema advertises `null` for every optional argument, so an
+    // explicit `null` is an absent one: the
+    // same answer, a store tool's refusal included, never `arguments`.
+    assert_eq!(
+        mcp.expect_ok("list_jobs", json!({ "expand": null })),
+        mcp.expect_ok("list_jobs", json!({})),
+    );
+    let nulled = json!({ "league": null, "limit": null, "expand": null, "type": null,
+        "never_fetched": null, "realm": null, "account": null });
+    let (with, without) = (mcp.call("tabs", nulled), mcp.call("tabs", json!({})));
+    assert_eq!(with, without);
+    assert!(
+        !format!("{with:?}").contains("not arguments the tool takes"),
+        "{with:?}"
+    );
+
     // A league the policy does not cover: refused in the planner's words,
     // which name the leagues it covers, and the plan of each offered, sent
     // back as printed to the same tool.
@@ -223,22 +239,6 @@ fn a_tool_refusal_is_a_result_marked_is_error_with_its_kind() {
         "item_events",
         json!({ "hours": "a day" }),
         "arguments",
-    );
-
-    // The schema advertises `null` for every optional argument, so an
-    // explicit `null` is an absent one: the
-    // same answer, a store tool's refusal included, never `arguments`.
-    assert_eq!(
-        mcp.expect_ok("list_jobs", json!({ "expand": null })),
-        mcp.expect_ok("list_jobs", json!({})),
-    );
-    let nulled = json!({ "league": null, "limit": null, "expand": null, "type": null,
-        "never_fetched": null, "realm": null, "account": null });
-    let (with, without) = (mcp.call("tabs", nulled), mcp.call("tabs", json!({})));
-    assert_eq!(with, without);
-    assert!(
-        !format!("{with:?}").contains("not arguments the tool takes"),
-        "{with:?}"
     );
 
     // A daemon's own refusal is still a JSON-RPC error with its kind.

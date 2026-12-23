@@ -412,7 +412,7 @@ pub async fn refresh_plan(
         None => {
             let account = cx.account()?;
             let selector = account.selector().clone();
-            let (realm, league) = account.place(realm, league, &Asks::Policy { max_requests })?;
+            let (realm, league) = account.place(realm, league, &Asks::Policy)?;
             (
                 account.open()?.plan(realm, &league, max_requests).await?,
                 PlanAccount::Picked(selector),
@@ -539,8 +539,9 @@ pub async fn refresh_apply(
     let plan = match plan_source {
         Some(source) => read_plan(source)?.plan,
         None => {
-            let asks = Asks::Policy { max_requests };
-            let (realm, league) = opened.account.place(realm_flag, league_flag, &asks)?;
+            let (realm, league) = opened
+                .account
+                .place(realm_flag, league_flag, &Asks::Policy)?;
             opened.compile(realm, &league, acquisition_store::now(), max_requests)?
         }
     };

@@ -27,7 +27,8 @@
 //!   next write's continues from it, so a refusal over one names it.
 //! - The place a verb reads with its realm or league not given is the one
 //!   the facts hold the named targets in, so an address an answer printed
-//!   reads back as printed, else the only one held ([`crate::place`]). A
+//!   reads back as printed, else the only one the sync policy names, or
+//!   the store holds where it names none ([`crate::place`]). A
 //!   target held nowhere is `not_found`, whatever place settles.
 //! - A tab or substash address carries its realm, and a realm given
 //!   beside it must agree ([`realm_of`]).
@@ -49,7 +50,7 @@
 
 use std::str::FromStr;
 
-use acquisition_protocol::realm::Realm;
+use acquisition_protocol::realm::{Family, Realm};
 use acquisition_store::{
     AnnotationError, AnnotationRow, Annotations, FactAddress, IntentValue, Provenance, Selector,
     Store, check_value,
@@ -63,7 +64,7 @@ use crate::listing::{
     GameText, ListFilter, ListView, ListingReport, ManualSide, Relation, SetCounts, ShowView,
     resolve,
 };
-use crate::place::{self, Found, Place, PlaceNeeded, Places};
+use crate::place::{self, Candidates, Found, Place, PlaceNeeded, Places};
 use crate::price::{
     BUYOUT_KIND, BUYOUT_VERSION, Buyout, PriceTarget, PriceWrite, PriceWriteError, clear_buyout,
     set_buyout,
@@ -350,17 +351,13 @@ pub(crate) fn held_places(
         .collect())
 }
 
-/// Every place the facts hold, and the policy that covers some of them:
-/// none where none is stored or this build cannot read it.
-fn held_and_covered(
-    store: &Store,
-    annotations: &Annotations,
-) -> Result<(Vec<Place>, Option<crate::SyncPolicy>)> {
+/// The places a price read that names none is settled over (C236).
+fn candidates(store: &Store, annotations: &Annotations) -> Result<Candidates> {
     let policy = match stored_policy(annotations)? {
         StoredPolicy::Set { policy, .. } => Some(policy),
         StoredPolicy::NotSet | StoredPolicy::Unreadable { .. } => None,
     };
-    Ok((place::of_facts(store, policy.as_ref())?, policy))
+    place::candidates(store, policy.as_ref(), Family::Characters)
 }
 
 /// A target address as one word, or the grammar to type — and, for a
@@ -418,8 +415,7 @@ fn placed(
     if let (Some(realm), Some(league)) = (realm, league) {
         return Ok((realm, league.to_string()));
     }
-    let (held, policy) = held_and_covered(store, annotations)?;
-    let covered = || place::of_policy(policy.as_ref());
+    let list = candidates(store, annotations)?;
     let held_in = targets
         .iter()
         .map(|t| held_places(store, t, league))
@@ -429,16 +425,13 @@ fn placed(
         .flatten()
         .find(|p| p.league.is_none() && realm.is_none_or(|r| r == p.realm));
     if let Some(unplaced) = unplaced {
-        return Err(place::nothing(
-            Some(unplaced.realm),
-            league,
-            &held,
-            false,
-            covered(),
-            account,
+        let realm = Some(unplaced.realm);
+        let found = Found::Nothing;
+        return Err(place::unnamed(
+            realm, league, true, &list, found, None, account,
         ));
     }
-    let found = place::find(realm, league, true, &held, &held_in);
+    let found = place::find(realm, league, true, &list, &held_in);
     if let Found::One(place) = &found {
         return Ok((place.realm, place.league.clone().unwrap_or_default()));
     }
@@ -452,24 +445,16 @@ fn placed(
         let looked = Looked::Nowhere { realm, league };
         return Err(not_on_record(store, annotations, looked, target, account)?);
     }
-    Err(match found {
-        // each target is held, so what did not narrow is held apart
-        Found::Several {
-            narrowed: false, ..
-        } if !targets.is_empty() => {
-            let apart = targets.iter().map(|t| t.to_string());
-            let held_in = held_in.into_iter().map(Places::new);
-            place::apart(apart.zip(held_in).collect(), account)
-        }
-        Found::Several { places, narrowed } => {
-            let named = targets.iter().map(|t| t.to_string()).collect::<Vec<_>>();
-            let named = narrowed.then(|| named.join(" with "));
-            place::several(realm, league, named.as_deref(), places, account)
-        }
-        Found::One(_) | Found::Nothing => {
-            place::nothing(realm, league, &held, false, covered(), account)
-        }
-    })
+    let narrowed = matches!(found, Found::Several { narrowed: true, .. });
+    // each target is held, so what did not narrow is held apart
+    if !targets.is_empty() && !narrowed {
+        let apart = targets.iter().map(|t| t.to_string());
+        let held_in = held_in.into_iter().map(Places::new);
+        return Err(place::apart(apart.zip(held_in).collect(), account));
+    }
+    Err(place::unnamed(
+        realm, league, true, &list, found, None, account,
+    ))
 }
 
 /// Where a target was looked for.
@@ -520,12 +505,12 @@ fn not_on_record(
         }
         Looked::Nowhere { realm, league } => (*realm, None, *league),
     };
-    let (held, _) = held_and_covered(store, annotations)?;
+    let list = candidates(store, annotations)?;
     let elsewhere: Vec<Place> = held_places(store, target, named)?
         .into_iter()
         .filter(|p| (Some(p.realm), &p.league) != (realm, &league))
         // as the facts count it
-        .map(|p| held.iter().find(|h| h.same(&p)).cloned().unwrap_or(p))
+        .map(|p| list.counted(p))
         .collect();
     let in_this_realm = elsewhere.iter().all(|p| Some(p.realm) == realm);
     let elsewhere = Places::new(elsewhere);

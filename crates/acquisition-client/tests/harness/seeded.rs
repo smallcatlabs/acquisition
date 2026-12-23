@@ -262,6 +262,15 @@ impl Seeded {
         split
     }
 
+    /// The same facts with no sync policy, so a request that names no
+    /// place is settled over what the facts hold.
+    pub fn no_policy(mut self) -> Seeded {
+        for a in &mut self.accounts {
+            a.policy = None;
+        }
+        self
+    }
+
     /// What this table holds beyond `written`, a table already on disk:
     /// the responses `written` lacks, of the accounts that have any, with
     /// no intent and no saved search. Written after `written`, it brings

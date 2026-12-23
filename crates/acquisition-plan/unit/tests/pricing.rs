@@ -862,7 +862,7 @@ fn a_target_no_place_holds_is_not_found_whatever_is_held() {
     assert_eq!(needed.places.said(), "pc Standard, xbox Big");
 }
 
-/// C236 (where a place is held): a character the listing gave no league is
+/// C236 (a request's places): a character the listing gave no league is
 /// held in each league its realm holds, as every league's report carries
 /// it, and is resolved from there as anything is: a league named reads
 /// it, one league held is taken, several are refused with each. In a realm

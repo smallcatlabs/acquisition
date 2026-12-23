@@ -549,36 +549,38 @@ fn place_said(doc: &Value) -> (String, String) {
     (word("realm"), word("league"))
 }
 
-/// C236 (where a place is held): over facts that hold one place and a
-/// policy that names another, neither pc Standard, a bare read answers
-/// the facts' place, a bare plan the policy's, and a job sent by hand is
-/// refused with both.
+/// C236 (a request's places): over facts that hold one place and a policy
+/// that names another, neither pc Standard, a bare verb answers the
+/// policy's, as the same verb with that place named whole does. (A job's
+/// is `characters_wire.rs`'s, which has a daemon.)
 #[test]
-fn c236_a_bare_verb_answers_the_place_its_answer_comes_from() {
-    use harness::seeded::{CAROL, HARDCORE, SETTLERS, Seeded};
+fn c236_a_bare_verb_answers_the_place_the_policy_names() {
+    use harness::seeded::{CAROL, SETTLERS, Seeded};
     let scratch = harness::scratch("split-places");
     let base = scratch.0.clone();
     Seeded::split().write(&base, harness::now());
-    let bare = |args: &[&str]| sole_json(&acq(&base, &[args, &["--json"]].concat()));
-    for (args, league) in [
-        (&["tabs"][..], HARDCORE),
-        (&["price"], HARDCORE),
-        (&["price", "status"], HARDCORE),
-        (&["shop", "render"], HARDCORE),
-        (&["refresh", "--plan"], SETTLERS),
+    let whole = ["--realm", "pc", "--league", SETTLERS];
+    for args in [
+        &["tabs"][..],
+        &["price", "status"],
+        &["shop", "render"],
+        &["refresh", "--plan"],
     ] {
-        let said = place_said(&bare(args));
-        assert_eq!(said, ("pc".into(), league.into()), "{args:?}");
+        let answer = |at: &[&str], json: &[&str]| acq(&base, &[args, at, json].concat());
+        let bare = answer(&[], &["--json"]);
+        assert!(bare.status.success(), "{bare:?}");
+        let doc = sole_json(&bare);
+        assert_eq!(place_said(&doc), ("pc".into(), SETTLERS.into()), "{args:?}");
+        assert_eq!(doc, sole_json(&answer(&whole, &["--json"])), "{args:?}");
+        let text = |out: std::process::Output| String::from_utf8(out.stdout).unwrap();
+        assert_eq!(
+            text(answer(&[], &[])),
+            text(answer(&whole, &[])),
+            "{args:?}"
+        );
     }
-    let refused = bare(&["stashes"]);
-    assert_eq!(refused["kind"], "several_places", "{refused}");
-    let offered: Vec<&Value> = refused["places"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|p| &p["league"])
-        .collect();
-    assert_eq!(offered, [HARDCORE, SETTLERS], "{refused}");
+    let bare = sole_json(&acq(&base, &["price", "--json"]));
+    assert_eq!(place_said(&bare), ("pc".into(), SETTLERS.into()));
 
     // nothing held and no policy: a job on characters is refused with the
     // four realms, by the rule and before a daemon, which it may start
@@ -619,7 +621,10 @@ fn c235_each_place_a_bare_verb_is_offered_answers_there_as_it_was_asked() {
         let skip = json!({ "version": 1, "type": "skip" });
         ("item".to_string(), format!("i-nowhere-{n}"), skip)
     }));
-    owner.write(&base, harness::now());
+    // the reads over what the facts hold, the plan over what a policy names
+    let planned = harness::scratch("offered-plans");
+    owner.clone().write(&planned.0, harness::now());
+    owner.no_policy().write(&base, harness::now());
     // what an offer that dropped one of the request's flags would not
     // answer: pc Standard holds other types, and four tabs of this one
     type Kept = fn(&Value) -> bool;
@@ -650,15 +655,19 @@ fn c235_each_place_a_bare_verb_is_offered_answers_there_as_it_was_asked() {
         ),
     ];
     for (args, places, kept) in cases {
+        let base = match args[0] {
+            "refresh" => &planned.0,
+            _ => &base,
+        };
         let refused = [&["--account", ALICE], args, &["--json"]].concat();
-        let refused = sole_json(&acq(&base, &refused));
+        let refused = sole_json(&acq(base, &refused));
         assert_eq!(refused["kind"], "several_places", "{args:?}: {refused}");
         let offers = refused["offers"].as_array().unwrap();
         let answered: Vec<String> = offers
             .iter()
             .map(|offer| {
                 assert!(harness::offered_line(offer).contains("--account 'Alice#1234'"));
-                let doc = harness::run_argv(&base, offer, &[]);
+                let doc = harness::run_argv(base, offer, &[]);
                 assert!(kept(&doc), "{offer}: {doc}");
                 let (realm, league) = place_said(&doc);
                 format!("{realm} {league}")

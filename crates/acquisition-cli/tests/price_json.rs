@@ -70,7 +70,10 @@ fn price_json_documents_are_the_views_the_text_reads() {
     written(&base);
 
     // status: the report without listings, re-read exactly.
-    let out = acq(&base, &["price", "status", "--json"]);
+    let out = acq(
+        &base,
+        &["price", "status", "--league", "Standard", "--json"],
+    );
     assert!(out.status.success(), "{}", stderr(&out));
     let report: ListingReport = serde_json::from_value(sole_json(&out)).unwrap();
     assert!(report.listings.is_empty());
@@ -81,7 +84,7 @@ fn price_json_documents_are_the_views_the_text_reads() {
     assert_eq!(report.rows.unmatched.len(), 1);
 
     // list: the view carries the containers its text names.
-    let out = acq(&base, &["price", "list", "--json"]);
+    let out = acq(&base, &["price", "list", "--league", "Standard", "--json"]);
     assert!(out.status.success(), "{}", stderr(&out));
     let view: ListView = serde_json::from_value(sole_json(&out)).unwrap();
     // The unpriced map item and the character's noted item are relation
@@ -97,7 +100,7 @@ fn price_json_documents_are_the_views_the_text_reads() {
     assert_eq!(containers, ["Sale", "~price 3 chaos"]);
     assert_eq!(view.items_on_record, ALICE_PC_STANDARD_ITEMS);
     // The same selection in text names the same containers, in order.
-    let out = acq(&base, &["price", "list"]);
+    let out = acq(&base, &["price", "list", "--league", "Standard"]);
     let text = String::from_utf8_lossy(&out.stdout);
     let pos = |s: &str| {
         text.find(s)
@@ -110,7 +113,17 @@ fn price_json_documents_are_the_views_the_text_reads() {
     assert!(!text.contains("Sale  "), "{text}");
     // The residue items under `--relation none`: a substash labelled under
     // its parent's name, which the view carries; the character last.
-    let out = acq(&base, &["price", "list", "--relation", "none"]);
+    let out = acq(
+        &base,
+        &[
+            "price",
+            "list",
+            "--league",
+            "Standard",
+            "--relation",
+            "none",
+        ],
+    );
     let text = String::from_utf8_lossy(&out.stdout);
     let pos = |s: &str| {
         text.find(s)
@@ -184,7 +197,14 @@ fn price_json_documents_are_the_views_the_text_reads() {
     // refusal naming the facts — never an empty selection.
     for (args, said) in [
         (
-            &["price", "list", "--in", "tab/pc/nope"][..],
+            &[
+                "price",
+                "list",
+                "--league",
+                "Standard",
+                "--in",
+                "tab/pc/nope",
+            ][..],
             "tab/pc/nope is not in the facts for Standard",
         ),
         (
@@ -413,7 +433,10 @@ fn price_set_and_clear_print_the_receipt_and_show_reads_it_back() {
     let out = acq(&base, &["price", "clear", "tab/pc/c1"]);
     assert!(out.status.success(), "{}", stderr(&out));
     golden(file!(), "a_write_walk_refused", &t);
-    let out = acq(&base, &["price", "status", "--json"]);
+    let out = acq(
+        &base,
+        &["price", "status", "--league", "Standard", "--json"],
+    );
     let report: ListingReport = serde_json::from_value(sole_json(&out)).unwrap();
     assert_eq!(
         report.rows.total, 3,
@@ -449,7 +472,15 @@ fn price_list_is_bounded_by_a_limit_and_says_how_many_of_how_many() {
     written(&base);
     let whole = sole_json(&acq(
         &base,
-        &["price", "list", "--effective", "none", "--json"],
+        &[
+            "price",
+            "list",
+            "--league",
+            "Standard",
+            "--effective",
+            "none",
+            "--json",
+        ],
     ));
     let all = whole["items"].as_array().unwrap().len();
     assert!(all >= 2, "{whole}");
@@ -462,6 +493,8 @@ fn price_list_is_bounded_by_a_limit_and_says_how_many_of_how_many() {
         &[
             "price",
             "list",
+            "--league",
+            "Standard",
             "--effective",
             "none",
             "--limit",
@@ -487,7 +520,16 @@ fn price_list_is_bounded_by_a_limit_and_says_how_many_of_how_many() {
 
     let out = acq(
         &base,
-        &["price", "list", "--effective", "none", "--limit", "1"],
+        &[
+            "price",
+            "list",
+            "--league",
+            "Standard",
+            "--effective",
+            "none",
+            "--limit",
+            "1",
+        ],
     );
     let said = String::from_utf8_lossy(&out.stdout);
     assert!(
@@ -669,7 +711,10 @@ fn price_set_and_clear_refuse_a_row_this_build_cannot_read_unless_the_revision_i
         a.put::<NewerBuyout>("item", "i-map", &newer, None, &Provenance::via("future"))
             .unwrap();
     }
-    let out = acq(&base, &["price", "status", "--json"]);
+    let out = acq(
+        &base,
+        &["price", "status", "--league", "Standard", "--json"],
+    );
     let report: ListingReport = serde_json::from_value(sole_json(&out)).unwrap();
     assert_eq!(report.rows.unreadable.len(), 1);
 
@@ -745,7 +790,10 @@ fn a_row_on_a_target_the_facts_do_not_hold_is_listed_whole_and_show_says_where()
         )
         .unwrap();
 
-    let report = sole_json(&acq(&base, &["price", "status", "--json"]));
+    let report = sole_json(&acq(
+        &base,
+        &["price", "status", "--league", "Standard", "--json"],
+    ));
     let unmatched = &report["rows"]["unmatched"];
     let updated_at = unmatched[0]["updated_at"].as_i64();
     assert!(updated_at.is_some(), "{unmatched}");
@@ -768,7 +816,7 @@ fn a_row_on_a_target_the_facts_do_not_hold_is_listed_whole_and_show_says_where()
     // The refusal's offer, run as printed, prints the row's line.
     for (asked, line) in [
         (
-            &["item/i-elsewhere"][..],
+            &["item/i-elsewhere", "--league", "Standard"][..],
             "  item/i-elsewhere: skip, revision 1\n",
         ),
         (
@@ -993,10 +1041,18 @@ fn price_list_with_a_limit_of_zero_says_none_of_the_total() {
     let scratch = harness::scratch("price-limit-zero");
     let base = scratch.0.clone();
     written(&base);
-    let doc = sole_json(&acq(&base, &["price", "list", "--limit", "0", "--json"]));
+    let doc = sole_json(&acq(
+        &base,
+        &[
+            "price", "list", "--league", "Standard", "--limit", "0", "--json",
+        ],
+    ));
     let total = doc["total"].as_u64().unwrap_or(0);
     assert!(total > 0 && doc["listed"] == json!(0), "{doc}");
-    let out = acq(&base, &["price", "list", "--limit", "0"]);
+    let out = acq(
+        &base,
+        &["price", "list", "--league", "Standard", "--limit", "0"],
+    );
     let text = String::from_utf8_lossy(&out.stdout).to_string();
     assert!(
         text.contains(&format!("0 of {total} items")) && !text.contains("none listed by hand"),
@@ -1869,7 +1925,7 @@ fn every_offer_a_refusal_prints_runs_as_printed() {
         assert_eq!(shown["listing"]["subject"]["target"]["id"], "ix", "{shown}");
     }
 
-    // no place named, over two held: the list again in each, as her and
+    // no place named, over the two the policy names: the list again in each, as her and
     // under its own filters
     let doc = refused(
         &[
@@ -1897,10 +1953,7 @@ fn every_offer_a_refusal_prints_runs_as_printed() {
     };
     let offers = doc["offers"].as_array().unwrap();
     assert_eq!(offers.len(), 2, "{doc}");
-    for (offer, (realm, league)) in offers
-        .iter()
-        .zip([("pc", "Standard"), ("xbox", "Allflame")])
-    {
+    for (offer, (realm, league)) in offers.iter().zip([("pc", "Settlers"), ("pc", "Standard")]) {
         let view = run_offered(&base, &harness::offered_line(offer));
         assert_eq!(
             listed(&view),

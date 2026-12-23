@@ -924,7 +924,7 @@ fn the_answers_text_leads_with_its_total_never_with_its_terms() {
 fn tabs_counts_first_and_lists_the_ten_with_the_most_items() {
     let mut seat = Seat::new();
     forty_one_tabs(&seat.base, "QuadStash");
-    let result = seat.mcp.result("tabs", json!({}));
+    let result = seat.mcp.result("tabs", json!({ "league": "Standard" }));
     let text = result["content"][0]["text"].as_str().unwrap().to_string();
     assert!(text.len() < 10_000, "{} bytes", text.len());
     assert!(
@@ -933,10 +933,10 @@ fn tabs_counts_first_and_lists_the_ten_with_the_most_items() {
         ),
         "{text}"
     );
-    let (tabs, refused) = seat.call("tabs", &json!({}));
+    let (tabs, refused) = seat.call("tabs", &json!({ "league": "Standard" }));
     assert!(!refused, "{tabs}");
     assert_eq!(tabs["rows"].as_array().unwrap().len(), 10);
-    let (printed, ok) = cli(&seat.base, &["tabs"]);
+    let (printed, ok) = cli(&seat.base, &["tabs", "--league", "Standard"]);
     assert!(ok);
     assert_eq!(printed, tabs.clone());
     // the league's facts block over its tabs, and the store's over
@@ -955,15 +955,18 @@ fn tabs_counts_first_and_lists_the_ten_with_the_most_items() {
     let (printed, _) = cli(&seat.base, &["store", "status"]);
     assert_eq!(printed, status);
 
-    let (all, _) = seat.call("tabs", &json!({ "expand": true }));
+    let (all, _) = seat.call("tabs", &json!({ "league": "Standard", "expand": true }));
     assert_eq!(all["rows"].as_array().unwrap().len(), 41);
-    let (printed, _) = cli(&seat.base, &["tabs", "--expand"]);
+    let (printed, _) = cli(&seat.base, &["tabs", "--league", "Standard", "--expand"]);
     assert_eq!(printed, all);
 
-    let (more, _) = seat.call("tabs", &json!({ "limit": 25 }));
+    let (more, _) = seat.call("tabs", &json!({ "league": "Standard", "limit": 25 }));
     assert_eq!(more["rows"].as_array().unwrap().len(), 25, "{more}");
     assert_eq!(more["left_out"], 16);
-    let (printed, _) = cli(&seat.base, &["tabs", "--limit", "25"]);
+    let (printed, _) = cli(
+        &seat.base,
+        &["tabs", "--league", "Standard", "--limit", "25"],
+    );
     assert_eq!(printed, more);
 
     // twenty tabs of another league: ten listed, ten counted
@@ -1100,7 +1103,7 @@ fn tabs_lists_the_never_fetched_of_one_type() {
     forty_one_tabs(&seat.base, "UniqueStash");
     let (tabs, refused) = seat.call(
         "tabs",
-        &json!({ "type": "UniqueStash", "never_fetched": true }),
+        &json!({ "league": "Standard", "type": "UniqueStash", "never_fetched": true }),
     );
     assert!(!refused, "{tabs}");
     assert_eq!(
@@ -1109,19 +1112,26 @@ fn tabs_lists_the_never_fetched_of_one_type() {
     );
     let (printed, ok) = cli(
         &seat.base,
-        &["tabs", "--type", "UniqueStash", "--never-fetched"],
+        &[
+            "tabs",
+            "--league",
+            "Standard",
+            "--type",
+            "UniqueStash",
+            "--never-fetched",
+        ],
     );
     assert!(ok);
     assert_eq!(printed, tabs);
     let (all, _) = seat.call(
         "tabs",
-        &json!({ "type": "UniqueStash", "never_fetched": true, "expand": true }),
+        &json!({ "league": "Standard", "type": "UniqueStash", "never_fetched": true, "expand": true }),
     );
     assert_eq!(all["rows"].as_array().unwrap().len(), 39, "{all}");
     // `limit` cuts the selection as it cuts the league
     let (more, _) = seat.call(
         "tabs",
-        &json!({ "type": "UniqueStash", "never_fetched": true, "limit": 20 }),
+        &json!({ "league": "Standard", "type": "UniqueStash", "never_fetched": true, "limit": 20 }),
     );
     assert_eq!(
         (more["rows"].as_array().unwrap().len(), &more["left_out"]),
@@ -1132,6 +1142,8 @@ fn tabs_lists_the_never_fetched_of_one_type() {
         &seat.base,
         &[
             "tabs",
+            "--league",
+            "Standard",
             "--type",
             "UniqueStash",
             "--never-fetched",

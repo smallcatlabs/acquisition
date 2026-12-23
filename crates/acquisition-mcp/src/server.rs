@@ -516,7 +516,7 @@ impl AcqMcp {
                 let max_requests = p.max_requests;
                 let asks = match &p.selection {
                     Some(selection) => Asks::Selection(selection),
-                    None => Asks::Policy { max_requests },
+                    None => Asks::Policy,
                 };
                 let (realm, league) = opened.account.place(realm, p.league.as_deref(), &asks)?;
                 Ok(match &p.selection {

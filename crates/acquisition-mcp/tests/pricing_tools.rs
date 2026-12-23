@@ -164,23 +164,20 @@ fn place_said(doc: &Value) -> (&Value, &Value) {
     (&at["realm"], &at["league"])
 }
 
-/// C236 (where a place is held): over facts that hold one place and a
-/// policy that names another, neither pc Standard, a tool sent no place
-/// reads the facts' and plans the policy's.
+/// C236 (a request's places): over facts that hold one place and a policy
+/// that names another, neither pc Standard, a tool sent no place answers
+/// the policy's, as the same call with that place named whole does.
 #[test]
-fn c236_a_tool_sent_no_place_answers_the_one_its_answer_comes_from() {
-    use harness::seeded::{HARDCORE, PC, SETTLERS};
+fn c236_a_tool_sent_no_place_answers_the_one_the_policy_names() {
+    use harness::seeded::{PC, SETTLERS};
     let dir = scratch("mcp-split");
     Seeded::split().write(&dir.0.join("store"), harness::now());
     let mut mcp = Mcp::start(&dir.0, &[]);
-    for (name, league) in [
-        ("tabs", HARDCORE),
-        ("price_status", HARDCORE),
-        ("shop_render", HARDCORE),
-        ("refresh_plan", SETTLERS),
-    ] {
+    for name in ["tabs", "price_status", "shop_render", "refresh_plan"] {
         let doc = mcp.expect_ok(name, json!({}));
-        assert_eq!(place_said(&doc), (&json!(PC), &json!(league)), "{name}");
+        assert_eq!(place_said(&doc), (&json!(PC), &json!(SETTLERS)), "{name}");
+        let whole = json!({ "realm": PC, "league": SETTLERS });
+        assert_eq!(doc, mcp.expect_ok(name, whole), "{name}");
     }
 }
 
@@ -191,7 +188,12 @@ fn c236_a_tool_sent_no_place_answers_the_one_its_answer_comes_from() {
 #[test]
 fn c235_each_place_a_tool_is_offered_answers_there_as_it_was_called() {
     let dir = scratch("mcp-offered-places");
-    Seeded::owner().write(&dir.0.join("store"), harness::now());
+    // the reads over what the facts hold, the plan over what a policy names
+    let planned = scratch("mcp-offered-plans");
+    Seeded::owner().write(&planned.0.join("store"), harness::now());
+    Seeded::owner()
+        .no_policy()
+        .write(&dir.0.join("store"), harness::now());
     let mut mcp = Mcp::start(&dir.0, &[]);
     type Kept = fn(&Value) -> bool;
     let cases: [(&str, Value, usize, Kept); 4] = [
@@ -213,6 +215,9 @@ fn c235_each_place_a_tool_is_offered_answers_there_as_it_was_called() {
     ];
     for (name, mut args, places, kept) in cases {
         args["account"] = json!(ALICE);
+        if name == "refresh_plan" {
+            mcp = Mcp::start(&planned.0, &[]);
+        }
         let (ok, refused) = tool(&mut mcp, name, args.clone());
         assert!(!ok && refused["kind"] == "several_places", "{refused}");
         let offers = refused["offers"].as_array().unwrap();
@@ -242,11 +247,18 @@ fn each_pricing_read_is_the_document_the_cli_prints() {
     written(base);
     let mut mcp = Mcp::start(base, &[]);
     let cases: &[(&str, Value, &[&str], bool)] = &[
-        ("price_status", json!({}), &["price", "status"], true),
+        // no place named, over the two the policy names: refused alike
+        ("price_status", json!({}), &["price", "status"], false),
         (
             "price_status",
-            json!({ "expand": true }),
-            &["price", "status", "--expand"],
+            json!({ "league": "Standard" }),
+            &["price", "status", "--league", "Standard"],
+            true,
+        ),
+        (
+            "price_status",
+            json!({ "league": "Standard", "expand": true }),
+            &["price", "status", "--league", "Standard", "--expand"],
             true,
         ),
         (
@@ -279,17 +291,38 @@ fn each_pricing_read_is_the_document_the_cli_prints() {
             &["refresh", "--plan", "--league", "Settlers"],
             true,
         ),
-        ("price_list", json!({}), &["price", "list"], true),
         (
             "price_list",
-            json!({ "effective": "none" }),
-            &["price", "list", "--effective", "none"],
+            json!({ "league": "Standard" }),
+            &["price", "list", "--league", "Standard"],
             true,
         ),
         (
             "price_list",
-            json!({ "effective": "none", "limit": 1 }),
-            &["price", "list", "--effective", "none", "--limit", "1"],
+            json!({ "league": "Standard", "effective": "none" }),
+            &[
+                "price",
+                "list",
+                "--league",
+                "Standard",
+                "--effective",
+                "none",
+            ],
+            true,
+        ),
+        (
+            "price_list",
+            json!({ "league": "Standard", "effective": "none", "limit": 1 }),
+            &[
+                "price",
+                "list",
+                "--league",
+                "Standard",
+                "--effective",
+                "none",
+                "--limit",
+                "1",
+            ],
             true,
         ),
         (
@@ -312,28 +345,56 @@ fn each_pricing_read_is_the_document_the_cli_prints() {
         ),
         (
             "price_list",
-            json!({ "relation": "maybe" }),
-            &["price", "list", "--relation", "maybe"],
+            json!({ "league": "Standard", "relation": "maybe" }),
+            &[
+                "price",
+                "list",
+                "--league",
+                "Standard",
+                "--relation",
+                "maybe",
+            ],
             false,
         ),
         // the price text that decides nothing, in the words of the
         // status's counts, one word on both surfaces
         (
             "price_list",
-            json!({ "game_text": "residue" }),
-            &["price", "list", "--game-text", "residue"],
+            json!({ "league": "Standard", "game_text": "residue" }),
+            &[
+                "price",
+                "list",
+                "--league",
+                "Standard",
+                "--game-text",
+                "residue",
+            ],
             true,
         ),
         (
             "price_list",
-            json!({ "game_text": "invalid_note" }),
-            &["price", "list", "--game-text", "invalid_note"],
+            json!({ "league": "Standard", "game_text": "invalid_note" }),
+            &[
+                "price",
+                "list",
+                "--league",
+                "Standard",
+                "--game-text",
+                "invalid_note",
+            ],
             true,
         ),
         (
             "price_list",
-            json!({ "game_text": "residues" }),
-            &["price", "list", "--game-text", "residues"],
+            json!({ "league": "Standard", "game_text": "residues" }),
+            &[
+                "price",
+                "list",
+                "--league",
+                "Standard",
+                "--game-text",
+                "residues",
+            ],
             false,
         ),
         (
@@ -372,23 +433,30 @@ fn each_pricing_read_is_the_document_the_cli_prints() {
             &["price", "show", "item/i-nowhere"],
             false,
         ),
-        ("shop_render", json!({}), &["shop", "render"], true),
         (
             "shop_render",
-            json!({ "expand": true }),
-            &["shop", "render", "--expand"],
+            json!({ "league": "Standard" }),
+            &["shop", "render", "--league", "Standard"],
             true,
         ),
         (
             "shop_render",
-            json!({ "size": 2000, "page": 1 }),
-            &["shop", "render", "--size", "2000", "--page", "1"],
+            json!({ "league": "Standard", "expand": true }),
+            &["shop", "render", "--league", "Standard", "--expand"],
             true,
         ),
         (
             "shop_render",
-            json!({ "page": 9 }),
-            &["shop", "render", "--page", "9"],
+            json!({ "league": "Standard", "size": 2000, "page": 1 }),
+            &[
+                "shop", "render", "--league", "Standard", "--size", "2000", "--page", "1",
+            ],
+            true,
+        ),
+        (
+            "shop_render",
+            json!({ "league": "Standard", "page": 9 }),
+            &["shop", "render", "--league", "Standard", "--page", "9"],
             false,
         ),
         (
@@ -447,8 +515,12 @@ fn each_pricing_read_is_the_document_the_cli_prints() {
     // freshness, left_out, counts and policy stand as for the whole
     // render, and the page's text stands once (never twice, under `text`
     // and `pages[0].text`).
-    let (_, whole) = tool(&mut mcp, "shop_render", json!({}));
-    let (_, page) = tool(&mut mcp, "shop_render", json!({ "page": 1 }));
+    let (_, whole) = tool(&mut mcp, "shop_render", json!({ "league": "Standard" }));
+    let (_, page) = tool(
+        &mut mcp,
+        "shop_render",
+        json!({ "league": "Standard", "page": 1 }),
+    );
     for key in [
         "freshness",
         "left_out",
@@ -477,8 +549,12 @@ fn each_pricing_read_is_the_document_the_cli_prints() {
 
     // The residue the status counts is the list's total, and its items:
     // the character's noted item, which carries `game.residue`.
-    let (_, status) = tool(&mut mcp, "price_status", json!({}));
-    let (_, residue) = tool(&mut mcp, "price_list", json!({ "game_text": "residue" }));
+    let (_, status) = tool(&mut mcp, "price_status", json!({ "league": "Standard" }));
+    let (_, residue) = tool(
+        &mut mcp,
+        "price_list",
+        json!({ "league": "Standard", "game_text": "residue" }),
+    );
     assert_eq!(residue["total"], status["counts"]["residue"], "{residue}");
     assert_eq!(residue["total"], json!(1), "{residue}");
     assert_eq!(
@@ -535,7 +611,7 @@ fn each_pricing_read_is_the_document_the_cli_prints() {
             )
             .unwrap();
     }
-    let (_, status) = tool(&mut mcp, "price_status", json!({}));
+    let (_, status) = tool(&mut mcp, "price_status", json!({ "league": "Standard" }));
     assert_eq!(status["counts"]["invalid_tab_names"], json!(1), "{status}");
     assert_eq!(
         status["counts"]["invalid_tab_name_items"],
@@ -545,7 +621,7 @@ fn each_pricing_read_is_the_document_the_cli_prints() {
     let (ok, by_tool) = tool(
         &mut mcp,
         "price_list",
-        json!({ "game_text": "invalid_tab_name" }),
+        json!({ "league": "Standard", "game_text": "invalid_tab_name" }),
     );
     assert!(ok, "{by_tool}");
     assert_eq!(by_tool["total"], json!(1), "{by_tool}");
@@ -554,7 +630,17 @@ fn each_pricing_read_is_the_document_the_cli_prints() {
         json!("i-ratio-1"),
         "{by_tool}"
     );
-    let (_, by_cli) = cli(base, &["price", "list", "--game-text", "invalid_tab_name"]);
+    let (_, by_cli) = cli(
+        base,
+        &[
+            "price",
+            "list",
+            "--league",
+            "Standard",
+            "--game-text",
+            "invalid_tab_name",
+        ],
+    );
     assert_spoken_as(
         &by_tool,
         &by_cli,
@@ -565,11 +651,22 @@ fn each_pricing_read_is_the_document_the_cli_prints() {
     let template = "[spoiler=\"shop\"]\n[items]\n[/spoiler]";
     std::fs::write(base.join("template.txt"), template).unwrap();
     let path = base.join("template.txt");
-    let (ok, by_tool) = tool(&mut mcp, "shop_render", json!({ "template": template }));
+    let (ok, by_tool) = tool(
+        &mut mcp,
+        "shop_render",
+        json!({ "league": "Standard", "template": template }),
+    );
     assert!(ok, "{by_tool}");
     let (_, by_cli) = cli(
         base,
-        &["shop", "render", "--template", path.to_str().unwrap()],
+        &[
+            "shop",
+            "render",
+            "--league",
+            "Standard",
+            "--template",
+            path.to_str().unwrap(),
+        ],
     );
     assert_spoken_as(&by_tool, &by_cli, "shop_render with a template");
     assert!(no_daemon_appeared(base), "a pricing read reached a daemon");
@@ -815,7 +912,7 @@ fn each_pricing_write_is_the_receipt_the_cli_prints() {
             .is_some_and(|e| e.contains("at revision 1")),
         "{shown}"
     );
-    let (_, status) = tool(&mut mcp, "price_status", json!({}));
+    let (_, status) = tool(&mut mcp, "price_status", json!({ "league": "Standard" }));
     let unmatched = status["rows"]["unmatched"].as_array().unwrap();
     let row = unmatched
         .iter()

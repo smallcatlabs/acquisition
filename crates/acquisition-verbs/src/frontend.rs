@@ -948,8 +948,8 @@ impl Account {
 
     /// C235 (the unnamed place): the realm and the league a request that
     /// takes both is answered in, `realm` and `league` as it named them:
-    /// named whole, as named, with no file read; else the one place
-    /// `asks` finds held (C236, where a place is held), or its refusal.
+    /// named whole, as named, with no file read; else the one place of
+    /// its candidates (C236, a request's places), or its refusal.
     /// It contacts no daemon, so a frontend calls it before it reaches
     /// one. A plan of the stored policy is refused here where none is
     /// stored or this build cannot read it, in the compile's own words;
@@ -964,7 +964,7 @@ impl Account {
             return Ok((realm, league.to_string()));
         }
         let policy = match asks {
-            Asks::Policy { .. } => Some(self.policy_compiled()?),
+            Asks::Policy => Some(self.policy_compiled()?),
             _ => PolicyRead::of_account(self).policy,
         };
         let facts = self.facts()?;

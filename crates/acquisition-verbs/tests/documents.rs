@@ -3780,54 +3780,48 @@ fn every_refusal_is_one_shape_from_one_function() {
     );
 }
 
-/// C235 (the unnamed place) and C236 (where a place is held): a price
-/// read that no place settles, and a price write refused for the row it
-/// met, over a world that grows from nothing held to twelve places. Each
-/// refusal is one entry of the golden `tests/fixtures/place.txt`, one a
-/// sentence, its document whole: the one owner of the words. Its list is
-/// held to its count ([`counted`]), and each offer that names a place is
-/// run and answers there ([`answers`]).
+/// C235 (the unnamed place) and C236 (a request's places): a price read
+/// that no place settles, over the facts' places and then a policy's, and
+/// a price write refused for the row it met. Each refusal is one entry of
+/// the golden `tests/fixtures/place.txt`, one a sentence, its document
+/// whole: the one owner of the words. Its list is held to its count
+/// ([`counted`]) and to its sentence and its offers ([`the_rows_are_the_list`]),
+/// and each offer that names a place is run and answers there ([`answers`]).
 ///
 /// Regenerate with `ACQ_UPDATE_FIXTURES=1 cargo nextest run -p
 /// acquisition-verbs --test documents c235`, then read the diff.
 #[test]
-fn c235_a_place_no_request_settles_is_refused_with_what_is_held() {
+fn c235_a_place_no_request_settles_is_refused_with_its_candidates() {
     let s = scratch();
     let account = profiled(&s.mock);
     let mut told = String::new();
-    let mut tell = |case: &str, named: &[&str], refused: anyhow::Error| {
+    // `at`: the realm and the league the request named
+    type At<'a> = (Option<Realm>, Option<&'a str>);
+    let mut tell = |case: &str, named: &[&str], at: At, refused: anyhow::Error| {
         let mut doc = acquisition_verbs::refusal::document(&refused, &Plain);
         counted(&doc);
         // a conflict's row has the clock's times
         doc.as_object_mut().unwrap().shift_remove("current");
-        let doc = serde_json::to_string_pretty(&doc).unwrap();
-        told += &format!("== {case}\n{doc}\n\n");
+        let said = serde_json::to_string_pretty(&doc).unwrap();
+        told += &format!("== {case}\n{said}\n\n");
         let sent = Sent::default();
         acquisition_verbs::refusal::document(&refused, &sent);
-        for way in sent.0.into_inner() {
+        let ways = sent.0.into_inner();
+        the_rows_are_the_list(case, &refused, &doc, at, &ways);
+        for way in ways {
             let answered = answers(&account, named, &way);
             assert!(answered.is_ok(), "{case}: {way:?}: {answered:?}");
         }
     };
     // nothing in `named` is a list; one target, its show; two, the list
     // in the first covered by the second
-    let read = |named: &[&str], realm: Option<Realm>, league: Option<&str>| {
-        priced(&account, named, realm, league).unwrap_err()
-    };
-    let (pc, xbox) = (Some(Realm::Pc), Some(Realm::Xbox));
-    let new = Some("New");
-    tell("nothing held, no policy", &[], read(&[], None, None));
-    let settlers = json!({ "version": 3, "realms": { "pc": { "leagues": {
-        "Settlers": { "tabs": "all", "max_age_seconds": 60 } } } } });
-    account
-        .set_policy(&settlers, Expect::Create, PolicyWrite::Replace)
-        .unwrap();
-    tell("nothing held, a policy", &[], read(&[], None, None));
-    tell(
-        "nothing held, a league no policy covers",
-        &[],
-        read(&[], None, new),
-    );
+    let read =
+        |named: &[&str], (realm, league): At| priced(&account, named, realm, league).unwrap_err();
+    let (pc, xbox, poe2) = (Some(Realm::Pc), Some(Realm::Xbox), Some(Realm::Poe2));
+    let (new, bare) = (Some("New"), (None, None));
+    tell("nothing held, no policy", &[], bare, read(&[], bare));
+    let at = (None, new);
+    tell("nothing held, a league named", &[], at, read(&[], at));
 
     holding(&account, "pc", "Settlers");
     holding(&account, "pc", "Standard");
@@ -3854,48 +3848,98 @@ fn c235_a_place_no_request_settles_is_refused_with_what_is_held() {
     }
     let two = ["tab/pc/Settlers-1", "tab/pc/Standard-1"];
     let one_gone = ["tab/pc/Settlers-1", "tab/pc/nope"];
-    type Case<'a> = (&'a str, &'a [&'a str], Option<Realm>, Option<&'a str>);
+    let (both, gone, leagueless) = (["tab/pc/both"], ["item/gone"], ["character/s"]);
+    type Case<'a> = (&'a str, &'a [&'a str], At<'a>);
     let cases: &[Case] = &[
-        ("three held, nothing named", &[], None, None),
-        ("a realm named", &[], pc, None),
-        ("a league named", &[], None, Some("Standard")),
-        ("a league no realm holds", &[], None, new),
-        ("a realm that holds nothing", &[], Some(Realm::Poe2), None),
-        ("a target held in two", &["tab/pc/both"], None, None),
-        ("two targets, no place holding both", &two, None, None),
+        ("three held, nothing named", &[], bare),
+        ("a realm named", &[], (pc, None)),
+        ("a league named", &[], (None, Some("Standard"))),
+        ("a league no realm holds", &[], (None, new)),
+        ("a realm that holds nothing", &[], (poe2, None)),
+        ("a target held in two", &both, bare),
+        ("two targets, no place holding both", &two, bare),
         // the league settles the place, and what it does not hold is missing
-        ("the same two, a league named", &two, None, Some("Settlers")),
-        ("one held in another realm", &["character/c"], xbox, None),
+        (
+            "the same two, a league named",
+            &two,
+            (None, Some("Settlers")),
+        ),
+        ("one held in another realm", &["character/c"], (xbox, None)),
         (
             "no league to read it in, another realm",
-            &["character/s"],
-            xbox,
-            None,
+            &leagueless,
+            (xbox, None),
         ),
         // held nowhere, with a row of its own and without
-        ("a target no place holds", &["item/gone"], None, None),
-        (
-            "one no place holds, a realm named",
-            &["item/gone"],
-            pc,
-            None,
-        ),
-        (
-            "one no place holds, a league named",
-            &["item/gone"],
-            None,
-            new,
-        ),
-        ("one no place holds, named whole", &["item/gone"], pc, new),
-        ("two targets, one held nowhere", &one_gone, None, None),
+        ("a target no place holds", &gone, bare),
+        ("one no place holds, a realm named", &gone, (pc, None)),
+        ("one no place holds, a league named", &gone, (None, new)),
+        ("one no place holds, named whole", &gone, (pc, new)),
+        ("two targets, one held nowhere", &one_gone, bare),
     ];
-    for &(case, named, realm, league) in cases {
-        tell(case, named, read(named, realm, league));
+    for &(case, named, at) in cases {
+        tell(case, named, at, read(named, at));
     }
+    // its realm is the one it is in, and what it lacks is a league
+    let e = read(&leagueless, bare);
+    let sony = (Some(Realm::Sony), None);
+    tell("no league to read it in", &leagueless, sony, e);
     for n in 0..9 {
         holding(&account, "pc", &format!("League {n}"));
     }
-    tell("twelve held", &[], read(&[], None, None));
+    tell("twelve held", &[], bare, read(&[], bare));
+
+    // the policy names one of them: a read that names none takes it, and
+    // a target stands where the facts hold it
+    let policy = |realms: Value, expect: Expect| {
+        let value = json!({ "version": 3, "realms": realms });
+        account
+            .set_policy(&value, expect, PolicyWrite::Replace)
+            .unwrap();
+    };
+    let every = json!({ "tabs": "all", "max_age_seconds": 60 });
+    let settlers = json!({ "pc": { "leagues": { "Settlers": every } } });
+    policy(settlers, Expect::Create);
+    for (named, league) in [
+        (&[][..], "Settlers"),
+        (&["tab/pc/Standard-1"], "Standard"),
+        (&["character/c"], "Settlers"),
+    ] {
+        let at = priced(&account, named, None, None).unwrap();
+        assert_eq!(at, (Realm::Pc, league.to_string()), "{named:?}");
+    }
+    let cases: &[Case] = &[
+        (
+            "a policy of one, a realm it names nothing in",
+            &[],
+            (xbox, None),
+        ),
+        ("a policy of one, a target held in two others", &both, bare),
+        ("a policy of one, two targets held apart", &two, bare),
+    ];
+    for &(case, named, at) in cases {
+        tell(case, named, at, read(named, at));
+    }
+    policy(
+        json!({
+            "pc": { "leagues": { "Settlers": every, "Unfetched": every } },
+            "sony": { "leagues": { "Settlers": every } } }),
+        Expect::Current,
+    );
+    let cases: &[Case] = &[
+        ("a policy of three", &[], bare),
+        ("a policy of three, a realm named", &[], (pc, None)),
+        // the facts hold it, in a place the policy does not name
+        (
+            "a policy of three, a league it does not name",
+            &[],
+            (None, Some("Standard")),
+        ),
+        ("a policy of three, two targets held apart", &two, bare),
+    ];
+    for &(case, named, at) in cases {
+        tell(case, named, at, read(named, at));
+    }
 
     // a write resolves no place, so its read-back is the bare show
     let target = "tab/pc/both";
@@ -3905,15 +3949,17 @@ fn c235_a_place_no_request_settles_is_refused_with_what_is_held() {
     let (price, stale) = (Some("skip"), Expect::Exactly(7));
     write(&account, target, price, Expect::Create).unwrap();
     let over = refused(target, price, Expect::Create);
-    tell("a write over a row", &[target], over);
+    tell("a write over a row", &[target], bare, over);
     let over = refused(target, None, Expect::Create);
-    tell("a clear over a row", &[target], over);
-    tell("a stale write", &[target], refused(target, price, stale));
+    tell("a clear over a row", &[target], bare, over);
+    let over = refused(target, price, stale);
+    tell("a stale write", &[target], bare, over);
     write(&account, target, None, Expect::Exactly(1)).unwrap();
     let over = refused(target, price, stale);
-    tell("a stale write over a clear", &[target], over);
+    tell("a stale write over a clear", &[target], bare, over);
     let none = "item/never";
-    tell("a clear of no row", &[none], refused(none, None, stale));
+    let over = refused(none, None, stale);
+    tell("a clear of no row", &[none], bare, over);
 
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/place.txt");
     if std::env::var_os("ACQ_UPDATE_FIXTURES").is_some() {
@@ -3922,29 +3968,34 @@ fn c235_a_place_no_request_settles_is_refused_with_what_is_held() {
     assert_eq!(told, std::fs::read_to_string(&path).unwrap_or_default());
 }
 
-/// C235 (the unnamed place) and C236 (where a place is held), through the
+/// C235 (the unnamed place) and C236 (a request's places), through the
 /// one call a frontend settles a place by ([`Account::place`], and
-/// [`Account::realm`] for a job on characters): what each request is
-/// answered from, and each refusal the call makes, an entry of the golden
-/// `tests/fixtures/place_doors.txt`. Its list is held to its count, and
-/// each offer that names a place is sent and answers there.
+/// [`Account::realm`] for a job on characters): one list settles every
+/// request, the policy's places and the facts' where it names none, and
+/// each refusal the call makes is an entry of the golden
+/// `tests/fixtures/place_doors.txt`. Its list is held to its count, its
+/// sentence and its offers, and each offer that names a place is sent and
+/// answers there.
 ///
-/// Regenerate as [`c235_a_place_no_request_settles_is_refused_with_what_is_held`].
+/// Regenerate as [`c235_a_place_no_request_settles_is_refused_with_its_candidates`].
 #[test]
-fn c236_each_request_is_settled_by_the_places_it_answers_from() {
+fn c236_every_request_is_settled_by_the_policys_places_first() {
     use acquisition_plan::{PlanSelection, Selection};
     use acquisition_verbs::Asks;
     let s = scratch();
     let account = profiled(&s.mock);
     let mut told = String::new();
-    let mut tell = |case: &str, asks: Option<&Asks<'_>>, refused: anyhow::Error| {
+    type At<'a> = (Option<Realm>, Option<&'a str>);
+    let mut tell = |case: &str, asks: Option<&Asks<'_>>, at: At, refused: anyhow::Error| {
         let doc = acquisition_verbs::refusal::document(&refused, &Plain);
         counted(&doc);
-        let doc = serde_json::to_string_pretty(&doc).unwrap();
-        told += &format!("== {case}\n{doc}\n\n");
+        let said = serde_json::to_string_pretty(&doc).unwrap();
+        told += &format!("== {case}\n{said}\n\n");
         let sent = Sent::default();
         acquisition_verbs::refusal::document(&refused, &sent);
-        for way in sent.0.into_inner() {
+        let ways = sent.0.into_inner();
+        the_rows_are_the_list(case, &refused, &doc, at, &ways);
+        for way in ways {
             match &way {
                 Way::Again { realm, league, .. } => {
                     let league = league.as_deref();
@@ -3974,65 +4025,56 @@ fn c236_each_request_is_settled_by_the_places_it_answers_from() {
             .place(realm, league, asks)
             .map(|(realm, league)| format!("{realm} {league}"))
     };
-    let budget = Asks::Policy {
-        max_requests: std::num::NonZeroU64::new(3),
-    };
     let selected = |tabs: &[&str], characters: &[&str]| PlanSelection {
         tabs: (!tabs.is_empty())
             .then(|| Selection::Ids(tabs.iter().map(|t| t.to_string()).collect())),
         characters: characters.iter().map(|c| c.to_string()).collect(),
         deep: false,
     };
+    let (pc, xbox, poe2) = (Some(Realm::Pc), Some(Realm::Xbox), Some(Realm::Poe2));
+    let (new, bare) = (Some("New"), (None, None));
 
-    // nothing held and no policy: a job names a league it cannot, and is
-    // offered the realms where a realm is all it lacks
-    type Case<'a> = (&'a str, Option<Realm>, Option<&'a str>, &'a Asks<'a>);
+    // nothing held and no policy: a read has nothing to offer, and a job
+    // is offered the realms where a realm is all it lacks
+    type Case<'a> = (&'a str, At<'a>, &'a Asks<'a>);
     let nothing: &[Case] = &[
-        ("no policy, a plan of it", None, None, &budget),
-        ("nothing, a stash list", None, None, &Asks::Stashes),
-        (
-            "nothing, one of xbox",
-            Some(Realm::Xbox),
-            None,
-            &Asks::Stashes,
-        ),
-        ("nothing, one of New", None, Some("New"), &Asks::Stashes),
+        ("no policy, a plan of it", bare, &Asks::Policy),
+        ("nothing, the tabs", bare, &Asks::Tabs),
+        ("nothing, the tabs of New", (None, new), &Asks::Tabs),
+        ("nothing, a stash list", bare, &Asks::Stashes),
+        ("nothing, one of xbox", (xbox, None), &Asks::Stashes),
+        ("nothing, one of New", (None, new), &Asks::Stashes),
     ];
-    for &(case, realm, league, asks) in nothing {
-        tell(case, Some(asks), place(realm, league, asks).unwrap_err());
+    for &(case, at, asks) in nothing {
+        tell(case, Some(asks), at, place(at.0, at.1, asks).unwrap_err());
     }
-    tell(
-        "nothing, the characters",
-        None,
-        account.realm(None, None).unwrap_err(),
-    );
+    let refused = account.realm(None, None).unwrap_err();
+    tell("nothing, the characters", None, bare, refused);
     // named whole, no file says otherwise
-    let new = place(Some(Realm::Sony), Some("New"), &Asks::Stashes);
-    assert_eq!(new.unwrap(), "sony New");
+    let named = place(Some(Realm::Sony), new, &Asks::Stashes);
+    assert_eq!(named.unwrap(), "sony New");
 
     // PoE2 characters alone: a league, and none with stash tabs
     let mage = json!({ "characters": [ { "id": "m", "name": "Mage", "league": "Standard" } ] });
-    let poe2 = Endpoint::Characters {
+    let listed = Endpoint::Characters {
         realm: "poe2".into(),
     };
     ingest(&account)
-        .record(&poe2, &json!({}), 200, &mage, 10)
+        .record(&listed, &json!({}), 200, &mage, 10)
         .unwrap();
     assert_eq!(place(None, None, &Asks::League).unwrap(), "poe2 Standard");
-    for (case, asks) in [
-        ("poe2 held, the tabs", Asks::Tabs),
-        ("poe2 held, a stash list", Asks::Stashes),
-    ] {
-        tell(case, Some(&asks), place(None, None, &asks).unwrap_err());
+    let cases: &[Case] = &[
+        // the facts would settle it, and the compile's refusal is first
+        ("no policy, a plan the facts settle", bare, &Asks::Policy),
+        ("poe2 held, the tabs", bare, &Asks::Tabs),
+        ("poe2 held, a stash list", bare, &Asks::Stashes),
+        ("the tabs of poe2", (poe2, None), &Asks::Tabs),
+    ];
+    for &(case, at, asks) in cases {
+        tell(case, Some(asks), at, place(at.0, at.1, asks).unwrap_err());
     }
-    tell(
-        "the tabs of poe2",
-        Some(&Asks::Tabs),
-        place(Some(Realm::Poe2), None, &Asks::Tabs).unwrap_err(),
-    );
 
-    // the facts hold pc Keepers and poe2 Standard, the policy names pc
-    // Settlers: a read is the facts', a plan the policy's, a job both's
+    // no policy: every request is the facts', pc Keepers and poe2 Standard
     holding(&account, "pc", "Keepers");
     // every tab and a PoE2 character: the tabs have no place in PoE2, and
     // no place holds all that is named, so nothing narrows and the one
@@ -4052,60 +4094,115 @@ fn c236_each_request_is_settled_by_the_places_it_answers_from() {
         fetches.iter().all(|a| a["action"] != "fetch_character"),
         "{plan}"
     );
-    let settlers = json!({ "tabs": "all", "max_age_seconds": 60 });
-    let one = json!({ "version": 3, "realms": { "pc": { "leagues": { "Settlers": settlers } } } });
-    account
-        .set_policy(&one, Expect::Create, PolicyWrite::Replace)
-        .unwrap();
+    assert_eq!(place(None, None, &Asks::Stashes).unwrap(), "pc Keepers");
+    let refused = place(None, None, &Asks::League).unwrap_err();
+    tell(
+        "two held, a price status",
+        Some(&Asks::League),
+        bare,
+        refused,
+    );
+    for (case, name) in [
+        ("the characters of two realms", None),
+        ("a character held nowhere", Some("Nobody")),
+    ] {
+        tell(case, None, bare, account.realm(None, name).unwrap_err());
+    }
+
+    // a policy names pc Settlers, which the facts hold nothing of: it
+    // settles every request but one whose target the facts hold elsewhere
+    let covered = json!({ "tabs": "all", "max_age_seconds": 60 });
+    let policy = |realms: Value, expect: Expect| {
+        let value = json!({ "version": 3, "realms": realms });
+        account
+            .set_policy(&value, expect, PolicyWrite::Replace)
+            .unwrap();
+    };
+    policy(
+        json!({ "pc": { "leagues": { "Settlers": covered } } }),
+        Expect::Create,
+    );
     let mage = selected(&[], &["m"]);
     let (tab, neither) = (selected(&["Keepers-1"], &[]), selected(&["new"], &[]));
     for (asks, at) in [
-        (Asks::Tabs, "pc Keepers"),
-        (budget, "pc Settlers"),
+        (Asks::League, "pc Settlers"),
+        (Asks::Tabs, "pc Settlers"),
+        (Asks::Policy, "pc Settlers"),
+        (Asks::Stashes, "pc Settlers"),
+        (Asks::Stash("new"), "pc Settlers"),
+        (Asks::Selection(&neither), "pc Settlers"),
+        (every, "pc Settlers"),
         (Asks::Stash("Keepers-1"), "pc Keepers"),
         (Asks::Selection(&tab), "pc Keepers"),
         (Asks::Selection(&mage), "poe2 Standard"),
     ] {
         assert_eq!(place(None, None, &asks).unwrap(), at, "{asks:?}");
     }
-    assert_eq!(account.realm(None, Some("Mage")).unwrap(), Realm::Poe2);
-    let two: &[Case] = &[
-        ("three held, a price status", None, None, &Asks::League),
-        ("facts and policy, a stash list", None, None, &Asks::Stashes),
-        ("a tab held nowhere", None, None, &Asks::Stash("new")),
-        ("a selection of it", None, None, &Asks::Selection(&neither)),
-        ("every tab and a poe2 character", None, None, &every),
-        ("a plan of xbox", Some(Realm::Xbox), None, &budget),
-    ];
-    for &(case, realm, league, asks) in two {
-        tell(case, Some(asks), place(realm, league, asks).unwrap_err());
-    }
-    for (case, name) in [
-        ("the characters of two realms", None),
-        ("a character held nowhere", Some("Nobody")),
+    for (name, realm) in [
+        (None, Realm::Pc),
+        (Some("Nobody"), Realm::Pc),
+        (Some("Mage"), Realm::Poe2),
     ] {
-        tell(case, None, account.realm(None, name).unwrap_err());
+        assert_eq!(account.realm(None, name).unwrap(), realm, "{name:?}");
+    }
+    // a realm it names nothing in is refused, whatever the facts hold there
+    let cases: &[Case] = &[
+        (
+            "a policy of pc, a read of poe2",
+            (poe2, None),
+            &Asks::League,
+        ),
+        (
+            "a policy of pc, a plan of xbox",
+            (xbox, None),
+            &Asks::Policy,
+        ),
+        (
+            "a policy of pc, a list of xbox",
+            (xbox, None),
+            &Asks::Stashes,
+        ),
+    ];
+    for &(case, at, asks) in cases {
+        tell(case, Some(asks), at, place(at.0, at.1, asks).unwrap_err());
     }
 
-    // a policy of two realms, its plan asked under a budget
-    let two = json!({ "version": 3, "realms": {
-        "pc": { "leagues": { "Settlers": settlers } },
-        "poe2": { "leagues": { "Standard": { "characters": "all", "max_age_seconds": 60 } } } } });
-    account
-        .set_policy(&two, Expect::Exactly(1), PolicyWrite::Replace)
-        .unwrap();
-    for (case, league) in [
-        ("a plan of two covered", None),
-        ("a plan of a league neither covers", Some("New")),
-    ] {
-        let refused = place(None, league, &budget).unwrap_err();
-        tell(case, Some(&budget), refused);
+    // a policy of two realms, one of them PoE2's, which takes no tabs
+    let wizards = json!({ "characters": "all", "max_age_seconds": 60 });
+    policy(
+        json!({
+            "pc": { "leagues": { "Settlers": covered } },
+            "poe2": { "leagues": { "Standard": wizards } } }),
+        Expect::Current,
+    );
+    assert_eq!(place(None, None, &Asks::Tabs).unwrap(), "pc Settlers");
+    let cases: &[Case] = &[
+        ("a policy of two realms, a plan", bare, &Asks::Policy),
+        ("a plan of a league neither has", (None, new), &Asks::Policy),
+    ];
+    for &(case, at, asks) in cases {
+        tell(case, Some(asks), at, place(at.0, at.1, asks).unwrap_err());
     }
+    let refused = account.realm(None, None).unwrap_err();
+    tell("the characters of a policy's two", None, bare, refused);
     // the realm named, the compile says what it covers, under the budget
     let opened = account.open().unwrap();
     let three = std::num::NonZeroU64::new(3);
     let refused = opened.compile(Realm::Pc, "New", 20, three).unwrap_err();
-    tell("a plan of a league pc does not cover", None, refused.into());
+    let at = (pc, new);
+    tell(
+        "a plan of a league pc does not cover",
+        None,
+        at,
+        refused.into(),
+    );
+    // PoE2's alone, it names no place for tabs, and the facts settle them
+    policy(
+        json!({ "poe2": { "leagues": { "Standard": wizards } } }),
+        Expect::Current,
+    );
+    assert_eq!(place(None, None, &Asks::Tabs).unwrap(), "pc Keepers");
+    assert_eq!(place(None, None, &Asks::League).unwrap(), "poe2 Standard");
 
     // two leagues of pc and two characters of PoE2: targets no place that
     // fits holds together narrow nothing and are in no refusal
@@ -4114,13 +4211,12 @@ fn c236_each_request_is_settled_by_the_places_it_answers_from() {
         { "id": "m", "name": "Mage", "league": "Standard" },
         { "id": "n", "name": "Monk", "league": "Standard" } ] });
     ingest(&account)
-        .record(&poe2, &json!({}), 200, &mages, 20)
+        .record(&listed, &json!({}), 200, &mages, 20)
         .unwrap();
-    let keepers =
-        json!({ "version": 3, "realms": { "pc": { "leagues": { "Keepers": settlers } } } });
-    account
-        .set_policy(&keepers, Expect::Exactly(2), PolicyWrite::Replace)
-        .unwrap();
+    policy(
+        json!({ "pc": { "leagues": { "Keepers": covered, "Settlers": covered } } }),
+        Expect::Current,
+    );
     let every = PlanSelection {
         tabs: Some(Selection::All),
         ..selected(&[], &["m", "n"])
@@ -4129,21 +4225,118 @@ fn c236_each_request_is_settled_by_the_places_it_answers_from() {
     let apart = selected(&["Keepers-1", "Later-1"], &[]);
     for (case, realm, selection) in [
         ("every tab and two poe2 characters", None, &every),
-        ("two poe2 characters in pc", Some(Realm::Pc), &mages),
+        ("two poe2 characters in pc", pc, &mages),
         ("a selection held apart", None, &apart),
     ] {
         let asks = Asks::Selection(selection);
-        tell(case, Some(&asks), place(realm, None, &asks).unwrap_err());
+        let refused = place(realm, None, &asks).unwrap_err();
+        tell(case, Some(&asks), (realm, None), refused);
     }
+    // the facts hold it in two places, one of them not the policy's
+    let both = Asks::Stash("both");
+    let refused = place(None, None, &both).unwrap_err();
+    tell("a tab held in two", Some(&both), bare, refused);
     let beside = selected(&["Later-1"], &["m"]);
     let at = place(None, None, &Asks::Selection(&beside));
     assert_eq!(at.map_err(|e| e.to_string()), Ok("pc Later".into()));
+
+    // a policy this build cannot read names nothing, and a plan of it is
+    // the compile's to refuse, though the realm named has one place held
+    rusqlite::Connection::open(acquisition_store::annotations_path(&s.mock, UUID))
+        .unwrap()
+        .execute(
+            "UPDATE annotations SET value = '{nope' WHERE kind = ?1",
+            [SYNC_POLICY_KIND],
+        )
+        .unwrap();
+    assert_eq!(place(poe2, None, &Asks::League).unwrap(), "poe2 Standard");
+    let refused = place(poe2, None, &Asks::Policy).unwrap_err();
+    let at = (poe2, None);
+    tell(
+        "a plan of an unreadable policy",
+        Some(&Asks::Policy),
+        at,
+        refused,
+    );
 
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/place_doors.txt");
     if std::env::var_os("ACQ_UPDATE_FIXTURES").is_some() {
         std::fs::write(&path, &told).unwrap();
     }
     assert_eq!(told, std::fs::read_to_string(&path).unwrap_or_default());
+}
+
+/// C236, over a refusal the unnamed place's writer wrote (any other
+/// passes): the places its sentence says are its rows, in order; each row
+/// that fits the realm and the league named has one offer, the same
+/// request there, and no other row any; and past the bound the last offer
+/// is the one that lists every place.
+fn the_rows_are_the_list(
+    case: &str,
+    refused: &anyhow::Error,
+    doc: &Value,
+    (realm, league): (Option<Realm>, Option<&str>),
+    ways: &[Way],
+) {
+    use acquisition_plan::pricing::{Refused, RefusedKind};
+    let error = doc["error"].as_str().unwrap();
+    let placed = matches!(
+        Refused::find(refused).map(|r| &r.kind),
+        Some(RefusedKind::Place(_))
+    );
+    // a price's targets held apart are pricing's own to say
+    if !placed || error.starts_with("no one place holds every target named: ") {
+        return;
+    }
+    let rows = doc["places"].as_array().cloned().unwrap_or_default();
+    let said = |league: bool| {
+        let more = match doc["left_out"].as_u64() {
+            Some(n) if n > 0 => format!(", and {n} more"),
+            _ => String::new(),
+        };
+        let word = |row: &Value| match row["league"].as_str().filter(|_| league) {
+            Some(league) => format!("{} {league}", row["realm"].as_str().unwrap()),
+            None => row["realm"].as_str().unwrap().to_string(),
+        };
+        rows.iter().map(word).collect::<Vec<_>>().join(", ") + &more
+    };
+    let (places, realms) = (said(true), said(false));
+    let none = "the sync policy names no league for this request and the store holds none: ";
+    let lists = match rows.is_empty() {
+        true => error.starts_with(none) && !error.contains(" of "),
+        false => {
+            error.starts_with(&format!("the sync policy names {places}: "))
+                || error.starts_with(&format!("the store holds {places}: "))
+                // the league each has is the one named: the realms are said
+                || (error.starts_with("no realm ") && error.contains(&format!(" ({realms}): ")))
+                || (error.starts_with(none) && error.ends_with(&format!(" of {realms}")))
+        }
+    };
+    assert!(lists, "{case}: {doc}");
+
+    let fits = |row: &&Value| {
+        realm.is_none_or(|r| row["realm"] == r.as_str())
+            && league.is_none_or(|l| row["league"] == l)
+    };
+    let mut offered: Vec<Value> = Vec::new();
+    let mut ways = ways.iter().peekable();
+    while let Some(Way::Again { realm, league, .. }) = ways.peek() {
+        offered.push(json!([realm.map(|r| r.as_str()), league]));
+        ways.next();
+    }
+    let fitting: Vec<Value> = rows
+        .iter()
+        .filter(fits)
+        .map(|row| json!([row["realm"], row.get("league")]))
+        .collect();
+    assert_eq!(offered, fitting, "{case}: {doc}");
+    let rest: Vec<&Way> = ways.collect();
+    let every = matches!(rest[..], [Way::PolicyShow { expand: true, .. }]);
+    let past = doc["left_out"].as_u64().is_some_and(|n| n > 0);
+    assert!(
+        if past { every } else { rest.is_empty() },
+        "{case}: {rest:?}"
+    );
 }
 
 /// C53: a count stands beside the list it counts, a refusal's `places` or
@@ -4230,10 +4423,6 @@ fn answers(account: &Account, named: &[&str], way: &Way) -> anyhow::Result<()> {
             let state = pricing::report(&opened.facts, &opened.intent, *realm, league)?;
             let mut rows = state.rows.unmatched.iter().map(|row| row.from.to_string());
             anyhow::ensure!(rows.any(|row| named == [row]), "the row is not listed");
-            Ok(())
-        }
-        Way::RefreshPlan { realm, league, .. } => {
-            opened.compile(*realm, league, 20, None)?;
             Ok(())
         }
         Way::Tabs { realm, league, .. } => {

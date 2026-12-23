@@ -670,28 +670,24 @@ fn plan_of(
 }
 
 /// The ways on from a realm or a league left unnamed (C235), each as the
-/// account the request ran as: the same request in each place that fits
-/// or each realm a job is taken in, or where none does the refresh plan of each the policy covers that the
-/// request could mean; with neither, the words alone.
+/// account the request ran as: the same request in each place that fits,
+/// or in each realm a job is taken in; where none does, no place.
 fn placing(needed: &PlaceNeeded, doc: &mut Map<String, Value>) -> Vec<(Way, String)> {
     let account = &needed.account;
-    let way = |place: &Place| match needed.listed {
-        Listed::Fit | Listed::Taken => {
-            let holds = match place.holds() {
-                held if held.is_empty() => String::new(),
-                held => format!(" ({held})"),
-            };
-            let again = Way::Again {
-                account: account.clone(),
-                realm: Some(place.realm),
-                league: place.league.clone(),
-            };
-            let says = format!("the same request in {}{holds}", place.said());
-            Some((again, says))
-        }
-        Listed::Covered { max_requests } => plan_of(account, place, max_requests),
+    let again = |place: &Place| {
+        let holds = match place.holds() {
+            held if held.is_empty() => String::new(),
+            held => format!(" ({held})"),
+        };
+        let again = Way::Again {
+            account: account.clone(),
+            realm: Some(place.realm),
+            league: place.league.clone(),
+        };
+        let says = format!("the same request in {}{holds}", place.said());
+        (needed.listed != Listed::Unfit).then_some((again, says))
     };
-    needed.places.told(doc, way, || every_league(account))
+    needed.places.told(doc, again, || every_league(account))
 }
 
 /// The ways that would find a target the facts do not hold, from the

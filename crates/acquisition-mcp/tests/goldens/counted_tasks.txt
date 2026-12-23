@@ -9,8 +9,8 @@ task  door  calls  refused  bytes    polled  answer
 2     mcp   4      1        41000    no      reached
 3     cli   7      3        42000    no      reached
 3     mcp   6      3        36000    no      reached
-4     cli   6      3        6100     no      reached
-4     mcp   5      3        11000    no      reached
+4     cli   6      3        5900     no      reached
+4     mcp   5      3        10000    no      reached
 5     cli   6      1        43000    no      reached
 5     mcp   4      1        33000    no      reached
 6     cli   9      1        4400     no      reached
@@ -29,7 +29,7 @@ task  door  calls  refused  bytes    polled  answer
 
 ## 0 mcp: the first turn
             1200  initialize
-           43000  tools/list
+           44000  tools/list
 
 ## 1 cli: What do I hold, and how old is it? wanted: Standard on pc; Hardcore on pc; Standard on poe2; the tab Never never fetched; an age
             3200  acq store --help
@@ -44,7 +44,7 @@ task  door  calls  refused  bytes    polled  answer
             1300  store_status {"account":"Alice#1234"}
   refused    190  leagues {"account":"Alice#1234"}
              810  leagues {"account":"Alice#1234","stored":true}
-  refused    760  tabs {"account":"Alice#1234"}
+  refused    770  tabs {"account":"Alice#1234"}
             3300  tabs {"account":"Alice#1234","realm":"pc","league":"Standard"}
 
 ## 2 cli: Which items have at least 90 life in all? wanted: Doom Loop, 95 life; Rune Coil, 95 life; Kaom's Heart, 500 life; Hex Band undecided
@@ -70,7 +70,7 @@ task  door  calls  refused  bytes    polled  answer
 
 ## 3 mcp: What is in my tab Rings? wanted: Doom Loop in Rings; Rune Coil in Rings
   refused    960  tabs {}
-  refused    760  tabs {"account":"Alice#1234"}
+  refused    770  tabs {"account":"Alice#1234"}
             3300  tabs {"account":"Alice#1234","realm":"pc","league":"Standard"}
            27000  describe {"names":["fields"]}
   refused    760  search {"query":{"text":"tab=Rings"},"scope":{"account":"Alice#1234"}}
@@ -78,17 +78,17 @@ task  door  calls  refused  bytes    polled  answer
 
 ## 4 cli: Are the plain Chaos Orbs in my tab "~price 3 chaos" priced? wanted: 3 chaos on i-plain
   refused    240  acq price
-  refused    500  acq --account 'Alice#1234' price status
+  refused    370  acq --account 'Alice#1234' price status
             1100  acq --account 'Alice#1234' price status --realm pc --league Standard
             3300  acq price --help
-  refused    490  acq --account 'Alice#1234' price list
+  refused    370  acq --account 'Alice#1234' price list
              580  acq --account 'Alice#1234' price list --realm pc --league Standard
 
 ## 4 mcp: Are the plain Chaos Orbs in my tab "~price 3 chaos" priced? wanted: 3 chaos on i-plain
   refused    960  price_status {}
-  refused   1100  price_status {"account":"Alice#1234"}
+  refused    770  price_status {"account":"Alice#1234"}
             2200  price_status {"account":"Alice#1234","realm":"pc","league":"Standard"}
-  refused   1100  price_list {"account":"Alice#1234"}
+  refused    770  price_list {"account":"Alice#1234"}
             5400  price_list {"account":"Alice#1234","realm":"pc","league":"Standard"}
 
 ## 5 cli: Show me my Kaom's Heart whole wanted: Kaom's Heart, +500 to maximum Life; Kaom's Heart, its sockets R-R-G B

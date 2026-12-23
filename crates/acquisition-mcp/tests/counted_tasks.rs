@@ -765,7 +765,7 @@ enum World {
     Whole,
     /// The owner's world with Alice's poe2 scope dropped.
     Pc,
-    /// Alice alone, cut to her pc Hardcore.
+    /// Alice alone, cut to her pc Hardcore, with no sync policy.
     Hardcore,
     /// The mock's own world, logged in as the journeys log in.
     Mock,
@@ -776,7 +776,12 @@ impl World {
         match self {
             World::Whole => Some(Seeded::owner()),
             World::Pc => Some(Seeded::owner().scopes(&[(PC, STANDARD), (PC, HARDCORE)])),
-            World::Hardcore => Some(Seeded::owner().alone(ALICE).scopes(&[(PC, HARDCORE)])),
+            World::Hardcore => Some(
+                Seeded::owner()
+                    .alone(ALICE)
+                    .scopes(&[(PC, HARDCORE)])
+                    .no_policy(),
+            ),
             World::Mock => None,
         }
     }

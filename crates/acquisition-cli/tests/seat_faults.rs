@@ -2410,7 +2410,7 @@ fn cli10_the_skip_count_names_the_list_that_holds_them() {
     drop(store);
     let mut t = Transcript::offline(&base);
     let said = stdout(&t.run(
-        &["price", "status"],
+        &["price", "status", "--league", "Standard"],
         &[
             "3 items with a game-side ~skip statement in a public tab (a hand row nearer the item still applies; `acq price list --account 'Alice#1234' --realm pc --league Standard --game-text skip` lists them)",
         ],
@@ -2434,7 +2434,14 @@ fn cli10_the_skip_count_names_the_list_that_holds_them() {
     ids.sort_unstable();
     assert_eq!(ids, ["k1", "k2", "k3"], "{listed}");
     t.run(
-        &["price", "list", "--game-text", "skip"],
+        &[
+            "price",
+            "list",
+            "--league",
+            "Standard",
+            "--game-text",
+            "skip",
+        ],
         &[
             "3 items",
             "with a game-side ~skip statement in a public tab",
@@ -3200,7 +3207,7 @@ fn an_answer_about_one_league_says_what_else_the_store_holds() {
         ],
     );
     t.run(
-        &["tabs", "--realm", "xbox"],
+        &["tabs", "--realm", "xbox", "--league", "Standard"],
         &["leagues: Standard (this); none other"],
     );
     t.run(
