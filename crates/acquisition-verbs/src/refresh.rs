@@ -1125,8 +1125,10 @@ impl Opened {
 /// takes its place, on the connection it read on, and [`Sent`] says what
 /// that sends and when none is left. Any other end is the refresh's, and
 /// so is a success read from the ledger, with no daemon to submit to. The
-/// changes said are of every round. The window's Update starts one round
-/// alone until its step (#658).
+/// changes said are of every round, and beside them how it ended: a last
+/// apply that submitted nothing in that apply's own words, and a next plan
+/// or submit refused as the fault. The window's Update starts one round
+/// alone (#658).
 ///
 /// [`round_to_end`]: crate::frontend::Account::round_to_end
 ///
@@ -1200,6 +1202,15 @@ struct Began {
     onward: Option<Sent>,
 }
 
+/// What a refresh does once a round's job succeeded.
+enum Onward {
+    /// The next round's job is submitted.
+    Submitted,
+    /// That round was the last; what the apply after it says, where one was
+    /// made and submitted nothing.
+    Last(Option<String>),
+}
+
 /// The seconds to a round's next reading while its job is open, as the
 /// terminal's wait reads on.
 const AGAIN: u64 = 1;
@@ -1271,6 +1282,7 @@ impl crate::frontend::Account {
         let (applied, before) = opened.apply_next(&plan, &mut slot, &mut sent).await?;
         drop(slot);
         let now = acquisition_store::now();
+        let unsubmitted = crate::words::unsubmitted_said(&applied, &plan, now, "", None);
         let (said, submitted) = match (applied, before) {
             (Apply::Submitted(submitted), Some(before)) => (
                 crate::words::applying_line(&submitted, &plan, now, ""),
@@ -1281,26 +1293,8 @@ impl crate::frontend::Account {
                     "the apply was submitted with no store watermark to say what landed from"
                 )));
             }
-            (
-                Apply::Spent {
-                    note,
-                    remaining_requests,
-                    ..
-                },
-                _,
-            ) => {
-                let left = crate::words::remaining_said(remaining_requests, &plan, None);
-                (
-                    [Some(note), left]
-                        .into_iter()
-                        .flatten()
-                        .collect::<Vec<_>>()
-                        .join("\n"),
-                    None,
-                )
-            }
-            (Apply::Nothing { .. }, _) => {
-                (crate::words::render_nothing_to_do(&plan, now, true), None)
+            (Apply::Spent { .. } | Apply::Nothing { .. }, _) => {
+                (unsubmitted.unwrap_or_default(), None)
             }
         };
         let watched = submitted.map(|(submitted, before)| Watched {
@@ -1431,7 +1425,7 @@ impl Round {
         let Some(mut client) = observed? else {
             return match self.frontend.result_on_disk(id) {
                 Err(fault @ Fault::Unfinished { .. }) => self.absent(fault),
-                read => self.ended(read?),
+                read => self.ended(read?, None),
             };
         };
         let mut line = None;
@@ -1448,14 +1442,14 @@ impl Round {
             let result = result_live(&mut client, id).await?;
             let next = match result.outcome {
                 Outcome::Success { .. } => self.go_on(client).await,
-                _ => Ok(false),
+                _ => Ok(Onward::Last(None)),
             };
             return match next {
-                Ok(true) => Ok(()),
-                Ok(false) => self.ended(result),
+                Ok(Onward::Submitted) => Ok(()),
+                Ok(Onward::Last(why)) => self.ended(result, why),
                 // this round landed all the same: its end, and why no
                 // other followed
-                Err(fault) => self.ended(result).and(Err(fault)),
+                Err(fault) => self.ended(result, None).and(Err(fault)),
             };
         }
         // a status the reading went on without is this reading's fault:
@@ -1476,27 +1470,33 @@ impl Round {
     }
 
     /// The next round of a refresh to its end submitted on `client`, in
-    /// place of this one, whose job succeeded; false where this one is the
+    /// place of this one, whose job succeeded, or that this one is the
     /// last.
-    async fn go_on(&mut self, client: Client) -> Result<bool, Fault> {
+    async fn go_on(&mut self, client: Client) -> Result<Onward, Fault> {
+        let last = Ok(Onward::Last(None));
         let Some(watched) = &mut self.watched else {
-            return Ok(false);
+            return last;
         };
         let Origin::Submitted(began) = &mut watched.origin else {
-            return Ok(false);
+            return last;
         };
         let Some(sent) = &mut began.onward else {
-            return Ok(false);
+            return last;
         };
         let Some(plan) = began.opened.plan_after(&began.plan, sent)? else {
-            return Ok(false);
+            return last;
         };
         let slot = &mut Some(client);
         let (applied, _) = began.opened.apply_next(&plan, slot, sent).await?;
-        let Apply::Submitted(submitted) = applied else {
-            return Ok(false);
+        let now = acquisition_store::now();
+        let submitted = match applied {
+            Apply::Submitted(submitted) => submitted,
+            nothing => {
+                let why = crate::words::unsubmitted_said(&nothing, &plan, now, "", None);
+                return Ok(Onward::Last(why));
+            }
         };
-        self.applied = crate::words::applying_line(&submitted, &plan, acquisition_store::now(), "");
+        self.applied = crate::words::applying_line(&submitted, &plan, now, "");
         self.progress = None;
         self.earlier.push(watched.job_id);
         self.job_id = Some(submitted.job_id);
@@ -1504,7 +1504,7 @@ impl Round {
         watched.watch = Watch::default();
         began.plan = plan;
         began.submitted = submitted;
-        Ok(true)
+        Ok(Onward::Submitted)
     }
 
     /// No daemon runs and the ledger holds the job unfinished, as `fault`
@@ -1531,8 +1531,10 @@ impl Round {
     }
 
     /// The round's end, said from `result` as the terminal says it with
-    /// no command and the result never offered, and the round over.
-    fn ended(&mut self, result: JobResult) -> Result<(), Fault> {
+    /// no command and the result never offered, and the round over. `why`,
+    /// what an apply after it that submitted nothing says, stands in place
+    /// of what is left, as it does at the terminal.
+    fn ended(&mut self, result: JobResult, why: Option<String>) -> Result<(), Fault> {
         let Some(watched) = &self.watched else {
             return Ok(());
         };
@@ -1544,11 +1546,12 @@ impl Round {
                         .opened
                         .landing(&began.plan, &began.submitted, &began.before, result)?;
                 let mut said = crate::words::changes_line(&landed.store_changes, None);
-                if succeeded
-                    && let Some(left) =
-                        crate::words::remaining_said(landed.remaining_requests, &began.plan, None)
-                {
-                    said = format!("{said}\n{left}");
+                let left = || {
+                    let remaining = landed.remaining_requests.filter(|_| succeeded);
+                    crate::words::remaining_said(remaining, &began.plan, None)
+                };
+                if let Some(last) = why.or_else(left) {
+                    said = format!("{said}\n{last}");
                 }
                 self.landed = Some(said);
                 landed.result

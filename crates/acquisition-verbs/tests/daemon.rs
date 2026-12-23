@@ -721,6 +721,73 @@ async fn a_request_another_job_holds_is_not_sent_by_a_refresh_to_its_end() {
     assert!(next.is_some(), "the refresh is not at its end");
 }
 
+/// C232: a refresh to its end says how it ended beside what its rounds
+/// changed: why its last apply submitted nothing, another job holding all
+/// the first round revealed, in the words of that apply made alone; and
+/// the fault of a plan refused, the policy cleared while a round ran.
+#[tokio::test]
+async fn a_refresh_to_its_end_says_why_its_last_apply_submitted_nothing_or_was_refused() {
+    let s = session("round-ends");
+    // the setup's sends and the first round's, as the round's golden has it
+    let (_daemon, frontend, _opened, client) = world_with(&s, &[("ACQ_MAX_SENDS", "12")]).await;
+    drop(client);
+    let account = frontend.account(None).unwrap();
+    let landed = async |id: u64| {
+        let deadline = Instant::now() + harness::HANG;
+        while !matches!(
+            frontend.result(id).await.map(|result| result.outcome),
+            Ok(Outcome::Success { .. })
+        ) {
+            assert!(Instant::now() < deadline, "job {id} did not land");
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    };
+
+    let mut round = account.round_to_end("pc", "Standard").await.unwrap();
+    let first = round.job_id().expect("the refresh submitted");
+    landed(first).await;
+    let others = account.round("pc", "Standard").await.unwrap();
+    let holder = others
+        .job_id()
+        .expect("another's apply of what it revealed");
+    let alone = account.round("pc", "Standard").await.unwrap();
+    let why = alone.document(&Plain).applied;
+    assert!(why.contains(&format!("job {holder}")), "{why}");
+    round.read().await;
+    let end = round.document(&Plain);
+    assert_eq!(
+        (end.open, end.job_id, end.fault.as_deref()),
+        (false, Some(first), None),
+        "{end:?}"
+    );
+    let said = end.landed.expect("its end");
+    let (changes, last) = said.split_once('\n').expect("the changes, then the end");
+    assert!(changes.starts_with("changed: +"), "{said}");
+    assert_eq!(last, why);
+
+    // the next plan refused: a daemon with no ceiling, the policy cleared
+    // once the round is submitted
+    stopped(&frontend).await;
+    let _again = start_daemon_in_process_with(&s, &acqd_built(), &[]).await;
+    let mut client = frontend.connect().await.expect("the daemon");
+    login_in_process(&mut client, Some("alice")).await;
+    frontend.cancel(holder).await.ok();
+    let mut round = account.round_to_end("pc", "Standard").await.unwrap();
+    let id = round.job_id().expect("the refresh submitted");
+    account.clear_policy(Expect::Current).expect("the clear");
+    landed(id).await;
+    round.read().await;
+    let end = round.document(&Plain);
+    assert_eq!((end.open, end.job_id), (false, Some(id)), "{end:?}");
+    assert!(end.report.is_some() && end.landed.is_some(), "{end:?}");
+    assert!(
+        end.fault
+            .as_deref()
+            .is_some_and(|f| f.contains("no sync policy")),
+        "{end:?}"
+    );
+}
+
 /// C232 (Stop is `acq cancel` of the round's job): a round whose job
 /// reads open is stopped and ends cancelled, its end said; a round
 /// stopped after its end contacts nothing and says its end again. A
@@ -792,10 +859,12 @@ async fn a_stopped_round_ends_cancelled_and_one_stopped_after_its_end_says_its_e
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     let later = round.job_id().expect("the later round's job");
-    assert!(round.is_of(first) && round.is_of(later) && !round.is_of(id));
-    round.stop().await;
-    assert!(!round.open(), "{:?}", round.document(&Plain));
-    assert_eq!(round.job_id(), Some(later), "no round after the stop");
+    let mut shown = account.refreshes().unwrap();
+    shown.show(round);
+    assert!(!shown.stop(id).await, "a job of no refresh shown");
+    assert!(shown.stop(first).await, "a page that shows the first round");
+    let end = shown.document(&Plain).round.expect("the refresh");
+    assert_eq!((end.open, end.job_id), (false, Some(later)), "{end:?}");
     let result = frontend.result(later).await.unwrap();
     assert!(matches!(result.outcome, Outcome::Cancelled), "{result:?}");
 }

@@ -915,3 +915,41 @@ fn a_refresh_to_its_end_is_one_document_of_its_applies() {
     assert_eq!(rounds.len(), 1, "{rounds:?}");
     assert_eq!(rounds[0]["outcome"], json!("failure"), "{rounds:?}");
 }
+
+/// C11 and C232: a refresh to its end that meets a fault after a round has
+/// landed answers one failure document, its `error` and `kind` as any
+/// other's, which holds the rounds that ran, counted; its exit is a
+/// failure's. The fault is staged as the daemon's ceiling: the login's
+/// sends and the tab list's, and the second round is held.
+#[test]
+fn a_refresh_to_its_end_that_meets_a_fault_keeps_the_rounds_that_ran() {
+    let scratch = harness::scratch("tef");
+    let base = scratch.0.clone();
+    let _daemon = login_as_mock(&base, &[("ACQ_MAX_SENDS", "4")]);
+    let policy = r#"{"version":3,"realms":{"pc":{"leagues":{"Standard":{"tabs":"all","max_age_seconds":3600}}}}}"#;
+    assert!(acq(&base, &["policy", "set", policy]).status.success());
+    let out = acq(&base, &["refresh", "--apply", "--to-end", "--json"]);
+    let document = sole_json(&out);
+    assert_eq!(out.status.code(), Some(1), "{document}");
+    assert!(document["error"].is_string(), "{document}");
+    assert!(document["kind"].is_string(), "{document}");
+    assert_eq!(
+        (&document["total"], &document["realm"], &document["league"]),
+        (&json!(1), &json!("pc"), &json!("Standard")),
+        "{document}"
+    );
+    assert_eq!(
+        document["rounds"].as_array().map(Vec::len),
+        Some(1),
+        "{document}"
+    );
+    assert_eq!(
+        document["rounds"][0]["outcome"],
+        json!("success"),
+        "{document}"
+    );
+    assert!(
+        document["rounds"][0]["store_changes"].is_object(),
+        "{document}"
+    );
+}

@@ -663,12 +663,23 @@ struct Rounds {
     total: usize,
 }
 
+/// A refresh to its end that met a fault after a round had run: the
+/// failure document as any other's, then the rounds.
+#[derive(Serialize)]
+struct Failed {
+    #[serde(flatten)]
+    failure: Value,
+    #[serde(flatten)]
+    ran: At<Rounds>,
+}
+
 /// `acq refresh --apply --to-end`: the stored policy's plan applied, then
 /// the plan of what that revealed, until the verbs' one rule ([`Sent`])
 /// finds nothing left to send, or an apply submits nothing or does not
 /// succeed. The exit is the last apply's, and the last alone says what is
-/// left. A fault between applies is the command's one answer; what landed
-/// before it stands in the store.
+/// left. A fault after a round has run is said after it: the text's as any
+/// failure's, and `--json`'s one failure document (C11), which holds the
+/// rounds too; a fault before any is the failure alone.
 pub async fn refresh_to_end(
     cx: &Ctx,
     realm: Option<Realm>,
@@ -688,24 +699,51 @@ pub async fn refresh_to_end(
     say_place(&first, json);
     let mut sent = Sent::default();
     let mut rounds = Vec::new();
-    let mut next = Some(first);
+    let mut next: Result<_, acquisition_verbs::Fault> = Ok(Some(first));
     let mut succeeded = true;
-    while let Some(plan) = next {
-        let applied = apply_round(&mut opened, &plan, None, Some(&mut sent), json).await?;
-        rounds.extend(applied.document);
-        succeeded = applied.succeeded;
-        next = applied.next;
-    }
-    if json {
-        let rounds = At {
-            answer: Rounds {
-                total: rounds.len(),
-                rounds,
-            },
-            realm,
-            league: Some(league),
+    let fault = loop {
+        let plan = match next {
+            Ok(Some(plan)) => plan,
+            Ok(None) => break None,
+            Err(refused) => break Some(refused.into()),
         };
-        println!("{}", serde_json::to_string_pretty(&rounds)?);
+        match apply_round(&mut opened, &plan, None, Some(&mut sent), json).await {
+            Ok(applied) => {
+                rounds.extend(applied.document);
+                succeeded = applied.succeeded;
+                next = applied.next;
+            }
+            Err(fault) => break Some(fault),
+        }
+    };
+    if !json || rounds.is_empty() {
+        return match fault {
+            Some(fault) => Err(fault),
+            None => ended(succeeded),
+        };
+    }
+    let ran = At {
+        answer: Rounds {
+            total: rounds.len(),
+            rounds,
+        },
+        realm,
+        league: Some(league),
+    };
+    match fault {
+        None => println!("{}", serde_json::to_string_pretty(&ran)?),
+        Some(fault) => {
+            succeeded = false;
+            let fault = crate::noting_the_spawn(fault);
+            let failed = Failed {
+                failure: crate::terminal::error_report(&fault),
+                ran,
+            };
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&serde_json::to_value(failed)?)?
+            );
+        }
     }
     ended(succeeded)
 }
@@ -758,8 +796,9 @@ struct Applied {
     submitted: bool,
     /// False for a job that failed, was cancelled or was skipped.
     succeeded: bool,
-    /// The plan a refresh to its end goes on with.
-    next: Option<RefreshPlan>,
+    /// The plan a refresh to its end goes on with, or why none could be
+    /// made, which takes nothing from what this apply landed.
+    next: Result<Option<RefreshPlan>, acquisition_verbs::Fault>,
 }
 
 impl Applied {
@@ -769,7 +808,7 @@ impl Applied {
             document,
             submitted: false,
             succeeded: true,
-            next: None,
+            next: Ok(None),
         }
     }
 }
@@ -809,52 +848,39 @@ async fn apply_round(
     }
     let (applied, before) = applied?;
     let submitted = match applied {
-        nothing @ Apply::Nothing { .. } => {
-            // A strict subset of zero actions is satisfied by doing
-            // nothing; "authorizes no requests" is the honest claim — a
-            // plan can be empty for reasons besides freshness, and the
-            // plan's own skipped/unknown reporting says which.
+        Apply::Submitted(submitted) => submitted,
+        // a strict subset of zero actions is satisfied by doing nothing: a
+        // plan can be empty for reasons besides freshness, which its own
+        // skipped and unknown reporting says
+        nothing => {
+            let (spent, remaining) = match &nothing {
+                Apply::Spent {
+                    spent,
+                    remaining_requests,
+                    ..
+                } => (spent.as_slice(), *remaining_requests),
+                _ => (&[][..], None),
+            };
+            let offers = onward(spent, remaining, false);
             if json {
                 let nothing = Offered {
                     answer: nothing,
-                    offers: onward(&[], None, false),
+                    offers,
                     next: None,
                 };
                 let document = serde_json::to_value(at(nothing, &plan))?;
                 return Ok(Applied::nothing(Some(document)));
             }
-            print!(
-                "{}",
-                render_nothing_to_do(&plan, acquisition_store::now(), true)
+            let said = acquisition_verbs::words::unsubmitted_said(
+                &nothing,
+                &plan,
+                acquisition_store::now(),
+                &wait_hint(&offers),
+                offers.line(|way| matches!(way, Way::RefreshPlan { .. })),
             );
+            println!("{}", said.unwrap_or_default());
             return Ok(Applied::nothing(None));
         }
-        spent @ Apply::Spent { .. } => {
-            if let Apply::Spent {
-                note,
-                spent: requests,
-                remaining_requests,
-                ..
-            } = &spent
-            {
-                let offers = onward(requests, *remaining_requests, false);
-                if json {
-                    let spent = Offered {
-                        answer: &spent,
-                        offers,
-                        next: None,
-                    };
-                    let document = serde_json::to_value(at(spent, &plan))?;
-                    return Ok(Applied::nothing(Some(document)));
-                }
-                println!("{note}{}", wait_hint(&offers));
-                if let Some(line) = remaining_line(*remaining_requests, &plan, &offers) {
-                    println!("{line}");
-                }
-            }
-            return Ok(Applied::nothing(None));
-        }
-        Apply::Submitted(submitted) => submitted,
     };
     let Some(mut client) = slot else {
         bail!("the apply was submitted on no connection this command holds");
@@ -908,7 +934,7 @@ async fn apply_round(
             document: Some(document),
             submitted: true,
             succeeded,
-            next: next?,
+            next,
         });
     }
     // The job's report on the stream `acq result` prints it on: stdout
@@ -947,7 +973,7 @@ async fn apply_round(
         document: None,
         submitted: true,
         succeeded,
-        next: next?,
+        next,
     })
 }
 

@@ -110,9 +110,16 @@ impl Refreshes {
         if self.own.as_ref().is_some_and(Round::open) {
             return Ok(());
         }
-        self.own = Some(self.opened.account.round(realm, league).await?);
-        self.found.retain(Round::open);
+        let round = self.opened.account.round(realm, league).await?;
+        self.show(round);
         Ok(())
+    }
+
+    /// `round` shown as this window's own, in place of the one before it,
+    /// and the refreshes that are over cleared.
+    pub fn show(&mut self, round: Round) {
+        self.own = Some(round);
+        self.found.retain(Round::open);
     }
 
     /// One reading: each open refresh read ([`Round::read`]), and a look

@@ -441,7 +441,7 @@ Options:
           Cut the plan to its first N requests where it is compiled, and say how many it left out: a plan is in one order, likeliest changed first (the listings, then what a newer listing disputes, then what was never fetched, then the oldest fetch). With a bare --plan, a bare --apply, or a selection; refused beside a plan file, whose budget was given where it was compiled. The next step a budgeted plan prints carries it
 
       --to-end
-          With a bare --apply: go on to the end. As each apply lands, the league is planned again and what is new in that plan applied, such as a map or unique tab's pages, until a plan holds nothing this command has not sent. It sends each request once, so what goes stale while it runs waits for the next refresh. It stops before that where an apply does not succeed, or sends nothing because another job holds its requests, and its exit is the last apply's. With --json, one document at the end: `rounds`, each apply's own, and `total`, how many. Refused beside a plan file, a selection or --max-requests
+          With a bare --apply: go on to the end. As each apply lands, the league is planned again and what is new in that plan applied, such as a map or unique tab's pages, until a plan holds nothing this command has not sent. It sends each request once, so what goes stale while it runs waits for the next refresh. It stops before that where an apply does not succeed, or sends nothing because another job holds its requests, and its exit is the last apply's. With --json, one document at the end: `rounds`, each apply's own, and `total`, how many; where a fault ended it after a round had run, the failure's `error` and `kind` stand beside them. Refused beside a plan file, a selection or --max-requests
 
       --league <LEAGUE>
           The league. Without it, the only one the sync policy names; --tabs and --characters take first the one the store holds all they name in, and where the policy names none, the only one the store holds. Over several, it is refused as `acq tabs` is. With `--plan=FILE` or `--apply=FILE`, the plan's own league governs; giving --league too asserts they agree
@@ -470,7 +470,7 @@ Usage: acq policy [OPTIONS] [COMMAND]
 Commands:
   show   Print the policy in words with its revision (the default): each league it names, which tabs and characters, and the age past which they are fetched again. Then its stored value, and each realm's leagues on disk with whether the policy names them, ten a realm
   set    Write the policy: inline JSON, `-` to read stdin, or `@<path>` to read a file. Validated before it is stored — a typo'd field or an unknown version is refused, never half-honored. Each realm the value names replaces that realm's policy, every league of it; a realm it does not name stays as stored, and a realm named with no leagues (`"poe2":{"leagues":{}}`) is removed. `acq policy keep` adds a league, all of it; to add part of one, read the policy with `acq policy show` and write its realm back with the league added. `--replace` writes the whole policy instead. Prints the policy now stored in words
-  keep   Add one league to the policy, all of it: every tab (poe2 has none) and every character, those that come later included, each fetched again once a day old. The other leagues stay as they are. A league the policy names already stays as it is too, even where it keeps less: nothing is written, and the answer says so. Prints the policy now stored in words; `acq refresh --apply --to-end` then fetches it
+  keep   Add one league to the policy, all of it: every tab (poe2 has none) and every character, those that come later included, each fetched again once a day old. The other leagues stay as they are. A league the policy names already stays as it is too, even where it keeps less: nothing is written, and the answer says so. Prints the policy now stored in words; `acq refresh --apply --to-end --realm <realm> --league <league>`, naming the league kept, then fetches it
   clear  Remove the policy: the account is then as one that never wrote one. Prints what it removed and the command that puts it back. A clear takes a revision too, so the next write's revision continues from it
   help   Print this message or the help of the given subcommand(s)
 
@@ -524,7 +524,7 @@ A league entry names tabs, characters or both. Nothing is fetched by setting a p
 ## `acq policy keep`
 
 ```text
-Add one league to the policy, all of it: every tab (poe2 has none) and every character, those that come later included, each fetched again once a day old. The other leagues stay as they are. A league the policy names already stays as it is too, even where it keeps less: nothing is written, and the answer says so. Prints the policy now stored in words; `acq refresh --apply --to-end` then fetches it
+Add one league to the policy, all of it: every tab (poe2 has none) and every character, those that come later included, each fetched again once a day old. The other leagues stay as they are. A league the policy names already stays as it is too, even where it keeps less: nothing is written, and the answer says so. Prints the policy now stored in words; `acq refresh --apply --to-end --realm <realm> --league <league>`, naming the league kept, then fetches it
 
 Usage: acq policy keep [OPTIONS] --realm <REALM> --league <LEAGUE>
 

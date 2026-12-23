@@ -25,7 +25,7 @@ use acquisition_store::bound::bounded;
 use acquisition_store::{Store, TabRow};
 
 use crate::jobs::{ChildTally, JobResult, Progress, said};
-use crate::refresh::{PlanSpans, StoreChanges, Submitted, spent_phrase};
+use crate::refresh::{Apply, PlanSpans, StoreChanges, Submitted, spent_phrase};
 
 /// `xbox/` before a league in a message; nothing for pc, as on the wire.
 pub fn realm_prefix(realm: Realm) -> String {
@@ -416,6 +416,33 @@ fn summarize_skipped_tabs(plan: &RefreshPlan, audit: bool, reasons: Option<&str>
 }
 
 // ---- before the wait --------------------------------------------------------
+
+/// Why `applied`, an apply of `plan`, submitted nothing: a spent plan's
+/// note, `hint` after it (the caller's way to wait for the job it names),
+/// then what is left as [`remaining_said`] says it with `command`; an
+/// empty plan's words. None for one that submitted.
+pub fn unsubmitted_said(
+    applied: &Apply,
+    plan: &RefreshPlan,
+    now: i64,
+    hint: &str,
+    command: Option<&str>,
+) -> Option<String> {
+    let said = match applied {
+        Apply::Submitted(_) => return None,
+        Apply::Nothing { .. } => render_nothing_to_do(plan, now, true),
+        Apply::Spent {
+            note,
+            remaining_requests,
+            ..
+        } => {
+            let left = remaining_said(*remaining_requests, plan, command);
+            let left = left.map(|left| format!("\n{left}")).unwrap_or_default();
+            format!("{note}{hint}{left}")
+        }
+    };
+    Some(said.trim_end().to_string())
+}
 
 /// What a plan with no actions says, the facts line under its first
 /// line where `facts` (every path but the audit view, whose header says

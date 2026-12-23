@@ -313,8 +313,9 @@ summary.")]
         /// before that where an apply does not succeed, or sends nothing
         /// because another job holds its requests, and its exit is the last
         /// apply's. With --json, one document at the end: `rounds`, each
-        /// apply's own, and `total`, how many. Refused beside a plan file,
-        /// a selection or --max-requests.
+        /// apply's own, and `total`, how many; where a fault ended it after
+        /// a round had run, the failure's `error` and `kind` stand beside
+        /// them. Refused beside a plan file, a selection or --max-requests.
         // the modes named too: one that conflicts with `--apply` would
         // otherwise excuse the want of it
         #[arg(long, requires = "apply",
@@ -991,7 +992,8 @@ A league entry names tabs, characters or both. Nothing is fetched by setting a p
     /// again once a day old. The other leagues stay as they are. A league
     /// the policy names already stays as it is too, even where it keeps
     /// less: nothing is written, and the answer says so. Prints the policy
-    /// now stored in words; `acq refresh --apply --to-end` then fetches it.
+    /// now stored in words; `acq refresh --apply --to-end --realm <realm>
+    /// --league <league>`, naming the league kept, then fetches it.
     Keep {
         /// pc, xbox, sony, or poe2.
         #[arg(long, value_parser = acquisition_verbs::realm)]
