@@ -123,7 +123,8 @@ refresh a click, its progress and its end said under the bar in the
 terminal's words, with Stop to cancel it. A click starts a refresh, and
 the daemon where none runs, as `acq` does. If the daemon stops with a
 refresh unfinished, the window says so within seconds and its button is
-Update again: a click starts a daemon, which goes on with that refresh.
+Update again: a click with anything left to fetch starts a daemon, which
+goes on with that refresh.
 
 Its Sign in button is `acq auth`: it asks your system to open GGG's
 login page in your own browser, shows the link in case no page appears,
