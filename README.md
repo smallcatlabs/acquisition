@@ -312,13 +312,14 @@ else every known account's.
   `--league` or `--realm`, a verb that answers for one league takes the
   only one your sync policy names, or where it names none, the only one
   the store holds; `characters` and `character` take a realm alone, by
-  the same rule. So a league you hold that your policy does not name is
-  read by naming it, and its realm where that is not the policy's, and
-  right after you point the policy at a new league, `tabs` answers for
-  that one, with nothing fetched yet. What you name narrows it: `stash
-  <id>`, `character <name>`, `refresh --tabs` and `price show` go where
-  the store holds that tab, character or item, whatever the policy
-  names. Over several, the verb is refused and nothing is read or sent;
+  the same rule. A refresh of the policy itself, `refresh` with nothing
+  chosen, needs a policy: the store's league does not stand in for one.
+  So a league you hold that your policy does not name is read by naming
+  its realm and its league, and right after you point the policy at a
+  new league, `tabs` answers for that one, with nothing fetched yet.
+  What you name narrows it: `stash <id>`, `character <name>`, `refresh
+  --tabs` and `price show` go where the store holds that tab, character
+  or item, whatever the policy names. Over several, the verb is refused and nothing is read or sent;
   where naming a league or a realm settles it, the refusal gives a
   command for each of the first ten. A saved plan carries its own.
   `store characters` lists every league, and `acq leagues` yours.
