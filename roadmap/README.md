@@ -15,12 +15,12 @@ agent-friendly and agent-forward.
 
 ## Next
 
-- #639
 - #640
 - #641
 - #643
 - #644
 - #645
+- #654
 - #518
 - #519
 - #521
