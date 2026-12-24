@@ -2614,12 +2614,17 @@ fn installed(name: &str) -> bool {
     place(&this, &exe);
     place(&built, &installation.0.join(ACQD));
     // the harness's spawner of a workspace binary, which applies the one
-    // isolation list (C122), its temp directory in a scratch of the
-    // temp's, where a daemon's socket path fits; the run's own session
-    // applies it again, under a scratch of its own, and keeps the golden
-    // switch, which the list removes from a child and this run hands on
+    // isolation list (C122); the run's own session applies it again,
+    // under a scratch of its own, and keeps the golden switch, which the
+    // list removes from a child and this run hands on. The run is a test
+    // process, whose scratch sits under its temp directory: it is handed
+    // this process's own, since a scratch nested in this one's puts a
+    // daemon's socket path past its cap under macOS's temp directory
     let scratch = harness::scratch("install");
     let mut run = harness::daemon_command(&exe, &scratch.0);
+    for key in harness::TEMP_VARS {
+        run.env(key, harness::original_temp_dir());
+    }
     if let Some(update) = std::env::var_os("ACQ_UPDATE_FIXTURES") {
         run.env("ACQ_UPDATE_FIXTURES", update);
     }
