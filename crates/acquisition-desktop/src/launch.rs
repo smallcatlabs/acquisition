@@ -64,13 +64,10 @@ pub const GRACE: Duration = Duration::from_secs(2);
 #[derive(Clone)]
 pub struct Presence(watch::Sender<Seen>);
 
-#[derive(Clone, Copy, Default, PartialEq)]
+#[derive(Clone, Copy, Default)]
 struct Seen {
     loads: u64,
     leaves: u64,
-    /// The page's document fetched (`GET /`): counted for the grace's
-    /// clock alone.
-    fetches: u64,
 }
 
 impl Seen {
@@ -93,7 +90,7 @@ impl Presence {
     /// The page's document was fetched: no page is counted, and the
     /// grace starts again.
     pub fn fetched(&self) {
-        self.0.send_modify(|seen| seen.fetches += 1);
+        self.0.send_modify(|_| ());
     }
 
     /// A page has said it is leaving.
@@ -106,19 +103,12 @@ impl Presence {
     async fn gone(&self) {
         let mut seen = self.0.subscribe();
         loop {
-            let now = *seen.borrow_and_update();
-            if now.gone() {
-                tokio::select! {
-                    _ = tokio::time::sleep(GRACE) => {
-                        if *seen.borrow() == now {
-                            return;
-                        }
-                    }
-                    _ = seen.changed() => {}
-                }
-            } else if seen.changed().await.is_err() {
-                // no sender is left to say the page left
-                std::future::pending::<()>().await;
+            // `self` is the sender, so a change is never an error
+            let gone = seen.borrow_and_update().gone();
+            if !gone {
+                let _ = seen.changed().await;
+            } else if tokio::time::timeout(GRACE, seen.changed()).await.is_err() {
+                return;
             }
         }
     }
@@ -195,21 +185,14 @@ pub async fn serve(app: Guarded, url: &str, opener: Opener, presence: Presence) 
         }
         Opener::App(browser) => {
             let profile = Profile::make()?;
-            let spawned = tokio::process::Command::new(&browser)
+            let mut child = tokio::process::Command::new(&browser)
                 .args(window_args(url, &profile.0))
                 .stdin(Stdio::null())
                 .stdout(Stdio::null())
                 .stderr(Stdio::null())
                 .kill_on_drop(true)
                 .spawn()
-                .with_context(|| format!("starting the browser {}", browser.display()));
-            let mut child = match spawned {
-                Ok(child) => child,
-                Err(e) => {
-                    profile.remove();
-                    return Err(e);
-                }
-            };
+                .with_context(|| format!("starting the browser {}", browser.display()))?;
             say("(the window opens in its browser: closing it, or Ctrl-C here, ends the program)");
             // how the browser ended: `None` where the program ended it, at
             // Ctrl-C or once its page had gone
@@ -225,9 +208,8 @@ pub async fn serve(app: Guarded, url: &str, opener: Opener, presence: Presence) 
                 }
                 let _ = tell.send(exited);
             };
-            let served = app.serve(ended).await;
-            profile.remove();
-            served?;
+            // the browser has ended once this returns, before the profile drops
+            app.serve(ended).await?;
             match told.await {
                 Ok(Some(Ok(status))) if !status.success() => bail!(
                     "the browser {} exited {}, so its window may never have opened: name another \
@@ -306,7 +288,7 @@ fn window_args(url: &str, profile: &Path) -> Vec<String> {
 }
 
 /// A browser profile made for one launch, under the system's temporary
-/// folder.
+/// folder, and removed as it is dropped.
 struct Profile(PathBuf);
 
 impl Profile {
@@ -318,12 +300,14 @@ impl Profile {
             .with_context(|| format!("making the window's browser profile {}", dir.display()))?;
         Ok(Profile(dir))
     }
+}
 
+impl Drop for Profile {
     /// Remove the profile. A browser's helper processes can hold its
     /// files a moment after the browser itself has exited (Windows keeps
     /// a held file), so a failed removal is tried again for a few
     /// seconds, then said on stderr.
-    fn remove(self) {
+    fn drop(&mut self) {
         let mut last = None;
         for _ in 0..50 {
             match std::fs::remove_dir_all(&self.0) {

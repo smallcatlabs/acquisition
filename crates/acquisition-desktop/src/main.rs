@@ -493,16 +493,7 @@ fn fragment(address: &str) -> String {
     if address.is_empty() {
         return String::new();
     }
-    let mut out = String::from("#");
-    for b in address.bytes() {
-        match b {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
-                out.push(char::from(b))
-            }
-            b => out.push_str(&format!("%{b:02X}")),
-        }
-    }
-    out
+    format!("#{}", acquisition_search::trade::percent_encoded(address))
 }
 
 async fn home(State(desk): State<Desk>) -> Response {
@@ -542,18 +533,10 @@ async fn ask(State(desk): State<Desk>, body: Bytes) -> Response {
         Ok(Ok(None)) => StatusCode::NO_CONTENT.into_response(),
         Ok(Ok(Some(document))) => match serde_json::to_vec(&document) {
             Ok(json) => ([(header::CONTENT_TYPE, "application/json")], json).into_response(),
-            Err(e) => failed(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "unwritten",
-                &e.to_string(),
-            ),
+            Err(e) => fault("unwritten", &e.to_string()),
         },
-        Ok(Err(e)) => failed(StatusCode::INTERNAL_SERVER_ERROR, &e.kind(), &e.to_string()),
-        Err(e) => failed(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "broken",
-            &format!("the window broke answering the ask: {e}"),
-        ),
+        Ok(Err(e)) => fault(&e.kind(), &e.to_string()),
+        Err(e) => broke("the ask", &e),
     }
 }
 
@@ -576,18 +559,10 @@ async fn find(body: Bytes) -> Response {
     match found {
         Ok(Ok(found)) => match serde_json::to_vec(&found) {
             Ok(json) => ([(header::CONTENT_TYPE, "application/json")], json).into_response(),
-            Err(e) => failed(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "unwritten",
-                &e.to_string(),
-            ),
+            Err(e) => fault("unwritten", &e.to_string()),
         },
-        Ok(Err(e)) => failed(StatusCode::INTERNAL_SERVER_ERROR, "broken", &e.to_string()),
-        Err(e) => failed(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "broken",
-            &format!("the window broke answering the finder: {e}"),
-        ),
+        Ok(Err(e)) => fault("broken", &e.to_string()),
+        Err(e) => broke("the finder", &e),
     }
 }
 
@@ -610,14 +585,14 @@ async fn bye(State(desk): State<Desk>) -> StatusCode {
 /// request's is dropped where its page goes or its connection falls, and a
 /// login started, or an account signed in, and not recorded would be
 /// neither the daemon's nor the window's to say.
-async fn whole(work: impl Future<Output = Response> + Send + 'static) -> Response {
-    tokio::spawn(work).await.unwrap_or_else(|e| {
-        failed(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "broken",
-            &format!("the window broke answering the bar: {e}"),
-        )
-    })
+async fn whole(work: impl Future<Output = serde_json::Value> + Send + 'static) -> Response {
+    match tokio::spawn(work).await {
+        Ok(said) => {
+            let json = [(header::CONTENT_TYPE, "application/json")];
+            (json, said.to_string()).into_response()
+        }
+        Err(e) => broke("the bar", &e),
+    }
 }
 
 /// `POST /login`, a click on Sign in (C232: `acq auth`): a login started,
@@ -647,12 +622,7 @@ async fn login(State(desk): State<Desk>) -> Response {
 /// Answered as submitted, with no reading.
 async fn update(State(desk): State<Desk>, body: Bytes) -> Response {
     let Some(address) = field(&body, "address").and_then(|v| v.as_str().map(str::to_string)) else {
-        return failed(
-            StatusCode::BAD_REQUEST,
-            "not_a_click",
-            "the page sent something that is no click on Update: it carries the window's address \
-             alone",
-        );
+        return no_click("Update", "the window's address");
     };
     whole(async move {
         let mut bar = desk.bar.lock().await;
@@ -768,11 +738,9 @@ impl acquisition_verbs::refusal::Surface for Receipt {
 /// Update was refused for.
 async fn keep(State(desk): State<Desk>, body: Bytes) -> Response {
     let Some((league, revision)) = picked(&body) else {
-        return failed(
-            StatusCode::BAD_REQUEST,
-            "not_a_click",
-            "the page sent something that is no click on a league: it carries the league, its \
-             realm and the revision it was offered at alone",
+        return no_click(
+            "a league",
+            "the league, its realm and the revision it was offered at",
         );
     };
     whole(async move {
@@ -810,8 +778,10 @@ async fn keep(State(desk): State<Desk>, body: Bytes) -> Response {
         bar.stands = stands;
         let stand = (league.realm.as_str(), league.name.as_str());
         bar.updated(stood, Ok(stand)).await;
-        let more = [("kept", receipt), ("league", serde_json::json!(league))];
-        answered_with(&desk, &bar, more).await
+        let mut said = answered(&desk, &bar).await;
+        said["kept"] = receipt;
+        said["league"] = serde_json::json!(league);
+        said
     })
     .await
 }
@@ -823,11 +793,7 @@ async fn keep(State(desk): State<Desk>, body: Bytes) -> Response {
 /// nothing is cancelled ([`Refreshes::stop`]).
 async fn stop(State(desk): State<Desk>, body: Bytes) -> Response {
     let Some(job) = field(&body, "job_id").and_then(|v| v.as_u64()) else {
-        return failed(
-            StatusCode::BAD_REQUEST,
-            "not_a_click",
-            "the page sent something that is no click on Stop: it carries the job's number alone",
-        );
+        return no_click("Stop", "the job's number");
     };
     whole(async move {
         let mut bar = desk.bar.lock().await;
@@ -853,12 +819,7 @@ async fn stop(State(desk): State<Desk>, body: Bytes) -> Response {
 /// more, and nothing is contacted ([`Refreshes::dismiss`]).
 async fn dismiss(State(desk): State<Desk>, body: Bytes) -> Response {
     let Some(job) = field(&body, "job_id").and_then(|v| v.as_u64()) else {
-        return failed(
-            StatusCode::BAD_REQUEST,
-            "not_a_click",
-            "the page sent something that is no click on Dismiss: it carries the job's number \
-             alone",
-        );
+        return no_click("Dismiss", "the job's number");
     };
     whole(async move {
         let mut bar = desk.bar.lock().await;
@@ -935,16 +896,7 @@ impl Bar {
 /// so the page asks and that ask's refusal says why; absent where an ask
 /// holds the window, whose own answer carries one, and where no account
 /// stands.
-async fn answered(desk: &Desk, bar: &Bar) -> Response {
-    answered_with(desk, bar, []).await
-}
-
-/// [`answered`], with what one click alone is answered beside it.
-async fn answered_with<const N: usize>(
-    desk: &Desk,
-    bar: &Bar,
-    more: [(&str, serde_json::Value); N],
-) -> Response {
+async fn answered(desk: &Desk, bar: &Bar) -> serde_json::Value {
     let stood = desk.stood.get();
     let mut said = match stood {
         Some(stood) => {
@@ -978,9 +930,6 @@ async fn answered_with<const N: usize>(
     if let Some(stands) = &bar.stands {
         said["stands"] = stands.as_str().into();
     }
-    for (key, value) in more {
-        said[key] = value;
-    }
     if stood.is_none()
         && !bar.login.pending()
         && let Some(why) = bar.nobody_words()
@@ -1004,14 +953,30 @@ async fn answered_with<const N: usize>(
     if let Some(basis) = basis {
         said["basis"] = serde_json::json!(basis);
     }
-    let json = [(header::CONTENT_TYPE, "application/json")];
-    (json, said.to_string()).into_response()
+    said
 }
 
 /// A failed ask's answer: its kind and its words as JSON.
 fn failed(status: StatusCode, kind: &str, words: &str) -> Response {
     let body = serde_json::json!({ "kind": kind, "words": words }).to_string();
     (status, [(header::CONTENT_TYPE, "application/json")], body).into_response()
+}
+
+/// A failure that is the program's.
+fn fault(kind: &str, words: &str) -> Response {
+    failed(StatusCode::INTERNAL_SERVER_ERROR, kind, words)
+}
+
+/// What answered `what` panicked.
+fn broke(what: &str, e: &tokio::task::JoinError) -> Response {
+    fault("broken", &format!("the window broke answering {what}: {e}"))
+}
+
+/// A body that is no click on `on`, which `carries` one thing alone.
+fn no_click(on: &str, carries: &str) -> Response {
+    let words =
+        format!("the page sent something that is no click on {on}: it carries {carries} alone");
+    failed(StatusCode::BAD_REQUEST, "not_a_click", &words)
 }
 
 #[cfg(test)]

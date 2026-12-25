@@ -46,39 +46,18 @@
 /// resolves under the token.
 pub const PAGE: &str = include_str!("page/index.html");
 
+const CSS: &str = "text/css; charset=utf-8";
+const JS: &str = "text/javascript; charset=utf-8";
+
 /// Each file the page names: its name under `assets/`, its type and its
 /// text.
 const FILES: &[(&str, &str, &str)] = &[
-    (
-        "page.css",
-        "text/css; charset=utf-8",
-        include_str!("page/page.css"),
-    ),
-    (
-        "draw.js",
-        "text/javascript; charset=utf-8",
-        include_str!("page/draw.js"),
-    ),
-    (
-        "ask.js",
-        "text/javascript; charset=utf-8",
-        include_str!("page/ask.js"),
-    ),
-    (
-        "find.js",
-        "text/javascript; charset=utf-8",
-        include_str!("page/find.js"),
-    ),
-    (
-        "listen.js",
-        "text/javascript; charset=utf-8",
-        include_str!("page/listen.js"),
-    ),
-    (
-        "update.js",
-        "text/javascript; charset=utf-8",
-        include_str!("page/update.js"),
-    ),
+    ("page.css", CSS, include_str!("page/page.css")),
+    ("draw.js", JS, include_str!("page/draw.js")),
+    ("ask.js", JS, include_str!("page/ask.js")),
+    ("find.js", JS, include_str!("page/find.js")),
+    ("listen.js", JS, include_str!("page/listen.js")),
+    ("update.js", JS, include_str!("page/update.js")),
 ];
 
 /// The file `name`, with its type; none for a name the page has not.

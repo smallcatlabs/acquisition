@@ -455,9 +455,10 @@ pub fn link(decoded: &Decoded, realm: &str) -> Result<String, String> {
     })
 }
 
-/// A league as a path segment: each byte of its UTF-8 that is no letter,
-/// digit or `-._~` written `%XX`, which [`percent_decoded`] reads back.
-fn percent_encoded(s: &str) -> String {
+/// `s` as a part of a URL (a league's path segment, a window's fragment):
+/// each byte of its UTF-8 that is no letter, digit or `-._~` written `%XX`,
+/// which `percent_decoded` reads back.
+pub fn percent_encoded(s: &str) -> String {
     s.bytes()
         .map(|b| match b {
             b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
