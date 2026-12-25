@@ -7,12 +7,11 @@
 //! # Rulings held here
 //!
 //! - **C18** (state keyed by policy name, from headers): a lane is the key
-//!   its policy's sends share ([`policy_state_key`]), per account where
-//!   every rule of the policy is `Account`'s; a route sends on a lane of
-//!   its own, its endpoint key, until a report names its policy. A lane
-//!   whose policy mixes scopes holds a count for each account's `Account`
-//!   rules and one for the rest ([`Limiter::counted_on`]), as GGG counts
-//!   them (N37), and C219 holds of each.
+//!   its policy's sends share ([`policy_state_key`]); a route sends on a
+//!   lane of its own, its endpoint key, until a report names its policy. A
+//!   lane whose policy mixes scopes holds a count for each account's
+//!   `Account` rules and one for the rest ([`Limiter::counted_on`]), as GGG
+//!   counts them (N37), and C219 holds of each.
 //! - **C19** (paced as counted; retired to C219, a lane's count, its rule
 //!   and reason this bullet): a counted send whose answer carries no
 //!   usable policy headers is paced as if the server counted it, as a send
@@ -25,42 +24,25 @@
 //!   its exchange's end ([`Limiter::end`]).
 //! - **C219** (a lane's count): the choke point tells the limiter three
 //!   events of each send, under its lock: its handoff to the transport
-//!   ([`Limiter::hand_off`], which issues its [`SendId`]), its headers
-//!   ([`Limiter::heard`], at the instant they came) and its exchange's end
-//!   ([`Limiter::end`]: its body complete or cut, or its send dropped).
-//!   A lane holds its last report, the request it is of and when it came,
-//!   and the counted sends since: each handed off after that request.
-//!   Order is by those events, never by clock readings, so a send answered
-//!   before the next handoff is never added twice. Two routes that learn
-//!   they share a lane may each have a send the other's report leaves
-//!   out: the one over C219 names, which C222's one send per lane allows
-//!   only at that discovery. A report of an older request than the
-//!   held one's is dropped; a newer one replaces the count, up or down,
-//!   whatever its shape (N9). A window full by its report's hits plus the
-//!   sends since is full until one period and [`REPORT_MARGIN`] after its
-//!   count is dated, and from then only the unanswered count. The count is
-//!   dated when the report's headers came, and moved to the end of each
-//!   send since that ends with no usable report on its lane; the rules'
-//!   age a quote gives stays the report's. A HEAD has an id and is never
-//!   counted (N24).
+//!   ([`Limiter::hand_off`]), its headers ([`Limiter::heard`]) and its
+//!   exchange's end ([`Limiter::end`]). Order is by [`SendId`], never by
+//!   clock readings. A newer request's report replaces the count, up or
+//!   down, whatever its shape (N9). Two routes that learn they share a lane
+//!   may each have a send the other's report leaves out: the one over C219
+//!   names, which C222's one send per lane allows only at that discovery.
 //! - **C223** (a route's opening): a route is opened by the end of a HEAD
-//!   on it ([`Limiter::end`]) unless a block or a 401 answered it, and
-//!   the opened routes are a lifetime's; [`Limiter::head_due`] reads it,
-//!   and the excused routes, under the step's lock. Opening is apart from
-//!   a route's lane: a route opened unlearned is on its own lane until a
-//!   report names its policy, and a route learned by a HEAD a 401
-//!   answered stays unopened.
+//!   on it ([`Limiter::end`]), and [`Limiter::head_due`] reads it. Opening
+//!   is apart from a route's lane: a route opened unlearned is on its own
+//!   lane until a report names its policy, and a route learned by a HEAD a
+//!   401 answered stays unopened.
+//! - **C222** (a send's start): a lane is busy while a send on it is
+//!   unanswered, a HEAD's too ([`Limiter::admit`]), and no send starts
+//!   within [`SPACING`] of the last one handed off, on any lane.
 //!
-//! - **C222** (a send's start): a lane is busy while a send on a route
-//!   that is on it now is unanswered, a HEAD's too ([`Limiter::admit`]),
-//!   so a report that moves a route moves its unanswered send with it;
-//!   and no send starts within [`SPACING`] of the last one handed off,
-//!   on any lane, which [`Limiter::wait_for`] reads, so the dispatcher's
-//!   hint and every estimate see it as admission does.
-//!
-//! The limiter paces by the count and the spacing alone. What a 429 or a reported
-//! restriction asks is a closure's, the ladder's (the daemon's `ladder.rs`,
-//! C216): no hold here waits on a `Retry-After` or a `restricted` time.
+//! The limiter paces by the count and the spacing alone. What a 429 or a
+//! reported restriction asks is a closure's, the ladder's (the daemon's
+//! `ladder.rs`, C216): no hold here waits on a `Retry-After` or a
+//! `restricted` time.
 
 use super::*;
 
@@ -75,13 +57,8 @@ pub const UNREACHED_WAIT: Duration = Duration::from_secs(60);
 /// C++ app's pace, which GGG has seen for years (N26), five starts a
 /// second across every lane.
 pub const SPACING: Duration = Duration::from_millis(200);
-/// How long a send waits before it asks again where a timer is the only
-/// thing there is (C226: every other wait at a start ends when told):
-/// after its own trial's write failed, which nothing tells, and in a
-/// window full of sends not yet answered (`window_at`), whose answers
-/// come when they come. A test's reading of a lane (`ChokePoint::check`)
-/// says it too while another's trial is out. The first and the last are
-/// the daemon's ladder's and its choke point's, which read it from here.
+/// How long before asking again where nothing tells: a trial whose write
+/// failed, or a window full of unanswered sends (C226).
 pub const ASK_AGAIN: Duration = Duration::from_secs(1);
 /// The OAuth token endpoint's route: accountless (N33), and sent no HEAD
 /// first (C223, an excused route).

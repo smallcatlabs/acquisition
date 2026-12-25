@@ -11,14 +11,12 @@ use super::*;
 /// Product policy: longer server-requested pauses are contained as terminal
 /// failures rather than silently parking work for an unobserved duration.
 pub const RETRY_AFTER_CAP_SECS: u64 = 900;
-/// Operational ceiling for any policy/state window period. The largest
-/// observed period is 1,800s (N23); a full day leaves ample dynamic-policy
-/// headroom while containing values that cannot represent a useful daemon
-/// pacing decision (D8/N9).
+/// The longest window period a header may name: a day, far above the
+/// largest observed (1,800 s, N23), so a known policy never meets it while
+/// what a header can ask stays bounded (N9).
 pub const MAX_POLICY_PERIOD_SECS: u64 = 24 * 60 * 60;
-/// Operational ceiling for declared and active restriction durations. The
-/// largest observed restriction is 600s (N23); as with periods, a full day
-/// contains unexpected input without narrowing any known policy.
+/// The longest restriction, declared or active, by the same reason: the
+/// largest observed is 600 s (N23).
 pub const MAX_POLICY_RESTRICTION_SECS: u64 = 24 * 60 * 60;
 
 // ---- the header contract (N5) ---------------------------------------------
@@ -57,7 +55,7 @@ pub struct Policy {
 impl Policy {
     /// Parse one Full N5 header set. Every malformed or partial input is a
     /// value-level error: callers never receive a policy that can only pace
-    /// part of the server's counter shape (D8/N20).
+    /// part of the server's counter shape (N20).
     pub fn parse(get: impl Fn(&str) -> Option<String>) -> Result<Policy, PolicyParseError> {
         let name = required(&get, "x-rate-limit-policy")?;
         if name.trim().is_empty() {
@@ -231,7 +229,7 @@ fn parse_integer(raw: &str) -> Option<u64> {
 
 /// `Retry-After` is retry authority, not part of the Full policy grammar.
 /// Keeping this result total and separate lets a malformed policy still
-/// install the conservative hold required for a retryable 429 (D8).
+/// install the conservative hold required for a retryable 429.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RetryAfter {
     Acceptable { seconds: u64 },
@@ -281,11 +279,7 @@ impl fmt::Display for RetryAfter {
     }
 }
 
-/// What a snapshot and a reader write for a header field that is no
-/// text: the daemon's `rate_limit_snapshot` and `response_headers_snapshot`
-/// keep it, and its `retry_after_from_headers` reads it as malformed. A
-/// reader of a snapshot hears it as no text, as the answer's own readers
-/// did ([`rate_words`]).
+/// What a header snapshot keeps for a field that is no text.
 pub const UNREADABLE: &str = "<non-utf8>";
 
 pub fn parse_retry_after(get: impl Fn(&str) -> Option<String>) -> RetryAfter {
@@ -360,22 +354,15 @@ fn parse_state(header: &str, raw: &str) -> Result<Vec<WindowState>, PolicyParseE
         .collect()
 }
 
-/// A log line's words are values the daemon chose or parsed into
-/// its own types, never upstream text judged safe by its shape: the rate
-/// line a log or a refusal carries, rendered from `rate`, the daemon's
-/// `rate_limit_snapshot`, through [`Policy::parse`] and
-/// [`parse_retry_after`]. Each rule by its [`rule_label`], each window's
-/// numbers, and the `Retry-After` the parse read; never the policy's
-/// name, which a line names by the route the daemon keys it on; headers
-/// that do not parse are "unreadable rate headers" and never their text;
-/// none at all is "no rate headers". The snapshot itself, raw, stays the
-/// journal's and a job's payload (GGG's contract evidence).
+/// The words a log or a refusal says a `rate_limit_snapshot` in: rule
+/// labels, window numbers and the `Retry-After`, values the daemon chose
+/// or parsed, never upstream text judged safe by its shape. Headers that
+/// do not parse are "unreadable rate headers", never their text; the raw
+/// snapshot stays the journal's and a job's payload.
 pub fn rate_words(rate: &serde_json::Value) -> String {
     let get = |name: &str| rate.get(name).and_then(|v| v.as_str()).map(str::to_string);
-    // A field that was no text is none to the policy parser, as
-    // `Policy::from_headers` found it on the wire; `Retry-After` keeps
-    // the placeholder, which the parse reads as malformed, as
-    // `retry_after_from_headers` did.
+    // An unreadable field is missing to `Policy::parse` and malformed to
+    // `parse_retry_after`.
     let text = |name: &str| get(name).filter(|value| value != UNREADABLE);
     let has_rate = rate
         .as_object()
