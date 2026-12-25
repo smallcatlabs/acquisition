@@ -666,6 +666,13 @@ impl Item {
             .filter(move |u| u.part == Part::Body || u.part == *part)
     }
 
+    /// Whether the field of this key could not be read.
+    pub(crate) fn field_unread(&self, key: &str) -> bool {
+        self.unread_in(&Part::Field(key.to_string()))
+            .next()
+            .is_some()
+    }
+
     /// Every displayed string a phrase is tested against, row by row (the
     /// module doc): the header, each property, the item
     /// level, the requirements' row, each row of each line. Never the flavour text,

@@ -4,9 +4,11 @@
 //! `reqlevel` beside it. Every count is worked by hand from the fixture
 //! below.
 
+use std::collections::BTreeMap;
+
 use crate::common;
 
-use acquisition_search::{CLASS_TABLE_VERSION, ClassTable, Request, class};
+use acquisition_search::{CLASS_TABLE_VERSION, Request, class};
 use acquisition_store::{FactsWriter, Store};
 use common::routes::members;
 use common::*;
@@ -101,8 +103,16 @@ fn c106_the_shipped_table_is_what_the_generator_measured() {
     assert_eq!(t.version(), CLASS_TABLE_VERSION);
     assert_eq!(t.realms(), ["pc", "xbox", "sony"]);
     assert_eq!(t.names().len(), 83);
-    assert_eq!(t.rows(), 5082);
-    assert_eq!(t.shared().len(), 33);
+    let file: toml::Table = class::CLASS_TABLE_TOML.parse().unwrap();
+    let mut under: BTreeMap<&str, usize> = BTreeMap::new();
+    for class in file["class"].as_array().unwrap() {
+        for base in class["bases"].as_array().unwrap() {
+            *under.entry(base.as_str().unwrap()).or_default() += 1;
+        }
+    }
+    assert_eq!(under.values().sum::<usize>(), 5082);
+    assert_eq!(under.values().filter(|n| **n > 1).count(), 33);
+    assert!(under.iter().all(|(base, n)| t.of(base).len() == *n));
     assert!(t.source().contains("df587d90"));
     assert_eq!(t.game(), "3.30.0.6");
     // the game's own names, plural, as the clipboard prints them
@@ -137,11 +147,6 @@ fn c106_the_shipped_table_is_what_the_generator_measured() {
     // a base the export marks unreleased is one the game no longer drops,
     // and the owner holds one: it is in the table
     assert_eq!(t.of("Blade Trap"), ["Skill Gems"]);
-    // the file on disk is the one the loader reads
-    assert_eq!(
-        ClassTable::parse(class::CLASS_TABLE_TOML).unwrap().rows(),
-        t.rows()
-    );
 }
 
 /// C93: every reason the table gives, each its own undecided with its

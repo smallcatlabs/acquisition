@@ -783,11 +783,7 @@ impl Tables {
             // the name could not be read: the deriver's unread on it is
             // the reason, said once, where it was read (rules 8 and 10 of
             // the crate) — never the colour table's, which was not asked
-            if item
-                .unread_in(&Part::Field("baseType".to_string()))
-                .next()
-                .is_some()
-            {
+            if item.field_unread("baseType") {
                 return (self.brings[self.beast], colours, None);
             }
             return open(format!(

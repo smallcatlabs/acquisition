@@ -100,7 +100,7 @@
 //!   `has:class` is open, `undecided(class)` lists the item, a count by
 //!   class keeps it undecided (`eval.rs`).
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 use std::sync::LazyLock;
 
 use serde::{Deserialize, Serialize};
@@ -160,11 +160,7 @@ pub enum Captured {
 pub fn captured(item: &Item) -> Captured {
     if item.descr.as_deref() == Some(BESTIARY_LINE) {
         Captured::Yes
-    } else if item
-        .unread_in(&Part::Field("descrText".to_string()))
-        .next()
-        .is_some()
-    {
+    } else if item.field_unread("descrText") {
         Captured::Unread
     } else {
         Captured::No
@@ -288,17 +284,11 @@ static TABLE: LazyLock<Result<ClassTable, ClassTableError>> =
     LazyLock::new(|| ClassTable::parse(CLASS_TABLE_TOML));
 
 /// The class names as a closed set the binder can hold (`bind::Kind`):
-/// leaked once from the shipped table, empty when it does not load.
-static NAMES: LazyLock<&'static [&'static str]> = LazyLock::new(|| match &*TABLE {
-    Ok(table) => Box::leak(
-        table
-            .names
-            .iter()
-            .map(|name| &*Box::leak(name.clone().into_boxed_str()))
-            .collect::<Vec<&'static str>>()
-            .into_boxed_slice(),
-    ),
-    Err(_) => &[],
+/// empty when the table does not load.
+static NAMES: LazyLock<Vec<&'static str>> = LazyLock::new(|| {
+    table()
+        .map(|table| table.names.iter().map(String::as_str).collect())
+        .unwrap_or_default()
 });
 
 /// The shipped table, parsed and checked once.
@@ -394,11 +384,6 @@ impl ClassTable {
         &self.names
     }
 
-    /// How many bases the table lists, a base under two classes twice.
-    pub fn rows(&self) -> usize {
-        self.by_base.values().map(Vec::len).sum()
-    }
-
     /// The classes a base is listed under: none, one, or — where the
     /// source lists it so — several.
     pub fn of(&self, base: &str) -> Vec<&str> {
@@ -406,20 +391,6 @@ impl ClassTable {
             .get(base)
             .map(|under| under.iter().map(|at| self.names[*at].as_str()).collect())
             .unwrap_or_default()
-    }
-
-    /// Every base listed under more than one class, each with its classes.
-    pub fn shared(&self) -> BTreeMap<&str, Vec<&str>> {
-        self.by_base
-            .iter()
-            .filter(|(_, under)| under.len() > 1)
-            .map(|(base, under)| {
-                (
-                    base.as_str(),
-                    under.iter().map(|at| self.names[*at].as_str()).collect(),
-                )
-            })
-            .collect()
     }
 
     /// What `--describe class` says of the table: what it is and where it
@@ -488,8 +459,7 @@ impl ClassTable {
             );
         }
         let Some(base) = &item.base else {
-            let base_key = Part::Field("baseType".to_string());
-            return if item.unread_in(&base_key).next().is_some() {
+            return if item.field_unread("baseType") {
                 Classed::BaseUnread
             } else {
                 open(
@@ -528,13 +498,9 @@ impl ClassTable {
                     why: Unread::new(Part::Class(ClassGap::Several), problem),
                 };
                 let Some(frame) = item.frame.as_deref() else {
-                    let frame_unread = item
-                        .unread_in(&Part::Field("frameTypeId".to_string()))
-                        .next()
-                        .is_some();
                     // the frame decides and could not be read: the deriver's
                     // unread on it is the reason, said once
-                    return if frame_unread {
+                    return if item.field_unread("frameTypeId") {
                         Classed::FrameUnread { candidates }
                     } else {
                         among(
@@ -684,22 +650,12 @@ pub enum ClassGap {
 }
 
 impl ClassGap {
-    /// Whether the reason is a body fact absent, so a fresh body may
-    /// settle it: no base type. The rest are the table's.
-    pub fn from_body(self) -> bool {
-        match self {
-            ClassGap::NoBase => true,
-            ClassGap::NotInTable | ClassGap::Several | ClassGap::NoTableForRealm => false,
-        }
-    }
-
-    /// The hint on the reason: a fresh body's where it may settle it, the
-    /// table's otherwise (C93: a hint, never a guarantee).
+    /// The hint on the reason (C93): an absent base is a body fact a fresh
+    /// body may settle; the rest are the table's.
     pub fn hint(self) -> &'static str {
-        if self.from_body() {
-            crate::eval::UNREAD_HINT
-        } else {
-            CLASS_HINT
+        match self {
+            ClassGap::NoBase => crate::eval::UNREAD_HINT,
+            ClassGap::NotInTable | ClassGap::Several | ClassGap::NoTableForRealm => CLASS_HINT,
         }
     }
 
@@ -865,7 +821,5 @@ mod tests {
         let two = "[[class]]\nname = \"Rings\"\nbases = [\"Energy Blade\"]\n[[class]]\nname = \"Wands\"\nbases = [\"Energy Blade\"]\n";
         let t = ClassTable::parse(&text(two)).unwrap();
         assert_eq!(t.of("Energy Blade"), ["Rings", "Wands"]);
-        assert_eq!(t.shared().len(), 1);
-        assert_eq!(t.rows(), 2);
     }
 }
