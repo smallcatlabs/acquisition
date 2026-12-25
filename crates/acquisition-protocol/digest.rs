@@ -69,13 +69,10 @@ const KINDS: &[&str] = &["rs", "toml", "lock", "sql", "json", "txt"];
 /// Every file of a listed kind under `path` (itself, if it is one).
 fn collect(path: &Path, out: &mut Vec<PathBuf>) {
     if path.is_dir() {
-        let mut entries: Vec<PathBuf> = std::fs::read_dir(path)
-            .unwrap_or_else(|e| panic!("{}: {e}", path.display()))
-            .map(|e| e.expect("dir entry").path())
-            .collect();
-        entries.sort();
+        let entries =
+            std::fs::read_dir(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
         for entry in entries {
-            collect(&entry, out);
+            collect(&entry.expect("dir entry").path(), out);
         }
     } else if path.is_file() {
         let name = path.file_name().and_then(|n| n.to_str()).unwrap_or_default();

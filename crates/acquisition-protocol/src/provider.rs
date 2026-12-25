@@ -46,29 +46,25 @@ pub const RELEASED: bool = option_env!("ACQ_RELEASE_BUILD").is_some();
 /// True when this process (daemon or CLI) is in real-GGG mode:
 /// `ACQ_PROVIDER=ggg`, or the knob unset in a released build.
 pub fn ggg_mode() -> bool {
-    real(std::env::var(KNOB).ok().as_deref(), RELEASED)
+    wanted() == GGG
 }
 
-/// [`ggg_mode`] of a knob's value in a build: the mock where it is
+/// The provider a knob's value names in a build: the mock where it is
 /// named, the real API where any other word is (only `ggg` passes
 /// [`check_environment`]), and the build's default where none is.
-fn real(knob: Option<&str>, released: bool) -> bool {
+fn named(knob: Option<&str>, released: bool) -> &'static str {
     match knob {
-        Some(word) => word != MOCK,
-        None => released,
+        Some(MOCK) => MOCK,
+        None if !released => MOCK,
+        _ => GGG,
     }
-}
-
-/// The provider a build wants when the knob names none.
-fn default_provider(released: bool) -> &'static str {
-    if released { GGG } else { MOCK }
 }
 
 /// The provider this process wants a daemon to serve: the one
 /// `ACQ_PROVIDER` names, else the build's default. What the client
 /// compares the daemon's `hello` against.
 pub fn wanted() -> &'static str {
-    if ggg_mode() { GGG } else { MOCK }
+    named(std::env::var(KNOB).ok().as_deref(), RELEASED)
 }
 
 /// The refusal every binary makes at start (C88), before it reads the
@@ -88,7 +84,7 @@ pub fn check_environment() -> Result<(), String> {
         Ok(v) if v == MOCK || v == GGG => Ok(()),
         Ok(v) => Err(format!(
             "{KNOB}={v:?} names no provider: {MOCK} or {GGG} (unset is {})",
-            default_provider(RELEASED)
+            named(None, RELEASED)
         )),
         Err(e) => Err(format!("{KNOB} is unreadable: {e}")),
     }
@@ -107,12 +103,12 @@ mod tests {
     /// naming the remedy.
     #[test]
     fn c88_the_build_decides_the_default_either_is_named_and_the_old_knob_is_refused() {
-        assert!(real(None, true) && !real(None, false));
+        assert_eq!(named(None, true), GGG);
+        assert_eq!(named(None, false), MOCK);
         for released in [true, false] {
-            assert!(real(Some(GGG), released) && !real(Some(MOCK), released));
+            assert_eq!(named(Some(GGG), released), GGG);
+            assert_eq!(named(Some(MOCK), released), MOCK);
         }
-        assert_eq!(default_provider(true), GGG);
-        assert_eq!(default_provider(false), MOCK);
 
         let _env = ENV.lock().unwrap();
         // SAFETY: `ENV` is held; this is the module's only environment test.
@@ -120,7 +116,7 @@ mod tests {
             std::env::remove_var(RETIRED_KNOB);
             std::env::remove_var(KNOB);
         }
-        assert_eq!(wanted(), default_provider(RELEASED));
+        assert_eq!(wanted(), named(None, RELEASED));
         assert_eq!(ggg_mode(), RELEASED);
         assert_eq!(check_environment(), Ok(()));
         unsafe { std::env::set_var(KNOB, "mock") };

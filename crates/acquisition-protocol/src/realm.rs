@@ -83,9 +83,6 @@ pub enum Realm {
 impl Realm {
     pub const ALL: [Realm; 4] = [Realm::Pc, Realm::Xbox, Realm::Sony, Realm::Poe2];
 
-    /// The realm a job or a policy means when it names none.
-    pub const DEFAULT: Realm = Realm::Pc;
-
     pub fn parse(s: &str) -> Option<Realm> {
         Realm::ALL.into_iter().find(|r| r.as_str() == s)
     }
@@ -114,13 +111,9 @@ impl Realm {
     /// (`character-list{infix}`), so a realm's URL shape gets its own
     /// opening HEAD before its first counted send — whether it shares the pc
     /// policy is learned from headers, never assumed.
-    pub fn infix(self) -> &'static str {
-        match self {
-            Realm::Pc => "",
-            Realm::Xbox => "/xbox",
-            Realm::Sony => "/sony",
-            Realm::Poe2 => "/poe2",
-        }
+    pub fn infix(self) -> String {
+        self.segment()
+            .map_or_else(String::new, |segment| format!("/{segment}"))
     }
 
     /// The `realm` entry of a job's params. Absent means pc — the decode
@@ -128,7 +121,7 @@ impl Realm {
     /// not a realm is a structured refusal, never a guess.
     pub fn from_params(params: &Value) -> Result<Realm, String> {
         match params.get("realm") {
-            None | Some(Value::Null) => Ok(Realm::DEFAULT),
+            None | Some(Value::Null) => Ok(Realm::Pc),
             Some(Value::String(s)) => Realm::parse(s).ok_or_else(|| {
                 format!(
                     "unknown realm {s:?} (one of {})",
@@ -172,14 +165,6 @@ impl Family {
         }
     }
 
-    pub fn name(self) -> &'static str {
-        match self {
-            Family::Characters => "characters",
-            Family::Stashes => "stashes",
-            Family::Leagues => "leagues",
-        }
-    }
-
     /// The family's realm from a job's params, refused when the params
     /// name one the family does not take — so no code path can render a
     /// stash URL under `poe2`.
@@ -194,8 +179,7 @@ impl Family {
                 ));
             }
             return Err(format!(
-                "the {} endpoints do not take realm {realm} (documented: {})",
-                self.name(),
+                "the stashes endpoints do not take realm {realm} (documented: {})",
                 Realm::ALL
                     .into_iter()
                     .filter(|r| self.accepts(*r))

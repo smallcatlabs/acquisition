@@ -127,7 +127,6 @@ pub struct JobInfo {
     /// under and the store file its response lands in. `None` only for
     /// jobs that need no account (`sleep`, the mock's `fetch`) and a
     /// login's own profile fetch, made before the account's id is known.
-    #[serde(default)]
     pub account: Option<String>,
     /// What the job was submitted with, verbatim. Public: every connected
     /// client sees it, so a job's params must never carry a secret (tokens
@@ -182,29 +181,27 @@ impl JobInfo {
 /// A realm other than pc leads the label (`xbox/Standard/cur1`,
 /// `poe2/Exile`); pc is silent, as on the wire.
 pub fn target_of(kind: &str, p: &Value) -> String {
-    {
-        let s = |k: &str| p.get(k).and_then(Value::as_str);
-        // `pc` and an absent or unparseable realm all show nothing: the
-        // label is for a person, and admission already refused bad values.
-        let r = match s("realm") {
-            Some(realm) if realm != "pc" => format!("{realm}/"),
+    let s = |k: &str| p.get(k).and_then(Value::as_str);
+    // `pc` and an absent or unparseable realm all show nothing: the
+    // label is for a person, and admission already refused bad values.
+    let r = match s("realm") {
+        Some(realm) if realm != "pc" => format!("{realm}/"),
+        _ => String::new(),
+    };
+    match kind {
+        "stash" => match (s("league"), s("id"), s("sub")) {
+            (Some(l), Some(id), Some(sub)) => format!("{r}{l}/{id}/{sub}"),
+            (Some(l), Some(id), None) => format!("{r}{l}/{id}"),
             _ => String::new(),
-        };
-        match kind {
-            "stash" => match (s("league"), s("id"), s("sub")) {
-                (Some(l), Some(id), Some(sub)) => format!("{r}{l}/{id}/{sub}"),
-                (Some(l), Some(id), None) => format!("{r}{l}/{id}"),
-                _ => String::new(),
-            },
-            "stashes" => format!("{r}{}", s("league").unwrap_or("")),
-            "characters" => r.trim_end_matches('/').to_string(),
-            "character" => format!("{r}{}", s("name").unwrap_or("")),
-            "apply" => format!(
-                "plan ({} requests)",
-                p.get("jobs").and_then(Value::as_array).map_or(0, Vec::len)
-            ),
-            _ => String::new(),
-        }
+        },
+        "stashes" => format!("{r}{}", s("league").unwrap_or("")),
+        "characters" => r.trim_end_matches('/').to_string(),
+        "character" => format!("{r}{}", s("name").unwrap_or("")),
+        "apply" => format!(
+            "plan ({} requests)",
+            p.get("jobs").and_then(Value::as_array).map_or(0, Vec::len)
+        ),
+        _ => String::new(),
     }
 }
 

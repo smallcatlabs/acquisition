@@ -126,18 +126,11 @@ impl Bootstrap {
     /// `None` is any other frame — the versioned parser's business.
     pub fn read(frame: &[u8]) -> Option<Bootstrap> {
         let value: Value = serde_json::from_slice(frame).ok()?;
-        let text = |key: &str| {
-            value
-                .get(key)
-                .and_then(Value::as_str)
-                .unwrap_or(UNKNOWN)
-                .to_string()
-        };
         match value.get("req")?.as_str()? {
             "hello" => Some(Bootstrap::Hello {
-                version: text("version"),
-                contract: text("contract"),
-                world: text("world"),
+                version: text(&value, "version"),
+                contract: text(&value, "contract"),
+                world: text(&value, "world"),
             }),
             "daemon_stop" => Some(Bootstrap::DaemonStop),
             _ => None,
@@ -149,6 +142,12 @@ impl Bootstrap {
 /// carry it: a daemon of an unknown revision is reported, never mistaken
 /// for this build's.
 pub const UNKNOWN: &str = "unknown";
+
+/// The string a bootstrap frame holds under `key`, or [`UNKNOWN`].
+fn text(value: &Value, key: &str) -> String {
+    let field = value.get(key).and_then(Value::as_str);
+    field.unwrap_or(UNKNOWN).to_string()
+}
 
 /// The daemon's answers on the bootstrap plane (C85):
 /// `{"resp":"hello","version":…,"contract":…,"artifact":{…},"pid":…,"provider":…,"world":…}`
@@ -170,7 +169,6 @@ pub enum BootstrapReply {
         /// its startup (C84): "is it the one I would start". `None` only
         /// from a daemon that did not report one (a build before this
         /// field), which no client matches.
-        #[serde(default)]
         artifact: Option<Artifact>,
         pid: u32,
         /// "mock" or "ggg"; a client uses only a daemon on its own provider.
@@ -193,17 +191,10 @@ impl BootstrapReply {
     /// versioned `error`, say).
     pub fn read(frame: &[u8]) -> Option<BootstrapReply> {
         let value: Value = serde_json::from_slice(frame).ok()?;
-        let text = |key: &str| {
-            value
-                .get(key)
-                .and_then(Value::as_str)
-                .unwrap_or(UNKNOWN)
-                .to_string()
-        };
         match value.get("resp")?.as_str()? {
             "hello" => Some(BootstrapReply::Hello {
-                version: text("version"),
-                contract: text("contract"),
+                version: text(&value, "version"),
+                contract: text(&value, "contract"),
                 artifact: value
                     .get("artifact")
                     .cloned()
@@ -213,8 +204,8 @@ impl BootstrapReply {
                     .and_then(Value::as_u64)
                     .and_then(|p| u32::try_from(p).ok())
                     .unwrap_or(0),
-                provider: text("provider"),
-                world: text("world"),
+                provider: text(&value, "provider"),
+                world: text(&value, "world"),
             }),
             "stopping" => Some(BootstrapReply::Stopping),
             _ => None,
@@ -540,7 +531,6 @@ pub enum Request {
         /// account. A string that is no id the account index holds is
         /// refused `unknown_account`, and an id with no live session
         /// `not_logged_in`.
-        #[serde(default)]
         account: Option<String>,
     },
     Status {
@@ -590,7 +580,6 @@ pub enum Request {
     AuthCheck {
         /// Which session to prove, by its account's id as `Submit`'s
         /// `account` names one; required when several are live.
-        #[serde(default)]
         account: Option<String>,
     },
     /// Drop a session and its keyring entry. `account` is an account's id,
@@ -598,7 +587,6 @@ pub enum Request {
     /// session. Another known account: only its keyring entry (the index
     /// marks it not persisted); the live sessions stay.
     AuthLogout {
-        #[serde(default)]
         account: Option<String>,
     },
     /// Forget a known account, named by its id as `Submit`'s names one: a
@@ -620,7 +608,6 @@ pub enum Request {
         /// resolved before anything is projected, refused when
         /// ambiguous — a quote must key the same limiter state a submit
         /// would.
-        #[serde(default)]
         account: Option<String>,
     },
     DaemonStatus {},
@@ -768,7 +755,6 @@ pub enum Response {
         /// directory it started with) — reported, never recomputed by a client
         /// from its own environment, which may differ. `None` from the
         /// in-process harness.
-        #[serde(default)]
         log: Option<String>,
     },
     Quote {
