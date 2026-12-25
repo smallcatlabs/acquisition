@@ -1310,8 +1310,8 @@ impl Basis {
     /// can be read from. What a consumer compares with the basis of an
     /// answer it holds ([`Corpus::is_current`]; a window's feed, C16).
     pub fn standing(store: &Store, intent: &Annotations) -> Result<Basis, SearchError> {
-        let account = store.account_uuids().map_err(SearchError::store)?.join(" ");
-        let snapshot = store.revision().map_err(SearchError::store)?;
+        let account = store.account_uuids().map_err(SearchError::Store)?.join(" ");
+        let snapshot = store.revision().map_err(SearchError::Store)?;
         Ok(Self::of(
             store,
             &account,
@@ -2384,7 +2384,7 @@ impl Corpus {
             |s| &mut s.kept_write,
             || store.keep(kept::KIND, &keep),
         );
-        let (mut corpus, leagues, laid) = read.map_err(SearchError::store)??;
+        let (mut corpus, leagues, laid) = read.map_err(SearchError::Store)??;
         let Laid {
             tables,
             lying,
@@ -2607,7 +2607,7 @@ impl Corpus {
             );
             Ok(Ok((corpus, leagues, items)))
         });
-        let (corpus, leagues, mut items) = read.map_err(SearchError::store)??;
+        let (corpus, leagues, mut items) = read.map_err(SearchError::Store)??;
         let mut prices = price::join_by_snapshots(store, intent, &leagues)?;
         still_at(store, intent, &corpus.basis)?;
         for held in &mut items {
@@ -2882,7 +2882,7 @@ pub(crate) fn still_at(
     intent: &Annotations,
     basis: &Basis,
 ) -> Result<(), SearchError> {
-    let facts = store.revision().map_err(SearchError::store)?;
+    let facts = store.revision().map_err(SearchError::Store)?;
     if facts == basis.snapshot && price::intent_revision(intent)? == basis.intent {
         Ok(())
     } else {

@@ -447,7 +447,7 @@ impl Listing {
     fn tabs(store: &Store, realm: &str, league: &str, now: i64) -> Result<Listing, SearchError> {
         let (rows, coverage, held) = store
             .tabs_document(realm, league, now)
-            .map_err(SearchError::store)?;
+            .map_err(SearchError::Store)?;
         Ok(Listing::Tabs {
             rows,
             span: Box::new(coverage.span),
@@ -459,7 +459,7 @@ impl Listing {
         store
             .characters(Some(realm), Some(league))
             .map(Listing::Characters)
-            .map_err(SearchError::store)
+            .map_err(SearchError::Store)
     }
 
     /// The document of these places, each place's request made under
@@ -947,7 +947,7 @@ mod tests {
             reads += 1;
             let listing = reader
                 .tabs_document("pc", "Standard", 10)
-                .map_err(SearchError::store)?;
+                .map_err(SearchError::Store)?;
             if reads == 1 {
                 fetched(&mut writer, &["a", "b"], 4 + reads);
             }

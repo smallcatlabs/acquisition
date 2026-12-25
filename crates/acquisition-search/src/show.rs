@@ -483,7 +483,7 @@ fn read_one(
 ) -> Result<Shown, SearchError> {
     let (classes, categories) = tables()?;
     let intent_revision = price::intent_revision(intent)?;
-    let read = store.read_corpus_item(id).map_err(SearchError::store)?;
+    let read = store.read_corpus_item(id).map_err(SearchError::Store)?;
     let basis = Basis::of(store, &read.account_uuid, read.revision, intent_revision);
     let ItemAt {
         item: mut row,

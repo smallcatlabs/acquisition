@@ -311,10 +311,6 @@ impl SearchError {
         self
     }
 
-    pub(crate) fn store(e: anyhow::Error) -> SearchError {
-        SearchError::Store(e)
-    }
-
     /// The stable kind: an authoring error's own, a scope error's, or
     /// `store`.
     pub fn kind(&self) -> String {

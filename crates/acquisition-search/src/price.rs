@@ -560,7 +560,7 @@ pub(crate) fn leagues_of_one(
 ) -> Result<Leagues, SearchError> {
     let mut named = store
         .leagues_read(realm, league)
-        .map_err(SearchError::store)?;
+        .map_err(SearchError::Store)?;
     if named.is_empty() {
         named.push(String::new());
     }
@@ -850,7 +850,7 @@ pub(crate) fn join_blocks<'a>(
         |s| &mut s.pricing_read,
         || intent.list(None, Some(acquisition_store::BUYOUT_KIND)),
     )
-    .map_err(|e| SearchError::store(e.into()))?;
+    .map_err(|e| SearchError::Store(e.into()))?;
     joining.rows = FrameRows {
         buyouts: list.rows,
         unreadable: list.unreadable,
@@ -872,7 +872,7 @@ pub(crate) fn join_blocks<'a>(
             |s| &mut s.pricing_read,
             || store.characters(Some(realm), None),
         )
-        .map_err(SearchError::store)?;
+        .map_err(SearchError::Store)?;
         characters.extend(rows.into_iter().map(|c| ((c.realm, c.id), c.league)));
     }
     // the frame each block is taken by, by its place in `leagues`: the
@@ -940,7 +940,7 @@ pub(crate) fn join_blocks<'a>(
                     })
                 },
             )
-            .map_err(SearchError::store)?;
+            .map_err(SearchError::Store)?;
             // what each taken block's prices rest on now
             for (n, &b) in mine.iter().enumerate() {
                 let block = &blocks[b];
@@ -990,7 +990,7 @@ pub(crate) fn join_blocks<'a>(
             |s| &mut s.pricing_read,
             || store.pricing_frame_head(realm, league, intent),
         )
-        .map_err(SearchError::store)?;
+        .map_err(SearchError::Store)?;
         frame.buyouts = std::mem::take(&mut joining.rows.buyouts);
         frame.unreadable_buyouts = std::mem::take(&mut joining.rows.unreadable);
         for batch in batches {
@@ -1010,7 +1010,7 @@ pub(crate) fn join_blocks<'a>(
                 |s| &mut s.pricing_read,
                 || store.narrow_pricing_frame(&mut frame, &tabs, &characters),
             )
-            .map_err(SearchError::store)?;
+            .map_err(SearchError::Store)?;
             timed(
                 split,
                 |s| &mut s.pricing_resolve,
@@ -1112,7 +1112,7 @@ pub(crate) fn join_by_snapshots(
     for (realm, league) in leagues {
         let snapshot = store
             .pricing_snapshot(realm, league, intent)
-            .map_err(SearchError::store)?;
+            .map_err(SearchError::Store)?;
         let report = resolve(&snapshot).map_err(listing_error)?;
         // a substash's tab's type, by the tab's target, from the report's
         // own listing of each tab
@@ -1181,7 +1181,7 @@ pub(crate) fn of_item(
 /// The intent file's revision, as the basis names it (C98).
 pub(crate) fn intent_revision(intent: &Annotations) -> Result<i64, SearchError> {
     intent.revision().map_err(|e| {
-        SearchError::store(anyhow::Error::new(e).context("reading your prices and policy"))
+        SearchError::Store(anyhow::Error::new(e).context("reading your prices and policy"))
     })
 }
 
