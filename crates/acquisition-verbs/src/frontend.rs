@@ -368,12 +368,6 @@ impl Frontend {
     pub fn account(&self, selector: Option<&str>) -> Result<Account, Fault> {
         let index = self.index()?;
         let now = acquisition_store::now();
-        let rows = |entries: Vec<&AccountEntry>| -> Vec<AccountRow> {
-            entries
-                .into_iter()
-                .map(|e| AccountRow::of(&index, e, &self.dir(), now))
-                .collect()
-        };
         match index.resolve(selector) {
             Ok(entry) => Ok(Account {
                 frontend: self.clone(),
@@ -392,10 +386,13 @@ impl Frontend {
             }),
             Err(Resolve::NotFound(selector)) => Err(Fault::UnknownAccount {
                 selector,
-                known: rows(index.entries().iter().collect()),
+                known: self.accounts_of(&index).accounts,
             }),
             Err(Resolve::Ambiguous(entries)) => Err(Fault::AmbiguousAccount {
-                candidates: rows(entries.iter().collect()),
+                candidates: entries
+                    .iter()
+                    .map(|e| AccountRow::of(&index, e, &self.dir(), now))
+                    .collect(),
             }),
         }
     }
@@ -433,7 +430,7 @@ impl Frontend {
             Ok(client) => Ok(client),
             Err(ConnectError::Absent { because }) => Err(Fault::NoDaemon {
                 because: Some(because),
-                next: self.next(),
+                next: self.act(Act::StartDaemon),
             }),
             Err(door) => Err(Fault::Door(door)),
         }
@@ -481,26 +478,8 @@ impl Frontend {
     pub async fn attach(&self) -> Result<Client, Fault> {
         self.observe().await?.ok_or_else(|| Fault::NoDaemon {
             because: None,
-            next: self.next(),
+            next: self.act(Act::StartDaemon),
         })
-    }
-
-    /// The shell line that starts a daemon in this world, for a door the
-    /// knob closed or an observation that found none, as printed — always this frontend's
-    /// provider and store root (C147, the world it acts on), set in the
-    /// declared shell's own syntax (C156), so it runs as printed beside
-    /// this frontend whatever the shell's own `ACQ_PROVIDER` and
-    /// `ACQ_STORE_DIR` name (the README, "Your agent"). The defaults are
-    /// named too: left out, the real provider or the default root, the
-    /// command would start a daemon in the world the shell's environment
-    /// names.
-    pub fn start_command(&self) -> String {
-        self.start_command_in(Shell::of_environment())
-    }
-
-    /// [`Frontend::start_command`] for `shell`.
-    pub fn start_command_in(&self, shell: Shell) -> String {
-        self.command_in(shell, "acq auth check")
     }
 
     /// `command` as it runs in this frontend's whole world from a terminal
@@ -508,18 +487,13 @@ impl Frontend {
     /// defaults included, set in the shell's own syntax (C147, C156),
     /// whatever that terminal's own environment names (a terminal that
     /// exports `ACQ_PROVIDER=mock` repairs the real world all the same).
-    fn command_in(&self, shell: Shell, command: &str) -> String {
+    pub fn command_in(&self, shell: Shell, command: &str) -> String {
         let root = self.root.display().to_string();
         let env = [
             (acquisition_protocol::provider::KNOB, self.provider),
             ("ACQ_STORE_DIR", root.as_str()),
         ];
         shell.with_environment(&env, command)
-    }
-
-    /// What a no-daemon refusal's `next` says ([`Act::StartDaemon`]).
-    pub(crate) fn next(&self) -> String {
-        self.act(Act::StartDaemon)
     }
 
     /// The person's acts an answer asks for as its one `next`, or none.
@@ -823,14 +797,9 @@ impl Account {
         let id = self.id()?;
         let index = self.frontend.index()?;
         let Some(current) = index.by_id(id) else {
-            let now = acquisition_store::now();
             return Err(Fault::UnknownAccount {
                 selector: id.to_string(),
-                known: index
-                    .entries()
-                    .iter()
-                    .map(|e| AccountRow::of(&index, e, &self.frontend.dir(), now))
-                    .collect(),
+                known: self.frontend.accounts_of(&index).accounts,
             }
             .into());
         };
@@ -997,14 +966,16 @@ impl Account {
             .as_ref()
             .map(|p| policy_said(p, facts.as_ref().ok(), expand));
         let held = facts.and_then(|facts| LeaguesHeld::every_realm(&facts, &policy, expand));
-        let mut shown = PolicyShown::of(
-            row,
-            held.as_ref().cloned().unwrap_or_default(),
-            acquisition_store::now(),
-        );
-        shown.said = said;
-        shown.leagues_held_unavailable = held.err().map(|e| format!("{e:#}"));
-        Ok(shown)
+        let (leagues_held, leagues_held_unavailable) = match held {
+            Ok(held) => (held, None),
+            Err(e) => (Vec::new(), Some(format!("{e:#}"))),
+        };
+        Ok(PolicyShown {
+            policy: row.map(|row| row.aged(acquisition_store::now())),
+            said,
+            leagues_held,
+            leagues_held_unavailable,
+        })
     }
 
     /// The stored league list, each league beside the policy's word and
@@ -1312,7 +1283,8 @@ fn replaced_realms(value: &Value, prior: Option<&AnnotationRow>, write: PolicyWr
 /// one per realm the store holds tabs or characters of, each league beside whether the policy names it.
 #[derive(Clone, Debug, Serialize)]
 pub struct PolicyShown {
-    pub policy: Option<ShownPolicy>,
+    /// The stored row whole, its times said as ages at the answer's (C163).
+    pub policy: Option<AnnotationRow>,
     /// The policy a line a league ([`policy_said`]); absent where none is
     /// set and where this build cannot read the row.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1324,29 +1296,6 @@ pub struct PolicyShown {
     /// the read succeeded.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub leagues_held_unavailable: Option<String>,
-}
-
-/// The stored policy row as shown: the row whole, beside its
-/// `created_at` and its `updated_at` their ages in words at the answer's
-/// time (C53, the age the text prints; C163, every time a document
-/// carries; additive on the row, [`AnnotationRow::aged`]).
-#[derive(Clone, Debug, Serialize)]
-pub struct ShownPolicy {
-    #[serde(flatten)]
-    pub row: AnnotationRow,
-}
-
-impl PolicyShown {
-    /// The stored row, or none, its times said as ages at `now`; `said`
-    /// is [`Account::policy_shown`]'s to add, which has the facts.
-    pub fn of(row: Option<AnnotationRow>, leagues_held: Vec<LeaguesHeld>, now: i64) -> PolicyShown {
-        PolicyShown {
-            said: None,
-            leagues_held,
-            leagues_held_unavailable: None,
-            policy: row.map(|row| ShownPolicy { row: row.aged(now) }),
-        }
-    }
 }
 
 /// A sync-policy write as both doors report it (C36, C126): the stored

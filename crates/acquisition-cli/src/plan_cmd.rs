@@ -111,11 +111,11 @@ pub fn policy_show(cx: &Ctx, expand: bool, json: bool) -> Result<()> {
             )
         }
         Some(shown) => {
-            let value = serde_json::to_string_pretty(&shown.row.value)?;
+            let value = serde_json::to_string_pretty(&shown.value)?;
             let revision = format!(
                 "revision {}, updated {}",
-                shown.row.revision,
-                acquisition_store::age::ago(acquisition_store::now(), Some(shown.row.updated_at))
+                shown.revision,
+                acquisition_store::age::ago(acquisition_store::now(), Some(shown.updated_at))
             );
             match said {
                 Some(said) => print!("sync policy, {revision}:\n{}{value}\n", said_lines(&said)),

@@ -2737,12 +2737,14 @@ fn c53_the_events_the_refused_bodies_and_the_policy_shown_say_their_ages() {
             &acquisition_store::Provenance::via("test"),
         )
         .unwrap();
-    let shown = acquisition_verbs::PolicyShown::of(
-        Some(row.clone()),
-        Vec::new(),
-        row.updated_at + 2 * 86_400,
-    );
-    let doc = serde_json::to_value(&shown).unwrap();
+    let shown = |policy: Option<acquisition_store::AnnotationRow>| acquisition_verbs::PolicyShown {
+        policy,
+        said: None,
+        leagues_held: Vec::new(),
+        leagues_held_unavailable: None,
+    };
+    let aged = row.clone().aged(row.updated_at + 2 * 86_400);
+    let doc = serde_json::to_value(shown(Some(aged))).unwrap();
     assert_eq!(doc["policy"]["updated_at"], row.updated_at, "{doc}");
     assert_eq!(doc["policy"]["updated_at_age"], "2d ago", "{doc}");
     assert_eq!(
@@ -2750,7 +2752,7 @@ fn c53_the_events_the_refused_bodies_and_the_policy_shown_say_their_ages() {
         "the row stands whole: {doc}"
     );
     assert_eq!(
-        serde_json::to_value(acquisition_verbs::PolicyShown::of(None, Vec::new(), AT)).unwrap(),
+        serde_json::to_value(shown(None)).unwrap(),
         json!({ "policy": null, "leagues_held": [] })
     );
 }

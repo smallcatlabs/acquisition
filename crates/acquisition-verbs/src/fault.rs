@@ -556,16 +556,14 @@ impl From<PutPolicyError> for Fault {
 pub fn failure_words_by(e: &anyhow::Error, words: impl Fn(&Fault) -> String) -> String {
     let mut parts = Vec::new();
     for link in e.chain() {
-        if let Some(fault) = link.downcast_ref::<Fault>() {
-            parts.push(words(fault));
-            return parts.join(": ");
-        }
         // a daemon's refusal no verb wrapped (a login, the dashboard)
-        if let Some(refused) = link.downcast_ref::<DaemonError>() {
-            parts.push(words(&Fault::Daemon(refused.clone())));
-            return parts.join(": ");
+        let refused = link.downcast_ref::<DaemonError>();
+        let refused = refused.map(|refused| Fault::Daemon(refused.clone()));
+        if let Some(fault) = link.downcast_ref::<Fault>().or(refused.as_ref()) {
+            parts.push(words(fault));
+            break;
         }
         parts.push(link.to_string());
     }
-    format!("{e:#}")
+    parts.join(": ")
 }

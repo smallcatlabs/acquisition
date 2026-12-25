@@ -3270,7 +3270,7 @@ fn c147_the_printed_start_command_names_the_default_world_too() {
     // the world the line names, in a POSIX shell's spelling (C156's
     // other shells are pinned through themselves, the CLI's `c156_`)
     use acquisition_search::answer::Shell;
-    let command = frontend.start_command_in(Shell::Posix);
+    let command = frontend.command_in(Shell::Posix, "acq auth check");
     let root = Shell::Posix.quoted(&default_root().display().to_string());
     assert!(
         command.starts_with(&format!("ACQ_PROVIDER=mock ACQ_STORE_DIR={root} ")),
@@ -3286,7 +3286,7 @@ fn c147_the_printed_start_command_names_the_default_world_too() {
         provider: acquisition_protocol::provider::GGG,
         ..frontend
     };
-    let start = real.start_command_in(Shell::Posix);
+    let start = real.command_in(Shell::Posix, "acq auth check");
     assert!(
         start.starts_with(&format!("ACQ_PROVIDER=ggg ACQ_STORE_DIR={root} ")),
         "{start}"

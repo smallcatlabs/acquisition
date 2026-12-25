@@ -24,7 +24,7 @@ use serde::ser::{SerializeMap, Serializer};
 use serde_json::Value;
 
 use crate::fault::Fault;
-use crate::frontend::Frontend;
+use crate::frontend::{Act, Frontend};
 use crate::refusal::{Surface, Way, offer};
 
 /// How often [`wait`] reads the job while it runs.
@@ -1366,7 +1366,7 @@ impl Frontend {
         let record = self.record(id)?;
         Ok(Job::Absent {
             persisted: record.job.aged(acquisition_store::now()),
-            next: self.next(),
+            next: self.act(Act::StartDaemon),
         })
     }
 
@@ -1387,7 +1387,7 @@ impl Frontend {
             return Err(Fault::Unfinished {
                 id,
                 state: record.job.state,
-                next: self.next(),
+                next: self.act(Act::StartDaemon),
             });
         };
         let outcome: Outcome = serde_json::from_value(outcome).map_err(|e| {
@@ -1468,7 +1468,7 @@ impl Frontend {
             .map_err(Fault::Unopened)?
             .ok_or_else(|| Fault::NoJobOnDisk {
                 id,
-                next: self.next(),
+                next: self.act(Act::StartDaemon),
             })
     }
 }

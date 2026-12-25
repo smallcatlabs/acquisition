@@ -95,7 +95,7 @@ pub use fault::Fault;
 pub use first::{FirstRun, FirstRunDocument, Offer};
 pub use frontend::{
     Account, AccountRow, Accounts, Beside, Door, Frontend, JournalKnob, Opened, PolicyShown,
-    ShownPolicy, list_state, realm,
+    list_state, realm,
 };
 pub use jobs::{
     ByState, ChildTally, FailedChild, Job, JobCounts, JobResult, Jobs, Listed, PersistedJobs,
