@@ -90,7 +90,7 @@ use serde_json::Value;
 
 use crate::cli::{PolicyKeepArgs, PolicySetArgs};
 use crate::run::Ctx;
-use crate::terminal::{Terminal, print_json};
+use crate::terminal::{Terminal, emit, print_json};
 
 use acquisition_search::words::plural;
 
@@ -464,37 +464,11 @@ pub async fn refresh_plan(
     };
     let ways = onward::planned(&planned.plan, &planned.notes, account.selector(), from);
     let planned = Offered::with(planned, ways, &Terminal::this_command());
-    if json {
-        // the one document, which `--apply` takes whole as it takes its
-        // `plan` alone
-        return print_json(&planned);
-    }
-    let offers = planned.offers;
-    let Planned {
-        plan,
-        ages,
-        quote_note,
-        notes,
-        uncovered_tabs,
-    } = planned.answer;
-    // the answer's time: the instant the plan's ages were said at, one
-    // read for the compile, its quote and its words
-    let now = ages.at.unwrap_or_else(acquisition_store::now);
-    print!(
-        "{}",
-        render_plan(
-            &plan,
-            quote_note.as_ref(),
-            &notes,
-            now,
-            expand,
-            source,
-            &account,
-            uncovered_tabs.as_ref(),
-            &offers
-        )
-    );
-    Ok(())
+    // the one document, which `--apply` takes whole as it takes its `plan`
+    // alone
+    emit(&planned, json, |planned| {
+        render_plan(&planned.answer, expand, source, &account, &planned.offers)
+    })
 }
 
 /// C42: a budget is given where a plan is compiled, so never beside a
@@ -611,33 +585,23 @@ pub async fn refresh_selection(
     let (realm, league) = opened
         .account
         .place(realm, league, &Asks::Selection(&selection))?;
-    let Planned {
-        plan,
-        ages,
-        quote_note,
-        notes,
-        ..
-    } = opened
+    let planned = opened
         .plan_selection(realm, &league, &selection, max_requests)
         .await?;
-    let noted = onward::noted(&notes, Some(opened.account.selector()));
+    let noted = onward::noted(&planned.notes, Some(opened.account.selector()));
     if !json {
         print!(
             "{}",
             render_plan(
-                &plan,
-                quote_note.as_ref(),
-                &notes,
-                ages.at.unwrap_or_else(acquisition_store::now),
+                &planned,
                 false,
                 None,
                 &PlanAccount::Picked(opened.account.selector().clone()),
-                None,
                 &Offers::of(noted.iter().cloned().collect(), &Terminal::writing())
             )
         );
     }
-    apply_plan(&mut opened, &plan, noted, json).await
+    apply_plan(&mut opened, &planned.plan, noted, json).await
 }
 
 /// The one document of `acq refresh --apply --to-end`: each apply's own
@@ -1191,18 +1155,17 @@ fn render_wire(plan: &RefreshPlan) -> String {
 /// expanded) actions, the skips, what the compile observed beside the
 /// plan, and what to type next, its plan read from `source` where a file
 /// is named.
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn render_plan(
-    plan: &RefreshPlan,
-    quote_note: Option<&QuoteNote>,
-    notes: &PlanNotes,
-    now: i64,
+fn render_plan(
+    planned: &Planned,
     expand: bool,
     source: Option<&str>,
     account: &PlanAccount,
-    uncovered: Option<&UncoveredTabs>,
     offers: &Offers,
 ) -> String {
+    let plan = &planned.plan;
+    // the answer's time: the instant the plan's ages were said at, one
+    // read for the compile, its quote and its words
+    let now = planned.ages.at.unwrap_or_else(acquisition_store::now);
     let mut out = if plan.actions.is_empty() && !expand {
         render_nothing_to_do(plan, now, true)
     } else {
@@ -1213,17 +1176,13 @@ pub(crate) fn render_plan(
     }
     if !plan.actions.is_empty() {
         out.push_str(&pages_awaiting(plan));
-        let common_reason = if expand {
-            None
-        } else {
-            common_action_reason(&plan.actions)
-        };
         if expand {
             out.push_str(&render_verdict(plan));
             for action in &plan.actions {
                 out.push_str(&format!("  {}\n", describe_action(action)));
             }
         } else {
+            let common_reason = common_action_reason(&plan.actions);
             out.push_str(&format!("{}:\n", requests(plan.logical_requests)));
             out.push_str(&render_grouped_actions(
                 &plan.actions,
@@ -1236,16 +1195,8 @@ pub(crate) fn render_plan(
         out.push_str(&budget_line(plan));
         out.push_str(&render_skips(plan, expand, Some("--json")));
     }
-    out.push_str(&render_observed(
-        plan,
-        quote_note,
-        notes,
-        now,
-        expand,
-        account.selector().map(|a| &**a),
-        uncovered,
-        offers,
-    ));
+    let named = account.selector().map(|a| &**a);
+    out.push_str(&render_observed(planned, now, expand, named, offers));
     if plan.actions.is_empty() {
         return out;
     }
@@ -1293,21 +1244,18 @@ pub(crate) fn render_plan(
 /// saved document: the compile's notes, the tabs outside the policy, and
 /// the quote or why there is none. The one place each is said, so no path
 /// says the plan and leaves out what its JSON carries beside it.
-#[allow(clippy::too_many_arguments)]
 fn render_observed(
-    plan: &RefreshPlan,
-    quote_note: Option<&QuoteNote>,
-    notes: &PlanNotes,
+    planned: &Planned,
     now: i64,
     expand: bool,
     account: Option<&str>,
-    uncovered: Option<&UncoveredTabs>,
     offers: &Offers,
 ) -> String {
-    let mut out = plan_note_lines(plan, notes, now, offers);
-    out.push_str(&uncovered_line(uncovered, account));
-    let quote = match (&plan.quote, quote_note) {
-        (Some(quote), _) if expand => render_quote(quote, now, true),
+    let plan = &planned.plan;
+    let mut out = plan_note_lines(plan, &planned.notes, now, offers);
+    out.push_str(&uncovered_line(planned.uncovered_tabs.as_ref(), account));
+    let quote = match (&plan.quote, &planned.quote_note) {
+        (Some(quote), _) if expand => render_quote(quote, now),
         (Some(quote), _) => render_decision_quote(quote, now),
         // The note's own sentence is self-describing ("no quote: …",
         // "daemon quote rejected: …"), so no prefix here.
@@ -1827,9 +1775,8 @@ fn render_decision_quote(quote: &Quote, now: i64) -> String {
 }
 
 /// The quote: one line per scope, the windows when the policy is known,
-/// and what it does not cover on one line (the daemon's own phrases, cut at
-/// their explanatory tail; `--expand` prints them whole, notes included).
-fn render_quote(quote: &Quote, now: i64, expand: bool) -> String {
+/// and what it does not cover, in the daemon's own phrases, notes included.
+fn render_quote(quote: &Quote, now: i64) -> String {
     let mut out = format!(
         "quote (the running daemon's estimate, observed {}):\n",
         acquisition_store::age::ago(now, Some(quote.observed_at))
@@ -1849,38 +1796,22 @@ fn render_quote(quote: &Quote, now: i64, expand: bool) -> String {
         .max()
         .unwrap_or(0);
     for scope in &quote.scopes {
-        out.push_str(&render_scope(scope, width, expand));
+        out.push_str(&render_scope(scope, width));
     }
-    if !quote.not_covered.is_empty() {
-        if expand {
-            for line in &quote.not_covered {
-                out.push_str(&format!("  not covered: {line}\n"));
-            }
-        } else {
-            let short: Vec<&str> = quote
-                .not_covered
-                .iter()
-                .map(|l| l.split(" — ").next().unwrap_or(l))
-                .collect();
-            out.push_str(&format!("  not covered: {}\n", short.join("; ")));
-        }
+    for line in &quote.not_covered {
+        out.push_str(&format!("  not covered: {line}\n"));
     }
     out
 }
 
-fn render_scope(scope: &QuoteScope, width: usize, expand: bool) -> String {
-    let unlearned = scope.notes.iter().any(|n| n.contains("not yet learned"));
+fn render_scope(scope: &QuoteScope, width: usize) -> String {
     let eta = match scope.eta_seconds {
         Some(0) => "ready now".into(),
         Some(s) => format!("last could dispatch in ~{s}s"),
-        None if unlearned => "no ETA until its policy is learned".into(),
+        None if quote_scope_unlearned(scope) => "no ETA until its policy is learned".into(),
         None => "no ETA".into(),
     };
-    let count = format!(
-        "{} request{},",
-        scope.requests,
-        if scope.requests == 1 { "" } else { "s" }
-    );
+    let count = format!("{},", requests(scope.requests));
     let mut out = format!(
         "  {:<width$}  {count:<12} {} queued ahead — {eta}\n",
         scope.key, scope.queued_ahead,
@@ -1902,10 +1833,8 @@ fn render_scope(scope: &QuoteScope, width: usize, expand: bool) -> String {
             ));
         }
     }
-    if expand || !unlearned {
-        for note in &scope.notes {
-            out.push_str(&format!("      note: {note}\n"));
-        }
+    for note in &scope.notes {
+        out.push_str(&format!("      note: {note}\n"));
     }
     out
 }
@@ -1930,15 +1859,24 @@ mod tests {
         let from = source.map_or(PlanFrom::Compiled, PlanFrom::File);
         let ways = onward::planned(plan, notes, account.selector(), from);
         let offers = Offers::of(ways, &Terminal::writing());
-        super::render_plan(
-            plan, quote_note, notes, now, expand, source, account, uncovered, &offers,
-        )
+        let planned = Planned {
+            plan: plan.clone(),
+            ages: PlanAges {
+                at: Some(now),
+                ..PlanAges::default()
+            },
+            quote_note: quote_note.cloned(),
+            notes: notes.clone(),
+            uncovered_tabs: uncovered.copied(),
+        };
+        super::render_plan(&planned, expand, source, account, &offers)
     }
     use acquisition_plan::SkipReason;
     use acquisition_store::{
         AnnotationRow, ListingBasis, RefreshSnapshot, SYNC_POLICY_KEY, SYNC_POLICY_KIND,
         SYNC_POLICY_SCOPE, TabSnapshot,
     };
+    use acquisition_verbs::refresh::PlanAges;
 
     fn example() -> Value {
         serde_json::from_str(acquisition_verbs::frontend::POLICY_EXAMPLE).unwrap()
@@ -2353,14 +2291,12 @@ mod tests {
         // C223: routes opened unlearned (a headerless HEAD, then a
         // headerless GET) are due no HEAD, and the daemon names none; the
         // quote says the unknown policy and no HEAD of its own.
-        for expand in [false, true] {
-            let full = render_quote(&quote, 2_000, expand);
-            assert!(
-                full.contains("no ETA until its policy is learned"),
-                "{full}"
-            );
-            assert!(!full.contains("HEAD"), "{full}");
-        }
+        let full = render_quote(&quote, 2_000);
+        assert!(
+            full.contains("no ETA until its policy is learned"),
+            "{full}"
+        );
+        assert!(!full.contains("HEAD"), "{full}");
     }
 
     #[test]
