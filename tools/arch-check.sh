@@ -1,118 +1,24 @@
 #!/usr/bin/env bash
 # arch-check.sh — the structure half of the quality gate: what links what,
-# and who reads a group's meaning. The checks are numbered as code and
-# records cite them:
+# and who reads a group's meaning. Code and records cite the checks by
+# number; each check's rule and reason stand at its section.
 #
-#   5. Dependency direction: the layer rules as edges the crates cannot
-#      cross, read from `cargo metadata` — the edge table
-#      (the packet, note 18 §2.1 at decda84e; C1) for every crate that
-#      exists: the protocol crate's purity (serde only), the store's
-#      blindness to everything above it, the planner's and the client's
-#      independence from the daemon, the daemon's from the client, the
-#      planner and any frontend, and the daemon named by no package but
-#      itself — each forbidden edge refused at any depth; the
-#      dependencies one crate alone links, one table of rows: reqwest by
-#      the transport crate (C161), rusqlite by the store (C48), keyring
-#      by the daemon (invariant 5), mimalloc by the three programs that
-#      hold a corpus (C213), each in a normal or build edge, with the dev
-#      edges its row allows; and the
-#      one HTTP client's crate
-#      (C161): the transport crate, which links no member and which no
-#      member but the daemon links, and no member reaching any HTTP
-#      client by another road; and the limiter's crate (C1, C15), which
-#      links the protocol crate and no other member, no runtime and no
-#      HTTP crate, and which no member but the daemon links; and the TLS
-#      stack the one HTTP client
-#      presents (C169), as far as a manifest, the graph and the source
-#      decide it: the two declared reqwest lines, the release line,
-#      source and resolved features of reqwest and rustls, the release
-#      line and source of ring and webpki-roots, and no TLS option or
-#      crypto provider named in the transport's or the daemon's source;
-#      and the loopback listener's crate (C207), which links no member,
-#      which no member but the CLI and the desktop program links, and
-#      which the daemon's, the search's and the window's lists name; and
-#      the crate of a resident window's rules (C208), which links the
-#      search and the store and no runtime, listener, client or verbs,
-#      which no member but the desktop program links, and whose sources
-#      open no door and read no clock.
-#
-#   7. One reader of a group's meaning: outside the search crate's modules
-#      that build, print and validate the query tree, and the one that
-#      computes what a line's group means, no source file names a
-#      group's tree (`group.rs`).
-#
-#   8. The test layout (C122): under a crate's `tests/`, at most one file
-#      calls no `session(` — the crate's one binary of modules — and every
-#      other is a binary that sets the process environment, none of them
-#      a module of the plain one; and the binaries Cargo builds are those
-#      files, the manifest's `[[test]]` list naming each where it turns
-#      discovery off, and discovery off wherever a file lists modules.
-#
-#   9. A test spawns a workspace binary through the harness (C122): under
-#      a crate's `tests/`, outside `harness/`, no file names
-#      `CARGO_BIN_EXE_` and every `Command::new(` names an allowed system
-#      tool (`kill`, `ps`); the daemon crate's tests excepted.
-#
-#  10. Every blocking task the daemon spawns is counted (C158): under
-#      `crates/acquisition-daemon/src`, outside `tests/` and comment
-#      lines, `spawn_blocking` is written once, in `Daemon::blocking`,
-#      the helper that counts it for a door scenario's park hook.
-#
-#  11. The routes whose first send carries no probe are one set (C159):
-#      each copy outside the daemon crate (the client harness's journal
-#      oracle, the live-run verifier) holds the set the daemon's
-#      `NO_HEAD_ROUTES` and `TOKEN_ROUTE` compose.
-#
-#  12. Every tokio timer in the daemon sleeps through its clock (C160):
-#      under `crates/acquisition-daemon/src`, outside `tests/` and
-#      comment lines, tokio's timers are named, under any spelling (a
-#      path, an import, a `time::` path an import makes), only inside
-#      `impl Clock for SystemClock` and inside a file's tail test module.
-#
-#  13. Retired: reqwest in the one transport's file is now held
-#      by check 5's transport edges and by the daemon having no normal
-#      dependency on reqwest, which the compiler holds.
-#
-#  15. One production transport (invariant 1): outside the
-#      transport crate, `Production` is named on one code line, in
-#      `ChokePoint::with_clock_and_rails`, which the daemon's production
-#      source calls once, in `Builder::build`; and the daemon's production
-#      source names the transport crate in the choke point's file alone,
-#      which re-exports it to the tests alone.
-#
-#  14. One test clock: under a crate's `tests/`, in every file that
-#      reaches the process harness, outside `harness/`, no code line reads
-#      the wall clock (`acquisition_store::now`, `store::now`, an import
-#      of it, `SystemTime::now`): test code reads the harness's `now`, the
-#      instant every child the test spawns reads as its own.
-#
-#  16. An excluded mutant stands where its pattern says (C200): every
-#      `exclude_re` of `.cargo/mutants.toml` names one examined file, a
-#      line and a column, and the source there begins with the operator
-#      or the match guard the pattern names.
-#
-#  17. A facts file is opened by its account's entry (C201): no
-#      production source and no example outside the store's index module
-#      names the file a username gives.
-#
-#  18. The programs that hold a corpus declare their allocator (C213):
-#      `#[global_allocator]` stands once in each of the `main.rs` of
-#      `acq`, `acq-mcp` and `acq-desktop`, over a static of mimalloc's,
-#      and nowhere else in the crates' sources. Check 5's rows hold who
-#      links the crate; this holds that each program that links it
-#      allocates through it, and that no other program declares one.
-#
-#  19. A mock world's environment has one definition (C88, C122):
-#      `tools/mock-world.json`, read by `tools/mock_world.py` and by the
-#      tests' harness. Under `tools/` and `.claude/skills/` nothing else
-#      names the mock provider or turns the keyring off for a program it
-#      starts, but the tracer rung's two scripts, whose rehearsal keeps its
-#      login in the keyring as a live run does, and the preflight's
-#      breakers, which stage the knob to see it refused, and the world's
-#      own test, which writes the values out; no shell evaluates the
-#      generated lines without reading whether there are any; and
-#      `tools/mock_world_test.py` passes: no variable the caller's shell
-#      holds under a cleared prefix reaches a program started through it.
+#    5  dependency edges, at any depth (C1, C15, C48, C161, C169, C207,
+#       C208, C213)
+#    7  one reader of a group's meaning
+#    8  the test layout (C122)
+#    9  a test spawns a workspace binary through the harness (C122)
+#   10  every blocking task the daemon spawns is counted (C158)
+#   11  the routes whose first send carries no probe are one set (C159)
+#   12  every tokio timer in the daemon sleeps through its clock (C160)
+#   13  retired: check 5's transport edges hold it, with the daemon having
+#       no normal dependency on reqwest, which the compiler holds
+#   14  one test clock
+#   15  one production transport, built by one choke point (invariant 1)
+#   16  an excluded mutant stands where its pattern says (C200)
+#   17  a facts file is opened by its account's entry (C201)
+#   18  the programs that hold a corpus declare their allocator (C213)
+#   19  a mock world's environment has one definition (C88, C122)
 #
 # Exit 1 on any failure; the report names each offender.
 set -euo pipefail
@@ -646,27 +552,19 @@ if grep -rqE 'Annotations|annotations_path' crates/acquisition-daemon/src crates
   fail=1; edge_bad=1
 fi
 # The doors into semantics only the verbs crate opens (C46, every
-# frontend an adapter; C1): an index loaded, a facts or intent
-# file opened, a plan compiled, read back from its JSON or gated, an
-# apply's parameters built, a quote asked, the ledger read, the use
-# door — named by no frontend's
-# source, so a frontend that answers for itself is refused here, not
-# found by a review. `Client::observe` is not a door: `auth status` and
-# `daemon stop` observe with no semantics to move.
-# The grep reads every file under the source trees it names.
-# A door is named by its type and `::open`, so every opener of a facts,
-# intent or user file is one, the read-only ones among them (#404: the
-# pattern named `open_for` and missed `open_read_only_for` and
-# `open_read_only_at`). The crate of a window's rules is read with the
+# frontend an adapter; C1), named by no frontend's source, so a frontend
+# that answers for itself is refused here, not found by a review.
+# `Client::observe` is not a door: `auth status` and `daemon stop` observe
+# with no semantics to move. A door is named by its type and `::open`, so
+# every opener of a facts, intent or user file is one, the read-only ones
+# among them (#404). The crate of a window's rules is read with the
 # frontends: it is handed its handles and opens none (C208).
 # The facts' writer is named whole (C193, a frontend reads the facts
-# through a type that cannot write them): the reader a frontend is handed
-# has no method that alters the file, so a frontend alters one only by
-# naming the writer, and its name anywhere in a frontend's source, a
-# comment's among them, is refused. A write of the facts a frontend needs
-# is asked of the verbs' writing door. A plan read back from its JSON is
-# the verbs' one reader's (`refresh::read_plan`), which takes the plan
-# document or its envelope alone, so no door reads one form the others
+# through a type that cannot write them): a frontend alters the file only
+# by naming the writer, so its name anywhere in a frontend's source, a
+# comment's among them, is refused; a write it needs is asked of the
+# verbs' writing door. A plan read back from its JSON is the verbs' one
+# reader's (`refresh::read_plan`), so no door reads one form the others
 # refuse.
 doors='Index::load|Store::open|FactsWriter|Annotations::open|User::open|plan_refresh|RefreshPlan::from_value|check_spendable|apply_params_of|\.quote\(|Persisted::observe|Client::connect'
 if grep -rqE "$doors" crates/acquisition-cli/src crates/acquisition-mcp/src crates/acquisition-desktop/src crates/acquisition-window/src; then
@@ -699,18 +597,14 @@ if ((edge_bad == 0)); then
 fi
 
 # ---- 7. a group's meaning has one reader ---------------------------------
-# What `line( … )` means — what it selects, which sources it admits, its
-# together bound, whether its selector asks a flag, its template tests — is
-# computed once, when the query is bound, in acquisition-search's `group`
-# module, and read from there. The fault this holds off is a meaning read
-# again off the syntax by the function that needs it next, which
-# parentheses then change (invariant 7 of the surface, `SEARCH-SLICE.md`
-# at `b6197a82`). P5: a rule that can
-# be broken silently becomes structure. So no source file of any crate
-# names a group's tree, authored (`Member`) or bound (`BMember`), but the
-# modules that build, print and validate it, and that one — names, and not
-# only matches on, so that an alias is no way round; the crate's re-export
-# is the one line let through, for a caller that builds a tree.
+# What `line( … )` means is computed once, when the query is bound, in
+# acquisition-search's `group` module, and read from there. The fault this
+# holds off is a meaning read again off the syntax by the function that
+# needs it next, which parentheses then change. So no source file names a
+# group's tree, authored (`Member`) or bound (`BMember`), but the modules
+# that build, print and validate it, and that one. A name is refused, not
+# only a match, so that an alias is no way round; the crate's re-export is
+# let through, for a caller that builds a tree.
 group_modules='^crates/acquisition-search/src/(tree|parse|print|json|template|group)\.rs:'
 group_readers=$(grep -rnE '(^|[^A-Za-z0-9_])B?Member([^A-Za-z0-9_]|$)' crates/*/src --include='*.rs' \
   | grep -vE "$group_modules" | grep -vE '^crates/acquisition-search/src/lib\.rs:[0-9]+:pub use tree::\{' || true)
@@ -722,29 +616,23 @@ elif [[ ! -f crates/acquisition-search/src/group.rs ]]; then
   echo "GROUP   crates/acquisition-search/src/group.rs is gone: the rule names a module that does not exist"
   fail=1
 else
-  printf 'ok      %-13s a group'"'"'s tree is named by tree, parse, print, json, template and group alone (step 4b)\n' group
+  printf 'ok      %-13s a group'"'"'s tree is named by tree, parse, print, json, template and group alone\n' group
 fi
 
 
 # ---- 8. the test layout ------------------------------------------------------
 # A crate's integration tests are one binary (C122): `tests/main.rs` lists
 # every other file as a module, so the shared modules and the crate's own
-# dependencies link once. A file that sets the process environment (a
-# `session(`, the harness's one lock and isolation list applied to the
-# test's own process, or a `set_var(` or `remove_var(` of its own, as the
-# daemon's knobs test, which has no harness, does) is its own binary,
-# since a process-wide write leaks
-# into every test beside it under `cargo test`. Read as files:
-# the roots are the files no other file under `tests/` lists as a module;
-# at most one root sets nothing, and it lists none that does. A
-# file a manifest does not discover and no root lists is a second plain
-# root, refused alike. Then held to the manifest, read with tomllib:
-# where it sets `autotests = false` its `[[test]]` paths are the roots
-# exactly, each named once, so an entry deleted, which drops a binary
-# silently, is refused, an entry naming no root too, and a root two
-# entries name, whose suite would run twice; where discovery is on every
-# file is its own binary, so a root that lists the others as modules
-# would run each of them twice, and is refused.
+# dependencies link once. A file that sets the process environment (the
+# harness's `session(`, or a `set_var(` or `remove_var(` of its own) is
+# its own binary, since a process-wide write leaks into every test beside
+# it under `cargo test`. The roots are the files no other file under
+# `tests/` lists as a module; at most one sets nothing, and it lists none
+# that does. They are then held to the manifest: with `autotests = false`
+# its `[[test]]` paths are the roots exactly, each once, since an entry
+# deleted drops a binary silently and one repeated runs its suite twice;
+# with discovery on, a root that lists the others as modules would run
+# each of them twice.
 if ! layout=$(python3 -I - <<'PY'
 import glob, os, re, sys, tomllib
 MOD = re.compile(r"(?m)^\s*(?:pub\s+)?mod\s+([A-Za-z_][A-Za-z0-9_]*)\s*;")
@@ -787,20 +675,16 @@ printf '%s\n' "$layout"
 
 
 # ---- 9. a test spawns a workspace binary through the harness ------------
-# Every test process takes the harness's one isolation list (C122): a
-# child started with a hand-written environment inherits whatever the
-# shell exports, an `ACQ_*` knob or the owner's store among them (a
-# printed command run through `sh`, or `acq-mcp` started bare). So under a
-# crate's `tests/`, outside its `harness/` directory,
-# no file names `CARGO_BIN_EXE_` — a test reaches its binary through the
-# harness's `acq_exe` or `exe` and spawns it through a harness function,
-# each of which applies the list — and every `Command::new(` names a
-# system tool on the allowlist below, by its bare literal: never a path or
-# a binary's name, which a literal can carry as well as a variable, and
-# never a shell. A new tool is added to the list by name. Comment
-# lines are not read. The daemon crate's `tests/` is excepted by name: it
-# cannot link the harness, which links the client (check 5), and starts
-# `acqd` from an emptied environment.
+# A child started with a hand-written environment inherits whatever the
+# shell exports, an `ACQ_*` knob or the owner's store among them, so every
+# one takes the harness's one isolation list (C122). Under a crate's
+# `tests/`, outside `harness/` and comment lines, no file names
+# `CARGO_BIN_EXE_`, and every `Command::new(` names a system tool on the
+# allowlist below by its bare literal: never a path or a binary's name,
+# which a literal can carry as well as a variable, and never a shell. The
+# daemon crate's `tests/` is excepted: it cannot link the harness, which
+# links the client (check 5), and starts `acqd` from an emptied
+# environment.
 if ! spawns=$(python3 -I - <<'PY'
 import glob, re, sys
 SPAWN = re.compile(r'Command::new\(\s*([^)]*)\)?')
@@ -831,15 +715,12 @@ printf '%s\n' "$spawns"
 
 # ---- 10. every blocking task the daemon spawns is counted ---------------
 # A door scenario's park hook (C158) moves virtual time only when nothing
-# the scenario started can run: no send in flight (the transports' holds)
-# and no blocking task in flight, the count `Daemon::blocking` keeps from
-# before its spawn until a runtime task has observed its completion. A `spawn_blocking` written
-# anywhere else in the daemon runs uncounted, the runtime parks beside
-# it, and time moves under it: a scenario that was deterministic stops
-# being so, silently. So under `crates/acquisition-daemon/src`, outside
-# its `tests/` directories (whose tests may spawn their own), the word
-# appears on one non-comment line, inside `fn blocking`. Comment lines
-# are not read.
+# the scenario started can run, blocking tasks among them, by the count
+# `Daemon::blocking` keeps. A `spawn_blocking` written anywhere else runs
+# uncounted, and time moves under it: a scenario stops being
+# deterministic, silently. So in the daemon's source the word stands on
+# one code line, inside `fn blocking`; the `tests/` directories may spawn
+# their own, and comment lines are not read.
 if ! blocking=$(python3 -I - <<'PY'
 import glob, re, sys
 HELPER = "crates/acquisition-daemon/src/daemon.rs"
@@ -1027,16 +908,12 @@ PY
 # ---- 12. every tokio timer in the daemon sleeps through its clock ------
 # C160 (every daemon timer sleeps through its clock; retired, its rule
 # and reason at `crates/acquisition-daemon/src/daemon/tests/door.rs`): a
-# door scenario's park hook moves virtual time, and fails a door
-# wait, by what it accounts for: the daemon's clock's sleepers among
-# them. A timer on tokio's own wheel parks beside that clock unseen, so
-# the hook would read a park as stuck that a real timer will end. So
-# under `crates/acquisition-daemon/src`, outside its `tests/` directories
-# and comment lines, tokio's timers are named only inside `impl Clock for
-# SystemClock` in `ratelimit.rs` (the span found by brace depth, as
-# check 10 finds `fn blocking`'s) and inside a file's tail test module,
-# as the reader above recognises it; a file it cannot recognise is
-# refused. A `#[cfg(test)]` on any other item exempts nothing.
+# timer on tokio's own wheel parks beside the daemon's clock unseen, so a
+# door scenario's park hook would read as stuck a park that a real timer
+# will end. So in the daemon's source, outside `tests/` directories and
+# comment lines, tokio's timers are named only inside `impl Clock for
+# SystemClock` and a file's tail test module; a `#[cfg(test)]` on any
+# other item exempts nothing.
 # Every spelling is read, the import as well as the call: a line naming
 # `tokio::time` (a path, `use tokio::time;`, `use tokio::time::{…}`, `use
 # tokio::time as …`), a `use tokio::{…}` group whose members name `time`
@@ -1118,16 +995,12 @@ printf '%s\n' "$timers"
 # ---- 14. one test clock -------------------------------------------------
 # Two process runs compared whole flake when they land either side of a
 # second and each child ages its times against its own wall clock. So the
-# harness fixes one instant per test process and
-# passes it on its one isolation list (`ACQ_NOW`), which every child
-# reads as now. A time the test stages, or an age it expects, read from
-# the wall clock in the test's own code is a second clock beside it. So
-# under a crate's `tests/`, in each file that reaches the harness (names
-# `harness` in code: the process tests), outside `harness/`, no code line
-# names the store's clock (`acquisition_store::now`, `store::now`, or an
-# import group that brings in `now`) or `SystemTime::now`. Comment lines
-# are not read. A file that reaches no harness is in-process and spawns
-# nothing, and the daemon crate's tests cannot link the harness (check 9).
+# harness passes every child one instant as now (`ACQ_NOW`, on its one
+# isolation list), and a time a test stages or expects, read from the wall
+# clock in its own code, is a second clock beside it. Read: each file
+# under a crate's `tests/`, outside `harness/` and comment lines, that
+# names `harness` in code. A file that reaches no harness spawns nothing,
+# and the daemon crate's tests cannot link it (check 9).
 if ! clock=$(python3 -I - <<'PY'
 import glob, re, sys
 CLOCK = re.compile(r"(?<![\w])(?:acquisition_)?store::now\b|SystemTime::now\b|acquisition_store::\{[^}]*(?<![\w])now\b")
@@ -1151,36 +1024,21 @@ PY
 printf '%s\n' "$clock"
 
 # ---- 15. one production transport, built by one choke point -------------
-# Invariant 1: every send the daemon makes goes through one choke
-# point and its one gate, and the choke point's transport is the one HTTP
-# client (C161, check 5). A second `Production` built anywhere is a second
-# client whose sends no gate counts; a second production choke point is a
-# second gate. Neither is a dependency edge, so the source holds them:
-# outside the transport crate, the word `Production` stands on one code
-# line of the workspace, inside `fn with_clock_and_rails` in the daemon's
-# `ratelimit/choke.rs`; and under `crates/acquisition-daemon/src`, outside
-# its `tests/` directories and a file's tail test module (check 12's
-# reader), `with_clock_and_rails` is named once besides its definition,
-# inside `fn build` in `daemon.rs`, the daemon's builder. Any spelling
-# that builds one names the type (an alias is a `use` that names it), and
-# a call by any path names the constructor. Comment lines are not read.
-# And what the transport crate hands out reaches the choke point's file
-# alone: under `crates/acquisition-daemon/src`, by the same reader, the
-# word `acquisition_transport` stands on a code line of `ratelimit/choke.rs`
-# and of no other file. The daemon has no dependency on reqwest of its
-# own, so an item the transport crate exported (a re-export of the client,
-# an alias, a function that sends) could be used only by a line that
-# names the crate, whatever the export is called and however it is
-# spelled there: an import, a rename and a path each write the crate's
-# name. So the transport crate's source is not read for what it exports,
-# which no reader of spellings can decide. And the choke point's file
-# hands the crate's items on to the tests alone: there, a `pub` line that
-# names the crate stands directly under `#[cfg(test)]`, so in a production
-# build the seam's types are that file's own, and the compiler refuses
-# another file that names one, or a function of one, through
-# `crate::ratelimit`. What that file itself does with them is not read
-# here: a send is made there, and the limiter's spec holds its sends. The crate's name is the one Cargo gives it; a
-# dependency renamed in the daemon's manifest is no slip, and is not read.
+# Invariant 1: every send goes through one choke point, whose transport is
+# the one HTTP client (C161, check 5). A second `Production` is a second
+# client whose sends no gate counts, a second production choke point is a
+# second gate, and neither is a dependency edge. So outside the transport
+# crate `Production` stands on one code line, inside
+# `with_clock_and_rails`, which the daemon's production source calls once,
+# inside the builder's `fn build`; an alias or a path still writes the
+# name. The daemon has no dependency on reqwest of its own, so what the
+# transport crate exports is used only by a line that names the crate,
+# however it is spelled there. The choke point's file alone names it, and
+# a `pub` line there that does stands directly under `#[cfg(test)]`, so in
+# a production build no other file reaches those types through
+# `crate::ratelimit`. Not read: what that file itself does with them (the
+# limiter's spec holds its sends), and a dependency renamed in the
+# daemon's manifest, which is no slip.
 if ! production=$(python3 -I -c "$(tail_reader)
 $(cat <<'PY'
 import glob, re, sys
@@ -1262,20 +1120,16 @@ printf '%s\n' "$production"
 # tell apart, each by its line, because the same operator elsewhere in its
 # function is caught and must stay tested. An edit above a listed line
 # moves it, and the weekly run then reports the mutant as missed, days
-# later. So the commit that moves the line meets it here: each pattern is
-# read as `<file>.rs:<line>:<col>: <what>$`, its file found
-# once among the config's `examine_globs`, and the source at that line and
-# column must hold what the pattern replaces or deletes: a binary operator
-# whole (`>` is not found in `>=`), a unary one, or a match guard's
-# expression whole, to its arm's `=>`, compared with white space left out.
-# The check holds nothing it has not read whole. That is the name cargo-mutants gives the mutant (27.1.0, the
-# weekly's pin), read from the source and not from the tool, so every
-# clone checks it. The function's name is not read: the weekly run still
-# holds a pattern that names the right text in the wrong place. A pattern
-# in another form (a function replaced, a match arm deleted), or whose
-# operator or guard is written as a regular expression and not a literal
-# (a bare metacharacter, or an escape that is a class), is one the check
-# cannot place, and is refused until the check reads its form.
+# later. So the commit that moves the line meets it here: the source at
+# that line and column must hold what the pattern replaces or deletes, an
+# operator whole or a match guard's expression whole to its arm's `=>`,
+# white space left out. That is the name cargo-mutants gives the mutant
+# (27.1.0, the weekly's pin), read from the source, so every clone checks
+# it. The function's name is not read: the weekly run still holds a
+# pattern that names the right text in the wrong place. A pattern in
+# another form (a function replaced, a match arm deleted), or whose
+# operator or guard is not written as a literal, is one the check cannot
+# place, and is refused until the check reads its form.
 if ! excluded=$(python3 -I - <<'PY'
 import glob, re, sys, tomllib
 CONFIG = ".cargo/mutants.toml"
@@ -1386,19 +1240,18 @@ else
 fi
 
 # ---- 19. a mock world's environment has one definition ------------------
-# The names are matched where they are set, however a shell, a Python
-# mapping or a skill's prose spells it: a copy kept by hand clears what
-# its author thought of, and a knob left in the caller's shell reaches
-# the programs it starts.
-# What is read as setting a name: the name, a closing quote and bracket if
-# it has them, then `=`, `+=`, `:` or `,`, spaces allowed before it. The
-# keyring's knob is refused there whatever follows, `=` or nothing too,
-# since the daemon reads one set to anything as on; so a comparison is
-# refused with it, and none of these files needs one. The provider's is
-# refused where `mock` follows. A name built from pieces, or set by a
-# command that takes it as a word (`printf -v`, `read`), is not read.
-# Left out by path: the definition, its test, this check's own cases, the
-# tracer rung's two scripts and the preflight's breakers.
+# A copy kept by hand clears what its author thought of, and a knob left
+# in the caller's shell reaches the programs it starts. The names are
+# matched where they are set, however a shell, a Python mapping or a
+# skill's prose spells it. The keyring's knob is refused whatever follows
+# it, nothing too, since the daemon reads one set to anything as on, so a
+# comparison is refused with it; the provider's is where `mock` follows. A
+# name built from pieces, or set by a command that takes it as a word
+# (`printf -v`, `read`), is not read. Left out by path: the definition;
+# its test and this check's own cases, which write the values out; the
+# tracer rung's two scripts, whose rehearsal keeps its login in the
+# keyring as a live run does; and the preflight's breakers, which stage
+# the knob to see it refused.
 hand_set=$(grep -rnIE \
   "ACQ_(NO_KEYRING[\"']?\]?[[:space:]]*(\+?=|[:,])|PROVIDER[\"']?\]?[[:space:]]*(\+?=|[:,])=?[[:space:]]*[\"']?mock)" \
   tools .claude/skills 2>/dev/null |
