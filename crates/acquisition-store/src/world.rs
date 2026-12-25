@@ -14,127 +14,61 @@
 //!
 //! # Rulings held here
 //!
+//! Each item's own doc says how it works; what stands here is why.
+//!
 //! - **C83** (a world is a canonical root):
-//!   - **The root.** [`intended_root`] is the path the environment names:
-//!     `ACQ_STORE_DIR` (a relative value made absolute against the current
-//!     directory, so the same spelling crosses into a spawned `acqd`), else
-//!     the build's default ([`default_root`]; C88): the platform data
-//!     directory's `store` in a released build, `target/dev-world` of its
-//!     own tree in a development build — the base [`store_dir`] has
-//!     always put the provider directories under. [`World::create`] is the
-//!     use path: it creates the root (mode 0700 on Unix) and canonicalises
-//!     it; [`World::observe`] is the observation path: it canonicalises
-//!     what exists and creates nothing, so a missing root is an absent
-//!     world, never a new one; the use path sets the root to mode 0700 on
-//!     every start, not only when it creates it, and refuses if it cannot
-//!     (a root that drifted, or was made before this rule, is brought to
-//!     the documented state).
-//!     `fs::canonicalize` is what makes two spellings of one directory one
-//!     world — a symlinked data directory, macOS's `/var` and
-//!     `/private/var` — and what a daemon reports in `hello` (`world`),
-//!     which a client compares with its own before any other dimension. A
-//!     root that is not valid UTF-8 is refused rather than carried lossily:
-//!     the name crosses the wire as a string, and two distinct byte paths
-//!     must never read as one world.
-//!   - **The world lock.** [`World::lock_path`] is `<root>/daemon.lock`;
-//!     [`Lock::acquire`] takes an exclusive advisory lock on it (`flock`,
-//!     through `std::fs::File::try_lock`) and writes the holder's pid into
-//!     the file; the lock lives as long as the [`Lock`] — the daemon keeps
-//!     it for its lifetime, and the kernel releases it however the process
-//!     ends. A second daemon on the root fails to acquire, reads the pid,
-//!     and refuses to start naming the holder ([`LockError`]). This is what
-//!     makes C6's "one daemon per store directory" structure rather than a
+//!   - **The root** ([`intended_root`], [`World::create`],
+//!     [`World::observe`]) is canonicalised so that two spellings of one
+//!     directory are one world: a symlinked data directory, macOS's `/var`
+//!     and `/private/var`. It is what a daemon reports in `hello`, which a
+//!     client compares with its own before any other dimension. One that
+//!     is not valid UTF-8 is refused rather than carried lossily: the name
+//!     crosses the wire as a string, and two distinct byte paths must
+//!     never read as one world.
+//!   - **The world lock** ([`World::lock_path`], [`Lock`]) is what makes
+//!     C6's "one daemon per store directory" structure rather than a
 //!     sentence: two daemons on one `daemon.db` would each restore and run
-//!     the same queue.
-//!   - **The real-mode lock** (C132, below). [`real_mode_lock_path`] is
-//!     `ggg.lock` in a private `run` directory of the user's own data
-//!     directory, under the home the system records for this OS user —
-//!     `pw_dir` from the password database on Unix, the process token's
-//!     profile directory on Windows — and never a variable:
-//!     `~/Library/Application Support/com.smallcatlabs.acq/run` on macOS,
-//!     `~/.local/share/acq/run` on Linux,
-//!     `<profile>\AppData\Local\smallcatlabs\acq\run` on Windows. `run` is
-//!     held to [`private_dir`]'s checks (made 0700 in the creating call, no
-//!     symlink, this user's, exactly 0700 or restored or refused). Every
-//!     real-mode daemon takes it whatever its root and whatever its
-//!     environment, so two live-test roots, or a terminal and a cron job
-//!     with different `TMPDIR` or `XDG_RUNTIME_DIR`, cannot make two GGG
-//!     gates (C31's Cloudflare bound is per-process state). Per user, not
-//!     per machine: another OS user, another mount namespace or sandbox
-//!     (each its own home), the C++ Acquisition and other machines behind
-//!     the same address are outside it — C31 names them as external
-//!     concurrency. A home that cannot hold it (no
-//!     entry, no directory, a `run` refused, a lock the filesystem refuses)
-//!     is no real-mode daemon, refused by name; there is no fallback. The
-//!     mock never takes it.
-//!   - **Durable state in the world.** `daemon.db` (`jobs::daemon_db_path`)
-//!     and the rails state ([`World::rails_state_path`]:
-//!     `<root>/<provider>/rails.json`) live beside the account files, where
-//!     a reboot cannot clear them, and so does `user.db`
-//!     ([`crate::user::user_path`]), the world's user-scoped intent
-//!     (C167).
-//!   - **Diagnostics elsewhere, bounded.** The daemon log and the default
-//!     send journal live under [`log_base_dir`] — `ACQ_LOG_DIR`, else the
-//!     platform's log directory (`~/Library/Logs/acq` on
-//!     macOS, the XDG state directory's `log` on Linux), a development
-//!     build's being `target/dev-logs` of its tree — one subdirectory
-//!     per world ([`World::id`], twelve hex digits of the canonical root's
-//!     SHA-256, beside a `world` file naming the root for a human browsing
-//!     there) and provider: [`World::log_path`] is
-//!     `<base>/<id>/<provider>/daemon.log`, [`World::journal_path`]
-//!     `<base>/<id>/<provider>/sends.jsonl`. They are append-only and
-//!     never durable state; the daemon bounds them (rotated once at its
-//!     start past a cap — the mechanism and the size are the daemon's,
-//!     `daemon/start.rs`). `ACQ_JOURNAL` still overrides the journal — a live run
-//!     points it into its evidence directory, where the ledger cites it —
-//!     and `0` disables it (`rails.rs`).
-//!   - **The socket.** [`World::socket_path`] is `<runtime>/<id>.sock` —
-//!     the world's twelve-hex id in the private per-user runtime directory.
-//!     Nothing chooses it by hand, and two spellings
-//!     of one root reach one socket because the id is the canonical root's. Short under the platform's defaults: the
-//!     runtime directory is `$XDG_RUNTIME_DIR` (`/run/user/<uid>`) or
-//!     macOS's fixed-shape `$TMPDIR`, so the whole path is about 75 bytes
-//!     under the macOS fallback — but both variables are the
-//!     environment's, so the derivation ([`World::socket_path_under`])
-//!     refuses by name a path over [`SOCKET_PATH_MAX`] or one that is not
-//!     valid UTF-8 (the socket is named in every report; Linux permits
-//!     other bytes in `XDG_RUNTIME_DIR`), rather than leaving the first to
-//!     `bind`'s `ENAMETOOLONG` and the second to a report that cannot be
-//!     built. The daemon creates the runtime directory
-//!     ([`app_runtime_dir`]) before it binds; a client only verifies it
-//!     ([`existing_private_dir`]: this user's, 0700, no symlink) before it
-//!     connects, so a socket in a directory another user made is never
-//!     used, and an observation creates nothing — no runtime directory yet
-//!     is no daemon yet. A world that does not exist has no socket: a use
-//!     door creates the root first, an observer reports absence.
-//! - **C112** (the endpoint derives from the world): on Unix the arm is
-//!   the socket under C83 above, in the private per-user runtime directory
-//!   a client verifies before it connects; the Windows arm is a named pipe
-//!   under a user-only ACL whose server's process user a client checks:
-//!   - **The endpoint** is a named pipe, not a socket (C112;
-//!     [`World::socket_path`], `world_windows`).
-//!   - **The runtime directory** is `%TEMP%\acq` — per user, under the
-//!     profile — and is not made by the daemon: the endpoint is a pipe and the
-//!     real-mode lock is in the profile's `AppData\Local` (C132), its
-//!     profile directory read from the process token
-//!     (`world_windows::profile_dir`); the owner and mode checks of
-//!     [`private_dir`] are Unix-only.
-//!   - **The locks** are `std`'s file locks, which on Windows are mandatory:
-//!     the holder's pid is written to `<lock>.pid` beside each lock as well,
-//!     where [`Lock::holder`] reads it.
-//!   - **The root** is canonicalised without the verbatim `\\?\` prefix
-//!     where a plain spelling exists, so the name a user types is the name
-//!     `hello` carries and the id hashes.
-//!   - **Every reported path** is spelled the same way ([`canonical`]), and
-//!     a file's id ([`file_id`]) is its volume serial number and file
-//!     index, read from the open handle.
-//! - **C132** (the real-mode lock's path): the real-mode lock under C83
-//!   above.
+//!     the same queue. The kernel releases it however the process ends.
+//!   - **Durable state** is in the world, beside the account files, where
+//!     a reboot cannot clear it: `daemon.db` (`jobs::daemon_db_path`), the
+//!     rails state ([`World::rails_state_path`]) and `user.db`
+//!     ([`crate::user::user_path`], C167).
+//!   - **Diagnostics** are elsewhere ([`log_base_dir`]), one subdirectory
+//!     per world and provider: the daemon log and the default send journal
+//!     are append-only, never durable state, and the daemon bounds them
+//!     (`daemon/start.rs`). A live run points the journal into its evidence
+//!     directory (`ACQ_JOURNAL`, `rails.rs`).
+//!   - **The socket** ([`World::socket_path`]) is named by the canonical
+//!     root's id, so two spellings of one root reach one socket and nothing
+//!     chooses it by hand. Under the platforms' defaults its path is about
+//!     75 bytes, but the runtime directory is the environment's, so a path
+//!     over [`SOCKET_PATH_MAX`] is refused by name.
+//! - **C112** (the endpoint derives from the world): on Unix the socket
+//!   above, in a private directory the client verifies before it connects.
+//!   The Windows arm (`world_windows`):
+//!   - the endpoint is a named pipe under a user-only ACL, whose server's
+//!     process user a client checks;
+//!   - the runtime directory, `%TEMP%\acq`, is under the profile and the
+//!     daemon does not make it; the owner and mode checks of
+//!     [`private_dir`] are Unix-only;
+//!   - file locks are mandatory, so a holder's pid is written beside its
+//!     lock as well ([`Lock::pid_path`]);
+//!   - a path is spelled without the verbatim `\\?\` prefix where a plain
+//!     spelling exists ([`canonical`]), so the name a user types is the
+//!     name `hello` carries and the id hashes.
+//! - **C132** (the real-mode lock's path): [`real_mode_lock_path`] is under
+//!   the home the system records for this OS user and never a variable, so
+//!   two live-test roots, or a terminal and a cron job with different
+//!   environments, cannot make two GGG gates (C31's Cloudflare bound is
+//!   per-process state). Another OS user, another mount namespace or
+//!   sandbox (each its own home), the C++ Acquisition and other machines
+//!   behind the same address are outside it: C31 names them as external
+//!   concurrency. A home that cannot hold it is no real-mode daemon,
+//!   refused by name with no fallback; the mock never takes it.
 //! - **C193** (a frontend reads the facts through a type that cannot
-//!   write them): the lock a daemon holds for its build ([`BuildLock`],
-//!   [`World::build_lock_path`]), which a frontend's writing door looks
-//!   at, and never takes, to tell this build's daemon from any other
-//!   holder of the world.
+//!   write them): the lock a daemon holds for its build ([`BuildLock`]),
+//!   which a frontend's writing door looks at, and never takes, to tell
+//!   this build's daemon from any other holder of the world.
 
 use std::fs::{File, OpenOptions, TryLockError};
 use std::io::{Read as _, Write as _};
@@ -1210,23 +1144,17 @@ impl BuildLock {
 /// account's id (C211, what a daemon remembers is filed under the id),
 /// which persist across restarts and clear on login or logout.
 ///
-/// An earlier build's persisted halt (`"tripped"`), block mark
-/// (`blocked`) and closed routes (`closed_routes_by_id`) are read and
-/// dropped: no daemon honours them, they are not carried, and the next
-/// write leaves them out. A closure is the daemon's ladder's, in its own
-/// file ([`World::closures_path`], C216). An earlier build's marks filed under the account's name
-/// (`refresh_failed_by_account`, `closed_routes`) are honoured by no
-/// daemon and ride with the unknown fields.
+/// Fields an earlier build wrote are dropped (`RETIRED_RAILS_FIELDS`) or
+/// ride with the unknown ones (marks filed under the account's name), and
+/// no daemon honours them. A closure is the daemon's ladder's, in its own
+/// file ([`World::closures_path`], C216).
 ///
 /// A field this build does not know is a later build's owner, or an
 /// earlier build's: it is carried in [`RailsState::unknown`] and written
 /// back unchanged, so an older daemon never erases it.
 #[derive(Debug, Default, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct RailsState {
-    /// Per account (id → cause). The file of an earlier build had
-    /// `refresh_failed_by_account` (username → cause), and before it one
-    /// `refresh_failed` string; each is honoured by no daemon (one
-    /// re-login) and carried with the unknown fields.
+    /// Per account (id → cause).
     #[serde(default)]
     pub refresh_failed_by_id: std::collections::HashMap<String, String>,
     /// Every field this build does not know, kept for the build that does.
