@@ -32,75 +32,56 @@
 //!   condition binds to one occurrence and a total has none (C92) — so
 //!   the reuse is at the value, where the same `.<slot>` reads a line and
 //!   a ranged computed value.
-//! - **`has:` on a derived field** (`search/LEDGER.md`, T2), and on a total since a total of
-//!   nothing is lacked (above).
-//! - **C101** (the derived fields): listed with its definition under
-//!   `pseudo.` by `--describe` (C97). Built here: `pseudo.dps`,
-//!   `pseudo.pdps`, `pseudo.edps` and `pseudo.cdps`, each attacks per
-//!   second times the mean of a damage range (S22), read from the
-//!   properties as the game displays them — `Physical Damage: 59-88`,
-//!   `Attacks per Second: 1.25` — quality applied as GGG has already
-//!   applied it to what it displays. `pdps` is the physical range's mean
-//!   times the attacks per second; `edps` the elemental ranges' means,
-//!   summed, times it; `cdps` the chaos range's mean times it;
-//!   `dps` is the sum of the physical, every elemental and the chaos
-//!   range's means, times the attacks per second, so where all four are
-//!   decided `dps` is `pdps + edps + cdps`, a part the item lacks adding
-//!   nothing (`tests/trade_dps.rs`). An item with no
-//!   `Attacks per Second` property, or none of the damage properties a
-//!   field reads, *lacks* the field — known absence, false and never zero
-//!   (C93) — where a property the field reads is unread, or is displayed
-//!   as no number and no range, or its product needs more decimals than
-//!   the units hold (`exact::Exact::times`), the field is undecided with
-//!   that reason. The two at 20 % quality (`dps_q20`, `pdps_q20`) are
-//!   undecided on a PoE2 item that displays what they read, their rule
-//!   being the PoE1 site's (`properties.rs`). An unread element of `properties` leaves a field open
-//!   only when it may be one the field reads: its name unread, or one of
-//!   the field's (`derive::Unread::name`; rule 8 at the element's grain).
-//!   `has:` asks a computed value's presence, a derived field's or a
-//!   total's: `-has:pseudo.dps` is the lacked count's route (T2 in
-//!   `search/LEDGER.md`), and `-has:pseudo.total_res` a total's, since a
-//!   total of nothing is lacked (`totals.rs`, C94).
+//! - **`has:` asks a computed value's presence** (T2 in
+//!   `search/LEDGER.md`): `-has:pseudo.dps` is the lacked count's route,
+//!   and `-has:pseudo.total_res` a total's, since a total of nothing is
+//!   lacked.
+//! - **C101** (the damage fields; [`Derived::own_definition`] says each):
+//!   attacks per second times the mean of a damage range (S22), read from
+//!   the properties as the game displays them, quality as GGG has applied
+//!   it. Where every part is decided `dps` is `pdps + edps + cdps`, a part
+//!   the item lacks adding nothing (`tests/trade_dps.rs`). An item with no
+//!   `Attacks per Second`, or none of the damage a field reads, *lacks*
+//!   the field — known absence, false and never zero (C93) — where a
+//!   property the field reads is unread, or is displayed as no number and
+//!   no range, or its product needs more decimals than the units hold
+//!   (`exact::Exact::times`), the field is undecided with that reason. An
+//!   unread element of `properties` leaves a field open only when it may
+//!   be one the field reads: its name unread, or one of the field's
+//!   (`derive::Unread::name`; rule 8 at the element's grain). The two at
+//!   20 % quality are undecided on a PoE2 item that displays what they
+//!   read, their rule being the PoE1 site's (`properties.rs`).
 //! - **C101** (the base defence percentile, `pseudo.defence_pct`; V5, the
-//!   trade site's Base Percentile): The item's defence against its base's
-//!   range from reference data (C68, C106; `defences.rs`). It is the
-//!   site's own stated rule — each base defence roll's percentile,
-//!   averaged, rounded half up, a roll being any integer whose display is
-//!   the item's — with one departure the definition prints: a display at
-//!   an exact half admits both integers as rolls (J5: the stated rule
-//!   reproduced 541 of 543 captured items and this reading all 543, each
-//!   one value). A defence's display is (roll + the local flat additions)
-//!   × (1 + the sum of the local increases) × (1 + the quality displayed),
-//!   flat before increase and quality multiplying, as both community
-//!   tools state; the `reduced` spelling of an increase is its stat below
-//!   nothing. A roll's percentile is 100 × (roll − minimum) ÷ (maximum −
-//!   minimum). The value is a whole number and takes no slot word.
+//!   trade site's Base Percentile): the item's defence against its base's
+//!   range from reference data (C68, C106; `defences.rs`), by the site's
+//!   own stated rule ([`SITE_TIP`]; [`rolled`]). The value is a whole
+//!   number and takes no slot word; the definition prints its one
+//!   departure and the counts each part rests on.
+//!   - *The departure (J5).* A display at an exact half admits both
+//!     integers as rolls: the stated rule reproduced 541 of 543 captured
+//!     items and this reading all 543, each one value.
 //!   - *The shapes (J6).* Three defence types on one base
 //!     are the average of three rolls; under the enchant that zeroes
 //!     quality, `Quality does not increase Defences`, the quality term is
-//!     dropped; ward is a roll as the others are; a defence the item
-//!     displays and its base ranges none of is no base defence roll and
-//!     is not read.
+//!     dropped, wherever the enchant sits; ward is a roll as the others
+//!     are; a defence the item displays and its base ranges none of is no
+//!     base defence roll and is not read.
 //!   - *A twin text, which a local stat and a global one both display,
 //!     is told by the item's mark (J8).* An implicit twin on an eldritch
-//!     item, `searing` or `tangled`, is the global stat and left out, 17
-//!     of 17 captured; an explicit twin, and an implicit twin on a
-//!     synthesised item, are the item's own, 442 of 442 and 10 of 10
-//!     (`search/pseudo-stats/scripts/defence-twins.py`); an implicit twin
-//!     on an item of neither mark, seen nowhere, cannot be established and
-//!     the field is undecided there with that reason (C93). A text only a
-//!     local stat displays is the item's own whatever its array, a
-//!     crucible node's too (J33, below). The definition prints the counts
-//!     each part rests on.
-//!   - *A value only where the item fixes one (J33).* The
-//!     field is a value only where what the item shows gives one value
-//!     from lines whose side is established; anywhere else it is
-//!     undecided, the reason saying which part failed: a twin text in another array
-//!     J8 does not name; an implicit twin on an item eldritch and
-//!     synthesised; a base ranging a defence the item does not display; a
-//!     base whose minimum is its maximum; a display several rolls give at
-//!     different values. Several rolls that give one value are that
-//!     value.
+//!     item, `searing` or `tangled`, is the global stat and left out; an
+//!     explicit twin, and an implicit twin on a synthesised item, are the
+//!     item's own (`search/pseudo-stats/scripts/defence-twins.py`); an
+//!     implicit twin on an item of neither mark, seen nowhere, cannot be
+//!     established and the field is undecided there with that reason
+//!     (C93). A text only a local stat displays is the item's own whatever
+//!     its array, a crucible node's too (J33).
+//!   - *A value only where the item fixes one (J33):* where what the item
+//!     shows gives one value from lines whose side is established, several
+//!     rolls that give one value among it. Anywhere else the field is
+//!     undecided, the reason saying which part failed
+//!     (`defences::PercentileGap`, one kind each), and of a line whose
+//!     side is open what each reading would give, where both can be
+//!     worked.
 //!   - *A roll out of the base's range still reads (J34).* An item above
 //!     its base's current maximum reads over 100 % and one under its
 //!     minimum below 0. It is the stated rule's and no capture's: the site
@@ -115,10 +96,8 @@
 //!   - A defence bound on the site is inexact (C102); the
 //!     quality-normalised defences are fields of their own, `armour.q20`
 //!     and its kin (`properties.rs`, C114).
-//! - **C94** (what no total reads, J29): `totals.rs`'s, said there once:
-//!   no total reads a line of `crucibleMods` or `utilityMods`, and neither
-//!   array unread leaves a total open. A reading follows the totals it
-//!   reads and has no rule of its own; a damage field reads properties,
+//! - **C94** (what no total reads, J29) is `totals.rs`'s. A reading
+//!   follows the totals it reads, and a damage field reads properties,
 //!   never lines. J29 is not the percentile's rule: it reads every array
 //!   of lines, a defence line of `crucibleMods` the item's own since the
 //!   site was asked (t54), and an array it reads that is no array leaves
@@ -185,114 +164,55 @@
 //!   that is not established a line the row names is unread to the total
 //!   — an incomplete subtotal of the other rows, undecided under a
 //!   comparison and `has:`, open under `undecided( … )` — by the
-//!   category's own reasons for the id asked (`category::unread`, the one
-//!   maker a category term reads; [`unread_of`]). What a row shows of a
-//!   total is the lines of the rows that count on the item.
+//!   category's own reasons for the id asked (`category::unread`;
+//!   [`unread_of`]). What a row shows of a total is the lines of the rows
+//!   that count on the item.
 //! - **A value has the sum's three statuses** ([`Scalar`]; *A sum's
-//!   status*, above): complete, an incomplete subtotal, or lacked — a
-//!   derived field whose input the item lacks, a total whose lines sum
-//!   to nothing. Unavailable, a total with no definition for the
+//!   status*, above). Unavailable, a total with no definition for the
 //!   item's realm, is incomplete with nothing readable, as a field that
 //!   could not be read is; its reason is the table's, made once. A value
 //!   is open exactly when it would sort as incomplete, so `undecided( … )`,
 //!   the sort scalar and a count's sum ask one function (`eval::scalar`).
-//!   What a comparison and `has:` make of a value is said here once
-//!   ([`compared`], [`present`]), a count left open among it.
-//! - **A reading's totals are the table's own** ([`total_of`]): one maker
-//!   of a total (rule 10 of the crate), so a reading and the totals it
-//!   reads cannot disagree. It costs the rows of every total it reads —
-//!   a least stops at the first that is nothing — which a totals batch
-//!   would lower (`decisions/search.md`, "Not doing").
+//!   Why it is open is the open contributors' own reasons (rule 8).
+//! - **A reading's totals are the table's own** ([`total_of`]), so a
+//!   reading and the totals it reads cannot disagree (rule 10 of the
+//!   crate). It costs the rows of every total it reads — a least stops at
+//!   the first that is nothing — which a totals batch would lower
+//!   (`decisions/search.md`, "Not doing").
 //! - **A total's arithmetic is the evaluator's sum** (`eval::Added`, what
 //!   a line adds to a sum, or to a count for a row without a slot, which
 //!   `eval::sum` adds over an item's lines too), weighted in halves
 //!   (`exact::Exact::halved`), so a total and a `sum( … )` over the same
-//!   lines cannot disagree (rule 10 of the crate); a ranged total's `avg` is
-//!   the mean of its two totals, exact. What a line adds to a total is the
-//!   line's alone, so an ask finds it once a line ([`line_in_total`]).
-//! - **What a row shows** of a computed value: its value, then the lines
-//!   the total's rows named on the item, the totals a reading read, each
-//!   by its name with its value, or the properties the derived field
-//!   read — and, of the percentile, the lines it took as the item's own
-//!   — bounded as every term's evidence is (`eval::evidence`). A count
-//!   left open prints its interval, `2..3`, as a socket count does. A
-//!   row sorted by a reading shows it first by its own name
-//!   ([`sorted_by`]).
+//!   lines cannot disagree; a ranged total's `avg` is the mean of its two
+//!   totals, exact.
 //! - **The vocabulary lists a computed value beside the templates** whose
-//!   name or definition its narrowing matches — a total's own
-//!   definition, its rows and its limit, never the rule the table states
-//!   of every total (J29), by a word of which every total would be
-//!   listed, and the percentile's what it reads and answers, never the
-//!   captured counts and the table's provenance its definition prints
-//!   beside that — and none under `line` alone, where `--describe` names
-//!   them (the owner, T5 in `search/LEDGER.md`; `counts.rs`), marked
-//!   computed, with the count of the matches that
-//!   have it, as `has:` of it asks ([`present`]): one whose value is
-//!   established, and a count one of whose totals is — never one lacked,
-//!   nor one left open with nothing established — routed by
-//!   `has:pseudo.<name>`, exactly those.
-//!   Why it is open is the open contributors' own reasons (rule 8): a
-//!   source a row admits unread, an occurrence whose number or flag is,
-//!   the property that could not be read; a reading's are those of the
-//!   totals that leave it open.
-//! - **The percentile is one reading, in stages** ([`percentile`]): the
-//!   realm's table, the properties, the base, the arrays, the side of
-//!   each line, the rolls — each answered before the next is read, so a
-//!   reason is of the first thing that could not be established, and its
-//!   value, its reasons and what a row shows of it cannot disagree (rule
-//!   10 of the crate). What the deriver said unread is the deriver's
-//!   reason, borrowed: `properties`, an array of lines, a line's number,
-//!   the base, a mark under its own key. What only this field can say is
-//!   one kind each (`defences::PercentileGap`): the realm has no table;
-//!   the item has no base; the base is not in the table, is held more
-//!   than once with nothing telling which, or no row of it has every
-//!   defence it ranges displayed; an implicit twin on an item of neither
-//!   mark, or of both; a twin text in an array no ruling names; no roll
-//!   gives the display; the
-//!   base's minimum is its maximum; several rolls give different values.
-//!   A reason of a line whose side is open says what each reading would
-//!   give, where both can be worked.
-//! - **Unknown of no more than was lost** (rule 8 of the crate). A line of
-//!   a type no roll of the base reads opens nothing, whatever stat it is,
-//!   whatever its array and whether or not its number was read. A mark
-//!   is asked only of an implicit twin text a roll reads, so a mark that
-//!   is no yes or no opens the field there and nowhere else. A mark is
-//!   three-valued — a yes where the deriver holds the flag, unknown where
-//!   its own key is no yes or no, a no otherwise — and an item eldritch
-//!   by one of its two marks is eldritch whatever the other says, so only
-//!   a mark still needed and unknown opens it. What `influences` holds is
-//!   not asked: on the owner's copy (2026-10-09) the three marks are
-//!   their own keys on 92, 96 and 261 items and under `influences` on
-//!   none. The enchant drops the quality wherever it sits, being no
-//!   defence line; lines that take a defence to nothing or below leave
-//!   the display fixing no roll, which is several values. A flag is
-//!   never asked (J32): a line counts by its text. The quality is asked
-//!   only of an item displaying a defence, and one not read opens the
-//!   field only where the enchant does not drop it. A property the deriver read
-//!   with no name is a property of no name and none of the field's; one
-//!   whose name it could not read may be any.
-//! - **A property is a whole number, once.** A defence is displayed as
-//!   digits alone, and displayed otherwise, with other than one value, or
-//!   more than once, is unread under `properties`, as a damage field's
-//!   and a property field's are: which property is the one so named, and
-//!   what was unread that may be it, are `properties.rs`'s one rule, which
-//!   every reader asks. The quality is the `quality` field's one reading
-//!   (`properties.rs`, C114), which the q20 fields read too: `+20%`, its
-//!   sign and its `%` each read where written, one whole number of one
-//!   property, or unread there by the same words. A base name the
-//!   table holds on several rows is the one row all of whose defences the
-//!   item displays.
-//! - **The arithmetic is of whole numbers** (`exact::Ratio`; the record's
-//!   shape of fault, arithmetic on floats): a displayed number, an
-//!   increase and a quality are fractions, never floats — the run that
-//!   wrote the expected answers found three items of the owner's copy a
-//!   float read wrongly, a product at an exact half landing under it. The
-//!   rolls of a display are an interval, both ends in (J5 is the upper
-//!   end), and a percentile rises with its roll, so the least rolls and
-//!   the most give the least value and the most: the display fixes the
-//!   value exactly when the two are one, and no combination is walked.
-//!   Numbers past what the whole numbers hold — no displayed item's —
-//!   are unread to the field, never rounded.
+//!   name or own definition its narrowing matches ([`matching`]) and none
+//!   under `line` alone, where `--describe` names them (the owner, T5 in
+//!   `search/LEDGER.md`; `counts.rs`), marked computed, with the count of
+//!   the matches that have it, as `has:` of it asks ([`present`]): one
+//!   whose value is established, and a count one of whose totals is —
+//!   never one lacked, nor one left open with nothing established —
+//!   routed by `has:pseudo.<name>`, exactly those.
+//! - **The percentile is unknown of no more than was lost** (rule 8 of the
+//!   crate). A line of a type no roll of the base reads opens nothing,
+//!   whatever stat it is, whatever its array and whether or not its number
+//!   was read. A mark is asked only of an implicit twin text a roll reads,
+//!   so a mark that is no yes or no opens the field there and nowhere
+//!   else. What `influences` holds is not asked: on the owner's copy the
+//!   three marks are their own keys on 92, 96 and 261 items and under
+//!   `influences` on none. A flag is never asked (J32): a line counts by
+//!   its text. The quality is asked only of an item displaying a defence,
+//!   and one not read opens the field only where the enchant does not drop
+//!   it. What the deriver said unread is the deriver's reason, borrowed.
+//! - **A property is read as every reader reads it**: which one is the one
+//!   so named, and what was unread that may be it, are `properties.rs`'s
+//!   one rule, and a defence and the quality are read by the q20 fields'
+//!   own functions (C114).
+//! - **The percentile's arithmetic is of whole numbers** (`exact::Ratio`):
+//!   a displayed number, an increase and a quality are fractions, never
+//!   floats, which put a product at an exact half under it. Numbers past
+//!   what the whole numbers hold — no displayed item's — are unread to the
+//!   field, never rounded.
 
 use std::borrow::Cow;
 use std::sync::LazyLock;
