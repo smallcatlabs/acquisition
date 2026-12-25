@@ -23,20 +23,13 @@
 //! (`category.rs`): the ids a count lists it under, and what left an id
 //! open.
 //!
-//! **One maker of what `show` carries of an item** (`ShownItem::of`):
-//! the item without its lines, the lines with their slots and limits,
-//! the class, the category as `show` says it and the price, made from a
-//! held item (`corpus::Held`) — the one this read holds, each one a
-//! rows view asking `item` holds (`answer.rs`), and the one a held
-//! corpus gives by id (`Corpus::shown`), so a row's item and a held
-//! corpus's are `show`'s for the same id at the same basis and no second
-//! maker stands.
-//! It also says the values an item's numbers are
-//! read by, each a text a sort takes: a line's `value`, the value a trade
-//! filter on the stat it displays as compares, asked of the translation
-//! itself, and for a line that displays as no site stat the sum over its
-//! own group by the translation's rule and writer (`line_value`); and
-//! `number_fields`, each number field the item displays with its number.
+//! **One maker of what `show` carries of an item** (`ShownItem::of`),
+//! made from a held item (`corpus::Held`): the one this read holds, each
+//! one a rows view asking `item` holds (`answer.rs`), and the one a held
+//! corpus gives by id (`Corpus::shown`). It also says the values an item's
+//! numbers are read by, each a text a sort takes: a line's `value`
+//! (`line_value`), and `number_fields`, each number field the item displays
+//! with its number.
 //!
 //! **`--against '<query>'`** (C100: the why-not) puts beside the item the query's canonical
 //! text and tree, the root's outcome on this item — match, no match,
@@ -196,14 +189,9 @@ pub struct ShownLine {
     /// The words that name this occurrence's numbers, each with its number.
     pub slots: Vec<(String, serde_json::Value)>,
     /// The value a trade filter on this line's stat compares, which sorts
-    /// by it: `sum(line("<template>" source=<source>).<slot>)`, its slot
-    /// `avg` where the template's numbers are a mean pair and else `arg1`,
-    /// the sum over every line of the item its group selects — on a text
-    /// of two `# to #`, the first pair's mean, `sum(0.5*… .argN, 0.5*…
-    /// .argM)`, and on a stat the game also shows with the opposite word,
-    /// less that word's lines, `sum(… .arg1, -1*… .arg1)` (`line_value`).
-    /// Absent where a slot it reads holds no number: a line with none, or
-    /// one unread.
+    /// by it: `sum(line("<template>" source=<source>).<slot>)`, or a sum of
+    /// such sums (`line_value`). Absent where a slot it reads holds no
+    /// number: a line with none, or one unread.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub value: Option<String>,
     /// A limit this line meets, in the register's words (C102).
@@ -213,17 +201,13 @@ pub struct ShownLine {
 
 /// The value a line's number is read by: the value a trade filter on the
 /// stat the line displays as compares, asked of the translation itself
-/// (`trade_value`), so a stat the trade form filtered and the same line
-/// on an item name one value — its group, its forms and which of its
-/// numbers the site's text leaves open all the translation's. A line that
-/// displays as no site stat is read by the same rule over its own group,
-/// `sum(line("<template>" source=<source>).<slot>)`, every number of it
-/// open, made by the translation's one maker of a stat's value
-/// (`translate::stat_value`). The value a sum over the line's group at
-/// one slot, or a pair's mean, a sum of two such at their halves (y07),
-/// or a stat's sum less the sum over its forms below nothing, a line of
-/// either word read by it; none where a slot it reads holds no number of
-/// the line.
+/// (`trade_value`), so a stat the trade form filtered and the same line on
+/// an item name one value. A line that displays as no site stat is read by
+/// the same rule over its own group, every number of it open
+/// (`translate::stat_value`). It is a sum over the group at one slot; for a
+/// mean pair, two such at their halves; for a stat the game also shows with
+/// the opposite word, its sum less that word's lines. None where a slot it
+/// reads holds no number of the line.
 fn line_value(line: &Line) -> Option<String> {
     let value = match trade_value(line) {
         Some(found) => found,
@@ -478,12 +462,8 @@ pub fn show(
 }
 
 impl Shown {
-    /// C53 (an age the text prints stands in words beside its epoch,
-    /// made at the answer's own time) and C163 (every time a document
-    /// carries has its words beside it): the place's fetch, the item's
-    /// first and last sighting and its removal, where it left, and the
-    /// basis's snapshot, at the path `show` declares for it, said at
-    /// `now`.
+    /// Every time the document carries, its place's, its item's and its
+    /// basis's snapshot's, said in words at `now` (C53, C163).
     pub fn aged(mut self, now: i64) -> Shown {
         self.place.aged(now);
         self.shown.aged(now);
