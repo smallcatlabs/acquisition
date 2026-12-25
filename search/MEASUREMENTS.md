@@ -58,7 +58,8 @@ Deriving took 1.4 s for the 22,721 in a debug build, the parse included.
 **M1 — the streaming body read (step 3, `c0a8f918`): 36 ms release and 8.7 MB resident over the whole corpus.** `/usr/bin/time -l
 target/<profile>/examples/read-corpus
 search/item-facts/raw/spike-GERWARIC_7694-2026-09-13.db <mode>`
-(`crates/acquisition-store/examples/read-corpus.rs`), 2026-09-20: 22,721
+(`crates/acquisition-store/examples/read-corpus.rs` at `79da861`),
+2026-09-20: 22,721
 items, 29.9 MB of bodies, 3,509 live locations, 4 listings, revision
 1126 at facts v7; the file cache warm, the median of three runs, which
 lie within 9 ms of each other.
