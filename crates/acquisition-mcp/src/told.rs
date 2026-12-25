@@ -4,17 +4,16 @@
 //! being served ([`CALLED`]), and the JSON-RPC errors for a call the
 //! server could not serve.
 
-use acquisition_client::client::ConnectError;
 use acquisition_plan::pricing::Expect;
 use acquisition_protocol::protocol::ErrorKind;
 use acquisition_search::{LanguageError, SearchError};
 use acquisition_store::SavedQuery;
 use acquisition_verbs::Fault;
-use acquisition_verbs::fault::door_word;
+use acquisition_verbs::fault::{door_word, failure_words_by};
 use acquisition_verbs::refusal::{self, Way};
 use anyhow::Result;
 use rmcp::ErrorData;
-use rmcp::model::CallToolResult;
+use rmcp::model::{CallToolResult, ErrorCode};
 use serde_json::{Value, json};
 
 /// A call the server could not serve, as a JSON-RPC error with the full
@@ -97,51 +96,48 @@ impl acquisition_verbs::ways::Spelling for Spoken {
 /// The failure's words: its chain as anyhow prints it, a layer fault in
 /// this adapter's words where the chain holds one.
 fn failure_words(e: &anyhow::Error) -> String {
-    let mut parts = Vec::new();
-    for link in e.chain() {
-        if let Some(fault) = link.downcast_ref::<Fault>() {
-            parts.push(acquisition_verbs::ways::fault_words(fault, &Spoken));
-            return parts.join(": ");
-        }
-        parts.push(link.to_string());
-    }
-    format!("{e:#}")
+    failure_words_by(e, |fault| {
+        acquisition_verbs::ways::fault_words(fault, &Spoken)
+    })
 }
 
 /// A tool's failure, sorted by the one rule every tool shares, so no
 /// tool decides it alone (one match over the layer's fault). A call the
-/// server could not serve is a JSON-RPC error: a daemon's own refusal
-/// with its closed kind ([`daemon_error`], C85), a door that did not
-/// open ([`connect_error`]), another or an unresponsive daemon, the
-/// conversation with the daemon failing. Everything else is a refusal —
-/// the request was wrong, or the store or policy cannot serve it, or no
-/// daemon runs — a result marked isError holding the document
-/// [`refusal::document`] words: an unknown account and an uncovered league are
-/// results, as the instructions promise, never JSON-RPC errors. Every
-/// route carries the document's remedy: an error's `data` holds its
-/// `offers` and `next` beside its own key (C143, a way on reaches the
-/// reader however the refusal is answered).
+/// server could not serve is a JSON-RPC error: a daemon's own refusal,
+/// its closed kind in `data.kind` ([`daemon_code`], C85), a door that did
+/// not open, which one in `data.connect` ([`door_word`]), another or an
+/// unresponsive daemon, the conversation with the daemon failing.
+/// Everything else is a refusal — the request was wrong, or the store or
+/// policy cannot serve it, or no daemon runs — a result marked isError
+/// holding the document [`refusal::document`] words: an unknown account
+/// and an uncovered league are results, as the instructions promise,
+/// never JSON-RPC errors. Every route carries the document's remedy: an
+/// error's `data` holds its `offers` and `next` beside its own key (C143,
+/// a way on reaches the reader however the refusal is answered).
 pub(crate) fn failed(e: anyhow::Error) -> Told {
     let document = refusal::document(&e, &Spoken);
-    let words = failure_words(&e);
-    // C143: a remedy reaches the reader by every route: an error's
-    // `data` carries the document's `offers` and `next` beside its own key
-    let remedy = |mut data: serde_json::Map<String, Value>| {
-        for key in ["offers", "next"] {
-            if let Some(value) = document.get(key) {
-                data.insert(key.into(), value.clone());
-            }
+    let mut data = serde_json::Map::new();
+    let code = match e.chain().find_map(|c| c.downcast_ref::<Fault>()) {
+        Some(Fault::Daemon(refused)) => {
+            data.insert("kind".into(), json!(refused.kind));
+            daemon_code(refused.kind)
         }
-        (!data.is_empty()).then_some(Value::Object(data))
-    };
-    match e.chain().find_map(|c| c.downcast_ref::<Fault>()) {
-        Some(Fault::Daemon(refused)) => Err(daemon_error(refused.kind, words, remedy)),
-        Some(Fault::Door(door)) => Err(connect_error(door, words, remedy)),
+        Some(Fault::Door(door)) => {
+            data.insert("connect".into(), json!(door_word(door)));
+            ErrorCode::INTERNAL_ERROR
+        }
         Some(Fault::AnotherDaemon { .. } | Fault::Unresponsive(_) | Fault::Transport(_)) => {
-            Err(ErrorData::internal_error(words, remedy(Default::default())))
+            ErrorCode::INTERNAL_ERROR
         }
-        _ => Ok(refusing(document)),
+        _ => return Ok(refusing(document)),
+    };
+    for key in ["offers", "next"] {
+        if let Some(value) = document.get(key) {
+            data.insert(key.into(), value.clone());
+        }
     }
+    let data = (!data.is_empty()).then_some(Value::Object(data));
+    Err(ErrorData::new(code, failure_words(&e), data))
 }
 
 tokio::task_local! {
@@ -172,6 +168,11 @@ fn searching() -> bool {
     CALLED.try_with(|c| c.tool == "search").unwrap_or(false)
 }
 
+/// A flag as an argument: named where it is set, left out where not.
+fn set(flag: bool) -> Option<bool> {
+    flag.then_some(true)
+}
+
 impl refusal::Surface for Spoken {
     fn words(&self, e: &anyhow::Error) -> String {
         failure_words(e)
@@ -190,8 +191,7 @@ impl refusal::Surface for Spoken {
     fn request(&self, way: &Way) -> Option<(Value, Option<&'static str>)> {
         let called = CALLED.try_with(Called::clone).ok();
         let tool = called.as_ref().map(|c| c.tool.clone());
-        let other = |name: &'static str| (tool.as_deref() != Some(name)).then_some(name);
-        match way {
+        let (name, mut request) = match way {
             // the arguments as sent, only the account changed, and the
             // realm and league they left unnamed set (C235): for
             // `search` the verbs' one rule over a request read whole
@@ -223,7 +223,7 @@ impl refusal::Surface for Spoken {
                 if let Some(league) = league {
                     arguments.insert("league".into(), json!(league));
                 }
-                Some((Value::Object(arguments), None))
+                return Some((Value::Object(arguments), None));
             }
             // the arguments as sent, `expand` beside them
             Way::Whole { account } => {
@@ -232,81 +232,66 @@ impl refusal::Surface for Spoken {
                     arguments.insert("account".into(), json!(account));
                 }
                 arguments.insert("expand".into(), json!(true));
-                Some((Value::Object(arguments), None))
+                return Some((Value::Object(arguments), None));
             }
-            Way::Search(request) => Some((serde_json::to_value(request).ok()?, other("search"))),
+            Way::Search(request) => ("search", serde_json::to_value(request).ok()?),
             // the index where no names are asked: `{}`
-            Way::Describe { names } => Some((
-                match names.is_empty() {
-                    true => json!({}),
-                    false => json!({ "names": names }),
-                },
-                other("describe"),
-            )),
+            Way::Describe { names } => (
+                "describe",
+                json!({ "names": (!names.is_empty()).then_some(names) }),
+            ),
             Way::Tabs {
                 account,
                 realm,
                 league,
-            } => Some((
-                json!({ "account": account, "realm": realm.as_str(), "league": league }),
-                other("tabs"),
-            )),
+            } => (
+                "tabs",
+                json!({ "account": account, "realm": realm, "league": league }),
+            ),
+            // C42: a plan's budget is given where it is compiled
             Way::RefreshPlan {
                 account,
                 realm,
                 league,
                 max_requests,
-            } => {
-                let mut request =
-                    json!({ "account": account, "realm": realm.as_str(), "league": league });
-                // C42: a plan's budget is given where it is compiled
-                if let Some(n) = max_requests {
-                    request["max_requests"] = json!(n);
-                }
-                Some((request, other("refresh_plan")))
-            }
+            } => (
+                "refresh_plan",
+                json!({
+                    "account": account, "realm": realm, "league": league,
+                    "max_requests": max_requests,
+                }),
+            ),
             Way::RefreshAll {
                 account,
                 realm,
                 league,
-            } => Some((
+            } => (
+                "refresh_plan",
                 json!({
-                    "account": account, "realm": realm.as_str(), "league": league,
+                    "account": account, "realm": realm, "league": league,
                     "selection": { "tabs": "all" },
                 }),
-                other("refresh_plan"),
-            )),
-            // apply_plan takes the plan refresh_plan returns, never a
-            // scope it compiles: no request here applies one by its league
-            Way::RefreshApply { .. } => None,
+            ),
             Way::PriceShow {
                 target,
                 account,
                 realm,
                 league,
-            } => {
-                let mut request = json!({ "target": target, "account": account });
-                if let Some(realm) = realm {
-                    request["realm"] = json!(realm.as_str());
-                }
-                if let Some(league) = league {
-                    request["league"] = json!(league);
-                }
-                Some((request, other("price_show")))
-            }
+            } => (
+                "price_show",
+                json!({ "target": target, "account": account, "realm": realm, "league": league }),
+            ),
             Way::PriceStatus {
                 account,
                 realm,
                 league,
                 expand,
-            } => {
-                let mut request =
-                    json!({ "account": account, "realm": realm.as_str(), "league": league });
-                if *expand {
-                    request["expand"] = json!(true);
-                }
-                Some((request, other("price_status")))
-            }
+            } => (
+                "price_status",
+                json!({
+                    "account": account, "realm": realm, "league": league, "expand": set(*expand),
+                }),
+            ),
             Way::PriceList {
                 account,
                 realm,
@@ -314,15 +299,12 @@ impl refusal::Surface for Spoken {
                 only,
                 expand,
             } => {
-                let mut request =
-                    json!({ "account": account, "realm": realm.as_str(), "league": league });
+                let mut request = json!({ "account": account, "realm": realm, "league": league });
                 if let Some((word, value)) = only.as_ref().map(refusal::Only::word) {
                     request[word] = json!(value);
                 }
-                if *expand {
-                    request["expand"] = json!(true);
-                }
-                Some((request, other("price_list")))
+                request["expand"] = json!(set(*expand));
+                ("price_list", request)
             }
             // a receipt's undo: the write tool's own arguments, the
             // amount and currency only where the type carries a price,
@@ -334,180 +316,135 @@ impl refusal::Surface for Spoken {
                 amount,
                 currency,
                 if_revision,
-            } => {
-                let mut arguments = serde_json::Map::new();
-                arguments.insert("target".into(), json!(target));
-                arguments.insert("type".into(), json!(kind));
-                if let Some(amount) = amount {
-                    arguments.insert("amount".into(), json!(amount));
-                }
-                if let Some(currency) = currency {
-                    arguments.insert("currency".into(), json!(currency));
-                }
-                if let Some(revision) = if_revision {
-                    arguments.insert("if_revision".into(), json!(revision));
-                }
-                arguments.insert("account".into(), json!(account));
-                Some((Value::Object(arguments), other("price_set")))
-            }
+            } => (
+                "price_set",
+                json!({
+                    "target": target, "type": kind, "amount": amount, "currency": currency,
+                    "if_revision": if_revision, "account": account,
+                }),
+            ),
             Way::PriceClear {
                 target,
                 account,
                 if_revision,
-            } => Some((
+            } => (
+                "price_clear",
                 json!({ "target": target, "if_revision": if_revision, "account": account }),
-                other("price_clear"),
-            )),
+            ),
             Way::PolicySet {
                 account,
                 value,
                 if_revision,
                 replace,
-            } => Some((
+            } => (
+                "set_sync_policy",
                 json!({
                     "value": value, "if_revision": if_revision, "replace": replace, "account": account,
                 }),
-                other("set_sync_policy"),
-            )),
-            // no tool keeps a league: set_sync_policy writes its realm
-            Way::PolicyKeep { .. } => None,
+            ),
             Way::PolicyClear {
                 account,
                 if_revision,
-            } => Some((
+            } => (
+                "policy_clear",
                 json!({ "if_revision": if_revision, "account": account }),
-                other("policy_clear"),
-            )),
+            ),
             // a failed job's way on (C165): submit_job's own arguments
             Way::Submit {
                 account,
                 kind,
                 params,
-            } => {
-                let mut arguments = json!({ "kind": kind, "params": params });
-                if let Some(account) = account {
-                    arguments["account"] = json!(account);
-                }
-                Some((arguments, other("submit_job")))
-            }
-            Way::Result { id, wait: false } => Some((json!({ "id": id }), other("job_result"))),
-            // this server neither waits on a job nor starts a daemon: a job
-            // recorded unfinished is resumed by the person's act (`next`)
-            Way::Result { wait: true, .. } => None,
-            Way::Job { id } => Some((json!({ "id": id }), other("job_status"))),
-            // no tool restores a backup
-            Way::StoreRestore { .. } => None,
-            Way::Jobs => Some((json!({}), other("list_jobs"))),
-            Way::Daemon => Some((json!({}), other("daemon_status"))),
+            } => (
+                "submit_job",
+                json!({ "kind": kind, "params": params, "account": account }),
+            ),
+            Way::Result { id, wait: false } => ("job_result", json!({ "id": id })),
+            Way::Job { id } => ("job_status", json!({ "id": id })),
+            Way::Jobs => ("list_jobs", json!({})),
+            Way::Daemon => ("daemon_status", json!({})),
             Way::Characters {
                 account,
                 realm,
                 league,
-            } => {
-                let mut request = json!({ "account": account });
-                if let Some(realm) = realm {
-                    request["realm"] = json!(realm.as_str());
-                }
-                if let Some(league) = league {
-                    request["league"] = json!(league);
-                }
-                Some((request, other("characters")))
-            }
+            } => (
+                "characters",
+                json!({ "account": account, "realm": realm, "league": league }),
+            ),
             Way::Events {
                 account,
                 hours,
                 limit,
                 summary,
                 expand,
-            } => {
-                let mut request = json!({ "account": account });
-                if let Some(hours) = hours {
-                    request["hours"] = json!(hours);
-                }
-                if let Some(limit) = limit {
-                    request["limit"] = json!(limit);
-                }
-                for (word, set) in [("summary", summary), ("expand", expand)] {
-                    if *set {
-                        request[word] = json!(true);
-                    }
-                }
-                Some((request, other("item_events")))
-            }
-            Way::Accounts => Some((json!({}), other("accounts"))),
-            Way::PolicyShow { account, expand } => {
-                let mut request = json!({ "account": account });
-                if *expand {
-                    request["expand"] = json!(true);
-                }
-                Some((request, other("sync_policy")))
-            }
-            Way::Currencies => Some((json!({}), other("reference_currency"))),
-            Way::RefusedBodies { account, limit } => {
-                let mut request = json!({ "account": account });
-                if let Some(limit) = limit {
-                    request["limit"] = json!(limit);
-                }
-                Some((request, other("store_refused")))
-            }
+            } => (
+                "item_events",
+                json!({
+                    "account": account, "hours": hours, "limit": limit,
+                    "summary": set(*summary), "expand": set(*expand),
+                }),
+            ),
+            Way::Accounts => ("accounts", json!({})),
+            Way::PolicyShow { account, expand } => (
+                "sync_policy",
+                json!({ "account": account, "expand": set(*expand) }),
+            ),
+            Way::Currencies => ("reference_currency", json!({})),
+            Way::RefusedBodies { account, limit } => (
+                "store_refused",
+                json!({ "account": account, "limit": limit }),
+            ),
             // the saved search's ways as its three tools' arguments, and
             // a run as `search`'s `saved`
-            Way::SavedSearches { expand } => Some((
-                match expand {
-                    true => json!({ "expand": true }),
-                    false => json!({}),
-                },
-                other("saved_searches"),
-            )),
-            Way::SavedSearchShow { id } => Some((json!({ "saved": id }), other("saved_searches"))),
+            Way::SavedSearches { expand } => ("saved_searches", json!({ "expand": set(*expand) })),
+            Way::SavedSearchShow { id } => ("saved_searches", json!({ "saved": id })),
             Way::SavedSearchRun { id, account } => {
-                let mut request = json!({ "saved": id });
-                if let Some(account) = account {
-                    request["scope"] = json!({ "account": account });
-                }
-                Some((request, other("search")))
+                let scope = account.as_ref().map(|a| json!({ "account": a }));
+                ("search", json!({ "saved": id, "scope": scope }))
             }
             // the write's own arguments: the revision under `Exactly`,
             // none under `Create` (this server's create, at the id where
             // one is named); a write at the revision read is no form this
             // server sends (C52)
-            Way::SavedSearchSet(set) => {
-                let mut arguments = serde_json::Map::new();
-                if let Some(id) = &set.id {
-                    arguments.insert("id".into(), json!(id));
-                }
-                match set.expect {
-                    Expect::Exactly(revision) => {
-                        arguments.insert("if_revision".into(), json!(revision));
-                    }
-                    Expect::Create => {}
+            Way::SavedSearchSet(write) => {
+                let if_revision = match write.expect {
+                    Expect::Exactly(revision) => Some(revision),
+                    Expect::Create => None,
                     Expect::Current => return None,
-                }
-                for (key, value) in [
-                    ("name", &set.name),
-                    ("realm", &set.realm),
-                    ("membership", &set.membership),
-                ] {
-                    if let Some(value) = value {
-                        arguments.insert(key.into(), json!(value));
-                    }
-                }
-                match &set.query {
-                    Some(SavedQuery::Text(text)) => {
-                        arguments.insert("text".into(), json!(text));
-                    }
-                    Some(SavedQuery::Trade(trade)) => {
-                        arguments.insert("trade".into(), trade.clone());
-                    }
-                    None => {}
-                }
-                Some((Value::Object(arguments), other("saved_search_set")))
+                };
+                let (text, trade) = match &write.query {
+                    Some(SavedQuery::Text(text)) => (Some(text), None),
+                    Some(SavedQuery::Trade(trade)) => (None, Some(trade)),
+                    None => (None, None),
+                };
+                (
+                    "saved_search_set",
+                    json!({
+                        "id": write.id, "if_revision": if_revision, "name": write.name,
+                        "realm": write.realm, "membership": write.membership,
+                        "text": text, "trade": trade,
+                    }),
+                )
             }
-            Way::SavedSearchClear { id, if_revision } => Some((
+            Way::SavedSearchClear { id, if_revision } => (
+                "saved_search_clear",
                 json!({ "id": id, "if_revision": if_revision }),
-                other("saved_search_clear"),
-            )),
-        }
+            ),
+            // the ways this server sends none for: apply_plan takes the plan
+            // refresh_plan returns, never a scope it compiles; no tool keeps
+            // a league, set_sync_policy writing its realm; this server
+            // neither waits on a job nor starts a daemon, so a job recorded
+            // unfinished is resumed by the person's act (`next`); and no
+            // tool restores a backup
+            Way::RefreshApply { .. }
+            | Way::PolicyKeep { .. }
+            | Way::Result { wait: true, .. }
+            | Way::StoreRestore { .. } => return None,
+        };
+        // an argument a way leaves out is null above and not sent
+        request
+            .as_object_mut()?
+            .retain(|_, argument| !argument.is_null());
+        Some((request, (tool.as_deref() != Some(name)).then_some(name)))
     }
 }
 
@@ -524,50 +461,23 @@ pub(crate) fn answer<T: serde::Serialize>(body: impl FnOnce() -> Result<T>) -> T
     settled(body())
 }
 
-/// A door that did not open, as a JSON-RPC error: the server could not
-/// serve the call (`internal_error`), and `data.connect` names which
-/// door failed — `absent`, `incompatible`, `other_world`,
-/// `spawn_failed`, `unresponsive`, `transport` — so an agent can branch
-/// on it the way it branches on a daemon error's kind; the refusal
-/// document's `offers` and `next` beside it, where it has them.
-fn connect_error(
-    door: &ConnectError,
-    message: String,
-    remedy: impl FnOnce(serde_json::Map<String, Value>) -> Option<Value>,
-) -> ErrorData {
-    let mut data = serde_json::Map::new();
-    data.insert("connect".into(), json!(door_word(door)));
-    ErrorData::internal_error(message, remedy(data))
-}
-
-/// A daemon refusal as a JSON-RPC error (C85): the code follows the kind
-/// — the request was wrong (`invalid_request`), its parameters were
-/// (`invalid_params`), it named nothing (`resource_not_found`), or the
-/// daemon could not serve it (`internal_error`) — and the kind itself
-/// rides in `data` so an agent can branch on the closed set, the refusal
-/// document's `offers` and `next` beside it, where it has them. An
-/// account that cannot be picked is the door's refusal before any daemon
-/// is asked (C121), so the daemon's account kinds reach here only as a
-/// session it does not hold.
-fn daemon_error(
-    kind: ErrorKind,
-    message: String,
-    remedy: impl FnOnce(serde_json::Map<String, Value>) -> Option<Value>,
-) -> ErrorData {
-    let mut data = serde_json::Map::new();
-    data.insert("kind".into(), json!(kind));
-    let data = remedy(data);
+/// The JSON-RPC code of a daemon's refusal (C85): the request was wrong,
+/// its parameters were, it named nothing, or the daemon could not serve
+/// it. An account that cannot be picked is the door's refusal before any
+/// daemon is asked (C121), so the daemon's account kinds reach here only
+/// as a session it does not hold.
+fn daemon_code(kind: ErrorKind) -> ErrorCode {
     match kind {
-        ErrorKind::BadRequest => ErrorData::invalid_request(message, data),
+        ErrorKind::BadRequest => ErrorCode::INVALID_REQUEST,
         ErrorKind::Refused
         | ErrorKind::AmbiguousAccount
         | ErrorKind::UnknownAccount
-        | ErrorKind::WrongState => ErrorData::invalid_params(message, data),
-        ErrorKind::UnknownJob => ErrorData::resource_not_found(message, data),
+        | ErrorKind::WrongState => ErrorCode::INVALID_PARAMS,
+        ErrorKind::UnknownJob => ErrorCode::RESOURCE_NOT_FOUND,
         ErrorKind::NotLoggedIn
         | ErrorKind::QueueFailed
         | ErrorKind::Upstream
-        | ErrorKind::Internal => ErrorData::internal_error(message, data),
+        | ErrorKind::Internal => ErrorCode::INTERNAL_ERROR,
     }
 }
 
