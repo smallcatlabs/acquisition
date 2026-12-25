@@ -380,24 +380,25 @@ class Registry:
                 self._text[full] = ""
         return self._text[full]
 
-    def pinned_files(self, tok):
-        """The files a path the registry writes names, from the tree, from
-        `crates/` or from one crate: the file itself, every file under a
-        directory, or every file that carries a bare name. Empty means the
-        path exists nowhere."""
+    def places(self, tok):
+        """Where a path the registry writes exists: under the tree, under
+        `crates/` or under one crate. An empty directory exists, as
+        `target/` can before a build."""
         tok = tok.split("#")[0].split(":")[0]
         if not tok or tok.startswith(("/", "~")) or ".." in tok.split("/"):
             return []
         bases = [self.root, self.path("crates")]
         if os.path.isdir(self.path("crates")):
             bases += [self.path(os.path.join("crates", c)) for c in sorted(os.listdir(self.path("crates")))]
+        return [full for full in (os.path.join(base, tok) for base in bases) if os.path.exists(full)]
+
+    def pinned_files(self, tok):
+        """The files a path in a *Pinned:* names: the file itself, every file
+        under a directory, or every file that carries a bare name."""
+        tok = tok.split("#")[0].split(":")[0]
         found = []
-        for base in bases:
-            full = os.path.join(base, tok)
-            if os.path.isfile(full):
-                found.append(full)
-            elif os.path.isdir(full):
-                found += self._under(full)
+        for full in self.places(tok):
+            found += self._under(full) if os.path.isdir(full) else [full]
         if not found and "/" not in tok:
             found = [f for f in self.searched_files() if os.path.basename(f) == tok]
         return list(dict.fromkeys(found))
@@ -666,7 +667,7 @@ def check(reg, show_notes=True):
                 if not reg.is_path(tok) or (rel, tok) in seen or HISTORY.match(line, m.end() - 1):
                     continue
                 seen.add((rel, tok))
-                if not reg.pinned_files(tok):
+                if not reg.places(tok):
                     reg.fail("path", rel, n, f"`{tok}` is named here and exists nowhere under the tree or crates/; "
                              "point at the file that holds it now, or cite history as `<path>` at `<commit>`")
     # a module doc that names an area names one that exists

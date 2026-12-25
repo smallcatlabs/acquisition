@@ -156,6 +156,16 @@ p.write_text(p.read_text().replace("Read this before", "History: `spikes/rust-pl
 PY
 out=$(run); n=$((n+1))
 if [[ $out == ok* ]]; then echo "ok      history, a route and a key shape are not paths"; else echo "WRONG   a non-path was refused:"; echo "$out"; bad=1; fi
+# what must pass: a directory that stands empty, as `target/` can before a build
+fixture
+mkdir "$tmp/target"
+python3 -I - "$tmp" <<'PY'
+import pathlib, sys
+p = pathlib.Path(sys.argv[1]) / "decisions/store.md"
+p.write_text(p.read_text().replace("Read this before", "A build writes `target/`. Read this before"))
+PY
+out=$(run); n=$((n+1))
+if [[ $out == ok* ]]; then echo "ok      an empty directory is a path that exists"; else echo "WRONG   an empty directory was refused:"; echo "$out"; bad=1; fi
 # what must pass: the highest id retired, held by the test that cites it,
 # and cited by an entry and a module doc; `list` marks it and counts it,
 # so the next id is still one past it, `show` prints its line and where
