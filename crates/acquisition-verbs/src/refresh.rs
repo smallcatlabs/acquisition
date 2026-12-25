@@ -99,20 +99,17 @@ impl UncoveredTabs {
     }
 }
 
-/// C53 (an age the text prints stands in words beside its epoch, made at
-/// the answer's own time), for a plan: the envelope is strict and its
-/// shape a plan-schema event (`protocol.rs`, `Quote`; a parsed plan must
-/// reserialize byte for byte), so the words for its epochs stand on the
-/// verbs' presentation beside it, each named for the epoch's path in the
-/// envelope and `_age`. Empty, and absent, until [`Planned::aged`].
+/// C53 (an age the text prints stands in words beside its epoch) for a
+/// plan: the envelope is strict, so the words for its epochs stand beside
+/// it, each named for the epoch's path in the envelope and `_age`. Empty,
+/// and absent, until [`Planned::aged`].
 #[derive(Clone, Debug, Default, Serialize)]
 pub struct PlanAges {
     /// `plan.generated_at` at the answer's time: how old the plan is.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub generated_at_age: Option<String>,
     /// `plan.basis.snapshot_taken_at` measured from the plan's own
-    /// `generated_at`, as the listings' are (C163: every time a document
-    /// carries has its words beside it).
+    /// `generated_at`, as the listings' are (C163).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub snapshot_taken_at_age: Option<String>,
     /// `plan.basis.stash_listing.fetched_at` measured from the plan's own
@@ -135,11 +132,9 @@ pub struct PlanAges {
     pub at: Option<i64>,
 }
 
-/// The spans a plan's ages are said from, in seconds (C53): the plan's
-/// own age at `now`, the answer's time, and each listing's age before
-/// the plan's `generated_at`. One derivation of the plan's epochs, which
-/// [`PlanAges`]' words and every frontend's text read, never derived a
-/// second time; each frontend keeps its own words.
+/// The spans a plan's ages are said from, in seconds (C53): the one
+/// derivation of the plan's epochs, which [`PlanAges`]' words and every
+/// frontend's text read.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct PlanSpans {
     /// `now` less `generated_at`, saturating.
@@ -227,28 +222,14 @@ const AGES: [&str; 5] = [
 
 /// C38 (a plan is a strict, binding envelope) and C46 (one reader for
 /// every door): a serialized plan as an apply or a review takes it, the
-/// document [`Planned`] serializes (what `refresh_plan` and
-/// `acq refresh --plan --json` answer) or its envelope alone. The
-/// form is told by its shape, never by a parse tried and fallen back
-/// from: a top level holding the document's `plan` is the document;
-/// anything else is read as a bare envelope. So a malformed plan is
-/// refused in the words of the form it was read as. The envelope refuses
-/// a field it does not know, so no envelope has a `plan` of its own and
-/// the two shapes never overlap.
-///
-/// A document is read in one pass, each member alone and named by its key
-/// in a refusal, and a member beside `plan` is accepted only as exactly
-/// what a plan document writes there: `plan` first, strictly as the
-/// envelope; then each observation its compile recorded (`quote_note`,
-/// `notes`, `uncovered_tabs`) read by its own type and written back equal
-/// to the member as given, returned as recorded for a review to say
-/// again; each age accepted as words and not read, since a reading says
-/// them again ([`Planned::aged`]), and the document's `offers` accepted as
-/// a list and not read, since they are requests to send and authorize
-/// nothing here; any other member refused, one of the
-/// envelope's own at the top (a second action set beside the reviewed
-/// one) naming the set under `plan`. Nothing beside the envelope
-/// authorizes anything: an apply takes the returned `plan` alone.
+/// document [`Planned`] serializes or its envelope alone. The form is told
+/// by its shape, never by a parse tried and fallen back from, so a
+/// malformed plan is refused in the words of the form it was read as; the
+/// envelope refuses a field it does not know, so none has a `plan` of its
+/// own. A member beside `plan` is accepted only as exactly what a plan
+/// document writes there, and authorizes nothing: an apply takes the
+/// returned `plan` alone. The ages are not read, since a reading says them
+/// again ([`Planned::aged`]).
 pub fn read_plan(value: &Value) -> Result<Planned, Fault> {
     let (Some(envelope), Some(document)) = (value.get("plan"), value.as_object()) else {
         let plan = RefreshPlan::from_value(value).map_err(|e| unread(e, value))?;
@@ -389,9 +370,7 @@ fn left_out(plan: &RefreshPlan) -> Option<u64> {
 }
 
 /// What applying a plan did (C38, C111), one arm per outcome; each
-/// frontend's renderer matches it whole. Every arm that says what the
-/// plan skipped says what its budget left out beside it, where it was
-/// compiled under one (C42).
+/// frontend's renderer matches it whole.
 #[derive(Debug, Serialize)]
 #[serde(untagged)]
 pub enum Apply {
@@ -465,14 +444,9 @@ impl Sent {
     }
 }
 
-/// What an apply did once its job finished: its job's result, made by
-/// the one derivation every result is (`jobs::result_live`: the outcome,
-/// `job_id` and `account`, the times, a failure's kind, its first failed
-/// children and the way on, spelled per surface by [`Landed::offered`];
-/// C165), then the store's changes since the submit and what a plan
-/// compiled now would still fetch (C53: the next action), and what the
-/// plan's budget left out (C42), which a selection's answer has no
-/// `remaining_requests` to say.
+/// What an apply did once its job finished: its job's result
+/// (`jobs::result_live`, C165), the store's changes since the submit, and
+/// what a plan compiled now would still fetch (C53: the next action).
 #[derive(Debug, Serialize)]
 pub struct Landed {
     #[serde(flatten)]
@@ -1038,33 +1012,22 @@ impl Opened {
 /// `acq refresh --apply` for a frontend that does not wait on it (C232, a
 /// click in the desktop window is a command typed at the terminal): one
 /// round, an apply, started, read, stopped and its end read, each one
-/// call, in the terminal's sentences. It computes nothing the apply, the
-/// wait and the cancel do not: it calls them.
+/// call, in the terminal's sentences.
 ///
-/// One begun to go to the end ([`round_to_end`], `--to-end`) goes on: the
-/// reading that finds its job a success submits the next round, which
-/// takes its place, on the connection it read on, and [`Sent`] says what
-/// that sends and when none is left. Any other end is the refresh's, and
-/// so is a success read from the ledger, with no daemon to submit to. The
-/// changes said are of every round, and beside them how it ended: a last
-/// apply that submitted nothing in that apply's own words, and a next plan
-/// or submit refused as the fault. The window's Update is one of these,
-/// and it goes on only as it is read, so a window closed starts no other. A
-/// daemon that took the place of the one a round was submitted to, unseen
-/// between two readings, answers for the same job, and the next round
-/// follows there.
+/// One begun to go to the end (`Account::round_to_end`) goes on: the
+/// reading that finds its job a success submits the next round, which takes
+/// its place, and [`Sent`] says what that sends and when none is left. Any
+/// other end is the refresh's, a success read from the ledger with no
+/// daemon to submit to among them. It goes on only as it is read, so a
+/// window closed starts no other. A daemon that took the place of the one a
+/// round was submitted to, unseen between two readings, answers for the
+/// same job, and the next round follows there.
 ///
-/// [`round_to_end`]: crate::frontend::Account::round_to_end
-///
-/// It holds no connection between calls (C233, a window holds none): a
-/// reading observes the daemon, never starts one, and a round that is
-/// over, or that submitted nothing, contacts none; when a window looks for
-/// a round it did not submit is [`crate::refreshes`]'s. Its job is the
-/// daemon's, which outlives the round (C27, a client that disappears
-/// leaves its jobs running).
-///
-/// One it did not submit ([`Round::found`]) is read, stopped and ended the
-/// same, and leaves out what only its submitter knows.
+/// It holds no connection between calls (C233): a reading observes the
+/// daemon, never starts one, and a round that is over, or that submitted
+/// nothing, contacts none. Its job is the daemon's, which outlives the
+/// round (C27). One it did not submit ([`Round::found`]) leaves out what
+/// only its submitter knows.
 pub struct Round {
     frontend: Frontend,
     /// What the terminal prints before it waits; of a refresh found, the

@@ -1,41 +1,25 @@
 //! One receipt shape for every write (C78, a single write returns the
-//! prior so a hand can undo it): `price_set`'s, `price_clear`'s, the
-//! sync policy's write and clear's and a saved search's set and clear's
-//! answer is
-//! one document on every surface, made here so no frontend shapes a
-//! receipt alone:
+//! prior so a hand can undo it): a price's, the sync policy's and a saved
+//! search's set and clear answer one document on every surface, made here
+//! so no frontend shapes a receipt alone:
 //!
-//! - `target`: what was written — a price's target; a policy's account
-//!   and the realms the write replaced; a saved search's id;
+//! - `target`: what was written;
 //! - `written`, the row now standing, null after a clear; `prior`, the
 //!   row before, null on a create;
-//! - `revision`, the revision now current, which the next write over the
-//!   target names: the written row's, or after a clear its tombstone's,
-//!   returned by the delete itself;
+//! - `revision`, the revision the next write over the target names: the
+//!   written row's, or after a clear its tombstone's;
 //! - `undo`, the request that puts `prior` back, an offer in the refusal's
-//!   shape (`{request, says}`, `tool` where it is another tool's; each
-//!   surface spells it, [`Surface::request`]); or, where nothing puts it
-//!   back, `no_undo` beside its absence, the reason in words — never both,
-//!   never neither;
-//! - `clear`, beside a replace's `undo` or `no_undo`: the clear of the
-//!   row at the revision it wrote, an offer in the same shape, so a
-//!   reader who wants no price by hand has the request that stays
-//!   current (after a set then a replace, the create's clear names the
-//!   revision the replace moved past, and the replace's undo puts the
-//!   prior back). Absent where the undo is that clear (a create) and
-//!   where no row stands (a clear), and on a policy's or a saved search's
-//!   write;
+//!   shape ([`Surface::request`]); or, where nothing puts it back,
+//!   `no_undo`, the reason in words: never both, never neither;
+//! - `clear`, beside a price replace's `undo` or `no_undo`
+//!   ([`price_clear_offer`]);
 //! - `offers`, what a reader does next with what was written
-//!   ([`crate::onward`]): a price read beside the game's side, each league
-//!   a policy names planned, a saved search run;
-//! - the write's own facts: `in_facts` on a price set, `said`, the
-//!   stored policy in words, and `league_notes` (C126) on a policy write,
-//!   and on a price set or clear over a container's
-//!   row `items_here_counts` and `items_covered_below_counts`, what its
-//!   items resolve to after it, as `price show` counts them, or
-//!   `counts_unavailable` where they cannot be counted: `why`, and
-//!   `reads`, the bare `price show` that counts them where the facts hold
-//!   the target, the write standing whole all the same.
+//!   ([`crate::onward`]);
+//! - the write's own facts: `in_facts` on a price set; `said` and
+//!   `league_notes` (C126) on a policy write; and on a price write over a
+//!   container's row, `items_here_counts` and `items_covered_below_counts`
+//!   as `price show` counts them, or `counts_unavailable`, the write
+//!   standing whole all the same.
 
 use acquisition_plan::price::{PriceWrite, Undo};
 use acquisition_plan::pricing::{ClearReceipt, SetReceipt, Uncounted};
@@ -97,9 +81,11 @@ fn unavailable(
     Some(serde_json::json!({ "why": u.why, "reads": reads }))
 }
 
-/// The clear of the row a write left standing, at the revision it wrote,
-/// where its undo is not that clear: after a replace, whatever its undo;
-/// none after a create, whose undo it is, or after a clear.
+/// The clear of the row a write left standing, at the revision it wrote:
+/// after a set then a replace, the create's clear names a revision the
+/// replace moved past and the replace's undo puts the prior back, so a
+/// reader who wants no price by hand is given this one. None after a
+/// create, whose undo it is, or after a clear.
 pub fn price_clear_offer(write: &PriceWrite, account: &Selector) -> Option<(Way, String)> {
     let row = write.written.as_ref()?;
     if matches!(write.undo(), Ok(Undo::Clear { .. })) {

@@ -203,11 +203,8 @@ fn name_or_id(name: String, id: String) -> String {
 }
 
 /// The plan's facts line: how old each listing it reads was when it was
-/// planned, said before the plan, and the plan's own age at `now`, the
-/// answer's time (C53, one clock per age, named where it is not the
-/// answer's; otherwise two applies of one file minutes apart both say
-/// `stash listed 53s ago`). Printed on every text path of a plan, the
-/// nothing-to-do path included.
+/// planned, and the plan's own age at `now`, the answer's time (C53, one
+/// clock per age, named where it is not the answer's).
 pub fn facts_line(plan: &RefreshPlan, now: i64) -> String {
     let has_tabs = plan.actions.iter().any(|a| {
         matches!(
@@ -590,9 +587,7 @@ pub fn closure_words(closure: &Closure, now: i64) -> String {
 /// reading ends with the job's times (C165, a job's end says its times).
 pub fn progress_line(p: &Progress, now: i64) -> String {
     let job = &p.job;
-    // The account the job runs as, on every line: with several accounts
-    // known a job verb takes the one logged in (C51), and the caller
-    // should see which that was before reading what came back.
+    // the account, so a caller with several sees which was read (C51)
     let id = match &job.account {
         Some(account) => format!("{} ({account})", job.id),
         None => job.id.to_string(),
@@ -601,11 +596,9 @@ pub fn progress_line(p: &Progress, now: i64) -> String {
         Some(t) => children_line(&id, t),
         None => job_line(&id, job),
     };
-    // C216: each closure that can hold the job, in the status's words
     let line = p.closures.iter().fold(line, |line, closure| {
         format!("{line}; closed: {}", closure_words(closure, now))
     });
-    // a job's end says its times (C165), said now from the daemon's
     if job.state.is_terminal()
         && let Some(words) = times_said(&said(job.times.clone(), now))
     {
@@ -669,19 +662,13 @@ pub fn times_said(times: &JobTimes) -> Option<String> {
 
 // ---- at its end -------------------------------------------------------------
 
-/// A finished job in text (C53), the one
-/// renderer every text path calls: an apply's success as one line with
-/// its child range; a failure in the daemon's own words, then one row
-/// per failed child the layer detailed (C23) — its id, kind and target,
-/// its own error — and, when the tally holds more ids than rows, how many
-/// more. Skipped children (C231, a moot job ends skipped)
-/// follow in rows of their own, each with its reason: a success's line
-/// counts them and says why, a failure's sentence already does. A
-/// skipped job's own result is its reason. No count is composed beyond
-/// the tally's and nothing is fetched: the sentence is the daemon's, the
-/// rows the layer's. `command`, where given, is the command that shows
-/// the job's whole result: a failure that kept what it fetched says it
-/// shows it (C144), and a count of rows left out says it lists every id.
+/// A finished job in text (C53), the one renderer every text path calls.
+/// No count is composed beyond the tally's and nothing is fetched: the
+/// sentence is the daemon's, the rows (failed children, C23; skipped ones
+/// with their reasons, C231) the layer's. `command`, where given, is the
+/// command that shows the job's whole result: a failure that kept what it
+/// fetched says it shows it (C144), and a count of rows left out says it
+/// lists every id.
 pub fn job_report(result: &JobResult, command: Option<&str>) -> String {
     let id = result.job_id;
     let skipped = result.skipped_children.iter().map(|r| {

@@ -299,17 +299,11 @@ impl Frontend {
             })
         });
 
-        // Every account the document can carry: the index's, by name and
-        // id, those it lists and those forgotten, whom the log still
-        // names (C237), and the owner of each of the journal's route keys
-        // (`stash@<account id>`, C211; a name in a line an earlier build
-        // wrote) and of each of the rails' marks, so an account the index
-        // no longer holds is still taken out. Each index row is an
-        // account of its own, whatever name it shares with another (two
-        // accounts can hold one name, C210), so each row's id and facts
-        // file are taken out; a key met in the journal or the rails is an
-        // account of its own only when it is no row's name, earlier name
-        // or id.
+        // Every account the document can carry: each index row, listed or
+        // forgotten (C237), an account of its own whatever name it shares
+        // (C210); and a key met in the journal (`stash@<account id>`, C211;
+        // a name in a line an earlier build wrote) or the rails, where no
+        // row holds it.
         let listed = known.iter().flat_map(|known| &known.accounts);
         let listed = listed.map(|row| (&*row.username, row.uuid.as_deref(), row.store.clone()));
         let forgotten = index.iter().flat_map(|index| index.forgotten());
@@ -368,15 +362,10 @@ impl Frontend {
                 paths.push((dir.to_path_buf(), "<logs>"));
             }
         }
-        // Every diagnostic location printed, by its directory: the
-        // running daemon reports its own log and journal, which may sit
-        // under another log base than this shell's, and `ACQ_JOURNAL`
-        // may name any directory: with a daemon, its configured journal
-        // is the needle whether it was written or not (C152). A
-        // directory named for the provider is a world's log directory,
-        // and its parent is the placeholder's, as for this world's own.
-        // A directory equal to one already held keeps that one's
-        // placeholder.
+        // Every location printed, by its directory: the running daemon's
+        // log and journal may sit under another base than this shell's,
+        // written or not (C152). A directory named for the provider is a
+        // world's log directory, and its parent is the needle.
         for (file, placeholder) in printed {
             let Some(dir) = file.parent() else { continue };
             let dir = match dir.file_name() {
@@ -385,11 +374,8 @@ impl Frontend {
             };
             paths.push((dir.to_path_buf(), placeholder));
         }
-        // Every journal this diagnosis was told about is a needle: the
-        // daemon's field above, and this shell's own knob, printed or not.
-        // The log is appended across lifetimes, so it may name a journal
-        // an earlier daemon of this shell was configured with while the
-        // one running reports another or none.
+        // This shell's own journal knob too: the log spans lifetimes and may
+        // name a journal the running daemon does not report.
         if let JournalKnob::At(path) = &self.journal
             && let Some(dir) = path.parent()
         {

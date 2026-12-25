@@ -166,15 +166,10 @@ pub async fn wait(
     }
 }
 
-/// One reading of a job, all [`wait`]'s loop reads each time round, in
-/// its order: the job's status; where `progress` is given, its
-/// [`Progress`] (a parent's children counted, and the closures that can
-/// hold a job not yet ended), handed to it before anything that can fail
-/// after it is asked, so a terminal reading's line, its times included,
-/// is drawn whatever follows; then the outcome where the job is
-/// terminal, and where it is not, the halt it is stranded under
-/// (`stranded`), if any. With no progress given it reads what a wait with
-/// no callback reads: no tally and no closure. It judges nothing across
+/// One reading of a job, all [`wait`]'s loop reads each time round:
+/// `progress` is handed its [`Progress`] before anything after it can
+/// fail, so a terminal reading's line is drawn whatever follows; with none
+/// given, no tally and no closure is read. It judges nothing across
 /// readings: its caller feeds the halt to its own `Strand`, or a round's
 /// `Watch`.
 pub async fn reading(
@@ -234,12 +229,9 @@ pub struct Reading {
     pub unread: Option<Fault>,
 }
 
-/// C25 and C218: the refusal a wait ends on when job `id` is stranded
-/// under the daemon's halt `halt`, read so twice a poll apart: the
-/// daemon's `upstream` kind, naming the halt. The job waits on disk for
-/// the next daemon, and nothing sends until then; `jobs`, the caller's
-/// command that lists jobs, reads it, a clause left out with none (C143,
-/// a shared text names no frontend's command).
+/// The refusal a wait ends on (C25, C218): the daemon's `upstream` kind,
+/// naming the halt; `jobs` is a clause left out with none (C143, a shared
+/// text names no frontend's command).
 pub(crate) fn halted(id: u64, halt: &str, jobs: Option<&str>) -> Fault {
     Fault::Daemon(DaemonError {
         kind: ErrorKind::Upstream,
@@ -321,9 +313,7 @@ async fn stranded(
     Ok(nothing_runs(jobs, id).then_some(halt))
 }
 
-/// `stranded`'s judgement over the daemon's list: `id` has not ended,
-/// and no job in its tree is running with no unfinished child of its own.
-/// A job that ended between the wait's reads is never stranded: the next
+/// `stranded`'s judgement over the daemon's list. A job that ended between the wait's reads is never stranded: the next
 /// read returns its outcome.
 fn nothing_runs(mut jobs: Vec<JobInfo>, id: u64) -> bool {
     if jobs
@@ -628,10 +618,7 @@ pub struct Listed {
 }
 
 impl Listed {
-    /// C166: the view of the daemon's list `view` names (`all`, both
-    /// open and finished; `open` or `finished` alone), read as pages: the
-    /// first page of ten of each state the view holds, or under `expand`
-    /// every page of the view.
+    /// C166: the view `view` names, read as pages.
     pub async fn read(client: &mut Client, view: ListState, expand: bool) -> Result<Listed, Fault> {
         if expand {
             let (rows, counts) = pages(client, view, |_| false).await?;
@@ -651,11 +638,8 @@ impl Listed {
         Ok(Listed::of(rows, &counts, view))
     }
 
-    /// The document of `rows` read from a view of the list, in the order
-    /// they were read, and the daemon's `counts` beside them: the rows by
-    /// id, each one's times said now ([`aged`], C165), and what the view
-    /// holds that they do not, by the counts. The view's two first pages
-    /// are two reads, so a job can be in both (running at the open read,
+    /// The document of `rows` in the order they were read, each one's times
+    /// said now ([`aged`], C165). The view's two first pages are two reads, so a job can be in both (running at the open read,
     /// finished by the finished one): it is one row, its later reading.
     pub fn of(rows: Vec<JobInfo>, counts: &ListCounts, view: ListState) -> Listed {
         let now = acquisition_store::now();
@@ -858,17 +842,11 @@ pub struct WayOn {
     pub ways: Vec<(Way, String)>,
 }
 
-/// C165 (a failed job says what kind of failure it is): a failure's way
-/// on by its kind, from the failed job's own `kind` and `params` where
-/// the reader holds them. A 404's is the fetch of the listing that names
-/// what was asked for; a refusal or fault of GGG's and a 429 that ended
-/// the job, the same job again; an interruption, a new plan or the same
-/// job again; a block, and a 403 or
-/// 503 never retried, nothing that sends (invariant 3); a body not
-/// recorded, the result
-/// that keeps it; a parent, each failed child's result; a session that
-/// cannot give a token, a login, a person's. None for a failure with no
-/// kind (one from before the field), a success or a cancellation.
+/// C165 (a failed job says what kind of failure it is): a failure's way on
+/// by its kind, from the job's own `kind` and `params` where the reader
+/// holds them. A block, and a 403 or 503 never retried, offers nothing that
+/// sends (invariant 3). None for a failure with no kind, a success or a
+/// cancellation.
 pub fn way_on(
     outcome: &Outcome,
     id: u64,
@@ -1278,10 +1256,7 @@ impl Frontend {
     }
 
     /// C45 (the ledger answers) and C10: the queue, live, or from the
-    /// ledger on disk when no daemon answers; never spawns. The ten
-    /// newest open and ten newest finished rows of the view beside the
-    /// counts of every job, every one of the view under `expand` (C53,
-    /// C149, C166). The ledger holds open rows alone, so with no daemon
+    /// ledger on disk when no daemon answers; never spawns. The ledger holds open rows alone, so with no daemon
     /// the view does not narrow them.
     pub async fn jobs(&self, view: ListState, expand: bool) -> Result<Jobs, Fault> {
         match self.observe().await? {

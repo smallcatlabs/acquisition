@@ -15,47 +15,6 @@
 //! search's verbs in the search crate; their openers come through
 //! [`Account`].
 //!
-//! - [`fault`]: the one closed [`Fault`] every verb fails with, its wire
-//!   kind and fields; each frontend words the remedy in one match.
-//! - [`first`]: a new account's first league in a window: its look-up and
-//!   the click that keeps it (C168, C232).
-//! - [`frontend`]: [`Frontend`] (the channel, the door, the world),
-//!   [`Account`] (C121, resolved per verb) and [`Opened`] (the facts and
-//!   intent), the doors (C10, C13) and the policy read and write (C52).
-//! - [`keep`]: one league added to the policy, all of it (C232).
-//! - [`refresh`]: compile, quote, apply and what landed (C38, C44, C111),
-//!   what a refresh to its end sends and what it leaves ([`refresh::Sent`]),
-//!   and a [`Round`] of either for a frontend that does not wait (C232).
-//! - [`refreshes`]: every refresh of one account a window shows, its own
-//!   round and those started elsewhere, and when a daemon is asked (C233).
-//! - [`jobs`]: submit, wait and its one reading, and the queue's reads,
-//!   live or from the ledger on disk (C45).
-//! - [`daemon`]: the daemon's four observed states, one document.
-//! - [`diagnose`]: one redacted document for a bug report, composed of
-//!   the others.
-//! - [`events`]: the item events by location (C53).
-//! - [`leagues`]: what the store holds beyond the league an answer took,
-//!   and the stored league list, each league beside the policy's word.
-//! - [`characters`]: the characters on record, counted beside their
-//!   rows (C149, C53).
-//! - [`refusal`]: the one refusal shape every frontend prints, its
-//!   offers spelled by each surface (C11, C149).
-//! - [`refused`]: the bodies the store refused, listed and counted
-//!   (C149).
-//! - [`receipt`]: the one receipt shape every write answers, its `undo`
-//!   an offer each surface spells (C78).
-//! - [`ways`]: an answer's ways on, in its document as a refusal's are
-//!   (`offers`, `next`), each surface spelling them.
-//! - [`saved`]: the saved search in the world's user file (C167): its
-//!   list, its show, its one write shape and its clear, and the request
-//!   a `--saved` runs.
-//! - [`backup`]: an account's files and the world's saved searches
-//!   copied out and put back (C35, C201).
-//! - [`facts_door`]: the frontends' writes of the facts, a file made,
-//!   migrated or rebuilt, through the one door that opens the writer
-//!   (C193).
-//! - [`words`]: words over a document that take the protocol's realm.
-//!
 //! Every field of a value a verb takes is public, so a test builds one
 //! over a fixture store with no environment.
 

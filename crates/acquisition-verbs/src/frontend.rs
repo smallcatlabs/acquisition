@@ -60,13 +60,10 @@ pub enum Door {
     /// a daemon, which may be a person's run in flight (C13).
     Agent,
     /// A person's click in the desktop window (C232, a click is a command
-    /// typed at the terminal): the human's door whole, while the `acqd`
-    /// beside the program is still the file it was when the window
-    /// opened, as far as a look can tell ([`Beside::still`]; C233, a
-    /// window from before an update opens no door). `acq` may replace a daemon
-    /// because it is always the installed build; a window stays open
-    /// across an update, so it checks that premise before each contact,
-    /// and is otherwise [`Fault::Updated`].
+    /// typed at the terminal): the human's door. `acq` may replace a daemon
+    /// because it is always the installed build; a window stays open across
+    /// an update, so it checks that before each contact ([`Beside::still`]),
+    /// and is otherwise [`Fault::Updated`] (C233).
     Window { sibling: Beside },
 }
 
@@ -95,16 +92,10 @@ impl Beside {
         }
     }
 
-    /// C233: whether a window that opened beside `self` may open the
-    /// door beside `now`: the same file, or two looks of one kind with no
-    /// file to compare (missing then missing, unreadable then unreadable).
-    /// A pair that differs in kind, or two files that are not one file,
-    /// is an update: what stands beside the window is not what it opened
-    /// beside. An unreadable pair goes on, to whatever the client's door
-    /// does with an `acqd` it cannot read: `acq` on that install meets
-    /// the same door at every command, and a window claims no more than
-    /// `acq`'s rights and no fewer (C232, a click is a command typed at
-    /// the terminal).
+    /// C233: whether a window that opened beside `self` may open the door
+    /// beside `now`: the same file, or two looks of one kind with no file to
+    /// compare. An unreadable pair goes on, to whatever the client's door
+    /// does with an `acqd` it cannot read, as `acq` would (C232).
     pub fn still(&self, now: &Beside) -> bool {
         match (self, now) {
             (Beside::File(then), Beside::File(now)) => then.same_file_as(now),
@@ -456,16 +447,12 @@ impl Frontend {
         }
     }
 
-    /// C233 (a window from before an update opens no door): a window's
-    /// door goes on while the `acqd` beside the program is still what it
-    /// kept ([`Beside::still`]), and is otherwise [`Fault::Updated`];
-    /// every other door goes on. The sibling is identified at this call,
-    /// as the client identifies it at a comparison (never cached), and by
-    /// its identity alone, never its hash: a reinstall of the same bytes
-    /// costs one reopen and stops nothing. It contacts no daemon, so it
-    /// stands first in [`Frontend::connect`] and [`Frontend::observe`],
-    /// the doors a round's apply, reading and stop open (a stop through
-    /// [`Frontend::attach`]).
+    /// C233 (a window from before an update opens no door): a window's door
+    /// goes on while the `acqd` beside it is still what it kept
+    /// ([`Beside::still`]). The sibling is identified at each call, never
+    /// cached, and by its identity alone, never its hash: a reinstall of
+    /// the same bytes costs one reopen. It contacts no daemon, so it stands
+    /// first in [`Frontend::connect`] and [`Frontend::observe`].
     fn same_build(&self) -> Result<(), Fault> {
         match &self.door {
             Door::Window { sibling: kept } if !kept.still(&Beside::now()) => Err(Fault::Updated),
@@ -698,17 +685,13 @@ impl<S> Account<S> {
         self.own_facts()
     }
 
-    /// The one place the verbs open an account's facts to read them, and
-    /// so the one check that they are its own (#479): a facts file that
-    /// records another account's id than this one's answers for none of
-    /// its verbs, whatever a request names, and is refused. The ids are
-    /// compared, never the names, so a rename passes; a file that records
-    /// no account yet, made before its first fetch, is its own, and so is
-    /// any file of an entry an earlier build recorded with no id, which
-    /// has none to compare. A copied file's present is fetched again by a
-    /// refresh and its history is not (C201, the facts' history), and the
-    /// account's prices and policy are in its intent file (C35), which
-    /// this file does not touch: the words say both.
+    /// The one place the verbs open an account's facts to read them, and so
+    /// the one check that they are its own (#479). The ids are compared,
+    /// never the names, so a rename passes; a file that records no account
+    /// yet is its own, and so is any file of an entry with no id to
+    /// compare. A copied file's present is fetched again by a refresh and
+    /// its history is not (C201), and the account's prices and policy are
+    /// in its intent file (C35), untouched: the words say both.
     fn own_facts(&self) -> Result<Store, Fault> {
         let path = self.facts_path();
         let facts = Store::open_read_only(&path).map_err(Fault::Unopened)?;
@@ -772,27 +755,16 @@ impl Account {
         })
     }
 
-    /// Whether `request` is this account's to answer, and the request
-    /// named by the words that pick this account alone in the index
-    /// ([`Index::selector`]: its name, else its id), or by none where no
-    /// words do, for the search to fill with the id (#479, C46: one rule
-    /// at every door). Judged by the index as it stands now: a request
-    /// that names no account is this account's, and words name it where
-    /// the index resolves them to its current entry, or finds them
-    /// ambiguous among entries that include it, the door's selection
-    /// having done the picking. Any other words name another account,
-    /// refused as the search's `account_mismatch` (C47, a stable kind):
-    /// what the request named, the selected account by the words that
-    /// pick it alone, and the two ways on, in words every surface holds
-    /// (C143). Entries are compared within the one index loaded here,
-    /// never with the entry this `Account` holds, whose `last_login` a
-    /// refresh rewrites, and no word an earlier read made is consulted.
-    /// An index that no longer holds this account's id is
-    /// [`Fault::UnknownAccount`] naming the id: since the account was
-    /// resolved it was forgotten (C237), or the file replaced. Every door that takes a search request calls it before
-    /// the corpus is loaded, so every request and command the answer, or
-    /// a refusal of the load, hands on repeats words that select the
-    /// account as printed.
+    /// Whether `request` is this account's to answer, and the request named
+    /// by the words that pick this account alone ([`Index::selector`]), or
+    /// by none where no words do, for the search to fill with the id (#479,
+    /// C46). Its own are no words, and words the index resolves to its
+    /// entry or finds ambiguous among entries that include it; any other is
+    /// the search's `account_mismatch`. Entries are compared within the one
+    /// index loaded here, never with the entry this `Account` holds, whose
+    /// `last_login` a refresh rewrites; an index that no longer holds this
+    /// id is [`Fault::UnknownAccount`] (C237). A door calls it before the
+    /// corpus is loaded, so a refusal of the load repeats these words too.
     pub fn names(&self, request: &mut acquisition_search::Request) -> anyhow::Result<()> {
         let id = self.id()?;
         let index = self.frontend.index()?;
@@ -844,13 +816,9 @@ impl Account {
     /// written, and a write through the intent handle is refused: a file
     /// this build would migrate is refused until a writing door has
     /// opened it.
-    /// A file that is not there is [`Fault::NotMadeYet`], whose `next`
-    /// is the account read once by a writing door, which makes it. Each
-    /// file's absence is judged as that file is opened, in this order, so
-    /// the intent's own refusal is never hidden behind a missing facts
-    /// file: the act `next` names would meet it first. A facts file that
-    /// records another account's id is refused, as [`Account::facts`]
-    /// refuses it.
+    /// A file that is not there is [`Fault::NotMadeYet`], judged as each is
+    /// opened, so the intent's own refusal is never hidden behind a missing
+    /// facts file: the act `next` names would meet it first.
     pub fn open_read_only(&self) -> Result<Opened, Fault> {
         let dir = self.frontend.dir();
         self.intent_made()?;
@@ -1296,16 +1264,11 @@ pub struct PolicyShown {
     pub leagues_held_unavailable: Option<String>,
 }
 
-/// A sync-policy write as both doors report it (C36, C126): the stored
-/// row, whole, and a note for each league the written value names that
-/// no listing of its realm does; and the one receipt
-/// shape every write answers ([`crate::receipt`]): `target`, `written`
-/// (the stored row again, under the shape's name; the flattened row
-/// stands, C53 additive), `prior`, the row the write replaced, null on
-/// a create — the flattened row's `revision` is the receipt's, the one
-/// the next write names; each row with its times in words at the
-/// answer's time (C163). Its `undo` or `no_undo` is spelled by each
-/// surface ([`crate::receipt::policy`]).
+/// A sync-policy write as both doors report it (C36, C126), in the one
+/// receipt shape ([`crate::receipt::policy`]): the stored row flattened
+/// (C53, additive), whose `revision` is the one the next write names; the
+/// same row as `written`; `prior`, null on a create; and the notes on its
+/// leagues. Each row has its times in words at the answer's time (C163).
 #[derive(Clone, Debug, Serialize)]
 pub struct PolicyWritten {
     #[serde(flatten)]

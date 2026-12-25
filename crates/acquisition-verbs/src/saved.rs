@@ -12,18 +12,9 @@
 //!   name, nothing refuses a name, two live rows may carry one. The one
 //!   place a shared name is noticed is opening by name, [`request_of`]
 //!   and [`show`], refused as `ambiguous_saved_search`.
-//! - **The documents.** [`list`] answers [`SavedSearches`], one object
-//!   (C149), its rows ten unless `limit` or `expand` (C53) beside `total`,
-//!   `left_out` and the file's `revision`; each row ([`SavedRow`]) its
-//!   `id`, `name`, `text`, derived from the source at this read in the
-//!   row's realm, `fidelity` where the source is a site search, `query`,
-//!   the source as stored, `scope`, `revision`, provenance (C65), its
-//!   times with their words (C163), and `request`, the search request it
-//!   is, its query the source; a row whose source this build cannot read
-//!   or translate has no `text` and carries `fault`, the language's
-//!   refusal, and is refused when run; a row this build cannot read is
-//!   named by its id, revision and fault, never dropped (C151). A version
-//!   1 row, the text alone, reads as a text and is never rewritten by a
+//! - **The documents**: [`SavedSearches`], a row of it [`SavedRow`]; a row
+//!   this build cannot read is named, never dropped (C151). A version 1
+//!   row, the text alone, reads as a text and is never rewritten by a
 //!   read.
 //! - **One write shape on every surface** ([`Set`], [`set`]): an optional
 //!   id, an expectation ([`Expect`]) and the fields, each optional. No id
@@ -35,27 +26,13 @@
 //!   default at a terminal, which guards against a write racing in
 //!   between and nothing more; an id and [`Expect::Create`] the whole
 //!   value, landing only where no live row stands at the id (a clear's
-//!   undo). Every other pair is refused as `arguments`. The source is
-//!   read with the language's reader in two moments: what the write names
-//!   in the realm it names, before any file is opened; then the value the
-//!   write lands, a source or a realm kept from the prior row among them,
-//!   before the write. A site search's URL names its realm, which is the
-//!   row's where the write names none; another realm beside it is the
-//!   request's conflict (C143). A create's realm, where neither names one,
-//!   is settled as `acq search` settles one (C96), over the realms held by
-//!   the account the caller names, or, naming none, by every account
-//!   known (`resolved_realm`).
-//! - **The receipt** ([`SavedWritten`], spelled by
-//!   [`crate::receipt::saved`]): `target`, `written`, `prior`, `revision`,
-//!   and the `undo` that puts the prior back — a replace's a [`Set`] of
-//!   the prior whole at the revision written, a create's its clear, a
-//!   clear's a create of the prior whole at the id — or `no_undo` where
-//!   the prior is a row this build could not read (C151).
-//! - **The refusals**: `saved_search_not_found` (offering the list) and
-//!   `ambiguous_saved_search` (the rows of the name, ten beside `total`
-//!   and `left_out`, each offered by id); a stale revision is `conflict`
-//!   with `revision` and `current` (C11), offered again at the revision
-//!   that stands.
+//!   undo). Every other pair is refused as `arguments`. A site search's
+//!   URL names its realm, which is the row's where the write names none;
+//!   another realm beside it is the request's conflict (C143).
+//! - **The receipt**: [`SavedWritten`], spelled by
+//!   [`crate::receipt::saved`].
+//! - **The refusals**: `saved_search_not_found`, `ambiguous_saved_search`
+//!   and, for a stale revision, `conflict` (C11).
 
 use acquisition_plan::pricing::Expect;
 use acquisition_search::SearchError;
@@ -230,15 +207,10 @@ pub struct SavedTarget {
 
 impl SavedWritten {
     /// What puts the prior back, with what the offer says; or why nothing
-    /// does. A create's undo is its clear at the revision written; a
-    /// replace's the prior whole at the revision written, so it undoes
-    /// this write and not a later one; a clear's a create of the prior
-    /// whole at the id, which recreates over the tombstone as a price's
-    /// undo does. A prior this build cannot read has no value to put
-    /// back (C151), nor has a prior this build would refuse as a write —
-    /// a stored text the language does not read (a recovery write is
-    /// offered only where it would pass the writer's own checks). No
-    /// write reads another row's name, so no other prior is refused.
+    /// does: a prior this build cannot read (C151), or would refuse as a
+    /// write, since a write is offered only where it would land. A
+    /// replace's names the revision written, so it undoes this write and
+    /// not a later one; a clear's recreates over the tombstone.
     pub fn undo(&self) -> Result<(Way, String), String> {
         let id = &self.target.id;
         match (&self.written, &self.prior, &self.prior_value) {

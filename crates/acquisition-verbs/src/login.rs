@@ -106,13 +106,11 @@ impl Standing {
 }
 
 impl Frontend {
-    /// Where a login ends, the account it logged in, by the `id` its
-    /// answer gives, opened once through the writing door, which makes
-    /// each of its two files that is missing (#480): the daemon's login
-    /// makes the facts file with its profile and not the file of prices
-    /// and the sync policy, and a window's start does not make that one
-    /// ([`Frontend::window_opens`]), so a login alone would leave the
-    /// window on Sign in. Every login ends here, so this is the one place it is made.
+    /// Where every login ends, the account it logged in, by the `id` its
+    /// answer gives, opened once through the writing door, which makes each
+    /// of its two files that is missing (#480): the daemon's login makes the
+    /// facts and not the intent, and a window's start makes no intent
+    /// ([`Frontend::window_opens`]).
     pub fn open_once(&self, id: &str) -> Result<Account, Fault> {
         let account = self.account_by_id(id)?;
         account.open()?;
@@ -120,21 +118,14 @@ impl Frontend {
     }
 
     /// Where a window over the account `selector` names, or the sole one,
-    /// opens: in it, or on Sign in where there is no account to stand in,
-    /// which is a store that holds none or several, where none was named
-    /// (C202, what a window opens on), and an account whose file of prices
-    /// and sync policy is missing. That file
-    /// is made by the login that ends ([`Frontend::open_once`]), so one
-    /// approved after its frontend had gone leaves none, and the store
-    /// does not tell that from a file lost: either way a login makes it,
-    /// empty, as `acq auth` does, and here neither file is made. An
-    /// account whose file of prices stands is opened once through the
-    /// writing door ([`Account::open`], as `acq`'s reading verbs open
-    /// one), which brings a file an older build wrote to this build's
-    /// format and makes a missing facts file, and is then read as every
-    /// window reads one. Any other refusal stands, that door's
-    /// ([`crate::facts_door`]), an account named that an empty store does not hold
-    /// and a name that two accounts have among them.
+    /// opens: in it, or on Sign in (C202, what a window opens on) where
+    /// there is none, there are several and none was named, or its file of
+    /// prices and sync policy is missing. That file is never made here,
+    /// since the store does not tell one lost from one never made
+    /// ([`Frontend::open_once`] makes it at a login). An account whose file
+    /// stands is opened once through the writing door ([`Account::open`]),
+    /// which brings an older build's file to this one's format, and is then
+    /// read as every window reads one. Any other refusal stands.
     pub fn window_opens(&self, selector: Option<&str>) -> Result<Opens, Fault> {
         let account = match (self.account(selector), selector) {
             (Err(none @ Fault::NoAccounts { .. }), None) => {

@@ -17,16 +17,8 @@
 //!
 //! - `offers`: requests the reader sends back as printed, each
 //!   `{request, says}`, naming `tool` where it is another tool's. An
-//!   offer is made from what the refusal carries — the names known for an
-//!   account that cannot be picked, the target and the scope a `not_found`
-//!   was looked for in ([`Missing`]), a search's own ([`Offered`]), the
-//!   write a conflict refused re-aimed at the revision it names now
-//!   ([`Retry`]), the leagues a policy covers (`Fault::NotCovered`), the
-//!   plan compiled again where the policy moved under one
-//!   (`Fault::Replan`) or the one handed over does not read
-//!   (`Fault::UnreadPlan`) —
-//!   never by reading scope again; the surface spells it
-//!   ([`Surface::request`]).
+//!   offer is made from what the refusal carries, never by reading scope
+//!   again; the surface spells it ([`Surface::request`]).
 //! - `readings`: how what was typed could be read, payload on every
 //!   refusal: a language refusal's query texts. A scope refusal has none:
 //!   its ways on are its `offers`, each saying in the request's words what

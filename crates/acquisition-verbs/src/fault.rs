@@ -79,12 +79,10 @@ pub enum Fault {
     },
     /// C193 (a frontend's writes of the facts go through one door, which
     /// refuses where a daemon could be hurt): a write of the facts found
-    /// this world's lock held, and wrote nothing ([`crate::facts_door`],
-    /// [`crate::backup::restore`]). `holder` is the pid the lock's holder
-    /// recorded, where it had; the words say what the lock shows of it and
-    /// no more ([`WorldHeld`]). Kind `store` where a read was asked for
-    /// and the account's file was to be made or migrated first, `refused`
-    /// for a rebuild and a restore; with `next`, both ways on
+    /// this world's lock held, by `holder` where the lock names a pid
+    /// ([`WorldHeld`]), and wrote nothing. Kind `store` where a read was
+    /// asked for and the account's file was to be made or migrated first,
+    /// `refused` for a rebuild and a restore; with `next`, both ways on
     /// ([`crate::frontend::Act::FreeStore`]).
     Held {
         write: FactsWrite,
@@ -186,13 +184,9 @@ pub enum Fault {
     /// daemon stopped from this frontend's world.
     AnotherDaemon { found: Box<DaemonId>, next: String },
     /// C233 (a window from before an update opens no door): the `acqd`
-    /// beside the desktop window is no longer the file it was when the
-    /// window opened, so the window may be another build than the daemon
-    /// it would start or replace, and no daemon was contacted. Its words
-    /// are its remedy, an act a person at the window takes and no
-    /// command. Kind `incompatible`, as a daemon of another build is: the
-    /// window can no longer tell that it and the `acqd` beside it are one
-    /// build.
+    /// beside the desktop window is no longer the file it opened beside, so
+    /// no daemon was contacted. Its words are its remedy. Kind
+    /// `incompatible`, as a daemon of another build is.
     Updated,
     /// An observation found a peer that never answered `hello` (C86).
     /// Kind `unresponsive`.
@@ -233,19 +227,12 @@ pub enum FactsWrite {
     Restore,
 }
 
-/// C193: what a held world lock shows of its holder, and no more:
-/// another process, by the pid the lock's file gives where it gives one,
-/// which is a daemon or a command that writes the store, since those are
-/// what take the lock (a daemon's start, a restore, a rebuild, and a
-/// command making or migrating an account's file).
-/// Which of them it is, the lock does not say, and so no sentence does.
-///
-/// The one maker of those words: every refusal a frontend gives because
-/// the world's lock is held is written over it ([`Fault::Held`]), so
-/// none says a daemon runs where a
-/// command may hold the store. The daemon's start says the same of the
-/// same lock in its own words (`take_locks`): it links no frontend's
-/// crate.
+/// C193: what a held world lock shows of its holder, and no more: another
+/// process, by the pid the lock's file gives where it gives one, a daemon
+/// or a command that writes the store. The lock does not say which, so no
+/// sentence does. The one maker of those words in a frontend; the daemon's
+/// start says the same of the same lock in its own (`take_locks`), since
+/// it links no frontend's crate.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct WorldHeld {
     /// The pid the holder wrote into the lock's file, where it had.
@@ -432,11 +419,9 @@ impl fmt::Display for Fault {
                 "this store holds no prices and no sync policy for {username}, so there is no \
                  file of them to read, and a reader makes none"
             ),
-            // what the lock shows of its holder ([`WorldHeld`]), never its
-            // path, and what was left untouched. A file is made or migrated
-            // beside a daemon of this build alone, and the lock named for
-            // the build, not held, shows only that the holder is not known
-            // to be one.
+            // a file is made or migrated beside a daemon of this build alone,
+            // and the build's lock, not held, shows only that the holder is
+            // not known to be one
             Fault::Held {
                 write,
                 username,

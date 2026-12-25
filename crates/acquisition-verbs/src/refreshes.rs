@@ -5,15 +5,12 @@
 //! Each is a [`Round`], so each is read, stopped and ended in one way and
 //! in the terminal's sentences.
 //!
-//! The window's own goes on to its end, `acq refresh --apply --to-end`, as it
-//! is read. One found is read and never advanced: what it is a round of is
-//! its submitter's to know, and one bounded apply is never added to (C38).
-//! This window's own is one found from the reading that sees its daemon gone
-//! long enough to end it, and waits for a click once a later daemon takes it
-//! up. Where another daemon took the place of its own between two readings,
-//! no reading sees that, and it goes on as the click asked: the job is the
-//! same one, the league is the one clicked, and each send passes the
-//! daemon's one gate.
+//! The window's own goes on to its end as it is read ([`Round`]), whatever
+//! daemon answers for its job: each send passes the daemon's one gate. One
+//! found is read and never advanced: what it is a round of is its
+//! submitter's to know (C38). The window's own becomes one found once its
+//! daemon is gone long enough to end it, and waits for a click once a later
+//! daemon takes it up.
 //!
 //! C233, the whole of when a daemon is contacted, by an observation that
 //! starts none (C10) but for the click's own door:

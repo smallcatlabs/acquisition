@@ -24,28 +24,20 @@
 //!   opens through its read-only door (the facts at any version this
 //!   build migrates, put back as made), passes `quick_check`, holds what
 //!   the manifest counts, and, for the facts, records no other account. A
-//!   file that stands is no failure: the answer names it beside each one
-//!   put back, with what a person moves aside before it can be restored:
-//!   the file, and its `-wal` and `-shm` where they stand. A store file stands when it or its `-wal` or `-shm` does:
-//!   a copy written beside another file's log would take that log's
-//!   frames at its next open. Run again, a restore puts back what is still
-//!   lacking. It writes no index entry: a store whose files are all gone
-//!   is logged into first, and both files the login made, the facts and
-//!   the intent, are moved aside with their `-wal` and `-shm` before the
-//!   restore.
+//!   file stands when it or its `-wal` or `-shm` does, since a copy
+//!   written beside another file's log would take that log's frames at
+//!   its next open. One that stands is no failure: the answer names it,
+//!   with what a person moves aside before it can be restored, and run
+//!   again, a restore puts back what is still lacking. It writes no index
+//!   entry: a store whose files are all gone is logged into first, and
+//!   the two files the login made are moved aside.
 //! - **C193** (a frontend's writes of the facts go through one door in
 //!   the verbs crate, which refuses while a daemon is live): a restore
-//!   writes facts, so for its whole length it holds the world lock a
-//!   daemon's start takes (`acquisition_store::world::Lock` on the
-//!   world's `daemon.lock`). A live daemon holds it, and so does a command that writes the store,
-//!   so the restore refuses where it is held, in the words of every
-//!   refusal that follows from that lock ([`crate::Fault::Held`]): what the lock
-//!   shows of its holder, and both ways on. While the restore holds it,
-//!   no daemon starts and no second restore runs. The lock is the
-//!   kernel's: a restore that dies leaves none held. A frontend writing intent directly is not
+//!   writes facts, so it holds the world lock for its whole length
+//!   ([`crate::facts_door`]). A frontend's direct intent write is not
 //!   held by it, but every copy is published by `hard_link`, which the
-//!   kernel refuses where a file appeared meanwhile, so such a race ends
-//!   with that file named as standing, never replaced.
+//!   kernel refuses where a file appeared meanwhile, so that file is named
+//!   as standing, never replaced.
 //! - **CLI only** (no MCP tool): each verb answers one document (C149),
 //!   [`BackupMade`] and [`Restored`], whose text leads with what was kept
 //!   or put back, counted (C146).
@@ -71,8 +63,8 @@ pub const MANIFEST: &str = "manifest.json";
 /// another stands: a later build's backup is not read as this one's.
 pub const FORMAT: i64 = 1;
 
-/// What a backup holds, written last into its directory (decision 2 of
-/// the store-backup step: a directory without one is no backup).
+/// What a backup holds, written last into its directory: one without it
+/// is no backup.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Manifest {

@@ -51,23 +51,15 @@
 //! # Not closed
 //!
 //! The look at the build's lock is let go before the write it allows, so
-//! the world's holder can change between the two. Neither case of that is
-//! closed:
+//! the world's holder can change between the two:
 //!
-//! - In one installation: a daemon of this build stops, and a restore
-//!   takes the world lock, between the door's look and its making of a
-//!   file that was absent. The door then makes the file under the
-//!   restore, which finds a file standing where it had one to put back,
-//!   leaves it and names it. The person moves the empty file aside and
-//!   restores again; nothing is lost, since a restore writes nothing to
-//!   its backup. Closing it would have the restore and the rebuild each
-//!   ask a second lock, for a moment few will meet and a harm
-//!   that is one retry.
-//! - With a second installation: a daemon of this build ends, and one of
-//!   another build starts, between the look and the open of the writer.
-//!   It starts beside a file being migrated, and would go on writing the
-//!   older format. That takes another installation's daemon on this
-//!   world, which is one installation's (C82, at most one installation
+//! - A restore that starts there finds the empty file the door just made,
+//!   leaves it and names it. The person moves it aside and restores again;
+//!   nothing is lost. Closing it would have the restore and the rebuild
+//!   each ask a second lock, for a harm that is one retry.
+//! - A daemon of another build that starts there does so beside a file
+//!   being migrated, and would go on writing the older format. That takes
+//!   a second installation on this world (C82, at most one installation
 //!   targets a world).
 
 use acquisition_protocol::CONTRACT_REVISION;
