@@ -22,5 +22,5 @@ getrandom = { version = "0.4", features = ["std", "sys_rng"] }
 [dev-dependencies]
 # The policy test plants a newer build's value under the store's door,
 # as the planner's own test does.
-rusqlite = "0.43"
+rusqlite = "0.44"
 tempfile.workspace = true

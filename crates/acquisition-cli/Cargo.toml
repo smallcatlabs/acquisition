@@ -56,7 +56,7 @@ rustix = { version = "1", features = ["fs"] }
 # A test holds an annotation file's write lock, as another writer
 # would, to read what a user meets when it is busy; the store's own
 # rusqlite, its features already unified (C84)
-rusqlite = "0.43"
+rusqlite = "0.44"
 
 [[test]]
 name = "main"
