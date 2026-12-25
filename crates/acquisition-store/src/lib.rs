@@ -2446,7 +2446,7 @@ impl FactsWriter {
         // (`derived.rs`): dropped, and derived again by whoever next
         // reads; or the rebuild says that it could not, since dropping
         // them is what a person runs it for
-        self.dropped().map_err(|e| {
+        self.forget_kept().map_err(|e| {
             e.context(format!(
                 "the columns of {n} items were re-extracted, but what searches kept of the items \
                  could not be dropped"

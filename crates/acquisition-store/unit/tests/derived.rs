@@ -35,7 +35,7 @@ fn a_value_is_kept_under_its_kind_and_slot_and_replaced_there() {
     assert_eq!(kept(&s, "other").0, [row("t1", b"k9", b"another's")]);
     // nothing to keep is kept, whatever the file
     assert!(s.keep("search", &[]));
-    assert!(s.forget_kept());
+    assert!(s.forget_kept().is_ok());
     assert_eq!(kept(&s, "search"), (Vec::new(), true));
     assert_eq!(kept(&s, "other"), (Vec::new(), true));
 }
@@ -153,7 +153,7 @@ fn a_kept_file_that_cannot_be_opened_is_a_miss_and_never_an_error() {
             "spoiled as {spoil}"
         );
         assert!(!s.keep("search", &[row("t1", b"k1", b"one")]));
-        assert!(!s.forget_kept(), "spoiled as {spoil}");
+        assert!(s.forget_kept().is_err(), "spoiled as {spoil}");
         assert!(s.revision().is_ok());
     }
 }
@@ -244,7 +244,7 @@ fn a_kept_path_that_is_the_facts_file_is_never_written() {
         let s = Store::open_read_only(&facts).unwrap();
         assert!(!s.keep("search", &[row("t1", b"k1", b"one")]));
         assert_eq!(kept(&s, "search").0, []);
-        assert!(!s.forget_kept());
+        assert!(s.forget_kept().is_err());
     }
     // beside it, only what SQLite makes to read a file in WAL mode
     let after = files(dir.path());

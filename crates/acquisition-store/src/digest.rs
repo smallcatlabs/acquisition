@@ -168,46 +168,36 @@ fn of_rows(conn: &Connection, sql: &str, params: impl rusqlite::Params) -> Resul
 }
 
 /// Recompute every null digest, tabs and characters, inside `conn`'s
-/// transaction; how many it settled. The update writes `items_digest`
-/// alone, so it fires no trigger.
-pub(crate) fn settle(conn: &Connection) -> Result<usize> {
+/// transaction. The update writes `items_digest` alone, so it fires no
+/// trigger.
+pub(crate) fn settle(conn: &Connection) -> Result<()> {
     let columns = COLUMNS.join(", ");
-    let tab_rows = format!(
-        "SELECT {columns} FROM items
-          WHERE location_kind = 'stash' AND location_id = ?3 AND realm = ?1 AND league = ?2
-            AND removed_at IS NULL
-          ORDER BY id"
-    );
-    let character_rows = format!(
-        "SELECT {columns} FROM items
-          WHERE location_kind = 'character' AND location_id = ?2 AND realm = ?1
-            AND removed_at IS NULL
-          ORDER BY id"
-    );
-    let tabs: Vec<(i64, String, String, String)> = {
-        let mut stmt =
-            conn.prepare("SELECT rowid, realm, league, id FROM tabs WHERE items_digest IS NULL")?;
-        let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?;
-        rows.collect::<Result<_, _>>()?
-    };
-    let characters: Vec<(i64, String, String)> = {
-        let mut stmt =
-            conn.prepare("SELECT rowid, realm, id FROM characters WHERE items_digest IS NULL")?;
-        let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
-        rows.collect::<Result<_, _>>()?
-    };
-    let settled = tabs.len() + characters.len();
-    for (rowid, realm, league, id) in tabs {
-        let digest = of_rows(conn, &tab_rows, rusqlite::params![realm, league, id])?;
-        conn.prepare_cached("UPDATE tabs SET items_digest = ?2 WHERE rowid = ?1")?
-            .execute(rusqlite::params![rowid, digest])?;
+    // a character's rows are its own in any league: its key names none
+    for (table, kind, league) in [
+        ("tabs", "stash", "league"),
+        ("characters", "character", "NULL"),
+    ] {
+        let unsettled: Vec<(i64, String, Option<String>, String)> = conn
+            .prepare(&format!(
+                "SELECT rowid, realm, {league}, id FROM {table} WHERE items_digest IS NULL"
+            ))?
+            .query_map([], |r| r.try_into())?
+            .collect::<Result<_, _>>()?;
+        let live_rows = format!(
+            "SELECT {columns} FROM items
+              WHERE location_kind = '{kind}' AND location_id = ?3 AND realm = ?1
+                AND (?2 IS NULL OR league = ?2) AND removed_at IS NULL
+              ORDER BY id"
+        );
+        let mut update = conn.prepare_cached(&format!(
+            "UPDATE {table} SET items_digest = ?2 WHERE rowid = ?1"
+        ))?;
+        for (rowid, realm, league, id) in unsettled {
+            let digest = of_rows(conn, &live_rows, rusqlite::params![realm, league, id])?;
+            update.execute(rusqlite::params![rowid, digest])?;
+        }
     }
-    for (rowid, realm, id) in characters {
-        let digest = of_rows(conn, &character_rows, rusqlite::params![realm, id])?;
-        conn.prepare_cached("UPDATE characters SET items_digest = ?2 WHERE rowid = ?1")?
-            .execute(rusqlite::params![rowid, digest])?;
-    }
-    Ok(settled)
+    Ok(())
 }
 
 #[cfg(test)]

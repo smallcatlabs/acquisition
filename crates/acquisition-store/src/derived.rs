@@ -218,18 +218,15 @@ impl Derived {
     ) -> rusqlite::Result<()> {
         // one read transaction: one snapshot, and one lock taken
         let tx = self.conn.unchecked_transaction()?;
-        {
-            let mut stmt = tx.prepare_cached(
-                "SELECT value FROM kept WHERE kind = ?1 AND slot = ?2 AND key = ?3",
-            )?;
-            for (n, (slot, key)) in asked.into_iter().enumerate() {
-                let mut rows = stmt.query(rusqlite::params![kind, slot, key])?;
-                if let Some(row) = rows.next()? {
-                    each(n, row.get_ref(0)?.as_blob()?);
-                }
+        let mut stmt =
+            tx.prepare_cached("SELECT value FROM kept WHERE kind = ?1 AND slot = ?2 AND key = ?3")?;
+        for (n, (slot, key)) in asked.into_iter().enumerate() {
+            let mut rows = stmt.query(rusqlite::params![kind, slot, key])?;
+            if let Some(row) = rows.next()? {
+                each(n, row.get_ref(0)?.as_blob()?);
             }
         }
-        tx.finish()
+        Ok(())
     }
 
     fn each(&self, kind: &str, mut each: impl FnMut(&str, &[u8], &[u8])) -> rusqlite::Result<()> {
@@ -339,18 +336,13 @@ impl crate::Store {
             )
     }
 
-    /// Drop everything kept beside this store, of every kind. `false`
-    /// where it was not dropped.
-    pub fn forget_kept(&self) -> bool {
-        self.dropped().is_ok()
-    }
-
-    /// [`Store::forget_kept`], with why not, in words that name the file
-    /// and say what is so. `Ok` where every row of a kept file that is
-    /// ours was deleted, and where the store has no place for one.
-    /// Nothing is removed, and nothing is said of what to do with a
-    /// file that is not ours: it is the person's.
-    pub(crate) fn dropped(&self) -> anyhow::Result<()> {
+    /// Drop everything kept beside this store, of every kind, or why
+    /// not, in words that name the file and say what is so. `Ok` where
+    /// every row of a kept file that is ours was deleted, and where the
+    /// store has no place for one. Nothing is removed, and nothing is
+    /// said of what to do with a file that is not ours: it is the
+    /// person's.
+    pub fn forget_kept(&self) -> anyhow::Result<()> {
         let Some(path) = path_beside(&self.path).filter(|_| self.path != Path::new(":memory:"))
         else {
             return self.with_derived(Derived::forget).map(|_| ());

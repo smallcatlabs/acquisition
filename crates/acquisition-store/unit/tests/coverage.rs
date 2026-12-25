@@ -351,7 +351,7 @@ fn c162_by_type_counts_the_most_items_first_ties_by_name() {
 fn c53_coverage_ages_its_fetches_and_lists_where_there_are_any() {
     let now = 10_000;
     let mut none = of(RealmScope::All, &[], &[], &[], 0);
-    none.aged(now);
+    none.span.aged(now);
     assert_eq!(none.span.oldest_fetch_age, None);
     assert_eq!(none.span.newest_fetch_age, None);
     assert_eq!(none.span.list_seen_age.as_deref(), Some("never"));
@@ -362,7 +362,7 @@ fn c53_coverage_ages_its_fetches_and_lists_where_there_are_any() {
     ];
     let listings = [listing("pc", Some("Std"), now - 3 * 86_400)];
     let mut some = of(RealmScope::All, &places(&rows), &listings, &[], 2);
-    some.aged(now);
+    some.span.aged(now);
     assert_eq!(some.span.oldest_fetch_age.as_deref(), Some("2h ago"));
     assert_eq!(some.span.newest_fetch_age.as_deref(), Some("30s ago"));
     assert_eq!(some.span.list_seen_age.as_deref(), Some("3d ago"));
@@ -450,7 +450,7 @@ fn c162_a_coverage_serializes_its_span_in_place_populated_and_empty_aged_or_not(
             r#"{head}"oldest_fetch":992800,"oldest_fetch_location":{a},"newest_fetch":999970,"newest_fetch_location":{x},"list_seen":740800}}"#
         )
     );
-    some.aged(now);
+    some.span.aged(now);
     assert_eq!(
         text(&some),
         format!(
@@ -461,6 +461,6 @@ fn c162_a_coverage_serializes_its_span_in_place_populated_and_empty_aged_or_not(
     let empty = r#"{"items":0,"realms_held":[],"leagues":[],"fetched":0,"never_fetched":0,"never_fetched_by_type":[],"never_fetched_leagues":[],"folders":0,"oldest_fetch":null,"newest_fetch":null,"list_seen":null"#;
     let mut none = of(RealmScope::All, &[], &[], &[], 0);
     assert_eq!(text(&none), format!("{empty}}}"));
-    none.aged(now);
+    none.span.aged(now);
     assert_eq!(text(&none), format!(r#"{empty},"list_seen_age":"never"}}"#));
 }

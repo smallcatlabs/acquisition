@@ -931,7 +931,7 @@ fn a_landed_tab_is_read_alone_and_every_other_location_is_carried() {
     let holder = acquisition_search::Holder::new();
     let before = held(&holder, &s, &intent);
 
-    assert!(s.forget_kept());
+    assert!(s.forget_kept().is_ok());
     land(&mut s);
     // held to the reference here and not by `held_to_fresh`, whose second
     // load would find no bytes of what was carried: the kept file was
@@ -1480,7 +1480,7 @@ fn apply(s: &mut FactsWriter, intent: &mut Annotations, op: &Op, at: i64) {
             }
         }
         Op::Forget => {
-            assert!(s.forget_kept());
+            assert!(s.forget_kept().is_ok());
         }
     }
 }

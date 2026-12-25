@@ -4,7 +4,7 @@
 //! bases), how many were fetched and never, the never fetched by type and
 //! by league, the oldest and newest fetch with their locations, and when
 //! the lists were seen, aged at the answer's time by one method
-//! ([`Coverage::aged`]). The fetch and list part is any set's
+//! ([`FetchSpan::aged`]). The fetch and list part is any set's
 //! ([`FetchSpan`]), computed by [`span`] over the places and listing bases
 //! a caller names: [`of`] folds a scope's through it, and an answer its
 //! subject's.
@@ -18,6 +18,9 @@
 //! neutral snapshots, never half a planner): a caller passes the places
 //! it answers about, and what membership adds to the result (the removed,
 //! the leagues its items sit in) is the caller's.
+
+use std::cmp::Reverse;
+use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
@@ -103,16 +106,6 @@ pub struct Coverage {
     pub span: FetchSpan,
 }
 
-impl Coverage {
-    /// C53: the scope's fetch and list ages said at `now`, the answer's
-    /// time — the oldest and newest fetch where there are fetches, as the
-    /// text says them, and when the lists were seen, `never` where none
-    /// was.
-    pub fn aged(&mut self, now: i64) {
-        self.span.aged(now);
-    }
-}
-
 /// The part of a coverage any set of places with their observations has:
 /// the oldest and newest fetch of its fetched places, each with its
 /// location, and when the lists that name it were seen ([`span`]).
@@ -163,7 +156,7 @@ impl FetchSpan {
 }
 
 /// One tab type's counts.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TabType {
     #[serde(rename = "type")]
     pub kind: String,
@@ -212,18 +205,17 @@ pub fn of(
         (kind, l.fetched_at.is_some(), *here)
     }));
     never_fetched_by_type.retain(|t| t.never > 0);
-    let mut by_league: Vec<(&str, usize)> = Vec::new();
+    let mut by_league: BTreeMap<&str, usize> = BTreeMap::new();
     for league in holds_items
         .iter()
         .filter(|(l, _)| l.kind == "stash" && l.fetched_at.is_none())
         .filter_map(|(l, _)| l.league.as_deref())
     {
-        match by_league.iter_mut().find(|(at, _)| *at == league) {
-            Some((_, n)) => *n += 1,
-            None => by_league.push((league, 1)),
-        }
+        *by_league.entry(league).or_default() += 1;
     }
-    by_league.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(b.0)));
+    // the map gives them by name, which the stable sort keeps on a tie
+    let mut by_league: Vec<(&str, usize)> = by_league.into_iter().collect();
+    by_league.sort_by_key(|(_, never)| Reverse(*never));
     never_fetched_by_type.sort_by(|a, b| b.never.cmp(&a.never).then_with(|| a.kind.cmp(&b.kind)));
     let mut leagues: Vec<&str> = locations
         .iter()
@@ -298,28 +290,23 @@ pub fn span_of<L>(
 /// `tabs` and of a search's scope, which names the never fetched by the
 /// same types (C118).
 pub fn by_type<'a>(locations: impl IntoIterator<Item = (&'a str, bool, i64)>) -> Vec<TabType> {
-    let mut by_type: Vec<TabType> = Vec::new();
+    let mut by_type: BTreeMap<&str, TabType> = BTreeMap::new();
     for (kind, fetched, items) in locations {
-        let at = match by_type.iter().position(|k| k.kind == kind) {
-            Some(at) => at,
-            None => {
-                by_type.push(TabType {
-                    kind: kind.to_string(),
-                    tabs: 0,
-                    fetched: 0,
-                    never: 0,
-                    items: 0,
-                });
-                by_type.len() - 1
-            }
-        };
-        let counted = &mut by_type[at];
+        let counted = by_type.entry(kind).or_default();
         counted.tabs += 1;
         counted.fetched += usize::from(fetched);
         counted.never += usize::from(!fetched);
         counted.items += items;
     }
-    by_type.sort_by(|a, b| b.items.cmp(&a.items).then_with(|| a.kind.cmp(&b.kind)));
+    // by type from the map, which the stable sort keeps on a tie
+    let mut by_type: Vec<TabType> = by_type
+        .into_iter()
+        .map(|(kind, counted)| TabType {
+            kind: kind.to_string(),
+            ..counted
+        })
+        .collect();
+    by_type.sort_by_key(|t| Reverse(t.items));
     by_type
 }
 

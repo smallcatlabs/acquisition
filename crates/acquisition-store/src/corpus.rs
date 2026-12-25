@@ -844,7 +844,7 @@ pub(crate) fn coverage_in(
         &realms,
         items,
     );
-    coverage.aged(now);
+    coverage.span.aged(now);
     Ok(coverage)
 }
 

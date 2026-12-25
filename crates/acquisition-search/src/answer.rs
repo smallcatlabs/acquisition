@@ -2579,7 +2579,7 @@ impl Answer {
             .as_ref()
             .and_then(|before| before.counted_at.as_ref())
             .map(|basis| snapshot_age(basis, now));
-        self.scope.coverage.aged(now);
+        self.scope.coverage.span.aged(now);
         for game in &mut self.scope.store_games {
             game.fetched_at_age = Some(age::ago(now, Some(game.fetched_at)));
         }
