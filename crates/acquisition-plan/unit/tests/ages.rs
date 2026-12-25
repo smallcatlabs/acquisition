@@ -9,7 +9,6 @@ fn c53_a_note_and_a_spent_fetch_say_their_epochs_as_ages() {
     let now = 1_000 + 2 * 86_400;
     let list = acquisition_store::LeagueList {
         fetched_at: 1_000,
-        ids: vec!["Standard".into()],
         entries: vec![acquisition_store::LeagueEntry {
             id: "Standard".into(),
             realm: "pc".into(),

@@ -59,7 +59,6 @@ fn a_league_that_left_the_list_is_not_held() {
         s.league_list().unwrap(),
         Some(LeagueList {
             fetched_at: 60,
-            ids: vec!["Standard".into(), "Rehearsal".into()],
             entries: entries(&["Standard", "Rehearsal"]),
         })
     );
@@ -72,8 +71,8 @@ fn a_league_that_left_the_list_is_not_held() {
     s.record(&Endpoint::Leagues, &json!({}), 503, &leagues(&["Gone"]), 70)
         .unwrap();
     assert_eq!(
-        s.league_list().unwrap().map(|l| (l.fetched_at, l.ids)),
-        Some((60, vec!["Standard".into(), "Rehearsal".into()]))
+        s.league_list().unwrap().map(|l| (l.fetched_at, l.entries)),
+        Some((60, entries(&["Standard", "Rehearsal"])))
     );
 }
 
@@ -103,7 +102,6 @@ fn the_later_list_is_read_though_its_clock_ran_back() {
         s.league_list().unwrap(),
         Some(LeagueList {
             fetched_at: 99,
-            ids: vec!["Standard".into(), "Rehearsal".into()],
             entries: entries(&["Standard", "Rehearsal"]),
         })
     );
@@ -121,7 +119,6 @@ fn a_list_fetched_empty_is_a_fetched_list() {
         s.league_list().unwrap(),
         Some(LeagueList {
             fetched_at: 70,
-            ids: vec![],
             entries: vec![],
         })
     );

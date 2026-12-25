@@ -993,11 +993,10 @@ pub struct ItemRow {
 pub struct LeagueList {
     /// When that response landed, unix seconds.
     pub fetched_at: i64,
-    /// The league ids it listed, in its order.
-    pub ids: Vec<String>,
-    /// The same entries, each with its realm: a league's id is unique
-    /// only within its realm (C58), so a reader that asks whether the list
-    /// holds a (realm, league) matches both ([`LeagueEntry::holds`]).
+    /// The leagues it listed, in its order, each with its realm: a
+    /// league's id is unique only within its realm (C58), so a reader that
+    /// asks whether the list holds a (realm, league) matches both
+    /// ([`LeagueEntry::holds`]).
     pub entries: Vec<LeagueEntry>,
 }
 
@@ -1127,7 +1126,7 @@ pub(crate) fn league_list_in(conn: &Connection) -> Result<Option<LeagueList>> {
     };
     let body: Value = serde_json::from_str(&envelope)
         .with_context(|| format!("response {id}: the stored league list does not parse"))?;
-    let entries: Vec<LeagueEntry> = body
+    let entries = body
         .get("leagues")
         .and_then(Value::as_array)
         .into_iter()
@@ -1147,10 +1146,8 @@ pub(crate) fn league_list_in(conn: &Connection) -> Result<Option<LeagueList>> {
             })
         })
         .collect();
-    let ids = entries.iter().map(|e| e.id.clone()).collect();
     Ok(Some(LeagueList {
         fetched_at,
-        ids,
         entries,
     }))
 }
@@ -1170,7 +1167,7 @@ pub struct EventRow {
     pub type_line: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct Status {
     pub path: String,
     pub bytes: u64,
@@ -1180,13 +1177,11 @@ pub struct Status {
     /// `leagues` response landed, its list empty or not, else `never
     /// fetched`; the bare count read as a contradiction beside tabs in
     /// seven leagues, and a count of zero is not a fetch of none.
-    #[serde(default)]
     pub league_list: String,
     /// The latest league list alone, beside the two above (C146, a count
     /// says what it counts): `leagues` counts every league id seen across
     /// every league fetch, a union that never retires a row, where this
     /// is what the latest fetch listed and when.
-    #[serde(default)]
     pub league_list_latest: LeagueListLatest,
     pub characters: i64,
     pub tabs: i64,
@@ -1208,7 +1203,6 @@ pub struct Status {
     /// it read that kind of item list, so no search counts them yet;
     /// each becomes an item at its character's next fetch. Not drift,
     /// and nothing migrates them.
-    #[serde(default)]
     pub next_fetch_items: i64,
     /// Fetches withheld — of tabs or characters the latest list no longer
     /// named (C29), their bodies kept on the response row as evidence and
@@ -1222,9 +1216,9 @@ pub struct Status {
     /// When the newest refused body was fetched, and its age in words at
     /// the answer's time (C163), beside their count; absent where
     /// none was refused.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub refused_latest_at: Option<i64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub refused_latest_at_age: Option<String>,
     /// Entries of the skills PoE2 characters' items grant (`_granted`),
     /// as of each live character's latest fetch: GGG shows a granted
@@ -1248,16 +1242,7 @@ pub struct Status {
     /// and league, the oldest and newest fetch with their locations, when
     /// the oldest of the location lists was seen, each age in words at the
     /// answer's time; the keys a search's scope names them by.
-    #[serde(default)]
     pub facts: coverage::Coverage,
-}
-
-impl Status {
-    /// C163: the newest refused body's age in words at `now`.
-    fn aged(mut self, now: i64) -> Status {
-        self.refused_latest_at_age = self.refused_latest_at.map(|at| age::ago(now, Some(at)));
-        self
-    }
 }
 
 /// When a tab `t` left: its own retirement, or its parent's, which takes
@@ -2486,22 +2471,26 @@ impl Store {
     /// Bodies `record` refused as malformed, newest first, without their
     /// bodies (`Refused::body` is `None`); `refused` reads one with it.
     pub fn refused_list(&self, limit: usize) -> Result<Vec<Refused>> {
-        let mut stmt = self.conn.prepare(
-            "SELECT id, endpoint, params, fetched_at, status, reason FROM refused ORDER BY id DESC LIMIT ?1",
-        )?;
-        let rows = stmt.query_map([sql_limit(limit)], |r| {
-            Ok((
-                r.get::<_, i64>(0)?,
-                r.get::<_, String>(1)?,
-                r.get::<_, String>(2)?,
-                r.get::<_, i64>(3)?,
-                r.get::<_, u16>(4)?,
-                r.get::<_, String>(5)?,
-            ))
-        })?;
+        // the bodies stay on disk
+        self.refused_rows("NULL", "ORDER BY id DESC LIMIT ?1", sql_limit(limit))
+    }
+
+    /// One refused body, verbatim, by its `refused` row id.
+    pub fn refused(&self, id: i64) -> Result<Option<Refused>> {
+        Ok(self.refused_rows("body", "WHERE id = ?1", id)?.pop())
+    }
+
+    /// The `refused` rows `tail` picks with its one parameter, `body` the
+    /// column read as each one's body.
+    fn refused_rows(&self, body: &str, tail: &str, param: i64) -> Result<Vec<Refused>> {
+        type Columns = (i64, String, String, i64, u16, String, Option<String>);
+        let mut stmt = self.conn.prepare(&format!(
+            "SELECT id, endpoint, params, fetched_at, status, reason, {body} FROM refused {tail}"
+        ))?;
+        let rows = stmt.query_map([param], |r| Columns::try_from(r))?;
         let mut out = Vec::new();
         for row in rows {
-            let (id, endpoint, params, fetched_at, status, reason) = row?;
+            let (id, endpoint, params, fetched_at, status, reason, body) = row?;
             out.push(Refused {
                 id,
                 endpoint,
@@ -2511,48 +2500,13 @@ impl Store {
                 fetched_at_age: None,
                 status,
                 reason,
-                body: None,
+                body: body
+                    .map(|body| serde_json::from_str(&body))
+                    .transpose()
+                    .with_context(|| format!("refused row {id}: malformed stored body"))?,
             });
         }
         Ok(out)
-    }
-
-    /// One refused body, verbatim, by its `refused` row id.
-    pub fn refused(&self, id: i64) -> Result<Option<Refused>> {
-        let row = self
-            .conn
-            .query_row(
-                "SELECT endpoint, params, fetched_at, status, reason, body FROM refused WHERE id = ?1",
-                [id],
-                |r| {
-                    Ok((
-                        r.get::<_, String>(0)?,
-                        r.get::<_, String>(1)?,
-                        r.get::<_, i64>(2)?,
-                        r.get::<_, u16>(3)?,
-                        r.get::<_, String>(4)?,
-                        r.get::<_, String>(5)?,
-                    ))
-                },
-            )
-            .optional()?;
-        let Some((endpoint, params, fetched_at, status, reason, body)) = row else {
-            return Ok(None);
-        };
-        Ok(Some(Refused {
-            id,
-            endpoint,
-            params: serde_json::from_str(&params)
-                .with_context(|| format!("refused row {id}: malformed stored params"))?,
-            fetched_at,
-            fetched_at_age: None,
-            status,
-            reason,
-            body: Some(
-                serde_json::from_str(&body)
-                    .with_context(|| format!("refused row {id}: malformed stored body"))?,
-            ),
-        }))
     }
 
     /// The account's league list as last fetched (C126): see
@@ -2564,10 +2518,7 @@ impl Store {
     /// What names the leagues of `realms` ([`LeagueListings`]), read in
     /// one transaction.
     pub fn league_listings(&self, realms: &[&str]) -> Result<LeagueListings> {
-        let tx = self.conn.unchecked_transaction()?;
-        let listings = league_listings_in(&tx, realms)?;
-        tx.finish()?;
-        Ok(listings)
+        league_listings_in(&self.conn.unchecked_transaction()?, realms)
     }
 
     /// What the store holds of each league of `realm`: its live tabs and
@@ -2622,26 +2573,22 @@ impl Store {
             }
         }
         let history = history_in(&tx)?;
-        let status = Status {
+        let latest = league_list_in(&tx)?;
+        let refused_latest_at: Option<i64> =
+            tx.query_row("SELECT MAX(fetched_at) FROM refused", [], |r| r.get(0))?;
+        Ok(Status {
             path: self.path.display().to_string(),
             bytes: std::fs::metadata(&self.path).map(|m| m.len()).unwrap_or(0),
             responses: count("SELECT count(*) FROM responses")?,
             leagues: count("SELECT count(*) FROM leagues")?,
-            league_list: if count(
-                "SELECT count(*) FROM responses WHERE endpoint = 'leagues' AND status BETWEEN 200 AND 299",
-            )? == 0
-            {
-                "never fetched".to_string()
-            } else {
-                "fetched".to_string()
+            league_list: match latest {
+                Some(_) => "fetched".to_string(),
+                None => "never fetched".to_string(),
             },
-            league_list_latest: {
-                let latest = league_list_in(&tx)?;
-                LeagueListLatest {
-                    count: latest.as_ref().map(|l| l.ids.len()),
-                    fetched_at: latest.as_ref().map(|l| l.fetched_at),
-                    fetched_at_age: age::ago(now, latest.map(|l| l.fetched_at)),
-                }
+            league_list_latest: LeagueListLatest {
+                count: latest.as_ref().map(|l| l.entries.len()),
+                fetched_at: latest.as_ref().map(|l| l.fetched_at),
+                fetched_at_age: age::ago(now, latest.map(|l| l.fetched_at)),
             },
             characters: count("SELECT count(*) FROM characters WHERE removed_at IS NULL")?,
             tabs: count(&format!("SELECT count(*) FROM tabs t WHERE {TAB_GONE} IS NULL"))?,
@@ -2651,10 +2598,8 @@ impl Store {
             withheld_responses: count("SELECT count(*) FROM responses WHERE withheld IS NOT NULL")?,
             withheld_items: count("SELECT COALESCE(SUM(withheld), 0) FROM responses")?,
             refused_bodies: count("SELECT count(*) FROM refused")?,
-            refused_latest_at: tx.query_row("SELECT MAX(fetched_at) FROM refused", [], |r| {
-                r.get(0)
-            })?,
-            refused_latest_at_age: None,
+            refused_latest_at,
+            refused_latest_at_age: refused_latest_at.map(|at| age::ago(now, Some(at))),
             granted_skills: count(
                 "SELECT COALESCE(SUM(value), 0) FROM characters c, json_each(json_extract(c.json, '$._granted'))
                   WHERE c.removed_at IS NULL",
@@ -2663,13 +2608,9 @@ impl Store {
             next_fetch_items,
             last_event: count("SELECT COALESCE(MAX(id), 0) FROM item_events")?,
             facts: corpus::coverage_in(&tx, None, None, false, now)?,
-        };
-        tx.finish()?;
-        Ok(status.aged(now))
+        })
     }
 
-    /// Tabs of a league in listing order (folder children after their
-    /// folder, substashes after their tab), removed ones excluded.
     /// Characters known to the store (deleted ones excluded), with live item
     /// counts. `league` restricts to one league; the list endpoint spans all.
     pub fn characters(
@@ -2705,6 +2646,8 @@ impl Store {
         Ok(rows.collect::<Result<_, _>>()?)
     }
 
+    /// Tabs of a league in listing order (folder children after their
+    /// folder, substashes after their tab), removed ones excluded.
     pub fn tabs(&self, realm: &str, league: &str) -> Result<Vec<TabRow>> {
         tabs_in(&self.conn, realm, league)
     }
@@ -2831,24 +2774,10 @@ impl Store {
     /// bounded read is the recent ones (oldest first, a request for the
     /// recent events would get the oldest).
     pub fn events_since(&self, since: i64, limit: usize) -> Result<Vec<EventRow>> {
-        let mut stmt = self.conn.prepare(
-            "SELECT e.at, e.item_id, e.kind, e.from_location, e.to_location, i.name, i.type_line
-               FROM item_events e LEFT JOIN items i ON i.id = e.item_id
-              WHERE e.at >= ?1 ORDER BY e.at DESC, e.id DESC LIMIT ?2",
-        )?;
-        let rows = stmt.query_map(params![since, sql_limit(limit)], |r| {
-            Ok(EventRow {
-                at: r.get(0)?,
-                at_age: None,
-                item_id: r.get(1)?,
-                kind: r.get(2)?,
-                from_location: r.get(3)?,
-                to_location: r.get(4)?,
-                name: r.get(5)?,
-                type_line: r.get(6)?,
-            })
-        })?;
-        Ok(rows.collect::<Result<_, _>>()?)
+        self.events(
+            "e.at >= ?1 ORDER BY e.at DESC, e.id DESC",
+            params![since, sql_limit(limit)],
+        )
     }
 
     /// Item events committed after the event `id` (a [`Status::last_event`]
@@ -2856,12 +2785,18 @@ impl Store {
     /// status was taken, the same second's earlier events excluded, which
     /// a read by `at` cannot tell apart.
     pub fn events_after(&self, id: i64, limit: usize) -> Result<Vec<EventRow>> {
-        let mut stmt = self.conn.prepare(
+        self.events("e.id > ?1 ORDER BY e.id", params![id, sql_limit(limit)])
+    }
+
+    /// The item events `picked` names, in its order: `?1` is its bound and
+    /// `?2` the most rows.
+    fn events(&self, picked: &str, params: impl rusqlite::Params) -> Result<Vec<EventRow>> {
+        let mut stmt = self.conn.prepare(&format!(
             "SELECT e.at, e.item_id, e.kind, e.from_location, e.to_location, i.name, i.type_line
                FROM item_events e LEFT JOIN items i ON i.id = e.item_id
-              WHERE e.id > ?1 ORDER BY e.id LIMIT ?2",
-        )?;
-        let rows = stmt.query_map(params![id, sql_limit(limit)], |r| {
+              WHERE {picked} LIMIT ?2"
+        ))?;
+        let rows = stmt.query_map(params, |r| {
             Ok(EventRow {
                 at: r.get(0)?,
                 at_age: None,
