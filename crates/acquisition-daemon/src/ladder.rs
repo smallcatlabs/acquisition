@@ -198,6 +198,12 @@ pub(crate) fn block_words(closed: &[String]) -> String {
     }
 }
 
+/// The words of each closure an answer made or closed again, put after a
+/// failure's own.
+pub(crate) fn closed_suffix(closed: &[String]) -> String {
+    closed.iter().map(|words| format!(" — {words}")).collect()
+}
+
 /// What the choke point heard for one send, as the ladder reads it: no
 /// method, no route and no body. An answer may be two: a 2xx that reports
 /// a restriction is `ok` and `limited`. Built by [`Heard::of`] alone, so

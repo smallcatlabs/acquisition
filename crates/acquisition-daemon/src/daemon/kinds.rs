@@ -1054,13 +1054,13 @@ fn cloudflare_failure(
             ),
         );
     }
-    let mut words = format!(
-        "{method} {path} returned {status}; {rate} — Cloudflare could not reach GGG; NOT retrying"
-    );
-    for closure in closed {
-        words.push_str(&format!(" — {closure}"));
-    }
-    ApiError::Other(FailureKind::Upstream, words)
+    ApiError::Other(
+        FailureKind::Upstream,
+        format!(
+            "{method} {path} returned {status}; {rate} — Cloudflare could not reach GGG; NOT retrying{}",
+            crate::ladder::closed_suffix(closed)
+        ),
+    )
 }
 
 /// A response's outcome for its job. `verdict` is the choke point's
@@ -1099,13 +1099,11 @@ pub(super) fn classify_api_body(
             Ok(body) => api_error_words(&body),
             Err(error) => format!("a body read transport failure: {error}"),
         };
-        let mut evidence = format!(
-            "{method} {path} returned {status}; {}; {body}",
-            crate::ratelimit::rate_words(&rate)
+        let evidence = format!(
+            "{method} {path} returned {status}; {}; {body}{}",
+            crate::ratelimit::rate_words(&rate),
+            crate::ladder::closed_suffix(closed)
         );
-        for closure in closed {
-            evidence.push_str(&format!(" — {closure}"));
-        }
         // A 429 that reaches here is GGG's own (Cloudflare's, a block,
         // failed above and closed every route): an acceptable
         // `Retry-After` re-queues its job behind its lane's closure (C26);
@@ -1132,12 +1130,13 @@ pub(super) fn classify_api_body(
     }
 
     let body = body.map_err(|error| {
-        let mut words =
-            format!("{method} {path} body read transport failure after {status}: {error}");
-        for closure in closed {
-            words.push_str(&format!(" — {closure}"));
-        }
-        ApiError::Other(FailureKind::Upstream, words)
+        ApiError::Other(
+            FailureKind::Upstream,
+            format!(
+                "{method} {path} body read transport failure after {status}: {error}{}",
+                crate::ladder::closed_suffix(closed)
+            ),
+        )
     })?;
     // Serde's message can quote a value of the body; its category
     // and position are the daemon's own.
