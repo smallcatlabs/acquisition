@@ -892,13 +892,10 @@ pub fn describe(names: &[String]) -> Result<Describe, SearchError> {
             || all.iter().any(|entry| answers(entry, name))
             || an_id(name);
         if !known {
-            if let Some(unbuilt) = NOT_BUILT.iter().find(|n| {
-                let construct = n.construct.trim_end_matches([':', '*', '.']);
-                construct.eq_ignore_ascii_case(name)
-                    || construct
-                        .strip_prefix("pseudo.")
-                        .is_some_and(|c| c.eq_ignore_ascii_case(name))
-            }) {
+            if let Some(unbuilt) = NOT_BUILT
+                .iter()
+                .find(|n| n.construct.eq_ignore_ascii_case(name))
+            {
                 return Err(bind::not_built(unbuilt.construct).into());
             }
             let words: Vec<&str> = all

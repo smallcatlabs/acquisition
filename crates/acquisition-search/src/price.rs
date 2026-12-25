@@ -1199,8 +1199,7 @@ fn listing_error(e: ListingError) -> SearchError {
 }
 
 /// The legal values of `price.currency`: the currency table's tags, in the
-/// table's order; empty where the table does not load, which `bind.rs`
-/// says instead of offering nothing.
+/// table's order.
 pub(crate) fn currency_tags() -> &'static [&'static str] {
     static TAGS: std::sync::LazyLock<Vec<&'static str>> = std::sync::LazyLock::new(|| {
         acquisition_plan::currency::table()
@@ -1228,8 +1227,7 @@ pub(crate) fn site_reasons() -> Vec<&'static str> {
     SiteGap::ALL.map(SiteGap::reason).to_vec()
 }
 
-/// Whether the currency table loads, said as `bind.rs` says it of a closed
-/// set whose list is a table's.
+/// Whether the currency table loads.
 pub(crate) fn currency_table() -> Result<(), String> {
     acquisition_plan::currency::table()
         .map(|_| ())

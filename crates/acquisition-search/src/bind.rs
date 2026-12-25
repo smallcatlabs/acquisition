@@ -142,54 +142,34 @@ pub const NOT_BUILT: &[NotBuilt] = &[
     },
 ];
 
+/// What every entry waits for.
+const WAITS: &str = "waits for a consumer that asks";
+
 impl NotBuilt {
-    /// The step as the refusal and the help print it.
-    pub fn step_text(&self) -> String {
-        match self.step {
-            Some(step) => format!("step {step}"),
-            None => "waits for a consumer that asks".to_string(),
-        }
+    /// What it waits for, as the refusal and the help print it.
+    pub fn step_text(&self) -> &'static str {
+        WAITS
     }
 }
 
 /// The refusal of one construct of [`NOT_BUILT`], by its name there.
 pub fn not_built(construct: &str) -> LanguageError {
-    match NOT_BUILT.iter().find(|n| n.construct == construct) {
-        Some(n) => LanguageError::new(
-            ErrorKind::NotBuilt,
-            format!(
-                "not built: {} ({}) — {}",
-                n.construct,
-                n.step_text(),
-                n.what
-            ),
-        ),
-        // a name outside the list is a bug in the caller, said as loudly
-        None => LanguageError::new(
-            ErrorKind::NotBuilt,
-            format!("not built: {construct} (no step names it)"),
-        ),
-    }
+    let what = NOT_BUILT
+        .iter()
+        .find(|n| n.construct == construct)
+        .map_or("", |n| n.what);
+    LanguageError::new(
+        ErrorKind::NotBuilt,
+        format!("not built: {construct} ({WAITS}) — {what}"),
+    )
 }
 
 // ---- the vocabulary ------------------------------------------------------------
 
 pub(crate) const RARITIES: &[&str] = &["normal", "magic", "rare", "unique"];
 
-fn rarities() -> &'static [&'static str] {
-    RARITIES
-}
-
-fn frames() -> &'static [&'static str] {
-    FRAMES
-}
-
 /// A yes-or-no fact GGG gives, as a closed set: `tab.public=true` (C117).
 pub(crate) const BOOLEANS: &[&str] = &["true", "false"];
-
-fn booleans() -> &'static [&'static str] {
-    BOOLEANS
-}
 
 /// GGG's `frameTypeId`, lowercased: the nine the census met (N43) and
 /// the two the owner's 3.30 store showed beyond them (N54).
@@ -335,13 +315,13 @@ pub(crate) const FIELDS: &[FieldDef] = &[
     FieldDef {
         name: "rarity",
         thing: Thing::Rarity,
-        kind: Kind::Closed(rarities),
+        kind: Kind::Closed(|| RARITIES),
         what: "GGG's rarity; a gem, a currency stack, a card has none",
     },
     FieldDef {
         name: "frame",
         thing: Thing::Frame,
-        kind: Kind::Closed(frames),
+        kind: Kind::Closed(|| FRAMES),
         what: "GGG's frameTypeId, on every item",
     },
     FieldDef {
@@ -437,13 +417,13 @@ pub(crate) const FIELDS: &[FieldDef] = &[
     FieldDef {
         name: "tab.public",
         thing: Thing::TabPublic,
-        kind: Kind::Closed(booleans),
+        kind: Kind::Closed(|| BOOLEANS),
         what: "whether the stash tab the item is in is public, as GGG's stash list says of it: `true` or `false`; a substash's is its tab's; an item on a character lacks it; undecided where no stash list received says",
     },
     FieldDef {
         name: "tab.remove_only",
         thing: Thing::TabRemoveOnly,
-        kind: Kind::Closed(booleans),
+        kind: Kind::Closed(|| BOOLEANS),
         what: "whether the stash tab the item is in is remove-only, which GGG marks by ending its name with ` (Remove-only)`: `true` or `false`; a substash's is its tab's; an item on a character lacks it",
     },
     FieldDef {
@@ -982,7 +962,8 @@ pub(crate) fn bind_sum(value: &ValueRef) -> Result<SortKey, LanguageError> {
 fn bind_value(field: &str, value: &ValueRef) -> Result<SortKey, LanguageError> {
     match value {
         ValueRef::Pseudo { name, slot } => {
-            let (named, slot) = bind_pseudo(name, slot.as_deref())?;
+            let (named, slot) =
+                bind_pseudo(name, slot.as_deref(), |near| format!("pseudo.{near}"))?;
             Ok(SortKey::Pseudo { named, slot })
         }
         ValueRef::Field(name) => {
@@ -1035,10 +1016,12 @@ fn bind_value(field: &str, value: &ValueRef) -> Result<SortKey, LanguageError> {
 const RANGE_SLOTS: [&str; 3] = ["avg", "low", "high"];
 
 /// A computed value by name (the module doc): the total or the derived
-/// field, and its slot word where it takes one.
+/// field, and its slot word where it takes one. A near name is offered as
+/// `reading` writes it.
 fn bind_pseudo(
     name: &str,
     slot: Option<&str>,
+    reading: impl Fn(&str) -> String,
 ) -> Result<(crate::pseudo::Named, Option<String>), LanguageError> {
     let printed = |slot: Option<&str>| {
         print::print_value(&ValueRef::Pseudo {
@@ -1054,12 +1037,7 @@ fn bind_pseudo(
             known,
             known,
             Some("computed"),
-            |near| {
-                print::print_value(&ValueRef::Pseudo {
-                    name: near.to_string(),
-                    slot: None,
-                })
-            },
+            reading,
         ));
     };
     match (named.ranged(), slot) {
@@ -1164,17 +1142,7 @@ impl Binder {
                     )
                     .with_readings(vec![format!("has:pseudo.{name}")]));
                 }
-                let (named, _) = bind_pseudo(short, None).map_err(|e| {
-                    // a near name is offered as it is asked here
-                    if e.kind != ErrorKind::UnknownName {
-                        return e;
-                    }
-                    let readings: Vec<String> = near(short, crate::pseudo::names())
-                        .into_iter()
-                        .map(|n| format!("has:pseudo.{n}"))
-                        .collect();
-                    e.with_readings(readings)
-                })?;
+                let (named, _) = bind_pseudo(short, None, |near| format!("has:pseudo.{near}"))?;
                 Ok(Atom::HasComputed(named))
             }
             Node::Has(name) => {
@@ -1225,7 +1193,8 @@ impl Binder {
                     test: num_test("sum( … )", *op, rhs)?,
                 }),
                 ValueRef::Pseudo { name, slot } => {
-                    let (named, slot) = bind_pseudo(name, slot.as_deref())?;
+                    let (named, slot) =
+                        bind_pseudo(name, slot.as_deref(), |near| format!("pseudo.{near}"))?;
                     let printed = print::print_value(value);
                     Ok(Atom::Pseudo {
                         named,
@@ -1349,39 +1318,6 @@ pub(crate) fn unknown_among(
         .with_readings(near.into_iter().map(reading).collect())
 }
 
-/// A closed set's legal values; the class's are the table's, and a build
-/// whose table does not load says so rather than offering an empty list.
-pub(crate) fn values_of(def: &FieldDef) -> Result<&'static [&'static str], LanguageError> {
-    let Kind::Closed(list) = def.kind else {
-        return Ok(&[]);
-    };
-    if def.thing == Thing::Class {
-        crate::class::table().map_err(|e| {
-            LanguageError::new(
-                ErrorKind::Tree,
-                format!("the class table this build ships does not load: {e}"),
-            )
-        })?;
-    }
-    if def.thing == Thing::Category {
-        crate::category::tables().map_err(|e| {
-            LanguageError::new(
-                ErrorKind::Tree,
-                format!("the category tables this build ships do not load: {e}"),
-            )
-        })?;
-    }
-    if def.thing == Thing::PriceCurrency {
-        crate::price::currency_table().map_err(|e| {
-            LanguageError::new(
-                ErrorKind::Tree,
-                format!("the currency table this build ships does not load: {e}"),
-            )
-        })?;
-    }
-    Ok(list())
-}
-
 fn test(def: &'static FieldDef, op: Op, value: &Value) -> Result<Atom, LanguageError> {
     if let (Kind::Text | Kind::Handle, Value::Number(n)) = (def.kind, value) {
         return Err(crate::tree::number_on_text(def.name, *n));
@@ -1391,8 +1327,8 @@ fn test(def: &'static FieldDef, op: Op, value: &Value) -> Result<Atom, LanguageE
             thing: def.thing,
             test: text_test(def.name, op, value)?,
         }),
-        Kind::Closed(_) => {
-            let values = closed(def.name, values_of(def)?, op, value)?;
+        Kind::Closed(list) => {
+            let values = closed(def.name, list(), op, value)?;
             let ids = match (def.thing, crate::category::tables()) {
                 (Thing::Category, Ok(tables)) => tables.picked(&values),
                 _ => crate::category::Ids::default(),
@@ -1460,14 +1396,10 @@ pub(crate) fn text_test(name: &str, op: Op, value: &Value) -> Result<TextTest, L
     // a literal within the bound always compiles, so its compile waits for
     // its first use ([`TextTest`]); a pattern, or a longer literal, is
     // compiled here, where it is refused
-    let compiled = match op {
-        Op::Match => None,
-        _ if pattern.len() > LAZY_LITERAL => None,
-        _ => Some(OnceLock::new()),
-    };
-    let compiled = match compiled {
-        Some(waiting) => waiting,
-        None => OnceLock::from(Some(pattern_of(name, &pattern)?)),
+    let compiled = if op == Op::Match || pattern.len() > LAZY_LITERAL {
+        OnceLock::from(Some(pattern_of(name, &pattern)?))
+    } else {
+        OnceLock::new()
     };
     Ok(TextTest {
         pattern,
@@ -1617,14 +1549,12 @@ fn closed_set_readings(mut e: LanguageError, text: &str) -> LanguageError {
     // line it offered the word as a phrase
     let inside = !e.readings.iter().any(|r| r.starts_with('"'));
     let mut first = Vec::new();
-    if !inside {
-        // a field `has:` takes, asked with it (`-priced`)
-        first.extend(has_reading(word));
-    }
     if inside {
         first.extend(legal(SOURCES, word).map(|v| format!("source={v}")));
         first.extend(legal(LINE_FLAGS, word).map(|v| format!("is:{v}")));
     } else {
+        // a field `has:` takes, asked with it (`-priced`)
+        first.extend(has_reading(word));
         first.extend(legal(RARITIES, word).map(|v| format!("rarity={v}")));
         if legal(RARITIES, word).is_none() {
             first.extend(legal(FRAMES, word).map(|v| format!("frame={v}")));
