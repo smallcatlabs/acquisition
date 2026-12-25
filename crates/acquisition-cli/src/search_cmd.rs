@@ -74,11 +74,11 @@ use crate::terminal::emit;
 use acquisition_search::answer::trade_realm;
 use acquisition_search::describe::{asks_totals, describe_list};
 use acquisition_search::words::{
-    BLOCKS, Block, CONTEXT_OFFER, EXPLAIN_OFFERS, ItemParts, Line, Part, REMOVED_HELD_NONE,
-    RowPiece, TRADE_OVER, UNREAD_NOTHING, aside_words, basis_text, before_words, carried_words,
-    category_words, class_words, clause_note, clauses_listed, counted, cross_head_words,
-    cross_tally_words, example_name, explain_words, fetched_words, fidelity_words, flags_words,
-    forced_words, kind_words, label_text, line_kind_words, line_row_quoted, line_row_slots_words,
+    CONTEXT_OFFER, EXPLAIN_OFFERS, ItemParts, Line, REMOVED_HELD_NONE, RowPiece, TRADE_OVER,
+    UNREAD_NOTHING, aside_words, basis_text, before_words, carried_words, category_words,
+    class_words, clause_note, clauses_listed, counted, cross_head_words, cross_tally_words,
+    example_name, explain_words, fetched_words, fidelity_words, flags_words, forced_words,
+    kind_words, label_text, line_kind_words, line_row_quoted, line_row_slots_words,
     line_slots_words, line_template_quoted, link_words, more_of_term_words, more_of_value_words,
     more_parts_words, more_sorted_words, more_words, needs_words, never_fetched_sentence,
     never_fetched_words, node_left_out_words, node_shows_words, none_words, nothing_words,
@@ -1430,10 +1430,34 @@ fn cross_text(cross: &CrossOut, all_realms: bool) -> Vec<String> {
 /// needs quoted (C156): `~` after `=` is no home directory anywhere.
 const DESCRIBE_SPELLED: &str = "at a terminal: `--describe <name>,…` names entries or blocks, `--describe=~<pattern>` a pattern, `--describe all` everything";
 
-fn describe_text(d: &Describe, totals: bool) -> String {
+/// `whole_totals`: the totals were asked for by name or with everything.
+fn describe_text(d: &Describe, whole_totals: bool) -> String {
+    // each key named and no `..`: one added to the document does not
+    // compile until it is printed here
+    let Describe {
+        patterns,
+        fields,
+        line,
+        linked,
+        values,
+        composition,
+        operators,
+        slots,
+        computed,
+        totals,
+        counts,
+        explain,
+        answer,
+        categories,
+        trade,
+        trade_rows,
+        not_built,
+        limits,
+        next,
+    } = d;
     let mut out = String::new();
     // a pattern's answer opens with what each pattern matched
-    for m in &d.patterns {
+    for m in patterns {
         out.push_str(&format!("{}\n", pattern_said(m)));
     }
     // a view's entry is named by the request's word, and this terminal
@@ -1489,125 +1513,105 @@ fn describe_text(d: &Describe, totals: bool) -> String {
             }
         }
     };
-    for Block { part, head, .. } in &BLOCKS {
-        match part {
-            Part::Fields => entries(&mut out, head, &d.fields, false),
-            Part::Line => entries(&mut out, head, &d.line, false),
-            Part::Linked => entries(&mut out, head, &d.linked, false),
-            Part::Values => entries(&mut out, head, &d.values, false),
-            Part::Composition => entries(&mut out, head, &d.composition, false),
-            Part::Operators => entries(&mut out, head, &d.operators, false),
-            Part::Slots => entries(&mut out, head, &d.slots, false),
-            // the totals' table is named once, over the block, with its
-            // version and source (C106's clause (c))
-            Part::Computed => entries(
-                &mut out,
-                &format!("{head} — {}", d.totals),
-                &d.computed,
-                false,
-            ),
-            Part::Counts => entries(&mut out, head, &d.counts, true),
-            Part::Explain => entries(&mut out, head, &d.explain, true),
-            Part::Answer => entries(&mut out, head, &d.answer, false),
-            // `--describe totals`: the table, where no computed value's
-            // head already names it
-            Part::Totals => {
-                if totals && d.computed.is_empty() {
-                    out.push_str(&format!("{head} — {}\n", d.totals));
-                }
+    entries(&mut out, "fields", fields, false);
+    entries(&mut out, "inside line( … )", line, false);
+    entries(&mut out, "inside linked( … )", linked, false);
+    entries(&mut out, "values", values, false);
+    entries(&mut out, "composition", composition, false);
+    entries(&mut out, "operators", operators, false);
+    entries(&mut out, "slots", slots, false);
+    // the totals' table is named once, over the block, with its version
+    // and source (C106's clause (c))
+    let head = format!("computed values — {totals}");
+    entries(&mut out, &head, computed, false);
+    entries(&mut out, "counts", counts, true);
+    entries(&mut out, "why an answer is what it is", explain, true);
+    entries(&mut out, "an answer, key by key", answer, false);
+    // `--describe totals`: the table, where no computed value's head
+    // already names it
+    if whole_totals && computed.is_empty() {
+        out.push_str(&format!("totals — {totals}\n"));
+    }
+    // every category id with the site's text for it and what makes it
+    // hold (C106)
+    if !categories.is_empty() {
+        out.push_str("categories — the trade site's ids, as spelled\n");
+        for c in categories {
+            out.push_str(&format!("  {:<30}{}\n", c.id, c.text));
+            if !c.holds.is_empty() {
+                out.push_str(&format!("  {:<30}  {}\n", "", c.holds));
             }
-            // every category id with the site's text for it and what makes
-            // it hold (C106)
-            Part::Categories => {
-                if !d.categories.is_empty() {
-                    out.push_str(&format!("{head}\n"));
-                    for c in &d.categories {
-                        out.push_str(&format!("  {:<30}{}\n", c.id, c.text));
-                        if !c.holds.is_empty() {
-                            out.push_str(&format!("  {:<30}  {}\n", "", c.holds));
-                        }
-                    }
-                }
+        }
+    }
+    // the catalogue is a block of its own: the index names it, and this
+    // terminal spells how to ask it
+    if let Some(rows) = trade_rows {
+        out.push_str(&format!(
+            "trade — what `--trade` makes of each clause a site search can carry, {rows} rows: `--describe trade`\n"
+        ));
+    }
+    if let Some(trade) = trade {
+        out.push_str(&format!("trade — {}\n", trade_said(trade)));
+        // the report an answer carries opens the block, before the rows
+        let width = trade
+            .report
+            .iter()
+            .map(|e| e.name.chars().count() + 2)
+            .max()
+            .unwrap_or(0);
+        for e in &trade.report {
+            out.push_str(&format!("  {:<width$}{}\n", e.name, e.what));
+        }
+        let key = trade
+            .rows
+            .iter()
+            .map(|r| r.key.chars().count() + 2)
+            .max()
+            .unwrap_or(0);
+        for r in &trade.rows {
+            out.push_str(&format!(
+                "  {:<key$}{:<14}{}\n",
+                r.key,
+                r.status,
+                r.lands.as_deref().unwrap_or("—")
+            ));
+            for said in r.text.iter().chain(&r.says) {
+                out.push_str(&format!("  {:<key$}{:<14}{said}\n", "", ""));
             }
-            Part::Trade => {
-                // the catalogue is a block of its own: the index names it,
-                // and this terminal spells how to ask it
-                if let Some(rows) = d.trade_rows {
-                    out.push_str(&format!(
-                        "{head} — what `--trade` makes of each clause a site search can carry, {rows} rows: `--describe trade`\n"
-                    ));
-                }
-                if let Some(trade) = &d.trade {
-                    out.push_str(&format!("{head} — {}\n", trade_said(trade)));
-                    // the report an answer carries opens the block, before
-                    // the rows
-                    let width = trade
-                        .report
-                        .iter()
-                        .map(|e| e.name.chars().count() + 2)
-                        .max()
-                        .unwrap_or(0);
-                    for e in &trade.report {
-                        out.push_str(&format!("  {:<width$}{}\n", e.name, e.what));
-                    }
-                    let key = trade
-                        .rows
-                        .iter()
-                        .map(|r| r.key.chars().count() + 2)
-                        .max()
-                        .unwrap_or(0);
-                    for r in &trade.rows {
-                        out.push_str(&format!(
-                            "  {:<key$}{:<14}{}\n",
-                            r.key,
-                            r.status,
-                            r.lands.as_deref().unwrap_or("—")
-                        ));
-                        for said in r.text.iter().chain(&r.says) {
-                            out.push_str(&format!("  {:<key$}{:<14}{said}\n", "", ""));
-                        }
-                        if let Some(other) = &r.other {
-                            out.push_str(&format!(
-                                "  {:<key$}{:<14}read the other way: {other}\n",
-                                "", ""
-                            ));
-                        }
-                    }
-                }
+            if let Some(other) = &r.other {
+                out.push_str(&format!(
+                    "  {:<key$}{:<14}read the other way: {other}\n",
+                    "", ""
+                ));
             }
-            Part::NotBuilt => {
-                if !d.not_built.is_empty() {
-                    out.push_str(&format!("{head}\n"));
-                    let width = d
-                        .not_built
-                        .iter()
-                        .map(|n| flagged(n.construct).chars().count() + 2)
-                        .max()
-                        .unwrap_or(0)
-                        .max(22);
-                    for n in &d.not_built {
-                        out.push_str(&format!(
-                            "  {:<width$}{:<32}{}\n",
-                            flagged(n.construct),
-                            n.step_text(),
-                            n.what
-                        ));
-                    }
-                }
-            }
-            Part::Limits => {
-                if !d.limits.is_empty() {
-                    out.push_str(&format!("{head}\n"));
-                    for l in &d.limits {
-                        out.push_str(&format!("  {}\n", l.said));
-                    }
-                }
-            }
+        }
+    }
+    if !not_built.is_empty() {
+        out.push_str("not built, refused by name\n");
+        let width = not_built
+            .iter()
+            .map(|n| flagged(n.construct).chars().count() + 2)
+            .max()
+            .unwrap_or(0)
+            .max(22);
+        for n in not_built {
+            out.push_str(&format!(
+                "  {:<width$}{:<32}{}\n",
+                flagged(n.construct),
+                n.step_text(),
+                n.what
+            ));
+        }
+    }
+    if !limits.is_empty() {
+        out.push_str("limits, as the search states them\n");
+        for l in limits {
+            out.push_str(&format!("  {}\n", l.said));
         }
     }
     // how to go on, in the document's words, then this terminal's
     // spelling of them (C143: the shared words first)
-    if let Some(next) = &d.next {
+    if let Some(next) = next {
         out.push_str(&format!("more: {next}\n"));
         out.push_str(&format!("      {DESCRIBE_SPELLED}\n"));
     }
