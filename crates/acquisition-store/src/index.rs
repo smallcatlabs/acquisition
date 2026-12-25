@@ -12,17 +12,10 @@
 //! C201 (the history in an account's facts is kept state): a facts file
 //! is never moved or copied, since SQLite's file, `-wal` and `-shm`
 //! cannot be renamed safely while a process holds them. So an account
-//! keeps the file it has across a rename at GGG: the entry names its
-//! file ([`AccountEntry::facts_file`]) wherever it differs from what its
-//! username gives ([`account_path`]), and every door opens the file its
-//! entry names ([`AccountEntry::facts_path`]). One function says which
-//! file an account has ([`Index::facts_for`]): the one the uuid's entry
-//! has, or had when the account was forgotten; else a uuid-less entry's
-//! under that username; else what the username gives; else, where another
-//! account's file, listed or forgotten, already has that name, one made
-//! from the uuid. The daemon binds each account it meets, by its id, to
-//! its file for its lifetime ([`FactsBinding`]), so a job in flight
-//! across a rename lands in the one file.
+//! keeps its file across a rename at GGG, and its entry names the file
+//! ([`AccountEntry::facts_file`]) wherever it differs from what its
+//! username gives. Which file an account has is [`Index::facts_for`]'s to
+//! say, and [`FactsBinding`] holds it for a daemon's lifetime.
 //!
 //! C237 (a forget deletes none of the account's files): a forgotten
 //! account leaves the list and its facts file stands, so the index keeps
@@ -205,15 +198,10 @@ fn uuid_facts_name(uuid: &str) -> String {
 }
 
 /// C201: which facts file each account a daemon met has, by the account's
-/// id (C211, what a daemon remembers is filed under the id), for the
-/// daemon's lifetime. Bound at its restore (each entry that has an id to
-/// its file, [`FactsBinding::of`]), at a login's profile landing (the id
-/// its answer carries to the file [`Index::facts_for`] gives) and, for an
-/// id neither bound, where its session is registered
-/// ([`FactsBinding::bind_unbound`]); never unbound. A landing asks this,
-/// never the index, and the id is the one a job was submitted under, so a
-/// job in flight across a rename lands in the account's one file with
-/// nothing moved.
+/// id (C211), for the daemon's lifetime: bound at its restore, at a login
+/// and where a session is registered, and never unbound. A landing asks
+/// this, never the index, by the id its job was submitted under, so a job
+/// in flight across a rename lands in the account's one file.
 #[derive(Debug, Default, Clone)]
 pub struct FactsBinding {
     files: std::collections::HashMap<String, String>,
@@ -350,18 +338,12 @@ pub fn account_matches(selector: &str, username: &str, uuid: Option<&str>) -> bo
         || uuid == Some(selector)
 }
 
-/// The words a printed command names one account by (#479): what
-/// `--account` and a request's `account` take, which [`Index::resolve`]
-/// reads. It serializes as the string it holds, so a document that
-/// carries one has the shape a username had.
+/// The words a printed command names one account by (#479), which
+/// [`Index::resolve`] reads. It serializes as the string it holds.
 ///
 /// It has two makers, so the compiler lists every place a command's
-/// account is named. [`Index::selector`] makes one for an account the
-/// index holds: the words that resolve to that account alone. And
-/// [`Selector::typed`] carries words a person or a request typed, or a
-/// job's account as the daemon reports it, which name what they name
-/// and are repeated as given. A site with the account's entry in hand
-/// takes the first; the second is for words no index stands behind.
+/// account is named: [`Index::selector`] where the account's entry is in
+/// hand, and [`Selector::typed`] for words no index stands behind.
 #[derive(Clone, PartialEq, Eq, Serialize)]
 #[serde(transparent)]
 pub struct Selector(String);
@@ -468,8 +450,9 @@ impl Index {
     /// gives, unless another account's file already has that name, case
     /// aside (an account renamed away from it keeps it, one forgotten
     /// keeps it too, and a filesystem that folds case holds `Old_1.db`
-    /// and `old_1.db` as one file), and then one made from the uuid. A pure function of the index: an
-    /// account that has a file is never given another.
+    /// and `old_1.db` as one file), and then one made from the uuid. A pure
+    /// function of the index: an account that has a file is never given
+    /// another.
     pub fn facts_for(&self, uuid: &str, username: &str) -> String {
         // no id is on both lists, so the forgotten one is asked first
         if let Some(f) = self.forgotten.iter().find(|f| f.uuid == uuid) {

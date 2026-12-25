@@ -9,15 +9,9 @@
 //! a caller names: [`of`] folds a scope's through it, and an answer its
 //! subject's.
 //!
-//! It lives here because the store is the one crate every maker links
-//! (C1), as the age vocabulary ([`crate::age`]) and the read economy's
-//! bound ([`crate::bound`]) do, and because what it folds is the store's
-//! own ingest facts: a location's fetch and listing, which come from the
-//! store's read (C103). It reads no body (C108: the corpus read derives
-//! nothing a body says), and no policy enters it (C39: the store exposes
-//! neutral snapshots, never half a planner): a caller passes the places
-//! it answers about, and what membership adds to the result (the removed,
-//! the leagues its items sit in) is the caller's.
+//! It lives in the store because every maker links it (C1). It reads no
+//! body (C108) and holds no policy (C39): a caller passes the places it
+//! answers about, and what membership adds to the result is the caller's.
 
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
@@ -114,18 +108,13 @@ pub struct FetchSpan {
     /// The earliest and the latest of the fetched locations' last
     /// fetches, each one location's; a row's place carries its own.
     pub oldest_fetch: Option<i64>,
-    /// C53: `oldest_fetch` in words at the answer's time, where there is
-    /// one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub oldest_fetch_age: Option<String>,
-    /// The location whose last fetch is `oldest_fetch` (without it the
-    /// line names an age and no place), the first in the store's order on
-    /// a tie.
+    /// The location whose last fetch is `oldest_fetch`, the first in the
+    /// store's order on a tie.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub oldest_fetch_location: Option<FetchedLocation>,
     pub newest_fetch: Option<i64>,
-    /// C53: `newest_fetch` in words at the answer's time, where there is
-    /// one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub newest_fetch_age: Option<String>,
     /// The location whose last fetch is `newest_fetch`, as for the oldest.
@@ -135,11 +124,8 @@ pub struct FetchSpan {
     /// seen: under a scope that names places (C204), the lists that name
     /// them; else under a query that fixes one league a list names, that
     /// league's tab list and the realm's character list; otherwise every
-    /// list of the realm (read over every list, a `league=Standard` query
-    /// would say 41 days where Standard's own list is 3 days old).
+    /// list of the realm.
     pub list_seen: Option<i64>,
-    /// C53: `list_seen` in words at the answer's time, `never` where no
-    /// list was seen.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub list_seen_age: Option<String>,
 }
@@ -164,8 +150,7 @@ pub struct TabType {
     pub tabs: usize,
     /// How many of them were fetched.
     pub fetched: usize,
-    /// How many of them were never fetched, `tabs` less `fetched` (without
-    /// it a reader subtracted by hand).
+    /// How many of them were never fetched, `tabs` less `fetched`.
     pub never: usize,
     /// The live items at every location of the type, fetched or not.
     pub items: i64,

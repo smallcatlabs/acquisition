@@ -2,31 +2,26 @@
 //! written by the daemon at every state change and read back when a
 //! daemon starts. The daemon's memory is the source of truth for its live
 //! trees; this table is their mirror, and answers for a tree that has
-//! concluded and left memory (C6). The queue survives a restart —
-//! idle exit, `daemon stop`, a version respawn, a crash. What a
-//! restarting daemon does with each row — resume, replay, hold, or fail
-//! as interrupted — is its decision, not this crate's.
-//!
-//! This crate knows nothing about job semantics (what `running` means for
-//! a restart, which kinds are per-lifetime); it stores rows and hands them
-//! back. Those decisions are the daemon's (C6). Ids come from
-//! `AUTOINCREMENT`, so an id is never reused even after its row is pruned:
-//! a stale `acq result <id>` names nothing rather than a different job.
+//! concluded and left memory (C6). This crate stores rows and knows
+//! nothing of job semantics: what a restarting daemon does with each one
+//! (resume, replay, hold, or fail as interrupted) is the daemon's
+//! decision. Ids come from `AUTOINCREMENT`, so an id is never reused even
+//! after its row is pruned: a stale `acq result <id>` names nothing rather
+//! than a different job.
 //!
 //! The daemon is this table's only writer, through [`JobDb`]; a frontend
-//! asks the daemon (`acq jobs`, `acq result`) while one answers, and reads
-//! the table through [`Persisted`] only when none does.
+//! asks the daemon while one answers, and reads the table through
+//! [`Persisted`] only when none does.
 //!
 //! Rulings: `decisions/daemon.md`; the cross-cutting ones are `AGENTS.md`'s.
 //!
 //! # Rulings held here
 //!
 //! - **C45** (with no daemon, read the ledger): [`Persisted::read`] opens
-//!   a read-only connection that creates nothing (no file, no schema, no
-//!   world) and reads none of the bulk columns (a parent's held `deferred`
-//!   result can be a whole refresh), never the daemon's open [`JobDb`]; the
-//!   daemon's list carries what disk cannot (ETAs, re-queue counts as they
-//!   move).
+//!   a read-only connection that creates nothing and reads none of the
+//!   bulk columns (a parent's held `deferred` result can be a whole
+//!   refresh); the daemon's list carries what disk cannot (ETAs, re-queue
+//!   counts as they move).
 
 use std::path::{Path, PathBuf};
 
@@ -115,10 +110,8 @@ pub fn daemon_db_path(dir: &Path) -> PathBuf {
 }
 
 /// A read-only connection to the ledger at `path`, under the store wait
-/// (C137): the one opener a frontend's reads of the queue share, so the
-/// wait they enforce is set, and read back by its pin, in one place. A
-/// daemon may be writing; the wait is a connection setting, never a
-/// write to the file.
+/// (C137), since a daemon may be writing: the one opener a frontend's
+/// reads of the queue share.
 fn open_read_only(path: &Path) -> Result<Connection> {
     let conn = Connection::open_with_flags(
         path,
@@ -191,11 +184,9 @@ impl JobDb {
         Self::init(Connection::open_in_memory()?, PathBuf::from(":memory:"))
     }
 
-    /// The version gate first, before any pragma that writes (as the
-    /// facts and annotation files order it); then WAL, the schema
-    /// and the stamp where the file has none. One daemon per world (C83)
-    /// is what keeps two opens from racing the stamp, so no transaction
-    /// serialises it here.
+    /// The version gate comes before any pragma that writes. One daemon per
+    /// world (C83) keeps two opens from racing the stamp, so no transaction
+    /// serialises them here.
     fn init(conn: Connection, path: PathBuf) -> Result<JobDb> {
         conn.busy_timeout(crate::store_wait())?;
         refuse_account_facts(&conn, &path)?;
@@ -334,11 +325,9 @@ impl JobDb {
         Ok(rows.pop())
     }
 
-    /// The first `limit` terminal rows of id `first` and after, by id, as a
-    /// list names them: a daemon's list reads its own work from the first
-    /// id it issued, a page at a time, the next page from one past the
-    /// last id of this one; a page shorter than `limit` is the last. A
-    /// range of the primary key, read without the bulk columns.
+    /// The first `limit` terminal rows of id `first` and after, by id; the
+    /// next page starts one past this one's last id, and a page shorter
+    /// than `limit` is the last.
     pub fn listed_finished_from(&self, first: u64, limit: usize) -> Result<Vec<PersistedJob>> {
         self.list_where(
             "id >= ?1 AND state NOT IN ('waiting', 'running') ORDER BY id LIMIT ?2",
@@ -399,9 +388,8 @@ impl JobDb {
         Ok(rows.collect::<std::result::Result<_, _>>()?)
     }
 
-    /// The terminal rows among `ids`, by id, as a list names them: a
-    /// daemon's list reads what its restore brought back by the ids the
-    /// restore took, one primary-key lookup each, never the rows between.
+    /// The terminal rows among `ids`, by id: one primary-key lookup each,
+    /// never the rows between.
     pub fn listed_finished(&self, ids: &[u64]) -> Result<Vec<PersistedJob>> {
         let mut rows = Vec::new();
         for &id in ids {
@@ -530,10 +518,8 @@ pub struct Persisted {
 }
 
 /// One job of any state as the ledger holds it, with its outcome once
-/// terminal — what `acq status <id>` and `acq result <id>` answer with no
-/// daemon to ask (C45): a finished job's result is on disk for as long as
-/// the daemon's retention keeps it, and a reader should not need a daemon
-/// started to read it.
+/// terminal: what `acq status <id>` and `acq result <id>` answer with no
+/// daemon started (C45), for as long as retention keeps the row.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct PersistedRecord {
     /// The row; its `state` is any of the five, as recorded.

@@ -2,20 +2,11 @@
 //! in words beside its epoch in the JSON): the one vocabulary every age
 //! is said in, on every surface, held once beside [`crate::now`].
 //!
-//! One table, [`span`]: `45s`, `12m`, `5h`, `9d`, the unit changing at
-//! 90 seconds, 90 minutes and 48 hours. Its readings: [`ago`], an epoch's
-//! age at a moment (`6d ago`, or `never` for an epoch that is absent),
-//! which the CLI's text prints and the JSON carries; and [`before`], an
-//! epoch's age at another epoch it is measured from (`3h before
-//! generated_at`), for a document whose text reads an age against its
-//! own time rather than the answer's. The CLI's `ago` and `dur` and the
-//! verbs' ages call these, so a golden that changes changes once.
-//!
-//! The words stand in a document under a sibling key named for the epoch
-//! they are made from, the epoch's own name and `_age` (`fetched_at` and
-//! `fetched_at_age`), made at the answer's own time: the epoch is the
-//! fact a program keeps, the words what the answer says of it when it
-//! was made.
+//! The words ([`SAID`]) stand in a document under a sibling key named for
+//! their epoch, its own name and `_age` (`fetched_at_age` beside
+//! `fetched_at`), and are made at the answer's own time: the epoch is the
+//! fact a program keeps, the words what the answer says of it when it was
+//! made.
 
 /// What an age's words are, said once for every surface that glosses a
 /// document's keys (C146: the MCP's `describe` entry `ages`).

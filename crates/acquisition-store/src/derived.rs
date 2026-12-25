@@ -13,17 +13,12 @@
 //!   race. A file that could not be had at one call is asked for again
 //!   at the next. The facts file is whole without this one.
 //! - **A file not proven this one is never opened as a database, never
-//!   written and never removed.** The file carries this module's
-//!   application id, set with its table in the transaction that makes
-//!   it. Whose a file at the path is, is read from its first hundred
-//!   bytes as plain bytes: no connection is opened on it, so nothing of
-//!   it is recovered, nothing is made beside it, and no pragma reaches
-//!   it. A file is made only where none stands or the one that stands
-//!   holds no byte. Anything else that does not carry the id —
-//!   another program's, a file of notes, or the facts file itself,
-//!   where the path is a link to it — is left as it stands and is a
-//!   miss at every call. One that carries the id in another shape, or
-//!   whose table is not this build's, is emptied and made again.
+//!   written and never removed.** Whose a file at the path is, is read
+//!   from its first hundred bytes as plain bytes (`whose`): a connection
+//!   would recover the file or make files beside it. Another program's
+//!   file, or the facts file itself where the path is a link to it, is
+//!   left as it stands and is a miss at every call; one of ours in another
+//!   shape is emptied and made again.
 //! - **Any door may write it** (C124, the read-only door, opens the
 //!   *facts* read-only): a reader that derived something keeps it whether
 //!   or not it may write a fact, which is what lets the next reader, of
@@ -32,14 +27,9 @@
 //!   made it has ended**, and waits a short while for another writer,
 //!   then gives up: keeping is best effort, and a slot two readers race
 //!   for holds one of their values whole, under that value's key.
-//! - **`FactsWriter::rebuild` drops it, or says it could not**: the one
-//!   remedy for a kept file a reader should not trust. It deletes every
-//!   row of a file that is ours. Where it cannot, the rebuild is an
-//!   error that names the file and says what is so: that another holds
-//!   it and the rebuild is to be run again, or that what stands there
-//!   is not this store's kept file, and searches keep nothing while it
-//!   does. It removes no file and prescribes nothing about one that is
-//!   not ours.
+//! - **`FactsWriter::rebuild` empties it, or is an error naming the
+//!   file** ([`crate::Store::forget_kept`]): the one remedy for a kept
+//!   file a reader should not trust.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;

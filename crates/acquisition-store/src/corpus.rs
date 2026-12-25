@@ -16,20 +16,16 @@
 //! - **Streamed.** The caller's closure is handed the rows one at a time
 //!   ([`CorpusItems`]); a returned stream would have to own the statement
 //!   and the transaction it borrows. Ordered by location kind and id, then
-//!   realm and item id, where realm first sorted the whole corpus, bodies
-//!   included (43 MB against 10 MB resident over 22,721 items). The live
-//!   read walks `items_live_at` (facts v9), which
-//!   holds the live alone in that order, so it sorts nothing and passes
-//!   no removed row; the read of all items (**All**, below) walks
-//!   `items_location` with a sort per location. Every key is an ingest
-//!   fact or the id, so [`crate::FactsWriter::rebuild`] cannot reorder a
-//!   read.
+//!   realm and item id: the live read walks `items_live_at`, which holds
+//!   the live alone in that order, so it sorts nothing and passes no
+//!   removed row. Every key is an ingest fact or the id, so
+//!   [`crate::FactsWriter::rebuild`] cannot reorder a read.
 //! - **League is joined as `read_items` joins it** (S131): a stash item's
 //!   league is its tab's; a character item's is the character's current
 //!   listing-owned league — never the stamp the item took at ingest — and
 //!   a league-less character's items carry none. That is the live read
 //!   and every live item; a removed character item is the one exception,
-//!   and deliberate (the bullet on **All**, below).
+//!   and deliberate ([`CorpusItem::league`]).
 //! - **The header is what coverage is stated from**: every live location,
 //!   and the latest listing of each realm's characters and of each (realm,
 //!   league)'s tabs — the bases the snapshots cite (`listing_basis`),
@@ -47,42 +43,15 @@
 //!   names: [`CorpusHeader::gone`], every removed item's id and every
 //!   retired location's with when it left, so that an id held from an
 //!   earlier read never looks like one the file never held.
-//! - **All** ([`Store::read_corpus_of`], [`Membership::All`]) is every
-//!   item the file holds, at the place it was last seen: the same joins
-//!   without the tests of liveness, in the same order — but a removed
-//!   character item's league, which is the one its last sighting stamped
-//!   on it and never the league its character has moved to since — each
-//!   removed item with when it left — its own time, or its location's where only that
-//!   says so, which no ingest path leaves and no item of the owner's copy
-//!   shows — and the retired locations in the header,
-//!   marked, a substash that went with its tab among them. A read that
-//!   hands the removed over changes under a prune (below).
-//! - **One item by its id** ([`Store::read_corpus_item`]) is **All**'s own
-//!   statement narrowed to the id, so its row is the row that read hands
-//!   over, with its location's row as that header names it, each found by
-//!   its key: what the file's other items are costs it nothing, and one
-//!   that cannot be read does not refuse it. An id that is no item's is
-//!   told from a location's and from an item at no location under the
-//!   same snapshot.
-//! - **The body is text, unparsed**, exactly as `items.json` holds it (the
-//!   item minus its lifted `socketedItems`). One that does not parse is
-//!   the search crate's to report on that item.
-//! - **The game the characters state** (C188; retired, its rule and
-//!   reason at `unit/tests/corpus.rs`): per realm in scope, the
-//!   newest release a live character's stored body names in
-//!   `metadata.version`, GGG's one statement of its game, given as the
-//!   version and fetch time of the most recently fetched character of
-//!   that release ([`CorpusHeader::games`]). Read from `characters.json`
-//!   when the header is read and stored nowhere. A character left out is
-//!   one stating no version as text, one retired, one with no fetch time
-//!   on record (a listing that revives a retired character clears it and
-//!   keeps the body), and one whose version's first two numbers do not
-//!   parse ([`release`]); none fails the read. No item body is read.
-//! - **The realms** are those the file has a tab or a character under,
-//!   live or retired, whatever the scope: what C96's "a search names its
-//!   realm" is asked of. An item lands only beside its location's row, so
-//!   `items` adds no realm, and reading it for one cost more than the rest
-//!   of the header (8 ms of 13 over 22,721 items, a release build).
+//! - **One item by its id** ([`Store::read_corpus_item`]) is found by its
+//!   key: what the file's other items are costs it nothing, and one that
+//!   cannot be read does not refuse it.
+//! - **The game the characters state** ([`CorpusHeader::games`], C188;
+//!   retired, its rule and reason at `unit/tests/corpus.rs`) leaves out a
+//!   character stating no version as text, one retired, one with no fetch
+//!   time on record (a listing that revives a retired character clears it
+//!   and keeps the body), and one whose version does not parse
+//!   ([`release`]); none fails the read.
 //!
 //! # Rulings held here
 //!
@@ -101,10 +70,9 @@
 //!     orders by; a location's digest, which hashes them, moves where one
 //!     was re-extracted differently, under the same revision. No code
 //!     deletes a response. No other crate opens a facts file to write it.
-//!   - **Each location's digest** ([`LocationRow::items_digest`], facts
-//!     v10, `digest.rs`) is read in the header's own query, as the file
-//!     holds it: settled by every writer above in its own transaction,
-//!     and null after any other write, never stale.
+//!   - **Each location's digest** ([`LocationRow::items_digest`]) is
+//!     settled by every writer above in its own transaction, and null
+//!     after any other write, never stale (`digest.rs`).
 //!   - A listing, a profile or a withheld fetch advances the revision though
 //!     no item changed: a held corpus is reloaded once more than it needed.
 //!   - A schema migration moves rows with no response, so the facts version
@@ -143,12 +111,9 @@ use crate::{Store, TAB_ORDER_KEYS};
 const CHUNK: usize = 1024;
 
 /// A statement's rows collected at their count, never grown by pushing:
-/// in chunks of [`CHUNK`], then moved into one allocation of their sum.
-/// A vector grown by pushing frees a step of every size on the way to its
-/// own, and macOS's allocator keeps such blocks dirty where the next read
-/// does not ask the same sizes (`audits/corpus-layout-2026-12/reports/`
-/// `alloc.md`; `transients.md`, L2 and L6); a chunk is a small block, and
-/// the sum is one size a read of the same rows asks again.
+/// in chunks of [`CHUNK`], then moved into one allocation of their sum. A
+/// vector grown by pushing frees a block of every size on the way to its
+/// own, which macOS's allocator keeps dirty.
 pub(crate) fn sized<T, E>(rows: impl Iterator<Item = Result<T, E>>) -> Result<Vec<T>, E> {
     let mut chunks: Vec<Vec<T>> = Vec::new();
     let mut chunk: Vec<T> = Vec::with_capacity(CHUNK);
@@ -233,7 +198,7 @@ pub struct CorpusHeader {
     /// marked ([`LocationRow::removed_at`]).
     pub locations: Vec<LocationRow>,
     /// C188: per realm in scope, sorted, the newest release its live
-    /// characters state, where one states one (the module doc).
+    /// characters state, where one states one.
     pub games: Vec<GameSeen>,
     /// Under [`Membership::Live`], every id in scope the read leaves out:
     /// what an id that matches nothing live is looked up in. Empty under
@@ -561,6 +526,8 @@ fn read_revision(tx: &rusqlite::Transaction) -> Result<Revision> {
     })
 }
 
+/// The realms the file has a tab or a character under. `items` adds none,
+/// since an item lands only beside its location's row.
 fn read_realms(tx: &rusqlite::Transaction) -> Result<Vec<String>> {
     let mut stmt =
         tx.prepare("SELECT realm FROM tabs UNION SELECT realm FROM characters ORDER BY 1")?;

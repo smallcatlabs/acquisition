@@ -16,14 +16,11 @@
 //!   names, so a column added to the list moves every digest. A location
 //!   with no live row has the digest of none. Hashed by column name, not
 //!   by the file's own column order, which a file's history decides.
-//! - **No write leaves one stale.** The triggers ([`TRIGGERS`]) null the
-//!   digest of the location an item row's write leaves and of the one it
-//!   reaches, of the one a row displaced by a replace sat at, and a
-//!   location's own where its realm, league, id or retirement moves. A null is no digest: a reader takes it as "derive
-//!   it", so nulling too much costs a recomputation and never a stale
-//!   answer. The location triggers fire on a change alone (a listing
-//!   restates every tab's `removed_at` as null), and the update that
-//!   settles a digest fires none of them.
+//! - **No write leaves one stale.** The triggers ([`TRIGGERS`]) null it,
+//!   and a null reads as "derive it", so nulling too much costs a
+//!   recomputation and never a stale answer. The location triggers fire on
+//!   a change alone, since a listing restates every tab's `removed_at` as
+//!   null.
 //! - **Settled in the writer's transaction.** [`settle`] recomputes every
 //!   null digest; `FactsWriter::record`, `FactsWriter::rebuild` and the migration call
 //!   it before they commit, after the note columns' fill
