@@ -427,7 +427,7 @@ pub fn policy_written(written: &PolicyWritten) -> Vec<Said> {
             ));
         }
     }
-    ways.extend(league_notes(&written.league_notes, Some(account)));
+    ways.extend(league_notes(&written.league_notes, account));
     ways
 }
 
@@ -438,33 +438,24 @@ pub fn league_stood(account: &Selector, realm: Realm, league: &str) -> Vec<Said>
 
 /// C126 (a league no listing names is a note): the fetch of each list a
 /// note was read against, once.
-fn league_notes(notes: &[LeagueNote], account: Option<&Selector>) -> Vec<Said> {
-    let Some(account) = account else {
-        return Vec::new();
-    };
-    let mut lists: Vec<Option<Realm>> = Vec::new();
+fn league_notes(notes: &[LeagueNote], account: &Selector) -> Vec<Said> {
+    let mut lists = Vec::new();
     for note in notes {
         let list = match note.list {
-            NotedList::Leagues => None,
-            NotedList::Characters => Some(note.realm),
+            NotedList::Leagues => league_list(account),
+            NotedList::Characters => character_list(account, Some(note.realm.as_str())),
         };
         if !lists.contains(&list) {
             lists.push(list);
         }
     }
     lists
-        .into_iter()
-        .map(|list| match list {
-            None => league_list(account),
-            Some(realm) => character_list(account, Some(realm.as_str())),
-        })
-        .collect()
 }
 
 /// The way on of what a compile saw beside its plan: the fetch of the
 /// list its league was read against, where no listing names it.
 pub fn noted(notes: &PlanNotes, account: Option<&Selector>) -> Option<Said> {
-    league_notes(notes.league.as_slice(), account).pop()
+    league_notes(notes.league.as_slice(), account?).pop()
 }
 
 /// Where a plan's text was read from, which decides how it is applied.

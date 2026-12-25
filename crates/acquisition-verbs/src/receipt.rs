@@ -70,14 +70,9 @@ pub fn price_set<'a>(
 /// Where a container's counts are read when a receipt could not count
 /// them: the bare `price show` of the target, which reads where the
 /// facts hold it when it runs, and names each place where they hold it
-/// in several; the receipt never guesses a scope. One read: `reads`
-/// stays a list, always of one.
-pub fn uncounted_reads(
-    _: &Uncounted,
-    write: &PriceWrite,
-    account: &Selector,
-) -> Vec<(Way, String)> {
-    vec![(
+/// in several; the receipt never guesses a scope.
+pub fn uncounted_read(write: &PriceWrite, account: &Selector) -> (Way, String) {
+    (
         Way::PriceShow {
             target: write.target.to_string(),
             account: account.clone(),
@@ -85,11 +80,11 @@ pub fn uncounted_reads(
             league: None,
         },
         "counts its items where the facts hold it".to_string(),
-    )]
+    )
 }
 
-/// `counts_unavailable`: why, and [`uncounted_reads`] spelled by the
-/// surface.
+/// `counts_unavailable`: why, and [`uncounted_read`] spelled by the
+/// surface, in a list of one or of none.
 fn unavailable(
     u: Option<&Uncounted>,
     write: &PriceWrite,
@@ -97,10 +92,8 @@ fn unavailable(
     surface: &dyn Surface,
 ) -> Option<Value> {
     let u = u?;
-    let reads: Vec<Value> = uncounted_reads(u, write, account)
-        .iter()
-        .filter_map(|(way, says)| offer(way, says, surface))
-        .collect();
+    let (way, says) = uncounted_read(write, account);
+    let reads: Vec<Value> = offer(&way, &says, surface).into_iter().collect();
     Some(serde_json::json!({ "why": u.why, "reads": reads }))
 }
 

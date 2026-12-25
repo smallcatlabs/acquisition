@@ -1213,19 +1213,16 @@ fn render_write(
 type Covering<'a> = (&'a Option<pricing::Covered>, &'a Option<pricing::Uncounted>);
 
 /// A container's two sets after a write, one line in `price show`'s
-/// words; where they could not be counted, why, and each `price show`
-/// that counts them; nothing
-/// for an item's row.
+/// words; where they could not be counted, why, and the `price show`
+/// that counts them; nothing for an item's row.
 fn covered_line(covered: Option<Covering<'_>>, write: &PriceWrite, account: &Selector) -> String {
     let Some((covered, uncounted)) = covered else {
         return String::new();
     };
     if let Some(u) = uncounted {
-        let reads: Vec<String> = receipt::uncounted_reads(u, write, account)
-            .iter()
-            .map(|(way, says)| format!("`{}` {says}", offered_line(way)))
-            .collect();
-        return format!("items here: not counted: {}; {}\n", u.why, reads.join("; "));
+        let (way, says) = receipt::uncounted_read(write, account);
+        let line = offered_line(&way);
+        return format!("items here: not counted: {}; `{line}` {says}\n", u.why);
     }
     let Some(c) = covered else {
         return String::new();

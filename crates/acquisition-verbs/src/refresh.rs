@@ -166,6 +166,17 @@ impl PlanSpans {
 }
 
 impl Planned {
+    /// `plan` with nothing else observed of it, and no age said.
+    fn of(plan: RefreshPlan, quote_note: Option<QuoteNote>) -> Planned {
+        Planned {
+            plan,
+            ages: PlanAges::default(),
+            quote_note,
+            notes: PlanNotes::default(),
+            uncovered_tabs: None,
+        }
+    }
+
     /// The plan's ages said at `now`, the answer's time; the snapshot's
     /// and the listings' from the plan's own `generated_at`, as its text
     /// measures the listings' ([`PlanSpans`]); and the league note's list
@@ -240,13 +251,8 @@ const AGES: [&str; 5] = [
 /// authorizes anything: an apply takes the returned `plan` alone.
 pub fn read_plan(value: &Value) -> Result<Planned, Fault> {
     let (Some(envelope), Some(document)) = (value.get("plan"), value.as_object()) else {
-        return Ok(Planned {
-            plan: RefreshPlan::from_value(value).map_err(|e| unread(e, value))?,
-            ages: PlanAges::default(),
-            quote_note: None,
-            notes: PlanNotes::default(),
-            uncovered_tabs: None,
-        });
+        let plan = RefreshPlan::from_value(value).map_err(|e| unread(e, value))?;
+        return Ok(Planned::of(plan, None));
     };
     // a member is what a document writes there, exactly: read by its type
     // and written back as given, so no other form serde would read (a
@@ -255,15 +261,10 @@ pub fn read_plan(value: &Value) -> Result<Planned, Fault> {
         key: &str,
         member: &Value,
     ) -> Result<T, Fault> {
-        let not_written = |why: String| {
-            document_refused(format!(
-                "the plan document's `{key}` is not what a plan document writes there{why}"
-            ))
-        };
-        let read = T::deserialize(member).map_err(|e| not_written(format!(" ({e})")))?;
+        let read = T::deserialize(member).map_err(|e| not_written(key, &format!(" ({e})")))?;
         match serde_json::to_value(&read) {
             Ok(written) if written == *member => Ok(read),
-            _ => Err(not_written(String::new())),
+            _ => Err(not_written(key, "")),
         }
     }
     // the envelope first, so a document whose `plan` is not one is refused
@@ -277,16 +278,14 @@ pub fn read_plan(value: &Value) -> Result<Planned, Fault> {
         ),
         other => unread(other, envelope),
     })?;
-    let mut quote_note = None;
-    let mut notes = PlanNotes::default();
-    let mut uncovered_tabs = None;
+    let mut planned = Planned::of(plan, None);
     for (key, member) in document {
         match key.as_str() {
             "plan" => {}
-            "quote_note" => quote_note = Some(QuoteNote::Recorded(recorded(key, member)?)),
+            "quote_note" => planned.quote_note = Some(QuoteNote::Recorded(recorded(key, member)?)),
             "notes" => {
-                notes = recorded(key, member)?;
-                if notes.is_empty() {
+                planned.notes = recorded(key, member)?;
+                if planned.notes.is_empty() {
                     return Err(document_refused(
                         "the plan document's `notes` notes nothing, which a plan document never \
                          writes"
@@ -294,24 +293,17 @@ pub fn read_plan(value: &Value) -> Result<Planned, Fault> {
                     ));
                 }
             }
-            "uncovered_tabs" => uncovered_tabs = Some(recorded(key, member)?),
+            "uncovered_tabs" => planned.uncovered_tabs = Some(recorded(key, member)?),
             // an age is words, never read: a reading says it again
             age if AGES.contains(&age) => {
                 if !member.is_string() {
-                    return Err(document_refused(format!(
-                        "the plan document's `{age}` is not what a plan document writes there \
-                         (an age in words)"
-                    )));
+                    return Err(not_written(age, " (an age in words)"));
                 }
             }
             // what the answer offered next, never read
             "offers" => {
                 if !member.is_array() {
-                    return Err(document_refused(
-                        "the plan document's `offers` is not what a plan document writes there \
-                         (a list of requests)"
-                            .into(),
-                    ));
+                    return Err(not_written("offers", " (a list of requests)"));
                 }
             }
             stray if envelope.get(stray).is_some() => {
@@ -327,13 +319,7 @@ pub fn read_plan(value: &Value) -> Result<Planned, Fault> {
             }
         }
     }
-    Ok(Planned {
-        plan,
-        ages: PlanAges::default(),
-        quote_note,
-        notes,
-        uncovered_tabs,
-    })
+    Ok(planned)
 }
 
 /// An envelope this build does not read, refused with the plan compiled
@@ -367,6 +353,13 @@ fn document_refused(what: String) -> Fault {
     Fault::Plan(PlanError::MalformedPlan {
         detail: format!("{what}: hand the document as it was answered, or its `plan` alone"),
     })
+}
+
+/// The refusal of the member `key`, which is not what a document writes.
+fn not_written(key: &str, why: &str) -> Fault {
+    document_refused(format!(
+        "the plan document's `{key}` is not what a plan document writes there{why}"
+    ))
 }
 
 /// How many tabs and characters the plan skipped: every apply answer
@@ -639,27 +632,13 @@ pub async fn quote_within(world: &Path, plan: RefreshPlan, limit: Duration) -> P
         Err(_) => QuoteNote::Timeout(limit),
         Ok(Err(miss)) => miss,
         Ok(Ok(quote)) => match plan.clone().with_quote(quote) {
-            Ok(enriched) => {
-                return Planned {
-                    plan: enriched,
-                    ages: PlanAges::default(),
-                    quote_note: None,
-                    notes: PlanNotes::default(),
-                    uncovered_tabs: None,
-                };
-            }
+            Ok(enriched) => return Planned::of(enriched, None),
             // The daemon answered about something other than this plan —
             // a planner/daemon disagreement worth seeing, not hiding.
             Err(e) => QuoteNote::Rejected(e.to_string()),
         },
     };
-    Planned {
-        plan,
-        ages: PlanAges::default(),
-        quote_note: Some(miss),
-        notes: PlanNotes::default(),
-        uncovered_tabs: None,
-    }
+    Planned::of(plan, Some(miss))
 }
 
 /// Why a plan's quote is absent (C10: the plan is the deliverable, the
@@ -722,10 +701,7 @@ pub fn spent_phrase(spent: &[Spent], now: i64) -> String {
         })
         .collect();
     let owners = holding_jobs(spent);
-    let queued = spent
-        .iter()
-        .filter(|s| matches!(s.by, SpentBy::Queued { .. }))
-        .count();
+    let queued = spent.len() - fetched.len();
     let mut parts = Vec::new();
     if let Some(latest) = fetched.iter().max() {
         parts.push(format!(
@@ -871,18 +847,10 @@ impl Opened {
         if plan.basis.selection.is_some() {
             return None;
         }
-        self.snapshot(plan.realm, &plan.league)
-            .ok()
-            .and_then(|snapshot| {
-                plan_refresh(
-                    self.account.frontend.provider,
-                    &snapshot,
-                    acquisition_store::now(),
-                    None,
-                )
-                .ok()
-            })
-            .map(|next| next.logical_requests)
+        let snapshot = self.snapshot(plan.realm, &plan.league).ok()?;
+        let provider = self.account.frontend.provider;
+        let next = plan_refresh(provider, &snapshot, acquisition_store::now(), None).ok()?;
+        Some(next.logical_requests)
     }
 
     /// C38 (plans are binding), C44 (the spend gate) and C111 (a request
