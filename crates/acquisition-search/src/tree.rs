@@ -29,8 +29,7 @@
 //! binder numbers its terms by the same two functions (`bind.rs`). Paths
 //! belong to the exact query an answer returned; after an edit, use the
 //! next answer's. `true()` and `false()` are what a forced node prints,
-//! and are legal wherever a term is, inside a member group too (the
-//! owner, on `true()` and `false()`: "agree with recommendation").
+//! and are legal wherever a term is, inside a member group too.
 
 use crate::error::{ErrorKind, LanguageError};
 use crate::group::Slots;
@@ -314,7 +313,6 @@ pub(crate) fn is_name(s: &str) -> bool {
     !s.is_empty() && s.split('.').all(is_segment)
 }
 
-/// The words that name a number (`template.rs`).
 /// Whether a name is the computed namespace's — `pseudo`, or `pseudo.…`
 /// — in any case, as every name is read (else `has:Pseudo.DPS`
 /// offers no reading).
@@ -326,6 +324,7 @@ pub(crate) fn is_computed(name: &str) -> bool {
             .is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
 }
 
+/// The words that name a number (`template.rs`).
 pub fn is_slot_word(s: &str) -> bool {
     matches!(s, "low" | "high" | "avg") || arg_index(s).is_some()
 }
@@ -386,13 +385,9 @@ enum At<'a> {
     Inside(Collection, &'a Member),
 }
 
-/// The one walk that numbers a query's nodes (the module doc of
-/// `bind.rs`, "Atomic terms are numbered by path", whose rule this is):
-/// every node with a path is shown to `visit` before its children, and
-/// one `visit` answers with a constant is replaced by it — that node and
-/// no other, the tree around it rebuilt as it was (invariant 1 of the
-/// surface). The root has no path; the conditions inside a `sum( … )`
-/// and a projection take none.
+/// The one walk that numbers a query's nodes (the module doc): each is
+/// shown to `visit` before its children, and one it answers with a
+/// constant is replaced by it.
 fn walk(root: &Node, visit: &mut dyn FnMut(&str, At<'_>) -> Option<bool>) -> Node {
     match root {
         Node::All(children) => Node::All(numbered(children, "", |c, at| walk_node(c, at, visit))),
@@ -524,13 +519,11 @@ fn invalid(kind: ErrorKind, message: impl Into<String>) -> LanguageError {
 /// level, inside a line's group as outside it; `line( … )`, `linked( … )`
 /// and `sum( … )` are terms and no level, since none nests in itself.
 ///
-/// Everything that reads a query walks it by recursion, and a query nested
-/// past what the stack holds aborted the process — a resident one, the MCP
-/// server, among them — where malformed input is a structured error. On
-/// the owner's copy the shallowest abort was 102 levels of `undecided(` on
-/// a 2 MB thread in a debug build, the smallest stack a search runs on; a
-/// third of it leaves room for a reader that costs more a level than any
-/// measured. The deepest query a seat wrote nests 3.
+/// Every reader of a query recurses, and a query past the stack aborts a
+/// resident process where malformed input is a structured error. The
+/// shallowest abort measured was 102 levels of `undecided(`, a debug build
+/// on a 2 MB thread, the smallest stack a search runs on; a third of it
+/// leaves room for a reader that costs more a level.
 ///
 /// Two readers hold it, since each recurses on its own input: the parser
 /// counts what is written as it descends, so redundant parentheses — which

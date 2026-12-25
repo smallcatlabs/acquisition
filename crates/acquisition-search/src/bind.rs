@@ -45,14 +45,8 @@
 //! - **`id:` takes any id an answer printed, whole**: the item's own, or
 //!   its tab's, substash's or character's, which finds what is in it.
 //!   `:` and `=` mean the same. `acq show` takes an item's id.
-//! - **Atomic terms are numbered by path** — `0`, `1`, `3.1` — as the
-//!   answer's terms block prints them (C93): a child of an and, an or or a
-//!   `holds` is `<parent>.<n>`, what a not negates or `undecided( … )`
-//!   asks about is `<parent>.0`, and the children of the root carry no
-//!   prefix. The rule is `tree.rs`'s (`child_path`, `sole_path`), where
-//!   the one walk that numbers every node of a query — a group of terms
-//!   and a condition inside `line( … )` or `linked( … )` among them, as
-//!   `--explain` names them — uses it too.
+//! - **Atomic terms are numbered by path** (`tree.rs`), as the answer's
+//!   terms block prints them (C93).
 //! - **A line's group is bound in `group.rs`**, the one module that reads
 //!   a group's tree for what it means: its selector, the sources it admits,
 //!   its together bound, its template tests.
