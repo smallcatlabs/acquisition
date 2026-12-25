@@ -55,94 +55,26 @@
 //! - [`mod@age`] and [`mod@bound`]: the vocabulary of ages and the read
 //!   economy's bound (C53).
 //!
-//! # Ingest
-//!
-//! What [`FactsWriter::record`] does with a response (the boundary properties
-//! are the registry's decisions; the tests are the spec):
-//!
-//! Item membership is per
-//! response, like listing membership: a fetch retires what it did not
-//! carry at its location whatever the clock says, a character or tab a
-//! listing no longer names takes its items with it (retired, with
-//! `removed` events), a parent tab's fetch is its substashes' listing,
-//! and a fetch never revives a location a listing retired — the whole
-//! body stays verbatim on its response row (`withheld`: the count of item
-//! facts it carried, NULL for an ordinary response; in the daemon log
-//! and `store status`) and nothing else lands, until a listing names the
-//! location again, which also clears its `fetched_at` — and its retained
-//! substashes' — so the next plan fetches them. A withheld body is
-//! validated like any other: an id-less item is still refused whole. A
-//! **refused body is kept verbatim** in `refused` (N44's
-//! id-less bodies, refused whole, would otherwise leave nothing to read):
-//! the ingest transaction rolls back whole, no basis
-//! query reads that table, the failure names the row and the item's
-//! position (`skills[1]`), and `acq store refused [id]` shows the list or
-//! one body in full. A location is its full coordinate (realm, league for
-//! a stash, kind, id), and events carry it whole.
-//! Facts carry **realm** beside league (PoE2 shares league names with
-//! PoE1): `tabs` is keyed `(realm, league, id)`, characters and items
-//! carry the *request's* realm (never a body's field), and a listing
-//! retires only its own realm's rows. **Characters are keyed by the GGG
-//! character `id`**: the name is the address the
-//! fetch takes and can move, a rename keeps the row and its items, a
-//! deleted-and-recreated name is a new row, `league` is what the basis
-//! listing said (a fetch never overwrites it), and membership is stamped
-//! per listing response and retired per realm exactly as tabs are. Every
-//! item row records the **array it came from**
-//! (`container`: `items` for a stash; a character's `inventory`,
-//! `equipment`, `jewels`, `rucksack`, `guardian`, `wickerman`, or
-//! `skills`) — an
-//! ingest fact, not in the json, so a helm moving from the character to
-//! its animate guardian is a `changed` event even with identical json.
-//! An item-shaped array a character body carries under any other name
-//! is the **drift tripwire**: counted into the envelope (`_unlifted`) and
-//! `acq store status`, never lifted, never a failure. A PoE2 **item-granted
-//! skill** (N44) — the id-less gem a weapon or shield carries
-//! in its own `socketedItems`, repeated verbatim as `skills[0]`, with any
-//! support socketed into it id-less too — is a property of its host, not an
-//! item: the subtree stays in the host's json and in the envelope under
-//! `skills`, counted (`_granted`, `store status`), never a row and never
-//! a refusal; every other id-less item is still refused.
-//! A 2xx body missing its array/object or carrying an identity-less
-//! entry (a tab or item without `id` — a PoE2 item-granted skill
-//! excepted, above — a listed character without `id` or `name`, a
-//! fetched character without `id`) is a typed `MalformedBody` refusal
-//! that writes no fact (the body is kept verbatim in `refused`, and the
-//! error names the position) — and it fails the
-//! job: the daemon's `record` classifies the store's verdict, so a
-//! malformed response is `Outcome::Failure`, and so is genuine
-//! persistence trouble, keeping the fetched body as the failure's payload
-//! (C144, the daemon reports no success it did not earn). The facts file
-//! carries a schema version: a newer file is refused, a file older than
-//! the released format is refused with its remedy (C124), and creation
-//! and the one migration, from the released format, run serialized so
-//! two openers cannot interleave them.
-//! Each ingest compares with what was known and writes
-//! `item_events` (added/moved/changed/removed; `veiledMods` ignored, N36).
-//!
 //! # Rulings held here
 //!
 //! C29, C54, C56, C57, C60 and C145 are retired: each one's rule and
 //! reason is the comment under its id at the test in `unit/tests/lib.rs`
 //! that holds it, and its bullet here, where it has one, the mechanism.
 //!
-//! - **C29** (bodies as received, items lifted): the lifted arrays are tab
-//!   `items`, character `inventory`/`equipment`/`jewels`/`rucksack`/
-//!   `guardian`/`wickerman`/`skills`, and each `socketedItems`; events
-//!   carry the whole
-//!   address. The envelope keeps the counts under `_split`, so envelope +
-//!   item rows is the response exactly, but for a tab's `children`, which
-//!   become tab rows. A withheld fetch's whole body stays
-//!   verbatim on the response row (`responses.withheld`, the daemon log,
-//!   `store status`) and nothing else lands; a listing that revives the
-//!   location clears the row's `fetched_at`, so the next plan fetches
-//!   again. An item's columns come from its row's own JSON (`rebuild`
-//!   re-extracts them and advances no revision; never a refetch). Ingest compares with the previous
-//!   state and records `item_events`.
+//! - **C29** (bodies as received, items lifted): the envelope keeps each
+//!   lifted array's count under `_split`, so envelope and item rows are the
+//!   response exactly, but for a tab's `children`, which become tab rows.
+//!   Ingest compares with the previous state and records `item_events`
+//!   (added, moved, changed, removed; `veiledMods` ignored, N36), each
+//!   carrying the whole address.
 //! - **C30** (a refused body is evidence): the rollback leaves no row, no
 //!   retirement, no response row a snapshot could cite; the body is kept
-//!   in `refused`, and the failure names the row and the item's
-//!   position (`array[index]`, socketed gem included).
+//!   in `refused`, which no basis query reads, and the failure names the
+//!   row and the item's position (`array[index]`, socketed gem included).
+//!   `acq store refused [id]` shows the list or one body in full. A refusal
+//!   fails the job (C144): the daemon's `record` classifies the store's
+//!   verdict, and keeps the fetched body as the failure's payload where
+//!   the store itself failed.
 //! - **C55** (the character id is identity): `id` is a unique 64-hex
 //!   string (documented; observed equal between list entry and fetched
 //!   body). Same shape as a substash fetched by `(parent, id)` from a
@@ -170,48 +102,42 @@
 //!     the address a plan renders; a fetched body without `id` is
 //!     malformed too. Membership is stamped per listing response id and
 //!     retired per realm, exactly as tabs are.
-//! - **C60** (the store's realm is the request's): stamped from the params
-//!   (the listing's or the fetch's). The docs give the entry's `realm`
-//!   field as `pc|xbox|sony` while the endpoint accepts `poe2` (a
-//!   contradiction the wire settled: PoE2 entries report `poe2`, N42; the
-//!   field stays verbatim in the json). The address a plan renders is
-//!   (request realm, listed name) — the one combination guaranteed to
-//!   fetch. Whether a list spans realms is undocumented; a realm-R listing
-//!   retires only realm-R characters it did not stamp.
-//! - **C56** (every item row records its array): `guardian` is the
-//!   inventory of an animate guardian (untradeable, still worth knowing);
-//!   `wickerman` the Viscera attached to the Wickerman of 3.30 (Covens),
-//!   lifted from the day it was first seen. An array the tripwire counted
-//!   stays verbatim in the character's envelope, and only the character's
-//!   next fetch lifts it: `rebuild` re-extracts the columns of item rows
-//!   and makes none.
-//!   `container` is an ingest fact beside `location_kind`/`location_id`,
-//!   not a derived column: it is not in the item's json, so `rebuild`
-//!   cannot recompute it, exactly like location. Location stays the
-//!   character id (one removal pass per character); moving between arrays
-//!   stays a `changed` event. The drift tripwire counts what is left after
-//!   the declared arrays are lifted.
+//! - **C60** (the store's realm is the request's): stamped from the params,
+//!   never a body's field, since PoE2 shares league names with PoE1. The
+//!   docs give the entry's `realm` as `pc|xbox|sony` while the endpoint
+//!   accepts `poe2`, and PoE2 entries report `poe2` (N42); the field stays
+//!   verbatim in the json. The address a plan renders is (request realm,
+//!   listed name), the one combination guaranteed to fetch. Whether a list
+//!   spans realms is undocumented; a listing retires only its own realm's
+//!   rows.
+//! - **C56** (every item row records its array): `container` is an ingest
+//!   fact beside the location and not in the item's json, so `rebuild`
+//!   cannot recompute it. `guardian` is the inventory of an animate
+//!   guardian (untradeable, still worth knowing); `wickerman` the Viscera
+//!   attached to the Wickerman of 3.30 (Covens). An item-shaped array under
+//!   any other name is the **drift tripwire**: counted into the envelope
+//!   (`_unlifted`) and `acq store status`, never lifted, never a failure.
+//!   It stays verbatim in the envelope, and only the character's next fetch
+//!   lifts it: `rebuild` makes no rows.
 //! - **C54** (authority is the coarser observation's): a location is
-//!   `Location` (realm, league for a stash, kind, id). Planner-side, a
-//!   revived tab is planned as never fetched, and a revived parent replans
-//!   its substashes. A substash's liveness includes its parent's;
-//!   membership is per response (`items.seen_response`); a character's
-//!   `name`/`class`/`level` and `league` are listing-owned once a listing
-//!   has named the row.
-//! - **C57** (a granted skill belongs to its host): a weapon or shield
-//!   that grants a skill (Rattling Sceptre → Skeletal Warrior, a wand →
-//!   Mana Drain or Chaos Bolt, a tower shield → Raise Shield) carries it as
-//!   an id-less gem-shaped entry in its `socketedItems` (the host's
-//!   `sockets` is `[]`), the identical object is repeated as `skills[0]`,
-//!   and a real support gem the player socketed into the granted skill is
-//!   id-less as well — the whole subtree under a granted skill. A support
-//!   swapped inside it is a `changed` event on the host, the only row that
-//!   records it; the count is `_granted` per array, `Ingest::granted`, and
-//!   `store status`; the id-less rule stays strict for every other shape
-//!   (an id-less gem at the top of `equipment`, an id-less rune). The
-//!   discriminator is `is_granted_skill`: no `id` and gem-framed
-//!   (`frameTypeId` `Gem` or `frameType` 4), at a socketed position or at
-//!   the top of `skills`.
+//!   `Location` (realm, league for a stash, kind, id). Membership is per
+//!   response (`items.seen_response`), whatever the clock says: a fetch
+//!   retires what it did not carry, and a tab or character a listing no
+//!   longer names takes its items with it. A parent tab's fetch is its
+//!   substashes' listing, and a substash's liveness includes its parent's.
+//!   Only a listing revives a location, clearing its `fetched_at` and its
+//!   substashes', so the next plan fetches them; a fetch of a retired one
+//!   is withheld ([`Ingest::withheld`]; the daemon log and `store status`
+//!   count it). A character's `name`, `class`, `level` and `league` are
+//!   listing-owned once a listing has named the row.
+//! - **C57** (a granted skill belongs to its host): a weapon or shield that
+//!   grants a skill carries it as an id-less gem in its `socketedItems`,
+//!   repeated as `skills[0]`, and a support socketed into it is id-less
+//!   too (`is_granted_skill`). The whole subtree stays with the host, so
+//!   a support swapped inside it is a `changed` event on the host, the only
+//!   row that records it. The count is `_granted` per array,
+//!   [`Ingest::granted`] and `store status`. Every other id-less item is
+//!   refused.
 
 // The lint ratchet (C47, "Panics are for broken internal invariants
 // only"): the store crate's production code panics on nothing external — a
@@ -277,9 +203,7 @@ pub const FACTS_BELOW_FLOOR_REMEDY: &str = "a development build wrote it: with n
 /// names `removed_at IS NULL`, and a store's removed items grow with its
 /// age, so both indexes hold the live alone. `items_live` is a league's
 /// (the pricing snapshot's read); `items_live_at` is the search read's
-/// order, so it walks the live in order and never a removed row
-/// (on 90,890 removed: that read 124 ms over `items_location`, 40
-/// with it; without `items_live` an empty league's read 2 ms became 9).
+/// order, so it walks the live in order and never a removed row.
 const LIVE_INDEX: &str = "CREATE INDEX IF NOT EXISTS items_live
     ON items (realm, league, location_kind, location_id) WHERE removed_at IS NULL;
 CREATE INDEX IF NOT EXISTS items_live_at
@@ -322,14 +246,11 @@ impl std::error::Error for RefusedFactsFile {}
 /// C124 (a read never migrates): a read-only open met a file stamped at
 /// another schema version than this build's — older, newer, or none.
 /// Nothing was written to it. `file` names which file as a user knows it,
-/// whole ("the facts file"; the annotation file by what it keeps); the
-/// facts store and the annotations file refuse alike.
+/// whole ("the facts file"; the annotation file by what it keeps).
 /// `remedy` is the next step for an older file, chosen by the door that
-/// opened it, since only that door knows which of its older versions its
-/// writing open migrates and which it refuses; the facts door passes
-/// [`MIGRATE_REMEDY`] from its floor and [`FACTS_BELOW_FLOOR_REMEDY`]
-/// below it. A newer or unstamped file has one remedy whichever door met
-/// it.
+/// opened it, since only that door knows which older versions its writing
+/// open migrates; a newer or unstamped file has one remedy whichever door
+/// met it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SchemaNotCurrent {
     pub file: &'static str,
@@ -475,12 +396,8 @@ pub(crate) fn stands_at(path: &Path) -> Stands {
 /// directory, a link whose target is missing or another thing standing
 /// there, or a path that could not be looked at, of which nothing is
 /// known. So what stands in a file's place is never taken for an absent
-/// file, which a writing door would try to make and a refusal would tell
-/// a person to make way for. The look every door onto a file of the
-/// store takes: the facts' ([`FactsFile`], [`FactsWriter::open`]), the
-/// intent's and the user file's read-only openers, a frontend's before
-/// it opens a file read-only, and a lock's where its file would not open
-/// ([`world::Lock::acquire`]).
+/// file, which a writing door would try to make. The look every door onto
+/// a file of the store takes.
 pub fn file_stands(path: &Path) -> Result<bool> {
     match stands_at(path) {
         Stands::File => Ok(true),
@@ -556,14 +473,15 @@ impl FactsFile {
 
 /// Malformed external input at the record boundary: a 2xx body that lacks
 /// the identity-bearing shape ingest depends on. A stable kind (downcast
-/// target) per C47 (malformed input is a structured error); no fact is written when
-/// `record` returns it — the ingest transaction rolls back whole, so a
-/// malformed body can never retire tabs, characters, or items, and never
-/// mints a response row a snapshot could cite as a basis. What it does
-/// leave (N44: character bodies refused for an id-less item would
-/// otherwise leave nothing to read) is the body itself, verbatim, in
-/// `refused` — a table no basis query reads — so the finding can be
-/// inspected instead of re-fetched.
+/// target) per C47 (malformed input is a structured error). A body without
+/// its array is malformed and not empty, and an entry without its id is an
+/// error and not skipped: either way the list would read as authoritative
+/// and retire everything it does not name. No fact is written when
+/// `record` returns this: the ingest transaction rolls back whole, so a
+/// malformed body retires nothing and mints no response row a snapshot
+/// could cite as a basis. The body itself is kept verbatim in `refused`, a
+/// table no basis query reads, so the finding can be inspected instead of
+/// re-fetched.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MalformedBody {
     /// Endpoint whose body was malformed (`"stashes"`, `"characters"`, …).
@@ -1175,8 +1093,7 @@ pub struct Status {
     pub leagues: i64,
     /// Whether the league list was ever fetched: `fetched` where a
     /// `leagues` response landed, its list empty or not, else `never
-    /// fetched`; the bare count read as a contradiction beside tabs in
-    /// seven leagues, and a count of zero is not a fetch of none.
+    /// fetched`.
     pub league_list: String,
     /// The latest league list alone, beside the two above (C146, a count
     /// says what it counts): `leagues` counts every league id seen across
@@ -1552,20 +1469,12 @@ pub(crate) fn parse_wait(value: &str, default: std::time::Duration) -> std::time
 }
 
 /// Put a file into WAL mode when it is created, and leave a file already
-/// in WAL mode alone (reading the mode takes no lock, and a fresh
-/// connection learns it from the header). The switch itself is the one
-/// statement SQLite's busy handler does not cover: converting a
-/// rollback-mode file takes the write lock from inside the read
-/// transaction the pragma opened, and a second process creating the
-/// same file at that instant is answered `database is locked` at once —
-/// two first-ever `acq price set`s started together meet exactly that on
-/// the intent file (`tests/price_story.rs` in acquisition-cli races the
-/// creation in its first round). So the switch
-/// retries, briefly, for `wait`: the caller passes the wait its busy
-/// timeout gives every other statement on the connection ([`store_wait`]
-/// for a fact or queue file, the annotation wait for the intent file),
-/// so one knob at zero forces this expiry too (C137); the loser's retry
-/// finds the winner's WAL file and is a no-op.
+/// in WAL mode alone. The switch is the one statement SQLite's busy
+/// handler does not cover: two processes creating one file at once meet
+/// `database is locked`, so it retries for `wait`, the wait the connection's
+/// busy timeout gives every other statement, so that one knob at zero
+/// forces this expiry too (C137). The loser then finds WAL and does
+/// nothing.
 pub(crate) fn ensure_wal(conn: &Connection, wait: std::time::Duration) -> rusqlite::Result<()> {
     let mode: String = conn.query_row("PRAGMA journal_mode", [], |r| r.get(0))?;
     if mode.eq_ignore_ascii_case("wal") {
@@ -1713,19 +1622,12 @@ impl FactsWriter {
     /// [`FactsWriter::open`]'s timeout, or a test's busy handler, which
     /// observes the wait the migration's lock makes.
     fn init(mut conn: Connection, path: PathBuf) -> Result<FactsWriter> {
-        // The version gate before any pragma that writes (as
-        // `Annotations::prepare` orders it): a file stamped newer than
-        // this build is refused exactly as found, where `ensure_wal`
-        // below would first have rewritten a rollback-journal file's
-        // header. A file at this build's version is opened with this read
-        // alone: the stamp from a deferred transaction, which takes no
+        // The version gate before any pragma that writes: `ensure_wal`
+        // below would rewrite a refused file's header. A file at this
+        // build's version is opened with this read alone, which takes no
         // write lock, so a reader never waits behind an ingest or blocks
-        // the daemon. Anything else goes on to the lock below, which
-        // reads it again.
-        // A stamp below the floor, or 0 beside tables (a file from before
-        // versioning, or a foreign one), is refused here too, as found;
-        // both facts from one snapshot, as the annotation file reads them.
-        // What the file is, is the one reading's to say ([`FactsFile`]).
+        // the daemon. Anything else goes on to the lock, which reads the
+        // file again.
         let file = FactsFile::on(&mut conn)?;
         if let FactsFile::Refused(why) = file {
             return Err(why.refusal(&path));
@@ -1745,7 +1647,7 @@ impl FactsWriter {
             // writer), landed between the gate and the lock: refused here.
             FactsFile::Refused(why) => return Err(why.refusal(&path)),
             FactsFile::Current => {}
-            // A fresh file, or one from v8 or v9.
+            // a fresh file, or an older released version
             FactsFile::Behind(_) => migrate(&tx)?,
         }
         tx.commit()?;
@@ -1764,14 +1666,11 @@ impl FactsWriter {
     }
 
     /// Checkpoint the write-ahead log into the file and truncate it
-    /// (`PRAGMA wal_checkpoint(TRUNCATE)`). A process that leaves by
-    /// `process::exit` never closes its connection, so SQLite never runs
-    /// the close-time checkpoint and the `-wal` stays beside the file with
-    /// every fact since the last automatic one — which an `immutable=1`
-    /// reader (`tools/census.py` at `aacd6a51`) refuses and
-    /// `tools/notes-check.py` at `aacd6a51` had to read through. The daemon
-    /// calls this on its way out. Best effort: a reader mid-transaction
-    /// leaves pages behind, reported in the result, never an error.
+    /// (`PRAGMA wal_checkpoint(TRUNCATE)`). `process::exit` never closes a
+    /// connection, so without this the `-wal` stays beside the file with
+    /// every fact since the last automatic checkpoint; the daemon calls it
+    /// on its way out. A reader mid-transaction leaves pages behind,
+    /// reported in the result, never an error.
     pub fn checkpoint(&self) -> Result<Checkpoint> {
         checkpoint(&self.store.conn)
     }
@@ -1874,20 +1773,12 @@ impl FactsWriter {
                 }
             }
             Endpoint::Characters { realm } => {
-                // A 2xx body without a `characters` array is malformed
-                // input, not an empty account: treating it as empty would
-                // remove every character (C47: malformed external
-                // input is a structured error). An empty array is fine.
                 let Some(list) = body.get("characters").and_then(Value::as_array) else {
                     return Err(MalformedBody::new("characters", "a `characters` array").into());
                 };
                 for c in list {
-                    // Identity-bearing entries error rather than skip: a
-                    // list of id-less entries must not read as an
-                    // authoritative empty and retire everyone (the error
-                    // rolls the whole transaction back). `id` is the
-                    // identity, `name` the address a plan renders — both
-                    // documented required.
+                    // `id` is the identity, `name` the address a plan
+                    // renders; both are documented required.
                     let Some(id) = c.get("id").and_then(Value::as_str) else {
                         return Err(MalformedBody::new(
                             "characters",
@@ -1935,18 +1826,12 @@ impl FactsWriter {
                 else {
                     return Err(MalformedBody::new("character", "an `id` on the character").into());
                 };
-                // The malformed-body contract holds whatever happens next:
-                // an id-less item is refused before the store decides
-                // whether the body lands or is withheld.
+                // A withheld body is refused for the same faults.
                 for key in CHARACTER_ITEM_ARRAYS {
                     check_item_ids(character.get(*key), "character", key, None)?;
                 }
-                // Membership is the listing's: at a location a listing has
-                // retired, the whole body stays verbatim in the response
-                // row (arrays included — nothing is split off and lost)
-                // and nothing else lands: not the row, not its item facts.
-                // Only a listing revives the location, and it clears the
-                // row's `fetched_at` doing so, so the next plan fetches.
+                // At a retired location nothing lands but the response row
+                // (`Ingest::withheld`).
                 let retired: Option<Option<i64>> = tx
                     .query_row(
                         "SELECT removed_at FROM characters WHERE id = ?1",
@@ -2067,11 +1952,6 @@ impl FactsWriter {
                 }
             }
             Endpoint::Stashes { realm, league } => {
-                // A 2xx body without a `stashes` array is malformed input,
-                // not an empty account: treating it as empty would remove
-                // every listed tab and mint a false listing basis for later
-                // snapshots (C47: malformed external input is a
-                // structured error). An empty array is fine.
                 let Some(list) = body.get("stashes").and_then(Value::as_array) else {
                     return Err(MalformedBody::new("stashes", "a `stashes` array").into());
                 };
@@ -2115,9 +1995,7 @@ impl FactsWriter {
                     return Err(MalformedBody::new("stash", "a `stash` object").into());
                 };
                 let location = sub.clone().unwrap_or_else(|| id.clone());
-                // The malformed-body contract holds whatever happens next:
-                // an id-less item or substash stub is refused before the
-                // store decides whether the body lands or is withheld.
+                // A withheld body is refused for the same faults.
                 check_item_ids(stash.get("items"), "stash", "items", None)?;
                 // C145: the body's own id is the tab the params name — a
                 // body filed under another tab's location would retire
@@ -2140,13 +2018,10 @@ impl FactsWriter {
                         );
                     }
                 }
-                // A tab a listing retired — or a substash whose parent is —
-                // is not a live location: membership is the listing's (the
-                // parent's fetch, for a substash). The body stays verbatim
-                // in the response row and nothing else lands: not the row,
-                // not its item facts, and for a retired parent not its
-                // substash stubs either, which would rewrite the orphan
-                // report the retirement left for the planner.
+                // A substash of a retired tab is retired with it. Nothing
+                // lands but the response row (`Ingest::withheld`), a retired
+                // tab's substash stubs included: they would rewrite the
+                // orphan report the retirement left for the planner.
                 let retired_row = |tab: &str| -> Result<bool> {
                     Ok(tx
                         .query_row(
