@@ -2,7 +2,7 @@
 //!
 //! Rulings: `decisions/search.md` and `decisions/trade.md`. The language,
 //! an example per construct, is `--describe` ([`mod@describe`]); the rules
-//! that decide an answer are the module docs below, each under its
+//! that decide an answer are the module docs, each under its
 //! ruling's id. The shapes of fault reviews taught are
 //! `REVIEW-CHECKLIST.md`, "Search"; the holes the owner ruled are
 //! `search/LEDGER.md`; the measurements, `search/MEASUREMENTS.md`. A short
@@ -98,86 +98,9 @@
 //!
 //! # The modules
 //!
-//! - [`tree`] — the query tree (C91): one typed value, and [`check`], what
-//!   a tree must satisfy to be one the language can say.
-//! - [`mod@parse`] — text to tree, over the whole language;
-//!   shorthand lowers at once, a slotless comparison is decided by the
-//!   template's own numbers before it lowers (C92), and every ambiguity the
-//!   grammar defines is an error that shows its readings (C91).
-//! - [`mod@print`] — tree to canonical text. Invariant 1 of the surface:
-//!   canonicalisation lowers shorthand and normalises spelling, and never
-//!   reorders, flattens, merges, deduplicates or simplifies.
-//! - [`json`] — the tree's JSON form, read strictly (C104: the text is
-//!   carried on every surface; the tree is accepted and always returned).
-//! - `template` — what a quoted template says about its own numbers
-//!   (C92): the words that name a number.
-//! - `exact` — a displayed number, and the arithmetic done on it: exact,
-//!   and the same in any order.
-//! - [`error`] — authoring errors with stable kinds (C47, C11), and what a
-//!   search can fail with beside them: a refusal's way on, a request
-//!   beside its reading.
-//! - [`mod@derive`] — one item's body and ingest facts in, the item out
-//!   (C103, C90): fields, displayed strings, lines as kind, template and
-//!   numbers with their slots, and what could not be read, by collection.
-//! - [`mod@bind`] — the names: fields, closed sets, what a line has; near
-//!   names; and the one closed list of what is not built, refused by name.
-//! - `group` — what `line( … )` means, computed once when the query is
-//!   bound: the one module that reads a group's tree for its meaning
-//!   (`tools/arch-check.sh` §7).
-//! - [`class`] — the class table (C106): reviewed reference data shipped
-//!   in the binary, the item's class read from its base, and what the
-//!   search says when the table cannot class it (C93).
-//! - [`category`] — the trade site's categories (C106): the grouping
-//!   above class, each of the site's ids answered of an item from its
-//!   class and reviewed rules in one place; a captured beast by its
-//!   bestiary line and the beast colour table.
-//! - [`totals`] — the totals table (C94): a named total as reviewed
-//!   reference data, one meaning on every surface; `pseudo` — the
-//!   computed values, `pseudo.<name>`: the totals and the derived fields
-//!   (C101), asked as a sum is. [`defences`] — the defence table (C101,
-//!   C106): each base's defence ranges and each text a local defence
-//!   stat displays, which the base defence percentile reads.
-//! - [`sockets`] — the socket counts (C101): `sockets`, `links`,
-//!   `sockets.<word>` and a link group's counts as intervals of what
-//!   was read; `linked( … )` is bound in `group` beside a line's group.
-//! - [`corpus`] — every live item of a scope, derived and classed from one
-//!   snapshot of the store's read (C108) and held with its basis (C98).
-//! - `values` — the values a query compares: what a rows view carries on
-//!   each row where it names none.
-//! - `eval` — a term asked of an item: matched, failed, lacked or
-//!   undecided, witnesses, sums, the sort scalar, the together count
-//!   (C92, C93).
-//! - `readings` — what an ask makes of a value, found once and read by
-//!   the value's number after, held by one worker of one evaluation.
-//! - [`mod@answer`] — the request and the answer (C100, C96): scope, basis,
-//!   every term's counts with a route each, the total, the rows, the zero
-//!   block and its offers, a node explained, the corpus context; and the
-//!   one maker of a route.
-//! - [`mod@price`] — the effective price, joined read-only (C81, C100).
-//! - [`mod@tabs`] — a league's tabs as `tabs` gives them, counted first,
-//!   then listed under the read economy's rule (C53).
-//! - [`mod@places`] — a league's places as the window lists them, its
-//!   stash tabs and its characters, and, asked a query, which of them
-//!   are listed and how many matches each holds.
-//! - [`counts`] — the counts view (C95, C105) and the vocabulary read
-//!   (C97): the matches by a key, one table each or one crossed table, a
-//!   sum beside each count, every bucket a term with its route.
-//! - [`mod@describe`] — the language as this build knows it (C97), and the
-//!   limits it states (C102). [`mod@show`] — one item as the deriver sees it.
-//!   [`panel`] — one item's displayed strings in the blocks and order of
-//!   GGG's item template, held to a committed extract of it: the desktop
-//!   window's card.
-//! - [`mod@words`] — the words a frontend says this crate's documents in,
-//!   each a function of the document it reads (C53), made once here.
-//! - [`properties`] — the property fields (C114): every numeric property
-//!   the trade site's filters read, a field named by its displayed name,
-//!   defined once in the property table and read by one reader; the
-//!   quality-normalised defences (S26) and a map's tier among them.
-//! - [`trade`] — the trade boundary (C113): a site search URL, its id or
-//!   its query JSON decoded with no network, the stat table and the
-//!   catalogue each loaded and checked, and [`trade::translate`]: a
-//!   decoded search to the query text a person would have typed, and a
-//!   report clause by clause.
+//! Each module's doc says what it holds and the rulings it keeps. `group`
+//! is the one reader of a group's tree for its meaning
+//! (`tools/arch-check.sh` §7).
 //!
 //! The parser knows the grammar and no field, class or computed value by
 //! name: a name is the binder's to know, so validity never depends on a
