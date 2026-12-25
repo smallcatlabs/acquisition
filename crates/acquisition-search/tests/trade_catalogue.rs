@@ -536,9 +536,9 @@ fn c113_the_catalogue_loader_refuses_what_a_reviewer_would() {
 
 /// C119 (what an ambiguous clause risks; retired, its rule and reason at
 /// `trade_translate.rs`): an other reading is an ambiguous row's alone, its placeholders
-/// the ones the translation fills — a `lands` placeholder, the clause's
-/// `{term}` and `{forms}`, never inside quotes — and a
-/// `lands` may not write a reading's own.
+/// the ones the translation fills — the clause's `{term}` and `{forms}`,
+/// never inside quotes — and neither it nor a `lands` may write the
+/// other's.
 #[test]
 fn c119_an_other_reading_is_an_ambiguous_rows_alone() {
     let refused = |text: String| Catalogue::parse(&text).unwrap_err();
@@ -547,7 +547,7 @@ fn c119_an_other_reading_is_an_ambiguous_rows_alone() {
     let ambiguous =
         "disposition = \"ambiguous\"\nnote = \"n\"\nsays = \"s\"\nlands = \"ilvl{bounds}\"";
     let read = Catalogue::parse(&one(&format!(
-        "{ambiguous}\nother = \"({{term}}) or ilvl{{bounds}} -{{forms}} {{inside}} {{outside}}\""
+        "{ambiguous}\nother = \"({{term}}) -{{forms}} {{inside}} {{outside}}\""
     )))
     .unwrap();
     assert!(read.rows()[0].other.is_some());
@@ -562,6 +562,15 @@ fn c119_an_other_reading_is_an_ambiguous_rows_alone() {
         CatalogueError::UnknownPlaceholder {
             key: key(),
             placeholder: "least".to_string()
+        }
+    );
+    assert_eq!(
+        refused(one(&format!(
+            "{ambiguous}\nother = \"{{term}} ilvl{{bounds}}\""
+        ))),
+        CatalogueError::UnknownPlaceholder {
+            key: key(),
+            placeholder: "bounds".to_string()
         }
     );
     // a weighted sum is each stat's value, a scourge line among them, and

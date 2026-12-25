@@ -15,10 +15,10 @@
 //!   header gives; a status of the four, a shape of the five; a note
 //!   beside every clause that runs as ambiguous or is unsupported, and
 //!   none empty; nothing landed by a clause that does not run; every
-//!   placeholder one the translation fills ([`PLACEHOLDERS`]), and none
-//!   inside quotes, where the printer's quoting of its value cannot reach,
-//!   a row's other reading's among them ([`READING_PLACEHOLDERS`]),
-//!   which an ambiguous row alone carries (C119); a `lacked` and each
+//!   placeholder one the translation fills ([`PLACEHOLDERS`]; in a row's
+//!   other reading, which an ambiguous row alone carries (C119),
+//!   [`READING_PLACEHOLDERS`]), and none inside quotes, where the
+//!   printer's quoting of its value cannot reach; a `lacked` and each
 //!   value of `max_zero` ([`MaxZero`]) only on the rows the header allows
 //!   them, and `prefixes` on a row landing one term of `{value}`; every
 //!   field named written in the row's text, and **every field named one this
@@ -82,7 +82,7 @@ pub const PLACEHOLDERS: [&str; 5 + SOCKET_WORDS.len()] = {
 };
 
 /// What a row's `other`, the clause's other reading (C119), may be filled
-/// with beside a `lands` placeholder (the file's header): the clause's own
+/// with (the file's header): the clause's own
 /// text, the line of the stat's forms no sum holds, and the band a bound
 /// on a defence at 20 % quality puts at stake: the items inside it, and
 /// those outside it.
@@ -556,11 +556,14 @@ impl Catalogue {
             if row.other.is_some() && disposition != Disposition::Ambiguous {
                 return Err(CatalogueError::OtherNotAmbiguous(key));
             }
-            for (text, reading) in [(&row.lands, false), (&row.other, true)] {
+            for (text, filled) in [
+                (&row.lands, &PLACEHOLDERS[..]),
+                (&row.other, &READING_PLACEHOLDERS[..]),
+            ] {
                 let Some(text) = text else { continue };
-                if let Some(placeholder) = placeholders(text).into_iter().find(|p| {
-                    !PLACEHOLDERS.contains(p) && !(reading && READING_PLACEHOLDERS.contains(p))
-                }) {
+                if let Some(placeholder) =
+                    placeholders(text).into_iter().find(|p| !filled.contains(p))
+                {
                     return Err(CatalogueError::UnknownPlaceholder {
                         placeholder: placeholder.to_string(),
                         key,

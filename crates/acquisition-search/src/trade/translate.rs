@@ -238,8 +238,9 @@ use crate::tree::{self, Node, Number, Op, Value, ValueRef, Weighed};
 use crate::{bind, print, template};
 
 /// A clause's status in the report (C113): the four a catalogue row gives,
-/// and `disabled`, the site's own mark.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+/// and `disabled`, the site's own mark. Declared, and so ordered, from the
+/// best to the worst.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Status {
     Exact,
@@ -262,21 +263,6 @@ impl Status {
     /// Whether a clause of this status writes a term.
     pub fn runs(self) -> bool {
         matches!(self, Status::Exact | Status::Ambiguous)
-    }
-
-    /// The worse of two statuses of a clause with a stash meaning.
-    fn worse(self, other: Status) -> Status {
-        let rank = |s: Status| match s {
-            Status::Exact => 0,
-            Status::Ambiguous => 1,
-            Status::Unsupported => 2,
-            Status::ListingOnly | Status::Disabled => 3,
-        };
-        if rank(other) > rank(self) {
-            other
-        } else {
-            self
-        }
     }
 }
 
@@ -578,7 +564,7 @@ pub fn translate_in(
         }
     }
     if let Some(sort) = &decoded.sort {
-        t.reported("sort", sort, "query.sort", None)?;
+        t.reported("sort", sort, "query.sort")?;
     }
     for (key, value) in &decoded.beside {
         t.unknown(
@@ -587,13 +573,7 @@ pub fn translate_in(
             "no row names this key beside the query",
         )?;
     }
-    t.finish(
-        decoded,
-        asked,
-        catalogue.version(),
-        stats.version(),
-        forms.version(),
-    )
+    t.finish(decoded, asked)
 }
 
 /// A site object with every key sent null taken out, at every depth; an
@@ -756,7 +736,7 @@ fn presence_too(kind: &str) -> bool {
 }
 
 /// A stat filter's own keys and its value's, read (C113): the value, or none
-/// where it is absent or null.
+/// where it is absent.
 fn read_stat<'j>(filter: &'j Json, kind: &str) -> Result<Option<&'j Map<String, Json>>, String> {
     read(Some(filter), &STAT_FILTER)?;
     read(filter.get("value"), stat_value_keys(kind)).map_err(|why| format!("its value: {why}"))
@@ -960,7 +940,7 @@ fn placeholders(text: &str) -> Vec<&str> {
 
 /// A number the site sent, as the search reads one written
 /// (`exact::read_number`, over the literal the JSON holds): none for a
-/// value absent or null. A text in quotes that would be a number the rule
+/// value absent. A text in quotes that would be a number the rule
 /// reads (`"80"`) is refused by [`quoted`], which says to write it
 /// without them; any other value outside the rule, a number or not, by
 /// one error naming what was sent and saying the rule. A form's box the
@@ -968,7 +948,7 @@ fn placeholders(text: &str) -> Vec<&str> {
 /// the rule beside what they typed.
 fn number(value: Option<&Map<String, Json>>, key: &str) -> Result<Option<Number>, String> {
     let sent = match value.and_then(|v| v.get(key)) {
-        None | Some(Json::Null) => return Ok(None),
+        None => return Ok(None),
         Some(Json::String(text)) if exact::read_number(text).is_some() => {
             return Err(quoted(&format!("`{key}` is"), text));
         }
@@ -1192,9 +1172,8 @@ impl Shown {
 }
 
 /// A site object where it stands, read: a key it carries that no list
-/// here names is unsupported by name (C113), but one sent null, which is
-/// absent (u059), and so is anything but an object; a value absent or null
-/// is an empty one.
+/// here names is unsupported by name (C113), and so is anything but an
+/// object; a value absent, or a null in an array, is an empty one.
 fn read<'j>(
     value: Option<&'j Json>,
     keys: &[&str],
@@ -1202,12 +1181,10 @@ fn read<'j>(
     match value {
         None | Some(Json::Null) => Ok(None),
         Some(Json::Object(o)) => {
-            // a key sent null is absent, whatever its name (u059: the site
-            // posts a socket filter's unset `a` and `d` null)
             let strays: Vec<String> = o
-                .iter()
-                .filter(|(k, v)| !v.is_null() && !keys.contains(&k.as_str()))
-                .map(|(k, _)| format!("`{k}`"))
+                .keys()
+                .filter(|k| !keys.contains(&k.as_str()))
+                .map(|k| format!("`{k}`"))
                 .collect();
             if strays.is_empty() {
                 Ok(Some(o))
@@ -1226,7 +1203,7 @@ fn read<'j>(
 /// a clause it marks is disabled whatever else it carries.
 fn disabled(value: &Json) -> Result<bool, String> {
     match value.get("disabled") {
-        None | Some(Json::Null) | Some(Json::Bool(false)) => Ok(false),
+        None | Some(Json::Bool(false)) => Ok(false),
         Some(Json::Bool(true)) => Ok(true),
         Some(other) => Err(format!("its `disabled` is {other}, no yes or no")),
     }
@@ -1241,9 +1218,9 @@ const GROUP_VALUE: [&str; 2] = ["min", "max"];
 const STAT_FILTER: [&str; 3] = ["id", "value", "disabled"];
 
 /// The keys a socket filter's value reads: its bounds, then each socket
-/// word's key in the table's order (`sockets.rs`).
-const SOCKET_BOUNDS: [&str; 2 + SOCKET_WORDS.len()] = {
-    let mut out = [""; 2 + SOCKET_WORDS.len()];
+/// word's key in the table's order (`sockets.rs`), then its mark.
+const SOCKET_FILTER: [&str; 3 + SOCKET_WORDS.len()] = {
+    let mut out = ["disabled"; 3 + SOCKET_WORDS.len()];
     out[0] = "min";
     out[1] = "max";
     let mut i = 0;
@@ -1251,16 +1228,6 @@ const SOCKET_BOUNDS: [&str; 2 + SOCKET_WORDS.len()] = {
         out[2 + i] = SOCKET_WORDS[i].key;
         i += 1;
     }
-    out
-};
-const SOCKET_FILTER: [&str; 3 + SOCKET_WORDS.len()] = {
-    let mut out = [""; 3 + SOCKET_WORDS.len()];
-    let mut i = 0;
-    while i < SOCKET_BOUNDS.len() {
-        out[i] = SOCKET_BOUNDS[i];
-        i += 1;
-    }
-    out[SOCKET_BOUNDS.len()] = "disabled";
     out
 };
 
@@ -1301,8 +1268,35 @@ impl Translator<'_> {
             .ok_or_else(|| trade(format!("the trade catalogue has no row `{key}`")))
     }
 
-    fn note_of(&self, key: &str) -> Result<Vec<String>, LanguageError> {
-        Ok(self.row(key)?.says.iter().cloned().collect())
+    /// A clause as the row `key` alone says it: its status, its key and its
+    /// sentence.
+    fn landed(&self, key: &str) -> Result<Landed, LanguageError> {
+        let row = self.row(key)?;
+        Ok(Landed {
+            status: Status::of(row.disposition),
+            rows: vec![key.to_string()],
+            notes: row.says.iter().cloned().collect(),
+            node: None,
+            reading: None,
+        })
+    }
+
+    /// A clause the site's own mark disables.
+    fn disabled_landed(&self) -> Result<Landed, LanguageError> {
+        Ok(Landed {
+            status: Status::Disabled,
+            ..self.landed("stats.filter.disabled")?
+        })
+    }
+
+    /// The row `key` read beside what `landed` holds: its key, its
+    /// sentence, and the worse status of the two.
+    fn rule(&self, landed: &mut Landed, key: &str) -> Result<(), LanguageError> {
+        let row = self.landed(key)?;
+        landed.rows.extend(row.rows);
+        landed.notes.extend(row.notes);
+        landed.status = landed.status.max(row.status);
+        Ok(())
     }
 
     /// A clause whose pair runs backwards (`query.inverted`): `false()`
@@ -1313,27 +1307,17 @@ impl Translator<'_> {
     /// nothing is at stake where nothing matches.
     fn nothing(
         &self,
-        kept: Landed,
+        mut kept: Landed,
         min: Option<Number>,
         max: Option<Number>,
     ) -> Result<Landed, LanguageError> {
-        let Landed {
-            status,
-            mut rows,
-            notes: mut kept_notes,
-            ..
-        } = kept;
-        kept_notes.extend(self.note_of(INVERTED)?);
-        let mut notes = kept_notes;
-        notes.push(backwards(min, max));
-        rows.push(INVERTED.to_string());
-        Ok(Landed {
-            status,
-            rows,
-            notes,
-            node: Some(Node::Const(false)),
-            reading: None,
-        })
+        let row = self.landed(INVERTED)?;
+        kept.rows.extend(row.rows);
+        kept.notes.extend(row.notes);
+        kept.notes.push(backwards(min, max));
+        kept.node = Some(Node::Const(false));
+        kept.reading = None;
+        Ok(kept)
     }
 
     /// What a clause that matches nothing keeps of `rows` alone: exact,
@@ -1387,15 +1371,9 @@ impl Translator<'_> {
 
     /// Unsupported by name (`query.unknown`).
     fn unknown_landed(&self, why: &str) -> Result<Landed, LanguageError> {
-        let mut notes = self.note_of("query.unknown")?;
-        notes.push(why.to_string());
-        Ok(Landed {
-            status: Status::Unsupported,
-            rows: vec!["query.unknown".to_string()],
-            notes,
-            node: None,
-            reading: None,
-        })
+        let mut landed = self.landed("query.unknown")?;
+        landed.notes.push(why.to_string());
+        Ok(landed)
     }
 
     fn unknown(&mut self, at: &str, site: &Json, why: &str) -> Result<(), LanguageError> {
@@ -1404,22 +1382,9 @@ impl Translator<'_> {
         Ok(())
     }
 
-    /// A clause whose row does not run, or one the site disabled: reported.
-    fn reported(
-        &mut self,
-        at: &str,
-        site: &Json,
-        key: &str,
-        status: Option<Status>,
-    ) -> Result<(), LanguageError> {
-        let row = self.row(key)?;
-        let landed = Landed {
-            status: status.unwrap_or(Status::of(row.disposition)),
-            rows: vec![key.to_string()],
-            notes: row.says.iter().cloned().collect(),
-            node: None,
-            reading: None,
-        };
+    /// A clause whose row does not run: reported.
+    fn reported(&mut self, at: &str, site: &Json, key: &str) -> Result<(), LanguageError> {
+        let landed = self.landed(key)?;
         self.conjunct(at, site, landed);
         Ok(())
     }
@@ -1428,13 +1393,7 @@ impl Translator<'_> {
     /// the binder's words where the text it makes is refused.
     fn land(&self, key: &str, get: &dyn Fn(&str) -> Option<Fill>) -> Result<Landed, LanguageError> {
         let row = self.row(key)?;
-        let mut landed = Landed {
-            status: Status::of(row.disposition),
-            rows: vec![key.to_string()],
-            notes: row.says.iter().cloned().collect(),
-            node: None,
-            reading: None,
-        };
+        let mut landed = self.landed(key)?;
         if !landed.status.runs() {
             return Ok(landed);
         }
@@ -1465,21 +1424,11 @@ impl Translator<'_> {
             None => lands.clone(),
         };
         let text = fill(&lands, get).unwrap_or_else(|| "true()".to_string());
-        // the row's other reading, its placeholders the clause fills as
-        // it fills `lands`'s; `{term}` waits for the clause's node (C119)
-        landed.reading = row
-            .other
-            .as_ref()
-            .filter(|_| own.is_none())
-            .and_then(|template| {
-                Pending::of(
-                    row,
-                    catalogue::PLACEHOLDERS
-                        .iter()
-                        .filter(|name| template.contains(&format!("{{{name}}}")))
-                        .filter_map(|name| get(name).map(|f| (*name, f.written()))),
-                )
-            });
+        // the row's other reading: what its placeholders stand for is
+        // filled where each is made (C119)
+        if own.is_none() {
+            landed.reading = Pending::of(row, []);
+        }
         match bind::parse_query(&text) {
             Ok(q) => landed.node = Some(q.tree().clone()),
             Err(e) => {
@@ -1545,7 +1494,7 @@ impl Translator<'_> {
 
     fn top(&mut self, key: &str, value: &Json) -> Result<(), LanguageError> {
         match key {
-            "status" => self.reported("status", value, "query.status", None),
+            "status" => self.reported("status", value, "query.status"),
             "term" => self.input("term", "query.term", value),
             _ => {
                 let row = format!("query.{key}");
@@ -1556,12 +1505,11 @@ impl Translator<'_> {
                         }
                         let option = o.get("option").cloned().unwrap_or(Json::Null);
                         self.input(key, &row, &option)?;
-                        if let Some(d) = o.get("discriminator").filter(|d| !d.is_null()) {
+                        if let Some(d) = o.get("discriminator") {
                             self.reported(
                                 &format!("{key}.discriminator"),
                                 d,
                                 "query.name.discriminator",
-                                None,
                             )?;
                         }
                         Ok(())
@@ -1601,7 +1549,7 @@ impl Translator<'_> {
                 Ok(true) => (true, None),
                 Ok(false) => match read(Some(group), &FILTER_GROUP) {
                     Ok(_) => match group.get("filters") {
-                        None | Some(Json::Null | Json::Object(_)) => (false, None),
+                        None | Some(Json::Object(_)) => (false, None),
                         Some(other) => {
                             (false, Some(format!("its `filters` is {other}, no object")))
                         }
@@ -1655,17 +1603,10 @@ impl Translator<'_> {
         let known = self.catalogue.row(key).is_some();
         let off = disabled(value);
         if group_disabled || off == Ok(true) {
-            let mut rows = vec!["stats.filter.disabled".to_string()];
+            let mut landed = self.disabled_landed()?;
             if known {
-                rows.insert(0, key.to_string());
+                landed.rows.insert(0, key.to_string());
             }
-            let mut landed = Landed {
-                status: Status::Disabled,
-                rows,
-                notes: self.note_of("stats.filter.disabled")?,
-                node: None,
-                reading: None,
-            };
             landed
                 .notes
                 .insert(0, "the site sends it disabled".to_string());
@@ -1683,7 +1624,7 @@ impl Translator<'_> {
         }
         let row = self.row(key)?;
         if !Status::of(row.disposition).runs() {
-            return self.reported(key, value, key, None);
+            return self.reported(key, value, key);
         }
         let shape = row.shape.clone().unwrap_or_default();
         let fields = match read(Some(value), filter_keys(&shape)) {
@@ -1693,15 +1634,13 @@ impl Translator<'_> {
         if shape == "option" {
             return self.option(key, value, fields.and_then(|f| f.get("option")));
         }
-        let mut numbers: Vec<(&str, Option<Number>)> = Vec::new();
-        let names: &[&str] = if shape == "sockets" {
-            &SOCKET_BOUNDS
-        } else {
-            &["min", "max"]
-        };
-        for name in names {
+        let mut numbers: HashMap<&str, Number> = HashMap::new();
+        for name in filter_keys(&shape) {
+            if matches!(*name, "option" | "disabled") {
+                continue;
+            }
             match number(fields, name) {
-                Ok(n) => numbers.push((name, n)),
+                Ok(n) => numbers.extend(n.map(|n| (*name, n))),
                 Err(why) => return self.unknown_beside(key, value, &why),
             }
         }
@@ -1709,68 +1648,43 @@ impl Translator<'_> {
         // before any other reading of the bounds; on any other filter it
         // is compared as written, and the clause is not called the site's
         // ([`MAX_ZERO_UNREAD`])
-        let zero = numbers
-            .iter()
-            .any(|(name, n)| *name == "max" && n.is_some_and(|n| n.as_f64() == 0.0));
+        let sent_max = numbers.get("max").copied();
+        let zero = sent_max.is_some_and(|n| n.as_f64() == 0.0);
         let read_zero = row.max_zero.filter(|_| zero);
         let zero_unread = zero && row.max_zero.is_none();
-        let mut zero_notes: Vec<&str> = Vec::new();
-        match read_zero {
+        let unlinked = read_zero == Some(MaxZero::Unlinked);
+        let zero_note = match read_zero {
             Some(MaxZero::NoBound) => {
-                numbers.retain(|(name, _)| *name != "max");
-                zero_notes.push(MAX_ZERO);
+                numbers.remove("max");
+                Some(MAX_ZERO)
             }
-            Some(MaxZero::MaximumAlone) => {
-                let before = numbers.len();
-                numbers.retain(|(name, n)| *name != "min" || n.is_none());
-                if numbers.len() < before {
-                    zero_notes.push(MAX_ZERO_ALONE);
-                }
-            }
+            Some(MaxZero::MaximumAlone) => numbers.remove("min").map(|_| MAX_ZERO_ALONE),
             Some(MaxZero::Unlinked) => {
-                numbers.retain(|(name, _)| *name != "max");
-                zero_notes.push(MAX_ZERO_UNLINKED);
+                numbers.remove("max");
+                Some(MAX_ZERO_UNLINKED)
             }
-            None => {}
+            None => None,
         }
-        let n = |name: &str| {
-            numbers
-                .iter()
-                .find(|(n, _)| *n == name)
-                .and_then(|(_, v)| *v)
-        };
+        .map(str::to_string);
+        let (min, max) = (numbers.get("min").copied(), numbers.get("max").copied());
         // no two sockets linked is a largest group of one at most, so a
         // `min` above one beside it runs backwards (zf05: 5 and 0, none)
-        let unlinked = read_zero == Some(MaxZero::Unlinked);
-        let ceiling = if unlinked {
-            Some(Number::Int(1))
-        } else {
-            n("max")
-        };
-        if inverted(n("min"), ceiling) {
-            let shown = if unlinked {
-                Some(Number::Int(0))
-            } else {
-                n("max")
-            };
-            let mut landed = self.nothing(Self::bare(vec![key.to_string()]), n("min"), shown)?;
-            if unlinked {
-                landed.notes.push(MAX_ZERO_UNLINKED.to_string());
-            }
+        let ceiling = if unlinked { Some(Number::Int(1)) } else { max };
+        if inverted(min, ceiling) {
+            let mut landed = self.nothing(Self::bare(vec![key.to_string()]), min, sent_max)?;
+            landed.notes.extend(zero_note);
             if zero_unread {
                 unread_zero(&mut landed);
             }
             self.conjunct(key, value, landed);
             return Ok(());
         }
-        let made = bounds(n("min"), n("max"));
+        let made = bounds(min, max);
         let mut landed = self.land(key, &|name| match name {
             "bounds" => made.clone().map(Fill::Made),
-            _ => n(name).map(Fill::Number),
+            _ => numbers.get(name).copied().map(Fill::Number),
         })?;
-        landed
-            .notes
-            .extend(zero_notes.iter().map(|note| note.to_string()));
+        landed.notes.extend(zero_note);
         if unlinked && landed.status.runs() {
             let largest = bind::parse_query(UNLINKED)
                 .map_err(|e| trade(format!("`{UNLINKED}` is refused: {}", e.message)))?
@@ -1783,11 +1697,8 @@ impl Translator<'_> {
             // nothing beside the `max` of 0 asks for a socket — no `min` and
             // no count of one or more: an item with no socket is the one
             // case no capture shows (T51), which the other reading counts
-            if numbers
-                .iter()
-                .all(|(_, n)| n.is_none_or(|n| n.as_f64() <= 0.0))
-            {
-                landed.status = landed.status.worse(Status::Ambiguous);
+            if numbers.values().all(|n| n.as_f64() <= 0.0) {
+                landed.status = landed.status.max(Status::Ambiguous);
                 landed.notes.push(MAX_ZERO_UNLINKED_OPEN.to_string());
                 landed.reading = Some(Pending {
                     template: UNLINKED_OTHER.to_string(),
@@ -1806,7 +1717,7 @@ impl Translator<'_> {
             && field.ends_with(".q20")
             && !row.lacked_meets_maximum
             && row.lands.as_deref() == Some(format!("{field}{{bounds}}").as_str())
-            && let Some((inside, outside)) = band(field, n("min"), n("max"))
+            && let Some((inside, outside)) = band(field, min, max)
         {
             reading.fills.insert("inside".to_string(), inside);
             reading.fills.insert("outside".to_string(), outside);
@@ -1816,8 +1727,8 @@ impl Translator<'_> {
         // maximum), and a `max` of 0 its row reads as the maximum alone
         // (T50: an item showing no quality meets it); a minimum as ever
         if (row.lacked_meets_maximum || read_zero == Some(MaxZero::MaximumAlone))
-            && n("min").is_none()
-            && n("max").is_some()
+            && min.is_none()
+            && max.is_some()
             && let (Some(node), [field]) = (landed.node.take(), row.fields.as_slice())
         {
             landed.node = Some(Node::Any(vec![
@@ -1848,51 +1759,48 @@ impl Translator<'_> {
         option: Option<&Json>,
     ) -> Result<(), LanguageError> {
         let option = match option {
-            // no option, or the site's "Any": the clause fills nothing and
-            // so states nothing, whatever its row writes for an option
-            None | Some(Json::Null) => {
-                let mut landed = self.land(key, &|_| None)?;
-                landed.node = landed.node.map(|_| Node::Const(true));
-                self.conjunct(key, value, landed);
-                return Ok(());
-            }
-            Some(Json::String(s)) => s.clone(),
-            Some(Json::Bool(b)) => b.to_string(),
-            Some(Json::Number(n)) => n.to_string(),
+            None => None,
+            Some(Json::String(s)) => Some(s.clone()),
+            Some(Json::Bool(b)) => Some(b.to_string()),
+            Some(Json::Number(n)) => Some(n.to_string()),
             Some(other) => {
                 return self.unknown_beside(key, value, &format!("the option {other} is no word"));
             }
         };
-        let own = format!("{key}={option}");
-        if self.catalogue.row(&own).is_some() {
-            let landed = self.land(&own, &|_| None)?;
-            self.conjunct(key, value, landed);
-            return Ok(());
-        }
-        let row = self.row(key)?;
-        let writes_option = row.lands.as_deref().is_some_and(|l| l.contains("{option}"));
-        if writes_option {
-            let landed = self.land(key, &|name| {
-                (name == "option").then(|| Fill::Text(option.clone()))
-            })?;
-            self.conjunct(key, value, landed);
-            return Ok(());
-        }
-        let negated = match option.as_str() {
-            "true" => false,
-            "false" => true,
-            other => {
-                return self.unknown_beside(
-                    key,
-                    value,
-                    &format!("the option `{other}` is neither `true` nor `false`"),
-                );
+        let landed = match &option {
+            // no option, or the site's "Any": the clause fills nothing and
+            // so states nothing, whatever its row writes for an option
+            None => {
+                let mut landed = self.land(key, &|_| None)?;
+                landed.node = landed.node.map(|_| Node::Const(true));
+                landed
+            }
+            Some(option) => {
+                let own = format!("{key}={option}");
+                let lands = self.row(key)?.lands.as_deref();
+                if self.catalogue.row(&own).is_some() {
+                    self.land(&own, &|_| None)?
+                } else if lands.is_some_and(|l| l.contains("{option}")) {
+                    self.land(key, &|name| {
+                        (name == "option").then(|| Fill::Text(option.clone()))
+                    })?
+                } else {
+                    let mut landed = self.land(key, &|_| None)?;
+                    match option.as_str() {
+                        "true" => {}
+                        "false" => landed.node = landed.node.map(|n| Node::Not(Box::new(n))),
+                        other => {
+                            return self.unknown_beside(
+                                key,
+                                value,
+                                &format!("the option `{other}` is neither `true` nor `false`"),
+                            );
+                        }
+                    }
+                    landed
+                }
             }
         };
-        let mut landed = self.land(key, &|_| None)?;
-        if negated {
-            landed.node = landed.node.map(|n| Node::Not(Box::new(n)));
-        }
         self.conjunct(key, value, landed);
         Ok(())
     }
@@ -1919,13 +1827,7 @@ impl Translator<'_> {
         let mut read = StatRead {
             at,
             site: filter.clone(),
-            landed: Landed {
-                status: Status::Unsupported,
-                rows: Vec::new(),
-                notes: Vec::new(),
-                node: None,
-                reading: None,
-            },
+            landed: Self::bare(Vec::new()),
             presence: None,
             value: None,
             guard: None,
@@ -1933,47 +1835,37 @@ impl Translator<'_> {
             bounded: false,
             weight: None,
         };
+        let total = total.map(|(name, _)| name);
+        read.landed = self.stat_landed(&mut read, filter, kind, in_a_sum, total, texts)?;
+        Ok(read)
+    }
+
+    /// The clause of the stat filter `read` holds, whose value, presence,
+    /// guard and weight it puts there: `total` and `texts` its id's entry.
+    fn stat_landed(
+        &self,
+        read: &mut StatRead,
+        filter: &Json,
+        kind: &str,
+        in_a_sum: bool,
+        total: Option<String>,
+        texts: Option<&[String]>,
+    ) -> Result<Landed, LanguageError> {
         // the site's mark first, then the keys the filter and its value read
         match disabled(filter) {
-            Ok(true) => {
-                read.landed = Landed {
-                    status: Status::Disabled,
-                    rows: vec!["stats.filter.disabled".to_string()],
-                    notes: self.note_of("stats.filter.disabled")?,
-                    node: None,
-                    reading: None,
-                };
-                return Ok(read);
-            }
+            Ok(true) => return self.disabled_landed(),
             Ok(false) => {}
-            Err(why) => {
-                read.landed = self.unknown_landed(&why)?;
-                return Ok(read);
-            }
+            Err(why) => return self.unknown_landed(&why),
         }
         let value = match read_stat(filter, kind) {
             Ok(value) => value,
-            Err(why) => {
-                read.landed = self.unknown_landed(&why)?;
-                return Ok(read);
-            }
+            Err(why) => return self.unknown_landed(&why),
         };
         let Some(Json::String(id)) = filter.get("id") else {
-            read.landed = self.unknown_landed("a stat filter with no id")?;
-            return Ok(read);
+            return self.unknown_landed("a stat filter with no id");
         };
-        if value
-            .and_then(|v| v.get("option"))
-            .is_some_and(|o| !o.is_null())
-        {
-            read.landed = Landed {
-                status: Status::Unsupported,
-                rows: vec!["stats.filter.option".to_string()],
-                notes: self.note_of("stats.filter.option")?,
-                node: None,
-                reading: None,
-            };
-            return Ok(read);
+        if value.is_some_and(|v| v.contains_key("option")) {
+            return self.landed("stats.filter.option");
         }
         // a weight is the weighted group's to read (`weights`), by the
         // weight's rule and never the number's; elsewhere it is a number
@@ -1986,16 +1878,12 @@ impl Translator<'_> {
         let (min, max) = match (number(value, "min"), number(value, "max"), weight) {
             (Ok(min), Ok(max), Ok(_)) => (min, max),
             (Err(why), _, _) | (_, Err(why), _) | (_, _, Err(why)) => {
-                read.landed = self.unknown_landed(&why)?;
-                return Ok(read);
+                return self.unknown_landed(&why);
             }
         };
         read.bounded = min.is_some() || max.is_some();
         if weighted_group {
-            read.weight = value
-                .and_then(|v| v.get("weight"))
-                .filter(|w| !w.is_null())
-                .cloned();
+            read.weight = value.and_then(|v| v.get("weight")).cloned();
         }
         let backwards = inverted(min, max);
         // a pair that runs backwards bounds nothing a text can say: the
@@ -2006,27 +1894,19 @@ impl Translator<'_> {
         // group reads the stat's presence beside it (`if`; a weighted sum
         // refuses any stat's own bound whatever it is)
         if backwards && !presence_too(kind) {
-            read.landed = self.nothing(Self::bare(Vec::new()), min, max)?;
-            return Ok(read);
+            return self.nothing(Self::bare(Vec::new()), min, max);
         }
         let Some((category, rest)) = id.split_once('.') else {
-            read.landed = self.stat_unknown(id)?;
-            return Ok(read);
+            return self.stat_unknown(id);
         };
         if category == "pseudo" {
-            let Some((total, _)) = total else {
-                let mut notes = self.note_of("stat.pseudo")?;
-                notes.push(format!(
+            let Some(total) = total else {
+                let mut landed = self.landed("stat.pseudo")?;
+                landed.status = Status::Unsupported;
+                landed.notes.push(format!(
                     "no total or reading of the search is the site's `{rest}`"
                 ));
-                read.landed = Landed {
-                    status: Status::Unsupported,
-                    rows: vec!["stat.pseudo".to_string()],
-                    notes,
-                    node: None,
-                    reading: None,
-                };
-                return Ok(read);
+                return Ok(landed);
             };
             let with = |b: Fill| {
                 let total = total.clone();
@@ -2039,7 +1919,7 @@ impl Translator<'_> {
                     _ => None,
                 }
             };
-            read.landed = self.land(
+            let landed = self.land(
                 "stat.pseudo",
                 &with(made.clone().map_or(Fill::Presence, Fill::Made)),
             )?;
@@ -2049,52 +1929,29 @@ impl Translator<'_> {
                 name: total.clone(),
                 slot: None,
             });
-            if presence_too(kind) && read.landed.status.runs() {
+            if presence_too(kind) && landed.status.runs() {
                 read.presence = self.land("stat.pseudo", &with(Fill::Presence))?.node;
                 read.guard = read.presence.clone();
             }
-            if backwards && read.landed.status.runs() {
-                let kept = std::mem::replace(&mut read.landed, Self::bare(Vec::new()));
-                read.landed = self.nothing(kept, min, max)?;
+            if backwards && landed.status.runs() {
+                return self.nothing(landed, min, max);
             }
-            return Ok(read);
+            return Ok(landed);
         }
         let key = format!("stat.{category}");
-        let Some(row) = self.catalogue.row(&key) else {
-            read.landed = self.stat_unknown(id)?;
-            return Ok(read);
-        };
-        if !Status::of(row.disposition).runs() {
-            read.landed = Landed {
-                status: Status::of(row.disposition),
-                rows: vec![key],
-                notes: row.says.iter().cloned().collect(),
-                node: None,
-                reading: None,
-            };
-            return Ok(read);
+        if self.catalogue.row(&key).is_none() {
+            return self.stat_unknown(id);
+        }
+        let mut landed = self.landed(&key)?;
+        if !landed.status.runs() {
+            return Ok(landed);
         }
         let Some(texts) = texts else {
-            read.landed = self.stat_unknown(id)?;
-            return Ok(read);
-        };
-        let mut status = Status::of(row.disposition);
-        let mut rows = vec![key.clone()];
-        let mut notes: Vec<String> = row.says.iter().cloned().collect();
-        let rule = |rows: &mut Vec<String>,
-                    notes: &mut Vec<String>,
-                    status: &mut Status,
-                    rule: &str|
-         -> Result<(), LanguageError> {
-            let r = self.row(rule)?;
-            rows.push(rule.to_string());
-            notes.extend(r.says.iter().cloned());
-            *status = status.worse(Status::of(r.disposition));
-            Ok(())
+            return self.stat_unknown(id);
         };
         if texts.len() > 1 {
-            rule(&mut rows, &mut notes, &mut status, "stat.text.two")?;
-            notes.push(format!(
+            self.rule(&mut landed, "stat.text.two")?;
+            landed.notes.push(format!(
                 "its texts: {}",
                 texts
                     .iter()
@@ -2102,43 +1959,38 @@ impl Translator<'_> {
                     .collect::<Vec<_>>()
                     .join(", ")
             ));
-            read.landed = Landed {
-                status,
-                rows,
-                notes,
-                node: None,
-                reading: None,
-            };
-            return Ok(read);
+            return Ok(landed);
         }
         let site_text = &texts[0];
         let mut text = site_text.as_str();
         if let Some(stripped) = text.strip_suffix(forms::LOCAL) {
             text = stripped;
-            rule(&mut rows, &mut notes, &mut status, "stat.text.local")?;
+            self.rule(&mut landed, "stat.text.local")?;
         }
         let shared = self.stats.ids_of(category, site_text);
         if shared.len() > 1 {
-            rule(&mut rows, &mut notes, &mut status, "stat.text.collision")?;
+            self.rule(&mut landed, "stat.text.collision")?;
             let others: Vec<String> = shared
                 .iter()
                 .filter(|other| format!("{category}.{other}") != *id)
                 .map(|other| format!("{category}.{other}"))
                 .collect();
-            notes.push(format!("the text's other id: {}", others.join(", ")));
+            landed
+                .notes
+                .push(format!("the text's other id: {}", others.join(", ")));
         }
         if text.contains('\n') {
-            rule(&mut rows, &mut notes, &mut status, "stat.text.rows")?;
+            self.rule(&mut landed, "stat.text.rows")?;
         }
         if kind == "not" && ELDRITCH.iter().any(|form| text.starts_with(form)) {
-            rule(&mut rows, &mut notes, &mut status, "stat.text.eldritch")?;
+            self.rule(&mut landed, "stat.text.eldritch")?;
         }
         // a number the site's text writes as a digit is a number of the
         // line: the template has `#` there, its slot open, and the bounds
         // compare the site's own `#` (t30, t31; x01, x03)
         let own = Shown::of(text);
         if own.writes_a_digit() {
-            rule(&mut rows, &mut notes, &mut status, "stat.text.numbers")?;
+            self.rule(&mut landed, "stat.text.numbers")?;
         }
         // the mean of a ranged pair of the site's `#` (S47), or of its two
         // `#`, a template of two numbers: the site compares that line by
@@ -2148,11 +2000,13 @@ impl Translator<'_> {
         // two `# to #` compares its first pair's mean (y07, `stat_value`)
         let pair = template::first_pair(&own.template, &own.open);
         if own.open.len() > 1 && slot.as_deref() != Some("avg") && pair.is_none() {
-            rule(&mut rows, &mut notes, &mut status, "stat.text.many")?;
+            self.rule(&mut landed, "stat.text.many")?;
         }
         if slot.is_none() && read.bounded {
-            rule(&mut rows, &mut notes, &mut status, "stat.text.bounds")?;
-            notes.push("a bound on a text with no `#` is dropped: presence alone".to_string());
+            self.rule(&mut landed, "stat.text.bounds")?;
+            landed
+                .notes
+                .push("a bound on a text with no `#` is dropped: presence alone".to_string());
         }
         // the stat's other displays (`forms.rs`): every one is its
         // presence; its plurals are summed with the text and its forms
@@ -2170,10 +2024,10 @@ impl Translator<'_> {
         let mut opposite: Option<Vec<Shown>> = Some(Vec::new());
         let forms = self.forms.of(site_text);
         if !forms.refused.is_empty() {
-            rule(&mut rows, &mut notes, &mut status, "stat.text.refused")?;
+            self.rule(&mut landed, "stat.text.refused")?;
         }
         for refused in &forms.refused {
-            notes.push(match &refused.form {
+            landed.notes.push(match &refused.form {
                 Some(form) => format!(
                     "{} by the `{}` rule displays as {}, a text the site lists too",
                     print::quoted_text(&refused.text),
@@ -2195,8 +2049,8 @@ impl Translator<'_> {
             .map(|f| print::quoted_text(&f.text))
             .collect();
         if !inferred.is_empty() {
-            rule(&mut rows, &mut notes, &mut status, "stat.text.wording")?;
-            notes.push(format!(
+            self.rule(&mut landed, "stat.text.wording")?;
+            landed.notes.push(format!(
                 "its wordings the game data gives: {}",
                 inferred.join(", ")
             ));
@@ -2232,15 +2086,15 @@ impl Translator<'_> {
         // own, or a weighted sum's over it
         let bound_read = slot.is_some() && (read.bounded || in_a_sum);
         if bound_read && !unsummed.is_empty() {
-            rule(&mut rows, &mut notes, &mut status, "stat.text.forms")?;
-            notes.push(format!(
+            self.rule(&mut landed, "stat.text.forms")?;
+            landed.notes.push(format!(
                 "the bound counts every form of the stat but {}",
                 unsummed.join(", ")
             ));
         }
         if bound_read && !uncaptured.is_empty() {
-            rule(&mut rows, &mut notes, &mut status, "stat.text.opposite")?;
-            notes.push(format!(
+            self.rule(&mut landed, "stat.text.opposite")?;
+            landed.notes.push(format!(
                 "the bound counts as negative its forms {}",
                 uncaptured.join(", ")
             ));
@@ -2254,8 +2108,7 @@ impl Translator<'_> {
         let presence = line(&every)?;
         if presence.status == Status::Unsupported {
             // the binder refused the text: its words, beside the row
-            read.landed = presence;
-            return Ok(read);
+            return Ok(presence);
         }
         // the value's lines, and its guard the line of every form it reads:
         // a line of either word stands beside a bound that admits zero
@@ -2274,17 +2127,9 @@ impl Translator<'_> {
         });
         read.guard = guard.or(summed);
         if backwards {
-            let kept = Landed {
-                status,
-                rows,
-                notes,
-                node: None,
-                reading: None,
-            };
-            read.landed = self.nothing(kept, min, max)?;
-            return Ok(read);
+            return self.nothing(landed, min, max);
         }
-        let node = match (&read.value, bounds_of(min, max), &read.guard) {
+        landed.node = match (&read.value, bounds_of(min, max), &read.guard) {
             (Some(value), Some((op, rhs)), Some(guard)) => {
                 let compare = Node::Compare {
                     value: value.clone(),
@@ -2305,17 +2150,16 @@ impl Translator<'_> {
         // node are: one the binder refuses is this clause unsupported with
         // its words, never the whole translation's defect; a bound that
         // runs backwards never reaches it (`nothing`)
-        if let Some(Err(why)) = node.as_ref().map(alone) {
+        if let Some(Err(why)) = landed.node.as_ref().map(alone) {
             let mut unknown = self.unknown_landed(&why)?;
             unknown.rows.insert(0, key.clone());
-            read.landed = unknown;
-            return Ok(read);
+            return Ok(unknown);
         }
         // the other reading of a bound the opposite word may move (C119):
         // the shape it was asked for, a minimum alone on a filter of
         // an `and` group, every form no sum holds the opposite word — an
         // item carrying one the site may put below the bound
-        let reading = match opposite {
+        landed.reading = match opposite {
             Some(forms)
                 if kind == "and"
                     && bound_read
@@ -2333,26 +2177,15 @@ impl Translator<'_> {
             }
             _ => None,
         };
-        read.landed = Landed {
-            status,
-            rows,
-            notes,
-            node,
-            reading,
-        };
-        Ok(read)
+        Ok(landed)
     }
 
     fn stat_unknown(&self, id: &str) -> Result<Landed, LanguageError> {
-        let mut notes = self.note_of("stat.unknown")?;
-        notes.push(format!("no row of the stat table is `{id}`"));
-        Ok(Landed {
-            status: Status::Unsupported,
-            rows: vec!["stat.unknown".to_string()],
-            notes,
-            node: None,
-            reading: None,
-        })
+        let mut landed = self.landed("stat.unknown")?;
+        landed
+            .notes
+            .push(format!("no row of the stat table is `{id}`"));
+        Ok(landed)
     }
 
     /// The total or reading the totals table names by the site's pseudo,
@@ -2391,29 +2224,13 @@ impl Translator<'_> {
         // disabled group is disabled, and so is each filter of it
         let off = disabled(group);
         if off == Ok(true) {
-            let notes = self.note_of("stats.filter.disabled")?;
-            let landed = |rows: Vec<String>| Landed {
-                status: Status::Disabled,
-                rows,
-                notes: notes.clone(),
-                node: None,
-                reading: None,
-            };
-            let disabled = "stats.filter.disabled".to_string();
-            self.push(
-                &at,
-                &site,
-                &landed(vec![group_key.clone(), disabled.clone()]),
-                Own::Nothing,
-            );
+            let filter_landed = self.disabled_landed()?;
+            let mut landed = self.disabled_landed()?;
+            landed.rows.insert(0, group_key);
+            self.push(&at, &site, &landed, Own::Nothing);
             if let Some(Json::Array(filters)) = object.get("filters") {
                 for (m, filter) in filters.iter().enumerate() {
-                    self.push(
-                        &format!("{at}.{m}"),
-                        filter,
-                        &landed(vec![disabled.clone()]),
-                        Own::Nothing,
-                    );
+                    self.push(&format!("{at}.{m}"), filter, &filter_landed, Own::Nothing);
                 }
             }
             return Ok(());
@@ -2424,7 +2241,7 @@ impl Translator<'_> {
         let mut why: Option<String> = off.err();
         let filters: &[Json] = match object.get("filters") {
             Some(Json::Array(f)) => f,
-            None | Some(Json::Null) => &[],
+            None => &[],
             Some(other) => {
                 why.get_or_insert(format!("its `filters` is {other}, no list"));
                 &[]
@@ -2442,42 +2259,21 @@ impl Translator<'_> {
         };
         // a weighted sum's bound is read on its stats only where the group
         // has one: with none it sums nothing (t38)
-        let bound =
-            |key: &str| group_value.is_some_and(|v| v.get(key).is_some_and(|b| !b.is_null()));
+        let bound = |key: &str| group_value.is_some_and(|v| v.contains_key(key));
         let summed = matches!(kind, "weight" | "weight2") && (bound("min") || bound("max"));
         let reads: Vec<StatRead> = filters
             .iter()
             .enumerate()
             .map(|(m, f)| self.stat(format!("{at}.{m}"), f, kind, summed))
             .collect::<Result<_, _>>()?;
-        let row = match self.catalogue.row(&group_key) {
-            Some(row) if Status::of(row.disposition).runs() => row,
-            found => {
-                let landed = match found {
-                    Some(row) => Landed {
-                        status: Status::of(row.disposition),
-                        rows: vec![group_key.clone()],
-                        notes: row.says.iter().cloned().collect(),
-                        node: None,
-                        reading: None,
-                    },
-                    None => {
-                        self.unknown_landed(&format!("no row names the group type `{kind}`"))?
-                    }
-                };
-                return self.refuse_group(&at, &site, landed, reads);
-            }
+        let mut whole = match self.catalogue.row(&group_key) {
+            Some(_) => self.landed(&group_key)?,
+            None => self.unknown_landed(&format!("no row names the group type `{kind}`"))?,
         };
-        let group_status = Status::of(row.disposition);
-        let group_rows = vec![group_key.clone()];
-        let group_notes: Vec<String> = row.says.iter().cloned().collect();
-        let group_landed = || Landed {
-            status: group_status,
-            rows: group_rows.clone(),
-            notes: group_notes.clone(),
-            node: None,
-            reading: None,
-        };
+        if !whole.status.runs() {
+            self.refuse_group(&at, &site, whole, reads);
+            return Ok(());
+        }
         let active: Vec<&StatRead> = reads
             .iter()
             .filter(|r| r.landed.status != Status::Disabled)
@@ -2489,7 +2285,7 @@ impl Translator<'_> {
         if active.is_empty() && why.is_none() {
             if matches!(kind, "and" | "not" | "if") {
                 if !reads.is_empty() {
-                    self.push(&at, &site, &group_landed(), Own::Conjuncts);
+                    self.push(&at, &site, &whole, Own::Conjuncts);
                     for read in reads {
                         self.conjunct(&read.at, &read.site, read.landed);
                     }
@@ -2502,7 +2298,7 @@ impl Translator<'_> {
             );
         }
         if kind == "and" && why.is_none() {
-            self.push(&at, &site, &group_landed(), Own::Conjuncts);
+            self.push(&at, &site, &whole, Own::Conjuncts);
             for read in reads {
                 self.conjunct(&read.at, &read.site, read.landed);
             }
@@ -2515,8 +2311,9 @@ impl Translator<'_> {
             && let (Ok(min), Ok(max)) = (number(group_value, "min"), number(group_value, "max"))
             && inverted(min, max)
         {
-            let landed = self.nothing(Self::bare(vec![group_key.clone()]), min, max)?;
-            return self.emptied(&at, &site, landed, reads);
+            let landed = self.nothing(Self::bare(vec![group_key]), min, max)?;
+            self.emptied(&at, &site, landed, reads);
+            return Ok(());
         }
         // the order a weighted group is decided in, stated here alone: a
         // group with no enabled filter has its note above; one whose own
@@ -2570,137 +2367,64 @@ impl Translator<'_> {
                 .and_then(|nodes| nodes.iter().try_for_each(alone).map(|()| nodes)),
         };
         let mut nodes = match composed {
-            Ok(nodes) => nodes,
+            Ok(nodes) => nodes.into_iter(),
             Err(why) => {
-                let mut landed = group_landed();
-                landed.status = Status::Unsupported;
-                landed.notes.push(format!("unsupported whole: {why}"));
-                return self.refuse_group(&at, &site, landed, reads);
+                whole.status = Status::Unsupported;
+                whole.notes.push(format!("unsupported whole: {why}"));
+                self.refuse_group(&at, &site, whole, reads);
+                return Ok(());
             }
         };
-        match kind {
-            // one stat present is that stat's presence, a term of its own
-            "present" if active.len() == 1 => {
-                self.push(&at, &site, &group_landed(), Own::Conjuncts);
-                let mut nodes = nodes.into_iter();
-                for read in &reads {
-                    let mut landed = clone_landed(&read.landed);
-                    if read.landed.status != Status::Disabled {
-                        landed.node = nodes.next();
-                        self.conjunct(&read.at, &read.site, landed);
-                    } else {
-                        self.push(&read.at, &read.site, &landed, Own::Nothing);
-                    }
+        let one = active.len() == 1;
+        // each filter a conjunct of the query: one stat present is that
+        // stat's presence, a term of its own
+        if matches!(kind, "if" | "count_none") || (kind == "present" && one) {
+            self.push(&at, &site, &whole, Own::Conjuncts);
+            for mut read in reads {
+                if read.landed.status != Status::Disabled {
+                    read.landed.node = nodes.next();
                 }
+                self.conjunct(&read.at, &read.site, read.landed);
             }
-            "not" | "count" | "present" => {
-                let mut filters = Vec::new();
-                for read in &active {
-                    let mut landed = clone_landed(&read.landed);
-                    landed.node = None;
-                    filters.push(landed);
-                }
-                let g = self.push(&at, &site, &group_landed(), Own::Path { parent: None });
-                let mut owners = vec![(g, String::new())];
-                let one = active.len() == 1;
-                self.place(&reads, filters, g, &mut owners, |m| match (kind, one) {
-                    ("not", true) => "0".to_string(),
-                    ("not", false) => format!("0.{m}"),
-                    _ => m.to_string(),
-                });
-                self.pieces.push(Piece {
-                    node: nodes.remove(0),
-                    owners,
-                });
-            }
-            "if" | "count_none" => {
-                self.push(&at, &site, &group_landed(), Own::Conjuncts);
-                let mut nodes = nodes.into_iter();
-                for read in &reads {
-                    let mut landed = clone_landed(&read.landed);
-                    if read.landed.status == Status::Disabled {
-                        self.push(&read.at, &read.site, &landed, Own::Nothing);
-                        continue;
-                    }
-                    landed.node = nodes.next();
-                    self.conjunct(&read.at, &read.site, landed);
-                }
-            }
-            _ => {
-                let g = self.push(&at, &site, &group_landed(), Own::Path { parent: None });
-                for read in &reads {
-                    let own = if read.landed.status == Status::Disabled {
-                        Own::Nothing
-                    } else {
-                        Own::InsideSum
-                    };
-                    let mut landed = clone_landed(&read.landed);
-                    landed.reading = None;
-                    self.push(&read.at, &read.site, &landed, own);
-                }
-                self.pieces.push(Piece {
-                    node: nodes.remove(0),
-                    owners: vec![(g, String::new())],
-                });
-            }
+            return Ok(());
         }
-        Ok(())
-    }
-
-    /// Each filter of a group that writes a node, placed under it; a
-    /// disabled one reported alone.
-    fn place(
-        &mut self,
-        reads: &[StatRead],
-        filters: Vec<Landed>,
-        group: usize,
-        owners: &mut Vec<(usize, String)>,
-        path: impl Fn(usize) -> String,
-    ) {
-        let mut filters = filters.into_iter();
-        let mut m = 0;
-        for read in reads {
-            if read.landed.status == Status::Disabled {
-                let landed = clone_landed(&read.landed);
-                self.push(&read.at, &read.site, &landed, Own::Nothing);
-                continue;
-            }
-            let Some(mut landed) = filters.next() else {
-                break;
-            };
-            landed.node = read.landed.node.clone();
-            let i = self.push(
-                &read.at,
-                &read.site,
-                &landed,
-                Own::Path {
+        // one node, the group's, over its filters': each owns its path
+        // there, and in a weighted sum none
+        let group = self.push(&at, &site, &whole, Own::Path { parent: None });
+        let mut owners = vec![(group, String::new())];
+        for read in &reads {
+            let own = match kind {
+                _ if read.landed.status == Status::Disabled => Own::Nothing,
+                "not" | "count" | "present" => Own::Path {
                     parent: Some(group),
                 },
-            );
-            owners.push((i, path(m)));
-            m += 1;
+                _ => Own::InsideSum,
+            };
+            let path = matches!(own, Own::Path { .. }).then(|| owners.len() - 1);
+            let i = self.push(&read.at, &read.site, &read.landed, own);
+            if let Some(m) = path {
+                owners.push((
+                    i,
+                    match kind {
+                        "not" if one => "0".to_string(),
+                        "not" => format!("0.{m}"),
+                        _ => m.to_string(),
+                    },
+                ));
+            }
         }
+        self.pieces
+            .extend(nodes.next().map(|node| Piece { node, owners }));
+        Ok(())
     }
 
     /// A group that matches nothing (`query.inverted`): its node
     /// `false()`, its filters each as read, running ones owning no node.
-    fn emptied(
-        &mut self,
-        at: &str,
-        site: &Json,
-        group: Landed,
-        reads: Vec<StatRead>,
-    ) -> Result<(), LanguageError> {
-        let node = group.node.clone().unwrap_or(Node::Const(false));
-        let g = self.push(at, site, &group, Own::Path { parent: None });
-        self.pieces.push(Piece {
-            node,
-            owners: vec![(g, String::new())],
-        });
+    fn emptied(&mut self, at: &str, site: &Json, group: Landed, reads: Vec<StatRead>) {
+        self.conjunct(at, site, group);
         for read in reads {
             let mut landed = read.landed;
             landed.node = None;
-            landed.reading = None;
             let own = if landed.status.runs() {
                 landed.notes.push(format!(
                     "{} matches nothing, whatever this filter holds",
@@ -2712,19 +2436,12 @@ impl Translator<'_> {
             };
             self.push(&read.at, &read.site, &landed, own);
         }
-        Ok(())
     }
 
     /// A group in the remainder, every filter of it beside it: a filter
     /// unsupported for itself keeps its own words, every other one says its
     /// group's.
-    fn refuse_group(
-        &mut self,
-        at: &str,
-        site: &Json,
-        group: Landed,
-        reads: Vec<StatRead>,
-    ) -> Result<(), LanguageError> {
+    fn refuse_group(&mut self, at: &str, site: &Json, group: Landed, reads: Vec<StatRead>) {
         self.push(at, site, &group, Own::Nothing);
         for read in reads {
             let mut landed = read.landed;
@@ -2738,19 +2455,11 @@ impl Translator<'_> {
             }
             self.push(&read.at, &read.site, &landed, Own::Nothing);
         }
-        Ok(())
     }
 
     // ---- the whole ----------------------------------------------------------------------
 
-    fn finish(
-        mut self,
-        decoded: &Decoded,
-        asked: Decoded,
-        catalogue: u32,
-        stats: &str,
-        forms: u32,
-    ) -> Result<Translation, LanguageError> {
+    fn finish(mut self, decoded: &Decoded, asked: Decoded) -> Result<Translation, LanguageError> {
         let pieces = std::mem::take(&mut self.pieces);
         let single = pieces.len() == 1;
         let mut nodes = Vec::with_capacity(pieces.len());
@@ -2825,9 +2534,9 @@ impl Translator<'_> {
             clauses: self.clauses,
             remainder,
             fidelity,
-            catalogue,
-            stats: stats.to_string(),
-            forms,
+            catalogue: self.catalogue.version(),
+            stats: self.stats.version().to_string(),
+            forms: self.forms.version(),
             asked,
         })
     }
@@ -2979,17 +2688,7 @@ fn written(read: &StatRead) -> Result<Node, LanguageError> {
         .ok_or_else(|| trade(format!("`{}` runs and writes no text", read.at)))
 }
 
-fn clone_landed(l: &Landed) -> Landed {
-    Landed {
-        status: l.status,
-        rows: l.rows.clone(),
-        notes: l.notes.clone(),
-        node: l.node.clone(),
-        reading: l.reading.clone(),
-    }
-}
-
-/// A count's bounds: whole numbers, none below nothing, one at least.
+/// A count's bounds: whole numbers, none below nothing.
 fn count_bounds(
     min: Option<Number>,
     max: Option<Number>,
@@ -3003,12 +2702,7 @@ fn count_bounds(
             Some(Number::Float(f)) => Err(format!("its bound {f} is no whole count")),
         }
     };
-    match (whole(min)?, whole(max)?) {
-        (None, None) => Err(
-            "it has no bound, and what the site makes of a count with none is unasked".to_string(),
-        ),
-        bounds => Ok(bounds),
-    }
+    Ok((whole(min)?, whole(max)?))
 }
 
 /// Whether a bound admits zero — a maximum, or a minimum at or below
@@ -3106,21 +2800,13 @@ fn weights(filters: &[&StatRead]) -> Result<Vec<Number>, String> {
 /// the group's `min` and `max` as sent; where the bound admits zero, one
 /// of its stats present beside it, each by its guard. Why it cannot be
 /// written: a filter with a bound of its own, or a filter with no number;
-/// a build defect where a running filter writes no guard, or the weights
-/// are not one per filter.
+/// a build defect where a running filter writes no guard.
 fn weighted(
     filters: &[&StatRead],
     weights: &[Number],
     min: Option<Number>,
     max: Option<Number>,
 ) -> Result<Result<Node, String>, LanguageError> {
-    if weights.len() != filters.len() {
-        return Err(trade(format!(
-            "{} weights for {} filters",
-            weights.len(),
-            filters.len()
-        )));
-    }
     let mut terms = Vec::with_capacity(filters.len());
     let mut guards = Vec::with_capacity(filters.len());
     for (read, &weight) in filters.iter().zip(weights) {
@@ -3148,9 +2834,6 @@ fn weighted(
             "it has no bound, and what the site makes of a sum with none is unasked".to_string(),
         ));
     };
-    if terms.is_empty() {
-        return Ok(Err("it has no filter".to_string()));
-    }
     let compare = Node::Compare {
         value: tree::sum_of(terms),
         op,

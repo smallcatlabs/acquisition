@@ -96,14 +96,14 @@
 # no row names is
 # unsupported by its name (C113), by `query.unknown`.
 # `other`, on an ambiguous row alone, is the clause's other reading
-# (C119): the fragment the clause would be read the other way, filled
-# as `lands` is, beside `{term}`, the clause's own text, `{forms}`, the
-# line of the stat's forms no sum holds, and
-# `{inside}` and `{outside}`, on a row landing one `.q20` field's
-# `{bounds}` alone with no `lacked`, the band of whole figures within one
-# of the bound on an item whose figure the q20 rule converts (under 20 %
-# quality, under no enchant that takes quality out of defences): those
-# the bound holds, and those it leaves out; none where no whole figure
+# (C119): the fragment the clause would be read the other way, writing
+# no placeholder of `lands`: `{term}`, the clause's own text, `{forms}`,
+# the line of the stat's forms no sum holds, and `{inside}` and
+# `{outside}`, on a row landing one `.q20` field's `{bounds}` alone with
+# no `lacked`, the band of whole figures within one of the bound on an
+# item whose figure the q20 rule converts (under 20 % quality, under no
+# enchant that takes quality out of defences): those the bound holds,
+# and those it leaves out; none where no whole figure
 # meets the bound. A reading
 # applies where the clause has every property of the shape it was asked
 # for, and is none elsewhere, as is one holding a placeholder its clause
