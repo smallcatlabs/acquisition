@@ -13,27 +13,20 @@
 //!
 //! Two structural rules distinguish it from the CLI:
 //!
-//! - **It never kills or replaces a daemon** (`ConnectOptions::autonomous`).
+//! - **It never kills or replaces a daemon** (C13, `ConnectOptions::autonomous`).
 //!   A contract, artifact or provider mismatch (C84) may be a human's live
 //!   GGG run; the MCP reports it and stops. It lazy-spawns into an empty
 //!   socket, in either mode (C88, no rule on who starts a real-mode
 //!   daemon).
 //! - **It never logs anyone in.** A login is a person's act, in a
-//!   browser, through the CLI.
-//!   Agent traffic against GGG itself is allowed (C14): humans, scripts
+//!   browser, through the CLI. Agent traffic against GGG itself is allowed (C14): humans, scripts
 //!   and agents are all clients of the one daemon, and the daemon is the
 //!   single gate that enforces GGG's rules.
 //!
-//! The refresh plan is exposed as tools — `sync_policy` /
-//! `set_sync_policy` (intent), `refresh_plan` (derivation), `apply_plan`
-//! (effect) — through the same shared semantics the CLI uses (C46;
-//! `acquisition-plan`: validate-then-CAS policy writes, the validating
-//! plan parse, the staleness gate). Mode rules for these tools: intent
-//! reads/writes and offline plan compilation send nothing and work in either
-//! mode (a policy write must name the revision it replaces — an agent never
-//! clobbers intent it has not read); `apply_plan` and `submit_job` spend
-//! through the running daemon in either mode; quote enrichment asks the running
-//! daemon in either mode (read-only, never spawning).
+//! The refresh plan is tools over the semantics the CLI uses (C46):
+//! `sync_policy` and `set_sync_policy` (intent), `refresh_plan`
+//! (derivation), `apply_plan` (effect). Which tools send is the server's
+//! own instructions to say (`get_info`).
 //!
 //! # As built: the item search
 //!
@@ -67,15 +60,9 @@
 //!   `{"trade": …}`, read and translated by the same reader, so nothing
 //!   here translates; `show`'s `against` takes it as a query too.
 //! - **A refusal is a result marked `isError`** holding the CLI's
-//!   failure document — `error`, `kind`, `readings`, `offers` — never a
-//!   JSON-RPC error, whose `data` a host need not show the model. Every
-//!   other tool's refusal is the same form, sorted by one function
-//!   (`failed`) over the shared layer's one fault type
-//!   (`acquisition_verbs::Fault`, C46): its kind and fields, the remedy in
-//!   this adapter's words, `arguments`, and `refused` for the rest; a
-//!   JSON-RPC error is kept for a call the server could not serve — a
-//!   daemon's own refusal with its closed kind (C85), a door that did not
-//!   open, another or an unresponsive daemon, the transport.
+//!   failure document, never a JSON-RPC error, whose `data` a host need
+//!   not show the model; that is kept for a call the server could not
+//!   serve. [`told::failed`] sorts the two for every tool.
 //! - **The corpus is held across calls** (C98, the consumer holds the
 //!   corpus and checks before every answer): `search` opens the
 //!   account's store and intent per call and asks the search
@@ -95,15 +82,6 @@
 //! check`) is left as the person's. A document is sent as serialized, so its
 //! key order stands (C115). Pinned by `tests/spoken.rs`.
 //!
-//! An account that cannot be picked is refused in the protocol's words
-//! (C121): `not_logged_in` when no account is listed (naming the
-//! directory looked in), `unknown_account` when the selector names none
-//! the index holds, `ambiguous_account` when it names several or
-//! none among several, each with `accounts`, the accounts known or to
-//! pick from as `accounts` lists them; a job's tool is refused so before
-//! any daemon is asked. Arguments a tool does not take are this adapter's own refusal
-//! (`arguments`).
-//!
 //! Pinned by `tests/search_tools.rs`: AQ1–AQ5 through the tools over a
 //! fixture, each answer and each of the search crate's refusals held
 //! equal to the CLI's document.
@@ -117,13 +95,8 @@
 //! document the CLI's `--json` prints for the same request, and a
 //! refusal is a result marked `isError` holding the CLI's failure
 //! document, `{"error": …}` in the CLI's words (C11), this server's
-//! way on after them. Pricing reads
-//! intent and facts through the store: no daemon, no network (C64). The
-//! account is selected as the search's tools select it, with their three
-//! refusals; arguments a tool does not take are refused as theirs are. A
-//! tool opens what the CLI's verb opens: `price_clear` the intent file
-//! (`Account::intent`) and the facts read-only where they can be read
-//! (`Account::facts_read`), the rest the facts beside the intent.
+//! way on after them. Pricing reads intent and facts through the store:
+//! no daemon, no network (C64).
 //!
 //! One rule is this adapter's and stricter than the CLI's: a write that
 //! names no revision is a create (C52; `pricing::Expect::Create`), so a
@@ -142,47 +115,22 @@
 //! searches are the world's, in its user file (C167): no daemon, no
 //! network, and no account but where a create resolves its realm.
 //!
-//! - **`saved_searches`** answers `saved::list` (`limit`, `expand`), or
-//!   with `saved`, an id or a name, `saved::show`'s row; `saved` beside
-//!   `limit` or `expand` is refused as `arguments` naming the pair (a row
-//!   is never a list, C53).
-//! - **`saved_search_set`** reads its arguments into the verbs' one
-//!   `Set`, its revision through `Expect::or(if_revision, Create)` as
-//!   `price_set` reads one: no `id`, a create under a minted id; `id` and
-//!   `if_revision`, a write over the row at exactly that revision, the
-//!   fields not named kept; `id` and no `if_revision` (or 0), a create at
-//!   the id, the whole value, landing only where no live row stands (a
-//!   clear's undo). Every other pair is the verbs' `arguments`. `account`
-//!   is read only where a create names no realm, to resolve it.
-//! - **`saved_search_clear`** takes `id` and `if_revision`, both required,
-//!   read as `Expect::Exactly`: a clear is no create, and 0 names a
-//!   revision no row stands at, answered as `conflict`.
-//! - **`search` with `saved`**: `saved` is taken out, `saved::request_of`
-//!   resolves it (as `scope.account`, where that is a string), and the
-//!   row's `query.text`, `scope.realm` and `scope.membership` are set into
-//!   the arguments as sent, so every other key reaches `Asked::read` and
-//!   is refused there as it is without `saved`. Beside it stand
-//!   `scope.account`, `view` and `context`; `query`, `scope.realm`,
-//!   `scope.membership`, `request`, `basis`, `count` and `counted_at` are
-//!   refused naming the word, in the kind and the sentence of the CLI's
-//!   refusal of a flag beside `--saved`. A refusal of the resolution
-//!   names `scope.account`.
-//! - **Every way spoken**: `Spoken` sends each saved way as one of these
-//!   tools' arguments, so a receipt's undo and a refusal's offers are sent
-//!   back as printed; a run as another account is the arguments as sent
-//!   with `scope.account` set, nothing restarted.
+//! [`server::AcqMcp`]'s `saved_into` puts a saved search into `search`'s
+//! arguments. What `saved_search_set` writes is said by `id` and
+//! `if_revision`:
+//!
+//! - no `id`: a create under a minted id;
+//! - `id` and `if_revision`: a write over the row at exactly that
+//!   revision, the fields not named kept;
+//! - `id` and no `if_revision` (or 0): a create at the id, the whole
+//!   value, landing only where no live row stands (a clear's undo).
+//!
+//! Every other pair is the verbs' `arguments`. `account` is read only
+//! where a create names no realm, to resolve it.
 //!
 //! The stricter rule is the pricing section's: a write that names no
 //! revision is a create (C52), and no form here writes at the revision
 //! read, the CLI's default. Pinned by `tests/saved_tools.rs`.
-//!
-//! # Rulings held here
-//!
-//! - **C13** (the MCP is a thin client): it talks to the daemon that is
-//!   running, starts one where none is, and never replaces one.
-//! - **C14** (agent traffic, one gate): `acq-mcp` submits, applies and
-//!   quotes in either mode; a quote
-//!   (`refresh_plan`'s) asks the running daemon and sends nothing to GGG.
 
 mod describe;
 mod params;

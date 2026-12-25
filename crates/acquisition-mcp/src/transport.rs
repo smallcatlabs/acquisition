@@ -10,17 +10,13 @@
 //! here, in the order it came, and never reaches `rmcp`. A leading UTF-8 byte
 //! order mark is stripped before the parse, as `rmcp`'s reader strips it.
 //!
-//! - Not JSON, at any depth: a JSON-RPC parse error (`-32700`), id null,
-//!   as JSON-RPC says when the id cannot be read. A line past the limit
-//!   is read once more without it (skipped, not built), so a deep line
-//!   cut short is this error too, never a refusal under an id it has.
-//! - JSON nested past the limit: the id and method are read from the
-//!   envelope's top level without parsing what is nested. A `tools/call`
-//!   is answered as every tool refusal is, an `isError` result with
-//!   `kind: "arguments"` naming the limit; any other method with an
-//!   id is an invalid request (`-32600`) naming it, as is a line whose
-//!   envelope is no object or whose id cannot be read, id null; a
-//!   notification, with no id, has no reply to get.
+//! - Not JSON, at any depth: a parse error (`-32700`).
+//! - A `tools/call` nested past the limit: a refusal as every tool's is,
+//!   under the call's id.
+//! - Any other message past it: an invalid request (`-32600`), and
+//!   nothing for a notification, which has no reply to get.
+//!
+//! The id is null where it cannot be read, as JSON-RPC says.
 //!
 //! Both halves of the server's output go through one writer task, a
 //! whole line at a time, so a reply written here never splits one of

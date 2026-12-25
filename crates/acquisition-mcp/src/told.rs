@@ -68,10 +68,8 @@ impl acquisition_verbs::ways::Spelling for Spoken {
     fn act(&self, act: &acquisition_verbs::ways::Act<'_>) -> String {
         use acquisition_verbs::ways::Act;
         match act {
-            // No login for the caller to run (without it a server pointed
-            // at the wrong root answered every call with `acq auth`, the
-            // one act an agent cannot perform): the words say it is a
-            // human's, and `next` names the command, in this server's world.
+            // No login for the caller to run: the words say it is a human's,
+            // and `next` names the command, in this server's world.
             Act::FirstLogin { .. } => "; ACQ_STORE_DIR sets the root this server looks under, \
                                        and a store is made by a login, which is a human's, from \
                                        a terminal"
@@ -487,18 +485,10 @@ fn daemon_code(kind: ErrorKind) -> ErrorCode {
 /// prints — an answer, or a failure in a result marked an error.
 pub(crate) type Told = Result<CallToolResult, ErrorData>;
 
-/// The document as a tool's result: one text block, serialized from the
-/// document itself, so its keys come in the order the document declares
-/// them (C115), and no structured content.
-///
-/// The text block alone, by measurement: in the stream `claude` 2.1.312
-/// logged for two successes of one tool, the result it passed on was the
-/// structured copy alone, its keys sorted, when one was sent, and the
-/// text block when none was (that the model reads what the stream logs is
-/// inferred; a refusal was not measured).
-/// So the text block alone carries the declared order to the model: the
-/// answer leads with what bears on the question (C115), and on the MCP
-/// the JSON is the text, with no second rendering (C53).
+/// The document as a tool's result: one text block in the document's own
+/// key order (C115), and no structured content: a host sent both passes
+/// on the structured copy with its keys sorted, and on the MCP the JSON is
+/// the text, with no second rendering (C53).
 pub(crate) fn told<T: serde::Serialize>(document: &T) -> Told {
     let text = serde_json::to_string(document).map_err(|e| err(e.into()))?;
     // C149: every answer is one JSON object; a bare array, a bare null or
