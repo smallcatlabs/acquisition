@@ -30,7 +30,7 @@ use acquisition_client::locator::LocateError;
 use acquisition_plan::place::{self, Asks};
 use acquisition_plan::pricing::Expect;
 use acquisition_plan::{
-    LeagueNote, PolicyWrite, PutPolicyError, SyncPolicy, league_notes, put_sync_policy_over,
+    LeagueNote, PolicyWrite, PutPolicyError, SyncPolicy, league_notes, put_sync_policy,
 };
 use acquisition_protocol::protocol::ListState;
 use acquisition_protocol::realm::Realm;
@@ -1019,27 +1019,18 @@ impl Account {
 
     /// C52 (no blind clobber) and C35: write the sync policy through the
     /// planner's validate-then-compare-and-swap, stamped with this
-    /// frontend's channel (C65). `expect` is what naming no revision
-    /// means, as pricing's verbs take it: [`Expect::Current`] reads the
-    /// stored revision just before the write and refuses a stored row
-    /// this build cannot read; [`Expect::Create`] writes only where none
-    /// stands. `write` is what the value replaces (C36). The receipt
-    /// carries a note for each league the value names that no listing of
-    /// its realm does (C126); nothing refuses on it, and
-    /// a facts file this build cannot read leaves the receipt without notes.
-    /// `said` is the policy now stored, in words ([`policy_said`]).
+    /// frontend's channel (C65). [`Expect::Exactly`] reads the row at that
+    /// revision ([`Annotations::at_revision`]), [`Expect::Current`] the row
+    /// that stands, refusing one this build cannot read, and
+    /// [`Expect::Create`] none. That one row serves the check, the merge
+    /// (`write`, C36) and the receipt's `prior`. A note stands for each
+    /// league the value names that no listing of its realm does (C126), and
+    /// refuses nothing; facts that cannot be read leave none.
     ///
-    /// The row the write replaces is read once, before the put, and
-    /// checked as a price write's is: under [`Expect::Exactly`] the row at
-    /// exactly that revision, else the conflict the put would raise
-    /// ([`Annotations::at_revision`]), so a row read at 4, another
-    /// writer's 5 and a write naming 5 report 5 as the prior, never 4;
-    /// under [`Expect::Current`] the row read; under [`Expect::Create`] no
-    /// read, the prior absent whatever stands. That one row is the merge's
-    /// ([`put_sync_policy_over`]) and the receipt's `prior`. A write refused
-    /// for its revision is every write's conflict, offering the same write
-    /// at the revision that stands, or as a create where none does; over a
-    /// stored policy this build cannot merge into, the write whole.
+    /// A write refused for its revision is every write's conflict, offering
+    /// the same write at the revision that stands, or as a create where
+    /// none does; over a stored policy this build cannot merge into, the
+    /// write whole.
     pub fn set_policy(
         &self,
         value: &Value,
@@ -1114,7 +1105,7 @@ impl Account {
         prior: Option<AnnotationRow>,
         write: PolicyWrite,
     ) -> Result<PolicyWritten, PutPolicyError> {
-        let row = put_sync_policy_over(
+        let row = put_sync_policy(
             intent,
             value,
             prior.as_ref(),

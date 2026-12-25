@@ -379,7 +379,8 @@ pub struct SyncPolicy {
 /// are rendered with; a league entry that names work an endpoint family
 /// does not take on this realm (tabs under `poe2`, PoE1-only stashes) is
 /// a parse error, so no policy can ask for an unobserved URL shape.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, expecting = "struct RealmWire")]
 pub struct RealmPolicy {
     pub leagues: BTreeMap<String, LeaguePolicy>,
 }
@@ -390,64 +391,44 @@ pub struct RealmPolicy {
 /// At least one facet is `Some`: the parse reads an empty id list as
 /// `None` only to refuse an entry that names no work, and the store's
 /// door refuses the empty list itself as non-canonical (C66).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, expecting = "struct LeagueWireV3")]
 pub struct LeaguePolicy {
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "covering",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub tabs: Option<Selection>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "covering",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub characters: Option<Selection>,
     /// The freshness declaration: facts older than this want refreshing.
     /// Applies to each facet's listing and to each covered fetch alike.
     pub max_age_seconds: u32,
 }
 
-/// The raw JSON shapes, one strict struct per version — `deny_unknown_fields`
-/// on each, at every depth, so a stray field is refused whatever the stamp
-/// (an untagged enum would lose that). The
-/// stamp picks exactly one shape ([`parse_policy`]), and `SyncPolicy`'s
-/// `Deserialize` goes through the same function, so the version gate, the
-/// unknown-field refusal, the names-no-work rule, and the per-facet
-/// family check cannot be bypassed by deserializing around
-/// [`SyncPolicy::from_value`].
+/// A facet as written, an empty id list read as none: it covers nothing,
+/// which is the same declaration as leaving the facet out.
+fn covering<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Selection>, D::Error> {
+    let facet = Option::<Selection>::deserialize(d)?;
+    Ok(facet.filter(|s| !matches!(s, Selection::Ids(ids) if ids.is_empty())))
+}
+
+/// The policy's raw JSON shape, unknown fields refused at every depth.
+/// [`SyncPolicy`]'s own `Deserialize` goes through [`parse_policy`], so no
+/// path reads a policy without its rules.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct SyncPolicyWireV3 {
-    /// The stamp [`parse_policy`] already dispatched on; named so the
-    /// strict parse does not refuse the key, never read again.
+    /// The stamp [`parse_policy`] already read; named so the strict parse
+    /// does not refuse the key.
     #[serde(rename = "version")]
     _version: i64,
-    realms: BTreeMap<Realm, RealmWire<LeagueWireV3>>,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct RealmWire<L> {
-    leagues: BTreeMap<String, L>,
-}
-
-/// v3 league entries: each facet optional.
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct LeagueWireV3 {
-    tabs: Option<Selection>,
-    characters: Option<Selection>,
-    max_age_seconds: u32,
-}
-
-impl From<LeagueWireV3> for LeaguePolicy {
-    fn from(w: LeagueWireV3) -> LeaguePolicy {
-        LeaguePolicy {
-            tabs: w.tabs.and_then(Selection::normalize),
-            characters: w.characters.and_then(Selection::normalize),
-            max_age_seconds: w.max_age_seconds,
-        }
-    }
-}
-
-fn realm_policy<L: Into<LeaguePolicy>>(leagues: BTreeMap<String, L>) -> RealmPolicy {
-    RealmPolicy {
-        leagues: leagues.into_iter().map(|(l, e)| (l, e.into())).collect(),
-    }
+    realms: BTreeMap<Realm, RealmPolicy>,
 }
 
 impl<'de> Deserialize<'de> for SyncPolicy {
@@ -489,8 +470,9 @@ impl From<ValueError> for PlanError {
     }
 }
 
-/// The one parse: the `version` stamp must be this build's (an older one
-/// is refused with its remedy), the shape is validated whole, every entry
+/// The one parse, of a value the store's door ([`check_value`]) found no
+/// newer than this build: an older one is refused with its remedy, the
+/// shape is validated whole, every entry
 /// must name work, and no
 /// facet may name work its endpoint family does not take on that realm
 /// (`tabs` under poe2; `characters` is taken everywhere).
@@ -499,28 +481,15 @@ fn parse_policy(value: &Value) -> Result<SyncPolicy, String> {
         .get("version")
         .and_then(Value::as_i64)
         .ok_or_else(|| "missing integer `version`".to_string())?;
-    let realms: BTreeMap<Realm, RealmPolicy> = match version {
-        v if v < SYNC_POLICY_VERSION => {
-            return Err(format!(
-                "sync policy declares version {v}, older than this build's \
-                 v{SYNC_POLICY_VERSION}, which reads no older one: write the whole policy \
-                 again (`replace`)"
-            ));
-        }
-        SYNC_POLICY_VERSION => {
-            let wire: SyncPolicyWireV3 =
-                serde_json::from_value(value.clone()).map_err(|e| e.to_string())?;
-            wire.realms
-                .into_iter()
-                .map(|(r, p)| (r, realm_policy(p.leagues)))
-                .collect()
-        }
-        other => {
-            return Err(format!(
-                "sync policy declares version {other}, not this build's v{SYNC_POLICY_VERSION}"
-            ));
-        }
-    };
+    if version < SYNC_POLICY_VERSION {
+        return Err(format!(
+            "sync policy declares version {version}, older than this build's \
+             v{SYNC_POLICY_VERSION}, which reads no older one: write the whole policy \
+             again (`replace`)"
+        ));
+    }
+    let SyncPolicyWireV3 { realms, .. } =
+        serde_json::from_value(value.clone()).map_err(|e| e.to_string())?;
     for (realm, policy) in &realms {
         for (league, entry) in &policy.leagues {
             // Judged after normalization: `tabs: []` with characters
@@ -556,15 +525,6 @@ pub enum Selection {
 }
 
 impl Selection {
-    /// An empty id list covers nothing, which is the same declaration as
-    /// leaving the facet out.
-    fn normalize(self) -> Option<Selection> {
-        match self {
-            Selection::Ids(ids) if ids.is_empty() => None,
-            some => Some(some),
-        }
-    }
-
     /// Whether `id` itself is named.
     pub fn covers_id(&self, id: &str) -> bool {
         match self {
@@ -815,32 +775,22 @@ impl PlanNotes {
 /// the answer's time; the character listing's is measured before the
 /// plan's `generated_at`, as the plan's own listings are (C53).
 pub fn plan_notes(snapshot: &RefreshSnapshot, now: i64, generated_at: i64) -> PlanNotes {
-    let covered = snapshot
-        .policy
-        .as_ref()
-        .and_then(|row| SyncPolicy::from_value(&row.value).ok())
-        .and_then(|policy| {
-            let realm = Realm::parse(&snapshot.realm)?;
-            policy
-                .league(realm, &snapshot.league)
-                .map(|l| l.characters.is_some())
-        });
-    let Some(characters_covered) = covered else {
+    let covered = || {
+        let policy = SyncPolicy::from_value(&snapshot.policy.as_ref()?.value).ok()?;
+        let realm = Realm::parse(&snapshot.realm)?;
+        let entry = policy.league(realm, &snapshot.league)?;
+        Some((realm, entry.characters.is_some()))
+    };
+    let Some((realm, characters_covered)) = covered() else {
         return PlanNotes::default();
     };
     let no_characters_listed = characters_covered
         && snapshot.character_listing.is_some()
         && snapshot.characters.is_empty();
+    let league = (realm, snapshot.league.as_str());
     PlanNotes {
-        league: Realm::parse(&snapshot.realm)
-            .and_then(|realm| {
-                league_notes(
-                    [(realm, snapshot.league.as_str())],
-                    &snapshot.league_listings,
-                    now,
-                )
-                .pop()
-            })
+        league: league_notes([league], &snapshot.league_listings, now)
+            .pop()
             .filter(|note| note.list_fetched_at.is_some()),
         no_characters_listed,
         character_listing_fetched_at_age: snapshot
@@ -930,48 +880,19 @@ impl std::fmt::Display for PutPolicyError {
 impl std::error::Error for PutPolicyError {}
 
 /// Write the sync policy, validated first — the one shared write path for
-/// every frontend's policy surface. Validation precedes the put on
-/// purpose: the policy is intent, and the planner refuses a typo'd or
-/// newer-versioned value on every parse — storing one anyway would just
-/// move that error to plan time, with the typo now on disk.
+/// every frontend's policy surface. A typo'd or newer value is refused
+/// before the put, never stored for the next plan to refuse.
 ///
-/// `expected_revision` is the store's compare-and-swap, verbatim:
-/// `Some(r)` replaces exactly the revision the caller reviewed, `None`
-/// creates (refused if a policy exists). A frontend that wants a softer
-/// default (the CLI's "replace whatever is stored") reads the current
-/// revision itself and passes it here — the blind form is a frontend
-/// policy, not this function's. `provenance` names the frontend (C65).
+/// `prior` is the row the write replaces, read and checked by the caller at
+/// the revision the write names ([`Annotations::at_revision`]), or none for
+/// a create, which is refused over a live row, carrying that row. One read
+/// so serves the check, the merge and a receipt's `prior`: the put names
+/// `prior`'s revision, and a row that moved since the read is the conflict.
 ///
-/// `write` is what the value replaces (C36): under
-/// [`PolicyWrite::Merge`] the stored policy is read and the realms the
-/// value names replace its own, so a poe2 policy written alone leaves
-/// the pc one standing. The merge is made from the row at exactly
-/// `expected_revision`, read once and checked as a price write's is
-/// ([`Annotations::at_revision`]: any other stored revision is the same
-/// conflict the put would raise), and lands in one put, so the revision
-/// advances once per write; a create reads nothing ([`put_sync_policy_over`]).
+/// `write` is what the value replaces (C36): under [`PolicyWrite::Merge`]
+/// the realms it names replace `prior`'s own, so a poe2 policy written
+/// alone leaves the pc one standing. `provenance` names the frontend (C65).
 pub fn put_sync_policy(
-    annotations: &mut Annotations,
-    value: &Value,
-    expected_revision: Option<i64>,
-    write: PolicyWrite,
-    provenance: &Provenance,
-) -> Result<AnnotationRow, PutPolicyError> {
-    let prior = expected_revision
-        .map(|r| annotations.at_revision(SYNC_POLICY_SCOPE, SYNC_POLICY_KEY, SYNC_POLICY_KIND, r))
-        .transpose()
-        .map_err(PutPolicyError::Store)?;
-    put_sync_policy_over(annotations, value, prior.as_ref(), write, provenance)
-}
-
-/// [`put_sync_policy`] over the row it replaces, already read and checked
-/// by the caller — `prior`, the stored row at the revision the write
-/// names, or none for a create — so one read serves the check, the merge
-/// and a receipt's `prior`: the put names `prior`'s revision, so a row that
-/// moved since the read is the conflict, never a stale prior reported as
-/// replaced. A create merges into nothing and the put refuses it over a
-/// live row, carrying that row.
-pub fn put_sync_policy_over(
     annotations: &mut Annotations,
     value: &Value,
     prior: Option<&AnnotationRow>,

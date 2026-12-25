@@ -499,7 +499,8 @@ fn the_shop_lists_hold_ten_and_the_text_counts_the_whole_past_ten_of_each() {
         "Standard": { "tabs": ["f1"], "max_age_seconds": 3600 },
         "Wide": { "tabs": ["fw"], "max_age_seconds": 3600 } } } } });
     // over the seed's policy, revision 1
-    put_sync_policy(&mut a, &policy, Some(1), PolicyWrite::Replace, &via).unwrap();
+    let seeded = a.at_revision("account", "", "sync-policy", 1).unwrap();
+    put_sync_policy(&mut a, &policy, Some(&seeded), PolicyWrite::Replace, &via).unwrap();
     drop(a);
 
     let render = |args: &[&str]| -> ShopRender {

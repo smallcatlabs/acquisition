@@ -1132,7 +1132,7 @@ fn c124_the_read_only_door_reads_and_writes_makes_and_migrates_nothing() {
     let refused = put_sync_policy(
         &mut opened.intent,
         &policy(),
-        Some(row.revision),
+        Some(&row),
         PolicyWrite::Replace,
         &Provenance::via("test"),
     )

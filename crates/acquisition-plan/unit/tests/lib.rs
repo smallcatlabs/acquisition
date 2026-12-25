@@ -5,6 +5,22 @@ fn item(id: &str) -> Value {
     json!({ "id": id, "name": "Foo", "typeLine": "Imperial Bow", "baseType": "Imperial Bow", "x": 0, "y": 0 })
 }
 
+/// The policy written over the row at `expected_revision`, read and checked
+/// as `Account::set_policy` reads it.
+fn put_sync_policy(
+    a: &mut Annotations,
+    value: &Value,
+    expected_revision: Option<i64>,
+    write: PolicyWrite,
+    provenance: &Provenance,
+) -> Result<AnnotationRow, PutPolicyError> {
+    let prior = expected_revision
+        .map(|r| a.at_revision(SYNC_POLICY_SCOPE, SYNC_POLICY_KEY, SYNC_POLICY_KIND, r))
+        .transpose()
+        .map_err(PutPolicyError::Store)?;
+    super::put_sync_policy(a, value, prior.as_ref(), write, provenance)
+}
+
 /// A store with its account identity on record, as every real store's
 /// is after one login.
 fn store() -> FactsWriter {
@@ -1470,7 +1486,7 @@ fn a_policy_write_over_a_row_that_moved_since_it_was_read_is_the_conflict() {
             { "characters": "all", "max_age_seconds": 3600 } } } } });
     let read = put_sync_policy(&mut a, &pc, None, PolicyWrite::Merge, &via_test()).unwrap();
     let moved = put_sync_policy(&mut a, &poe2, Some(1), PolicyWrite::Replace, &via_test()).unwrap();
-    let err = put_sync_policy_over(&mut a, &poe2, Some(&read), PolicyWrite::Merge, &via_test())
+    let err = super::put_sync_policy(&mut a, &poe2, Some(&read), PolicyWrite::Merge, &via_test())
         .unwrap_err();
     match err {
         PutPolicyError::Store(AnnotationError::Conflict { current }) => {
@@ -1479,7 +1495,7 @@ fn a_policy_write_over_a_row_that_moved_since_it_was_read_is_the_conflict() {
         other => panic!("not the conflict: {other}"),
     }
     let landed =
-        put_sync_policy_over(&mut a, &pc, Some(&moved), PolicyWrite::Merge, &via_test()).unwrap();
+        super::put_sync_policy(&mut a, &pc, Some(&moved), PolicyWrite::Merge, &via_test()).unwrap();
     assert_eq!(landed.revision, 3);
     let both = SyncPolicy::from_value(&landed.value).unwrap();
     assert_eq!(
