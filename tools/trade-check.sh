@@ -34,32 +34,10 @@ cd "$(dirname "$0")/.."
 
 fail=0
 
-# ---- the sitting's tools ---------------------------------------------------
-for check in "sheet tools/trade-sheet.py --verify" "split tools/trade-split.py --self-test" \
-             "category tools/category-table.py --check" "totals tools/totals-table.py --check" \
-             "stats tools/trade-stats-table.py --check" "sitejoin tools/site-join.py --self-test" \
-             "sources tools/sources.py --self-test" \
-             "capture tools/trade_query.py --self-test" \
-             "expected search/category/scripts/expected.py --self-test" \
-             "gamediff tools/game-diff.py --self-test"; do
-  read -r name tool flag <<<"$check"
-  if said=$(python3 -I "$tool" "$flag" 2>&1); then
-    printf 'ok      %-13s %s\n' "$name" "$(tail -1 <<<"$said" | sed 's/^ok *//')"
-  else
-    printf '%s\n' "$said" | sed "s/^/$(printf '%-7s ' "$(tr a-z A-Z <<<"$name")")/"
-    fail=1
-  fi
-done
-
-# ---- the tables the clone gives (C198) -------------------------------------
-# Where the clone is, read from `tools/sources.py`, never worked out here.
-poe1=$(python3 -I -c 'import sys; sys.path.insert(0, "tools"); from sources import POE1; print(POE1)')
-if [[ ! -e $poe1 ]]; then
-  printf 'skip    %-13s %s\n' clone "no poe1 clone at $poe1: the drift line's and the class, defence and forms tables' checks are skipped"
-  if [[ -n ${GATE_SKIPS-} ]]; then echo "the drift line and the class, defence and forms tables (no poe1 clone at $poe1)" >>"$GATE_SKIPS"; fi
-else
-  for check in "drift tools/game-diff.py --check" "class tools/class-table.py --check" \
-               "defence tools/defence-table.py --check" "forms tools/trade-forms-table.py --check"; do
+# Each argument is a name, a tool and its flag.
+run_checks() {
+  local check name tool flag said
+  for check; do
     read -r name tool flag <<<"$check"
     if said=$(python3 -I "$tool" "$flag" 2>&1); then
       printf 'ok      %-13s %s\n' "$name" "$(tail -1 <<<"$said" | sed 's/^ok *//')"
@@ -68,6 +46,26 @@ else
       fail=1
     fi
   done
+}
+
+# ---- the sitting's tools ---------------------------------------------------
+run_checks "sheet tools/trade-sheet.py --verify" "split tools/trade-split.py --self-test" \
+  "category tools/category-table.py --check" "totals tools/totals-table.py --check" \
+  "stats tools/trade-stats-table.py --check" "sitejoin tools/site-join.py --self-test" \
+  "sources tools/sources.py --self-test" \
+  "capture tools/trade_query.py --self-test" \
+  "expected search/category/scripts/expected.py --self-test" \
+  "gamediff tools/game-diff.py --self-test"
+
+# ---- the tables the clone gives (C198) -------------------------------------
+# Where the clone is, read from `tools/sources.py`, never worked out here.
+poe1=$(python3 -I -c 'import sys; sys.path.insert(0, "tools"); from sources import POE1; print(POE1)')
+if [[ ! -e $poe1 ]]; then
+  printf 'skip    %-13s %s\n' clone "no poe1 clone at $poe1: the drift line's and the class, defence and forms tables' checks are skipped"
+  if [[ -n ${GATE_SKIPS-} ]]; then echo "the drift line and the class, defence and forms tables (no poe1 clone at $poe1)" >>"$GATE_SKIPS"; fi
+else
+  run_checks "drift tools/game-diff.py --check" "class tools/class-table.py --check" \
+    "defence tools/defence-table.py --check" "forms tools/trade-forms-table.py --check"
 fi
 
 exit $fail
