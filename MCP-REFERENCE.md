@@ -161,7 +161,7 @@ Compile a refresh plan for one realm and league, sending nothing: from the store
 - `league` (string | null) — The league; omitted, the only one the sync policy names. A `selection` takes its own first, and where the policy names none, the only one held.
 - `max_requests` (integer | null) — A budget of requests, one or more: the plan keeps its first this many actions, likeliest changed first, and `budget.left_out` counts the rest. Given where the plan is compiled; apply_plan applies it as cut.
 - `realm` (string | null) — pc, xbox, sony or poe2 (characters only); omitted, as `league`.
-- `selection` (object) — An explicit selection, compiled in place of the stored policy: {"tabs": "all" or [tab ids], "characters": [character ids], "deep": true to fetch a named map or unique tab's pages on record with it}, any of them left out; ids as `tabs` and `characters` list them.
+- `selection` (object) — An explicit selection, compiled in place of the stored policy: {"tabs": "all" or [tab ids], "characters": [character ids], "deep": true to fetch a named map or unique tab's pages on record with it}, any of them left out; a page's own id fetches it alone; ids as `tabs` and `characters` list them.
 
 ### `saved_search_clear`
 

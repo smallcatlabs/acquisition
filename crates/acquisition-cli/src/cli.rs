@@ -228,7 +228,8 @@ pub(crate) enum Cmd {
     /// name a selection, compiled into a plan, printed and applied at
     /// once: each named tab or character fetched however fresh (under
     /// `--max-requests N`, the plan's first N requests, its listings counted first), under `--deep`
-    /// a map or unique tab's pages on record with it.
+    /// a map or unique tab's pages on record with it; a page named by its
+    /// own id is fetched alone.
     /// Selection is explicit — there is no default. Keeping a league up to date is the
     /// plan path: `acq policy set` once, then `--plan` and `--apply` until
     /// the plan says nothing to do — the listings first, then the tabs,
