@@ -66,7 +66,6 @@
 //!   shared layer (`acquisition_verbs::events::summary`) once the MCP, the
 //!   second consumer, asked for it.
 
-use std::collections::BTreeMap;
 use std::num::NonZeroU64;
 
 use acquisition_plan::pricing::Expect;
@@ -1376,94 +1375,44 @@ fn uncovered_line(uncovered: Option<&UncoveredTabs>, account: Option<&str>) -> S
 
 /// One fetch in a group, for the grouped renderer.
 struct Entity<'a> {
+    id: &'a str,
     /// The decision-view handle and name. Types stay in the audit view.
     label: String,
     reason: &'a FetchReason,
-    /// A substash's parent tab id.
-    parent: Option<&'a str>,
 }
 
 /// Actions grouped by kind and parent, counted by reason (C53): listings stay single lines; fetches of the same kind form a
 /// group, listed one per line up to [`LIST_UP_TO`] and counted beyond,
-/// substashes broken down by parent. The order is the planner's: the tab
-/// facet's block, then the character facet's.
+/// substashes broken down by parent. Each kind is counted across the whole
+/// plan, so the view reads the same however the plan's order (C42)
+/// interleaves tabs and characters: the listings in the plan's order, then
+/// the tabs, their substashes and the characters, each one group.
 fn render_grouped_actions(actions: &[RefreshAction], suppress_reasons: bool) -> String {
-    let mut rows: Vec<(usize, String, String)> = Vec::new();
-    let mut tabs: Vec<Entity> = Vec::new();
-    let mut substashes: Vec<Entity> = Vec::new();
-    let mut characters: Vec<Entity> = Vec::new();
-    // Substash counts per parent, for the parents' own lines.
-    let mut under: BTreeMap<&str, usize> = BTreeMap::new();
-    for action in actions {
-        if let RefreshAction::FetchSubstash { parent, .. } = action {
-            *under.entry(parent.as_str()).or_default() += 1;
-        }
-    }
-    let flush_tabs = |rows: &mut Vec<(usize, String, String)>,
-                      tabs: &mut Vec<Entity>,
-                      substashes: &mut Vec<Entity>| {
-        // The substash qualifier reads the tab group before it is emitted.
-        // If every parent is named there, their child counts need not be
-        // repeated below the substash total.
-        let parents: std::collections::BTreeSet<&str> =
-            substashes.iter().filter_map(|e| e.parent).collect();
-        let named_above = parents
-            .iter()
-            .filter(|p| tabs.iter().any(|t| t.label.starts_with(&format!("{p} "))))
-            .count();
-        let qualifier = if !parents.is_empty() && named_above == parents.len() {
-            format!(" under {} tabs", parents.len())
-        } else {
-            format!(" under {}", plural(parents.len(), "tab", "tabs"))
+    let mut rows = Vec::new();
+    let mut tabs = Vec::new();
+    let mut substashes = Vec::new();
+    let mut characters = Vec::new();
+    // each parent and how many of its substashes are fetched
+    let mut under: Vec<(&str, usize)> = Vec::new();
+    let listing = |what: &str, reason| {
+        let why = match suppress_reasons {
+            true => String::new(),
+            false => listing_why(reason),
         };
-        if !tabs.is_empty() {
-            emit_group(
-                rows,
-                tabs,
-                "tab",
-                "tabs",
-                "",
-                Some(&under),
-                suppress_reasons,
-            );
-        }
-        if !substashes.is_empty() {
-            emit_group(
-                rows,
-                substashes,
-                "substash",
-                "substashes",
-                &qualifier,
-                (named_above != parents.len()).then_some(&under),
-                suppress_reasons,
-            );
-        }
-        tabs.clear();
-        substashes.clear();
+        (2, what.to_string(), why)
     };
-    // Each kind is counted across the whole plan, so the view reads the
-    // same however the plan's order (C42) interleaves tabs and characters:
-    // the listings in the plan's order, then the tabs, their substashes and
-    // the characters, each one group.
     for action in actions {
         match action {
-            RefreshAction::ListStashes { reason, .. } => {
-                rows.push((
-                    2,
-                    "list stashes".into(),
-                    if suppress_reasons {
-                        String::new()
-                    } else {
-                        listing_why(reason)
-                    },
-                ));
+            RefreshAction::ListStashes { reason, .. } => rows.push(listing("list stashes", reason)),
+            RefreshAction::ListCharacters { reason, .. } => {
+                rows.push(listing("list characters", reason))
             }
             RefreshAction::FetchTab {
                 id, name, reason, ..
             } => tabs.push(Entity {
+                id,
                 label: format!("{id}  {}", compact_label(name)),
                 reason,
-                parent: None,
             }),
             RefreshAction::FetchSubstash {
                 parent,
@@ -1471,118 +1420,104 @@ fn render_grouped_actions(actions: &[RefreshAction], suppress_reasons: bool) -> 
                 name,
                 reason,
                 ..
-            } => substashes.push(Entity {
-                label: format!("{parent}/{id}  {}", compact_label(name)),
-                reason,
-                parent: Some(parent),
-            }),
-            RefreshAction::ListCharacters { reason, .. } => {
-                rows.push((
-                    2,
-                    "list characters".into(),
-                    if suppress_reasons {
-                        String::new()
-                    } else {
-                        listing_why(reason)
-                    },
-                ));
+            } => {
+                match under.iter_mut().find(|(p, _)| p == parent) {
+                    Some((_, k)) => *k += 1,
+                    None => under.push((parent, 1)),
+                }
+                substashes.push(Entity {
+                    id,
+                    label: format!("{parent}/{id}  {}", compact_label(name)),
+                    reason,
+                });
             }
             RefreshAction::FetchCharacter {
+                id, name, reason, ..
+            } => characters.push(Entity {
                 id,
-                name,
-                league,
+                label: format!("{id}  {}", compact_label(name)),
                 reason,
-                ..
-            } => {
-                characters.push(Entity {
-                    label: format!("{id}  {}", compact_label(name)),
-                    reason,
-                    parent: None,
-                });
-                // The league qualifier rides on the group; every character
-                // action in one plan is in the envelope's league.
-                let _ = league;
-            }
+            }),
         }
     }
-    flush_tabs(&mut rows, &mut tabs, &mut substashes);
-    if !characters.is_empty() {
-        emit_group(
-            &mut rows,
-            &mut characters,
-            "character",
-            "characters",
-            "",
-            None,
-            suppress_reasons,
-        );
-    }
-    columns(&rows)
-}
-
-/// One group: its count line with the breakdown by reason, then either
-/// every entity (small groups) or the per-parent breakdown (substashes).
-fn emit_group(
-    rows: &mut Vec<(usize, String, String)>,
-    entities: &mut Vec<Entity>,
-    one: &str,
-    many: &str,
-    qualifier: &str,
-    under: Option<&BTreeMap<&str, usize>>,
-    suppress_reasons: bool,
-) {
-    let n = entities.len();
-    rows.push((
-        2,
-        format!("fetch {}{qualifier}", plural(n, one, many)),
-        if suppress_reasons {
-            String::new()
-        } else {
-            reason_breakdown(entities.iter().map(|e| e.reason))
-        },
-    ));
-    if n <= LIST_UP_TO {
-        for e in entities.iter() {
-            let mut right = if suppress_reasons {
-                String::new()
-            } else {
-                fetch_why(e.reason)
-            };
-            if e.parent.is_none()
-                && let Some(id) = e.label.split(' ').next()
-                && let Some(k) = under.and_then(|counts| counts.get(id))
-            {
-                right.push_str(&format!(
-                    "  +{} below",
-                    plural(*k, "substash", "substashes")
-                ));
-            }
-            rows.push((4, e.label.clone(), right));
-        }
-    } else if under.is_some() && entities.iter().any(|e| e.parent.is_some()) {
-        // Counted substashes: which parents, how many each — the two
-        // facts a reviewer wants before spending sixty-four requests.
-        let mut per_parent: Vec<(&str, usize)> = Vec::new();
-        for e in entities.iter() {
-            let Some(p) = e.parent else { continue };
-            match per_parent.iter_mut().find(|(id, _)| *id == p) {
-                Some((_, k)) => *k += 1,
-                None => per_parent.push((p, 1)),
-            }
-        }
-        let parts: Vec<String> = per_parent
+    emit_group(
+        &mut rows,
+        &tabs,
+        plural(tabs.len(), "tab", "tabs"),
+        &under,
+        suppress_reasons,
+    );
+    let named_above = under.iter().all(|(p, _)| tabs.iter().any(|t| t.id == *p));
+    let parents = match named_above {
+        true => format!("{} tabs", under.len()),
+        false => plural(under.len(), "tab", "tabs"),
+    };
+    let what = plural(substashes.len(), "substash", "substashes");
+    emit_group(
+        &mut rows,
+        &substashes,
+        format!("{what} under {parents}"),
+        &[],
+        suppress_reasons,
+    );
+    // Counted substashes: which parents, how many each — the two facts a
+    // reviewer wants before spending sixty-four requests, said here where
+    // the tabs above do not name every parent.
+    if substashes.len() > LIST_UP_TO && !named_above {
+        let mut parts: Vec<String> = under
             .iter()
             .map(|(p, k)| format!("{k} under {p}"))
             .collect();
         if parts.len() <= 2 {
-            rows.push((4, parts.join(", "), String::new()));
-        } else {
-            for part in parts {
-                rows.push((4, part, String::new()));
-            }
+            parts = vec![parts.join(", ")];
         }
+        rows.extend(parts.into_iter().map(|part| (4, part, String::new())));
     }
-    entities.clear();
+    emit_group(
+        &mut rows,
+        &characters,
+        plural(characters.len(), "character", "characters"),
+        &[],
+        suppress_reasons,
+    );
+    columns(&rows)
+}
+
+/// One group, nothing where it is empty: its count line with the breakdown
+/// by reason, then every entity where they are few, each with how many
+/// substashes `under` counts below it.
+fn emit_group(
+    rows: &mut Vec<(usize, String, String)>,
+    entities: &[Entity],
+    what: String,
+    under: &[(&str, usize)],
+    suppress_reasons: bool,
+) {
+    if entities.is_empty() {
+        return;
+    }
+    let why = |text: String| match suppress_reasons {
+        true => String::new(),
+        false => text,
+    };
+    rows.push((
+        2,
+        format!("fetch {what}"),
+        why(reason_breakdown(entities.iter().map(|e| e.reason))),
+    ));
+    if entities.len() > LIST_UP_TO {
+        return;
+    }
+    for e in entities {
+        let mut right = why(fetch_why(e.reason));
+        if let Some((_, k)) = under.iter().find(|(id, _)| *id == e.id) {
+            right.push_str(&format!(
+                "  +{} below",
+                plural(*k, "substash", "substashes")
+            ));
+        }
+        rows.push((4, e.label.clone(), right));
+    }
 }
 
 /// A reason shared by every action belongs once below the action block, not
