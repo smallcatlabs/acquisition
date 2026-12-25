@@ -430,7 +430,7 @@ run_case 'a search module matches on the bound form'             refuse "$GR" bo
 aliased()        { printf '// breaker: the tree under another name\nuse acquisition_search::Member as M;\nfn f(m: &M) -> bool { matches!(m, M::Is(_)) }\n' >crates/acquisition-cli/src/zz_breaker.rs; }
 run_case 'the tree under an alias'                               refuse "$GR" aliased
 run_case 'the tree named by its path'                            refuse "$GR" qualified
-no_group_module() { tool "group_modules='^crates/acquisition-search/src/(tree|parse|print|json|template|group)\\.rs:'" "group_modules='^crates/acquisition-search/src/(tree|parse|print|json|template)\\.rs:'"; }
+no_group_module() { tool "/src/((tree|parse|print|json|template|group)\\.rs:|" "/src/((tree|parse|print|json|template)\\.rs:|"; }
 run_case 'the rule forgets the module that computes the meaning' refuse "$GR" no_group_module
 
 echo '== the code: one test binary of modules per crate, the files that set the environment their own (C122)'

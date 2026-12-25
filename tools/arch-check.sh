@@ -26,6 +26,20 @@ cd "$(dirname "$0")/.."
 
 fail=0
 
+# refuse_words <sentence> <words> <let through> <grep's options and paths>...
+# Words no line of the paths may hold but one whose `path:line:text` the
+# third pattern matches; NONE lets no line through, a comment's neither.
+# Each hit is printed, and the answer is false.
+NONE='^$' COMMENT='^[^:]+:[0-9]+:[[:space:]]*//'
+refuse_words() {
+  local sentence=$1 words=$2 through=$3 hits; shift 3
+  hits=$(grep -rnE -e "$words" "$@" | grep -vE "$through" | LC_ALL=C sort || true)
+  [[ -n $hits ]] || return 0
+  printf '%s\n' "$sentence"
+  cut -c1-160 <<<"$hits" | sed 's/^/          /'
+  fail=1; return 1
+}
+
 # ---- 5. dependency direction ------------------------------------------
 # The four-layer rule (C34), the planner's home (C39) and the daemon as
 # its own artifact (C1, C13, C82) are enforced by what links what, not by
@@ -540,17 +554,12 @@ tls_is 'a change of TLS backend, crypto provider, root store, offered protocol, 
 # one client is built with a user-agent and a redirect policy alone. A
 # spelling grep, as the door grep below is (#196).
 tls_words='install_default|CryptoProvider|_tls_version|tls_sni|tls_info|tls_built_in|add_root_certificate|add_crl|use_preconfigured_tls|use_rustls_tls|use_native_tls|danger_accept_invalid|\.identity\(|http2_|http3_|https_only'
-if tls_hits=$(grep -rnE "$tls_words" crates/acquisition-transport/src crates/acquisition-daemon/src | grep -vE '^[^:]+:[0-9]+:[[:space:]]*//'); then
-  printf 'EDGE    %-22s is set in source — a TLS option on a client or a crypto provider installed in the daemon changes what the Rust daemon presents, and is the owner'"'"'s ruling first (C169)\n' 'the TLS stack'
-  while IFS= read -r line; do printf '          %s\n' "${line:0:160}"; done <<<"$tls_hits"
-  fail=1; edge_bad=1
-fi
+refuse_words 'EDGE    the TLS stack          is set in source — a TLS option on a client or a crypto provider installed in the daemon changes what the Rust daemon presents, and is the owner'"'"'s ruling first (C169)' \
+  "$tls_words" "$COMMENT" crates/acquisition-transport/src crates/acquisition-daemon/src || edge_bad=1
 allow acquisition-protocol dev    serde serde_json
 allow acquisition-protocol build  sha2
-if grep -rqE 'Annotations|annotations_path' crates/acquisition-daemon/src crates/acquisition-protocol/src crates/acquisition-client/src; then
-  echo 'EDGE    crates/acquisition-{daemon,protocol,client}/src    names the intent API — the daemon, the wire and the client are permanently blind to intent (C34)'
-  fail=1; edge_bad=1
-fi
+refuse_words 'EDGE    crates/acquisition-{daemon,protocol,client}/src    names the intent API — the daemon, the wire and the client are permanently blind to intent (C34)' \
+  'Annotations|annotations_path' "$NONE" crates/acquisition-{daemon,protocol,client}/src || edge_bad=1
 # The doors into semantics only the verbs crate opens (C46, every
 # frontend an adapter; C1), named by no frontend's source, so a frontend
 # that answers for itself is refused here, not found by a review.
@@ -567,10 +576,8 @@ fi
 # reader's (`refresh::read_plan`), so no door reads one form the others
 # refuse.
 doors='Index::load|Store::open|FactsWriter|Annotations::open|User::open|plan_refresh|RefreshPlan::from_value|check_spendable|apply_params_of|\.quote\(|Persisted::observe|Client::connect'
-if grep -rqE "$doors" crates/acquisition-cli/src crates/acquisition-mcp/src crates/acquisition-desktop/src crates/acquisition-window/src; then
-  echo 'EDGE    crates/acquisition-{cli,mcp,desktop,window}/src    opens a door only the verbs crate opens — an index, a store, a plan, a quote, the ledger or the use door is the shared layer'"'"'s (C46)'
-  fail=1; edge_bad=1
-fi
+refuse_words 'EDGE    crates/acquisition-{cli,mcp,desktop,window}/src    opens a door only the verbs crate opens — an index, a store, a plan, a quote, the ledger or the use door is the shared layer'"'"'s (C46)' \
+  "$doors" "$NONE" crates/acquisition-{cli,mcp,desktop,window}/src || edge_bad=1
 # C207, one guard: a frontend serves a page only through the listener's
 # crate, whose socket stays its own and whose routes stand behind its
 # guard. So no frontend's source binds a socket that listens or serves
@@ -578,20 +585,14 @@ fi
 # lines aside. axum, which a frontend links to write its routes, is let
 # through; its `serve` is not.
 listen_words='TcpListener|UnixListener|UdpSocket|NamedPipeServer|axum::serve|hyper::server|hyper_util::server|into_make_service'
-if listen_hits=$(grep -rnE "$listen_words" crates/acquisition-cli/src crates/acquisition-mcp/src crates/acquisition-desktop/src crates/acquisition-window/src | grep -vE '^[^:]+:[0-9]+:[[:space:]]*//'); then
-  echo 'EDGE    crates/acquisition-{cli,mcp,desktop,window}/src    binds or serves a listener of its own — a page is served through the listener'"'"'s crate alone, behind its one guard (C207)'
-  while IFS= read -r line; do printf '          %s\n' "${line:0:160}"; done <<<"$listen_hits"
-  fail=1; edge_bad=1
-fi
+refuse_words 'EDGE    crates/acquisition-{cli,mcp,desktop,window}/src    binds or serves a listener of its own — a page is served through the listener'"'"'s crate alone, behind its one guard (C207)' \
+  "$listen_words" "$COMMENT" crates/acquisition-{cli,mcp,desktop,window}/src || edge_bad=1
 # C208: a window's rules read no clock. The time of an ask is an argument
 # the program gives, so a document is the same for the same ask, store and
 # time, and nothing kept between asks can hold a word of the time it was
 # made at. A spelling grep over the crate's sources, comment lines aside.
-if clock_hits=$(grep -rnE 'store::now|check_now|SystemTime|Instant::now' crates/acquisition-window/src | grep -vE '^[^:]+:[0-9]+:[[:space:]]*//'); then
-  echo 'EDGE    crates/acquisition-window/src    reads a clock — a window'"'"'s rules take the time of an ask as an argument (C208)'
-  while IFS= read -r line; do printf '          %s\n' "${line:0:160}"; done <<<"$clock_hits"
-  fail=1; edge_bad=1
-fi
+refuse_words 'EDGE    crates/acquisition-window/src    reads a clock — a window'"'"'s rules take the time of an ask as an argument (C208)' \
+  'store::now|check_now|SystemTime|Instant::now' "$COMMENT" crates/acquisition-window/src || edge_bad=1
 if ((edge_bad == 0)); then
   echo 'ok      dependencies  daemon ∌ client/planner/search/frontend, nothing ∌ daemon but itself, client ∌ daemon/planner, planner ∌ daemon/client/search/HTTP/async, search ∌ daemon/client/frontend/HTTP/async, store ∌ daemon/client/protocol/search/HTTP, daemon/protocol/client ∌ intent API, frontends ∌ the layer'"'"'s doors, protocol = serde only, reqwest only through transport, rusqlite only through the store, libsqlite3-sys only through rusqlite, keyring only through the daemon, mimalloc only through the programs that hold a corpus, no HTTP client but through transport, transport ∌ members, nothing ∌ transport but the daemon, pacing ∌ runtime/HTTP/members but the protocol, nothing ∌ pacing but the daemon, the TLS stack as named, loopback ∌ members, nothing ∌ loopback but the CLI and the desktop, daemon/search ∌ loopback, window ∌ runtime/listener/HTTP/client/verbs/frontend, nothing ∌ window but the desktop, window ∌ doors/clock, frontends ∌ a listener of their own (C1, C15, C34, C39, C41, C46, C48, C89, C161, C169, C207, C208, §2.1, invariant 5)'
 fi
@@ -605,17 +606,12 @@ fi
 # that build, print and validate it, and that one. A name is refused, not
 # only a match, so that an alias is no way round; the crate's re-export is
 # let through, for a caller that builds a tree.
-group_modules='^crates/acquisition-search/src/(tree|parse|print|json|template|group)\.rs:'
-group_readers=$(grep -rnE '(^|[^A-Za-z0-9_])B?Member([^A-Za-z0-9_]|$)' crates/*/src --include='*.rs' \
-  | grep -vE "$group_modules" | grep -vE '^crates/acquisition-search/src/lib\.rs:[0-9]+:pub use tree::\{' || true)
-if [[ -n $group_readers ]]; then
-  echo "GROUP   a group's tree is named outside the modules that build, print and validate it and the one that computes its meaning (acquisition-search: tree, parse, print, json, template, group) — a fact of a group is added to group.rs and read from there:"
-  printf '%s\n' "$group_readers" | cut -c1-160 | sed 's/^/          /'
-  fail=1
-elif [[ ! -f crates/acquisition-search/src/group.rs ]]; then
+group_through='^crates/acquisition-search/src/((tree|parse|print|json|template|group)\.rs:|lib\.rs:[0-9]+:pub use tree::\{)'
+if [[ ! -f crates/acquisition-search/src/group.rs ]]; then
   echo "GROUP   crates/acquisition-search/src/group.rs is gone: the rule names a module that does not exist"
   fail=1
-else
+elif refuse_words "GROUP   a group's tree is named outside the modules that build, print and validate it and the one that computes its meaning (acquisition-search: tree, parse, print, json, template, group) — a fact of a group is added to group.rs and read from there:" \
+  '(^|[^A-Za-z0-9_])B?Member([^A-Za-z0-9_]|$)' "$group_through" --include='*.rs' crates/*/src; then
   printf 'ok      %-13s a group'"'"'s tree is named by tree, parse, print, json, template and group alone\n' group
 fi
 
@@ -713,6 +709,46 @@ PY
 printf '%s\n' "$spawns"
 
 
+# ---- the readers checks 10, 12 and 15 share ----------------------------
+# Python source, which each check's reader runs before its own. `span_of`
+# finds an item from its head's line to the brace that closes it.
+# `tail_module` finds a file's tail test module: a line `#[cfg(test)]` at
+# column zero whose next line is `mod <ident> {` at column zero, closed by
+# the first later line that is exactly `}`, which must be the file's last
+# non-blank line. No brace is counted for it, so a brace in a string
+# cannot move its end; a file where that line is not the last, or where
+# two such modules open, is refused as unrecognised.
+readers() {
+  cat <<'PY'
+import re
+def span_of(code, head):
+    for at, line in enumerate(code, 1):
+        if re.match(head, line):
+            depth = 0; opened = False
+            for end, body in enumerate(code[at - 1:], at):
+                depth += body.count("{") - body.count("}")
+                opened = opened or "{" in body
+                if opened and depth == 0:
+                    return (at, end)
+    return None
+def tail_module(path, lines, code, tag, exempts, ruling):
+    """The file's tail test module as (first line, last line), or None,
+    and a refusal when the file is unrecognised; `code` is `lines` with
+    comment lines blanked."""
+    opens = [at for at in range(1, len(code)) if code[at - 1] == "#[cfg(test)]" and re.fullmatch(r"mod [A-Za-z_][A-Za-z0-9_]* \{", code[at])]
+    if len(opens) > 1:
+        return None, f"{tag} {path}:{opens[1]} opens a second #[cfg(test)] module, where the check recognises one tail test module a file: {exempts} it exempts cannot be told apart from production's, so the file is unrecognised; keep one test module at the file's end ({ruling})"
+    if not opens:
+        return None, None
+    start = opens[0]
+    close = next((at for at in range(start + 2, len(code) + 1) if code[at - 1] == "}"), None)
+    last = max(at for at, line in enumerate(lines, 1) if line.strip())
+    if close is None or close != last:
+        return None, f"{tag} {path}:{start} opens a #[cfg(test)] module whose closing brace at column zero is not the file's last line: an item after it would pass for a test's, so the file is unrecognised; end the file with its tail test module ({ruling})"
+    return (start, close), None
+PY
+}
+
 # ---- 10. every blocking task the daemon spawns is counted ---------------
 # A door scenario's park hook (C158) moves virtual time only when nothing
 # the scenario started can run, blocking tasks among them, by the count
@@ -721,8 +757,9 @@ printf '%s\n' "$spawns"
 # deterministic, silently. So in the daemon's source the word stands on
 # one code line, inside `fn blocking`; the `tests/` directories may spawn
 # their own, and comment lines are not read.
-if ! blocking=$(python3 -I - <<'PY'
-import glob, re, sys
+if ! blocking=$(python3 -I -c "$(readers)
+$(cat <<'PY'
+import glob, sys
 HELPER = "crates/acquisition-daemon/src/daemon.rs"
 sites = []; n = 0; span = None
 for path in sorted(glob.glob("crates/acquisition-daemon/src/**/*.rs", recursive=True)):
@@ -735,17 +772,7 @@ for path in sorted(glob.glob("crates/acquisition-daemon/src/**/*.rs", recursive=
         if "spawn_blocking" in line:
             sites.append((path, at))
     if path == HELPER:
-        # The helper's body: from its `fn blocking` to the brace closing it.
-        for at, line in enumerate(code, 1):
-            if re.match(r"\s*(?:pub(?:\([^)]*\))?\s+)?fn blocking\b", line):
-                depth = 0; opened = False
-                for end, body in enumerate(code[at - 1:], at):
-                    depth += body.count("{") - body.count("}")
-                    opened = opened or "{" in body
-                    if opened and depth == 0:
-                        span = (at, end)
-                        break
-                break
+        span = span_of(code, r"\s*(?:pub(?:\([^)]*\))?\s+)?fn blocking\b")
 inside = [s for s in sites if span and s[0] == HELPER and span[0] <= s[1] <= span[1]]
 bad = [f"BLOCKING {path}:{at} spawns a blocking task outside Daemon::blocking: the door's park hook cannot count it, and virtual time would move under it; spawn it through Daemon::blocking (C158)" for path, at in sites if (path, at) not in inside]
 if span is None:
@@ -758,7 +785,7 @@ if bad:
 path, at = inside[0]
 print(f"ok      {'blocking':<13} {n} daemon source files outside tests/: the one spawn_blocking is {path}:{at}, in Daemon::blocking, which counts it for the door's park hook (C158)")
 PY
-); then fail=1; fi
+)"); then fail=1; fi
 printf '%s\n' "$blocking"
 
 # ---- 11. the routes whose first send carries no probe, held in one set ----
@@ -808,36 +835,6 @@ PY
 ); then fail=1; fi
 printf '%s\n' "$exempt"
 
-# ---- the tail test module: check 12's reader ---------------------------
-# A file's tail test module, as check 12 exempts it: a line
-# `#[cfg(test)]` at column zero whose next line is `mod <ident> {` at
-# column zero, closed by the first later line that is exactly `}`, which
-# must be the file's last non-blank line. No brace is counted for the
-# module, so a brace in a string cannot move its end; a file where that
-# line is not the last, or where two such modules open, is refused as
-# unrecognised. Printed as Python source, which check 12's reader runs
-# before its own.
-tail_reader() {
-  cat <<'PY'
-import re
-def tail_module(path, lines, code, tag, exempts, ruling):
-    """The file's tail test module as (first line, last line), or None,
-    and a refusal when the file is unrecognised; `code` is `lines` with
-    comment lines blanked."""
-    opens = [at for at in range(1, len(code)) if code[at - 1] == "#[cfg(test)]" and re.fullmatch(r"mod [A-Za-z_][A-Za-z0-9_]* \{", code[at])]
-    if len(opens) > 1:
-        return None, f"{tag} {path}:{opens[1]} opens a second #[cfg(test)] module, where the check recognises one tail test module a file: {exempts} it exempts cannot be told apart from production's, so the file is unrecognised; keep one test module at the file's end ({ruling})"
-    if not opens:
-        return None, None
-    start = opens[0]
-    close = next((at for at in range(start + 2, len(code) + 1) if code[at - 1] == "}"), None)
-    last = max(at for at, line in enumerate(lines, 1) if line.strip())
-    if close is None or close != last:
-        return None, f"{tag} {path}:{start} opens a #[cfg(test)] module whose closing brace at column zero is not the file's last line: an item after it would pass for a test's, so the file is unrecognised; end the file with its tail test module ({ruling})"
-    return (start, close), None
-PY
-}
-
 # ---- 12. every tokio timer in the daemon sleeps through its clock ------
 # C160 (every daemon timer sleeps through its clock; retired, its rule
 # and reason at `crates/acquisition-daemon/src/daemon/tests/door.rs`): a
@@ -856,7 +853,7 @@ PY
 # …`, no `self as …` in a `use tokio::{…}` group, no `extern crate tokio
 # as …`), so with its root unaliased those three readers cover every path
 # a timer can take, and the check holds under any spelling.
-if ! timers=$(python3 -I -c "$(tail_reader)
+if ! timers=$(python3 -I -c "$(readers)
 $(cat <<'PY'
 import glob, re, sys
 CLOCK = "crates/acquisition-daemon/src/ratelimit.rs"
@@ -880,16 +877,7 @@ for path in sorted(glob.glob("crates/acquisition-daemon/src/**/*.rs", recursive=
         continue
     modules += exempt is not None
     if path == CLOCK:
-        for at, line in enumerate(code, 1):
-            if re.match(r"impl Clock for SystemClock\b", line):
-                depth = 0; opened = False
-                for end, body in enumerate(code[at - 1:], at):
-                    depth += body.count("{") - body.count("}")
-                    opened = opened or "{" in body
-                    if opened and depth == 0:
-                        span = (at, end)
-                        break
-                break
+        span = span_of(code, r"impl Clock for SystemClock\b")
     def allowed(at):
         return (exempt and exempt[0] <= at <= exempt[1]) or (path == CLOCK and span and span[0] <= at <= span[1])
     for at, line in enumerate(code, 1):
@@ -972,7 +960,7 @@ printf '%s\n' "$clock"
 # `crate::ratelimit`. Not read: what that file itself does with them (the
 # limiter's spec holds its sends), and a dependency renamed in the
 # daemon's manifest, which is no slip.
-if ! production=$(python3 -I -c "$(tail_reader)
+if ! production=$(python3 -I -c "$(readers)
 $(cat <<'PY'
 import glob, re, sys
 CHOKE = "crates/acquisition-daemon/src/ratelimit/choke.rs"
@@ -981,16 +969,7 @@ WORD = re.compile(r"(?<![\w])Production(?![\w])")
 CTOR = re.compile(r"(?<![\w])with_clock_and_rails(?![\w])")
 CRATE = re.compile(r"(?<![\w])acquisition_transport(?![\w])")
 DEFN = re.compile(r"\bfn\s+with_clock_and_rails\b")
-def span_of(code, head):
-    for at, line in enumerate(code, 1):
-        if re.match(r"\s*(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?fn " + head + r"\b", line):
-            depth = 0; opened = False
-            for end, body in enumerate(code[at - 1:], at):
-                depth += body.count("{") - body.count("}")
-                opened = opened or "{" in body
-                if opened and depth == 0:
-                    return (at, end)
-    return None
+FN = r"\s*(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?fn "
 bad = []; named = []; called = []; reached = []; n = 0
 for path in sorted(glob.glob("crates/**/*.rs", recursive=True)):
     if path.startswith("crates/acquisition-transport/"):
@@ -1014,8 +993,8 @@ for path in sorted(glob.glob("crates/**/*.rs", recursive=True)):
         if path != CHOKE and CRATE.search(line):
             reached.append((path, at))
 choke_code = [("" if l.lstrip().startswith("//") else l) for l in open(CHOKE, encoding="utf-8").read().splitlines()]
-choke = span_of(choke_code, "with_clock_and_rails")
-build = span_of([("" if l.lstrip().startswith("//") else l) for l in open(BUILDER, encoding="utf-8").read().splitlines()], "build")
+choke = span_of(choke_code, FN + r"with_clock_and_rails\b")
+build = span_of([("" if l.lstrip().startswith("//") else l) for l in open(BUILDER, encoding="utf-8").read().splitlines()], FN + r"build\b")
 def within(site, path, span):
     return span is not None and site[0] == path and span[0] <= site[1] <= span[1]
 if len(named) != 1 or not within(named[0], CHOKE, choke):
@@ -1141,13 +1120,9 @@ printf '%s\n' "$excluded"
 # module names it: a door that did would open, or create, a second file
 # beside the account's history. A test keeps it, any file under a
 # `tests/` directory, to name the file a username gives.
-facts_named=$(grep -rnE '(^|[^A-Za-z0-9_])account_path([^A-Za-z0-9_]|$)' crates/*/src crates/*/examples --include='*.rs' 2>/dev/null \
-  | grep -vE '^crates/acquisition-store/src/index\.rs:' | grep -vE '^crates/[^/]+/(src|examples)/(.*/)?tests/' || true)
-if [[ -n $facts_named ]]; then
-  echo "FACTS   a facts file is named by its username outside the store's index module — open the file the account's entry names (\`AccountEntry::facts_path\`), which a rename keeps (C201):"
-  printf '%s\n' "$facts_named" | cut -c1-160 | sed 's/^/          /'
-  fail=1
-else
+if refuse_words "FACTS   a facts file is named by its username outside the store's index module — open the file the account's entry names (\`AccountEntry::facts_path\`), which a rename keeps (C201):" \
+  '(^|[^A-Za-z0-9_])account_path([^A-Za-z0-9_]|$)' '^crates/(acquisition-store/src/index\.rs:|[^/]+/(src|examples)/(.*/)?tests/)' \
+  --include='*.rs' crates/*/src crates/*/examples; then
   printf 'ok      %-13s every production source and example opens an account'"'"'s facts file by its entry, never by its username (C201)\n' 'facts files'
 fi
 
@@ -1185,28 +1160,19 @@ fi
 # tracer rung's two scripts, whose rehearsal keeps its login in the
 # keyring as a live run does; and the preflight's breakers, which stage
 # the knob to see it refused.
-hand_set=$(grep -rnIE \
+world_bad=0
+refuse_words "WORLD   a mock world's variables are set by hand; \`tools/mock_world.py\` gives a program or a shell the whole environment, from \`tools/mock-world.json\`:" \
   "ACQ_(NO_KEYRING[\"']?\]?[[:space:]]*(\+?=|[:,])|PROVIDER[\"']?\]?[[:space:]]*(\+?=|[:,])=?[[:space:]]*[\"']?mock)" \
-  tools .claude/skills 2>/dev/null |
-  grep -vE '^tools/(mock-world\.json|mock_world_test\.py|arch-check-breakers\.sh|tracer-rung\.sh|tracer-rung-breakers\.sh|preflight-breakers\.sh):' | LC_ALL=C sort || true)
-if [[ -n $hand_set ]]; then
-  echo "WORLD   a mock world's variables are set by hand; \`tools/mock_world.py\` gives a program or a shell the whole environment, from \`tools/mock-world.json\`:"
-  printf '%s\n' "$hand_set" | cut -c1-160 | sed 's/^/          /'
-  fail=1
-fi
+  '^tools/(mock-world\.json|mock_world_test\.py|arch-check-breakers\.sh|tracer-rung\.sh|tracer-rung-breakers\.sh|preflight-breakers\.sh):' \
+  -I tools .claude/skills || world_bad=1
 # A generator that fails answers nothing, and `eval` of nothing succeeds.
-unread=$(grep -rnIE 'eval[[:space:]]+"?(\$\(|`).*mock_world' tools .claude/skills 2>/dev/null |
-  grep -v '^tools/arch-check-breakers\.sh:' | LC_ALL=C sort || true)
-if [[ -n $unread ]]; then
-  echo "WORLD   a shell evaluates a failed answer of \`tools/mock_world.py env\` as an empty one and goes on; take the lines first (\`lines=\$(…) || exit 1; eval \"\$lines\"\`), or \`run\` the command:"
-  printf '%s\n' "$unread" | cut -c1-160 | sed 's/^/          /'
-  fail=1
-fi
+refuse_words "WORLD   a shell evaluates a failed answer of \`tools/mock_world.py env\` as an empty one and goes on; take the lines first (\`lines=\$(…) || exit 1; eval \"\$lines\"\`), or \`run\` the command:" \
+  'eval[[:space:]]+"?(\$\(|`).*mock_world' '^tools/arch-check-breakers\.sh:' -I tools .claude/skills || world_bad=1
 if ! told=$(python3 -I tools/mock_world_test.py 2>&1); then
   echo "WORLD   the mock world's own test fails (\`python3 -I tools/mock_world_test.py\`):"
   grep -v ': ok: ' <<<"$told" | sed 's/^/          /'
   fail=1
-elif [[ -z $hand_set$unread ]]; then
+elif ((world_bad == 0)); then
   printf 'ok      %-13s one definition of a mock world, and no leftover reaches a program of one (C88, C122)\n' 'mock world'
 fi
 
