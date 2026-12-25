@@ -804,13 +804,6 @@ pub(crate) fn bind_key(text: &str) -> Result<Key, LanguageError> {
     if text.eq_ignore_ascii_case("line") {
         return Ok(Key::Line(None));
     }
-    let known = || -> Vec<&'static str> {
-        fields()
-            .filter(|f| f.takes_has() && f.thing != Thing::Price)
-            .map(|f| f.name)
-            .chain(["line"])
-            .collect()
-    };
     match field(text) {
         Some(def) if def.thing == Thing::Price => Err(LanguageError::new(
             ErrorKind::View,
@@ -826,18 +819,28 @@ pub(crate) fn bind_key(text: &str) -> Result<Key, LanguageError> {
             format!(
                 "`{}` is no key: every item has it, and no two share a value worth a table — {}",
                 def.name,
-                known().join(", ")
+                keys().join(", ")
             ),
         )),
         None => Err(unknown_among(
             "key",
             text,
-            &known(),
-            &known(),
+            &keys(),
+            &keys(),
             Some("counts"),
             |near| near.to_string(),
         )),
     }
+}
+
+/// What a count takes as a key: a field `has:` takes, `priced` apart, yes
+/// or no being no value to count by, or `line`.
+pub(crate) fn keys() -> Vec<&'static str> {
+    fields()
+        .filter(|f| f.takes_has() && f.thing != Thing::Price)
+        .map(|f| f.name)
+        .chain(["line"])
+        .collect()
 }
 
 /// What two texts share exactly when any-case `=` holds between them: each

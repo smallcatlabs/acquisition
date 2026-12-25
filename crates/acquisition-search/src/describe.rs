@@ -395,104 +395,59 @@ pub fn describe(names: &[String]) -> Result<Describe, SearchError> {
                 Kind::Presence => ("flag", Vec::new()),
                 Kind::Closed(list) => ("closed set", list().to_vec()),
             };
-            // the class prints its definition and its source version
-            // (C106's clause (c)); a table that does not load says so
-            let (what, examples) = match f.thing {
-                Thing::Class => (
-                    match crate::class::table() {
-                        Ok(table) => table.definition(),
-                        Err(e) => {
-                            format!("{} — the table this build ships does not load: {e}", f.what)
-                        }
-                    },
-                    vec![
-                        "class:ring",
-                        "class=Rings",
-                        "class:sword",
-                        "undecided(class)",
-                    ],
-                ),
+            let what = match f.thing {
+                // the class prints its definition and its source version
+                // (C106's clause (c)); a table that does not load says so
+                Thing::Class => match crate::class::table() {
+                    Ok(table) => table.definition(),
+                    Err(e) => format!("{} — the table this build ships does not load: {e}", f.what),
+                },
                 // the category prints its definition and its tables'
                 // sources and versions, as the class does
-                Thing::Category => (
-                    match crate::category::tables() {
-                        Ok(tables) => tables.definition(),
-                        Err(e) => {
-                            format!("{} — the tables this build ships do not load: {e}", f.what)
-                        }
-                    },
-                    vec![
-                        "category=armour",
-                        "category=\"accessory.ring\"",
-                        "category:beast",
-                        "(category=armour or category=accessory)",
-                        "-has:category",
-                        "undecided(category)",
-                    ],
-                ),
-                Thing::ReqLevel => (f.what.to_string(), vec!["reqlevel=..30", "-has:reqlevel"]),
-                Thing::Sockets => (f.what.to_string(), vec!["sockets>=5", "-has:sockets"]),
-                Thing::Links => (f.what.to_string(), vec!["links=6", "-has:links"]),
-                Thing::Price => (
-                    f.what.to_string(),
-                    vec!["has:priced", "-has:priced", "undecided(priced)"],
-                ),
-                Thing::PriceAmount => (
-                    f.what.to_string(),
-                    vec!["price.amount>=5", "price.amount=1..10"],
-                ),
-                Thing::PriceCurrency => (
-                    f.what.to_string(),
-                    vec!["price.currency=chaos", "price.currency:div"],
-                ),
-                Thing::PriceLot => (f.what.to_string(), vec!["price.lot>=2", "-has:price.lot"]),
-                Thing::PriceSide => (
-                    f.what.to_string(),
-                    vec!["price.side=game", "price.side=manual"],
-                ),
-                Thing::Tab => (f.what.to_string(), vec!["tab:dump", "tab=\"Tier 1\""]),
-                Thing::TabType => (
-                    f.what.to_string(),
-                    vec!["tab.type=MapStash", "tab.type:map", "-has:tab.type"],
-                ),
-                Thing::TabPublic => (
-                    f.what.to_string(),
-                    vec!["tab.public=true", "tab.public=false", "-has:tab.public"],
-                ),
-                Thing::TabRemoveOnly => (f.what.to_string(), vec!["tab.remove_only=false"]),
+                Thing::Category => match crate::category::tables() {
+                    Ok(tables) => tables.definition(),
+                    Err(e) => format!("{} — the tables this build ships do not load: {e}", f.what),
+                },
                 // each reason the rule leaves it undecided, in the words a
                 // row says it (C117, `price.rs`)
-                Thing::Site => (
-                    format!(
-                        "{}. It is undecided, with its reason, where the answer is not established; the reasons it can be undecided: {}",
-                        f.what,
-                        crate::price::site_reasons().join("; ")
-                    ),
-                    vec![
-                        "site=search -has:priced",
-                        "site=none has:priced",
-                        "undecided(site)",
-                    ],
+                Thing::Site => format!(
+                    "{}. It is undecided, with its reason, where the answer is not established; the reasons it can be undecided: {}",
+                    f.what,
+                    crate::price::site_reasons().join("; ")
                 ),
-                Thing::Text => (
-                    f.what.to_string(),
-                    vec!["text:life", "text~\"^Item Level\""],
-                ),
-                Thing::Name => (
-                    f.what.to_string(),
-                    vec!["name:kaom", "name=\"Kaom's Heart\"", "name~\"^Kaom\""],
-                ),
-                Thing::Typeline => (f.what.to_string(), vec!["typeline:staunching"]),
-                Thing::Base => (f.what.to_string(), vec!["base=\"Divine Life Flask\""]),
-                Thing::Frame => (f.what.to_string(), vec!["frame=gem"]),
-                Thing::Ilvl => (
-                    f.what.to_string(),
-                    vec!["ilvl>=84", "ilvl=80..84", "ilvl=..84"],
-                ),
-                // a property field prints its row's definition and the
-                // table's version (`properties.rs`, C114)
-                Thing::Property(field) => (f.what.to_string(), field.examples()),
-                _ => (f.what.to_string(), Vec::new()),
+                _ => f.what.to_string(),
+            };
+            let examples = match f.thing {
+                Thing::Class => vec!["class:ring", "class=Rings", "class:sword", "undecided(class)"],
+                Thing::Category => vec![
+                    "category=armour",
+                    "category=\"accessory.ring\"",
+                    "category:beast",
+                    "(category=armour or category=accessory)",
+                    "-has:category",
+                    "undecided(category)",
+                ],
+                Thing::ReqLevel => vec!["reqlevel=..30", "-has:reqlevel"],
+                Thing::Sockets => vec!["sockets>=5", "-has:sockets"],
+                Thing::Links => vec!["links=6", "-has:links"],
+                Thing::Price => vec!["has:priced", "-has:priced", "undecided(priced)"],
+                Thing::PriceAmount => vec!["price.amount>=5", "price.amount=1..10"],
+                Thing::PriceCurrency => vec!["price.currency=chaos", "price.currency:div"],
+                Thing::PriceLot => vec!["price.lot>=2", "-has:price.lot"],
+                Thing::PriceSide => vec!["price.side=game", "price.side=manual"],
+                Thing::Tab => vec!["tab:dump", "tab=\"Tier 1\""],
+                Thing::TabType => vec!["tab.type=MapStash", "tab.type:map", "-has:tab.type"],
+                Thing::TabPublic => vec!["tab.public=true", "tab.public=false", "-has:tab.public"],
+                Thing::TabRemoveOnly => vec!["tab.remove_only=false"],
+                Thing::Site => vec!["site=search -has:priced", "site=none has:priced", "undecided(site)"],
+                Thing::Text => vec!["text:life", "text~\"^Item Level\""],
+                Thing::Name => vec!["name:kaom", "name=\"Kaom's Heart\"", "name~\"^Kaom\""],
+                Thing::Typeline => vec!["typeline:staunching"],
+                Thing::Base => vec!["base=\"Divine Life Flask\""],
+                Thing::Frame => vec!["frame=gem"],
+                Thing::Ilvl => vec!["ilvl>=84", "ilvl=80..84", "ilvl=..84"],
+                Thing::Property(field) => field.examples(),
+                _ => Vec::new(),
             };
             Named {
                 values,
@@ -540,8 +495,8 @@ pub fn describe(names: &[String]) -> Result<Describe, SearchError> {
     });
     fields.push(Named {
         values: bind::fields()
+            .filter(|f| f.takes_has())
             .map(|f| f.name)
-            .filter(|n| !matches!(*n, "text" | "id"))
             .collect(),
         examples: vec!["has:note", "-has:name"],
         ..named(
@@ -712,16 +667,9 @@ pub fn describe(names: &[String]) -> Result<Describe, SearchError> {
             "on a ranged line — a template with exactly one `# to #`: that pair, and their mean; avg also on a template of exactly two numbers, their mean",
         ),
     ];
-    // a key is a field `has:` takes (`FieldDef::takes_has`), `priced`
-    // apart: yes or no is no value to count by (`bind::bind_key`)
-    let keys: Vec<&'static str> = bind::fields()
-        .filter(|f| f.takes_has() && f.thing != Thing::Price)
-        .map(|f| f.name)
-        .chain(["line"])
-        .collect();
     let counts = vec![
         Named {
-            values: keys,
+            values: bind::keys(),
             examples: vec!["tab,league,rarity", "base", "line", "line:resist,life"],
             ..named(
                 "count",
@@ -863,34 +811,18 @@ pub fn describe(names: &[String]) -> Result<Describe, SearchError> {
     // every section by its key, `pseudo` names the computed block, as
     // the namespace does, and `all` the whole
     let blocks = || SECTIONS.into_iter().chain(["pseudo", ALL]);
-    // a category's id names its row (C106): every line the index prints
-    // is askable by its name
-    let ids: Vec<&'static str> = out.categories.iter().map(|c| c.id).collect();
-    let an_id = |asked: &str| ids.iter().any(|id| id.eq_ignore_ascii_case(asked));
-    let entries = |d: &Describe| -> Vec<String> {
-        [
-            &d.fields,
-            &d.line,
-            &d.linked,
-            &d.values,
-            &d.composition,
-            &d.operators,
-            &d.slots,
-            &d.computed,
-            &d.counts,
-            &d.explain,
-            &d.answer,
-        ]
+    let named = |block: &str| names.iter().any(|asked| asked.eq_ignore_ascii_case(block));
+    let all: Vec<&str> = entries(&out)
         .into_iter()
-        .flatten()
-        .map(|n| n.name.clone())
-        .collect()
-    };
-    let all = entries(&out);
+        .flat_map(|(_, section)| section)
+        .map(|entry| entry.name.as_str())
+        .collect();
     for name in names {
         let known = blocks().any(|b| b.eq_ignore_ascii_case(name))
             || all.iter().any(|entry| answers(entry, name))
-            || an_id(name);
+            // a category's id names its row (C106): every line the index
+            // prints is askable by its name
+            || out.categories.iter().any(|c| c.id.eq_ignore_ascii_case(name));
         if !known {
             if let Some(unbuilt) = NOT_BUILT
                 .iter()
@@ -933,50 +865,24 @@ pub fn describe(names: &[String]) -> Result<Describe, SearchError> {
             whole,
         });
     }
-    if names.iter().any(|asked| asked.eq_ignore_ascii_case(ALL)) {
+    if named(ALL) {
         return Ok(out);
     }
-    let wants = |block: &str, entry: &str| {
-        names
-            .iter()
-            .any(|asked| asked.eq_ignore_ascii_case(block) || answers(entry, asked))
-    };
     // a name reaches its entries whole, whatever a pattern says of them
-    let wanted: [Vec<bool>; 11] = {
-        let wanted = |block: &str, entries: &[Named], also: Option<&str>| -> Vec<bool> {
-            entries
-                .iter()
-                .map(|n| wants(block, &n.name) || also.is_some_and(|b| wants(b, &n.name)))
-                .collect()
-        };
-        [
-            wanted("fields", &out.fields, None),
-            wanted("line", &out.line, None),
-            wanted("linked", &out.linked, None),
-            wanted("values", &out.values, None),
-            wanted("composition", &out.composition, None),
-            wanted("operators", &out.operators, None),
-            // a line's numbers are named by its slots
-            wanted("slots", &out.slots, Some("line")),
-            wanted("computed", &out.computed, Some("pseudo")),
-            wanted("counts", &out.counts, None),
-            wanted("explain", &out.explain, None),
-            wanted("answer", &out.answer, None),
-        ]
-    };
-    for (section, wanted) in reach.entries.iter_mut().zip(&wanted) {
-        for (density, wanted) in section.iter_mut().zip(wanted) {
-            if *wanted {
+    for ((block, section), densities) in entries(&out).into_iter().zip(&mut reach.entries) {
+        // a line's numbers are named by its slots
+        let whole = named(block) || (block == "slots" && named("line"));
+        for (entry, density) in section.iter().zip(densities) {
+            if whole || names.iter().any(|asked| answers(&entry.name, asked)) {
                 *density = Density::Whole;
             }
         }
     }
-    let named = |block: &str| names.iter().any(|asked| asked.eq_ignore_ascii_case(block));
     // the ids are the field's: printed where `category` is named, and
     // each row where its id is
     let every_id = named(crate::category::FIELD) || named("categories");
     for (density, c) in reach.categories.iter_mut().zip(&out.categories) {
-        if every_id || an_asked_id(c.id, names) {
+        if every_id || named(c.id) {
             *density = Density::Whole;
         }
     }
@@ -995,11 +901,6 @@ pub fn describe(names: &[String]) -> Result<Describe, SearchError> {
         out.patterns = matched;
     }
     Ok(out)
-}
-
-/// Whether one of `names` is the category id `id`, in any case.
-fn an_asked_id(id: &str, names: &[String]) -> bool {
-    names.iter().any(|asked| asked.eq_ignore_ascii_case(id))
 }
 
 /// The name that asks for the whole: every section, every entry whole.
@@ -1096,7 +997,7 @@ impl Reach {
     /// Nothing reached, over `d`'s entries.
     fn of(d: &Describe) -> Reach {
         Reach {
-            entries: entries(d).map(|section| vec![Density::Absent; section.len()]),
+            entries: entries(d).map(|(_, section)| vec![Density::Absent; section.len()]),
             categories: vec![Density::Absent; d.categories.len()],
         }
     }
@@ -1108,7 +1009,7 @@ impl Reach {
     fn matching(d: &Describe, regex: &regex::Regex) -> Reach {
         let hit = |yes: bool| if yes { Density::Whole } else { Density::Absent };
         Reach {
-            entries: entries(d).map(|section| {
+            entries: entries(d).map(|(_, section)| {
                 section
                     .iter()
                     .map(|n| hit(regex.is_match(&n.name) || regex.is_match(&n.what)))
@@ -1181,20 +1082,20 @@ impl Reach {
     }
 }
 
-/// The eleven entry sections, read.
-fn entries(d: &Describe) -> [&Vec<Named>; 11] {
+/// The eleven entry sections, read, each with its key.
+fn entries(d: &Describe) -> [(&'static str, &Vec<Named>); 11] {
     [
-        &d.fields,
-        &d.line,
-        &d.linked,
-        &d.values,
-        &d.composition,
-        &d.operators,
-        &d.slots,
-        &d.computed,
-        &d.counts,
-        &d.explain,
-        &d.answer,
+        ("fields", &d.fields),
+        ("line", &d.line),
+        ("linked", &d.linked),
+        ("values", &d.values),
+        ("composition", &d.composition),
+        ("operators", &d.operators),
+        ("slots", &d.slots),
+        ("computed", &d.computed),
+        ("counts", &d.counts),
+        ("explain", &d.explain),
+        ("answer", &d.answer),
     ]
 }
 
