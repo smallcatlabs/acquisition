@@ -32,161 +32,28 @@
 //!
 //! # As built
 //!
-//! What the planner does:
+//! [`plan_refresh`] compiles a snapshot's sync-policy row ([`SyncPolicy`]),
+//! and [`plan_selection`] an explicit selection (C44), into a
+//! [`RefreshPlan`]: the exact requests, each with its reason, and what was
+//! covered and left out, each with why.
 //!
-//! `plan_refresh(provider, &snapshot, now)` parses
-//! the snapshot's sync-policy row (the planner owns that value's schema:
-//! version-stamped and strict-parsed — a typo'd field is a structured
-//! error, never intent half-honored; a newer version is refused as such,
-//! and an older one with its remedy; **v3** covers per facet under `realms.<R>.leagues.<L>`: `tabs` and/or
-//! `characters`, each `"all"` or an id list, absent meaning no coverage
-//! of that facet — a v3 value must spell it absent: `[]` or `null`
-//! there is refused as non-canonical by the store's exact round-trip
-//! (C66) — an entry covering neither refused
-//! as "names no work"; `tabs` under `poe2` is a parse error because the
-//! stash endpoints are PoE1 only while `characters` is taken under every
-//! realm)
-//! and compiles it, with the daemon down, into a serializable
-//! `RefreshPlan`: the explicit action set (the league's stash listing
-//! and/or per-tab fetches, the realm's character listing and/or
-//! per-character fetches — each facet as the policy covers it, each
-//! action carrying its reason — never fetched, stale, or a listing newer
-//! than our fetch disagreeing: a tab's item count, a character's
-//! `experience` or league), covered-but-skipped tabs and characters with
-//! reasons (a listed `deleted`/`expired` character is never fetched; one
-//! the listing gave no league is outside every league's coverage and
-//! reported as such), policy ids the facts lack reported rather than
-//! invented into actions, the bases it cites (both listing response ids,
-//! policy revision or selection, account uuid, snapshot time and the
-//! response the snapshot was read under), exact
-//! `logical_requests`, and a coarse `wire_sends` range with named
-//! prerequisites (a route's first HEAD, OAuth refresh) — never a precise wire
-//! accounting. A plan is authorized on one of two bases, exactly one,
-//! which its basis names: the stored policy at a revision (`plan_refresh`;
-//! apply refuses it once the row moves, C44), or an explicit selection
-//! (`plan_selection`; its authorization the selection itself, no revision
-//! checked, C44, and its listing refreshed on every run,
-//! C76). An action is spent once a fetch of its target lands in a
-//! response after the snapshot's, or the daemon holds the same request
-//! (C111, by response and never the clock). A serialized plan
-//! re-validates on parse — unknown fields at any depth (the derived
-//! envelope must re-serialize to exactly what was read, which closes the
-//! one hole serde leaves: extra fields beside a unit reason's `kind`), a
-//! newer schema stamp, a wrong operation, an action outside the
-//! envelope's league (the realm-wide character listing carries none and
-//! is in-envelope for any league of its realm), or derived quantities
-//! that do not recompute (the wire projection, prerequisites included)
-//! are refused whole — so apply can trust what it reads back. Plans are
-//! binding and act only on facts on record (C38): a never-listed league (or
-//! realm, for characters) plans the listing alone (covered tabs and
-//! characters are reported as awaiting the listing — without a basis the
-//! plan has no membership authority), substash
-//! fetches come only from stubs already in the store (no dynamic deep
-//! fan-out; one whose recorded parent has been retired is skipped with
-//! its reason, never fetched by a guessed path), and newly discovered
-//! tabs and characters wait for the next plan. A listed
-//! `metadata.items` count forces a fetch when a listing newer than our
-//! fetch disagrees with what the store holds; it never skips one (C36:
-//! a count is heuristic evidence, and only the policy's own window skips
-//! a fetch). A
-//! character fetch is addressed by the *listed* name (identity is the
-//! id; the name is the address, and a moved name fails its child
-//! honestly or lands the id the server answers with). Each
-//! action renders the daemon's own `(kind, params)` job tuple
-//! (`RefreshAction::job`), pinned by decoding through
-//! `Endpoint::from_job` — the store's production decoder of the job
-//! vocabulary — and by a plan→record→replan loop that proves applied
-//! actions satisfy the plan. A plan may carry the daemon's **quote**
-//! (C40); [`RefreshPlan::with_quote`] checks it speaks of this plan's
-//! provider, account and actions, in order, never just a matching count.
-//! Same no-panic clippy ratchet as the store crate.
-//!
-//! # Rulings held here
-//!
-//! - **C37** (a tab id covers its children; retired, its rule and reason
-//!   at `unit/tests/lib.rs`): a tab is covered when its own id is listed
-//!   or its parent's id is (`Selection::covers_tab`); one
-//!   rule, no per-type logic. A map or unique tab's substashes are planned
-//!   once their stubs are on record, since discovery still waits for facts
-//!   (binding untouched: every action stays an explicit reviewed tuple,
-//!   nothing is added at apply); a folder's children are planned at once,
-//!   because the listing already carries them (folders themselves are
-//!   never fetched); a child named directly still works. A map or unique
-//!   substash stub whose `metadata.items` is 0 and where the store holds
-//!   no item either is skipped (`is_empty_substash`,
-//!   `SkipReason::EmptyStub`) — GGG appears to list only non-empty
-//!   substashes (64 of 64 stubs on the real account carry a count ≥ 1), so
-//!   this is a guard, not a saving; a count is still never proof of
-//!   freshness. A new skip kind is an envelope shape change
-//!   (`REFRESH_PLAN_SCHEMA`).
-//! - **C38** (plans are binding): [`RefreshPlan`] is the operation-specific
-//!   type; a universal grammar waits for the second plan-bearing consumer.
-//!   Work has two dimensions: `logical_requests` (exact: one per action)
-//!   and `wire_sends` (a coarse range plus named prerequisites — a HEAD,
-//!   token refresh, possible 429 retries — never a precise accounting).
-//!   Dynamic `--deep` fan-out is excluded (a vanished tab fails or is
-//!   reported skipped; newly discovered tabs wait for the next plan).
-//! - **C44** (a moved policy revokes a plan): the check is
-//!   [`RefreshPlan::check_spendable`], run frontend-side immediately
-//!   before submit (the daemon is intent-blind): a different provider or a
-//!   mismatched account uuid refuses any plan; a plan derived from the
-//!   policy (`basis.policy_revision` set) is then held against a fresh
-//!   read of the policy row, and a missing row or a different revision
-//!   refuses; a selection plan reads no row (C44). Each refusal
-//!   is a [`SpendError`] with the remedy named. The check races a
-//!   concurrent policy write between read and submit (the same register as
-//!   `policy set` without `--if-revision`).
-//! - **C61** (deleted or expired characters skipped): the planner treats a
-//!   character's league key as an opaque string — league names on
-//!   characters are not restricted to `/account/leagues`.
-//! - **C58** (realm above league): the policy's v3 shape is
-//!   `realms.<R>.leagues.<L>.{tabs?, characters?, max_age_seconds}`, each
-//!   facet `"all"` or an id list, and absent means no coverage of that
-//!   facet (an empty list or `null` is refused at the store's door as
-//!   non-canonical, C66); an entry naming
-//!   neither facet is malformed ("names no work"), never a silent no-op,
-//!   judged after normalization for every version. Validation is per facet
-//!   against `Family::accepts`: `tabs` is refused under a realm the stash
-//!   family does not take (poe2), `characters` is accepted under every
-//!   realm.
-//! - **C62** (a character's freshness arms; retired, its rule and reason
-//!   at `unit/tests/lib.rs`): the planner is
-//!   facet-symmetric. `Selection` (`all` | ids) serves both facets;
-//!   [`LeaguePolicy`] `{ tabs?, characters?, max_age_seconds }` with `None`
-//!   meaning no coverage of that facet (the parse reads an empty list as
-//!   `None` only to refuse an entry that names no work); each facet
-//!   compiles on its own — its listing verdict, its
-//!   covered entities, its skips, its unknowns — and the two facets'
-//!   actions are put in one order (`ranked`, C42). The evidence is one
-//!   reading for both (`Evidence`: disputed by a newer listing, never
-//!   fetched, or fetched at a time, which the window judges), each facet
-//!   with its own disagreement arm: `ListedCountDisagrees`
-//!   for tabs; `ListedExperienceDisagrees` (judged only when the entry and
-//!   the fetched body both carry `experience`) and `ListedLeagueDisagrees`
-//!   (the row's listing-owned league against the body's — a Hardcore
-//!   death) for characters, on the shared `FetchReason`. Skips are their
-//!   own enum, `CharacterSkipReason { Fresh, AwaitingListing, NoLeague,
-//!   Deleted, Expired }`, so a tab kind on a character skip is malformed.
-//!   League-less characters are reported in every league plan of their
-//!   realm as a `no_league` skip (by id too — never as unknown, the facts
-//!   know them); the snapshot carries them beside the league's own rows.
-//!   The store's liveness rule is consumed, not restated:
-//!   `CharacterSnapshot` offers exactly `fetched_at` (None for never
-//!   fetched *or revived*), the listed entry verbatim, and the fetched
-//!   envelope only while a fetch stands (`Null` after revival — the column
-//!   still holds the disowned body); the planner reads those three facts
-//!   and has no liveness logic. `Store::refresh_snapshot` is
-//!   `stash_listing` + `tabs`, `character_listing` (per realm) +
-//!   `characters`, the policy row, one read transaction.
-//!   `RefreshPlan::from_value` requires the derived envelope (the quote
-//!   aside — an observation with its own strict shape) to re-serialize to
-//!   exactly what was read: serde ignores extra fields beside an
-//!   internally tagged *unit* variant's `kind` (`never_fetched`, `folder`,
-//!   `deleted`…), `deny_unknown_fields` or not. Apply's vocabulary carries
-//!   `characters`, and `character` with a name; both single-request. The
-//!   character list is realm-wide while plans are per league, so two
-//!   league plans on one realm applied together each authorize their own
-//!   `list_characters` — an accepted residual.
+//! - **A plan acts only on facts on record** (C38). A league never listed,
+//!   or a realm for characters, plans the listing alone; a tab, a substash
+//!   or a character the facts do not hold yet waits for the next plan, and
+//!   an id they lack is reported, never made into a request.
+//! - **A count or an experience forces a fetch and never skips one** (C36):
+//!   only the policy's window skips (`Evidence`).
+//! - **The store owns liveness.** The planner reads a character's
+//!   `fetched_at`, its listed entry and its fetched envelope, and restates
+//!   no rule of when a fetch stands.
+//! - **A character's league key is an opaque string** (C61): the league
+//!   names on characters are not only those of `/account/leagues`.
+//! - **Two league plans of one realm applied together each list its
+//!   characters**: the list is the realm's and a plan is a league's, an
+//!   accepted residual.
+//! - A saved plan is read back by [`RefreshPlan::from_value`], held to its
+//!   authorization by [`RefreshPlan::check_spendable`], and cut to what is
+//!   still owed by [`RefreshPlan::unspent`] (C111).
 
 // The lint ratchet (C47, "Panics are for broken internal invariants
 // only"): the planner's production code panics on nothing external — a
@@ -224,36 +91,14 @@ use acquisition_store::{
     SYNC_POLICY_SCOPE, TabSnapshot, ValueError, check_value,
 };
 
-/// The plan envelope schema this build writes ([`RefreshPlan::plan_schema`]).
-/// A consumer handed a plan stamped newer refuses it rather than guessing.
-/// A shape change anywhere in the envelope — the embedded `Quote`
-/// included — is a schema bump, so an older reader reports "newer schema"
-/// instead of "malformed" on a newer plan. Version 6 is the envelope with
-/// its optional `quote` enrichment and that quote's verifiable work basis
-/// (`Quote::work`), the `empty_stub` skip kind, `realm` beside `league` on
-/// the envelope and on every action, and the characters: the
-/// `list_characters` and `fetch_character` actions, the character listing
-/// basis (`basis.character_listing`, beside `basis.stash_listing`),
-/// `skipped_characters` and `unknown_characters` beside `skipped_tabs` and
-/// `unknown_tabs`, and two character disagreement arms on `FetchReason`.
-/// Version 7 adds the optional `budget` ([`PlanBudget`], C42): a plan
-/// compiled under one carries it, and the order its actions are in is the
-/// one a budget keeps the first of. Version 8 is the quote's windows
-/// without their padding, which no window has (C219, a lane's count), and
-/// the prerequisite that says "a HEAD", not "a HEAD probe" (C223, a
-/// route's opening): a plan an earlier build saved is refused by its
-/// stamp, and compiled again.
+/// The plan envelope schema this build writes, and the only one it reads.
+/// Any change of shape or wording in the envelope, the embedded [`Quote`]
+/// and the wire estimate's prerequisites included, bumps it, so another
+/// build's plan is refused by its stamp and not as malformed.
 pub const REFRESH_PLAN_SCHEMA: i64 = 8;
 
-/// The sync-policy value schema this build reads ([`SyncPolicy::version`]).
-/// The store carries the row opaquely; its shape is this crate's business.
-/// v3 nests leagues under realms (`realms.<R>.leagues.<L>`) and puts
-/// `characters` beside `tabs` under each league, each facet optional —
-/// absent means no coverage of that facet, and an entry covering neither
-/// is malformed ("names no work"). A value is held to its canonical
-/// spelling (C66): an empty list or `null` for a facet is refused naming
-/// the path, not normalized. It is also the floor: an older value is
-/// refused with its remedy, never upgraded (C66).
+/// The one sync-policy schema this build reads: an older value is refused
+/// with its remedy, never upgraded (C66).
 pub const SYNC_POLICY_VERSION: i64 = 3;
 
 /// A planner failure with a stable kind (C47: malformed external
@@ -364,7 +209,7 @@ fn tabs_not_taken(realm: Realm) -> String {
 /// The per-account sync policy: an inspectable declaration of desired
 /// coverage and freshness — not a scheduler. Stored as the
 /// `("account", "", "sync-policy")` annotation; written by frontends,
-/// compiled here into minimal requests, always the v3 shape.
+/// compiled here into minimal requests. Realm stands above league (C58).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct SyncPolicy {
     /// [`SYNC_POLICY_VERSION`].
@@ -388,9 +233,7 @@ pub struct RealmPolicy {
 /// One league's coverage: per facet — tabs, characters — plus the
 /// freshness window they share. `None` is exactly "no coverage of that
 /// facet": no listing, no fetches, nothing skipped or reported for it.
-/// At least one facet is `Some`: the parse reads an empty id list as
-/// `None` only to refuse an entry that names no work, and the store's
-/// door refuses the empty list itself as non-canonical (C66).
+/// At least one facet is `Some`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, expecting = "struct LeagueWireV3")]
 pub struct LeaguePolicy {
@@ -411,8 +254,9 @@ pub struct LeaguePolicy {
     pub max_age_seconds: u32,
 }
 
-/// A facet as written, an empty id list read as none: it covers nothing,
-/// which is the same declaration as leaving the facet out.
+/// A facet as written, an empty id list read as none, so that an entry
+/// naming no work is refused as that. The list itself never gets past the
+/// store's door, which refuses it as non-canonical (C66).
 fn covering<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Selection>, D::Error> {
     let facet = Option::<Selection>::deserialize(d)?;
     Ok(facet.filter(|s| !matches!(s, Selection::Ids(ids) if ids.is_empty())))
@@ -438,9 +282,8 @@ impl<'de> Deserialize<'de> for SyncPolicy {
     }
 }
 
-/// The sync policy as an intent kind (C66): the store's generic — version
-/// gate, exact round-trip for a v3 value, compare-and-swap — wraps this
-/// crate's own strict parse, which stays exactly what it was.
+/// The sync policy as an intent kind (C66): the store's version gate,
+/// exact round-trip and compare-and-swap around this crate's strict parse.
 impl IntentValue for SyncPolicy {
     const KIND: &'static str = SYNC_POLICY_KIND;
     const VERSION: i64 = SYNC_POLICY_VERSION;
@@ -471,11 +314,9 @@ impl From<ValueError> for PlanError {
 }
 
 /// The one parse, of a value the store's door ([`check_value`]) found no
-/// newer than this build: an older one is refused with its remedy, the
-/// shape is validated whole, every entry
-/// must name work, and no
-/// facet may name work its endpoint family does not take on that realm
-/// (`tabs` under poe2; `characters` is taken everywhere).
+/// newer than this build: an older one is refused with its remedy, every
+/// entry must name work, and no facet may name work its endpoint family
+/// does not take on that realm (`tabs` under poe2).
 fn parse_policy(value: &Value) -> Result<SyncPolicy, String> {
     let version = value
         .get("version")
@@ -492,9 +333,6 @@ fn parse_policy(value: &Value) -> Result<SyncPolicy, String> {
         serde_json::from_value(value.clone()).map_err(|e| e.to_string())?;
     for (realm, policy) in &realms {
         for (league, entry) in &policy.leagues {
-            // Judged after normalization: `tabs: []` with characters
-            // absent or empty names no work either — an entry that
-            // covers nothing is a mistake to report, never a silent no-op.
             if entry.tabs.is_none() && entry.characters.is_none() {
                 return Err(format!(
                     "{realm}/{league}: names no work — neither `tabs` nor `characters` \
@@ -579,14 +417,10 @@ impl From<Selection> for SelectionRepr {
 
 impl SyncPolicy {
     /// Parse a stored sync-policy value through the store's generic
-    /// ([`check_value`], C66): the version stamp is checked before the
-    /// full shape so a genuinely newer policy reports
-    /// [`PlanError::PolicyVersionUnsupported`], not a spurious
-    /// unknown-field complaint; an older one is refused with its remedy;
-    /// a v3 value must re-serialize to exactly what
-    /// was read, so `tabs: []` or `characters: null` — spellings the parse
-    /// would normalize away — are refused naming the path, never stored
-    /// as a second spelling of the same intent.
+    /// ([`check_value`], C66): the version stamp is read before the shape,
+    /// so a newer policy reports as newer and not as an unknown field, and
+    /// a second spelling of the same intent (`tabs: []`, `characters:
+    /// null`) is refused naming its path.
     pub fn from_value(value: &Value) -> Result<SyncPolicy, PlanError> {
         check_value::<SyncPolicy>(value).map_err(PlanError::from)
     }
@@ -645,18 +479,14 @@ impl StoredPolicy {
 }
 
 /// C126 — a league no listing names is a note: a league a policy or a
-/// plan names that no listing of its realm does ([`LeagueListings::names`]:
-/// the league list last fetched, or a tab or character on disk). The note
-/// says the list a fetch of which could name it ([`NotedList`]), and
-/// `list_fetched_at` when that was fetched, `None` when it never was, so
-/// the league is unread against it.
-/// Nothing refuses on it: the list is stale on launch morning before the
-/// user fetches it, and the note is what keeps a typo from spending a
-/// request on a league that does not exist. The policy receipt says it
-/// in both cases, once, when the policy is written; a plan says it only
-/// when a fetched list lacks its league, and is silent when no list was
-/// ever fetched, so a user who never asks for the list meets the note
-/// once, not on every plan.
+/// plan names that no listing of its realm does ([`LeagueListings::names`]),
+/// with the list whose fetch could name it ([`NotedList`]) and when that
+/// was fetched. Nothing refuses on it: the list is stale on launch morning
+/// before the user fetches it, and the note is what keeps a typo from
+/// spending a request on a league that does not exist. The policy receipt
+/// says it always, once, when the policy is written; a plan says it only
+/// when a fetched list lacks its league, so a user who never asks for the
+/// list meets the note once, not on every plan.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LeagueNote {
@@ -1228,13 +1058,10 @@ pub struct PlanSelection {
     pub deep: bool,
 }
 
-/// The coarse wire projection. The range covers the authorized requests
-/// and their bounded 429 retries; `prerequisites` names sends the range
-/// deliberately does not count — a precise accounting is the deferred
-/// wire-budget feature, and pretending to one here would be false. The
-/// whole of it, prerequisites included, is part of the reviewed
-/// projection: deserialization recomputes it (`wire_estimate`) and
-/// refuses a mismatch.
+/// The coarse wire projection: the authorized requests and their bounded
+/// 429 retries as a range, and the sends the range deliberately does not
+/// count as `prerequisites`. Never a precise accounting, which would be
+/// false here.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WireEstimate {
@@ -1243,11 +1070,9 @@ pub struct WireEstimate {
     pub prerequisites: Vec<String>,
 }
 
-/// The one place the wire projection is computed — the compiler builds
-/// it and the deserialization validator compares against it, so the two
-/// cannot drift. Any change here (the retry bound, the prerequisite
-/// wording) changes what every serialized plan claims, so it is a
-/// plan-schema event, not a silent edit.
+/// The one place the wire projection is computed: the compiler builds it
+/// here and the parse recomputes it, prerequisites included, so the two
+/// cannot drift. Any change to it is a [`REFRESH_PLAN_SCHEMA`] bump.
 fn wire_estimate(logical_requests: u64) -> WireEstimate {
     WireEstimate {
         min: logical_requests,
@@ -1285,22 +1110,13 @@ pub struct PlanBudget {
 /// facts produce a new plan, never an edit — and serializable so it can
 /// cross a socket, land in a journal, or be read back by apply.
 ///
-/// Deserialization validates: every path funnels through
-/// `TryFrom<RefreshPlanWire>`, which refuses, among others, unknown
-/// fields, a schema stamp other than [`REFRESH_PLAN_SCHEMA`], an
-/// operation other than `"refresh"`, a basis naming both or neither of
-/// a policy revision and a selection, an action off the envelope's
-/// realm or league, derived counts that do not recompute, a budget its
-/// actions exceed or misstate, and a quote about another plan; that
-/// impl, with [`RefreshPlan::from_value`]'s check of the spelling, is
-/// the whole list. The parse checks the envelope is consistent, not
-/// that it is the one compiled: an envelope edited or built by hand
-/// that keeps it consistent parses, whatever its names (`account_name`,
-/// a tab's `name`) say. What it authorizes is checked at the apply,
-/// before any send ([`RefreshPlan::check_spendable`]): the account's
-/// id, the provider, and the policy revision where the plan names one
-/// (a selection plan names none). [`RefreshPlan::from_value`] is the
-/// friendly entry (a newer schema reports as such).
+/// Every path that reads one goes through `TryFrom<RefreshPlanWire>`,
+/// which with [`RefreshPlan::from_value`]'s check of the spelling is the
+/// whole list of what is refused. The parse checks that the envelope is
+/// consistent, not that it is the one compiled: an envelope edited or
+/// built by hand that keeps it consistent parses, whatever its names
+/// (`account_name`, a tab's `name`) say. What it authorizes is checked at
+/// the apply, before any send ([`RefreshPlan::check_spendable`]).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "RefreshPlanWire")]
 pub struct RefreshPlan {
@@ -1342,32 +1158,21 @@ pub struct RefreshPlan {
     /// left out ([`PlanBudget`], C42); none for a plan given no budget.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub budget: Option<PlanBudget>,
-    /// Optional enrichment: the daemon's quote for this plan's actions,
-    /// with its own observation time inside. An observation, not a
-    /// derivation — it cannot be recomputed at parse, only carried — so
-    /// validation pins what *is* checkable: the plan's provider, exactly
-    /// its account, the quote's echoed `work` being exactly this plan's
-    /// actions as job tuples, and scope totals that sum (checked) to the
-    /// logical bound (`check_quote_matches`). Compiling never fills it
-    /// (a plan needs no daemon); [`RefreshPlan::with_quote`] attaches
-    /// one.
+    /// The daemon's quote for this plan's actions, with its own
+    /// observation time inside: carried, never recomputed, and held to the
+    /// plan by `check_quote_matches`. Compiling never fills it (a plan
+    /// needs no daemon); [`RefreshPlan::with_quote`] attaches one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub quote: Option<Quote>,
 }
 
-/// What a carried quote must have in common with its envelope. The quote
-/// is an observation and cannot be recomputed, but it must be *about*
-/// this plan: the same provider; exactly the plan's account, by its id
-/// (C210: a quote's `account` is the id it was asked under, as the
-/// plan's `account_uuid` is; an accountless quote, or one under a name,
-/// is a quote for someone else's limiter state); the
-/// quote's echoed `work` must be exactly the plan's actions rendered as
-/// job tuples, in order — the verifiable work basis, where matching
-/// totals alone would let a quote for other work of the same size stand
-/// in; and the scope totals must still sum (checked — a malformed
-/// envelope must not wrap past validation) to the plan's logical bound.
-/// A mismatch on any of these would mislead exactly the review the plan
-/// exists for.
+/// What a carried quote must have in common with its envelope, so that it
+/// is *about* this plan: the provider; the account by its id (C210; an
+/// accountless quote, or one under a name, speaks of someone else's
+/// limiter state); its echoed `work`, exactly the plan's actions as job
+/// tuples, in order, since matching totals alone would let a quote for
+/// other work of the same size stand in; and scope totals that sum,
+/// checked for overflow, to the plan's requests.
 fn check_quote_matches(
     quote: &Quote,
     provider: &str,
@@ -1417,10 +1222,9 @@ fn check_quote_matches(
 }
 
 impl RefreshPlan {
-    /// Enrich the plan with the daemon's quote (a plan optionally carries
-    /// one, with its own observation time). Consuming
-    /// on purpose — the enriched plan is a new value, not an edit of a
-    /// reviewed one.
+    /// C40: the plan with the daemon's quote on it, refused where the quote
+    /// is not about this plan. Consuming on purpose: the enriched plan is a
+    /// new value, not an edit of a reviewed one.
     pub fn with_quote(mut self, quote: Quote) -> Result<RefreshPlan, PlanError> {
         check_quote_matches(&quote, &self.provider, &self.account_uuid, &self.actions)
             .map_err(|detail| PlanError::MalformedPlan { detail })?;
@@ -1429,13 +1233,11 @@ impl RefreshPlan {
     }
 }
 
-/// Why a plan must not be spent — the staleness/identity gate
-/// (C44), shared by every frontend's apply
-/// surface. A plan is authorization *derived from intent at a revision*;
-/// intent edited since revokes the derivation, and a plan for another
-/// identity is never spent here. Fact drift deliberately does not refuse:
-/// the authorization is the bounded action set, not a world-state
-/// assertion, and the next plan reconciles.
+/// Why a plan must not be spent (C44). A plan is authorization *derived
+/// from intent at a revision*: intent edited since revokes it, and a plan
+/// for another identity is never spent here. Fact drift does not refuse:
+/// the authorization is the bounded action set, not a claim about the
+/// world, and the next plan reconciles.
 #[derive(Debug)]
 pub enum SpendError {
     /// The plan names a different provider than this frontend runs against.
@@ -1494,14 +1296,12 @@ impl std::fmt::Display for SpendError {
 impl std::error::Error for SpendError {}
 
 impl RefreshPlan {
-    /// The apply-time gate, run frontend-side immediately before submit
-    /// (the daemon is intent-blind, so only a frontend can compare):
-    /// this plan may be spent only against the provider it names, the
-    /// account uuid it was derived for, and the sync-policy revision it
-    /// cites — checked against a fresh read of the stored row. The check
-    /// races a concurrent policy write between read and submit; that is
-    /// the accepted human-boundary residual, same register as an
-    /// unconditional `policy set`.
+    /// The apply-time gate, run by the frontend immediately before submit,
+    /// since the daemon is intent-blind: the provider the plan names, the
+    /// account it was derived for, and the sync-policy revision it cites
+    /// against a fresh read of the row. It races a policy write between
+    /// read and submit, an accepted residual, as an unconditional `policy
+    /// set` does.
     pub fn check_spendable(
         &self,
         provider: &str,
@@ -1539,46 +1339,30 @@ impl RefreshPlan {
     }
 
     /// C111: the actions an apply may still send, and the ones already
-    /// spent — in the plan's order. An action is spent when its target's
-    /// latest fetch in `snapshot` (the plan's realm and league, read now)
-    /// landed in a response after the one the plan's snapshot was read
-    /// under (`basis.snapshot_response`, the response watermark) — by
-    /// response, never the clock, so a fetch in the snapshot's own second
-    /// but before it leaves the action unspent, and a replay within one
-    /// second sends nothing; or when `live` holds a waiting or running job
-    /// of the plan's account (a job's `account` is its id, C210, as the
-    /// plan's `account_uuid` is) for the same request: the same `Endpoint`, as the
-    /// store decodes a job, so a door that spells the request differently
-    /// (`acq stash` sends `"sub": null`, a deep fetch `"deep": true`)
-    /// still spends it. A waiting or running apply of the account holds the
-    /// requests its `params.jobs` lists, before its fan-out has submitted
-    /// them: a retry after an apply was accepted sends nothing it holds. A
-    /// child is named before an apply that lists the same request — the
-    /// job that fetches it. A spent entry names the time of the response
-    /// it was spent by. A target never fetched since the snapshot is
-    /// unspent, whether or not the snapshot still holds it: its fetch
-    /// fails its own child honestly (C44).
+    /// spent, in the plan's order. An action is spent when its target's
+    /// latest fetch in `snapshot` landed in a response after
+    /// `basis.snapshot_response` — by response, never the clock, so a
+    /// replay within one second sends nothing — or when `live` holds a
+    /// waiting or running job of the plan's account for the same
+    /// [`Endpoint`], however the job spells it. A waiting apply holds what
+    /// its `params.jobs` lists before its fan-out submits them; the child
+    /// itself is named first. A target never fetched since the snapshot is
+    /// unspent even where the snapshot no longer holds it: its fetch fails
+    /// its own child honestly (C44).
     pub fn unspent(
         &self,
         snapshot: &RefreshSnapshot,
         live: &[JobInfo],
     ) -> (Vec<RefreshAction>, Vec<Spent>) {
         let account = self.account_uuid.as_str();
-        // C111: spent by a fetch that landed in a response after the one
-        // the plan's snapshot was read under — by response, never the
-        // clock; the fetch's time is kept for the words alone
         let since = self.basis.snapshot_response;
         let mut unspent = Vec::new();
         let mut spent = Vec::new();
         for action in &self.actions {
-            // the endpoint the action's job requests, decoded once: what
-            // its fetch landed under and what an open job holds (#214)
             let (kind, params) = action.job();
             let request = Endpoint::from_job(kind, &params);
-            // the response each target's fetch landed in, with that
-            // response's own time for the words: a listing's from its
-            // basis, a fetch's from the response rows, never the target's
-            // current location, which a retired row no longer carries
+            // a fetch's from the response rows, never the target's current
+            // location, which a retired row no longer carries
             let landed = match action {
                 RefreshAction::ListStashes { .. } => snapshot.stash_listing,
                 RefreshAction::ListCharacters { .. } => snapshot.character_listing,
@@ -1691,13 +1475,10 @@ pub fn apply_params_of(actions: &[RefreshAction]) -> Value {
 }
 
 impl RefreshPlan {
-    /// Parse a serialized plan back into a checked envelope: the checks
-    /// the type's doc names, and a spelling this build writes. The schema
-    /// stamp is checked before the shape so a genuinely newer plan
-    /// reports [`PlanError::PlanSchemaUnsupported`], not a spurious
-    /// unknown-field complaint; everything else is the `TryFrom`
-    /// validation below. An envelope that passes is consistent, not
-    /// authentic: what it authorizes is checked at the apply.
+    /// Parse a serialized plan back into a checked envelope
+    /// ([`RefreshPlan`]). The schema stamp is read before the shape, so
+    /// another build's plan reports [`PlanError::PlanSchemaUnsupported`]
+    /// and not an unknown field.
     pub fn from_value(value: &Value) -> Result<RefreshPlan, PlanError> {
         let found = value
             .get("plan_schema")
@@ -1715,15 +1496,11 @@ impl RefreshPlan {
             serde_json::from_value(value.clone()).map_err(|e| PlanError::MalformedPlan {
                 detail: e.to_string(),
             })?;
-        // "Unknown fields at any depth are refused" has one hole serde
-        // cannot close: an internally tagged *unit* variant (`never_fetched`,
-        // `folder`, `deleted`, …) ignores extra fields beside its `kind`,
-        // `deny_unknown_fields` or not. So the derived part of the envelope
-        // must be byte-for-byte what this build would write for it: the
-        // parsed plan re-serializes to exactly the input (the quote aside —
-        // it is an observation with its own strict shape, never rewritten
-        // here). A field smuggled into a reason or a skip fails this even
-        // though the type accepted it.
+        // Serde ignores extra fields beside an internally tagged *unit*
+        // variant's `kind` (`never_fetched`, `folder`, `deleted`, …),
+        // `deny_unknown_fields` or not, so the parsed plan must re-serialize
+        // to exactly the input. The quote stands aside: it is an
+        // observation with its own strict shape.
         let mut given = value.clone();
         if let Some(o) = given.as_object_mut() {
             o.shift_remove("quote");
@@ -1821,11 +1598,9 @@ impl TryFrom<RefreshPlanWire> for RefreshPlan {
                 wire.league
             ));
         }
-        // The derived quantities are recomputed, never taken on faith:
-        // the budget's check below (C42) trusts `logical_requests`, and a
-        // forged range or prerequisite list would mislead the review the
-        // plan exists for. `wire_estimate` is the same function the
-        // compiler used, so nothing here can drift from it.
+        // The derived quantities are recomputed, never taken on faith: the
+        // budget's check below (C42) trusts `logical_requests`, and a forged
+        // range would mislead the review the plan exists for.
         let logical = wire.actions.len() as u64;
         if wire.logical_requests != logical {
             return Err(format!(
@@ -1862,9 +1637,6 @@ impl TryFrom<RefreshPlanWire> for RefreshPlan {
                 ));
             }
         }
-        // A carried quote is an observation and cannot recompute, but it
-        // must be *about* this plan — provider, account, and the plan's
-        // own actions as its work basis.
         if let Some(quote) = &wire.quote {
             check_quote_matches(quote, &wire.provider, &wire.account_uuid, &wire.actions)?;
         }
