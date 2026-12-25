@@ -16,89 +16,53 @@
 //!   class and base name non-empty, no class named twice, no base twice
 //!   under one class; its error is [`ClassTableError`].
 //! - **A class is the game's own name for it** — `Rings`, `Body
-//!   Armours`, `Thrusting One Hand Swords` — the display name the export
-//!   gives the class, which the clipboard's `Item Class:` line and an
-//!   item filter's `Class` condition both print. `class:ring` picks the
-//!   classes whose name holds the word (`Rings`), `class:sword` three;
-//!   `class=Rings` is the one, in any case (B1); a word no name holds is
-//!   an authoring error with the near names offered — `class:staff`
-//!   offers `class=Staves` — since the search never fuzzy-matches (S107).
-//!   The spelling is the builder's (C170); `--describe class` prints
-//!   every name with the table's source and version.
+//!   Armours` — the display name the export gives the class, which the
+//!   clipboard's `Item Class:` line and an item filter's `Class` condition
+//!   both print. A word no name holds is an authoring error with the near
+//!   names offered — `class:staff` offers `class=Staves` — since the
+//!   search never fuzzy-matches (S107).
 //! - **The lookup is the base, exact** ([`ClassTable::of`]): GGG's
 //!   `baseType` as displayed (`derive::shown`) against the table's names
-//!   as the export spells them. A transfigured gem's base is its own
-//!   name, which the table holds from `gems.json`.
-//! - **Three readings ruled (V1, V2; `search/LEDGER.md`).** A blighted
-//!   or blight-ravaged map's class is read from its base past the prefix
-//!   the API adds ([`MAP_PREFIXES`]): `Blighted Map (Tier 13)` reads as
-//!   `Map (Tier 13)`, Maps — the prefix is read past, never matched
-//!   inside, and only where the base itself is not in the table. An
-//!   invitation's class is its frame's (V2), which the rule below
-//!   generalises. A captured beast's is J9's, below, which revises V1.
-//! - **A captured beast, a wombgift and an unread bestiary line (J9, J18,
-//!   J20; `search/LEDGER.md`, "Holes ruled", the 9d rows).** *A captured
-//!   beast's class is the game's own word for it, Stackable Currency*
-//!   ([`BEAST_CLASS`]), read by its bestiary line ([`BESTIARY_LINE`],
-//!   GGG's `descrText`, which the deriver keeps) and by nothing else: a
-//!   beast's name is no base of the game's data, and an item of that name
-//!   without the line is no beast. [`captured`] is the one reader of the
-//!   line, which the category asks too (`category.rs`: the class gives a
-//!   beast no id, J10). In a realm with no table a beast is undecided as
-//!   any item is (J18). *Growing Wombgift's class is Wombgifts* (J20: "I
-//!   want growing wombgift to behave like other wombgift items, however
-//!   they are handled."): the export files it under a class it prints no
-//!   name for, so the table lacks it, and the departure is a named rule
-//!   citing its ruling ([`RULED`]) — the table stays what the export
-//!   states, never an unmarked row. *A bestiary line that could not be
-//!   read* leaves the class open among the beast's and what the base says
-//!   ([`Classed::BestiaryUnread`]), by the deriver's unread on
-//!   `descrText`; where the base says nothing the class is open whole; and
-//!   where the base says Stackable Currency too, every reading gives one
-//!   class and that is the class (J17's rule, said of the class itself;
-//!   the owner's ruling). *What left a class open is made once* (`unread`,
-//!   below), and is nothing where the class is established — a beast whose
-//!   base is unread has its class by its line, one status; what the
-//!   reading rests on (`rests_on`) is the category's reason too.
+//!   as the export spells them. A blighted or blight-ravaged map's is read
+//!   past the prefix the API adds ([`MAP_PREFIXES`]; V1), and only where
+//!   the base itself is not in the table.
+//! - **A captured beast is known by its bestiary line alone** (J1, J9;
+//!   [`captured`]): its name is no base of the game's data, and an item of
+//!   that name without the line is no beast. In a realm with no table it
+//!   is undecided as any item is (J18). A line that could not be read
+//!   leaves the class open among the beast's and what the base says
+//!   ([`Classed::BestiaryUnread`]); where the base says nothing the class
+//!   is open whole; and where the base says [`BEAST_CLASS`] too, every
+//!   reading gives one class and that is the class (J17's rule).
+//! - **A class a ruling gives a base** is [`RULED`]'s (J20), never an
+//!   unmarked row of the table.
 //! - **A base under several classes is read by the item's frame, and the
-//!   item is each class that remains** (the owner, revising G2:
-//!   "The frame picks among candidates, then any remaining match is
-//!   true"). The table lists 32 such bases in seven sets of two kinds.
-//!   One name for two things — Energy Blade a gem or a sword, Bone Armour
-//!   a gem or a body armour, an invitation or an Echo a quest item or a
-//!   tradable one — where the frame picks: a gem frame the gem classes
-//!   ([`GEM_CLASSES`]), a quest frame [`QUEST_CLASS`], any other frame the
-//!   rest. One thing listed twice — a breachstone under Breachstones and
-//!   Misc Map Items, a resonator under two Delve currency classes,
-//!   Offering to the Goddess — where every candidate remains and the item
-//!   is each ([`Classed::All`]): `class:X` is true where any of them
-//!   satisfies `X`, and a count by class lists the item under each, as
-//!   `line` lists a template (`counts.rs`). Left open: a frame that picks
-//!   none, or an item with none ([`Classed::Among`], the table's reason);
-//!   a frame the deriver could not read ([`Classed::FrameUnread`], the
-//!   frame's reason, never the table's). A quest invitation exists only
-//!   in a character's inventory, and none was on the owner's store to
-//!   confirm the quest side against.
+//!   item is each class that remains** (G2, V2; the owner: "The frame
+//!   picks among candidates, then any remaining match is true"). Of two
+//!   things with one name the frame picks: a gem frame the gem classes
+//!   ([`GEM_CLASSES`]), a quest frame [`QUEST_CLASS`], any other the rest.
+//!   Of one thing listed twice — a breachstone under Breachstones and Misc
+//!   Map Items — every candidate remains and the item is each
+//!   ([`Classed::All`]): `class:X` is true where any of them satisfies
+//!   `X`, and a count by class lists the item under each, as `line` lists
+//!   a template (`counts.rs`). A frame that picks none, or an item with
+//!   none, leaves the class open by the table's reason
+//!   ([`Classed::Among`]), and a frame not read by the frame's own
+//!   ([`Classed::FrameUnread`]).
 //! - **What the table cannot class is undecided with its reason** (C93,
 //!   C105), one [`ClassGap`] each, said once, where the table is read
-//!   (rule 8 of the crate): the base is not in the table (a graft, whose
-//!   class the export prints no name for); it is in the table under more than one class (`Energy
-//!   Blade`: the table lists each and never chooses); the item's realm
-//!   has no table (`poe2`); the item has no base. Each is
-//!   `undecided(class)`: its reason on the row, its kind tallied beneath a
-//!   count's `undecided` bucket, and its hint that a refresh will not help
-//!   and a reference update may. A base the deriver could not read leaves
-//!   the class open too, and that is the deriver's unread and not a second
-//!   one here ([`Classed::BaseUnread`]). Known absence never occurs — every
-//!   item has a class — so `-has:class` selects nothing, a count by class
-//!   has no `none` bucket, and a class term's failed route is its not.
-//! - **What stays open keeps its candidates** ([`Classed::Among`],
-//!   [`Classed::FrameUnread`]): `class:X` on such an item is undecided
-//!   only where a candidate satisfies `X` — a term false under every
-//!   candidate needs no choice and is false (C93: undecided is where the
-//!   truth cannot be established). The class itself stays not established:
-//!   `has:class` is open, `undecided(class)` lists the item, a count by
-//!   class keeps it undecided (`eval.rs`).
+//!   (rule 8 of the crate); a base the deriver could not read is the
+//!   deriver's unread and no second one here ([`Classed::BaseUnread`]).
+//!   Known absence never occurs — every item has a class — so `-has:class`
+//!   selects nothing, a count by class has no `none` bucket, and a class
+//!   term's failed route is its not.
+//! - **What stays open keeps its candidates** ([`Classed::candidates`]):
+//!   `class:X` on such an item is undecided only where a candidate
+//!   satisfies `X` — a term false under every candidate needs no choice
+//!   and is false (C93: undecided is where the truth cannot be
+//!   established). The class itself stays not established: `has:class` is
+//!   open, `undecided(class)` lists the item, a count by class keeps it
+//!   undecided (`eval.rs`).
 
 use std::collections::HashMap;
 use std::sync::LazyLock;
@@ -138,11 +102,10 @@ pub const BESTIARY_LINE: &str = "Right-click to add this to your bestiary.";
 /// clipboard of every beast fetched prints.
 pub const BEAST_CLASS: &str = "Stackable Currency";
 
-/// The classes a ruling gives a base where the export says otherwise, each
-/// a named departure and never a row of the table, which stays what the
-/// export states: the base, its class, the ruling. J20: Growing Wombgift's
-/// class is Wombgifts — the export files it under a class it prints no
-/// name for — so that the item is as any wombgift is.
+/// The classes a ruling gives a base where the export says otherwise, kept
+/// out of the table, which states the export alone. J20: Growing Wombgift
+/// is as any wombgift is; the export files it under a class it prints no
+/// name for.
 pub const RULED: [(&str, &str); 1] = [("Growing Wombgift", "Wombgifts")];
 
 /// Whether an item is a captured beast, by its bestiary line.
@@ -168,11 +131,9 @@ pub fn captured(item: &Item) -> Captured {
 }
 
 /// What left an item's class open, and nothing where the class is
-/// established: one status (the record's shape, two statuses for one
-/// thing) — a beast whose base could not be read has its class by its
-/// bestiary line, and that unread base leaves no class open. One maker
-/// (rule 10 of the crate): a class term's reasons, `undecided(class)` and a
-/// count's bucket read this.
+/// established, even if its base was unread (a beast by its line): the one
+/// maker (rule 10 of the crate) of a class term's reasons,
+/// `undecided(class)`'s and a count's bucket's.
 pub(crate) fn unread<'a>(
     item: BodyRef<'a>,
     class: &'a Classed,
@@ -186,11 +147,9 @@ pub(crate) fn unread<'a>(
 }
 
 /// What the reading of an item's class rests on that could not be read:
-/// the deriver's unread on the body, the base, the bestiary line, and the
-/// frame where the frame decides, and the table's own reason. The
-/// category's reasons are these too (`category.rs`), where an id is open
-/// while the class is established — a beast's colour by its unread name,
-/// `currency` on a stack of orbs whose bestiary line could not be read.
+/// the deriver's unread and the table's own reason. The category's reasons
+/// are these too (`category.rs`), an id being open at times where the
+/// class is established: a beast's colour by its unread name.
 pub(crate) fn rests_on<'a>(
     item: BodyRef<'a>,
     class: &'a Classed,
@@ -513,8 +472,6 @@ impl ClassTable {
                         )
                     };
                 };
-                // the frame picks among the candidates, and the item is each
-                // that remains (the module doc; the owner)
                 let gem = frame.eq_ignore_ascii_case("gem");
                 let quest = frame.eq_ignore_ascii_case("quest");
                 let picked: Vec<String> = candidates
@@ -555,13 +512,10 @@ impl ClassTable {
 pub enum Classed {
     /// The class of the item's base, as the game names it.
     Is(String),
-    /// One thing the table lists under several classes, the frame having
-    /// picked none out: the item is each of them (the module doc; the
-    /// owner) — a breachstone is Breachstones and Misc Map Items.
+    /// Several classes the frame leaves: the item is each of them.
     All(Vec<String>),
-    /// The base is listed under several classes, kept, and the table never
-    /// chooses: why, as the one unread that `undecided(class)` shows (the
-    /// module doc).
+    /// The base is listed under several classes, and no frame picks one:
+    /// why, as the one unread that `undecided(class)` shows.
     Among {
         candidates: Vec<String>,
         why: Unread,
@@ -569,17 +523,14 @@ pub enum Classed {
     /// The base was read and the table could not class it: why, as the
     /// one unread that `undecided(class)` shows.
     Open(Unread),
-    /// The base itself could not be read: the deriver's unread says so,
-    /// and this says nothing twice.
+    /// The base itself could not be read, by the deriver's unread.
     BaseUnread,
-    /// An invitation's base, whose frame decides (V2), and the frame
-    /// could not be read: the deriver's unread on `frameTypeId` says so.
-    /// The candidates are kept, as [`Classed::Among`] keeps them.
+    /// The frame decides (V2) and could not be read, by the deriver's
+    /// unread on `frameTypeId`.
     FrameUnread { candidates: Vec<String> },
-    /// The bestiary line, which tells a captured beast (J9), could not be
-    /// read: the deriver's unread on `descrText` says so. The item is a
-    /// beast or what its base says `otherwise`, and the candidates are
-    /// both readings' classes.
+    /// The bestiary line could not be read (J9), by the deriver's unread on
+    /// `descrText`: the item is a beast or what its base says `otherwise`,
+    /// and the candidates are both readings' classes.
     BestiaryUnread {
         candidates: Vec<String>,
         otherwise: Box<Classed>,
