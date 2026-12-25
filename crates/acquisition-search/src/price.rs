@@ -101,7 +101,7 @@
 //!   undecided with the cause and the stash list's hint, never the
 //!   absence a character's item has (C93, `eval.rs`).
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap};
 
 use acquisition_plan::listing::{
     Container, Effective, Frame, GameSide, Listing, ListingError, Obstacle, Visibility, resolve,
@@ -109,7 +109,7 @@ use acquisition_plan::listing::{
 use acquisition_plan::price::PriceTarget;
 use acquisition_plan::site::{self, Classes, Site, Stack, Undecided};
 use acquisition_store::corpus::LocationRow;
-use acquisition_store::{AnnotationRow, Annotations, PricingFrame, Store, UnreadableRow};
+use acquisition_store::{AnnotationRow, Annotations, Store, UnreadableRow};
 use serde::Serialize;
 
 pub use acquisition_plan::currency::CURRENCY_TABLE_VERSION;
@@ -321,17 +321,8 @@ pub(crate) fn stack_of<'a>(
     if stack.is_none() {
         return Stack::No;
     }
-    // the class's own names: an empty list, which no table answer gives,
-    // is no class either
-    let classes = match class {
-        Classed::Is(_) | Classed::All(_) => Classes::new(class.names()),
-        Classed::Among { .. }
-        | Classed::Open(_)
-        | Classed::BaseUnread
-        | Classed::FrameUnread { .. }
-        | Classed::BestiaryUnread { .. } => None,
-    };
-    classes.map_or(Stack::ClassOpen, Stack::Of)
+    // a class not established has no names, and an empty list is no class
+    Classes::new(class.names()).map_or(Stack::ClassOpen, Stack::Of)
 }
 
 /// What an item is priced as (C81), as the listing state answered.
@@ -979,6 +970,13 @@ pub(crate) fn join_blocks<'a>(
             .get(&(block.realm.to_owned(), block.id.to_owned()))
             .is_some_and(Option::is_none)
     };
+    // an item not in the stash has no listing state, wherever its block lies
+    let column = |block: &Block<'_>, live: &dyn Fn(Asked<'a>) -> Joined| {
+        Column::of(block.range.clone().map(|at| match asked(at) {
+            one if one.removed => Joined::removed(),
+            one => live(one),
+        }))
+    };
     let mut by_league: Vec<Vec<usize>> = vec![Vec::new(); leagues.len()];
     let mut open: Vec<usize> = Vec::new();
     for (b, block) in blocks.iter().enumerate() {
@@ -1093,27 +1091,12 @@ pub(crate) fn join_blocks<'a>(
                 split,
                 |s| &mut s.pricing_resolve,
                 || -> Result<(), SearchError> {
-                    let taker = Taker::of(&frame)?;
+                    let maker = Frame::of(&frame).map_err(listing_error)?;
                     for &b in batch {
                         let block = &blocks[b];
-                        if !taker.takes_at(block.realm, block.kind, block.league, block.id) {
-                            joining.rested[b] = None;
-                            open.push(b);
-                            continue;
-                        }
-                        let container = taker.maker.container(block.kind, block.id);
-                        put(
-                            b,
-                            Some(Column::of(block.range.clone().map(|at| {
-                                let asked = asked(at);
-                                // an item not in the stash has no listing state
-                                if asked.removed {
-                                    Joined::removed()
-                                } else {
-                                    taker.price(asked, &container)
-                                }
-                            }))),
-                        );
+                        let container = maker.container(block.kind, block.id);
+                        let column = column(block, &|one| priced(&maker, one, &container));
+                        put(b, Some(column));
                     }
                     Ok(())
                 },
@@ -1134,83 +1117,40 @@ pub(crate) fn join_blocks<'a>(
                     put(b, None);
                     continue;
                 }
-                put(
-                    b,
-                    Some(Column::of(block.range.clone().map(|at| {
-                        if asked(at).removed {
-                            Joined::removed()
-                        } else {
-                            Joined::uncovered()
-                        }
-                    }))),
-                );
+                put(b, Some(column(block, &|_| Joined::uncovered())));
             }
         },
     );
     Ok(joining)
 }
 
-/// One frame's listing state, the plan's maker over it with the tabs and
-/// characters it holds: what prices an item the frame takes.
-struct Taker<'a> {
-    frame: &'a PricingFrame,
-    maker: Frame<'a>,
-    tabs: HashSet<&'a str>,
-    characters: HashSet<&'a str>,
-}
-
-impl<'a> Taker<'a> {
-    fn of(frame: &'a PricingFrame) -> Result<Taker<'a>, SearchError> {
-        Ok(Taker {
-            maker: Frame::of(frame).map_err(listing_error)?,
-            tabs: frame.tabs.iter().map(|t| t.id.as_str()).collect(),
-            characters: frame.characters.iter().map(|c| c.id.as_str()).collect(),
-            frame,
-        })
-    }
-
-    /// Whether the frame's pricing read would list an item at the
-    /// location `kind` `id` of `realm` and `league`: its realm the
-    /// frame's, and a tab's league the frame's and the tab among the
-    /// frame's tabs, or the character among the frame's characters.
-    fn takes_at(&self, realm: &str, kind: &str, league: Option<&str>, id: &str) -> bool {
-        realm == self.frame.realm
-            && match kind {
-                "stash" => league == Some(self.frame.league.as_str()) && self.tabs.contains(id),
-                "character" => self.characters.contains(id),
-                _ => false,
-            }
-    }
-
-    /// A live item's price, its tab's `public` and what the item search
-    /// shows of it, asked of its id, its container's reading, its raw note
-    /// and its stack.
-    fn price(&self, asked: Asked<'_>, container: &Container) -> Joined {
-        let id: &str = &asked.id;
-        let judged = self
-            .maker
-            .item_in(id, container, asked.note, asked.note_unread);
-        let own = PriceTarget::Item { id: id.to_string() };
-        let visibility = container.visibility();
-        Joined {
-            price: Priced::read(
-                &own,
-                &judged.effective,
-                &judged.game,
-                visibility,
-                judged.manual_problem.as_deref(),
-            ),
-            public: TabPublic::Listed(visibility),
-            site: Sited::of(site::Facts::of(
-                self.maker.realm(),
-                &container.location,
-                container.parent_type.as_deref(),
-                &judged.game,
-                self.maker.table(),
-                asked.socketed,
-                asked.stack,
-            )),
-        }
+/// A live item's price, its tab's `public` and what the item search shows
+/// of it, asked of its id, its container's reading, its raw note and its
+/// stack.
+fn priced(maker: &Frame<'_>, asked: Asked<'_>, container: &Container) -> Joined {
+    let judged = maker.item_in(&asked.id, container, asked.note, asked.note_unread);
+    let own = PriceTarget::Item {
+        id: asked.id.to_string(),
+    };
+    let visibility = container.visibility();
+    Joined {
+        price: Priced::read(
+            &own,
+            &judged.effective,
+            &judged.game,
+            visibility,
+            judged.manual_problem.as_deref(),
+        ),
+        public: TabPublic::Listed(visibility),
+        site: Sited::of(site::Facts::of(
+            maker.realm(),
+            &container.location,
+            container.parent_type.as_deref(),
+            &judged.game,
+            maker.table(),
+            asked.socketed,
+            asked.stack,
+        )),
     }
 }
 
