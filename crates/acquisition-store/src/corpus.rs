@@ -32,8 +32,8 @@
 //!   and deliberate (the bullet on **All**, below).
 //! - **The header is what coverage is stated from**: every live location,
 //!   and the latest listing of each realm's characters and of each (realm,
-//!   league)'s tabs — the bases the snapshots cite (`stash_basis`,
-//!   `character_basis`), an empty listing included, since a location's own
+//!   league)'s tabs — the bases the snapshots cite (`listing_basis`),
+//!   an empty listing included, since a location's own
 //!   `listed_at` cannot say when a list that names nothing was seen, and a
 //!   substash's is its parent's fetch. A location is live with its parent
 //!   (C54): a substash whose tab a listing retired keeps its row for the
@@ -384,33 +384,6 @@ pub struct ItemAt {
 /// The items of one [`Store::read_corpus`], one row at a time.
 pub struct CorpusItems<'a> {
     rows: rusqlite::Rows<'a>,
-    /// What counts the rows, where the read is a whole one.
-    counted: Option<Counted<'a>>,
-}
-
-/// The whole read's rows, countable under its snapshot: the connection
-/// its transaction is on, the items' SQL and the realm it is bound to.
-struct Counted<'a> {
-    conn: &'a rusqlite::Connection,
-    sql: String,
-    realm: Option<&'a str>,
-}
-
-impl CorpusItems<'_> {
-    /// How many rows the read hands over in all, counted now under the
-    /// read's own snapshot, so a reader that will hold every row makes
-    /// room for them once. A reader that stops early, or refuses before
-    /// its first row, never asks and pays no count. Not named `count`:
-    /// on a reader of rows that is `Iterator::count`, which consumes them.
-    pub fn total(&self) -> Result<usize> {
-        let Some(Counted { conn, sql, realm }) = &self.counted else {
-            return Ok(0);
-        };
-        let rows: i64 = conn.query_row(&format!("SELECT count(*) FROM ({sql})"), [realm], |r| {
-            r.get(0)
-        })?;
-        Ok(usize::try_from(rows).unwrap_or(0))
-    }
 }
 
 impl Iterator for CorpusItems<'_> {
@@ -548,11 +521,7 @@ impl Located<'_> {
                 .character
                 .query(rusqlite::params![self.realm, at.realm, at.id])?,
         };
-        CorpusItems {
-            rows,
-            counted: None,
-        }
-        .collect()
+        CorpusItems { rows }.collect()
     }
 }
 
@@ -600,7 +569,7 @@ fn read_realms(tx: &rusqlite::Transaction) -> Result<Vec<String>> {
 }
 
 /// The realm and league of a listing live in its params and default as
-/// `stash_basis` and `character_basis` default them; the bare `fetched_at`
+/// `listing_basis` defaults them; the bare `fetched_at`
 /// is the row `MAX(id)` chose, which SQLite guarantees.
 fn read_listings(tx: &rusqlite::Transaction, realm: Option<&str>) -> Result<Vec<ListingSeen>> {
     let mut stmt = tx.prepare(
@@ -867,18 +836,14 @@ impl Store {
     /// read API, never its SQL.
     pub fn stash_listing(&self, realm: &str, league: &str) -> Result<Option<StashListing>> {
         let tx = self.conn.unchecked_transaction()?;
-        let seen = read_listings(&tx, Some(realm))?
-            .into_iter()
-            .find(|l| l.kind == "stash" && l.league.as_deref() == Some(league));
-        let listing = match seen {
-            Some(seen) => Some(StashListing {
-                fetched_at: seen.fetched_at,
-                tabs: crate::tabs_in(&tx, realm, league)?,
-            }),
-            None => None,
+        let Some(seen) = crate::snapshot::listing_basis(&tx, "stashes", realm, Some(league))?
+        else {
+            return Ok(None);
         };
-        tx.finish()?;
-        Ok(listing)
+        Ok(Some(StashListing {
+            fetched_at: seen.fetched_at,
+            tabs: crate::tabs_in(&tx, realm, league)?,
+        }))
     }
 
     /// A league's tabs, the coverage of its tabs and what the store holds
@@ -900,7 +865,6 @@ impl Store {
         let rows = crate::tabs_in(&tx, realm, league)?;
         let coverage = coverage_in(&tx, Some(realm), Some(league), true, now)?;
         let held = crate::leagues_held_in(&tx, realm)?;
-        tx.finish()?;
         Ok((rows, coverage, held))
     }
 
@@ -918,18 +882,13 @@ impl Store {
         now: i64,
     ) -> Result<crate::coverage::Coverage> {
         let tx = self.conn.unchecked_transaction()?;
-        let coverage = coverage_in(&tx, realm, league, tabs_only, now)?;
-        tx.finish()?;
-        Ok(coverage)
+        coverage_in(&tx, realm, league, tabs_only, now)
     }
 
     /// The revision of the facts as they stand: what a consumer holding a
     /// corpus compares before every answer (C98).
     pub fn revision(&self) -> Result<Revision> {
-        let tx = self.conn.unchecked_transaction()?;
-        let revision = read_revision(&tx)?;
-        tx.finish()?;
-        Ok(revision)
+        read_revision(&self.conn.unchecked_transaction()?)
     }
 
     /// Read every live item of the scope under one snapshot: `read` is
@@ -959,21 +918,11 @@ impl Store {
         };
         let tx = self.conn.unchecked_transaction()?;
         let header = self.header(&tx, realm, membership)?;
-        let out = {
-            let sql = items_sql(membership, "");
-            let mut stmt = tx.prepare(&sql)?;
-            let mut items = CorpusItems {
-                rows: stmt.query([realm])?,
-                counted: Some(Counted {
-                    conn: &tx,
-                    sql: sql.clone(),
-                    realm,
-                }),
-            };
-            read(&header, &mut items)?
+        let mut stmt = tx.prepare(&items_sql(membership, ""))?;
+        let mut items = CorpusItems {
+            rows: stmt.query([realm])?,
         };
-        tx.finish()?;
-        Ok(out)
+        read(&header, &mut items)
     }
 
     /// What the file holds under `id`, in every realm, under one snapshot:
@@ -1024,7 +973,6 @@ impl Store {
                 }),
             },
         };
-        tx.finish()?;
         Ok(ItemRead {
             revision,
             account_uuid,
@@ -1077,16 +1025,12 @@ impl Store {
         let tx = self.conn.unchecked_transaction()?;
         let header = self.header(&tx, realm, Membership::Live)?;
         let holdings = read_holdings(&tx, realm)?;
-        let out = {
-            let mut located = Located {
-                realm,
-                tab: tx.prepare(&items_sql(Membership::Live, AT_TAB))?,
-                character: tx.prepare(&items_sql(Membership::Live, AT_CHARACTER))?,
-            };
-            read(&header, &holdings, &mut located)?
+        let mut located = Located {
+            realm,
+            tab: tx.prepare(&items_sql(Membership::Live, AT_TAB))?,
+            character: tx.prepare(&items_sql(Membership::Live, AT_CHARACTER))?,
         };
-        tx.finish()?;
-        Ok(out)
+        read(&header, &holdings, &mut located)
     }
 }
 

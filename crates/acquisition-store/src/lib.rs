@@ -1097,7 +1097,7 @@ pub(crate) fn league_listings_in(
             .map(|realm| {
                 Ok(RealmListings {
                     realm: realm.to_string(),
-                    characters_fetched_at: snapshot::character_basis(tx, realm)?
+                    characters_fetched_at: snapshot::listing_basis(tx, "characters", realm, None)?
                         .map(|listing| listing.fetched_at),
                     held: leagues_held_in(tx, realm)?,
                 })

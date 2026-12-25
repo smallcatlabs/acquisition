@@ -2768,7 +2768,7 @@ impl Corpus {
                 Err(refused) => return Ok(Err(refused)),
             };
             let index = locations(header);
-            let mut items = Vec::with_capacity(rows.total()?);
+            let mut items = Vec::new();
             let mut passed_over = 0usize;
             let mut items_at: HashMap<Coordinate, i64> = HashMap::new();
             for row in rows {

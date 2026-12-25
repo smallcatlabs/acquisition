@@ -82,10 +82,7 @@ fn tab(id: &str) -> Value {
 fn read_all(s: &Store, realm: RealmScope<'_>) -> (CorpusHeader, Vec<CorpusItem>) {
     let whole = s
         .read_corpus(realm, |header, items| {
-            // the count a reader makes room by is the rows handed over
-            let total = items.total()?;
             let rows = items.collect::<Result<Vec<_>>>()?;
-            assert_eq!(total, rows.len(), "the read's count of its rows");
             Ok((header.clone(), rows))
         })
         .unwrap();
@@ -249,10 +246,7 @@ fn all_hands_over_the_removed_with_when_each_left_and_live_is_unchanged() {
 
     let (header, items) = s
         .read_corpus_of(RealmScope::All, Membership::All, |header, items| {
-            // the removed are counted with the live
-            let total = items.total()?;
             let rows = items.collect::<Result<Vec<_>>>()?;
-            assert_eq!(total, rows.len(), "the read's count of its rows");
             Ok((header.clone(), rows))
         })
         .unwrap();

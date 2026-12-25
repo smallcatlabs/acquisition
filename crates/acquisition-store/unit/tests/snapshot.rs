@@ -29,7 +29,7 @@ fn item(id: &str) -> Value {
 /// field unread.
 #[test]
 fn body_strings_read_each_field_by_its_json_type_and_never_descend() {
-    let read = |text: &str| body_strings::<2>(Some(text));
+    let read = |text: &str| body_strings(Some(text));
     assert_eq!(
         read(r#"["~price 5 chaos","Stash1"]"#),
         [
@@ -70,7 +70,7 @@ fn body_strings_read_each_field_by_its_json_type_and_never_descend() {
     ] {
         assert_eq!(read(broken), [(None, true), (None, true)], "{broken:?}");
     }
-    assert_eq!(body_strings::<2>(None), [(None, false), (None, false)]);
+    assert_eq!(body_strings(None), [(None, false), (None, false)]);
 }
 
 /// The reference for the note columns (facts v10): the pricing read's
@@ -102,7 +102,7 @@ pub(crate) fn read_items_extracting(
     stmt.query_map([realm, league], |r| {
         let fields: Option<String> = r.get(10)?;
         let [(note, note_unread), (inventory_id, inventory_id_unread)] =
-            body_strings::<2>(fields.as_deref());
+            body_strings(fields.as_deref());
         Ok(ItemSnapshot {
             id: r.get(0)?,
             location_kind: r.get(1)?,

@@ -28,6 +28,7 @@ use anyhow::{Context, Result, bail};
 use rusqlite::OptionalExtension;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use serde_json::value::RawValue;
 
 use crate::annotations::{AnnotationList, AnnotationRow, Annotations, UnreadableRow};
 use crate::{Store, TAB_ORDER_KEYS};
@@ -350,8 +351,8 @@ impl Store {
         let tx = self.conn.unchecked_transaction()?;
         let (account_uuid, account_name) = self.account_identity(&tx)?;
         check_pairing(annotations, &account_uuid)?;
-        let stash_listing = stash_basis(&tx, realm, league)?;
-        let character_listing = character_basis(&tx, realm)?;
+        let stash_listing = listing_basis(&tx, "stashes", realm, Some(league))?;
+        let character_listing = listing_basis(&tx, "characters", realm, None)?;
         let tabs = read_tabs(&tx, realm, league)?;
         let characters = read_characters(&tx, realm, league)?;
         let league_listings = crate::league_listings_in(&tx, &[realm])?;
@@ -394,10 +395,7 @@ impl Store {
         annotations: &Annotations,
     ) -> Result<PricingSnapshot> {
         let tx = self.conn.unchecked_transaction()?;
-        let (account_uuid, account_name) = self.account_identity(&tx)?;
-        check_pairing(annotations, &account_uuid)?;
-        let stash_listing = stash_basis(&tx, realm, league)?;
-        let character_listing = character_basis(&tx, realm)?;
+        let head = self.frame_head(&tx, realm, league, annotations)?;
         let tabs = read_tabs(&tx, realm, league)?;
         let characters = read_characters(&tx, realm, league)?;
         let items = read_items(&tx, realm, league)?;
@@ -407,14 +405,14 @@ impl Store {
             unreadable: unreadable_buyouts,
         } = annotations.list(None, Some(BUYOUT_KIND))?;
         Ok(PricingSnapshot {
-            account_uuid,
-            account_name,
-            realm: realm.into(),
-            league: league.into(),
+            account_uuid: head.account_uuid,
+            account_name: head.account_name,
+            realm: head.realm,
+            league: head.league,
             taken_at: crate::now(),
-            stash_listing,
+            stash_listing: head.stash_listing,
             tabs,
-            character_listing,
+            character_listing: head.character_listing,
             characters,
             items,
             buyouts,
@@ -434,10 +432,7 @@ impl Store {
         annotations: &Annotations,
     ) -> Result<PricingFrame> {
         let tx = self.conn.unchecked_transaction()?;
-        let (account_uuid, account_name) = self.account_identity(&tx)?;
-        check_pairing(annotations, &account_uuid)?;
-        let stash_listing = stash_basis(&tx, realm, league)?;
-        let character_listing = character_basis(&tx, realm)?;
+        let head = self.frame_head(&tx, realm, league, annotations)?;
         let tabs = read_pricing_tabs(&tx, realm, league)?;
         let characters = read_characters(&tx, realm, league)?;
         tx.finish()?;
@@ -446,17 +441,12 @@ impl Store {
             unreadable: unreadable_buyouts,
         } = annotations.list(None, Some(BUYOUT_KIND))?;
         Ok(PricingFrame {
-            account_uuid,
-            account_name,
-            realm: realm.into(),
-            league: league.into(),
             taken_at: crate::now(),
-            stash_listing,
             tabs,
-            character_listing,
             characters,
             buyouts,
             unreadable_buyouts,
+            ..head
         })
     }
 
@@ -473,11 +463,22 @@ impl Store {
         annotations: &Annotations,
     ) -> Result<PricingFrame> {
         let tx = self.conn.unchecked_transaction()?;
-        let (account_uuid, account_name) = self.account_identity(&tx)?;
+        self.frame_head(&tx, realm, league, annotations)
+    }
+
+    /// [`Store::pricing_frame_head`] inside the transaction its caller
+    /// reads the rest under.
+    fn frame_head(
+        &self,
+        tx: &rusqlite::Transaction,
+        realm: &str,
+        league: &str,
+        annotations: &Annotations,
+    ) -> Result<PricingFrame> {
+        let (account_uuid, account_name) = self.account_identity(tx)?;
         check_pairing(annotations, &account_uuid)?;
-        let stash_listing = stash_basis(&tx, realm, league)?;
-        let character_listing = character_basis(&tx, realm)?;
-        tx.finish()?;
+        let stash_listing = listing_basis(tx, "stashes", realm, Some(league))?;
+        let character_listing = listing_basis(tx, "characters", realm, None)?;
         Ok(PricingFrame {
             account_uuid,
             account_name,
@@ -532,7 +533,6 @@ impl Store {
         for &id in characters {
             people.extend(characters_where(&tx, realm, league, Some(id))?);
         }
-        tx.finish()?;
         frame.tabs = read;
         frame.characters = people;
         Ok(())
@@ -576,7 +576,6 @@ impl Store {
                 );
             }
         }
-        tx.finish()?;
         Ok(())
     }
 
@@ -626,49 +625,32 @@ fn check_pairing(annotations: &Annotations, account_uuid: &str) -> Result<()> {
     }
 }
 
-fn basis_row(r: &rusqlite::Row) -> rusqlite::Result<ListingBasis> {
-    Ok(ListingBasis {
-        response_id: r.get(0)?,
-        fetched_at: r.get(1)?,
-    })
-}
-
-/// The realm and league of a listing live in its params; omitted, they
-/// defaulted to pc / "Standard" at record time (`Endpoint::from_job`), so
-/// the match here defaults the same way — which is also how pre-realm
-/// rows keep answering for pc.
-fn stash_basis(
+/// The latest successful listing of `endpoint` (`stashes` or `characters`)
+/// in a realm, and of a league where one is named; the character list is
+/// per realm. A listing's realm and league live in its params; omitted,
+/// they defaulted to pc / "Standard" at record time
+/// (`Endpoint::from_job`), so the match here defaults the same way, which
+/// is also how pre-realm rows keep answering for pc.
+pub(crate) fn listing_basis(
     tx: &rusqlite::Transaction,
+    endpoint: &str,
     realm: &str,
-    league: &str,
+    league: Option<&str>,
 ) -> Result<Option<ListingBasis>> {
     Ok(tx
         .query_row(
             "SELECT id, fetched_at FROM responses
-              WHERE endpoint = 'stashes' AND status BETWEEN 200 AND 299
-                AND COALESCE(json_extract(params, '$.realm'), 'pc') = ?1
-                AND COALESCE(json_extract(params, '$.league'), 'Standard') = ?2
+              WHERE endpoint = ?1 AND status BETWEEN 200 AND 299
+                AND COALESCE(json_extract(params, '$.realm'), 'pc') = ?2
+                AND (?3 IS NULL OR COALESCE(json_extract(params, '$.league'), 'Standard') = ?3)
               ORDER BY id DESC LIMIT 1",
-            [realm, league],
-            basis_row,
-        )
-        .optional()?)
-}
-
-/// The character list is per realm: the latest listing response, the
-/// one the rows are stamped to.
-pub(crate) fn character_basis(
-    tx: &rusqlite::Transaction,
-    realm: &str,
-) -> Result<Option<ListingBasis>> {
-    Ok(tx
-        .query_row(
-            "SELECT id, fetched_at FROM responses
-              WHERE endpoint = 'characters' AND status BETWEEN 200 AND 299
-                AND COALESCE(json_extract(params, '$.realm'), 'pc') = ?1
-              ORDER BY id DESC LIMIT 1",
-            [realm],
-            basis_row,
+            rusqlite::params![endpoint, realm, league],
+            |r| {
+                Ok(ListingBasis {
+                    response_id: r.get(0)?,
+                    fetched_at: r.get(1)?,
+                })
+            },
         )
         .optional()?)
 }
@@ -746,22 +728,7 @@ fn tabs_with<T>(
         "SELECT {TAB_COLUMNS}{also}
            FROM tabs t WHERE t.realm = ?1 AND t.league = ?2 AND t.removed_at IS NULL ORDER BY {TAB_ORDER_KEYS}"
     ))?;
-    let rows = stmt.query_map([realm, league], |r| {
-        Ok((
-            (
-                r.get(0)?,
-                r.get(1)?,
-                r.get(2)?,
-                r.get(3)?,
-                r.get(4)?,
-                r.get(5)?,
-                r.get(6)?,
-                r.get(7)?,
-                r.get(8)?,
-            ),
-            after(r)?,
-        ))
-    })?;
+    let rows = stmt.query_map([realm, league], |r| Ok((r.try_into()?, after(r)?)))?;
     let rows: Vec<(RawTab, T)> = crate::corpus::sized(rows)?;
     rows.into_iter()
         .map(|(raw, also)| Ok((pricing_tab(raw, realm, league)?, also)))
@@ -781,22 +748,7 @@ fn pricing_tab_of(
             "SELECT {TAB_COLUMNS}
                FROM tabs t WHERE t.realm = ?1 AND t.league = ?2 AND t.id = ?3 AND t.removed_at IS NULL"
         ))?
-        .query_row(
-            [realm, league, id],
-            |r| {
-                Ok((
-                    r.get(0)?,
-                    r.get(1)?,
-                    r.get(2)?,
-                    r.get(3)?,
-                    r.get(4)?,
-                    r.get(5)?,
-                    r.get(6)?,
-                    r.get(7)?,
-                    r.get(8)?,
-                ))
-            },
-        )
+        .query_row([realm, league, id], |r| r.try_into())
         .optional()?;
     raw.map(|raw| pricing_tab(raw, realm, league)).transpose()
 }
@@ -921,9 +873,7 @@ fn characters_where(
         Option<String>,
         Option<String>,
     );
-    // one character is found by its key: an `OR` on the id is a scan of
-    // every character, which a frame narrowed a character at a time paid
-    // once each
+    // found by its key: an `OR` on the id would scan every character
     let only = if id.is_some() {
         "c.id = ?3"
     } else {
@@ -937,18 +887,7 @@ fn characters_where(
               WHERE {only} AND c.realm = ?1 AND c.removed_at IS NULL AND (c.league = ?2 OR c.league IS NULL)
               ORDER BY c.league, c.level DESC, c.name"
         ))?;
-        let rows = stmt.query_map(rusqlite::params![realm, league, id], |r| {
-            Ok((
-                r.get(0)?,
-                r.get(1)?,
-                r.get(2)?,
-                r.get(3)?,
-                r.get(4)?,
-                r.get(5)?,
-                r.get(6)?,
-                r.get(7)?,
-            ))
-        })?;
+        let rows = stmt.query_map(rusqlite::params![realm, league, id], |r| r.try_into())?;
         crate::corpus::sized(rows)?
     };
     rows.into_iter()
@@ -977,114 +916,34 @@ fn characters_where(
         .collect()
 }
 
-/// The string fields of a body as one multi-path `json_extract` hands them
-/// over: a JSON array of the values, their JSON types kept — a string
-/// quoted, an object an object, an absent path or a JSON `null` a `null`
-/// (SQLite's single-path extract flattens an object to its text, which
-/// would read as a note). A string is read, `null` is none
-/// — as the search's deriver reads a body — and anything else is unread
-/// at that field alone, never a failed read (C47). The array is read by
-/// a scanner that never descends into a value: a decoder would refuse
-/// the whole array for one field nested past its depth, and the field
-/// beside it — a valid note — would read as absent. A text this is not
-/// an array of `n` values reads as `n` unread
-/// fields.
-fn body_strings<const N: usize>(extracted: Option<&str>) -> [(Option<String>, bool); N] {
-    let unread = || std::array::from_fn(|_| (None, true));
+/// The two string fields of a body as one multi-path `json_extract` hands
+/// them over: a JSON array of the values with their types kept, an absent
+/// path a `null`. A string is read, `null` is none and anything else is
+/// unread at that field alone, never a failed read (C47). Each value is
+/// split off raw, since a decoder refuses the whole array for one field
+/// nested past its depth and would lose the note beside it. A text that is
+/// no such array reads as two unread fields.
+fn body_strings(extracted: Option<&str>) -> [(Option<String>, bool); 2] {
     let Some(text) = extracted else {
-        return std::array::from_fn(|_| (None, false));
+        return [(None, false), (None, false)];
     };
-    let mut out: Vec<(Option<String>, bool)> = Vec::with_capacity(N);
-    let bytes = text.as_bytes();
-    let mut at = match bytes.first() {
-        Some(b'[') => 1,
-        _ => return unread(),
+    let field = |value: &RawValue| match value.get() {
+        "null" => Ok((None, false)),
+        string if string.starts_with('"') => Ok((Some(serde_json::from_str(string)?), false)),
+        _ => Ok((None, true)),
     };
-    loop {
-        while bytes.get(at).is_some_and(u8::is_ascii_whitespace) {
-            at += 1;
-        }
-        let Some(&first) = bytes.get(at) else {
-            return unread();
-        };
-        let end = match first {
-            // a string token: to its closing quote, escapes skipped, and
-            // decoded on its own — flat, so no depth is in question
-            b'"' => {
-                let mut i = at + 1;
-                loop {
-                    match bytes.get(i) {
-                        Some(b'\\') => i += 2,
-                        Some(b'"') => break,
-                        Some(_) => i += 1,
-                        None => return unread(),
-                    }
-                }
-                match serde_json::from_str::<String>(&text[at..=i]) {
-                    Ok(value) => out.push((Some(value), false)),
-                    Err(_) => return unread(),
-                }
-                i + 1
-            }
-            _ => {
-                // anything else: skipped to the end of the value by
-                // counting brackets outside strings, and null is none
-                let mut i = at;
-                let mut depth = 0i64;
-                let mut in_string = false;
-                loop {
-                    let Some(&b) = bytes.get(i) else {
-                        return unread();
-                    };
-                    if in_string {
-                        match b {
-                            b'\\' => i += 1,
-                            b'"' => in_string = false,
-                            _ => {}
-                        }
-                    } else {
-                        match b {
-                            b'"' => in_string = true,
-                            b'[' | b'{' => depth += 1,
-                            b']' | b'}' if depth > 0 => depth -= 1,
-                            b',' | b']' if depth == 0 => break,
-                            _ => {}
-                        }
-                    }
-                    i += 1;
-                }
-                let value = text[at..i].trim();
-                out.push(if value == "null" {
-                    (None, false)
-                } else {
-                    (None, true)
-                });
-                i
-            }
-        };
-        at = end;
-        while bytes.get(at).is_some_and(u8::is_ascii_whitespace) {
-            at += 1;
-        }
-        match bytes.get(at) {
-            Some(b',') => at += 1,
-            Some(b']') if out.len() == N && at + 1 == bytes.len() => break,
-            _ => return unread(),
-        }
-    }
-    match out.try_into() {
-        Ok(fields) => fields,
-        Err(_) => unread(),
-    }
+    let read = || -> serde_json::Result<_> {
+        let [first, second]: [&RawValue; 2] = serde_json::from_str(text)?;
+        Ok([field(first)?, field(second)?])
+    };
+    read().unwrap_or([(None, true), (None, true)])
 }
 
 /// The SQL that hands [`body_strings`] a body's two fields, over the body
 /// text `json` names (a column, or a parameter): one multi-path extract,
-/// so each body is parsed once (measured: two extracts, one two-path
-/// extract and a type check beside an extract cost 80, 80 and 100 ms over
-/// 21,311 bodies). A text that is not JSON, which no ingest writes, is
-/// handed over as a text that is no array, and reads as both fields
-/// unread, never a failed read (C47).
+/// so each body is parsed once. A text that is not JSON, which no ingest
+/// writes, is handed over as a text that is no array, and reads as both
+/// fields unread, never a failed read (C47).
 pub(crate) fn body_fields_sql(json: &str) -> String {
     format!(
         "CASE WHEN json_valid({json}, 6) THEN json_extract({json}, '$.note', '$.inventoryId') \
@@ -1151,8 +1010,7 @@ pub(crate) fn body_fields_read_sql(alias: &str) -> String {
 impl BodyFields {
     /// The fields from [`body_fields_sql`]'s extract: the one maker.
     pub(crate) fn of_extract(extracted: Option<&str>) -> BodyFields {
-        let [(note, note_unread), (inventory_id, inventory_id_unread)] =
-            body_strings::<2>(extracted);
+        let [(note, note_unread), (inventory_id, inventory_id_unread)] = body_strings(extracted);
         BodyFields {
             note,
             note_unread,
