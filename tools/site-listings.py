@@ -58,6 +58,7 @@ commits it, and no code reads it.
 """
 
 import argparse
+import collections
 import html
 import json
 import pathlib
@@ -155,7 +156,6 @@ def parse_exchange_row(rid, chunk, source, problems):
 def parse_row(rid, chunk, source, problems):
     heads = [squash(h) for h in HEADER_LINE.findall(chunk)]
     lab = LABEL.search(chunk)
-    label = None
     if lab is None:
         label = "none"
     else:
@@ -215,23 +215,20 @@ def exchange_items(path):
         # A panel ends where the other rendered panel begins.
         end = min([m for m in markers if m > start], default=len(text))
         groups = {}
-        order = []
         cur = None
         for m in GROUP_OR_ENTRY.finditer(text, start, end):
             if m.group(1):
                 cur = squash(m.group(1))
-                if cur not in groups:
-                    groups[cur] = []
-                    order.append(cur)
+                groups.setdefault(cur, [])
             elif cur is not None:
                 groups[cur].append({"id": m.group(2), "name": squash(m.group(3))})
-        expanded = sum(1 for g in order if groups[g])
+        expanded = sum(1 for items in groups.values() if items)
         if best is None or expanded > best[0]:
-            best = (expanded, marker.strip("<>"), order, groups)
+            best = (expanded, marker.strip("<>"), groups)
     if best is None:
         sys.exit("no exchange panel in the page")
-    expanded, panel, order, groups = best
-    ids = {e["id"] for g in order for e in groups[g]}
+    expanded, panel, groups = best
+    ids = {e["id"] for items in groups.values() for e in items}
     return {
         "about": "The bulk exchange's item groups as the trade site renders them in its "
         "'Items I Want' / 'Items I Have' panels, read from a page the owner saved "
@@ -243,9 +240,9 @@ def exchange_items(path):
         "source": pathlib.Path(path).name,
         "panel": panel,
         "groups_expanded": expanded,
-        "unexpanded": [g for g in order if not groups[g]],
+        "unexpanded": [g for g, items in groups.items() if not items],
         "entries": len(ids),
-        "groups": [{"group": g, "items": groups[g]} for g in order if groups[g]],
+        "groups": [{"group": g, "items": items} for g, items in groups.items() if items],
     }
 
 
@@ -309,9 +306,6 @@ def main():
         if showing and int(showing.group(1).replace(",", "")) != n:
             problems.append(f"{f.name}: says {showing.group(1)} results, holds {n} rows")
 
-    labels = {}
-    for r in table.values():
-        labels[r["label"]] = labels.get(r["label"], 0) + 1
     out = {
         "about": "The trade site's seller-account search, one account and league, saved as "
         "rendered DOM in parts (a search shows at most 100 rows) and normalized by "
@@ -322,7 +316,7 @@ def main():
         "shared_between_parts": shared,
         "unique": len(table),
         "unique_ids": len({k[0] for k in table}),
-        "by_label": dict(sorted(labels.items())),
+        "by_label": dict(sorted(collections.Counter(r["label"] for r in table.values()).items())),
         "rows": sorted(table.values(), key=lambda r: (r["id"], r["label"] == "exchange", r["offer"] or 0)),
     }
     json.dump(out, sys.stdout, indent=1, ensure_ascii=False)
