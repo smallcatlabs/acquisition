@@ -32,14 +32,13 @@
 //!   so the cost is the limit's, never the table's.
 //! - **The value listing** ([`values`], the finder's "Add a column") lists
 //!   what a column can be added by, by the same words: the number fields
-//!   first, each catalogue row the form renders as a number box by its
-//!   label, under `filter`, then the stats in the order above. An entry is
+//!   first, under `filter`, then the stats in the order above. An entry is
 //!   listed exactly where [`value_of`] answers a value for it: the value
 //!   the translation compares for a bounded filter on that entry alone, of
 //!   any kind, held once made (two asks at once may each make it, and
 //!   agree: the translation is a pure function of the build's tables). A
-//!   line's value (`show.rs`, `trade_value`) is made by the same function, keeping its
-//!   own rule: a sum over the stat's lines, whose slot the line reads. No
+//!   line's value (`show.rs`, `trade_value`) is made by the same function,
+//!   keeping its own rule: a sum over the stat's lines, whose slot the line reads. No
 //!   shape decides what is listed. Only the entries the words match are put
 //!   to it; the first `limit` with a value are listed and the rest with one
 //!   counted. An entry is found again by its id alone ([`value_entry`]):

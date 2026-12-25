@@ -13,14 +13,9 @@
 //!   site's vocabulary (`search/trade-query/data/stats-2026-11-17.json`,
 //!   its sha256 pinned in the script), pinned by `tests/trade_stats.rs`.
 //!   It is *convention* under C106 — the site's own words for its ids.
-//! - **A row is an id, the categories that carry it, and its texts.** The
-//!   id is keyed without its category because its texts are the same
-//!   under every category that carries it: measured at generation (the
-//!   counts are the file's header), and the script stops where it is not,
-//!   so the shape cannot hide a capture that breaks it. An id may carry
-//!   several texts — a map's own wording beside the atlas's `your Maps` —
-//!   and the row keeps them all in the capture's order; which one a
-//!   clause matches is the translation's, never this table's.
+//! - **A row is an id, the categories that carry it, and its texts**: the
+//!   texts are the same under every category, which the script checks.
+//!   Which of several a clause matches is the translation's.
 //! - **The loader's own checks**: the version is the capture's date
 //!   ([`STAT_TABLE_VERSION`]), a source named, every id once and an id
 //!   ([`is_id`]: what every id of the capture is), every row under at

@@ -4,67 +4,41 @@
 //!
 //! # As built
 //!
-//! - **One maker of a clause's text: the catalogue's row** ([`catalogue`]).
-//!   A clause's `lands` is filled as the catalogue's header states — a
-//!   text through the printer's quoting, a number as the printer writes
-//!   it, in one pass from the left so that what fills one placeholder is
-//!   never read for another; a term holding a placeholder the clause lacks
-//!   dropped, `true()` where the clause fills none, a key absent and one
-//!   sent null alike; every bound made by one maker, `{bounds}`, as a
-//!   person types it (`ilvl>=60`) — and the filled
-//!   text is parsed and bound alone, so that no clause can
-//!   reach into another's and a text the binder refuses (an option no
-//!   closed set holds) is that clause unsupported by its name, with the
-//!   binder's words (`query.unknown`), never an error of the whole.
-//! - **A value read under its prefixes** (a row's `prefixes`): the row's
-//!   one term written for the value and again with each prefix before
-//!   it, one term of alternatives — a Base naming a map's tier, which the
-//!   site reads under the map's blighted and blight-ravaged names too
-//!   (T47, `query.type.map`); a Base that already begins with one is read
-//!   as written, by `query.type`.
+//! - **One maker of a clause's text: the catalogue's row** ([`catalogue`],
+//!   whose header says how `lands` is filled; `fill`). The filled text is
+//!   parsed and bound alone, so that no clause can reach into another's
+//!   and a text the binder refuses (an option no closed set holds) is that
+//!   clause unsupported by its name, with the binder's words
+//!   (`query.unknown`), never an error of the whole.
+//! - **A value read under its prefixes** (a row's `prefixes`) is one term
+//!   of alternatives: a Base naming a map's tier, which the site reads
+//!   under the map's blighted and blight-ravaged names too (T47,
+//!   `query.type.map`).
 //! - **A site object is read where it stands** (`read`): each level names
-//!   the keys it reads — a filter's value by its row's `shape`, a filter
-//!   group, a stat group and its value, a stat filter and its value, the
-//!   weight in a weighted sum alone — and the site's `disabled` is read
-//!   before anything else of the clause, which it marks disabled whatever
-//!   else it carries. Any other key, or a value that is no object, makes
-//!   unsupported, by name, the clause it could change: a filter, every
-//!   filter of its group and the group, a stat group whole, the envelope's
-//!   own key. What the translation does not read it never drops unsaid.
+//!   the keys it reads, and the site's `disabled` is read before anything
+//!   else of the clause, which it marks disabled whatever else it carries.
+//!   Any other key, or a value that is no object, makes unsupported, by
+//!   name, the clause it could change: a filter, every filter of its group
+//!   and the group, a stat group whole, the envelope's own key. What the
+//!   translation does not read it never drops unsaid.
 //! - **A minimum above its maximum matches nothing** (`query.inverted`):
 //!   the site answers such a pair with no results (T35), so the clause it
 //!   bounds — a filter, a stat filter, a count's or a weighted sum's own
 //!   value — is `false()`, exact (ambiguous on a filter whose maximum is
-//!   a 0 its row does not read, below), its note naming the pair: text the
+//!   a 0 its row does not read), its note naming the pair: text the
 //!   reader accepts, which no item meets and none leaves undecided, a
 //!   hidden number included. A stat filter's presence stands beside it,
 //!   so `if` is the stat absent and `not` every item, each as the clause
 //!   matching nothing makes it; a group matching nothing is `false()`
 //!   whatever its filters, which it names and which write no node
 //!   (`Own::Emptied`). `inverted` is the one test of a pair.
-//! - **A group is composed here from its filters' texts**, whole or not at
-//!   all, `and` excepted (C113): an unsupported filter of any other group
-//!   puts the group and every filter of it in the remainder. Every node a
-//!   group composes is bound alone, as a clause's text is: one the binder
-//!   refuses is the group unsupported with the binder's words, never an
-//!   error of the whole. `and` and
-//!   `if` leave each filter a term of the query; `not` is `-(a or b …)`,
-//!   `-a` for one; `count` is `holds(a, b …)` with the group's bounds, and
-//!   with none `true()` for each filter (t37); a weighted sum is
-//!   `sum(w1*V1, w2*V2 …)`, each filter's value at its weight, a weight
-//!   left blank 1 (T52), against the group's bounds as sent (C99, C215),
-//!   one of its stats present beside it where the bound admits zero, as
-//!   beside a filter's own (`weighted`) — so a line two of its filters
-//!   select counts in each, as the site counts it (T46, T49, T52) — and
-//!   with none `(P1 or P2 …)`, one of its stats present (t38). Which
-//!   weights refuse the group is `weights`' doc, and the order a weighted
-//!   group is decided in is stated once, at `Translator::group`. `if` is,
-//!   per stat, not the stat's
-//!   presence or the stat with its bounds — `(-line(T) or line(T b))`,
-//!   `(-has:pseudo.X or pseudo.X>=v)` — and `true()` for a stat with none,
-//!   the site's own no-op; the presence is landed only for these two
-//!   groups. The group
-//!   rows' notes state each shape; this is its one maker.
+//! - **A group is composed here from its filters' texts** (`compose`; the
+//!   group rows' notes state each shape), whole or not at all, `and`
+//!   excepted (C113): an unsupported filter of any other group puts the
+//!   group and every filter of it in the remainder. Every node a group
+//!   composes is bound alone, as a clause's text is. A weighted sum counts
+//!   a line two of its filters select in each, as the site does (T46, T49,
+//!   T52); `weights` says which weights refuse the group.
 //! - **A stat's line** is the site's text for its id (`stats.rs`), with
 //!   its `(Local)` suffix dropped, and each of its forms (`forms.rs`), one
 //!   group's alternatives, each read by the deriver's own scan of a
@@ -74,61 +48,42 @@
 //!   show `at 50% value` where its text writes 25 — and a bound compares
 //!   the site's own `#`, never the digit (t30, t31). A text two ids share
 //!   once its digits are `#` is the text two ids share
-//!   (`stat.text.collision`). The row's `lands` is that line under the
-//!   category's source or flag.
-//! - **A stat filter with no bound is the stat's presence**: a line's is
-//!   the line over every form, a pseudo's `has:pseudo.X` — the site shows
-//!   no pseudo for a total of nothing, which the search reads as lacked
-//!   (C94).
-//! - **A stat filter has a value and a presence, made once** (`stat`):
-//!   its presence is the above; its value is what a bound on it compares
-//!   — a total's computed value, or a line's sum (`stat_value`) — and
-//!   every reader of a stat's number takes it from there: the plain
-//!   bound, the weighted sum, and `show`'s value of a line, which asks
-//!   the translation (`show.rs`, `trade_value`).
-//! - **A bound is a sum** (`stat.text.bounds`): over the line of the text
-//!   and its plural forms, less the same over its forms below nothing,
-//!   `sum(L.slot)` or `sum(L.slot, -1*R.slot)`, compared as the site's
-//!   `min` and `max` say, the slot the text's own `#` — `avg` on a ranged
-//!   pair of them or on a text of exactly two, the first pair's mean on a
-//!   text of two `# to #` (`stat_value`), the first of several — and
-//!   none where the text has no `#`, which is presence alone and drops the
-//!   bound. Beside a maximum the line `L` itself, conjoined, since a sum
-//!   of nothing is zero and meets it where the site's stat of nothing
-//!   meets none — by the bound's side, so an edit of its number keeps the
-//!   meaning — and beside a minimum at or below zero, which its number
-//!   decides: a person editing such a minimum above zero leaves a guard
-//!   that no longer changes the answer, and one editing a minimum down to
-//!   zero must add it. A form below nothing is summed against the text
-//!   (`stat_value`) where the text leaves one number open and the form
-//!   that same one (`Shown::sums`), and the bound's guard is then the line
-//!   of the text, its plurals and those forms, so a line of either word
-//!   guards it; one turned in words no capture shows the site summing so,
-//!   `reduced` and `increased` alone (`forms::captured`), labels the bound
-//!   `stat.text.opposite`. A form no sum can hold — numberless, another
-//!   wording, or below nothing where the text leaves several numbers open
-//!   or the form hides its one — labels the bound `stat.text.forms`, a refused one
-//!   the clause `stat.text.refused`, bounded or not, and another wording
-//!   the game data gives the clause `stat.text.wording`, bounded or not:
-//!   the line matches it, and that the site files it under the id is the
-//!   generator's reading, which no capture shows. A wording the captures
-//!   show is a row of the hand table, exact.
+//!   (`stat.text.collision`).
+//! - **A stat filter has a value and a presence, made once** (`stat`). Its
+//!   presence, which is all of one with no bound, is the line over every
+//!   form, or `has:pseudo.X` — the site shows no pseudo for a total of
+//!   nothing, which the search reads as lacked (C94). Its value is what a
+//!   bound on it compares — a total's computed value, or a line's sum
+//!   (`stat_value`) — and every reader of a stat's number takes it from
+//!   there: the plain bound, the weighted sum, and `show`'s value of a
+//!   line, which asks the translation (`show.rs`, `trade_value`).
+//! - **A bound on a line stands beside the line** where a sum of nothing,
+//!   which is zero, would meet it and the site's stat of nothing meets
+//!   none: beside a maximum, whatever its number, so an edit of the number
+//!   keeps the meaning, and beside a minimum at or below zero, which a
+//!   person editing a minimum down to zero must add. The line is the
+//!   text's, its plurals' and that of the forms its sum takes
+//!   (`Shown::sums`).
+//! - **A form is labelled by what no capture shows of it**: under a bound,
+//!   one summed below nothing in words other than `reduced` and
+//!   `increased` (`stat.text.opposite`) and one no sum can hold
+//!   (`stat.text.forms`); bounded or not, a refused one
+//!   (`stat.text.refused`) and another wording the game data gives the
+//!   clause (`stat.text.wording`): the line matches it, and that the site
+//!   files it under the id is the generator's reading. A wording the
+//!   captures show is a row of the hand table, exact.
 //! - **Statuses are read where the clause is read.** A filter's status is
-//!   its category's row (five: exact, ambiguous, unsupported,
-//!   listing-only, disabled), worsened by each line rule that applies to its
-//!   text (a `(Local)` suffix, a text two ids share, several `#`, a form
-//!   no sum holds under a bound, one below nothing in words no capture
-//!   shows under a bound, a refused form) and, in a `not`, by an
-//!   eldritch form's text — a `not` with a value excludes the bound's
-//!   meeting, as the site does (t24): the site lets some items carrying
-//!   that form through a `not` on its id, a fact of the captures
-//!   (`search/pseudo-stats/README.md`, round four) the oracle meets
-//!   (`tests/trade_oracle.rs`), so the exclusion is ambiguous, never
-//!   exact. A group's is its row's. The site's `disabled` is `disabled`
-//!   whatever the row says. A stat id the site lists with two texts in one
-//!   category is unsupported. What no sitting has asked — which number a
-//!   many-numbered template compares, and each row whose note leaves it to
-//!   one — is ambiguous until one has.
+//!   its category's row, worsened by each line rule that applies to its
+//!   text and, in a `not`, by an eldritch form's text — a `not` with a
+//!   value excludes the bound's meeting, as the site does (t24): the site
+//!   lets some items carrying that form through a `not` on its id, a fact
+//!   of the captures (`search/pseudo-stats/README.md`, round four) the
+//!   oracle meets (`tests/trade_oracle.rs`), so the exclusion is
+//!   ambiguous, never exact. A group's is its row's. The site's `disabled`
+//!   is `disabled` whatever the row says. A stat id the site lists with
+//!   two texts in one category is unsupported. What no sitting has asked —
+//!   which number a many-numbered template compares, and each row whose
+//!   note leaves it to one — is ambiguous until one has.
 //! - **Every number the site sends is held to the search's rule for a
 //!   number** (`exact::reads`): one outside it is the clause unsupported,
 //!   never rounded. A bound is written as the site sent it, so every
@@ -137,38 +92,14 @@
 //!   number the pasted search's JSON decodes to, and every rule here is
 //!   held to that number as it is printed (`serde_json`), never to the
 //!   literal pasted: a whole number stays the digits sent, and a fraction
-//!   with more digits than a float holds is the float it rounds to, so a
-//!   weight written `1.00000000000000001` is the weight 1
-//!   (`tests/trade-translate.toml`, the case of a weight past four
-//!   decimals).
+//!   with more digits than a float holds is the float it rounds to.
 //! - **A field the site's filter reads past a lack** (`lacked =
 //!   "meets_maximum"` on its row): with a maximum and no minimum, an item
 //!   lacking the field meets the clause, `(F<=max or -has:F)` — no
 //!   requirement meets any maximum (u061).
-//! - **A `max` of 0 read as the site reads it on its filter** (its row's
-//!   `max_zero`, [`MaxZero`], read before the bounds are read at all;
-//!   T38, T43, T50, T51): `no_bound`, the Sockets filter's, drops it, so `min`
-//!   2 with `max` 0 is `>=2` and never a range that runs backwards, and
-//!   the clause's report says so ([`MAX_ZERO`]); the site sends body
-//!   armour with six sockets under `max` 0 (zb14, zc02, #185).
-//!   `maximum_alone`, Quality's, keeps it and leaves a `min` beside it
-//!   out, which the report says ([`MAX_ZERO_ALONE`]): under `min` 20 with
-//!   `max` 0 each item the site fetched shows no quality (zf01), and an
-//!   item with none meets that maximum (T50, zh01), where any other
-//!   maximum is compared as written. `unlinked`,
-//!   Link Groups', is no two sockets linked ([`MAX_ZERO_UNLINKED`]): the
-//!   `max` dropped from the row's text and `UNLINKED` beside it, so a
-//!   `min` above one runs backwards (zf05) and a group of one socket,
-//!   abyssal or not, meets it (zg02, zh04, zh08; T51). Where the `max`
-//!   stands alone the clause is ambiguous and carries its other reading,
-//!   `UNLINKED_OTHER`: whether an item with no socket meets it no
-//!   capture shows ([`MAX_ZERO_UNLINKED_OPEN`]). A socket filter's keys
-//!   are the socket words' (`sockets::SOCKET_WORDS`), `a` the abyssal
-//!   count; `d`, a resonator's, is a key no row reads.
-//! - **A `max` of 0 no row reads** (any other filter): compared as
-//!   written, and the clause ambiguous by its row ([`MAX_ZERO_UNREAD`]):
-//!   the site reads each filter asked its own way, where an inverted pair
-//!   with no 0 in it finds nothing (zg01, zg03; T43, #309).
+//! - **A `max` of 0 is read as its row reads it** (`max_zero`,
+//!   [`MaxZero`]), before the bounds are read at all; one no row reads is
+//!   compared as written, and the clause ambiguous ([`MAX_ZERO_UNREAD`]).
 //! - **The text is the product.** The clauses' nodes are the conjuncts of
 //!   the query in the report's order — the URL's league, then the query
 //!   object's `status`, `term`, `name`, `type`, its filters in the
@@ -182,38 +113,19 @@
 //!   `tests/trade_oracle.rs` fails on a row new or gone: the row leaves
 //!   or joins in the same commit, and the catalogue row's `note` and
 //!   `says` follow it.
-//! - **The guard** (every clause that runs owns one term path inside its
-//!   group, a tautology its own, and every path is a clause's) is
-//!   checked on every translation before it is returned (`guard`): each
-//!   running clause owns one path of the tree (`tree::nodes`), none
-//!   twice, a `not`'s or a `count`'s filter strictly under its group's;
-//!   every path of the tree lies under a clause's; and the clauses that
-//!   own none are exactly those the tree cannot give one — an `and` or
-//!   an `if` group, a `count` with no bound (each filter its own `true()`),
-//!   a weighted sum with no bound whose one stat is its presence alone,
-//!   and a group with no filter the site leaves enabled, which write no
-//!   node of their own, and a bounded weighted sum's filters, conditions
-//!   inside `sum( … )`, which take no path. A query
-//!   that is one clause owns the root, written `""`.
-//! - **An ambiguous clause's other reading** (C119): its row's `other`,
-//!   or a `max` of 0's that its row reads (`unlinked`), filled as `lands`
-//!   is, `{term}` the text of the node it stands in
-//!   for, once the clause stands in the query (`readings`). It applies
-//!   where the clause has every property of the shape it was asked for,
-//!   the review checklist's rule: that node a conjunct of the query whole,
-//!   the clause's own, never one inside a `not`, a count, an `if` or a
-//!   weighted sum; `{forms}` a minimum alone on a filter of an `and`
-//!   group, every form no sum holds the opposite word, their line under
-//!   the category's source — the forms below nothing the value does not
-//!   sum (`Shown::sums`), never one it sums; and `{inside}` and
-//!   `{outside}` a bound on a row landing one `.q20`
-//!   field's bounds alone, the band of whole figures within one of it on
-//!   an item whose figure the q20 rule converts (`band`): the defences at
-//!   20 % quality, whose figure and the site's differ by one at most
-//!   (S26, #47). A
-//!   reading with a placeholder its clause leaves unfilled, or on a
-//!   clause that states nothing, is none, never a reading equal to the
-//!   clause. What it changes is the answer's to count (`answer.rs`).
+//! - **Every clause that runs owns one term path**, or is one the tree
+//!   cannot give a path (`Own`), checked before a translation is returned
+//!   (`guard`). A query that is one clause owns the root, written `""`.
+//! - **An ambiguous clause's other reading** (C119): its row's `other`, or
+//!   a `max` of 0's (`unlinked`), filled once the clause stands in the
+//!   query (`readings`), and only where its node is a conjunct of the
+//!   query whole, never one inside a `not`, a count, an `if` or a weighted
+//!   sum. `{forms}` is a minimum alone on a filter of an `and` group whose
+//!   forms no sum holds are every one the opposite word; `{inside}` and
+//!   `{outside}` are `band`'s. A reading with a placeholder its clause
+//!   leaves unfilled, or on a clause that states nothing, is none, never a
+//!   reading equal to the clause. What it changes is the answer's to count
+//!   (`answer.rs`).
 //! - **Fidelity** is the worst status among the clauses with a stash
 //!   meaning — `exact`, `ambiguous`, or `partial` when the remainder, the
 //!   unsupported clauses, is not empty; listing-only and disabled clauses
@@ -311,16 +223,19 @@ pub const INVERTED: &str = "query.inverted";
 const MAP_BASE: &str = "query.type.map";
 
 /// What the report says of a clause whose `max` of 0 its row reads as no
-/// bound (the module doc).
+/// bound: the Sockets filter's, where body armour with six sockets is sent
+/// under a `max` of 0 (T43, zb14, zc02, #185).
 pub const MAX_ZERO: &str =
     "a maximum of 0 is no bound, as the site reads it on this filter: no maximum is compared";
 
 /// What the report says of a clause whose `max` of 0 its row reads as
-/// leaving a `min` beside it out (the module doc), where one was there.
+/// leaving a `min` beside it out, where one was there: Quality's, where an
+/// item with no quality meets the maximum (T50, zf01, zh01).
 pub const MAX_ZERO_ALONE: &str = "a maximum of 0 leaves the minimum beside it out, as the site reads it on this filter: the maximum alone is compared";
 
 /// What the report says of a clause whose `max` of 0 its row reads as no
-/// two sockets linked (the module doc).
+/// two sockets linked: Link Groups', which a group of one socket, abyssal
+/// or not, meets (T51, zg02, zh04, zh08).
 pub const MAX_ZERO_UNLINKED: &str = "a maximum of 0 is no two sockets linked, as the site reads it on this filter: an item whose largest link group is one socket meets it";
 
 /// What the report says beside [`MAX_ZERO_UNLINKED`] where the `max` of 0
@@ -338,7 +253,7 @@ const UNLINKED: &str = "links<=1";
 const UNLINKED_OTHER: &str = "(({term}) or -has:links)";
 
 /// What the report says of a clause with a `max` of 0 on a filter whose
-/// row gives no reading of it (the module doc): compared as written, and
+/// row gives no reading of it: compared as written, and
 /// ambiguous, since the site reads such a maximum its own way on each
 /// filter asked (T38, T43; #309).
 pub const MAX_ZERO_UNREAD: &str = "a maximum of 0 is compared as written; the site reads a maximum of 0 its own way on each filter asked, and how it reads this one is not known";
@@ -2844,7 +2759,10 @@ fn weighted(
     Ok(Ok(Node::All(vec![guard, compare])))
 }
 
-/// C113's guard over a translation (the module doc).
+/// C113's guard over a translation: each running clause owns one path of
+/// the tree (`tree::nodes`), none twice, a `not`'s or a `count`'s filter
+/// strictly under its group's; every path lies under a clause's; and the
+/// clauses that own none are those the tree cannot give one ([`Own`]).
 fn guard(root: &Node, clauses: &[Clause], own: &[Own]) -> Result<(), String> {
     let paths: Vec<String> = tree::nodes(root).into_iter().map(|p| p.path).collect();
     let known: HashSet<&str> = paths.iter().map(String::as_str).collect();

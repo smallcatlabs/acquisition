@@ -30,16 +30,11 @@
 //!   text does (a digit standing for a `#`), no form twice, no row the
 //!   game's forms already give, every refusal a listed text under a rule
 //!   the table has.
-//! - **A rule is applied to the text the translation writes** — the site's,
-//!   its ` (Local)` dropped — where the export joins it nowhere; the forms
-//!   no rule makes are looked up by that text too. The opposite words
-//!   apply to a text with a `#` the site leaves open, every combination of
-//!   them where it has several; an elision where its `drop` stands, a `+`
-//!   before a `#` spelling, its first letter then a capital.
-//! - **Two texts are told apart as the deriver tells two templates** —
-//!   [`key`]: the template of the text with its numbers as `#`, a sign
-//!   before a `#` dropped, case aside — so a form is the line a body would
-//!   derive, and `-# to X`, the game's spelling of a negative, is `# to X`.
+//! - **A rule applies to a text the export joins nowhere** (`made`), the
+//!   site's text with its ` (Local)` dropped.
+//! - **Two texts are compared by [`key`]**, so a form is the line a body
+//!   would derive, and `-# to X`, the game's spelling of a negative, is
+//!   `# to X`.
 //! - **A form that is a listed text is refused by name**: every such form,
 //!   whatever made it, is a `[[refused]]` row, and every such row one of
 //!   them, which `tests/trade_forms.rs` holds over the whole vocabulary. A
