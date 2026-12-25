@@ -22,7 +22,7 @@ use rmcp::model::{ServerCapabilities, ServerConfig};
 use rmcp::{ErrorData, ServerHandler, tool, tool_handler, tool_router};
 use serde_json::{Value, json};
 
-use crate::describe::{Described, Entry, OWN_SECTIONS, own_listed, own_sections};
+use crate::describe::{Described, OWN_LISTED, OWN_SECTIONS, own_sections};
 use crate::params::*;
 use crate::told::{CALLED, Called, Spoken, Told, answer, failed, settled, told, unread};
 
@@ -207,21 +207,20 @@ impl AcqMcp {
         answer(|| {
             let p = p.parse()?;
             let names = p.names.unwrap_or_default();
-            let sections = own_sections();
+            let named = |word: &str| names.iter().any(|n| n.eq_ignore_ascii_case(word));
+            let mut sections = own_sections();
             // an own section answers to its name, and each of its entries to
             // its own, as the language's entries do (C97: every word an entry
             // is named by can be asked for alone)
-            let asked = |n: &str, section: usize, entry: &Entry| {
-                n.eq_ignore_ascii_case(OWN_SECTIONS[section]) || n.eq_ignore_ascii_case(entry.name)
-            };
-            let own_name = |n: &str| {
-                OWN_SECTIONS.iter().any(|o| o.eq_ignore_ascii_case(n))
-                    || sections
-                        .iter()
-                        .flatten()
-                        .any(|e| e.name.eq_ignore_ascii_case(n))
-            };
-            let language: Vec<String> = names.iter().filter(|n| !own_name(n)).cloned().collect();
+            let own: Vec<&str> = OWN_SECTIONS
+                .into_iter()
+                .chain(sections.iter().flatten().map(|e| e.name))
+                .collect();
+            let language: Vec<String> = names
+                .iter()
+                .filter(|n| !own.iter().any(|o| o.eq_ignore_ascii_case(n)))
+                .cloned()
+                .collect();
             // the whole, or the language's names alone: an own name asked
             // alone is never the whole language
             let language = if names.is_empty() || !language.is_empty() {
@@ -231,17 +230,12 @@ impl AcqMcp {
                         SearchError::Language(e)
                             if e.kind == acquisition_search::error::ErrorKind::UnknownName =>
                         {
-                            let own: Vec<&str> = OWN_SECTIONS
-                                .iter()
-                                .copied()
-                                .chain(sections.iter().flatten().map(|e| e.name))
-                                .collect();
                             e.message.push_str(&format!(", {}", own.join(", ")));
                         }
                         // a pattern reads the language alone: this tool's
                         // own sections are read by name
                         SearchError::Scope { message, .. } => {
-                            message.push_str(&format!("; {} are read by name alone", own_listed()))
+                            message.push_str(&format!("; {OWN_LISTED} are read by name alone"))
                         }
                         _ => {}
                     }
@@ -253,30 +247,22 @@ impl AcqMcp {
             };
             // nothing named is the index, each own entry at the search
             // crate's one line beside the language's; `all` every one whole
-            let all = names
-                .iter()
-                .any(|n| n.eq_ignore_ascii_case(acquisition_search::describe::ALL));
-            let mut chosen = sections.into_iter().enumerate().map(|(section, entries)| {
-                let kept: Vec<Entry> = entries
-                    .into_iter()
-                    .filter(|e| {
-                        all || names.is_empty() || names.iter().any(|n| asked(n, section, e))
-                    })
-                    .map(|e| match names.is_empty() {
-                        true => Entry {
-                            what: acquisition_search::describe::one_line(&e.what).to_string(),
-                            ..e
-                        },
-                        false => e,
-                    })
-                    .collect();
-                (!kept.is_empty()).then_some(kept)
-            });
+            let all = names.is_empty() || named(acquisition_search::describe::ALL);
+            for (section, entries) in OWN_SECTIONS.into_iter().zip(&mut sections) {
+                entries.retain(|e| all || named(section) || named(e.name));
+                if names.is_empty() {
+                    for entry in entries {
+                        entry.what =
+                            acquisition_search::describe::one_line(&entry.what).to_string();
+                    }
+                }
+            }
+            let [pricing, daemon, store] = sections;
             Ok(Described {
                 language,
-                pricing: chosen.next().flatten(),
-                daemon: chosen.next().flatten(),
-                store: chosen.next().flatten(),
+                pricing,
+                daemon,
+                store,
             })
         })
     }

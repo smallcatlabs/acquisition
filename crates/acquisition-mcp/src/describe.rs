@@ -83,13 +83,8 @@ const STORE: [(&str, &str); 7] = [
 /// are not the search's (C1: the search links no plan).
 pub(crate) const OWN_SECTIONS: [&str; 3] = ["pricing", "daemon", "store"];
 
-/// The own sections as words: `pricing, daemon and store`.
-pub(crate) fn own_listed() -> String {
-    match OWN_SECTIONS.split_last() {
-        Some((last, rest)) => format!("{} and {last}", rest.join(", ")),
-        None => String::new(),
-    }
-}
+/// [`OWN_SECTIONS`] as words.
+pub(crate) const OWN_LISTED: &str = "pricing, daemon and store";
 
 /// The own sections' entries, in [`OWN_SECTIONS`]' order.
 pub(crate) fn own_sections() -> [Vec<Entry>; 3] {
@@ -130,10 +125,10 @@ pub(crate) struct Entry {
 pub(crate) struct Described {
     #[serde(flatten, skip_serializing_if = "Option::is_none")]
     pub(crate) language: Option<acquisition_search::describe::Describe>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) pricing: Option<Vec<Entry>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) daemon: Option<Vec<Entry>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) store: Option<Vec<Entry>>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) pricing: Vec<Entry>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) daemon: Vec<Entry>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) store: Vec<Entry>,
 }

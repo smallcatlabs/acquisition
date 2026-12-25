@@ -184,7 +184,7 @@ pub(crate) fn describe_names_doc() -> String {
 answer, trade, {}), an entry (league, ages), a category's id; all, everything. \
 \"~resist\": the language's entries whose name or definition matches, whole if ten or fewer, \
 else their lines.",
-        crate::describe::own_listed()
+        crate::describe::OWN_LISTED
     )
 }
 
