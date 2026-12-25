@@ -33,11 +33,9 @@
 //! - **Place is never read from a body (C103).** [`Facts`] is handed in
 //!   and handed back; a body's own `league` or `realm` is ignored.
 //! - **Displayed strings** (`shown`): a row break is `\n` whatever the
-//!   body wrote (`\r\n` on 406 lines of the census's store copy), and
-//!   markup is reduced to what the player sees — `[Tag|Display]` and
-//!   `[Display]` (S4), and `<style>{Display}`, nested, which a divination
-//!   card's reward text carries (821 tags on that copy, each followed by
-//!   its brace).
+//!   body wrote, and markup is reduced to what the player sees —
+//!   `[Tag|Display]` and `[Display]` (S4), and `<style>{Display}`, nested,
+//!   which a divination card's reward text carries.
 //! - **Lines (C90).** Every top-level array whose key ends in `Mods` is a
 //!   source of lines, its word the key without the suffix (`explicit`,
 //!   `enchant`, `crucible`, …), so an array GGG adds is read the day it
@@ -70,9 +68,7 @@
 //!   template another displays, which sits in no one place. A row that
 //!   displays nothing is no name. Two rows of one mod displaying one
 //!   template leave that row's numbers unread, every slot of it on each of
-//!   them, said here: a number named by that row would be either's. None is
-//!   on the census's copy, and none among the trade site's 1,984 texts of
-//!   several rows.
+//!   them, said here: a number named by that row would be either's.
 //! - **A number the search does not read** — more whole digits or decimals
 //!   than any game displays (`exact.rs`, the rule and its measurement) —
 //!   is an unread slot of its line, said here, once, so that no arithmetic
@@ -161,8 +157,7 @@
 //!   ([`Part::Sockets`]: every count is open by it, in the unit of one
 //!   socket); the array itself not being one is the collection unread.
 //!   `attr` is the socket's attribute, which the colour determines, and is
-//!   not read (on the census's copy the two agree on every one of 9,687
-//!   sockets); a poe2 socket's `type` (`gem`, `rune`) is kept as given and
+//!   not read; a poe2 socket's `type` (`gem`, `rune`) is kept as given and
 //!   shown, and nothing asks it.
 //!
 //! Not read yet: the other property-shaped arrays —
@@ -231,19 +226,12 @@ pub struct Item {
     /// The `Level` requirement, as a number; absent on an item with none.
     pub reqlevel: Option<i64>,
     pub note: Option<String>,
-    /// GGG's `descrText`, the help line beneath the item, as given: what a
-    /// captured beast is known by (`class.rs`, J1). Never a displayed
-    /// string a phrase is tested against, and not printed with the item:
-    /// the stored body has it. Read from [`Item::texts`].
+    /// GGG's `descrText`, from [`Item::texts`]: what a captured beast is
+    /// known by (`class.rs`, J1).
     #[serde(skip)]
     pub descr: Option<String>,
-    /// Every top-level key of the body ending in `Text` that holds a
-    /// string or strings, by GGG's key, under the normalisation every
-    /// displayed string gets: strings are one, a row break between two
-    /// (as GGG's page joins `flavourText`). A unique's flavour, a gem's
-    /// description, the help line. None is searched, and none is printed
-    /// with the item; the panel draws them (`panel.rs`). A value that is
-    /// neither is unread under its key.
+    /// Every top-level key ending in `Text`, by GGG's key (the module doc):
+    /// drawn by the panel, never searched.
     #[serde(skip)]
     pub texts: std::collections::BTreeMap<String, String>,
     /// The row GGG's `monsterLevel` is displayed as, `Monster Level: 83`,
@@ -255,10 +243,8 @@ pub struct Item {
     /// unidentified item carries. Not searched, and not printed.
     #[serde(skip)]
     pub unidentified_tier: Option<i64>,
-    /// GGG's `icon`, the URL of the item's art on GGG's CDN, as given: the
-    /// one maker of it, which `show` prints, a rows view asked for
-    /// `fields: ["icon"]` copies, and one asked for `item` carries inside
-    /// the item (C140, item art is the browser's).
+    /// GGG's `icon`, the art's URL as given (C140, item art is the
+    /// browser's).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub icon: Option<String>,
     /// Every yes the body says: a top-level boolean that is true, and the
@@ -519,8 +505,7 @@ pub enum Shown<'a> {
 }
 
 /// Every yes an item's body is known to say: the top-level booleans and
-/// the keys of `influences`, as GGG spells them, as the census of
-/// 2026-09-13 met them (22,721 items), and `vaal`, the mark GGG gives a
+/// the keys of `influences`, as GGG spells them, and `vaal`, the mark GGG gives a
 /// vaal gem as `hybrid.isVaalGem`, lifted as the others are, and
 /// `doubleCorrupted`, which 3.30 added (N55). The language's `is:`
 /// words (`bind`), and the keys whose value must be a boolean to be
@@ -873,9 +858,7 @@ impl Item {
         None
     }
 
-    /// The `Level` requirement's number (the module doc): one row, one
-    /// value, a whole number of at most ten whole digits; any other shape
-    /// is unread under `reqlevel`.
+    /// The `Level` requirement's number (the module doc).
     fn read_reqlevel(&mut self) -> Option<i64> {
         let levels: Vec<&Property> = self
             .requirements
