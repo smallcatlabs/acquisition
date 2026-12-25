@@ -567,7 +567,7 @@ def sleeper(w, answers, status_default=None):
     """A daemon that only sleeps, and the stand-in's plan beside it."""
     child = subprocess.Popen([sys.executable, "-I", "-c", "import time; time.sleep(120)"])
     plan = {"pid": child.pid, "answers": answers, "status_default": dict(
-        {"running": True, "pid": child.pid, "max_sends": 9}, **(status_default or {}))}
+        {"running": True, "pid": child.pid, "rails": {"max_sends": 9}}, **(status_default or {}))}
     (pathlib.Path(w) / "plan.json").write_text(json.dumps(plan), encoding="utf-8")
     return child
 
@@ -596,13 +596,13 @@ def driver_cases():
         ("a verb that sent twice ends the run",
          {"answers": {0: [{"method": "GET", "counts": [1, 1]}, {"method": "GET", "counts": [2, 2]}]}}, 1, "should have sent"),
         ("another daemon answering ends the run before the next verb",
-         {"status": {"1": {"running": True, "pid": 1, "max_sends": 9}}}, 1, "no longer the one"),
+         {"status": {"1": {"running": True, "pid": 1, "rails": {"max_sends": 9}}}}, 1, "no longer the one"),
         ("a status that cannot be had ends the run",
          {"status": {"1": None}}, 1, "no longer the one"),
         ("a status answered late ends the run before the next verb",
          {"status_sleep": {"1": 2.2}}, 1, "would start"),
         ("a daemon without the rails sends nothing",
-         {"status_default": {"max_sends": None}}, 0, "does not report this run's ceiling"),
+         {"status_default": {"rails": {"max_sends": None}}}, 0, "does not report this run's ceiling"),
         ("a failed answer on another route ends the run",
          {"answers": {0: [{"method": "GET", "route": "profile", "status": 500}, {"method": "GET", "counts": [1, 1]}]}},
          1, "on profile was answered 500"),
@@ -740,7 +740,7 @@ def selftest(quiet=False, quick=False):
                     answers[k] = v
                 plan = {"pid": child.pid, "answers": answers, "status": change.get("status", {}),
                         "status_sleep": change.get("status_sleep", {}),
-                        "status_default": dict({"running": True, "pid": child.pid, "max_sends": 9},
+                        "status_default": dict({"running": True, "pid": child.pid, "rails": {"max_sends": 9}},
                                                **change.get("status_default", {}))}
                 (w / "plan.json").write_text(json.dumps(plan), encoding="utf-8")
                 return child
@@ -795,7 +795,7 @@ def selftest(quiet=False, quick=False):
                 child = subprocess.Popen([sys.executable, "-I", "-c", "import time; time.sleep(120)"])
                 children.append(child)
                 (w / "plan.json").write_text(json.dumps({"pid": child.pid, "answers": clean, "status_default": {
-                    "running": True, "pid": child.pid, "max_sends": 9}}), encoding="utf-8")
+                    "running": True, "pid": child.pid, "rails": {"max_sends": 9}}}), encoding="utf-8")
                 return child
             try:
                 drive(events, [sys.executable, "-I", __file__, "_fake"], lambda label: [VERBS[label]], start,
@@ -825,20 +825,6 @@ class Stop(Exception):
     def __init__(self, code, words):
         super().__init__(words)
         self.code, self.words = code, words
-
-
-def find(obj, key):
-    """The first value under `key` anywhere in a JSON document, or None."""
-    if isinstance(obj, dict):
-        if key in obj:
-            return obj[key]
-        obj = list(obj.values())
-    if isinstance(obj, list):
-        for v in obj:
-            got = find(v, key)
-            if got is not None:
-                return got
-    return None
 
 
 def status(acq, env):
@@ -965,7 +951,7 @@ def body(ev, acq, argv, daemon, env, run_dir, journal, ceiling, origin, after_st
     else:
         raise Stop(1, f"*** the daemon this run started is not the one that answers; see {run_dir}/acqd.txt. Nothing was sent.")
     got = status(acq, env)
-    if find(got, "max_sends") != ceiling:
+    if ((got or {}).get("rails") or {}).get("max_sends") != ceiling:
         raise Stop(1, "*** the daemon does not report this run's ceiling; nothing was sent.")
     with open(run_dir / "driver.tsv", "w", encoding="utf-8") as log, open(run_dir / "acq-stderr.txt", "w", encoding="utf-8") as errs:
         if after_start:
