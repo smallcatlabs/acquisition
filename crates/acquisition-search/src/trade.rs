@@ -72,6 +72,7 @@ use base64::Engine as _;
 use serde::Serialize;
 use serde_json::{Map, Value as Json};
 
+use crate::derive::json_kind;
 use crate::error::{ErrorKind, LanguageError};
 
 pub mod catalogue;
@@ -477,15 +478,4 @@ fn poe2(what: &str) -> LanguageError {
     trade(format!(
         "{what}: the import is inbound for PoE1 only; PoE2's trade data is parked (decisions/trade.md)"
     ))
-}
-
-fn json_kind(value: &Json) -> &'static str {
-    match value {
-        Json::Null => "null",
-        Json::Bool(_) => "a boolean",
-        Json::Number(_) => "a number",
-        Json::String(_) => "a string",
-        Json::Array(_) => "an array",
-        Json::Object(_) => "an object",
-    }
 }

@@ -183,7 +183,7 @@ use crate::tree::Number;
 
 /// One item's ingest facts, as the store's read hands them over (C103): a
 /// plain struct this crate owns, so the deriver names no store type.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Facts {
     pub id: String,
     pub realm: String,
@@ -209,7 +209,7 @@ pub struct Facts {
 
 /// The item as the search sees it. Every `Option` is present or *known*
 /// absent only while [`Item::unread_in`] says its part was readable.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct Item {
     pub facts: Facts,
     /// The header (the module doc): GGG's `name`, `typeLine`
@@ -572,29 +572,7 @@ const NOT_LINES: [&str; 1] = ["ultimatumMods"];
 pub fn derive(facts: Facts, body: &str) -> Item {
     let mut item = Item {
         facts,
-        name: None,
-        typeline: None,
-        base: None,
-        rarity: None,
-        frame: None,
-        ilvl: None,
-        item_level: None,
-        stack: None,
-        reqlevel: None,
-        note: None,
-        descr: None,
-        texts: Default::default(),
-        monster_level: None,
-        unidentified_tier: None,
-        icon: None,
-        flags: Vec::new(),
-        properties: Vec::new(),
-        requirements: Vec::new(),
-        requires: None,
-        lines: Vec::new(),
-        sockets: None,
-        cell: None,
-        unread: Vec::new(),
+        ..Item::default()
     };
     let body = match serde_json::from_str::<Value>(body) {
         Ok(Value::Object(body)) => body,
@@ -677,21 +655,14 @@ pub fn derive(facts: Facts, body: &str) -> Item {
                     item.flags.sort();
                     item.flags.dedup();
                 }
-                Some(other) => {
-                    let problem =
-                        format!("`hybrid.isVaalGem` is {}, not yes or no", json_kind(other));
-                    item.unread(Part::Field("hybrid.isVaalGem".to_string()), problem);
-                }
+                Some(other) => item.misfield("hybrid.isVaalGem", other, "yes or no"),
             }
             item.read_properties(hybrid, "properties", "hybrid.properties");
             if let Some(lines) = hybrid.get("explicitMods") {
                 sources.push(("hybrid", "hybrid.explicitMods".to_string(), lines));
             }
         }
-        Some(other) => {
-            let problem = format!("`hybrid` is {}, not an object", json_kind(other));
-            item.unread(Part::Field("hybrid".to_string()), problem);
-        }
+        Some(other) => item.misfield("hybrid", other, "an object"),
     }
     // by source word, so the order never depends on how the body was held
     sources.sort_by_key(|(source, _, _)| *source);
@@ -744,6 +715,14 @@ impl Item {
 
     fn unread(&mut self, part: Part, problem: impl Into<String>) {
         self.unread.push(Unread::new(part, problem));
+    }
+
+    /// The value under the body's `key`, which is not the kind wanted of it.
+    fn misfield(&mut self, key: &str, value: &Value, wanted: &str) {
+        self.unread(
+            Part::Field(key.to_string()),
+            format!("`{key}` is {}, not {wanted}", json_kind(value)),
+        );
     }
 
     /// Something unread of the occurrence about to be kept.
@@ -849,8 +828,7 @@ impl Item {
                     shown(&strings.join("\n"))
                 }
                 other => {
-                    let problem = format!("`{key}` is {}, not a string", json_kind(other));
-                    self.unread(Part::Field(key.clone()), problem);
+                    self.misfield(key, other, "a string");
                     continue;
                 }
             };
@@ -867,10 +845,7 @@ impl Item {
             Some(Value::String(s)) if s.is_empty() => None,
             Some(Value::String(s)) => Some(shown(s)),
             Some(other) => {
-                self.unread(
-                    Part::Field(key.to_string()),
-                    format!("`{key}` is {}, not a string", json_kind(other)),
-                );
+                self.misfield(key, other, "a string");
                 None
             }
         }
@@ -879,16 +854,10 @@ impl Item {
     fn int(&mut self, body: &Map<String, Value>, key: &str) -> Option<i64> {
         match body.get(key) {
             None | Some(Value::Null) => None,
-            Some(value) => match value.as_i64() {
-                Some(n) => Some(n),
-                None => {
-                    self.unread(
-                        Part::Field(key.to_string()),
-                        format!("`{key}` is {}, not a whole number", json_kind(value)),
-                    );
-                    None
-                }
-            },
+            Some(value) => value.as_i64().or_else(|| {
+                self.misfield(key, value, "a whole number");
+                None
+            }),
         }
     }
 
@@ -960,10 +929,7 @@ impl Item {
         for key in ITEM_FLAGS {
             match body.get(*key) {
                 None | Some(Value::Null | Value::Bool(_)) => {}
-                Some(other) => self.unread(
-                    Part::Field(key.to_string()),
-                    format!("`{key}` is {}, not yes or no", json_kind(other)),
-                ),
+                Some(other) => self.misfield(key, other, "yes or no"),
             }
         }
         match body.get("influences") {
@@ -974,17 +940,11 @@ impl Item {
                         Value::Bool(true) => flags.push(key.clone()),
                         Value::Bool(false) => {}
                         // under its own key: a no beside it is a no still
-                        other => self.unread(
-                            Part::Field(format!("influences.{key}")),
-                            format!("`influences.{key}` is {}, not yes or no", json_kind(other)),
-                        ),
+                        other => self.misfield(&format!("influences.{key}"), other, "yes or no"),
                     }
                 }
             }
-            Some(other) => self.unread(
-                Part::Field("influences".to_string()),
-                format!("`influences` is {}, not an object", json_kind(other)),
-            ),
+            Some(other) => self.misfield("influences", other, "an object"),
         }
         flags.sort();
         flags.dedup();
@@ -1110,14 +1070,19 @@ impl Item {
                     Vec::new()
                 }
             };
-            let (template, read) = template::read(&text);
-            let mut numbers: Vec<Option<f64>> = read
-                .into_iter()
-                .map(|(n, reads)| reads.then_some(n))
-                .collect();
-            if source == "veiled" {
-                numbers.clear();
-            }
+            let read = |text: &str| -> (String, Vec<Option<f64>>) {
+                let (template, read) = template::read(text);
+                let numbers = match source {
+                    // a veiled line carries no number (the module doc)
+                    "veiled" => Vec::new(),
+                    _ => read
+                        .into_iter()
+                        .map(|(n, reads)| reads.then_some(n))
+                        .collect(),
+                };
+                (template, numbers)
+            };
+            let (template, numbers) = read(&text);
             if numbers.contains(&None) {
                 let problem = format!(
                     "{at}: a number with more digits than the search reads: ten whole, four decimals"
@@ -1128,14 +1093,7 @@ impl Item {
             if text.contains('\n') {
                 let mut first = 0;
                 for row in text.split('\n').filter(|row| !row.is_empty()) {
-                    let (template, read) = template::read(row);
-                    let numbers: Vec<Option<f64>> = match source {
-                        "veiled" => Vec::new(),
-                        _ => read
-                            .into_iter()
-                            .map(|(n, reads)| reads.then_some(n))
-                            .collect(),
-                    };
+                    let (template, numbers) = read(row);
                     let displayed = numbers.len();
                     rows.push(Row {
                         template,
@@ -1281,25 +1239,13 @@ impl<'a> Numbers<'a> {
     /// the template has no such slot, or when the numbers are not the
     /// template's `#`s.
     pub fn slot(&self, word: &str) -> Slot {
-        let slots = template::slots(self.template);
-        if slots.count != self.numbers.len() {
-            return Slot::Absent;
-        }
-        let at = |n: usize| match n.checked_sub(1).and_then(|i| self.numbers.get(i)) {
+        match self.named(word) {
             None => Slot::Absent,
-            Some(None) => Slot::Unread,
-            Some(Some(n)) => Slot::Is(*n),
-        };
-        match (word, slots.ranged, slots.mean) {
-            ("low", Some((low, _)), _) => at(low),
-            ("high", Some((_, high)), _) => at(high),
-            ("avg", _, Some((low, high))) => match (at(low), at(high)) {
-                (Slot::Is(low), Slot::Is(high)) => Slot::Is(crate::exact::mean(low, high)),
-                (Slot::Absent, _) | (_, Slot::Absent) => Slot::Absent,
+            Some((at, None)) => self.numbers[at].map_or(Slot::Unread, Slot::Is),
+            Some((low, Some(high))) => match (self.numbers[low], self.numbers[high]) {
+                (Some(low), Some(high)) => Slot::Is(exact::mean(low, high)),
                 _ => Slot::Unread,
             },
-            ("low" | "high", None, _) | ("avg", _, None) => Slot::Absent,
-            (other, _, _) => crate::tree::arg_index(other).map_or(Slot::Absent, at),
         }
     }
 
@@ -1307,21 +1253,28 @@ impl<'a> Numbers<'a> {
     /// where [`Numbers::slot`] is absent, and none where the number is
     /// either of two rows'.
     pub fn place(&self, word: &str) -> Option<NumberAt> {
+        let (at, high) = self.named(word)?;
+        let first = self.first?;
+        Some(NumberAt(first + at, high.map(|high| first + high)))
+    }
+
+    /// Which of the numbers a slot word names, from 0: `avg` the two it
+    /// is the mean of, any other word one.
+    fn named(&self, word: &str) -> Option<(usize, Option<usize>)> {
         let slots = template::slots(self.template);
         if slots.count != self.numbers.len() {
             return None;
         }
-        let first = self.first?;
-        let at = |n: usize| {
-            let at = n.checked_sub(1).filter(|i| *i < self.numbers.len())?;
-            Some(first + at)
-        };
-        match (word, slots.ranged, slots.mean) {
-            ("low", Some((low, _)), _) => Some(NumberAt(at(low)?, None)),
-            ("high", Some((_, high)), _) => Some(NumberAt(at(high)?, None)),
-            ("avg", _, Some((low, high))) => Some(NumberAt(at(low)?, Some(at(high)?))),
-            ("low" | "high", None, _) | ("avg", _, None) => None,
-            (other, _, _) => Some(NumberAt(at(crate::tree::arg_index(other)?)?, None)),
+        // a slot is counted from 1
+        let at = |n: usize| n.checked_sub(1).filter(|at| *at < self.numbers.len());
+        match word {
+            "low" => Some((at(slots.ranged?.0)?, None)),
+            "high" => Some((at(slots.ranged?.1)?, None)),
+            "avg" => {
+                let (low, high) = slots.mean?;
+                Some((at(low)?, Some(at(high)?)))
+            }
+            _ => Some((at(crate::tree::arg_index(word)?)?, None)),
         }
     }
 
@@ -1494,7 +1447,8 @@ fn too_wide(at: &str) -> String {
     format!("{at}: a number with more digits than the search reads: ten whole")
 }
 
-fn json_kind(value: &Value) -> &'static str {
+/// What a JSON value is, in the words a reason or a refusal says it by.
+pub(crate) fn json_kind(value: &Value) -> &'static str {
     match value {
         Value::Null => "null",
         Value::Bool(_) => "a boolean",
