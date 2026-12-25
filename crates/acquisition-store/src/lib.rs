@@ -218,6 +218,7 @@
 // malformed body, row, or file is a structured error. Tests may unwrap.
 #![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
 
+use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -563,12 +564,12 @@ impl FactsFile {
 /// otherwise leave nothing to read) is the body itself, verbatim, in
 /// `refused` — a table no basis query reads — so the finding can be
 /// inspected instead of re-fetched.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MalformedBody {
     /// Endpoint whose body was malformed (`"stashes"`, `"characters"`, …).
     pub endpoint: &'static str,
     /// What was missing.
-    pub missing: &'static str,
+    pub missing: Cow<'static, str>,
     /// Where, when the missing thing is an item's id: the array and index.
     pub at: Option<ItemAt>,
     /// The `refused` row that kept the body, once `record` has written it
@@ -623,10 +624,10 @@ impl std::fmt::Display for MalformedBody {
 impl std::error::Error for MalformedBody {}
 
 impl MalformedBody {
-    const fn new(endpoint: &'static str, missing: &'static str) -> Self {
+    fn new(endpoint: &'static str, missing: impl Into<Cow<'static, str>>) -> Self {
         Self {
             endpoint,
-            missing,
+            missing: missing.into(),
             at: None,
             kept: None,
             not_kept: false,
@@ -636,32 +637,19 @@ impl MalformedBody {
 
 /// C145: what a refusal says is missing when an item array's key is
 /// present with a value that is not an array.
-fn array_missing(key: &str) -> &'static str {
-    match key {
-        "items" => "an `items` array",
-        "children" => "a `children` array",
-        "socketedItems" => "a `socketedItems` array",
-        "leagues" => "a `leagues` array",
-        "inventory" => "an `inventory` array",
-        "equipment" => "an `equipment` array",
-        "jewels" => "a `jewels` array",
-        "rucksack" => "a `rucksack` array",
-        "guardian" => "a `guardian` array",
-        "wickerman" => "a `wickerman` array",
-        "skills" => "a `skills` array",
-        _ => "an item array",
-    }
+fn array_missing(key: &str) -> String {
+    let article = match key.starts_with(['a', 'e', 'i', 'o', 'u']) {
+        true => "an",
+        false => "a",
+    };
+    format!("{article} `{key}` array")
 }
 
 /// C145 (a present key of the wrong type is malformed; an absent key is
 /// empty): the array at `key`, the empty slice when the key is absent, a
 /// refusal when it is present as anything but an array — never an empty
 /// list that would retire every fact the key's location holds.
-fn present_array<'a>(
-    parent: &'a serde_json::Map<String, Value>,
-    key: &str,
-    endpoint: &'static str,
-) -> Result<&'a [Value]> {
+fn present_array<'a>(parent: &'a Value, key: &str, endpoint: &'static str) -> Result<&'a [Value]> {
     match parent.get(key) {
         None => Ok(&[]),
         Some(Value::Array(values)) => Ok(values),
@@ -1876,22 +1864,12 @@ impl FactsWriter {
         let mut listed_tabs: Vec<(String, String, String)> = Vec::new();
         // Character ids this response listed, stamped the same way.
         let mut listed_characters: Vec<String> = Vec::new();
-        // A fetched tab whose substash stubs this response is the listing
-        // of: (realm, league, parent id).
-        let mut relist_children_of: Option<(String, String, String)> = None;
-        // `Some(n)` once this fetch turns out to be of a location a listing
-        // has retired: nothing lands but the response row.
-        let mut withheld: Option<usize> = None;
 
         match endpoint {
             Endpoint::Leagues => {
                 // C145: an absent `leagues` is the documented empty list; a
                 // present one that is not an array is malformed.
-                let leagues = match body.as_object() {
-                    Some(o) => present_array(o, "leagues", "leagues")?,
-                    None => &[],
-                };
-                for l in leagues {
+                for l in present_array(body, "leagues", "leagues")? {
                     if let Some(id) = l.get("id").and_then(Value::as_str) {
                         tx.execute(
                             "INSERT INTO leagues (id, json, seen_at) VALUES (?1, ?2, ?3)
@@ -1976,7 +1954,7 @@ impl FactsWriter {
                 // an id-less item is refused before the store decides
                 // whether the body lands or is withheld.
                 for key in CHARACTER_ITEM_ARRAYS {
-                    check_item_ids(character.get(*key), "character", key)?;
+                    check_item_ids(character.get(*key), "character", key, None)?;
                 }
                 // Membership is the listing's: at a location a listing has
                 // retired, the whole body stays verbatim in the response
@@ -1992,7 +1970,7 @@ impl FactsWriter {
                     )
                     .optional()?;
                 if matches!(retired, Some(Some(_))) {
-                    withheld = Some(
+                    ingest.withheld = Some(
                         CHARACTER_ITEM_ARRAYS
                             .iter()
                             .map(|k| count_item_facts(character.get(*k)))
@@ -2024,7 +2002,7 @@ impl FactsWriter {
                             arrays.push((key, Vec::new()));
                         }
                         if let Some(Value::Array(items)) = character.shift_remove(*key) {
-                            let n = count_granted(Some(&Value::Array(items.clone())));
+                            let n = count_granted(&items);
                             if n > 0 {
                                 granted.insert((*key).into(), json!(n));
                             }
@@ -2125,11 +2103,7 @@ impl FactsWriter {
                         at,
                         &mut listed_tabs,
                     )?;
-                    let children = match tab.as_object() {
-                        Some(o) => present_array(o, "children", "stashes")?,
-                        None => &[],
-                    };
-                    for child in children {
+                    for child in present_array(tab, "children", "stashes")? {
                         let folder = tab.get("id").and_then(Value::as_str).map(str::to_string);
                         upsert_listed_tab(
                             tx,
@@ -2152,14 +2126,14 @@ impl FactsWriter {
                 id,
                 sub,
             } => {
-                let Some(stash) = envelope.get("stash").and_then(Value::as_object) else {
+                let Some(stash) = envelope.get("stash").filter(|s| s.is_object()) else {
                     return Err(MalformedBody::new("stash", "a `stash` object").into());
                 };
                 let location = sub.clone().unwrap_or_else(|| id.clone());
                 // The malformed-body contract holds whatever happens next:
                 // an id-less item or substash stub is refused before the
                 // store decides whether the body lands or is withheld.
-                check_item_ids(stash.get("items"), "stash", "items")?;
+                check_item_ids(stash.get("items"), "stash", "items", None)?;
                 // C145: the body's own id is the tab the params name — a
                 // body filed under another tab's location would retire
                 // that tab's items. An absent id is not checked.
@@ -2200,7 +2174,7 @@ impl FactsWriter {
                 };
                 let retired = retired_row(&location)? || (sub.is_some() && retired_row(id)?);
                 if retired {
-                    withheld = Some(count_item_facts(stash.get("items")));
+                    ingest.withheld = Some(count_item_facts(stash.get("items")));
                 } else if let Some(stash) = envelope.get_mut("stash").and_then(Value::as_object_mut)
                 {
                     let items = match stash.shift_remove("items") {
@@ -2257,13 +2231,6 @@ impl FactsWriter {
                         container: "items",
                         items,
                     });
-                    // A tab's own fetch is the listing of its substashes:
-                    // the stubs it carries are stamped above, and the ones
-                    // it no longer carries are retired below, once this
-                    // response has its id.
-                    if sub.is_none() {
-                        relist_children_of = Some((realm.clone(), league.clone(), id.clone()));
-                    }
                 }
             }
         }
@@ -2271,10 +2238,9 @@ impl FactsWriter {
         let item_count: usize = seams.iter().map(|s| s.items.len()).sum();
         tx.execute(
             "INSERT INTO responses (endpoint, params, fetched_at, status, envelope, item_count, withheld) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-            params![endpoint.name(), endpoint.identified(params).to_string(), at, status, envelope.to_string(), item_count as i64, withheld.map(|n| n as i64)],
+            params![endpoint.name(), endpoint.identified(params).to_string(), at, status, envelope.to_string(), item_count as i64, ingest.withheld.map(|n| n as i64)],
         )?;
         let response_id = tx.last_insert_rowid();
-        ingest.withheld = withheld;
         ingest.response_id = response_id;
 
         // Listing membership is per response, never per second: stamp the
@@ -2304,70 +2270,70 @@ impl FactsWriter {
             // Realm-scoped: whether a list spans realms is undocumented,
             // so a realm-R listing retires only realm-R rows — under-
             // retires if lists span realms, never over-retires (C60).
-            let mut stmt = tx.prepare(
+            let deleted = returned_ids(
+                tx,
                 "UPDATE characters SET removed_at = ?2 WHERE realm = ?1 AND removed_at IS NULL
                    AND (listed_response IS NULL OR listed_response <> ?3)
                  RETURNING id",
+                params![realm, at, response_id],
             )?;
-            let ids = stmt.query_map(params![realm, at, response_id], |r| r.get::<_, String>(0))?;
-            for id in ids {
-                retired_locations.push(Location::character(realm, id?));
+            for id in deleted {
+                retired_locations.push(Location::character(realm, id));
             }
         }
         if let Endpoint::Stashes { realm, league } = endpoint {
             // Not stamped by this listing → removed (top-level and folder
             // children; substashes are only known from fetches and keep
             // their own row). A listing is one (realm, league)'s.
-            let mut stmt = tx.prepare(
+            let mut retired = returned_ids(
+                tx,
                 "UPDATE tabs SET removed_at = ?3 WHERE realm = ?1 AND league = ?2 AND removed_at IS NULL
                    AND (listed_response IS NULL OR listed_response <> ?4)
                    AND (parent IS NULL OR parent IN (SELECT id FROM tabs t2 WHERE t2.realm = ?1 AND t2.league = ?2 AND t2.type = ?5))
                  RETURNING id",
-            )?;
-            let ids = stmt.query_map(
                 params![realm, league, at, response_id, FOLDER_TAB_TYPE],
-                |r| r.get::<_, String>(0),
             )?;
-            let retired: Vec<String> = ids.collect::<Result<_, _>>()?;
             // A retired parent's substashes keep their rows (the planner
             // reports them as orphaned rather than guessing a path) but
-            // their items are not live inventory any more.
-            let mut stmt = tx.prepare(
-                "SELECT id FROM tabs WHERE realm = ?1 AND league = ?2 AND removed_at IS NULL AND parent = ?3",
-            )?;
+            // their items are not live inventory any more. Their facts go
+            // with the parent's, so their freshness does too: when the
+            // parent returns, its refetch re-lists them and the plan
+            // fetches each again (a "fresh" empty substash would otherwise
+            // wait out the window).
             let mut orphaned = Vec::new();
             for parent in &retired {
-                let ids =
-                    stmt.query_map(params![realm, league, parent], |r| r.get::<_, String>(0))?;
-                for id in ids {
-                    orphaned.push(id?);
-                }
-                // Their facts go with the parent's, so their freshness
-                // does too: when the parent returns, its refetch re-lists
-                // them and the plan fetches each again (a "fresh" empty
-                // substash would otherwise wait out the window).
-                tx.execute(
-                    "UPDATE tabs SET fetched_at = NULL WHERE realm = ?1 AND league = ?2 AND removed_at IS NULL AND parent = ?3",
+                orphaned.extend(returned_ids(
+                    tx,
+                    "UPDATE tabs SET fetched_at = NULL
+                      WHERE realm = ?1 AND league = ?2 AND removed_at IS NULL AND parent = ?3
+                     RETURNING id",
                     params![realm, league, parent],
-                )?;
+                )?);
             }
-            for id in retired.into_iter().chain(orphaned) {
+            retired.extend(orphaned);
+            for id in retired {
                 retired_locations.push(Location::stash(realm, league, id));
             }
         }
-        if let Some((realm, league, parent)) = &relist_children_of {
+        if let Endpoint::Stash {
+            realm,
+            league,
+            id: parent,
+            sub: None,
+        } = endpoint
+            && ingest.withheld.is_none()
+        {
             // The parent's fetch is its substashes' listing: a stub it no
             // longer carries is retired, with its items.
-            let mut stmt = tx.prepare(
+            let dropped = returned_ids(
+                tx,
                 "UPDATE tabs SET removed_at = ?3 WHERE realm = ?1 AND league = ?2 AND parent = ?4 AND removed_at IS NULL
                    AND (listed_response IS NULL OR listed_response <> ?5)
                  RETURNING id",
+                params![realm, league, at, parent, response_id],
             )?;
-            let ids = stmt.query_map(params![realm, league, at, parent, response_id], |r| {
-                r.get::<_, String>(0)
-            })?;
-            for id in ids {
-                retired_locations.push(Location::stash(realm, league, id?));
+            for id in dropped {
+                retired_locations.push(Location::stash(realm, league, id));
             }
         }
 
@@ -2418,13 +2384,12 @@ impl FactsWriter {
             // The ids come from the update itself, never from a timestamp
             // match: another response in the same second retiring other
             // items at this location must not be attributed here.
-            let mut stmt = tx.prepare(
+            let removed = returned_ids(
+                tx,
                 "UPDATE items SET removed_at = ?5 WHERE realm = ?1 AND location_kind = ?2 AND location_id = ?3
                    AND (?4 IS NULL OR league = ?4)
                    AND removed_at IS NULL AND (seen_response IS NULL OR seen_response <> ?6)
                  RETURNING id",
-            )?;
-            let ids = stmt.query_map(
                 params![
                     location.realm,
                     location.kind,
@@ -2433,9 +2398,7 @@ impl FactsWriter {
                     at,
                     response_id
                 ],
-                |r| r.get::<_, String>(0),
             )?;
-            let removed: Vec<String> = ids.collect::<Result<_, _>>()?;
             let from = location.address();
             for id in &removed {
                 tx.execute(
@@ -3105,79 +3068,60 @@ struct Previous {
 }
 
 /// The identity check ingest applies to every item, run up front so it
-/// holds for a withheld body too: an id-less item anywhere in `array`
-/// (socketed gems included) is malformed, and nothing is written. The
-/// error names the position, so a refused body can be read at the spot.
-/// The one id-less shape that is not malformed is an **item-granted
-/// skill** (`is_granted_skill`): it may sit socketed in any item, or at
-/// the top of `skills` (where GGG repeats it), and whatever is socketed
-/// into it is part of it — the subtree is skipped whole.
+/// holds for a withheld body too. It recurses as the ingest does (C145):
+/// an id-less item in `items`, or an id-less gem in any `socketedItems`
+/// under it at any depth, is malformed, and so is either array present as
+/// anything else; nothing is written. `array` is the key `items` stood at,
+/// and `host` the item it is socketed in, none at the top. The refusal
+/// names the top-level item and the first-level gem the fault is under. A
+/// granted skill ([`is_granted_skill`]) may sit socketed in any item, or
+/// at the top of `skills` (where GGG repeats it), and is skipped with its
+/// whole subtree.
 fn check_item_ids(
     items: Option<&Value>,
     endpoint: &'static str,
     array: &'static str,
+    host: Option<ItemAt>,
 ) -> Result<()> {
     let items = match items {
         None => return Ok(()),
         Some(Value::Array(items)) => items,
-        // C145: present and not an array is malformed, never empty.
-        Some(_) => return Err(MalformedBody::new(endpoint, array_missing(array)).into()),
-    };
-    for (index, item) in items.iter().enumerate() {
-        let at = ItemAt {
-            array,
-            index,
-            socketed: None,
-        };
-        if id_less(item) {
-            if array == "skills" && is_granted_skill(item) {
-                continue;
-            }
-            return Err(MalformedBody {
-                at: Some(at),
-                ..MalformedBody::new(endpoint, "an `id` on an item")
-            }
-            .into());
-        }
-        check_socketed_ids(item, endpoint, at)?;
-    }
-    Ok(())
-}
-
-/// C145: the id check recurses as the ingest does — every gem `ingest_item`
-/// lifts out of a `socketedItems`, at any depth, needs its id, and a
-/// `socketedItems` present as anything but an array is malformed. A
-/// granted skill is not lifted (`is_granted_skill`), so neither it nor its
-/// subtree is checked. The position names the top-level item and the
-/// first-level gem the fault is under.
-fn check_socketed_ids(item: &Value, endpoint: &'static str, at: ItemAt) -> Result<()> {
-    let gems = match item.get("socketedItems") {
-        None => return Ok(()),
-        Some(Value::Array(gems)) => gems,
         Some(_) => {
             return Err(MalformedBody {
-                at: Some(at),
-                ..MalformedBody::new(endpoint, array_missing("socketedItems"))
+                at: host,
+                ..MalformedBody::new(endpoint, array_missing(array))
             }
             .into());
         }
     };
-    for (gem, socketed) in gems.iter().enumerate() {
-        if is_granted_skill(socketed) {
+    for (index, item) in items.iter().enumerate() {
+        if (host.is_some() || array == "skills") && is_granted_skill(item) {
             continue;
         }
-        let at = ItemAt {
-            socketed: at.socketed.or(Some(gem)),
-            ..at
+        let at = match host {
+            None => ItemAt {
+                array,
+                index,
+                socketed: None,
+            },
+            Some(host) => ItemAt {
+                socketed: host.socketed.or(Some(index)),
+                ..host
+            },
         };
-        if id_less(socketed) {
+        if id_less(item) {
             return Err(MalformedBody {
                 at: Some(at),
                 ..MalformedBody::new(endpoint, "an `id` on an item")
             }
             .into());
         }
-        check_socketed_ids(socketed, endpoint, at)?;
+        check_item_ids(
+            item.get("socketedItems"),
+            endpoint,
+            "socketedItems",
+            Some(at),
+        )?;
     }
     Ok(())
 }
@@ -3199,7 +3143,7 @@ fn id_less(item: &Value) -> bool {
 /// stays strict for every other shape. The documented-optional `Item.id`
 /// is this case. Until GGG changes how granted skills are reported.
 fn is_granted_skill(v: &Value) -> bool {
-    v.get("id").and_then(Value::as_str).is_none()
+    id_less(v)
         && (v.get("frameTypeId").and_then(Value::as_str) == Some("Gem")
             || v.get("frameType").and_then(Value::as_i64) == Some(4))
 }
@@ -3219,11 +3163,9 @@ fn count_item_facts(items: Option<&Value>) -> usize {
 
 /// How many granted skills an array carries at the positions ingest
 /// leaves them: at its top level (`skills`) or socketed in its items.
-fn count_granted(items: Option<&Value>) -> usize {
+fn count_granted(items: &[Value]) -> usize {
     items
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
+        .iter()
         .map(|item| {
             if is_granted_skill(item) {
                 1
@@ -3258,7 +3200,7 @@ fn is_item_shaped(v: &Value) -> bool {
 fn migrate(tx: &rusqlite::Transaction<'_>) -> Result<()> {
     tx.execute_batch(SCHEMA)?;
     for (table, column, ty) in ADDED_COLUMNS {
-        if !has_column(tx, table, column)? {
+        if !tx.column_exists(None, *table, *column)? {
             tx.execute_batch(&format!("ALTER TABLE {table} ADD COLUMN {column} {ty}"))?;
         }
     }
@@ -3274,23 +3216,25 @@ fn migrate(tx: &rusqlite::Transaction<'_>) -> Result<()> {
     Ok(())
 }
 
-/// Whether `table` has a column named `column`.
-fn has_column(conn: &Connection, table: &str, column: &str) -> Result<bool> {
-    Ok(conn.query_row(
-        "SELECT EXISTS (SELECT 1 FROM pragma_table_info(?1) WHERE name = ?2)",
-        [table, column],
-        |r| r.get(0),
-    )?)
-}
-
 /// Whether a file holds any table: a stamp of 0 beside one is a file from
 /// before versioning, or a foreign one, and is refused.
-fn has_tables(conn: &Connection) -> Result<bool> {
-    Ok(conn.query_row(
+fn has_tables(conn: &Connection) -> rusqlite::Result<bool> {
+    conn.query_row(
         "SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table')",
         [],
         |r| r.get(0),
-    )?)
+    )
+}
+
+/// The ids `sql`, an update that ends `RETURNING id`, wrote.
+fn returned_ids(
+    conn: &Connection,
+    sql: &str,
+    params: impl rusqlite::Params,
+) -> Result<Vec<String>> {
+    let mut stmt = conn.prepare(sql)?;
+    let ids = stmt.query_map(params, |r| r.get(0))?;
+    Ok(ids.collect::<Result<_, _>>()?)
 }
 
 #[allow(clippy::too_many_arguments)]
