@@ -32,15 +32,11 @@ hit can lower a count. Without one, `read` takes each request to have
 arrived within `--uncertainty` seconds before its line and says so beside
 every verdict; a slower answer can make a true reading look too low. A
 report above the most a reading allows refutes nothing: a hit the journal
-does not hold explains it. Only a GET or a POST answered 2xx is taken as
-surely counted. A HEAD, a request answered anything else (a 429 above
-all), and one whose answer carried no report may or may not have been:
-each raises the most and never the least, its own report's included. A
-line that cannot be read is counted and said: a send there is in no
-count. A line that is well formed and says what did not happen (a wrong
-time, a line written twice) is beyond this reader. Counts are compared within one
-counter: a policy, a rule, a period and the account its route names, and
-a request is a sure hit only on a counter its own answer reported.
+does not hold explains it. A request not surely counted (`sure`) raises the
+most and never the least; a line that cannot be read (`parse_journal`) is
+said. Counts are compared within one counter: a policy, a rule, a period and
+the account its route names, and a request is a sure hit only on a counter its
+own answer reported.
 
 `run` is a live run under `.claude/skills/live-run/SKILL.md`. It sends
 nothing itself: after the live drivers' shared preflight it starts `acqd`
@@ -60,8 +56,7 @@ ends the run on, nothing more being sent:
     restriction and no count over its limit, and on a first use no hit
     but the run's own;
   - a line that cannot be read, found before each verb starts and
-    before a verb's failure is reported: a last line still unfinished
-    150 ms after it was first seen is one;
+    before a verb's failure is reported (`settled`);
   - a verb that fails, and one that would start a second late.
 The daemon is stopped through its own process on every way out, a
 terminating signal included. What it
@@ -72,9 +67,7 @@ take a window past its limit under any reading at the timing `selftest`
 simulates, and `plan` prints the fullest each window gets (2 of 2 at the
 tightest, and that only if GGG counts a hit longest). If GGG changes a
 limit, change POLICIES first and run `selftest`. `run --mock` is the same
-path in a mock world of its own under the run's directory, where the tool
-logs a mock account in and the ceiling allows the mock's one-minute
-tokens; the mock's `--tab dump --character StashHoarder` exist.
+path in a mock world of its own (the skill's "The bucket probe").
 
 `--tab` is a plain stash tab's id as `acq tabs` lists it and `--character`
 a character's name as `acq characters` lists it, both in `--league`. They
