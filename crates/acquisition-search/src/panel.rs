@@ -42,7 +42,7 @@
 
 use serde::Serialize;
 
-use crate::derive::{Item, Part as Unreadable};
+use crate::derive::Item;
 
 /// One section of [`TABLE`]: parts drawn in order, one block unless a
 /// divider among them starts another.
@@ -251,11 +251,7 @@ fn state(key: &str, item: &Item) -> Option<(&'static str, String)> {
     let (kind, word) = match key {
         // the page says it of an item whose `identified` is no yes
         "unidentifiedText" => {
-            let unread = item
-                .unread_in(&Unreadable::Field("identified".to_string()))
-                .next()
-                .is_some();
-            if yes("identified") || unread {
+            if yes("identified") || item.field_unread("identified") {
                 return None;
             }
             let word = match item.unidentified_tier {
