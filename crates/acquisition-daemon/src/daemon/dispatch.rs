@@ -310,9 +310,13 @@ impl Daemon {
                     pass.wait = Some(pass.wait.map_or(wait, |shortest| shortest.min(wait)));
                 }
                 Taken::Halted => halted = true,
-                Taken::Task(task) => pass.tasks.push((id, task)),
+                Taken::Task(task) => {
+                    s.active_jobs.insert(id);
+                    pass.tasks.push((id, task));
+                }
                 Taken::Failed(outcome) => pass.failed.push((id, outcome)),
                 Taken::Go(sending, leaving) => {
+                    s.active_jobs.insert(id);
                     pass.go = Some((id, sending, leaving));
                     break;
                 }
@@ -358,10 +362,7 @@ impl Daemon {
                 "whoami" => match self.token_in(s, account.as_deref()) {
                     kinds::Token::Held(_, username) => Some(username),
                     kinds::Token::Due if halted => return Taken::Nothing,
-                    kinds::Token::Due => {
-                        s.active_jobs.insert(id);
-                        return Taken::Task(Task::Refresh);
-                    }
+                    kinds::Token::Due => return Taken::Task(Task::Refresh),
                     kinds::Token::Refused(refusal) => {
                         return Taken::Failed(Outcome::failure(
                             kinds::token_failure(&refusal),
@@ -374,19 +375,14 @@ impl Daemon {
             if !self.begin_in(s, id) {
                 return Taken::Nothing;
             }
-            s.active_jobs.insert(id);
             return Taken::Task(Task::Unsent { username });
         };
         if s.jobs[&id].unjudged() {
-            s.active_jobs.insert(id);
             return Taken::Task(Task::Judge);
         }
         let (sending, bearer) = match self.prepare_send(s, info, &url) {
             kinds::Ready::Send(sending, bearer) => (sending, bearer),
-            kinds::Ready::Refresh => {
-                s.active_jobs.insert(id);
-                return Taken::Task(Task::Refresh);
-            }
+            kinds::Ready::Refresh => return Taken::Task(Task::Refresh),
             kinds::Ready::Failed(outcome) => return Taken::Failed(outcome),
         };
         let now = self.choke.now();
@@ -405,7 +401,6 @@ impl Daemon {
         });
         match step {
             Ok(Step::Go(leaving)) => {
-                s.active_jobs.insert(id);
                 if let Some(entry) = s.jobs.get_mut(&id) {
                     entry.left();
                 }
@@ -627,69 +622,61 @@ impl Daemon {
             if children.iter().any(|e| !e.info().state.is_terminal()) {
                 return;
             }
-            let (mut done, mut failed, mut cancelled, mut skipped) = (0, 0, 0, 0);
-            let (mut failed_ids, mut skipped_ids) = (Vec::new(), Vec::new());
+            let total = children.len();
+            let mut tally = Children::default();
             for c in &children {
                 match c.info().state {
-                    JobState::Done => done += 1,
+                    JobState::Done => tally.done += 1,
                     JobState::Failed => {
-                        failed += 1;
-                        failed_ids.push(c.info().id);
+                        tally.failed += 1;
+                        tally.failed_ids.push(c.info().id);
                     }
-                    JobState::Cancelled => cancelled += 1,
+                    JobState::Cancelled => tally.cancelled += 1,
                     // C231: no failure, so it fails no parent
                     JobState::Skipped => {
-                        skipped += 1;
-                        skipped_ids.push(c.info().id);
+                        tally.skipped += 1;
+                        tally.skipped_ids.push(c.info().id);
                     }
                     // every child is terminal here (the return above)
                     JobState::Waiting | JobState::Running => {}
                 }
             }
-            let total = children.len();
             // Sorted for every reader: the ids are the remedy's handles
             // (`acq result <id>`), and a HashMap's order is noise.
-            failed_ids.sort_unstable();
-            skipped_ids.sort_unstable();
-            let tally = Children {
-                done,
-                failed,
-                cancelled,
-                failed_ids,
-                skipped,
-                skipped_ids,
-            };
+            tally.failed_ids.sort_unstable();
+            tally.skipped_ids.sort_unstable();
             let deferred = s.jobs.get_mut(&pid).unwrap().take_deferred().unwrap();
             // C23: every parent failure carries the tally as a field, the
             // sentence kept for a reader; a success carries it in its
             // payload, as it always has.
             match deferred {
-                Outcome::Success { payload } if failed == 0 && cancelled == 0 => {
+                Outcome::Success { payload } if tally.failed == 0 && tally.cancelled == 0 => {
                     success_with_tally(pid, payload, tally)
                 }
                 // Cancelled children mean the work was not completed; a
-                // parent must not call that success.
-                Outcome::Success { .. } if failed == 0 => Outcome::Failure {
-                    error: format!(
-                        "{cancelled} of {total} child jobs were cancelled{}",
-                        skipped_words(skipped)
-                    ),
-                    kind: Some(FailureKind::Children),
-                    children: Some(tally),
-                    payload: None,
-                },
-                // The counts in words; the ids ride in the tally alone,
-                // never as prose a client reads back (C23).
+                // parent must not call that success. The counts in words;
+                // the ids ride in the tally alone, never as prose a client
+                // reads back (C23).
                 Outcome::Success { .. } => Outcome::Failure {
-                    error: format!(
-                        "{failed} of {total} child jobs failed, {done} done{}{}",
-                        if cancelled > 0 {
-                            format!(", {cancelled} cancelled")
-                        } else {
-                            String::new()
-                        },
-                        skipped_words(skipped)
-                    ),
+                    error: if tally.failed == 0 {
+                        format!(
+                            "{} of {total} child jobs were cancelled{}",
+                            tally.cancelled,
+                            skipped_words(tally.skipped)
+                        )
+                    } else {
+                        format!(
+                            "{} of {total} child jobs failed, {} done{}{}",
+                            tally.failed,
+                            tally.done,
+                            if tally.cancelled > 0 {
+                                format!(", {} cancelled", tally.cancelled)
+                            } else {
+                                String::new()
+                            },
+                            skipped_words(tally.skipped)
+                        )
+                    },
                     kind: Some(FailureKind::Children),
                     children: Some(tally),
                     payload: None,
@@ -705,7 +692,6 @@ impl Daemon {
                     children: held,
                     ..
                 } => {
-                    let mut tally = tally;
                     if held.is_none_or(|held| add_held(&mut tally, held)) {
                         Outcome::Failure {
                             error,

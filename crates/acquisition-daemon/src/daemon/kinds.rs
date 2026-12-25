@@ -613,26 +613,16 @@ impl Daemon {
                 if let Err(error) = validate_apply(&params) {
                     return Outcome::failure(FailureKind::Internal, error.to_string());
                 }
-                let jobs = params
-                    .get("jobs")
-                    .and_then(Value::as_array)
-                    .cloned()
-                    .unwrap_or_default();
-                let mut submitted = Vec::new();
-                for job in &jobs {
+                let jobs = params.get("jobs").and_then(Value::as_array);
+                let children = jobs.into_iter().flatten().map(|job| {
                     let kind = job.get("kind").and_then(Value::as_str).unwrap_or_default();
-                    let child_params = job.get("params").cloned().unwrap_or_else(|| json!({}));
-                    match self.submit_child(id, kind, child_params) {
-                        Ok(cid) => submitted.push(cid),
-                        Err(e) => {
-                            return fan_out_stopped(
-                                self.cancelled(id),
-                                submitted.len(),
-                                &e.message,
-                            );
-                        }
-                    }
-                }
+                    let params = job.get("params").cloned().unwrap_or_else(|| json!({}));
+                    (kind, params)
+                });
+                let submitted = match self.fan_out(id, children) {
+                    Ok(submitted) => submitted,
+                    Err(stopped) => return *stopped,
+                };
                 Outcome::Success {
                     payload: json!({
                         "provider": self.provider.name,
@@ -812,25 +802,17 @@ impl Daemon {
                     };
                     let league = params.get("league").cloned().unwrap_or(json!("Standard"));
                     let tab = params.get("id").cloned().unwrap_or(Value::Null);
-                    for child in &children {
-                        let Some(sub) = child.get("id").and_then(Value::as_str) else {
-                            continue;
-                        };
-                        match self.submit_child(
-                            id,
-                            "stash",
-                            json!({ "realm": realm, "league": league, "id": tab, "sub": sub, "deep": false }),
-                        ) {
-                            Ok(cid) => submitted.push(cid),
-                            Err(e) => {
-                                return fan_out_stopped(
-                                    self.cancelled(id),
-                                    submitted.len(),
-                                    &e.message,
-                                );
-                            }
-                        }
-                    }
+                    let substashes = children
+                        .iter()
+                        .filter_map(|child| child.get("id").and_then(Value::as_str))
+                        .map(|sub| {
+                            let params = json!({ "realm": realm, "league": league, "id": tab, "sub": sub, "deep": false });
+                            ("stash", params)
+                        });
+                    submitted = match self.fan_out(id, substashes) {
+                        Ok(submitted) => submitted,
+                        Err(stopped) => return *stopped,
+                    };
                 }
                 Outcome::Success {
                     payload: json!({
@@ -855,6 +837,35 @@ impl Daemon {
             // C47, a broken invariant: only a routed kind has a send.
             other => unreachable!("job kind {other:?} sends nothing"),
         }
+    }
+
+    /// Submit a fan-out's children in order: their ids, or its parent's
+    /// outcome where one was refused, the parent cancelled or the queue
+    /// failed. Already-submitted children run either way (their sends are
+    /// theirs); the parent never claims success over a partial set.
+    fn fan_out<'a>(
+        &self,
+        id: JobId,
+        children: impl Iterator<Item = (&'a str, Value)>,
+    ) -> Result<Vec<JobId>, Box<Outcome>> {
+        let mut submitted = Vec::new();
+        for (kind, params) in children {
+            match self.submit_child(id, kind, params) {
+                Ok(child) => submitted.push(child),
+                Err(_) if self.cancelled(id) => return Err(Box::new(Outcome::Cancelled)),
+                Err(e) => {
+                    return Err(Box::new(Outcome::failure(
+                        FailureKind::Internal,
+                        format!(
+                            "fan-out stopped after {} children: {}",
+                            submitted.len(),
+                            e.message
+                        ),
+                    )));
+                }
+            }
+        }
+        Ok(submitted)
     }
 
     /// The answer to a job's send, for its job: the rate headers logged,
@@ -1012,21 +1023,6 @@ pub(super) fn validate_apply(params: &Value) -> Result<(), Refusal> {
         }
     }
     Ok(())
-}
-
-/// The outcome of a fan-out whose child submission was refused: the
-/// parent was cancelled, or the queue failed. Already-submitted children
-/// run either way (their sends are theirs); the parent never claims
-/// success over a partial set.
-fn fan_out_stopped(cancelled: bool, submitted: usize, why: &str) -> Outcome {
-    if cancelled {
-        Outcome::Cancelled
-    } else {
-        Outcome::failure(
-            FailureKind::Internal,
-            format!("fan-out stopped after {submitted} children: {why}"),
-        )
-    }
 }
 
 /// C129: a GET Cloudflare answered in GGG's place, a block, or for an
