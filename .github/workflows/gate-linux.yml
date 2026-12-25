@@ -60,7 +60,6 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         if: runner.environment == 'github-hosted'
         with:
-          workspaces: .
           key: ${{ hashFiles('Cargo.toml') }}
 
       # cargo-deny over the locked graph (`deny.toml`): RustSec
@@ -171,7 +170,6 @@ jobs:
       # key: as the gate job's.
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: .
           key: ${{ hashFiles('Cargo.toml') }}
 
       - name: The doc stage

@@ -21,7 +21,7 @@ name: Breakers
 # sign-acqd-breakers.sh is weekly.yml's: it needs macOS's codesign.
 on:
   push:
-    paths:
+    paths: &watched
       - "tools/**"
       - ".githooks/**"
       - ".github/**"
@@ -30,14 +30,7 @@ on:
       - "Cargo.lock"
       - "crates/*/Cargo.toml"
   pull_request:
-    paths:
-      - "tools/**"
-      - ".githooks/**"
-      - ".github/**"
-      - ".cargo/mutants.toml"
-      - "Cargo.toml"
-      - "Cargo.lock"
-      - "crates/*/Cargo.toml"
+    paths: *watched
   workflow_dispatch:
   schedule:
     - cron: "0 5 * * 1"
