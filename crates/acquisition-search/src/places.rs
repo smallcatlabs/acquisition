@@ -4,20 +4,10 @@
 //! query, which of them are listed and how many of the query's matches
 //! each holds.
 //!
-//! # As built
-//!
 //! A frontend that holds the corpus holds a league's listing too
-//! ([`HeldPlaces`]): its tabs (`Store::tabs_document`'s snapshot) and its
-//! characters (`Store::characters`), read once at the corpus's basis
-//! (C98): the corpus is the holder's, the listings are read, and
-//! [`Corpus::is_current`] is asked after them; where the store moved, all
-//! are read again, three times and then an error, as `Corpus::read` does.
-//! [`HeldPlaces::asked`] gives the league's two documents
-//! ([`LeaguePlaces`]) under a query over a corpus it is handed, with no
-//! read of the store and from one evaluation of the query. It refuses a
-//! corpus of another basis, realm or membership, so no frontend sums a
-//! tree over a corpus the listing is not of (C46), and a query the search
-//! refuses.
+//! ([`HeldPlaces`]), read at the corpus's basis (C98), and is refused over
+//! a corpus of any other, so no frontend sums a tree over a corpus the
+//! listing is not of (C46).
 //!
 //! The tree is the store's listing order nested: a folder holds its tabs,
 //! a map or unique tab its pages. A page whose tab the store does not
@@ -25,43 +15,26 @@
 //! holds and those of them never fetched (`holds`).
 //!
 //! A place that can hold items carries the request that lists them
-//! (`request`): `id:<its id>` over its realm, with the league for a tab
-//! or a page, made by the one function a `tab` count's bucket makes its
-//! route with (`counts::place_terms`), so over one realm the two are one
-//! text, save where a second spelling of the league is listed and holds
-//! no item: there the place names its spelling and the bucket does not,
-//! and both select the same items (that function's doc says why).
-//! A folder holds tabs and no items, and carries none.
-//!
-//! The league's counts stand once, as `tabs` counts them
-//! ([`TabCounts`]), or as `characters` does ([`CharacterCounts`], the
-//! characters document's counter). No CLI flag and no MCP tool answer
-//! this document: a `tab` count already gives an agent a place's request.
+//! (`request`), made by the function a `tab` count's bucket makes its
+//! route with (`counts::place_terms`), so the two select the same items;
+//! a folder carries none. No CLI flag and no MCP tool answer this
+//! document: a `tab` count already gives an agent a place's request.
 //! Nothing here is cut by the read economy's bound (C53).
 //!
 //! # Asked a query
 //!
 //! The document still lists every place; asked a query, each place says
-//! whether it is `listed`, and each level counts what it `folded`, and of
-//! that the never fetched. A place is listed where it holds a match or a
-//! listed place. Unasked, none of these keys stands.
+//! whether it is `listed`, which it is where it holds a match or a listed
+//! place, and each level counts what it `folded`, and of that the never
+//! fetched. Unasked, none of these keys stands.
 //!
 //! Under a query a place's request is the query and its terms, and its
 //! `matched` is that request's `total.matched`: a folder's is its places'
 //! sum, the top level's sum is the document's `query.matched`, and a tab
 //! with pages says the matches in the tab itself apart (`own`). The
-//! document carries the canonical text, the query's own request over the
-//! realm and its `total`, and the basis. `matched` is counted once, not
-//! by an answer per place: the query's own request is answered once
-//! (`answer::matched_at`), which hands back where each match
-//! lies, and each place's matches are tallied from those by the location
-//! each lies in — a place's own, and a tab's pages' — the terms of its
-//! request select (`counts::place_terms`); an `id:` term also holds on
-//! an item whose own id it names, so such a match is tried against that
-//! place's terms. The tests hold each count to its request's answer. The
 //! matches in places of the other kind or of another league stand beside
-//! it as `elsewhere`, tallied by kind and league from the same matches;
-//! the tests hold `matched` and `elsewhere` to the query's `total`.
+//! it as `elsewhere`. The tests hold each count to its request's answer,
+//! and `matched` and `elsewhere` to the query's `total`.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -70,7 +43,7 @@ use acquisition_store::coverage::FetchSpan;
 use acquisition_store::{Annotations, CharacterRow, LeagueHeld, Store, TabRow};
 use serde::Serialize;
 
-use crate::answer::{Context, Membership, QueryInput, Request, Rows, Scope, Shape, Total, View};
+use crate::answer::{Membership, QueryInput, Request, Rows, Scope, Shape, Total, View};
 use crate::bind::Query;
 use crate::corpus::{Basis, Corpus, Holder, Id, ItemRef, Realm, moved, reread};
 use crate::error::SearchError;
@@ -378,14 +351,7 @@ impl HeldPlaces {
         league: &str,
         now: i64,
     ) -> Result<HeldPlaces, SearchError> {
-        let live = Request {
-            scope: Scope {
-                realm: Some(Realm::One(realm.to_string())),
-                ..Scope::default()
-            },
-            ..Request::default()
-        };
-        let (corpus, (tabs, characters)) = steady(at, &live, || {
+        let (corpus, (tabs, characters)) = steady(at, &live(realm, None), || {
             Ok((
                 Listing::tabs(at.store, realm, league, now)?,
                 Listing::characters(at.store, realm, league)?,
@@ -506,73 +472,58 @@ impl Listing {
         now: i64,
     ) -> Result<Places, SearchError> {
         let query = asked.map(|a| a.query);
-        match self {
-            Listing::Tabs { rows, span, held } => {
+        // whether another listed league folds to this one's name
+        let twinned = match &self {
+            Listing::Tabs { held, .. } => {
+                let folded = crate::bind::folded(league);
+                held.iter()
+                    .filter_map(|h| h.league.as_deref())
+                    .any(|other| other != league && crate::bind::folded(other) == folded)
+            }
+            Listing::Characters(_) => false,
+        };
+        let terms = |row: &Row| match row {
+            Row::Tab(tab) => crate::counts::place_terms(&tab.id, Some(&tab.league), twinned),
+            Row::Character(character) => crate::counts::place_terms(&character.id, None, false),
+        };
+        let stand = |place: Kind, row: Row, places: Vec<Place>| Place {
+            place,
+            holds: (!places.is_empty()).then(|| Holds::of(places.iter())),
+            request: (place != Kind::Folder).then(|| request(realm, query, terms(&row))),
+            listed: None,
+            matched: None,
+            own: None,
+            folded: None,
+            places,
+            row,
+        };
+        let (counts, places) = match self {
+            Listing::Tabs { rows, span, .. } => {
                 let mut counts = TabCounts::of(&rows);
                 counts.span = *span;
                 counts.span.aged(now);
-                let folded = crate::bind::folded(league);
-                let twinned = held
-                    .iter()
-                    .filter_map(|h| h.league.as_deref())
-                    .any(|other| other != league && crate::bind::folded(other) == folded);
-                let make =
-                    |row: &TabRow| crate::counts::place_terms(&row.id, Some(&row.league), twinned);
-                let places = tab_tree(rows, now, &|row| request(realm, query, make(row)));
-                Places {
-                    realm: realm.to_string(),
-                    league: league.to_string(),
-                    counts: Counted::Tabs(Box::new(counts)),
-                    query: None,
-                    basis: None,
-                    places,
-                    folded: None,
-                }
-                .marked(
-                    asked,
-                    &|row| match row {
-                        Row::Tab(row) => make(row),
-                        Row::Character(row) => crate::counts::place_terms(&row.id, None, false),
-                    },
-                    now,
-                )
+                let places = tab_tree(rows, &|kind, row, places| {
+                    stand(kind, Row::Tab(row.aged(now)), places)
+                });
+                (Counted::Tabs(Box::new(counts)), places)
             }
-            Listing::Characters(rows) => {
-                let terms = |id: &str| crate::counts::place_terms(id, None, false);
-                Places {
-                    realm: realm.to_string(),
-                    league: league.to_string(),
-                    counts: Counted::Characters(CharacterCounts::of(&rows)),
-                    query: None,
-                    basis: None,
-                    places: rows
-                        .into_iter()
-                        .map(|row| Place {
-                            place: Kind::Character,
-                            holds: None,
-                            request: Some(request(realm, query, terms(&row.id))),
-                            listed: None,
-                            matched: None,
-                            own: None,
-                            folded: None,
-                            places: Vec::new(),
-                            row: Row::Character(row.aged(now)),
-                        })
-                        .collect(),
-                    folded: None,
-                }
-                .marked(
-                    asked,
-                    &|row| match row {
-                        Row::Tab(row) => {
-                            crate::counts::place_terms(&row.id, Some(&row.league), false)
-                        }
-                        Row::Character(row) => terms(&row.id),
-                    },
-                    now,
-                )
-            }
+            Listing::Characters(rows) => (
+                Counted::Characters(CharacterCounts::of(&rows)),
+                rows.into_iter()
+                    .map(|row| stand(Kind::Character, Row::Character(row.aged(now)), Vec::new()))
+                    .collect(),
+            ),
+        };
+        Places {
+            realm: realm.to_string(),
+            league: league.to_string(),
+            counts,
+            query: None,
+            basis: None,
+            places,
+            folded: None,
         }
+        .marked(asked, &terms, now)
     }
 }
 
@@ -731,6 +682,21 @@ fn fold(places: &mut [Place]) -> Holds {
     Holds::of(places.iter().filter(|p| !p.is_listed()))
 }
 
+/// A request of `realm`'s live items, asked `text`.
+fn live(realm: &str, text: Option<String>) -> Request {
+    Request {
+        scope: Scope {
+            realm: Some(Realm::One(realm.to_string())),
+            ..Scope::default()
+        },
+        query: QueryInput {
+            text,
+            ..QueryInput::default()
+        },
+        ..Request::default()
+    }
+}
+
 /// The query `text` asks of a places document over `realm`, where it
 /// asks one (blank, none): its own request, checked (refused as the search refuses
 /// it), and bound.
@@ -738,22 +704,7 @@ fn queried(realm: &str, text: Option<&str>) -> Result<Option<(Request, Query)>, 
     let Some(text) = text.map(str::trim).filter(|t| !t.is_empty()) else {
         return Ok(None);
     };
-    let request = Request {
-        scope: Scope {
-            account: None,
-            realm: Some(Realm::One(realm.to_string())),
-            membership: Membership::Live,
-            places: Vec::new(),
-        },
-        query: QueryInput {
-            text: Some(text.to_string()),
-            tree: None,
-            trade: None,
-        },
-        view: View::from(Shape::Rows(Rows::default())),
-        context: Context::Matches,
-        basis: None,
-    };
+    let request = live(realm, Some(text.to_string()));
     request.check()?;
     let query = request.bind()?;
     Ok(Some((request, query)))
@@ -790,28 +741,14 @@ fn request(realm: &str, query: Option<&Query>, terms: Vec<Node>) -> Request {
         }
         Some(root) => Node::All([vec![root], terms].concat()),
     };
-    Request {
-        scope: Scope {
-            account: None,
-            realm: Some(Realm::One(realm.to_string())),
-            membership: Membership::Live,
-            places: Vec::new(),
-        },
-        query: QueryInput {
-            text: Some(crate::print::print(&node)),
-            tree: None,
-            trade: None,
-        },
-        view: View::from(Shape::Rows(Rows::default())),
-        context: Context::Matches,
-        basis: None,
-    }
+    live(realm, Some(crate::print::print(&node)))
 }
 
 /// The tabs nested: a row whose parent is a listed map or unique tab is
 /// a page under it, a row whose parent is a listed folder a tab in it,
 /// and a row whose parent the store does not hold a page at the top.
-fn tab_tree(rows: Vec<TabRow>, now: i64, make: &dyn Fn(&TabRow) -> Request) -> Vec<Place> {
+/// `stand` makes each place of its row and the places under it.
+fn tab_tree(rows: Vec<TabRow>, stand: &dyn Fn(Kind, TabRow, Vec<Place>) -> Place) -> Vec<Place> {
     let types: HashMap<String, String> = rows
         .iter()
         .map(|r| (r.id.clone(), r.r#type.clone()))
@@ -844,30 +781,18 @@ fn tab_tree(rows: Vec<TabRow>, now: i64, make: &dyn Fn(&TabRow) -> Request) -> V
     fn build(
         (kind, row): (Kind, TabRow),
         under: &mut HashMap<String, Vec<(Kind, TabRow)>>,
-        make: &dyn Fn(&TabRow) -> Request,
-        now: i64,
+        stand: &dyn Fn(Kind, TabRow, Vec<Place>) -> Place,
     ) -> Place {
-        let places: Vec<Place> = under
+        let places = under
             .remove(&row.id)
             .unwrap_or_default()
             .into_iter()
-            .map(|child| build(child, under, make, now))
+            .map(|child| build(child, under, stand))
             .collect();
-        let holds = (!places.is_empty()).then(|| Holds::of(places.iter()));
-        Place {
-            place: kind,
-            holds,
-            request: (kind != Kind::Folder).then(|| make(&row)),
-            listed: None,
-            matched: None,
-            own: None,
-            folded: None,
-            places,
-            row: Row::Tab(row.aged(now)),
-        }
+        stand(kind, row, places)
     }
     top.into_iter()
-        .map(|place| build(place, &mut under, make, now))
+        .map(|place| build(place, &mut under, stand))
         .collect()
 }
 
