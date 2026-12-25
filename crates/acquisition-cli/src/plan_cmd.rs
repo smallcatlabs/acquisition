@@ -896,27 +896,25 @@ async fn apply_round(
         &landed.store_changes,
         offers.line(|way| matches!(way, Way::Events { .. })),
     );
-    match landed.result.outcome {
-        Outcome::Success { .. } => {
-            print!("{report}");
-            println!("{changes}");
-            if let Some(line) = remaining_line(remaining, &plan, &offers) {
-                println!("{line}");
-            }
-        }
-        Outcome::Failure { .. } => {
-            eprint!("{report}");
-            println!("{changes}");
-            if let Some(log) = crate::daemon_cmd::daemon_log_path(&mut client).await {
-                eprintln!("{}", acquisition_verbs::words::daemon_log_line(&log));
-            }
-        }
+    if succeeded {
+        print!("{report}");
+    } else {
         // an apply sends, so the stored facts never make it moot (C231):
-        // its end is reported as a cancellation's is, as no success
-        Outcome::Cancelled | Outcome::Skipped { .. } => {
-            eprint!("{report}");
-            println!("{changes}");
-        }
+        // a skip's end is reported as a cancellation's is, as no success
+        eprint!("{report}");
+    }
+    println!("{changes}");
+    // the last line (C53: the next action) carries the account the apply
+    // ran as, the plan's place and its budget (C42), so it plans the
+    // league just applied as printed
+    let command = offers.line(|way| matches!(way, Way::RefreshPlan { .. }));
+    if let Some(line) = acquisition_verbs::words::remaining_said(remaining, &plan, command) {
+        println!("{line}");
+    }
+    if matches!(landed.result.outcome, Outcome::Failure { .. })
+        && let Some(log) = crate::daemon_cmd::daemon_log_path(&mut client).await
+    {
+        eprintln!("{}", acquisition_verbs::words::daemon_log_line(&log));
     }
     Ok(Applied {
         document: None,
@@ -933,17 +931,6 @@ fn wait_hint(offers: &Offers) -> String {
         Some(result) => format!(" (`{result}`)"),
         None => String::new(),
     }
-}
-
-/// The apply's last line (C53: the next action), the verbs' words
-/// ([`acquisition_verbs::words::remaining_said`]) with this terminal's
-/// command: it carries the account the apply ran as and the plan's realm
-/// and league, so it plans the league just applied as printed whatever
-/// else is known, and the budget the plan was compiled under (C42), so
-/// the next plan is cut as this one was.
-fn remaining_line(remaining: Option<u64>, plan: &RefreshPlan, offers: &Offers) -> Option<String> {
-    let command = offers.line(|way| matches!(way, Way::RefreshPlan { .. }));
-    acquisition_verbs::words::remaining_said(remaining, plan, command)
 }
 
 /// The CLI's own check of a reviewed envelope, read or applied, before
@@ -1066,32 +1053,24 @@ fn pages_awaiting(plan: &RefreshPlan) -> String {
 
 fn render_header(plan: &RefreshPlan, now: i64, audit: bool) -> String {
     let account = plan.account_name.as_deref().unwrap_or(&plan.account_uuid);
+    let mut out = format!(
+        "{} {}{} on {} as {account} — {}\n",
+        if audit { "refresh plan:" } else { "refresh" },
+        acquisition_verbs::words::realm_prefix(plan.realm),
+        plan.league,
+        plan.provider,
+        match plan.basis.policy_revision {
+            Some(revision) if audit => format!("policy revision {revision}"),
+            _ => authority(plan),
+        },
+    );
     if !audit {
         // the plan's age is the facts line's, beside the listings' it
         // measures from it
-        let mut out = format!(
-            "refresh {}{} on {} as {} — {}\n",
-            acquisition_verbs::words::realm_prefix(plan.realm),
-            plan.league,
-            plan.provider,
-            account,
-            authority(plan),
-        );
         out.push_str(&facts_line(plan, now));
         out.push('\n');
         return out;
     }
-    let mut out = format!(
-        "refresh plan: {}{} on {} as {} — {}\n",
-        acquisition_verbs::words::realm_prefix(plan.realm),
-        plan.league,
-        plan.provider,
-        account,
-        match plan.basis.policy_revision {
-            Some(revision) => format!("policy revision {revision}"),
-            None => authority(plan),
-        },
-    );
     // Both bases are the facts as of the read; which facets the policy
     // covers shows in the actions and skips, not here.
     // each listing's age before the plan and the plan's own at `now`, as
@@ -1454,117 +1433,57 @@ fn emit_group(
     }
 }
 
+/// A reason every action may share, as the decision view says it.
+#[derive(PartialEq)]
+enum Shared {
+    /// By its age as rendered: this view speaks in those buckets.
+    Stale(String),
+    NeverListed,
+    NeverFetched,
+}
+
+/// What an action reads and the reason another could share with it.
+fn shared_reason(action: &RefreshAction) -> Option<(&'static str, Shared)> {
+    let listed = |reason: &ListingReason| match reason {
+        ListingReason::Stale { age_seconds } => Some(Shared::Stale(dur(*age_seconds))),
+        ListingReason::NeverListed => Some(Shared::NeverListed),
+        ListingReason::Selected => None,
+    };
+    let fetched = |reason: &FetchReason| match reason {
+        FetchReason::Stale { age_seconds } => Some(Shared::Stale(dur(*age_seconds))),
+        FetchReason::NeverFetched => Some(Shared::NeverFetched),
+        _ => None,
+    };
+    Some(match action {
+        RefreshAction::ListStashes { reason, .. } => ("stash", listed(reason)?),
+        RefreshAction::ListCharacters { reason, .. } => ("characters", listed(reason)?),
+        RefreshAction::FetchTab { reason, .. } => ("tabs", fetched(reason)?),
+        RefreshAction::FetchSubstash { reason, .. } => ("substashes", fetched(reason)?),
+        RefreshAction::FetchCharacter { reason, .. } => ("characters", fetched(reason)?),
+    })
+}
+
 /// A reason shared by every action belongs once below the action block, not
-/// once on every group and entity. Comparisons use the rendered age because
-/// the decision view intentionally speaks in those human-scale buckets.
+/// once on every group and entity.
 fn common_action_reason(actions: &[RefreshAction]) -> Option<String> {
-    let stale_ages: Option<Vec<String>> = actions
-        .iter()
-        .map(|action| match action {
-            RefreshAction::ListStashes {
-                reason: ListingReason::Stale { age_seconds },
-                ..
-            }
-            | RefreshAction::ListCharacters {
-                reason: ListingReason::Stale { age_seconds },
-                ..
-            }
-            | RefreshAction::FetchTab {
-                reason: FetchReason::Stale { age_seconds },
-                ..
-            }
-            | RefreshAction::FetchSubstash {
-                reason: FetchReason::Stale { age_seconds },
-                ..
-            }
-            | RefreshAction::FetchCharacter {
-                reason: FetchReason::Stale { age_seconds },
-                ..
-            } => Some(dur(*age_seconds)),
-            _ => None,
-        })
+    let shared: Vec<_> = actions.iter().map(shared_reason).collect::<Option<_>>()?;
+    let (_, first) = shared.first()?;
+    if shared.iter().any(|(_, reason)| reason != first) {
+        return None;
+    }
+    let kinds: Vec<&str> = ["stash", "tabs", "substashes", "characters"]
+        .into_iter()
+        .filter(|kind| shared.iter().any(|(k, _)| k == kind))
         .collect();
-    if let Some(ages) = stale_ages
-        && let Some(first) = ages.first()
-        && ages.iter().all(|age| age == first)
-    {
-        return Some(format!("all facts are {first} old"));
-    }
-
-    let all_never_listed = actions.iter().all(|action| {
-        matches!(
-            action,
-            RefreshAction::ListStashes {
-                reason: ListingReason::NeverListed,
-                ..
-            } | RefreshAction::ListCharacters {
-                reason: ListingReason::NeverListed,
-                ..
-            }
-        )
-    });
-    if all_never_listed {
-        let stash = actions
-            .iter()
-            .any(|a| matches!(a, RefreshAction::ListStashes { .. }));
-        let characters = actions
-            .iter()
-            .any(|a| matches!(a, RefreshAction::ListCharacters { .. }));
-        return Some(
-            match (stash, characters) {
-                (true, true) => "stash and characters never listed",
-                (true, false) => "stash never listed",
-                (false, true) => "characters never listed",
-                (false, false) => return None,
-            }
-            .into(),
-        );
-    }
-
-    let all_never_fetched = actions.iter().all(|action| {
-        matches!(
-            action,
-            RefreshAction::FetchTab {
-                reason: FetchReason::NeverFetched,
-                ..
-            } | RefreshAction::FetchSubstash {
-                reason: FetchReason::NeverFetched,
-                ..
-            } | RefreshAction::FetchCharacter {
-                reason: FetchReason::NeverFetched,
-                ..
-            }
-        )
-    });
-    if all_never_fetched {
-        let mut kinds = Vec::new();
-        if actions
-            .iter()
-            .any(|a| matches!(a, RefreshAction::FetchTab { .. }))
-        {
-            kinds.push("tabs");
-        }
-        if actions
-            .iter()
-            .any(|a| matches!(a, RefreshAction::FetchSubstash { .. }))
-        {
-            kinds.push("substashes");
-        }
-        if actions
-            .iter()
-            .any(|a| matches!(a, RefreshAction::FetchCharacter { .. }))
-        {
-            kinds.push("characters");
-        }
-        let subjects = match kinds.as_slice() {
-            [one] => (*one).to_string(),
-            [one, two] => format!("{one} and {two}"),
-            [one, two, three] => format!("{one}, {two}, and {three}"),
-            _ => return None,
-        };
-        return Some(format!("selected {subjects} never fetched"));
-    }
-    None
+    let subjects = match kinds.as_slice() {
+        [one, two, three] => format!("{one}, {two}, and {three}"),
+        kinds => kinds.join(" and "),
+    };
+    Some(match first {
+        Shared::Stale(age) => format!("all facts are {age} old"),
+        Shared::NeverListed => format!("{subjects} never listed"),
+        Shared::NeverFetched => format!("selected {subjects} never fetched"),
+    })
 }
 
 /// `5 stale (13h)`, `64 stale (13h–14h)`, `41 never fetched`, `3 stale
