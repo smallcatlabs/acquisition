@@ -529,7 +529,7 @@ fn show_gives_every_socket_as_read_and_the_layout_is_one_makers() {
     );
     let layout = |id: &str| {
         let item: acquisition_search::Item = common::show(&s, id, false).map(|s| s.item).unwrap();
-        sockets::layout(&item)
+        sockets::groups(&item).map(|g| g.layout())
     };
     assert_eq!(layout("split").as_deref(), Some("R-R G-B"));
     assert_eq!(layout("abyss").as_deref(), Some("A"));
@@ -636,7 +636,10 @@ fn a_group_is_ggg_s_number_and_an_unplaced_socket_widens_every_group() {
         ["weave"]
     );
     let weave: acquisition_search::Item = common::show(&s, "weave", false).unwrap().item;
-    assert_eq!(sockets::layout(&weave).as_deref(), Some("R-R G"));
+    assert_eq!(
+        sockets::groups(&weave).map(|g| g.layout()).as_deref(),
+        Some("R-R G")
+    );
     // mixed: 3 sockets, 2 red and 1 green, read; its largest group is 2 or 3
     assert_eq!(
         ids(&asked("id:mixed sockets=3 sockets.red=2 sockets.green=1")),
@@ -668,7 +671,7 @@ fn a_group_is_ggg_s_number_and_an_unplaced_socket_widens_every_group() {
     );
     let mixed: acquisition_search::Item = common::show(&s, "mixed", false).unwrap().item;
     assert_eq!(
-        sockets::layout(&mixed).as_deref(),
+        sockets::groups(&mixed).map(|g| g.layout()).as_deref(),
         Some("R-R G (group unread)")
     );
 }

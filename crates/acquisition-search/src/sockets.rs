@@ -57,7 +57,7 @@
 //!   lacks `links`, `-has:links` finds it, and a `linked( … )` asked of it
 //!   is lacked as a `line( … )` is of an item with no such occurrence.
 //!   A poe2 socket has no colour, known: `sockets.red` is 0 on it.
-//! - **The layout** ([`layout`]) is the collection as the game shows it:
+//! - **The layout** ([`Groups::layout`]) is the collection as the game shows it:
 //!   groups in GGG's order, the sockets of a group joined by `-`, groups
 //!   set apart by a space — `R-R-G B W` — a socket with no colour shown
 //!   by its `type` or as `?`, one whose colour is unread as `?`, and one
@@ -70,7 +70,6 @@ use crate::bind::{FieldDef, Kind, NumTest, Thing};
 use crate::corpus::{BodyRef, SocketRead, Sockets};
 use crate::derive::{Item, Part};
 use crate::group::Truth;
-use crate::tree::Op;
 
 /// One socket word of the language: the word a query names it by, the
 /// letter GGG spells it with in `sColour`, and the key the trade site's
@@ -128,29 +127,18 @@ pub fn letter(word: &str) -> Option<&'static str> {
 /// The binder's `sockets.<word>` fields, one a row of the table, made
 /// once (`bind::fields`).
 pub(crate) fn field_defs() -> &'static [FieldDef] {
-    static NAMES: LazyLock<Vec<(String, String)>> = LazyLock::new(|| {
-        SOCKET_WORDS
-            .iter()
-            .map(|s| {
-                (
-                    format!("sockets.{}", s.word),
-                    format!(
-                        "how many {} sockets the item has, over every link group",
-                        s.word
-                    ),
-                )
-            })
-            .collect()
-    });
     static DEFS: LazyLock<Vec<FieldDef>> = LazyLock::new(|| {
         SOCKET_WORDS
             .iter()
-            .zip(NAMES.iter())
-            .map(|(s, (name, what))| FieldDef {
-                name: name.as_str(),
+            .map(|s| FieldDef {
+                name: format!("sockets.{}", s.word).leak(),
                 thing: Thing::SocketColour(s.letter),
                 kind: Kind::Number,
-                what: what.as_str(),
+                what: format!(
+                    "how many {} sockets the item has, over every link group",
+                    s.word
+                )
+                .leak(),
             })
             .collect()
     });
@@ -192,38 +180,12 @@ impl Counted {
             return Truth::False;
         };
         let holds = |n: usize| test.holds(n as f64);
-        let (at_low, at_high) = (holds(low), holds(high));
-        match test {
-            // monotone in n: the ends decide
-            NumTest::Cmp(Op::Gt | Op::Ge, _) => {
-                if at_low {
-                    Truth::True
-                } else if at_high {
-                    Truth::Undecided
-                } else {
-                    Truth::False
-                }
-            }
-            NumTest::Cmp(Op::Lt | Op::Le, _) => {
-                if at_high {
-                    Truth::True
-                } else if at_low {
-                    Truth::Undecided
-                } else {
-                    Truth::False
-                }
-            }
-            // `=` and a range hold on an interval of counts: all of it, or
-            // none of it, or some
-            _ => {
-                if (low..=high).all(holds) {
-                    Truth::True
-                } else if (low..=high).any(holds) {
-                    Truth::Undecided
-                } else {
-                    Truth::False
-                }
-            }
+        if (low..=high).all(holds) {
+            Truth::True
+        } else if (low..=high).any(holds) {
+            Truth::Undecided
+        } else {
+            Truth::False
         }
     }
 }
@@ -252,9 +214,8 @@ pub(crate) struct GroupCounts {
     /// for the group that unplaced sockets may make of their own.
     pub members: Vec<usize>,
     pub size: Counted,
-    /// By GGG's letter, the letters the group's sockets carry, and every
-    /// word's of the table each with a count even when zero.
-    colours: Vec<(String, Counted)>,
+    /// By GGG's letter, every word's of the table, zero or not.
+    colours: Vec<(&'static str, Counted)>,
 }
 
 impl GroupCounts {
@@ -262,7 +223,7 @@ impl GroupCounts {
     pub fn colour(&self, letter: &str) -> Counted {
         self.colours
             .iter()
-            .find(|(l, _)| l == letter)
+            .find(|(l, _)| *l == letter)
             .map_or(Counted::Absent, |(_, n)| *n)
     }
 }
@@ -390,30 +351,18 @@ impl Groups<'_> {
     /// not exist.
     pub(crate) fn each(&self) -> Vec<GroupCounts> {
         let may_join = self.unplaced + self.junk;
-        let letters = |of: &[SocketRead<'_>]| {
-            let mut letters: Vec<String> =
-                SOCKET_WORDS.iter().map(|s| s.letter.to_string()).collect();
-            for socket in of {
-                if let Some(colour) = socket.colour
-                    && !letters.iter().any(|l| l == colour)
-                {
-                    letters.push(colour.to_string());
-                }
-            }
-            letters
-        };
         let counts = |members: &[usize], others: usize| {
             let of: Vec<SocketRead<'_>> = members
                 .iter()
                 .filter_map(|i| self.sockets.get(*i))
                 .collect();
             let unread = of.iter().filter(|s| s.colour_unread).count();
-            let colours = letters(&of)
-                .into_iter()
-                .map(|letter| {
-                    let known = of.iter().filter(|s| s.colour == Some(&*letter)).count();
-                    let high = known + unread + self.unplaced_of(&letter, members) + self.junk;
-                    (letter, Counted::Range { low: known, high })
+            let colours = SOCKET_WORDS
+                .iter()
+                .map(|SocketWord { letter, .. }| {
+                    let known = of.iter().filter(|s| s.colour == Some(*letter)).count();
+                    let high = known + unread + self.unplaced_of(letter, members) + self.junk;
+                    (*letter, Counted::Range { low: known, high })
                 })
                 .collect();
             GroupCounts {
@@ -426,12 +375,7 @@ impl Groups<'_> {
             }
         };
         if self.groups.is_empty() && self.unplaced == 1 && self.junk == 0 {
-            let alone = self
-                .sockets
-                .iter()
-                .position(|s| s.group.is_none())
-                .unwrap_or(0);
-            return vec![counts(&[alone], 0)];
+            return vec![counts(&[0], 0)];
         }
         let mut out: Vec<GroupCounts> = self
             .groups
@@ -439,20 +383,12 @@ impl Groups<'_> {
             .map(|(_, members)| counts(members, may_join))
             .collect();
         if may_join > 0 {
-            out.push(GroupCounts {
-                members: Vec::new(),
-                size: Counted::Range {
-                    low: 1,
-                    high: may_join,
-                },
-                colours: SOCKET_WORDS
-                    .iter()
-                    .map(|s| {
-                        let high = self.unplaced_of(s.letter, &[]) + self.junk;
-                        (s.letter.to_string(), Counted::Range { low: 0, high })
-                    })
-                    .collect(),
-            });
+            let mut own = counts(&[], may_join);
+            own.size = Counted::Range {
+                low: 1,
+                high: may_join,
+            };
+            out.push(own);
         }
         out
     }
@@ -485,13 +421,8 @@ impl Groups<'_> {
         }
         if self.junk > 0 {
             parts.push(format!(
-                "{} {} unread",
-                self.junk,
-                if self.junk == 1 {
-                    "element"
-                } else {
-                    "elements"
-                }
+                "{} unread",
+                crate::words::plural(self.junk, "element", "elements")
             ));
         }
         parts.join(" ")
@@ -507,15 +438,10 @@ fn socket_text(socket: SocketRead<'_>) -> String {
     }
 }
 
-/// The collection as the game shows it, for an item; none where the body
-/// carries no `sockets`.
-pub fn layout(item: &Item) -> Option<String> {
-    groups(item).map(|g| g.layout())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tree::Op;
 
     #[test]
     fn a_comparison_over_an_interval_is_decided_where_the_whole_interval_agrees() {
