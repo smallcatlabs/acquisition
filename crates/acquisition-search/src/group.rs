@@ -288,9 +288,7 @@ impl Mod<'_> {
     /// distributes over or in three values as in two, so the best over
     /// the alternatives is the tree's own truth wherever every part
     /// reads the same numbers. Every node is weighed once, what it holds
-    /// before it, so a not inside a not costs what it holds and no more
-    /// (weighed again by each not for each thing named, ten nots deep
-    /// took 2.7 s).
+    /// before it, so a not inside a not costs what it holds and no more.
     fn reached(&self, member: &BMember) -> Vec<Reached> {
         let each = |of: &dyn Fn(usize, Named) -> Reached| -> Vec<Reached> {
             self.named
@@ -362,20 +360,13 @@ impl Mod<'_> {
 /// it and before any mod is read: the mod's whole text — a template
 /// with a row break is nothing else — and the rows, each by its place
 /// among the group's quoted templates, the first two of them.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, PartialOrd, Ord)]
 struct Says {
     whole: bool,
     rows: Vec<usize>,
 }
 
 impl Says {
-    fn nothing() -> Says {
-        Says {
-            whole: false,
-            rows: Vec::new(),
-        }
-    }
-
     fn and(&self, other: &Says) -> Says {
         let mut rows: Vec<usize> = self.rows.iter().chain(&other.rows).copied().collect();
         rows.sort_unstable();
@@ -405,7 +396,7 @@ impl Says {
 type Said = BTreeSet<Says>;
 
 fn nothing() -> Said {
-    Said::from([Says::nothing()])
+    Said::from([Says::default()])
 }
 
 fn both(these: &Said, those: &Said) -> Said {
@@ -419,6 +410,7 @@ fn both(these: &Said, those: &Said) -> Said {
 /// "What a slot is read beside"): the group's quoted templates, each
 /// once, and for every slot word — one a value projects among them —
 /// what the templates of each alternative that holds it name together.
+#[derive(Default)]
 pub(crate) struct Slots<'a> {
     quoted: Vec<&'a str>,
     read: Vec<(&'a str, Said)>,
@@ -426,10 +418,7 @@ pub(crate) struct Slots<'a> {
 
 impl<'a> Slots<'a> {
     pub fn of(where_: &'a Member, projected: Option<&'a str>) -> Slots<'a> {
-        let mut slots = Slots {
-            quoted: Vec::new(),
-            read: Vec::new(),
-        };
+        let mut slots = Slots::default();
         // a group that reads no number — a total's row, bound at every
         // ask — has nothing to weigh
         if projected.is_none() && !has_slot(where_) {
@@ -552,8 +541,7 @@ fn undoubled(member: BMember) -> BMember {
 
 impl Asked {
     /// The tests are the bound tree's own, compiled once: a total's row
-    /// is bound at every ask, and a test compiled again for each was
-    /// most of what the load cost (`search/MEASUREMENTS.md`).
+    /// is bound at every ask.
     fn new(member: BMember) -> Asked {
         fn named(member: &BMember, out: &mut Vec<TextTest>) {
             match member {
