@@ -2232,7 +2232,7 @@ pub struct Touched {
     pub left_out: usize,
 }
 
-fn is_zero(n: &usize) -> bool {
+pub(crate) fn is_zero(n: &usize) -> bool {
     *n == 0
 }
 

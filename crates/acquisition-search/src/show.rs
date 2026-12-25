@@ -58,7 +58,7 @@ use acquisition_store::corpus::{ItemAt, Missed};
 use acquisition_store::{Annotations, Store};
 use serde::Serialize;
 
-use crate::answer::{QueryInput, QueryOut};
+use crate::answer::{QueryInput, QueryOut, is_zero};
 use crate::bind::{Bound, Query};
 use crate::class::Classed;
 use crate::corpus::{Basis, Place, Table, kept_of, reread, still_at, tables};
@@ -438,10 +438,6 @@ pub struct AgainstNode {
     /// What it touched past what is shown (invariant 5).
     #[serde(skip_serializing_if = "is_zero")]
     pub left_out: usize,
-}
-
-fn is_zero(n: &usize) -> bool {
-    *n == 0
 }
 
 fn truth_word(truth: Truth) -> &'static str {

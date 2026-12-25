@@ -139,7 +139,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use serde::Serialize;
 use serde_json::Value as Json;
 
-use crate::answer::{self, Count, Router};
+use crate::answer::{self, Count, Router, is_zero};
 use crate::bind::{self, Atom, FieldDef, Key, LINE_FLAGS, SOURCES, SortKey, Thing};
 use crate::class::Classed;
 use crate::corpus::{Corpus, Fx, ItemRef, Realm};
@@ -292,10 +292,6 @@ pub struct Summed {
     pub incomplete: bool,
     #[serde(skip_serializing_if = "is_zero")]
     pub unread: usize,
-}
-
-fn is_zero(n: &usize) -> bool {
-    *n == 0
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -464,12 +460,7 @@ fn tallied(tally: BTreeMap<String, usize>) -> Vec<Tallied> {
         .collect()
 }
 
-/// The folds more than one spelling shares, of the values `of` reads over
-/// the items in scope (the module doc).
-fn twins<'a>(matches: &Matches<'a>, of: impl Fn(ItemRef<'a>) -> Vec<&'a str>) -> HashSet<String> {
-    twins_of(spellings(matches, of))
-}
-
+/// The folds more than one spelling shares (the module doc).
 fn twins_of(spellings: HashMap<String, Vec<&str>>) -> HashSet<String> {
     spellings
         .into_iter()
@@ -652,111 +643,93 @@ fn label_of(
     leagues: &HashSet<String>,
     tabs: &Tabs<'_>,
 ) -> (Label, Option<Selects>) {
-    let test = |field: &str, op: Op, value: Value| Node::Test {
-        field: field.to_string(),
-        op,
-        value,
-    };
-    let field = ValueRef::Field(def.name.to_string());
-    let (bucket, value, term): (&'static str, Option<Json>, Option<Node>) = match of {
-        Of::None => (
-            "none",
-            None,
-            Some(Node::Not(Box::new(Node::Has(def.name.to_string())))),
-        ),
+    let name = || def.name.to_string();
+    let one = |term: Node| Some(vec![term]);
+    let (bucket, value, terms): (&'static str, Option<Json>, Option<Vec<Node>>) = match of {
+        Of::None => ("none", None, one(Node::Not(Box::new(Node::Has(name()))))),
         Of::Undecided => (
             "undecided",
             None,
-            Some(Node::Undecided(Probe::Thing(field))),
+            one(Node::Undecided(Probe::Thing(ValueRef::Field(name())))),
         ),
         Of::Number(n) => (
             "value",
             Some(eval::number_json(n.as_f64())),
-            Some(test(
-                def.name,
-                Op::Eq,
-                Value::Number(Number::from_f64(n.as_f64())),
-            )),
+            one(Node::Test {
+                field: name(),
+                op: Op::Eq,
+                value: Value::Number(Number::from_f64(n.as_f64())),
+            }),
         ),
-        Of::Tab(at) => (
-            "value",
-            tabs.get(at).copied().flatten().map(Json::from),
-            // the id's term alone; its league joins below
-            place_terms(at.id, None, false).pop(),
-        ),
-        Of::Unlisted(value) => ("value", Some(Json::from(*value)), None),
-        Of::Text(value) | Of::Spelled(value) | Of::Placed { value, .. } => {
-            let term = if twins.contains(&bind::folded(value)) {
-                test(def.name, Op::Match, Value::Text(bind::exact_pattern(value)))
-            } else {
-                test(def.name, Op::Eq, Value::Text(value.to_string()))
-            };
-            ("value", Some(Json::from(*value)), Some(term))
-        }
-    };
-    // a tab is its coordinate: the id, and the league the tab is listed
-    // under, over its realm; a place value under every realm is one
-    // realm's, and routes over it
-    let (tab, realm, selects) = match (of, term) {
-        (Of::Tab(at), Some(_)) => {
-            let league = at.league;
-            let twinned = league.is_some_and(|l| leagues.contains(&bind::folded(l)));
-            let terms = place_terms(at.id, league, twinned);
+        // a tab is its coordinate: the id, and the league the tab is
+        // listed under, over its realm
+        Of::Tab(at) => {
+            let twinned = at
+                .league
+                .is_some_and(|l| leagues.contains(&bind::folded(l)));
             (
-                Some(*at),
-                Some(at.realm.to_string()),
-                Some(Selects {
-                    terms,
-                    realm: Some(at.realm.to_string()),
-                }),
+                "value",
+                tabs.get(at).copied().flatten().map(Json::from),
+                Some(place_terms(at.id, at.league, twinned)),
             )
         }
-        (Of::Placed { realm, .. }, Some(term)) => (
-            None,
-            Some(realm.to_string()),
-            Some(Selects {
-                terms: vec![term],
-                realm: Some(realm.to_string()),
-            }),
-        ),
-        (_, term) => (
-            None,
-            None,
-            term.map(|term| Selects {
-                terms: vec![term],
-                realm: None,
-            }),
-        ),
+        Of::Unlisted(value) => ("value", Some(Json::from(*value)), None),
+        Of::Text(value) | Of::Spelled(value) | Of::Placed { value, .. } => {
+            // a category's bucket lists what holds with nothing beneath it
+            // holding, and its terms say so (`category::Tables::listed_under`)
+            let listed = match def.thing {
+                Thing::Category => crate::category::tables().ok(),
+                _ => None,
+            };
+            let terms = match listed {
+                Some(tables) => tables.listed_under(value),
+                None => vec![spelled_as(
+                    def.name,
+                    value,
+                    twins.contains(&bind::folded(value)),
+                )],
+            };
+            ("value", Some(Json::from(*value)), Some(terms))
+        }
     };
-    // a category's bucket lists what holds with nothing beneath it
-    // holding, and its terms say so (`category::Tables::listed_under`)
-    let selects = match (def.thing, of, selects) {
-        (Thing::Category, Of::Text(id), Some(selects)) => Some(Selects {
-            terms: crate::category::tables()
-                .map(|tables| tables.listed_under(id))
-                .unwrap_or(selects.terms),
-            realm: selects.realm,
-        }),
-        (_, _, selects) => selects,
+    // a place value under every realm is one realm's, and routes over it
+    let (tab, realm) = match of {
+        Of::Tab(at) => (Some(*at), Some(at.realm.to_string())),
+        Of::Placed { realm, .. } => (None, Some(realm.to_string())),
+        _ => (None, None),
     };
     let label = Label {
         bucket,
         value,
         id: tab.map(|at| at.id.to_string()),
         league: tab.and_then(|at| at.league.map(str::to_string)),
-        realm,
-        term: selects.as_ref().map(|s| match s.terms.as_slice() {
+        realm: realm.clone(),
+        term: terms.as_ref().map(|terms| match terms.as_slice() {
             [one] => print::print(one),
             many => print::print(&Node::All(many.to_vec())),
         }),
-        needs: selects.is_none().then(|| {
+        needs: terms.is_none().then(|| {
             format!(
                 "a value outside the closed list of `{}`: it is counted, and cannot be asked for until the list gains it",
                 def.name
             )
         }),
     };
-    (label, selects)
+    (label, terms.map(|terms| Selects { terms, realm }))
+}
+
+/// The term that selects a text in one spelling: `=`, or where another
+/// spelling folds to it (`twinned`) the pattern that turns case back on.
+fn spelled_as(field: &str, text: &str, twinned: bool) -> Node {
+    let (op, text) = match twinned {
+        true => (Op::Match, bind::exact_pattern(text)),
+        false => (Op::Eq, text.to_string()),
+    };
+    Node::Test {
+        field: field.to_string(),
+        op,
+        value: Value::Text(text),
+    }
 }
 
 /// The terms that select one place's items, a `tab` bucket's and the
@@ -771,23 +744,12 @@ fn label_of(
 /// two texts differ and select the same items, since the spelling the
 /// place sets apart holds none (`seat_faults.rs` pins it).
 pub(crate) fn place_terms(id: &str, league: Option<&str>, twinned: bool) -> Vec<Node> {
-    let test = |field: &str, op: Op, value: Value| Node::Test {
-        field: field.to_string(),
-        op,
-        value,
-    };
-    let mut terms = vec![test("id", Op::Contains, Value::Text(id.to_string()))];
-    if let Some(league) = league {
-        terms.push(if twinned {
-            test(
-                "league",
-                Op::Match,
-                Value::Text(bind::exact_pattern(league)),
-            )
-        } else {
-            test("league", Op::Eq, Value::Text(league.to_string()))
-        });
-    }
+    let mut terms = vec![Node::Test {
+        field: "id".to_string(),
+        op: Op::Contains,
+        value: Value::Text(id.to_string()),
+    }];
+    terms.extend(league.map(|league| spelled_as("league", league, twinned)));
     terms
 }
 
@@ -836,7 +798,7 @@ fn league_twins(matches: &Matches<'_>) -> HashSet<String> {
 fn field_twins(matches: &Matches<'_>, def: &'static FieldDef) -> HashSet<String> {
     match def.kind {
         bind::Kind::Text if def.thing != Thing::Tab => {
-            twins(matches, |held| eval::texts(held, def.thing))
+            twins_of(spellings(matches, |held| eval::texts(held, def.thing)))
         }
         _ => HashSet::new(),
     }
@@ -1063,24 +1025,13 @@ pub(crate) fn crossed(bound: &BoundCounts, matches: &Matches<'_>) -> CrossOut {
             *tally.entry(kind).or_default() += 1;
         }
         // an item in each of several classes is in a cell for each
-        let mut combos: Vec<Vec<Of>> = vec![Vec::new()];
-        for options in &per_key {
-            combos = combos
-                .into_iter()
-                .flat_map(|combo| {
-                    options.iter().map(move |o| {
-                        let mut combo = combo.clone();
-                        combo.push(*o);
-                        combo
-                    })
-                })
-                .collect();
-        }
-        for of in combos {
-            cells
-                .entry(of)
-                .or_default()
-                .add(scalars.as_ref().map(|s| s[m]));
+        for a in &per_key[0] {
+            for b in &per_key[1] {
+                cells
+                    .entry(vec![*a, *b])
+                    .or_default()
+                    .add(scalars.as_ref().map(|s| s[m]));
+            }
         }
     }
     let twins: Vec<HashSet<String>> = defs.iter().map(|def| field_twins(matches, def)).collect();
@@ -1218,11 +1169,6 @@ fn vocabulary(
     let spelled = spellings(matches, |held| {
         held.body().lines().map(|l| l.template()).collect()
     });
-    let twins: HashSet<&String> = spelled
-        .iter()
-        .filter(|(_, spelled)| spelled.len() > 1)
-        .map(|(fold, _)| fold)
-        .collect();
     let mut rows: HashMap<(String, String), Row> = HashMap::new();
     let (mut none, mut undecided) = (Pile::default(), Pile::default());
     let mut tally: BTreeMap<String, usize> = BTreeMap::new();
@@ -1302,42 +1248,54 @@ fn vocabulary(
     let by_realm = matches.corpus.realm == Realm::All;
     let mut ranked: Vec<((String, String), Row)> = rows.into_iter().collect();
     ranked.sort_by(|((ra, ta), a), ((rb, tb), b)| {
-        b.pile
-            .items
-            .cmp(&a.pile.items)
-            .then_with(|| ta.cmp(tb))
-            .then_with(|| ra.cmp(rb))
+        (b.pile.items, ta, ra).cmp(&(a.pile.items, tb, rb))
     });
     let in_all = ranked.len();
+    let apart = |bucket: &'static str,
+                 value: Option<&str>,
+                 realm: Option<&str>,
+                 term: Node,
+                 pile: &Pile| Bucket {
+        label: Label {
+            bucket,
+            value: value.map(Json::from),
+            id: None,
+            league: None,
+            realm: realm.map(str::to_string),
+            term: Some(print::print(&term)),
+            needs: None,
+        },
+        count: matches.router.under(pile.items, vec![term], realm),
+        sum: scalars.as_ref().map(|_| pile.summed()),
+        slots: Vec::new(),
+        sources: Vec::new(),
+        flags: Vec::new(),
+        tally: Vec::new(),
+    };
     let mut buckets: Vec<Bucket> = ranked
         .iter()
         .take(limit)
         .map(|((realm, template), row)| {
-            let twin = twins.contains(&bind::folded(template));
+            let twin = spelled
+                .get(&bind::folded(template))
+                .is_some_and(|spelled| spelled.len() > 1);
             let realm = by_realm.then_some(realm.as_str());
-            let kinds = |counted: &BTreeMap<String, usize>, source: bool| -> Vec<OfKind> {
+            let kinds = |counted: &BTreeMap<String, usize>,
+                         list: &'static [&'static str],
+                         noun: &str,
+                         of: fn(&'static str) -> LineKind<'static>|
+             -> Vec<OfKind> {
                 let mut kinds: Vec<OfKind> = counted
                     .iter()
                     .map(|(kind, items)| {
-                        let listed = bind::legal(if source { SOURCES } else { LINE_FLAGS }, kind);
-                        let term = listed.map(|kind| {
-                            group::line_exactly(
-                                template,
-                                twin,
-                                if source {
-                                    LineKind::Source(kind)
-                                } else {
-                                    LineKind::Flag(kind)
-                                },
-                            )
-                        });
+                        let term = bind::legal(list, kind)
+                            .map(|kind| group::line_exactly(template, twin, of(kind)));
                         OfKind {
                             kind: kind.clone(),
                             term: term.as_ref().map(print::print),
                             needs: term.is_none().then(|| {
                                 format!(
-                                    "outside the closed list of a line's {}: it is counted, and cannot be asked for until the list gains it",
-                                    if source { "sources" } else { "flags" }
+                                    "outside the closed list of a line's {noun}: it is counted, and cannot be asked for until the list gains it"
                                 )
                             }),
                             count: routed(
@@ -1351,27 +1309,12 @@ fn vocabulary(
                         }
                     })
                     .collect();
-                kinds.sort_by(|a, b| {
-                    b.count
-                        .count
-                        .cmp(&a.count.count)
-                        .then_with(|| a.kind.cmp(&b.kind))
-                });
+                // as many items: by the kind, the order `counted` has
+                kinds.sort_by_key(|kind| std::cmp::Reverse(kind.count.count));
                 kinds
             };
             let term = group::line_exactly(template, twin, LineKind::Any);
             Bucket {
-                label: Label {
-                    bucket: "value",
-                    value: Some(Json::from(template.as_str())),
-                    id: None,
-                    league: None,
-                    realm: realm.map(str::to_string),
-                    term: Some(print::print(&term)),
-                    needs: None,
-                },
-                count: matches.router.under(row.pile.items, vec![term], realm),
-                sum: scalars.as_ref().map(|_| row.pile.summed()),
                 slots: slot_names(template)
                     .into_iter()
                     .zip(&row.slots)
@@ -1382,9 +1325,9 @@ fn vocabulary(
                         incomplete: *incomplete,
                     })
                     .collect(),
-                sources: kinds(&row.sources, true),
-                flags: kinds(&row.flags, false),
-                tally: Vec::new(),
+                sources: kinds(&row.sources, SOURCES, "sources", LineKind::Source),
+                flags: kinds(&row.flags, LINE_FLAGS, "flags", LineKind::Flag),
+                ..apart("value", Some(template), realm, term, &row.pile)
             }
         })
         .collect();
@@ -1410,49 +1353,19 @@ fn vocabulary(
         computed
             .into_iter()
             .take(limit)
-            .map(|(name, pile, term)| Bucket {
-                label: Label {
-                    bucket: "computed",
-                    value: Some(Json::from(name)),
-                    id: None,
-                    league: None,
-                    realm: None,
-                    term: Some(print::print(&term)),
-                    needs: None,
-                },
-                count: matches.router.under(pile.items, vec![term], None),
-                sum: scalars.as_ref().map(|_| pile.summed()),
-                slots: Vec::new(),
-                sources: Vec::new(),
-                flags: Vec::new(),
-                tally: Vec::new(),
-            }),
+            .map(|(name, pile, term)| apart("computed", Some(&name), None, term, &pile)),
     );
     let computed_left_out = computed_in_all.saturating_sub(limit);
-    let apart = |bucket: &'static str, term: Node, pile: &Pile, tally: Vec<Tallied>| Bucket {
-        label: Label {
-            bucket,
-            value: None,
-            id: None,
-            league: None,
-            realm: None,
-            term: Some(print::print(&term)),
-            needs: None,
-        },
-        count: matches.router.under(pile.items, vec![term], None),
-        sum: scalars.as_ref().map(|_| pile.summed()),
-        slots: Vec::new(),
-        sources: Vec::new(),
-        flags: Vec::new(),
-        tally,
-    };
     if none.items > 0 {
         let term = Node::Not(Box::new(narrowing.clone()));
-        buckets.push(apart("none", term, &none, Vec::new()));
+        buckets.push(apart("none", None, None, term, &none));
     }
     if undecided.items > 0 {
         let term = Node::Undecided(Probe::Term(Box::new(narrowing.clone())));
-        buckets.push(apart("undecided", term, &undecided, tallied(tally)));
+        buckets.push(Bucket {
+            tally: tallied(tally),
+            ..apart("undecided", None, None, term, &undecided)
+        });
     }
     let left_out = in_all.saturating_sub(limit);
     Table {
@@ -1532,26 +1445,21 @@ pub fn count_keys(raw: &str) -> Result<Vec<String>, String> {
                         .zip(word.chars())
                         .all(|((c, q), w)| !q && c.eq_ignore_ascii_case(&w))
             };
-            let pattern_marked = |part: &[(char, bool)]| part.first() == Some(&('~', false));
-            if unquoted_prefix(&part, "line:") || unquoted_prefix(&part, "line~") {
+            // the `~` of `line~` stays, so it reads as `line:~` does
+            let rest = if unquoted_prefix(&part, "line:") {
                 narrowing = true;
-                let pattern = part[4].0 == '~';
-                let rest = &part[5..];
-                // `line:~pattern` is `line~pattern`
-                return if pattern {
-                    format!("line~{}", text(rest))
-                } else if pattern_marked(rest) {
-                    format!("line~{}", text(&rest[1..]))
-                } else {
-                    format!("line:{}", text(rest))
-                };
-            }
-            if !narrowing {
-                text(&part)
-            } else if pattern_marked(&part) {
-                format!("line~{}", text(&part[1..]))
+                &part[5..]
+            } else if unquoted_prefix(&part, "line~") {
+                narrowing = true;
+                &part[4..]
+            } else if narrowing {
+                &part[..]
             } else {
-                format!("line:{}", text(&part))
+                return text(&part);
+            };
+            match rest {
+                [('~', false), pattern @ ..] => format!("line~{}", text(pattern)),
+                _ => format!("line:{}", text(rest)),
             }
         })
         .collect())
