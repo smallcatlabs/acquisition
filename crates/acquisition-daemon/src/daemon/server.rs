@@ -27,9 +27,7 @@ impl Daemon {
             .map(|session| SessionStatus {
                 uuid: session.uuid.clone(),
                 username: session.username.clone().unwrap_or_default(),
-                access_expires_in_seconds: session
-                    .access_expires_at
-                    .map(|t| t.duration_since(wall).unwrap_or_default().as_secs()),
+                access_expires_in_seconds: session.expires_in(wall),
                 keyring: session.keyring.clone(),
             })
             .collect();
@@ -99,11 +97,7 @@ impl Daemon {
                 .and_then(|r| r.as_ref().err().cloned()),
             username: head.and_then(|h| h.username.clone()),
             uuid: head.map(|h| h.uuid.clone()),
-            access_expires_in_seconds: head.and_then(|h| h.access_expires_at).map(|t| {
-                t.duration_since(self.choke.wall())
-                    .unwrap_or_default()
-                    .as_secs()
-            }),
+            access_expires_in_seconds: head.and_then(|h| h.expires_in(self.choke.wall())),
             keyring: self.keyring_word(s, head),
             provider: self.provider.name.to_string(),
             accounts: self.session_statuses(s),
@@ -140,12 +134,10 @@ impl Daemon {
         loop {
             tokio::select! {
                 frame = reader.next() => {
-                    let frame = match frame {
-                        Ok(Frame::Closed) | Err(_) => break,
-                        Ok(frame) => frame,
-                    };
                     let bytes = match frame {
-                        Frame::Oversize => {
+                        Ok(Frame::Line(bytes)) => bytes,
+                        Ok(Frame::Closed) | Err(_) => break,
+                        Ok(Frame::Oversize) => {
                             let response = Refusal::new(
                                 ErrorKind::BadRequest,
                                 format!("frame exceeds {MAX_FRAME_BYTES} bytes; discarded through its newline"),
@@ -155,8 +147,6 @@ impl Daemon {
                             }
                             continue;
                         }
-                        Frame::Line(bytes) => bytes,
-                        Frame::Closed => unreachable!("handled above"),
                     };
                     if bytes.iter().all(u8::is_ascii_whitespace) {
                         continue;
@@ -256,11 +246,7 @@ impl Daemon {
                         break;
                     }
                 }
-                signal = recv_event(&mut events) => {
-                    let response = match signal {
-                        Signal::Event(job) => Response::Event { job: *job },
-                        Signal::Lagged(missed) => Response::ResyncRequired { missed },
-                    };
+                response = recv_event(&mut events) => {
                     if write_line(&mut write, &response).await.is_err() {
                         break;
                     }
@@ -478,6 +464,7 @@ impl Daemon {
                 let now = self.choke.now();
                 let s = self.shared.lock().unwrap();
                 let in_flight = self.choke.in_flight();
+                let head = self.headline_session(&s);
                 Response::Dashboard {
                     pid: std::process::id(),
                     version: acquisition_protocol::VERSION.to_string(),
@@ -486,16 +473,9 @@ impl Daemon {
                     uptime_seconds: self.uptime_seconds(),
                     connections: self.connections.open(),
                     logged_in: !s.auth.by_id.is_empty(),
-                    username: self.headline_session(&s).and_then(|h| h.username.clone()),
-                    access_expires_in_seconds: self
-                        .headline_session(&s)
-                        .and_then(|h| h.access_expires_at)
-                        .map(|t| {
-                            t.duration_since(self.choke.wall())
-                                .unwrap_or_default()
-                                .as_secs()
-                        }),
-                    keyring: self.keyring_summary(&s),
+                    username: head.and_then(|h| h.username.clone()),
+                    access_expires_in_seconds: head.and_then(|h| h.expires_in(self.choke.wall())),
+                    keyring: self.keyring_word(&s, head),
                     in_flight,
                     policies: self.choke.policy_statuses(),
                     policyless_endpoints: self.choke.policyless_endpoints(),
@@ -628,6 +608,18 @@ impl Daemon {
     /// waited on. Tests never call it. Pinned by `tests/daemon_stop_checkpoint.rs`
     /// (acquisition-cli).
     pub(super) fn leave(&self) -> ! {
+        let words = |done: acquisition_store::Checkpoint| {
+            format!(
+                "checkpointed on exit ({} of {} WAL pages{})",
+                done.checkpointed,
+                done.wal_pages,
+                if done.busy {
+                    "; a reader kept it from finishing"
+                } else {
+                    ""
+                }
+            )
+        };
         // Each checkpoint's result is bound before it is reported, so its
         // guard is dropped first (a `match` keeps its scrutinee's guard
         // alive through every arm): a report holds no lock but the news'.
@@ -639,16 +631,7 @@ impl Daemon {
             .map(|(file, store)| (file.display().to_string(), store.checkpoint()));
         if let Some((file, checkpoint)) = store_checkpoint {
             match checkpoint {
-                Ok(c) => self.log(&format!(
-                    "store: {file} checkpointed on exit ({} of {} WAL pages{})",
-                    c.checkpointed,
-                    c.wal_pages,
-                    if c.busy {
-                        "; a reader kept it from finishing"
-                    } else {
-                        ""
-                    }
-                )),
+                Ok(done) => self.log(&format!("store: {file} {}", words(done))),
                 Err(e) => self.note_error(&format!(
                     "store: checkpoint of {file} on exit failed: {e:#}"
                 )),
@@ -656,16 +639,7 @@ impl Daemon {
         }
         let jobs_checkpoint = self.jobs_db.lock().unwrap().checkpoint();
         match jobs_checkpoint {
-            Ok(c) => self.log(&format!(
-                "jobs: queue checkpointed on exit ({} of {} WAL pages{})",
-                c.checkpointed,
-                c.wal_pages,
-                if c.busy {
-                    "; a reader kept it from finishing"
-                } else {
-                    ""
-                }
-            )),
+            Ok(done) => self.log(&format!("jobs: queue {}", words(done))),
             Err(e) => self.note_error(&format!("jobs: queue checkpoint on exit failed: {e:#}")),
         }
         if let Some(socket) = &self.socket_path {
@@ -1180,12 +1154,7 @@ impl InFlight {
     }
 
     fn is_empty(&self) -> bool {
-        self.jobs.is_empty()
-            && self.held.is_empty()
-            && self.refreshes.is_empty()
-            && self.exchanges == 0
-            && self.landings == 0
-            && !self.login
+        *self == InFlight::default()
     }
 
     fn describe(&self) -> String {
@@ -1223,27 +1192,20 @@ impl InFlight {
     }
 }
 
-/// What a subscribed connection is told next: an event, or that it
-/// missed some (C85).
-enum Signal {
-    Event(Box<JobInfo>),
-    /// The broadcast channel overran this receiver; `missed` events are
-    /// gone. The subscriber snapshots again.
-    Lagged(u64),
-}
-
-async fn recv_event(rx: &mut Option<broadcast::Receiver<JobInfo>>) -> Signal {
-    match rx {
-        Some(rx) => match rx.recv().await {
-            Ok(info) => Signal::Event(Box::new(info)),
-            // A loss the client cannot observe cannot be recovered from,
-            // so it is reported, never skipped (C85); the receiver has
-            // already advanced past the gap. Closed can't happen while
-            // the daemon holds the sender.
-            Err(broadcast::error::RecvError::Lagged(missed)) => Signal::Lagged(missed),
-            Err(broadcast::error::RecvError::Closed) => std::future::pending().await,
-        },
-        None => std::future::pending().await,
+/// What a subscribed connection is told next (C85): an event, or that
+/// the broadcast channel overran it and it must snapshot again.
+async fn recv_event(rx: &mut Option<broadcast::Receiver<JobInfo>>) -> Response {
+    let Some(rx) = rx else {
+        return std::future::pending().await;
+    };
+    match rx.recv().await {
+        Ok(job) => Response::Event { job },
+        // A loss the client cannot observe cannot be recovered from, so
+        // it is reported, never skipped (C85); the receiver has already
+        // advanced past the gap. Closed can't happen while the daemon
+        // holds the sender.
+        Err(broadcast::error::RecvError::Lagged(missed)) => Response::ResyncRequired { missed },
+        Err(broadcast::error::RecvError::Closed) => std::future::pending().await,
     }
 }
 

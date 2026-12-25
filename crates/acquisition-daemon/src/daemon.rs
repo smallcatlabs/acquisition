@@ -749,6 +749,12 @@ impl AuthSession {
         Some(auth::KeyringEntry::new(&self.uuid, refresh_token, access))
     }
 
+    /// The seconds the access token has left at `wall`, 0 once past.
+    fn expires_in(&self, wall: SystemTime) -> Option<u64> {
+        self.access_expires_at
+            .map(|at| at.duration_since(wall).unwrap_or_default().as_secs())
+    }
+
     fn advance_access_token(&mut self) {
         self.generations.access_token = self.generations.access_token.wrapping_add(1);
     }
