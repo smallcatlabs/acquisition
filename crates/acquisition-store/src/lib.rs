@@ -1415,25 +1415,29 @@ const STORE_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
 /// The largest wait a knob may name, in seconds: the largest whose
 /// milliseconds fit SQLite's signed 32-bit busy timeout, and far below
 /// any `Instant` addition.
-pub(crate) const MAX_WAIT_SECS: u64 = 2_147_483;
+pub const MAX_WAIT_SECS: u64 = 2_147_483;
 
 /// C137, the deadline's contract is its expiry behaviour:
 /// `ACQ_STORE_WAIT=<secs>` overrides [`STORE_WAIT`], read at each open
-/// of a fact or queue file ([`parse_wait`]). The test isolation list
+/// of a fact or queue file. The test isolation list
 /// widens it, so a starved runner cannot fail a healthy writer; zero
 /// refuses a held file at once. The annotation file has its own knob
 /// (`ACQ_ANNOTATION_WAIT`, `annotations.rs`), the same shape.
 pub(crate) fn store_wait() -> std::time::Duration {
-    std::env::var("ACQ_STORE_WAIT")
-        .ok()
-        .map_or(STORE_WAIT, |v| parse_wait(&v, STORE_WAIT))
+    wait_from_env("ACQ_STORE_WAIT", STORE_WAIT)
+}
+
+/// The wait the environment's `knob` names ([`parse_wait`]), or `default`.
+pub fn wait_from_env(knob: &str, default: std::time::Duration) -> std::time::Duration {
+    std::env::var(knob).map_or(default, |v| parse_wait(&v, default))
 }
 
 /// C137: a wait knob's value as the wait it names. A value the consumer
 /// cannot represent — over [`MAX_WAIT_SECS`], or not a whole number of
 /// seconds — is unsupported and `default` stands; zero is valid and
-/// forces the expiry. The one parse both knobs share.
-pub(crate) fn parse_wait(value: &str, default: std::time::Duration) -> std::time::Duration {
+/// forces the expiry. The one parse every wait's knob shares, the
+/// client's deadlines among them.
+pub fn parse_wait(value: &str, default: std::time::Duration) -> std::time::Duration {
     value
         .trim()
         .parse::<u64>()

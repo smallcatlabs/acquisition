@@ -106,20 +106,11 @@ const BUSY_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
 
 /// C137, the deadline's contract is its expiry behaviour:
 /// `ACQ_ANNOTATION_WAIT=<secs>` overrides [`BUSY_TIMEOUT`], read at each
-/// open ([`parse_annotation_wait`]). The test isolation list widens it,
+/// open. The test isolation list widens it,
 /// so a starved runner cannot fail a healthy writer; zero refuses a held
 /// file at once.
 fn annotation_wait() -> std::time::Duration {
-    std::env::var("ACQ_ANNOTATION_WAIT")
-        .ok()
-        .map_or(BUSY_TIMEOUT, |v| parse_annotation_wait(&v))
-}
-
-/// C137: the knob's value as the wait it names, [`crate::parse_wait`]
-/// with this file's default: a value SQLite cannot hold keeps
-/// [`BUSY_TIMEOUT`]; zero is valid and forces the expiry.
-fn parse_annotation_wait(value: &str) -> std::time::Duration {
-    crate::parse_wait(value, BUSY_TIMEOUT)
+    crate::wait_from_env("ACQ_ANNOTATION_WAIT", BUSY_TIMEOUT)
 }
 
 /// The busy wait SQLite enforces on `conn`, read back from it

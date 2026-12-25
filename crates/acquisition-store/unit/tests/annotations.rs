@@ -1,7 +1,7 @@
 use super::test_kinds::{Buyout, GuardedNote, Note, Policy, via_test};
 use super::*;
-use crate::MAX_WAIT_SECS;
 use crate::user::User;
+use crate::{MAX_WAIT_SECS, parse_wait};
 use serde_json::json;
 
 // ---- the API table over both files (C153; C167, the user file) ----------
@@ -774,13 +774,16 @@ fn c137_the_annotation_wait_at_zero_refuses_a_held_writer_at_once() {
 #[test]
 fn c137_the_annotation_wait_keeps_the_default_for_a_value_sqlite_cannot_hold() {
     use std::time::Duration;
-    assert_eq!(parse_annotation_wait("2147484"), BUSY_TIMEOUT);
-    assert_eq!(parse_annotation_wait(&u64::MAX.to_string()), BUSY_TIMEOUT);
-    assert_eq!(parse_annotation_wait("0"), Duration::ZERO);
-    assert_eq!(parse_annotation_wait("five"), BUSY_TIMEOUT);
-    assert_eq!(parse_annotation_wait("-1"), BUSY_TIMEOUT);
+    assert_eq!(parse_wait("2147484", BUSY_TIMEOUT), BUSY_TIMEOUT);
     assert_eq!(
-        parse_annotation_wait(" 2147483 "),
+        parse_wait(&u64::MAX.to_string(), BUSY_TIMEOUT),
+        BUSY_TIMEOUT
+    );
+    assert_eq!(parse_wait("0", BUSY_TIMEOUT), Duration::ZERO);
+    assert_eq!(parse_wait("five", BUSY_TIMEOUT), BUSY_TIMEOUT);
+    assert_eq!(parse_wait("-1", BUSY_TIMEOUT), BUSY_TIMEOUT);
+    assert_eq!(
+        parse_wait(" 2147483 ", BUSY_TIMEOUT),
         Duration::from_secs(MAX_WAIT_SECS)
     );
     // The bound is one SQLite holds: set and read back, unchanged.

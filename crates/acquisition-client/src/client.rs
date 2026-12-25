@@ -202,6 +202,7 @@ use acquisition_protocol::protocol::{
     error_message,
 };
 use acquisition_protocol::{CONTRACT_REVISION, VERSION};
+use acquisition_store::wait_from_env;
 use acquisition_store::world::{Lock, World, WorldError, intended_root};
 use anyhow::{Result, bail};
 use serde::Serialize;
@@ -323,34 +324,12 @@ pub const HELLO_WITHIN: Duration = Duration::from_secs(5);
 
 /// C137, the deadline's contract is its expiry behaviour:
 /// `ACQ_HELLO_WITHIN=<secs>` overrides [`HELLO_WITHIN`], read at each
-/// handshake (`parse_within`). The test isolation list widens it,
+/// handshake. The test isolation list widens it,
 /// so a starved runner cannot read a healthy daemon as wedged; zero
 /// forces the expiry, since a reply is in time only if it arrives before
 /// the deadline.
 pub fn hello_within() -> Duration {
-    std::env::var("ACQ_HELLO_WITHIN")
-        .ok()
-        .map_or(HELLO_WITHIN, |v| parse_within(&v, HELLO_WITHIN))
-}
-
-/// The largest deadline a knob may name, in seconds: the largest whose
-/// milliseconds fit SQLite's signed 32-bit busy timeout (the annotation
-/// wait's one rule, kept alike here), and far below any `Instant`
-/// addition.
-const MAX_WITHIN_SECS: u64 = 2_147_483;
-
-/// C137: a deadline knob's value as the deadline it names, the one rule
-/// of the handshake's and the startup's. A value the deadline cannot
-/// represent — over [`MAX_WITHIN_SECS`], or not a whole number of
-/// seconds — is unsupported and `default` stands; zero is valid and
-/// forces the expiry.
-fn parse_within(value: &str, default: Duration) -> Duration {
-    value
-        .trim()
-        .parse::<u64>()
-        .ok()
-        .filter(|secs| *secs <= MAX_WITHIN_SECS)
-        .map_or(default, Duration::from_secs)
+    wait_from_env("ACQ_HELLO_WITHIN", HELLO_WITHIN)
 }
 
 /// How long a stop waits, after the daemon's `stopping`, for the daemon
@@ -363,16 +342,14 @@ pub const STOPPED_WITHIN: Duration = Duration::from_secs(EXIT_BOUND.as_secs() + 
 
 /// C137, the deadline's contract is its expiry behaviour:
 /// `ACQ_STOP_WITHIN=<secs>` overrides [`STOPPED_WITHIN`], read at each
-/// stop, by the handshake knob's one rule (`parse_within`). Its expiry
+/// stop. Its expiry
 /// fails a command (`acq daemon stop` exits 1 on a stop it did not see
 /// through), so it is a liveness deadline: the test isolation list
 /// widens it, so a starved runner cannot fail a healthy stop, and zero
 /// forces the expiry, the stop then only acknowledged unless the daemon
 /// was already seen gone.
 pub fn stopped_within() -> Duration {
-    std::env::var("ACQ_STOP_WITHIN")
-        .ok()
-        .map_or(STOPPED_WITHIN, |v| parse_within(&v, STOPPED_WITHIN))
+    wait_from_env("ACQ_STOP_WITHIN", STOPPED_WITHIN)
 }
 
 /// What a stop the daemon acknowledged and this client did not see
@@ -1163,14 +1140,12 @@ const STARTUP_WITHIN: Duration = Duration::from_secs(5);
 
 /// C137, the deadline's contract is its expiry behaviour:
 /// `ACQ_STARTUP_WITHIN=<secs>` overrides [`STARTUP_WITHIN`], read at
-/// each spawn, by the handshake knob's one rule (`parse_within`). The
+/// each spawn. The
 /// test isolation list widens it, so a starved runner cannot read a
 /// healthy daemon as one that never bound; zero forces the expiry, since
 /// a bind is in time only if it is seen before the deadline.
 fn startup_within() -> Duration {
-    std::env::var("ACQ_STARTUP_WITHIN")
-        .ok()
-        .map_or(STARTUP_WITHIN, |v| parse_within(&v, STARTUP_WITHIN))
+    wait_from_env("ACQ_STARTUP_WITHIN", STARTUP_WITHIN)
 }
 
 /// C157, the door's timers as the driver runs them: how long each is
@@ -2170,25 +2145,26 @@ mod tests {
     #[test]
     fn c137_the_hello_deadline_keeps_the_default_for_a_value_it_cannot_hold() {
         for default in [HELLO_WITHIN, STARTUP_WITHIN] {
-            assert_eq!(parse_within("2147484", default), default);
-            assert_eq!(parse_within(&u64::MAX.to_string(), default), default);
-            assert_eq!(parse_within("0", default), Duration::ZERO);
-            assert_eq!(parse_within("five", default), default);
-            assert_eq!(parse_within("-1", default), default);
+            assert_eq!(parse_wait("2147484", default), default);
+            assert_eq!(parse_wait(&u64::MAX.to_string(), default), default);
+            assert_eq!(parse_wait("0", default), Duration::ZERO);
+            assert_eq!(parse_wait("five", default), default);
+            assert_eq!(parse_wait("-1", default), default);
             assert_eq!(
-                parse_within(" 2147483 ", default),
-                Duration::from_secs(MAX_WITHIN_SECS)
+                parse_wait(" 2147483 ", default),
+                Duration::from_secs(MAX_WAIT_SECS)
             );
         }
         // The bound's deadline is one an `Instant` can carry.
         assert!(
             tokio::time::Instant::now()
-                .checked_add(Duration::from_secs(MAX_WITHIN_SECS))
+                .checked_add(Duration::from_secs(MAX_WAIT_SECS))
                 .is_some()
         );
     }
 
     use super::*;
+    use acquisition_store::{MAX_WAIT_SECS, parse_wait};
 
     impl Handshake {
         /// As one error, for a door whose failures are all errors.
@@ -2306,7 +2282,7 @@ mod tests {
             within: Duration::ZERO,
         };
         assert_eq!(stopped, lingering);
-        let (stopped, _) = stop_a_peer_that(false, Duration::from_secs(MAX_WITHIN_SECS)).await;
+        let (stopped, _) = stop_a_peer_that(false, Duration::from_secs(MAX_WAIT_SECS)).await;
         assert_eq!(stopped, Stopped::Gone);
         let words = |stopped| {
             ConnectError::Incompatible {
@@ -2463,7 +2439,7 @@ mod tests {
     #[tokio::test]
     async fn c147_a_look_whose_connect_succeeds_after_its_deadline_finds_no_winner() {
         let start = tokio::time::Instant::now();
-        let deadline = start + Duration::from_secs(MAX_WITHIN_SECS);
+        let deadline = start + Duration::from_secs(MAX_WAIT_SECS);
         let clock = std::cell::Cell::new(start);
         let reaches = std::cell::Cell::new(0);
         let (clock, reaches) = (&clock, &reaches);
@@ -2504,7 +2480,7 @@ mod tests {
         let dir = moved.dir.path().to_path_buf();
         moved.set("ACQ_PROVIDER", "mock");
         moved.temp_to(&dir);
-        moved.set("ACQ_HELLO_WITHIN", MAX_WITHIN_SECS.to_string());
+        moved.set("ACQ_HELLO_WITHIN", MAX_WAIT_SECS.to_string());
         moved.remove("ACQ_NO_SPAWN");
         acquisition_store::world::app_runtime_dir().unwrap();
         let root = dir.join("store");
@@ -2571,7 +2547,7 @@ mod tests {
     async fn c147_a_startup_deadline_armed_after_a_spent_one_is_pending() {
         let env = ENV.lock().await;
         let mut moved = Moved::new(&env);
-        moved.set("ACQ_STARTUP_WITHIN", MAX_WITHIN_SECS.to_string());
+        moved.set("ACQ_STARTUP_WITHIN", MAX_WAIT_SECS.to_string());
         let absent = AbsentWorld {
             intended: "nowhere".into(),
             reason: "a driver that only keeps time".into(),
