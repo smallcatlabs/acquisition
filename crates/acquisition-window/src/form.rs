@@ -266,24 +266,17 @@ pub fn groups() -> &'static [Group] {
     &FORM
 }
 
-/// The form made of a capture and the own lines.
+/// The form made of a capture and the own lines. A site line stands for
+/// each filter of each group of `capture`, in its order and with its label;
+/// an own line where its heading says ([`Own::heading`]).
 ///
-/// A site line stands for each filter of each group of `capture`, in its
-/// order, labelled as the site labels it. Its inputs are the keys of the
-/// filter's value a person fills, by what the capture says of the
-/// filter: `option` where it lists choices or takes a text, each socket
-/// word's key where it counts sockets, `min` and `max` where it is a
-/// range. The site's `disabled` is no input: a blank input is off. A
-/// filter whose catalogue row does not run has no input and carries the
-/// row's sentence.
+/// The site's `disabled` is no input: a blank input is off. A filter whose
+/// catalogue row does not run has no input and carries the row's sentence,
+/// and a group no line of which has an input is not in the form.
 ///
-/// An own line stands where its heading says ([`Own::heading`]). A group
-/// no line of which has an input is not in the form: nothing in it could
-/// be asked.
-///
-/// A capture that does not parse, or a catalogue that does not load, is
-/// a defect of the build, which the form's own test fails on; the form
-/// is then the own lines alone.
+/// A capture that does not parse, or a catalogue that does not load, is a
+/// defect of the build, which the form's own test fails on; the form is
+/// then the own lines alone.
 pub fn made(capture: &str, own: &'static [Own]) -> Vec<Group> {
     let mut groups = vec![Group {
         id: String::new(),
@@ -584,54 +577,23 @@ pub struct Refusal {
 
 /// What `texts` and the stat lines `stats` mean (the module doc) in
 /// `realm`, the league's the window stands in: none before one is chosen.
-/// The texts are the same in every league, and only what the site lines
-/// mean of them is the realm's, so a league chosen under a filled form
-/// changes no text.
 ///
-/// Every text an input holds is read as its kind first (`read`),
-/// trimmed. Each own line that holds a text adds a tree, in the form's
-/// order: an [`Asks::Words`] line one term, any of its fields holding
-/// the text; an [`Asks::Flag`] line its term's tree at [`YES`] and the
-/// not of it at [`NO`]; an [`Asks::Range`] line its value between the
-/// numbers it holds, as the search makes a site range's term
-/// (`trade::translate::between`): a pair that runs backwards is
-/// `false()`, and the line is told what the search says of such a pair
-/// on a line that is no filter of the site.
+/// The site lines and the stat lines make one tree together, by the
+/// search's one translation of them, whose clauses say what each line is
+/// told: by its line's name, a stat line's being its key (`Site::line_at`:
+/// a group that holds no stat is not written, so a clause's place among the
+/// site's `stats` is not a line's among the search's).
 ///
-/// The site lines and the stat lines add one tree together. Each site
-/// line that holds a text is written into the site's query object at
-/// its path, each key the value its text was read as. The stat lines
-/// are written as the object's `stats` ([`Stats::site`], which reads
-/// their texts as numbers). The object is decoded and translated by the
-/// search, once (`decode_json`, `translate_in`), whose tree is the lines'
-/// and whose clauses say what each line is told: a clause that does not
-/// run, or has notes, by its line's name, a stat line's being its key
-/// (`Site::line_at`: a group that holds no stat is not written, so a
-/// clause's place among the site's `stats` is not a line's among the
-/// search's). No site line holding a text and no group a stat, nothing
-/// is translated.
+/// The trees stand in the form's order: the own lines', the site's, then
+/// the query box's, each one child of the whole, nothing reordered or
+/// flattened (the search's invariant 1).
 ///
-/// The query box adds the tree its text parses to, last. The trees are
-/// joined: none, the empty query; one, itself; more, an and of them in
-/// order, the site's tree and the query box's one child each whatever
-/// they hold (nothing reordered or flattened, the search's invariant
-/// 1). The joined tree is bound (`acquisition_search::bind`) and
-/// [`Meant`] holds the text the search prints of it.
-///
-/// A text an input cannot read as its kind is a slip: the form makes no
-/// query, and the [`Refusal`] names the first input that slipped in the
-/// form's order, its lines' and then the stat lines', each line's
-/// inputs in order. A slip's input is written nowhere, so what the
-/// translation tells is of the texts that read.
-///
-/// With no slip, a text the search refuses is a [`Refusal`] naming the
-/// query box: where its own text does not parse or bind
-/// (`acquisition_search::parse_query`, whose readings a person is
-/// shown), where the whole does not bind though each part does (the
-/// depth bound), or where the translation fails, which no text of a
-/// form can cause: it is a table this build ships that does not load.
-/// No row of [`OWN`] can be refused: the table's test holds every term
-/// to bind.
+/// The first input that slipped in the form's order, its lines' and then
+/// the stat lines', is the [`Refusal`]. With no slip, a refusal names the
+/// query box: its own text does not parse or bind, the whole does not bind
+/// though each part does (the depth bound), or the translation fails,
+/// which is a table of this build that does not load. No row of [`OWN`] can
+/// be refused: the table's test holds every term to bind.
 pub fn fold(texts: &Texts, stats: &Stats, realm: Option<&Realm>) -> Folded {
     let mut told = BTreeMap::new();
     let mut trees = Vec::new();

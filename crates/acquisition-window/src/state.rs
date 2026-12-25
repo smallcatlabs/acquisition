@@ -33,42 +33,14 @@
 //! name, and an act sent before the close would land on another
 //! search.
 //!
-//! **An act on a search names the search** ([`Act::On`]). Every act but
-//! the window's own (the league, and the four above) is made on what one
-//! search holds, and carries the key of the search the page had drawn
-//! as a person made it: the types hold no such act without one. It is
-//! done only where that search is the one shown as its turn comes, and
-//! is otherwise not done, so keys typed as a search is added, or a click
-//! made as one is closed, never land on another search. The acts after
-//! it are done as ever.
+//! **An act on a search names the search** ([`Act::On`]): the one the page
+//! had drawn as a person made it. It is done only where that search is the
+//! one shown as its turn comes, so keys typed as a search is added, or a
+//! click made as one is closed, never land on another search.
 //!
-//! **Which places stand open** is a default and a flip
-//! ([`Search::is_open`]; the user guide's page on searching, at
-//! `acquisition-qt@da7b3cd4`, "Item list", as claims). The flips made
-//! under a filter belong to that filter: `Search::edit` is the one way
-//! a form's text changes, and it lets them go, so no act can change the
-//! form and keep them. A flip names a place by its id and is read only
-//! where the league shown lists that id, so another league's flips wait
-//! there untouched and nothing clears them.
-//!
-//! **Which groups of the form stand open** is what holds a text and what
-//! a person opened ([`Search::shows`]). A group that holds a text is
-//! open whatever was clicked, so a filter in force is never hidden; and
-//! an edit in a group opens it as a click does, so no edit closes the
-//! group it was typed in. The stat section is one more such group,
-//! which holds what keeps it open where it holds a stat or a text in
-//! one of its lines ([`Search::shows_stats`]).
-//!
-//! **The columns a person added** ([`crate::columns::Added`]) are held
-//! by the ids of the value listing's entries, in the order added, and
-//! changed by two acts: one adds a column, one removes it. Neither is a
-//! change of the form: no text and no flip goes.
-//!
-//! **A search's stat lines** ([`crate::stats`]) are changed by four
-//! acts, and each that changes them is a change of the form as an edit
-//! is: one private step follows every one (`Search::lines_changed`),
-//! which drops the texts no input takes any longer and lets go the
-//! flips made under the filter as it stood.
+//! What a flip, a group opened, a column added and a stat line each do is
+//! at the item: [`Search::is_open`], [`Search::shows`],
+//! [`crate::columns::Added`] and `Search::change_lines`.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -304,10 +276,13 @@ impl Search {
     }
 
     /// Whether `place` stands open: its default, flipped where a person
-    /// flipped it. A folder's default is open, and its flip is kept
-    /// under every filter. Any other place is closed with no filter in
-    /// hand and open under one, each with flips of its own: the ones
-    /// made under a filter are that filter's.
+    /// flipped it (the user guide's page on searching, at
+    /// `acquisition-qt@da7b3cd4`, "Item list", as claims). A folder's
+    /// default is open, and its flip is kept under every filter. Any other
+    /// place is closed with no filter in hand and open under one, each with
+    /// flips of its own: the ones made under a filter are that filter's,
+    /// and go with it (`Search::edit`). A flip names a place by its id, so
+    /// another league's wait untouched.
     pub fn is_open(&self, place: &str, folder: bool, filtered: bool) -> bool {
         if folder {
             !self.kept.contains(place)

@@ -234,17 +234,10 @@ impl Values {
         self.undecided.as_deref()
     }
 
-    /// The list of the query `counted` was counted under, in `order`,
-    /// over `corpus`, with the columns `added` (the module doc): the
-    /// values a rows view carries where it names none
-    /// (`RowsOut::values`), asked once over every place of the league,
-    /// for no row (`limit` 0, which orders nothing), and in `order` but
-    /// where an added column reads its value; then each added value that
-    /// list lacks, in the order added, the query's own cut from their end
-    /// where the list passes [`VALUES`]. A league that holds no place has
-    /// no row and is asked nothing: a scope that names no place is the
-    /// realm whole, whose stacks are other leagues'. Its list is the
-    /// order's value alone, then the added.
+    /// The list of the query `counted` was counted under (the module doc). A
+    /// league that holds no place is asked nothing, since a scope that names
+    /// no place is the realm whole: its list is the order's value alone,
+    /// then the added.
     pub(crate) fn of(
         (corpus, counted, order, added): (&Corpus, &Counted, &Order, &Added),
     ) -> Result<Values, SearchError> {
@@ -320,11 +313,9 @@ impl Values {
     }
 }
 
-/// What a value's head says, by the module doc's one rule, of its four
-/// sources in order: `label`, the form line that compares a value;
-/// `lines`, each stat line the search holds as the value it reads and
-/// its text, in order; `added`, the columns a person added; and last the
-/// value's own text.
+/// What a value's head says (the module doc): `label` is the form line's
+/// that compares a value; `lines`, each stat line the search holds as the
+/// value it reads and its text, in order.
 fn head_of(
     value: &str,
     label: impl Fn(&str) -> Option<String>,
@@ -401,10 +392,7 @@ fn labels(realm: &str) -> HashMap<String, String> {
 }
 
 /// The columns of a list of `values` of `search`, as `realm` reads it
-/// (`Search::in_realm`), as drawn: Name, Price, then each value headed by
-/// the module doc's rule, each with whether a click orders by it, whether
-/// the list stands in its order, and the id that removes it where a person
-/// added it.
+/// (`Search::in_realm`), as drawn: Name, Price, then each value.
 pub fn heads(values: &Values, search: &Search, realm: &str) -> Vec<ColumnHead> {
     let order = search.order();
     let added = search.columns();
@@ -437,16 +425,11 @@ pub fn heads(values: &Values, search: &Search, realm: &str) -> Vec<ColumnHead> {
     heads
 }
 
-/// A text for each column of `row`'s, in the order [`heads`] gives: its
-/// name and type line; its price in the words the CLI's row gives a row
-/// that carries its item, a price set and one not established
-/// (`Priced::Is`, `Priced::Open`) alike, with what the trade site's item
-/// search shows of the item after it; where the item is known to have no
-/// price (`Priced::None`), the most rows of a list, whose words would
-/// fill the column with one sentence, that mark alone, blank where it
-/// says nothing; and each value's cell, blank where the item lacks the
-/// value. `row.shown` is the item as `show` gives it, where the corpus
-/// holds it.
+/// A text for each column of `row`'s, in the order [`heads`] gives. An item
+/// known to have no price (`Priced::None`), the most rows of a list, shows
+/// the trade site's mark alone, since its words would fill the column with
+/// one sentence. `row.shown` is the item as `show` gives it, where the
+/// corpus holds it.
 pub fn cells(row: &Row, now: i64) -> Vec<String> {
     let Line {
         price,

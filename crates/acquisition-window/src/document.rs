@@ -1,16 +1,7 @@
 //! What a page draws: one document for every ask.
 //!
-//! A page holds no rule (C16, C46): it draws what a document says and
-//! decides nothing from it. So a document says everything a page would
-//! otherwise work out: each group of the form with whether it stands
-//! open, each input with the text it holds, each line with what it says
-//! of that text, each stat group a person added with the kinds it may
-//! be and where a finder stands, each column of the list with its head,
-//! whether it orders and is ordered by and whether a person added it,
-//! each row with its
-//! index, its depth and its cells as text, the row to bring into view,
-//! and a key that says whether rows a page already holds are still rows
-//! of this list.
+//! A page holds no rule (C16, C46): it draws what a document says, so a
+//! document says everything a page would otherwise work out.
 //!
 //! **A refused form draws no rows, by its type.** [`Body`] is one of
 //! three things, and only [`Body::Drawn`] has rows or a count.
@@ -218,10 +209,7 @@ pub struct ColumnHead {
     /// What an order act names it by: the name's order, `price`, or the
     /// value's canonical text.
     pub name: String,
-    /// What its head says: a value's is the label of the form's line that
-    /// compares it, else the text of a stat line the search holds that
-    /// reads it, else the text of the entry a person added it by, else
-    /// its text (`crate::columns`).
+    /// What its head says ([`crate::columns`]).
     pub head: String,
     /// Whether a click on it orders the list.
     pub orders: bool,
@@ -281,8 +269,9 @@ pub struct Drawn {
 pub struct List {
     /// Equal for two documents exactly where a row index means the same
     /// row in both, drawn with the same cells: the same basis, league,
-    /// query, order, layout, open places and values, whatever is picked. A page may keep rows it was
-    /// handed under an equal key, and holds none under another.
+    /// query, order, layout, open places and values, whatever is picked. A
+    /// page may keep rows it was handed under an equal key, and holds none
+    /// under another.
     pub key: String,
     /// The columns, in order: Name, Price, then the values every row of
     /// the list carries, one list however it is scrolled. A refused form

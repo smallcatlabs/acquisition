@@ -31,16 +31,9 @@ type CountedKey = (Basis, (Basis, League), String);
 /// added.
 type ValuesKey = (Basis, CountedKey, Option<String>, Vec<(String, String)>);
 
-/// A resident window over one account's store. It holds the four things
-/// C206 lets a window keep and the leagues the store holds, and nothing
-/// else between asks: the corpus (the search's own holder, checked
-/// current before every answer, C98), the league's listing, the league's
-/// places counted under the query on screen, and the list of values its
-/// rows carry under the query, the order and the columns a person added
-/// ([`Values`]). Each of the last three is found only by a key equal to
-/// all it was made from ([`Kept`]), and the leagues by the store and its
-/// facts revision (`Facts`), since a refused document offers them too;
-/// rows are never kept.
+/// A resident window over one account's store. It holds what C206 lets a
+/// window keep, each found only by the key of all it was made from
+/// ([`crate::kept`]); rows are never kept.
 #[derive(Debug, Default)]
 pub struct Window {
     holder: Holder,
@@ -65,64 +58,19 @@ impl Window {
     /// program's words, as `now` is its time, since this crate names no
     /// verb.
     ///
-    /// 1. The state is the one `ask.address` names ([`crate::State::read`]).
-    /// 2. Each act is applied in order (below). Every act leaves a
-    ///    state, and none is refused.
-    /// 3. The document is of the state the acts left
-    ///    ([`Document`], [`crate::document::Body`]): with no league,
-    ///    `Choose`; with a form that makes no query, `Refused`; else
-    ///    `Drawn` at the basis of the corpus the holder finds current,
-    ///    every part of it from that one corpus. An ask whose state is
-    ///    refused throughout reads no corpus.
-    /// 4. The document's basis is that corpus's, else the one the store
-    ///    stands at ([`Basis::standing`]). The leagues a document offers
-    ///    are kept under its facts revision (`Facts`). They are read once a state of the store,
-    ///    whatever league is stood in or form typed between.
+    /// Each act is done in order on the state `ask.address` names
+    /// ([`crate::state`]). A toggle flips a place of the list, and a move
+    /// picks the item of the row it lands on and reveals it, over the list
+    /// as the acts before left it: with no list, or a place it does not
+    /// hold, each changes nothing. The document is then of the state the
+    /// acts left ([`Body`]), every part of it at one basis.
     ///
-    /// **An act.** `League` changes where the window stands, and
-    /// `AddSearch`, `ShowSearch`, `NameSearch` and `CloseSearch` change
-    /// the searches, each naming a search by its key but the first
-    /// (`State::add_search` and the rest). Every other act is made on a
-    /// search and names it (`Act::On`): it is done only where the search
-    /// it names is the one shown as the acts before left the state, and
-    /// otherwise changes nothing, so an edit made on a search before it
-    /// was closed, or before another was added, lands on no other
-    /// search. Done, `Edit`, `Heading`, `Group`, `Stat`, `Kind`,
-    /// `Remove`, `Order`, `AddColumn`, `RemoveColumn`, `By` and `Pick`
-    /// change the search shown by the state's own mutators. `Toggle` flips a place of the list as the acts before
-    /// it left it: whether it is a folder is the counted places' to say
-    /// ([`Counted::spot`]), whether a filter is in hand the fold's
-    /// (`Folded::filters`). A place that list does not hold changes
-    /// nothing, and with no league or a form that makes no query a
-    /// toggle changes nothing, as a move: there is no list for it to
-    /// change, and the rows a page still shows are another query's.
-    /// `Move` picks the item whose
-    /// row the move lands on, over the outline of the state as the acts
-    /// before it left it (`Move`'s own doc), and its row is the
-    /// document's `reveal`; with no league, a refused form or no item
-    /// row, it changes nothing.
-    ///
-    /// **Drawn.** The corpus is the holder's for the league's realm, the
-    /// live items. The listing is kept under that corpus and the league,
-    /// the counted places under the corpus, the listing and the query
-    /// ([`Kept::of`]). The outline is made of the counted places and the
-    /// search shown; `list.rows` is its count and `list.drawn` its rows
-    /// wanted, each item stretch asked of the search
-    /// (`outline::rows`), at most [`crate::Wanted::MOST`] rows.
     /// Rows wanted at the pick begin half the count above the pick's row
-    /// and reveal it. The columns are Name, Price and the list's values
-    /// (`columns::Values`, one list for every stretch); a row's cells are
-    /// made from the row and the item as `show` gives it, by id from the
-    /// corpus (`Corpus::shown`; `columns::cells`). The card is the
-    /// picked row's item whole, drawn as GGG's item template draws it
-    /// (`acquisition_search::panel`): no shown item is asked for it.
+    /// and reveal it; at most [`crate::Wanted::MOST`] are drawn.
     ///
-    /// **A moving store.** Where the store moves while an ask
-    /// reads it, the whole answer is made again, as the search reads
-    /// again (`corpus::reread`): an answer is a function of its
-    /// arguments, and nothing is kept of the read that failed. A store
-    /// that fails, or one that moves at every read (`basis_moved`), is
-    /// the error.
+    /// Where the store moves while an ask reads it, the whole answer is
+    /// made again (`corpus::reread`). A store that fails, or one that moves
+    /// at every read (`basis_moved`), is the error.
     pub fn ask(
         &mut self,
         store: &Store,
@@ -226,8 +174,7 @@ impl Window {
         })
     }
 
-    /// `act` done on the search `state` shows (`Window::ask`'s doc, "An
-    /// act"): the row a move lands on, where it is one.
+    /// `act` done on the search `state` shows: the row a move lands on, where it is one.
     fn act(
         &mut self,
         store: &Store,
@@ -280,11 +227,7 @@ impl Window {
     }
 
     /// The list of `state` as it stands, whose form folds to `folded`:
-    /// none with no league or a form that makes no query. The corpus is the holder's for the league's
-    /// realm, the listing kept under it and the league, the counted
-    /// places under the corpus, the listing and the query, and the list
-    /// of values under the corpus, the counted places, the order and the
-    /// columns a person added.
+    /// none with no league or a form that makes no query.
     fn listed(
         &mut self,
         store: &Store,
@@ -430,7 +373,7 @@ impl Listed<'_> {
         Ok(found.into_iter().next().map(|item| (row, item.id)))
     }
 
-    /// The list drawn for `wanted` (`Window::ask`'s doc, "Drawn").
+    /// The list drawn for `wanted`.
     fn drawn(&self, wanted: Wanted, reveal: Option<usize>, now: i64) -> Result<Drawn, SearchError> {
         let outline = self.outline();
         let count = wanted.count.min(Wanted::MOST);
@@ -697,14 +640,10 @@ fn kind_words(section: &StatSection, kind: &'static str) -> &'static str {
 }
 
 /// What a refused search says over its list (`Refused::says`), read off
-/// the form as drawn (`drawn`, made of the fold that refused): that it
-/// is not run until the input refused can be read, by the label the form
-/// draws that input's line under and the input's part where it has one,
-/// a stat group's own bound by the group's kind's words; then the
-/// refusal's words. A refused input always stands drawn, since a group
-/// that holds a text stands open (`Search::shows`, `Search::shows_stats`)
-/// and the query box's has no heading; one that did not would be named
-/// as the form.
+/// the form as drawn: that it is not run until the input refused can be
+/// read, by its line's label and its part, then the refusal's words. A
+/// refused input always stands drawn, since a group that holds a text
+/// stands open; one that did not would be named as the form.
 fn refused_says(drawn: &[FormGroup], refusal: &Refusal) -> String {
     let named = |inputs: &[FormInput], label: &str| {
         let input = inputs.iter().find(|input| input.name == refusal.input)?;

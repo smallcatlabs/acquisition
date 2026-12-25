@@ -1,33 +1,18 @@
 //! The stat lines a person adds: groups of the trade site's kinds, each
 //! holding the stats picked into it.
 //!
-//! **A line has a name of its own.** Every group and every stat has a
-//! [`Key`], made as the line is added from the one count its search
-//! keeps ([`Stats`]) and never made again, whatever is removed
-//! meanwhile. An input of a line is `<key>.<part>`, so its text lies in
-//! the search's texts like any other ([`crate::form::Texts`]) and an
-//! edit that names a line reaches that line or none: never the line that
-//! stands where a removed one stood. A key is digits alone, which no
-//! name of the form's own tables begins with (the form's test), so a
-//! name is never two things.
+//! **A line has a name of its own**, its [`Key`], made once. An input of a
+//! line is `<key>.<part>`, so an edit that names a line reaches that line
+//! or none, never the one that stands where a removed one stood. A key is
+//! digits alone, which no name of the form's own tables begins with (the
+//! form's test), so a name is never two things.
 //!
-//! **Nothing here says what a kind means.** The kinds offered are the
-//! window's words for the group types the search's catalogue runs
-//! ([`KINDS`], held to the catalogue by a test). A line's parts are the
-//! keys the trade translation takes for its group's kind
-//! (`translate::group_value_keys`, `translate::stat_value_keys`), less
-//! a key whose own catalogue row does not run. The fold writes the
-//! groups as the site's `stats` ([`Stats::site`]) and the translation
-//! says what they mean and what each line is told
-//! ([`crate::form::fold`]). Each part is drawn as a number's box and
-//! read as one, as a site line's number box is (`form::read`): a text
-//! that is no number the search reads is a slip, which stops the
-//! search.
+//! **Nothing here says what a kind means.** The groups are written as the
+//! site's `stats` ([`Stats::site`]) and the trade translation says what
+//! they mean and what each line is told ([`crate::form::fold`]).
 //!
-//! **Every act leaves the lines true to their tables.** A group is of a
-//! kind of [`KINDS`] and a stat is one the vocabulary offers
-//! ([`offered`]): the four mutators add nothing else, and an address is
-//! read through the same two tests (`Stats::read`).
+//! The mutators and the address are held to the same two tests, a kind of
+//! [`KINDS`] and a stat the vocabulary offers ([`offered`]).
 
 use acquisition_search::trade::catalogue;
 use acquisition_search::trade::translate::{group_value_keys, stat_value_keys};
@@ -299,16 +284,9 @@ impl Stats {
     /// The groups as the site's query writes its `stats`, with the keys
     /// of what was written and the first slip ([`Site`]).
     ///
-    /// Every part of every line that holds a text is read as a number
-    /// (`form::read`), in the order drawn: a group's own parts, then each
-    /// of its stats'. A text that slips is written nowhere, and the
-    /// first is the site's `slip`. The groups stand in order, and a
-    /// group that holds no stat is left out: it asks nothing, though its
-    /// texts are read. A group is its `type`, its `filters` and, where a
-    /// part of its own holds a text that reads, its `value`; a stat is
-    /// its `id` and, likewise, its `value`. No stat of a written group
-    /// is left out, so only whole groups move the place a clause stands
-    /// at.
+    /// A group that holds no stat is left out, since it asks nothing, though
+    /// its texts are still read for slips. No stat of a written group is
+    /// left out, so only whole groups move the place a clause stands at.
     pub fn site(&self, texts: &Texts) -> Site {
         let mut slip = None;
         let mut value = |key: Key, parts: &mut dyn Iterator<Item = &'static str>| {

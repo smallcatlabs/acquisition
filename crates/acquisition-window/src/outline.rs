@@ -53,14 +53,11 @@ pub struct Listing {
 }
 
 impl Listing {
-    /// The listing of `league`, read through `stood`
-    /// (`HeldPlaces::read`). The search reads it at the basis of the
-    /// corpus it finds current; where that is no longer `stood`'s
-    /// corpus's, the store moved between the two reads and this fails as
-    /// a moving store does (`corpus::moved`), so a listing is never kept
-    /// under a basis it was not read at. The time the read is handed is
-    /// the basis's own (`basis.snapshot.at`): a listing holds no word of
-    /// the time it was read.
+    /// The listing of `league`, read through `stood`. Where the store moved
+    /// since the corpus was read this fails as a moving store does
+    /// (`corpus::moved`), so a listing is never kept under a basis it was
+    /// not read at. It is read at the basis's own time: a listing holds no
+    /// word of when it was read (C206).
     pub(crate) fn read((stood, league): (Stood<'_>, &League)) -> Result<Listing, SearchError> {
         let basis = &stood.corpus.basis;
         let places = HeldPlaces::read(stood.at, &league.realm, &league.name, basis.snapshot.at)?;
@@ -137,11 +134,10 @@ pub struct Spot {
 }
 
 impl Spot {
-    /// The spot of a place the documents list, none where they do not:
-    /// its own the store's count of the items lying in it, or under a
-    /// query (`queried`) the matches lying in it, a tab's beside its
-    /// pages' apart (`Place::own`); its whole its own and its listed
-    /// places' wholes.
+    /// The spot of a place the documents list, none where they do not. Its
+    /// own is the store's count of the items lying in it, or under a query
+    /// (`queried`) the matches lying in it, a tab's beside its pages' apart
+    /// (`Place::own`).
     fn of(place: &Place, queried: bool) -> Option<Spot> {
         if !place.is_listed() {
             return None;
@@ -208,14 +204,10 @@ fn filled(place: &Place) -> bool {
 }
 
 impl Counted {
-    /// The places of `listing` counted under `meant` over `corpus`: the
-    /// league's two places documents asked that query
-    /// (`HeldPlaces::asked`, one evaluation), the stash's places and
-    /// then the characters, each place the documents list
-    /// (`Place::is_listed`) a [`Spot`], the rest left out. Under the
-    /// empty query a place's own is the items the store counts in it;
-    /// under any other, the matches lying in it. The time the documents
-    /// are asked at is the basis's own, and none of their ages is read.
+    /// The places of `listing` counted under `meant` over `corpus`, by one
+    /// evaluation (`HeldPlaces::asked`), the stash's and then the
+    /// characters. The time they are asked at is the basis's own, and none
+    /// of their ages is read.
     pub(crate) fn of(
         (corpus, listing, meant): (&Corpus, &Listing, &Meant),
     ) -> Result<Counted, SearchError> {
@@ -501,11 +493,8 @@ pub(crate) struct Under<'a> {
 /// `items.scope` (C204), each row carrying the list's values, which
 /// the ask names, so every stretch carries one list.
 ///
-/// Where the stretch is the scope's whole answer ([`Lying::Anywhere`])
-/// the answer is asked from `nth` for `count` rows, as a continuation at
-/// the corpus's basis. Where it is a tab's own rows beside its pages'
-/// ([`Lying::In`]) the scope's every row is asked and those lying in the
-/// place taken, `nth` on: a scope cannot name a tab without its pages.
+/// A scope cannot name a tab without its pages, so a tab's own rows beside
+/// them ([`Lying::In`]) are taken from the scope's every row.
 pub(crate) fn rows(
     under: Under<'_>,
     items: &Items,
