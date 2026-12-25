@@ -862,27 +862,18 @@ pub(crate) enum LineKind<'a> {
 /// holds another spelling of the template — `twin` — the term is a pattern
 /// that turns case back on, which selects this spelling alone (the module doc).
 pub(crate) fn line_exactly(template: &str, twin: bool, kind: LineKind<'_>) -> Node {
-    let test = |attr: &str, op: Op, text: String| Member::Test {
-        attr: attr.to_string(),
-        op,
-        value: Value::Text(text),
-    };
     let named = if twin {
-        test("template", Op::Match, bind::exact_pattern(template))
+        Member::text("template", Op::Match, &bind::exact_pattern(template))
     } else {
-        test("template", Op::Eq, template.to_string())
+        Member::text("template", Op::Eq, template)
     };
-    let where_ = match kind {
+    Node::lines(match kind {
         LineKind::Any => named,
         LineKind::Source(source) => {
-            Member::All(vec![named, test("source", Op::Eq, source.to_string())])
+            Member::All(vec![named, Member::text("source", Op::Eq, source)])
         }
         LineKind::Flag(flag) => Member::All(vec![named, Member::Is(flag.to_string())]),
-    };
-    Node::Members {
-        of: Collection::Lines,
-        where_: Box::new(where_),
-    }
+    })
 }
 
 /// A total's row as the group it is (`totals.rs`, C94): the template,
@@ -899,19 +890,11 @@ pub(crate) fn row(
     flag: Option<&str>,
     left_out: &[&str],
 ) -> Result<(Node, Group), LanguageError> {
-    let test = |attr: &str, text: &str| Member::Test {
-        attr: attr.to_string(),
-        op: Op::Eq,
-        value: Value::Text(text.to_string()),
-    };
+    let test = |attr: &str, text: &str| Member::text(attr, Op::Eq, text);
     let mut members = vec![test("template", template)];
     members.extend(source.map(|source| test("source", source)));
     members.extend(flag.map(|flag| Member::Is(flag.to_string())));
-    let written = tree::grouped(members.clone(), Member::All);
-    let node = Node::Members {
-        of: Collection::Lines,
-        where_: Box::new(written),
-    };
+    let node = Node::lines(tree::grouped(members.clone(), Member::All));
     // the tree's own checks on the template: no sign before a #, no number typed into it
     tree::check(&node)?;
     members.extend(
@@ -931,20 +914,10 @@ pub(crate) fn row(
 pub(crate) fn narrowing(narrow: Option<&(Op, String)>) -> Result<(Node, Group), LanguageError> {
     let where_ = match narrow {
         None => Member::Const(true),
-        Some((op, text)) => Member::Test {
-            attr: "template".to_string(),
-            op: *op,
-            value: Value::Text(text.clone()),
-        },
+        Some((op, text)) => Member::text("template", *op, text),
     };
     let group = Group::bind(&where_)?;
-    Ok((
-        Node::Members {
-            of: Collection::Lines,
-            where_: Box::new(where_),
-        },
-        group,
-    ))
+    Ok((Node::lines(where_), group))
 }
 
 fn admits(member: &BMember, source: &str) -> bool {

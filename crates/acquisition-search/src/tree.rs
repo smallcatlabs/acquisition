@@ -272,6 +272,27 @@ pub struct Weighed {
     pub value: ValueRef,
 }
 
+impl Node {
+    /// `line( … )`: the item carries a line that `where_` selects.
+    pub(crate) fn lines(where_: Member) -> Node {
+        Node::Members {
+            of: Collection::Lines,
+            where_: Box::new(where_),
+        }
+    }
+}
+
+impl Member {
+    /// A test of a text: `template="…"`, `source=explicit`.
+    pub(crate) fn text(attr: &str, op: Op, text: &str) -> Member {
+        Member::Test {
+            attr: attr.to_string(),
+            op,
+            value: Value::Text(text.to_string()),
+        }
+    }
+}
+
 impl Weighed {
     pub const ONE: Number = Number::Int(1);
 

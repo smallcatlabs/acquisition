@@ -451,7 +451,8 @@ pub(crate) fn legal(list: &'static [&'static str], word: &str) -> Option<&'stati
 
 // ---- near names ------------------------------------------------------------------
 
-fn distance(a: &str, b: &str) -> usize {
+/// Edit distance, for offering a near name.
+pub(crate) fn distance(a: &str, b: &str) -> usize {
     let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
     let mut row: Vec<usize> = (0..=b.len()).collect();
     for (i, ca) in a.iter().enumerate() {

@@ -358,29 +358,18 @@ impl<'a> Parser<'a> {
         if let Operand::Count = operand {
             return match count_of(literal) {
                 Some(n) => Ok(Some(Number::Int(i64::from(n)))),
-                None => {
-                    let refused = not_a_count();
-                    Err(self.error(refused.kind, refused.message, start))
-                }
+                None => Err(not_a_count().at(start, end)),
             };
         }
         if !crate::exact::query_reads(literal) {
-            let refused = tree::number_refused(literal);
-            return Err(self.error(refused.kind, refused.message, start));
+            return Err(tree::number_refused(literal).at(start, end));
         }
         // under the rule an i64 holds every whole literal
-        let number = if literal.contains('.') {
+        Ok(if literal.contains('.') {
             literal.parse().ok().map(Number::from_f64)
         } else {
             literal.parse().ok().map(Number::Int)
-        };
-        match number {
-            Some(number) => Ok(Some(number)),
-            None => {
-                self.pos = start;
-                Ok(None)
-            }
-        }
+        })
     }
 
     /// A number's literal, if one is next, and where it ends: an optional
@@ -553,18 +542,23 @@ impl<'a> Parser<'a> {
         }
     }
 
-    /// Terms joined by and (whitespace, `and`) or by `or`. `None`: nothing
-    /// was there.
-    fn sequence(&mut self, level: Level) -> Result<Option<Node>, LanguageError> {
+    /// What `one` reads, each a `noun`, up to the end of the sequence, with
+    /// the connectives between them: and (whitespace, `and`) or `or`.
+    fn joined<T>(
+        &mut self,
+        level: Level,
+        noun: &str,
+        one: impl Fn(&mut Self) -> Result<T, LanguageError>,
+    ) -> Result<(Vec<T>, Vec<Conn>), LanguageError> {
         let start = self.pos;
-        let mut items: Vec<Item> = Vec::new();
-        let mut conns: Vec<Conn> = Vec::new();
+        let mut read = Vec::new();
+        let mut conns = Vec::new();
         loop {
             self.skip_ws();
             if self.at_sequence_end(level) {
-                break;
+                return Ok((read, conns));
             }
-            if !items.is_empty() {
+            if !read.is_empty() {
                 if self.keyword("or") {
                     conns.push(Conn::Or);
                 } else {
@@ -573,17 +567,23 @@ impl<'a> Parser<'a> {
                 }
                 self.skip_ws();
                 if self.at_sequence_end(level) {
-                    return Err(self.unexpected("a term after the connective"));
+                    return Err(self.unexpected(&format!("a {noun} after the connective")));
                 }
             } else if self.keyword("or") || self.keyword("and") {
                 return Err(self.error(
                     ErrorKind::Unexpected,
-                    "a connective joins two terms: there is none before it",
+                    format!("a connective joins two {noun}s: there is none before it"),
                     start,
                 ));
             }
-            items.push(self.item()?);
+            read.push(one(self)?);
         }
+    }
+
+    /// The terms of a query, or of one argument. `None`: nothing was there.
+    fn sequence(&mut self, level: Level) -> Result<Option<Node>, LanguageError> {
+        let start = self.pos;
+        let (items, conns) = self.joined(level, "term", Self::item)?;
         self.slot_words_outside(&items, &conns)?;
         let nodes: Vec<Node> = items.into_iter().map(|i| i.node).collect();
         combine(nodes, &conns, Node::All, Node::Any).map_err(|(and_first, or_first)| {
@@ -635,10 +635,7 @@ impl<'a> Parser<'a> {
             op: *op,
             value: value.clone(),
         }));
-        let grouped = print::print(&Node::Members {
-            of: Collection::Lines,
-            where_: Box::new(Member::All(members)),
-        });
+        let grouped = print::print(&Node::lines(Member::All(members)));
         let projected: Vec<String> = tests
             .iter()
             .map(|(slot, op, value)| print::shorthand(template, slot, *op, value))
@@ -733,11 +730,7 @@ impl<'a> Parser<'a> {
     }
 
     fn bare_word(&self, word: &str, start: usize, of: Collection, inside: bool) -> LanguageError {
-        let template = Member::Test {
-            attr: "template".to_string(),
-            op: Op::Contains,
-            value: Value::Text(word.to_string()),
-        };
+        let template = Member::text("template", Op::Contains, word);
         let mut readings = Vec::new();
         if !inside {
             // a name first: a Sonnet run of the re-sit took the first
@@ -749,10 +742,7 @@ impl<'a> Parser<'a> {
                 value: Value::Text(word.to_string()),
             }));
             readings.push(print::print(&phrase(word)));
-            readings.push(print::print(&Node::Members {
-                of: Collection::Lines,
-                where_: Box::new(template),
-            }));
+            readings.push(print::print(&Node::lines(template)));
         } else if of == Collection::Lines {
             readings.push(print::print_group(of, &template));
         }
@@ -837,21 +827,13 @@ impl<'a> Parser<'a> {
     fn phrase_or_shorthand(&mut self) -> Result<Node, LanguageError> {
         let start = self.pos;
         let text = self.string()?;
-        let named_slot = if self.peek() == Some('.') {
-            self.bump();
-            Some(self.slot_word()?)
-        } else {
-            None
-        };
+        let named_slot = self.eat('.').then(|| self.slot_word()).transpose()?;
         if named_slot.is_none() && !self.at_op() {
             if text.contains('#') {
                 // A quoted string with a # in it is a template, never a
                 // phrase: alone it means the item carries the line.
                 let template = template::unsigned(&text).map_err(|e| e.at(start, self.pos))?;
-                return Ok(Node::Members {
-                    of: Collection::Lines,
-                    where_: Box::new(template_test(&template)),
-                });
+                return Ok(Node::lines(template_test(&template)));
             }
             if text.is_empty() {
                 return Err(self.error(
@@ -867,62 +849,21 @@ impl<'a> Parser<'a> {
             Some(slot) => slot,
             None => match slotless(&text) {
                 Ok(slot) => slot.to_string(),
-                // Typed with its numbers and more than one of them: the
-                // numbers are the error, and the comparison is left to the
-                // author once the template is right.
-                Err(_) if text.bytes().any(|b| b.is_ascii_digit()) => {
-                    let readings = typed_readings(&Node::Members {
-                        of: Collection::Lines,
-                        where_: Box::new(template_test(&text)),
-                    });
-                    return Err(template::check_typed(&text)
-                        .err()
-                        .unwrap_or_else(|| {
-                            LanguageError::new(
-                                ErrorKind::TemplateWithNumbers,
-                                "a template writes each number as #",
-                            )
-                        })
-                        .with_readings(readings)
-                        .at(start, self.pos));
+                Err(refused) => {
+                    // Typed with its numbers and more than one of them: the
+                    // numbers are the error, and the comparison is left to the
+                    // author once the template is right.
+                    let refused = match template::check_typed(&text) {
+                        Err(typed) => {
+                            typed.with_readings(typed_readings(&Node::lines(template_test(&text))))
+                        }
+                        Ok(()) => refused,
+                    };
+                    return Err(refused.at(start, self.pos));
                 }
-                Err(e) => return Err(e.at(start, self.pos)),
             },
         };
-        let Some(op) = self.op() else {
-            return Err(self.error(
-                ErrorKind::Unexpected,
-                format!("`\"…\".{slot}` is a value: compare it (\"…\".{slot}>=…)"),
-                start,
-            ));
-        };
-        if matches!(op, Op::Contains | Op::Match) {
-            return Err(self.error(
-                ErrorKind::ComparisonNeedsNumber,
-                "a line's number takes = > >= < <=",
-                start,
-            ));
-        }
-        let at = self.pos;
-        let value = self.value(op, Operand::Any)?;
-        if matches!(value, Value::Text(_)) {
-            return Err(self.error(
-                ErrorKind::ComparisonNeedsNumber,
-                "a line's number compares with a number",
-                at,
-            ));
-        }
-        Ok(Node::Members {
-            of: Collection::Lines,
-            where_: Box::new(Member::All(vec![
-                template_test(&text),
-                Member::Test {
-                    attr: slot,
-                    op,
-                    value,
-                },
-            ])),
-        })
+        self.projected_comparison(template_test(&text), "\"…\"", slot, start)
     }
 
     fn slot_word(&mut self) -> Result<String, LanguageError> {
@@ -953,10 +894,9 @@ impl<'a> Parser<'a> {
                     Collection::Links
                 };
                 let where_ = self.group(of)?;
-                if of == Collection::Lines && self.peek() == Some('.') {
-                    self.bump();
+                if of == Collection::Lines && self.eat('.') {
                     let slot = self.slot_word()?;
-                    return self.projected_comparison(where_, slot, start);
+                    return self.projected_comparison(where_, "line(…)", slot, start);
                 }
                 if of == Collection::Lines && self.at_op() {
                     return Err(self.comparison_after_group(where_, start));
@@ -986,7 +926,7 @@ impl<'a> Parser<'a> {
         let near: Vec<&str> = CALLS
             .iter()
             .copied()
-            .filter(|c| distance(c, name) <= 2)
+            .filter(|c| crate::bind::distance(c, name) <= 2)
             .collect();
         let offered = if near.is_empty() {
             CALLS.to_vec()
@@ -1027,28 +967,18 @@ impl<'a> Parser<'a> {
                 start,
             );
         }
-        let slots: Vec<String> = match sole_template(&where_) {
+        let slots: Vec<String> = match template::selected(&where_) {
             Some(template) => {
                 let slots = template::slots(template);
-                if slots.count == 0 {
-                    return template::default_slot(template)
-                        .err()
-                        .unwrap_or_else(|| LanguageError::new(ErrorKind::SlotMissing, message))
-                        .at(start, self.pos);
+                if slots.count == 0
+                    && let Err(refused) = template::default_slot(template)
+                {
+                    return refused.at(start, self.pos);
                 }
-                let mut words: Vec<String> = Vec::new();
+                let mut words = template::slot_words(template);
+                // a range's own numbers are its `low` and `high`
                 if let Some((low, high)) = slots.ranged {
-                    words.extend(["low", "high", "avg"].map(String::from));
-                    words.extend(
-                        (1..=slots.count)
-                            .filter(|n| *n != low && *n != high)
-                            .map(|n| format!("arg{n}")),
-                    );
-                } else {
-                    if slots.mean.is_some() {
-                        words.push("avg".to_string());
-                    }
-                    words.extend((1..=slots.count).map(|n| format!("arg{n}")));
+                    words.retain(|w| tree::arg_index(w).is_none_or(|n| n != low && n != high));
                 }
                 words
             }
@@ -1077,10 +1007,7 @@ impl<'a> Parser<'a> {
                 }
                 single => Member::All(vec![single.clone(), test]),
             };
-            readings.push(print::print(&Node::Members {
-                of: Collection::Lines,
-                where_: Box::new(inside),
-            }));
+            readings.push(print::print(&Node::lines(inside)));
         }
         self.error(ErrorKind::SlotMissing, message, start)
             .with_readings(readings)
@@ -1088,16 +1015,18 @@ impl<'a> Parser<'a> {
 
     /// `line(P).slot op value` lowers to `line(P slot op value)`: a
     /// comparison on a projection means what it means inside the group.
+    /// `shown` stands for the lines in the refusal of a value alone.
     fn projected_comparison(
         &mut self,
         where_: Member,
+        shown: &str,
         slot: String,
         start: usize,
     ) -> Result<Node, LanguageError> {
         let Some(op) = self.op() else {
             return Err(self.error(
                 ErrorKind::Unexpected,
-                format!("`line(…).{slot}` is a value: compare it (line(…).{slot}>=…)"),
+                format!("`{shown}.{slot}` is a value: compare it ({shown}.{slot}>=…)"),
                 start,
             ));
         };
@@ -1129,10 +1058,7 @@ impl<'a> Parser<'a> {
             }
             single => Member::All(vec![single, test]),
         };
-        Ok(Node::Members {
-            of: Collection::Lines,
-            where_: Box::new(where_),
-        })
+        Ok(Node::lines(where_))
     }
 
     fn holds(&mut self, start: usize) -> Result<Node, LanguageError> {
@@ -1243,6 +1169,11 @@ impl<'a> Parser<'a> {
                 )),
             };
         }
+        self.named_value(start)
+    }
+
+    /// A computed value or a field, its first word read from `start`.
+    fn named_value(&mut self, start: usize) -> Result<ValueRef, LanguageError> {
         let name = self.dotted(start)?;
         if name == "realm" {
             return Err(tree::realm_is_scope().at(start, self.pos));
@@ -1263,8 +1194,7 @@ impl<'a> Parser<'a> {
         context: ValueContext,
         start: usize,
     ) -> Result<ValueRef, LanguageError> {
-        if self.peek() == Some('.') {
-            self.bump();
+        if self.eat('.') {
             let slot = self.slot_word()?;
             return Ok(ValueRef::Projection { lines, slot });
         }
@@ -1340,9 +1270,7 @@ impl<'a> Parser<'a> {
         if let Some((literal, end)) = self.number_text()
             && !crate::exact::weight_reads(literal)
         {
-            let refused = tree::weight_refused(literal);
-            self.pos = end;
-            return Err(self.error(refused.kind, refused.message, start));
+            return Err(tree::weight_refused(literal).at(start, end));
         }
         let Some(n) = self.number(Operand::Any)? else {
             return Ok(None);
@@ -1388,14 +1316,7 @@ impl<'a> Parser<'a> {
                 return Err(self.unexpected(SUM_TERMS));
             }
             if self.peek() != Some('(') {
-                let name = self.dotted(start)?;
-                if name == "realm" {
-                    return Err(tree::realm_is_scope().at(start, self.pos));
-                }
-                if tree::is_computed(name) {
-                    return pseudo(name).map_err(|e| e.at(start, self.pos));
-                }
-                return Ok(ValueRef::Field(tree::spelled(name)));
+                return self.named_value(start);
             }
             match word {
                 "line" => {
@@ -1416,8 +1337,7 @@ impl<'a> Parser<'a> {
                 }
             }
         };
-        let slot = if self.peek() == Some('.') {
-            self.bump();
+        let slot = if self.eat('.') {
             self.slot_word()?
         } else {
             let several = several || self.rest().trim_start().starts_with(',');
@@ -1462,33 +1382,7 @@ impl<'a> Parser<'a> {
 
     fn member_sequence(&mut self, of: Collection) -> Result<Option<Member>, LanguageError> {
         let start = self.pos;
-        let mut members = Vec::new();
-        let mut conns = Vec::new();
-        loop {
-            self.skip_ws();
-            if matches!(self.peek(), None | Some(')')) {
-                break;
-            }
-            if !members.is_empty() {
-                if self.keyword("or") {
-                    conns.push(Conn::Or);
-                } else {
-                    self.keyword("and");
-                    conns.push(Conn::And);
-                }
-                self.skip_ws();
-                if matches!(self.peek(), None | Some(')')) {
-                    return Err(self.unexpected("a condition after the connective"));
-                }
-            } else if self.keyword("or") || self.keyword("and") {
-                return Err(self.error(
-                    ErrorKind::Unexpected,
-                    "a connective joins two conditions: there is none before it",
-                    start,
-                ));
-            }
-            members.push(self.member_term(of)?);
-        }
+        let (members, conns) = self.joined(Level::Paren, "condition", |p| p.member_term(of))?;
         combine(members, &conns, Member::All, Member::Any).map_err(|(and_first, or_first)| {
             self.error(
                 ErrorKind::MixedAndOr,
@@ -1618,39 +1512,14 @@ fn phrase(text: &str) -> Node {
 }
 
 fn template_test(template: &str) -> Member {
-    Member::Test {
-        attr: "template".to_string(),
-        op: Op::Eq,
-        value: Value::Text(template.to_string()),
-    }
-}
-
-/// The one quoted template among a group's conjuncts, when it has exactly
-/// one: what a comparison after the group takes its slot words from.
-fn sole_template(where_: &Member) -> Option<&str> {
-    let mut all = Vec::new();
-    template::conjuncts(where_, &mut all);
-    let mut quoted = all.into_iter().filter_map(|m| match m {
-        Member::Test {
-            attr,
-            op: Op::Eq,
-            value: Value::Text(template),
-        } if attr == "template" => Some(template.as_str()),
-        _ => None,
-    });
-    let first = quoted.next()?;
-    quoted.next().is_none().then_some(first)
+    Member::text("template", Op::Eq, template)
 }
 
 /// The slot a slotless comparison means, by the template's own numbers. A
 /// template typed with its numbers is judged by the template it stands
 /// for, so that the error the author sees is the one about the numbers.
 fn slotless(template: &str) -> Result<&'static str, LanguageError> {
-    if template.bytes().any(|b| b.is_ascii_digit()) {
-        template::default_slot(&template::typed(template).0)
-    } else {
-        template::default_slot(template)
-    }
+    template::default_slot(&template::typed(template).0)
 }
 
 fn slot_of(quoted: Option<&str>) -> Result<String, LanguageError> {
@@ -1716,22 +1585,6 @@ fn combine<T: Clone>(
         tree::grouped(runs.collect(), outer)
     };
     Err((split(Conn::Or, all, any), split(Conn::And, any, all)))
-}
-
-/// Edit distance, for offering a near name.
-fn distance(a: &str, b: &str) -> usize {
-    let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
-    let mut row: Vec<usize> = (0..=b.len()).collect();
-    for (i, ca) in a.iter().enumerate() {
-        let mut previous = row[0];
-        row[0] = i + 1;
-        for (j, cb) in b.iter().enumerate() {
-            let cost = if ca == cb { previous } else { previous + 1 };
-            previous = row[j + 1];
-            row[j + 1] = cost.min(row[j] + 1).min(previous + 1);
-        }
-    }
-    row[b.len()]
 }
 
 // ---- the readings of a template typed with its numbers -------------------
