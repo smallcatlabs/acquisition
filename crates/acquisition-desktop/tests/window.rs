@@ -1280,6 +1280,38 @@ fn an_answer_the_page_cannot_draw_does_not_strand_the_text_typed_meanwhile() {
     shows_the_answer(&mut page, &desk, "the last text typed");
 }
 
+/// A browser that refuses to write its address bar (Safari, past a
+/// hundred in ten seconds) still has every answer drawn, and its bar
+/// holds the last address once it takes one again.
+#[test]
+fn an_answer_is_drawn_though_the_browser_refuses_its_address() {
+    let (_scratch, desk, mut page) = opened("unkept", &harness::PC_STANDARD, 1000, 600);
+    let before = address(&mut page);
+    page.cdp.eval(
+        "(() => { window.takes = history.replaceState; \
+           history.replaceState = () => { throw new Error('too many'); }; \
+           return true; })()",
+    );
+    page.cdp.click(NAME);
+    page.cdp.keys("bulk 0007");
+    page.cdp.until(&format!(
+        "{} !== null && {} === null",
+        item("b0007"),
+        item("b0008")
+    ));
+    assert_eq!(
+        page.cdp
+            .eval("document.getElementById('failed').textContent"),
+        json!("")
+    );
+    assert_eq!(address(&mut page), before);
+    page.cdp
+        .eval("(() => { history.replaceState = window.takes; return true; })()");
+    page.cdp
+        .until("decodeURIComponent(location.hash).includes('0007')");
+    shows_the_answer(&mut page, &desk, "after the address is kept");
+}
+
 /// Two stats of the site's, by the ids its query names them by, which
 /// the seeded rings carry: `+# to maximum Life` and `+#% to Fire
 /// Resistance`, explicit.
