@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """The rows under test: what each pseudo is believed to count, by version.
 
 One maker for the two scripts that need it: tools/trade-sheet.py writes a
@@ -9,8 +8,6 @@ ships, as the lines that display its own text; each later version is one
 change, with the capture that asked for it. Versions are appended, never
 edited: a search already captured was composed from the version it names, and
 editing that version would turn the capture into an answer to no question.
-
-    tools/trade_rows.py    # print every pseudo's latest rows and the ids behind them
 
 A row is a template, a weight and which of the stats displaying that text it
 means: `any`, or the twin the site marks `(Local)` — a weapon's own damage —
@@ -26,7 +23,6 @@ to Attacks` over a line of 31 to 78 (d05).
 
 import json
 import re
-import sys
 import tomllib
 from collections import defaultdict
 from fractions import Fraction
@@ -363,15 +359,13 @@ def ranged_changes():
                 "why": "round two: the items fetched by this pseudo's complete check",
             }]
         for name, kinds in (("elemental", ["fire", "cold", "lightning"]), ("damage", TYPES)):
-            key = f"adds_{name}{scope}" if name != "damage" else f"adds_damage{scope}"
             add = []
             for kind in kinds:
                 add.append((f"Adds # to # {kind.capitalize()} Damage{SCOPES[scope]}", "1", "any"))
                 add += scoped(kind, scope)
-            out[key] = [{"add": add, "why": "round two: an aggregate is its types' rows together"}]
+            out[f"adds_{name}{scope}"] = [{"add": add, "why": "round two: an aggregate is its types' rows together"}]
     for name, kinds in (("elemental", ["fire", "cold", "lightning"]), ("damage", TYPES)):
-        key = f"adds_{name}" if name != "damage" else "adds_damage"
-        out[key] = [{
+        out[f"adds_{name}"] = [{
             "add": [(f"Adds # to # {kind.capitalize()} Damage", "1", "any") for kind in kinds],
             "why": "round two: an aggregate is its types' rows together",
         }]
@@ -512,16 +506,16 @@ def round_three_changes(name, rows, ids):
                    "pseudo; the plain pseudo counts the other twin alone",
         })
         rows = {(t, "global" if which == "any" else which): w for (t, which), w in rows.items()}
-    add = [(prefix + t, str(w), "any") for (t, _), w in rows.items() for prefix in PRESENCE
-           if not t.startswith("While a ") and ids.get(prefix + t)
-           and (prefix + t, "any") not in rows]
-    seen = []
-    add = [r for r in add if not (r[0] in seen or seen.append(r[0]))]
+    add = {}  # a form once, at its first row's weight
+    for (t, _), w in rows.items():
+        for form in (prefix + t for prefix in PRESENCE):
+            if not t.startswith("While a ") and ids.get(form) and (form, "any") not in rows:
+                add.setdefault(form, (form, str(w), "any"))
     if add:
         why = "round three: the site counts a row's eldritch forms as the row"
         if name in OTHER:
             why += "; of this pseudo unseen, and asked with its first rows"
-        out.append({"add": add, "why": why})
+        out.append({"add": list(add.values()), "why": why})
     return out
 
 
@@ -551,8 +545,21 @@ def versions():
                         "cut": None, "why": first["why"]})
         cut = None
 
-        def apply(change):
-            nonlocal never, cut
+        def steps():
+            """Every change in order, each read when it is reached: a rule's
+            changes are made of the rows the changes before it left."""
+            yield from changes
+            yield from round_three_changes(name, rows, ids)
+            yield from LATER.get(name, [])
+            if name in OTHER_CHANGES:
+                yield OTHER_CHANGES[name]
+                yield from round_three_changes(name, rows, ids)
+            yield from ROUND_SIX_CHANGES.get(name, [])
+            yield from reduced_changes(name, rows)
+            yield from pair_changes(name, rows)
+            yield from CARRIED.get(name, []) + ASKED_1117.get(name, [])
+
+        for change in steps():
             cut = Fraction(change["cut"]) if "cut" in change else cut
             for r in change.get("remove", []):
                 del rows[row(r)[0]]
@@ -563,25 +570,6 @@ def versions():
                      if i not in change.get("restore", [])]
             history.append({"pseudo": first["pseudo"], "reads": reads, "rows": dict(rows),
                             "never": list(never), "cut": cut, "why": change["why"]})
-
-        for change in changes:
-            apply(change)
-        for change in round_three_changes(name, dict(rows), ids):
-            apply(change)
-        for change in LATER.get(name, []):
-            apply(change)
-        if name in OTHER_CHANGES:
-            apply(OTHER_CHANGES[name])
-            for change in round_three_changes(name, dict(rows), ids):
-                apply(change)
-        for change in ROUND_SIX_CHANGES.get(name, []):
-            apply(change)
-        for change in reduced_changes(name, dict(rows)):
-            apply(change)
-        for change in pair_changes(name, dict(rows)):
-            apply(change)
-        for change in CARRIED.get(name, []) + ASKED_1117.get(name, []):
-            apply(change)
         out[name] = history
     return out
 
@@ -623,28 +611,3 @@ def ids_of(version, ids):
 
 def plain(value):
     return str(value.numerator) if value.denominator == 1 else str(float(value))
-
-
-def main():
-    if sys.argv[1:]:
-        print(__doc__)
-        return 2
-    ids, pseudo = stats()
-    for name, history in versions().items():
-        v = history[-1]
-        if v["pseudo"] not in pseudo:
-            raise SystemExit(f"{name}: the site has no {v['pseudo']}")
-        if name in DERIVED:
-            kind, of, _ = DERIVED[name]
-            print(f"{name} · {pseudo[v['pseudo']]} · no sum of lines: the {kind} of {', '.join(of)}")
-            continue
-        print(f"{name} v{len(history)} · {pseudo[v['pseudo']]} · {len(v['rows'])} rows, "
-              f"{len(ids_of(v, ids))} ids" + (f", never {', '.join(v['never'])}" if v["never"] else ""))
-        for (t, which), w in v["rows"].items():
-            print(f"    {plain(w):>4}  {t}" + ("" if which == "any" else f"  ({which})"))
-    print(f"{len(versions())} pseudos under test")
-    return 0
-
-
-if __name__ == "__main__":
-    sys.exit(main())
