@@ -67,7 +67,7 @@ fn sequence(node: &Node, out: &mut String) {
     }
 }
 
-fn joined<T>(items: &[T], sep: &str, out: &mut String, each: fn(&T, &mut String)) {
+fn joined<T>(items: &[T], sep: &str, out: &mut String, each: impl Fn(&T, &mut String)) {
     for (i, item) in items.iter().enumerate() {
         if i > 0 {
             out.push_str(sep);
@@ -142,22 +142,8 @@ fn members(of: Collection, where_: &Member, out: &mut String) {
 
 fn member_sequence(of: Collection, member: &Member, out: &mut String) {
     match member {
-        Member::All(children) => {
-            for (i, child) in children.iter().enumerate() {
-                if i > 0 {
-                    out.push(' ');
-                }
-                member_term(of, child, out);
-            }
-        }
-        Member::Any(children) => {
-            for (i, child) in children.iter().enumerate() {
-                if i > 0 {
-                    out.push_str(" or ");
-                }
-                member_term(of, child, out);
-            }
-        }
+        Member::All(children) => joined(children, " ", out, |c, out| member_term(of, c, out)),
+        Member::Any(children) => joined(children, " or ", out, |c, out| member_term(of, c, out)),
         other => member_term(of, other, out),
     }
 }
@@ -252,6 +238,13 @@ fn quoted(text: &str, out: &mut String) {
     out.push('"');
 }
 
+/// `line(P).slot`.
+fn line_slot(lines: &Member, slot: &str, out: &mut String) {
+    members(Collection::Lines, lines, out);
+    out.push('.');
+    out.push_str(slot);
+}
+
 fn value_ref(value: &ValueRef, out: &mut String) {
     match value {
         ValueRef::Field(name) => out.push_str(name),
@@ -265,38 +258,25 @@ fn value_ref(value: &ValueRef, out: &mut String) {
         }
         ValueRef::Sum { lines, slot } => {
             out.push_str("sum(");
-            members(Collection::Lines, lines, out);
-            out.push('.');
-            out.push_str(slot);
+            line_slot(lines, slot, out);
             out.push(')');
         }
-        ValueRef::Projection { lines, slot } => {
-            members(Collection::Lines, lines, out);
-            out.push('.');
-            out.push_str(slot);
-        }
+        ValueRef::Projection { lines, slot } => line_slot(lines, slot, out),
         // each term as one-argument `sum` takes a line's — `line(P).slot`
         // — and every other value as itself, a weight before it where one
         // is written
         ValueRef::WeighedSum(terms) => {
             out.push_str("sum(");
-            for (i, term) in terms.iter().enumerate() {
-                if i > 0 {
-                    out.push_str(", ");
-                }
+            joined(terms, ", ", out, |term, out| {
                 if term.weighed() {
                     number(term.weight, out);
                     out.push('*');
                 }
                 match &term.value {
-                    ValueRef::Sum { lines, slot } => {
-                        members(Collection::Lines, lines, out);
-                        out.push('.');
-                        out.push_str(slot);
-                    }
+                    ValueRef::Sum { lines, slot } => line_slot(lines, slot, out),
                     other => value_ref(other, out),
                 }
-            }
+            });
             out.push(')');
         }
     }
