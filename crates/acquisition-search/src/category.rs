@@ -92,7 +92,7 @@
 //!   the realms being the class table's, every class named being a class
 //!   of the class table and under one id alone, every member a leaf, one
 //!   beast id, two colour leaves; its error is [`CategoryTableError`].
-//! - **An id brings others** ([`Tables::brings`]): an item that has an id
+//! - **An id brings others** (`Tables::brings`): an item that has an id
 //!   has every id over it by the dot, every grouping it is a member of,
 //!   and the id its row names `under`. What an item has of its own is its
 //!   class's leaf, or `monster.beast` and its colour leaf; what holds is
@@ -741,31 +741,6 @@ impl Tables {
         })
     }
 
-    /// The category table's version, which every basis cites.
-    pub fn version(&self) -> u32 {
-        self.version
-    }
-
-    /// The beast colour table's version, which every basis cites.
-    pub fn colours_version(&self) -> u32 {
-        self.colours_version
-    }
-
-    /// The realms the tables cover: the class table's.
-    pub fn realms(&self) -> &[String] {
-        &self.realms
-    }
-
-    /// How many beasts the colour table names.
-    pub fn beasts(&self) -> usize {
-        self.colour_of.len()
-    }
-
-    /// The ids, in the site's order.
-    pub fn ids(&self) -> &'static [&'static str] {
-        self.names
-    }
-
     fn at(&self, id: &str) -> Option<usize> {
         self.at_of.get(id).copied()
     }
@@ -810,14 +785,6 @@ impl Tables {
         self.names_of(category.yes.and(picked))
     }
 
-    /// The ids an item that has `id` has too, `id` among them: what
-    /// [`Tables::of`] closes an item's own ids under (the module doc).
-    pub fn brings(&self, id: &str) -> Vec<&'static str> {
-        self.at(id)
-            .map(|at| self.names_of(self.brings[at]))
-            .unwrap_or_default()
-    }
-
     /// The id an item of this class and base has of its own: a name
     /// rule's where one holds the base, the class's otherwise, none where
     /// the class gives none.
@@ -842,14 +809,16 @@ impl Tables {
     }
 
     /// What holds on a captured beast of this name, what its colour
-    /// leaves open, and the colour's reason where it has none (J1).
-    fn of_beast(&self, item: &Item) -> (Ids, Ids, ColourWhy) {
+    /// leaves open, and the colour table's reason where it gave none (J1):
+    /// colours open with no reason here are open by the deriver's unread
+    /// name.
+    fn of_beast(&self, item: &Item) -> (Ids, Ids, Option<Unread>) {
         let colours = Ids::one(self.yellow).with(Ids::one(self.red));
         let open = |problem: String| {
             (
                 self.brings[self.beast],
                 colours,
-                ColourWhy::Table(Unread::new(Part::Colour, problem)),
+                Some(Unread::new(Part::Colour, problem)),
             )
         };
         let Some(base) = item.base.as_deref() else {
@@ -861,7 +830,7 @@ impl Tables {
                 .next()
                 .is_some()
             {
-                return (self.brings[self.beast], colours, ColourWhy::Name);
+                return (self.brings[self.beast], colours, None);
             }
             return open(format!(
                 "the beast has no name to look up in the beast colour table (beast colours v{})",
@@ -869,8 +838,8 @@ impl Tables {
             ));
         };
         match self.colour_of.get(base) {
-            Some(Some(Colour::Yellow)) => (self.brings[self.yellow], Ids::NONE, ColourWhy::Known),
-            Some(Some(Colour::Red)) => (self.brings[self.red], Ids::NONE, ColourWhy::Known),
+            Some(Some(Colour::Yellow)) => (self.brings[self.yellow], Ids::NONE, None),
+            Some(Some(Colour::Red)) => (self.brings[self.red], Ids::NONE, None),
             Some(None) => open(format!(
                 "the beast colour table marks `{base}` unknown: the site listed it under neither colour (beast colours v{})",
                 self.colours_version
@@ -914,7 +883,7 @@ impl Tables {
                 let (yes, open, why) = self.of_beast(item);
                 (Some(vec![yes]), open, why)
             }
-            (Captured::No, class) => (as_classed(class), Ids::NONE, ColourWhy::Known),
+            (Captured::No, class) => (as_classed(class), Ids::NONE, None),
             // a beast, or what the base says otherwise — which is its
             // class outright where both readings give one class
             (Captured::Unread, class) => {
@@ -951,20 +920,15 @@ impl Tables {
         let any = readings
             .iter()
             .fold(Ids::NONE, |any, reading| any.with(*reading));
-        // a colour leaf is open by the colour where the item is a beast
-        // under some reading — and by the class too where it is one under
-        // one reading and not under another
-        let by_name = matches!(colour, ColourWhy::Name);
-        let (by_table, colour) = match colour {
-            ColourWhy::Table(why) => (colour_open, Some(why)),
-            ColourWhy::Known | ColourWhy::Name => (Ids::NONE, None),
+        // a colour leaf is open by the colour where the table was asked and
+        // gave none, and by the class's reading where the item is a beast
+        // under one reading and not under another, or where the beast's name
+        // is unread, which that reading rests on (`class::rests_on`)
+        let by_colour = match colour {
+            Some(_) => colour_open.without(every),
+            None => Ids::NONE,
         };
-        let by_colour = by_table.without(every);
-        // the readings disagree on a colour leaf where the item is a
-        // beast under one and not under another; and a beast whose name
-        // is unread has its colour open by that unread, which is among
-        // what the class's reading rests on (`class::rests_on`)
-        let beside = if readings.len() > 1 || by_name {
+        let beside = if readings.len() > 1 || colour.is_none() {
             colour_open
         } else {
             Ids::NONE
@@ -1124,16 +1088,6 @@ impl Tables {
             })
             .collect()
     }
-}
-
-/// Why a beast's colour leaves are open, where they are.
-enum ColourWhy {
-    /// The colour table gives the name a colour: nothing is open.
-    Known,
-    /// The table was asked and gave none: its own reason (J1).
-    Table(Unread),
-    /// The name could not be read: the deriver's unread on it.
-    Name,
 }
 
 /// One id as `--describe category` prints it.
@@ -1389,12 +1343,12 @@ mod tests {
     #[test]
     fn the_shipped_tables_load_and_are_the_versions_cited() {
         let t = tables().unwrap();
-        assert_eq!(t.version(), CATEGORY_TABLE_VERSION);
-        assert_eq!(t.colours_version(), COLOUR_TABLE_VERSION);
-        assert_eq!(t.realms(), ["pc", "xbox", "sony"]);
-        assert_eq!(t.ids().len(), 87);
-        assert_eq!(t.beasts(), 361);
-        assert_eq!(t.ids()[0], "weapon");
+        assert_eq!(t.version, CATEGORY_TABLE_VERSION);
+        assert_eq!(t.colours_version, COLOUR_TABLE_VERSION);
+        assert_eq!(t.realms, ["pc", "xbox", "sony"]);
+        assert_eq!(t.names.len(), 87);
+        assert_eq!(t.colour_of.len(), 361);
+        assert_eq!(t.names[0], "weapon");
     }
 
     /// What an id brings (J2, J4, J12, J15): the ids over it by the dot,
@@ -1402,8 +1356,9 @@ mod tests {
     #[test]
     fn an_id_brings_its_parents_its_groupings_and_what_its_row_names() {
         let t = tables().unwrap();
+        let brings = |id: &str| t.names_of(t.brings[t.at(id).unwrap()]);
         assert_eq!(
-            t.brings("weapon.sceptre"),
+            brings("weapon.sceptre"),
             [
                 "weapon",
                 "weapon.one",
@@ -1413,16 +1368,16 @@ mod tests {
             ]
         );
         // J4: Fishing Rods outside two-handed melee; J12: nothing places a bow
-        assert_eq!(t.brings("weapon.rod"), ["weapon", "weapon.rod"]);
-        assert_eq!(t.brings("weapon.bow"), ["weapon", "weapon.bow"]);
-        assert_eq!(t.brings("map.scarab"), ["map", "map.scarab"]);
+        assert_eq!(brings("weapon.rod"), ["weapon", "weapon.rod"]);
+        assert_eq!(brings("weapon.bow"), ["weapon", "weapon.bow"]);
+        assert_eq!(brings("map.scarab"), ["map", "map.scarab"]);
         assert_eq!(
-            t.brings("monster.redbeast"),
+            brings("monster.redbeast"),
             ["monster.beast", "monster.redbeast"]
         );
         // dotted, the top token no id
-        assert_eq!(t.brings("sanctum.relic"), ["sanctum.relic"]);
-        assert_eq!(t.brings("flask"), ["flask"]);
+        assert_eq!(brings("sanctum.relic"), ["sanctum.relic"]);
+        assert_eq!(brings("flask"), ["flask"]);
     }
 
     /// What the loader refuses, each by what it names.
