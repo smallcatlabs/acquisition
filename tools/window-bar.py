@@ -22,7 +22,7 @@ own store.
   the machine (C185, a measurement runs alone): no build, gate or other
   run beside it.
 
-    python3 -I tools/window-bar.py judge <out.jsonl> [--md]
+    python3 -I tools/window-bar.py judge <out.jsonl>
 
   The bar's lines 1 to 4a over a run's lines, with a table of each kind
   of act: its outcomes, its totals and its split's medians. It exits 1
@@ -97,6 +97,8 @@ the runs (`probe_ms`): it is inside the times it measures.
 """
 
 import base64
+import hashlib
+import http.client
 import json
 import os
 import re
@@ -130,7 +132,7 @@ PROBE = r"""
   const now = () => performance.now();
   const B = window.__bar = {
     acts: [], asks: [], pending: new Set(), flying: 0, scheduled: false,
-    unframed: [], rows: new Map(), key: null, count: 0, jump: null, frames: 0,
+    unframed: [], rows: new Map(), key: null, count: 0, jump: null,
     probe: [], resolving: 0,
   };
   let n = 0;
@@ -178,7 +180,7 @@ PROBE = r"""
     const jump = B.jump !== null;
     const t = jump ? B.jump : B.wheel !== null ? B.wheel : e.timeStamp;
     begin({ kind: 'scroll', jump, wheel: !jump && B.wheel !== null, place: e.target.scrollTop, t_input: t,
-            t_event: e.timeStamp, own: true, f_event: B.frames });
+            t_event: e.timeStamp, own: true });
     B.jump = null;
     B.wheel = null;
     schedule();
@@ -201,11 +203,10 @@ PROBE = r"""
   window.fetch = function (input, init) {
     const url = typeof input === 'string' ? input : (input && input.url) || '';
     if (!/(^|\/)ask$/.test(url)) return fetched.apply(this, arguments);
-    const ask = { i: B.asks.length, t_send: now(), sent: [], rows: null, ok: null, t_body: null, frame_end: null };
+    const ask = { i: B.asks.length, t_send: now(), sent: [], ok: null, t_body: null };
     try {
       const body = JSON.parse(init.body);
       ask.sent = body.acts || [];
-      ask.rows = body.rows || null;
     } catch (e) {}
     B.asks.push(ask);
     B.flying += 1;
@@ -439,7 +440,6 @@ PROBE = r"""
   function frame() {
     const t0 = now();
     B.scheduled = false;
-    B.frames += 1;
     const draws = B.unframed;
     B.unframed = [];
     const last = draws[draws.length - 1];
@@ -450,7 +450,6 @@ PROBE = r"""
         act.own = false;
         const list = $('list');
         if (Math.abs(list.scrollTop - act.place) >= 1) {
-          act.t_end = null;
           end(act, 'overtaken');
           continue;
         }
@@ -458,7 +457,6 @@ PROBE = r"""
         if (own) act.missing = v.missing;
         if (v.missing) continue;
         act.faults.push(...v.faults);
-        act.f_end = B.frames;
         act.view = [v.first, v.last];
         act.first_frame = own;
         ending.push([act, 'answered']);
@@ -468,7 +466,6 @@ PROBE = r"""
       if (act.ask === null) continue;
       if (later.has(act.ask)) {
         end(act, 'overtaken');
-        act.overtaken_by = last.i;
         continue;
       }
       if (last && act.ask === last.i) {
@@ -515,23 +512,12 @@ def deadline_left(deadline, what):
 
 
 def http_json(port, path, deadline):
-    s = socket.create_connection(("127.0.0.1", int(port)), timeout=deadline_left(deadline, path))
+    to = http.client.HTTPConnection("127.0.0.1", int(port), timeout=deadline_left(deadline, path))
     try:
-        s.sendall(f"GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n".encode())
-        data = b""
-        while True:
-            s.settimeout(deadline_left(deadline, path))
-            chunk = s.recv(65536)
-            if not chunk:
-                break
-            data += chunk
-            head, _, body = data.partition(b"\r\n\r\n")
-            length = [int(h.split(b":")[1]) for h in head.split(b"\r\n") if h.lower().startswith(b"content-length:")]
-            if length and len(body) >= length[0]:
-                break
-        return json.loads(data.partition(b"\r\n\r\n")[2])
+        to.request("GET", path)
+        return json.load(to.getresponse())
     finally:
-        s.close()
+        to.close()
 
 
 class Socket:
@@ -682,12 +668,8 @@ def git(*args):
 
 
 def sha256(path):
-    import hashlib
-    h = hashlib.sha256()
     with open(path, "rb") as f:
-        for chunk in iter(lambda: f.read(1 << 20), b""):
-            h.update(chunk)
-    return h.hexdigest()
+        return hashlib.file_digest(f, "sha256").hexdigest()
 
 
 def beside(*ours):
@@ -1164,8 +1146,6 @@ def alive(pid):
         return True
     except ProcessLookupError:
         return False
-    except PermissionError:
-        return True
 
 
 def launch(args):
@@ -1295,14 +1275,13 @@ def launch(args):
     except Exception as e:
         check(False, f"the launch broke: {e}")
     finally:
-        if proc.poll() is None:
-            end_program(proc)
+        end_program(proc)
         if browser_pid and alive(browser_pid):
             os.kill(browser_pid, signal.SIGKILL)
         for pid in subprocess.run(["pgrep", "-f", f"remote-debugging-port={port}"], capture_output=True,
                                   text=True).stdout.split():
             os.kill(int(pid), signal.SIGKILL)
-        result["stderr"] = proc.stderr.read()[-2000:] if proc.stderr else ""
+        result["stderr"] = proc.stderr.read()[-2000:]
     result["ok"] = all(c["ok"] for c in checks)
     with open(out, "a") as sink:
         sink.write(json.dumps({"launched": time.time(), **result}) + "\n")
