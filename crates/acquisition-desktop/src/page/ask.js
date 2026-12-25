@@ -107,6 +107,22 @@ const Asker = (() => {
       .map((act) => act.on.act.edit.input));
   }
 
+  // the address in the browser's own bar, written where it changed; a
+  // browser that takes only so many in a while refuses the next, and the
+  // last is written once it takes one
+  let kept = null;
+  let retry = 0;
+  function keep() {
+    clearTimeout(retry);
+    if (kept === address) return;
+    try {
+      history.replaceState(null, '', '#' + encodeURIComponent(address));
+      kept = address;
+    } catch (e) {
+      retry = setTimeout(keep, 1000);
+    }
+  }
+
   function send() {
     if (flying || wanted === null) return;
     const acts = waiting;
@@ -143,8 +159,8 @@ const Asker = (() => {
         address = body.address;
         basis = JSON.stringify(body.basis);
         shown = body.search;
+        keep();
         try {
-          history.replaceState(null, '', '#' + encodeURIComponent(address));
           Drawer.failed(null);
           Drawer.draw(body, editing(shown));
           whole = true;
