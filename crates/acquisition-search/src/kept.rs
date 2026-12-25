@@ -136,47 +136,26 @@ pub fn decode(bytes: &[u8]) -> Option<Vec<Kept>> {
 }
 
 /// What a load asked of the kept file, each place's bytes made into what
-/// `make` makes of them and handed to `took` on the caller's thread as
-/// it is made: `read` is handed a hit to call for each place among the
-/// `places` asked that the kept file holds bytes for, a place at most
-/// once, with bytes it lends for that call alone (`Store::kept`'s
-/// callback), and `make` is handed the place, its bytes and a `T` to
-/// fill, on whichever thread decodes them, and says whether they read.
-/// `took` is handed each hit's place and what was made of it, `None`
-/// where `make` said they did not read, in the order they were made; a
-/// place no hit was handed for is never handed to it. What is given is
-/// the workers that decoded: none where nothing was asked, which reads
-/// nothing.
+/// `make` makes of them and handed to `took`. `read` is handed a hit to
+/// call for each place among the `places` asked that the kept file holds
+/// bytes for, a place at most once, with bytes it lends for that call
+/// alone (`Store::kept`'s callback). `make` is handed the place, its bytes
+/// and a `T` to fill, whatever it held before, on whichever thread decodes
+/// them, and says whether they read. `took` is handed each hit's place and
+/// what was made of it, `None` where it did not read. `read` and `took`
+/// stay on the caller's thread, and with them the store's connection.
 ///
-/// - **What is made is filled again.** A `T` and the copy of a hit's
-///   bytes travel together as one slot, handed back once `took` has
-///   read what was made and filled by the next hit, so a load asks the
-///   allocator for its slots' buffers once, each grown to the largest
-///   it holds, and frees none until its end.
-/// - **One worker** is the caller's thread: each hit is made as it is
-///   handed into the one slot, and nothing is copied or spawned.
-/// - **More** are threads of a scope that ends with this call, as many
-///   as `workers` asks and no more than the places asked. A hit's bytes
-///   are copied out of the call that lends them into a slot handed to
-///   whichever worker is free while `read` goes on, through a queue of
-///   `HELD_PER_WORKER` slots a worker, so that a read faster than the
-///   decode waits rather than holds every location's bytes at once.
-///   What a worker made is handed back and taken before the next hit is
-///   handed over, so no more than the queue and the workers hold is made
-///   and not taken. `read` and `took` stay on the caller's thread, and
-///   with them the store's connection.
-/// - **A thread the system refuses** is no panic: the decode goes on
-///   with the workers already spawned, and on the caller's thread where
-///   there is none. A hit handed once every worker is gone, which a
-///   worker's panic alone does, is decoded here, and that panic is the
-///   caller's at the join, as a panic of the decoder on the caller's
-///   thread is.
+/// One worker is the caller's thread, and copies nothing. More are threads
+/// of a scope that ends with this call, no more than the places asked: a
+/// hit's bytes are copied into a slot filled again across the load and
+/// queued, at most `HELD_PER_WORKER` a worker, so that a read faster than
+/// the decode waits rather than holds every location's bytes at once. A
+/// thread the system refuses lowers the count, down to the caller's own;
+/// a worker's panic is the caller's.
 ///
-/// Each place's is made by `make` of its own place and its own bytes
-/// alone, whatever a slot held before, so what is made, place by place,
-/// is the same whatever the workers and however they were scheduled; the
-/// order `took` is handed them in is not. The count of workers is how
-/// many were spawned, which a refused spawn lowers.
+/// What is made, place by place, is the same whatever the workers; the
+/// order `took` is handed it in is not. What is given is how many workers
+/// decoded: none where nothing was asked, which reads nothing.
 pub(crate) fn decode_each<T: Send + Default>(
     places: usize,
     workers: usize,
@@ -188,15 +167,6 @@ pub(crate) fn decode_each<T: Send + Default>(
         return 0;
     }
     let workers = workers.clamp(1, places);
-    let mut one = T::default();
-    let mut here = |place: usize, bytes: &[u8], took: &mut dyn FnMut(usize, Option<&T>)| {
-        let read = make(place, bytes, &mut one);
-        took(place, read.then_some(&one));
-    };
-    if workers == 1 {
-        read(&mut |place, bytes| here(place, bytes, &mut took));
-        return 1;
-    }
     let make = &make;
     std::thread::scope(|scope| {
         let (hand, handed) = mpsc::sync_channel::<(usize, Slot<T>)>(workers * HELD_PER_WORKER);
@@ -204,7 +174,8 @@ pub(crate) fn decode_each<T: Send + Default>(
         // each worker holds the receiving end, so that once every one is
         // gone a hand-over fails at once and never waits on a full queue
         let handed = Arc::new(Mutex::new(handed));
-        let spawned: Vec<_> = (0..workers)
+        // one worker is the caller's thread
+        let spawned: Vec<_> = (0..if workers == 1 { 0 } else { workers })
             .map_while(|_| {
                 let handed = Arc::clone(&handed);
                 let give = give.clone();
@@ -219,7 +190,11 @@ pub(crate) fn decode_each<T: Send + Default>(
         // is given
         drop(give);
         if spawned.is_empty() {
-            read(&mut |place, bytes| here(place, bytes, &mut took));
+            let mut one = T::default();
+            read(&mut |place, bytes| {
+                let read = make(place, bytes, &mut one);
+                took(place, read.then_some(&one));
+            });
             return 1;
         }
         let mut spare: Vec<Slot<T>> = Vec::with_capacity(workers * (HELD_PER_WORKER + 1));
@@ -234,10 +209,9 @@ pub(crate) fn decode_each<T: Send + Default>(
             let mut slot = spare.pop().unwrap_or_default();
             slot.bytes.clear();
             slot.bytes.extend_from_slice(bytes);
-            if let Err(mpsc::SendError((place, mut slot))) = hand.send((place, slot)) {
-                let read = make(place, &slot.bytes, &mut slot.made);
-                taken((place, read, slot), &mut spare);
-            }
+            // refused only where every worker panicked, which the join
+            // below resumes
+            let _ = hand.send((place, slot));
         });
         // the queue's end: each worker's next take finds it empty and done
         drop(hand);
@@ -426,10 +400,7 @@ impl<'a> Reader<'a> {
     }
 
     pub(crate) fn fixed(&mut self, len: usize) -> Option<&'a [u8]> {
-        if len > self.rest.len() {
-            return None;
-        }
-        let (run, rest) = self.rest.split_at(len);
+        let (run, rest) = self.rest.split_at_checked(len)?;
         self.rest = rest;
         Some(run)
     }
