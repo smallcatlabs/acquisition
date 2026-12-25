@@ -1,59 +1,38 @@
 //! Client side of the daemon protocol: connect, lazy-spawn, version handshake.
 //!
 //! Every frontend (CLI, MCP, GUI) reaches the daemon through this module,
-//! by one of three doors — the policy tiers of C10 — and a use door that
-//! may not open answers with a typed [`ConnectError`] rather than a
-//! string, so the GUI and the MCP server can branch on it:
+//! by one of three doors, the policy tiers of C10:
 //!
 //! - **Use** — [`Client::connect`] with a [`ConnectOptions`]: the verb is
-//!   about to submit work. The interactive CLI spawns as asked and replaces
-//!   a mismatched daemon, because its caller is the human expressing
-//!   intent (`ConnectOptions::interactive`); an autonomous client (the MCP
-//!   server) spawns only into an empty socket in mock mode and never
-//!   replaces — the mismatch it sees may be a human's live GGG run
-//!   (`ConnectOptions::autonomous`).
-//! - **Observe** — [`Client::observe`]: the verb reads the daemon (`jobs`,
-//!   `status`, `result`, `auth status`, `daemon status`, a quote) or acts
-//!   on the one that is there (`cancel`, `set-priority`).
-//!   It takes no options because there is nothing to allow: it never
-//!   spawns or replaces, and it answers [`Observed::Absent`], a
-//!   [`Observed::Compatible`] client, or the [`DaemonId`] of an
-//!   [`Observed::Incompatible`] daemon it identified and did not use.
-//! - **Stop** — [`Client::stop_any`]: `daemon stop` stops whatever is
-//!   listening, this build's or not. Stopping is how a human resolves a
-//!   mismatch, so it is the one verb that acts on a daemon it would not use.
+//!   about to submit work. A door that may not open answers a typed
+//!   [`ConnectError`], so the GUI and the MCP server can branch on it.
+//! - **Observe** — [`Client::observe`]: the verb reads the daemon, or acts
+//!   on the one that is there (`cancel`, `set-priority`). It takes no
+//!   options because there is nothing to allow: it never spawns or
+//!   replaces.
+//! - **Stop** — [`Client::stop_any`]: `daemon stop`, the one verb that acts
+//!   on a daemon it would not use, since stopping is how a human resolves
+//!   a mismatch.
 //!
 //! `ACQ_NO_SPAWN=1` turns every use door into an observation. Nothing
 //! else closes one: a use door spawns in either mode, whoever opens it
 //! (C88, no rule on who starts a real-mode daemon).
 //!
-//! What a use door spawns is the `acqd` beside this executable and nothing
-//! else (`locator.rs`, C82): the daemon is its own artifact, never a mode
-//! of the frontend's binary. Every door resolves this process's world
-//! first (C83): a door that may spawn creates the root — the daemon it
-//! starts locks and reports the same canonical directory — and a door
-//! that may not observes, creating nothing. The socket is derived from
-//! that world (`World::socket_path`: its id in the private per-user
-//! runtime directory), so no world is no socket: a use door that may
-//! spawn makes one, an observer reports absence. Nothing chooses the
-//! socket by hand.
+//! Every door resolves this process's world first (C83): a door that may
+//! spawn creates the root, which the daemon it starts locks and reports,
+//! and any other creates nothing. The socket is derived from that world
+//! (`World::socket_path`), so no world is no socket, and nothing chooses
+//! the socket by hand.
 //!
 //! C147, a door takes the world it acts on: each door has a form that
-//! takes the world's root — [`Client::connect_at`],
-//! [`Client::observe_at`], [`Client::stop_any_at`],
-//! [`Subscription::observe_at`] — and the environment-reading form
-//! ([`Client::connect`] and the rest) is a thin caller of it,
-//! `ACQ_STORE_DIR` read once, at the call. A frontend passes the root it
-//! captured at its construction, so a frontend over a chosen world
-//! reaches that world's daemon whatever the environment names, and the
-//! daemon a door spawns is told the door's root. Only the world is
-//! captured: a door's other knobs (`ACQ_NO_SPAWN`, `ACQ_PROVIDER`,
-//! `ACQ_HELLO_WITHIN`, `ACQ_STARTUP_WITHIN`, `ACQ_STOP_WITHIN`) are read
-//! at each door.
+//! takes the world's root ([`Client::connect_at`] and its like), and the
+//! environment-reading form is a thin caller of it, `ACQ_STORE_DIR` read
+//! once, at the call. Only the world is captured: a door's other knobs
+//! (`ACQ_NO_SPAWN`, `ACQ_PROVIDER`, `ACQ_HELLO_WITHIN`,
+//! `ACQ_STARTUP_WITHIN`, `ACQ_STOP_WITHIN`) are read at each door.
 //!
 //! A daemon on another world (C83) is the one mismatch no door resolves:
-//! `hello` names the daemon's canonical root, the client compares it with
-//! its own before the other dimensions, and a use door answers
+//! the world is judged before the other dimensions, and a use door answers
 //! [`ConnectError::OtherWorld`] rather than replacing a daemon that is
 //! legitimately serving its own world; an observer reports it like any
 //! other mismatch, and `stop_any` still stops it. Since the socket
@@ -61,26 +40,10 @@
 //! another root — pinned on the wire, never seen from a daemon of this
 //! build.
 //!
-//! The handshake over the world's socket has a deadline (C86,
-//! [`HELLO_WITHIN`], widened by `ACQ_HELLO_WITHIN`, [`hello_within`]): a
-//! peer that accepts and does not answer `hello` in time is
-//! [`Unresponsive`] — its own verdict on every door, never
-//! absence, so nothing spawns or replaces over it — and the report names
-//! the world lock's holder for the hand that stops it.
-//!
-//! Every observe request after the handshake runs under the same
-//! deadline: a request the daemon answers from memory — a job's status
-//! or result, the list, the daemon's status, the dashboard, the login's
-//! status, the subscription's turn — is bounded in [`Client::request`]
-//! by [`hello_within`], and its expiry is [`Stalled`], naming the
-//! peer's socket and pid, what was asked and the hand that stops it. An
-//! acting request (a submit, a cancel, a login step)
-//! is not bounded here: its wait is legitimate and bounded where it is
-//! made; nor is a quote, which waits for the start's credential restore
-//! (C148) and is bounded by its one caller, the verbs crate's
-//! `QUOTE_TIMEOUT`. The class is
-//! one exhaustive match (`asked`), so a new request is classed before
-//! the crate builds.
+//! The handshake and every observe request after it run under one deadline
+//! (C86, [`hello_within`]): a peer that misses the first is
+//! [`Unresponsive`], one that misses the second [`Stalled`], and neither
+//! is ever absence, so nothing spawns or replaces over it.
 //!
 //! Rulings: `decisions/daemon.md`; the cross-cutting ones are `AGENTS.md`'s.
 //!
@@ -93,43 +56,21 @@
 //!
 //! ## C10, C84 and C83 — as built
 //!
-//! The identity compared is the shared-contract revision and the daemon
-//! artifact, reported together with the provider and the world
-//! ([`DaemonId`]): the four dimensions a client judges, each with its own
-//! source. The world is judged first and answered differently — refused,
-//! never replaced (below).
+//! A client judges a daemon ([`DaemonId`]) on four dimensions, each with
+//! its own source:
 //!
-//! The **contract** is [`CONTRACT_REVISION`], defined by the protocol
-//! crate so both sides carry the same definition; the protocol crate's
-//! `build.rs` says what its digest covers and why.
-//!
-//! The **artifact** is the executable the daemon runs from: at startup it
-//! records its file identity and SHA-256 and reports both in `hello`
-//! (`acquisition-protocol/src/artifact.rs` defines the identity; the
-//! daemon's `artifact.rs` computes it). This process compares that with the
-//! sibling `acqd` the locator names (C82), opened once at the moment of the
-//! comparison (`artifact.rs` here): the same inode with the same length and
-//! modification time is the same file; anything else is settled by hashing
-//! the sibling — so a copy is the same artifact and a rebuild under a live
-//! daemon is a named mismatch that the next use verb resolves by
-//! respawning. A daemon-only edit moves this value and not the contract,
-//! which is what lets a daemon edit leave every frontend untouched. A
-//! process with no sibling — no `acqd` beside it — matches no daemon on
-//! this dimension and says so: it could not have started the one it found.
-//!
-//! The **provider** is the handshake's `provider` against what this
-//! process wants (`ACQ_PROVIDER`, C88).
-//!
-//! The **world** (C83) is the handshake's `world` — the daemon's
-//! canonical store root — against this process's own, resolved once at
-//! the door before the socket is derived from it (the same look names
-//! `wanted.world` in every report; an observer's look creates nothing:
-//! a root that does not exist is an absent world, has no socket and
-//! matches no daemon). Two spellings of one directory are one world
-//! because both sides canonicalise; a daemon on another root is another
-//! world, and the typed answer at a use door is
-//! [`ConnectError::OtherWorld`], since killing it would stop a daemon
-//! that is serving its own world correctly.
+//! - The **contract** is [`CONTRACT_REVISION`]; the protocol crate's
+//!   `build.rs` says what its digest covers and why.
+//! - The **artifact** is the executable the daemon runs from, compared
+//!   with the sibling `acqd` the locator names (C82; `artifact.rs` here
+//!   says how). A process with no sibling matches no daemon on this
+//!   dimension and says so: it could not have started the one it found.
+//! - The **provider** is the handshake's `provider` against what this
+//!   process wants (`ACQ_PROVIDER`, C88).
+//! - The **world** (C83) is the daemon's canonical store root against this
+//!   process's own, resolved once at the door. Two spellings of one
+//!   directory are one world because both sides canonicalise; a root that
+//!   does not exist is an absent world and matches no daemon.
 //!
 //! Why two values and not one: with the artifact alone, a frontend rebuilt
 //! after a wire or store change runs against an old daemon that matches
@@ -145,47 +86,20 @@
 //! would thrash by respawning each other's daemons — the design event C82
 //! names.
 //!
-//! The trap the observe tier closes: `acq daemon status`, typed in a
-//! second terminal wanting the other provider and connected under the
-//! interactive policy, would replace the live daemon with one on the
-//! other provider, and the next start of the first would refuse over
-//! it. Every observational verb of both frontends goes through
-//! [`Client::observe`]; the interactive `ConnectOptions` reach only the
-//! verbs that submit work.
-//!
-//! Pinned through the binaries in `acquisition-cli/tests/daemon_observe.rs`:
-//! the provider dimension by a mock daemon observed from a shell that wants
-//! ggg, and the artifact dimension by a copy of `acq` whose sibling is
-//! another file (a mismatch) or a copy of `acqd` (the same artifact by
-//! hash).
-//!
 //! ## C85 — Connection semantics, as built on this side
 //!
-//! The ruling is the registry's; the daemon's side is on the protocol crate's
-//! `protocol.rs`. Here: every connection
-//! opens with the bootstrap `hello` exchange (`Client::handshake`),
-//! written and read as [`Bootstrap`]/[`BootstrapReply`] frames outside the
-//! versioned enums, so a daemon of any revision is identified — a frame
-//! this build cannot read fully still yields a [`DaemonId`] reported as
-//! another contract — and `stop_any` works across the same mismatch. A
-//! [`Client`] is a request connection: [`Client::request`] takes `&mut
-//! self`, writes one frame and reads exactly one, so one request is in
-//! flight by construction; an `event` or `resync_required` frame arriving
-//! there is a protocol violation and an error. A [`Subscription`] is a
-//! connection of its own — hello, `subscribe`/`subscribed`, then
-//! [`Subscription::next`] only — with no way to send a request on it; it
-//! yields [`Signal::Event`], [`Signal::ResyncRequired`] with the count the
-//! daemon dropped, and `None` when the daemon is gone. The subscriber's
-//! sequence (subscribe, then snapshot over a `Client` to the same daemon,
-//! re-read on every event, and after `resync_required` or a disconnect
-//! drop the subscription, open a new one and snapshot again) is the
-//! consumer's — `acq jobs --watch` is the reference.
-//! Both sides read a frame no further than
-//! [`acquisition_protocol::protocol::MAX_FRAME_BYTES`]; an answer over it is reported,
-//! and the connection stays aligned on the next frame. A daemon error is
-//! a [`DaemonError`] carrying the closed [`ErrorKind`] beside its message,
-//! so a frontend's JSON can carry the kind (`acq --json`: `{"error", "kind"}`)
-//! and the MCP server can pick its error code from it.
+//! The daemon's side is on the protocol crate's `protocol.rs`. Here: every
+//! connection opens with the `hello` exchange, written and read as
+//! [`Bootstrap`]/[`BootstrapReply`] frames outside the versioned enums, so
+//! a daemon of any revision is identified and `stop_any` works across a
+//! mismatch. A [`Client`] is a request connection: [`Client::request`]
+//! takes `&mut self`, writes one frame and reads exactly one, so one
+//! request is in flight by construction. A [`Subscription`] is a connection
+//! of its own with no way to send a request on it; `acq jobs --watch` is
+//! the reference for the sequence a subscriber follows. Both sides read a
+//! frame no further than
+//! [`acquisition_protocol::protocol::MAX_FRAME_BYTES`]; an answer over it
+//! is reported, and the connection stays aligned on the next frame.
 
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -324,10 +238,10 @@ pub const HELLO_WITHIN: Duration = Duration::from_secs(5);
 
 /// C137, the deadline's contract is its expiry behaviour:
 /// `ACQ_HELLO_WITHIN=<secs>` overrides [`HELLO_WITHIN`], read at each
-/// handshake. The test isolation list widens it,
-/// so a starved runner cannot read a healthy daemon as wedged; zero
-/// forces the expiry, since a reply is in time only if it arrives before
-/// the deadline.
+/// handshake. The test isolation list widens it, so a starved runner
+/// cannot read a healthy daemon as wedged; zero forces the expiry, since a
+/// reply is in time only if it arrives before the deadline. The stop's
+/// and the startup's knobs are read by the same rule.
 pub fn hello_within() -> Duration {
     wait_from_env("ACQ_HELLO_WITHIN", HELLO_WITHIN)
 }
@@ -340,14 +254,9 @@ pub fn hello_within() -> Duration {
 /// five seconds. Past it the stop is still the daemon's acknowledged one.
 pub const STOPPED_WITHIN: Duration = Duration::from_secs(EXIT_BOUND.as_secs() + 5);
 
-/// C137, the deadline's contract is its expiry behaviour:
-/// `ACQ_STOP_WITHIN=<secs>` overrides [`STOPPED_WITHIN`], read at each
-/// stop. Its expiry
-/// fails a command (`acq daemon stop` exits 1 on a stop it did not see
-/// through), so it is a liveness deadline: the test isolation list
-/// widens it, so a starved runner cannot fail a healthy stop, and zero
-/// forces the expiry, the stop then only acknowledged unless the daemon
-/// was already seen gone.
+/// C137: `ACQ_STOP_WITHIN=<secs>` overrides [`STOPPED_WITHIN`], read at
+/// each stop, as [`hello_within`]'s knob is. Its expiry fails a command:
+/// `acq daemon stop` exits 1 on a stop it did not see through.
 pub fn stopped_within() -> Duration {
     wait_from_env("ACQ_STOP_WITHIN", STOPPED_WITHIN)
 }
@@ -426,13 +335,11 @@ impl fmt::Display for Unresponsive {
 impl std::error::Error for Unresponsive {}
 
 /// A daemon that answered the handshake and then not an observe request
-/// within [`hello_within`] (C86's deadline, C137's contract): the peer
-/// is identified, so the sentence names its socket and pid, what was
-/// asked, the effective deadline, and the hand that stops it. No
-/// Keychain clause: none of the bounded requests touches the keyring
-/// (C148). The connection that met it is poisoned (C85, one request in
-/// flight: the late answer would be read as the next request's), so the
-/// client keeps this and refuses every later request with it.
+/// within [`hello_within`] (C86's deadline, C137's contract). No Keychain
+/// clause: none of the bounded requests touches the keyring (C148). The
+/// connection that met it is poisoned (C85, one request in flight: the
+/// late answer would be read as the next request's), so the client keeps
+/// this and refuses every later request with it.
 #[derive(Debug, Clone)]
 pub struct Stalled {
     /// The socket the handshake ran over.
@@ -534,21 +441,13 @@ pub enum NotSpawned {
 /// What a stop the daemon acknowledged came to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Stopped {
-    /// Its connection ended and its endpoint is gone: the stop read the
-    /// connection to its end, then looked at the endpoint it had
-    /// connected to ([`endpoint::exists`](crate::endpoint::exists)) every
-    /// [`GONE_LOOK_EVERY`] until a look saw none there, both within
-    /// [`stopped_within`]. A look that failed saw nothing and the stop
-    /// looks again. The next command finds no daemon, not a dying
-    /// one. An end and an absent endpoint the stop sees at the poll its
-    /// bound expires are this, not [`Stopped::Acknowledged`]: the daemon
-    /// was seen gone, and "it may still be running" would be false.
+    /// Its connection ended and its endpoint is gone, both seen within
+    /// [`stopped_within`]: the next command finds no daemon, not a dying
+    /// one.
     Gone,
     /// It answered `stopping` and was not seen gone when the wait for it
-    /// ended — its connection still open, its endpoint still there, or
-    /// no look at the endpoint able to say: it may still be running
-    /// ([`unconfirmed_exit`] says so). `within` is the bound the wait
-    /// was armed with ([`stopped_within`], read at the stop).
+    /// ended, so it may still be running ([`unconfirmed_exit`] says so).
+    /// `within` is the bound the wait was armed with.
     Acknowledged { within: Duration },
 }
 
@@ -1138,21 +1037,15 @@ fn world_socket(own: &Result<World, AbsentWorld>) -> Result<Option<PathBuf>> {
 /// and never bound.
 const STARTUP_WITHIN: Duration = Duration::from_secs(5);
 
-/// C137, the deadline's contract is its expiry behaviour:
-/// `ACQ_STARTUP_WITHIN=<secs>` overrides [`STARTUP_WITHIN`], read at
-/// each spawn. The
-/// test isolation list widens it, so a starved runner cannot read a
-/// healthy daemon as one that never bound; zero forces the expiry, since
-/// a bind is in time only if it is seen before the deadline.
+/// C137: `ACQ_STARTUP_WITHIN=<secs>` overrides [`STARTUP_WITHIN`], read at
+/// each spawn, as [`hello_within`]'s knob is.
 fn startup_within() -> Duration {
     wait_from_env("ACQ_STARTUP_WITHIN", STARTUP_WITHIN)
 }
 
 /// C157, the door's timers as the driver runs them: how long each is
-/// given, read when it is armed, where the knobs were always read
-/// (C137): the handshake's at each hello, the startup's at each spawn.
-/// The machine names the timer; the stop's wait and the look keep their
-/// bounds inside their effects.
+/// given, its knob (C137) read when it is armed. The stop's wait and the
+/// look keep their bounds inside their effects.
 fn duration(timer: Timer) -> Duration {
     match timer {
         Timer::Hello => hello_within(),
@@ -1209,9 +1102,8 @@ async fn answered_by<T>(
 
 /// C157, the door's driver: everything the machine ([`Machine`]) is
 /// not — the world, the connection in hand, the child, the clock and
-/// every timer's length and end, the typed errors and the lock holder —
-/// performing each effect with the functions the door always used and
-/// returning what it saw as one event.
+/// every timer's length and end, and the typed errors — performing each
+/// effect and returning what it saw as one event.
 struct Driver {
     own: Result<World, AbsentWorld>,
     own_name: Result<String, AbsentWorld>,
@@ -1449,7 +1341,7 @@ impl Driver {
         }
     }
 
-    /// A spawn that came to nothing, in the words the door always used.
+    /// A spawn that came to nothing, in words.
     fn spawn_ended(&mut self, ended: Ended) -> ConnectError {
         let socket = || {
             world_socket(&self.own)
@@ -1658,20 +1550,16 @@ impl Client {
             .await
     }
 
-    /// [`Client::stop`] with its bound and its look supplied: the
-    /// bound is the future `bound` makes of `within` once the daemon has
-    /// answered `stopping`, and `present` says whether the endpoint this
-    /// client connected to is still there, or that it could not look. An
-    /// acknowledged outcome carries `within`, so its words say the bound
-    /// the wait was armed with. A test supplies both, so it forces
-    /// the interleaving (C137, the deadline's contract is its expiry
-    /// behaviour): the endpoint present after the connection ended, and
-    /// the bound expiring while it is.
+    /// [`Client::stop`] with its bound and its look supplied, so a test
+    /// forces the interleaving (C137): the bound is the future `bound`
+    /// makes of `within` once the daemon has answered `stopping`, and
+    /// `present` says whether the endpoint this client connected to is
+    /// still there, or that it could not look.
     ///
-    /// The tie rule: the stop waits at most the bound, and when the end
-    /// and the endpoint's absence are seen at the poll the bound expires,
-    /// the stop is [`Stopped::Gone`] — the fact it observed — because the
-    /// wait for them is polled before the bound (`biased`).
+    /// The tie rule: when the end and the endpoint's absence are seen at
+    /// the poll the bound expires, the stop is [`Stopped::Gone`], the fact
+    /// it observed, because the wait for them is polled before the bound
+    /// (`biased`).
     async fn stop_until<B: std::future::Future<Output = ()>>(
         &mut self,
         within: Duration,
@@ -1681,19 +1569,11 @@ impl Client {
         let bytes = self.exchange(&Bootstrap::DaemonStop).await?;
         match BootstrapReply::read(&bytes) {
             Some(BootstrapReply::Stopping) => {
-                // Gone, not only going: this connection ends when the
-                // daemon's process does, after its endpoint is removed
-                // (C133) — but on Windows a pipe's name stays listed until
-                // the system closes the ended process's last handle, which
-                // can come later. So a hang-up is the end only once the
-                // endpoint the handshake ran over is gone too, looked at
-                // every `GONE_LOOK_EVERY`, the next command then finding no
-                // daemon rather than a dying one. The bound covers the read
-                // and the looks from one start; a bound that expires first,
-                // or a read that fails otherwise, leaves the stop only
-                // acknowledged. A tie, the end seen at the poll the bound
-                // expires, is gone: that is what was observed, so the wait
-                // for it is polled first.
+                // This connection ends when the daemon's process does, after
+                // its endpoint is removed (C133), but a Windows pipe's name
+                // can stay listed longer ([`GONE_LOOK_EVERY`]), so a hang-up
+                // is the end only once the endpoint is gone too. The bound
+                // covers the read and the looks from one start.
                 let at = PathBuf::from(self.daemon.socket());
                 let reader = self.reader.get_mut();
                 let gone = async {
@@ -1735,18 +1615,13 @@ impl Client {
         }
     }
 
-    /// The handshake over a fresh connection at `socket`: who is at the other
-    /// end, over the bootstrap plane (C85) so any revision answers,
-    /// judged once against `own_world` — the world the door resolved.
-    /// Decides nothing — the caller reads `daemon` and applies its
-    /// policy. The one exchange races `hello`, the deadline the driver
-    /// armed from [`hello_within`] (C86; C157, the one race): a peer that
-    /// accepts and never answers is [`Handshake::Unresponsive`], which
-    /// every door reports as its own verdict, and the race abandons the
-    /// exchange and its connection. A reply is in time only if it arrives
-    /// before the deadline (C137, [`in_time`]): one the timer had not yet
-    /// fired over is late all the same, so a deadline of zero expires
-    /// whatever the peer does.
+    /// The handshake over a fresh connection at `socket`: who is at the
+    /// other end, over the bootstrap plane (C85) so any revision answers,
+    /// judged once against `own_world`, the world the door resolved. It
+    /// decides nothing: the caller reads `daemon` and applies its policy. A
+    /// peer that does not answer by `hello_by`, armed from [`hello_within`]
+    /// (C86), is [`Handshake::Unresponsive`], and the exchange and its
+    /// connection are abandoned.
     async fn handshake(
         stream: Stream,
         socket: String,
@@ -1838,12 +1713,8 @@ impl Client {
     /// in (C85). This connection never carries events — one arriving here
     /// is a protocol violation, reported as such.
     ///
-    /// An observe request (`asked`) runs under [`hello_within`], read
-    /// here as the handshake reads it (C86, C137): a reply is in time
-    /// only if it arrives before the deadline, so a deadline of zero
-    /// expires whatever the peer does, and the expiry is [`Stalled`],
-    /// kept on this connection so no later request reads the late
-    /// answer as its own.
+    /// An observe request (`asked`) runs under [`hello_within`], and its
+    /// expiry is [`Stalled`].
     pub async fn request(&mut self, req: &Request) -> Result<Response> {
         if let Some(stalled) = &self.stalled {
             return Err(stalled.clone().into());
@@ -1932,10 +1803,7 @@ async fn exchange<T: Serialize>(
 
 /// C147, the look for the winner: after a child this door spawned exited
 /// on a world lock another daemon holds, look for a listener on the
-/// world's socket until `within` (the handshake's deadline, C86, through
-/// its knob) has passed. The connection reached in time, with its
-/// socket, when something listens: the caller hands it to the handshake
-/// directly. The bound is the look's whole, as [`look_until`] keeps it.
+/// world's socket until `within`, the handshake's deadline, has passed.
 async fn winner_listens(
     own: &Result<World, AbsentWorld>,
     within: Duration,
@@ -1947,14 +1815,11 @@ async fn winner_listens(
 }
 
 /// C147 and C137, a look bounded whole: `reach` again and again, a
-/// pause between, until it finds something or `deadline` passes. Each
-/// reach runs under the deadline (`timeout_at`, as the handshake's
-/// exchange does), so a connect that hangs ends at it; and what a reach
-/// finds is in time only if `now` is still before the deadline when it
-/// comes back — a connect that began in time and succeeded after it
-/// (a Windows pipe retrying while busy) is late all the same, and a
-/// deadline of zero admits nothing. `now` is the clock the deadline is
-/// read on: the runtime's, and the test's own in the pin.
+/// pause between, until it finds something or `deadline` passes. A
+/// connect that hangs ends at the deadline, and one that began in time
+/// and succeeded after it (a Windows pipe retrying while busy) is late
+/// all the same. `now` is the clock the deadline is read on: the
+/// runtime's, and the test's own in the pin.
 async fn look_until<T, F, Fut>(
     deadline: tokio::time::Instant,
     now: impl Fn() -> tokio::time::Instant,
@@ -2014,7 +1879,7 @@ impl Drop for Spawned {
 
 /// C147: wait `child` on a thread of its own — at once when it has
 /// exited, else when it does. A thread that cannot be started leaves the
-/// child to the OS at this process's exit, as before this rule.
+/// child to the OS at this process's exit.
 fn reap(mut child: std::process::Child) {
     if matches!(child.try_wait(), Ok(None)) {
         let _ = std::thread::Builder::new()

@@ -2,36 +2,16 @@
 //!
 //! # Rulings held here
 //!
-//! - **C82** (at most one installation targets a world): a test
-//!   executable names the `acqd` its build wrote; the mechanism follows.
+//! - **C82** (at most one installation targets a world): [`acqd`] is the
+//!   sibling of this process's canonicalised executable, so a symlink on
+//!   `PATH` (the shipped CLI's shape) resolves to the installation
+//!   directory that holds the daemon. There is no search order: no `PATH`,
+//!   no configured path, no daemon embedded in a frontend (C13). A missing
+//!   sibling is refused, naming what puts one there.
 //!
-//! ## C82 — as built
-//!
-//! One rule, one function: [`beside`] takes an executable's path and
-//! names the `acqd` in its directory, refusing when no such file exists;
-//! [`acqd`] applies it to this process's own executable, canonicalised
-//! first so a symlink into `PATH` (the shipped CLI's shape) resolves to
-//! the installation directory that holds the daemon. There is no search
-//! order because there is nothing to search: not `PATH` (another
-//! installation's daemon would thrash with this one's under C10), not a
-//! configured path (no consumer needs one; a knob would be read by the
-//! production client), not an embedded `daemon run` (the door C13 closed
-//! — the daemon is never in a frontend's process). A missing sibling is
-//! a [`LocateError`] naming the executable and the path it looked for,
-//! and what puts one there: the installation, or in a source tree
-//! `cargo build --workspace` — which is why the quality gate builds
-//! before it tests (`AGENTS.md`), since a test run that leaves out the
-//! daemon's package does not uplift `target/debug/acqd`.
-//!
-//! The frontends' process tests start the daemon of the binary they
-//! drive through [`beside`] on that binary's path (`CARGO_BIN_EXE_acq`,
-//! `CARGO_BIN_EXE_acq-mcp`) — the same file the binary itself would
-//! spawn — and a missing one fails before the test runs, with this
-//! module's message. The drivers under `tools/` (`bucket-probe.py`,
-//! `tracer-rung.sh`) start the `acqd` beside the `acq` they drive: tests
-//! and drivers locate it the same way. `current_exe()` is documented as platform-specific
-//! around symlinks and renames, so the layout is a contract the packaging
-//! must meet, checked by `tools/release-smoke.sh` (C82).
+//! `current_exe()` is documented as platform-specific around symlinks and
+//! renames, so the layout is a contract the packaging must meet, checked
+//! by `tools/release-smoke.sh`.
 
 use std::fmt;
 use std::path::{Path, PathBuf};

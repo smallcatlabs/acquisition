@@ -1,39 +1,23 @@
 //! C157, a lifecycle that waits is a value: the client's door as a
 //! machine. Its state is data, its [`Machine::step`] a pure function of
 //! that state and one [`Event`], returning the [`Effect`]s the driver
-//! performs next; time enters only as a named timer's event and leaves
-//! only as a request to arm or consult one. The driver is `client.rs`'s
-//! door loop (`Client::open_door`, `Client::observe_at`,
-//! `Client::stop_any_at`): it holds the socket, the child process, the
-//! lock file, the clock and every timer's length and end, performs each
-//! effect with the functions it always used, and turns what it saw into
-//! the next event. What the machine sees of a peer is the driver's
-//! judgement of it (C10, the single-version handshake; C84, the two
-//! identity values), delivered once per handshake as [`Event::Identified`].
+//! (`client.rs`'s `Driver`) performs next. What the machine sees of a peer
+//! is the driver's judgement of it (C10, the single-version handshake;
+//! C84, the two identity values), delivered once per handshake as
+//! [`Event::Identified`].
 //!
-//! The criterion that draws the machine's edge (C157): a wait enters the
-//! machine when its ordering against another event is a decision of the
-//! door, or when its only pin asserts elapsed time; a wait whose
-//! interleavings are already forced without relying on elapsed time, and
-//! whose outcome the door takes as one value, stays a driver effect with
-//! its bound inside. So the hello's deadline is a timer (it orders
-//! against the reply, and the loser is the verdict: C86, the handshake
-//! deadline), the startup deadline is a timer the machine consults after
-//! a spawn and after each poll of the child (it orders against the
-//! child's exit), and the bind poll and the settle after a replace are
-//! pauses the machine orders. The stop's wait for the daemon to go
-//! ([`Effect::Stop`]) and the look for a spawn race's winner
-//! ([`Effect::LookForWinner`]) are effects: their own pins force their
-//! tie and their lateness, and the door takes each as one value.
+//! Which waits are timers, by C157's criterion: the hello's deadline
+//! orders against the reply, and the loser is the verdict (C86); the
+//! startup deadline, consulted after a spawn and after each poll of the
+//! child, orders against the child's exit; the bind poll and the settle
+//! after a replace are pauses the machine orders. The stop's wait for the
+//! daemon to go ([`Effect::Stop`]) and the look for a spawn race's winner
+//! ([`Effect::LookForWinner`]) stay effects with their bound inside: their
+//! own pins force their tie and their lateness, and the door takes each as
+//! one value.
 //!
 //! The policy is read once, at the door's start: the caller's options
-//! and `ACQ_NO_SPAWN`. A change to `ACQ_NO_SPAWN` during a door is not
-//! seen. Nothing asks who is at the door (C88, no rule on who starts a
-//! real-mode daemon).
-//!
-//! Pinned by the table of event scripts below, one row per transition, in
-//! a synchronous test; the driver by the real-wiring tests of
-//! `tests/contract.rs` and `client.rs`'s own.
+//! and `ACQ_NO_SPAWN`.
 
 use crate::client::{NotReplaced, NotSpawned, Stopped};
 

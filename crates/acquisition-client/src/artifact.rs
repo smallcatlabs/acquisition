@@ -1,21 +1,14 @@
-//! The client's side of the artifact dimension (C84): the sibling `acqd`
-//! this process would spawn, as the filesystem identifies it, and its
-//! hash when the identity alone cannot settle the comparison.
+//! The client's side of the artifact dimension (C84): what a daemon
+//! reports in `hello`, its executable's [`FileIdentity`] and SHA-256,
+//! compared with the sibling `acqd` this process would spawn (C82).
 //!
-//! What a daemon reports in `hello` is its own executable's
-//! [`FileIdentity`] and SHA-256, computed once at its startup. What this
-//! process compares it with is the sibling the locator names (C82),
-//! opened at the moment of the comparison — never cached: a long-lived
-//! client (the MCP server) must see a rebuilt sibling — with the
-//! identity taken from that handle's metadata and, when it must be
-//! hashed, the bytes read from the same handle, so what a report names
-//! and what it judged are one file. An equal identity is the same file.
-//! A different identity — a copy at another path, or a replacement at
-//! the same path — is settled by hashing the sibling (tens of
-//! milliseconds, the rare path) and comparing digests, so a copy is
-//! still the same artifact and a rebuild is a named mismatch. The
-//! hashing is the store's (`world::sha256_of_open`), which the daemon
-//! calls of its own executable.
+//! The sibling is opened at the moment of the comparison, never cached: a
+//! long-lived client (the MCP server) must see a rebuilt sibling. Its
+//! identity and, when needed, its bytes are read from that one handle, so
+//! what a report names and what it judged are one file. An equal identity
+//! is the same file; a different one is settled by hashing the sibling
+//! (tens of milliseconds, the rare path), so a copy is still the same
+//! artifact and a rebuild is a named mismatch.
 
 use std::path::{Path, PathBuf};
 
