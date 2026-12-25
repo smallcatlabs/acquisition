@@ -426,7 +426,7 @@ pub enum PolicySource<'a> {
 }
 
 /// The C72 report, over the posted items only.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Freshness {
     /// `not_set`, `unreadable`, `league_not_covered` or `covers`.
     pub policy: String,
@@ -728,10 +728,7 @@ fn cell(
     if s.socketed_in.is_some() {
         return Err(Cell::Socketed);
     }
-    let (Some(x), Some(y)) = (s.x, s.y) else {
-        return Err(Cell::NoPosition);
-    };
-    let Some(location) = s.location.clone() else {
+    let (Some(x), Some(y), Some(location)) = (s.x, s.y, s.location.clone()) else {
         return Err(Cell::NoPosition);
     };
     let (cell, link, parent, stash) = match &location {
@@ -754,20 +751,16 @@ fn cell(
                 None,
             )
         }
-        PriceTarget::Tab { .. } | PriceTarget::Item { .. } => {
-            let Some(tab) = report.find(&location) else {
-                return Err(Cell::TabUnlisted);
-            };
+        PriceTarget::Item { .. } => return Err(Cell::TabUnlisted),
+        PriceTarget::Tab { id, .. } => {
             // `Stash<n>` is the tab's rank among the tabs the website
             // lists (T24); a tab never listed has none, a negative index
             // is a corrupt fact.
-            let PriceTarget::Tab { id, .. } = &location else {
+            let (Some(tab), Some(number)) = (report.find(&location), stash_numbers.get(id)) else {
                 return Err(Cell::TabUnlisted);
             };
-            let stash_n = match stash_numbers.get(id) {
-                Some(StashNumber::Rank(n)) => *n,
-                Some(StashNumber::Invalid) => return Err(Cell::InvalidIndex),
-                None => return Err(Cell::TabUnlisted),
+            let StashNumber::Rank(stash_n) = number else {
+                return Err(Cell::InvalidIndex);
             };
             let parent = tab.chain.get(1).and_then(|t| match t {
                 PriceTarget::Tab { id, .. } => Some(id.clone()),
@@ -874,22 +867,14 @@ pub fn render(report: &ListingReport, opts: &RenderOptions<'_>) -> Result<ShopRe
         }
     }
     let cut = cut_pages(candidates, opts.template, opts.size);
-    for e in &cut.too_large {
+    let too_large = cut.too_large.iter().map(|e| (e, Cell::PageSize));
+    for (e, cell) in too_large.chain(cut.entries.iter().map(|e| (e, e.cell))) {
         take(
             &mut counts,
             &e.target,
             e.label.clone(),
             Some(e.location.clone()),
-            Cell::PageSize,
-        );
-    }
-    for e in &cut.entries {
-        take(
-            &mut counts,
-            &e.target,
-            e.label.clone(),
-            Some(e.location.clone()),
-            e.cell,
+            cell,
         );
     }
     counts.pages = cut.pages.len();
@@ -985,27 +970,24 @@ fn cut_pages(candidates: Vec<Entry>, template: &str, size: usize) -> Cut {
     let mut page = PageBuild::default();
     let mut posted = Vec::with_capacity(entries.len());
     for entry in &entries {
+        let open = group_open(&entry.title);
+        let group_chars = open.chars().count() + GROUP_CLOSE.len();
         let link_chars = entry.link.chars().count();
-        let same_group = page.groups.last().is_some_and(|g| g.key == entry.group);
-        let group_cost = if same_group {
-            0
-        } else {
-            group_open(&entry.title).chars().count() + GROUP_CLOSE.len()
-        };
-        if page.items > 0 && page.chars + group_cost + link_chars + fixed > size {
+        let mut opens = page.group.as_ref() != Some(&entry.group);
+        let added = link_chars + if opens { group_chars } else { 0 };
+        if page.items > 0 && page.chars + added + fixed > size {
             pages.push(std::mem::take(&mut page));
+            opens = true;
         }
-        if page.groups.last().is_none_or(|g| g.key != entry.group) {
-            page.chars += group_open(&entry.title).chars().count() + GROUP_CLOSE.len();
-            page.groups.push(GroupBuild {
-                key: entry.group.clone(),
-                title: entry.title.clone(),
-                links: Vec::new(),
-            });
+        if opens {
+            if page.group.is_some() {
+                page.body.push_str(GROUP_CLOSE);
+            }
+            page.body.push_str(&open);
+            page.chars += group_chars;
+            page.group = Some(entry.group.clone());
         }
-        if let Some(g) = page.groups.last_mut() {
-            g.links.push(entry.link.clone());
-        }
+        page.body.push_str(&entry.link);
         page.chars += link_chars;
         page.items += 1;
         if let Some((stash, name)) = &entry.stash {
@@ -1037,15 +1019,8 @@ fn cut_pages(candidates: Vec<Entry>, template: &str, size: usize) -> Cut {
         .into_iter()
         .enumerate()
         .map(|(i, page)| {
-            let mut body = page_open(&(i + 1).to_string(), &of.to_string(), page.items);
-            for g in &page.groups {
-                body.push_str(&group_open(&g.title));
-                for link in &g.links {
-                    body.push_str(link);
-                }
-                body.push_str(GROUP_CLOSE);
-            }
-            body.push_str(PAGE_CLOSE);
+            let open = page_open(&(i + 1).to_string(), &of.to_string(), page.items);
+            let body = format!("{open}{}{GROUP_CLOSE}{PAGE_CLOSE}", page.body);
             let text = template.replacen(ITEMS_TOKEN, &body, 1);
             Page {
                 number: i + 1,
@@ -1094,19 +1069,15 @@ fn page_fixed_chars(candidates: usize, template_overhead: usize) -> usize {
     page_open(&widest, &widest, items_widest).chars().count() + PAGE_CLOSE.len() + template_overhead
 }
 
-/// One price spoiler under construction.
-struct GroupBuild {
-    key: (u8, String, Option<Amount>),
-    title: String,
-    links: Vec<String>,
-}
-
-/// One page under construction: its groups, its character count (the
-/// groups' tags and links; the page's fixed cost is added at the cut),
-/// its items.
+/// One page under construction.
 #[derive(Default)]
 struct PageBuild {
-    groups: Vec<GroupBuild>,
+    /// The groups so far, the last one's spoiler left open.
+    body: String,
+    /// The key of the group left open; none before the first entry.
+    group: Option<(u8, String, Option<Amount>)>,
+    /// The characters of `body` with its last spoiler closed; the page's
+    /// fixed cost is added at the cut.
     chars: usize,
     items: usize,
     tabs: Vec<PageTab>,
@@ -1152,21 +1123,8 @@ fn posted_facts(report: &ListingReport, entries: &[Entry], now: i64) -> Facts {
 fn freshness(report: &ListingReport, entries: &[Entry], opts: &RenderOptions<'_>) -> Freshness {
     let mut out = Freshness {
         policy: "not_set".into(),
-        policy_revision: None,
-        policy_problem: None,
-        window_seconds: None,
-        refresh_requests: None,
-        refresh_problem: None,
-        uncovered: Vec::new(),
-        uncovered_total: 0,
-        stale: Vec::new(),
-        stale_total: 0,
-        stale_uncovered: 0,
-        oldest_stale_seconds: None,
-        oldest_stale_seconds_age: None,
-        position_before_listing: Vec::new(),
-        position_before_listing_total: 0,
         facts: (!entries.is_empty()).then(|| posted_facts(report, entries, opts.now)),
+        ..Freshness::default()
     };
     let listing_response = report.header.stash_listing.map(|b| b.response_id);
     for e in entries {
@@ -1195,13 +1153,11 @@ fn freshness(report: &ListingReport, entries: &[Entry], opts: &RenderOptions<'_>
                 Ok(n) => out.refresh_requests = Some(*n),
                 Err(why) => out.refresh_problem = Some(why.clone()),
             }
-            match policy.league(report.header.realm, &report.header.league) {
-                Some(league) => league,
-                None => {
-                    out.policy = "league_not_covered".into();
-                    return out;
-                }
-            }
+            let Some(league) = policy.league(report.header.realm, &report.header.league) else {
+                out.policy = "league_not_covered".into();
+                return out;
+            };
+            league
         }
     };
     out.policy = "covers".into();
