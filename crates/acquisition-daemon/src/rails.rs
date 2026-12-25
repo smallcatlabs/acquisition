@@ -56,7 +56,6 @@
 //!   lifetime, so a queue it halted resumes under the next daemon —
 //!   `acq jobs` and `acq cancel` before respawning.
 
-use std::collections::HashMap;
 use std::fs::{File, OpenOptions};
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
@@ -70,7 +69,7 @@ use crate::ratelimit::Clock;
 #[cfg(test)]
 use crate::ratelimit::SystemClock;
 
-use acquisition_store::world::{RailsState, RailsStateUnread};
+use acquisition_store::world::RailsState;
 use serde_json::{Value, json};
 
 /// How the rails are configured for one daemon lifetime.
@@ -149,40 +148,18 @@ impl RailsConfig {
     }
 }
 
-/// What persists across daemon restarts: the refresh-failed marks alone;
-/// the ceiling is per lifetime by decision. The format is the store's,
-/// which the diagnosis reads too, linking no daemon (C1).
-pub type Persisted = RailsState;
-
-/// Why the world's rails state could not be carried into this lifetime:
-/// the store's strict read, refused (`RailsStateUnread`). The daemon
-/// refuses to start on it (fail closed: a dead grant's mark, C24, must
-/// never be absent from a lifetime for want of a read), naming the cause
-/// and its remedy.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct StateError(pub RailsStateUnread);
-
-impl std::fmt::Display for StateError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(
-            f,
-            "rails: {} — the daemon does not start over rails state it cannot read; {}",
-            self.0,
-            self.0.remedy()
+/// The world's rails state at `path` ([`RailsState::read`]), read once at
+/// the start, before the rails are built from it (`Rails::restored`):
+/// `None` when there is no file. The daemon refuses to start on an error
+/// (fail closed: a dead grant's mark, C24, must never be absent from a
+/// lifetime for want of a read).
+pub fn read_state(path: &Path) -> anyhow::Result<Option<RailsState>> {
+    RailsState::read(path).map_err(|e| {
+        anyhow::anyhow!(
+            "rails: {e} — the daemon does not start over rails state it cannot read; {}",
+            e.remedy()
         )
-    }
-}
-
-impl std::error::Error for StateError {}
-
-/// The persisted state at `path`, read strictly and once
-/// ([`RailsState::read`]): `None` when there is no file, the state when
-/// it reads, an error when it does not. The daemon calls this before the
-/// rails are built and builds them from what it returns
-/// (`Rails::restored`), so no second read can find less; it refuses to
-/// start on an error (fail closed).
-pub fn read_state(path: &Path) -> Result<Option<Persisted>, StateError> {
-    RailsState::read(path).map_err(StateError)
+    })
 }
 
 #[derive(Debug, Default)]
@@ -193,14 +170,10 @@ struct State {
     /// C133: the daemon is on its way out (this lifetime only, never
     /// persisted).
     stopping: bool,
-    /// Accounts whose refresh grant the provider rejected, by the
-    /// account's id (C211, what a daemon remembers is filed under the
-    /// id), each with its cause (persisted).
-    refresh_failed: HashMap<String, String>,
-    /// The state file's fields this build does not know: held only to be
-    /// written back unchanged, so a later build's state survives this
-    /// daemon's writes.
-    unknown: std::collections::BTreeMap<String, Value>,
+    /// What outlives the lifetime: the refresh-failed marks, by the
+    /// account's id (C211), and the file's fields this build does not
+    /// know, written back unchanged.
+    persisted: RailsState,
     sends: u64,
 }
 
@@ -427,15 +400,12 @@ impl Rails {
         config: RailsConfig,
         clock: Arc<dyn Clock>,
         news: Arc<News>,
-        persisted: Option<Persisted>,
+        persisted: Option<RailsState>,
     ) -> Rails {
-        let mut state = State::default();
-        if let Some(persisted) = persisted {
-            // The refresh-failed mark is product behavior (C24: a
-            // rejected grant is terminal) and is honored by every daemon.
-            state.refresh_failed = persisted.refresh_failed_by_id;
-            state.unknown = persisted.unknown;
-        }
+        let state = State {
+            persisted: persisted.unwrap_or_default(),
+            ..State::default()
+        };
         let (journal, journal_error) = match &config.journal_path {
             None => (None, None),
             // The journal's directory is created on demand: a run directory
@@ -592,12 +562,12 @@ impl Rails {
     /// mark was newly set.
     pub fn mark_refresh_failed(&self, account: &str, cause: &str) -> bool {
         let mut s = self.state.lock().unwrap();
-        if s.refresh_failed.contains_key(account) {
+        let marks = &mut s.persisted.refresh_failed_by_id;
+        if marks.contains_key(account) {
             return false;
         }
-        s.refresh_failed
-            .insert(account.to_string(), cause.to_string());
-        self.persist_locked(&mut s);
+        marks.insert(account.to_string(), cause.to_string());
+        self.persist(&s);
         true
     }
 
@@ -605,15 +575,16 @@ impl Rails {
         self.state
             .lock()
             .unwrap()
-            .refresh_failed
+            .persisted
+            .refresh_failed_by_id
             .get(account)
             .cloned()
     }
 
     pub fn clear_refresh_failed(&self, account: &str) {
         let mut s = self.state.lock().unwrap();
-        if s.refresh_failed.remove(account).is_some() {
-            self.persist_locked(&mut s);
+        if s.persisted.refresh_failed_by_id.remove(account).is_some() {
+            self.persist(&s);
         }
     }
 
@@ -622,15 +593,12 @@ impl Rails {
     /// ladder the rails never see (`Daemon::rails_status`).
     pub fn status(&self) -> RailsStatus {
         let s = self.state.lock().unwrap();
+        let marks = &s.persisted.refresh_failed_by_id;
         RailsStatus {
             halted: self.ceiling_met(&s),
             stopping: false,
-            refresh_failed: (!s.refresh_failed.is_empty()).then(|| {
-                let mut v: Vec<String> = s
-                    .refresh_failed
-                    .iter()
-                    .map(|(a, c)| format!("{a}: {c}"))
-                    .collect();
+            refresh_failed: (!marks.is_empty()).then(|| {
+                let mut v: Vec<String> = marks.iter().map(|(a, c)| format!("{a}: {c}")).collect();
                 v.sort();
                 v.join("; ")
             }),
@@ -653,31 +621,16 @@ impl Rails {
 
     /// Write what persists. A write that fails is said as an error: this
     /// lifetime keeps what it marked, and a restart would not.
-    fn persist_locked(&self, s: &mut State) {
-        if let Err(error) = self.write(&Self::persisted(s)) {
+    fn persist(&self, s: &State) {
+        let Some(path) = &self.config.state_path else {
+            return;
+        };
+        if let Err(error) = s.persisted.write(path) {
             self.news.error(&format!(
-                "RAILS STATE NOT WRITTEN: {error}; what a restart keeps differs from what this daemon holds"
+                "RAILS STATE NOT WRITTEN: rails: the world's state {} could not be written ({error}); what a restart keeps differs from what this daemon holds",
+                path.display()
             ));
         }
-    }
-
-    fn persisted(s: &State) -> Persisted {
-        Persisted {
-            refresh_failed_by_id: s.refresh_failed.clone(),
-            unknown: s.unknown.clone(),
-        }
-    }
-
-    fn write(&self, persisted: &Persisted) -> Result<(), String> {
-        let Some(path) = &self.config.state_path else {
-            return Ok(());
-        };
-        persisted.write(path).map_err(|error| {
-            format!(
-                "rails: the world's state {} could not be written ({error})",
-                path.display()
-            )
-        })
     }
 
     /// Write and flush one send's line. The daemon exits via
@@ -984,9 +937,8 @@ mod tests {
             r#"{"tripped":"429 on GET /stash","blocked":"Cloudflare answered in GGG's place: 403 on GET x at t","refresh_failed_by_id":{"u-a":"400"}}"#,
         )
         .unwrap();
-        assert_eq!(
-            read_state(&path).map(|state| state.is_some()),
-            Ok(true),
+        assert!(
+            read_state(&path).unwrap().is_some(),
             "the file starts a daemon"
         );
         let config = RailsConfig {
@@ -1283,7 +1235,10 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let dir = temp.path().to_path_buf();
         let current = dir.join("rails.json");
-        assert_eq!(read_state(&current), Ok(None), "no file is a clean start");
+        assert!(
+            read_state(&current).unwrap().is_none(),
+            "no file is a clean start"
+        );
         std::fs::write(
             &current,
             r#"{"tripped":"429 on GET /stash","refresh_failed_by_id":{"u-a":"400"}}"#,
@@ -1309,7 +1264,8 @@ mod tests {
             said.contains("the daemon does not start over rails state it cannot read"),
             "{said}"
         );
-        assert!(said.ends_with(err.0.remedy()), "{said}");
+        let remedy = RailsState::read(&current).unwrap_err().remedy();
+        assert!(said.ends_with(remedy), "{said}");
     }
 
     /// The journal never carries a token or a body. Two things hold
@@ -1536,9 +1492,8 @@ mod tests {
             ),
         )
         .unwrap();
-        assert_eq!(
-            read_state(&path).map(|state| state.is_some()),
-            Ok(true),
+        assert!(
+            read_state(&path).unwrap().is_some(),
             "the file starts a daemon"
         );
         let rails = Rails::with_config(RailsConfig {
