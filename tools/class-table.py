@@ -46,25 +46,13 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 from sources import PINS, POE1, require  # noqa: E402  the clone, at its pin (search/repoe/MANIFEST.md)
+from tables import SIZES, settle, toml_str  # noqa: E402
 OUT = os.path.join(ROOT, "crates", "acquisition-search", "reference", "classes-v1.toml")
 VERSION = 1
-# Rule 4: the size words of a class whose bases the API names with a size the
-# export does not print, each followed by a space and the export's name. The
-# one list: tools/category-table.py writes the tag file's rows from it. The
-# evidence is the sitting of 2026-11-17 (search/pseudo-stats/MANIFEST.md):
-# of the 50 Viscera the searches z05 to z09 fetched, 35 are `Lesser `, 1
-# `Greater ` and 14 plain, each the base of the export once the word is off,
-# under the leaf its tag names.
-SIZES = {"Viscera": ("Lesser", "Greater")}
 REALMS = ["pc", "xbox", "sony"]  # the PoE1 export; poe2 has no table yet
 
 
-def toml_str(s):
-    return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
-
-
 def main():
-    check = "--check" in sys.argv[1:]
     require(POE1)
     bases = json.load(open(os.path.join(POE1, "data", "base_items.json")))
     classes = json.load(open(os.path.join(POE1, "data", "item_classes.json")))
@@ -149,16 +137,9 @@ def main():
             out.append(f"  {toml_str(name)},")
         out.append("]")
         out.append("")
-    text = "\n".join(out)
-    if check:
-        if not os.path.exists(OUT) or open(OUT, newline="").read() != text:
-            sys.exit(f"{OUT} differs from what the clone at {PINS["poe1"][:8]} gives: regenerate and review the diff")
-        print(f"ok      {os.path.relpath(OUT, ROOT)} is what the clone gives")
+    print(f"{len(under)} classes, {rows} rows, {len(several)} names under more than one class")
+    if not settle(OUT, "\n".join(out), f"the clone at {PINS['poe1'][:8]} gives"):
         return
-    os.makedirs(os.path.dirname(OUT), exist_ok=True)
-    with open(OUT, "w", newline="\n") as f:
-        f.write(text)
-    print(f"{os.path.relpath(OUT, ROOT)}: {len(under)} classes, {rows} rows, {len(several)} names under more than one class")
     for name in several:
         print(f"  several: {name!r} -> {sorted(by_name[name])}")
 

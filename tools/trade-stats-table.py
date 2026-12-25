@@ -47,6 +47,8 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
+sys.path.insert(0, HERE)
+from tables import settle, toml_str  # noqa: E402
 VERSION = "2026-11-17"  # the capture's date: 3.30's capture
 CAPTURE = os.path.join(ROOT, "search", "trade-query", "data", f"stats-{VERSION}.json")
 CAPTURE_SHA256 = "6eb59d1d3181e02dbc9fa7b44e22a8996e686dd3467d2fbe7deb365bfab04334"  # search/trade-query/MANIFEST.md
@@ -54,19 +56,11 @@ OUT = os.path.join(ROOT, "crates", "acquisition-search", "reference", "trade-sta
 HASH = ["explicit", "implicit", "fractured", "crafted", "enchant", "scourge"]
 
 
-def toml_str(s):
-    out = s.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
-    if any(ord(c) < 0x20 or ord(c) == 0x7F for c in out):
-        sys.exit(f"{s!r}: a control character this writer does not escape")
-    return '"' + out + '"'
-
-
 def shape(rest):
     return re.sub(r"\d+", "N", re.sub(r"^(pseudo_timeless_jewel|delirium_reward)_[a-z]+$", r"\1_<name>", rest))
 
 
 def main():
-    check = "--check" in sys.argv[1:]
     raw = open(CAPTURE, "rb").read()
     digest = hashlib.sha256(raw).hexdigest()
     if digest != CAPTURE_SHA256:
@@ -78,8 +72,6 @@ def main():
             sys.exit(f"the capture carries the hash category {cat!r} {order.count(cat)} times")
 
     texts = collections.defaultdict(lambda: collections.defaultdict(list))  # id -> category -> texts
-    first = []  # ids by first appearance
-    seen = set()
     entries = collections.Counter()
     shapes = collections.Counter()
     for c in categories:
@@ -98,13 +90,11 @@ def main():
                 sys.exit(f"{e['id']!r}: an empty text")
             if e["text"] in texts[rest].get(cat, []):
                 sys.exit(f"{e['id']!r}: the text {e['text']!r} twice")
-            if rest not in seen:
-                seen.add(rest)
-                first.append(rest)
             if not texts[rest][cat]:
                 shapes[shape(rest)] += 1
             texts[rest][cat].append(e["text"])
             entries[cat] += 1
+    first = list(texts)  # ids by first appearance
 
     several_cats = 0
     several_texts = 0
@@ -170,14 +160,8 @@ def main():
         out.append(f"texts = [{', '.join(toml_str(t) for t in texts[rest][cats[0]])}]")
         out.append("")
     text = "\n".join(out)
-    if check:
-        if not os.path.exists(OUT) or open(OUT, encoding="utf-8", newline="").read() != text:
-            sys.exit(f"{OUT} differs from what the capture of {VERSION} gives: regenerate and review the diff")
-        print(f"ok      {os.path.relpath(OUT, ROOT)} is what the capture gives")
-        return
-    with open(OUT, "w", encoding="utf-8", newline="\n") as f:
-        f.write(text)
-    print(f"{os.path.relpath(OUT, ROOT)}: {len(first)} ids, {pairs} pairs, {sum(entries.values())} entries, {several_cats} under several categories, {several_texts} with several texts")
+    print(f"{len(first)} ids, {pairs} pairs, {sum(entries.values())} entries, {several_cats} under several categories, {several_texts} with several texts")
+    settle(OUT, text, f"the capture of {VERSION} gives")
 
 
 if __name__ == "__main__":

@@ -79,6 +79,8 @@ import tomllib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
+sys.path.insert(0, HERE)
+from tables import SIZES, settle, toml_str  # noqa: E402
 FILTER_DATE = "2026-11-17"
 FILTERS_NAME = f"filters-{FILTER_DATE}.json"
 FILTERS = os.path.join(ROOT, "search", "trade-query", "data", FILTERS_NAME)
@@ -224,10 +226,6 @@ NO_CLASS = {
 }
 
 
-def toml_str(s):
-    return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
-
-
 def tags_of():
     """{(class, base name): [tag, …]} as export-tags.toml records them."""
     if not os.path.exists(EXPORT_TAGS):
@@ -236,22 +234,11 @@ def tags_of():
     return {(b["class"], b["name"]): b["tags"] for b in doc.get("base", [])}
 
 
-def class_table_sizes():
-    """The class table's size words (tools/class-table.py, SIZES, its rule 4):
-    one list, read from the generator that writes the class table."""
-    import importlib.util
-    spec = importlib.util.spec_from_file_location("class_table", os.path.join(HERE, "class-table.py"))
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module.SIZES
-
-
 def export_tags():
     """The extract --tags writes: each base of a class TAG_RULES splits, with
     those of its tags a rule of its class names, read from the pinned export;
     a base of a sized class again after each size word, with the same tags,
     as the class table writes it (its rule 4)."""
-    sys.path.insert(0, HERE)
     from sources import PINS, POE1, require  # the clone, at its pin (search/repoe/MANIFEST.md)
     require(POE1)
     bases = json.load(open(os.path.join(POE1, "data", "base_items.json")))
@@ -265,10 +252,9 @@ def export_tags():
         cls = classes[base["item_class"]]["name"]
         if base["name"] and cls in wanted:
             held[(cls, base["name"])].update(t for t in base["tags"] if t in wanted[cls])
-    sizes = class_table_sizes()
     plain = len(held)
     for (cls, name), tags in list(held.items()):
-        for word in sizes.get(cls, ()):
+        for word in SIZES.get(cls, ()):
             held[(cls, f"{word} {name}")] = set(tags)
     out = [
         "# The game export's tags of the bases the category table splits by tag",
@@ -547,31 +533,12 @@ def colours(table):
 
 
 def main():
-    check = "--check" in sys.argv[1:]
     if "--tags" in sys.argv[1:]:
-        text = export_tags()
-        if check:
-            if not os.path.exists(EXPORT_TAGS) or open(EXPORT_TAGS, newline="").read() != text:
-                sys.exit(f"{EXPORT_TAGS} differs from what the clone gives: regenerate and review the diff")
-            print(f"ok      {os.path.relpath(EXPORT_TAGS, ROOT)} is what the clone gives")
-            return
-        with open(EXPORT_TAGS, "w", newline="") as f:
-            f.write(text)
-        print(f"wrote   {os.path.relpath(EXPORT_TAGS, ROOT)}")
+        settle(EXPORT_TAGS, export_tags(), "the clone gives")
         return
     categories_text, table = categories()
-    texts = [(OUT_CATEGORIES, categories_text), (OUT_COLOURS, colours(table))]
-    if check:
-        for path, text in texts:
-            if not os.path.exists(path) or open(path, newline="").read() != text:
-                sys.exit(f"{path} differs from what the sources give: regenerate and review the diff")
-            print(f"ok      {os.path.relpath(path, ROOT)} is what the sources give")
-        return
-    for path, text in texts:
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "w", newline="") as f:
-            f.write(text)
-        print(f"wrote   {os.path.relpath(path, ROOT)}")
+    for path, text in ((OUT_CATEGORIES, categories_text), (OUT_COLOURS, colours(table))):
+        settle(path, text, "the sources give")
 
 
 if __name__ == "__main__":

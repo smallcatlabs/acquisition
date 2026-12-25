@@ -63,6 +63,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 from sources import PINS, POE1, require  # noqa: E402  the clone, at its pin (search/repoe/MANIFEST.md)
+from tables import settle, toml_str  # noqa: E402
 TRADE_MAP = os.path.join(ROOT, "search", "repoe", "data", "trade-stat-map.csv")
 EXTRACT = os.path.join(ROOT, "search", "repoe", "data", "base-defences.csv")
 OUT = os.path.join(ROOT, "crates", "acquisition-search", "reference", "defences-v1.toml")
@@ -94,10 +95,6 @@ NO_QUALITY = "local_quality_does_not_increase_defences"
 
 # What the track counted, which this script must count too.
 EXPECTED = {"rows": 476, "names": 474, "texts": 22, "twins": 10}
-
-
-def toml_str(s):
-    return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
 def ranges():
@@ -152,7 +149,6 @@ def lines():
 
 
 def main():
-    check = "--check" in sys.argv[1:]
     require(POE1)
     game = open(os.path.join(POE1, "version.txt")).read().strip()
     bases, texts = ranges(), lines()
@@ -232,15 +228,9 @@ def main():
                f"for row; held more than once: {', '.join(f'{n} ({by_name[n]})' for n in several)}; a minimum that "
                f"is its maximum: {', '.join(flat)}; ranging no defence: {', '.join(none)}; {len(texts)} line texts, "
                f"{len(twins)} of them twin: {'; '.join(twins)}")
-    if check:
-        if not os.path.exists(OUT) or open(OUT, newline="").read() != text:
-            sys.exit(f"{OUT} differs from what the clone at {PINS["poe1"][:8]} and the extract give: regenerate and review the diff")
-        print(f"ok      {os.path.relpath(OUT, ROOT)} is what the sources give: {summary}")
+    print(summary)
+    if not settle(OUT, text, f"the clone at {PINS['poe1'][:8]} and the extract give"):
         return
-    os.makedirs(os.path.dirname(OUT), exist_ok=True)
-    with open(OUT, "w", newline="\n") as f:
-        f.write(text)
-    print(f"{os.path.relpath(OUT, ROOT)}: {summary}")
     for line, what, to, twin in texts:
         print(f"  {line}: {what} {'/'.join(to) or '-'}{' (twin)' if twin else ''}")
 

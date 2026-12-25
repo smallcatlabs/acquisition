@@ -90,6 +90,7 @@ q5) agrees with the fire-resistance table on every one, worked by hand;
 the coverage trial (M6) is search/pseudo-stats/scripts/coverage-trial.py.
 """
 
+import collections
 import csv
 import os
 import re
@@ -97,6 +98,8 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
+sys.path.insert(0, HERE)
+from tables import settle, toml_str  # noqa: E402
 SOURCE = os.path.join(ROOT, "search", "cpp-search", "data", "pseudomods.toml")
 CLASSES = os.path.join(ROOT, "search", "pseudo-stats", "data", "pseudo-classes.csv")
 CHANGES = os.path.join(ROOT, "search", "pseudo-stats", "data", "table-changes.csv")
@@ -255,7 +258,7 @@ def apply(totals, changes):
             sys.exit(f"{c['total']!r}: a row that means a twin on a total that reads a line's number")
         if c["template"].count("#") != 1:
             sys.exit(f"{c['total']!r}: {c['template']!r} has {c['template'].count('#')} numbers, and rule 4 names arg1")
-        rows.append([c["template"], weight_of(c["weight"])])
+        rows.append([c["template"], weight_of(c["weight"]), None])
         if c["change"] == "carried row":
             carried += 1
         else:
@@ -282,26 +285,16 @@ def apply(totals, changes):
     return added, carried, waits, limits, readings, ranged
 
 
-def toml_str(s):
-    return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
-
-
 def main():
     tables = read_source()
     sites = read_sites()
     totals = []
     for text, sums in tables:
-        rows = []
-        for template in sums:
-            template = PLUS.sub("", template)
+        listed_times = collections.Counter(PLUS.sub("", template) for template in sums)
+        for template in listed_times:
             if template.count("#") != 1:
                 sys.exit(f"{text!r}: {template!r} has {template.count('#')} numbers, and rule 2 names arg1")
-            for row in rows:
-                if row[0] == template:
-                    row[1] += 1
-                    break
-            else:
-                rows.append([template, 1])
+        rows = [[template, times, None] for template, times in listed_times.items()]
         site = sites.get(text) or sites.get(text.replace("+#% total", "#% total"))
         if site is None:
             sys.exit(f"{text!r}: the site names no pseudo stat for it in {CLASSES}")
@@ -392,19 +385,15 @@ def main():
                 sys.exit(f"{name!r}: a ranged total with a limit of its own beside rule 7's")
             out.append("ranged = true")
             out.append("limit = " + toml_str(RANGED_LIMIT))
-            out.append("rows = [")
-            for template, weight, not_on in rows:
-                reads = f", not_on = {toml_str(not_on)}" if not_on else ""
-                out.append(f"  {{ template = {toml_str(template)}, weight = {weight}{reads} }},")
-            out.append("]")
-            continue
-        if name in limits:
+        elif name in limits:
             out.append("limit = " + toml_str(
                 "read from the item's text, which cuts what the trade site rounds: under the "
                 f"site's by {limits[name]} a line at most"))
+        slot = "" if name in ranged else ', slot = "arg1"'
         out.append("rows = [")
-        for template, weight in rows:
-            out.append(f'  {{ template = {toml_str(template)}, slot = "arg1", weight = {weight} }},')
+        for template, weight, not_on in rows:
+            reads = f", not_on = {toml_str(not_on)}" if not_on else ""
+            out.append(f"  {{ template = {toml_str(template)}{slot}, weight = {weight}{reads} }},")
         out.append("]")
     for name, site, text, kind, of in readings:
         out.append("")
@@ -414,17 +403,8 @@ def main():
         out.append(f"text = {toml_str(text)}")
         out.append(f"kind = {toml_str(kind)}")
         out.append(f"of = [{', '.join(toml_str(n) for n in of)}]")
-    text = "\n".join(out) + "\n"
-
-    if "--check" in sys.argv:
-        with open(OUT, encoding="utf-8") as f:
-            if f.read() != text:
-                sys.exit(f"{OUT} differs from what the sources give: regenerate and review the diff")
-        print(f"ok      {os.path.relpath(OUT, ROOT)} is what the sources give")
-        return
-    with open(OUT, "w", encoding="utf-8", newline="\n") as f:
-        f.write(text)
-    print(f"wrote {os.path.relpath(OUT, ROOT)}: {len(totals)} totals, {n_rows} rows, {len(readings)} readings")
+    print(f"{len(totals)} totals, {n_rows} rows, {len(readings)} readings")
+    settle(OUT, "\n".join(out) + "\n", "the sources give")
 
 
 main()

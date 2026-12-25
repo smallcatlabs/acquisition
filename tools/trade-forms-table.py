@@ -80,19 +80,13 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 from sources import PINS, POE1, require  # noqa: E402  the clone, at its pin (search/repoe/MANIFEST.md)
+from tables import settle, toml_str  # noqa: E402
 EXPORT = POE1 / "data" / "stat_translations.json"
 STATS = os.path.join(ROOT, "crates", "acquisition-search", "reference", "trade-stats-v1.toml")
 OUT = os.path.join(ROOT, "crates", "acquisition-search", "reference", "trade-game-forms-v1.toml")
 GAP = os.path.join(ROOT, "search", "repoe", "data", "trade-unjoined.toml")
 VERSION = 1
 PAIRS = {"increased": "reduced", "reduced": "increased", "more": "less", "less": "more"}
-
-
-def toml_str(s):
-    out = s.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
-    if any(ord(c) < 0x20 or ord(c) == 0x7F for c in out):
-        sys.exit(f"{s!r}: a control character this writer does not escape")
-    return '"' + out + '"'
 
 
 NUMBER = re.compile(r"(?<![#\d)])[+-]?\d+(?:,\d{3})*(?:\.\d+)?|\d+(?:,\d{3})*(?:\.\d+)?")
@@ -168,11 +162,11 @@ def one_stat(own, s):
     return parted <= (shows(own) | shows(s))
 
 
-def kind_of(text, form, shown_negated, count):
+def kind_of(text, form, shown_negated):
     """Rule 3."""
     if shown_negated or re.sub(r"\b(increased|reduced|more|less)\b", lambda m: PAIRS[m.group(1)], key(text)) == key(form):
         return "opposite"
-    if count(form) < count(text):
+    if key(form).count("#") < key(text).count("#"):
         return "numberless"
     a, b = key(text).split(), key(form).split()
     # the form's words, and those less one article: found before `word`,
@@ -188,7 +182,6 @@ def kind_of(text, form, shown_negated, count):
 
 
 def main():
-    check = "--check" in sys.argv[1:]
     require(EXPORT)
     export = json.loads(EXPORT.read_text())
     stats = tomllib.load(open(STATS, "rb"))
@@ -196,7 +189,6 @@ def main():
     for at, entry in enumerate(export):
         for ts in entry.get("trade_stats") or []:
             by_id.setdefault(ts["id"].split(".", 1)[1], []).append(at)
-    count = lambda t: key(t).count("#")
     rows = []
     seen = set()
     joined = with_forms = forms_total = 0
@@ -233,12 +225,11 @@ def main():
                     continue
                 keys.add(key(form))
                 negated = any(h.startswith("negate") for hs in s["index_handlers"] for h in hs)
-                kind = kind_of(text, form, negated, count)
+                kind = kind_of(text, form, negated)
                 number = None
                 if kind == "numberless":
                     # the one index the form leaves out, where its condition
                     # allows one value
-                    own = [x for x in english if key(display(x["string"])) == key(text)]
                     if own:
                         left = [i for i, (f, g) in enumerate(zip(own[0]["format"], s["format"])) if f != "ignore" and g == "ignore"]
                         if len(left) == 1:
@@ -251,19 +242,15 @@ def main():
         with_forms += bool(forms)
         rows.append((text, forms))
     # rule 5: the texts an entry joining no trade id displays, unjoined
-    unjoined_by = {}
-    for entry in export:
-        if entry.get("trade_stats"):
-            continue
-        for s in entry.get("English") or []:
-            unjoined_by.setdefault(key(display(s["string"])), True)
+    unjoined = {key(display(s["string"])) for entry in export if not entry.get("trade_stats")
+                for s in entry.get("English") or []}
     gap = []
     for stat in stats["stat"]:
         if len(stat["texts"]) != 1:
             continue
         site = stat["texts"][0]
         text = site[: -len(" (Local)")] if site.endswith(" (Local)") else site
-        if text not in seen and text not in gap and key(text) in unjoined_by:
+        if text not in seen and text not in gap and key(text) in unjoined:
             gap.append(text)
     pin = PINS["poe1"][:8]
     game = (POE1 / "version.txt").read_text().strip()
@@ -322,18 +309,9 @@ generated_by = "tools/trade-forms-table.py"
         'generated_by = "tools/trade-forms-table.py"\n'
         "texts = [\n" + "".join(f"  {toml_str(t)},\n" for t in gap) + "]\n"
     )
-    if check:
-        for path, want in ((OUT, text), (GAP, gap_text)):
-            on_disk = open(path).read() if os.path.exists(path) else ""
-            if on_disk != want:
-                sys.exit(f"{path} differs from what the sources give: run tools/trade-forms-table.py")
-        print(f"ok {joined} texts joined, {forms_total} forms, {len(gap)} unjoined")
-        return
-    with open(GAP, "w") as f:
-        f.write(gap_text)
-    with open(OUT, "w") as f:
-        f.write(text)
-    print(f"wrote {OUT}: {joined} texts joined, {with_forms} with a form, {forms_total} forms {kinds}")
+    print(f"{joined} texts joined, {with_forms} with a form, {forms_total} forms {kinds}, {len(gap)} unjoined")
+    for path, want in ((OUT, text), (GAP, gap_text)):
+        settle(path, want, "the sources give")
 
 
 if __name__ == "__main__":
