@@ -185,9 +185,8 @@ use dispatch::RUNNING_JOB;
 use endpoint::{Accept, BoundSocket, Listener, Stream};
 use kinds::{ApiError, admit_work_count, validate_apply};
 use queue::{
-    APPLY_MAX_ACTIONS, DAEMON_SUBMITTER, Evicted, admit_client, admit_client_submitter,
-    admit_realm, admit_segments, bounded_message, check_sleep, describe, describe_str,
-    judge_listed,
+    APPLY_MAX_ACTIONS, DAEMON_SUBMITTER, admit_client, admit_client_submitter, admit_realm,
+    admit_segments, bounded_message, check_sleep, describe, describe_str, judge_listed, tally,
 };
 use refresh::AccessTokenResult;
 use routes::why_no_url;
@@ -797,7 +796,7 @@ struct Shared {
     /// ([`Daemon::evict_tree`]), so memory and these count every job the
     /// list pages through, under one lock, never by reading the table's
     /// rows.
-    evicted: Evicted,
+    evicted: ListCounts,
     auth: Sessions,
     /// C148: landings spawned and not yet returned, each a keyring or
     /// account-index write the exit's drain waits for
@@ -1294,7 +1293,7 @@ impl Builder {
                 next_id: 1,
                 first_id: 1,
                 restored: Vec::new(),
-                evicted: Evicted::default(),
+                evicted: ListCounts::default(),
                 auth: self.sessions,
                 landings: 0,
                 active_jobs: HashSet::new(),

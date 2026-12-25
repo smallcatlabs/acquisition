@@ -114,28 +114,17 @@ pub(super) struct JobPage {
     pub(super) counts: ListCounts,
 }
 
-/// C166: how many of the list have left memory, by finished state
-/// ([`Shared::evicted`]).
-#[derive(Debug, Default)]
-pub(super) struct Evicted {
-    done: u64,
-    failed: u64,
-    cancelled: u64,
-    skipped: u64,
-}
-
-impl Evicted {
-    /// One more job of `state` has left memory.
-    pub(super) fn count(&mut self, state: JobState) {
-        match state {
-            JobState::Done => self.done += 1,
-            JobState::Failed => self.failed += 1,
-            JobState::Cancelled => self.cancelled += 1,
-            JobState::Skipped => self.skipped += 1,
-            // Only a concluded tree leaves memory.
-            JobState::Waiting | JobState::Running => {}
-        }
-    }
+/// C166: one more job of `state` in `counts`.
+pub(super) fn tally(counts: &mut ListCounts, state: JobState) {
+    counts.total += 1;
+    *match state {
+        JobState::Running => &mut counts.running,
+        JobState::Waiting => &mut counts.waiting,
+        JobState::Done => &mut counts.done,
+        JobState::Failed => &mut counts.failed,
+        JobState::Cancelled => &mut counts.cancelled,
+        JobState::Skipped => &mut counts.skipped,
+    } += 1;
 }
 
 impl Shared {
@@ -146,46 +135,28 @@ impl Shared {
     /// trial is out) and may start before or after any other, so while
     /// one waits the counts name neither.
     pub(super) fn counts(&self, etas: &HashMap<JobId, u64>) -> ListCounts {
-        let mut counts = ListCounts {
-            done: self.evicted.done,
-            failed: self.evicted.failed,
-            cancelled: self.evicted.cancelled,
-            skipped: self.evicted.skipped,
-            ..ListCounts::default()
-        };
+        let mut counts = self.evicted.clone();
         let mut unestimated = false;
         for e in self.jobs.values() {
-            match e.info().state {
-                JobState::Running => counts.running += 1,
-                JobState::Waiting => {
-                    counts.waiting += 1;
-                    match etas.get(&e.info().id) {
-                        None => unestimated = true,
-                        Some(&0) => {}
-                        Some(&eta) => {
-                            counts.soonest_eta_seconds =
-                                Some(counts.soonest_eta_seconds.map_or(eta, |s| s.min(eta)));
-                            counts.latest_eta_seconds =
-                                Some(counts.latest_eta_seconds.map_or(eta, |l| l.max(eta)));
-                        }
-                    }
+            tally(&mut counts, e.info().state);
+            if e.info().state != JobState::Waiting {
+                continue;
+            }
+            match etas.get(&e.info().id) {
+                None => unestimated = true,
+                Some(&0) => {}
+                Some(&eta) => {
+                    counts.soonest_eta_seconds =
+                        Some(counts.soonest_eta_seconds.map_or(eta, |s| s.min(eta)));
+                    counts.latest_eta_seconds =
+                        Some(counts.latest_eta_seconds.map_or(eta, |l| l.max(eta)));
                 }
-                JobState::Done => counts.done += 1,
-                JobState::Failed => counts.failed += 1,
-                JobState::Cancelled => counts.cancelled += 1,
-                JobState::Skipped => counts.skipped += 1,
             }
         }
         if unestimated {
             counts.soonest_eta_seconds = None;
             counts.latest_eta_seconds = None;
         }
-        counts.total = counts.running
-            + counts.waiting
-            + counts.done
-            + counts.failed
-            + counts.cancelled
-            + counts.skipped;
         counts
     }
 }
@@ -217,24 +188,57 @@ pub(super) fn info_bound(info: &JobInfo) -> usize {
     row_bound(json_len(&info.params), text)
 }
 
-/// The bytes `value` takes as JSON, counted without building it.
-pub(super) fn json_len(value: &impl serde::Serialize) -> usize {
-    /// A writer that only counts.
-    struct Count(usize);
-    impl std::io::Write for Count {
-        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-            self.0 += buf.len();
-            Ok(buf.len())
-        }
-        fn flush(&mut self) -> std::io::Result<()> {
-            Ok(())
+/// A writer that counts every byte and keeps the first `cap`, so a large
+/// value is measured or quoted without a copy of it.
+struct Head {
+    kept: Vec<u8>,
+    cap: usize,
+    total: usize,
+}
+
+impl Head {
+    fn new(cap: usize) -> Head {
+        Head {
+            kept: Vec::new(),
+            cap,
+            total: 0,
         }
     }
-    let mut count = Count(0);
+
+    /// Whether there was more than is kept.
+    fn cut(&self) -> bool {
+        self.total > self.cap
+    }
+
+    /// The text kept, short of a character the cap cut.
+    fn text(&self) -> &str {
+        let whole = match std::str::from_utf8(&self.kept) {
+            Ok(_) => self.kept.len(),
+            Err(e) => e.valid_up_to(),
+        };
+        std::str::from_utf8(&self.kept[..whole]).unwrap_or("")
+    }
+}
+
+impl std::io::Write for Head {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        let room = self.cap - self.kept.len();
+        self.kept.extend_from_slice(&buf[..room.min(buf.len())]);
+        self.total += buf.len();
+        Ok(buf.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+/// The bytes `value` takes as JSON, counted without building it.
+pub(super) fn json_len(value: &impl serde::Serialize) -> usize {
+    let mut head = Head::new(0);
     // Serializing to a writer that never fails fails only on a value with
     // no JSON form, which a job is not; such a value counts what it wrote.
-    let _ = serde_json::to_writer(&mut count, value);
-    count.0
+    let _ = serde_json::to_writer(&mut head, value);
+    head.total
 }
 
 /// C47: where a stored row's parents lead, by their raw `parent` fields:
@@ -842,22 +846,22 @@ impl Daemon {
         // and the marker gone. A write the queue refused keeps the marker:
         // a row may still say the job was open, and the next restore fails
         // it, not replays it.
-        if !every_write_landed {
-            if let Some(path) = &marker {
-                self.log(&format!(
-                    "FAULT: the marker {} is kept: a write of the restore could not be made, its job's failure among those it may have been",
-                    path.display()
-                ));
+        match &marker {
+            Some(path) if !every_write_landed => self.log(&format!(
+                "FAULT: the marker {} is kept: a write of the restore could not be made, its job's failure among those it may have been",
+                path.display()
+            )),
+            Some(path) => {
+                if let Err(e) = std::fs::remove_file(path)
+                    && e.kind() != std::io::ErrorKind::NotFound
+                {
+                    self.log(&format!(
+                        "FAULT: the marker {} could not be removed: {e}",
+                        path.display()
+                    ));
+                }
             }
-        } else if let Some(path) = &marker {
-            match std::fs::remove_file(path) {
-                Ok(()) => {}
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-                Err(e) => self.log(&format!(
-                    "FAULT: the marker {} could not be removed: {e}",
-                    path.display()
-                )),
-            }
+            None => {}
         }
         if !restored.is_empty() {
             self.log(&format!(
@@ -961,12 +965,7 @@ impl Daemon {
                 }
             }
         };
-        let finished = read().map_err(|e| {
-            Refusal::new(
-                ErrorKind::QueueFailed,
-                format!("could not read the persisted queue: {e:#}"),
-            )
-        })?;
+        let finished = read().map_err(|e| unread_queue(&e))?;
         let held: HashSet<JobId> = jobs.iter().map(|j| j.id).collect();
         jobs.extend(
             finished
@@ -1033,12 +1032,6 @@ impl Daemon {
                 format!("a list page holds 1 to {LIST_LIMIT_MAX} jobs; {limit} were asked for"),
             ));
         }
-        let queue_failed = |e: anyhow::Error| {
-            Refusal::new(
-                ErrorKind::QueueFailed,
-                format!("could not read the persisted queue: {e:#}"),
-            )
-        };
         let below = after.unwrap_or(JobId::MAX);
         let wanted = limit + 1;
         // (id, the row's bound)
@@ -1074,8 +1067,7 @@ impl Daemon {
                 // This daemon's own finished rows, down from the page's
                 // start.
                 let mut from = below;
-                let mut own = 0;
-                while own < wanted {
+                while rows.len() < wanted {
                     let page = self
                         .jobs_db
                         .lock()
@@ -1083,12 +1075,8 @@ impl Daemon {
                         .finished_sizes_below(first, from, LIST_PAGE)?;
                     let last = page.last().map(|row| row.id);
                     let full = page.len() == LIST_PAGE;
-                    for row in page.into_iter().filter(|row| !held.contains(&row.id)) {
-                        if own < wanted {
-                            own += 1;
-                            rows.push(row);
-                        }
-                    }
+                    rows.extend(page.into_iter().filter(|row| !held.contains(&row.id)));
+                    rows.truncate(wanted);
                     match last {
                         Some(id) if full => from = id,
                         _ => break,
@@ -1096,20 +1084,18 @@ impl Daemon {
                 }
                 // What the restore brought back, by its ids, newest
                 // first.
-                let mut back = 0;
+                let most = rows.len() + wanted;
                 for ids in restored.rchunks(LIST_PAGE) {
-                    if back >= wanted {
+                    if rows.len() >= most {
                         break;
                     }
-                    let page = self.jobs_db.lock().unwrap().finished_sizes(ids)?;
-                    for row in page.into_iter().take(wanted - back) {
-                        back += 1;
-                        rows.push(row);
-                    }
+                    rows.extend(self.jobs_db.lock().unwrap().finished_sizes(ids)?);
+                    rows.truncate(most);
                 }
                 Ok(rows)
             };
-            candidates.extend(sizes().map_err(queue_failed)?.into_iter().map(|row| {
+            let rows = sizes().map_err(|e| unread_queue(&e))?;
+            candidates.extend(rows.into_iter().map(|row| {
                 let bound = row_bound(
                     usize::try_from(row.params).unwrap_or(usize::MAX),
                     usize::try_from(row.text).unwrap_or(usize::MAX),
@@ -1161,7 +1147,7 @@ impl Daemon {
             from_table.sort_unstable();
             let rows = self
                 .page_rows(|db| db.listed_finished(&from_table))
-                .map_err(queue_failed)?;
+                .map_err(|e| unread_queue(&e))?;
             jobs.extend(rows.into_iter().filter_map(listed_info));
         }
         jobs.sort_unstable_by_key(|job| std::cmp::Reverse(job.id));
@@ -1444,11 +1430,7 @@ impl Daemon {
         self.choke.tell_changed();
         // A cancelled child may have been the last thing its parent was
         // holding for; without this the parent would wait forever.
-        let parents: HashSet<JobId> = emits
-            .iter()
-            .filter(|i| i.state.is_terminal())
-            .filter_map(|i| i.parent)
-            .collect();
+        let parents: HashSet<JobId> = emits.iter().filter_map(|i| i.parent).collect();
         for info in emits {
             self.emit(info);
         }
@@ -1708,43 +1690,16 @@ pub(super) fn describe_str(text: &str) -> String {
 }
 
 /// The JSON text of `value` whole if it is short; else its head, then
-/// `size` given the text's whole length. One pass that keeps only the
-/// head, so a large value is never copied to describe it.
+/// `size` given the text's whole length.
 fn preview<T: serde::Serialize + ?Sized>(value: &T, size: impl FnOnce(usize) -> String) -> String {
-    /// A writer that counts everything and keeps the first bytes.
-    struct Head {
-        kept: Vec<u8>,
-        total: usize,
-    }
-    impl std::io::Write for Head {
-        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-            let room = (PREVIEW_BYTES + 1).saturating_sub(self.kept.len());
-            self.kept.extend_from_slice(&buf[..room.min(buf.len())]);
-            self.total += buf.len();
-            Ok(buf.len())
-        }
-        fn flush(&mut self) -> std::io::Result<()> {
-            Ok(())
-        }
-    }
-    let mut head = Head {
-        kept: Vec::new(),
-        total: 0,
-    };
+    let mut head = Head::new(PREVIEW_BYTES);
     // Serializing a `Value` or a `str` fails only on the writer, which
     // never does.
     let _ = serde_json::to_writer(&mut head, value);
-    let end = head.kept.len().min(PREVIEW_BYTES);
-    let kept = &head.kept[..end];
-    let text = match std::str::from_utf8(kept) {
-        Ok(text) => text,
-        // Cut inside a character: keep what precedes it.
-        Err(e) => std::str::from_utf8(&kept[..e.valid_up_to()]).unwrap_or(""),
-    };
-    if head.total <= PREVIEW_BYTES {
-        text.to_string()
+    if head.cut() {
+        format!("{}… ({})", head.text(), size(head.total))
     } else {
-        format!("{text}… ({})", size(head.total))
+        head.text().to_string()
     }
 }
 
@@ -1762,43 +1717,18 @@ pub(super) const MESSAGE_MAX_BYTES: usize = 512;
 /// was lost. Its message has no one shape to find the value in (a string
 /// is quoted, a variant or a field is in backticks), so the whole text is
 /// bounded, and its head keeps the decoder's words and the value's type.
-/// One pass that keeps only the head.
 pub(super) fn bounded_message(error: &dyn std::fmt::Display, tail: &str) -> String {
-    /// A writer that counts everything and keeps the head whole.
-    struct Head {
-        kept: String,
-        cut: bool,
-        total: usize,
-    }
-    impl std::fmt::Write for Head {
-        fn write_str(&mut self, s: &str) -> std::fmt::Result {
-            self.total += s.len();
-            if !self.cut {
-                let room = MESSAGE_MAX_BYTES - self.kept.len();
-                let mut end = room.min(s.len());
-                while !s.is_char_boundary(end) {
-                    end -= 1;
-                }
-                self.kept.push_str(&s[..end]);
-                self.cut = end < s.len();
-            }
-            Ok(())
-        }
-    }
-    let mut head = Head {
-        kept: String::new(),
-        cut: false,
-        total: 0,
-    };
-    // `Head` never fails; a `Display` that does leaves what it wrote.
-    let _ = std::fmt::write(&mut head, format_args!("{error}"));
-    if head.cut {
+    let mut head = Head::new(MESSAGE_MAX_BYTES);
+    // `Head` never fails, and no error quoted here has a failing `Display`.
+    let _ = std::io::Write::write_fmt(&mut head, format_args!("{error}"));
+    if head.cut() {
         format!(
             "{}… (a message of {} bytes, cut){tail}",
-            head.kept, head.total
+            head.text(),
+            head.total
         )
     } else {
-        head.kept
+        head.text().to_string()
     }
 }
 

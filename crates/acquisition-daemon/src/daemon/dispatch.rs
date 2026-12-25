@@ -795,7 +795,7 @@ impl Daemon {
         }
         for job in tree {
             if let Some(entry) = s.jobs.remove(&job) {
-                s.evicted.count(entry.info().state);
+                tally(&mut s.evicted, entry.info().state);
             }
         }
     }
