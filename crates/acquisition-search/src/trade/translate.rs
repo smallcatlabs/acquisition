@@ -299,7 +299,6 @@ pub struct Translation {
     pub realm: Option<String>,
     /// The canonical text, parsed and bound by this build.
     pub text: String,
-    #[serde(serialize_with = "tree_json")]
     pub tree: Node,
     pub clauses: Vec<Clause>,
     /// The `at` of every unsupported clause.
@@ -325,10 +324,6 @@ pub fn of_query(at: &str) -> bool {
 
 /// The `at` of a key beside the query object: `envelope.<key>`.
 const ENVELOPE: &str = "envelope.";
-
-fn tree_json<S: serde::Serializer>(tree: &Node, s: S) -> Result<S::Ok, S::Error> {
-    crate::json::to_json(tree).serialize(s)
-}
 
 fn trade(message: impl Into<String>) -> LanguageError {
     LanguageError::new(ErrorKind::Trade, message)

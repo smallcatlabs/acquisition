@@ -15,113 +15,21 @@
 //! comes back `"1.1"`), as the parser reads one typed there — and what is
 //! read is checked by [`crate::tree::check`] before it is returned.
 
-use serde_json::{Map, Value as Json, json};
+use serde_json::{Map, Value as Json};
 
 use crate::error::{ErrorKind, LanguageError};
 use crate::tree::{self, Collection, Member, Node, Number, Op, Probe, Value, ValueRef, Weighed};
 
+/// The tree as JSON: the shapes are the types' own (`tree.rs`), so an
+/// answer that carries a [`Node`] prints the same.
 pub fn to_json(node: &Node) -> Json {
-    match node {
-        Node::All(children) => json!({ "all": children.iter().map(to_json).collect::<Vec<_>>() }),
-        Node::Any(children) => json!({ "any": children.iter().map(to_json).collect::<Vec<_>>() }),
-        Node::Not(inner) => json!({ "not": to_json(inner) }),
-        Node::Holds { of, min, max } => {
-            let mut map = Map::new();
-            map.insert("holds".into(), of.iter().map(to_json).collect());
-            if let Some(min) = min {
-                map.insert("min".into(), json!(min));
-            }
-            if let Some(max) = max {
-                map.insert("max".into(), json!(max));
-            }
-            Json::Object(map)
-        }
-        Node::Undecided(Probe::Thing(value)) => {
-            json!({ "undecided": { "thing": value_ref_to_json(value) } })
-        }
-        Node::Undecided(Probe::Term(term)) => json!({ "undecided": { "term": to_json(term) } }),
-        Node::Const(b) => json!({ "const": b }),
-        Node::Test { field, op, value } => {
-            json!({ "field": field, "op": op.as_str(), "value": value_to_json(value) })
-        }
-        Node::Has(name) => json!({ "has": name }),
-        Node::Is(name) => json!({ "is": name }),
-        Node::Members { of, where_ } => {
-            json!({ "exists": of.json(), "where": member_to_json(where_) })
-        }
-        Node::Compare { value, op, rhs } => {
-            json!({ "value": value_ref_to_json(value), "op": op.as_str(), "number": value_to_json(rhs) })
-        }
-    }
+    // no key of a tree is anything but a text, the one thing that fails
+    serde_json::to_value(node).unwrap_or_default()
 }
 
-fn member_to_json(member: &Member) -> Json {
-    match member {
-        Member::All(children) => {
-            json!({ "all": children.iter().map(member_to_json).collect::<Vec<_>>() })
-        }
-        Member::Any(children) => {
-            json!({ "any": children.iter().map(member_to_json).collect::<Vec<_>>() })
-        }
-        Member::Not(inner) => json!({ "not": member_to_json(inner) }),
-        Member::Const(b) => json!({ "const": b }),
-        Member::Is(name) => json!({ "is": name }),
-        Member::Test { attr, op, value } => {
-            json!({ "attr": attr, "op": op.as_str(), "value": value_to_json(value) })
-        }
-    }
-}
-
-fn number_to_json(n: Number) -> Json {
-    match n {
-        Number::Int(i) => json!(i),
-        Number::Float(f) => json!(f),
-    }
-}
-
-fn value_to_json(value: &Value) -> Json {
-    match value {
-        Value::Text(text) => json!(text),
-        Value::Number(n) => number_to_json(*n),
-        Value::Range { from, to } => {
-            let mut map = Map::new();
-            if let Some(from) = from {
-                map.insert("from".into(), number_to_json(*from));
-            }
-            if let Some(to) = to {
-                map.insert("to".into(), number_to_json(*to));
-            }
-            Json::Object(map)
-        }
-    }
-}
-
-pub fn value_ref_to_json(value: &ValueRef) -> Json {
-    match value {
-        ValueRef::Field(name) => json!({ "field": name }),
-        ValueRef::Pseudo { name, slot: None } => json!({ "pseudo": name }),
-        ValueRef::Pseudo {
-            name,
-            slot: Some(slot),
-        } => json!({ "pseudo": name, "slot": slot }),
-        ValueRef::Sum { lines, slot } => {
-            json!({ "sum": { "lines": member_to_json(lines), "slot": slot } })
-        }
-        ValueRef::Projection { lines, slot } => {
-            json!({ "lines": member_to_json(lines), "slot": slot })
-        }
-        // a weight of 1 is no weight, and absent (`tree::Weighed`)
-        ValueRef::WeighedSum(terms) => json!({ "sum_of": terms
-            .iter()
-            .map(|term| {
-                let mut map = Map::new();
-                if term.weighed() {
-                    map.insert("weight".into(), number_to_json(term.weight));
-                }
-                map.insert("value".into(), value_ref_to_json(&term.value));
-                Json::Object(map)
-            })
-            .collect::<Vec<_>>() }),
+impl serde::Serialize for Op {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.as_str())
     }
 }
 
@@ -130,13 +38,6 @@ pub fn from_json(json: &Json) -> Result<Node, LanguageError> {
     let node = node_from(json, "$")?;
     tree::check(&node)?;
     Ok(node)
-}
-
-/// Read a value, strictly, and check it.
-pub fn value_ref_from_json(json: &Json) -> Result<ValueRef, LanguageError> {
-    let value = value_ref_from(json, "$")?;
-    tree::check_value(&value)?;
-    Ok(value)
 }
 
 fn bad(path: &str, message: impl std::fmt::Display) -> LanguageError {
@@ -470,12 +371,6 @@ fn weighed_from(json: &Json, path: &str) -> Result<Weighed, LanguageError> {
             .unwrap_or(Weighed::ONE),
         value: value_ref_from(&map["value"], &format!("{path}.value"))?,
     })
-}
-
-impl serde::Serialize for Node {
-    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        to_json(self).serialize(serializer)
-    }
 }
 
 impl<'de> serde::Deserialize<'de> for Node {

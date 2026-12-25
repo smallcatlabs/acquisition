@@ -31,13 +31,16 @@
 //! next answer's. `true()` and `false()` are what a forced node prints,
 //! and are legal wherever a term is, inside a member group too.
 
+use serde::Serialize;
+
 use crate::error::{ErrorKind, LanguageError};
 use crate::group::Slots;
 use crate::{print, template};
 
 /// A number of the language. A whole value is always [`Number::Int`] —
 /// `90.0` is `90` — so a number has one spelling and one tree.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[serde(untagged)]
 pub enum Number {
     Int(i64),
     Float(f64),
@@ -65,13 +68,16 @@ impl Number {
 }
 
 /// The right-hand side of a test.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(untagged)]
 pub enum Value {
     Text(String),
     Number(Number),
     /// `a..b`, inclusive; a side may be blank, never both.
     Range {
+        #[serde(skip_serializing_if = "Option::is_none")]
         from: Option<Number>,
+        #[serde(skip_serializing_if = "Option::is_none")]
         to: Option<Number>,
     },
 }
@@ -129,7 +135,8 @@ impl Op {
 }
 
 /// The collection a member group ranges over.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Collection {
     /// `line( … )` — one displayed occurrence.
     Lines,
@@ -144,87 +151,90 @@ impl Collection {
             Collection::Links => "linked",
         }
     }
-
-    pub fn json(self) -> &'static str {
-        match self {
-            Collection::Lines => "lines",
-            Collection::Links => "links",
-        }
-    }
 }
 
-/// A node of the item-level tree.
-#[derive(Debug, Clone, PartialEq)]
+/// A node of the item-level tree. Its JSON is each variant's name over
+/// what it holds, and the last four's their fields alone (`json.rs`
+/// reads it).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Node {
     /// And. Two or more children; none only at the root, the empty query.
     All(Vec<Node>),
     /// Or. Two or more children.
     Any(Vec<Node>),
     Not(Box<Node>),
-    /// At-least-N-of, with a lower and an upper bound (C91); one at least.
-    Holds {
-        of: Vec<Node>,
-        min: Option<u32>,
-        max: Option<u32>,
-    },
     Undecided(Probe),
     /// `true()` / `false()` — what `--explain` prints for a forced node.
     Const(bool),
+    Has(String),
+    Is(String),
+    /// At-least-N-of, with a lower and an upper bound (C91); one at least.
+    #[serde(untagged)]
+    Holds {
+        #[serde(rename = "holds")]
+        of: Vec<Node>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        min: Option<u32>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        max: Option<u32>,
+    },
     /// `field op value`; a quoted phrase is `text:` with its phrase.
+    #[serde(untagged)]
     Test {
         field: String,
         op: Op,
         value: Value,
     },
-    Has(String),
-    Is(String),
     /// Conditions that hold together on one member (C92).
+    #[serde(untagged)]
     Members {
+        #[serde(rename = "exists")]
         of: Collection,
+        #[serde(rename = "where")]
         where_: Box<Member>,
     },
     /// A comparison on a computed value: a `pseudo.` name or a `sum`.
+    #[serde(untagged)]
     Compare {
         value: ValueRef,
         op: Op,
+        #[serde(rename = "number")]
         rhs: Value,
     },
 }
 
 /// What `undecided( … )` asks about: a thing's value, or a term's truth.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Probe {
     Thing(ValueRef),
     Term(Box<Node>),
 }
 
 /// A node inside a member group.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Member {
     All(Vec<Member>),
     Any(Vec<Member>),
     Not(Box<Member>),
     Const(bool),
-    Test { attr: String, op: Op, value: Value },
     Is(String),
+    #[serde(untagged)]
+    Test {
+        attr: String,
+        op: Op,
+        value: Value,
+    },
 }
 
 /// Something with a value: what a comparison, a sum or a sort consumes.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "lowercase")]
 pub enum ValueRef {
     Field(String),
-    Pseudo {
-        name: String,
-        slot: Option<String>,
-    },
     Sum {
-        lines: Box<Member>,
-        slot: String,
-    },
-    /// `line(P).<slot>`. A comparison on one lowers into the group, so in
-    /// a query tree it appears only under `undecided( … )`; `--sort` and
-    /// `--sum` take one directly.
-    Projection {
         lines: Box<Member>,
         slot: String,
     },
@@ -232,15 +242,32 @@ pub enum ValueRef {
     /// (C215). Made by [`sum_of`], held to [`check`]'s rules: two terms at
     /// least, or one weighed; each a field, a computed value, a line's
     /// sum, or — under a sum that stands alone — a sum of several itself.
+    #[serde(rename = "sum_of")]
     WeighedSum(Vec<Weighed>),
+    #[serde(untagged)]
+    Pseudo {
+        #[serde(rename = "pseudo")]
+        name: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        slot: Option<String>,
+    },
+    /// `line(P).<slot>`. A comparison on one lowers into the group, so in
+    /// a query tree it appears only under `undecided( … )`; `--sort` and
+    /// `--sum` take one directly.
+    #[serde(untagged)]
+    Projection {
+        lines: Box<Member>,
+        slot: String,
+    },
 }
 
 /// One term of a [`ValueRef::WeighedSum`]: a value and its weight, which
 /// is [`Weighed::ONE`] where none is written — never printed, and absent
 /// from the JSON — so that a weight of 1 is no weight wherever it was
 /// written, and the tree is one per meaning.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Weighed {
+    #[serde(skip_serializing_if = "Weighed::is_one")]
     pub weight: Number,
     pub value: ValueRef,
 }
@@ -248,9 +275,13 @@ pub struct Weighed {
 impl Weighed {
     pub const ONE: Number = Number::Int(1);
 
+    fn is_one(weight: &Number) -> bool {
+        *weight == Weighed::ONE
+    }
+
     /// Whether a weight is written: any but [`Weighed::ONE`].
     pub fn weighed(&self) -> bool {
-        self.weight != Weighed::ONE
+        !Weighed::is_one(&self.weight)
     }
 }
 
