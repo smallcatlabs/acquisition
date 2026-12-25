@@ -365,7 +365,7 @@ use serde_json::Value as Json;
 
 use crate::bind::{self, Atom, Query, Term, Thing};
 use crate::corpus::{
-    Basis, Corpus, Coverage, FetchSpan, FetchedLocation, Fx, ItemRef, Place, Realm, Within,
+    Basis, Corpus, Coverage, FetchSpan, FetchedLocation, ItemRef, Place, Realm, Within,
 };
 use crate::counts;
 use crate::error::{LanguageError, SearchError};
@@ -507,47 +507,27 @@ pub struct ScopePlace {
 // the row's own keys are read to be set aside, never used
 #[allow(dead_code)]
 struct PlaceRead {
-    #[serde(default)]
     realm: Option<String>,
     kind: PlaceKind,
     id: String,
-    #[serde(default)]
     league: Option<String>,
-    #[serde(default)]
     name: Option<serde::de::IgnoredAny>,
-    #[serde(default)]
     tab_type: Option<serde::de::IgnoredAny>,
-    #[serde(default)]
     parent: Option<serde::de::IgnoredAny>,
-    #[serde(default)]
     container: Option<serde::de::IgnoredAny>,
-    #[serde(default)]
     socketed_in: Option<serde::de::IgnoredAny>,
-    #[serde(default)]
     cell: Option<serde::de::IgnoredAny>,
-    #[serde(default)]
     fetched_at: Option<serde::de::IgnoredAny>,
-    #[serde(default)]
     fetched_at_age: Option<serde::de::IgnoredAny>,
 }
 
 impl From<PlaceRead> for ScopePlace {
     fn from(read: PlaceRead) -> ScopePlace {
-        let PlaceRead {
-            realm,
-            kind,
-            id,
-            league,
-            ..
-        } = read;
         ScopePlace {
-            realm,
-            kind,
-            id,
-            league: match kind {
-                PlaceKind::Stash => league,
-                PlaceKind::Character => None,
-            },
+            realm: read.realm,
+            kind: read.kind,
+            id: read.id,
+            league: read.league.filter(|_| read.kind == PlaceKind::Stash),
         }
     }
 }
@@ -694,12 +674,14 @@ pub struct QueryInput {
 /// carries its route (C115). On the wire it is the shape's one key —
 /// `{"rows": …}`, `{"counts": …}` — with `"routes": true` beside it where
 /// every route is asked: a terminal's `--routes`.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
 pub struct View {
+    #[serde(flatten)]
     pub shape: Shape,
     /// Every count's route. Unasked, an answer carries the routes a next
     /// step hangs on and no other (the module doc, "The routes an answer
     /// carries").
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub routes: bool,
 }
 
@@ -722,23 +704,6 @@ impl From<Shape> for View {
             shape,
             routes: false,
         }
-    }
-}
-
-impl Serialize for View {
-    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        #[derive(Serialize)]
-        struct Wire<'a> {
-            #[serde(flatten)]
-            shape: &'a Shape,
-            #[serde(skip_serializing_if = "std::ops::Not::not")]
-            routes: bool,
-        }
-        Wire {
-            shape: &self.shape,
-            routes: self.routes,
-        }
-        .serialize(serializer)
     }
 }
 
@@ -1196,17 +1161,15 @@ impl Asked {
     /// nothing, and what is neither is the tree's error, as a request
     /// that does not read is.
     pub fn read(value: &Json) -> Result<Asked, LanguageError> {
-        let unread = |e: serde_json::Error| {
+        let no = |why: &str| {
             LanguageError::new(
                 crate::error::ErrorKind::Tree,
-                format!("this is no request and no route an answer printed: {e}"),
+                format!("this is no request and no route an answer printed: {why}"),
             )
         };
+        let unread = |e: serde_json::Error| no(&e.to_string());
         if !value.is_object() {
-            return Err(LanguageError::new(
-                crate::error::ErrorKind::Tree,
-                "this is no request and no route an answer printed: a request is an object",
-            ));
+            return Err(no("a request is an object"));
         }
         // what is read from inside its holder is whole (K7): a part of
         // a request written beside it would be dropped unread
@@ -1226,31 +1189,19 @@ impl Asked {
             Some(request) => Ok(Asked {
                 request: serde_json::from_value(request.clone()).map_err(unread)?,
                 before: match (value.get("count"), value.get("counted_at")) {
-                    (Some(count), None) => Some(
-                        serde_json::from_value(serde_json::json!({ "count": count }))
+                    (Some(count), at) => Some(Before {
+                        count: usize::deserialize(count).map_err(unread)?,
+                        counted_at: Option::deserialize(at.unwrap_or(&Json::Null))
                             .map_err(unread)?,
-                    ),
-                    (Some(count), Some(counted_at)) => Some(
-                        serde_json::from_value(serde_json::json!({
-                            "count": count,
-                            "counted_at": counted_at,
-                        }))
-                        .map_err(unread)?,
-                    ),
+                    }),
                     (None, Some(_)) => {
-                        return Err(LanguageError::new(
-                            crate::error::ErrorKind::Tree,
-                            "this is no request and no route an answer printed: a basis beside no count labels nothing",
-                        ));
+                        return Err(no("a basis beside no count labels nothing"));
                     }
                     (None, None) => None,
                 },
             }),
             None if value.get("count").is_some() || value.get("counted_at").is_some() => {
-                Err(LanguageError::new(
-                    crate::error::ErrorKind::Tree,
-                    "this is no request and no route an answer printed: a route holds its request",
-                ))
+                Err(no("a route holds its request"))
             }
             None => Ok(Asked {
                 request: serde_json::from_value(value.clone()).map_err(unread)?,
@@ -1282,8 +1233,6 @@ enum BoundView {
     Rows {
         sort: Option<(String, Order)>,
         desc: bool,
-        /// `sort: none`: the order items lie in their place, named.
-        place_order: bool,
         /// The values each row carries, by text, in order: as named, or
         /// the query's once [`BoundView::filled`] has run.
         values: Vec<(String, bind::SortKey)>,
@@ -1548,21 +1497,13 @@ impl BoundView {
                     };
                     return Err(LanguageError::new(crate::error::ErrorKind::View, message));
                 }
-                let sort_text = sort
-                    .as_ref()
-                    .filter(|(_, order)| matches!(order, Order::Value(_)))
-                    .map(|(text, _)| text.clone());
-                let mut kept = Vec::with_capacity(VALUES);
-                let mut room = VALUES - usize::from(sort_text.is_some());
-                for (text, key) in values.drain(..) {
-                    if Some(&text) == sort_text.as_ref() {
-                        kept.push((text, key));
-                    } else if room > 0 {
-                        room -= 1;
-                        kept.push((text, key));
-                    }
+                if let Some((text, Order::Value(_))) = sort.as_ref()
+                    && let Some(at) = values.iter().position(|(seen, _)| seen == text)
+                    && at >= VALUES
+                {
+                    values.swap(VALUES - 1, at);
                 }
-                *values = kept;
+                values.truncate(VALUES);
                 *values_left_out = compared
                     .iter()
                     .filter(|one| !values.iter().any(|(seen, _)| *seen == one.text))
@@ -1614,7 +1555,11 @@ impl BoundView {
             return Ok(None);
         };
         let nodes = crate::tree::nodes(&query.root);
-        let lacking = |nodes: Vec<crate::tree::Pathed>| {
+        let (Some(node), Some(forced_true), Some(forced_false)) = (
+            nodes.iter().find(|node| node.path == *path).cloned(),
+            crate::tree::forced(&query.root, path, true),
+            crate::tree::forced(&query.root, path, false),
+        ) else {
             let message = if nodes.is_empty() {
                 format!("the query has no node at `{path}`: the empty query has none")
             } else {
@@ -1622,21 +1567,14 @@ impl BoundView {
                     "the query has no node at `{path}`: a path names a term, a group of terms, or a condition inside line( … ) or linked( … ), as this query numbers them"
                 )
             };
-            LanguageError::new(crate::error::ErrorKind::NoSuchPath, message).with_readings(
-                nodes
-                    .into_iter()
-                    .map(|node| format!("{}  {}", node.path, node.text))
-                    .collect(),
-            )
-        };
-        let (Some(forced_true), Some(forced_false)) = (
-            crate::tree::forced(&query.root, path, true),
-            crate::tree::forced(&query.root, path, false),
-        ) else {
-            return Err(lacking(nodes));
-        };
-        let Some(node) = nodes.iter().find(|node| node.path == *path).cloned() else {
-            return Err(lacking(nodes));
+            return Err(
+                LanguageError::new(crate::error::ErrorKind::NoSuchPath, message).with_readings(
+                    nodes
+                        .into_iter()
+                        .map(|node| format!("{}  {}", node.path, node.text))
+                        .collect(),
+                ),
+            );
         };
         bind::bind(&forced_true)?;
         bind::bind(&forced_false)?;
@@ -1727,6 +1665,14 @@ impl Shape {
 
     fn bound(&self) -> Result<BoundView, LanguageError> {
         Ok(match self {
+            Shape::Rows(rows) if rows.desc && rows.sort.as_deref().is_some_and(is_place_order) => {
+                return Err(LanguageError::new(
+                    crate::error::ErrorKind::View,
+                    format!(
+                        "`sort` `none` stands the rows {PLACE_ORDER_WORDS}, and `desc` puts a value's largest first: name the value to sort by"
+                    ),
+                ));
+            }
             Shape::Rows(rows) => BoundView::Rows {
                 sort: match &rows.sort {
                     Some(text) if is_place_order(text) => None,
@@ -1742,18 +1688,7 @@ impl Shape {
                     },
                     None => None,
                 },
-                desc: match rows.sort.as_deref().is_some_and(is_place_order) && rows.desc {
-                    true => {
-                        return Err(LanguageError::new(
-                            crate::error::ErrorKind::View,
-                            format!(
-                                "`sort` `none` stands the rows {PLACE_ORDER_WORDS}, and `desc` puts a value's largest first: name the value to sort by"
-                            ),
-                        ));
-                    }
-                    false => rows.desc,
-                },
-                place_order: rows.sort.as_deref().is_some_and(is_place_order),
+                desc: rows.desc,
                 values: bound_values(&rows.values)?,
                 named: ViewNamed {
                     values: !rows.values.is_empty(),
@@ -1859,7 +1794,7 @@ impl TradeOut {
     /// scope or the realm of the item `show` holds: the search that ran,
     /// never a form's unsent edits (C195).
     pub fn of(t: Translation, realm: &Realm) -> TradeOut {
-        let link = Link::of(&t, realm);
+        let link = Link::asked(&t.asked, &t.remainder, realm.as_str());
         TradeOut {
             source: t.source,
             fidelity: t.fidelity,
@@ -1903,10 +1838,6 @@ pub const LINK_RUNS_THERE: &str =
 pub const LINK_NO_STATUS: &str = "the search names no status, and the site fills what a search leaves unsaid with its own, its status among them";
 
 impl Link {
-    fn of(t: &Translation, realm: &Realm) -> Link {
-        Link::asked(&t.asked, &t.remainder, realm.as_str())
-    }
-
     /// The link a decoded site search makes in `realm` (C195), with what
     /// beside its query the site cannot be asked and its notes, the
     /// clauses not run here being `remainder` (a translation's): what an
@@ -3404,14 +3335,10 @@ fn prepare(corpus: &Corpus, request: &Request) -> Result<Prepared, SearchError> 
         ));
     }
     // in the corpus's realm, which a request that names none is answered in
-    let Asking {
-        query,
-        set_aside,
-        translation,
-    } = request.asked(Some(&corpus.realm))?;
-    let view = request.view.shape.bound()?.filled(&query.root)?;
-    let explained = view.of(&query)?;
-    let typed = set_aside.as_ref().unwrap_or(&query).text();
+    let asking = request.asked(Some(&corpus.realm))?;
+    let view = request.view.shape.bound()?.filled(&asking.query.root)?;
+    let explained = view.of(&asking.query)?;
+    let typed = asking.set_aside.as_ref().unwrap_or(&asking.query).text();
     let resolved = Scope {
         // the words the request named the account by, else its id (#479):
         // a door that selected this store judged the request's words and
@@ -3468,11 +3395,7 @@ fn prepare(corpus: &Corpus, request: &Request) -> Result<Prepared, SearchError> 
         None => 0,
     };
     Ok(Prepared {
-        asking: Asking {
-            query,
-            set_aside,
-            translation,
-        },
+        asking,
         view,
         explained,
         typed,
@@ -3491,6 +3414,7 @@ fn prepare(corpus: &Corpus, request: &Request) -> Result<Prepared, SearchError> 
 fn placed(corpus: &Corpus, request: &Request) -> Result<Vec<ScopePlace>, SearchError> {
     let asked = request.realm()?;
     let mut out: Vec<ScopePlace> = Vec::with_capacity(request.scope.places.len());
+    let mut seen = HashSet::new();
     for place in &request.scope.places {
         if let Some(fault) = place.fault(asked.as_ref()) {
             return Err(LanguageError::new(crate::error::ErrorKind::Tree, fault).into());
@@ -3522,16 +3446,10 @@ fn placed(corpus: &Corpus, request: &Request) -> Result<Vec<ScopePlace>, SearchE
             realm,
             ..place.clone()
         };
-        out.push(place);
+        if seen.insert(place.clone()) {
+            out.push(place);
+        }
     }
-    // each once, the first kept
-    let first: Vec<bool> = {
-        let mut seen: HashSet<&ScopePlace, Fx> =
-            HashSet::with_capacity_and_hasher(out.len(), Fx::default());
-        out.iter().map(|place| seen.insert(place)).collect()
-    };
-    let mut first = first.into_iter();
-    out.retain(|_| first.next().unwrap_or(false));
     Ok(out)
 }
 
@@ -3837,9 +3755,10 @@ fn matched_on(
         }
     });
     let left_out = total.matched.saturating_sub(after + rows.len());
+    // the order as a request names it, where one was named
+    let sort_word = sort.map_or(PLACE_ORDER, |(text, _)| text.as_str());
     let view = match &view {
         BoundView::Rows {
-            place_order,
             named,
             values_left_out,
             values_from_query,
@@ -3871,10 +3790,7 @@ fn matched_on(
                     view: View {
                         shape: Shape::Rows(Rows {
                             limit: Some(limit),
-                            sort: match *place_order {
-                                true => Some(PLACE_ORDER.to_string()),
-                                false => sort.map(|(text, _)| text.clone()),
-                            },
+                            sort: named.sort.then(|| sort_word.to_string()),
                             desc: named.sort && desc,
                             // the values named, without the sort that joined
                             // them: it joins them again
@@ -3895,10 +3811,7 @@ fn matched_on(
                 };
                 Next { request }
             }),
-            sort: match *place_order {
-                true => Some(PLACE_ORDER.to_string()),
-                false => sort.map(|(text, _)| text.clone()),
-            },
+            sort: named.sort.then(|| sort_word.to_string()),
             desc,
             values: values.iter().map(|(text, _)| text.clone()).collect(),
             values_from_query: *values_from_query,
