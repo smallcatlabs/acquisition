@@ -16,8 +16,8 @@
 //! - **A segment** ([`Segment`]) is frozen tables of distinct values:
 //!   strings, a table to each role (`WORD`, `HEADER`, …), so a term reads only the
 //!   strings of the role it asks; whole lines ([`LineRec`], their rows
-//!   and numbers beside them); whole properties ([`PropRec`], their
-//!   pieces beside them); the small lists ([`Lists`]: flags, a body's
+//!   and numbers beside them); whole properties ([`PropRec`]);
+//!   the small lists ([`Lists`]: flags, a body's
 //!   texts, sockets, unread, a property's values, a line's flags); the
 //!   sockets ([`SocketRec`]); and the classes, categories and unread
 //!   reasons, whole. Nothing in a segment changes once it is made.
@@ -56,7 +56,7 @@ use std::sync::Arc;
 
 use crate::category::Category;
 use crate::class::Classed;
-use crate::derive::{Cell, Facts, Item, Line, Part, Piece, Property, Row, Socket, Unread};
+use crate::derive::{Cell, Facts, Item, Line, Part, Property, Row, Socket, Unread};
 use crate::kept::Kept;
 use crate::price::{Column, Joined, PriceOf, Priced, Sited};
 
@@ -77,8 +77,8 @@ pub(crate) const WORD: usize = 0;
 pub(crate) const HEADER: usize = 1;
 /// A line's template, and each row's of a mod over several rows.
 pub(crate) const TEMPLATE: usize = 2;
-/// What a player reads: a line's text, a property's name, values, text
-/// and pieces, the item level's row, the requirements' row.
+/// What a player reads: a line's text, a property's name, values and
+/// text, the item level's row, the requirements' row.
 pub(crate) const SHOWN: usize = 3;
 /// What no term reads as shown: a note, the raw note, the help line, a
 /// body's texts, an icon, an age.
@@ -439,7 +439,7 @@ pub(crate) struct RowRec {
     pub(crate) first: Option<u32>,
 }
 
-/// A whole property (`derive::Property`), its pieces among the segment's.
+/// A whole property (`derive::Property`).
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct PropRec {
     pub(crate) array: Str<WORD>,
@@ -447,15 +447,7 @@ pub(crate) struct PropRec {
     /// Of [`Str`]s of [`SHOWN`]; none where it has none.
     pub(crate) values: Option<ListN>,
     pub(crate) text: Str<SHOWN>,
-    pub(crate) pieces: Span,
     pub(crate) divided: bool,
-}
-
-/// One piece of a property's row (`derive::Piece`).
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct PieceRec {
-    pub(crate) text: Str<SHOWN>,
-    pub(crate) value: Option<u32>,
 }
 
 /// One socket (`derive::Socket`).
@@ -491,7 +483,6 @@ pub(crate) struct Segment {
     /// The numbers of the segment's lines and rows.
     pub(crate) numbers: Box<[Option<f64>]>,
     pub(crate) properties: Box<[PropRec]>,
-    pub(crate) pieces: Box<[PieceRec]>,
     pub(crate) lists: Lists,
     pub(crate) sockets: Box<[SocketRec]>,
     pub(crate) classes: Box<[Classed]>,
@@ -527,12 +518,6 @@ impl Segment {
         &self.rows[span.range()]
     }
 
-    /// A property's pieces.
-    #[inline]
-    pub(crate) fn pieces(&self, span: Span) -> &[PieceRec] {
-        &self.pieces[span.range()]
-    }
-
     /// Each table's bytes, from its length, by name (the corpus layout's
     /// decision 9): what its values hold, not what the allocator gave
     /// them.
@@ -560,8 +545,7 @@ impl Segment {
             ),
             (
                 "properties",
-                size(self.properties.len(), std::mem::size_of::<PropRec>())
-                    + size(self.pieces.len(), std::mem::size_of::<PieceRec>()),
+                size(self.properties.len(), std::mem::size_of::<PropRec>()),
             ),
             ("lists", self.lists.bytes()),
             (
@@ -1443,7 +1427,6 @@ struct Building {
     rows: Grow<RowRec>,
     numbers: Grow<Option<f64>>,
     properties: Grow<PropRec>,
-    pieces: Grow<PieceRec>,
     lists: Runs<u32>,
     sockets: Grow<SocketRec>,
     classes: Grow<Classed>,
@@ -1483,7 +1466,6 @@ impl Building {
             rows: self.rows.freeze(),
             numbers: self.numbers.freeze(),
             properties: self.properties.freeze(),
-            pieces: self.pieces.freeze(),
             lists: Lists {
                 words: words.into_boxed_slice(),
                 ends,
@@ -1528,7 +1510,6 @@ pub(crate) trait Local {
     fn row(&self, at: usize) -> &RowRec;
     fn number(&self, at: usize) -> Option<f64>;
     fn property(&self, at: usize) -> &PropRec;
-    fn piece(&self, at: usize) -> &PieceRec;
     fn list(&self, at: usize) -> &[u32];
     fn socket(&self, at: usize) -> &SocketRec;
     fn class(&self, at: usize) -> &Classed;
@@ -1554,9 +1535,6 @@ impl Local for Segment {
     }
     fn property(&self, at: usize) -> &PropRec {
         &self.properties[at]
-    }
-    fn piece(&self, at: usize) -> &PieceRec {
-        &self.pieces[at]
     }
     fn list(&self, at: usize) -> &[u32] {
         self.lists.get(at)
@@ -1594,9 +1572,6 @@ impl Local for Building {
     }
     fn property(&self, at: usize) -> &PropRec {
         self.properties.get(at)
-    }
-    fn piece(&self, at: usize) -> &PieceRec {
-        self.pieces.get(at)
     }
     fn list(&self, at: usize) -> &[u32] {
         self.lists.get(at)
@@ -1651,20 +1626,15 @@ fn line_words(local: &dyn Local, rec: &LineRec, out: &mut Vec<u32>) {
     }
 }
 
-/// A property's words, as [`line_words`] is a line's.
-fn property_words(local: &dyn Local, rec: &PropRec, out: &mut Vec<u32>) {
-    out.extend([
+/// A property's words, as [`line_words`] are a line's.
+fn property_words(rec: &PropRec) -> [u32; 5] {
+    [
         word(rec.array),
         word(rec.name),
         word_of(rec.values),
         word(rec.text),
         u32::from(rec.divided),
-        rec.pieces.len,
-    ]);
-    for at in rec.pieces.range() {
-        let piece = local.piece(at);
-        out.extend([word(piece.text), piece.value.map_or(0, |v| v + 1)]);
-    }
+    ]
 }
 
 /// Words being read back, as [`line_words`] or [`property_words`] wrote
@@ -1845,11 +1815,10 @@ impl Making {
                 .insert(hash_of(&words), starts.lines + at as u32);
         }
         for at in 0..seg.properties.len() {
-            words.clear();
-            property_words(seg, &seg.properties[at], &mut words);
+            let hash = hash_of(property_words(&seg.properties[at]));
             self.index
                 .properties
-                .insert(hash_of(&words), starts.properties + at as u32);
+                .insert(hash, starts.properties + at as u32);
         }
         for at in 0..seg.lists.len() {
             self.index
@@ -2056,68 +2025,34 @@ impl Making {
 
     /// The number of the property, entered where it is not.
     fn property(&mut self, property: &Property) -> PropN {
-        let array = self.string::<WORD>(&property.array);
-        let name = self.string::<SHOWN>(&property.name);
-        let values = self.strings::<SHOWN>(property.values.iter().map(String::as_str));
-        let text = self.string::<SHOWN>(&property.text);
-        let pieces: Vec<PieceRec> = property
-            .pieces
-            .iter()
-            .map(|piece| PieceRec {
-                text: self.string::<SHOWN>(&piece.text),
-                value: piece.value.map(|v| v as u32),
-            })
-            .collect();
-        let mut words = std::mem::take(&mut self.words);
-        words.clear();
-        words.extend([
-            word(array),
-            word(name),
-            word_of(values),
-            word(text),
-            u32::from(property.divided),
-            pieces.len() as u32,
-        ]);
-        for piece in &pieces {
-            words.extend([word(piece.text), piece.value.map_or(0, |v| v + 1)]);
-        }
-        let n = self.property_of_words(&words);
-        self.words = words;
-        n
+        let rec = PropRec {
+            array: self.string(&property.array),
+            name: self.string(&property.name),
+            values: self.strings::<SHOWN>(property.values.iter().map(String::as_str)),
+            text: self.string(&property.text),
+            divided: property.divided,
+        };
+        self.property_of_words(&property_words(&rec))
     }
 
     /// The number of the property whose words ([`property_words`]) are
     /// `words`, entered where it is not, as [`Making::line_of_words`].
     fn property_of_words(&mut self, words: &[u32]) -> PropN {
         let hash = hash_of(words);
-        let mut held = std::mem::take(&mut self.held);
         let found = self.index.properties.find(hash, |n| {
             let (local, at) = self.local(n, |s| s.properties);
-            held.clear();
-            property_words(local, local.property(at), &mut held);
-            held == words
+            property_words(local.property(at)) == *words
         });
-        self.held = held;
         if let Some(n) = found {
             return PropN::of(n);
         }
-        let mut read = Words { words, at: 0 };
-        let [array, name, values, text, divided, len] = read.next_n();
-        let start = self.new.pieces.len as u32;
-        for _ in 0..len {
-            let [text, value] = read.next_n();
-            self.new.pieces.push(PieceRec {
-                text: Str::of(text.saturating_sub(1)),
-                value: value.checked_sub(1),
-            });
-        }
+        let [array, name, values, text, divided] = Words { words, at: 0 }.next_n();
         let n = self.starts.properties + self.new.properties.len as u32;
         self.new.properties.push(PropRec {
             array: Str::of(array.saturating_sub(1)),
             name: Str::of(name.saturating_sub(1)),
             values: number(values),
             text: Str::of(text.saturating_sub(1)),
-            pieces: Span { start, len },
             divided: divided != 0,
         });
         self.index.properties.insert(hash, n);
@@ -2646,7 +2581,7 @@ pub(crate) fn line(tables: &Tables, n: LineN) -> Line {
 
 /// The property a number names, whole.
 pub(crate) fn property(tables: &Tables, n: PropN) -> Property {
-    let (seg, rec) = tables.property(n);
+    let (_, rec) = tables.property(n);
     Property {
         array: tables.str(rec.array).to_string(),
         name: tables.str(rec.name).to_string(),
@@ -2655,14 +2590,6 @@ pub(crate) fn property(tables: &Tables, n: PropN) -> Property {
             .map(str::to_string)
             .collect(),
         text: tables.str(rec.text).to_string(),
-        pieces: seg
-            .pieces(rec.pieces)
-            .iter()
-            .map(|piece| Piece {
-                text: tables.str(piece.text).to_string(),
-                value: piece.value.map(|v| v as usize),
-            })
-            .collect(),
         divided: rec.divided,
     }
 }
@@ -2712,7 +2639,7 @@ mod tests {
     use crate::price::{Column, Joined, Priced, Sited, TabPublic};
 
     /// An item of every kind of value a segment holds: strings of each
-    /// role, lines over rows, properties with pieces and values,
+    /// role, lines over rows, properties with values,
     /// requirements, sockets, flags, an unread reason, a class holding
     /// strings and one, and a category; its description `descr`.
     fn kept(id: &str, descr: &str) -> Kept {

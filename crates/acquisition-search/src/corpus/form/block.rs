@@ -370,10 +370,6 @@ fn property_slots(
     walk.take(Slot::List(ListKind::Shown))?;
     walk.take(Slot::Str(SHOWN))?;
     walk.take(Slot::Bool)?;
-    for _ in 0..walk.count(2)? {
-        walk.take(Slot::Str(SHOWN))?;
-        walk.take(Slot::Raw)?;
-    }
     walk.done()
 }
 
@@ -569,8 +565,7 @@ impl Gather<'_, '_> {
         }
         let values = self.values;
         let (local, place) = values.value(at, &|s| s.properties);
-        let mut held = Vec::new();
-        property_words(local, local.property(place), &mut held);
+        let held = property_words(local.property(place));
         let mut words = Vec::with_capacity(held.len());
         let walked = property_slots(&held, &mut words, &mut |slot, w| {
             Some(match slot {

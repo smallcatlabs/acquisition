@@ -594,7 +594,7 @@ pub(crate) mod tests {
     use crate::category::Category;
     use crate::class::{ClassGap, Classed};
     use crate::defences::PercentileGap;
-    use crate::derive::{Cell, Facts, Item, Line, Part, Piece, Property, Row, Socket, Unread};
+    use crate::derive::{Cell, Facts, Item, Line, Part, Property, Row, Socket, Unread};
     use crate::price::{PriceGap, SiteGap};
     use crate::totals::TotalGap;
 
@@ -851,16 +851,6 @@ pub(crate) mod tests {
                 name: "Quality".into(),
                 values: vec!["+20%".into()],
                 text: "Quality: +20%".into(),
-                pieces: vec![
-                    Piece {
-                        text: "Quality: ".into(),
-                        value: None,
-                    },
-                    Piece {
-                        text: "+20%".into(),
-                        value: Some(0),
-                    },
-                ],
                 divided: true,
             }],
             requirements: Vec::new(),

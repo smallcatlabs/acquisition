@@ -96,7 +96,7 @@
 //! - **The item level** is a field, `ilvl`, and a displayed string, `Item
 //!   Level: 84`, where the item has one (the owner); a corpse's, whose
 //!   frame is `Necropolis`, is `Monster Level: 84`, as the trade site
-//!   words it (`item_level_row`).
+//!   words it.
 //! - **A whole-number field is held to ten whole digits** — `ilvl`,
 //!   `stack` and `reqlevel`, as every number the deriver reads is
 //!   (`exact::reads`): a wider one is unread under its field, as one that
@@ -224,7 +224,7 @@ pub struct Item {
     /// GGG's `ilvl`; its 0 is absent.
     pub ilvl: Option<i64>,
     /// The row it is displayed as: `Item Level: 84`, a corpse's
-    /// `Monster Level: 84` (`item_level_row`).
+    /// `Monster Level: 84`.
     pub item_level: Option<String>,
     /// GGG's `stackSize`.
     pub stack: Option<i64>,
@@ -316,86 +316,13 @@ pub struct Property {
     pub array: String,
     pub name: String,
     pub values: Vec<String>,
-    /// The string the player sees: its [`Property::pieces`] joined.
+    /// The string the player sees.
     pub text: String,
-    /// The string the player sees in its pieces, in order: made by the
-    /// one function that composes it, so the text is these joined by
-    /// construction. Not a key of the document: the text is.
-    #[serde(skip)]
-    pub pieces: Vec<Piece>,
     /// A divider of its array (`displayMode` 4, which displays nothing)
     /// stands before it, after a property that displays: where GGG's
     /// panel draws a rule. Not a key of the document.
     #[serde(skip)]
     pub divided: bool,
-}
-
-/// One piece of a displayed row's words: its text, and where the text is
-/// one of a property's values, which (from 0).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Piece {
-    pub text: String,
-    pub value: Option<usize>,
-}
-
-impl Piece {
-    fn words(text: impl Into<String>) -> Piece {
-        Piece {
-            text: text.into(),
-            value: None,
-        }
-    }
-}
-
-/// Pieces joined: the row's string.
-fn joined(pieces: &[Piece]) -> String {
-    pieces.iter().map(|p| p.text.as_str()).collect()
-}
-
-/// The item level's row, `Item Level: 84`, in its pieces: the words, then
-/// the number as its one value. The one maker of [`Item::item_level`]. A
-/// corpse's, whose frame is `Necropolis`, is `Monster Level: 84`, as the
-/// trade site words it by the frame (#422): what its card draws, `show`
-/// prints and a phrase is tested against, one row.
-fn item_level_row(ilvl: i64, frame: Option<&str>) -> Vec<Piece> {
-    let words = if frame.is_some_and(|f| f.eq_ignore_ascii_case("necropolis")) {
-        "Monster Level: "
-    } else {
-        "Item Level: "
-    };
-    vec![
-        Piece::words(words),
-        Piece {
-            text: ilvl.to_string(),
-            value: Some(0),
-        },
-    ]
-}
-
-/// The monster level's row, `Monster Level: 83`, in its pieces, as
-/// [`item_level_row`] makes the item level's: the one maker of
-/// [`Item::monster_level`].
-fn monster_level_row(level: i64) -> Vec<Piece> {
-    vec![
-        Piece::words("Monster Level: "),
-        Piece {
-            text: level.to_string(),
-            value: Some(0),
-        },
-    ]
-}
-
-/// The requirements' row, `Requires Level 67, 159 Str`, in its pieces:
-/// the one maker of [`Item::requires`].
-fn requires_row(requirements: &[Property]) -> Vec<Piece> {
-    let mut row = vec![Piece::words("Requires ")];
-    for (at, requirement) in requirements.iter().enumerate() {
-        if at > 0 {
-            row.push(Piece::words(", "));
-        }
-        row.extend(requirement.pieces.iter().cloned());
-    }
-    row
 }
 
 /// One displayed occurrence of a line (C90, C92).
@@ -678,13 +605,22 @@ pub fn derive(facts: Facts, body: &str) -> Item {
     item.icon = item.text(&body, "icon");
     // GGG's 0 is an item the game shows no level for: known absence
     item.ilvl = item.number(&body, "ilvl").filter(|ilvl| *ilvl != 0);
-    item.item_level = item
-        .ilvl
-        .map(|ilvl| joined(&item_level_row(ilvl, item.frame.as_deref())));
+    // a corpse's row is worded as the trade site words it by the frame
+    // (#422)
+    let corpse = item
+        .frame
+        .as_deref()
+        .is_some_and(|f| f.eq_ignore_ascii_case("necropolis"));
+    let level = if corpse {
+        "Monster Level"
+    } else {
+        "Item Level"
+    };
+    item.item_level = item.ilvl.map(|ilvl| format!("{level}: {ilvl}"));
     item.monster_level = item
         .int(&body, "monsterLevel")
         .filter(|level| *level != 0)
-        .map(|level| joined(&monster_level_row(level)));
+        .map(|level| format!("Monster Level: {level}"));
     item.unidentified_tier = item.int(&body, "unidentifiedTier");
     item.stack = item.number(&body, "stackSize");
     item.cell = match (item.int(&body, "x"), item.int(&body, "y")) {
@@ -698,7 +634,8 @@ pub fn derive(facts: Facts, body: &str) -> Item {
     }
     item.read_properties(&body, "requirements", "requirements");
     if !item.requirements.is_empty() {
-        item.requires = Some(joined(&requires_row(&item.requirements)));
+        let rows: Vec<&str> = item.requirements.iter().map(|r| r.text.as_str()).collect();
+        item.requires = Some(format!("Requires {}", rows.join(", ")));
     }
     // one status: the number stands only while nothing under `reqlevel`
     // is unread — an unread element may be a second `Level` row
@@ -1445,35 +1382,14 @@ fn property(array: &str, element: &Value) -> Result<Option<Property>, String> {
         }
         Some(other) => return Err(format!("`values` is {}, not an array", json_kind(other))),
     }
-    // the values, `, ` between them, each its own piece
-    let listed = || {
-        let mut pieces = Vec::new();
-        for (i, value) in values.iter().enumerate() {
-            if i > 0 {
-                pieces.push(Piece::words(", "));
-            }
-            pieces.push(Piece {
-                text: value.clone(),
-                value: Some(i),
-            });
-        }
-        pieces
-    };
-    let named = |pieces: Vec<Piece>, between: &str, name_first: bool| {
-        let name = [Piece::words(name.clone())];
-        let between = [Piece::words(between)];
-        match name_first {
-            true => [&name[..], &between[..], &pieces[..]].concat(),
-            false => [&pieces[..], &between[..], &name[..]].concat(),
-        }
-    };
-    let pieces = match p.get("displayMode").and_then(Value::as_i64) {
+    let listed = values.join(", ");
+    let text = match p.get("displayMode").and_then(Value::as_i64) {
         // name: values — a requirement takes no colon
-        Some(0 | 2) if name.is_empty() || values.is_empty() => named(listed(), "", true),
-        Some(0 | 2) if array == "requirements" => named(listed(), " ", true),
-        Some(0 | 2) => named(listed(), ": ", true),
-        Some(1) if name.is_empty() => listed(),
-        Some(1) => named(listed(), " ", false),
+        Some(0 | 2) if name.is_empty() || values.is_empty() => format!("{name}{listed}"),
+        Some(0 | 2) if array == "requirements" => format!("{name} {listed}"),
+        Some(0 | 2) => format!("{name}: {listed}"),
+        Some(1) if name.is_empty() => listed,
+        Some(1) => format!("{listed} {name}"),
         Some(3) => {
             for (i, value) in values.iter().enumerate() {
                 // a heist trinket's `Any Heist member can equip this item.`
@@ -1486,8 +1402,6 @@ fn property(array: &str, element: &Value) -> Result<Option<Property>, String> {
         }
         _ => return Err("a `displayMode` this deriver does not render".to_string()),
     };
-    let pieces: Vec<Piece> = pieces.into_iter().filter(|p| !p.text.is_empty()).collect();
-    let text = joined(&pieces);
     if text.is_empty() {
         return Ok(None);
     }
@@ -1496,43 +1410,34 @@ fn property(array: &str, element: &Value) -> Result<Option<Property>, String> {
         name,
         values,
         text,
-        pieces,
         divided: false,
     }))
 }
 
 /// A name whose `{0}`, `{1}` … stand where its values display
-/// (`displayMode` 3), in its pieces: each `{i}` a value has is that
-/// value's piece, every occurrence of it; any other brace is the name's.
-fn placed(name: &str, values: &[String]) -> Vec<Piece> {
-    let mut pieces = Vec::new();
-    let mut words = String::new();
+/// (`displayMode` 3): each `{i}` a value has is that value, every
+/// occurrence of it; any other brace is the name's.
+fn placed(name: &str, values: &[String]) -> String {
+    let mut text = String::new();
     let mut rest = name;
     while let Some(open) = rest.find('{') {
         let after = &rest[open + 1..];
         let slot = after
             .find('}')
-            .and_then(|close| Some((close, after[..close].parse::<usize>().ok()?)))
-            .filter(|(_, i)| *i < values.len());
+            .and_then(|close| Some((close, values.get(after[..close].parse::<usize>().ok()?)?)));
         match slot {
-            Some((close, i)) => {
-                words.push_str(&rest[..open]);
-                pieces.push(Piece::words(std::mem::take(&mut words)));
-                pieces.push(Piece {
-                    text: values[i].clone(),
-                    value: Some(i),
-                });
+            Some((close, value)) => {
+                text.push_str(&rest[..open]);
+                text.push_str(value);
                 rest = &after[close + 1..];
             }
             None => {
-                words.push_str(&rest[..=open]);
+                text.push_str(&rest[..=open]);
                 rest = after;
             }
         }
     }
-    words.push_str(rest);
-    pieces.push(Piece::words(words));
-    pieces
+    text + rest
 }
 
 /// A displayed string as the player sees it (C90; the module
