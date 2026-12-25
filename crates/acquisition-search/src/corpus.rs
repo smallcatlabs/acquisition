@@ -10,83 +10,51 @@
 //!   store: the revision, the locations and every row describe one
 //!   state, and no body outlives the item derived from it.
 //! - **A location's items are derived once, by whichever reader first
-//!   lacks them** (C98, `kept.rs`). A live load asks the store for each
-//!   live location with the digest of its rows
-//!   (`Store::read_corpus_located`), finds what an earlier reader kept
-//!   of each under a key that states everything it was derived from
-//!   (`kept::key`), and is handed the rows of the locations that missed
-//!   and of no other; what it derives of those it keeps beside the
-//!   facts once the read has ended, and reads back from the bytes it
-//!   kept, so the first load and the next hold what the same bytes say.
-//!   Kept: each item as `derive` gives it, its class, its category and
-//!   its raw note, a location's items in the order they lie in. Never
-//!   kept, and made at every load from the header read then: its place,
-//!   the reason an unreadable tab type adds, the socketed names, the
-//!   order of locations, the ranges, the ids, the pages, the coverage,
-//!   what left, and every price. The removed are derived at
-//!   every load that asks for them. No answer is kept anywhere (C48).
-//! - **The basis** names what an answer was computed from: the store,
-//!   the account, the build, the facts revision, the derivation's
-//!   version ([`DERIVATION`]) and each table's; `Basis::parts` is the
-//!   one list of them the text reads. The build is a digest of the
-//!   sources an answer is computed by (`build.rs`; B1,
-//!   `search/LEDGER.md`), so that two builds never label different
-//!   answers with one basis, as every evaluator fix did while the
-//!   versions were all that named one. The store is named by twelve hex
-//!   digits of the SHA-256 of its file's canonical path, as C83 names a
-//!   world (the owner's choice): no path in an answer, no migration, and
-//!   two files of one account are two stores. A file moved is another store, which
-//!   costs a reload; a file deleted and refetched at one path is told by
-//!   when its highest response was recorded (the store's `corpus.rs`).
-//!   Stores that are no file — a test's, in memory — share one name. The
-//!   intent file's revision joins it with the price (`price.rs`), with the
-//!   currency table's and the note parser's versions the listing state was
-//!   resolved under. [`Corpus::is_current`] is C98's check before every
-//!   answer: a consumer that holds a corpus across asks compares, and
-//!   makes the next from it when it differs ([`Corpus::advance`]); an
-//!   answer already given stays what its basis says it was. [`Holder`] is
-//!   that consumer, one shape for every resident frontend.
-//! - **Each item's price is the listing state's** (`price.rs`, C81, C100):
-//!   after the one read, the store's pricing frame of each (realm, league)
-//!   the scope's locations name — the pricing read but its items — and
-//!   each item asked of the first frame that would list it, by its place
-//!   and the raw note the read handed over beside its body, which the
-//!   corpus keeps beside the item and no answer prints. Those frames are
-//!   reads of their own, so the facts revision and the intent revision are
-//!   read again after them and the whole corpus is read again where either
-//!   moved — three times, then an error — so no answer is labelled with a
-//!   basis its prices were not read at. A search reads an item's row
-//!   once, for what the corpus holds of it, and never again for its
-//!   price: a row whose other columns the pricing read decodes and cannot
-//!   (a `stack_size` that is no integer, which no ingest writes) refuses
-//!   `acq price`, and no search, which does not read them.
-//! - **Each item is classed as it is derived** (`class.rs`), and its
-//!   category computed from that class beside it (`category.rs`): the
-//!   tables are checked before the read, so a build whose table does not
-//!   load answers nothing rather than an unclassed corpus; the totals
-//!   table is checked with it, so a total is never asked of a corpus over a table that
-//!   does not load.
+//!   lacks them** (C98, `kept.rs`), and kept beside the facts under a key
+//!   that states everything they were derived from. Kept: each item as
+//!   `derive` gives it, its class, its category and its raw note, a
+//!   location's items in the order they lie in. Never kept, and made at
+//!   every load from the header read then: its place, the reason an
+//!   unreadable tab type adds, the socketed names, the order of
+//!   locations, the ranges, the ids, the pages, the coverage, what left,
+//!   and every price. The removed are derived at every load that asks for
+//!   them. No answer is kept anywhere (C48).
+//! - **The basis** ([`Basis`]) names what an answer was computed from. The
+//!   store is named by twelve hex digits of the SHA-256 of its file's
+//!   canonical path, as C83 names a world: no path in an answer, no
+//!   migration, and two files of one account are two stores. A file moved
+//!   is another store, which costs a reload; a file deleted and refetched
+//!   at one path is told by when its highest response was recorded (the
+//!   store's `corpus.rs`). Stores that are no file — a test's, in memory —
+//!   share one name.
+//! - **Each item's price is the listing state's** (`price.rs`, C81, C100).
+//!   The pricing frames are reads of their own, so the facts revision and
+//!   the intent revision are read again after them and the whole corpus is
+//!   read again where either moved ([`reread`]): no answer is labelled
+//!   with a basis its prices were not read at. A search reads an item's
+//!   row once, and never again for its price: a row whose other columns
+//!   the pricing read decodes and cannot (a `stack_size` that is no
+//!   integer, which no ingest writes) refuses `acq price`, and no search,
+//!   which does not read them.
+//! - **Every reference table is checked before the read**: a build whose
+//!   table does not load answers nothing rather than an unclassed corpus.
 //! - **Place is the store's** (C103): the league as the read joined it, the
 //!   location by its full coordinate (C54), its name, its parent's and
 //!   its tab's `type` (V10: `tab.type`, verbatim, a substash's own or its
 //!   tab's) and when the location was last fetched (C118: a character's
-//!   item has its character's) from the header. An item whose location the header does not
-//!   list cannot occur — the read hands over live items at live
-//!   locations, and under `all` the retired locations with the removed
-//!   items — and would carry its ids and no names. A folder's name is no
-//!   part of an item's place. A stash item has no character and a
+//!   item has its character's), each from the header. A folder's name is
+//!   no part of an item's place. A stash item has no character and a
 //!   character's no tab: known absence.
-//! - **Membership is the read's** (C108):
-//!   a corpus holds the live items, or all of them, a removed one at the
-//!   place it was last seen with when it left (`Facts::removed_at`) and a
-//!   price that is lacked (`price.rs`), while `note:` still reads its
-//!   body — or the removed alone, which are
+//! - **Membership is the read's** (C108): a corpus holds the live items, or
+//!   all of them, a removed one at the place it was last seen with when it
+//!   left (`Facts::removed_at`) and a price that is lacked (`price.rs`),
+//!   while `note:` still reads its body — or the removed alone, which are
 //!   the removed of the store's read of all: the live rows of that read
 //!   are counted and passed over, never derived. Coverage and the listing
 //!   states are the live locations' whichever it holds, and the scope's
-//!   items are the live ones, the removed counted beside them. Under `live` the corpus
-//!   keeps the ids the read left out, each with when it left, for an
-//!   `id:` term that matches nothing (`answer.rs`).
+//!   items are the live ones, the removed counted beside them. Under
+//!   `live` the corpus keeps the ids the read left out, each with when it
+//!   left, for an `id:` term that matches nothing (`answer.rs`).
 //! - **The order** is the one an answer's rows stand in where no sort
 //!   is named, at every door (`answer.rs`, "Rows"): by the items'
 //!   location, locations in the order the store's read first hands them
@@ -97,51 +65,14 @@
 //!   cell there — worn, socketed, or with no cell in its body — stands
 //!   after those with one, by id: a worn or socketed item's body names a
 //!   cell of no place it sits in. Never the store's SQL, whose order a
-//!   body's cell is not part of. A live load keeps each location's items
-//!   in the order they lie in, sorted once when they are derived, and
-//!   orders the locations alone at every load (`gather_kept`); the
-//!   reference sorts every item after its read (`as_they_lie`). So a
-//!   location's items lie together, and the corpus keeps a table of its
-//!   locations by number (`Table`), each with its range of them and a
-//!   tab with its pages: a scope that names places
-//!   (C204, `answer.rs`) reads those ranges alone, in this order, and its
-//!   coverage is the one derivation over their live locations
-//!   (`Corpus::coverage_of`).
+//!   body's cell is not part of. So a location's items lie together, and
+//!   a scope that names places (C204, `answer.rs`) reads their ranges
+//!   alone, in this order.
 //! - **A corpus holds its items in the normal form, a location at a
-//!   time** (`form.rs`; the corpus layout's decisions 1 to 7). Each
-//!   location's items are derived, or decoded from what is kept of them,
-//!   into the structs, made into a body over the corpus's tables of
-//!   distinct values on the thread that reads them, and dropped: no load
-//!   holds the structs of more than the locations in hand. A body's items
-//!   name what they are socketed in from its own items; one whose holder
-//!   lies at another location takes its name from the whole read, on the
-//!   location's placement. Each location's header is read once into its
-//!   place (`LocationPlace`), and its placement holds that, the reason an
-//!   unreadable tab type adds, those names and its items' prices: made
-//!   once the prices are joined, and changed by nothing after. Every item
-//!   is read through the handles (`handle.rs`).
-//! - **The next corpus is made from the last** ([`Corpus::advance`], what
-//!   a [`Holder`] does when its corpus is no longer current). A live
-//!   corpus records how it made each holding, one of no items too: the
-//!   key it read it under, its header's reading (`LocationPlace`), whether
-//!   every item socketed in it was named from its own items, and what its
-//!   prices rested on — the frame that took it and what the plan's reading
-//!   of its container (`listing::Container`) is a function of — with the
-//!   intent's rows the join priced with. The next read carries a holding's body where both keys
-//!   are present and equal and its sockets were named within: its body is
-//!   the earlier corpus's own, and it is asked of neither the kept file
-//!   nor the rows. Its placement is a candidate where the header reads it
-//!   alike too, and a body carried under a header read otherwise is
-//!   placed and priced again. A candidate the same frame takes, what its
-//!   container's reading rests on alike and the intent's rows equal as
-//!   values, is carried whole, its placement
-//!   too; any other is priced again on a placement of its own, its body
-//!   untouched (`price::join_blocks`). The new bodies are made over the
-//!   earlier corpus's tables and add at most one segment to them; where
-//!   those tables hold twice what the lineage's last whole load made them
-//!   hold, the next is a whole load (decision 2). Under `all` or
-//!   `removed`, or where the store's name or account moved, the next is a
-//!   load; the reference records nothing.
+//!   time** (`form.rs`), made on the thread that reads them: no load holds
+//!   the structs of more than the locations in hand. Every item is read
+//!   through the handles (`handle.rs`). The next corpus is made from the
+//!   last ([`Corpus::advance`]).
 //! - **Coverage is stated from the header**: a folder is a row no fetch
 //!   fills and is counted apart; a location never fetched is one no item
 //!   predicate supports a claim about (invariant 6 of the surface). The
@@ -1232,9 +1163,7 @@ pub(crate) fn placed(index: &Locations<'_>, row: CorpusItem) -> (Facts, Place) {
 }
 
 /// An item's place under the header `index` is of, from the facts its
-/// row gave: made at every read, and never kept (`kept.rs`), since a
-/// listing changes it and moves no item row. Its location's part is
-/// [`LocationPlace`]'s, the one reading of the header.
+/// row gave.
 pub(crate) fn place_of(index: &Locations<'_>, row: &Facts) -> Place {
     LocationPlace::of(
         index,
@@ -1248,11 +1177,8 @@ pub(crate) fn place_of(index: &Locations<'_>, row: &Facts) -> Place {
 
 /// What the header says of one location, read once: everything of an
 /// item's [`Place`] but its container, what it is socketed in and its
-/// cell, which are the item's own. A live load makes one per location and
-/// places each of its items through it (`gather_kept`); [`place_of`]
-/// makes one per item. Two are equal where every item placed through
-/// them would be: what a holding carried from one corpus into the next
-/// must hold ([`Corpus::advance`]).
+/// cell, which are the item's own. The reference's reading of a place,
+/// which a load's ([`Table`]) is held to.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct LocationPlace {
     realm: String,
@@ -1702,9 +1628,7 @@ fn assemble(
     locations.extend((0..table.rows.len()).filter(|&n| table.rows[n].live.is_some()));
     let live_rows = || locations.iter().map(|&n| &table.rows[n].row);
     let mut gone: HashMap<&str, Left> = HashMap::new();
-    // one lookup per gone id: a store's removed items grow
-    // with its age, and a scan of every live location for
-    // each made the age a multiplier of the ask (0a)
+    // one lookup per gone id: a store's removed items grow with its age
     let live_ids: HashSet<&str> = live_rows().map(|l| l.id.as_str()).collect();
     let left = header
         .gone
@@ -1811,32 +1735,13 @@ fn assemble(
     read
 }
 
-/// The live items of the scope in the normal form (`form.rs`), each
-/// location's made from its kept block where its key stands and derived
-/// from its rows where none does (`kept.rs`): the store is asked for the
-/// rows of the locations that missed and of no other. What was derived
-/// is made a body, and the block written from that body
-/// (`form/block.rs`) is pushed onto `keep` under its key, where it has
-/// one, for the caller to keep once the facts read has ended; the next
-/// read makes the same body of it, which the tests' reference check
-/// holds it to (`common::held_to_fresh`, C98). Each location's
-/// block is decoded on the workers and made a body on the caller's thread
-/// as each is handed back (`kept::decode_each`): no load holds more
-/// blocks than the locations in hand. What is left here is the
-/// order of locations, their ranges and live items, laid in `table`, and
-/// the names of the items socketed in another location's.
-///
-/// Where `earlier` is a live corpus of this scope, store and account, a
-/// location's body is carried where it records one at the same
-/// coordinate and league, both digests are present and equal (its kept
-/// key stands, [`Table::keyed_alike`]) and every item socketed in it was named from its own items: the body
-/// is the earlier corpus's own, and it is asked of neither the kept file
-/// nor the rows. Its placement is a candidate too where the table reads
-/// its place alike in both ([`Table::places_alike`]); whether its prices
-/// stand is the join's to say, once the frames are read
-/// (`Corpus::read`). A body carried under a place read otherwise is
-/// placed and priced again. The new bodies are made over the earlier
-/// corpus's tables, and add at most one segment to them.
+/// The live items of the scope in the normal form (`form.rs`): each
+/// location's body carried from `earlier` as [`Corpus::advance`] says, or
+/// made from its kept block where its key stands, or derived from its
+/// rows, which the store is asked for only then. The block of what was
+/// derived is pushed onto `keep` under its key, where it has one, for the
+/// caller to keep once the facts read has ended. The order of locations,
+/// their ranges and live items are laid in `table`.
 #[allow(clippy::too_many_arguments)]
 fn gather_kept(
     store: &Store,
@@ -2261,12 +2166,9 @@ pub const REREADS: usize = 3;
 /// `read` made again while it fails as a moving store does
 /// (`basis_moved`), [`REREADS`] times in all, then that failure in the
 /// search's one wording ([`moved`]); any other answer, the first. A read
-/// of several parts at one basis is one `read`, so a store that moves
-/// between them is read again whole and no part is kept of the move. A
-/// `read` that itself reads through `reread` multiplies the reads where
-/// the store never settles, `REREADS` within `REREADS`: bounded, and
-/// met only under a store that moves at every read, so nothing marks or
-/// counts the depth.
+/// of several parts at one basis is one `read`, so no part is kept of a
+/// move. One `reread` within another multiplies the reads, bounded, and
+/// only under a store that moves at every read.
 pub fn reread<T>(mut read: impl FnMut() -> Result<T, SearchError>) -> Result<T, SearchError> {
     for _ in 0..REREADS {
         match read() {
@@ -2336,13 +2238,24 @@ impl Corpus {
     }
 
     /// The corpus of this one's scope over `store` and `intent` now, made
-    /// from this one: a location whose items, place and prices rest on
-    /// what they rested on here is carried, its items this corpus's own,
-    /// and nothing of it is asked of the kept file, read as rows, decoded,
-    /// placed or priced (`gather_kept`, `price::join_blocks`). What it
-    /// holds equals [`Corpus::load_of`] over the same scope: under `all`
-    /// or `removed`, or where the store's name or account is not this
-    /// basis's, it is that load.
+    /// from this one. What it holds equals [`Corpus::load_of`] over the
+    /// same scope: under `all` or `removed`, or where the store's name or
+    /// account is not this basis's, it is that load.
+    ///
+    /// A location's body is carried where this corpus made one at the same
+    /// coordinate and league, both digests are present and equal (its kept
+    /// key stands, `Table::keyed_alike`) and every item socketed in it
+    /// was named from its own items: it is this corpus's own, and is asked
+    /// of neither the kept file nor the rows. Its placement is carried too
+    /// where the table reads its place alike in both
+    /// (`Table::places_alike`) and its prices rest on what they rested
+    /// on: the same frame takes it, what its container's reading rests on
+    /// is alike and the intent's rows are equal as values
+    /// (`price::join_blocks`). Any other body carried is placed and priced
+    /// again, itself untouched. The new bodies are made over this corpus's
+    /// tables and add at most one segment to them; where those hold twice
+    /// what the lineage's last whole load made them hold, the next is a
+    /// whole load.
     pub fn advance(&self, store: &Store, intent: &Annotations) -> Result<Corpus, SearchError> {
         self.advanced(store, intent, Some(&self.realm), &mut None)
     }
@@ -2712,15 +2625,9 @@ impl Corpus {
         Ok(Reference { corpus, items })
     }
 
-    /// C98's check before every answer: whether this is the store the
-    /// corpus was read from, its facts still stand at that revision, and
-    /// the intent file at its.
-    ///
-    /// It compares the corpus's basis with the one that stands
-    /// ([`Basis::standing`]) — the store's name, made from its path; the
-    /// account the file records; the revision's one row
-    /// (`Store::revision`); the intent's revision; this build's constants
-    /// — and never reads the header a corpus is read with (#381).
+    /// C98's check before every answer: whether the basis that stands
+    /// ([`Basis::standing`]) is this corpus's. It never reads the header a
+    /// corpus is read with (#381).
     pub fn is_current(&self, store: &Store, intent: &Annotations) -> Result<bool, SearchError> {
         Ok(Basis::standing(store, intent)? == self.basis)
     }
@@ -2785,12 +2692,8 @@ impl Corpus {
         Ok(Some(shown))
     }
 
-    /// The item `id` as this corpus holds it, with its place, through
-    /// the index of ids [`Corpus::shown`] reads: none where the corpus
-    /// holds no item `id`. A reader that wants where an item lies reads
-    /// it here and is handed the corpus's own, never a clone. The index is
-    /// made at the first lookup a corpus answers, by one pass over its
-    /// items, and no lookup after it scans them.
+    /// The item `id` as this corpus holds it, with its place: none where the
+    /// corpus holds no item `id`.
     pub fn held(&self, id: &str) -> Option<ItemRef<'_>> {
         let ids = self.ids.get_or_init(|| ids_of(self.items()));
         let first = ids.partition_point(|&at| self.item(at as usize).id() < Id::Text(id));
@@ -2903,18 +2806,12 @@ impl Corpus {
 /// consumer holds the corpus and checks before every answer): `acq-mcp`
 /// and the desktop window each hold one.
 ///
-/// One slot, keyed on what [`Request::corpus`] loads by — the realm the
-/// request resolves to, a site search's URL's where the scope names none
-/// (C113), and the membership — and checked by [`Corpus::is_current`]
-/// before it is handed out, so the store and the account (the basis's
-/// digest and uuid), the facts revision and the intent's are each
-/// compared on every ask; time is never a component. Another scope loads
-/// anew and replaces; a moved basis makes the next corpus from the one
-/// held ([`Corpus::advance`]), which loads anew where the store's name or
-/// account moved, and replaces it. The slot holds one corpus; a call
-/// still answering keeps the one it was handed until it finishes, and the
-/// slot lets its own go once the next is made from it, or before a load.
-/// Nothing is kept across processes (C48, no cached search service).
+/// One slot, keyed on the realm the request resolves to, a site search's
+/// URL's where the scope names none (C113), and the membership, and
+/// checked by [`Corpus::is_current`] before it is handed out; time is
+/// never a component. A call still answering keeps the corpus it was
+/// handed until it finishes. Nothing is kept across processes (C48, no
+/// cached search service).
 ///
 /// The lock is held while the corpus is checked or loaded and released
 /// before it is answered over, so a concurrent ask waits for a load and

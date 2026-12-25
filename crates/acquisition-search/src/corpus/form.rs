@@ -3,24 +3,17 @@
 //! corpus holds of its items, each distinct value once and each item as
 //! numbers, read through the handles (`handle.rs`) and by nothing else.
 //!
-//! - **A location derives to today's structs, and the corpus holds none
-//!   of them.** A location that is derived is made as
-//!   [`Kept`](crate::kept::Kept) and its [`Item`](crate::derive::Item),
-//!   which the load makes into its body ([`Making::body`]) and drops. A
-//!   location read from the kept file is no struct at any step: its block
-//!   ([`block`]) is decoded and made into its body ([`Making::body_of`])
-//!   directly, and a block is written from a body. The reference the
-//!   tests hold a corpus to (C98) keeps the structs
+//! - **A corpus holds none of the deriver's structs.** A location that is
+//!   derived is made into its body ([`Making::body`]) and its structs
+//!   dropped; one read from the kept file is no struct at any step, its
+//!   block ([`block`]) made a body directly ([`Making::body_of`]). The
+//!   reference the tests hold a corpus to (C98) keeps the structs
 //!   (`Corpus::derived_fresh`), so a table that loses anything shows
 //!   there.
-//! - **A segment** ([`Segment`]) is frozen tables of distinct values:
-//!   strings, a table to each role (`WORD`, `HEADER`, …), so a term reads only the
-//!   strings of the role it asks; whole lines ([`LineRec`], their rows
-//!   and numbers beside them); whole properties ([`PropRec`]);
-//!   the small lists ([`Lists`]: flags, a body's
-//!   texts, sockets, unread, a property's values, a line's flags); the
-//!   sockets ([`SocketRec`]); and the classes, categories and unread
-//!   reasons, whole. Nothing in a segment changes once it is made.
+//! - **A segment** ([`Segment`]) is frozen tables of distinct values, a
+//!   string table to each role (`WORD`, `HEADER`, …), so a term reads
+//!   only the strings of the role it asks. Nothing in a segment changes
+//!   once it is made.
 //! - **A number** names a value by its place in the tables of the
 //!   segments a corpus carries, in order: segment 0's first, then the
 //!   next's. So a number means the same in every corpus that carries the
@@ -33,19 +26,13 @@
 //!   hold that no segment does. What finds a value's number (the index)
 //!   is no part of them, and no ask reads it.
 //! - **A body** ([`Body`]) is one location's items as deriving gave them
-//!   and nothing else: a fixed row an item ([`Fixed`]) of what most
-//!   items have, its container, rarity and frame a byte that places them
-//!   among the body's words; what few items have beside it, by the item
-//!   ([`Rare`]); and one run of line and property numbers, each allocated
-//!   once at its size, and never changed. An id of 64 lowercase hex digits is its 32 bytes, any
-//!   other a string's number ([`Packed`]). The next corpus carries a body
-//!   whose key stands, by pointer.
-//! - **A placement** ([`Placement`]) is what a corpus adds to a body at
-//!   a load: what the header reads of the location, the reason an unread
-//!   tab type adds, the names an item socketed in another location's
-//!   item takes, and each item's price, `public` and what the site shows
-//!   as a column of numbers into the distinct values of the location.
-//!   A reprice makes a placement and touches no body.
+//!   and nothing else: a fixed row an item ([`Fixed`]), what few items
+//!   have beside it ([`Rare`]), and one run of line and property numbers.
+//!   Never changed, and carried by pointer while its key stands.
+//! - **A placement** ([`Placement`]) is what a load adds to a body: the
+//!   names an item socketed in another location's item takes, and each
+//!   item's price, `public` and what the site shows. A reprice makes a
+//!   placement and touches no body.
 //! - **A holding** ([`Holding`]) is a body with its placement, as a
 //!   corpus holds a location that holds items, in the corpus's order.
 
@@ -86,7 +73,6 @@ pub(crate) const TEXT: usize = 4;
 /// An id that is no 64 hex digits, an item's location's id, and the id
 /// of what it is socketed in.
 pub(crate) const ID: usize = 5;
-/// How many roles there are.
 pub(crate) const ROLES: usize = 6;
 
 /// A number of one kind (the module doc): a value's place among the
@@ -1089,7 +1075,6 @@ impl Body {
         }
     }
 
-    /// The container of the item at `row`.
     #[inline]
     pub(crate) fn container(&self, tables: &Tables, row: u32) -> Option<Str<WORD>> {
         self.word(
@@ -1100,13 +1085,11 @@ impl Body {
         )
     }
 
-    /// The rarity of the item at `row`.
     #[inline]
     pub(crate) fn rarity(&self, tables: &Tables, row: u32) -> Option<Str<WORD>> {
         self.word(tables, row, self.fixed[row as usize].rarity, 1)
     }
 
-    /// The frame of the item at `row`.
     #[inline]
     pub(crate) fn frame(&self, tables: &Tables, row: u32) -> Option<Str<WORD>> {
         self.word(tables, row, self.fixed[row as usize].frame, 2)
@@ -1135,7 +1118,6 @@ impl Body {
             .map(|at| self.removed[at].1)
     }
 
-    /// The league of the item at `row`.
     #[inline]
     pub(crate) fn league(&self, row: u32) -> Option<Str<WORD>> {
         match self.leagues.binary_search_by_key(&row, |(at, _)| *at) {
@@ -2452,7 +2434,6 @@ pub(crate) fn unread<'a>(
         .filter_map(move |&w| number::<UnreadN>(w).map(|n| tables.unread(n)))
 }
 
-/// The line a number names, whole.
 pub(crate) fn line(tables: &Tables, n: LineN) -> Line {
     let (seg, rec) = tables.line(n);
     Line {
@@ -2478,7 +2459,6 @@ pub(crate) fn line(tables: &Tables, n: LineN) -> Line {
     }
 }
 
-/// The property a number names, whole.
 pub(crate) fn property(tables: &Tables, n: PropN) -> Property {
     let (_, rec) = tables.property(n);
     Property {

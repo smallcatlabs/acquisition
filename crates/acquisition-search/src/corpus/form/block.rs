@@ -18,31 +18,17 @@
 //!   lists by local number. A list carries its kind ([`ListKind`]),
 //!   which says what each of its words names, so a list the corpus holds
 //!   once may be written once for each kind it is read as.
-//! - **A string carries its hash, and so do a class, a category and an
-//!   unread reason:** the hash a corpus finds that value by (`hash_of`),
-//!   which a load trusts. It looks the hash up, compares the value on a
-//!   hit and adds it on a miss, and hashes no text and no value it reads;
-//!   a wrong hash costs a value held twice, never an item read as
-//!   another, since a hit is taken only where the values are equal. A
-//!   socket, a list, a line and a property are found by the hash of
-//!   their words once their numbers are the corpus's: a few words, the
-//!   one hash a carried value and a new one are found by.
-//! - **The body follows its values:** what its location says
-//!   ([`At`](super::At)), the words its fixed rows place, each fixed row
-//!   with its lines, properties and requirements counted (the run is
-//!   theirs in order, so a row's place in it is never written), the run,
-//!   and the removed items, the leagues apart and what few items have
-//!   ([`Rare`](super::Rare)), each by its row, rows in order.
+//! - **A string, a class, a category and an unread reason carry their
+//!   hash** (`hash_of`), which a load trusts and does not recompute. A
+//!   wrong hash costs a value held twice, never an item read as another:
+//!   a hit is taken only where the values are equal. The rest are found by
+//!   the hash of their words once their numbers are the corpus's.
+//! - **The body follows its values,** its run in the rows' order, so a
+//!   row's place in it is never written.
 //! - **Every fault is a miss** (C47, malformed input is no panic; C212,
-//!   kept bytes are best effort): a count the bytes left cannot hold, a
-//!   local number past its table, a word of no table, a tag or a yes or
-//!   no outside its values, a list of another kind than its reader's or
-//!   shorter than its kind's, a text that is not UTF-8, a row out of
-//!   order, a row that spills a word or a time and carries none of it or
-//!   carries some and spills none, bytes left over. What decodes is
-//!   safe for every reader of a body: each assumption a reader makes of
-//!   one is checked here, and the property test reads every block that
-//!   decodes through the handles and the document.
+//!   kept bytes are best effort). What decodes is safe for every reader of
+//!   a body: each assumption a reader makes of one is checked in
+//!   [`decode`].
 //!
 //! The bytes, after one byte that is `0` for a location of no items and
 //! `1` for a body, are written by [`Writer`](crate::kept::Writer): an
