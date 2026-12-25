@@ -1002,16 +1002,10 @@ fn number(field: &Field, text: &str) -> Option<Exact> {
         text = text.strip_prefix('+').unwrap_or(text);
     }
     // no other sign, and nothing else beside the digits
-    if !text.starts_with(|c: char| c.is_ascii_digit()) || !exact::reads(text) {
+    if !text.starts_with(|c: char| c.is_ascii_digit()) || (field.whole && text.contains('.')) {
         return None;
     }
-    if field.whole && text.contains('.') {
-        return None;
-    }
-    text.parse::<f64>()
-        .ok()
-        .filter(|n| n.is_finite())
-        .map(Exact::of)
+    Exact::read(text)
 }
 
 /// The value a row reads: the one it names, or the one value of a

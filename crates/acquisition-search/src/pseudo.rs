@@ -305,7 +305,7 @@ use crate::derive::{Part, Unread};
 use crate::describe::Named as Entry;
 use crate::error::{ErrorKind, LanguageError};
 use crate::eval::{self, Evidence, Outcome, Truth};
-use crate::exact::{self, Exact, Ratio};
+use crate::exact::{Exact, Ratio};
 use crate::properties;
 use crate::readings::Readings;
 use crate::sockets::Counted;
@@ -1840,24 +1840,11 @@ pub(crate) fn carried(named: Named, held: ItemRef<'_>) -> bool {
     present(named, held, &mut Readings::afresh()) == Outcome::Matched
 }
 
-/// A displayed number the search reads, or none.
-fn number(text: &str) -> Option<Exact> {
-    let text = text.trim();
-    if !exact::reads(text) {
-        return None;
-    }
-    text.parse::<f64>()
-        .ok()
-        .filter(|n| n.is_finite())
-        .map(Exact::of)
-}
-
 /// A displayed range, `59-88`, or one number standing for both ends; the
 /// dash is the range's, since a displayed damage is never negative.
 fn range(text: &str) -> Option<(Exact, Exact)> {
-    let text = text.trim();
     let (low, high) = text.split_once('-').unwrap_or((text, text));
-    Some((number(low)?, number(high)?))
+    Some((Exact::read(low.trim())?, Exact::read(high.trim())?))
 }
 
 // ---- the help -----------------------------------------------------------------------------------------

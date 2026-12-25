@@ -98,10 +98,7 @@ pub const QUERY_RULE: &str =
 /// of a number outside the rule offers.
 pub(crate) fn nearest_query_number(literal: &str) -> Option<crate::tree::Number> {
     let unsigned = literal.strip_prefix('+').unwrap_or(literal);
-    let (negative, digits) = match unsigned.strip_prefix('-') {
-        Some(rest) => (true, rest),
-        None => (false, unsigned),
-    };
+    let digits = unsigned.strip_prefix('-').unwrap_or(unsigned);
     let whole = digits
         .split_once('.')
         .map_or(digits, |(whole, _)| whole)
@@ -109,8 +106,7 @@ pub(crate) fn nearest_query_number(literal: &str) -> Option<crate::tree::Number>
     if whole.len() > WHOLE {
         return None;
     }
-    let near = units_of(digits);
-    let near = Exact(if negative { -near } else { near });
+    let near = Exact::written(unsigned);
     near.within_rule()
         .then(|| crate::tree::Number::from_f64(near.as_f64()))
 }
@@ -230,7 +226,21 @@ impl Exact {
     /// A displayed number, or a mean of two, in units: the one place a
     /// float becomes units.
     pub fn of(value: f64) -> Exact {
-        Exact(units(value))
+        Exact::written(&value.to_string())
+    }
+
+    /// A displayed number as written, and none where [`reads`] does not
+    /// read it.
+    pub fn read(text: &str) -> Option<Exact> {
+        reads(text).then(|| Exact::written(text))
+    }
+
+    /// Digits, a point and digits or none, a sign before them or none.
+    fn written(text: &str) -> Exact {
+        match text.strip_prefix('-') {
+            Some(rest) => Exact(-units_of(rest)),
+            None => Exact(units_of(text)),
+        }
     }
 
     pub fn as_f64(self) -> f64 {
@@ -408,14 +418,6 @@ impl Exact {
     }
 }
 
-fn units(value: f64) -> i128 {
-    let text = value.to_string();
-    match text.strip_prefix('-') {
-        Some(rest) => -units_of(rest),
-        None => units_of(&text),
-    }
-}
-
 /// Unsigned digits, a point and digits or none, in units: five places,
 /// the sixth rounding up.
 fn units_of(digits: &str) -> i128 {
@@ -452,8 +454,7 @@ fn read_back(units: i128) -> f64 {
 
 /// The mean of a ranged pair.
 pub(crate) fn mean(low: f64, high: f64) -> f64 {
-    // each is a whole count of tens of units, so the half is whole
-    read_back((units(low) + units(high)) / 2)
+    Exact::of(low).mid(Exact::of(high)).as_f64()
 }
 
 #[cfg(test)]
