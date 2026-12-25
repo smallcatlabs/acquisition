@@ -26,7 +26,6 @@ reshapes its items as the extract does. One item to a line.
 
     tools/trade-captures.py             # write search/pseudo-stats/data/captures.json
     tools/trade-captures.py --check     # say what is in raw/ and write nothing
-    tools/trade-captures.py --manifest  # print the manifest's rows for what is in raw/
 
 This script is raw/'s one reader; every other script reads the two files it
 writes, which one run writes from one read, so no script joins a local
@@ -57,16 +56,13 @@ has read both — the one reader of a query's shape, shared with the splitter.
 """
 
 import base64
-import gzip
-import hashlib
 import json
 import sys
-import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from sources import CAPTURES as RAW, CENSUS as CENSUS_RAW, INVENTORIES, digest, require  # noqa: E402
-from trade_query import asking, bare, capture, sheet  # noqa: E402
+from trade_query import asking, bare, capture, decode, sheet  # noqa: E402
 
 TRACK = Path(__file__).resolve().parents[1] / "search" / "pseudo-stats"
 OUT = TRACK / "data" / "captures.json"
@@ -84,11 +80,6 @@ ARRAYS = [
 # Value patterns, never a bare word (search/README.md, "Traps"): a beast named
 # Meatwhisper trips the bare word and is no seller's data.
 SCRUBBED = ('"whisper": "', '"hideout_token": "', '"account": {', '"icon": "', '"stash": {', '"price": {')
-
-
-def decode(search_id):
-    padded = search_id + "=" * (-len(search_id) % 4)
-    return json.loads(gzip.decompress(base64.urlsafe_b64decode(padded)))
 
 
 def line(entry):
@@ -143,37 +134,21 @@ def body(raw):
 
 def bodies_text(searches_bodies, census_bodies, generation):
     """The bodies file: one item to a line, so a diff names the item."""
-    out = ['{', ' "_generated": "by tools/trade-captures.py from raw/searches (MANIFEST.md) — do not edit",',
-           f' "_raw": "{generation}",']
-    for key, group in (("searches", searches_bodies), ("census", census_bodies)):
-        out.append(f' "{key}": {{')
-        names = list(group)
-        for n, name in enumerate(names):
-            items = group[name]
-            out.append(f'  {json.dumps(name)}: [')
-            out += [f'   {json.dumps(b, ensure_ascii=False)}' + ("," if i < len(items) - 1 else "")
-                    for i, b in enumerate(items)]
-            out.append('  ]' + ("," if n < len(names) - 1 else ""))
-        out.append(' }' + ("," if key == "searches" else ""))
-    out.append('}')
-    return "\n".join(out) + "\n"
+    def group(key, searches):
+        return f' "{key}": {{\n' + ",\n".join(
+            f"  {json.dumps(name)}: [\n   "
+            + ",\n   ".join(json.dumps(b, ensure_ascii=False) for b in items) + "\n  ]"
+            for name, items in searches.items()) + "\n }"
+    return ('{\n "_generated": "by tools/trade-captures.py from raw/searches (MANIFEST.md) — do not edit",\n'
+            f' "_raw": "{generation}",\n'
+            + group("searches", searches_bodies) + ",\n" + group("census", census_bodies) + "\n}\n")
 
 
 def searches():
     return sorted(p.name[: -len("-search.json")] for p in RAW.glob("*-search.json"))
 
 
-def manifest():
-    for path in sorted(RAW.glob("*.json")):
-        body = path.read_bytes()
-        stamp = time.strftime("%Y-%m-%d %H:%M", time.localtime(path.stat().st_mtime))
-        print(f"| `raw/searches/{path.name}` | {len(body)} | {stamp} | `{hashlib.sha256(body).hexdigest()}` |")
-    return 0
-
-
 def main():
-    if sys.argv[1:] == ["--manifest"]:
-        return manifest()
     write = sys.argv[1:] != ["--check"]
     if sys.argv[1:] not in ([], ["--check"]):
         print(__doc__)
@@ -208,9 +183,8 @@ def main():
             "sheet_query": "no such row in the sheet" if name not in rows else "the same",
             "search": {k: v for k, v in answer.items() if k not in ("id", "result")},
             "ids_returned": len(answer.get("result", [])),
-            "fetched": [],
+            "fetched": [item(r) for r in raws],
         }
-        entry["fetched"] = [item(r) for r in raws]
         if raws:
             bodies[name] = [body(r) for r in raws]
         out["searches"][name] = entry

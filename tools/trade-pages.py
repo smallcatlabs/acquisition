@@ -39,18 +39,18 @@ decodes to the row's query; every link has the one target; no row is there
 twice.
 """
 
-import base64
+import argparse
 import csv
 import functools
 import html
 import json
 import re
 import sys
-import zlib
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from sources import CAPTURES, INVENTORIES, digest, inventory  # noqa: E402
+from trade_query import decode  # noqa: E402
 
 TRACK = Path(__file__).resolve().parents[1] / "search" / "pseudo-stats"
 SHEET = TRACK / "data" / "search-sheet.csv"
@@ -197,12 +197,6 @@ next();
 LINK = re.compile(r'<a class="search" href="([^"]*)" target="([^"]*)" title="[^"]*">([^<]*)</a>')
 
 
-def decode(link_text):
-    token = link_text.rsplit("/", 1)[1]
-    raw = base64.urlsafe_b64decode(token + "=" * (-len(token) % 4))
-    return json.loads(zlib.decompress(raw, 16 + zlib.MAX_WBITS))
-
-
 def read_sheet():
     with SHEET.open(newline="") as fh:
         return list(csv.DictReader(fh))
@@ -287,30 +281,25 @@ def check(sheet, name, expected=None):
 
 
 def main():
-    args = sys.argv[1:]
-    flags = {a for a in args if a.startswith("--")}
-    words = [a for a in args if not a.startswith("--")]
-    size = SIZE
-    if "--size" in flags:
-        at = args.index("--size")
-        if at + 1 >= len(args) or not args[at + 1].isdigit() or int(args[at + 1]) < 1:
-            print(__doc__)
-            return 2
-        size = int(args[at + 1])
-        words.remove(args[at + 1])
-    if len(words) != 1 or not words[0].isalpha() or flags - {"--again", "--size", "--check"}:
-        print(__doc__)
-        return 2
-    name = words[0]
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
+                                     allow_abbrev=False)
+    parser.add_argument("round")
+    parser.add_argument("--again", action="store_true")
+    parser.add_argument("--check", action="store_true")
+    parser.add_argument("--size", type=int, default=SIZE)
+    args = parser.parse_args()
+    name, size = args.round, args.size
+    if not name.isalpha() or size < 1:
+        parser.error("a round is its letters, and a page holds one search or more")
     sheet = read_sheet()
-    if "--check" in flags:
+    if args.check:
         return check(sheet, name)
 
     of_round = [r for r in sheet if re.fullmatch(re.escape(name) + r"\d+", r["search"])]
     if not of_round:
         print(f"no row of the sheet is named {name}<number>")
         return 1
-    rows = of_round if "--again" in flags else [r for r in of_round if not captured(r["search"])]
+    rows = of_round if args.again else [r for r in of_round if not captured(r["search"])]
     print(f"round {name}: {len(of_round)} rows in the sheet, {len(of_round) - len(rows)} left out as captured")
     PAGES.mkdir(parents=True, exist_ok=True)
     ROWS.write_text(json.dumps({r["link"]: r["search"] for r in sheet}, indent=0) + "\n")

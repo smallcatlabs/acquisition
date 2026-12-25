@@ -14,7 +14,6 @@ each link).
     tools/trade-split.py <file.har>            # say what the recording holds, write nothing
     tools/trade-split.py <file.har> --write    # write the captures
     tools/trade-split.py <file.har> --write --replace   # and overwrite a capture that differs
-    tools/trade-split.py <file.har> --shape    # write search/pseudo-stats/data/recording-shape.csv
     tools/trade-split.py <folder>              # the recorder's files, read as one recording
     tools/trade-split.py --self-test           # split and write recordings made here
 
@@ -29,9 +28,9 @@ and keep its request, its size and its headers (a recording of 26 searches
 has held no body in any of its 2,260 entries). What is left is the recording's shape:
 which row each search's request asked, how many bytes answered, and whether the
 page went on to fetch items — it fetches none where a search found nothing.
-`--shape` writes that, scrubbed, as provisional evidence: a search answered
-in a few hundred bytes that no fetch followed found nothing, by the page's
-behaviour and not by the site's word.
+It is printed wherever a body is missing, as provisional evidence: a search
+answered in a few hundred bytes that no fetch followed found nothing, by the
+page's behaviour and not by the site's word.
 
 **A HAR file can hold the session's cookie.** This script reads response
 bodies and the site's rate-limit headers and nothing else, copies no request
@@ -63,7 +62,6 @@ a unit the one reader of a capture refuses.
 """
 
 import base64
-import csv
 import gzip
 import json
 import os
@@ -75,21 +73,15 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from sources import CAPTURES, INVENTORIES, record, require, unlike  # noqa: E402
-from trade_query import asking, bare, capture, sheet  # noqa: E402
+from trade_query import asking, bare, capture, decode, sheet  # noqa: E402
 
 TRACK = Path(__file__).resolve().parents[1] / "search" / "pseudo-stats"
 RAW = CAPTURES
-SHAPE = TRACK / "data" / "recording-shape.csv"
 
 # A search response under this many bytes lists a handful of results at most
 # (an id is 64 characters; a response of a hundred is near 7,000 bytes). With
 # no fetch after it, it lists none: the page fetches whatever a search finds.
 SMALL = 1000
-
-
-def decode(search_id):
-    padded = search_id + "=" * (-len(search_id) % 4)
-    return json.loads(gzip.decompress(base64.urlsafe_b64decode(padded)))
 
 
 def body(entry):
@@ -467,7 +459,7 @@ def main():
         return self_test()
     flags = {a for a in args if a.startswith("--")}
     files = [a for a in args if not a.startswith("--")]
-    if len(files) != 1 or flags - {"--write", "--replace", "--shape"}:
+    if len(files) != 1 or flags - {"--write", "--replace"}:
         print(__doc__)
         return 2
     require(RAW)
@@ -523,16 +515,6 @@ def main():
     slowed = [c for c in calls if c["status"] == 429 or "retry-after" in c["limits"]]
     if slowed:
         print(f"THE SITE ASKED THE SITTING TO SLOW DOWN, {len(slowed)} times, first at {slowed[0]['at']}")
-
-    if "--shape" in flags:
-        with SHAPE.open("w", newline="") as out:
-            table = csv.writer(out, lineterminator="\n")
-            table.writerow(["recording", "at", "call", "row", "status", "response_bytes",
-                            "items_asked", "body"])
-            for c in calls:
-                table.writerow([Path(files[0]).name, c["at"], c["kind"], c["row"] or "",
-                                c["status"], c["size"], c.get("asked") or "", "yes" if c["body"] else "no"])
-        print(f"{len(calls)} calls written to {SHAPE.relative_to(TRACK.parent.parent)}")
 
     if "--write" not in flags:
         print("nothing written (say --write)")

@@ -125,7 +125,7 @@ at a time, and the export is every twenty-five links.
   names a capture by its query.
 - **The browser keeps only so much.** Of 107 searches in one recording
   the first fifteen had lost their bodies. What is left is the
-  recording's shape (`--shape`): a small answer no fetch followed found
+  recording's shape, which the splitter prints: a small answer no fetch followed found
   nothing, by the page's behaviour and not the site's word.
 - **A recording's size is the page's, never the search's**: 4 to 5 MB
   a search, most of it the site's four data files, stored again at

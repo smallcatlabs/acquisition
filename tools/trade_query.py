@@ -34,7 +34,9 @@ capture to the committed extract by an item's place and base takes a
 replaced capture's marks for the old item's).
 """
 
+import base64
 import csv
+import gzip
 import json
 import sys
 import tempfile
@@ -44,6 +46,12 @@ DATA = Path(__file__).resolve().parents[1] / "search" / "pseudo-stats" / "data"
 SHEET = DATA / "search-sheet.csv"
 EXTRACT = DATA / "captures.json"
 BODIES = DATA / "bodies.json"
+
+
+def decode(link):
+    """The query a search's id holds, given bare or at the end of its link."""
+    token = link.rsplit("/", 1)[-1]
+    return json.loads(gzip.decompress(base64.urlsafe_b64decode(token + "=" * (-len(token) % 4))))
 
 
 def bare(node):
