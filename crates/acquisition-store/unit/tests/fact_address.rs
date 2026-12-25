@@ -127,3 +127,41 @@ fn holds_answers_by_identity_across_leagues_and_removal() {
         assert_eq!(s.holds(&address).unwrap(), held, "{address:?}");
     }
 }
+
+/// A worn item is in the league its character is in now: a listing that
+/// moves the character moves it, before the character is fetched again.
+#[test]
+fn a_worn_item_is_in_the_league_its_character_moved_to() {
+    let mut s = FactsWriter::open_memory().unwrap();
+    let listed = |s: &mut FactsWriter, league: &str, at: i64| {
+        s.record(
+            &Endpoint::Characters { realm: "pc".into() },
+            &json!({}),
+            200,
+            &json!({ "characters": [ { "id": "ch1", "name": "Exile", "league": league } ] }),
+            at,
+        )
+        .unwrap();
+    };
+    listed(&mut s, "Mirage", 10);
+    s.record(
+        &Endpoint::Character {
+            realm: "pc".into(),
+            name: "Exile".into(),
+        },
+        &json!({}),
+        200,
+        &json!({ "character": { "id": "ch1", "name": "Exile", "league": "Mirage", "equipment": [
+            { "id": "worn", "typeLine": "Coral Ring", "baseType": "Coral Ring", "inventoryId": "Ring" } ] } }),
+        11,
+    )
+    .unwrap();
+    let worn = FactAddress::Item { id: "worn" };
+    assert_eq!(s.leagues_of(&worn).unwrap(), ["Mirage"]);
+    listed(&mut s, "Standard", 12);
+    assert_eq!(s.leagues_of(&worn).unwrap(), ["Standard"]);
+    assert_eq!(
+        s.places_of(&worn).unwrap(),
+        [("pc".to_owned(), Some("Standard".to_owned()))]
+    );
+}
