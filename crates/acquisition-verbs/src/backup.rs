@@ -39,7 +39,7 @@
 //!   daemon's start takes (`acquisition_store::world::Lock` on the
 //!   world's `daemon.lock`). A live daemon holds it, and so does a command that writes the store,
 //!   so the restore refuses where it is held, in the words of every
-//!   refusal that follows from that lock ([`Fault::Held`]): what the lock
+//!   refusal that follows from that lock ([`crate::Fault::Held`]): what the lock
 //!   shows of its holder, and both ways on. While the restore holds it,
 //!   no daemon starts and no second restore runs. The lock is the
 //!   kernel's: a restore that dies leaves none held. A frontend writing intent directly is not
@@ -50,11 +50,10 @@
 //!   [`BackupMade`] and [`Restored`], whose text leads with what was kept
 //!   or put back, counted (C146).
 
-use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 use acquisition_store::backup::{FactsCopy, standing};
-use acquisition_store::world::{Lock, NotTaken, World};
+use acquisition_store::world::{Lock, NotTaken, World, replace_file};
 use acquisition_store::{
     Annotations, BUYOUT_KIND, SAVED_SEARCH_SCOPE, SYNC_POLICY_KEY, SYNC_POLICY_KIND,
     SYNC_POLICY_SCOPE, Store, User, annotations_path, user_path,
@@ -62,7 +61,7 @@ use acquisition_store::{
 use serde::{Deserialize, Serialize};
 use serde_json::Map;
 
-use crate::fault::{FactsWrite, Fault};
+use crate::fault::FactsWrite;
 use crate::frontend::Account;
 use crate::refusal::Pointed;
 
@@ -215,15 +214,6 @@ fn refused(kind: &'static str, message: String) -> anyhow::Error {
     .into()
 }
 
-/// The account's uuid, or [`Fault::NoUuid`] for an entry that predates
-/// uuid-at-login.
-fn uuid_of(account: &Account) -> Result<String, Fault> {
-    account.entry.uuid.clone().ok_or_else(|| Fault::NoUuid {
-        username: account.entry.username.clone(),
-        next: account.frontend.act(crate::frontend::Act::LogIn),
-    })
-}
-
 /// The file's name, as a manifest records it.
 fn file_name(path: &Path) -> String {
     path.file_name()
@@ -285,7 +275,7 @@ fn saved_held(u: &User, path: &Path) -> anyhow::Result<SavedHeld> {
 /// manifest. A directory that exists is refused before anything is
 /// written; any other failure removes the directory this call made.
 pub fn backup(account: &Account, dir: &Path, now: i64) -> anyhow::Result<BackupMade> {
-    let uuid = uuid_of(account)?;
+    let uuid = account.uuid()?;
     let store = account.frontend.dir();
     if let Some(parent) = dir.parent().filter(|p| !p.as_os_str().is_empty()) {
         std::fs::create_dir_all(parent)?;
@@ -304,7 +294,7 @@ pub fn backup(account: &Account, dir: &Path, now: i64) -> anyhow::Result<BackupM
         }
         Err(e) => return Err(anyhow::Error::new(e).context(format!("making {}", dir.display()))),
     }
-    let made = write_backup(account, &uuid, &store, dir, now);
+    let made = write_backup(account, uuid, &store, dir, now);
     if made.is_err() {
         // The directory is this call's: nothing else wrote inside it.
         let _ = std::fs::remove_dir_all(dir);
@@ -367,26 +357,10 @@ fn write_backup(
         intent,
         saved,
     };
-    write_manifest(dir, &manifest)?;
+    // Last and whole: a directory with no manifest is no backup.
+    let text = serde_json::to_string_pretty(&manifest)? + "\n";
+    replace_file(&dir.join(MANIFEST), &text)?;
     Ok(manifest)
-}
-
-/// The manifest written last: to a partial, fsynced, then linked to its
-/// name, so a half-written manifest never stands.
-fn write_manifest(dir: &Path, manifest: &Manifest) -> anyhow::Result<()> {
-    let partial = dir.join(format!("{MANIFEST}.partial"));
-    let mut file = std::fs::File::create(&partial)?;
-    file.write_all(serde_json::to_string_pretty(manifest)?.as_bytes())?;
-    file.write_all(b"\n")?;
-    file.sync_all()?;
-    drop(file);
-    let linked = std::fs::hard_link(&partial, dir.join(MANIFEST))
-        .or_else(|_| std::fs::rename(&partial, dir.join(MANIFEST)));
-    let _ = std::fs::remove_file(&partial);
-    linked?;
-    #[cfg(unix)]
-    std::fs::File::open(dir)?.sync_all()?;
-    Ok(())
 }
 
 /// A backup's file, opened through its read-only door and checked:
@@ -412,7 +386,7 @@ impl Source {
 /// is checked before the first file is written, under the world lock
 /// (C193; the module doc).
 pub fn restore(account: &Account, dir: &Path, now: i64) -> anyhow::Result<Restored> {
-    let uuid = uuid_of(account)?;
+    let uuid = account.uuid()?;
     let world = World::observe_at(&account.frontend.root).map_err(|e| {
         refused(
             "refused",
@@ -450,57 +424,51 @@ pub fn restore(account: &Account, dir: &Path, now: i64) -> anyhow::Result<Restor
             ),
         )
     };
+    let sound = |path: &Path, fault: Option<String>| match fault {
+        None => Ok(()),
+        Some(found) => Err(damaged(format!(
+            "{} failed its check: {found}",
+            path.display()
+        ))),
+    };
+    let counted = |path: &Path, as_the_manifest_says: bool| match as_the_manifest_says {
+        true => Ok(()),
+        false => Err(damaged(format!(
+            "{} holds other counts than its manifest says",
+            path.display()
+        ))),
+    };
     if let Some(facts) = &manifest.facts {
         let path = dir.join(&facts.file);
         // The restore's door: a backup an earlier build made opens at its
         // own version, unwritten, and is put back as it is; the writing
         // door migrates the copy at its first open.
         let opened = FactsCopy::open(&path).map_err(|e| damaged(format!("{e:#}")))?;
-        if let Some(found) = opened.quick_check()? {
-            return Err(damaged(format!(
-                "{} failed its check: {found}",
-                path.display()
-            )));
-        }
+        sound(&path, opened.quick_check()?)?;
         if opened.account_uuids()?.iter().any(|u| *u != uuid) {
             return Err(damaged(format!(
                 "{} records another account's facts",
                 path.display()
             )));
         }
-        if facts_held(&opened, &path)? != *facts {
-            return Err(damaged(format!(
-                "{} holds other counts than its manifest says",
-                path.display()
-            )));
-        }
+        counted(&path, facts_held(&opened, &path)? == *facts)?;
         sources.push((Held::Facts, account.facts_path(), Source::Facts(opened)));
     }
     if let Some(intent) = &manifest.intent {
         let path = dir.join(&intent.file);
-        if path != annotations_path(dir, &uuid) {
+        if path != annotations_path(dir, uuid) {
             return Err(damaged(format!(
                 "its intent file is named {}, not the account's",
                 intent.file
             )));
         }
-        let opened = Annotations::open_read_only_for(dir, &uuid)
+        let opened = Annotations::open_read_only_for(dir, uuid)
             .map_err(|e| damaged(format!("{}: {e}", path.display())))?;
-        if let Some(found) = opened.quick_check()? {
-            return Err(damaged(format!(
-                "{} failed its check: {found}",
-                path.display()
-            )));
-        }
-        if intent_held(&opened, &path)? != *intent {
-            return Err(damaged(format!(
-                "{} holds other counts than its manifest says",
-                path.display()
-            )));
-        }
+        sound(&path, opened.quick_check()?)?;
+        counted(&path, intent_held(&opened, &path)? == *intent)?;
         sources.push((
             Held::Intent,
-            annotations_path(&store, &uuid),
+            annotations_path(&store, uuid),
             Source::Intent(opened),
         ));
     }
@@ -514,18 +482,8 @@ pub fn restore(account: &Account, dir: &Path, now: i64) -> anyhow::Result<Restor
         }
         let opened = User::open_read_only_for(dir)
             .map_err(|e| damaged(format!("{}: {e}", path.display())))?;
-        if let Some(found) = opened.quick_check()? {
-            return Err(damaged(format!(
-                "{} failed its check: {found}",
-                path.display()
-            )));
-        }
-        if saved_held(&opened, &path)? != *saved {
-            return Err(damaged(format!(
-                "{} holds other counts than its manifest says",
-                path.display()
-            )));
-        }
+        sound(&path, opened.quick_check()?)?;
+        counted(&path, saved_held(&opened, &path)? == *saved)?;
         sources.push((Held::Saved, user_path(&store), Source::Saved(opened)));
     }
     // Each file the store lacks, put back; each that stands, named.

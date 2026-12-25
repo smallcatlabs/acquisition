@@ -79,19 +79,11 @@ pub struct Tail<T> {
 /// One line of the journal's tail: a send's JSON line as written, or why
 /// a line is not one (a line torn by a daemon that died mid-write). A
 /// line that is not JSON is reported, never pasted.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize)]
+#[serde(untagged)]
 pub enum JournalLine {
     Send(Value),
-    Unread(String),
-}
-
-impl Serialize for JournalLine {
-    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        match self {
-            JournalLine::Send(line) => line.serialize(s),
-            JournalLine::Unread(why) => json!({ "unread": why }).serialize(s),
-        }
-    }
+    Unread { unread: String },
 }
 
 /// The rails as one look found them.
@@ -160,11 +152,6 @@ pub fn version_document() -> Value {
     report
 }
 
-/// The platform this build runs on, as the standard library names it.
-pub fn platform() -> String {
-    format!("{} {}", std::env::consts::OS, std::env::consts::ARCH)
-}
-
 impl Frontend {
     /// Everything a bug report needs, in one look that never spawns or
     /// replaces a daemon (C10) and never writes the store (C124's
@@ -172,7 +159,11 @@ impl Frontend {
     /// carries why.
     pub async fn diagnose(&self, tails: Tails) -> Diagnosis {
         let mut version = version_document();
-        version["platform"] = json!(platform());
+        version["platform"] = json!(format!(
+            "{} {}",
+            std::env::consts::OS,
+            std::env::consts::ARCH
+        ));
 
         // A peer that answers `hello` and then never its status must not
         // hold the rest of the diagnosis: the client bounds the request,
@@ -283,10 +274,12 @@ impl Frontend {
                 .enumerate()
                 .map(|(at, line)| match serde_json::from_str::<Value>(line) {
                     Ok(send) => JournalLine::Send(send),
-                    Err(e) => JournalLine::Unread(format!(
-                        "line {} of this tail is not JSON ({e}), so it is left out: a daemon that stopped mid-write leaves its last line torn",
-                        at + 1
-                    )),
+                    Err(e) => JournalLine::Unread {
+                        unread: format!(
+                            "line {} of this tail is not JSON ({e}), so it is left out: a daemon that stopped mid-write leaves its last line torn",
+                            at + 1
+                        ),
+                    },
                 })
                 .collect();
             Ok(Tail {
@@ -317,34 +310,22 @@ impl Frontend {
         // file are taken out; a key met in the journal or the rails is an
         // account of its own only when it is no row's name, earlier name
         // or id.
-        let mut accounts: Vec<Named> = Vec::new();
-        if let Ok(known) = &known {
-            for row in known.accounts.iter().filter(|r| !r.username.is_empty()) {
+        let listed = known.iter().flat_map(|known| &known.accounts);
+        let listed = listed.map(|row| (&*row.username, row.uuid.as_deref(), row.store.clone()));
+        let forgotten = index.iter().flat_map(|index| index.forgotten());
+        let forgotten = forgotten.map(|(name, id, file)| (name, Some(id), self.dir().join(file)));
+        let mut accounts: Vec<Named> = listed
+            .chain(forgotten)
+            .filter(|(name, ..)| !name.is_empty())
+            .map(|(name, id, facts)| Named {
+                name: name.to_string(),
+                id: id.map(str::to_string),
                 // C201: the facts file the entry names, which a rename
                 // left under an older name
-                let file = row
-                    .store
-                    .file_stem()
-                    .map(|s| s.to_string_lossy().into_owned());
-                accounts.push(Named {
-                    name: row.username.clone(),
-                    id: row.uuid.clone(),
-                    file,
-                    earlier: earlier_names(&row.store),
-                });
-            }
-        }
-        if let Ok(index) = &index {
-            for (name, id, file) in index.forgotten().filter(|(name, ..)| !name.is_empty()) {
-                let stem = Path::new(file).file_stem();
-                accounts.push(Named {
-                    name: name.to_string(),
-                    id: Some(id.to_string()),
-                    file: stem.map(|s| s.to_string_lossy().into_owned()),
-                    earlier: earlier_names(&self.dir().join(file)),
-                });
-            }
-        }
+                file: facts.file_stem().map(|s| s.to_string_lossy().into_owned()),
+                earlier: earlier_names(&facts),
+            })
+            .collect();
         let mut add = |name: &str| {
             let held = |known: &Named| {
                 known.name == name
@@ -583,9 +564,9 @@ const TOKEN_KEYS: [&str; 10] = [
     "x-access-token",
 ];
 
-/// The schemes a token follows after whitespace within the line
+/// The scheme a token follows after whitespace within the line
 /// (`Bearer <token>`).
-const TOKEN_SCHEMES: [&str; 1] = ["bearer"];
+const TOKEN_SCHEME: &str = "bearer";
 
 /// Where `rest` holds a token, when it starts one at a word's start: the
 /// length of what is kept before it (the name and separator, or the
@@ -602,16 +583,13 @@ fn token_at(rest: &str) -> Option<(usize, usize)> {
                 .trim_start_matches(|c: char| c.is_whitespace() && c != '\n' && c != '\r')
                 .len()
     };
-    for scheme in TOKEN_SCHEMES {
-        if starts(rest, scheme) {
-            let after = &rest[scheme.len()..];
-            let gap = spaces(after);
-            if gap > 0 {
-                let head = scheme.len() + gap;
-                let value = unquoted_len(&rest[head..]);
-                let next = rest[head + value..].chars().next();
-                return is_token(&rest[head..head + value], next, false).then_some((head, value));
-            }
+    if starts(rest, TOKEN_SCHEME) {
+        let gap = spaces(&rest[TOKEN_SCHEME.len()..]);
+        if gap > 0 {
+            let head = TOKEN_SCHEME.len() + gap;
+            let value = unquoted_len(&rest[head..]);
+            let next = rest[head + value..].chars().next();
+            return is_token(&rest[head..head + value], next, false).then_some((head, value));
         }
     }
     let quote = rest.chars().next().filter(|c| matches!(c, '"' | '\''));
@@ -663,7 +641,7 @@ fn unquoted_len(text: &str) -> usize {
 fn is_token(value: &str, next: Option<char>, digits_kept: bool) -> bool {
     !value.is_empty()
         && !(digits_kept && value.chars().all(|c| c.is_ascii_digit()))
-        && !TOKEN_SCHEMES.iter().any(|s| value.eq_ignore_ascii_case(s))
+        && !value.eq_ignore_ascii_case(TOKEN_SCHEME)
         && !is_parameter(value, next)
 }
 
@@ -870,11 +848,6 @@ impl Redactor {
             _ => {}
         }
     }
-
-    /// What this redactor has replaced so far.
-    pub fn made(&self) -> Redactions {
-        self.made
-    }
 }
 
 /// Whether the character beside a match leaves it a whole word: none, or
@@ -978,7 +951,7 @@ mod tests {
             "<account 1>, <account 1>.db, <account 1> and <account 1>; <account 2>"
         );
         assert_eq!(
-            r.made(),
+            r.made,
             Redactions {
                 accounts: 12,
                 paths: 1,

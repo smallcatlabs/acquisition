@@ -128,7 +128,7 @@ fn text(d: &Diagnosis) -> String {
                     JournalLine::Send(send) => {
                         let _ = writeln!(out, "{send}");
                     }
-                    JournalLine::Unread(why) => {
+                    JournalLine::Unread { unread: why } => {
                         let _ = writeln!(out, "(not read: {why})");
                     }
                 }

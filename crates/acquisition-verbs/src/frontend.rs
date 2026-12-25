@@ -780,7 +780,7 @@ impl Account {
 
     /// The uuid the account's intent file is named by, or
     /// [`Fault::NoUuid`] for an entry that predates uuid-at-login.
-    fn uuid(&self) -> Result<&str, Fault> {
+    pub(crate) fn uuid(&self) -> Result<&str, Fault> {
         self.entry.uuid.as_deref().ok_or_else(|| Fault::NoUuid {
             username: self.entry.username.clone(),
             next: self.frontend.act(Act::LogIn),

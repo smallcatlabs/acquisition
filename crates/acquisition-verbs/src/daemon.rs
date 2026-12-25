@@ -63,23 +63,6 @@ pub enum DaemonReport {
     },
 }
 
-/// The identity keys a running daemon's report carries beside its
-/// vitals, the same the incompatible report has (C84): the daemon's
-/// contract and artifact, the world and socket, how the artifact relates
-/// to this client's sibling, and the sibling under `wanted`.
-const IDENTITY_KEYS: [&str; 10] = [
-    "contract",
-    "artifact",
-    "world",
-    "socket",
-    "contract_matches",
-    "artifact_matches",
-    "artifact_relation",
-    "provider_matches",
-    "world_matches",
-    "wanted",
-];
-
 impl DaemonReport {
     /// C84 (the identity) and C45: the report's one JSON document,
     /// `running`, and `compatible` or `responsive`, beside the arm's own
@@ -109,9 +92,11 @@ impl DaemonReport {
                 let mut report = serde_json::to_value(status.as_ref()).unwrap_or(Value::Null);
                 report["running"] = json!(true);
                 report["compatible"] = json!(true);
-                let found = identity.report();
-                for key in IDENTITY_KEYS {
-                    report[key] = found[key].clone();
+                // the identity the incompatible report has, beside the vitals
+                if let Value::Object(found) = identity.report() {
+                    for (key, value) in found {
+                        report[key] = value;
+                    }
                 }
                 report
             }

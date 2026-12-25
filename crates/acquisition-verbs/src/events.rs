@@ -220,8 +220,11 @@ pub fn summarize(
     events: &[EventRow],
     names: &mut dyn FnMut(&str) -> Option<String>,
 ) -> Vec<LocationChanges> {
-    let mut by: BTreeMap<String, LocationChanges> = BTreeMap::new();
-    let touch = |by: &mut BTreeMap<String, LocationChanges>, loc: &str, at: i64| {
+    fn touch<'a>(
+        by: &'a mut BTreeMap<String, LocationChanges>,
+        loc: &str,
+        at: i64,
+    ) -> &'a mut LocationChanges {
         let e = by
             .entry(loc.to_string())
             .or_insert_with(|| LocationChanges {
@@ -232,40 +235,31 @@ pub fn summarize(
             });
         e.first = e.first.min(at);
         e.last = e.last.max(at);
-    };
+        e
+    }
+    let mut by = BTreeMap::new();
     for ev in events {
         match ev.kind.as_str() {
             "moved" => {
                 if let Some(from) = &ev.from_location {
-                    touch(&mut by, from, ev.at);
-                    if let Some(e) = by.get_mut(from) {
-                        e.moved_out += 1;
-                    }
+                    touch(&mut by, from, ev.at).moved_out += 1;
                 }
                 if let Some(to) = &ev.to_location {
-                    touch(&mut by, to, ev.at);
-                    if let Some(e) = by.get_mut(to) {
-                        e.moved_in += 1;
-                    }
+                    touch(&mut by, to, ev.at).moved_in += 1;
                 }
             }
             "removed" => {
                 if let Some(from) = &ev.from_location {
-                    touch(&mut by, from, ev.at);
-                    if let Some(e) = by.get_mut(from) {
-                        e.removed += 1;
-                    }
+                    touch(&mut by, from, ev.at).removed += 1;
                 }
             }
             kind => {
                 if let Some(to) = &ev.to_location {
-                    touch(&mut by, to, ev.at);
-                    if let Some(e) = by.get_mut(to) {
-                        if kind == "added" {
-                            e.added += 1;
-                        } else {
-                            e.changed += 1;
-                        }
+                    let e = touch(&mut by, to, ev.at);
+                    if kind == "added" {
+                        e.added += 1;
+                    } else {
+                        e.changed += 1;
                     }
                 }
             }
