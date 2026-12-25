@@ -88,6 +88,7 @@ use anyhow::{Context, Result, bail};
 use serde::Serialize;
 use serde_json::Value;
 
+use crate::cli::{PolicyKeepArgs, PolicySetArgs};
 use crate::run::Ctx;
 use crate::terminal::{Terminal, print_json};
 
@@ -160,14 +161,8 @@ fn said_lines(said: &[String]) -> String {
 /// ([`Expect::Current`], this frontend's default), still a CAS
 /// underneath, and never over a stored policy this build cannot read.
 /// `--replace` writes the whole policy instead of its realms (C36).
-pub fn policy_set(
-    cx: &Ctx,
-    value: &str,
-    if_revision: Option<i64>,
-    replace: bool,
-    json: bool,
-) -> Result<()> {
-    let text = match value {
+pub fn policy_set(cx: &Ctx, args: PolicySetArgs, json: bool) -> Result<()> {
+    let text = match args.value.as_str() {
         "-" => std::io::read_to_string(std::io::stdin()).context("reading policy from stdin")?,
         v if v.starts_with('@') => {
             let path = &v[1..];
@@ -176,14 +171,14 @@ pub fn policy_set(
         v => v.to_string(),
     };
     let value: Value = serde_json::from_str(&text).context("the policy must be JSON")?;
-    let write = if replace {
+    let write = if args.replace {
         PolicyWrite::Replace
     } else {
         PolicyWrite::Merge
     };
     let written =
         cx.account()?
-            .set_policy(&value, Expect::or(if_revision, Expect::Current), write)?;
+            .set_policy(&value, Expect::or(args.if_revision, Expect::Current), write)?;
     policy_written(&written, json)
 }
 
@@ -216,15 +211,10 @@ fn policy_written(written: &acquisition_verbs::frontend::PolicyWritten, json: bo
 /// `if_revision` as `policy set` takes it. A write answers as `policy
 /// set`'s; a league the policy named already, that it stands, what of it
 /// is kept and its plan.
-pub fn policy_keep(
-    cx: &Ctx,
-    realm: Realm,
-    league: &str,
-    if_revision: Option<i64>,
-    json: bool,
-) -> Result<()> {
+pub fn policy_keep(cx: &Ctx, args: PolicyKeepArgs, json: bool) -> Result<()> {
+    let (realm, league) = (args.realm, args.league.as_str());
     let account = cx.account()?;
-    let expect = Expect::or(if_revision, Expect::Current);
+    let expect = Expect::or(args.if_revision, Expect::Current);
     let stood = match account.keep_league(realm, league, expect)? {
         Kept::Written(written) => return policy_written(&written, json),
         Kept::Stood(stood) => At {

@@ -16,6 +16,7 @@ use acquisition_verbs::refusal::{Arguments, Way};
 use acquisition_verbs::saved::{self, SavedRow, SavedSearches, SavedWritten, Set};
 use anyhow::{Context as _, Result};
 
+use crate::cli::SavedSetArgs;
 use crate::run::Ctx;
 use crate::terminal::{Terminal, emit, option_words, printed_line, way_words};
 use acquisition_search::words::plural;
@@ -39,25 +40,13 @@ pub fn show(cx: &Ctx, id_or_name: &str, json: bool) -> Result<()> {
     emit(&row, json, show_text)
 }
 
-/// `acq saved set`'s arguments as typed.
-pub struct Written {
-    pub id: Option<String>,
-    pub if_revision: Option<i64>,
-    pub name: Option<String>,
-    pub query: Option<String>,
-    pub trade: Option<String>,
-    pub trade_file: Option<String>,
-    pub realm: Option<String>,
-    pub membership: Option<String>,
-}
-
 /// `acq saved set`: one parse per spelling — a create is `--name` and the
 /// query or the site search with no `--id`, an edit `--id` and what it
 /// changes, `--if-revision` read through [`Expect::or`] under the human's
 /// default, the revision read just before the write. A site search is
 /// handed on as typed (C194, the row keeps its source); the verbs store
 /// a JSON text as its object.
-pub fn set(cx: &Ctx, typed: Written, json: bool) -> Result<()> {
+pub fn set(cx: &Ctx, typed: SavedSetArgs, json: bool) -> Result<()> {
     let expect = match (&typed.id, typed.if_revision) {
         (None, None) => Expect::Create,
         (None, Some(_)) => {

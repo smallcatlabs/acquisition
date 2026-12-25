@@ -15,6 +15,7 @@ use acquisition_verbs::words::{realm_prefix, tabs_head};
 use anyhow::Result;
 use serde_json::{Value, json};
 
+use crate::cli::{CharactersArgs, EventsArgs, TabsArgs};
 use crate::run::Ctx;
 use crate::terminal::{Terminal, emit, print_json};
 
@@ -213,19 +214,15 @@ fn render_tabs_table(tabs: &[acquisition_store::TabRow], now: i64) -> String {
 /// with the most items, `--limit` more or fewer, `--expand` every one,
 /// whole where they fit (C53). The document is the search crate's, one maker for this
 /// text, `--json` and the MCP's `tabs` (C115).
-pub fn tabs(
-    cx: &Ctx,
-    realm: Option<Realm>,
-    league: Option<&str>,
-    select: &acquisition_search::tabs::Selection,
-    limit: Option<usize>,
-    expand: bool,
-    json: bool,
-) -> Result<()> {
+pub fn tabs(cx: &Ctx, args: TabsArgs, json: bool) -> Result<()> {
     let account = cx.account()?;
     // what each printed command names the account by (#479)
     let selector = account.selector().clone();
-    let (realm, league) = account.place(realm, league, &acquisition_verbs::Asks::Tabs)?;
+    let (realm, league) = account.place(
+        args.realm,
+        args.league.as_deref(),
+        &acquisition_verbs::Asks::Tabs,
+    )?;
     let league = league.as_str();
     let store = account.facts()?;
     let now = acquisition_store::now();
@@ -233,9 +230,12 @@ pub fn tabs(
         &store,
         realm.as_str(),
         league,
-        select,
-        limit,
-        expand,
+        &acquisition_search::tabs::Selection {
+            kind: args.r#type,
+            never_fetched: args.never_fetched,
+        },
+        args.limit,
+        args.expand,
         now,
     )?;
     // what the store holds beyond this league, beside it, read in the
@@ -247,7 +247,7 @@ pub fn tabs(
         &acquisition_verbs::leagues::PolicyRead::of_account(&account),
         realm,
         league,
-        expand,
+        args.expand,
     );
     let ways = onward::tabs(&held.answer, &held.leagues_held, &selector, realm, league);
     let held = Offered::with(held, ways, &Terminal::this_command());
@@ -356,14 +356,8 @@ fn remove_only_said(rows: &[acquisition_store::TabRow]) -> &'static str {
 /// the selection holds, then ten of them, `--limit` more or fewer,
 /// `--expand` every one (C53). The readable columns first; the full id
 /// last (policy ids match exactly, C55, so it is never cut).
-pub fn characters(
-    cx: &Ctx,
-    realm: Option<Realm>,
-    league: Option<&str>,
-    limit: Option<usize>,
-    expand: bool,
-    json: bool,
-) -> Result<()> {
+pub fn characters(cx: &Ctx, args: CharactersArgs, json: bool) -> Result<()> {
+    let (realm, league) = (args.realm, args.league.as_deref());
     let account = cx.account()?;
     let store = account.facts()?;
     let now = acquisition_store::now();
@@ -371,8 +365,8 @@ pub fn characters(
         realm.map(Realm::as_str),
         league,
         store.characters(realm.map(Realm::as_str), league)?,
-        limit,
-        expand,
+        args.limit,
+        args.expand,
         now,
     );
     let ways = onward::characters(&listed, account.selector());
@@ -776,19 +770,18 @@ fn counts(changes: &LocationChanges) -> String {
 /// ruling's one stated divergence). Each form is one document of the verbs
 /// crate's (C149), ten by default (C53): the events' `limit`, the
 /// locations' `expand`.
-pub fn events(
-    cx: &Ctx,
-    since_hours: f64,
-    limit: Option<usize>,
-    expand: bool,
-    summary: bool,
-    json: bool,
-) -> Result<()> {
+pub fn events(cx: &Ctx, args: EventsArgs, json: bool) -> Result<()> {
     use acquisition_verbs::events::{EventSummary, Events};
+    let EventsArgs {
+        hours,
+        limit,
+        expand,
+        summary,
+    } = args;
     let account = cx.account()?;
     let store = account.facts()?;
     let now = acquisition_store::now();
-    let ev = Events::read(&store, now, since_hours, limit)?;
+    let ev = Events::read(&store, now, hours, limit)?;
     let summarize = summary || (!expand && !json);
     if summarize {
         let listed = EventSummary::read(&store, &ev, summary && expand, now)?;

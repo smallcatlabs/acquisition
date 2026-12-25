@@ -139,32 +139,7 @@ pub(crate) enum Cmd {
     /// type by name, which a refresh takes — under the league's counts.
     /// `--json` is the same document: the counts, `by_type`, and `rows`,
     /// the tabs listed, with `left_out` counting the rest.
-    Tabs {
-        /// List this many tabs in place of ten: the most items first
-        /// where some are left out, else in the listing's order.
-        #[arg(long, value_name = "N")]
-        limit: Option<usize>,
-        /// List every tab of the league, or of the selection.
-        #[arg(long)]
-        expand: bool,
-        /// Only tabs of this type, as GGG names it (UniqueStash,
-        /// MapStash, PremiumStash …; the counts by type list them).
-        #[arg(long, value_name = "TYPE")]
-        r#type: Option<String>,
-        /// Only tabs never fetched.
-        #[arg(long)]
-        never_fetched: bool,
-        /// The league. Without it, the only one the sync policy names, or
-        /// where it names none, the only one the store holds; over several,
-        /// it is refused with a command for each, ten at most, then the one
-        /// that lists every league.
-        #[arg(long)]
-        league: Option<String>,
-        /// pc, xbox, or sony — stashes are PoE1 only. Without it, as
-        /// --league says.
-        #[arg(long, value_parser = acquisition_verbs::realm)]
-        realm: Option<Realm>,
-    },
+    Tabs(TabsArgs),
     /// Search the items the store holds (no daemon): a query over every
     /// live item of one realm, answered with the canonical query, the
     /// scope searched, the total, and the rows with the lines the query
@@ -552,26 +527,42 @@ summary.")]
     },
 }
 
+/// What `acq tabs` was typed with.
+#[derive(clap::Args)]
+pub(crate) struct TabsArgs {
+    /// List this many tabs in place of ten: the most items first
+    /// where some are left out, else in the listing's order.
+    #[arg(long, value_name = "N")]
+    pub limit: Option<usize>,
+    /// List every tab of the league, or of the selection.
+    #[arg(long)]
+    pub expand: bool,
+    /// Only tabs of this type, as GGG names it (UniqueStash,
+    /// MapStash, PremiumStash …; the counts by type list them).
+    #[arg(long, value_name = "TYPE")]
+    pub r#type: Option<String>,
+    /// Only tabs never fetched.
+    #[arg(long)]
+    pub never_fetched: bool,
+    /// The league. Without it, the only one the sync policy names, or
+    /// where it names none, the only one the store holds; over several,
+    /// it is refused with a command for each, ten at most, then the one
+    /// that lists every league.
+    #[arg(long)]
+    pub league: Option<String>,
+    /// pc, xbox, or sony — stashes are PoE1 only. Without it, as
+    /// --league says.
+    #[arg(long, value_parser = acquisition_verbs::realm)]
+    pub realm: Option<Realm>,
+}
+
 #[derive(Subcommand)]
 pub(crate) enum PriceCmd {
     /// One line on the league's listing state and the next action (the
     /// default); --expand adds the game side, the rows and the basis.
     /// `--json`: the rows naming nothing, unreadable and of other leagues
     /// ten each beside their counts, every one under --expand.
-    Status {
-        /// The league. Without it, the only one the sync policy names, or
-        /// where it names none, the only one the store holds; over several,
-        /// it is refused as `acq tabs` is.
-        #[arg(long)]
-        league: Option<String>,
-        /// pc, xbox, sony or poe2. Without it, as --league says.
-        #[arg(long, value_parser = acquisition_verbs::realm)]
-        realm: Option<Realm>,
-        /// The game side, the rows and the basis beside the line;
-        /// `--json`, every row past the first ten.
-        #[arg(long)]
-        expand: bool,
-    },
+    Status(PriceStatusArgs),
     /// One target's listing: `item/<id>`, `character/<id>`,
     /// `tab/<realm>/<id>` or `substash/<realm>/<parent>/<id>` — both
     /// sides with their causes, the raw note beside the parse; a
@@ -579,101 +570,21 @@ pub(crate) enum PriceCmd {
     /// listed when ten or fewer (--limit lists that many of each,
     /// --expand them all). `--json`: each set ten by default beside its
     /// counts.
-    Show {
-        target: String,
-        /// The league to read the target in. Without it, the one the facts
-        /// hold the target in, so an address reads back as printed; held
-        /// in several, it is refused with a command for each place, ten at
-        /// most, then the one that lists every league.
-        #[arg(long)]
-        league: Option<String>,
-        /// The realm of an item or character target; a tab or substash
-        /// address carries its own. Without it, as --league says.
-        #[arg(long, value_parser = acquisition_verbs::realm)]
-        realm: Option<Realm>,
-        /// List this many of each item set, the first in listing order.
-        #[arg(long, value_name = "N")]
-        limit: Option<usize>,
-        #[arg(long)]
-        expand: bool,
-    },
+    Show(PriceShowArgs),
     /// Listed items grouped by container: the first ten of the selection,
     /// counted whole on the first line (--limit lists N, --expand every
     /// one with its texts).
     /// With none of --relation, --effective and --game-text, items whose
     /// relation is `none` are left out — except unresolved ones (a
     /// statement that could decide is not known), which are listed.
-    List {
-        /// The league. Without it, the one the facts hold the containers
-        /// --in and --covered-by name in, else the only one the sync policy
-        /// names, or where it names none, the only one the store holds;
-        /// over several, it is refused as `acq price show` is.
-        #[arg(long)]
-        league: Option<String>,
-        /// The realm; a tab or substash address given to --in or
-        /// --covered-by carries its own. Without it, as --league says.
-        #[arg(long, value_parser = acquisition_verbs::realm)]
-        realm: Option<Realm>,
-        /// none, manual_only, game_only, agree or conflict.
-        #[arg(long)]
-        relation: Option<String>,
-        /// Who decides: game, manual, none or unresolved.
-        #[arg(long)]
-        effective: Option<String>,
-        /// Only items physically in this container (a tab, substash or
-        /// character address).
-        #[arg(long = "in")]
-        location: Option<String>,
-        /// Only items a row on this target would cover: a folder's
-        /// tabs' items, a map or unique tab's substashes' items too.
-        #[arg(long)]
-        covered_by: Option<String>,
-        /// Only the items of a game-side count `acq price status` prints:
-        /// residue, a note or tab name that reads as a price where the
-        /// trade site cannot see it (a character's item, a tab that is not
-        /// public); invalid_note, a note that starts like a price and does
-        /// not read as one; invalid_tab_name, an item whose tab's name
-        /// starts like a price and does not read as one; skip, a game-side
-        /// ~skip statement in a public tab.
-        #[arg(long, value_name = "TEXT")]
-        game_text: Option<String>,
-        /// List at most N items, the first in listing order; the first
-        /// line says N of how many.
-        #[arg(long, value_name = "N")]
-        limit: Option<usize>,
-        #[arg(long)]
-        expand: bool,
-    },
+    List(PriceListArgs),
     /// Set one target's price by hand — a row on an item, tab, substash
     /// or character; what it covers inherits it. Prints what it
     /// replaced, how to put that back, and a note when the facts hold no
     /// such target (a tab not fetched yet, or a typo — never a refusal).
     /// A clear takes a revision too, so the next write's revision
     /// continues from it.
-    Set {
-        /// `item/<id>`, `character/<id>`, `tab/<realm>/<id>` or
-        /// `substash/<realm>/<parent>/<id>`; `acq price show item/<id>`
-        /// names the tab an item sits in.
-        target: String,
-        /// exact, negotiable, no_price or skip (the game's `price`, `b/o`
-        /// and `~skip` work too).
-        #[arg(value_name = "TYPE")]
-        kind: String,
-        /// For exact and negotiable: a decimal of up to four places
-        /// (`12.5`), or a `wanted/lot` ratio (`1/5`).
-        amount: Option<String>,
-        /// For exact and negotiable: a tag of `acq reference currency`.
-        currency: Option<String>,
-        /// Only write over exactly this revision (what `acq price show`
-        /// printed when you reviewed it); refused naming the current one
-        /// otherwise. 0 writes only where the target has no price of its
-        /// own, and is refused naming the stored revision where it has.
-        /// Without it the write replaces whatever is stored — though a
-        /// write racing in between still conflicts rather than being
-        /// clobbered.
-        #[arg(long)]
-        if_revision: Option<i64>,
-    },
+    Set(PriceSetArgs),
     /// Remove one target's own price row; what it covered falls back to
     /// the next row up. Prints what it removed and the command that
     /// puts it back. A clear takes a revision too, so the next write's
@@ -685,6 +596,115 @@ pub(crate) enum PriceCmd {
         #[arg(long)]
         if_revision: Option<i64>,
     },
+}
+
+/// What `acq price status` was typed with; the default, where bare.
+#[derive(clap::Args, Default)]
+pub(crate) struct PriceStatusArgs {
+    /// The league. Without it, the only one the sync policy names, or
+    /// where it names none, the only one the store holds; over several,
+    /// it is refused as `acq tabs` is.
+    #[arg(long)]
+    pub league: Option<String>,
+    /// pc, xbox, sony or poe2. Without it, as --league says.
+    #[arg(long, value_parser = acquisition_verbs::realm)]
+    pub realm: Option<Realm>,
+    /// The game side, the rows and the basis beside the line;
+    /// `--json`, every row past the first ten.
+    #[arg(long)]
+    pub expand: bool,
+}
+
+/// What `acq price show` was typed with.
+#[derive(clap::Args)]
+pub(crate) struct PriceShowArgs {
+    pub target: String,
+    /// The league to read the target in. Without it, the one the facts
+    /// hold the target in, so an address reads back as printed; held
+    /// in several, it is refused with a command for each place, ten at
+    /// most, then the one that lists every league.
+    #[arg(long)]
+    pub league: Option<String>,
+    /// The realm of an item or character target; a tab or substash
+    /// address carries its own. Without it, as --league says.
+    #[arg(long, value_parser = acquisition_verbs::realm)]
+    pub realm: Option<Realm>,
+    /// List this many of each item set, the first in listing order.
+    #[arg(long, value_name = "N")]
+    pub limit: Option<usize>,
+    #[arg(long)]
+    pub expand: bool,
+}
+
+/// What `acq price list` was typed with.
+#[derive(clap::Args)]
+pub(crate) struct PriceListArgs {
+    /// The league. Without it, the one the facts hold the containers
+    /// --in and --covered-by name in, else the only one the sync policy
+    /// names, or where it names none, the only one the store holds;
+    /// over several, it is refused as `acq price show` is.
+    #[arg(long)]
+    pub league: Option<String>,
+    /// The realm; a tab or substash address given to --in or
+    /// --covered-by carries its own. Without it, as --league says.
+    #[arg(long, value_parser = acquisition_verbs::realm)]
+    pub realm: Option<Realm>,
+    /// none, manual_only, game_only, agree or conflict.
+    #[arg(long)]
+    pub relation: Option<String>,
+    /// Who decides: game, manual, none or unresolved.
+    #[arg(long)]
+    pub effective: Option<String>,
+    /// Only items physically in this container (a tab, substash or
+    /// character address).
+    #[arg(long = "in")]
+    pub location: Option<String>,
+    /// Only items a row on this target would cover: a folder's
+    /// tabs' items, a map or unique tab's substashes' items too.
+    #[arg(long)]
+    pub covered_by: Option<String>,
+    /// Only the items of a game-side count `acq price status` prints:
+    /// residue, a note or tab name that reads as a price where the
+    /// trade site cannot see it (a character's item, a tab that is not
+    /// public); invalid_note, a note that starts like a price and does
+    /// not read as one; invalid_tab_name, an item whose tab's name
+    /// starts like a price and does not read as one; skip, a game-side
+    /// ~skip statement in a public tab.
+    #[arg(long, value_name = "TEXT")]
+    pub game_text: Option<String>,
+    /// List at most N items, the first in listing order; the first
+    /// line says N of how many.
+    #[arg(long, value_name = "N")]
+    pub limit: Option<usize>,
+    #[arg(long)]
+    pub expand: bool,
+}
+
+/// What `acq price set` was typed with.
+#[derive(clap::Args)]
+pub(crate) struct PriceSetArgs {
+    /// `item/<id>`, `character/<id>`, `tab/<realm>/<id>` or
+    /// `substash/<realm>/<parent>/<id>`; `acq price show item/<id>`
+    /// names the tab an item sits in.
+    pub target: String,
+    /// exact, negotiable, no_price or skip (the game's `price`, `b/o`
+    /// and `~skip` work too).
+    #[arg(value_name = "TYPE")]
+    pub kind: String,
+    /// For exact and negotiable: a decimal of up to four places
+    /// (`12.5`), or a `wanted/lot` ratio (`1/5`).
+    pub amount: Option<String>,
+    /// For exact and negotiable: a tag of `acq reference currency`.
+    pub currency: Option<String>,
+    /// Only write over exactly this revision (what `acq price show`
+    /// printed when you reviewed it); refused naming the current one
+    /// otherwise. 0 writes only where the target has no price of its
+    /// own, and is refused naming the stored revision where it has.
+    /// Without it the write replaces whatever is stored — though a
+    /// write racing in between still conflicts rather than being
+    /// clobbered.
+    #[arg(long)]
+    pub if_revision: Option<i64>,
 }
 
 #[derive(Subcommand)]
@@ -721,41 +741,7 @@ pub(crate) enum SavedCmd {
     /// time the search is read, so it lists and runs with its report.
     /// Either is refused before anything is written where it does not
     /// read. Prints what it replaced and the command that puts it back.
-    Set {
-        /// The saved search to change, by its id (`acq saved list`).
-        #[arg(long, value_name = "ID")]
-        id: Option<String>,
-        /// With --id, only write over exactly this revision (what `acq
-        /// saved show` printed when you reviewed it); refused naming the
-        /// current one otherwise. 0 writes the whole search at the id only
-        /// where none stands there, as an undo of a clear does. Without it
-        /// the write replaces the revision that stands — though a write
-        /// racing in between still conflicts rather than being clobbered.
-        #[arg(long)]
-        if_revision: Option<i64>,
-        /// The name: one to sixty-four characters, no line break. A label,
-        /// not an identity: two searches may share one.
-        #[arg(long)]
-        name: Option<String>,
-        /// The query, as `acq search` takes it. One that starts with `-`,
-        /// the language's not, takes a space inside its quotes.
-        query: Option<String>,
-        /// A trade site search in place of a query, as `acq search
-        /// --trade` takes it: its URL, its id or its query JSON. A URL's
-        /// realm is the saved search's, so `--realm` may be left out.
-        #[arg(long, value_name = "URL|ID", conflicts_with = "query")]
-        trade: Option<String>,
-        /// `--trade`, read from a file or from stdin with `-`: the query
-        /// JSON as the site posts it, stored as its object.
-        #[arg(long, value_name = "FILE|-", conflicts_with_all = ["query", "trade"])]
-        trade_file: Option<String>,
-        /// pc, xbox, sony, poe2, or all.
-        #[arg(long)]
-        realm: Option<String>,
-        /// live, all or removed, as `acq search --membership` reads them.
-        #[arg(long, value_name = "live|all|removed")]
-        membership: Option<String>,
-    },
+    Set(SavedSetArgs),
     /// Remove one saved search. Prints what it removed and the command
     /// that puts it back.
     Clear {
@@ -766,6 +752,44 @@ pub(crate) enum SavedCmd {
         #[arg(long)]
         if_revision: Option<i64>,
     },
+}
+
+/// What `acq saved set` was typed with.
+#[derive(clap::Args)]
+pub(crate) struct SavedSetArgs {
+    /// The saved search to change, by its id (`acq saved list`).
+    #[arg(long, value_name = "ID")]
+    pub id: Option<String>,
+    /// With --id, only write over exactly this revision (what `acq
+    /// saved show` printed when you reviewed it); refused naming the
+    /// current one otherwise. 0 writes the whole search at the id only
+    /// where none stands there, as an undo of a clear does. Without it
+    /// the write replaces the revision that stands — though a write
+    /// racing in between still conflicts rather than being clobbered.
+    #[arg(long)]
+    pub if_revision: Option<i64>,
+    /// The name: one to sixty-four characters, no line break. A label,
+    /// not an identity: two searches may share one.
+    #[arg(long)]
+    pub name: Option<String>,
+    /// The query, as `acq search` takes it. One that starts with `-`,
+    /// the language's not, takes a space inside its quotes.
+    pub query: Option<String>,
+    /// A trade site search in place of a query, as `acq search
+    /// --trade` takes it: its URL, its id or its query JSON. A URL's
+    /// realm is the saved search's, so `--realm` may be left out.
+    #[arg(long, value_name = "URL|ID", conflicts_with = "query")]
+    pub trade: Option<String>,
+    /// `--trade`, read from a file or from stdin with `-`: the query
+    /// JSON as the site posts it, stored as its object.
+    #[arg(long, value_name = "FILE|-", conflicts_with_all = ["query", "trade"])]
+    pub trade_file: Option<String>,
+    /// pc, xbox, sony, poe2, or all.
+    #[arg(long)]
+    pub realm: Option<String>,
+    /// live, all or removed, as `acq search --membership` reads them.
+    #[arg(long, value_name = "live|all|removed")]
+    pub membership: Option<String>,
 }
 
 #[derive(Subcommand)]
@@ -783,38 +807,42 @@ pub(crate) enum ShopCmd {
     /// folders and substashes left out, not the API's index; under each
     /// page's label, each `Stash<n>` its links write is named by its
     /// tab's name.
-    Render {
-        /// The league. Without it, the only one the sync policy names, or
-        /// where it names none, the only one the store holds; over several,
-        /// it is refused as `acq tabs` is.
-        #[arg(long)]
-        league: Option<String>,
-        /// pc, xbox, sony or poe2. Without it, as --league says.
-        #[arg(long, value_parser = acquisition_verbs::realm)]
-        realm: Option<Realm>,
-        /// Characters per page, the template included (the forum's hard
-        /// limit).
-        #[arg(long, default_value_t = acquisition_plan::shop::DEFAULT_PAGE_SIZE)]
-        size: usize,
-        /// A file whose `[items]` token each page replaces; without it
-        /// the page is the items alone.
-        #[arg(long)]
-        template: Option<std::path::PathBuf>,
-        /// Print one page's text alone on stdout, for the clipboard, and
-        /// the render's lines (counts, facts, coverage, the page's label)
-        /// on stderr; with --json, the page's own fields and beside them
-        /// every key of the whole render but `pages`.
-        #[arg(long)]
-        page: Option<usize>,
-        /// The whole policy table with each row's rule and count, and
-        /// every item left off the page with its cell, those nothing
-        /// applies to included. Without it they are counted: the --json
-        /// document lists the first ten left off for a reason, the blocked
-        /// first, and `left_out_total` counts them all; `posted` and each
-        /// freshness list hold ten beside their counts the same way.
-        #[arg(long)]
-        expand: bool,
-    },
+    Render(ShopRenderArgs),
+}
+
+/// What `acq shop render` was typed with.
+#[derive(clap::Args)]
+pub(crate) struct ShopRenderArgs {
+    /// The league. Without it, the only one the sync policy names, or
+    /// where it names none, the only one the store holds; over several,
+    /// it is refused as `acq tabs` is.
+    #[arg(long)]
+    pub league: Option<String>,
+    /// pc, xbox, sony or poe2. Without it, as --league says.
+    #[arg(long, value_parser = acquisition_verbs::realm)]
+    pub realm: Option<Realm>,
+    /// Characters per page, the template included (the forum's hard
+    /// limit).
+    #[arg(long, default_value_t = acquisition_plan::shop::DEFAULT_PAGE_SIZE)]
+    pub size: usize,
+    /// A file whose `[items]` token each page replaces; without it
+    /// the page is the items alone.
+    #[arg(long)]
+    pub template: Option<std::path::PathBuf>,
+    /// Print one page's text alone on stdout, for the clipboard, and
+    /// the render's lines (counts, facts, coverage, the page's label)
+    /// on stderr; with --json, the page's own fields and beside them
+    /// every key of the whole render but `pages`.
+    #[arg(long)]
+    pub page: Option<usize>,
+    /// The whole policy table with each row's rule and count, and
+    /// every item left off the page with its cell, those nothing
+    /// applies to included. Without it they are counted: the --json
+    /// document lists the first ten left off for a reason, the blocked
+    /// first, and `left_out_total` counts them all; `posted` and each
+    /// freshness list hold ten beside their counts the same way.
+    #[arg(long)]
+    pub expand: bool,
 }
 
 #[derive(Subcommand)]
@@ -841,20 +869,7 @@ pub(crate) enum StoreCmd {
     /// league; --limit lists more or fewer, --expand every one. `--json` is the same document: the counts, and `rows`, the
     /// characters listed, with `left_out` counting the rest. `acq
     /// characters` (the job) fetches the list anew.
-    Characters {
-        /// Restrict to one realm (pc, xbox, sony, poe2); every realm otherwise.
-        #[arg(long, value_parser = acquisition_verbs::realm)]
-        realm: Option<Realm>,
-        /// Restrict to one league; every league otherwise.
-        #[arg(long)]
-        league: Option<String>,
-        /// List this many characters in place of ten.
-        #[arg(long)]
-        limit: Option<usize>,
-        /// List every character of the selection.
-        #[arg(long)]
-        expand: bool,
-    },
+    Characters(CharactersArgs),
     /// Item events (added/moved/changed/removed) from recent ingests, the
     /// newest ten (--limit more or fewer): by default one line per
     /// location with counts (text) or the event list (--json); --expand
@@ -862,22 +877,7 @@ pub(crate) enum StoreCmd {
     /// modes, ten locations, --summary --expand every one. `--json` counts
     /// what it lists: the events `returned` and whether the limit was
     /// reached; the summary the events, the locations and each kind.
-    Events {
-        /// How far back from now the events are read, in hours.
-        #[arg(long, default_value_t = acquisition_verbs::events::DEFAULT_HOURS)]
-        hours: f64,
-        /// The most events read, the newest first (ten when not given).
-        #[arg(long)]
-        limit: Option<usize>,
-        /// Every event read, one per line (the JSON default); with
-        /// --summary, every location.
-        #[arg(long)]
-        expand: bool,
-        /// One line per location with counts (the text default), ten
-        /// locations.
-        #[arg(long)]
-        summary: bool,
-    },
+    Events(EventsArgs),
     /// Bodies the store refused as malformed, kept verbatim as evidence:
     /// the list (newest first), or one body in full by its row id.
     /// `--json` lists them under `rows`, beside `returned`, `limit` and
@@ -939,6 +939,42 @@ pub(crate) enum StoreCmd {
     },
 }
 
+/// What `acq store characters` was typed with.
+#[derive(clap::Args)]
+pub(crate) struct CharactersArgs {
+    /// Restrict to one realm (pc, xbox, sony, poe2); every realm otherwise.
+    #[arg(long, value_parser = acquisition_verbs::realm)]
+    pub realm: Option<Realm>,
+    /// Restrict to one league; every league otherwise.
+    #[arg(long)]
+    pub league: Option<String>,
+    /// List this many characters in place of ten.
+    #[arg(long)]
+    pub limit: Option<usize>,
+    /// List every character of the selection.
+    #[arg(long)]
+    pub expand: bool,
+}
+
+/// What `acq store events` was typed with.
+#[derive(clap::Args)]
+pub(crate) struct EventsArgs {
+    /// How far back from now the events are read, in hours.
+    #[arg(long, default_value_t = acquisition_verbs::events::DEFAULT_HOURS)]
+    pub hours: f64,
+    /// The most events read, the newest first (ten when not given).
+    #[arg(long)]
+    pub limit: Option<usize>,
+    /// Every event read, one per line (the JSON default); with
+    /// --summary, every location.
+    #[arg(long)]
+    pub expand: bool,
+    /// One line per location with counts (the text default), ten
+    /// locations.
+    #[arg(long)]
+    pub summary: bool,
+}
+
 #[derive(Subcommand)]
 pub(crate) enum PolicyCmd {
     /// Print the policy in words with its revision (the default): each
@@ -971,23 +1007,7 @@ The policy, version 3:
   max_age_seconds   required: what is older than this is fetched again; a plan made sooner says nothing to do
 A league entry names tabs, characters or both. Nothing is fetched by setting a policy: \
 `acq refresh --plan` shows what it asks for, `acq refresh --apply` fetches it.")]
-    Set {
-        /// The policy as JSON, `-` for stdin, or `@<path>` for a file.
-        value: String,
-        /// Only write if the stored policy is at exactly this revision
-        /// (what `acq policy show` printed when you reviewed it); refused
-        /// with the current revision otherwise. 0 writes only where no
-        /// policy is stored yet, and is refused with the stored revision
-        /// where one is. Without it the write replaces whatever revision is
-        /// currently stored — though a write racing in between still
-        /// conflicts rather than being clobbered.
-        #[arg(long)]
-        if_revision: Option<i64>,
-        /// Replace the whole policy: every realm the value does not name
-        /// is removed.
-        #[arg(long)]
-        replace: bool,
-    },
+    Set(PolicySetArgs),
     /// Add one league to the policy, all of it: every tab (poe2 has none)
     /// and every character, those that come later included, each fetched
     /// again once a day old. The other leagues stay as they are. A league
@@ -995,17 +1015,7 @@ A league entry names tabs, characters or both. Nothing is fetched by setting a p
     /// less: nothing is written, and the answer says so. Prints the policy
     /// now stored in words; `acq refresh --apply --to-end --realm <realm>
     /// --league <league>`, naming the league kept, then fetches it.
-    Keep {
-        /// pc, xbox, sony, or poe2.
-        #[arg(long, value_parser = acquisition_verbs::realm)]
-        realm: Realm,
-        /// The league, by its name.
-        #[arg(long)]
-        league: String,
-        /// Only write over exactly this revision; see `set`.
-        #[arg(long)]
-        if_revision: Option<i64>,
-    },
+    Keep(PolicyKeepArgs),
     /// Remove the policy: the account is then as one that never wrote
     /// one. Prints what it removed and the command that puts it back. A
     /// clear takes a revision too, so the next write's revision continues
@@ -1015,6 +1025,40 @@ A league entry names tabs, characters or both. Nothing is fetched by setting a p
         #[arg(long)]
         if_revision: Option<i64>,
     },
+}
+
+/// What `acq policy set` was typed with.
+#[derive(clap::Args)]
+pub(crate) struct PolicySetArgs {
+    /// The policy as JSON, `-` for stdin, or `@<path>` for a file.
+    pub value: String,
+    /// Only write if the stored policy is at exactly this revision
+    /// (what `acq policy show` printed when you reviewed it); refused
+    /// with the current revision otherwise. 0 writes only where no
+    /// policy is stored yet, and is refused with the stored revision
+    /// where one is. Without it the write replaces whatever revision is
+    /// currently stored — though a write racing in between still
+    /// conflicts rather than being clobbered.
+    #[arg(long)]
+    pub if_revision: Option<i64>,
+    /// Replace the whole policy: every realm the value does not name
+    /// is removed.
+    #[arg(long)]
+    pub replace: bool,
+}
+
+/// What `acq policy keep` was typed with.
+#[derive(clap::Args)]
+pub(crate) struct PolicyKeepArgs {
+    /// pc, xbox, sony, or poe2.
+    #[arg(long, value_parser = acquisition_verbs::realm)]
+    pub realm: Realm,
+    /// The league, by its name.
+    #[arg(long)]
+    pub league: String,
+    /// Only write over exactly this revision; see `set`.
+    #[arg(long)]
+    pub if_revision: Option<i64>,
 }
 
 /// `acq submit`'s kind: the protocol's list, the words the daemon's

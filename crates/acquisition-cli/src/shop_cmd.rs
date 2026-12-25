@@ -24,13 +24,11 @@
 //! which every line here is a function (`tests/shop_json.rs` pins it
 //! from the spawned binary).
 
-use std::path::Path;
-
 use acquisition_plan::pricing;
 use acquisition_plan::shop::{Cell, LeftOut, Page, ShopRender, Verdict, lists_realm};
-use acquisition_protocol::realm::Realm;
 use anyhow::{Context, Result};
 
+use crate::cli::ShopRenderArgs;
 use crate::run::Ctx;
 use crate::store_cmd::clip;
 use crate::terminal::{Terminal, print_json};
@@ -47,17 +45,7 @@ use acquisition_search::words::plural;
 /// bound, which the document's lists hold too.
 const LIST_UP_TO: usize = acquisition_store::bound::LISTED;
 
-/// `render`'s flags as typed.
-#[derive(Debug)]
-pub struct RenderArgs<'a> {
-    pub size: usize,
-    pub template: Option<&'a Path>,
-    pub page: Option<usize>,
-    pub expand: bool,
-    pub json: bool,
-}
-
-impl RenderArgs<'_> {
+impl ShopRenderArgs {
     /// The arguments given that decide what a page holds, as words a
     /// printed `acq shop render` carries (#479): the size where it is not
     /// the default, and the template's path as it was given, one word
@@ -70,7 +58,7 @@ impl RenderArgs<'_> {
         if self.size != acquisition_plan::shop::DEFAULT_PAGE_SIZE {
             words.extend(["--size".to_string(), self.size.to_string()]);
         }
-        if let Some(path) = self.template {
+        if let Some(path) = &self.template {
             words.push(format!("--template={}", path.to_str()?));
         }
         Some(words)
@@ -78,13 +66,8 @@ impl RenderArgs<'_> {
 }
 
 /// `acq shop render`.
-pub fn render_cmd(
-    cx: &Ctx,
-    realm: Option<Realm>,
-    league: Option<&str>,
-    args: &RenderArgs<'_>,
-) -> Result<()> {
-    let template = match args.template {
+pub fn render_cmd(cx: &Ctx, args: ShopRenderArgs, json: bool) -> Result<()> {
+    let template = match &args.template {
         Some(path) => Some(
             std::fs::read_to_string(path)
                 .with_context(|| format!("reading the template {}", path.display()))?,
@@ -93,9 +76,11 @@ pub fn render_cmd(
     };
     let now = acquisition_store::now();
     let opened = cx.account()?.open()?;
-    let (realm, league) = opened
-        .account
-        .place(realm, league, &acquisition_verbs::Asks::League)?;
+    let (realm, league) = opened.account.place(
+        args.realm,
+        args.league.as_deref(),
+        &acquisition_verbs::Asks::League,
+    )?;
     let league = league.as_str();
     let rendered = pricing::shop_render(
         &opened.facts,
@@ -125,7 +110,7 @@ pub fn render_cmd(
         )?;
         let ways = onward::shop(&rendered, &held.leagues_held, opened.account.selector());
         let held = Offered::with(held, ways, &Terminal::this_command());
-        if args.json {
+        if json {
             println!("{}", serde_json::to_string_pretty(&held)?);
         } else {
             let page = &held.answer.answer.page;
@@ -156,7 +141,7 @@ pub fn render_cmd(
     )?;
     let ways = onward::shop(&held.answer, &held.leagues_held, opened.account.selector());
     let held = Offered::with(held, ways, &Terminal::this_command());
-    if args.json {
+    if json {
         return print_json(&held);
     }
     print!(
@@ -455,7 +440,7 @@ fn page_label(page: &Page) -> String {
 /// `leagues` is the `leagues:` line ([`crate::leagues_cmd::held_line`]),
 /// printed after the facts line, or after the head where none prints;
 /// `given` the words of the arguments that decided the pages
-/// ([`RenderArgs::page_words`]), which the one-page line carries; none
+/// ([`ShopRenderArgs::page_words`]), which the one-page line carries; none
 /// where no line can name them, and then no one-page line is printed.
 fn render_text(
     r: &ShopRender,
@@ -527,6 +512,8 @@ fn render_text(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use acquisition_protocol::realm::Realm;
+    use std::path::Path;
 
     /// The render's text as `shop render` prints it, its offers made as
     /// that verb makes them.
@@ -794,12 +781,13 @@ mod tests {
         {
             use std::os::unix::ffi::OsStrExt as _;
             let path = Path::new(std::ffi::OsStr::from_bytes(b"shop-\xff.txt"));
-            let args = RenderArgs {
+            let args = ShopRenderArgs {
+                league: None,
+                realm: None,
                 size: DEFAULT_PAGE_SIZE,
-                template: Some(path),
+                template: Some(path.into()),
                 page: None,
                 expand: false,
-                json: false,
             };
             assert_eq!(args.page_words(), None);
             let text = render_text(&r, 5000, false, &Selector::typed("a"), None, leagues);

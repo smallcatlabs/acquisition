@@ -283,41 +283,13 @@ pub(crate) async fn run(cli: Cli) -> Result<()> {
             None => store_cmd::accounts(cx, expand, cli.json),
             Some(AccountsCmd::Forget) => forget(cx, cli.json).await,
         },
-        Cmd::Tabs {
-            league,
-            realm,
-            limit,
-            expand,
-            r#type,
-            never_fetched,
-        } => store_cmd::tabs(
-            cx,
-            realm,
-            league.as_deref(),
-            &acquisition_search::tabs::Selection {
-                kind: r#type,
-                never_fetched,
-            },
-            limit,
-            expand,
-            cli.json,
-        ),
+        Cmd::Tabs(args) => store_cmd::tabs(cx, args, cli.json),
         Cmd::Search(args) => search_cmd::search(cx, *args, cli.json),
         Cmd::Show(args) => search_cmd::show_item(cx, args, cli.json),
         Cmd::Store { cmd } => match cmd {
             StoreCmd::Status => store_cmd::status(cx, cli.json),
-            StoreCmd::Characters {
-                realm,
-                league,
-                limit,
-                expand,
-            } => store_cmd::characters(cx, realm, league.as_deref(), limit, expand, cli.json),
-            StoreCmd::Events {
-                hours,
-                limit,
-                expand,
-                summary,
-            } => store_cmd::events(cx, hours, limit, expand, summary, cli.json),
+            StoreCmd::Characters(args) => store_cmd::characters(cx, args, cli.json),
+            StoreCmd::Events(args) => store_cmd::events(cx, args, cli.json),
             StoreCmd::Refused { id, limit } => store_cmd::refused(cx, id, limit, cli.json),
             StoreCmd::Rebuild => store_cmd::rebuild(cx, cli.json),
             StoreCmd::Backup { dir } => store_cmd::backup(cx, &dir, cli.json),
@@ -420,71 +392,11 @@ pub(crate) async fn run(cli: Cli) -> Result<()> {
             )
             .await
         }
-        Cmd::Price { cmd } => match cmd.unwrap_or(PriceCmd::Status {
-            league: None,
-            realm: None,
-            expand: false,
-        }) {
-            PriceCmd::Status {
-                league,
-                realm,
-                expand,
-            } => price_cmd::status(cx, realm, league.as_deref(), expand, cli.json),
-            PriceCmd::Show {
-                target,
-                league,
-                realm,
-                limit,
-                expand,
-            } => price_cmd::show(
-                cx,
-                &target,
-                realm,
-                league.as_deref(),
-                acquisition_plan::pricing::Bound { limit, expand },
-                cli.json,
-            ),
-            PriceCmd::List {
-                league,
-                realm,
-                relation,
-                effective,
-                location,
-                covered_by,
-                game_text,
-                limit,
-                expand,
-            } => price_cmd::list(
-                cx,
-                realm,
-                league.as_deref(),
-                &acquisition_plan::pricing::ListArgs {
-                    relation,
-                    effective,
-                    location,
-                    covered_by,
-                    game_text,
-                    limit,
-                    expand,
-                },
-                expand,
-                cli.json,
-            ),
-            PriceCmd::Set {
-                target,
-                kind,
-                amount,
-                currency,
-                if_revision,
-            } => price_cmd::set(
-                cx,
-                &target,
-                &kind,
-                amount.as_deref(),
-                currency.as_deref(),
-                if_revision,
-                cli.json,
-            ),
+        Cmd::Price { cmd } => match cmd.unwrap_or(PriceCmd::Status(Default::default())) {
+            PriceCmd::Status(args) => price_cmd::status(cx, args, cli.json),
+            PriceCmd::Show(args) => price_cmd::show(cx, args, cli.json),
+            PriceCmd::List(args) => price_cmd::list(cx, args, cli.json),
+            PriceCmd::Set(args) => price_cmd::set(cx, args, cli.json),
             PriceCmd::Clear {
                 target,
                 if_revision,
@@ -496,25 +408,7 @@ pub(crate) async fn run(cli: Cli) -> Result<()> {
             }
         },
         Cmd::Shop { cmd } => match cmd {
-            ShopCmd::Render {
-                league,
-                realm,
-                size,
-                template,
-                page,
-                expand,
-            } => shop_cmd::render_cmd(
-                cx,
-                realm,
-                league.as_deref(),
-                &shop_cmd::RenderArgs {
-                    size,
-                    template: template.as_deref(),
-                    page,
-                    expand,
-                    json: cli.json,
-                },
-            ),
+            ShopCmd::Render(args) => shop_cmd::render_cmd(cx, args, cli.json),
         },
         Cmd::Saved { cmd } => match cmd.unwrap_or(SavedCmd::List {
             limit: None,
@@ -522,44 +416,14 @@ pub(crate) async fn run(cli: Cli) -> Result<()> {
         }) {
             SavedCmd::List { limit, expand } => saved_cmd::list(cx, limit, expand, cli.json),
             SavedCmd::Show { search } => saved_cmd::show(cx, &search, cli.json),
-            SavedCmd::Set {
-                id,
-                if_revision,
-                name,
-                query,
-                trade,
-                trade_file,
-                realm,
-                membership,
-            } => saved_cmd::set(
-                cx,
-                saved_cmd::Written {
-                    id,
-                    if_revision,
-                    name,
-                    query,
-                    trade,
-                    trade_file,
-                    realm,
-                    membership,
-                },
-                cli.json,
-            ),
+            SavedCmd::Set(args) => saved_cmd::set(cx, args, cli.json),
             SavedCmd::Clear { id, if_revision } => saved_cmd::clear(cx, &id, if_revision, cli.json),
         },
         Cmd::Policy { cmd } => match cmd {
             None => plan_cmd::policy_show(cx, false, cli.json),
             Some(PolicyCmd::Show { expand }) => plan_cmd::policy_show(cx, expand, cli.json),
-            Some(PolicyCmd::Set {
-                value,
-                if_revision,
-                replace,
-            }) => plan_cmd::policy_set(cx, &value, if_revision, replace, cli.json),
-            Some(PolicyCmd::Keep {
-                realm,
-                league,
-                if_revision,
-            }) => plan_cmd::policy_keep(cx, realm, &league, if_revision, cli.json),
+            Some(PolicyCmd::Set(args)) => plan_cmd::policy_set(cx, args, cli.json),
+            Some(PolicyCmd::Keep(args)) => plan_cmd::policy_keep(cx, args, cli.json),
             Some(PolicyCmd::Clear { if_revision }) => {
                 plan_cmd::policy_clear(cx, if_revision, cli.json)
             }

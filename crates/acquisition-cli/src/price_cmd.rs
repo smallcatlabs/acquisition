@@ -37,10 +37,10 @@ use acquisition_plan::listing::{
 };
 use acquisition_plan::price::{Buyout, PriceTarget, PriceWrite};
 use acquisition_plan::pricing::{self, Expect, ListArgs};
-use acquisition_protocol::realm::Realm;
 use acquisition_store::{AnnotationRow, Annotations, Provenance, Selector, Store, check_value};
 use anyhow::Result;
 
+use crate::cli::{PriceListArgs, PriceSetArgs, PriceShowArgs, PriceStatusArgs};
 use crate::run::Ctx;
 use crate::store_cmd::clip;
 use crate::terminal::{Terminal, emit, print_json};
@@ -65,14 +65,11 @@ fn opened(cx: &Ctx) -> Result<(Store, Annotations, Selector)> {
 }
 
 /// `acq price status`.
-pub fn status(
-    cx: &Ctx,
-    realm: Option<Realm>,
-    league: Option<&str>,
-    expand: bool,
-    json: bool,
-) -> Result<()> {
-    let (realm, league) = cx.account()?.place(realm, league, &Asks::League)?;
+pub fn status(cx: &Ctx, args: PriceStatusArgs, json: bool) -> Result<()> {
+    let expand = args.expand;
+    let (realm, league) = cx
+        .account()?
+        .place(args.realm, args.league.as_deref(), &Asks::League)?;
     let league = league.as_str();
     let (store, annotations, account) = opened(cx)?;
     // the document both print: its row lists ten unless --expand,
@@ -99,16 +96,21 @@ pub fn status(
 }
 
 /// `acq price show <target>`.
-pub fn show(
-    cx: &Ctx,
-    target: &str,
-    realm: Option<Realm>,
-    league: Option<&str>,
-    bound: pricing::Bound,
-    json: bool,
-) -> Result<()> {
+pub fn show(cx: &Ctx, args: PriceShowArgs, json: bool) -> Result<()> {
+    let bound = pricing::Bound {
+        limit: args.limit,
+        expand: args.expand,
+    };
     let (store, annotations, account) = opened(cx)?;
-    let view = pricing::show(&store, &annotations, target, realm, league, bound, &account)?;
+    let view = pricing::show(
+        &store,
+        &annotations,
+        &args.target,
+        args.realm,
+        args.league.as_deref(),
+        bound,
+        &account,
+    )?;
     let ways = onward::price_shown(&view, &account);
     let view = Offered::with(view, ways, &Terminal::this_command());
     emit(&view, json, |view| {
@@ -123,16 +125,25 @@ pub fn show(
 }
 
 /// `acq price list`.
-pub fn list(
-    cx: &Ctx,
-    realm: Option<Realm>,
-    league: Option<&str>,
-    args: &ListArgs,
-    expand: bool,
-    json: bool,
-) -> Result<()> {
+pub fn list(cx: &Ctx, args: PriceListArgs, json: bool) -> Result<()> {
+    let expand = args.expand;
     let (store, annotations, account) = opened(cx)?;
-    let view = pricing::list(&store, &annotations, realm, league, args, &account)?;
+    let view = pricing::list(
+        &store,
+        &annotations,
+        args.realm,
+        args.league.as_deref(),
+        &ListArgs {
+            relation: args.relation,
+            effective: args.effective,
+            location: args.location,
+            covered_by: args.covered_by,
+            game_text: args.game_text,
+            limit: args.limit,
+            expand,
+        },
+        &account,
+    )?;
     let ways = onward::price_listed(&view, &account);
     let view = Offered::with(view, ways, &Terminal::this_command());
     emit(&view, json, |view| {
@@ -1105,25 +1116,16 @@ fn render_show(
 /// lands only over exactly that revision; omitted, it replaces whatever
 /// is stored ([`Expect::Current`]) — read just before the put, so a write
 /// racing in between is still a structured conflict, never a clobber.
-#[allow(clippy::too_many_arguments)]
-pub fn set(
-    cx: &Ctx,
-    target: &str,
-    kind: &str,
-    amount: Option<&str>,
-    currency: Option<&str>,
-    if_revision: Option<i64>,
-    json: bool,
-) -> Result<()> {
+pub fn set(cx: &Ctx, args: PriceSetArgs, json: bool) -> Result<()> {
     let (store, mut annotations, account) = opened(cx)?;
     let receipt = pricing::set(
         &store,
         &mut annotations,
-        target,
-        kind,
-        amount,
-        currency,
-        Expect::or(if_revision, Expect::Current),
+        &args.target,
+        &args.kind,
+        args.amount.as_deref(),
+        args.currency.as_deref(),
+        Expect::or(args.if_revision, Expect::Current),
         &Provenance::via(cx.frontend.via),
         &account,
     )?;
@@ -1316,6 +1318,7 @@ fn covered_line(covered: Option<Covering<'_>>, write: &PriceWrite, account: &Sel
 mod tests {
     use super::*;
     use acquisition_plan::SyncPolicy;
+    use acquisition_protocol::realm::Realm;
     use acquisition_verbs::leagues::{PolicyRead, PolicyState};
 
     /// The status text over `r` as `status` prints it: with the offers
