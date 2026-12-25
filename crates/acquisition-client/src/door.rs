@@ -127,8 +127,6 @@ pub(crate) enum Effect {
     Stop,
     /// Arm the timer; a pause is delivered as its deadline.
     Arm(Timer),
-    /// Forget the timer.
-    Cancel(Timer),
     /// The door's answer.
     Report(Outcome),
 }
@@ -332,7 +330,7 @@ impl Machine {
                     Some(holder) if !self.looked_for_winner => {
                         self.looked_for_winner = true;
                         self.state = State::Starting(Starting::Looking { holder });
-                        vec![Effect::Cancel(Timer::Startup), Effect::LookForWinner]
+                        vec![Effect::LookForWinner]
                     }
                     _ => self.report(Outcome::SpawnEnded(Ended::Exited)),
                 }
@@ -524,8 +522,7 @@ mod tests {
     }
 
     use Effect::{
-        Arm, Cancel, Connect, Consult, DropChild, LookForWinner, PollChild, Report, SendHello,
-        Spawn, Stop,
+        Arm, Connect, Consult, DropChild, LookForWinner, PollChild, Report, SendHello, Spawn, Stop,
     };
     use Event::{
         ChildExited, ChildRunning, Deadline, Found, Identified, LookFailed, NotFound, Nothing,
@@ -638,7 +635,7 @@ mod tests {
                 },
             ];
             script.extend(then);
-            let mut expect = vec![Connect, PollChild, Cancel(Timer::Startup), LookForWinner];
+            let mut expect = vec![Connect, PollChild, LookForWinner];
             expect.extend(effects);
             Row {
                 child: Some(CHILD),

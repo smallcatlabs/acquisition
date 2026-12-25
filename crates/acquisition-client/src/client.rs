@@ -1222,13 +1222,22 @@ fn in_time<T>(
     completed.filter(|_| now < deadline)
 }
 
+/// The answer that comes in time ([`in_time`]), or `None`.
+async fn answered_by<T>(
+    deadline: tokio::time::Instant,
+    answer: impl Future<Output = Result<T>>,
+) -> Result<Option<T>> {
+    let answered = tokio::time::timeout_at(deadline, answer).await;
+    let completed = answered.ok().transpose()?;
+    Ok(in_time(completed, deadline, tokio::time::Instant::now()))
+}
+
 /// C157, the door's driver: everything the machine ([`Machine`]) is
 /// not — the world, the connection in hand, the child, the clock and
 /// every timer's length and end, the typed errors and the lock holder —
 /// performing each effect with the functions the door always used and
 /// returning what it saw as one event.
 struct Driver {
-    door: Door,
     own: Result<World, AbsentWorld>,
     own_name: Result<String, AbsentWorld>,
     /// The connection in hand: reached, or found by the look (C147).
@@ -1245,21 +1254,17 @@ struct Driver {
     looked: Duration,
     /// The unanswered hello: its socket, and the deadline it ran under.
     unanswered: Option<(String, Duration)>,
-    /// The world lock's holder, read by the stop door before its
-    /// handshake.
-    holder: Option<u32>,
     /// The failure an event carries as words, typed.
     failure: Option<ConnectError>,
 }
 
 impl Driver {
-    /// The driver of `door` over the world it resolved, with the seam's
+    /// The driver of a door over the world it resolved, with the seam's
     /// child and its deadline when one was given.
-    fn new(door: Door, own: Result<World, AbsentWorld>, seam: Option<(Spawned, Armed)>) -> Driver {
+    fn new(own: Result<World, AbsentWorld>, seam: Option<(Spawned, Armed)>) -> Driver {
         let own_name = world_name(&own);
         let (child, startup) = seam.map_or((None, None), |(c, s)| (Some(c), Some(s)));
         Driver {
-            door,
             own,
             own_name,
             stream: None,
@@ -1270,7 +1275,6 @@ impl Driver {
             startup,
             looked: Duration::ZERO,
             unanswered: None,
-            holder: None,
             failure: None,
         }
     }
@@ -1306,25 +1310,13 @@ impl Driver {
         match effect {
             Effect::Connect => {
                 self.client = None;
-                let socket = match world_socket(&self.own) {
-                    Ok(socket) => socket,
-                    Err(e) => {
-                        return Some(self.failed(ConnectError::Transport(e), Event::ConnectFailed));
-                    }
-                };
-                Some(match reach(socket).await {
-                    Ok(Reached::Listening { socket, stream }) => {
-                        self.stream = Some((socket, stream));
+                Some(match reach(&self.own).await {
+                    Ok(Some(reached)) => {
+                        self.stream = Some(reached);
                         Event::Reached
                     }
-                    Ok(Reached::Nothing) => Event::Nothing,
-                    Err((socket, e)) => self.failed(
-                        ConnectError::Transport(
-                            anyhow::Error::from(e)
-                                .context(format!("connecting to {}", socket.display())),
-                        ),
-                        Event::ConnectFailed,
-                    ),
+                    Ok(None) => Event::Nothing,
+                    Err(e) => self.failed(e, Event::ConnectFailed),
                 })
             }
             Effect::SendHello => {
@@ -1336,9 +1328,6 @@ impl Driver {
                     .hello
                     .take()
                     .expect("the door's machine arms the hello before it sends it");
-                if self.door == Door::Stop {
-                    self.holder = lock_holder(&self.own);
-                }
                 let socket = match socket_name(&socket) {
                     Ok(socket) => socket,
                     Err(e) => {
@@ -1426,7 +1415,7 @@ impl Driver {
                     .client
                     .as_mut()
                     .expect("the door's machine stops the peer it identified")
-                    .stop()
+                    .stop(stopped_within())
                     .await;
                 Some(match stopped {
                     Ok(stopped) => Event::Stopped(stopped),
@@ -1446,14 +1435,6 @@ impl Driver {
                 }
                 None
             }
-            Effect::Cancel(timer) => {
-                match timer {
-                    Timer::Hello => self.hello = None,
-                    Timer::Startup => self.startup = None,
-                    Timer::BindPoll | Timer::Settle => {}
-                }
-                None
-            }
             Effect::Report(_) => unreachable!("the driver's loop answers a report"),
         }
     }
@@ -1465,8 +1446,8 @@ impl Driver {
             .expect("the door's machine reports on a peer it identified")
     }
 
-    /// The unanswered hello, naming `holder`.
-    fn unresponsive(&mut self, holder: Option<u32>) -> Unresponsive {
+    /// The unanswered hello, naming the world lock's holder.
+    fn unresponsive(&mut self) -> Unresponsive {
         let (socket, within) = self
             .unanswered
             .take()
@@ -1474,7 +1455,7 @@ impl Driver {
         Unresponsive {
             socket,
             within,
-            holder,
+            holder: lock_holder(&self.own),
         }
     }
 
@@ -1539,24 +1520,20 @@ impl Driver {
     }
 }
 
-/// What connecting to a world's socket found.
-enum Reached {
-    /// Something is listening.
-    Listening { socket: PathBuf, stream: Stream },
-    /// Nothing is: the socket absent or refusing, or none to try.
-    Nothing,
-}
-
-/// Connect to `socket` — or to nothing, when there is no socket to try.
-/// A transport failure comes back with the path it was on.
-async fn reach(socket: Option<PathBuf>) -> Result<Reached, (PathBuf, std::io::Error)> {
-    let Some(socket) = socket else {
-        return Ok(Reached::Nothing);
+/// The world's socket and a connection to it; `None` when nothing is
+/// listening: the socket absent or refusing, or none to try.
+async fn reach(
+    own: &Result<World, AbsentWorld>,
+) -> Result<Option<(PathBuf, Stream)>, ConnectError> {
+    let Some(socket) = world_socket(own).map_err(ConnectError::Transport)? else {
+        return Ok(None);
     };
     match connect_endpoint(&socket).await {
-        Ok(stream) => Ok(Reached::Listening { socket, stream }),
-        Err(e) if is_absent(&e) => Ok(Reached::Nothing),
-        Err(e) => Err((socket, e)),
+        Ok(stream) => Ok(Some((socket, stream))),
+        Err(e) if is_absent(&e) => Ok(None),
+        Err(e) => Err(ConnectError::Transport(
+            anyhow::Error::from(e).context(format!("connecting to {}", socket.display())),
+        )),
     }
 }
 
@@ -1611,7 +1588,7 @@ impl Client {
         // observed; the socket derives from it, and the same look names
         // `wanted.world` in every report this door makes.
         let own = world_at_door(root, machine.may_spawn())?;
-        let (outcome, mut driver) = Driver::new(door, own, child).run(machine).await;
+        let (outcome, mut driver) = Driver::new(own, child).run(machine).await;
         match outcome {
             Outcome::Opened { started_here } => {
                 let mut client = driver.take_client();
@@ -1620,10 +1597,7 @@ impl Client {
             }
             // Unresponsive is never absence (C86): no spawn, no
             // replacement — the report is the door's answer.
-            Outcome::Unresponsive => {
-                let holder = lock_holder(&driver.own);
-                Err(ConnectError::Unresponsive(driver.unresponsive(holder)))
-            }
+            Outcome::Unresponsive => Err(ConnectError::Unresponsive(driver.unresponsive())),
             Outcome::Transport(words) | Outcome::SpawnFailed(words) => Err(driver.failure(words)),
             Outcome::NotSpawned(because) => Err(ConnectError::Absent { because }),
             Outcome::NotReplaced(because) => Err(ConnectError::Incompatible {
@@ -1654,15 +1628,12 @@ impl Client {
         // An observer reads no spawn policy: it never spawns or replaces.
         let machine = Machine::new(Door::Observe, false, None);
         let own = World::observe_at(root).map_err(absent_world);
-        let (outcome, mut driver) = Driver::new(Door::Observe, own, None).run(machine).await;
+        let (outcome, mut driver) = Driver::new(own, None).run(machine).await;
         Ok(match outcome {
             Outcome::Compatible => Observed::Compatible(driver.take_client()),
             Outcome::Incompatible => Observed::Incompatible(driver.take_client().daemon),
             Outcome::Absent => Observed::Absent,
-            Outcome::Unresponsive => {
-                let holder = lock_holder(&driver.own);
-                Observed::Unresponsive(driver.unresponsive(holder))
-            }
+            Outcome::Unresponsive => Observed::Unresponsive(driver.unresponsive()),
             Outcome::Transport(words) => return Err(driver.error(words)),
             other => unreachable!("an observing door answered {other:?}"),
         })
@@ -1685,19 +1656,15 @@ impl Client {
         // `daemon stop` reads no spawn policy: it never spawns.
         let machine = Machine::new(Door::Stop, false, None);
         let own = World::observe_at(root).map_err(absent_world);
-        let (outcome, mut driver) = Driver::new(Door::Stop, own, None).run(machine).await;
+        let (outcome, mut driver) = Driver::new(own, None).run(machine).await;
         match outcome {
             Outcome::Absent => Ok(None),
             // The daemon it asked, and what the stop came to: the caller
             // says which (C144, no success not earned).
             Outcome::Stopped(stopped) => Ok(Some((driver.take_client().daemon, stopped))),
             // A peer that never answers `hello` cannot be asked (C86):
-            // the error names the world lock's holder, read before the
-            // handshake.
-            Outcome::Unresponsive => {
-                let holder = driver.holder;
-                Err(anyhow::Error::new(driver.unresponsive(holder)))
-            }
+            // the error names the world lock's holder.
+            Outcome::Unresponsive => Err(anyhow::Error::new(driver.unresponsive())),
             Outcome::Transport(words) | Outcome::StopFailed(words) => Err(driver.error(words)),
             other => unreachable!("a stopping door answered {other:?}"),
         }
@@ -1709,19 +1676,14 @@ impl Client {
     /// unexpected, and a hang-up as the daemon closing the connection.
     ///
     /// A stop acknowledged is not a daemon gone: what it came to is the
-    /// [`Stopped`] it returns, and each caller says what it knows.
-    async fn stop(&mut self) -> Result<Stopped> {
-        self.stop_within(stopped_within()).await
-    }
-
-    /// [`Client::stop`], waiting `within` for the daemon to go: its
-    /// seam, so a test forces the bound's expiry (C137).
-    async fn stop_within(&mut self, within: Duration) -> Result<Stopped> {
+    /// [`Stopped`] it returns within `within`, and each caller says what it
+    /// knows.
+    async fn stop(&mut self, within: Duration) -> Result<Stopped> {
         self.stop_until(within, tokio::time::sleep, crate::endpoint::exists)
             .await
     }
 
-    /// [`Client::stop_within`] with its bound and its look supplied: the
+    /// [`Client::stop`] with its bound and its look supplied: the
     /// bound is the future `bound` makes of `within` once the daemon has
     /// answered `stopping`, and `present` says whether the endpoint this
     /// client connected to is still there, or that it could not look. An
@@ -1830,17 +1792,9 @@ impl Client {
             contract: CONTRACT_REVISION.to_string(),
             world,
         };
-        let completed = match tokio::time::timeout_at(
-            hello_by.until,
-            exchange(&mut reader, &mut write, &hello),
-        )
-        .await
-        {
-            Ok(Err(e)) => return Err(Handshake::Failed(e)),
-            Ok(Ok(bytes)) => Some(bytes),
-            Err(_) => None,
-        };
-        let Some(bytes) = in_time(completed, hello_by.until, tokio::time::Instant::now()) else {
+        let answer = exchange(&mut reader, &mut write, &hello);
+        let answered = answered_by(hello_by.until, answer).await;
+        let Some(bytes) = answered.map_err(Handshake::Failed)? else {
             return Err(Handshake::Unresponsive(socket, hello_by.within));
         };
         let Some(BootstrapReply::Hello {
@@ -1924,20 +1878,17 @@ impl Client {
             Some(asked) => {
                 let within = hello_within();
                 let deadline = tokio::time::Instant::now() + within;
-                match tokio::time::timeout_at(deadline, self.exchange(req)).await {
-                    Ok(Err(e)) => return Err(e),
-                    Ok(Ok(bytes)) if tokio::time::Instant::now() < deadline => bytes,
-                    Ok(Ok(_)) | Err(_) => {
-                        let stalled = Stalled {
-                            socket: self.daemon.socket().to_string(),
-                            pid: self.daemon.pid(),
-                            asked,
-                            within,
-                        };
-                        self.stalled = Some(stalled.clone());
-                        return Err(stalled.into());
-                    }
-                }
+                let Some(bytes) = answered_by(deadline, self.exchange(req)).await? else {
+                    let stalled = Stalled {
+                        socket: self.daemon.socket().to_string(),
+                        pid: self.daemon.pid(),
+                        asked,
+                        within,
+                    };
+                    self.stalled = Some(stalled.clone());
+                    return Err(stalled.into());
+                };
+                bytes
             }
         };
         match serde_json::from_slice::<Response>(&bytes)? {
@@ -2017,17 +1968,7 @@ async fn winner_listens(
     #[cfg(test)]
     tests::LOOKING.notify_one();
     let deadline = tokio::time::Instant::now() + within;
-    look_until(deadline, tokio::time::Instant::now, || async move {
-        let socket = world_socket(own).map_err(ConnectError::Transport)?;
-        match reach(socket).await {
-            Ok(Reached::Listening { socket, stream }) => Ok(Some((socket, stream))),
-            Ok(Reached::Nothing) => Ok(None),
-            Err((socket, e)) => Err(ConnectError::Transport(
-                anyhow::Error::from(e).context(format!("connecting to {}", socket.display())),
-            )),
-        }
-    })
-    .await
+    look_until(deadline, tokio::time::Instant::now, || reach(own)).await
 }
 
 /// C147 and C137, a look bounded whole: `reach` again and again, a
@@ -2279,7 +2220,7 @@ mod tests {
             let mut client = Client::handshake(stream, at.into(), own_world, hello)
                 .await
                 .map_err(|e| e.into_error(holder))?;
-            client.stop().await?;
+            client.stop(stopped_within()).await?;
             Ok(client.daemon)
         }
     }
@@ -2346,7 +2287,7 @@ mod tests {
     async fn stop_a_peer_that(linger: bool, within: Duration) -> (Stopped, DaemonId) {
         let (mut client, peer) = a_peer_that_stops(Path::new("/peer.sock"), linger).await;
         let stopped = client
-            .stop_within(within)
+            .stop(within)
             .await
             .expect("the stop was acknowledged");
         peer.abort();
@@ -2635,14 +2576,7 @@ mod tests {
             intended: "nowhere".into(),
             reason: "a driver that only keeps time".into(),
         };
-        let mut driver = Driver::new(
-            Door::Use {
-                spawn: true,
-                replace: true,
-            },
-            Err(absent),
-            None,
-        );
+        let mut driver = Driver::new(Err(absent), None);
         driver.startup = Some(Armed::after(Duration::ZERO));
         let consult = Effect::Consult(Timer::Startup);
         assert!(
