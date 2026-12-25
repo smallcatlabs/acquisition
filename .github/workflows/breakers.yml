@@ -40,6 +40,29 @@ on:
     - cron: "0 5 * * 1"
 
 jobs:
+  # The architecture check's breakers run that check once per case, one
+  # after another, so they are split over hosted runners, a checkout each.
+  # Hosted on a push to main too: the pool has two runners, and the gate
+  # needs one.
+  arch:
+    runs-on: ubuntu-latest
+    strategy:
+      # A red part hides no other part's.
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    steps:
+      # The whole history, as below.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Install the pinned toolchain
+        run: rustup toolchain install
+
+      - name: The architecture check's breakers, part ${{ matrix.part }} of ${{ strategy.job-total }}
+        run: tools/arch-check-breakers.sh --part ${{ matrix.part }}/${{ strategy.job-total }}
+
   # As the gate job (C155), on the pool's second runner, so the two run
   # side by side and the gate's target directory stays the gate's.
   breakers:
@@ -85,10 +108,6 @@ jobs:
       - name: The commit hooks' breakers
         if: ${{ !cancelled() }}
         run: tools/githooks-breakers.sh
-
-      - name: The architecture check's breakers
-        if: ${{ !cancelled() }}
-        run: tools/arch-check-breakers.sh
 
       - name: The trade check's breakers
         if: ${{ !cancelled() }}

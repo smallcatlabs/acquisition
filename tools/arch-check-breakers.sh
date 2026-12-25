@@ -67,12 +67,23 @@
 # one passes.
 #
 # Run it when an edge is added to arch-check.sh, not in the gate: it
-# runs the check once per case. Every case restores the files it touched from copies
-# and compares them byte for byte — never `git checkout`, which
+# runs the check once per case. `--part 2/4` runs the second of four
+# parts, every fourth case, so CI runs the parts side by side, each in a
+# checkout of its own: two in one tree would edit the same files. A part
+# with no case in it fails. Every case restores the files it touched from
+# copies and compares them byte for byte — never `git checkout`, which
 # discards uncommitted work — and a trap
 # restores on any exit. Needs python3 and perl beside bash and jq.
 set -uo pipefail
 cd "$(dirname "$0")/.."
+
+part=1 parts=1
+if (($#)); then
+  if [[ $# -ne 2 || $1 != --part || ! $2 =~ ^([1-9][0-9]?)/([1-9][0-9]?)$ ]] || ((BASH_REMATCH[1] > BASH_REMATCH[2])); then
+    echo "usage: tools/arch-check-breakers.sh [--part <n>/<of>], n from 1 to of" >&2; exit 2
+  fi
+  part=${BASH_REMATCH[1]} parts=${BASH_REMATCH[2]}
+fi
 
 # The paths the cases create and every restore removes, named once: a
 # path already there is someone's (uncommitted work, or a link to it),
@@ -160,7 +171,7 @@ META_CMD='if ! cargo metadata --format-version 1 --all-features --offline >"$met
 shadow_meta() { tool "$META_CMD" "if ! cat \"$1\" >\"\$meta\"; then"; }   # a file in place of cargo metadata
 
 # ---- the harness -----------------------------------------------------------
-pass=0; failed=0
+pass=0; failed=0; cases=0
 # The refusal's first line, cut to 90 characters, never inside one: `cut -c`
 # cuts bytes under the C locale, and half an em dash makes the saved output
 # binary to grep.
@@ -168,6 +179,7 @@ clip() { python3 -Ic 'import sys; print(sys.stdin.readline().rstrip("\n")[:90])'
 run_case() {  # run_case <name> <refuse|pass> <pattern the output must contain> <setup...>
   local name=$1 want=$2 pattern=$3; shift 3
   local out status verdict
+  ((cases++ % parts == part - 1)) || return 0
   if ! "$@" 2>"$scratch/setup.err"; then
     printf 'FAIL    %-52s the breaker did not apply: %s\n' "$name" "$(head -c 200 "$scratch/setup.err")"; failed=$((failed+1)); restore; return
   fi
@@ -662,5 +674,5 @@ run_case 'the definition has lost a value'                       refuse "$LEAK" 
 run_case 'a tool hands on the caller'"'"'s environment whole'    refuse "$LEAK" drift tools/window-bar.py 'env=mock_world.env(work, ACQ_NO_SPAWN="1")' 'env=dict(os.environ, **mock_world.values(work))'
 
 echo
-printf '%d ok, %d failed\n' "$pass" "$failed"
-((failed == 0))
+printf 'part %d of %d, %d of %d cases: %d ok, %d failed\n' "$part" "$parts" "$((pass + failed))" "$cases" "$pass" "$failed"
+((failed == 0 && pass > 0))
