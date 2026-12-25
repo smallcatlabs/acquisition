@@ -137,7 +137,7 @@ impl CompletedResponse {
     /// answer of a HEAD's opens the route and leaves the job to its own
     /// send.
     pub(crate) fn ends_its_job(&self) -> bool {
-        keeps_unopened(self.status, self.verdict)
+        keeps_unopened(Some(self.status.as_u16()), self.verdict)
     }
 }
 
@@ -334,7 +334,7 @@ impl Leaving {
             url,
         } = self;
         let choke = started.choke.clone();
-        let mut send: Pin<Box<dyn Future<Output = Sent> + Send>> = Box::pin(async move {
+        let mut send: Carried = Box::pin(async move {
             let result = choke.carry(&started, request).await;
             choke.finish_send(started, method, &url, result).await
         });
@@ -344,8 +344,8 @@ impl Leaving {
         // transport, and the request would leave whenever its task ran.
         let polled = std::pin::pin!(tokio::task::unconstrained(send.as_mut())).poll(&mut first);
         match polled {
-            std::task::Poll::Ready(sent) => Carried(Box::pin(std::future::ready(sent))),
-            std::task::Poll::Pending => Carried(send),
+            std::task::Poll::Ready(sent) => Box::pin(std::future::ready(sent)),
+            std::task::Poll::Pending => send,
         }
     }
 }
@@ -355,18 +355,7 @@ type Sent = Result<CompletedResponse, SendError>;
 
 /// A send on the wire, polled once at its handoff ([`Leaving::carry`]):
 /// the send still out, or what that poll answered.
-pub(crate) struct Carried(Pin<Box<dyn Future<Output = Sent> + Send>>);
-
-impl Future for Carried {
-    type Output = Sent;
-
-    fn poll(
-        self: Pin<&mut Self>,
-        cx: &mut std::task::Context<'_>,
-    ) -> std::task::Poll<Self::Output> {
-        self.get_mut().0.as_mut().poll(cx)
-    }
-}
+pub(crate) type Carried = Pin<Box<dyn Future<Output = Sent> + Send>>;
 
 impl ChokePoint {
     /// The daemon's choke point: its clock, its rails, its ladder (C216),
@@ -642,42 +631,27 @@ impl ChokePoint {
     /// job's send has no loop: the dispatcher's pass takes its step
     /// (C226). Each try asks `wanted` first, with no lock held (C25: a
     /// refresh is its flight owner's alone, and a waiter on a flight
-    /// called off asks again as the owner of a fresh one), makes the
-    /// request `prepare` makes, authorized with `bearer`'s token, and
-    /// takes the step, where `begin` records the start of the send's own
-    /// request (a test's; a refresh and a login record none), and waits
-    /// by the one wait ([`Self::wait_to_start`]): a halt, a cancel and a
-    /// login superseded each tell it, so it leaves at once.
-    ///
-    /// A bearer that is no header value fails here, before the step: no
-    /// send, counted nowhere, its words the transport failure's (C161).
+    /// called off asks again as the owner of a fresh one), then takes
+    /// `step`, and waits by the one wait ([`Self::wait_to_start`]): a
+    /// halt, a cancel and a login superseded each tell it, so it leaves
+    /// at once. A step refused before it was tried
+    /// ([`Lanes::get`]) ends the loop with the refusal: no send, counted
+    /// nowhere.
     async fn start(
-        self: &Arc<Self>,
-        route: &str,
-        since: Instant,
-        wanted: &(impl Fn() -> bool + Sync),
-        bearer: Option<&(Arc<dyn Bearer>, crate::auth::Secret)>,
-        prepare: &(impl Fn() -> Prepared + Sync),
-        begin: &(impl Fn() -> bool + Sync),
+        &self,
+        wanted: impl Fn() -> bool,
+        mut step: impl FnMut() -> Result<Step, SendError>,
     ) -> Result<Leaving, SendError> {
         self.wait_to_start(|| {
             if !wanted() {
                 return ControlFlow::Break(Err(SendError::Cancelled));
             }
-            let mut request = prepare();
-            if let Some((_, token)) = bearer
-                && let Err(error) = token.authorize(&mut request.headers)
-            {
-                return ControlFlow::Break(Err(SendError::Transport(error)));
-            }
-            match self
-                .lanes()
-                .step(route, request, bearer.cloned(), since, begin)
-            {
-                Step::Go(leaving) => ControlFlow::Break(Ok(*leaving)),
-                Step::Halted(cause) => ControlFlow::Break(Err(SendError::Halted(cause))),
-                Step::Busy => ControlFlow::Continue(None),
-                Step::Wait(wait) => ControlFlow::Continue(Some(wait)),
+            match step() {
+                Err(refused) => ControlFlow::Break(Err(refused)),
+                Ok(Step::Go(leaving)) => ControlFlow::Break(Ok(*leaving)),
+                Ok(Step::Halted(cause)) => ControlFlow::Break(Err(SendError::Halted(cause))),
+                Ok(Step::Busy) => ControlFlow::Continue(None),
+                Ok(Step::Wait(wait)) => ControlFlow::Continue(Some(wait)),
             }
         })
         .await
@@ -738,7 +712,7 @@ impl ChokePoint {
         let observation = self.limiter.lock().unwrap().heard(
             started.id,
             &started.route,
-            Policy::from_headers(&answer.headers),
+            policy_from_headers(&answer.headers),
             rate_limit_snapshot(&answer.headers),
             self.now(),
         );
@@ -765,11 +739,12 @@ impl ChokePoint {
         wanted: impl Fn() -> bool + Sync,
         begin: impl Fn() -> bool + Sync,
     ) -> Result<CompletedResponse, SendError> {
-        let prepare = || Prepared::new(http::Method::GET, url, crate::provider::USER_AGENT);
         let mut since = since;
         loop {
             let leaving = self
-                .start(route, since, &wanted, bearer.as_ref(), &prepare, &begin)
+                .start(&wanted, || {
+                    self.lanes().get(route, url, bearer.clone(), since, &begin)
+                })
                 .await?;
             let head = leaving.head();
             let answer = leaving.carry().await;
@@ -811,9 +786,10 @@ impl ChokePoint {
         if bearer.is_some() {
             self.bearer_goes_to(url).map_err(SendError::OffOrigin)?;
         }
-        let prepare = || Prepared::new(http::Method::GET, url, crate::provider::USER_AGENT);
         let leaving = self
-            .start(route, since, &wanted, bearer.as_ref(), &prepare, &|| true)
+            .start(wanted, || {
+                self.lanes().get(route, url, bearer.clone(), since, || true)
+            })
             .await?;
         leaving.carry().await
     }
@@ -841,7 +817,7 @@ impl ChokePoint {
         let restricted = result
             .as_ref()
             .ok()
-            .and_then(|answer| restricted_of(&Policy::from_headers(&answer.headers)));
+            .and_then(|answer| restricted_of(&policy_from_headers(&answer.headers)));
         let observation = self.observe(&mut started, &result);
         let session_set = result
             .as_ref()
@@ -948,8 +924,7 @@ impl ChokePoint {
         session_set: bool,
         ended: Instant,
     ) -> Vec<String> {
-        let endpoint = started.route.clone();
-        let endpoint = endpoint.as_str();
+        let endpoint = started.route.as_str();
         let (outcome, ok) = match (result, protocol_failure) {
             (_, Some(error)) => (format!("protocol failure: {error}"), false),
             (Ok((status, Err(error))), None) => {
@@ -1009,7 +984,7 @@ impl ChokePoint {
                 ok,
             });
         }
-        let opens = !keeps_unopened_by(status, verdict);
+        let opens = !keeps_unopened(status, verdict);
         self.limiter.lock().unwrap().end(started.id, ended, opens);
         self.tell_changed();
         closed
@@ -1029,18 +1004,18 @@ impl ChokePoint {
         since: Instant,
         wanted: impl Fn() -> bool + Sync,
     ) -> Result<CompletedResponse, SendError> {
-        let prepare = || {
-            let mut request = Prepared::new(http::Method::POST, url, crate::provider::USER_AGENT);
-            request.form = Some(
-                params
-                    .iter()
-                    .map(|(name, value)| (name.to_string(), value.to_string()))
-                    .collect(),
-            );
-            request
-        };
         let leaving = self
-            .start(route, since, &wanted, None, &prepare, &|| true)
+            .start(wanted, || {
+                let mut request =
+                    Prepared::new(http::Method::POST, url, crate::provider::USER_AGENT);
+                request.form = Some(
+                    params
+                        .iter()
+                        .map(|(name, value)| (name.to_string(), value.to_string()))
+                        .collect(),
+                );
+                Ok(self.lanes().step(route, request, None, since, || true))
+            })
             .await?;
         leaving.carry().await
     }
@@ -1281,13 +1256,8 @@ pub(crate) fn heard_of(
 
 /// C223: whether a route's opening HEAD answered `status` with `verdict`
 /// leaves its route unopened: a block (C129) or a 401 (C87), whose job
-/// fails as a GET's would. Any other answer opens it.
-fn keeps_unopened(status: http::StatusCode, verdict: Option<Verdict>) -> bool {
-    keeps_unopened_by(Some(status.as_u16()), verdict)
-}
-
-/// [`keeps_unopened`] of an answer that may not have landed: none opens.
-fn keeps_unopened_by(status: Option<u16>, verdict: Option<Verdict>) -> bool {
+/// fails as a GET's would. Any other answer, or none, opens it.
+fn keeps_unopened(status: Option<u16>, verdict: Option<Verdict>) -> bool {
     verdict.is_some_and(|verdict| verdict.block) || status == Some(401)
 }
 

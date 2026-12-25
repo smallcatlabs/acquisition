@@ -10,7 +10,7 @@ use crate::daemon::*;
 /// The check of a send no test cancels (C25).
 pub(super) use crate::ratelimit::ALWAYS;
 use crate::ratelimit::Clock;
-use crate::ratelimit::PolicyFromHeaders;
+use crate::ratelimit::policy_from_headers;
 use acquisition_transport::Transport;
 use std::collections::HashSet;
 use std::future::Future;
@@ -1018,7 +1018,7 @@ fn assert_paced(
     lids: &[(std::time::SystemTime, Duration)],
 ) {
     use crate::ladder::{Admit, Ladder};
-    use crate::ratelimit::{Admission, Limiter, Policy};
+    use crate::ratelimit::{Admission, Limiter};
     use std::collections::BTreeSet;
     let ms_of = |send: &Value, key: &str| send[key].as_str().map(journal_ms);
     let clock = Arc::new(ParkingClock::new());
@@ -1089,7 +1089,7 @@ fn assert_paced(
                 let _ = limiter.heard(
                     sent[&i].0,
                     &route,
-                    Policy::from_headers(&rate),
+                    policy_from_headers(&rate),
                     send["rate"].clone(),
                     at(t),
                 );
@@ -1202,7 +1202,7 @@ fn heard_of_line(send: &Value) -> crate::ladder::Heard {
         &result,
         verdict,
         &crate::ratelimit::retry_after_from_headers(&rate),
-        crate::ratelimit::restricted_of(&crate::ratelimit::Policy::from_headers(&rate)),
+        crate::ratelimit::restricted_of(&policy_from_headers(&rate)),
     )
 }
 

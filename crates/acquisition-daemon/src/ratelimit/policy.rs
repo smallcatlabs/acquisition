@@ -8,21 +8,14 @@
 
 use super::*;
 
-/// [`Policy::parse`] over an HTTP header map: `Policy::from_headers`,
-/// where this trait is in scope.
-pub trait PolicyFromHeaders {
-    fn from_headers(headers: &http::header::HeaderMap) -> Result<Policy, PolicyParseError>;
-}
-
-impl PolicyFromHeaders for Policy {
-    fn from_headers(headers: &http::header::HeaderMap) -> Result<Policy, PolicyParseError> {
-        Policy::parse(|name| {
-            headers
-                .get(name)
-                .and_then(|v| v.to_str().ok())
-                .map(str::to_string)
-        })
-    }
+/// [`Policy::parse`] over an HTTP header map.
+pub fn policy_from_headers(headers: &http::header::HeaderMap) -> Result<Policy, PolicyParseError> {
+    Policy::parse(|name| {
+        headers
+            .get(name)
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_string)
+    })
 }
 
 pub fn retry_after_from_headers(headers: &http::header::HeaderMap) -> RetryAfter {
@@ -57,13 +50,20 @@ pub fn response_headers_snapshot(headers: &http::header::HeaderMap) -> serde_jso
         "www-authenticate",
         "x-request-id",
     ];
+    snapshot(headers, |name| {
+        name.starts_with("x-rate-limit") || KEEP.contains(&name)
+    })
+}
+
+/// The headers `keep` names, each its first field, a `location` redacted
+/// (C130).
+fn snapshot(headers: &http::header::HeaderMap, keep: impl Fn(&str) -> bool) -> serde_json::Value {
     let mut map = serde_json::Map::new();
     for key in headers.keys() {
         let name = key.as_str();
-        let Some(value) = headers.get(key) else {
-            continue;
-        };
-        if name.starts_with("x-rate-limit") || KEEP.contains(&name) {
+        if keep(name)
+            && let Some(value) = headers.get(key)
+        {
             let value = match value.to_str() {
                 Err(_) => UNREADABLE.to_string(),
                 Ok(value) if name == "location" => redacted_location(value),
@@ -154,18 +154,11 @@ pub(crate) fn redirect_evidence(headers: &http::header::HeaderMap) -> String {
 /// The `X-Rate-Limit-*` (+ `Retry-After`) headers as a JSON object, raw:
 /// for the journal, job payloads and the dashboard. A log line renders
 /// it through [`rate_words`]. A header sent twice is kept as its first
-/// field, the one every reader of the answer reads ([`Policy::from_headers`],
+/// field, the one every reader of the answer reads ([`policy_from_headers`],
 /// [`retry_after_from_headers`]: `HeaderMap::get`), so the journal holds
 /// what the daemon heard.
 pub fn rate_limit_snapshot(headers: &http::header::HeaderMap) -> serde_json::Value {
-    let mut map = serde_json::Map::new();
-    for name in headers.keys() {
-        let key = name.as_str();
-        if (key.starts_with("x-rate-limit") || key == "retry-after")
-            && let Some(value) = headers.get(name)
-        {
-            map.insert(key.into(), value.to_str().unwrap_or(UNREADABLE).into());
-        }
-    }
-    serde_json::Value::Object(map)
+    snapshot(headers, |name| {
+        name.starts_with("x-rate-limit") || name == "retry-after"
+    })
 }
