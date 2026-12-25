@@ -15,7 +15,7 @@
 
 use super::door::*;
 use super::harness::*;
-use crate::daemon::life::{Cause, Effect, Event, Life, State, Timer};
+use crate::daemon::life::{Effect, Event, Life, State, Timer};
 use crate::daemon::server::{InFlight, LifeProbe};
 use crate::daemon::*;
 use crate::transport::{Reply, reply};
@@ -944,7 +944,6 @@ struct Row {
     script: Vec<Event>,
     expect: Vec<Effect>,
     state: State,
-    cause: Option<Cause>,
 }
 
 fn table() -> Vec<Row> {
@@ -978,21 +977,18 @@ fn table() -> Vec<Row> {
         effects.extend(begun());
         (events, effects)
     };
-    let row = |name, (script, expect): (Vec<Event>, Vec<Effect>), state, cause| Row {
+    let row = |name, (script, expect): (Vec<Event>, Vec<Effect>), state| Row {
         name,
         script,
         expect,
         state,
-        cause,
     };
     let serving_row = |name, script: Vec<Event>, then: Vec<Effect>| Row {
         name,
         script,
         expect: serving(then),
         state: State::Serving,
-        cause: None,
     };
-    let by_stop = Some(Cause::Stop);
     let every_event = || {
         vec![
             Event::Deadline(Timer::Idle),
@@ -1019,7 +1015,6 @@ fn table() -> Vec<Row> {
             "serving: judged idle, the swap won, the exit is begun by idle",
             idled(vec![]),
             State::Draining,
-            Some(Cause::Idle),
         ),
         row(
             "serving: judged idle, the swap lost, nothing until the winner's stop begins it",
@@ -1039,14 +1034,12 @@ fn table() -> Vec<Row> {
                 ]),
             ),
             State::Draining,
-            by_stop,
         ),
         // Serving: the first cause (C133), its swap made at its ingress.
         row(
             "serving: a stop begins the exit",
             stopped(vec![], vec![]),
             State::Draining,
-            by_stop,
         ),
         row(
             "serving: a signal begins the exit, its admission stop first",
@@ -1060,7 +1053,6 @@ fn table() -> Vec<Row> {
                 ]),
             ),
             State::Draining,
-            Some(Cause::Signal),
         ),
         serving_row(
             "serving: a stop whose swap lost does nothing, its winner's event to come",
@@ -1083,37 +1075,31 @@ fn table() -> Vec<Row> {
             "draining: a stop after idle, its swap lost, does nothing",
             idled(vec![stop(false)]),
             State::Draining,
-            Some(Cause::Idle),
         ),
         row(
             "draining: a stop after idle reported won does nothing",
             idled(vec![stop(true)]),
             State::Draining,
-            Some(Cause::Idle),
         ),
         row(
             "draining: a stop after a stop, its swap lost, does nothing",
             stopped(vec![stop(false)], vec![]),
             State::Draining,
-            by_stop,
         ),
         row(
             "draining: a stop after a stop reported won does nothing",
             stopped(vec![stop(true)], vec![]),
             State::Draining,
-            by_stop,
         ),
         row(
             "draining: a signal after a stop, its swap lost, does nothing",
             stopped(vec![signal(false)], vec![]),
             State::Draining,
-            by_stop,
         ),
         row(
             "draining: a signal after a stop reported won does nothing",
             stopped(vec![signal(true)], vec![]),
             State::Draining,
-            by_stop,
         ),
         row(
             "draining: a late idle deadline, verdict or exit armed does nothing",
@@ -1128,20 +1114,17 @@ fn table() -> Vec<Row> {
                 vec![],
             ),
             State::Draining,
-            by_stop,
         ),
         // Draining: the drain against its bound (C133), cut or clean.
         row(
             "draining: quiet before the drain's deadline leaves clean",
             stopped(vec![Event::Quiet], vec![Cancel(Timer::Drain), Leave]),
             State::Done,
-            by_stop,
         ),
         row(
             "draining: the drain's deadline cuts then leaves",
             stopped(vec![Event::Deadline(Timer::Drain)], vec![Cut, Leave]),
             State::Done,
-            by_stop,
         ),
         // Done: the leave is the last act.
         row(
@@ -1151,7 +1134,6 @@ fn table() -> Vec<Row> {
                 vec![Cancel(Timer::Drain), Leave],
             ),
             State::Done,
-            by_stop,
         ),
         row(
             "done: every event after a cut does nothing",
@@ -1160,7 +1142,6 @@ fn table() -> Vec<Row> {
                 vec![Cut, Leave],
             ),
             State::Done,
-            by_stop,
         ),
     ]
 }
@@ -1179,7 +1160,6 @@ fn c157_the_lifecycle_is_a_table_of_event_scripts() {
             row.name
         );
         assert_eq!(machine.state(), row.state, "the row {:?}", row.name);
-        assert_eq!(machine.cause(), row.cause, "the row {:?}", row.name);
     }
 }
 

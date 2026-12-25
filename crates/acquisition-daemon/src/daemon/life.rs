@@ -49,17 +49,6 @@ pub(super) enum Timer {
     Drain,
 }
 
-/// What began the exit: the first cause, whose swap won.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Cause {
-    /// The idle verdict (C3).
-    Idle,
-    /// `daemon stop`.
-    Stop,
-    /// A terminating signal (Unix).
-    Signal,
-}
-
 /// What the driver saw, one observation per event.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum Event {
@@ -123,8 +112,6 @@ pub(super) enum State {
 #[derive(Debug)]
 pub(super) struct Life {
     state: State,
-    /// The first cause, set from the event that reports its swap won.
-    cause: Option<Cause>,
 }
 
 impl Life {
@@ -133,7 +120,6 @@ impl Life {
     pub(super) fn new() -> Life {
         Life {
             state: State::Serving,
-            cause: None,
         }
     }
 
@@ -141,12 +127,6 @@ impl Life {
     #[cfg_attr(not(test), allow(dead_code))] // read by the table
     pub(super) fn state(&self) -> State {
         self.state
-    }
-
-    /// The first cause, once the exit has begun.
-    #[cfg_attr(not(test), allow(dead_code))] // read by the table
-    pub(super) fn cause(&self) -> Option<Cause> {
-        self.cause
     }
 
     /// The first effects: the idle deadline armed.
@@ -167,13 +147,12 @@ impl Life {
                 Event::Deadline(Timer::Idle) => vec![Effect::Judge],
                 Event::Busy => vec![Effect::Arm(Timer::Idle)],
                 Event::Idle => vec![Effect::Begin],
-                Event::ExitArmed { won: true } => self.begun(Cause::Idle, vec![]),
-                Event::StopRequested { won: true } => self.begun(Cause::Stop, vec![]),
+                Event::ExitArmed { won: true } | Event::StopRequested { won: true } => {
+                    self.begun(vec![])
+                }
                 // The watcher swapped and did no more: the admission stop
                 // is the loop's first act.
-                Event::Signal { won: true, why } => {
-                    self.begun(Cause::Signal, vec![Effect::StopAdmitting(why)])
-                }
+                Event::Signal { won: true, why } => self.begun(vec![Effect::StopAdmitting(why)]),
                 // A lost swap waits for its winner's own event.
                 Event::ExitArmed { won: false }
                 | Event::StopRequested { won: false }
@@ -216,8 +195,7 @@ impl Life {
 
     /// The first cause's swap won: the idle deadline forgotten, the drain
     /// against its bound.
-    fn begun(&mut self, cause: Cause, mut effects: Vec<Effect>) -> Vec<Effect> {
-        self.cause = Some(cause);
+    fn begun(&mut self, mut effects: Vec<Effect>) -> Vec<Effect> {
         self.state = State::Draining;
         effects.extend([
             Effect::Cancel(Timer::Idle),
