@@ -74,10 +74,16 @@ jobs:
       # round trip against the runner user's Credential Manager. Every
       # failure is reported (the `ci` profile's fail-fast = false): a
       # platform's failures come in kinds, and one test's must not hide
-      # the next's.
+      # the next's. TEMP and TMP: the tests' worlds go on the drive the
+      # runner works on. A hosted runner's own temp directory is on its
+      # system disk, where the flush behind each commit of a store waits
+      # about eight times as long, and the test step took a median 526 s
+      # there against 296 s here, eight runs a side (#663).
       - name: Test, with the keyring round trip against Credential Manager
         env:
           ACQ_KEYRING_ROUNDTRIP: "1"
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
         run: |
           echo "ACQ_TEST_STEP_START=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
           cargo nextest run --workspace --all-targets --locked --profile ci
