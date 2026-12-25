@@ -92,29 +92,24 @@ pub enum Source {
 
 /// A site search, decoded: its query object as posted, and what the
 /// input carried beside it.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Decoded {
     pub source: Source,
     /// The realm the URL names — `pc`, `xbox` or `sony` — and none for an
     /// id or JSON, which fill no scope (C113).
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub realm: Option<String>,
     /// The league the URL names, percent-decoded, or the JSON envelope
     /// carries beside its query (C141); none for an id.
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub league: Option<String>,
     /// The site's query object, as posted: an object, read no further here.
     pub query: Json,
     /// The envelope's reading of the site's four defence filters (C142):
     /// the site's own at 20 % quality, or as the item stands.
-    #[serde(skip_serializing_if = "Defences::is_q20")]
     pub defences: Defences,
     /// The envelope's sort, when the JSON carried one; a URL carries none.
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub sort: Option<Json>,
     /// The envelope's keys beside `query`, `league`, `defences` and
     /// `sort`, which the translation reports unsupported by name (C113).
-    #[serde(skip_serializing_if = "Map::is_empty")]
     pub beside: Map<String, Json>,
 }
 
@@ -124,17 +119,25 @@ pub struct Decoded {
 /// as the item stands, which an envelope asks with `defences: "displayed"`.
 /// In PoE2 a search reads them as the item stands whichever is asked
 /// ([`translate::translate_in`]).
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Defences {
     #[default]
     Q20,
     Displayed,
 }
 
-impl Defences {
-    fn is_q20(&self) -> bool {
-        *self == Defences::Q20
+impl Decoded {
+    /// A query object with nothing beside it.
+    pub(crate) fn of(source: Source, query: Json) -> Decoded {
+        Decoded {
+            source,
+            realm: None,
+            league: None,
+            query,
+            defences: Defences::Q20,
+            sort: None,
+            beside: Map::new(),
+        }
     }
 }
 
@@ -163,16 +166,7 @@ pub fn decode(input: &str) -> Result<Decoded, LanguageError> {
     if input.contains("/trade") {
         return decode_url(input);
     }
-    let query = inflate(input)?;
-    Ok(Decoded {
-        source: Source::Id,
-        realm: None,
-        league: None,
-        query,
-        defences: Defences::Q20,
-        sort: None,
-        beside: Map::new(),
-    })
+    Ok(Decoded::of(Source::Id, inflate(input)?))
 }
 
 /// The query JSON as a value: the `{query, sort}` envelope, or the query
@@ -184,35 +178,24 @@ pub fn decode_json(value: &Json) -> Result<Decoded, LanguageError> {
             json_kind(value)
         )));
     };
-    let (query, league, defences, sort, beside) = match object.get("query") {
-        Some(Json::Object(inner)) => (
-            Json::Object(inner.clone()),
-            envelope_league(object.get("league"))?,
-            envelope_defences(object.get("defences"))?,
-            object.get("sort").cloned(),
-            object
+    match object.get("query") {
+        None => Ok(Decoded::of(Source::Json, value.clone())),
+        Some(query @ Json::Object(_)) => Ok(Decoded {
+            league: envelope_league(object.get("league"))?,
+            defences: envelope_defences(object.get("defences"))?,
+            sort: object.get("sort").cloned(),
+            beside: object
                 .iter()
                 .filter(|(k, _)| !matches!(k.as_str(), "query" | "league" | "defences" | "sort"))
                 .map(|(k, v)| (k.clone(), v.clone()))
                 .collect(),
-        ),
-        Some(other) => {
-            return Err(trade(format!(
-                "the envelope's `query` is {}, not an object",
-                json_kind(other)
-            )));
-        }
-        None => (value.clone(), None, Defences::Q20, None, Map::new()),
-    };
-    Ok(Decoded {
-        source: Source::Json,
-        realm: None,
-        league,
-        defences,
-        query,
-        sort,
-        beside,
-    })
+            ..Decoded::of(Source::Json, query.clone())
+        }),
+        Some(other) => Err(trade(format!(
+            "the envelope's `query` is {}, not an object",
+            json_kind(other)
+        ))),
+    }
 }
 
 /// An envelope's `league` (C141): a URL's league spelled beside the query,
@@ -306,15 +289,10 @@ fn decode_url(input: &str) -> Result<Decoded, LanguageError> {
         _ => return Err(trade(SHAPE)),
     };
     let league = percent_decoded(league)?;
-    let query = inflate(id)?;
     Ok(Decoded {
-        source: Source::Url,
         realm: Some(realm.to_string()),
         league: Some(league),
-        query,
-        defences: Defences::Q20,
-        sort: None,
-        beside: Map::new(),
+        ..Decoded::of(Source::Url, inflate(id)?)
     })
 }
 

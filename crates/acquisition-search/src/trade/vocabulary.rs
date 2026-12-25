@@ -264,15 +264,8 @@ fn statuses(listed: &[&Asked], value: &Json) -> Result<Vec<Status>, LanguageErro
         .iter()
         .map(|(_, id, _)| json!({ "id": id, "value": value }))
         .collect();
-    let decoded = Decoded {
-        source: Source::Json,
-        realm: None,
-        league: None,
-        query: json!({ "stats": [{ "type": "and", "filters": filters }] }),
-        defences: Default::default(),
-        sort: None,
-        beside: serde_json::Map::new(),
-    };
+    let query = json!({ "stats": [{ "type": "and", "filters": filters }] });
+    let decoded = Decoded::of(Source::Json, query);
     let translation = translate(&decoded)?;
     (0..listed.len())
         .map(|n| {
@@ -333,15 +326,7 @@ pub fn value_in(id: &str, realm: &Realm) -> Option<String> {
 
 /// The first value the translation of the filter on `id` alone compares.
 fn first_compared(id: &str, realm: Option<&Realm>) -> Option<Compared> {
-    let decoded = Decoded {
-        source: Source::Json,
-        realm: None,
-        league: None,
-        query: bounded(id)?,
-        defences: Default::default(),
-        sort: None,
-        beside: serde_json::Map::new(),
-    };
+    let decoded = Decoded::of(Source::Json, bounded(id)?);
     let translation = translate_in(&decoded, realm).ok()?;
     crate::values::compared(&translation.tree)
         .into_iter()
