@@ -1,44 +1,17 @@
 #!/usr/bin/env bash
-# docs-check.sh — the documentation half of the quality gate.
+# docs-check.sh — the documentation half of the quality gate: mechanical
+# checks (P4 and P5, `AGENTS.md`, "Principles"), each told at its section.
 #
-# Its checks, by number, all mechanical (P4 and P5, `AGENTS.md`,
-# "Principles": a rule that can be broken silently becomes a lint):
-#
-#   1. The road's shape: `roadmap/README.md` is the order of what is
-#      next, as issue lines, and holds no text of its own (C180, the
-#      road's order). `tools/road.py` says what a line may be. No
-#      document has a byte budget
-#      (`decisions/process.md`, "Not doing").
-#   2. The decision registry: one bullet per decision with no history in
-#      it, a capped count of cross-cutting ones in `AGENTS.md`, every
-#      cited id an entry or a retired line, and the uncited entries
-#      reported. An entry's length is no check of this script, nor a
-#      retired line's form: `tools/bothy.py` holds both.
-#  2b. Cited commits: a hash in the governed files is a commit of this
-#      history, and a history citation, `<path>` at `<hash>`, names the
-#      path as it was at that commit.
-#   3. Stale identifiers. A backticked code identifier in a control
-#      document that no source file contains, comments included, is a
-#      parallel description that has rotted. Checked: `Type::path` items
-#      by their last segment, CamelCase types, snake_case names with an
-#      underscore, ACQ_* knobs, and *.rs / *.sh / *.py / *.sql paths,
-#      each matched whole, as the tail of a source file's path.
-#   4. The README's form: one line per verb in the tour, a row per knob.
-#   5. The clone's hooks: `core.hooksPath` names `.githooks`, whose
-#      hooks write Claude's trailer as `Assisted-by:` and refuse an
-#      agent's commit that names no assistant (C184). A note,
-#      never a failure: a clone that only builds (CI) needs no hook, and
-#      the setting is the clone's, so `AGENTS.md` says to make it once.
-#   6. Document paths: a backticked document name in the governed files
-#      names a file in this tree, or is cited at its commit.
-#   7. Goldens: every golden file is named by a `golden(` call in its
-#      stem's test file, so none outlives the test that wrote it (C122).
-#   8. The gate's stages: the names `AGENTS.md`, "Quality gate", gives
-#      after "Its stages, in order:" are `tools/gate.sh`'s `names=(…)`,
-#      in the same order.
-#   9. Working papers: no brief and no saved review of a step whose close
-#      is in history stands in the tree (C178, the close commit), but the
-#      few on the check's list, each until the issue it waits on closes.
+#   1   the road's shape (C180)
+#   2   the decision registry
+#   2b  cited commits, and history citations
+#   3   stale identifiers
+#   4   the README's form
+#   5   the clone's hooks (C184): a note, never a failure
+#   6   document paths
+#   7   goldens (C122)
+#   8   the gate's stages
+#   9   working papers (C178)
 #
 # Exit 1 on any failure; the report names each offender.
 set -euo pipefail
@@ -51,37 +24,26 @@ if ! road=$(python3 -I tools/road.py check); then fail=1; fi
 printf '%s\n' "$road"
 
 # ---- 2. the decision registry ------------------------------------------
-# Every decision is one bullet; every `C<n>` cited anywhere is an entry
-# of the registry or a retired line, one bullet under an area file's
-# "Retired" (`tools/bothy.py`, the retired rule), since a retired id
-# stays cited by the holder its reason moved to; a decision nothing
-# cites is reported (enforced by nothing is
-# either a lint, a test, or a smell). "Anywhere" is the code, the tools,
-# the skills, the workflows, the control documents, the review checklist,
-# the history and the roadmap — and never the registry's own
-# cross-references, which are not a test, a doc or a tool naming the
-# decision. The workflows are read in their *.yml, as 2b reads them: a
-# ruling cited only from one would be reported uncited. Two kinds of
-# roadmap file
-# are read by neither this scan nor 2b's, being text no session may
-# correct: a saved review (`roadmap/reviews/`, an outside model's answer
-# verbatim, until its step's close) and the dated assessment
-# (`roadmap/STATE-*.md`, corrected only when an outside review shows a
-# sentence wrong).
+# Every decision is one bullet, `AGENTS.md` holds a capped count of them,
+# and every `C<n>` cited anywhere is an entry of the registry or a retired
+# line, one bullet under an area file's "Retired", since a retired id stays
+# cited by the holder its reason moved to. A decision nothing cites is
+# reported. The registry's own cross-references are no citation: they are
+# not a test, a doc or a tool naming the decision. An entry's length and a
+# retired line's form are `tools/bothy.py`'s to hold.
+#
+# Two kinds of roadmap file are read by neither this scan nor 2b's, being
+# text no session may correct: a saved review (`roadmap/reviews/`, an
+# outside model's answer verbatim, until its step's close) and the dated
+# assessment (`roadmap/STATE-*.md`, corrected only when an outside review
+# shows a sentence wrong).
 SKIP_ROADMAP=(--exclude-dir=reviews --exclude='STATE-*.md')
-# One matcher for a commit written as history, read by every scan that
-# looks for commits (the history scan below, the cited commits and the
-# history citations in 2b, the document paths in 6), each in Python:
-# "at", then 7 to 40 hex with or without backticks, letters alone
-# included: with a spelling of its own, a scan lets an unbackticked
-# hash, or one of nine letters, escape it. Between "at" and the hash, a
-# space or a line break and a
-# comment's leader (`//`, `//!`, `///`, `#`), as `LEAD` admits between a
-# path and "at", so a citation wrapped after "at" is read by both 2b
-# scans, never passed silently. A `^` after the hash is its parent, as
-# git reads it: a file deleted at a commit is cited at `<hash>^`, and
-# the history citations look it up there, not at the commit that
-# deleted it.
+# A commit written as history, the one matcher every scan reads it by:
+# "at", then 7 to 40 hex, with or without backticks, letters alone
+# included. Between them a space, a line break or a comment's leader
+# (`//`, `//!`, `///`, `#`), so a citation wrapped after "at" is read. A
+# `^` after the hash is its parent, as git reads it: a file deleted at a
+# commit is cited at `<hash>^`.
 AT_HASH='\bat(?:\s|//[!/]?|#)+`?[0-9a-f]{7,40}\b\^?`?'
 reg=$(mktemp)
 # entries are single lines in the registry (one bullet, no continuation),
@@ -105,22 +67,14 @@ fi
 ids=$(grep -oE '^- \*\*C[0-9]+' "$reg" | sed 's/^- \*\*//' | sort -u)
 count=$(printf '%s\n' "$ids" | grep -c .)
 # An entry carries no history (the entry rule, `tools/bothy.py`'s
-# docstring): no date, no commit, no owner's quote, no "Amended",
-# "Decided" or "Ruled", no seat call number. `git log -S'C<n>'` and the
-# commit messages hold the story; a marker is refused by name, with the
-# entry that carries it. The words are matched as written, so a ruling
-# may still say a thing is "ruled first". A bare word of hex letters
-# alone is no commit; one written as history (`AT_HASH`, above) is.
-# The owner's quote is refused in every form the registry has carried:
-# `owner:`, a parenthesis naming him as the source
-# ("(the owner, #166)"), his word or ruling followed by a colon, a
-# semicolon or a quotation mark, "Under the owner's word." or
-# "Under the owner's delegation." as a sentence of its own, his words
-# quoted, and his name. Each form is matched in any case ("The owner's
-# word:" opening a sentence), except the sentence, which is one by its
-# capital, and his name, which is one by its capital. A ruling may still
-# name him as a party: "the owner rules", "a fourth is the owner's word,
-# quoted in the commit".
+# docstring): `git log -S'C<n>'` and the commit messages hold the story,
+# so a marker is refused by name, with the entry that carries it. The
+# words are matched as written, so a ruling may still say a thing is
+# "ruled first"; a bare word of hex letters alone is no commit. The
+# owner's quote is refused in every form the registry has carried, in any
+# case but the sentence "Under the owner's word." and his name, which
+# their capitals mark. A ruling may still name him as a party: "the owner
+# rules", "a fourth is the owner's word, quoted in the commit".
 history=$(python3 -I - "$reg" "$AT_HASH" <<'PY'
 import re, sys
 MARKERS = [
@@ -162,36 +116,24 @@ uncited=$(comm -23 <(printf '%s\n' "$ids") <(printf '%s\n' "$cited") | tr '\n' '
 rm -f "$reg"
 
 # ---- 2b. cited commits ----------------------------------------------------
-# A backticked 7-8 hex token in the governed documents, and a hash
-# written as history (`AT_HASH`, above), names a commit of this history
-# — an ancestor of HEAD — or carries its repository as `<repo>@<hash>`
-# (the search tracks' form for the RePoE clones). A hash
-# that resolves only because another branch is fetched dies in a clone
-# of this branch: a master-side twin of a cherry-picked commit, or a
-# review branch's commit.
+# A backticked 7-8 hex token in the governed files, and a hash written as
+# history (`AT_HASH`), names an ancestor of HEAD, or carries its
+# repository as `<repo>@<hash>` (the search tracks' form for the RePoE
+# clones). A hash that resolves only because another branch is fetched
+# dies in a clone of this branch.
 #
-# The governed files, one scope for the document scans: the roots below,
-# their *.rs, *.sh, *.py and *.md files, and for the cited commits here
-# and the history citations after them their *.toml and *.yml files too
-# (CITED_KINDS), since a manifest, a shipped table's header and a
-# workflow's comments cite commits as the code does (a table's source
-# can cite a deleted tool where neither scan would read it). The
-# root manifests and the workflows are roots for that reason;
-# `audits/`, dated records, is not. The cited commits and the history
-# citations read the roadmap under SKIP_ROADMAP's two exclusions alone
-# (its saved reviews, its dated assessment), as the registry's citations
-# do; the document paths (6) read the roadmap's plan alone.
+# The governed files are one scope for the document scans: the roots
+# below and their *.rs, *.sh, *.py and *.md files, with the *.toml and
+# *.yml too for the commits and the history citations (CITED_KINDS), since
+# a manifest, a shipped table's header and a workflow's comments cite
+# commits as the code does. `audits/`, dated records, is no root.
 governed=(crates tools README.md GLOSSARY.md search/DIGEST.md RUN-LEDGER.md SEAT-LEDGER.md TESTING-NOTES.md SURFACES.md search/MEASUREMENTS.md search/LEDGER.md AGENTS.md decisions .claude/skills REVIEW-CHECKLIST.md HISTORY.md roadmap Cargo.toml deny.toml about.toml .github)
 CITED_KINDS=(rs sh py md toml yml)
-# Every history citation, `<path>` at `<hash>` (or "whole at"), names
-# the path as it was at that commit: `git cat-file` must find it there,
-# since a citation naming the path as it is now names what the cited
-# commit may never have held. A token with
-# no slash and no extension is a name, not a path, and a token with a
-# placeholder (`<name>`, a glob) is a pattern, as the document paths (6)
-# and bothy read it: neither is read. The roadmap is read under SKIP_ROADMAP's exclusions, as the cited commits
-# are. Both scans read the governed files whole, in one walk, so a
-# citation wrapped across a line end is read as one.
+# A history citation, `<path>` at `<hash>` (or "whole at"), names the path
+# as it was at that commit: `git cat-file` must find it there, since the
+# path as it is now may never have been. A token with no slash and no
+# extension is a name, and one with a placeholder (`<name>`, a glob) is a
+# pattern: neither is read.
 if ! cites=$(python3 -I - "$AT_HASH" "${CITED_KINDS[*]}" "${governed[@]}" <<'PY'
 import os, re, subprocess, sys
 at, kinds, roots = sys.argv[1], tuple("." + k for k in sys.argv[2].split()), sys.argv[3:]
@@ -239,15 +181,13 @@ PY
 printf '%s\n' "$cites"
 
 # ---- 3. stale identifiers -----------------------------------------------
-# The haystack is the code and its schemas, and the skills' own scripts
-# (the seat's drivers live only under `.claude/skills`); docs never vouch for
-# docs. The checked documents are the ones a session reads to act: the
-# entry, the README, the glossary (its lines name code concepts), the
-# review checklist (its "Held by" column names tests and mechanisms) and
-# the skills.
-# A name is looked for in the haystack's text; a path (a token ending in
-# a source file's extension) is matched whole, as the tail of a file's
-# path in the scan, so `tools/ate.sh` is not found in `tools/gate.sh`.
+# A backticked code identifier in a control document that no source file
+# contains, comments included, is a parallel description that has rotted.
+# The haystack is the code, its schemas and the skills' own scripts; docs
+# never vouch for docs. The checked documents are the ones a session reads
+# to act. A name is looked for in the haystack's text; a path is matched
+# whole, as the tail of a file's path in the scan, so `tools/ate.sh` is
+# not found in `tools/gate.sh`.
 hay=$(mktemp); paths=$(mktemp)
 trap 'rm -f "$hay" "$paths"' EXIT
 find crates tools .claude/skills -type f \( -name '*.rs' -o -name '*.sh' -o -name '*.py' -o -name '*.sql' -o -name '*.toml' \) \
@@ -292,23 +232,21 @@ else
 fi
 
 # ---- 4. the README's form -----------------------------------------------
-# The README is the index to what exists and how to reach it
-# (note 13 at decda84e): the tour is one line per verb — a
-# comment-only line is a group header after a blank line, never a
-# continuation of a verb line —
-# and the knob table is complete: every ACQ_* the crates read outside
-# tests has a row. The tour's verbs and flags are pinned by
-# acquisition-cli/tests/readme_tour.rs against the binary.
+# The README is the index to what exists and how to reach it: the tour is
+# one line per verb — a comment-only line is a group header after a blank
+# line, never a continuation of a verb line — and every ACQ_* the crates
+# read outside tests has a row in the knob table. The tour's verbs and
+# flags are pinned by acquisition-cli/tests/readme_tour.rs against the
+# binary.
 #
 # Outside tests means the code a build ships: not a crate's `tests/`,
 # not an item a column-0 `#[cfg(test)]` guards in `src/` (a `mod …;`
 # line, or a block to its closing column-0 `}`), and not `tools/`. A
 # knob read only there is development's, and its read site's doc is its
-# home; the README is the users'. The convention a test-only file
-# of `src/` follows: it lives under a `tests/` directory, as
-# `ratelimit.rs` includes `ratelimit/tests/spec.rs`, so this check skips
-# it by its path. The `#[cfg(test)] mod name;` line that includes it is
-# not resolved to a file, and the refusal names the convention.
+# home. A test-only file of `src/` lives under a `tests/` directory, as
+# `ratelimit/tests/spec.rs` does, and is skipped by its path: the
+# `#[cfg(test)] mod name;` line that includes it is not resolved to a
+# file, and the refusal names the convention.
 tour_bad=$(awk '/^```sh/{f=1; prev=""; next} /^```/{f=0; next} f{ if ($0 ~ /^[[:space:]]*#/ && prev !~ /^[[:space:]]*$/) print "        line "NR": "$0; prev=$0 }' README.md)
 if [[ -n $tour_bad ]]; then
   printf 'TOUR    %-18s a comment line continues a verb line — one line per verb, the rest is its --help:\n%s\n' README.md "$tour_bad"
@@ -334,8 +272,9 @@ else
 fi
 
 # ---- 5. the clone's hooks --------------------------------------------------
-# Unset, git reads the empty .git/hooks and a commit keeps the trailer it
-# was written with.
+# C184: the hooks write Claude's trailer as `Assisted-by:` and refuse an
+# agent's commit that names no assistant. A clone that only builds (CI)
+# needs none, so an unset path is a note.
 if [[ $(git config --get core.hooksPath || true) == .githooks ]]; then
   printf 'ok      %-13s core.hooksPath is .githooks: the hooks write the trailer and refuse an agent'"'"'s commit that names no assistant\n' hooks
 else
@@ -345,15 +284,12 @@ fi
 # ---- 6. document paths -----------------------------------------------------
 # A backticked *.md name in the governed files names a document that
 # exists — from the root, from the citing file's directory, or as the
-# tail of a tracked path — unless it is written as history (`<path>` at
-# `<hash>`, whose path 2b holds to that commit). The identifier scan
-# reads code names and skips a document's, so a deleted document named
-# in the review checklist would pass it. Not
-# read: the roadmap, whose briefs and dated notes tell deletions as their
-# story, except its plan, `roadmap/README.md`,
-# which every step reads first, and the search slice's ledger and
-# digest, whose heads give the commit each of their pointers is read at. Three names are of no file in this tree, by design: RePoE's
-# licence, a seat run's debrief, and a live run's friction notes.
+# tail of a tracked path — unless it is written as history. Not read: the
+# roadmap, whose briefs and dated notes tell deletions as their story,
+# except its plan, `roadmap/README.md`; and the search slice's ledger and
+# digest, whose heads give the commit each of their pointers is read at.
+# Three names are of no file in this tree, by design: RePoE's licence, a
+# seat run's debrief, and a live run's friction notes.
 if ! paths=$(python3 -I - "$AT_HASH" "${governed[@]}" <<'PY'
 import os, re, subprocess, sys
 at, roots = sys.argv[1], sys.argv[2:]
@@ -395,9 +331,9 @@ printf '%s\n' "$paths"
 
 # ---- 7. goldens ------------------------------------------------------------
 # A golden is `<crate>/tests/goldens/<stem>/<name>.txt`, written by
-# `golden(file!(), "<name>", …)` in `<crate>/tests/<stem>.rs` (C122, the
-# CLI's test harness): one with no such call is an orphan, a transcript
-# no test reads, which no regeneration updates.
+# `golden(file!(), "<name>", …)` in `<crate>/tests/<stem>.rs` (C122): one
+# with no such call is a transcript no test reads, which no regeneration
+# updates.
 if ! goldens=$(python3 -I - <<'PY'
 import glob, os, re, sys
 bad = []; n = 0
@@ -415,11 +351,10 @@ PY
 printf '%s\n' "$goldens"
 
 # ---- 8. the gate's stages --------------------------------------------------
-# `AGENTS.md`, "Quality gate", names the stages in the sentence that
-# begins "Its stages, in order:", each ticked, to the sentence's full
-# stop; `tools/gate.sh` runs the full list from its one `names=(…)`
-# line. The two drift silently: a stage added to the script and not to
-# the entry point is a stage no session knows it runs.
+# The names `AGENTS.md`, "Quality gate", ticks after "Its stages, in
+# order:", to the sentence's full stop, are `tools/gate.sh`'s one
+# `names=(…)` line, in its order: a stage added to the script alone is a
+# stage no session knows it runs.
 if ! stages=$(python3 -I - <<'PY'
 import re, sys
 agents, gate = open("AGENTS.md", encoding="utf-8").read(), open("tools/gate.sh", encoding="utf-8").read()
@@ -438,10 +373,9 @@ PY
 printf '%s\n' "$stages"
 
 # ---- 9. working papers -----------------------------------------------------
-# A step's brief and its saved reviews stand until its close, whose commit
-# deletes them (C178, the close commit): kept, they filled a search for
-# an older ruling's id. A close is a commit whose message holds the line
-# `Step: <id>`.
+# A step's brief and its saved reviews stand until its close, a commit
+# whose message holds the line `Step: <id>`, deletes them (C178, the close
+# commit).
 #
 # A paper's name gives its step, by one grammar, which the cold-review
 # skill counts and saves by:
@@ -452,11 +386,10 @@ printf '%s\n' "$stages"
 #   <step>-brief-<hex>.md   the review of its brief
 #
 # <hex> is the reviewed commit, 7 to 9 digits. A step's id is lowercase
-# letters, digits and hyphens, so a pattern reads it as itself (the
-# skill's line takes it whole), and it never ends in `-fixes` or
-# `-brief`, numbered or not: the review of such a step's build would read
-# as another step's round. A name outside the grammar is refused, since
-# its step could never be found closed.
+# letters, digits and hyphens, so a pattern reads it as itself, and it
+# never ends in `-fixes` or `-brief`, numbered or not: the review of such
+# a step's build would read as another step's round. A name outside the
+# grammar is refused, since its step could never be found closed.
 #
 # KEPT holds what is no open step's own paper, or outlives its step: a
 # design that open issues are still to be built from, a draft that waits
