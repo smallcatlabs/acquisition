@@ -40,14 +40,8 @@
 //!   inside a shell's single quotes. A route is printed shell-quoted.
 //! - **`--trade` and `--trade-file` are a query's third spelling** (C113):
 //!   the site search is the request's `query.trade`, translated by the
-//!   crate at every read (`answer.rs`), and `--print-request` writes the
-//!   text it translates to beside it. `--realm` beside a URL is a conflict
-//!   (C113, the URL's realm is the scope): naming the URL's own realm, a
-//!   terminal's alone, it is said here before anything is read; naming
-//!   another, it is the request's conflict, a scope beside a URL being the
-//!   URL's, and the crate refuses it in the words every surface gets
-//!   (C143). The text opens with the translation, its remainder loud
-//!   (`trade_text`).
+//!   crate at every read; the text opens with the translation, its
+//!   remainder loud (`trade_text`).
 //! - **The intent file is opened beside the store** (the layer's `Account::open`,
 //!   as `acq price` opens it): the effective price a query reads is the
 //!   listing state's (C81, C100), and every basis names the intent
@@ -697,15 +691,10 @@ fn open_store_and_intent(
 
 /// [`open_store_and_intent`] for a request read whole (`--request`,
 /// `--next`): with no `--account`, the account its scope names selects the
-/// store, as the MCP's `scope.account` does — a request is whole, its scope
-/// its own, so one an answer or a refusal holds runs as printed with a
-/// second account known. An `--account` given still selects, and a request
-/// naming another account is refused here, before its corpus is loaded or
-/// a continuation's basis compared, by the one rule every door takes
-/// (`Account::names`, #479), which names one admitted by the words that
-/// pick the account alone in the index. Refused, the
-/// request is what it offers again as each account known
-/// (`Terminal::asking`), the envelope it was read in, `sent`, kept.
+/// store. One naming another account is refused (`Account::names`, #479)
+/// before its corpus is loaded or a continuation's basis compared. Refused,
+/// the request is offered again as each account known, the envelope it was
+/// read in, `sent`, kept (`Terminal::asking`).
 fn open_as_asked(
     cx: &Ctx,
     request: &mut Request,
@@ -731,19 +720,11 @@ fn open_as_asked(
 
 // ---- text, a function of the JSON ---------------------------------------------------------------
 
-/// A site search's translation as an answer opens with it: one line,
-/// how far the text is the site's search; one line saying the items are
-/// the store's, never the site's listings, since a reader took `exact`
-/// for "the site would show the same"; the link back to the site, or why
-/// there is none, with what it leaves out and its notes (C195,
-/// [`link_words`]); then each clause that did not
-/// run, each that runs as the site may not read it and each with no
-/// stash meaning, with its note — ten of each listed and the rest
-/// counted (C53) — and, beside an ambiguous clause whose other reading
-/// the catalogue holds, what that reading adds and drops (C119), its
-/// routes where the answer's routes are. The whole is the JSON's
-/// `query.trade`. The words are [`fidelity_words`], [`TRADE_OVER`],
-/// [`clauses_listed`] and [`stake_words`].
+/// A site search's translation as an answer opens with it: how faithful it
+/// is, that the items are the store's and never the site's listings, and
+/// the link back (C195); then ten of each kind of clause listed and the
+/// rest counted (C53), an ambiguous one with what its other reading adds
+/// and drops (C119). The whole is the JSON's `query.trade`.
 pub(crate) fn trade_text(t: &TradeOut) -> Vec<String> {
     let mut out = vec![
         format!("trade   {}", fidelity_words(t)),
@@ -1498,14 +1479,9 @@ pub(crate) fn item_text(parts: ItemParts<'_>, realm: &str, account: &str) -> Str
     for open in &parts.category.open {
         out.push_str(&format!("         {}\n", open_words(open)));
     }
-    // what the listing state prices it at (C81): the price, or why none —
-    // and the command that says why, with the target form `price show`
-    // takes, ready to paste (else `item/<id>` is found only in a refusal);
-    // a removed item has no listing state for `price show` to read; the
-    // command opens as every printed command does, with the account the
-    // item was shown for, by its name, and its realm, since the defaults
-    // are another account's or another realm's where the store holds
-    // several
+    // the price, or why none (C81), and the command that says why, naming
+    // the account and realm shown, since the defaults may be another's; a
+    // removed item has no listing state to read
     let why = match parts.price {
         Priced::None { kind, .. } if kind == "removed" => String::new(),
         _ => format!(

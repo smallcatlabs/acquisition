@@ -106,23 +106,15 @@ pub(crate) fn print_job(id: u64, answer: &Job, json: bool) -> Result<()> {
     Ok(())
 }
 
-/// `jobs --watch`: the subscriber's sequence under C85, as the reference
-/// consumer. Subscribe first, then take the snapshot over a request
-/// connection to the same daemon instance (a restart landing between the
-/// two connections starts the sequence over); a job that changes between
-/// subscribing and reading is an event, never a gap. Every event is an
-/// invalidation, so the job is re-read over the request connection before
-/// its line is printed — an event never stands in for the read, and a
-/// read that fails restarts the sequence rather than trusting the hint.
-/// On `resync_required` the lagged subscription is dropped — its queued
-/// events predate any snapshot taken now — and the sequence starts over
-/// with a fresh subscription and snapshot; when the daemon goes, observe
-/// it again — an observer never spawns — and subscribe and snapshot
-/// afresh if it is back. Pinned by `tests/watch_recovery.rs`.
+/// `jobs --watch`, the reference consumer of C85: subscribe, then take the
+/// snapshot over a request connection to the same daemon instance (a
+/// restart between the two starts over). An event is only a hint, so its
+/// job is re-read before its line is printed. A read that fails,
+/// `resync_required` or a disconnect starts over with a fresh subscription,
+/// since the events queued on the old one predate any snapshot taken now.
+/// An observer never spawns. Pinned by `tests/watch_recovery.rs`.
 pub(crate) async fn watch_jobs(cx: &Ctx, json: bool, view: ListState, all: bool) -> Result<()> {
-    // each snapshot the `jobs` document (C149), the newest ten open and
-    // ten finished beside the counts of every job, every one under
-    // `--all` (C53, C166)
+    // each snapshot is the `jobs` document (C149)
     let print_snapshot = |listed: Listed| -> Result<()> {
         let jobs = offered_jobs(cx, Jobs::Live(listed));
         if json {
@@ -156,8 +148,6 @@ pub(crate) async fn watch_jobs(cx: &Ctx, json: bool, view: ListState, all: bool)
             };
             match signal {
                 Some(Signal::Event(hint)) => {
-                    // The read, never the hint, is what gets printed; a
-                    // read that fails restarts the sequence.
                     let job = match client.status(hint.id).await {
                         Ok(job) => job,
                         Err(e) => {
@@ -317,17 +307,11 @@ fn print_document(document: &impl serde::Serialize, outcome: &Outcome) -> Result
     }
 }
 
-/// A terminal job's outcome, from the daemon or from the ledger on disk.
-/// JSON is the layer's document, the outcome with the job's id, account
-/// and failed and skipped children beside it (additive, C53): a blocking
-/// verb has no other way to say which job it was or whose. A success
-/// exits 0, and so does a skipped job (C231, a moot job ends skipped: no
-/// failure), its reason on stdout — a failed or cancelled job left
-/// nothing on stdout to use, so the exit says so in both modes (C11),
-/// and the text of one is [`report`]'s on stderr; the JSON outcome
-/// is the report, and main adds no second message. Its times in words
-/// (C165) follow on stderr, a success's on a line of their own beside
-/// the payload, unless `waited`: the job's last progress line said them.
+/// A terminal job's outcome. A success or a skip (C231, a moot job is no
+/// failure) exits 0 with its answer on stdout; a failed or cancelled job
+/// exits 1 (C11), its [`report`] on stderr, or the JSON document on stdout
+/// with no second message from main. Its times in words (C165) go to
+/// stderr unless `waited`: the job's last progress line said them.
 pub(crate) fn print_outcome(
     frontend: &acquisition_verbs::Frontend,
     result: &JobResult,

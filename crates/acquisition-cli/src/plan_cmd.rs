@@ -15,35 +15,16 @@
 //! a fresh compile and a reviewed file (`--plan=FILE`) — the text is a
 //! function of the envelope, which itself never changes for presentation.
 //!
-//! # Rulings held here
+//! What C53 (three levels of output) comes to here:
 //!
-//! - **C53** (three levels of output): text groups actions by kind and by
-//!   parent and counts by reason, substashes by parent; the envelope and
-//!   every `--json` output keep every action explicit (no field is added
-//!   to the envelope for presentation). `--expand` lists every entity on the surfaces that group
-//!   (`refresh --plan`, `store events`, the driver's summary). `acq
-//!   refresh --plan=FILE` renders a reviewed envelope through the same
-//!   renderer as a fresh compile (re-validated by the planner's parse), so
-//!   the driver's confirm step and a human's review of a saved plan read
-//!   the same text. A failure line names each failed child by its job id,
-//!   target and error — never a bare id list — and the daemon log path
-//!   follows; a parent's failure expands its failed children inline (ten
-//!   at most, then a count of the rest and `acq result <id> --json`,
-//!   which lists every id: `acquisition_verbs::words::job_report`), and
-//!   `failed_ids` is sorted at the source. Never fetched renders `-`; a
-//!   fetched body that carried no items renders `0` and the footer counts
-//!   those rows; an empty plan
-//!   says what is fresh and for how long; a missing quote says `no daemon
-//!   running` once, without an OS error string (`--plan` never spawns).
-//!   Column widths come from the data (capped, with `…` when cut), never
-//!   silent truncation; ids stay full where they are the handle (character
-//!   ids, last column). The in-place progress line is a tty convenience.
-//!   `refresh --apply --json` carries `store_changes` beside the outcome;
-//!   `CharacterRow` / `TabRow` carry `fetched_items` (the item facts the
-//!   last landed body carried; `null` when never fetched). `acq store
-//!   events`: the text default is the per-location summary, the JSON
-//!   default stays the event list (what the driver reads); `--summary` and
-//!   `--expand` select either form in both modes.
+//! - The envelope and every `--json` output keep every action explicit,
+//!   and no field is added to the envelope for presentation; `--expand`
+//!   lists every entity in text.
+//! - An empty plan says what is fresh and for how long; a missing quote
+//!   says `no daemon running` once, without an OS error string (`--plan`
+//!   never spawns).
+//! - Column widths come from the data, capped with `…` where a name is
+//!   cut, never silently; ids stay full where they are the handle.
 //!
 //! Considered and rejected, each with its reason:
 //!
@@ -152,14 +133,12 @@ fn said_lines(said: &[String]) -> String {
     said.iter().map(|line| format!("  {line}\n")).collect()
 }
 
-/// The CLI's policy write, through the layer's (C52, C35): validate, then
-/// compare-and-swap. `if_revision` is the CAS at the human boundary:
-/// given, the write lands only over exactly that revision — what the
-/// caller reviewed (`acq policy show` prints it) is what they replace.
-/// Omitted, it replaces the revision read just before the put
-/// ([`Expect::Current`], this frontend's default), still a CAS
-/// underneath, and never over a stored policy this build cannot read.
-/// `--replace` writes the whole policy instead of its realms (C36).
+/// `acq policy set`, through the layer's write (C52, C35). `--if-revision`
+/// is the CAS at the human boundary: given, the write lands only over
+/// exactly the revision the caller reviewed; omitted, over the one read
+/// just before the put ([`Expect::Current`]), and never over a stored
+/// policy this build cannot read. `--replace` writes the whole policy
+/// instead of its realms (C36).
 pub fn policy_set(cx: &Ctx, args: PolicySetArgs, json: bool) -> Result<()> {
     let text = match args.value.as_str() {
         "-" => std::io::read_to_string(std::io::stdin()).context("reading policy from stdin")?,
@@ -265,10 +244,8 @@ pub fn policy_clear(cx: &Ctx, if_revision: Option<i64>, json: bool) -> Result<()
 }
 
 /// The policy write's next step: the plan of each league the realms it
-/// wrote cover, as the account it ran as, so each runs as printed with a
-/// second account known and plans the league written, never Standard
-/// unasked. None where the realms written
-/// cover no league (a realm removed).
+/// wrote cover, as the account it ran as. None where they cover no league
+/// (a realm removed).
 fn preview_line(written: &acquisition_verbs::frontend::PolicyWritten, offers: &Offers) -> String {
     let Ok(policy) = acquisition_plan::SyncPolicy::from_value(&written.row.value) else {
         return String::new();
@@ -372,7 +349,7 @@ fn plan_note_lines(plan: &RefreshPlan, notes: &PlanNotes, now: i64, offers: &Off
             .character_listing
             .as_ref()
             .and(PlanSpans::of(plan, now).character_listing)
-            // the plan's clock, as its wrapper and note measure it (S7)
+            // the plan's clock, as its wrapper and note measure it
             .map(|age| format!(", listed {} before the plan", dur(age)))
             .unwrap_or_default();
         out.push_str(&format!(
@@ -384,12 +361,10 @@ fn plan_note_lines(plan: &RefreshPlan, notes: &PlanNotes, now: i64, offers: &Off
     out
 }
 
-/// Read a plan from a path or stdin (`-`) through the layer's one reader
-/// ([`acquisition_verbs::refresh::read_plan`], C46): the document
-/// `--plan --json` prints, read strictly with what its compile recorded,
-/// or its envelope alone, the envelope through the planner's validating
-/// parse either way — the only way a serialized plan becomes a
-/// [`RefreshPlan`] here. Its ages are not read: the caller says them.
+/// A plan from a path or stdin (`-`), through the layer's one reader
+/// ([`acquisition_verbs::refresh::read_plan`], C46) and so the planner's
+/// validating parse: the document `--plan --json` prints or its envelope
+/// alone. Its ages are not read: the caller says them.
 fn read_plan(source: &str) -> Result<Planned> {
     let text = match source {
         "-" => std::io::read_to_string(std::io::stdin()).context("reading the plan from stdin")?,
@@ -401,23 +376,15 @@ fn read_plan(source: &str) -> Result<Planned> {
     Ok(acquisition_verbs::refresh::read_plan(&value)?)
 }
 
-/// `acq refresh --plan`: the layer's compile of the stored sync policy,
-/// quoted by a running daemon if one answers (C10), printed human or
-/// JSON. Nothing is submitted and nothing is sent; the JSON form is the
-/// layer's [`Planned`] whole, the document the MCP's `refresh_plan`
-/// returns: the envelope under `plan` (self-validating on parse), so it
-/// can be reviewed, stored, or handed to `--apply`, with its ages, the
-/// quote's note, the notes and the uncovered tabs beside it. Nothing goes
-/// to stderr: what the document carries is said once, in it, as `policy
-/// set --json` carries its league notes and the text alone prints them.
-/// `--plan=FILE` renders a reviewed plan instead — the same
-/// renderer, the quote it carries (none is asked for), what a document's
-/// compile recorded beside it, its ages said at this run, no store read.
-/// `max_requests` cuts the compiled plan to its first N (C42), and is
-/// refused beside a file, whose budget was given where it was compiled.
-/// The policy's place is taken where `realm` or `league` is none (C235);
-/// a file names its own: nothing is resolved for it, and either flag
-/// beside it must agree ([`check_flags`]).
+/// `acq refresh --plan`: the stored policy compiled, or a reviewed file
+/// read, quoted by a running daemon if one answers (C10); nothing is
+/// submitted. `--json` is the layer's [`Planned`] whole, the MCP's
+/// `refresh_plan` document. Nothing goes to stderr: what the document
+/// carries is said once, in it.
+///
+/// A file names its own place, so either flag beside it must agree
+/// ([`check_flags`]); it is said at this run's instant, reads no store and
+/// asks no quote. Without one, a place unnamed is the policy's (C235).
 pub async fn refresh_plan(
     cx: &Ctx,
     realm: Option<Realm>,
@@ -526,16 +493,11 @@ fn file_account(cx: &Ctx, plan: &RefreshPlan) -> Result<PlanAccount> {
     })
 }
 
-/// `acq refresh --apply`: execute a plan through the layer's apply — its
-/// unspent actions (C111), as one `apply` parent job the daemon admits or
-/// refuses whole (C38). With no source, the stored policy is compiled
-/// right now (the normal one-keyboard loop); a source is a reviewed plan,
-/// the document `refresh --plan --json` prints or its envelope alone, its
-/// envelope re-validated by the planner's own parse ([`read_plan`]). The
-/// CLI's own flag check runs first, then the layer's
-/// staleness gate (C44), both before any daemon contact; an empty plan
-/// never contacts one. After the parent finishes, the layer reads the
-/// store back and says what landed; `--json` prints that one document.
+/// `acq refresh --apply`: a reviewed plan ([`read_plan`]), or the stored
+/// policy compiled now, executed through the layer's apply: its unspent
+/// actions (C111) as one `apply` parent job the daemon admits or refuses
+/// whole (C38). The flag check runs first, then the layer's staleness gate
+/// (C44), both before any daemon contact; an empty plan never contacts one.
 pub async fn refresh_apply(
     cx: &Ctx,
     realm_flag: Option<Realm>,
@@ -976,8 +938,6 @@ fn columns(rows: &[(usize, String, String)]) -> String {
     out
 }
 
-/// The audit header keeps every basis handle. The decision view keeps only
-/// context that can change whether the reader applies the plan.
 /// What authorizes the plan (C44): the stored policy at a
 /// revision, or the selection itself.
 fn authority(plan: &RefreshPlan) -> String {
@@ -992,12 +952,9 @@ fn authority(plan: &RefreshPlan) -> String {
 
 /// Under a deep selection, the map and unique tabs with no page to fetch
 /// on record. The plan cannot tell a tab never fetched from one fetched
-/// that has none (that needs a fact the plan does not carry, a
-/// ruling's), so the line says only what is true of both: its fetch lists
-/// any pages it has, and a fetch that lists none means none. It never
-/// says to apply and select again, which looped over a tab with none.
-/// Nor is it said of any tab of a plan whose budget left anything out
-/// (C42): the plan's actions are then not all it knows of, and a page on
+/// that has none, so the line says only what is true of both. It never
+/// says to apply and select again, which looped over a tab with none. Nor
+/// is it said of a plan whose budget left anything out (C42): a page on
 /// record the budget cut would read as none.
 fn pages_awaiting(plan: &RefreshPlan) -> String {
     let mut out = String::new();
@@ -1041,6 +998,8 @@ fn pages_awaiting(plan: &RefreshPlan) -> String {
     out
 }
 
+/// The audit header keeps every basis handle. The decision view keeps only
+/// context that can change whether the reader applies the plan.
 fn render_header(plan: &RefreshPlan, now: i64, audit: bool) -> String {
     let account = plan.account_name.as_deref().unwrap_or(&plan.account_uuid);
     let mut out = format!(
@@ -1061,11 +1020,8 @@ fn render_header(plan: &RefreshPlan, now: i64, audit: bool) -> String {
         out.push('\n');
         return out;
     }
-    // Both bases are the facts as of the read; which facets the policy
-    // covers shows in the actions and skips, not here.
     // each listing's age before the plan and the plan's own at `now`, as
-    // the facts line says them (C53; `stash listing 53s old` names no
-    // clock)
+    // the facts line says them (C53)
     let spans = PlanSpans::of(plan, now);
     let stash = match (&plan.basis.stash_listing, spans.stash_listing) {
         (Some(l), Some(age)) => format!(

@@ -121,19 +121,14 @@ pub(crate) fn daemon_text(report: &DaemonReport) -> String {
     out
 }
 
-/// `daemon status`'s line for a daemon that has begun to exit (C133,
-/// the status's `stopping`): what it does until it is gone, and what
-/// a job command that may start a daemon does then.
+/// `daemon status`'s line for a daemon that has begun to exit (C133).
 const STOPPING: &str = "STOPPING: this daemon has begun to exit; it sends nothing new and refuses new work until it is gone, and then a job command that may start a daemon starts a new one";
 
-/// The daemon's rails as `daemon status` prints them: the sends against
-/// their ceiling, this daemon's lifetime's (C146: the limiter and the
-/// count are never persisted, while the journal beside them spans
-/// lifetimes), and the journal; then, when the daemon has begun to exit
-/// (C133), that it is stopping, a line of its own before any other; then
-/// each closure (C216, the ladder), and a halt (the ceiling met, C25:
-/// the only halt, the lifetime's) with its cause and how it ends. A journal that was not written is named by its path, the status's
-/// own field, before the daemon's words of why, which name none (C152).
+/// The daemon's rails as `daemon status` prints them. The sends are this
+/// daemon's lifetime's, never persisted, while the journal beside them
+/// spans lifetimes (C146); a journal that was not written is named by its
+/// path before the daemon's words of why, which name none (C152); the only
+/// halt is the ceiling met (C25).
 pub(crate) fn rails_text(rails: &acquisition_protocol::status::RailsStatus, now: i64) -> String {
     let journal = match (&rails.journal_path, &rails.journal) {
         (Some(path), Some(words)) if words != path => format!("{path} {words}"),
@@ -160,13 +155,9 @@ pub(crate) fn rails_text(rails: &acquisition_protocol::status::RailsStatus, now:
     out
 }
 
-/// C216 (the ladder): each closure, as `daemon status`
-/// says it from the status's facts: its words
-/// ([`acquisition_verbs::words::closure_words`]), then
-/// what to do, which is to wait, for each wait is at most an hour, then
-/// its trial, and no verb opens it sooner; a block's says its job is never to be sent again,
-/// a run's to list the league again once it reopens; and one at the
-/// hour's cap says its waiting work no longer keeps the daemon up (C217).
+/// C216 (the ladder): each closure in the shared words, then what to do,
+/// which is to wait; at the hour's cap its waiting work no longer keeps the
+/// daemon up (C217).
 fn closures_text(closures: &[acquisition_protocol::status::Closure], now: i64) -> String {
     use acquisition_protocol::status::ClosureKind;
     let mut out = String::new();

@@ -93,14 +93,11 @@ async fn by_hand(
     block_on_job_at(&cx.frontend, &mut client, job, realm, league, json).await
 }
 
-/// A logout's connect. The account is picked at the door as `accounts
-/// forget` picks it (C237), before a daemon is reached, and then the use
-/// door ([`connect`]): with no daemon running the keyring still holds the
-/// login, and only a daemon clears it. Named by its id, its entry is
-/// cleared though the start's restore could not read it. Where none is
-/// typed and the door cannot pick (none known, several, an index it
-/// cannot read), a daemon running is asked for the one session it holds,
-/// and with none running the door's refusal stands and starts none.
+/// A logout's connect. The account is picked before a daemon is reached;
+/// with none running one is started, since only a daemon clears the
+/// keyring (C237), and naming the id clears an entry the start's restore
+/// could not read. Where none is typed and none can be picked, a running
+/// daemon is asked for the one session it holds.
 async fn logout_door(cx: &Ctx) -> Result<(Client, Option<String>)> {
     let picked = cx.account().and_then(|a| Ok(a.id()?.to_string()));
     match picked {
@@ -572,12 +569,10 @@ pub(crate) async fn run(cli: Cli) -> Result<()> {
                 Ok(())
             }
             DaemonCmd::Stop => {
-                // A session the keyring does not hold lives in the daemon
-                // alone, so stopping it is a logout: asked of this build's
-                // daemon before it goes, and said after, as ended with a
-                // daemon seen gone and as ending with one that was not.
-                // Best effort — a daemon that will not answer is stopped
-                // all the same.
+                // A session the keyring does not hold ends with the daemon,
+                // so it is asked for before the stop and said after. Best
+                // effort: a daemon that will not answer is stopped all the
+                // same.
                 let mut held: Option<(acquisition_client::client::DaemonId, Vec<String>)> = None;
                 if let Ok(Observed::Compatible(mut client)) =
                     Client::observe_at(&cx.frontend.root).await
@@ -595,11 +590,9 @@ pub(crate) async fn run(cli: Cli) -> Result<()> {
                 // how a mismatch is resolved by hand.
                 match Client::stop_any_at(&cx.frontend.root).await? {
                     Some((found, stopped)) => {
-                        // C144, the stop reports only what it observed. The
-                        // sessions are the stopped daemon's only when the
-                        // daemon that named them is the one that answered
-                        // the stop (its pid, over the same socket); a
-                        // daemon replaced between the two looks names none.
+                        // C144, the stop reports only what it observed: the
+                        // sessions are named only where the daemon that named
+                        // them is the one that answered the stop.
                         let sessions: Vec<String> = match held {
                             Some((named_by, names))
                                 if named_by.pid() == found.pid()

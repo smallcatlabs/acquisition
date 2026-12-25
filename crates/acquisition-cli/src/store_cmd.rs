@@ -92,10 +92,9 @@ pub fn auth_status_absent(cx: &Ctx, json: bool) -> Result<()> {
     Ok(())
 }
 
-/// Every account the index knows, with its store file (C12): the JSON is
-/// the layer's document, the MCP's `accounts` (C149: it was the inner
-/// array), ten accounts beside the count of all, every one under
-/// `--expand` (C53); the text reads it.
+/// Every account the index knows, with its store file (C12): the layer's
+/// document, the MCP's `accounts` (C149), ten beside the count of all,
+/// every one under `--expand` (C53); the text reads it.
 pub fn accounts(cx: &Ctx, expand: bool, json: bool) -> Result<()> {
     let accounts = cx.frontend.accounts()?.bounded(expand);
     let none = accounts.accounts.is_empty();
@@ -517,11 +516,8 @@ pub(crate) fn status_text(
             .unwrap_or_default()
     };
     let mut out = format!("{}  ({:.1} MB)\n", st.path, st.bytes as f64 / 1e6);
-    // the counts say what they count: `leagues 0` beside tabs in seven
-    // leagues, and 3,444 tabs beside `tabs`'s 3,347 in one, read as a
-    // contradiction
-    // the kept count names its set, a union across every fetch, beside
-    // the latest list's count and age (C146)
+    // each count names its set: the kept leagues are a union across every
+    // fetch, beside the latest list's count and age (C146)
     let latest = &st.league_list_latest;
     out.push_str(&format!(
         "responses {}  league ids seen across every league fetch: {} ({})  characters {}  tabs {} (every realm and league)  items {} (+{} removed)  events {}\n",

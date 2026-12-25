@@ -9,20 +9,13 @@
 //! the staleness line cites is compiled offline the way `acq refresh
 //! --plan` compiles it, so the count it prints is that command's.
 //!
-//! Under C53: the default text opens with the one line that answers
-//! "what would this post" (items, on how many pages, omitted, blocked,
-//! nothing applies — each omission by its cell), then the C72 lines that
-//! change what to do next (a container outside the policy, facts older
-//! than the window, a position seen before the listing), lists the
-//! blocked items when ten or fewer and counts them otherwise, prints
-//! each page under its *n* of *N* label, and ends with the next action;
-//! `--expand` adds the whole policy table with every row's rule and
-//! count, and every item left off with its cell; `--page N` prints one
-//! page's text alone on stdout, for the clipboard, and the render's lines
-//! before it on stderr, its `--json` the page beside the render's context
-//! (`pricing::ShopPage`); `--json` is the [`ShopRender`], of
-//! which every line here is a function (`tests/shop_json.rs` pins it
-//! from the spawned binary).
+//! Under C53 the default text opens with what would be posted, says only
+//! the C72 lines that change what to do next, prints each page and ends
+//! with the next action; `--expand` adds the policy table and every item
+//! left off. `--page N` prints one page's text alone on stdout, for the
+//! clipboard, and the rest on stderr, its `--json` the page beside the
+//! render's context (`pricing::ShopPage`). `--json` is the [`ShopRender`],
+//! of which every line here is a function (`tests/shop_json.rs`).
 
 use acquisition_plan::pricing;
 use acquisition_plan::shop::{Cell, LeftOut, Page, ShopRender, Verdict, lists_realm};
@@ -215,7 +208,6 @@ fn freshness_lines(
         return leagues.to_string();
     }
     // how old the posted items' facts are, under every policy state
-    // (else, under no policy, nothing says the ranks are fifty days old)
     if let Some(facts) = &f.facts {
         out.push_str(&crate::price_cmd::facts_line(
             &format!(
@@ -502,7 +494,6 @@ fn render_text(
 mod tests {
     use super::*;
     use acquisition_protocol::realm::Realm;
-    use std::path::Path;
 
     /// The render's text as `shop render` prints it, its offers made as
     /// that verb makes them.
@@ -769,7 +760,7 @@ mod tests {
         #[cfg(unix)]
         {
             use std::os::unix::ffi::OsStrExt as _;
-            let path = Path::new(std::ffi::OsStr::from_bytes(b"shop-\xff.txt"));
+            let path = std::path::Path::new(std::ffi::OsStr::from_bytes(b"shop-\xff.txt"));
             let args = ShopRenderArgs {
                 league: None,
                 realm: None,

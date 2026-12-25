@@ -1,16 +1,7 @@
-//! Reference data's CLI surface: `acq reference currency` enumerates the
-//! currency table the binary ships (C68: reference data is enumerable
-//! through every surface and cited by version wherever used) and resolves
-//! one word. Reads nothing but the binary — no store, no daemon, no
-//! network — so it answers in every mode, logged in or not.
-//!
-//! Under C53: the default text is the table (a reference lookup is the
-//! enumeration; the list *is* the answer, so the ten-or-fewer grouping
-//! rule does not apply), one row per line with the words a parser
-//! accepts and a retired mark; `--expand` adds each row's evidence and
-//! the table's sources; `--json` is the table itself, whole, evidence
-//! included. A word that does not resolve is a failure that names the
-//! word and the version and says what to type next.
+//! `acq reference currency`: the currency table the binary ships (C68,
+//! reference data is enumerable), whole or one word resolved. It reads no
+//! store, daemon or network, so it answers logged in or not. The list is
+//! the answer, so it is never cut to ten (C53).
 
 use acquisition_plan::currency::{Currency, CurrencyTable};
 use acquisition_plan::pricing::{currency_document, currency_row, currency_table};

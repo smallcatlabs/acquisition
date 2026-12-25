@@ -1,34 +1,11 @@
 //! The listing state's CLI surface: `acq price status | show | list` read
-//! the shared store and the intent file (no daemon, no network), ask the
-//! plan crate's pricing verbs for the state ([`pricing`], over `resolve`,
-//! C69/C70/C80) — the same functions the MCP's tools call (C46) — and
-//! render it under C53 — the default text is the decision view, `--expand`
-//! the audit view, `--json` the [`ListingReport`] itself, of which every
-//! line here is a function. `set` and `clear` are the two writes: one row
-//! each through the same verbs' shared write ([`pricing::set`],
-//! [`pricing::clear`]) under compare-and-swap, printing the receipt — what
-//! the target is now, what it was (C78), and the command that puts the
-//! prior back.
-//!
-//! Under C53: `status` opens with the one line that answers "what is
-//! listed" (items, priced in game, by hand, agree, conflict, unpriced),
-//! says which nothing when there is nothing — and still reports the
-//! intent rows, since orphaned intent stays visible (C35) — reports the
-//! rows that change the next decision (unreadable, naming nothing here),
-//! and ends with the next action; `--expand` adds the game side's
-//! coverage, the row accounting, the bases and the versions. `list`
-//! groups items by container in listing order, lists ten or fewer per
-//! group and counts more, and leaves `none` out but its unresolved items
-//! unless a selector of what decides an item is given; `--in` is
-//! the items physically in a container, `--covered-by` the items a row
-//! on a target would cover (C70), and a container not on record is a
-//! refusal, never an empty selection; `--expand` lists every item with
-//! its texts. `show` is one target: both sides with their causes and
-//! revisions, the raw note beside the parse and the tab name beside its
-//! reading, and for a container both item sets. The text renderers read [`ListView`] and [`ShowView`] — the
-//! `--json` documents — and nothing else, so text is a function of JSON
-//! by construction; `tests/price_json.rs` pins the documents from a
-//! spawned binary. Escapes are not used; ages are text, epochs JSON.
+//! the shared store and the intent file (no daemon, no network) and ask
+//! the plan crate's pricing verbs ([`pricing`]) for the state, the same
+//! functions the MCP's tools call (C46). The text is a function of the
+//! `--json` documents and of nothing else (C53; `tests/price_json.rs`).
+//! `set` and `clear` write one row each through the same verbs' shared
+//! write, under compare-and-swap, and print the receipt with the command
+//! that undoes it (C78).
 
 use acquisition_plan::game_side::{GamePrice, Source};
 use acquisition_plan::listing::{
@@ -344,10 +321,8 @@ fn render_status(
     let place = format!("{}{}", realm_prefix(h.realm), h.league);
     let c = &r.counts;
     if c.items == 0 {
-        // C146 (every nothing says which nothing): three branches whose
-        // guards exclude one another — no listing and no location;
-        // locations and no listing; a listing — the fetched count the
-        // facts' own, so the sentence never contradicts the facts line
+        // C146 (every nothing says which nothing); the fetched count is
+        // the facts' own, so the sentence never contradicts the facts line
         // beside it
         let facts = &r.facts;
         let fetched = match facts.fetched {
@@ -1169,19 +1144,10 @@ fn offered_line(way: &Way) -> String {
 }
 
 /// The write receipt as text (C53): what the target is now and what it
-/// was (C78), then the next action — reading it beside the game side,
-/// and the command that undoes the write, every one carrying the
-/// account the command ran with. The undo is the JSON receipt's own
-/// (`receipt::price_undo`, its `undo` or `no_undo`): after a create the
-/// clear naming the revision just written; after a replacement the
-/// prior's value with `--if-revision` naming the revision just written,
-/// so it undoes this write and not a later one; after a clear a create,
-/// `--if-revision 0`, which the store lands over the tombstone and
-/// refuses over a price set since, and the line says so. A prior this
-/// build cannot read is shown as its JSON and promised no undo. A set's
-/// `note` (the shop's rule, where the target is or sits in a substash)
-/// is a `note:` line. A container's row says what its items resolve to
-/// after the write, in `price show`'s words.
+/// was (C78), then the next action and the command that undoes the write,
+/// the JSON receipt's own ([`receipt::price_undo`]), each carrying the
+/// account the write ran as. A set's `note` is the shop's rule, where the
+/// target is or sits in a substash.
 fn render_write(
     write: &PriceWrite,
     live: bool,

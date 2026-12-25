@@ -180,19 +180,11 @@ pub(crate) fn failure_words(e: &anyhow::Error) -> String {
     })
 }
 
-/// Under a text refusal whose JSON offers accounts — an account to pick
-/// from those known, or a name no listed account has, with the names
-/// known — one ready command per account: the offers of the refusal document `surface` prints
+/// Under a text refusal that asks for an account: one ready command per
+/// account, read from the refusal document's own offers
 /// (`refusal::document`, never a second construction), each running as
-/// printed (C156): a line as it stands, and a request read whole
-/// (`--request`, `--next`) as the request it offers — rebound to the
-/// account, its continuation reset (`refusal::again`), never the file
-/// beside a scope naming another — spelled by the search's one command of a
-/// request ([`offered_command`]); the first of the store's bound
-/// (`acquisition_store::bound::LISTED`), the rest counted with the command
-/// that lists every account. Every text path that reports such a refusal
-/// prints it: main's, and `search --request`'s own. Nothing for any other
-/// refusal.
+/// printed (C156). Past the store's bound the rest are counted, with the
+/// command that lists every account. Nothing for any other refusal.
 fn ready_accounts(e: &anyhow::Error, surface: &Terminal) -> String {
     let picking = e.chain().any(|c| {
         matches!(
@@ -225,12 +217,9 @@ fn ready_accounts(e: &anyhow::Error, surface: &Terminal) -> String {
     out
 }
 
-/// Under a text refusal whose words say its ways on in the request's
-/// words (C143) — a pricing refusal's, a refused body's — each way as
-/// this terminal runs it: the offers of the refusal document `surface`
-/// prints (`refusal::document`, never a second construction), a line
-/// each, what it is and then its command, as a search refusal's ways
-/// print. Nothing for any other refusal.
+/// Under a text refusal whose words name its ways on (C143), a pricing
+/// refusal's or a refused body's: each offer of its document, what it is
+/// and its command. Nothing for any other refusal.
 fn ready_ways(e: &anyhow::Error, surface: &Terminal) -> String {
     let said = acquisition_plan::pricing::Refused::find(e).is_some()
         || e.chain()

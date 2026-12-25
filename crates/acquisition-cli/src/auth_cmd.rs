@@ -16,15 +16,10 @@ use crate::run::{Ctx, connect};
 use crate::terminal::print_json;
 
 /// The interactive login flow, over the one every frontend makes
-/// (`acquisition_verbs::login`, C46): ask the daemon to start OAuth, hand
-/// the URL to the browser, then poll how it stands until the flow
-/// resolves. The wait is the daemon's, with no deadline of the CLI's own:
-/// one once gave up while the daemon still registered the session. The
-/// daemon bounds its browser wait (`ACQ_LOGIN_WITHIN`) and its profile
-/// fetch; the credential recording that lands the login (its lock and the
-/// keyring save) has no bound, a standing concern of the keyring's reach
-/// (C148), so the loop ends with the flow's own result, a transport error,
-/// or the user's interrupt.
+/// (`acquisition_verbs::login`, C46). The wait has no deadline of the
+/// CLI's own: the daemon bounds its browser wait (`ACQ_LOGIN_WITHIN`) and
+/// its profile fetch, and the keyring save that lands the login has no
+/// bound (C148).
 pub(crate) async fn login(cx: &Ctx, no_browser: bool, json: bool) -> Result<()> {
     let mut client = connect(cx).await?;
     let url = flow::start(&mut client).await?;
@@ -124,9 +119,8 @@ pub(crate) fn print_auth(cx: &Ctx, status: &Response, json: bool) -> Result<()> 
 }
 
 /// `auth status`'s text. While the daemon's start restores its sessions
-/// from the keyring (its keyring word `restoring`), there is no session
-/// yet and none is lost: the text says the restore is under way and that
-/// a keychain prompt may be waiting, never "not logged in".
+/// (its keyring word `restoring`) there is none yet and none is lost, so
+/// it never says "not logged in".
 fn auth_text(status: &Response) -> Result<String> {
     use std::fmt::Write as _;
     let Response::Auth {
