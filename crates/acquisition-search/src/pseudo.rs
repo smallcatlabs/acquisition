@@ -1052,8 +1052,6 @@ const ELEMENTAL: [&str; 4] = [
 /// The enchant under which quality raises no physical damage, so the q20
 /// damage is the display.
 const NO_QUALITY: &str = "Quality does not increase Physical Damage";
-/// The quality at and past which the display is the damage at 20 %.
-const Q20: i128 = 20;
 const CHAOS: &str = "Chaos Damage";
 
 /// What a derived field read on an item.
@@ -1161,83 +1159,52 @@ fn inputs(derived: Derived, held: ItemRef<'_>) -> Result<Read<'_>, Inputs<'_>> {
     if !strange.is_empty() {
         return Err(Inputs::Unread(strange));
     }
-    let (speed, aps) = match speed {
-        Ok(Some(reading)) => (Some(reading.value), reading.shown.first().copied()),
+    let speed = match speed {
+        Ok(Some(reading)) => reading.shown.first().map(|aps| (reading.value, *aps)),
         Err(unread) => {
             problems.extend(unread);
-            (None, None)
+            None
         }
-        Ok(None) => (None, None),
+        Ok(None) => None,
     };
-    // at 20 % quality, the physical range alone: the item's quality as
-    // the `quality` row reads it (rule 10), none displayed none
+    // at 20 % quality, the physical range alone, by the q20 defences'
+    // reading of the quality and the enchant (rule 10)
     let physical = |p: PropRef<'_>| p.name().eq_ignore_ascii_case(PHYSICAL);
-    let mut quality_shown: Option<PropRef<'_>> = None;
-    let quality: Option<i128> = if q20 && damage.iter().any(|p| physical(*p)) {
-        // the quality and the enchant read before either decides, as the
-        // q20 defences read theirs (`properties::q20`): one unread leaves
-        // the value open only where the other does not settle it
-        let quality = properties::quality(item);
-        if let Ok(Some((_, property))) = quality {
-            quality_shown = Some(property);
-        }
-        let enchant = properties::lines_named(item, &|t| t.eq_ignore_ascii_case(NO_QUALITY));
-        match (quality, enchant) {
-            (Ok(q), _) if q.is_some_and(|(n, _)| n >= Q20) => q.map(|(n, _)| n),
-            // the enchant: quality raises no physical damage, so the
-            // display stands, as it does at 20 % (`at_twenty`); the site's
-            // own figure is unaugmented under it (n03, n05, u100)
-            (_, Ok(lines)) if !lines.is_empty() => Some(Q20),
-            (Ok(q), Ok(_)) => Some(q.map_or(0, |(n, _)| n)),
-            (quality, enchant) => {
-                problems.extend(quality.err().into_iter().chain(enchant.err()).flatten());
-                None
-            }
-        }
+    let quality = if q20 && damage.iter().any(|p| physical(*p)) {
+        properties::quality_at_20(item, &|t| t.eq_ignore_ascii_case(NO_QUALITY))
+            .map_err(|unread| problems.extend(unread))
+            .ok()
     } else {
         None
     };
     // the mean of a damage property: the sum of its ranges' means
-    let mean_of = |p: PropRef<'_>, problems: &mut Vec<Cow<'_, Unread>>| -> Option<Exact> {
+    let mean_of = |p: PropRef<'_>| -> Result<Exact, Cow<'_, Unread>> {
         let mut means = Vec::with_capacity(p.values().len());
         for value in p.values() {
-            match range(value) {
-                Some((low, high)) if q20 && physical(p) => {
-                    match quality.map(|q| (at_twenty(low, q), at_twenty(high, q))) {
-                        Some((Some(low), Some(high))) => means.push(low.mid(high)),
-                        // the quality unread is said where it was read
-                        None => means.push(low.mid(high)),
-                        Some(_) => {
-                            problems.push(properties::problem(
-                                p,
-                                "no whole numbers to put 20 % quality in",
-                            ));
-                            return None;
-                        }
-                    }
-                }
-                Some((low, high)) => means.push(low.mid(high)),
-                None => {
-                    problems.push(properties::problem(
-                        p,
-                        "no number and no range of two the search reads",
-                    ));
-                    return None;
-                }
+            let (mut low, mut high) = range(value).ok_or_else(|| {
+                properties::problem(p, "no number and no range of two the search reads")
+            })?;
+            // a quality unread is said where it was read
+            if let Some(quality) = quality.as_ref().filter(|_| physical(p)) {
+                (low, high) = quality.of(low).zip(quality.of(high)).ok_or_else(|| {
+                    properties::problem(p, "no whole numbers to put 20 % quality in")
+                })?;
             }
+            means.push(low.mid(high));
         }
         if means.is_empty() {
-            problems.push(properties::problem(p, "no value"));
-            return None;
+            return Err(properties::problem(p, "no value"));
         }
-        Some(Exact::sum(means))
+        Ok(Exact::sum(means))
     };
-    let means: Vec<Option<Exact>> = damage.iter().map(|p| mean_of(*p, &mut problems)).collect();
-    let product = match (speed, means.into_iter().collect::<Option<Vec<Exact>>>()) {
-        (Some(speed), Some(means)) => {
+    let read = |p: &PropRef<'_>| mean_of(*p).map_err(|unread| problems.push(unread)).ok();
+    let means: Vec<Exact> = damage.iter().filter_map(read).collect();
+    let value = speed
+        .filter(|_| means.len() == damage.len())
+        .and_then(|(speed, aps)| {
             let mean = Exact::sum(means);
             let product = mean.times(speed);
-            if let (None, Some(aps)) = (product, aps) {
+            if product.is_none() {
                 problems.push(properties::problem(
                     aps,
                     &format!(
@@ -1247,32 +1214,15 @@ fn inputs(derived: Derived, held: ItemRef<'_>) -> Result<Read<'_>, Inputs<'_>> {
                 ));
             }
             product
-        }
-        _ => None,
-    };
-    if !problems.is_empty() {
+        });
+    let Some(value) = value.filter(|_| problems.is_empty()) else {
         return Err(Inputs::Unread(problems));
-    }
-    let Some(value) = product else {
-        return Err(Inputs::Unread(Vec::new()));
     };
-    let mut shown: Vec<PropRef<'_>> = aps.into_iter().chain(damage).chain(quality_shown).collect();
+    let mut shown: Vec<PropRef<'_>> = damage;
+    shown.extend(speed.map(|(_, aps)| aps));
+    shown.extend(quality.and_then(|quality| quality.shown));
     shown.sort_by_key(|p| item.properties().position(|q| q.is(*p)));
     Ok(Read { value, shown })
-}
-
-/// A damage range's end at 20 % quality (S26's rule, as the q20 defences
-/// are: `properties.rs`): the display × 120 ÷ (100 + the quality), rounded
-/// half up, and the display where the quality is 20 % or more; none for an
-/// end that is no whole number.
-fn at_twenty(end: Exact, quality: i128) -> Option<Exact> {
-    let n = end.as_whole()?;
-    if quality >= Q20 {
-        return Some(end);
-    }
-    Ratio::new(n * 120, 100 + quality)
-        .and_then(Ratio::half_up)
-        .and_then(Exact::whole)
 }
 
 // ---- the base defence percentile -------------------------------------------------------------------
@@ -1475,15 +1425,7 @@ fn percentile(held: ItemRef<'_>) -> Result<Percentile<'_>, Inputs<'_>> {
     // the arrays: one that is no array, or an element that is no line,
     // may hold a line the field reads (rule 8) — a crucible node's too,
     // J29 being the totals' rule and not this field's
-    let reasons: Vec<Cow<'_, Unread>> = item
-        .unread()
-        .filter(|u| match &u.part {
-            Part::Lines(_) => true,
-            Part::Field(key) => key == "hybrid",
-            _ => false,
-        })
-        .map(Cow::Borrowed)
-        .collect();
+    let reasons = properties::unread_lines(item);
     if !reasons.is_empty() {
         return open(reasons);
     }

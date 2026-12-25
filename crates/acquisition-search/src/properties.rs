@@ -840,6 +840,19 @@ pub(crate) fn unread_under<'a>(
         .collect()
 }
 
+/// What was unread of the item that may hold a line of its own, whatever
+/// the array: an array of lines or an element of one, or the hybrid.
+pub(crate) fn unread_lines(item: BodyRef<'_>) -> Vec<Cow<'_, Unread>> {
+    item.unread()
+        .filter(|u| match &u.part {
+            Part::Lines(_) => true,
+            Part::Field(key) => key == "hybrid",
+            _ => false,
+        })
+        .map(Cow::Borrowed)
+        .collect()
+}
+
 /// The one property among those displayed for one reading: none, it, or
 /// — displayed more than once — unread, said under its array. Every
 /// reader of a property takes it by this rule (rule 10), so no two can
@@ -1043,9 +1056,7 @@ pub(crate) fn split_pair(text: &str) -> Option<(&str, &str)> {
 
 /// The q20 rule (the table's header, S26): the display stands where the
 /// quality is 20 % or more, or under the enchant that drops it; otherwise
-/// the display with the quality taken out and 20 % put in. Both facts are
-/// read before either decides, and one not established leaves the field
-/// open only where the other does not settle it (rule 8).
+/// the display with the quality taken out and 20 % put in.
 fn q20<'a>(field: &Field, item: BodyRef<'a>) -> FieldRead<'a> {
     let Some(property) = found(field, item)? else {
         return Ok(None);
@@ -1059,43 +1070,72 @@ fn q20<'a>(field: &Field, item: BodyRef<'a>) -> FieldRead<'a> {
     }
     // the quality and the enchant are asked only of an item displaying
     // the defence (rule 8)
-    let quality = quality(item).map(|q| q.map_or((0, None), |(n, p)| (n, Some(p))));
-    let enchant = enchant(item);
-    let mut shown = vec![property];
-    if let Ok((_, Some(of))) = quality {
-        shown.push(of);
-    }
+    let quality = quality_at_20(item, &crate::defences::drops_quality)?;
+    let value = at_20(display, quality.percent).and_then(Exact::whole);
+    let mut shown: Vec<PropRef<'a>> = quality.shown.into_iter().chain([property]).collect();
     shown.sort_by_key(|p| item.properties().position(|q| q.is(*p)));
-    let value = |n: Option<i128>, lines| computed(n.and_then(Exact::whole), property, shown, lines);
-    match (quality, enchant) {
-        (Ok((quality, _)), _) if quality >= Q20 => value(Some(display), Vec::new()),
-        (_, Ok(lines)) if !lines.is_empty() => value(Some(display), lines),
-        // the display × (100 + 20) ÷ (100 + the quality), rounded half up
-        (Ok((quality, _)), Ok(_)) => value(
-            Ratio::new(display * (100 + Q20), 100 + quality).and_then(Ratio::half_up),
-            Vec::new(),
-        ),
-        (quality, enchant) => Err(quality
-            .err()
-            .into_iter()
-            .chain(enchant.err())
-            .flatten()
-            .collect()),
+    computed(value, property, shown, quality.lines)
+}
+
+/// The quality a value at 20 % is worked from, with what showed it.
+pub(crate) struct QualityAt20<'a> {
+    /// [`Q20`] under the enchant that drops quality.
+    percent: i128,
+    /// The quality displayed, whichever settled the value.
+    pub shown: Option<PropRef<'a>>,
+    /// The enchant's lines, where it settled the value.
+    lines: Vec<LineRef<'a>>,
+}
+
+impl QualityAt20<'_> {
+    /// [`at_20`] of a displayed number; none for one that is not whole.
+    pub fn of(&self, display: Exact) -> Option<Exact> {
+        at_20(display.as_whole()?, self.percent).and_then(Exact::whole)
     }
 }
 
-/// The lines of the enchant that drops quality (J6), none, or — none read
-/// and an array of lines unread, which may hold it wherever it sits —
-/// what was unread.
-fn enchant(item: BodyRef<'_>) -> Result<Vec<LineRef<'_>>, Vec<Cow<'_, Unread>>> {
-    lines_named(item, &crate::defences::drops_quality)
+/// The quality the q20 rule reads of an item, `drops` naming the enchant
+/// that drops it: the defences' or the physical damage's (`pseudo.rs`).
+/// Both are read before either decides, and one not read is a reason only
+/// where the other does not settle the value (rule 8).
+pub(crate) fn quality_at_20<'a>(
+    item: BodyRef<'a>,
+    drops: &dyn Fn(&str) -> bool,
+) -> Result<QualityAt20<'a>, Vec<Cow<'a, Unread>>> {
+    let quality = quality(item);
+    let enchant = lines_named(item, drops);
+    let shown = quality.as_ref().ok().copied().flatten().map(|(_, p)| p);
+    let quality = quality.map(|q| q.map_or(0, |(percent, _)| percent));
+    let (percent, lines) = match (quality, enchant) {
+        (Ok(percent), _) if percent >= Q20 => (percent, Vec::new()),
+        (_, Ok(lines)) if !lines.is_empty() => (Q20, lines),
+        (Ok(percent), Ok(_)) => (percent, Vec::new()),
+        (quality, enchant) => {
+            let unread = quality.err().into_iter().chain(enchant.err());
+            return Err(unread.flatten().collect());
+        }
+    };
+    Ok(QualityAt20 {
+        percent,
+        shown,
+        lines,
+    })
+}
+
+/// A display with its quality taken out and 20 % put in, × (100 + 20) ÷
+/// (100 + the quality), rounded half up; the display at 20 % or more.
+fn at_20(display: i128, percent: i128) -> Option<i128> {
+    if percent >= Q20 {
+        return Some(display);
+    }
+    Ratio::new(display * (100 + Q20), 100 + percent).and_then(Ratio::half_up)
 }
 
 /// The lines whose template, or a row's, a rule names, none, or — none
 /// read and an array of lines unread, which may hold one wherever it sits
 /// — what was unread: one reading of an enchant that settles a value, the
 /// defences' (J6) and the physical damage's (`pseudo.rs`).
-pub(crate) fn lines_named<'a>(
+fn lines_named<'a>(
     item: BodyRef<'a>,
     names: &dyn Fn(&str) -> bool,
 ) -> Result<Vec<LineRef<'a>>, Vec<Cow<'a, Unread>>> {
@@ -1106,15 +1146,7 @@ pub(crate) fn lines_named<'a>(
     if !enchant.is_empty() {
         return Ok(enchant);
     }
-    let open: Vec<Cow<'_, Unread>> = item
-        .unread()
-        .filter(|u| match &u.part {
-            Part::Lines(_) => true,
-            Part::Field(key) => key == "hybrid",
-            _ => false,
-        })
-        .map(Cow::Borrowed)
-        .collect();
+    let open = unread_lines(item);
     if open.is_empty() {
         Ok(enchant)
     } else {
