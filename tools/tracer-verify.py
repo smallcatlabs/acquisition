@@ -29,8 +29,7 @@ route must report 0 and a later probe may carry only the run's own
 earlier hits; each cycle's lifetime is judged against its row by
 `judge_cycle` (C234: every request and every send accounted for, a
 skipped fetch being a request that sent nothing): its plan's GETs less
-the skipped (the stash route's held to the stash fetches, where the
-row names them), its probes, and the token POSTs the driver planned
+the skipped (the stash route's held to the stash fetches), its probes, and the token POSTs the driver planned
 for it (C135: a lifetime refreshes only at its access token's expiry,
 so 0 or 1), a row with a count out of range refused; in every lifetime,
 every exact route's (account-qualified) first send is its probe
@@ -42,18 +41,8 @@ Exit 0 with a draft ledger row, or 1 listing what failed.
 
     tracer-verify.py --self-test
 
-runs the synthetic journals that pin the branches mock mode cannot
-reach (the mock's counters die with each daemon, and it never misbehaves):
-own hits inside a window pass; hits beyond ours in either window fail;
-the stash-list policy's second (60 s) window gets the 60 s bucket; and
-the mutations that must fail — a 3xx answer, a probe on one account
-covering a GET on another, a probe with no state header, an active
-restriction; a token read and a restored token pass, a token read that
-sent something and a refresh the driver did not plan fail; and the
-cycles with skipped fetches, which `judge_cycle` passes only where each
-send and each request is accounted for; and the driver's question at a
-cycle's end, which reads past the cycle's offset and holds a token read
-before it to nothing sent.
+runs synthetic journals for the branches mock mode cannot reach: the mock's
+counters die with each daemon, and it never misbehaves.
 """
 
 import json
@@ -100,9 +89,7 @@ def read_lifetimes(journal, offset):
                 continue
             line = json.loads(raw)
             if line.get("event") == "open":
-                # `contract` + `daemon` (C84); an older bundle's header says
-                # `runtime` (C10) or `build`.
-                cur = {"pid": line["pid"], "build": line.get("contract", line.get("runtime", line.get("build"))),
+                cur = {"pid": line["pid"], "build": line["contract"],
                        "daemon": (line.get("daemon") or "-")[:12], "clock": line["clock"], "sends": []}
                 lifetimes.append(cur)
                 continue
@@ -119,20 +106,11 @@ def read_lifetimes(journal, offset):
 
 def read_row(line):
     """A row: cycle, lifetime, requests, probes, ceiling, token POSTs,
-    skipped, stash fetches planned (tabs and substashes), quote. An older
-    row names neither of the last two counts: its stash fetches are None,
-    not 0, so the check it had is the check it keeps."""
-    fields = line.rstrip("\n").split("\t")
-    if len(fields) == 6:
-        # A bundle with no C135 field in its rows: every lifetime refreshed.
-        fields.insert(5, "1")
-    if len(fields) == 7:
-        # A bundle with no C234 fields in its rows: nothing skipped.
-        fields[6:6] = ["0", None]
-    c, lt, logical, probes, ceiling, posts, skipped, stash, quote = fields
+    skipped, stash fetches planned (tabs and substashes), quote."""
+    c, lt, logical, probes, ceiling, posts, skipped, stash, quote = line.rstrip("\n").split("\t")
     return {"cycle": int(c), "lifetime": int(lt), "logical": int(logical),
             "probes": int(probes), "ceiling": int(ceiling), "posts": int(posts),
-            "skipped": int(skipped), "stash": None if stash is None else int(stash),
+            "skipped": int(skipped), "stash": int(stash),
             "quote": quote}
 
 
@@ -192,8 +170,8 @@ def row_refused(row):
     refused = [f"{name} {row[key]} is below 0" for key, name in
                (("logical", "requests"), ("probes", "probes"), ("ceiling", "ceiling"),
                 ("posts", "token POSTs"), ("skipped", "skipped"), ("stash", "stash fetches"))
-               if row[key] is not None and row[key] < 0]
-    if row["stash"] is not None and not refused:
+               if row[key] < 0]
+    if not refused:
         if row["skipped"] > row["stash"]:
             refused.append(f"skipped {row['skipped']} is above the {row['stash']} stash fetches")
         if row["stash"] > row["logical"]:
@@ -222,10 +200,7 @@ def judge_cycle(row, sends):
         failed.append(f"{posts} POST(s) sent, not the {k} token POST(s) planned")
     if gets != r - skipped:
         failed.append(f"{gets} GET(s) sent, not the {r} request(s){less}")
-    # Which GETs were the stash route's: a row that names its stash
-    # fetches is held to them, skipped or not; an older row names none,
-    # and the GETs above are its whole check, as they were.
-    if stash is not None and sent(sends, "GET", "stash") != stash - skipped:
+    if sent(sends, "GET", "stash") != stash - skipped:
         failed.append(f"{sent(sends, 'GET', 'stash')} stash GET(s) sent, not the {stash} stash fetch(es){less}")
     if heads != p - h:
         failed.append(f"{heads} HEAD(s) sent, not the {p} probe(s)"
@@ -391,18 +366,13 @@ def verify(journal, offset, rows_path, login_lifetime, closed, mode, out=print, 
             if holds:
                 parts = []
                 for route, waits in holds.items():
-                    runs, last, n = [], None, 0
-                    for w in waits:
-                        key = round(w)
-                        if last is not None and abs(key - last) <= 1:
-                            n += 1
+                    runs = []  # [the first wait of a run, how many within 1 s of it]
+                    for key in map(round, waits):
+                        if runs and abs(key - runs[-1][0]) <= 1:
+                            runs[-1][1] += 1
                         else:
-                            if last is not None:
-                                runs.append(f"{last}s" + (f" ×{n}" if n > 1 else ""))
-                            last, n = key, 1
-                    if last is not None:
-                        runs.append(f"{last}s" + (f" ×{n}" if n > 1 else ""))
-                    parts.append(f"{route} " + ", ".join(runs))
+                            runs.append([key, 1])
+                    parts.append(f"{route} " + ", ".join(f"{w}s" + (f" ×{n}" if n > 1 else "") for w, n in runs))
                 out("  holds (limiter waits of 1 s or more, in order): " + "; ".join(parts))
         else:
             out(f"  totals (POST/HEAD/GET): {totals[-1]}")
@@ -411,9 +381,7 @@ def verify(journal, offset, rows_path, login_lifetime, closed, mode, out=print, 
         fail.append(f"expected {expected} daemon lifetime(s) in this run's journal, saw {len(lifetimes)}")
     if login_lifetime and lifetimes:
         login = lifetimes[0]["sends"]
-        posts = sum(1 for s in login if s["method"] == "POST")
-        gets = sum(1 for s in login if s["method"] == "GET" and s["route"].startswith("profile"))
-        if posts != 1 or gets != 1 or len(login) != 2:
+        if len(login) != 2 or sent(login, "POST") != 1 or sent(login, "GET", "profile") != 1:
             fail.append(f"login lifetime: expected exactly one code-exchange POST and one GET /profile, saw {len(login)} sends")
 
     out("")
@@ -566,9 +534,11 @@ def restored_token(lines):
     lines.remove(sends(lines, "POST", 1)[0])
 
 
-# Rows: cycle 2 after a token read (lifetime 3); cycle 1 planned with no POST.
-AFTER_READ = "1\t1\t3\t1\t5\t1\tquoted\n2\t3\t2\t1\t4\t1\tquoted\n"
-NO_POST = "1\t1\t3\t1\t4\t0\tquoted\n2\t2\t2\t1\t4\t1\tquoted\n"
+# Rows, the stash fetches to fill in: `synthetic`'s two cycles; cycle 2 after
+# a token read (lifetime 3); cycle 1 planned with no POST.
+TWO_CYCLES = "1\t1\t3\t1\t5\t1\t0\t{}\tquoted\n2\t2\t2\t1\t4\t1\t0\t{}\tquoted\n"
+AFTER_READ = "1\t1\t3\t1\t5\t1\t0\t{}\tquoted\n2\t3\t2\t1\t4\t1\t0\t{}\tquoted\n"
+NO_POST = "1\t1\t3\t1\t4\t0\t0\t{}\tquoted\n2\t2\t2\t1\t4\t1\t0\t{}\tquoted\n"
 
 
 # ---- self-test: a cycle with skipped fetches (C234) ---------------------------
@@ -633,7 +603,8 @@ def self_test():
             name, route, state, gap, w1, w2, expect = case[:7]
             mutate = case[7] if len(case) > 7 else None
             with open(rows, "w") as f:
-                f.write(case[8] if len(case) > 8 else "1\t1\t3\t1\t5\t1\tquoted\n2\t2\t2\t1\t4\t1\tquoted\n")
+                f.write((case[8] if len(case) > 8 else TWO_CYCLES).format(
+                    *((3, 2) if family(route) == "stash" else (0, 0))))
             journal = f"{d}/j.jsonl"
             synthetic(journal, route, state, gap, w1, w2, mutate)
             lines = []
@@ -735,15 +706,6 @@ def self_test():
                 failures += 1
                 for l in lines:
                     print("     " + l)
-
-        name = "a six-field row reads one POST and nothing skipped"
-        with open(rows, "w") as f:
-            f.write("1\t1\t3\t1\t5\tquoted\n")
-        row = read_cycles(rows)[0]
-        ok = (row["posts"], row["skipped"], row["stash"]) == (1, 0, None)
-        print(f"{'ok  ' if ok else 'FAIL'} {name}: read {row['posts']} POST, {row['skipped']} skipped, stash fetches {row['stash']}")
-        if not ok:
-            failures += 1
     print("self-test " + ("green" if failures == 0 else f"RED ({failures} case(s))"))
     return failures == 0
 
