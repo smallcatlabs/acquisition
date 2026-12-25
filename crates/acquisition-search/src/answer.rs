@@ -2934,30 +2934,21 @@ fn matching(
 ) -> Matching {
     #[cfg(test)]
     EVALUATIONS.with(|n| n.set(n.get() + 1));
-    // each worker's readings its own, held over the runs it takes
-    // (`readings.rs`)
     let mut runs = on_runs(
         at,
         workers,
         || Readings::new(reading),
         |readings, _, run| evaluated(corpus, query, run, readings),
     );
-    if runs.len() < 2 {
-        return runs
-            .pop()
-            .unwrap_or_else(|| evaluated(corpus, query, at, &mut Readings::new(reading)));
-    }
-    // the joined columns made once, of the runs' sum (`transients.md`, A1)
-    let matched = runs.iter().map(|run| run.matches.len()).sum();
-    let mut joined = Matching {
-        matches: Matches {
-            at: Vec::with_capacity(matched),
-            outcomes: Vec::with_capacity(matched * query.terms.len()),
-            terms: query.terms.len(),
-        },
-        truths: Vec::with_capacity(at.len()),
-        ..evaluated(corpus, query, &[], &mut Readings::new(reading))
-    };
+    let mut joined = runs.remove(0);
+    // its columns grown once, to the runs' sum (`transients.md`, A1)
+    let more: usize = runs.iter().map(|run| run.matches.len()).sum();
+    joined.matches.at.reserve_exact(more);
+    joined
+        .matches
+        .outcomes
+        .reserve_exact(more * query.terms.len());
+    joined.truths.reserve_exact(at.len() - joined.truths.len());
     runs.into_iter().for_each(|run| joined.join(run));
     joined
 }
@@ -3139,7 +3130,6 @@ fn evaluated<'q>(
     at: &[usize],
     readings: &mut Readings<'q>,
 ) -> Matching {
-    // every term over every item, then the tree
     let n_terms = query.terms.len();
     let mut tallies = vec![[0usize; 4]; n_terms];
     let mut together = vec![0usize; n_terms];
