@@ -340,13 +340,10 @@ fn unread_for(held: ItemRef<'_>, thing: Thing) -> Vec<Cow<'_, Unread>> {
                 | Visibility::Folder,
             )
             | TabPublic::Removed => Vec::new(),
-            TabPublic::Listed(Visibility::NotKnown(why)) => vec![Cow::Owned(Unread {
-                part: Part::TabPublic,
-                problem: format!("{}, so whether it is public is not known", why.words()),
-                line: None,
-                name: None,
-                socket: None,
-            })],
+            TabPublic::Listed(Visibility::NotKnown(why)) => vec![Cow::Owned(Unread::new(
+                Part::TabPublic,
+                format!("{}, so whether it is public is not known", why.words()),
+            ))],
             // an item no listing state covers on a character lacks it,
             // as a covered one does
             TabPublic::Uncovered if held.place().kind() == "stash" => held
@@ -1873,13 +1870,7 @@ fn number_text(n: Exact) -> String {
 /// The item's reason where a weighed sum's arithmetic leaves no number
 /// the search reads: made where the sum is evaluated.
 fn unheld(problem: String) -> Unread {
-    Unread {
-        part: Part::Weight,
-        problem,
-        line: None,
-        name: None,
-        socket: None,
-    }
+    Unread::new(Part::Weight, problem)
 }
 
 /// What left a term open on an item, by what was unread: the kinds the

@@ -858,13 +858,7 @@ impl Tables {
             (
                 self.brings[self.beast],
                 colours,
-                ColourWhy::Table(Unread {
-                    part: Part::Colour,
-                    problem,
-                    line: None,
-                    name: None,
-                    socket: None,
-                }),
+                ColourWhy::Table(Unread::new(Part::Colour, problem)),
             )
         };
         let Some(base) = item.base.as_deref() else {

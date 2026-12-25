@@ -3139,14 +3139,13 @@ pub(crate) fn tab_type_unread(place: &Place) -> Option<Unread> {
 
 /// [`tab_type_unread`] of a place's kind, tab type and id: the one rule.
 fn tab_type_unread_at(kind: &str, tab_type: Option<&str>, id: &str) -> Option<Unread> {
-    (kind == "stash" && tab_type.is_none()).then(|| Unread {
-        part: Part::TabType,
-        problem: format!(
-            "the store holds no type for tab {id}: GGG's `type` was no string when it was listed"
-        ),
-        line: None,
-        name: None,
-        socket: None,
+    (kind == "stash" && tab_type.is_none()).then(|| {
+        Unread::new(
+            Part::TabType,
+            format!(
+                "the store holds no type for tab {id}: GGG's `type` was no string when it was listed"
+            ),
+        )
     })
 }
 

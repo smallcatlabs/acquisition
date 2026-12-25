@@ -449,15 +449,14 @@ impl DefenceTable {
             );
         }
         let covered = file.realms.join(", ");
-        let reason = |realm: &str| Unread {
-            part: Part::Percentile(PercentileGap::NoTableForRealm),
-            problem: format!(
-                "no defence table for realm {realm} (defences v{} covers {covered})",
-                file.version
-            ),
-            line: None,
-            name: None,
-            socket: None,
+        let reason = |realm: &str| {
+            Unread::new(
+                Part::Percentile(PercentileGap::NoTableForRealm),
+                format!(
+                    "no defence table for realm {realm} (defences v{} covers {covered})",
+                    file.version
+                ),
+            )
         };
         Ok(DefenceTable {
             unavailable: REALMS

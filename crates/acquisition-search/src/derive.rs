@@ -415,6 +415,19 @@ pub struct Unread {
     pub socket: Option<usize>,
 }
 
+impl Unread {
+    /// What is unread of `part`, of no one line, property or socket.
+    pub(crate) fn new(part: Part, problem: impl Into<String>) -> Unread {
+        Unread {
+            part,
+            problem: problem.into(),
+            line: None,
+            name: None,
+            socket: None,
+        }
+    }
+}
+
 /// The collection a reading belongs to: what C93's "everything that could
 /// hold the thing was readable" is asked of.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize)]
@@ -730,24 +743,14 @@ impl Item {
     }
 
     fn unread(&mut self, part: Part, problem: impl Into<String>) {
-        self.unread.push(Unread {
-            part,
-            problem: problem.into(),
-            line: None,
-            name: None,
-            socket: None,
-        });
+        self.unread.push(Unread::new(part, problem));
     }
 
     /// Something unread of the occurrence about to be kept.
     fn unread_of_this_line(&mut self, part: Part, problem: String) {
-        let line = Some(self.lines.len());
         self.unread.push(Unread {
-            part,
-            problem,
-            line,
-            name: None,
-            socket: None,
+            line: Some(self.lines.len()),
+            ..Unread::new(part, problem)
         });
     }
 
@@ -772,11 +775,8 @@ impl Item {
             let index = sockets.len();
             let mut of_this = |part: Part, problem: String| {
                 self.unread.push(Unread {
-                    part,
-                    problem,
-                    line: None,
-                    name: None,
                     socket: Some(index),
+                    ..Unread::new(part, problem)
                 });
             };
             let group = match socket.get("group") {
@@ -1030,11 +1030,8 @@ impl Item {
                         _ => None,
                     };
                     self.unread.push(Unread {
-                        part: part(),
-                        problem: format!("`{array}[{i}]`: {problem}"),
-                        line: None,
                         name,
-                        socket: None,
+                        ..Unread::new(part(), format!("`{array}[{i}]`: {problem}"))
                     });
                     if array == "requirements" {
                         self.level_may_be_lost(&format!("`{array}[{i}]`"), Some(element));

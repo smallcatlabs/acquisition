@@ -705,15 +705,14 @@ impl TotalsTable {
             });
         }
         let covered = file.realms.join(", ");
-        let reason = |realm: &str| Unread {
-            part: Part::Total(TotalGap::NoDefinitionForRealm),
-            problem: format!(
-                "no totals table for realm {realm} (totals v{} covers {covered})",
-                file.version
-            ),
-            line: None,
-            name: None,
-            socket: None,
+        let reason = |realm: &str| {
+            Unread::new(
+                Part::Total(TotalGap::NoDefinitionForRealm),
+                format!(
+                    "no totals table for realm {realm} (totals v{} covers {covered})",
+                    file.version
+                ),
+            )
         };
         Ok(TotalsTable {
             unavailable: REALMS

@@ -1352,13 +1352,7 @@ fn open<'a, T>(reasons: Vec<Cow<'a, Unread>>) -> Result<T, Inputs<'a>> {
 }
 
 fn gap(gap: PercentileGap, problem: String) -> Cow<'static, Unread> {
-    Cow::Owned(Unread {
-        part: Part::Percentile(gap),
-        problem,
-        line: None,
-        name: None,
-        socket: None,
-    })
+    Cow::Owned(Unread::new(Part::Percentile(gap), problem))
 }
 
 /// The base defence percentile of an item (the module doc, C101): the
@@ -1583,15 +1577,11 @@ fn percentile(held: ItemRef<'_>) -> Result<Percentile<'_>, Inputs<'_>> {
                             .map(Cow::Borrowed),
                     );
                     if reasons.len() == before {
+                        let problem =
+                            format!("`{}`: a number the search does not read", line.text());
                         reasons.push(Cow::Owned(Unread {
-                            part: Part::Numbers(line.source().to_string()),
-                            problem: format!(
-                                "`{}`: a number the search does not read",
-                                line.text()
-                            ),
                             line: Some(at),
-                            name: None,
-                            socket: None,
+                            ..Unread::new(Part::Numbers(line.source().to_string()), problem)
                         }));
                     }
                 }
@@ -1714,13 +1704,10 @@ fn percentile(held: ItemRef<'_>) -> Result<Percentile<'_>, Inputs<'_>> {
 /// displayed item's, said as a product the units cannot hold is said
 /// (`exact.rs`) — unread to what asked it, never rounded.
 fn too_large(properties: &Part) -> Cow<'static, Unread> {
-    Cow::Owned(Unread {
-        part: properties.clone(),
-        problem: "the defences displayed and the lines beside them give a roll of more digits than the search computes with".to_string(),
-        line: None,
-        name: None,
-        socket: None,
-    })
+    Cow::Owned(Unread::new(
+        properties.clone(),
+        "the defences displayed and the lines beside them give a roll of more digits than the search computes with",
+    ))
 }
 
 /// The value the rolls behind a display give (the module doc, C101, J5,

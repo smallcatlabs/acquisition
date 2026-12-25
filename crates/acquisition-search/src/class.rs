@@ -481,15 +481,8 @@ impl ClassTable {
 
     /// What the table says of an item's base, the bestiary line apart.
     fn by_base(&self, item: &Item) -> Classed {
-        let open = |gap: ClassGap, problem: String| {
-            Classed::Open(Unread {
-                part: Part::Class(gap),
-                problem,
-                line: None,
-                name: None,
-                socket: None,
-            })
-        };
+        let open =
+            |gap: ClassGap, problem: String| Classed::Open(Unread::new(Part::Class(gap), problem));
         if !self.realms.contains(&item.facts.realm) {
             return open(
                 ClassGap::NoTableForRealm,
@@ -539,13 +532,7 @@ impl ClassTable {
                 let candidates: Vec<String> = several.iter().map(|c| (*c).to_string()).collect();
                 let among = |candidates: Vec<String>, problem: String| Classed::Among {
                     candidates,
-                    why: Unread {
-                        part: Part::Class(ClassGap::Several),
-                        problem,
-                        line: None,
-                        name: None,
-                        socket: None,
-                    },
+                    why: Unread::new(Part::Class(ClassGap::Several), problem),
                 };
                 let Some(frame) = item.frame.as_deref() else {
                     let frame_unread = item

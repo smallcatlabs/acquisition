@@ -285,13 +285,7 @@ impl Sited {
     }
 
     fn open(gap: SiteGap, problem: &str) -> Sited {
-        Sited::Open(Unread {
-            part: Part::Site(gap),
-            problem: problem.to_string(),
-            line: None,
-            name: None,
-            socket: None,
-        })
+        Sited::Open(Unread::new(Part::Site(gap), problem))
     }
 
     /// An item no listing state covers.
@@ -431,13 +425,7 @@ pub(crate) enum PriceRank {
 }
 
 fn unread(gap: PriceGap, problem: impl Into<String>) -> Unread {
-    Unread {
-        part: Part::Price(gap),
-        problem: problem.into(),
-        line: None,
-        name: None,
-        socket: None,
-    }
+    Unread::new(Part::Price(gap), problem)
 }
 
 /// A price's number under the crate's rule (`exact::reads`): the float

@@ -726,13 +726,10 @@ pub(crate) fn is_poe2(realm: &str) -> bool {
 
 /// Why a value is not known of a PoE2 item, whatever the item displays.
 pub(crate) fn unknown_in_poe2(value: &str, why: &str) -> Cow<'static, Unread> {
-    Cow::Owned(Unread {
-        part: Part::Poe2,
-        problem: format!("`{value}` is not known for realm poe2: {why}"),
-        line: None,
-        name: None,
-        socket: None,
-    })
+    Cow::Owned(Unread::new(
+        Part::Poe2,
+        format!("`{value}` is not known for realm poe2: {why}"),
+    ))
 }
 
 /// [`unknown_in_poe2`] of a value at 20 % quality, with the value that is
@@ -1011,16 +1008,14 @@ fn found<'a>(
 /// A property displayed as the reader does not read it, said under its
 /// array: the one wording every reader of a property gives.
 pub(crate) fn problem<'a>(property: PropRef<'_>, what: &str) -> Cow<'a, Unread> {
+    let problem = format!(
+        "`{}` is `{}`: {what}",
+        property.name(),
+        property.values().collect::<Vec<_>>().join(", ")
+    );
     Cow::Owned(Unread {
-        part: Part::Properties(property.array().to_string()),
-        problem: format!(
-            "`{}` is `{}`: {what}",
-            property.name(),
-            property.values().collect::<Vec<_>>().join(", ")
-        ),
-        line: None,
         name: Some(property.name().to_string()),
-        socket: None,
+        ..Unread::new(Part::Properties(property.array().to_string()), problem)
     })
 }
 
