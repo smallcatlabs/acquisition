@@ -55,6 +55,7 @@
 'use strict';
 
 (() => {
+  const { make } = Drawer;
   // the seconds to the next reading while nothing is open: how late a
   // window nobody touches draws what another program's refresh landed
   const IDLE = 5;
@@ -109,13 +110,6 @@
     const text = JSON.stringify([says, faults, leagues, more, folded, look, revision]);
     if (written.get(first) === text) return;
     written.set(first, text);
-    const make = (tag, name, words) => {
-      const el = document.createElement(tag);
-      if (name) el.className = name;
-      if (words !== undefined) el.textContent = words;
-      if (tag === 'button') el.type = 'button';
-      return el;
-    };
     const offered = (offer) => {
       const el = make('button', 'league');
       el.dataset.realm = offer.realm;
@@ -147,9 +141,8 @@
     if (written.get(into) === text) return;
     written.set(into, text);
     into.replaceChildren(...texts.map(([key, words]) => {
-      const line = document.createElement('div');
+      const line = make('div', null, words);
       line.dataset.key = key;
-      line.textContent = words;
       return line;
     }));
   }
@@ -169,14 +162,9 @@
   }
 
   function built(job) {
-    const node = document.createElement('div');
-    node.className = 'refresh';
+    const node = make('div', 'refresh');
     node.dataset.job = job;
-    const texts = document.createElement('div');
-    texts.className = 'lines';
-    const act = document.createElement('button');
-    act.type = 'button';
-    node.append(texts, act);
+    node.append(make('div', 'lines'), make('button'));
     others.append(node);
     return node;
   }

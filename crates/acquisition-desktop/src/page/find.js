@@ -22,6 +22,7 @@
 'use strict';
 
 const Finder = (() => {
+  const { make } = Drawer;
   // what a pick of each kind of finder sends: the entry's id, and the
   // stat group the finder stands in, where it stands in one
   const PICKS = {
@@ -63,32 +64,15 @@ const Finder = (() => {
   }
 
   function entry(found) {
-    const option = document.createElement('div');
+    const option = make('div');
     option.setAttribute('role', 'option');
     option.dataset.id = found.id;
-    const label = document.createElement('span');
-    label.className = 'label';
-    label.textContent = found.label;
-    const category = document.createElement('span');
-    category.className = 'category';
-    category.textContent = found.category;
-    option.append(label, category);
+    option.append(make('span', 'label', found.label), make('span', 'category', found.category));
     if (found.why !== undefined) {
       option.setAttribute('aria-disabled', 'true');
-      const why = document.createElement('span');
-      why.className = 'why';
-      why.textContent = found.why;
-      option.append(why);
+      option.append(make('span', 'why', found.why));
     }
     return option;
-  }
-
-  // a line of a finder's list that is no entry
-  function line(kind, words) {
-    const said = document.createElement('p');
-    said.className = kind;
-    said.textContent = words;
-    return said;
   }
 
   function ask(finder) {
@@ -104,11 +88,11 @@ const Finder = (() => {
       if (found === undefined) return;
       list.removeAttribute('aria-busy');
       if (found.failed !== undefined) {
-        list.replaceChildren(line('failed', found.failed));
+        list.replaceChildren(make('p', 'failed', found.failed));
         return;
       }
       const drawn = found.entries.map(entry);
-      if (found.more > 0) drawn.push(line('more', `${found.more} more: type more of its words`));
+      if (found.more > 0) drawn.push(make('p', 'more', `${found.more} more: type more of its words`));
       list.replaceChildren(...drawn);
       mark(finder, list.querySelector('[role=option]'));
     });

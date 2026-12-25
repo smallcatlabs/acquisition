@@ -61,6 +61,7 @@ const Drawer = (() => {
   const make = (tag, className, text) => {
     const el = document.createElement(tag);
     if (tag === 'input' || tag === 'textarea') el.maxLength = TYPED;
+    if (tag === 'button') el.type = 'button';
     if (className) el.className = className;
     if (text !== undefined && text !== null) el.textContent = text;
     return el;
@@ -146,7 +147,6 @@ const Drawer = (() => {
     made.el.dataset.search = drawn.key;
     made.el.tabIndex = 0;
     made.el.setAttribute('role', 'tab');
-    made.close.type = 'button';
     made.el.append(made.name, made.count, made.close);
     return made;
   }
@@ -202,16 +202,13 @@ const Drawer = (() => {
     picked = false;
   }
 
-  // what a group's lines draw: each line's label and its inputs' names
-  const shapeOf = (group) => group.lines.map((line) => `${line.label}:${line.inputs.map((input) => input.name).join(',')}`).join(';');
-
-  // a group as first built: its heading, where it has one, and no line
+  // a group as first built: its heading, where it has one, and no line,
+  // drawn neither open nor closed
   function build(group) {
     const section = make('section', 'group');
-    const built = { heading: null, mark: null, lines: make('div', 'lines'), shape: '', names: [] };
+    const built = { heading: null, mark: null, lines: make('div', 'lines'), open: null, names: new Set() };
     if (group.title !== undefined) {
       built.heading = make('button', 'heading');
-      built.heading.type = 'button';
       built.heading.dataset.group = group.group;
       built.mark = make('span', 'mark');
       built.heading.append(built.mark, make('span', null, group.title));
@@ -226,12 +223,7 @@ const Drawer = (() => {
   function control(input, label) {
     let el;
     if (input.control === 'choice') {
-      el = make('select');
-      for (const [value, words] of input.choices) {
-        const option = make('option', null, words);
-        option.value = value;
-        el.append(option);
-      }
+      el = choice(null, label, input.choices);
     } else if (input.control === 'query') {
       el = make('textarea');
       el.rows = 3;
@@ -250,21 +242,13 @@ const Drawer = (() => {
     return el;
   }
 
-  // a group's lines built again, as the document draws them
+  // a group's lines built again, for the inputs `fill` puts in them
   function lines(built, group) {
     for (const name of built.names) inputs.delete(name);
-    built.names = [];
+    built.names = new Set();
     built.lines.replaceChildren(...group.lines.map((line) => {
       const row = make('div', 'line');
-      row.append(make('label', null, line.label));
-      const boxes = make('div', 'inputs');
-      for (const input of line.inputs) {
-        const el = control(input, line.label);
-        boxes.append(el);
-        inputs.set(input.name, el);
-        built.names.push(input.name);
-      }
-      row.append(boxes, make('p', 'told'));
+      row.append(make('label', null, line.label), make('div', 'inputs'), make('p', 'told'));
       return row;
     }));
   }
@@ -292,12 +276,14 @@ const Drawer = (() => {
     }
   }
 
-  // a line's inputs settled in `into` and written: each held by its
-  // name, its text set where no edit of it waits; a line told it does
-  // not run marks them, and is answered so
-  function settleInputs(into, drawn, label, told, editing, seen) {
+  // the line `line` drawn in `row`, its own inputs the first in it: each
+  // held by its name, which `seen` gains, and its text set where no edit
+  // of it waits; and what the line is told, which marks one that does not
+  // run
+  function fill(row, line, label, editing, seen) {
+    const { inputs: drawn, told } = line;
     const off = told !== undefined && !told.runs;
-    settle(into, drawn.map((input) => {
+    settle(row.querySelector('.inputs'), drawn.map((input) => {
       let el = inputs.get(input.name);
       if (!el) {
         el = control(input, label);
@@ -308,13 +294,13 @@ const Drawer = (() => {
       seen.add(input.name);
       return el;
     }));
-    return off;
+    row.classList.toggle('off', off);
+    row.querySelector('.told').textContent = told ? told.words.join(' ') : '';
   }
 
   // a control that removes what `data` names, by the act's own key
   const remover = (data, label) => {
     const button = make('button', 'remove', '×');
-    button.type = 'button';
     Object.assign(button.dataset, data);
     button.title = `Remove ${label}`;
     button.setAttribute('aria-label', `Remove ${label}`);
@@ -338,13 +324,13 @@ const Drawer = (() => {
     return el;
   }
 
-  // a choice of the kinds a stat group may be
-  function kinds(className, label, listed) {
+  // a choice among `listed`, each a value and its words
+  function choice(className, label, listed) {
     const select = make('select', className);
     select.setAttribute('aria-label', label);
-    for (const [kind, words] of listed) {
+    for (const [value, words] of listed) {
       const option = make('option', null, words);
-      option.value = kind;
+      option.value = value;
       select.append(option);
     }
     return select;
@@ -353,15 +339,14 @@ const Drawer = (() => {
   // a stat group as first built
   function statGroup(group, section) {
     const made = {
-      el: make('div', 'stat-group'), kind: kinds('kind', 'Group type', section.kinds),
-      own: make('div', 'inputs'), told: make('p', 'told'), lines: make('div', 'stat-lines'),
-      rows: new Map(),
+      el: make('div', 'stat-group'), kind: choice('kind', 'Group type', section.kinds),
+      lines: make('div', 'stat-lines'), rows: new Map(),
     };
     made.el.dataset.key = group.key;
     made.kind.dataset.group = group.key;
     const head = make('div', 'stat-head');
-    head.append(made.kind, made.own, remover({ line: group.key }, 'the group'));
-    made.el.append(head, made.told, made.lines, finder('stat', 'Add a stat', group.key));
+    head.append(made.kind, make('div', 'inputs'), remover({ line: group.key }, 'the group'));
+    made.el.append(head, make('p', 'told'), made.lines, finder('stat', 'Add a stat', group.key));
     return made;
   }
 
@@ -384,7 +369,7 @@ const Drawer = (() => {
       return;
     }
     if (!built.stats) {
-      const adder = kinds('adder', 'Add a stat group', [['', 'Add a group…'], ...section.kinds]);
+      const adder = choice('adder', 'Add a stat group', [['', 'Add a group…'], ...section.kinds]);
       built.stats = {
         el: make('div', 'stats'), list: make('div', 'stat-groups'), finder: finder('stat', 'Add a stat'),
         names: new Set(),
@@ -403,9 +388,7 @@ const Drawer = (() => {
         statGroups.set(group.key, made);
       }
       if (made.kind.value !== group.kind) made.kind.value = group.kind;
-      const off = settleInputs(made.own, group.inputs, 'Group', group.told, editing, seen);
-      made.el.classList.toggle('off', off);
-      made.told.textContent = group.told ? group.told.words.join(' ') : '';
+      fill(made.el, group, 'Group', editing, seen);
       settle(made.lines, group.lines.map((line) => {
         let row = made.rows.get(line.key);
         if (!row) {
@@ -413,9 +396,7 @@ const Drawer = (() => {
           made.rows.set(line.key, row);
           fresh.push(row);
         }
-        const into = row.querySelector('.inputs');
-        row.classList.toggle('off', settleInputs(into, line.inputs, line.label, line.told, editing, seen));
-        row.querySelector('.told').textContent = line.told ? line.told.words.join(' ') : '';
+        fill(row, line, line.label, editing, seen);
         return row;
       }));
       forget(made.rows, group.lines);
@@ -443,29 +424,19 @@ const Drawer = (() => {
         groups.set(group.group, built);
       }
       if (group.stats !== undefined || built.stats) stats(built, group.stats, editing);
-      const shape = shapeOf(group);
-      if (shape !== built.shape) {
+      if (group.open !== built.open) {
         // an edit of one of its inputs waits: the group stands as it is
         // until that edit's answer
-        if (built.names.some((name) => editing.has(name))) continue;
+        if (Array.from(built.names).some((name) => editing.has(name))) continue;
         lines(built, group);
-        built.shape = shape;
+        built.open = group.open;
       }
       if (built.heading) {
         built.heading.setAttribute('aria-expanded', String(group.open));
         built.mark.textContent = group.open ? '▾' : '▸';
       }
       const rows = built.lines.querySelectorAll(':scope > .line');
-      group.lines.forEach((line, at) => {
-        const off = line.told !== undefined && !line.told.runs;
-        for (const input of line.inputs) {
-          const el = inputs.get(input.name);
-          if (!editing.has(input.name) && el.value !== input.text) el.value = input.text;
-          el.classList.toggle('fault', off);
-        }
-        rows[at].classList.toggle('off', off);
-        rows[at].querySelector('.told').textContent = line.told ? line.told.words.join(' ') : '';
-      });
+      group.lines.forEach((line, at) => fill(rows[at], line, line.label, editing, built.names));
     }
     let refusal = $('form').querySelector('.refusal');
     if (!refusal) {
@@ -571,7 +542,6 @@ const Drawer = (() => {
       if (!kept($('choose'), [head, doc.leagues])) {
         $('choose').replaceChildren(make('p', null, head), ...doc.leagues.map((league) => {
           const button = make('button', null, leagueWords(league));
-          button.type = 'button';
           button.dataset.realm = league.realm;
           button.dataset.name = league.name;
           return button;
@@ -682,6 +652,7 @@ const Drawer = (() => {
   }
 
   return {
+    make,
     draw(doc, editing) {
       if (doc.search !== search) {
         letGo();

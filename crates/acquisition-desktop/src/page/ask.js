@@ -131,28 +131,22 @@ const Asker = (() => {
     atPick = false;
     moved = false;
     flying = acts;
-    const ask = { address, acts, rows: wanted(pick) };
-    const failed = (words) => {
-      const later = waiting;
-      waiting = [];
-      queue(acts);
-      queue(later);
-      atPick = atPick || pick;
-      Drawer.failed(words);
-    };
-    fetch('ask', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(ask),
-    })
+    post('ask', { address, acts, rows: wanted(pick) })
       .then((reply) => (reply.status === 204
-        ? { ok: false, body: { words: null } }
-        : reply.json().then((body) => ({ ok: reply.ok, body }))))
-      .then(({ ok, body }) => {
+        ? { words: null }
+        : reply.json().then((body) => (reply.ok ? { body } : { words: body.words }))))
+      // before the drawing below, whose fault is no missing answer
+      .catch(() => ({ words: NOT_ANSWERING }))
+      .then(({ body, words }) => {
         flying = null;
-        if (!ok) {
+        if (!body) {
           basis = null;
-          failed(body.words);
+          const later = waiting;
+          waiting = [];
+          queue(acts);
+          queue(later);
+          atPick = atPick || pick;
+          Drawer.failed(words);
           changed();
           return;
         }
@@ -171,11 +165,6 @@ const Asker = (() => {
         }
         if (waiting.length > 0) send(); else lacking();
         changed();
-      }, () => {
-        flying = null;
-        basis = null;
-        failed(NOT_ANSWERING);
-        changed();
       });
     changed();
   }
@@ -193,6 +182,14 @@ const Asker = (() => {
   function changed() {
     for (const told of watching) told();
   }
+
+  // `body` sent to `route` as JSON
+  const post = (route, body, signal) => fetch(route, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+    signal,
+  });
 
   // each finder's ask in flight, by the finder
   const finding = new WeakMap();
@@ -236,9 +233,7 @@ const Asker = (() => {
       if (!flying && JSON.stringify(standing) !== basis) send();
     },
     // a person's Try again under a failure: what waits sent, as any ask
-    again() {
-      send();
-    },
+    again: send,
     // a finder's ask: a promise of its answer, of why as `failed` where
     // it has none, in the program's words where the program refused it, and
     // of nothing where it was retired meanwhile
@@ -246,12 +241,7 @@ const Asker = (() => {
       unfind(finder);
       const mine = new AbortController();
       finding.set(finder, mine);
-      return fetch('find', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(ask),
-        signal: mine.signal,
-      })
+      return post('find', ask, mine.signal)
         .then((reply) => reply.json().then((body) => (reply.ok ? body : { failed: body.words })))
         .catch(() => ({ failed: NOT_ANSWERING }))
         .then((found) => {
@@ -274,12 +264,7 @@ const Asker = (() => {
     // `body`, or sent `body`; a promise of its answer, and of nothing
     // where the program gave none
     update(route, body) {
-      const asked = body === undefined ? {} : {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-      };
-      return fetch(route, asked)
+      return (body === undefined ? fetch(route) : post(route, body))
         .then((reply) => (reply.ok ? reply.json() : undefined))
         .catch(() => undefined);
     },
