@@ -48,8 +48,8 @@ fn token_for(prefix: &str, username: &str) -> String {
 /// The username a mock token was issued to. A token without one (tests
 /// hand the mock bare tokens) is attributed to itself, so it is still one
 /// distinct account for counting.
-fn token_user(token: &str) -> Option<&str> {
-    Some(token.split_once('.').map_or(token, |(_, user)| user))
+fn token_user(token: &str) -> &str {
+    token.split_once('.').map_or(token, |(_, user)| user)
 }
 
 /// A server-side rate-limit policy, simulated truthfully enough to test the
@@ -269,7 +269,7 @@ fn apply_policy(
 /// reveal substash stubs (with `metadata.items` counts and `parent`) only
 /// when fetched; substashes carry the items. `(id, name, type, items,
 /// parent)`; folders and map/unique parents have no items of their own.
-const MOCK_TABS: &[(&str, &str, &str, usize, Option<&str>)] = &[
+const MOCK_TABS: &[MockTab] = &[
     ("cur1", "Currency", "CurrencyStash", 3, None),
     ("dump", "Dump", "PremiumStash", 5, None),
     ("fold", "Old leagues", "Folder", 0, None),
@@ -353,15 +353,15 @@ fn mock_league_list() -> serde_json::Value {
 /// a statement). `old1` holds the fixture's noted jewel.
 const PUBLIC_TABS: &[&str] = &["old1"];
 
-fn mock_tab(
-    id: &str,
-) -> Option<&'static (
+type MockTab = (
     &'static str,
     &'static str,
     &'static str,
     usize,
     Option<&'static str>,
-)> {
+);
+
+fn mock_tab(id: &str) -> Option<&'static MockTab> {
     MOCK_TABS.iter().find(|t| t.0 == id)
 }
 
@@ -729,6 +729,12 @@ impl MockAnswer {
         MockAnswer::of(status, content_type, "", body)
     }
 
+    /// A refusal in the API's shape, its words the body's one key.
+    fn error(status: &'static str, headers: &str, words: &str) -> Self {
+        let body = json!({ "error": words }).to_string();
+        MockAnswer::of(status, "application/json", headers, &body)
+    }
+
     /// The answer as the TCP face writes it.
     pub(crate) fn text(&self) -> String {
         match self.content_type {
@@ -798,12 +804,6 @@ impl Mock {
 
     /// The answer itself, `daemons` when `req` is the daemon's.
     fn reply(&self, req: &HttpRequest, daemons: bool) -> MockAnswer {
-        let Mock {
-            codes,
-            policies,
-            clock,
-            sessions: _,
-        } = self;
         // Invariant 4, held where GGG would see it: every request the daemon
         // sends carries the registration's user-agent, written out here rather
         // than read from `provider::USER_AGENT`, so a change to either side is
@@ -812,11 +812,10 @@ impl Mock {
         if daemons
             && req.headers.get("user-agent").map(String::as_str) != Some(REGISTERED_USER_AGENT)
         {
-            return MockAnswer::plain(
+            return MockAnswer::error(
                 "400 Bad Request",
-                "application/json",
-                &json!({ "error": "the request does not carry the registration's user-agent" })
-                    .to_string(),
+                "",
+                "the request does not carry the registration's user-agent",
             );
         }
         match (req.method.as_str(), req.path.as_str()) {
@@ -861,7 +860,7 @@ impl Mock {
                     .cloned()
                     .unwrap_or_else(|| USERNAME.to_string());
                 let code = auth::random_token("code");
-                codes.lock().unwrap().insert(
+                self.codes.lock().unwrap().insert(
                     code.clone(),
                     PendingCode {
                         challenge: challenge.clone(),
@@ -895,35 +894,22 @@ impl Mock {
                     parts,
                 }) = classify_data_path(path)
                 else {
-                    return MockAnswer::plain(
-                        "404 Not Found",
-                        "application/json",
-                        &json!({ "error": "Resource not found" }).to_string(),
-                    );
+                    return MockAnswer::error("404 Not Found", "", "Resource not found");
                 };
                 let bearer_user = req
                     .headers
                     .get("authorization")
                     .and_then(|v| v.strip_prefix("Bearer "))
-                    .and_then(|t| token_user(t.trim()))
+                    .map(|t| token_user(t.trim()))
                     .map(str::to_string);
-                let authed = bearer_user.is_some();
-                if policy_key != "/fetch" && !authed {
-                    return MockAnswer::plain(
-                        "401 Unauthorized",
-                        "application/json",
-                        &json!({ "error": "no bearer token" }).to_string(),
-                    );
+                if policy_key != "/fetch" && bearer_user.is_none() {
+                    return MockAnswer::error("401 Unauthorized", "", "no bearer token");
                 }
                 // `/profile` as GGG serves it (N38): HEAD is refused
                 // outright, GET carries no `X-Rate-Limit-*` at all.
                 if policy_key == "/profile" {
                     if req.method == "HEAD" {
-                        return MockAnswer::plain(
-                            "403 Forbidden",
-                            "application/json",
-                            &json!({ "error": "forbidden" }).to_string(),
-                        );
+                        return MockAnswer::error("403 Forbidden", "", "forbidden");
                     }
                     let body = profile_body(bearer_user.as_deref());
                     return MockAnswer::plain("200 OK", "application/json", &body.to_string());
@@ -932,11 +918,11 @@ impl Mock {
                 // GGG counts it (N39).
                 let head_counts = policy_key == "/account/leagues";
                 let (ok, extra) = apply_policy(
-                    policies,
+                    &self.policies,
                     policy_key,
                     bearer_user.as_deref(),
                     req.method == "GET" || head_counts,
-                    clock.now(),
+                    self.clock.now(),
                 );
                 if req.method == "HEAD" {
                     // ACQ_MOCK_DEGRADED_HEAD=1 reproduces the Dec-2023 regression
@@ -960,81 +946,49 @@ impl Mock {
                     return MockAnswer::of(status, "application/json", &extra, "");
                 }
                 if !ok {
-                    return MockAnswer::of(
-                        "429 Too Many Requests",
-                        "application/json",
-                        &extra,
-                        &json!({ "error": "rate limited" }).to_string(),
-                    );
+                    return MockAnswer::error("429 Too Many Requests", &extra, "rate limited");
                 }
                 // The mock account's stashes live on pc, as the owner's do:
                 // a console listing is empty and a console tab is 404. Tab
                 // and item ids are GGG-unique, so the mock never reuses pc's
                 // under another realm.
-                let body = if policy_key == "/stash/tab" {
-                    match mock_stash(parts[0], parts[1], parts.get(2).copied())
-                        .filter(|_| realm == acquisition_protocol::realm::Realm::Pc)
-                    {
-                        Some(v) => v,
-                        None => {
-                            return MockAnswer::plain(
-                                "404 Not Found",
-                                "application/json",
-                                &json!({ "error": "no such stash" }).to_string(),
-                            );
-                        }
-                    }
-                } else if policy_key == "/stash" {
-                    if realm != acquisition_protocol::realm::Realm::Pc {
-                        json!({ "stashes": [] })
-                    } else if let Some(list) = mock_stash_list(parts[0]) {
-                        list
-                    } else {
-                        // the mock's convention for a league it does not
-                        // list (`MOCK_LEAGUES`), never GGG's recorded answer
-                        return MockAnswer::plain(
-                            "404 Not Found",
-                            "application/json",
-                            &json!({ "error": "no such league" }).to_string(),
-                        );
-                    }
-                } else if policy_key == "/character/name" {
-                    mock_character(realm, parts[0])
-                } else if req.path == "/account/leagues" {
-                    mock_league_list()
-                } else if policy_key == "/character" {
-                    mock_character_list(realm)
-                } else {
-                    json!({
+                let pc = realm == acquisition_protocol::realm::Realm::Pc;
+                let body = match policy_key {
+                    "/stash/tab" => mock_stash(parts[0], parts[1], parts.get(2).copied())
+                        .filter(|_| pc)
+                        .ok_or("no such stash"),
+                    "/stash" if !pc => Ok(json!({ "stashes": [] })),
+                    // the mock's convention for a league it does not
+                    // list (`MOCK_LEAGUES`), never GGG's recorded answer
+                    "/stash" => mock_stash_list(parts[0]).ok_or("no such league"),
+                    "/character/name" => Ok(mock_character(realm, parts[0])),
+                    "/account/leagues" => Ok(mock_league_list()),
+                    "/character" => Ok(mock_character_list(realm)),
+                    _ => Ok(json!({
                         "items": [
                             { "name": "Headhunter", "type": "Leather Belt" },
                             { "name": "Tabula Rasa", "type": "Simple Robe" },
                         ],
-                    })
+                    })),
                 };
-                MockAnswer::of("200 OK", "application/json", &extra, &body.to_string())
+                match body {
+                    Ok(v) => MockAnswer::of("200 OK", "application/json", &extra, &v.to_string()),
+                    Err(words) => MockAnswer::error("404 Not Found", "", words),
+                }
             }
             ("POST", "/token") => {
-                let (ok, extra) = apply_policy(policies, "/token", None, true, clock.now());
+                let (ok, extra) =
+                    apply_policy(&self.policies, "/token", None, true, self.clock.now());
                 if !ok {
-                    return MockAnswer::of(
-                        "429 Too Many Requests",
-                        "application/json",
-                        &extra,
-                        &json!({ "error": "rate limited" }).to_string(),
-                    );
+                    return MockAnswer::error("429 Too Many Requests", &extra, "rate limited");
                 }
                 let form: HashMap<String, String> =
                     url::form_urlencoded::parse(req.body.as_bytes())
                         .into_owned()
                         .collect();
-                let reply = token_reply(&form, codes);
-                match reply {
+                match token_reply(&form, &self.codes) {
                     Ok(body) => MockAnswer::of("200 OK", "application/json", &extra, &body),
-                    Err(msg) => {
-                        let body = json!({ "error": msg }).to_string();
-                        MockAnswer::of("400 Bad Request", "application/json", &extra, &body)
-                    }
+                    Err(words) => MockAnswer::error("400 Bad Request", &extra, &words),
                 }
             }
             _ => MockAnswer::plain("404 Not Found", "text/plain", "not found"),
@@ -1165,23 +1119,12 @@ pub async fn read_request(stream: &mut TcpStream) -> Option<HttpRequest> {
 }
 
 pub async fn respond(stream: &mut TcpStream, status: &str, content_type: &str, body: &str) {
-    respond_with(stream, status, content_type, "", body).await;
-}
-
-/// `extra_headers` must be zero or more full "Name: value\r\n" lines.
-pub async fn respond_with(
-    stream: &mut TcpStream,
-    status: &str,
-    content_type: &str,
-    extra_headers: &str,
-    body: &str,
-) {
-    let response = response_text(status, content_type, extra_headers, body);
+    let response = response_text(status, content_type, "", body);
     let _ = stream.write_all(response.as_bytes()).await;
 }
 
-/// A response as [`respond_with`] writes it on the wire, whole: what an
-/// in-process face of a fixture answers as the same bytes.
+/// A response as the wire carries it, whole; `extra_headers` is zero or
+/// more full "Name: value\r\n" lines.
 pub(crate) fn response_text(
     status: &str,
     content_type: &str,
