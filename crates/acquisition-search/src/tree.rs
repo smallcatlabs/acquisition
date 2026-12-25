@@ -92,14 +92,15 @@ pub enum Op {
 }
 
 impl Op {
+    /// Every operator, `>=` before the `>` it opens with.
     pub const ALL: [Op; 7] = [
-        Op::Contains,
-        Op::Eq,
-        Op::Match,
-        Op::Gt,
         Op::Ge,
-        Op::Lt,
         Op::Le,
+        Op::Gt,
+        Op::Lt,
+        Op::Eq,
+        Op::Contains,
+        Op::Match,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -116,6 +117,11 @@ impl Op {
 
     pub fn parse(s: &str) -> Option<Op> {
         Op::ALL.into_iter().find(|op| op.as_str() == s)
+    }
+
+    /// The operator `text` opens with.
+    pub(crate) fn opening(text: &str) -> Option<Op> {
+        Op::ALL.into_iter().find(|op| text.starts_with(op.as_str()))
     }
 
     pub fn is_ordering(self) -> bool {
@@ -346,6 +352,15 @@ pub(crate) fn child_path(parent: &str, n: usize) -> String {
     }
 }
 
+/// `children` rebuilt by `each`, given its path as each is.
+fn numbered<T>(children: &[T], parent: &str, mut each: impl FnMut(&T, &str) -> T) -> Vec<T> {
+    children
+        .iter()
+        .enumerate()
+        .map(|(n, child)| each(child, &child_path(parent, n)))
+        .collect()
+}
+
 /// The path of the one node under the node at `parent`: what a not
 /// negates, what `undecided( … )` asks about, a member group's one
 /// condition — and, under no parent, a root that is no and.
@@ -380,13 +395,7 @@ enum At<'a> {
 /// and a projection take none.
 fn walk(root: &Node, visit: &mut dyn FnMut(&str, At<'_>) -> Option<bool>) -> Node {
     match root {
-        Node::All(children) => Node::All(
-            children
-                .iter()
-                .enumerate()
-                .map(|(n, child)| walk_node(child, &child_path("", n), visit))
-                .collect(),
-        ),
+        Node::All(children) => Node::All(numbered(children, "", |c, at| walk_node(c, at, visit))),
         other => walk_node(other, &sole_path(""), visit),
     }
 }
@@ -395,13 +404,7 @@ fn walk_node(node: &Node, path: &str, visit: &mut dyn FnMut(&str, At<'_>) -> Opt
     if let Some(value) = visit(path, At::Node(node)) {
         return Node::Const(value);
     }
-    let mut each = |children: &[Node]| -> Vec<Node> {
-        children
-            .iter()
-            .enumerate()
-            .map(|(n, child)| walk_node(child, &child_path(path, n), visit))
-            .collect()
-    };
+    let mut each = |children: &[Node]| numbered(children, path, |c, at| walk_node(c, at, visit));
     match node {
         Node::All(children) => Node::All(each(children)),
         Node::Any(children) => Node::Any(each(children)),
@@ -422,13 +425,9 @@ fn walk_node(node: &Node, path: &str, visit: &mut dyn FnMut(&str, At<'_>) -> Opt
             // root's children are under no prefix; a group of one
             // condition holds that one
             where_: Box::new(match where_.as_ref() {
-                Member::All(children) => Member::All(
-                    children
-                        .iter()
-                        .enumerate()
-                        .map(|(n, child)| walk_member(*of, child, &child_path(path, n), visit))
-                        .collect(),
-                ),
+                Member::All(children) => Member::All(numbered(children, path, |c, at| {
+                    walk_member(*of, c, at, visit)
+                })),
                 other => walk_member(*of, other, &sole_path(path), visit),
             }),
         },
@@ -450,13 +449,8 @@ fn walk_member(
     if let Some(value) = visit(path, At::Inside(of, member)) {
         return Member::Const(value);
     }
-    let mut each = |children: &[Member]| -> Vec<Member> {
-        children
-            .iter()
-            .enumerate()
-            .map(|(n, child)| walk_member(of, child, &child_path(path, n), visit))
-            .collect()
-    };
+    let mut each =
+        |children: &[Member]| numbered(children, path, |c, at| walk_member(of, c, at, visit));
     match member {
         Member::All(children) => Member::All(each(children)),
         Member::Any(children) => Member::Any(each(children)),
@@ -626,7 +620,13 @@ pub fn check(root: &Node) -> Result<(), LanguageError> {
     }
 }
 
-fn check_group_size(n: usize, what: &str) -> Result<(), LanguageError> {
+/// An and's or an or's members, two at least, each by `each`.
+fn check_group<T>(
+    children: &[T],
+    what: &str,
+    each: fn(&T) -> Result<(), LanguageError>,
+) -> Result<(), LanguageError> {
+    let n = children.len();
     if n < 2 {
         return Err(invalid(
             ErrorKind::Tree,
@@ -635,19 +635,13 @@ fn check_group_size(n: usize, what: &str) -> Result<(), LanguageError> {
             ),
         ));
     }
-    Ok(())
+    children.iter().try_for_each(each)
 }
 
 fn check_node(node: &Node) -> Result<(), LanguageError> {
     match node {
-        Node::All(children) => {
-            check_group_size(children.len(), "all")?;
-            children.iter().try_for_each(check_node)
-        }
-        Node::Any(children) => {
-            check_group_size(children.len(), "any")?;
-            children.iter().try_for_each(check_node)
-        }
+        Node::All(children) => check_group(children, "all", check_node),
+        Node::Any(children) => check_group(children, "any", check_node),
         Node::Not(inner) => check_node(inner),
         Node::Holds { of, min, max } => {
             if of.is_empty() {
@@ -690,8 +684,7 @@ fn check_node(node: &Node) -> Result<(), LanguageError> {
             }
             check_test(*op, value)
         }
-        Node::Has(name) => check_plain_name(name),
-        Node::Is(name) => check_plain_name(name),
+        Node::Has(name) | Node::Is(name) => check_plain_name(name),
         Node::Members { of, where_ } => check_members(*of, where_, None, &|asked| {
             print::print(&Node::Members {
                 of: *of,
@@ -1099,15 +1092,13 @@ fn check_members(
     projected: Option<&str>,
     shown: &dyn Fn(&Member) -> String,
 ) -> Result<(), LanguageError> {
-    let (slot, one, other) = match members_checked(of, where_, projected) {
-        Ok(()) => return Ok(()),
-        Err(Refused::Error(e)) => return Err(e),
-        Err(Refused::TwoRows { slot, one, other }) => (slot, one, other),
+    let Some((slot, one, other)) = members_checked(of, where_, projected)? else {
+        return Ok(());
     };
     let readings = [other, one]
         .into_iter()
         .map(|asked| asked_of_the_text(where_, asked))
-        .filter(|reading| members_checked(of, reading, projected).is_ok())
+        .filter(|reading| matches!(members_checked(of, reading, projected), Ok(None)))
         .map(|reading| shown(&reading))
         .collect();
     Err(invalid(
@@ -1121,28 +1112,14 @@ fn check_members(
     .with_readings(readings))
 }
 
-/// Why a member group is refused: a slot beside two rows named together
-/// apart, its readings being made once and by the group that was asked.
-enum Refused<'a> {
-    Error(LanguageError),
-    TwoRows {
-        slot: &'a str,
-        one: &'a str,
-        other: &'a str,
-    },
-}
-
-impl From<LanguageError> for Refused<'_> {
-    fn from(e: LanguageError) -> Self {
-        Refused::Error(e)
-    }
-}
-
+/// The check of a member group. A slot beside two rows named together is
+/// handed back with their templates, since only the group that was asked
+/// offers readings.
 fn members_checked<'a>(
     of: Collection,
     where_: &'a Member,
     projected: Option<&'a str>,
-) -> Result<(), Refused<'a>> {
+) -> Result<Option<(&'a str, &'a str, &'a str)>, LanguageError> {
     check_member(where_)?;
     if let Some(slot) = projected
         && !is_slot_word(slot)
@@ -1150,27 +1127,25 @@ fn members_checked<'a>(
         return Err(invalid(
             ErrorKind::Tree,
             format!("`{slot}` is not a slot word: low, high, avg, arg1, arg2 …"),
-        )
-        .into());
+        ));
     }
     if of != Collection::Lines {
-        return Ok(());
+        return Ok(None);
     }
     let quoted = template::selected(where_);
     if let Some(quoted) = quoted {
         template::check_typed(quoted)?;
     }
     let slots = Slots::of(where_, projected);
-    if let Some((slot, one, other)) = slots.of_two_rows() {
-        return Err(Refused::TwoRows { slot, one, other });
+    if let Some(two_rows) = slots.of_two_rows() {
+        return Ok(Some(two_rows));
     }
-    let Some(quoted) = quoted else {
-        return Ok(());
-    };
-    for slot in slots.of_alone(quoted) {
-        template::check_slot(quoted, slot)?;
+    if let Some(quoted) = quoted {
+        for slot in slots.of_alone(quoted) {
+            template::check_slot(quoted, slot)?;
+        }
     }
-    Ok(())
+    Ok(None)
 }
 
 /// The group with one quoted template asked of the mod's text instead,
@@ -1203,14 +1178,8 @@ fn asked_of_the_text(member: &Member, quoted: &str) -> Member {
 
 fn check_member(member: &Member) -> Result<(), LanguageError> {
     match member {
-        Member::All(children) => {
-            check_group_size(children.len(), "all")?;
-            children.iter().try_for_each(check_member)
-        }
-        Member::Any(children) => {
-            check_group_size(children.len(), "any")?;
-            children.iter().try_for_each(check_member)
-        }
+        Member::All(children) => check_group(children, "all", check_member),
+        Member::Any(children) => check_group(children, "any", check_member),
         Member::Not(inner) => check_member(inner),
         Member::Const(_) => Ok(()),
         Member::Is(name) => check_plain_name(name),

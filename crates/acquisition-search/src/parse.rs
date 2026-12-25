@@ -515,17 +515,13 @@ impl<'a> Parser<'a> {
     }
 
     fn op(&mut self) -> Option<Op> {
-        for text in [">=", "<=", ">", "<", "=", ":", "~"] {
-            if self.rest().starts_with(text) {
-                self.pos += text.len();
-                return Op::parse(text);
-            }
-        }
-        None
+        let op = Op::opening(self.rest())?;
+        self.pos += op.as_str().len();
+        Some(op)
     }
 
     fn at_op(&self) -> bool {
-        matches!(self.peek(), Some('>' | '<' | '=' | ':' | '~'))
+        Op::opening(self.rest()).is_some()
     }
 
     /// A name, possibly dotted; the first word is already read.
@@ -728,10 +724,7 @@ impl<'a> Parser<'a> {
     /// `ilvl >= 84`: whitespace separates terms, so an operator sits against
     /// its name and its value.
     fn spaced_operator(&self, name: &str, start: usize) -> Option<LanguageError> {
-        let after = self.rest().trim_start();
-        let op = [">=", "<=", ">", "<", "=", ":", "~"]
-            .into_iter()
-            .find(|op| after.starts_with(op))?;
+        let op = Op::opening(self.rest().trim_start())?.as_str();
         Some(self.error(
             ErrorKind::Unexpected,
             format!("whitespace separates terms, so an operator sits against its name and its value: {name}{op}…"),
