@@ -79,6 +79,7 @@ import collections
 import json
 import re
 import sys
+from fractions import Fraction
 
 
 def load(path):
@@ -103,6 +104,23 @@ def site_text(row):
 
 def is_ratio(reading_or_text):
     return "/" in str(reading_or_text)
+
+
+def rate(amount, lot):
+    try:
+        return Fraction(str(amount)) / Fraction(str(lot))
+    except (ValueError, ZeroDivisionError, TypeError):
+        return None
+
+
+def offer(text):
+    """The rate and the word a note or a tab's name offers on the exchange: a
+    plain amount is for a lot of one, and an empty lot (`5/`) has no rate."""
+    m = re.match(r"~(?:price|b/o)\s+(\S+)\s+(\S+)", text or "")
+    if not m:
+        return None
+    wanted, slash, lot = m.group(1).partition("/")
+    return rate(wanted, lot if slash else "1"), m.group(2)
 
 
 def self_test():
@@ -216,8 +234,14 @@ def main():
             return tabs.get(loc["id"])
         return None
 
-    def tab_name_reading(l):
-        return (l["game"].get("tab_name") or {}).get("reading", {})
+    def where_of(l, tab):
+        return {
+            "tab": tab["subject"]["name"] if tab else None,
+            "tab_id": tab["subject"]["target"]["id"] if tab else None,
+            "public": l["game"].get("public"),
+            "location": l["subject"].get("location"),
+            "name": l["subject"].get("name") or l["subject"].get("type_line"),
+        }
 
     # What the store expects the site to show for a stash item.
     def expectation(l):
@@ -263,13 +287,7 @@ def main():
             record("site_only", "not_in_store", rid, None, theirs, None, {"listed": r["listed"], "channel": r["channel"]})
             continue
         tab = tab_of(l)
-        where = {
-            "tab": tab["subject"]["name"] if tab else None,
-            "tab_id": tab["subject"]["target"]["id"] if tab else None,
-            "public": l["game"].get("public"),
-            "location": l["subject"].get("location"),
-            "name": l["subject"].get("name") or l["subject"].get("type_line"),
-        }
+        where = where_of(l, tab)
         if tab:
             pt = per_tab[tab["subject"]["target"]["id"]]
             pt["site_rows"] += 1
@@ -287,60 +305,42 @@ def main():
             record("site_only" if expectation(l) is None else "differ", "forum_channel", rid, f"{ours}; {ours_m}", theirs, where, {"thread": r["thread"], "listed": r["listed"]})
             continue
         exp = expectation(l)
+        extra = {"note": r["note"]}
         if exp is None:
-            # The store says: not listed — because the tab is not public
-            # (Q11's condition, the one this audit exists to test, read
-            # before anything about the note) or because the game says
-            # `skip`. Whatever label the site's row carries, the tab-level
-            # fact is the finding.
-            if g.get("public") is not True:
-                reason = "public_flag"
-            elif ours_reading["kind"] == "skip":
-                reason = "skip_listed"
-            else:
-                reason = "unexplained"
-            record("site_only", reason, rid, ours, theirs, where, {"note": r["note"], "listed": r["listed"]})
+            # Not listed, by the store: a tab that is not public is read
+            # before anything about the note.
+            reason = "public_flag" if g.get("public") is not True else "skip_listed"
+            record("site_only", reason, rid, ours, theirs, where, {**extra, "listed": r["listed"]})
             continue
-        # Both list it: compare the claims. A "Price with Note:" row is
-        # the site reading a price out of a note our parser refused,
-        # whatever the tab says.
+        # Both list it: compare the claims.
+        same_amount = r["amount"] == exp.get("amount")
+        same_word = r["currency"] == exp.get("currency")
         if r["label"] == "note_price":
-            # The parser reads through the suffix as the site does: the
-            # label alone is no difference — the amount and word decide.
-            if exp["kind"] == "exact" and (exp["amount"], exp["currency"]) == (r["amount"], r["currency"]):
-                classes["agree"] += 1
+            # The label alone is no difference: the amount and word decide.
+            if exp["kind"] == "exact" and same_amount and same_word:
+                reason = None
                 reasons["note_price_agrees"] += 1
             else:
-                record("differ", "note_trailing_text", rid, ours, theirs, where, {"note": r["note"]})
-            continue
-        if exp["kind"] == "no_price":
-            if r["label"] == "no_price":
-                classes["agree"] += 1
-            elif r["label"] == "note_price" or ours_reading["kind"] == "invalid":
-                record("differ", "note_trailing_text", rid, ours, theirs, where, {"note": r["note"]})
-            elif tab and is_ratio(tab["subject"]["name"]):
-                record("differ", "ratio_tab_name", rid, ours, theirs, where)
+                reason = "note_trailing_text"
+        elif r["label"] == exp["kind"]:
+            if exp["kind"] == "no_price" or same_amount and same_word:
+                reason = None
+            elif same_word:
+                reason = "amount_display"
+            elif same_amount:
+                reason = "currency_word"
             else:
-                record("differ", "kind_differs", rid, ours, theirs, where, {"note": r["note"]})
-            continue
-        # A priced expectation.
-        if r["label"] == "no_price":
-            record("differ", "kind_differs", rid, ours, theirs, where, {"note": r["note"]})
-            continue
-        site_kind = "exact" if r["label"] in ("exact", "note_price") else r["label"]
-        if site_kind != exp["kind"]:
-            record("differ", "kind_differs", rid, ours, theirs, where, {"note": r["note"]})
-            continue
-        same_amount = r["amount"] == exp["amount"]
-        same_word = r["currency"] == exp["currency"]
-        if same_amount and same_word:
-            classes["agree"] += 1
-        elif same_word:
-            record("differ", "amount_display", rid, ours, theirs, where, {"note": r["note"]})
-        elif same_amount:
-            record("differ", "currency_word", rid, ours, theirs, where, {"note": r["note"]})
+                reason = "unexplained"
+        elif ours_reading["kind"] == "invalid":
+            reason = "note_trailing_text"
+        elif exp["kind"] == "no_price" and tab and is_ratio(tab["subject"]["name"]):
+            reason, extra = "ratio_tab_name", None
         else:
-            record("differ", "unexplained", rid, ours, theirs, where, {"note": r["note"]})
+            reason = "kind_differs"
+        if reason:
+            record("differ", reason, rid, ours, theirs, where, extra)
+        else:
+            classes["agree"] += 1
 
     # Exchange rows: the offer against the text the game side read.
     on_exchange = set()
@@ -353,60 +353,25 @@ def main():
             continue
         on_exchange.add(rid)
         tab = tab_of(l)
-        where = {
-            "tab": tab["subject"]["name"] if tab else None,
-            "tab_id": tab["subject"]["target"]["id"] if tab else None,
-            "public": l["game"].get("public"),
-            "location": l["subject"].get("location"),
-            "name": l["subject"].get("name") or l["subject"].get("type_line"),
-        }
+        where = where_of(l, tab)
         g = l["game"]
         if g.get("public") is not True:
             record("site_only", "forum_channel", rid, "not public; no row" if not l.get("manual") else "not public; a row", theirs, where, {"channel": "exchange"})
             continue
         text = (g.get("note") or {}).get("text") or (g.get("tab_name") or {}).get("text") or ""
-        m = re.match(r"~(?:price|b/o)\s+(\S+)\s+(\S+)", text)
-        wanted, lot, word = (None, None, None)
-        if m:
-            wanted, word = m.group(1), m.group(2)
-            if "/" in wanted:
-                wanted, lot = wanted.split("/", 1)
-            else:
-                lot = "1"
         ours = f"{text!r} read as {reading_text(g['reading'])}"
-        # A stack priced by note and by tab is offered twice; the tab's
-        # offer is read against the tab name when the note's is not it.
-        alt = (g.get("tab_name") or {}).get("text") or ""
-        m2 = re.match(r"~(?:price|b/o)\s+(\S+)\s+(\S+)", alt)
-        alt_triple = None
-        if m2:
-            w, word2 = m2.group(1), m2.group(2)
-            alt_triple = (w.split("/", 1)[0], w.split("/", 1)[1] if "/" in w else "1", word2)
         # The site's compact layout shows the offer per unit (5000 for 2
-        # becomes 2500 for 1): the comparison is the rate, as a fraction.
-        from fractions import Fraction
-
-        def rate(amount, lot):
-            try:
-                return Fraction(str(amount)) / Fraction(str(lot))
-            except (ValueError, ZeroDivisionError, TypeError):
-                return None
-
+        # becomes 2500 for 1): the comparison is the rate, as a fraction. The
+        # exchange shows one row per item type per account, the offer of every
+        # public stack of that type under it, by its note and by its tab.
+        offers = {
+            offer((other["game"].get(said) or {}).get("text"))
+            for other in items.values()
+            if other["subject"].get("type_line") == l["subject"].get("type_line") and other["game"].get("public") is True
+            for said in ("note", "tab_name")
+        }
         site_rate = rate(r["amount"], r["lot"])
-        ours_rates = [(rate(w, l), c) for (w, l, c) in ((wanted, lot, word), alt_triple or (None, None, None))]
-        # The exchange shows one row per item type per account, every
-        # offer of every public stack of that type under it: an offer the
-        # row's own stack does not carry may be another stack's.
-        type_line = l["subject"].get("type_line")
-        for other in items.values():
-            if other is l or other["subject"].get("type_line") != type_line or other["game"].get("public") is not True:
-                continue
-            for t in ((other["game"].get("note") or {}).get("text"), (other["game"].get("tab_name") or {}).get("text")):
-                m3 = re.match(r"~(?:price|b/o)\s+(\S+)\s+(\S+)", t or "")
-                if m3:
-                    w = m3.group(1)
-                    ours_rates.append((rate(w.split("/", 1)[0], w.split("/", 1)[1] if "/" in w else "1"), m3.group(2)))
-        if any(rt is not None and rt == site_rate and c == r["currency"] for rt, c in ours_rates):
+        if site_rate is not None and (site_rate, r["currency"]) in offers:
             classes["agree"] += 1
             reasons["exchange_agrees"] += 1
         else:
@@ -425,13 +390,7 @@ def main():
             if exp is None and rid not in site_rows:
                 classes["agree_absent"] += 1
             continue
-        where = {
-            "tab": tab["subject"]["name"] if tab else None,
-            "tab_id": tab["subject"]["target"]["id"] if tab else None,
-            "public": l["game"].get("public"),
-            "location": l["subject"].get("location"),
-            "name": l["subject"].get("name") or l["subject"].get("type_line"),
-        }
+        where = where_of(l, tab)
         ours = reading_text(l["game"]["reading"])
         if l["subject"].get("socketed_in"):
             reason = "socketed"
@@ -456,7 +415,7 @@ def main():
                 "type": t["subject"].get("tab_type"),
                 "index": t["subject"].get("index"),
                 "public": t["game"].get("public"),
-                "name_reading": reading_text(tab_name_reading(t) or t["game"]["reading"]),
+                "name_reading": reading_text((t["game"].get("tab_name") or {}).get("reading") or t["game"]["reading"]),
                 "store_items": pt["store_items"],
                 "expected_on_site": pt["expected"],
                 "site_rows": pt["site_rows"],
