@@ -3,20 +3,11 @@
 //! the total, the rows and how to go on, then the terms block and the
 //! basis, in that order on both surfaces (C115).
 //!
-//! The shapes are shown once, in *The worked example* below; the
-//! invariants cited by number are the crate's doc's. This is the crate's
-//! boundary: tests pin a
-//! request in and an answer out, as JSON, and a frontend's text is a
-//! function of that JSON (C53).
+//! The invariants cited by number are the crate's doc's. This is the
+//! crate's boundary: tests pin a request in and an answer out, as JSON, and
+//! a frontend's text is a function of that JSON (C53).
 //!
 //! # The worked example
-//!
-//! Seven pc items: rare rings r1 (life 95, res 65), r2 (20 implicit + 75
-//! explicit, 60), r3 (100, 55), r6 (readable 95, implicit array unread, res
-//! subtotal 65 incomplete), r7 (no life line, 65); r4 a *magic* ring (95,
-//! 70); r5 rare, life 95, res 65, its base missing from the class table.
-//! Two fetched locations, one never fetched. Every count below is worked by
-//! hand from those facts.
 //!
 //! **The request** (shape, not the Rust layout; a request sends `text` *or*
 //! `tree`, an answer returns both):
@@ -34,50 +25,14 @@
 //!   "view":   { "rows": { "limit": 20 } } }
 //! ```
 //!
-//! **The answer**: its query, printed back, is `league=Standard
-//! class=Rings rarity=rare line("# to maximum Life" arg1>=90)
-//! pseudo.total_res>=60`; one match, r1, and two undecided, r5 and r6.
-//! Each term is counted alone over the seven:
-//!
-//! ```text
-//! 0  league=Standard                      7 matched
-//! 1  class=Rings                          6 matched · 1 undecided
-//! 2  rarity=rare                          6 matched · 1 failed
-//! 3  line("# to maximum Life" arg1>=90)   5 matched · 1 failed · 1 lacked · 1 reaches 90 only together
-//! 4  pseudo.total_res>=60                 5 matched · 1 failed · 1 undecided
-//! ```
-//!
-//! Term 3's failed route is `line("# to maximum Life") -line("# to maximum
-//! Life" arg1>=90)`, over the scope. What a terminal prints of an answer is
-//! held by the CLI's goldens (`acquisition-cli/tests/goldens/search_json/`,
-//! `answer_with_routes.txt` among them).
-//!
-//! The two undecided items say why and what might help: r5 — *class: base
-//! not in the class table; a refresh will not help, a reference update
-//! may*; r6 — *pseudo.total_res: implicit lines unread; a refresh may
-//! help*. These are hints, never guarantees.
-//!
-//! **The same route under `--json`** — directly resubmittable, carrying its
-//! count and its denominator; the basis it was counted at is the answer's,
-//! stated once (B3). Run where its count has moved it reports
-//! both counts, and a caller who sends the answer's `basis` beside it as
-//! `counted_at` is told wherever the basis has moved:
-//!
-//! ```json
-//! { "count": 1, "denominator": "scope",
-//!   "request": { "scope": { "account": "A", "realm": "pc", "membership": "live" },
-//!                "query": { "text": "line(\"# to maximum Life\") -line(\"# to maximum Life\" arg1>=90)" },
-//!                "view":  { "rows": {} } } }
-//! ```
-//!
-//! It returns r2. Appending it to the original query instead would return
-//! nothing, which is why a route is a request and never a fragment. A
-//! bucket of a count view routes *under the query*: counting every item by
-//! class gives `ring 6 · undecided 1`, and the undecided bucket's request
-//! has the query `undecided(class)` and returns r5, which no root-undecided
-//! list would ever contain; a `none` bucket routes by `-has:<key>` (C105).
-//! A crossed cell's route carries both keys. Paths (`0`…`4`, `3.1`) belong
-//! to this exact returned query; after an edit, use the next answer's.
+//! `c100_the_worked_example_whole` (`tests/answer.rs`) asks it of seven
+//! items and holds every count, each undecided item's reason and the
+//! routes. A route has the request's shape beside its `count` and its
+//! `denominator`, and is directly resubmittable; the basis it was counted
+//! at is the answer's, stated once (B3), and a caller who sends that
+//! `basis` beside it as `counted_at` is told wherever it has moved.
+//! Paths (`0`…`4`, `3.1`) belong to the exact query an answer returned;
+//! after an edit, use the next answer's.
 //!
 //! # Rulings held here
 //!
@@ -95,9 +50,8 @@
 //!   a text or a tree sent beside it, as a printed request and a
 //!   continuation send one, must be that text, and one that is not —
 //!   edited, or translated by another build's tables — is refused with
-//!   the translation as its reading, never run under the site's label
-//!   (the owner's choice, over the report carried as a label: "Site
-//!   search, re-translated"). The answer's query carries the report,
+//!   the translation as its reading, never run under the site's label. The
+//!   answer's query carries the report,
 //!   `trade`: the source, the fidelity, the remainder, every clause, and
 //!   the versions of the catalogue and the stat table. They are the
 //!   report's, not the basis's, which is the corpus's: a route's
@@ -109,8 +63,7 @@
 //!   `show` holds — and refuses a URL that names another; a scope beside
 //!   a URL is the resolved form an answer prints. It is the one reader of
 //!   a site search, so none decodes one for itself and leaves the realm
-//!   behind (a reader that read the query alone showed a pc item matching
-//!   an xbox URL). A continuation and the start offered across a changed
+//!   behind. A continuation and the start offered across a changed
 //!   basis carry the site search; a route, an offer to explain and a
 //!   forced query are queries of their own and carry none. A command made
 //!   of a request that carries one is `--trade` and that search (the
@@ -179,9 +132,7 @@
 //!   Every other count keeps its number and drops its request; the view's
 //!   `routes` asks for every one, a terminal's `--routes`, and a
 //!   continuation and the corpus offer keep it. A count with no request
-//!   is still a count of the members its route would return: with every
-//!   request in it the answer weighed 31 KB by default, over an agent
-//!   harness's cut, and the terminal already printed these alone.
+//!   is still a count of the members its route would return.
 //! - **What is at stake in an ambiguous clause** (C119): where the clause
 //!   carries its other reading (`translate.rs`, which says where one
 //!   applies), the query with the conjunct the reading stands in for
@@ -197,12 +148,6 @@
 //!   with no route, and a clause with no reading has no `other` (C93).
 //!   Only where the site's search is the query run: under the corpus
 //!   context it is set aside, and nothing is staked.
-//! - **The report's clauses** (C100): an exact clause with a term of its
-//!   own carries `at`, `status`, `term` and `path` alone, the text
-//!   stating the rest; every other — not exact, or with no term of its
-//!   own, a weighted sum's filter or a group, or one that matches nothing
-//!   (`query.inverted`), whose term never says why — keeps the site's filter,
-//!   its catalogue rows and what they say ([`ClauseOut`]).
 //! - **A `:` or `~` selector is printed as authored with what it resolved
 //!   to beside it** (invariant 2): the values its matched items carry,
 //!   or — for a line's group, a `sum`'s too — the templates its selector
@@ -231,9 +176,7 @@
 //!   before the routes; the first ten listed and the rest counted
 //!   (invariant 5). No item list and no count per reason: no term selects
 //!   a reason, so such a count would have no route. The JSON has the same
-//!   shape. A per-reason count and its selector wait for someone missing
-//!   the number. An item list of ten, each with every term's reason,
-//!   printed one reason eighteen times under eighteen `class:` terms.
+//!   shape.
 //! - **Rows** are the matching items in the corpus's order, as they lie
 //!   in their place ([`PLACE_ORDER_WORDS`]; `corpus.rs`, "The order"), or
 //!   by the sort scalar with items that have none last either way, ties
@@ -260,11 +203,7 @@
 //!   build and the matches, which its basis fixes (C98), so it fills the
 //!   list again the same and every page says it as the default.
 //! - **A row is compact unless its view names fields** (C100: the caller
-//!   may name fields): `icon`, the URL of the item's art, and `item`, the
-//!   item as `show` gives it — five keys flat after the row's own,
-//!   `item`, `class`, `category`, `price` and `lines`, made from the held
-//!   item by `show`'s one maker (`show::ShownItem::of`), so no second
-//!   maker of any of them stands here. A row's `place` stays its own: the
+//!   may name fields; [`RowField`]). A row's `place` stays its own: the
 //!   corpus names what a socketed item sits in, `show` gives its id.
 //!   Under `item` an answer holds at most
 //!   `acquisition_store::bound::ITEM_ROWS` rows whatever its `limit`
@@ -392,12 +331,7 @@ pub const SUGGESTED_SAID: &str = "a line the search cannot name is shown as unkn
 pub const ID_WHOLE: &str =
     "an id is matched whole, as an answer printed it: a part of one finds nothing";
 
-// How many rows an answer returns when the request names no limit, and
-// how many of a bounded block's entries are listed before the rest are
-// counted, is the store's one number (C53, the read economy's bound:
-// `acquisition_store::bound::LISTED`); how many rows carrying the item an
-// answer holds, whatever its limit names, is the store's other
-// (`acquisition_store::bound::ITEM_ROWS`) — never a second one here.
+// The bounds are the store's (C53), never a second one here.
 use acquisition_store::bound::{ITEM_ROWS, LISTED, bounded};
 /// How many near values a zero answer offers beside a term: offers, not a
 /// list of entities, so not the read economy's bound.
@@ -481,12 +415,9 @@ pub struct Scope {
 /// under, or a character; and its realm under a scope of all realms,
 /// none under one. Spelled as a row's `place` spells the location it
 /// lies in, and a row's `place` is read back whole as one (`PlaceRead`),
-/// so the rows of an answer name the places to ask again. A place covers
-/// the items that lie in it and in its pages: what its terms select
-/// (`counts::place_terms`), but for an item whose own id is the place's
-/// id, which an `id:` term selects wherever it lies and which no GGG id
-/// space makes. The league is exact: one id listed under two spellings
-/// of a league is two places.
+/// so the rows of an answer name the places to ask again (what a place
+/// covers: the module doc). The league is exact: one id listed under two
+/// spellings of a league is two places.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(from = "PlaceRead")]
 pub struct ScopePlace {
@@ -869,18 +800,8 @@ pub struct Read {
 
 impl QueryInput {
     /// The query read in a realm, and the translation it is where the
-    /// input carries a site search: the translation's text, bound, with a
-    /// text or a tree beside it held to be that text. One that is not was
-    /// edited after the translation, or translated by another build: it
-    /// is refused, never run under the site's label.
-    ///
-    /// A site search is a request, its URL's realm its scope (C113), and
-    /// the realm is in no term of its text: so it is read in a realm or
-    /// not at all. `realm` is the one the caller asks in — a request's
-    /// scope, the realm of the item `show` holds — and none where the
-    /// caller states none; a URL that names another is refused here, the
-    /// one place a site search's realm is read, so no reader can leave
-    /// it behind.
+    /// input carries a site search (the module doc). `realm` is the one the
+    /// caller asks in, and none where the caller states none.
     pub fn read(&self, realm: Option<&Realm>) -> Result<Read, LanguageError> {
         let given = match (&self.text, &self.tree) {
             (Some(_), Some(_)) => {
@@ -983,9 +904,7 @@ impl Request {
     }
 
     /// The realm the request is asked in: the scope's, or the one its
-    /// site search's URL names, which is the search's scope (C113) — a
-    /// scope beside a URL being the resolved form an answer prints, and
-    /// one that names another realm, or all, refused.
+    /// site search's URL names (C113, the module doc).
     pub fn realm(&self) -> Result<Option<Realm>, LanguageError> {
         self.read().map(|read| read.realm)
     }
@@ -1470,9 +1389,8 @@ impl BoundView {
                 values.push((text.clone(), (**key).clone()));
                 *sort_joined = true;
             }
-            // the bound, held once, on the list a row carries (held on
-            // several paths, it was missed on one): named past it is
-            // refused; the query's is cut from its end and counted, the
+            // the bound, held once, on the list a row carries: named past it
+            // is refused; the query's is cut from its end and counted, the
             // sort kept
             if values.len() > VALUES {
                 if named {
@@ -1507,14 +1425,9 @@ impl BoundView {
     }
 
     /// A rows view's default list with `stack` at its end ([`STACK`];
-    /// `values.rs`, "The default list"): where the request named no
-    /// values, the list has room under [`VALUES`] and lacks it, and some
-    /// match carries a stack (`carries`, asked over every match and
-    /// never over the rows shown, so a window's columns do not change as
-    /// it scrolls). The list is then the default one,
-    /// `values_from_query`, though `stack` alone stands in it. A
-    /// continuation names no values and comes to the same list: the
-    /// matches are its basis's.
+    /// `values.rs`, "The default list"), where there is room for it.
+    /// `carries` is asked over every match and never over the rows shown,
+    /// so a window's columns do not change as it scrolls.
     fn stacked(
         mut self,
         carries: impl FnOnce(&bind::SortKey) -> bool,
@@ -1539,10 +1452,7 @@ impl BoundView {
     }
 
     /// The view of one query: for explain, the node its path names and
-    /// the two transformed queries, each bound as any query is — a path
-    /// the query lacks is an authoring error whose readings list the
-    /// query's nodes with their paths, and a substitution the binder
-    /// refuses is refused with the binder's own error.
+    /// the two transformed queries (the module doc).
     fn of(&self, query: &Query) -> Result<Option<Explained>, LanguageError> {
         let BoundView::Explain(path) = self else {
             return Ok(None);
@@ -1581,13 +1491,9 @@ impl BoundView {
 impl Shape {
     /// The view an adapter's flat arguments name: rows unless a count, a
     /// crossed table or an explained path is asked for, and never two of
-    /// them. A sort orders rows and a sum stands beside a count, so either
-    /// with the other view is an authoring error and not a flag ignored,
-    /// as a row's fields are beside a count; explain shows counts and no
-    /// rows, so beside a count, a crossed table, a sort or a row's fields
-    /// it is one too. A limit bounds what a view lists,
-    /// and explain lists nothing: the one an adapter always sends is no
-    /// conflict.
+    /// them. What another view has no use for is an error and not a flag
+    /// ignored, but for a limit beside explain, which lists nothing: the
+    /// one an adapter always sends is no conflict.
     pub fn of(
         count: Option<Vec<String>>,
         cross: Option<Vec<String>>,
@@ -1763,12 +1669,10 @@ pub struct QueryOut {
     pub tree: Json,
 }
 
-/// A site search's translation as the answer reports it (C113): what
-/// the input was, every clause with its status, the remainder and the
-/// fidelity, the link that asks the site the search (C195), and the
-/// versions of the three tables it was read by — the catalogue, the stat
-/// table and the forms table, which the build named in the basis digests
-/// (`build.rs`). The text and the tree are the query's own.
+/// A site search's translation as the answer reports it (C113, the module
+/// doc), with the link that asks the site the search (C195) and the
+/// versions of the three tables it was read by: the catalogue, the stat
+/// table and the forms table.
 #[derive(Debug, Clone, Serialize)]
 pub struct TradeOut {
     pub source: Source,
@@ -1882,8 +1786,7 @@ impl Link {
 /// An exact clause with a term of its own is that term (C100: one
 /// shape, its evidence once): the text states it, the terms block counts
 /// it by its path, and its `site`, `rows` and `notes` would say again
-/// what the term says, a pseudo stat's sentence once a filter (on a ring
-/// search, its report was 2.7 KB of a 7.9 KB answer of three rows).
+/// what the term says, a pseudo stat's sentence once a filter.
 /// A clause with no term of its own — a filter inside a weighted sum,
 /// whose sum is its group's term, or a group that writes none — or one
 /// that matches nothing, which its term never says why (a range that runs
@@ -1925,10 +1828,9 @@ impl ClauseOut {
 
 impl From<Clause> for ClauseOut {
     fn from(c: Clause) -> ClauseOut {
-        // slimmed only where the text states it: exact, with a term of
-        // its own — a filter inside a weighted sum, or a group, has none —
-        // and not one that matches nothing, whatever its term's spelling
-        // (`false()`, or `-L or false()` under `if`): no term says why
+        // slimmed only where the text states it (above). A clause that
+        // matches nothing is known by its status, whatever its term's
+        // spelling: `false()`, or `-L or false()` under `if`
         let exact = c.status == Status::Exact && c.term.is_some() && !c.matches_nothing();
         ClauseOut {
             at: c.at,
@@ -2151,10 +2053,7 @@ pub struct Total {
     #[serde(flatten, skip_serializing_if = "Option::is_none")]
     pub span: Option<FetchSpan>,
     pub undecided: Count,
-    /// Why items are undecided at the root: one entry per distinct reason
-    /// — by what was unread, the kind a count tallies (C105) — with one
-    /// example item, the first met; the first ten, the rest counted (the
-    /// module doc, V8).
+    /// Why items are undecided at the root, by reason (the module doc).
     pub undecided_reasons: Vec<UndecidedReason>,
     #[serde(skip_serializing_if = "is_zero")]
     pub reasons_left_out: usize,
@@ -2188,10 +2087,8 @@ pub enum ViewOut {
     Explain(Box<ExplainOut>),
 }
 
-/// One node explained (the module doc): the root's matched and
-/// undecided counts as given, with the node forced true and with it
-/// forced false, each forced pair beside its transformed query. The
-/// words are literal: forced, never removed, never a contribution.
+/// One node explained (the module doc). The words are literal: forced,
+/// never removed, never a contribution.
 #[derive(Debug, Clone, Serialize)]
 pub struct ExplainOut {
     pub path: String,
@@ -2314,10 +2211,8 @@ pub struct Row {
     /// the order as well.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub order_status: Option<&'static str>,
-    /// The item as `show` gives it, where the view asked `item`: five
-    /// keys flat after the row's own — `item`, `class`, `category`,
-    /// `price`, `lines` — made by `show`'s one maker; absent where it was
-    /// not asked. The compact keys above stay (C53, additive).
+    /// The item, where the view asked [`RowField::Item`]. The compact keys
+    /// above stay (C53, additive).
     #[serde(flatten, skip_serializing_if = "Option::is_none")]
     pub shown: Option<crate::show::ShownItem>,
 }
@@ -2388,10 +2283,7 @@ pub struct Zero {
     pub offers: Offers,
 }
 
-/// What a zero answer offers: explain of each part of the query — a
-/// child of the root — the part fewest items match first and by path
-/// where two are equal, the first ten and the rest counted (invariant
-/// 5); then the corpus context, where a query was typed.
+/// What a zero answer offers (the module doc, "A zero total").
 #[derive(Debug, Clone, Serialize)]
 pub struct Offers {
     pub explain: Vec<ExplainOffer>,
@@ -2457,16 +2349,9 @@ pub fn answer(corpus: &Corpus, request: &Request) -> Result<Answer, SearchError>
 }
 
 impl Answer {
-    /// C53 (an age the text prints stands in words beside its epoch,
-    /// made at the answer's own time) and C163 (every time a document
-    /// carries has its words beside it): the basis's snapshot and a
-    /// `before`'s, each at the path the answer declares, the scope's and
-    /// the matches' fetch and list ages, each store game's fetch (C188),
-    /// each row's place and removal and
-    /// its item's sightings where it carries the item (by `show`'s one
-    /// function, [`crate::show::item_aged`]), and each term's removed id,
-    /// said at `now`. Said again at another
-    /// `now`, the words are that time's.
+    /// C53, C163: every time the answer carries said in words at `now`,
+    /// beside its epoch; said again at another `now`, the words are that
+    /// time's.
     pub fn aged(mut self, now: i64) -> Answer {
         self.snapshot_at_age = Some(snapshot_age(&self.basis, now));
         self.before_snapshot_at_age = self
@@ -2558,14 +2443,9 @@ fn subject(corpus: &Corpus, at: &[usize]) -> (usize, Option<FetchSpan>) {
     )
 }
 
-/// The matches' order, each an index into `matches`, each a place in the
-/// corpus: by `sort`'s value, largest first where `desc`, or by an order
-/// word ([`ORDER_WORDS`]), turned round where `desc`; an item lacking the
-/// value, or what the word compares, after every item that has it either
-/// way, ties in the corpus's order; with none, the corpus's order, as
-/// items lie in their places (`corpus.rs`, "The order"). A text word
-/// ranks its distinct texts and sorts the matches by their ranks
-/// ([`ranked`]).
+/// The matches' order (the module doc, "Rows"), each an index into
+/// `matches`, each a place in the corpus. A text word ranks its distinct
+/// texts and sorts the matches by their ranks ([`ranked`]).
 fn ordered(corpus: &Corpus, matches: &[usize], sort: Option<&Order>, desc: bool) -> Vec<usize> {
     let mut order: Vec<usize> = (0..matches.len()).collect();
     let held = |m: usize| corpus.item(matches[m]);
@@ -3279,12 +3159,9 @@ fn prepare(corpus: &Corpus, request: &Request) -> Result<Prepared, SearchError> 
     let explained = view.of(&asking.query)?;
     let typed = asking.set_aside.as_ref().unwrap_or(&asking.query).text();
     let resolved = Scope {
-        // the words the request named the account by, else its id (#479):
-        // a door that selected this store judged the request's words and
-        // named it by the words that pick the account alone in its index,
-        // so every route, `next` and offer this hands on runs as its own;
-        // a request that names none is filled with the id, which picks it
-        // alone, where the name the facts hold may be another's or no one's
+        // the words the request named the account by (#479); one that names
+        // none is filled with the id, which picks it alone, where the name
+        // the facts hold may be another's or no one's
         account: Some(
             request
                 .scope
@@ -4330,8 +4207,6 @@ fn had(terms: &[crate::tree::Weighed]) -> Option<Node> {
 
 // ---- what a selector resolved to ------------------------------------------------------------
 
-/// What a term's `:` or `~` selector ranges over, when it has one: a
-/// field, or the templates of a line's group — a `sum`'s group too.
 /// Whether every template test of the term's group is a quoted `"T"`. Such
 /// a term resolves to itself and lists nothing — unless it found more than
 /// one spelling, which any-case `=` can (six pairs of the census's
@@ -4343,6 +4218,8 @@ fn exact_only(term: &Term) -> bool {
     }
 }
 
+/// What a term's `:` or `~` selector ranges over, when it has one: a
+/// field, or the templates of a line's group — a `sum`'s group too.
 fn resolves(term: &Term) -> Option<String> {
     // a quoted template resolves too: `=` is any-case, and GGG has
     // spelled some lines two ways (`exact_only`, above)
@@ -4792,8 +4669,7 @@ impl Counts {
     /// of it as syntax: in a list of several, the rest after `line:` are
     /// texts, which a field could never follow and a text that begins
     /// `line:` could never be told from. Fields, and `line` alone, run
-    /// together in one list until a narrowing ends it. (A spelling made
-    /// case by case keeps one case behind.)
+    /// together in one list until a narrowing ends it.
     pub fn lists(&self) -> Vec<String> {
         let mut lists: Vec<String> = Vec::new();
         let mut run: Vec<String> = Vec::new();

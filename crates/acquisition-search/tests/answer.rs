@@ -1,6 +1,6 @@
 //! The crate's boundary (C122): a request in, an answer out, as JSON. The
-//! worked example whole (`answer.rs`), every count as printed there and
-//! worked by hand; the route property; invariants 2 and 6 of the surface;
+//! worked example whole (its request is `answer.rs`'s), every count worked
+//! by hand; the route property; invariants 2 and 6 of the surface;
 //! C93's composition; C92's sort scalar; C96's scope; C98's basis at the
 //! answer's boundary.
 //!
@@ -28,7 +28,7 @@ fn counts(term: &Value) -> [u64; 4] {
 }
 
 #[test]
-fn c100_the_worked_example_whole_counts_as_printed_there() {
+fn c100_the_worked_example_whole() {
     let s = worked();
     let corpus = load(&s, Some("pc"));
     let a = as_json(&ask(&corpus, WORKED).unwrap());
