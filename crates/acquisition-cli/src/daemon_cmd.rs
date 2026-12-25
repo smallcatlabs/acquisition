@@ -10,11 +10,6 @@ use acquisition_verbs::DaemonReport;
 /// mismatch of contract, artifact or provider is replaced by a job
 /// command; a daemon on another world (C83) is never replaced — stop it,
 /// or point this shell at its world.
-pub(crate) fn mismatch_remedy(found: &acquisition_client::client::DaemonId) -> &'static str {
-    mismatch_words(found.world_matches())
-}
-
-/// [`mismatch_remedy`] by whether the daemon found is this world's.
 pub(crate) fn mismatch_words(world_matches: bool) -> &'static str {
     if world_matches {
         "`acq daemon stop` stops it, a job command (`acq profile`, `acq refresh --apply`) replaces it"
@@ -62,7 +57,7 @@ pub(crate) fn daemon_text(report: &DaemonReport) -> String {
         DaemonReport::Incompatible(found) => {
             line!("{found} — running, not this client's");
             line!("socket: {}", found.socket());
-            line!("next:   {}", mismatch_remedy(found));
+            line!("next:   {}", mismatch_words(found.world_matches()));
         }
         // Something accepted and never answered (C86): a
         // state, like the others — not this verb's error.
@@ -157,19 +152,13 @@ pub(crate) fn rails_text(rails: &acquisition_protocol::status::RailsStatus, now:
         out.push('\n');
     }
     out.push_str(&closures_text(&rails.closures, now));
-    let Some(cause) = &rails.halted else {
-        return out;
-    };
-    let mut line = |text: &str| {
-        out.push_str(text);
-        out.push('\n');
-    };
-    line(&format!("HALTED: {cause}"));
-    // The ceiling is this lifetime's and never persisted (rails.rs): the
-    // next daemon starts under a fresh one.
-    line(
-        "        the ceiling is this daemon's alone: `acq daemon stop`, and the next one starts fresh",
-    );
+    if let Some(cause) = &rails.halted {
+        // The ceiling is this lifetime's and never persisted (rails.rs):
+        // the next daemon starts under a fresh one.
+        out.push_str(&format!(
+            "HALTED: {cause}\n        the ceiling is this daemon's alone: `acq daemon stop`, and the next one starts fresh\n"
+        ));
+    }
     out
 }
 
@@ -200,7 +189,8 @@ fn closures_text(closures: &[acquisition_protocol::status::Closure], now: i64) -
             ),
             ClosureKind::Limited => {}
         }
-        if at_cap(closure) {
+        // the ladder's cap (C216): the status carries the length, not the cap
+        if closure.secs >= 3600 {
             out.push_str(
                 "        at the hour's cap: one trial an hour, and work waiting under it no longer keeps the daemon up\n",
             );
@@ -212,14 +202,6 @@ fn closures_text(closures: &[acquisition_protocol::status::Closure], now: i64) -
         }
     }
     out
-}
-
-/// C216: whether a closure stands at the ladder's cap, an hour, where
-/// its trials go one an hour and its waiting work no longer keeps the
-/// daemon up (C217). The status carries the length and not the cap, so
-/// every frontend that says it reads this one predicate.
-pub(crate) fn at_cap(closure: &acquisition_protocol::status::Closure) -> bool {
-    closure.secs >= 3600
 }
 
 #[cfg(test)]

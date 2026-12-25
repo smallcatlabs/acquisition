@@ -91,7 +91,7 @@ use serde_json::Value;
 use crate::cli::{PolicyKeepArgs, PolicySetArgs};
 use crate::run::Ctx;
 use crate::store_cmd::widest;
-use crate::terminal::{Terminal, emit, print_json};
+use crate::terminal::{Terminal, emit, print_json, undo_said};
 
 use acquisition_search::words::plural;
 
@@ -248,20 +248,10 @@ pub fn policy_clear(cx: &Ctx, if_revision: Option<i64>, json: bool) -> Result<()
     let cleared = cx
         .account()?
         .clear_policy(Expect::or(if_revision, Expect::Current))?;
+    let receipt = acquisition_verbs::receipt::policy_cleared(&cleared, &Terminal::writing());
     if json {
-        let receipt = acquisition_verbs::receipt::policy_cleared(
-            &cleared,
-            &crate::terminal::Terminal::writing(),
-        );
         return print_json(&receipt);
     }
-    let undo = match acquisition_verbs::receipt::policy_cleared_undo(&cleared) {
-        Ok((way, says)) => format!(
-            "`{}` {says}",
-            crate::terminal::printed_line(&crate::terminal::way_words(&way))
-        ),
-        Err(why) => why,
-    };
     // the row cleared, read or not (C151): its revision either way
     let was = match (&cleared.prior, &cleared.prior_unreadable) {
         (Some(row), _) => format!(", was revision {}", row.revision),
@@ -269,8 +259,9 @@ pub fn policy_clear(cx: &Ctx, if_revision: Option<i64>, json: bool) -> Result<()
         (None, None) => String::new(),
     };
     println!(
-        "sync policy cleared at revision {}{was}\nnext: {undo}",
-        cleared.revision
+        "sync policy cleared at revision {}{was}\nnext: {}",
+        cleared.revision,
+        undo_said(&receipt)
     );
     Ok(())
 }

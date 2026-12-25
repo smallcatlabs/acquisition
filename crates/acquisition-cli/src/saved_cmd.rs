@@ -19,7 +19,9 @@ use anyhow::Result;
 use crate::cli::SavedSetArgs;
 use crate::run::Ctx;
 use crate::store_cmd::widest;
-use crate::terminal::{Terminal, emit, option_words, printed_line, read_input, way_words};
+use crate::terminal::{
+    Terminal, emit, option_words, printed_line, read_input, undo_said, way_words,
+};
 use acquisition_search::words::plural;
 
 /// `acq saved list`: ten, `--limit` that many, `--expand` every one.
@@ -283,14 +285,7 @@ fn written_text(receipt: &acquisition_verbs::receipt::Receipt<'_, SavedWritten>)
         Some(prior) => format!("was {}", row_words(prior)),
         None => "was unset".to_string(),
     };
-    let undo = match (&receipt.undo, &receipt.no_undo) {
-        (Some(undo), _) => format!(
-            "`{}` {}",
-            undo["request"].as_str().unwrap_or_default(),
-            undo["says"].as_str().unwrap_or_default()
-        ),
-        (None, why) => why.clone().unwrap_or_default(),
-    };
+    let undo = undo_said(receipt);
     let run = receipt
         .offers
         .line(|way| matches!(way, Way::SavedSearchRun { .. }))

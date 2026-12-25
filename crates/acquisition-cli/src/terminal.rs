@@ -10,6 +10,7 @@ use crate::printed::Printed as _;
 
 use acquisition_protocol::realm::Realm;
 use acquisition_verbs::Fault;
+use acquisition_verbs::receipt::Receipt;
 use anyhow::{Context as _, Result};
 use serde::Serialize;
 use serde_json::json;
@@ -44,6 +45,19 @@ pub(crate) fn read_input(path: &str, what: &str) -> Result<String> {
         return Ok(std::io::read_to_string(std::io::stdin())?);
     }
     std::fs::read_to_string(path).with_context(|| format!("reading the {what} from {path}"))
+}
+
+/// The end of a write's text receipt (C78): the command that undoes it and
+/// what it does, or why nothing does.
+pub(crate) fn undo_said<T: Serialize>(receipt: &Receipt<'_, T>) -> String {
+    match &receipt.undo {
+        Some(undo) => format!(
+            "`{}` {}",
+            undo["request"].as_str().unwrap_or_default(),
+            undo["says"].as_str().unwrap_or_default()
+        ),
+        None => receipt.no_undo.clone().unwrap_or_default(),
+    }
 }
 
 /// The failure was already printed in the command's own output format (a
@@ -754,17 +768,10 @@ fn parsed_level(
         if matches!(id, "request" | "next") {
             return None;
         }
-        let named = match (arg.get_long(), arg.get_short()) {
-            (Some(long), _) => format!("--{long}"),
-            (None, Some(short)) => format!("-{short}"),
-            (None, None) => String::new(),
-        };
+        // no option of `acq` is short alone, and none is counted
+        let long = arg.get_long();
         if !arg.get_action().takes_values() {
-            let times = match arg.get_action() {
-                clap::ArgAction::Count => usize::from(m.get_count(id)),
-                _ => 1,
-            };
-            line.options.extend(std::iter::repeat_n(named, times));
+            line.options.extend(long.map(|name| format!("--{name}")));
             continue;
         }
         let values: Vec<String> = m
@@ -774,16 +781,11 @@ fn parsed_level(
         if STDIN_ARGS.contains(&id) && values.iter().any(|v| v == "-") {
             return None;
         }
-        if arg.is_positional() {
-            positionals.extend(values);
-        } else if arg.get_long().is_some() {
-            line.options
-                .extend(values.into_iter().map(|v| format!("{named}={v}")));
-        } else {
-            for v in values {
-                line.options.push(named.clone());
-                line.options.push(v);
-            }
+        match long {
+            Some(name) => line
+                .options
+                .extend(values.into_iter().map(|v| format!("--{name}={v}"))),
+            None => positionals.extend(values),
         }
     }
     if positionals.iter().any(|v| v.starts_with('-')) {
