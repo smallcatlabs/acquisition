@@ -8,7 +8,7 @@ use acquisition_protocol::protocol::ListState;
 use acquisition_protocol::realm::Realm;
 use acquisition_search::answer::{Asked, QueryInput};
 use acquisition_search::{Holder, SearchError};
-use acquisition_store::{Annotations, Provenance, SavedQuery, Selector, Store};
+use acquisition_store::{Provenance, SavedQuery, Selector};
 use acquisition_verbs::frontend::Act;
 use acquisition_verbs::leagues::PolicyRead;
 use acquisition_verbs::onward::{self, Offered};
@@ -24,13 +24,7 @@ use serde_json::{Value, json};
 
 use crate::describe::{Described, Entry, OWN_SECTIONS, own_listed, own_sections};
 use crate::params::*;
-use crate::told::{
-    CALLED, Called, Refused, Spoken, Told, answer, failed, price_realm, priced, refusal, refused,
-    refusing, settled, told,
-};
-
-/// How this server spells an answer's ways on: as its tools' requests.
-const SPOKEN: Spoken = Spoken { named: "account" };
+use crate::told::{CALLED, Called, Spoken, Told, answer, failed, settled, told, unread};
 
 /// The server: one frontend for its lifetime (C46), an agent's door
 /// (C13), the account resolved per call.
@@ -46,41 +40,6 @@ impl AcqMcp {
         self.frontend.account(selector)
     }
 
-    /// The selected account, its facts and its intent file, as `acq
-    /// search` opens them: the search reads both and writes neither. A
-    /// failure is a refusal document, `named` the argument that selects an
-    /// account.
-    fn open_search(
-        &self,
-        selector: Option<&str>,
-        named: &str,
-    ) -> std::result::Result<Opened, Refused> {
-        self.account(selector)
-            .and_then(|account| account.open())
-            .map_err(|e| Box::new(refusing(refusal(&e.into(), named))))
-    }
-
-    /// [`Self::open_search`] with what a request names the account by, for
-    /// a refusal that offers a request to run as that account (a second
-    /// account known, a request naming none is ambiguous; #479, one of the
-    /// same name).
-    fn open_priced(
-        &self,
-        selector: Option<&str>,
-        named: &str,
-    ) -> std::result::Result<(Store, Annotations, Selector), Refused> {
-        self.account(selector)
-            .and_then(|account| account.open())
-            .map(|opened| {
-                (
-                    opened.facts,
-                    opened.intent,
-                    opened.account.selector().clone(),
-                )
-            })
-            .map_err(|e| Box::new(refusing(refusal(&e.into(), named))))
-    }
-
     /// `search`'s `saved`: taken out of the arguments, resolved by the
     /// verbs (`saved::request_of`, what `acq search --saved` runs), and the
     /// saved search's text, realm and membership set into the arguments as
@@ -90,20 +49,12 @@ impl AcqMcp {
     /// word, in the kind and the sentence of the CLI's refusal of a flag
     /// beside `--saved`; `scope.account` is read where it is a string, and
     /// left for the reader otherwise.
-    fn saved_into(
-        &self,
-        args: &mut serde_json::Map<String, Value>,
-    ) -> std::result::Result<(), Refused> {
+    fn saved_into(&self, args: &mut serde_json::Map<String, Value>) -> Result<()> {
         let Some(saved) = args.shift_remove("saved") else {
             return Ok(());
         };
         let Some(saved) = saved.as_str() else {
-            return Err(Box::new(refused(acquisition_search::LanguageError {
-                kind: acquisition_search::ErrorKind::Tree,
-                message: "`saved` is a saved search's id or its name, as a string".to_string(),
-                span: None,
-                readings: Vec::new(),
-            })));
+            return Err(unread("`saved` is a saved search's id or its name, as a string").into());
         };
         let scope = args.get("scope").and_then(Value::as_object);
         let in_scope = |key: &str| scope.is_some_and(|scope| scope.contains_key(key));
@@ -118,20 +69,20 @@ impl AcqMcp {
             ("counted_at", args.contains_key("counted_at")),
         ];
         if let Some((word, _)) = beside.iter().find(|(_, sent)| *sent) {
-            return Err(Box::new(refused(SearchError::Scope {
+            return Err(SearchError::Scope {
                 kind: "view",
                 message: format!(
                     "`saved` runs a saved search whole, its scope and its query: `{word}` has nowhere to stand beside it"
                 ),
                 offers: Vec::new(),
-            })));
+            }
+            .into());
         }
         let account = scope
             .and_then(|scope| scope.get("account"))
             .and_then(Value::as_str)
             .map(str::to_string);
-        let request = saved::request_of(&self.frontend, saved, account.as_deref())
-            .map_err(|e| refusing(refusal(&e, "scope.account")))?;
+        let request = saved::request_of(&self.frontend, saved, account.as_deref())?;
         // the row's source as asked (C194): a text, or a site search
         args.insert("query".into(), json!(request.query));
         if let Some(scope) = args
@@ -164,7 +115,7 @@ impl AcqMcp {
             let listed = self.frontend.accounts()?.bounded(expand);
             let ways = onward::accounts(&listed);
             let none = listed.accounts.is_empty();
-            Ok(Offered::with(listed, ways, &SPOKEN)
+            Ok(Offered::with(listed, ways, &Spoken)
                 .next(none.then(|| self.frontend.act(Act::LogIn))))
         })
     }
@@ -199,7 +150,7 @@ impl AcqMcp {
             let held = Held::of(listed, holdings, &policy, realm, league, expand);
             let selector = account.selector();
             let ways = onward::tabs(&held.answer, &held.leagues_held, selector, realm, league);
-            Ok(Offered::with(held, ways, &SPOKEN))
+            Ok(Offered::with(held, ways, &Spoken))
         })
     }
 
@@ -222,7 +173,7 @@ impl AcqMcp {
                 acquisition_store::now(),
             );
             let ways = onward::characters(&listed, account.selector());
-            Ok(Offered::with(listed, ways, &SPOKEN))
+            Ok(Offered::with(listed, ways, &Spoken))
         })
     }
 
@@ -230,68 +181,51 @@ impl AcqMcp {
         description = "Item search over the store (no daemon): a query in the language `describe` prints, asked of every item in scope. The arguments are the request: {} is every item; {\"query\": {\"text\": \"class:ring rarity=rare\"}} is a query, and {\"query\": {\"trade\": a trade site URL}} a site search translated to one; {\"saved\": an id or a name} runs a saved search. The answer is one JSON document — `query`, `scope`, `total`, `rows`, `view`, `terms`, `basis`; `describe` with names [\"answer\"] says what each key holds and what each count counts. Any request an answer holds is sent back as printed."
     )]
     fn search(&self, Parameters(RequestParams(mut args)): Parameters<RequestParams>) -> Told {
-        if let Err(refusal) = self.saved_into(&mut args) {
-            return Ok(*refusal);
-        }
-        let mut asked = match Asked::read(&Value::Object(args)) {
-            Ok(asked) => asked,
-            Err(e) => return Ok(refused(e)),
-        };
-        // an authoring error is said before the store is read
-        if let Err(e) = asked.request.check() {
-            return Ok(refused(e));
-        }
-        let opened = match self.open_search(asked.request.scope.account.as_deref(), "scope.account")
-        {
-            Ok(opened) => opened,
-            Err(refusal) => return Ok(*refusal),
-        };
-        // the request named by the words that pick the account alone in the
-        // index, before its corpus is loaded, so every request the answer or
-        // a refusal of the load holds runs as sent (#479)
-        if let Err(e) = opened.account.names(&mut asked.request) {
-            return Ok(refusing(refusal(&e, "scope.account")));
-        }
-        match self
-            .held
-            .corpus(&asked.request, &opened.facts, &opened.intent)
-            .and_then(|corpus| asked.answer(&corpus))
-        {
-            Ok(answer) => told(&answer),
-            Err(e) => Ok(refused(e)),
-        }
+        answer(|| {
+            self.saved_into(&mut args)?;
+            let mut asked = Asked::read(&Value::Object(args)).map_err(SearchError::from)?;
+            // an authoring error is said before the store is read
+            asked.request.check().map_err(SearchError::from)?;
+            let opened = self
+                .account(asked.request.scope.account.as_deref())?
+                .open()?;
+            // the request named by the words that pick the account alone in
+            // the index, before its corpus is loaded, so every request the
+            // answer or a refusal of the load holds runs as sent (#479)
+            opened.account.names(&mut asked.request)?;
+            let corpus = self
+                .held
+                .corpus(&asked.request, &opened.facts, &opened.intent)?;
+            Ok(asked.answer(&corpus)?)
+        })
     }
 
     #[tool(
         description = "What the tools answer and the language `search` takes (no store read). No names: the index, each entry's name and one line, some 41 KB. A name answers whole: a section (fields, what a query may ask; answer, a search answer's keys; trade, what a site search becomes; pricing; daemon; store), an entry, or all: over 150 KB, computed some 84 KB, trade 27 KB, fields 26 KB, categories 12 KB, pricing 9 KB, answer 11 KB, store 6 KB, daemon 7 KB, the rest under 4 KB. A pattern (\"~resist\") reads the language's names and definitions alone. An unknown name is refused with every name it knows."
     )]
     fn describe(&self, Parameters(p): Parameters<Args<DescribeParams>>) -> Told {
-        let p = match p.read() {
-            Ok(p) => p,
-            Err(refusal) => return Ok(*refusal),
-        };
-        let names = p.names.unwrap_or_default();
-        let sections = own_sections();
-        // an own section answers to its name, and each of its entries to
-        // its own, as the language's entries do (C97: every word an entry
-        // is named by can be asked for alone)
-        let asked = |n: &str, section: usize, entry: &Entry| {
-            n.eq_ignore_ascii_case(OWN_SECTIONS[section]) || n.eq_ignore_ascii_case(entry.name)
-        };
-        let own_name = |n: &str| {
-            OWN_SECTIONS.iter().any(|o| o.eq_ignore_ascii_case(n))
-                || sections
-                    .iter()
-                    .flatten()
-                    .any(|e| e.name.eq_ignore_ascii_case(n))
-        };
-        let language: Vec<String> = names.iter().filter(|n| !own_name(n)).cloned().collect();
-        // the whole, or the language's names alone: an own name asked
-        // alone is never the whole language
-        let language = if names.is_empty() || !language.is_empty() {
-            match acquisition_search::describe(&language) {
-                Ok(described) => Some(described),
-                Err(mut e) => {
+        answer(|| {
+            let p = p.parse()?;
+            let names = p.names.unwrap_or_default();
+            let sections = own_sections();
+            // an own section answers to its name, and each of its entries to
+            // its own, as the language's entries do (C97: every word an entry
+            // is named by can be asked for alone)
+            let asked = |n: &str, section: usize, entry: &Entry| {
+                n.eq_ignore_ascii_case(OWN_SECTIONS[section]) || n.eq_ignore_ascii_case(entry.name)
+            };
+            let own_name = |n: &str| {
+                OWN_SECTIONS.iter().any(|o| o.eq_ignore_ascii_case(n))
+                    || sections
+                        .iter()
+                        .flatten()
+                        .any(|e| e.name.eq_ignore_ascii_case(n))
+            };
+            let language: Vec<String> = names.iter().filter(|n| !own_name(n)).cloned().collect();
+            // the whole, or the language's names alone: an own name asked
+            // alone is never the whole language
+            let language = if names.is_empty() || !language.is_empty() {
+                let described = acquisition_search::describe(&language).map_err(|mut e| {
                     match &mut e {
                         // every name this tool knows, its own among them
                         SearchError::Language(e)
@@ -311,36 +245,39 @@ impl AcqMcp {
                         }
                         _ => {}
                     }
-                    return Ok(refused(e));
-                }
-            }
-        } else {
-            None
-        };
-        // nothing named is the index, each own entry at the search
-        // crate's one line beside the language's; `all` every one whole
-        let all = names
-            .iter()
-            .any(|n| n.eq_ignore_ascii_case(acquisition_search::describe::ALL));
-        let mut chosen = sections.into_iter().enumerate().map(|(section, entries)| {
-            let kept: Vec<Entry> = entries
-                .into_iter()
-                .filter(|e| all || names.is_empty() || names.iter().any(|n| asked(n, section, e)))
-                .map(|e| match names.is_empty() {
-                    true => Entry {
-                        what: acquisition_search::describe::one_line(&e.what).to_string(),
-                        ..e
-                    },
-                    false => e,
-                })
-                .collect();
-            (!kept.is_empty()).then_some(kept)
-        });
-        told(&Described {
-            language,
-            pricing: chosen.next().flatten(),
-            daemon: chosen.next().flatten(),
-            store: chosen.next().flatten(),
+                    e
+                })?;
+                Some(described)
+            } else {
+                None
+            };
+            // nothing named is the index, each own entry at the search
+            // crate's one line beside the language's; `all` every one whole
+            let all = names
+                .iter()
+                .any(|n| n.eq_ignore_ascii_case(acquisition_search::describe::ALL));
+            let mut chosen = sections.into_iter().enumerate().map(|(section, entries)| {
+                let kept: Vec<Entry> = entries
+                    .into_iter()
+                    .filter(|e| {
+                        all || names.is_empty() || names.iter().any(|n| asked(n, section, e))
+                    })
+                    .map(|e| match names.is_empty() {
+                        true => Entry {
+                            what: acquisition_search::describe::one_line(&e.what).to_string(),
+                            ..e
+                        },
+                        false => e,
+                    })
+                    .collect();
+                (!kept.is_empty()).then_some(kept)
+            });
+            Ok(Described {
+                language,
+                pricing: chosen.next().flatten(),
+                daemon: chosen.next().flatten(),
+                store: chosen.next().flatten(),
+            })
         })
     }
 
@@ -348,41 +285,31 @@ impl AcqMcp {
         description = "One item as the search derives it, live or removed (no daemon): its place, its fields, class, category and price, and every line with its kind, template and numbers. A line's `value` and each `number_fields` key are values to sort by. `against` adds why the item does or does not match a query, each node's outcome (`describe` with names [\"against\"]); `body` adds the stored body, verbatim. `basis` is what the answer was read at, its `intent` the revision of your prices and sync policy (`describe` with names [\"answer\"]). Each age is in words beside its time (`describe` with names [\"ages\"])."
     )]
     fn show(&self, Parameters(p): Parameters<Args<ShowParams>>) -> Told {
-        let p = match p.read() {
-            Ok(p) => p,
-            Err(refusal) => return Ok(*refusal),
-        };
-        let against = match p.against.map(serde_json::from_value::<QueryInput>) {
-            None => None,
-            Some(Ok(query)) => Some(query),
-            Some(Err(e)) => {
+        answer(|| {
+            let p = p.parse()?;
+            let against = p
+                .against
+                .map(serde_json::from_value::<QueryInput>)
+                .transpose()
                 // the language's own refusal of a tree it cannot read
-                return Ok(refused(acquisition_search::LanguageError {
-                    kind: acquisition_search::ErrorKind::Tree,
-                    message: format!(
+                .map_err(|e| {
+                    unread(format!(
                         "`against` is a query as a request holds one, {{\"text\": …}} or {{\"tree\": …}}: {e}"
-                    ),
-                    span: None,
-                    readings: Vec::new(),
-                }));
+                    ))
+                })?;
+            // an authoring error is said before the store is read
+            if let Some(query) = &against {
+                query.read(None).map_err(SearchError::from)?;
             }
-        };
-        // an authoring error is said before the store is read
-        if let Some(Err(e)) = against.as_ref().map(|q| q.read(None)) {
-            return Ok(refused(e));
-        }
-        let (store, intent) = match self.open_search(p.account.as_deref(), "account") {
-            Ok(opened) => (opened.facts, opened.intent),
-            Err(refusal) => return Ok(*refusal),
-        };
-        let body = p.body.unwrap_or(false);
-        match match &against {
-            Some(query) => acquisition_search::show::against(&store, &intent, &p.id, body, query),
-            None => acquisition_search::show(&store, &intent, &p.id, body),
-        } {
-            Ok(shown) => told(&shown),
-            Err(e) => Ok(refused(e)),
-        }
+            let Opened { facts, intent, .. } = self.account(p.account.as_deref())?.open()?;
+            let body = p.body.unwrap_or(false);
+            Ok(match &against {
+                Some(query) => {
+                    acquisition_search::show::against(&facts, &intent, &p.id, body, query)
+                }
+                None => acquisition_search::show(&facts, &intent, &p.id, body),
+            }?)
+        })
     }
 
     #[tool(
@@ -393,7 +320,7 @@ impl AcqMcp {
             let account = self.account(p.parse()?.account.as_deref())?;
             let status = account.facts()?.status()?;
             let ways = onward::store_status(&status, account.selector());
-            Ok(Offered::with(status, ways, &SPOKEN))
+            Ok(Offered::with(status, ways, &Spoken))
         })
     }
 
@@ -417,7 +344,7 @@ impl AcqMcp {
                 let expand = p.expand.unwrap_or(false);
                 let listed = EventSummary::read(&store, &events, expand, now)?;
                 let ways = onward::event_summary(&listed, account.selector());
-                serde_json::to_value(Offered::with(listed, ways, &SPOKEN))?
+                serde_json::to_value(Offered::with(listed, ways, &Spoken))?
             } else {
                 serde_json::to_value(events)?
             })
@@ -441,7 +368,7 @@ impl AcqMcp {
                 None => {
                     let listed = RefusedBodies::read(&store, p.limit, now)?;
                     let ways = onward::refused_bodies(&listed, account.selector());
-                    serde_json::to_value(Offered::with(listed, ways, &SPOKEN))?
+                    serde_json::to_value(Offered::with(listed, ways, &Spoken))?
                 }
             })
         })
@@ -458,7 +385,7 @@ impl AcqMcp {
             let account = self.account(p.account.as_deref())?;
             let shown = account.policy_shown(p.expand.unwrap_or(false))?;
             let ways = onward::policy_shown(&shown, account.selector());
-            Ok(Offered::with(shown, ways, &SPOKEN))
+            Ok(Offered::with(shown, ways, &Spoken))
         })
     }
 
@@ -477,7 +404,7 @@ impl AcqMcp {
             let account = self.account(p.account.as_deref())?;
             let shown = account.league_list(p.expand.unwrap_or(false))?;
             let ways = onward::league_list_shown(&shown, account.selector());
-            Ok(Offered::with(shown, ways, &SPOKEN))
+            Ok(Offered::with(shown, ways, &Spoken))
         })
     }
 
@@ -501,7 +428,7 @@ impl AcqMcp {
             Ok(written)
         })();
         match written {
-            Ok(w) => told(&receipt::policy(&w, &SPOKEN)),
+            Ok(w) => told(&receipt::policy(&w, &Spoken)),
             Err(e) => failed(e),
         }
     }
@@ -517,7 +444,7 @@ impl AcqMcp {
                 .clear_policy(Expect::Exactly(p.if_revision))
         })();
         match cleared {
-            Ok(c) => told(&receipt::policy_cleared(&c, &SPOKEN)),
+            Ok(c) => told(&receipt::policy_cleared(&c, &Spoken)),
             Err(e) => failed(e),
         }
     }
@@ -551,7 +478,7 @@ impl AcqMcp {
                     Some(opened.account.selector()),
                     onward::PlanFrom::Compiled,
                 );
-                Ok(Offered::with(planned, ways, &SPOKEN))
+                Ok(Offered::with(planned, ways, &Spoken))
             }
             .await,
         )
@@ -568,7 +495,7 @@ impl AcqMcp {
                 let plan = acquisition_verbs::refresh::read_plan(&p.plan)?.plan;
                 let answer = opened.apply(&plan, &mut None).await?;
                 let ways = onward::apply_answered(&plan, &answer, opened.account.selector());
-                let answer = Offered::with(answer, ways, &SPOKEN);
+                let answer = Offered::with(answer, ways, &Spoken);
                 Ok(At {
                     answer,
                     realm: plan.realm,
@@ -585,20 +512,11 @@ impl AcqMcp {
         description = "The listing state of one league, counted (no daemon): what every item, tab and character is priced as — by hand, in game, how the two stand — as the counts and the row accounting, without the listings themselves, and in `facts` how old the facts are: the report's non-folder containers, the locations the facts were read from; `leagues_held`, the realm's other leagues on disk (`describe` [\"store\"]); `describe` with names [\"pricing\"] says what each count counts. price_list names the items; price_show is one target. Each age is in words beside its time (`describe` with names [\"ages\"])."
     )]
     fn price_status(&self, Parameters(p): Parameters<Args<PriceStatusParams>>) -> Told {
-        let p = match p.read() {
-            Ok(p) => p,
-            Err(refusal) => return Ok(*refusal),
-        };
-        let realm = match price_realm(p.realm.as_deref()) {
-            Ok(realm) => realm,
-            Err(refusal) => return Ok(*refusal),
-        };
-        let opened = match self.open_search(p.account.as_deref(), "account") {
-            Ok(opened) => opened,
-            Err(refusal) => return Ok(*refusal),
-        };
-        let expand = p.expand.unwrap_or(false);
-        priced((|| {
+        answer(|| {
+            let p = p.parse()?;
+            let realm = realm_param(p.realm.as_deref())?;
+            let opened = self.account(p.account.as_deref())?.open()?;
+            let expand = p.expand.unwrap_or(false);
             let (store, intent) = (&opened.facts, &opened.intent);
             let account = &opened.account;
             let (realm, league) = account.place(realm, p.league.as_deref(), &Asks::League)?;
@@ -614,217 +532,168 @@ impl AcqMcp {
                 &policy,
                 expand,
             );
-            Ok(Offered::with(held, ways, &SPOKEN))
-        })())
+            Ok(Offered::with(held, ways, &Spoken))
+        })
     }
 
     #[tool(
         description = "The items of one league that are priced, each with both sides of its listing (no daemon): `items`, ten by default (`limit` more, `expand` all), each with its `subject`, the hand row that applies (`manual`), the game's reading (`game`), the `relation` and the `effective` price; `containers`, the tabs, substashes and characters they sit under; and the counts `describe` with names [\"pricing\"] explains. With none of `relation`, `effective` and `game_text`, items nothing prices are left out, except unresolved ones."
     )]
     fn price_list(&self, Parameters(p): Parameters<Args<PriceListParams>>) -> Told {
-        let p = match p.read() {
-            Ok(p) => p,
-            Err(refusal) => return Ok(*refusal),
-        };
-        let realm = match price_realm(p.realm.as_deref()) {
-            Ok(realm) => realm,
-            Err(refusal) => return Ok(*refusal),
-        };
-        let (store, intent, account) = match self.open_priced(p.account.as_deref(), "account") {
-            Ok(opened) => opened,
-            Err(refusal) => return Ok(*refusal),
-        };
-        let listed = acquisition_plan::pricing::list(
-            &store,
-            &intent,
-            realm,
-            p.league.as_deref(),
-            &acquisition_plan::pricing::ListArgs {
-                relation: p.relation,
-                effective: p.effective,
-                location: p.location,
-                covered_by: p.covered_by,
-                game_text: p.game_text,
-                limit: p.limit,
-                expand: p.expand.unwrap_or(false),
-            },
-            &account,
-        );
-        priced(listed.map(|view| {
-            let ways = onward::price_listed(&view, &account);
-            Offered::with(view, ways, &SPOKEN)
-        }))
+        answer(|| {
+            let p = p.parse()?;
+            let realm = realm_param(p.realm.as_deref())?;
+            let opened = self.account(p.account.as_deref())?.open()?;
+            let account = opened.account.selector();
+            let listed = acquisition_plan::pricing::list(
+                &opened.facts,
+                &opened.intent,
+                realm,
+                p.league.as_deref(),
+                &acquisition_plan::pricing::ListArgs {
+                    relation: p.relation,
+                    effective: p.effective,
+                    location: p.location,
+                    covered_by: p.covered_by,
+                    game_text: p.game_text,
+                    limit: p.limit,
+                    expand: p.expand.unwrap_or(false),
+                },
+                account,
+            )?;
+            let ways = onward::price_listed(&listed, account);
+            Ok(Offered::with(listed, ways, &Spoken))
+        })
     }
 
     #[tool(
         description = "One target's listing (no daemon): `listing`, both sides with their causes — the hand row that applies (`manual`, its `revision` and the target it is on, `from`), the note and the tab name verbatim beside their readings — the relation, the effective price and why; `container`, the one an item sits in; for a container, `items_here` (in it) and `items_covered_below` (through its children), ten each beside its counts, `limit` more, `expand` all (`describe` with names [\"pricing\"]; ages, [\"ages\"]). Read it before price_set or price_clear on a target with its own row, whose revision they name."
     )]
     fn price_show(&self, Parameters(p): Parameters<Args<PriceShowParams>>) -> Told {
-        let p = match p.read() {
-            Ok(p) => p,
-            Err(refusal) => return Ok(*refusal),
-        };
-        let realm = match price_realm(p.realm.as_deref()) {
-            Ok(realm) => realm,
-            Err(refusal) => return Ok(*refusal),
-        };
-        let (store, intent, account) = match self.open_priced(p.account.as_deref(), "account") {
-            Ok(opened) => opened,
-            Err(refusal) => return Ok(*refusal),
-        };
-        let shown = acquisition_plan::pricing::show(
-            &store,
-            &intent,
-            &p.target,
-            realm,
-            p.league.as_deref(),
-            acquisition_plan::pricing::Bound {
-                limit: p.limit,
-                expand: p.expand.unwrap_or(false),
-            },
-            &account,
-        );
-        priced(shown.map(|view| {
-            let ways = onward::price_shown(&view, &account);
-            Offered::with(view, ways, &SPOKEN)
-        }))
+        answer(|| {
+            let p = p.parse()?;
+            let realm = realm_param(p.realm.as_deref())?;
+            let opened = self.account(p.account.as_deref())?.open()?;
+            let account = opened.account.selector();
+            let shown = acquisition_plan::pricing::show(
+                &opened.facts,
+                &opened.intent,
+                &p.target,
+                realm,
+                p.league.as_deref(),
+                acquisition_plan::pricing::Bound {
+                    limit: p.limit,
+                    expand: p.expand.unwrap_or(false),
+                },
+                account,
+            )?;
+            let ways = onward::price_shown(&shown, account);
+            Ok(Offered::with(shown, ways, &Spoken))
+        })
     }
 
     #[tool(
         description = "The forum shop pages for one league, for a person to paste by hand; this server posts nothing and reads no forum (no daemon). One link code per posted item under its price's spoiler, in pages of at most `size` characters: `pages` (each `text` is what to paste; with `page`, that page's fields instead), `posted`, `left_out`, `counts`, `policy` and `freshness`: whether the sync policy covers the posted items, never enforced, and in `facts` how old their locations' facts are. `describe` with names [\"pricing\"] says what each count counts, [\"store\"] what `leagues_held` holds, [\"ages\"] ages."
     )]
     fn shop_render(&self, Parameters(p): Parameters<Args<ShopRenderParams>>) -> Told {
-        let p = match p.read() {
-            Ok(p) => p,
-            Err(refusal) => return Ok(*refusal),
-        };
-        let realm = match price_realm(p.realm.as_deref()) {
-            Ok(realm) => realm,
-            Err(refusal) => return Ok(*refusal),
-        };
-        let opened = match self.open_search(p.account.as_deref(), "account") {
-            Ok(opened) => opened,
-            Err(refusal) => return Ok(*refusal),
-        };
-        let named = p.league.as_deref();
-        let (realm, league) = match opened.account.place(realm, named, &Asks::League) {
-            Ok(place) => place,
-            Err(e) => return priced::<()>(Err(e)),
-        };
-        let selector = opened.account.selector().clone();
-        let (store, intent, league) = (opened.facts, opened.intent, league.as_str());
-        let rendered = acquisition_plan::pricing::shop_render(
-            &store,
-            &intent,
-            self.frontend.provider,
-            realm,
-            league,
-            &acquisition_plan::pricing::ShopArgs {
-                size: p.size.unwrap_or(acquisition_plan::shop::DEFAULT_PAGE_SIZE),
-                template: p.template.as_deref(),
-                now: acquisition_store::now(),
-                expand: p.expand.unwrap_or(false),
-            },
-        );
-        let expand = p.expand.unwrap_or(false);
-        match p.page {
-            Some(n) => priced(rendered.and_then(|r| {
-                let page = acquisition_plan::pricing::shop_page_answer(&r, n)?;
-                let held = Held::read(page, &store, &intent, realm, league, expand)?;
-                let ways = onward::shop(&r, &held.leagues_held, &selector);
-                Ok(Offered::with(held, ways, &SPOKEN))
-            })),
-            None => priced(rendered.and_then(|r| {
-                let held = Held::read(r, &store, &intent, realm, league, expand)?;
-                let ways = onward::shop(&held.answer, &held.leagues_held, &selector);
-                Ok(Offered::with(held, ways, &SPOKEN))
-            })),
-        }
+        answer(|| -> Result<Value> {
+            let p = p.parse()?;
+            let realm = realm_param(p.realm.as_deref())?;
+            let opened = self.account(p.account.as_deref())?.open()?;
+            let (store, intent) = (&opened.facts, &opened.intent);
+            let account = &opened.account;
+            let (realm, league) = account.place(realm, p.league.as_deref(), &Asks::League)?;
+            let league = league.as_str();
+            let expand = p.expand.unwrap_or(false);
+            let rendered = acquisition_plan::pricing::shop_render(
+                store,
+                intent,
+                self.frontend.provider,
+                realm,
+                league,
+                &acquisition_plan::pricing::ShopArgs {
+                    size: p.size.unwrap_or(acquisition_plan::shop::DEFAULT_PAGE_SIZE),
+                    template: p.template.as_deref(),
+                    now: acquisition_store::now(),
+                    expand,
+                },
+            )?;
+            Ok(match p.page {
+                Some(n) => {
+                    let page = acquisition_plan::pricing::shop_page_answer(&rendered, n)?;
+                    let held = Held::read(page, store, intent, realm, league, expand)?;
+                    let ways = onward::shop(&rendered, &held.leagues_held, account.selector());
+                    serde_json::to_value(Offered::with(held, ways, &Spoken))?
+                }
+                None => {
+                    let held = Held::read(rendered, store, intent, realm, league, expand)?;
+                    let ways = onward::shop(&held.answer, &held.leagues_held, account.selector());
+                    serde_json::to_value(Offered::with(held, ways, &Spoken))?
+                }
+            })
+        })
     }
 
     #[tool(
         description = "The currency table this build ships (no store, no daemon): every row — `tag`, the word a price cites; `emit`, the word the game writes in a note; `aliases`, legacy words that resolve to it; `display`; `retired` where the game no longer writes it; `evidence` — with the table's version. `word` resolves one word instead."
     )]
     fn reference_currency(&self, Parameters(p): Parameters<Args<ReferenceCurrencyParams>>) -> Told {
-        let p = match p.read() {
-            Ok(p) => p,
-            Err(refusal) => return Ok(*refusal),
-        };
-        priced(acquisition_plan::pricing::currency_document(
-            p.word.as_deref(),
-        ))
+        answer(|| acquisition_plan::pricing::currency_document(p.parse()?.word.as_deref()))
     }
 
     #[tool(
         description = "Set one target's price by hand: one row on an item, tab, substash or character, inherited by what it covers unless a nearer row says otherwise. Local: sends nothing, changes nothing in game. Over a row, `if_revision` names its revision; omit it to create one. Returns the receipt — `target`, `written`, `prior`, `revision`, `undo` (puts `prior` back) or `no_undo` (why none), after a replace `clear`, `in_facts`, and for a container's row price_show's `items_here_counts` and `items_covered_below_counts` after the write; `describe` with names [\"pricing\"] gives the revision rule and the undo."
     )]
     fn price_set(&self, Parameters(p): Parameters<Args<PriceSetParams>>) -> Told {
-        let p = match p.read() {
-            Ok(p) => p,
-            Err(refusal) => return Ok(*refusal),
-        };
-        let (store, mut intent, selector) = match self.open_priced(p.account.as_deref(), "account")
-        {
-            Ok(opened) => opened,
-            Err(refusal) => return Ok(*refusal),
-        };
-        let written = acquisition_plan::pricing::set(
-            &store,
-            &mut intent,
-            &p.target,
-            &p.r#type,
-            p.amount.as_deref(),
-            p.currency.as_deref(),
-            acquisition_plan::pricing::Expect::or(
-                p.if_revision,
-                acquisition_plan::pricing::Expect::Create,
-            ),
-            &Provenance::via(self.frontend.via),
-            &selector,
-        );
-        match written {
-            Ok(r) => told(&receipt::price_set(&r, &selector, &SPOKEN)),
-            Err(e) => priced::<()>(Err(e)),
-        }
+        answer(|| {
+            let p = p.parse()?;
+            let mut opened = self.account(p.account.as_deref())?.open()?;
+            let selector = opened.account.selector();
+            let written = acquisition_plan::pricing::set(
+                &opened.facts,
+                &mut opened.intent,
+                &p.target,
+                &p.r#type,
+                p.amount.as_deref(),
+                p.currency.as_deref(),
+                Expect::or(p.if_revision, Expect::Create),
+                &Provenance::via(self.frontend.via),
+                selector,
+            )?;
+            Ok(serde_json::to_value(receipt::price_set(
+                &written, selector, &Spoken,
+            ))?)
+        })
     }
 
     #[tool(
         description = "Remove one target's own price row; what it covered falls back to the next row up, or to the game's price. Local only: it sends nothing. `if_revision` names the revision of the row it removes (price_show reads it). Returns the receipt — `target`, `written` null, `prior`, the row removed, `revision`, the one the clear left, and `undo`, the price_set that puts it back, a create naming no revision, sent as printed (or `no_undo`, why none); on a container's row, its items' counts after the clear, as price_set's."
     )]
     fn price_clear(&self, Parameters(p): Parameters<Args<PriceClearParams>>) -> Told {
-        let p = match p.read() {
-            Ok(p) => p,
-            Err(refusal) => return Ok(*refusal),
-        };
-        // one account for the intent, the facts and the receipt: a login
-        // landing between two resolutions could pair one account's intent
-        // with another's facts
-        let account = match self.account(p.account.as_deref()) {
-            Ok(account) => account,
-            Err(e) => return Ok(refusing(refusal(&e.into(), "account"))),
-        };
-        let (mut intent, selector) = match account.intent() {
-            Ok(intent) => (intent, account.selector().clone()),
-            Err(e) => return Ok(refusing(refusal(&e.into(), "account"))),
-        };
-        // the facts where they can be read, never made: what a container's
-        // row covered is counted from them; a clear needs none
-        let facts = account.facts_read();
-        let written = acquisition_plan::pricing::clear(
-            facts.as_ref().map_err(String::as_str),
-            &mut intent,
-            &p.target,
-            acquisition_plan::pricing::Expect::or(
-                p.if_revision,
-                acquisition_plan::pricing::Expect::Create,
-            ),
-            &Provenance::via(self.frontend.via),
-            &selector,
-        );
-        match written {
-            Ok(w) => told(&receipt::price_clear(&w, &selector, &SPOKEN)),
-            Err(e) => priced::<()>(Err(e)),
-        }
+        answer(|| {
+            let p = p.parse()?;
+            // one account for the intent, the facts and the receipt: a login
+            // landing between two resolutions could pair one account's intent
+            // with another's facts
+            let account = self.account(p.account.as_deref())?;
+            let mut intent = account.intent()?;
+            // the facts where they can be read, never made: what a container's
+            // row covered is counted from them; a clear needs none
+            let facts = account.facts_read();
+            let written = acquisition_plan::pricing::clear(
+                facts.as_ref().map_err(String::as_str),
+                &mut intent,
+                &p.target,
+                Expect::or(p.if_revision, Expect::Create),
+                &Provenance::via(self.frontend.via),
+                account.selector(),
+            )?;
+            Ok(serde_json::to_value(receipt::price_clear(
+                &written,
+                account.selector(),
+                &Spoken,
+            ))?)
+        })
     }
 
     // ---- the saved search: adapters of acquisition-verbs' saved ----
@@ -833,92 +702,82 @@ impl AcqMcp {
         description = "The saved searches, the world's and no one account's (no daemon): ten, `limit` more or fewer, `expand` every one, beside `total`, `left_out` and the file's `revision`; `saved`, an id or a name, is one row. A readable row carries `request`, the search it is; one this build cannot read is named by its id, revision and why. `search` with `saved` runs one. A name two rows share is refused, offering each by id. Each age is in words beside its time (`describe` with names [\"ages\"])."
     )]
     fn saved_searches(&self, Parameters(p): Parameters<Args<SavedSearchesParams>>) -> Told {
-        let p = match p.read() {
-            Ok(p) => p,
-            Err(refusal) => return Ok(*refusal),
-        };
-        let Some(id_or_name) = p.saved else {
-            let listed = saved::list(&self.frontend, p.limit, p.expand.unwrap_or(false));
-            return settled(listed.map(|listed| {
+        answer(|| -> Result<Value> {
+            let p = p.parse()?;
+            let Some(id_or_name) = p.saved else {
+                let listed = saved::list(&self.frontend, p.limit, p.expand.unwrap_or(false))?;
                 let ways = onward::saved_searches(&listed);
-                Offered::with(listed, ways, &SPOKEN)
-            }));
-        };
-        // a row is never a list (C53): the bound of one has nowhere to
-        // stand beside it
-        if let Some(word) = [("limit", p.limit.is_some()), ("expand", p.expand.is_some())]
-            .iter()
-            .find_map(|(word, sent)| sent.then_some(word))
-        {
-            return failed(
-                Arguments(format!(
+                return Ok(serde_json::to_value(Offered::with(listed, ways, &Spoken))?);
+            };
+            // a row is never a list (C53): the bound of one has nowhere to
+            // stand beside it
+            if let Some(word) = [("limit", p.limit.is_some()), ("expand", p.expand.is_some())]
+                .iter()
+                .find_map(|(word, sent)| sent.then_some(word))
+            {
+                return Err(Arguments(format!(
                     "`saved` opens one saved search and `{word}` bounds the list of them: the two \
                      never stand together"
                 ))
-                .into(),
-            );
-        }
-        settled(saved::show(&self.frontend, &id_or_name).map(|row| {
+                .into());
+            }
+            let row = saved::show(&self.frontend, &id_or_name)?;
             let ways = onward::saved_search(&row, None);
-            Offered::with(row, ways, &SPOKEN)
-        }))
+            Ok(serde_json::to_value(Offered::with(row, ways, &Spoken))?)
+        })
     }
 
     #[tool(
         description = "Save a search, or change one; local, it sends nothing (no daemon). No `id`: a create, `name` and `text` or `trade` (a site search, kept as given) required; naming no realm, it takes its URL's or the one the facts hold. `id` and `if_revision`: a write over that row at exactly that revision, the fields not named kept (a rename is the two and `name`). `id` and no `if_revision`: a create at the id, the whole search, landing only where none stands (a clear's undo). Returns the receipt — `target`, `written`, `prior`, `revision`, `undo` (puts `prior` back) or `no_undo` (why none)."
     )]
     fn saved_search_set(&self, Parameters(p): Parameters<Args<SavedSearchSetParams>>) -> Told {
-        let p = match p.read() {
-            Ok(p) => p,
-            Err(refusal) => return Ok(*refusal),
-        };
-        // the source, one of the two (C194)
-        let query = match (p.text, p.trade) {
-            (Some(_), Some(_)) => {
-                return failed(
-                    Arguments(
+        answer(|| {
+            let p = p.parse()?;
+            // the source, one of the two (C194)
+            let query = match (p.text, p.trade) {
+                (Some(_), Some(_)) => {
+                    return Err(Arguments(
                         "`text` or `trade`, never both: a saved search is a query or a site search"
                             .into(),
                     )
-                    .into(),
-                );
-            }
-            (Some(text), None) => Some(SavedQuery::Text(text)),
-            (None, Some(trade)) => Some(SavedQuery::Trade(trade)),
-            (None, None) => None,
-        };
-        // C52: naming no revision creates, never replaces
-        let set = Set {
-            id: p.id,
-            expect: Expect::or(p.if_revision, Expect::Create),
-            name: p.name,
-            query,
-            realm: p.realm,
-            membership: p.membership,
-        };
-        let account = p.account.as_deref();
-        match saved::set(&self.frontend, account, &set, &mut saved::mint) {
-            Ok(written) => {
-                let account = account.map(acquisition_store::Selector::typed);
-                told(&receipt::saved(&written, account.as_ref(), &SPOKEN))
-            }
-            Err(e) => failed(e),
-        }
+                    .into());
+                }
+                (Some(text), None) => Some(SavedQuery::Text(text)),
+                (None, Some(trade)) => Some(SavedQuery::Trade(trade)),
+                (None, None) => None,
+            };
+            // C52: naming no revision creates, never replaces
+            let set = Set {
+                id: p.id,
+                expect: Expect::or(p.if_revision, Expect::Create),
+                name: p.name,
+                query,
+                realm: p.realm,
+                membership: p.membership,
+            };
+            let account = p.account.as_deref();
+            let written = saved::set(&self.frontend, account, &set, &mut saved::mint)?;
+            let account = account.map(Selector::typed);
+            Ok(serde_json::to_value(receipt::saved(
+                &written,
+                account.as_ref(),
+                &Spoken,
+            ))?)
+        })
     }
 
     #[tool(
         description = "Clear one saved search at the revision named; local, it sends nothing (no daemon). Returns the receipt — `target`, `written` null, `prior`, the row cleared, `revision`, the one the clear left, and `undo`, the saved_search_set that puts it back, a create at its id, sent as printed (or `no_undo`, why none). A revision that moved is refused as conflict, naming the one that stands."
     )]
     fn saved_search_clear(&self, Parameters(p): Parameters<Args<SavedSearchClearParams>>) -> Told {
-        let p = match p.read() {
-            Ok(p) => p,
-            Err(refusal) => return Ok(*refusal),
-        };
-        // a clear is no create: the revision named, exactly
-        match saved::clear(&self.frontend, &p.id, Expect::Exactly(p.if_revision)) {
-            Ok(written) => told(&receipt::saved(&written, None, &SPOKEN)),
-            Err(e) => failed(e),
-        }
+        answer(|| {
+            let p = p.parse()?;
+            // a clear is no create: the revision named, exactly
+            let written = saved::clear(&self.frontend, &p.id, Expect::Exactly(p.if_revision))?;
+            Ok(serde_json::to_value(receipt::saved(
+                &written, None, &Spoken,
+            ))?)
+        })
     }
 
     // ---- daemon jobs ----
@@ -927,12 +786,9 @@ impl AcqMcp {
         description = "Submit a job to the daemon and return its id at once; poll job_status, then job_result. A stash job for a tab the account's stored listing of its realm and league does not name is refused, nothing sent. `describe` with names [\"daemon\"] says what the job tools answer."
     )]
     async fn submit_job(&self, Parameters(p): Parameters<Args<SubmitParams>>) -> Told {
-        let p = match p.read() {
-            Ok(p) => p,
-            Err(refusal) => return Ok(*refusal),
-        };
         settled(
             async {
+                let p = p.parse()?;
                 // C51: the job's account chosen
                 // before the daemon is reached, so several known and none
                 // named is refused with none spawned
@@ -954,7 +810,7 @@ impl AcqMcp {
                 Ok(Offered::with(
                     json!({ "job_id": id }),
                     onward::submitted(id),
-                    &SPOKEN,
+                    &Spoken,
                 ))
             }
             .await,
@@ -965,23 +821,17 @@ impl AcqMcp {
         description = "Jobs the daemon lists, with states and ETAs, counted first over every job (`total`, `by_state`), then listed: the ten newest open and ten newest finished, `state` narrowing, `expand` every one. Observes only, never spawning a daemon: with none running it answers from the ledger (`running: false`, `persisted`); `describe` with names [\"daemon\"] says what each holds and counts, and [\"ages\"] what an age's words say."
     )]
     async fn list_jobs(&self, Parameters(p): Parameters<Args<ListJobsParams>>) -> Told {
-        let read = p.parse().and_then(|p| {
-            let state = match p.state.as_deref() {
-                None => ListState::All,
-                Some(word) => acquisition_verbs::list_state(word).map_err(Arguments)?,
-            };
-            Ok((state, p.expand.unwrap_or(false)))
-        });
-        let (state, expand) = match read {
-            Ok(read) => read,
-            Err(e) => return failed(e),
-        };
         settled(
             async {
-                let jobs = self.frontend.jobs(state, expand).await?;
+                let p = p.parse()?;
+                let state = match p.state.as_deref() {
+                    None => ListState::All,
+                    Some(word) => acquisition_verbs::list_state(word).map_err(Arguments)?,
+                };
+                let jobs = self.frontend.jobs(state, p.expand.unwrap_or(false)).await?;
                 let ways = onward::jobs(&jobs);
                 let next = onward::jobs_act(&jobs).map(|act| self.frontend.act(act));
-                Ok(Offered::with(jobs, ways, &SPOKEN).next(next))
+                Ok(Offered::with(jobs, ways, &Spoken).next(next))
             }
             .await,
         )
@@ -991,30 +841,23 @@ impl AcqMcp {
         description = "A job's state, ETA, retries, an apply's `children` counted while the daemon lists them, times (`submitted_at`, `started_at`, `finished_at`, absent until each happens, its age beside it). A large ETA is GGG's pace or a closure (a Cloudflare block, a rate limit, or five failed sends in a row), not a hang: each wait is at most an hour, then one send goes as its trial. Observes only: a finished job, or any with no daemon running, is answered from disk (`describe` with names [\"daemon\"]; [\"ages\"] for an age's words)."
     )]
     async fn job_status(&self, Parameters(p): Parameters<Args<JobParams>>) -> Told {
-        let p = match p.read() {
-            Ok(p) => p,
-            Err(refusal) => return Ok(*refusal),
-        };
-        settled(async { Ok(self.frontend.job(p.id).await?) }.await)
+        settled(async { Ok(self.frontend.job(p.parse()?.id).await?) }.await)
     }
 
     #[tool(
         description = "A finished job's outcome (payload or error), job_id, account and times (`submitted_at`, `started_at`, `finished_at`, with their `_age`s), from the daemon or, if none runs, the ledger; an unfinished one is refused. A failure has a `kind` (`describe` with names [\"daemon\"] lists them) and, with a way on, `offers`. A parent's tally: `payload.children` on a success, `children` on a failure; `failed_children` and `skipped_children` detail up to ten each, absent when none. Payloads can be large: use the store tools."
     )]
     async fn job_result(&self, Parameters(p): Parameters<Args<JobParams>>) -> Told {
-        let p = match p.read() {
-            Ok(p) => p,
-            Err(refusal) => return Ok(*refusal),
-        };
         // C165 and C143: a failure's way on as this server's tool calls
         settled(
             async {
+                let p = p.parse()?;
                 Ok(self
                     .frontend
                     .result(p.id)
                     .await?
                     .acted(&self.frontend)
-                    .offered(&SPOKEN))
+                    .offered(&Spoken))
             }
             .await,
         )
@@ -1022,14 +865,11 @@ impl AcqMcp {
 
     #[tool(description = "Cancel a waiting or running job; cascades to its descendants.")]
     async fn cancel_job(&self, Parameters(p): Parameters<Args<JobParams>>) -> Told {
-        let p = match p.read() {
-            Ok(p) => p,
-            Err(refusal) => return Ok(*refusal),
-        };
         settled(
             async {
+                let p = p.parse()?;
                 let asked = self.frontend.cancel(p.id).await?;
-                Ok(Offered::with(asked, onward::cancelled(p.id), &SPOKEN))
+                Ok(Offered::with(asked, onward::cancelled(p.id), &Spoken))
             }
             .await,
         )
@@ -1039,15 +879,13 @@ impl AcqMcp {
         description = "The daemon running: its identity — contract, executable and hash, the world it serves, its socket — which of the four match this server (`contract_matches`, `artifact_matches`, `provider_matches`, `world_matches`; `wanted` is this server's own) and, when compatible, its vitals. Observes only: `running: false` with no daemon, `compatible: false` for one of another contract, artifact, provider or world (never replaced here), `responsive: false` for a wedged one; `describe` with names [\"daemon\"] says what each holds, and [\"ages\"] what an age's words say."
     )]
     async fn daemon_status(&self, Parameters(p): Parameters<Args<NoParams>>) -> Told {
-        if let Err(refusal) = p.read() {
-            return Ok(*refusal);
-        }
         settled(
             async {
+                p.parse()?;
                 let report = self.frontend.daemon().await?;
                 let next = self.frontend.acts(onward::daemon_acts(&report));
                 let ways = onward::daemon_ways(&report);
-                Ok(Offered::with(report, ways, &SPOKEN).next(next))
+                Ok(Offered::with(report, ways, &Spoken).next(next))
             }
             .await,
         )

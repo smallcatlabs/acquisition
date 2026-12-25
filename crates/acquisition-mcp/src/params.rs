@@ -9,8 +9,6 @@ use rmcp::schemars;
 use serde::Deserialize;
 use serde_json::Value;
 
-use crate::told::{Refused, refusal, refusing};
-
 /// A tool's arguments, read here and not by the SDK, whose refusal of
 /// arguments it cannot read is a line of text and no document: what
 /// the tool does not take is refused as any refusal is, and a key it
@@ -38,12 +36,6 @@ impl<T: serde::de::DeserializeOwned> Args<T> {
     pub(crate) fn parse(self) -> Result<T> {
         serde_json::from_value(Value::Object(self.0))
             .map_err(|e| Arguments(format!("these are not arguments the tool takes: {e}")).into())
-    }
-
-    /// The arguments, or their refusal document.
-    pub(crate) fn read(self) -> std::result::Result<T, Refused> {
-        self.parse()
-            .map_err(|e| Box::new(refusing(refusal(&e, "account"))))
     }
 }
 

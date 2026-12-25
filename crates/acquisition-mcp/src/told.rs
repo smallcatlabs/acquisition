@@ -7,8 +7,7 @@
 use acquisition_client::client::ConnectError;
 use acquisition_plan::pricing::Expect;
 use acquisition_protocol::protocol::ErrorKind;
-use acquisition_protocol::realm::Realm;
-use acquisition_search::SearchError;
+use acquisition_search::{LanguageError, SearchError};
 use acquisition_store::SavedQuery;
 use acquisition_verbs::Fault;
 use acquisition_verbs::fault::door_word;
@@ -26,10 +25,10 @@ fn err(e: anyhow::Error) -> ErrorData {
 
 /// This server's spellings for the one maker of a fault's words
 /// (`acquisition_verbs::ways::fault_words`, C11, C116): the argument that
-/// selects an account (`named`: `account`, `scope.account` on search),
+/// selects an account (`account`, `scope.account` on search),
 /// `set_sync_policy`, a tool's arguments, the person's command for a
 /// daemon.
-impl acquisition_verbs::ways::Spelling for Spoken<'_> {
+impl acquisition_verbs::ways::Spelling for Spoken {
     /// A way as the tool it goes to and the arguments it sends, as
     /// printed: the request an offer carries.
     fn way(&self, way: &Way) -> Option<String> {
@@ -57,7 +56,10 @@ impl acquisition_verbs::ways::Spelling for Spoken<'_> {
         use acquisition_verbs::ways::Field;
         Some(match field {
             Field::League => "`league`".into(),
-            Field::Account => format!("`{}`", self.named),
+            Field::Account => match searching() {
+                true => "`scope.account`".into(),
+                false => "`account`".into(),
+            },
             Field::ReplaceAt { revision } => {
                 format!("`replace: true` with `if_revision: {revision}`")
             }
@@ -94,14 +96,11 @@ impl acquisition_verbs::ways::Spelling for Spoken<'_> {
 
 /// The failure's words: its chain as anyhow prints it, a layer fault in
 /// this adapter's words where the chain holds one.
-fn failure_words(e: &anyhow::Error, named: &str) -> String {
+fn failure_words(e: &anyhow::Error) -> String {
     let mut parts = Vec::new();
     for link in e.chain() {
         if let Some(fault) = link.downcast_ref::<Fault>() {
-            parts.push(acquisition_verbs::ways::fault_words(
-                fault,
-                &Spoken { named },
-            ));
+            parts.push(acquisition_verbs::ways::fault_words(fault, &Spoken));
             return parts.join(": ");
         }
         parts.push(link.to_string());
@@ -117,14 +116,14 @@ fn failure_words(e: &anyhow::Error, named: &str) -> String {
 /// conversation with the daemon failing. Everything else is a refusal —
 /// the request was wrong, or the store or policy cannot serve it, or no
 /// daemon runs — a result marked isError holding the document
-/// [`refusal()`] words: an unknown account and an uncovered league are
+/// [`refusal::document`] words: an unknown account and an uncovered league are
 /// results, as the instructions promise, never JSON-RPC errors. Every
 /// route carries the document's remedy: an error's `data` holds its
 /// `offers` and `next` beside its own key (C143, a way on reaches the
 /// reader however the refusal is answered).
 pub(crate) fn failed(e: anyhow::Error) -> Told {
-    let document = refusal(&e, "account");
-    let words = failure_words(&e, "account");
+    let document = refusal::document(&e, &Spoken);
+    let words = failure_words(&e);
     // C143: a remedy reaches the reader by every route: an error's
     // `data` carries the document's `offers` and `next` beside its own key
     let remedy = |mut data: serde_json::Map<String, Value>| {
@@ -143,14 +142,6 @@ pub(crate) fn failed(e: anyhow::Error) -> Told {
         }
         _ => Ok(refusing(document)),
     }
-}
-
-/// A refusal's document (C11, C121; the one refusal shape): the verbs'
-/// one sorter (`acquisition_verbs::refusal::document`), its words this
-/// server's, `named` the argument that selects an account, and its offers
-/// said as this server's requests ([`Spoken`]).
-pub(crate) fn refusal(e: &anyhow::Error, named: &str) -> Value {
-    refusal::document(e, &Spoken { named })
 }
 
 tokio::task_local! {
@@ -173,13 +164,17 @@ pub(crate) struct Called {
 /// the same call again is its arguments as sent with the account alone
 /// changed (`scope.account` for `search`, inside the object that holds
 /// the request where it came in one).
-pub(crate) struct Spoken<'a> {
-    pub(crate) named: &'a str,
+pub(crate) struct Spoken;
+
+/// Whether the call being served is `search`, whose account is inside its
+/// request's scope.
+fn searching() -> bool {
+    CALLED.try_with(|c| c.tool == "search").unwrap_or(false)
 }
 
-impl refusal::Surface for Spoken<'_> {
+impl refusal::Surface for Spoken {
     fn words(&self, e: &anyhow::Error) -> String {
-        failure_words(e, self.named)
+        failure_words(e)
     }
 
     fn repeats_from_its_start(&self) -> bool {
@@ -609,40 +604,22 @@ pub(crate) fn told<T: serde::Serialize>(document: &T) -> Told {
     ]))
 }
 
-/// A refusal the search crate made (C11), in the one shape: `error`,
-/// `kind`, a language refusal's `readings`, payload, and `offers`, each
-/// saying in the request's words what it is.
-pub(crate) fn refused(e: impl Into<SearchError>) -> CallToolResult {
-    refusing(refusal::of_search(&e.into(), &Spoken { named: "account" }))
+/// An argument of the search language that is no query it can read, as
+/// its own refusal of a tree.
+pub(crate) fn unread(message: impl Into<String>) -> SearchError {
+    SearchError::Language(LanguageError {
+        kind: acquisition_search::ErrorKind::Tree,
+        message: message.into(),
+        span: None,
+        readings: Vec::new(),
+    })
 }
 
 /// A refusal's document as a tool's result, marked an error: the text
 /// block alone, as an answer's is ([`told`]).
-pub(crate) fn refusing(doc: Value) -> CallToolResult {
+fn refusing(doc: Value) -> CallToolResult {
     CallToolResult::error(vec![rmcp::model::ContentBlock::text(doc.to_string())])
 }
-
-/// A pricing verb's answer as a tool's result: the document the CLI's
-/// `--json` prints, or its failure document, `{"error": …}`, in a result
-/// marked an error, in this server's words.
-pub(crate) fn priced<T: serde::Serialize>(answer: Result<T>) -> Told {
-    match answer {
-        Ok(document) => told(&document),
-        Err(e) => Ok(refusing(refusal(&e, "account"))),
-    }
-}
-
-/// A pricing tool's `realm`, read as the CLI's `--realm` is; a word that
-/// is no realm is refused as any argument the tool does not take.
-pub(crate) fn price_realm(realm: Option<&str>) -> std::result::Result<Option<Realm>, Refused> {
-    crate::params::realm_param(realm).map_err(|e| Box::new(refusing(refusal(&e, "account"))))
-}
-
-/// A refusal a tool's helper hands back for the tool to return as its
-/// result ([`refusing`]), boxed: `CallToolResult` carries JSON values,
-/// which `preserve_order` makes the size of an insertion-ordered map,
-/// too large to pass by value in every helper's `Err`.
-pub(crate) type Refused = Box<CallToolResult>;
 
 #[cfg(test)]
 mod tests {
@@ -704,7 +681,7 @@ mod tests {
             tool: "tabs".into(),
             arguments: json!({ "league": "Standard" }).as_object().unwrap().clone(),
         };
-        let surface = Spoken { named: "account" };
+        let surface = Spoken;
         CALLED.sync_scope(called, || {
             for fault in remedy_rows() {
                 let kinds = remedy(&fault);
@@ -765,7 +742,7 @@ mod tests {
                 revision: 3,
                 detail: "newer".into(),
             },
-            &Spoken { named: "account" },
+            &Spoken,
         );
         assert!(
             words.contains("`replace: true` with `if_revision: 3`"),
