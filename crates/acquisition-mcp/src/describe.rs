@@ -1,8 +1,6 @@
 //! The server's own sections of `describe`'s index: the daemon's and
 //! the store's tools, and pricing's, listed beside the search crate's
 //! entries.
-//!
-//! Rulings: `decisions/frontends.md`; the cross-cutting ones are `AGENTS.md`'s.
 
 /// What the job tools answer, read once by name (`describe` with names
 /// `["daemon"]`): words the tools' own texts would otherwise carry. The

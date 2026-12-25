@@ -1,8 +1,6 @@
 //! The job verbs' text: submitting a job and waiting on it, its progress
 //! lines, its report and outcome, and the jobs table, live and persisted
 //! (C45).
-//!
-//! Rulings: `decisions/frontends.md`; the cross-cutting ones are `AGENTS.md`'s.
 
 use std::io::{IsTerminal as _, Write as _};
 use std::time::{Duration, Instant};

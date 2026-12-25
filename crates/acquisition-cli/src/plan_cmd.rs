@@ -15,8 +15,6 @@
 //! a fresh compile and a reviewed file (`--plan=FILE`) — the text is a
 //! function of the envelope, which itself never changes for presentation.
 //!
-//! Rulings: `decisions/frontends.md`; the cross-cutting ones are `AGENTS.md`'s.
-//!
 //! # Rulings held here
 //!
 //! - **C53** (three levels of output): text groups actions by kind and by

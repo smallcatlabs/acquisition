@@ -1,8 +1,6 @@
 //! Every tool's arguments as the server reads them: one struct per tool,
 //! whose doc comments are the schema `tools/list` shows, read through
 //! [`Args`] so an argument a tool does not take is refused.
-//!
-//! Rulings: `decisions/frontends.md`; the cross-cutting ones are `AGENTS.md`'s.
 
 use acquisition_protocol::realm::Realm;
 use acquisition_verbs::refusal::Arguments;

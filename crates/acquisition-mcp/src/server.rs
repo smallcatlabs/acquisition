@@ -1,8 +1,6 @@
 //! The server: [`AcqMcp`], its openers, the tool table `tools/list`
 //! shows and `MCP-REFERENCE.md` is generated from, and the handler that
 //! serves each call and gives the `initialize` instructions.
-//!
-//! Rulings: `decisions/frontends.md`; the cross-cutting ones are `AGENTS.md`'s.
 
 use acquisition_plan::PolicyWrite;
 use acquisition_plan::pricing::Expect;

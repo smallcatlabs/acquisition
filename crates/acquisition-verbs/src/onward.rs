@@ -7,8 +7,6 @@
 //!
 //! An answer that leaves rows out offers itself again with every row
 //! ([`Way::Whole`]), beside its counts.
-//!
-//! Rulings: `decisions/frontends.md`.
 
 use acquisition_plan::listing::{GameText, ListView, ListingReport, Relation, ShowView};
 use acquisition_plan::price::{PriceTarget, PriceWrite};

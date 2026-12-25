@@ -3,8 +3,6 @@
 //! `--json` failure document, a usage refusal — and the printed commands
 //! those name, quoted for the shell (C156) and rebuilt from the command
 //! line as parsed.
-//!
-//! Rulings: `decisions/frontends.md`; the cross-cutting ones are `AGENTS.md`'s.
 
 use crate::printed::Printed as _;
 

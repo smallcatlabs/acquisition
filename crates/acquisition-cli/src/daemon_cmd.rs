@@ -1,6 +1,4 @@
 //! `daemon status`'s text and the rails', the daemon log's path, and the remedy for a daemon of another build.
-//!
-//! Rulings: `decisions/frontends.md`; the cross-cutting ones are `AGENTS.md`'s.
 
 use acquisition_client::client::Client;
 use acquisition_protocol::protocol::{Request, Response};

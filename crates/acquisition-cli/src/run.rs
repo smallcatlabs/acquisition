@@ -2,8 +2,6 @@
 //! connections it takes, and the one match from a parsed command to the
 //! verb that answers it. A verb with a module of its own (`*_cmd.rs`)
 //! is called from here; the rest are answered inline.
-//!
-//! Rulings: `decisions/frontends.md`; the cross-cutting ones are `AGENTS.md`'s.
 
 use acquisition_client::client::{Client, DaemonError, Observed, Stopped, unconfirmed_exit};
 use acquisition_protocol::job::Outcome;

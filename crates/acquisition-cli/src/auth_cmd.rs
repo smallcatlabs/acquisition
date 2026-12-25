@@ -1,7 +1,5 @@
 //! `auth`: the login flow and `auth status`'s text; and `accounts
 //! forget`, a login's undoing.
-//!
-//! Rulings: `decisions/frontends.md`; the cross-cutting ones are `AGENTS.md`'s.
 
 use std::io::Write as _;
 use std::time::Duration;

@@ -3,8 +3,6 @@
 //! with this server's requests in its offers ([`Spoken`]), the call
 //! being served ([`CALLED`]), and the JSON-RPC errors for a call the
 //! server could not serve.
-//!
-//! Rulings: `decisions/frontends.md`; the cross-cutting ones are `AGENTS.md`'s.
 
 use acquisition_client::client::ConnectError;
 use acquisition_plan::pricing::Expect;

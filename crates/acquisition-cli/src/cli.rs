@@ -1,8 +1,6 @@
 //! The command tree: every verb, flag and help string `acq` takes, as
 //! clap parses them; `CLI-REFERENCE.md` is generated from it. Parsing
 //! only: `run.rs` dispatches what this parses.
-//!
-//! Rulings: `decisions/frontends.md`; the cross-cutting ones are `AGENTS.md`'s.
 
 use acquisition_protocol::protocol::ListState;
 use acquisition_protocol::realm::Realm;
