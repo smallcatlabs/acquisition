@@ -13,7 +13,7 @@ use acquisition_protocol::protocol::ListState;
 use acquisition_protocol::realm::Realm;
 use acquisition_verbs::jobs::{job_info, result_live};
 use acquisition_verbs::onward::{self, Offered};
-use acquisition_verbs::words::times_said;
+use acquisition_verbs::words::{children_line, times_said};
 use acquisition_verbs::{
     At, Fault, Job, JobCounts, JobResult, Jobs, Listed, PersistedJobs, Progress,
 };
@@ -82,41 +82,30 @@ pub(crate) fn persisted_queue_text(
     })
 }
 
-/// `status <id>` with no daemon: the row as recorded, in `jobs`' absent
-/// shape — `running: false` beside what the ledger holds, and `next`.
-pub(crate) fn print_persisted_job(id: u64, job: &Job, json: bool) -> Result<()> {
+/// `status <id>`: the job's row, a parent's children and its times; with no
+/// daemon, the row as the ledger on disk records it (C45).
+pub(crate) fn print_job(id: u64, answer: &Job, json: bool) -> Result<()> {
     if json {
-        return print_json(job);
+        return print_json(answer);
     }
-    let Job::Absent { persisted, .. } = job else {
-        return Ok(());
+    let (job, children) = match answer {
+        Job::Live { job, children } => (job.clone(), children.as_ref()),
+        Job::Absent { persisted, .. } => {
+            println!(
+                "daemon is not running; job {id} as the ledger on disk records it, written {}",
+                acquisition_store::age::ago(acquisition_store::now(), Some(persisted.updated_at)),
+            );
+            (job_info(persisted)?, None)
+        }
     };
-    println!(
-        "daemon is not running; job {id} as the ledger on disk records it, written {}",
-        acquisition_store::age::ago(acquisition_store::now(), Some(persisted.updated_at)),
-    );
-    let job = job_info(persisted)?;
-    print_table(std::slice::from_ref(&job));
+    print!("{}", table_text(std::slice::from_ref(&job)));
+    if let Some(children) = children {
+        println!("{}", children_line(&id.to_string(), children));
+    }
     if let Some(words) = times_said(&job.times) {
         println!("job {id}: {words}");
     }
     Ok(())
-}
-
-/// C3 and C4: submit a job as this process, naming `account`, the one
-/// [`crate::run::connect_as`] chose before the daemon was reached (C51).
-pub(crate) async fn submit(
-    cx: &Ctx,
-    client: &mut Client,
-    account: Option<&str>,
-    kind: String,
-    params: serde_json::Value,
-    priority: u8,
-) -> Result<u64> {
-    Ok(
-        acquisition_verbs::jobs::submit(&cx.frontend, client, &kind, params, priority, account)
-            .await?,
-    )
 }
 
 /// `jobs --watch`: the subscriber's sequence under C85, as the reference
@@ -318,42 +307,7 @@ pub(crate) async fn print_result(
     json: bool,
     waited: bool,
 ) -> Result<()> {
-    print_job_result(frontend, &result_live(client, id).await?, json, waited)
-}
-
-/// `acq result` with no daemon (C45): the ledger's finished job, printed
-/// as a daemon's answer is ([`print_result`]).
-pub(crate) fn print_result_on_disk(
-    frontend: &acquisition_verbs::Frontend,
-    id: u64,
-    json: bool,
-) -> Result<()> {
-    print_job_result(frontend, &frontend.result_on_disk(id)?, json, false)
-}
-
-/// A finished job's result, whoever read it. An apply's success, its
-/// kind read with its outcome, prints its report: the line, its skipped
-/// rows; its times in words on stderr unless `waited` (its last
-/// progress line said them). Any other outcome prints through the one
-/// renderer, as does an apply's success whose kind went with a daemon's
-/// restart, which prints its payload.
-fn print_job_result(
-    frontend: &acquisition_verbs::Frontend,
-    result: &JobResult,
-    json: bool,
-    waited: bool,
-) -> Result<()> {
-    if json
-        || !matches!(result.outcome, Outcome::Success { .. })
-        || result.kind.as_deref() != Some("apply")
-    {
-        return print_outcome(frontend, result, json, waited);
-    }
-    print!("{}", report(result));
-    if !waited && let Some(words) = times_said(&result.times) {
-        eprintln!("job {}: {words}", result.job_id);
-    }
-    Ok(())
+    print_outcome(frontend, &result_live(client, id).await?, json, waited)
 }
 
 /// A terminal job's document on stdout, and the exit its outcome gives.
@@ -389,20 +343,12 @@ pub(crate) fn print_outcome(
     }
     let times = times_said(&result.times).filter(|_| !waited);
     match &result.outcome {
-        Outcome::Success { payload } => {
-            println!("{}", serde_json::to_string_pretty(payload)?);
-            if let Some(words) = times {
-                eprintln!("job {}: {words}", result.job_id);
-            }
-            Ok(())
+        // an apply's success is its report, unless its kind went with a
+        // daemon's restart
+        Outcome::Success { payload } if result.kind.as_deref() != Some("apply") => {
+            println!("{}", serde_json::to_string_pretty(payload)?)
         }
-        Outcome::Skipped { .. } => {
-            print!("{}", report(result));
-            if let Some(words) = times {
-                eprintln!("job {}: {words}", result.job_id);
-            }
-            Ok(())
-        }
+        Outcome::Success { .. } | Outcome::Skipped { .. } => print!("{}", report(result)),
         Outcome::Failure { .. } | Outcome::Cancelled => {
             let mut text = report(result);
             text.push_str(&way_on_line(result));
@@ -412,6 +358,10 @@ pub(crate) fn print_outcome(
             bail!("{}", text.trim_end())
         }
     }
+    if let Some(words) = times {
+        eprintln!("job {}: {words}", result.job_id);
+    }
+    Ok(())
 }
 
 /// A finished job's report as this terminal prints it
@@ -479,23 +429,18 @@ pub(crate) fn jobs_text(listed: &Listed, every: Option<&str>) -> String {
     out
 }
 
-pub(crate) fn print_table(jobs: &[JobInfo]) {
-    print!("{}", table_text(jobs));
-}
-
 fn table_text(jobs: &[JobInfo]) -> String {
-    if jobs.is_empty() {
-        return "no jobs\n".to_string();
-    }
     rows_text(jobs) + &summary_text(&JobCounts::of(jobs), Counted::Selected)
 }
 
 fn rows_text(jobs: &[JobInfo]) -> String {
     // Widths from the data: a route label or an account name must never
     // push the columns out of line or be cut.
-    let rows: Vec<[String; 10]> = jobs
-        .iter()
-        .map(|job| {
+    let heads = [
+        "id", "parent", "kind", "target", "state", "prio", "account", "by", "when", "eta",
+    ];
+    let rows: Vec<[String; 10]> = std::iter::once(heads.map(String::from))
+        .chain(jobs.iter().map(|job| {
             [
                 job.id.to_string(),
                 job.parent.map(|p| p.to_string()).unwrap_or_default(),
@@ -514,53 +459,24 @@ fn rows_text(jobs: &[JobInfo]) -> String {
                     .map(|s| format!("~{s}s"))
                     .unwrap_or_default(),
             ]
-        })
+        }))
         .collect();
-    let heads = [
-        "id", "parent", "kind", "target", "state", "prio", "account", "by", "when", "eta",
-    ];
-    let mut w = [0usize; 10];
-    for (i, h) in heads.iter().enumerate() {
-        w[i] = h.len();
-    }
-    for r in &rows {
-        for (i, cell) in r.iter().enumerate() {
-            w[i] = w[i].max(cell.chars().count());
-        }
-    }
-    let line = |cells: [&str; 10]| {
-        format!(
-            "{:>w0$}  {:>w1$}  {:<w2$}  {:<w3$}  {:<w4$}  {:>w5$}  {:<w6$}  {:<w7$}  {:<w8$}  {}",
-            cells[0],
-            cells[1],
-            cells[2],
-            cells[3],
-            cells[4],
-            cells[5],
-            cells[6],
-            cells[7],
-            cells[8],
-            cells[9],
-            w0 = w[0],
-            w1 = w[1],
-            w2 = w[2],
-            w3 = w[3],
-            w4 = w[4],
-            w5 = w[5],
-            w6 = w[6],
-            w7 = w[7],
-            w8 = w[8],
-        )
-    };
-    let mut out = format!("{}\n", line(heads).trim_end());
-    for r in &rows {
-        out.push_str(&format!(
-            "{}\n",
-            line([
-                &r[0], &r[1], &r[2], &r[3], &r[4], &r[5], &r[6], &r[7], &r[8], &r[9]
-            ])
-            .trim_end()
-        ));
+    let widths: [usize; 10] =
+        std::array::from_fn(|i| rows.iter().map(|r| r[i].chars().count()).max().unwrap_or(0));
+    let mut out = String::new();
+    for row in &rows {
+        let cells: Vec<String> = row
+            .iter()
+            .zip(widths)
+            .enumerate()
+            .map(|(i, (cell, w))| match i {
+                // the ids and the priority
+                0 | 1 | 5 => format!("{cell:>w$}"),
+                _ => format!("{cell:<w$}"),
+            })
+            .collect();
+        out.push_str(cells.join("  ").trim_end());
+        out.push('\n');
     }
     out
 }

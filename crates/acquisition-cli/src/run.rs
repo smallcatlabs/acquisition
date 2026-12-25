@@ -9,10 +9,10 @@ use acquisition_client::client::{Client, DaemonError, Observed, Stopped, unconfi
 use acquisition_protocol::job::Outcome;
 use acquisition_protocol::protocol::{ErrorKind, KeyringOutcome, Request, Response};
 use acquisition_protocol::realm::Realm;
-use acquisition_verbs::jobs::result_live;
+use acquisition_verbs::jobs::{job_account, result_live, session_account, submit};
 use acquisition_verbs::onward::{self, Offered, Offers};
 use acquisition_verbs::refusal::Way;
-use acquisition_verbs::{Account, Asks, DaemonReport, Fault, Frontend, Job, Jobs};
+use acquisition_verbs::{Account, Asks, DaemonReport, Fault, Frontend, Jobs};
 use anyhow::{Result, bail};
 use serde_json::json;
 
@@ -23,8 +23,8 @@ use crate::cli::{
 };
 use crate::daemon_cmd::daemon_text;
 use crate::jobs_cmd::{
-    block_on_job, block_on_job_at, jobs_text, offered_jobs, persisted_queue_text, print_outcome,
-    print_persisted_job, print_result, print_table, submit, wait_for_job, watch_jobs,
+    block_on_job, block_on_job_at, jobs_text, offered_jobs, persisted_queue_text, print_job,
+    print_outcome, print_result, wait_for_job, watch_jobs,
 };
 use crate::note_spawn;
 use crate::terminal::{AlreadyReported, Terminal, print_json};
@@ -32,7 +32,6 @@ use crate::{
     dash, diagnose_cmd, leagues_cmd, plan_cmd, price_cmd, reference_cmd, saved_cmd, search_cmd,
     shop_cmd, store_cmd,
 };
-use acquisition_verbs::words::{children_line, times_said};
 
 /// Who this process is and which account its flags select (C46: the
 /// layer's values in place of process statics; C121). Built once in
@@ -62,13 +61,21 @@ pub(crate) async fn connect(cx: &Ctx) -> Result<Client> {
     Ok(client)
 }
 
-/// A job verb's connect (C51): the account the job names, picked at the
-/// frontend's door before any daemon is reached, so an account that
-/// cannot be picked is refused with no daemon spawned for it (C3), then
-/// [`connect`].
-pub(crate) async fn connect_as(cx: &Ctx, kind: &str) -> Result<(Client, Option<String>)> {
-    let account = acquisition_verbs::jobs::job_account(&cx.frontend, kind, cx.account.as_deref())?;
-    Ok((connect(cx).await?, account))
+/// A job submitted as this process (C3, C4) with nothing settled first but
+/// its account (C51): the one the job names is picked at the frontend's
+/// door before any daemon is reached, so an account that cannot be picked
+/// is refused with no daemon spawned for it.
+async fn sent(
+    cx: &Ctx,
+    kind: &str,
+    params: serde_json::Value,
+    priority: u8,
+) -> Result<(Client, u64)> {
+    let account = job_account(&cx.frontend, kind, cx.account.as_deref())?;
+    let mut client = connect(cx).await?;
+    let account = account.as_deref();
+    let id = submit(&cx.frontend, &mut client, kind, params, priority, account).await?;
+    Ok((client, id))
 }
 
 /// A job on one place sent by hand, and its result with the place beside
@@ -82,24 +89,10 @@ async fn by_hand(
     params: serde_json::Value,
     json: bool,
 ) -> Result<()> {
-    let id = account.id()?.to_string();
+    let id = account.id()?;
     let mut client = connect(cx).await?;
-    let job = submit(cx, &mut client, Some(&id), kind.into(), params, 0).await?;
+    let job = submit(&cx.frontend, &mut client, kind, params, 0, Some(id)).await?;
     block_on_job_at(&cx.frontend, &mut client, job, realm, league, json).await
-}
-
-/// C210 (an account is its id on the socket): the account `auth check`
-/// names to the daemon: the id of the one `--account` picks at the door,
-/// or none where none is typed, which the daemon reads as it reads a
-/// job's.
-fn session_account(cx: &Ctx) -> Result<Option<String>> {
-    let Some(selector) = cx.account.as_deref() else {
-        return Ok(None);
-    };
-    Ok(Some(acquisition_verbs::jobs::session_account(
-        &cx.frontend,
-        Some(selector),
-    )?))
 }
 
 /// A logout's connect. The account is picked at the door as `accounts
@@ -162,8 +155,12 @@ pub(crate) async fn run(cli: Cli) -> Result<()> {
             }
             Some(AuthCmd::Check) => {
                 // C210: a named account goes to the daemon as its id,
-                // picked at the door before a daemon is reached
-                let account = session_account(cx)?;
+                // picked at the door before a daemon is reached; none
+                // named is the daemon's to read, as a job's is
+                let account = match cx.account.as_deref() {
+                    None => None,
+                    named => Some(session_account(&cx.frontend, named)?),
+                };
                 let mut client = connect(cx).await?;
                 match client.request(&Request::AuthCheck { account }).await? {
                     Response::Error { kind, message } => {
@@ -227,16 +224,7 @@ pub(crate) async fn run(cli: Cli) -> Result<()> {
             }
         },
         Cmd::Profile => {
-            let (mut client, account) = connect_as(cx, "profile").await?;
-            let id = submit(
-                cx,
-                &mut client,
-                account.as_deref(),
-                "profile".into(),
-                json!({}),
-                0,
-            )
-            .await?;
+            let (mut client, id) = sent(cx, "profile", json!({}), 0).await?;
             block_on_job(&cx.frontend, &mut client, id, cli.json).await
         }
         Cmd::Characters { realm } => {
@@ -248,7 +236,7 @@ pub(crate) async fn run(cli: Cli) -> Result<()> {
         Cmd::Character { name, realm } => {
             let account = cx.account()?;
             let realm = account.realm(realm, Some(&name))?;
-            let params = character_params(realm, &name);
+            let params = json!({ "realm": realm, "name": name });
             by_hand(cx, &account, "character", (realm, None), params, cli.json).await
         }
         Cmd::Leagues {
@@ -256,16 +244,7 @@ pub(crate) async fn run(cli: Cli) -> Result<()> {
             expand,
         } => leagues_cmd::stored(cx, expand, cli.json),
         Cmd::Leagues { stored: false, .. } => {
-            let (mut client, account) = connect_as(cx, "leagues").await?;
-            let id = submit(
-                cx,
-                &mut client,
-                account.as_deref(),
-                "leagues".into(),
-                json!({}),
-                0,
-            )
-            .await?;
+            let (mut client, id) = sent(cx, "leagues", json!({}), 0).await?;
             if cli.json {
                 return block_on_job(&cx.frontend, &mut client, id, true).await;
             }
@@ -435,8 +414,7 @@ pub(crate) async fn run(cli: Cli) -> Result<()> {
             detach,
         } => {
             let params: serde_json::Value = serde_json::from_str(&params)?;
-            let (mut client, account) = connect_as(cx, &kind).await?;
-            let id = submit(cx, &mut client, account.as_deref(), kind, params, priority).await?;
+            let (mut client, id) = sent(cx, &kind, params, priority).await?;
             if detach {
                 let sent = Offered::with(
                     json!({ "job_id": id }),
@@ -510,29 +488,13 @@ pub(crate) async fn run(cli: Cli) -> Result<()> {
             }
             Ok(())
         }
-        Cmd::Status { id } => {
-            let answer = cx.frontend.job(id).await?;
-            let Job::Live { job, children } = &answer else {
-                return print_persisted_job(id, &answer, cli.json);
-            };
-            if cli.json {
-                println!("{}", serde_json::to_string_pretty(&answer)?);
-            } else {
-                print_table(std::slice::from_ref(job));
-                if let Some(children) = children {
-                    println!("{}", children_line(&id.to_string(), children));
-                }
-                if let Some(words) = times_said(&job.times) {
-                    println!("job {id}: {words}");
-                }
-            }
-            Ok(())
-        }
+        Cmd::Status { id } => print_job(id, &cx.frontend.job(id).await?, cli.json),
         Cmd::Result { id, wait } => {
             let Some(mut client) = cx.frontend.observe().await? else {
                 // C45: a terminal job's outcome is final, so the ledger's
                 // prints exactly as a daemon would answer it.
-                return crate::jobs_cmd::print_result_on_disk(&cx.frontend, id, cli.json);
+                let result = cx.frontend.result_on_disk(id)?;
+                return print_outcome(&cx.frontend, &result, cli.json, false);
             };
             // Only a job still in the queue is waited for: a previous
             // lifetime's result is served from retention (C45) and has no
@@ -751,9 +713,4 @@ pub(crate) async fn run(cli: Cli) -> Result<()> {
             }
         },
     }
-}
-
-/// The `character` job's params, as `acq character` submits them.
-pub(crate) fn character_params(realm: Realm, name: &str) -> serde_json::Value {
-    json!({ "realm": realm, "name": name })
 }
