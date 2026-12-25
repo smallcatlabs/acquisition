@@ -75,7 +75,7 @@ const NEVER_FETCHED_PLACES_SPAN: &str = "counted over the places asked and their
 
 /// The never fetched, said by type: ` never fetched: MapStash 2489 of
 /// 2582, …`, the largest named and the rest counted.
-fn never_fetched_text(by_type: &[crate::tabs::TabType], places: bool) -> String {
+fn never_fetched_text(by_type: &[acquisition_store::coverage::TabType], places: bool) -> String {
     if by_type.is_empty() {
         return " never fetched".to_string();
     }

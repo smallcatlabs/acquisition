@@ -8,31 +8,22 @@
 //!
 //! One maker for both surfaces: `acq tabs` prints its text from this
 //! document and `--json` prints it, and the MCP's `tabs` returns it, so
-//! the JSON never lists whole where the text counts first (listed whole,
-//! the MCP's answer for the owner's Standard reached 745,672 bytes and
-//! was cut to its head). The rows are the store's own (`TabRow`), whole;
-//! what is left out is the request's `expand`, as a table's rest is its
-//! limit. The number listed is the store's
-//! (`acquisition_store::bound::LISTED`), not this file's.
+//! the JSON never lists whole where the text counts first. The rows are
+//! the store's own (`TabRow`), whole, and the number listed is the store's
+//! (`acquisition_store::bound::LISTED`).
 //!
-//! The counter by type ([`by_type`]) is also a search's: its scope names
-//! the never fetched by the same types, so the two say one thing (C118).
-//! It is the store's (`acquisition_store::coverage`, C162), beside the
-//! coverage it counts for.
+//! The counter by type ([`by_type`]) is the store's, beside the coverage
+//! it counts for (C162), and a search's scope names the never fetched by
+//! it too, so the two say one thing (C118).
 //!
-//! A [`Selection`] narrows `rows` to one type, to the never fetched, or
-//! both: the never fetched by name (without it a reader met "0 matches"
-//! on a unique, and no way to say which unique-stash pages a refresh
-//! should read). The counts stay the league's, so a reader sees the
-//! selection against the whole; `selected` counts the rows it holds, and
-//! the same listing rule cuts them (a never-fetched tab has no items, so
-//! the ten are by id).
+//! A [`Selection`] narrows `rows`, so a reader learns which tabs a refresh
+//! should read; the counts stay the league's, so the selection is seen
+//! against the whole. The same listing rule cuts it (a never-fetched tab
+//! has no items, so the ten are by id).
 
 use acquisition_store::TabRow;
 use acquisition_store::bound::bounded;
-// C162: the counter by type is the store's, under the path it had here
-use acquisition_store::coverage::FetchSpan;
-pub use acquisition_store::coverage::{TabType, by_type};
+use acquisition_store::coverage::{FetchSpan, TabType, by_type};
 use serde::Serialize;
 
 /// A league's tabs, counted and then listed.
