@@ -423,13 +423,8 @@ pub fn held_to_fresh<C: std::borrow::Borrow<Corpus>>(
     let again = |s: &Store, which: &str, workers: Option<usize>| {
         let mut split = acquisition_search::corpus::Split::default();
         let realm = Some(&held.realm);
-        let again = match workers {
-            Some(workers) => {
-                Corpus::load_split_with(s, intent, realm, held.membership, workers, &mut split)
-            }
-            None => Corpus::load_split(s, intent, realm, held.membership, &mut split),
-        }
-        .unwrap();
+        let again =
+            Corpus::load_split(s, intent, realm, held.membership, workers, &mut split).unwrap();
         if let Some(unlike) = reference.unlike(&again) {
             panic!("a {which} load is not the reference's ({split:?}): {unlike}");
         }

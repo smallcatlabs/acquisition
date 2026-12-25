@@ -34,6 +34,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::{self, BufRead, Write};
 use std::time::{Duration, Instant};
 
+use acquisition_search::corpus::facts_of;
 use acquisition_search::show::translated;
 use acquisition_search::{Facts, Item, Line, derive};
 use acquisition_store::{RealmScope, Store};
@@ -262,23 +263,9 @@ fn from_store(path: &str) -> Result<Value, Box<dyn std::error::Error>> {
     let mut leagues: BTreeMap<String, Census> = BTreeMap::new();
     store.read_corpus(RealmScope::One("pc"), |_, items| {
         for row in items {
-            let row = row?;
-            let facts = Facts {
-                id: row.id,
-                realm: row.realm,
-                league: row.league,
-                location_kind: row.location_kind,
-                location_id: row.location_id,
-                container: row.container,
-                socketed_in: row.socketed_in,
-                first_seen: row.first_seen,
-                first_seen_age: None,
-                last_seen: row.last_seen,
-                last_seen_age: None,
-                removed_at: row.removed_at,
-                removed_at_age: None,
-            };
-            let item = derive(facts, &row.body);
+            let mut row = row?;
+            let body = std::mem::take(&mut row.body);
+            let item = derive(facts_of(row), &body);
             let league = item.facts.league.clone().unwrap_or_else(|| "(none)".into());
             leagues.entry(league).or_default().add(&item);
             all.add(&item);

@@ -61,16 +61,12 @@ use serde::Serialize;
 use crate::answer::{QueryInput, QueryOut};
 use crate::bind::{Bound, Query};
 use crate::class::Classed;
-use crate::corpus::{
-    Basis, Place, Table, category_tables, class_table, currency_table, facts_of, moved, reread,
-    still_at,
-};
+use crate::corpus::{Basis, Place, Table, kept_of, reread, still_at, tables};
 use crate::corpus::{BodyRef, ItemRef, Lone};
 use crate::derive::{Facts, Item, Line, derive};
 use crate::error::SearchError;
 use crate::eval::number_json;
 use crate::eval::{self, Evidence, Outcome, Truth};
-use crate::kept::Kept;
 use crate::price::{self, Priced};
 
 fn without_lines<S: serde::Serializer>(item: &Item, to: S) -> Result<S::Ok, S::Error> {
@@ -536,7 +532,7 @@ fn shown(
     body: bool,
     against: Option<&QueryInput>,
 ) -> Result<Shown, SearchError> {
-    reread(|| read_one(store, intent, id, body, against)?.ok_or_else(moved))
+    reread(|| read_one(store, intent, id, body, against))
         .map(|shown| shown.aged(acquisition_store::now()))
 }
 
@@ -555,25 +551,16 @@ impl Shown {
     }
 }
 
-/// One read of the item, or nothing where the facts or the intent moved
-/// before its price was joined (`corpus.rs`).
+/// One read of the item, or [`moved`](crate::corpus::moved) where the
+/// facts or the intent moved before its price was joined.
 fn read_one(
     store: &Store,
     intent: &Annotations,
     id: &str,
     body: bool,
     against: Option<&QueryInput>,
-) -> Result<Option<Shown>, SearchError> {
-    let table = class_table()?;
-    let categories = category_tables()?;
-    currency_table()?;
-    if against.is_some() {
-        // a query may ask a total, the percentile or a property field: checked as a corpus
-        // checks them before it is asked anything
-        crate::corpus::totals_table()?;
-        crate::corpus::defence_table()?;
-        crate::corpus::property_table()?;
-    }
+) -> Result<Shown, SearchError> {
+    let (classes, categories) = tables()?;
     let intent_revision = price::intent_revision(intent)?;
     let read = store.read_corpus_item(id).map_err(SearchError::store)?;
     let basis = Basis::of(store, &read.account_uuid, read.revision, intent_revision);
@@ -586,21 +573,11 @@ fn read_one(
         Err(missed) => return Err(not_shown(missed, &basis.account, id)),
     };
     let stored = std::mem::take(&mut row.body);
-    let (note, note_unread) = (row.note.take(), row.note_unread);
-    let facts = facts_of(row);
-    let leagues = price::leagues_of_one(store, &facts.realm, facts.league.as_deref())?;
-    let item = derive(facts, &stored);
-    let class = table.classify(&item);
-    let category = categories.of(&item, &class);
     // the item held as a corpus holds each of its items, priced as a
     // corpus prices each of them (`price.rs`)
-    let kept = Kept {
-        item,
-        class,
-        category,
-        note,
-        note_unread,
-    };
+    let kept = kept_of(row, &stored, classes, categories, &mut None);
+    let facts = &kept.item.facts;
+    let leagues = price::leagues_of_one(store, &facts.realm, facts.league.as_deref())?;
     let (table, location) = Table::around(location, parent);
     let unpriced = Lone::of(kept, table, location, price::Joined::uncovered());
     let joined = {
@@ -621,9 +598,7 @@ fn read_one(
             item.asked(),
         )?
     };
-    if !still_at(store, intent, &basis)? {
-        return Ok(None);
-    }
+    still_at(store, intent, &basis)?;
     let lone = unpriced.priced(joined);
     let held = lone.item();
     // the query read in the item's realm, its scope: a site search whose
@@ -649,7 +624,7 @@ fn read_one(
         lines,
         number_fields,
     } = ShownItem::of(held, categories);
-    Ok(Some(Shown {
+    Ok(Shown {
         basis,
         place,
         item,
@@ -661,7 +636,7 @@ fn read_one(
         against,
         body: body.then_some(stored),
         snapshot_at_age: None,
-    }))
+    })
 }
 
 /// Why the read of `id` gave no item to show.

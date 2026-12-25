@@ -27,7 +27,8 @@ use serde_json::{Value, json};
 fn split(s: &Store, intent: &Annotations) -> Split {
     let mut split = Split::default();
     let realm = Realm::parse("pc").unwrap();
-    let corpus = Corpus::load_split(s, intent, Some(&realm), Membership::Live, &mut split).unwrap();
+    let corpus =
+        Corpus::load_split(s, intent, Some(&realm), Membership::Live, None, &mut split).unwrap();
     let reference = Corpus::derived_fresh(s, intent, Some(&realm), Membership::Live).unwrap();
     assert!(corpus == reference, "the load is not the reference's");
     split

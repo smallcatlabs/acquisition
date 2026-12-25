@@ -294,7 +294,7 @@ const HELD_PER_WORKER: usize = 2;
 /// once, [`MOST_WORKERS`] and the places, one where the machine's count
 /// cannot be read, and none where nothing is asked. Every load takes
 /// this but one a test or the measurement gives its own count
-/// (`Corpus::load_split_with`).
+/// (`Corpus::load_split`).
 pub(crate) fn workers_for(places: usize) -> usize {
     std::thread::available_parallelism()
         .map_or(1, std::num::NonZeroUsize::get)

@@ -1,30 +1,18 @@
 //! Where an ask's time goes, since this machine has no profiler: over a
-//! world `tools/ask-times.py` wrote, the mock account found as
-//! `landed-tab.rs` finds it, its facts opened read-only (C124, the
-//! read-only door: nothing migrates here, so a world an earlier build
-//! wrote is migrated first, by `acq store status` under the mock), the pc
-//! corpus loaded and the empty query answered at a limit of 10, as `acq
-//! --json search --realm pc --limit 10` answers it. Printed as one JSON
-//! object of milliseconds in buckets that share no time
-//! (`acquisition_search::corpus::Split`, the load's own, then the
-//! evaluation and the serialization), the whole from the account's
-//! lookup to the answer's text, and the whole less their sum; then how
-//! many item rows the store handed the load and how many locations it
-//! derived, both nothing where an earlier run kept every location
-//! (`acquisition_search::kept`), and how many locations it asked of the
-//! kept file: the first run over a world derives and
-//! keeps, and the next reads what it kept; and the most workers the
-//! kept bytes were decoded on. A count after the directory is the
-//! workers the load is given (`Corpus::load_split_with`), where it is
-//! otherwise given what every load is. The
-//! account's intent is opened through the same read-only door the facts
-//! are (`Annotations::open_read_only_for`), so the rows the CLI's ask
-//! would price by are the ones priced here, and whatever stands at its
-//! path that the door refuses — a directory, a file it cannot read — is
-//! that refusal; only where nothing is at the path is the ask made with
-//! an empty intent in memory, as an account with none answers. A guide to where to cut, never a bar:
-//! `tools/ask-times.py` times an ask whole.
-//! Never in the gate; run alone on the machine (C185).
+//! world `tools/ask-times.py` wrote, the mock account's pc corpus is
+//! loaded and the empty query answered at a limit of 10, as `acq --json
+//! search --realm pc --limit 10` answers it. Printed as one JSON object:
+//! the milliseconds of each bucket of the load
+//! (`acquisition_search::corpus::Split`), of the evaluation and of the
+//! serialization, the whole and what no bucket holds of it, then the
+//! split's counts. A count after the directory is the workers the load
+//! decodes on. Run it twice: the first run over a world derives and
+//! keeps, and the next reads what it kept. A world an earlier build wrote
+//! is migrated first, by `acq store status` under the mock (C124, the
+//! read-only door migrates nothing).
+//!
+//! A guide to where to cut, never a bar: `tools/ask-times.py` times an
+//! ask whole. Never in the gate; run alone on the machine (C185).
 //!
 //! ```sh
 //! cargo run --release -p acquisition-search --example ask-split -- "$SCRATCH/store"
@@ -76,17 +64,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     let mut split = Split::default();
     let realm = Realm::parse("pc")?;
-    let corpus = match workers {
-        Some(workers) => Corpus::load_split_with(
-            &store,
-            &intent,
-            Some(&realm),
-            Membership::Live,
-            workers,
-            &mut split,
-        )?,
-        None => Corpus::load_split(&store, &intent, Some(&realm), Membership::Live, &mut split)?,
-    };
+    let corpus = Corpus::load_split(
+        &store,
+        &intent,
+        Some(&realm),
+        Membership::Live,
+        workers,
+        &mut split,
+    )?;
     let evaluating = Instant::now();
     let answered = acquisition_search::answer(&corpus, &request)?;
     let evaluate = evaluating.elapsed();

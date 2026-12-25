@@ -618,16 +618,16 @@ impl<'a> ItemRef<'a> {
     /// by (`Corpus::unlike`), and nothing that answers.
     pub(crate) fn held(self) -> Held {
         let joined = self.joined();
-        Held::new(
-            self.document().into_owned(),
-            self.place().made(),
-            self.class().clone(),
-            self.category().clone(),
-            joined.price.clone(),
-            joined.site.clone(),
-            self.raw_note().map(str::to_string),
-            self.note_unread(),
-        )
+        Held {
+            item: self.document().into_owned(),
+            place: self.place().made(),
+            class: self.class().clone(),
+            category: self.category().clone(),
+            price: joined.price.clone(),
+            site: joined.site.clone(),
+            note: self.raw_note().map(str::to_string),
+            note_unread: self.note_unread(),
+        }
     }
 }
 

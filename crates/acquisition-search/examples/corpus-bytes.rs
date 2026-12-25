@@ -48,8 +48,7 @@
 //!   and `one`, the corpus's first item's location, each on `--workers`
 //!   workers through `answer::answer_on` where it is given and by the
 //!   crate's own rule where not, its line naming the count given; then
-//!   the holder's check over the corpus it holds, as `keystroke-cost.rs`
-//!   times it: each one's median and range in milliseconds.
+//!   the holder's check over the corpus it holds: each one's median and range in milliseconds.
 //! - `sweep`: over scopes of the first tabs in the corpus's order that
 //!   hold each count of `--scopes` (default 4000,8000,22000,44000,113000,
 //!   1000000; a count past the corpus is left out, and the corpus whole
@@ -388,12 +387,14 @@ fn loaded(
     let realm = Realm::parse("pc")?;
     let mut split = Split::default();
     let t = Instant::now();
-    let corpus = match decode {
-        Some(w) => {
-            Corpus::load_split_with(store, intent, Some(&realm), Membership::Live, w, &mut split)?
-        }
-        None => Corpus::load_split(store, intent, Some(&realm), Membership::Live, &mut split)?,
-    };
+    let corpus = Corpus::load_split(
+        store,
+        intent,
+        Some(&realm),
+        Membership::Live,
+        decode,
+        &mut split,
+    )?;
     let line = json!({ "items": corpus.items().len(), "load_ms": ms_since(t), "rows_read": split.rows_read,
                        "locations_derived": split.locations_derived, "holdings_asked": split.holdings_asked,
                        "decode_workers": split.workers });

@@ -178,7 +178,7 @@ use crate::kept::{self, Kept};
 use crate::price::{self, CURRENCY_TABLE_VERSION, NOTE_PARSER_VERSION, Priced};
 use crate::properties::{self, PROPERTY_TABLE_VERSION};
 use crate::show::ShownItem;
-use crate::totals::{self, TOTALS_TABLE_VERSION, TotalsTable};
+use crate::totals::{self, TOTALS_TABLE_VERSION};
 
 pub(crate) mod form;
 mod handle;
@@ -456,30 +456,6 @@ pub(crate) struct Held {
 }
 
 impl Held {
-    /// A held item of its parts: what an item reads back as.
-    #[allow(clippy::too_many_arguments)]
-    pub(crate) fn new(
-        item: Item,
-        place: Place,
-        class: Classed,
-        category: Category,
-        price: Priced,
-        site: price::Sited,
-        note: Option<String>,
-        note_unread: bool,
-    ) -> Held {
-        Held {
-            item,
-            place,
-            class,
-            category,
-            price,
-            site,
-            note,
-            note_unread,
-        }
-    }
-
     /// Whether two held items say the same, bit for bit: equal, and their
     /// kept bytes and their price's amount equal, which `==` on a number
     /// is not where it is `-0.0` or a NaN. What a reference is compared by
@@ -1357,8 +1333,33 @@ impl LocationPlace {
     }
 }
 
+/// One row of the store's read, its body `body`, as what is kept of it.
+pub(crate) fn kept_of(
+    mut row: CorpusItem,
+    body: &str,
+    classes: &ClassTable,
+    categories: &category::Tables,
+    split: &mut Option<&mut Split>,
+) -> Kept {
+    let from = started(split);
+    let (note, note_unread) = (row.note.take(), row.note_unread);
+    let item = derive(facts_of(row), body);
+    stopped(split, |s| &mut s.derive, from);
+    let from = started(split);
+    let class = classes.classify(&item);
+    let category = categories.of(&item, &class);
+    stopped(split, |s| &mut s.class, from);
+    Kept {
+        item,
+        class,
+        category,
+        note,
+        note_unread,
+    }
+}
+
 /// One row of the store's read as the deriver's facts.
-pub(crate) fn facts_of(row: CorpusItem) -> Facts {
+pub fn facts_of(row: CorpusItem) -> Facts {
     Facts {
         id: row.id,
         realm: row.realm,
@@ -1425,34 +1426,18 @@ fn store_name(store: &Store) -> String {
     digest.iter().take(6).map(|b| format!("{b:02x}")).collect()
 }
 
-/// The class table, or the error a build whose table does not load
-/// answers with (`class.rs`).
+/// A reference table, or the error a build whose table does not load
+/// answers with.
+fn loads<T, E: ToString>(kind: &'static str, table: Result<T, E>) -> Result<T, SearchError> {
+    table.map_err(|e| SearchError::scope(kind, e.to_string()))
+}
+
 pub(crate) fn class_table() -> Result<&'static ClassTable, SearchError> {
-    class::table().map_err(|e| SearchError::scope("class_table", e.to_string()))
+    loads("class_table", class::table())
 }
 
-/// The category tables, or the error a build whose tables do not load
-/// answers with (`category.rs`).
 pub(crate) fn category_tables() -> Result<&'static category::Tables, SearchError> {
-    category::tables().map_err(|e| SearchError::scope("category_table", e.to_string()))
-}
-
-/// The totals table, or the error a build whose table does not load
-/// answers with (`totals.rs`).
-pub(crate) fn totals_table() -> Result<&'static TotalsTable, SearchError> {
-    totals::table().map_err(|e| SearchError::scope("totals_table", e.to_string()))
-}
-
-/// The defence table, or the error a build whose table does not load
-/// answers with (`defences.rs`).
-pub(crate) fn defence_table() -> Result<&'static defences::DefenceTable, SearchError> {
-    defences::table().map_err(|e| SearchError::scope("defence_table", e.to_string()))
-}
-
-/// The property table, or the error a build whose table does not load
-/// answers with (`properties.rs`).
-pub(crate) fn property_table() -> Result<&'static properties::PropertyTable, SearchError> {
-    properties::table().map_err(|e| SearchError::scope("property_table", e.to_string()))
+    loads("category_table", category::tables())
 }
 
 /// Where a load's time went, in buckets that share no time: what
@@ -1570,8 +1555,6 @@ struct Gathered {
     /// Under `removed`, the live items the read handed over: counted for
     /// the scope block and never derived.
     passed_over: usize,
-    /// Where each item lies by its id, where the read made it.
-    ids: OnceLock<Box<[u32]>>,
     /// How many of the items are removed, and the leagues those sit in.
     removed: usize,
     removed_leagues: Vec<String>,
@@ -1599,14 +1582,11 @@ struct Lying {
 
 impl Laid {
     /// Each item socketed in an item of another location named from the
-    /// whole read: its holder is the first item of that id in the
-    /// corpus's order, under a live read, or the last that is socketed in
-    /// none, under `all` and `removed` (where every socketed item asks),
-    /// as the reference names them ([`name_sockets`]). An item a holder
-    /// is socketed in itself, or none found, names none.
-    fn name_elsewhere(&mut self, last_unsocketed: bool) {
+    /// whole read, as the reference names it ([`name_sockets`]): by the
+    /// item of that id that is itself socketed in none.
+    fn name_elsewhere(&mut self) {
         let tables = &self.tables;
-        let mut wanted: HashMap<String, Option<(usize, u32)>> = HashMap::new();
+        let mut wanted: HashMap<String, Option<String>> = HashMap::new();
         for lying in &self.lying {
             for row in 0..lying.body.fixed.len() as u32 {
                 if lying.body.rare(row).holder.is_none()
@@ -1619,43 +1599,25 @@ impl Laid {
         if wanted.is_empty() {
             return;
         }
-        for (n, lying) in self.lying.iter().enumerate() {
+        for lying in &self.lying {
             for row in 0..lying.body.fixed.len() as u32 {
                 let body = handle::BodyRef::bare(tables, &lying.body, row);
-                if last_unsocketed && body.is_socketed() {
-                    continue;
-                }
-                if let Some(found) = wanted.get_mut(&*body.id().text())
-                    && (last_unsocketed || found.is_none())
+                if !body.is_socketed()
+                    && let Some(name) = wanted.get_mut(&*body.id().text())
                 {
-                    *found = Some((n, row));
+                    *name = body.holder_name();
                 }
             }
         }
-        let names: Vec<Vec<(u32, Option<String>)>> = self
-            .lying
-            .iter()
-            .map(|lying| {
-                (0..lying.body.fixed.len() as u32)
-                    .filter(|&row| lying.body.rare(row).holder.is_none())
-                    .filter_map(|row| {
-                        let id = handle::socketed_in(tables, &lying.body, row)?;
-                        let name = wanted
-                            .get(id)
-                            .copied()
-                            .flatten()
-                            .map(|(n, at)| handle::BodyRef::bare(tables, &self.lying[n].body, at))
-                            .filter(|holder| !holder.is_socketed())
-                            .and_then(handle::BodyRef::holder_name);
-                        Some((row, name))
-                    })
-                    .collect()
-            })
-            .collect();
-        for (lying, names) in self.lying.iter_mut().zip(names) {
-            if !names.is_empty() {
-                lying.elsewhere = names.into_boxed_slice();
-            }
+        for lying in &mut self.lying {
+            let body = &lying.body;
+            lying.elsewhere = (0..body.fixed.len() as u32)
+                .filter(|&row| body.rare(row).holder.is_none())
+                .filter_map(|row| {
+                    let id = handle::socketed_in(tables, body, row)?;
+                    Some((row, wanted.get(id).cloned().flatten()))
+                })
+                .collect();
         }
     }
 }
@@ -1732,7 +1694,6 @@ fn assemble(
     let Gathered {
         count,
         passed_over,
-        ids,
         removed,
         removed_leagues,
     } = gathered;
@@ -1838,7 +1799,8 @@ fn assemble(
             // handed over once priced (`Corpus::read`)
             form: form::Form::default(),
             table,
-            ids,
+            // made at its first use ([`Corpus::held`])
+            ids: OnceLock::new(),
             locations,
             // recorded once the prices are joined (`Corpus::read`)
             made: None,
@@ -2029,23 +1991,8 @@ fn gather_kept(
         }
         let mut derived = Vec::with_capacity(rows.len());
         for mut row in rows {
-            let from = started(split);
             let body = std::mem::take(&mut row.body);
-            let note = std::mem::take(&mut row.note);
-            let note_unread = row.note_unread;
-            let item = derive(facts_of(row), &body);
-            stopped(split, |s| &mut s.derive, from);
-            let from = started(split);
-            let class = classes.classify(&item);
-            let category = categories.of(&item, &class);
-            stopped(split, |s| &mut s.class, from);
-            derived.push(Kept {
-                item,
-                class,
-                category,
-                note,
-                note_unread,
-            });
+            derived.push(kept_of(row, &body, classes, categories, split));
         }
         // kept in the order the location's items lie in, which each
         // item's own facts give, so no load sorts them again
@@ -2151,13 +2098,12 @@ fn gather_kept(
     };
     // an item whose holder lies at another location is named from the
     // whole corpus: a carried location named every socket within
-    laid.name_elsewhere(false);
+    laid.name_elsewhere();
     stopped(split, |s| &mut s.placing, from);
     Ok((
         Gathered {
             count,
             passed_over: 0,
-            ids: OnceLock::new(),
             // a live read holds no removed item
             removed: 0,
             removed_leagues: Vec::new(),
@@ -2195,9 +2141,7 @@ fn gather_rows(
     let mut flush = |run: &mut Run, making: &mut form::Making| {
         for (location, mut kept) in run.drain(..) {
             lie_in_place(&mut kept);
-            // every socketed item is named from the whole read, as the
-            // reference names it
-            if let Some(body) = making.body_named(&kept, false) {
+            if let Some(body) = making.body(&kept) {
                 lying.push((location, body));
             }
         }
@@ -2235,24 +2179,8 @@ fn gather_rows(
             flush(&mut run, &mut making);
         }
         let location = table.number_or_add(key.0, key.1, key.2, row.league.as_deref());
-        let from = started(split);
         let body = std::mem::take(&mut row.body);
-        let note = std::mem::take(&mut row.note);
-        let note_unread = row.note_unread;
-        let facts = facts_of(row);
-        let item = derive(facts, &body);
-        stopped(split, |s| &mut s.derive, from);
-        let from = started(split);
-        let class = classes.classify(&item);
-        let category = categories.of(&item, &class);
-        stopped(split, |s| &mut s.class, from);
-        let kept = Kept {
-            item,
-            class,
-            category,
-            note,
-            note_unread,
-        };
+        let kept = kept_of(row, &body, classes, categories, split);
         match run.iter_mut().find(|(at, _)| *at == location) {
             Some((_, items)) => items.push(kept),
             None => run.push((location, vec![kept])),
@@ -2291,13 +2219,12 @@ fn gather_rows(
         lying,
         placed: None,
     };
-    laid.name_elsewhere(true);
+    laid.name_elsewhere();
     stopped(split, |s| &mut s.after_rows, from);
     Ok((
         Gathered {
             count,
             passed_over,
-            ids: OnceLock::new(),
             removed,
             removed_leagues,
         },
@@ -2317,13 +2244,13 @@ fn scope_of(realm: Option<&Realm>) -> (RealmScope<'_>, Option<Realm>) {
 
 /// The class table and the category tables a read classes its items by,
 /// each table a corpus is asked through checked to load first.
-fn tables() -> Result<(&'static ClassTable, &'static category::Tables), SearchError> {
+pub(crate) fn tables() -> Result<(&'static ClassTable, &'static category::Tables), SearchError> {
     let table = class_table()?;
     let categories = category_tables()?;
-    totals_table()?;
-    defence_table()?;
-    property_table()?;
-    currency_table()?;
+    loads("totals_table", totals::table())?;
+    loads("defence_table", defences::table())?;
+    loads("property_table", properties::table())?;
+    loads("currency_table", price::currency_table())?;
     Ok((table, categories))
 }
 
@@ -2374,9 +2301,7 @@ impl Corpus {
         realm: Option<&Realm>,
         membership: Membership,
     ) -> Result<Corpus, SearchError> {
-        reread(|| {
-            Self::read(store, intent, realm, membership, &mut None, None, None)?.ok_or_else(moved)
-        })
+        reread(|| Self::read(store, intent, realm, membership, &mut None, None, None))
     }
 
     /// The reference the tests hold a corpus to, where C98's pin says:
@@ -2390,38 +2315,15 @@ impl Corpus {
         realm: Option<&Realm>,
         membership: Membership,
     ) -> Result<Reference, SearchError> {
-        reread(|| Self::read_reference(store, intent, realm, membership)?.ok_or_else(moved))
+        reread(|| Self::read_reference(store, intent, realm, membership))
     }
 
     /// [`Corpus::load_of`], its time added to `split` by where it went.
+    /// Where `workers` is given, that many decode what the kept file hands
+    /// over, for the tests and the measurement; every other load takes
+    /// `kept::workers_for`'s count, and what it holds is the same at every
+    /// count.
     pub fn load_split(
-        store: &Store,
-        intent: &Annotations,
-        realm: Option<&Realm>,
-        membership: Membership,
-        split: &mut Split,
-    ) -> Result<Corpus, SearchError> {
-        Self::split_at(store, intent, realm, membership, None, split)
-    }
-
-    /// [`Corpus::load_split`], what it asks of the kept file decoded by
-    /// as many as `workers` workers (`kept::decode_each`), where every
-    /// other load is given the count `kept::workers_for` makes of the
-    /// machine and the locations asked. What it holds is the same at
-    /// every count: the count is for the tests and the measurement
-    /// alone.
-    pub fn load_split_with(
-        store: &Store,
-        intent: &Annotations,
-        realm: Option<&Realm>,
-        membership: Membership,
-        workers: usize,
-        split: &mut Split,
-    ) -> Result<Corpus, SearchError> {
-        Self::split_at(store, intent, realm, membership, Some(workers), split)
-    }
-
-    fn split_at(
         store: &Store,
         intent: &Annotations,
         realm: Option<&Realm>,
@@ -2430,10 +2332,7 @@ impl Corpus {
         split: &mut Split,
     ) -> Result<Corpus, SearchError> {
         let mut split = Some(split);
-        reread(|| {
-            Self::read(store, intent, realm, membership, &mut split, None, workers)?
-                .ok_or_else(moved)
-        })
+        reread(|| Self::read(store, intent, realm, membership, &mut split, None, workers))
     }
 
     /// The corpus of this one's scope over `store` and `intent` now, made
@@ -2477,14 +2376,11 @@ impl Corpus {
             && store_name(store) == self.basis.store
             && !self.form.tables.doubled())
         .then_some(self);
-        reread(|| {
-            Self::read(store, intent, realm, self.membership, split, earlier, None)?
-                .ok_or_else(moved)
-        })
+        reread(|| Self::read(store, intent, realm, self.membership, split, earlier, None))
     }
 
-    /// One read: the corpus, or nothing where the facts or the intent moved
-    /// before its prices were joined. Made from `earlier` where it is a
+    /// One read: the corpus, or [`moved`] where the facts or the intent
+    /// moved before its prices were joined. Made from `earlier` where it is a
     /// live corpus of the store's account and of the realm this read
     /// resolves ([`gather_kept`]).
     fn read(
@@ -2495,7 +2391,7 @@ impl Corpus {
         split: &mut Option<&mut Split>,
         earlier: Option<&Corpus>,
         workers: Option<usize>,
-    ) -> Result<Option<Corpus>, SearchError> {
+    ) -> Result<Corpus, SearchError> {
         let (scope, named) = scope_of(realm);
         let (classes, categories) = tables()?;
         let intent_revision = price::intent_revision(intent)?;
@@ -2650,9 +2546,7 @@ impl Corpus {
             split,
         )?;
         drop(blocks);
-        if !still_at(store, intent, &corpus.basis)? {
-            return Ok(None);
-        }
+        still_at(store, intent, &corpus.basis)?;
         if let (Some(split), Some(placed)) = (split.as_deref_mut(), &placed) {
             for (placed, carried) in placed.iter().zip(&joining.carried) {
                 match (&placed.was, carried) {
@@ -2717,20 +2611,20 @@ impl Corpus {
             }
             Made { holdings, rows }
         });
-        Ok(Some(corpus))
+        Ok(corpus)
     }
 
     /// The reference's one read ([`Corpus::derived_fresh`]): every row
     /// derived from its body into the structs, laid by the reference's
     /// passes ([`laid`]), and priced by whole snapshots, joined by item
-    /// id; or nothing where the facts or the intent moved before its
+    /// id; or [`moved`] where the facts or the intent moved before its
     /// prices were joined.
     fn read_reference(
         store: &Store,
         intent: &Annotations,
         realm: Option<&Realm>,
         membership: Membership,
-    ) -> Result<Option<Reference>, SearchError> {
+    ) -> Result<Reference, SearchError> {
         let (scope, named) = scope_of(realm);
         let (classes, categories) = tables()?;
         let intent_revision = price::intent_revision(intent)?;
@@ -2802,9 +2696,7 @@ impl Corpus {
         });
         let (corpus, leagues, mut items) = read.map_err(SearchError::store)??;
         let mut prices = price::join_by_snapshots(store, intent, &leagues)?;
-        if !still_at(store, intent, &corpus.basis)? {
-            return Ok(None);
-        }
+        still_at(store, intent, &corpus.basis)?;
         for held in &mut items {
             let joined = match held.item.facts.removed_at {
                 // an item not in the stash has no listing state
@@ -2817,7 +2709,7 @@ impl Corpus {
             };
             held.joined(joined);
         }
-        Ok(Some(Reference { corpus, items }))
+        Ok(Reference { corpus, items })
     }
 
     /// C98's check before every answer: whether this is the store the
@@ -2901,7 +2793,7 @@ impl Corpus {
     /// items, and no lookup after it scans them.
     pub fn held(&self, id: &str) -> Option<ItemRef<'_>> {
         let ids = self.ids.get_or_init(|| ids_of(self.items()));
-        let first = ids.partition_point(|&at| self.item(at as usize).id().cmp_text(id).is_lt());
+        let first = ids.partition_point(|&at| self.item(at as usize).id() < Id::Text(id));
         let at = *ids.get(first)? as usize;
         (self.item(at).id() == id).then(|| self.item(at))
     }
@@ -3034,11 +2926,11 @@ pub struct Holder {
     slot: Mutex<Option<Slot>>,
 }
 
-/// What the holder holds: the corpus and the scope it was loaded for.
+/// What the holder holds: the corpus and the realm it was asked under,
+/// which the corpus's own is resolved from.
 #[derive(Debug)]
 struct Slot {
     realm: Option<Realm>,
-    membership: Membership,
     corpus: Arc<Corpus>,
 }
 
@@ -3059,18 +2951,16 @@ impl Holder {
         intent: &Annotations,
     ) -> Result<Arc<Corpus>, SearchError> {
         let realm = request.realm()?;
-        let membership = request.scope.membership;
+        let in_scope =
+            |held: &Slot| held.realm == realm && held.corpus.membership == request.scope.membership;
         let mut slot = self.slot.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(held) = slot.as_ref()
-            && held.realm == realm
-            && held.membership == membership
+            && in_scope(held)
             && held.corpus.is_current(store, intent)?
         {
             return Ok(Arc::clone(&held.corpus));
         }
-        let earlier = slot
-            .take()
-            .filter(|held| held.realm == realm && held.membership == membership);
+        let earlier = slot.take().filter(in_scope);
         let corpus = Arc::new(match earlier {
             // the request's realm, so it is resolved as a load resolves it
             Some(earlier) => earlier
@@ -3081,22 +2971,26 @@ impl Holder {
         });
         *slot = Some(Slot {
             realm,
-            membership: request.scope.membership,
             corpus: Arc::clone(&corpus),
         });
         Ok(corpus)
     }
 }
 
-/// Whether the facts and the intent still stand at the basis: what the
-/// prices were joined after, checked before the corpus is handed over.
+/// That the facts and the intent still stand at the basis, checked once
+/// the prices are joined and before the corpus is handed over; [`moved`]
+/// where either does not.
 pub(crate) fn still_at(
     store: &Store,
     intent: &Annotations,
     basis: &Basis,
-) -> Result<bool, SearchError> {
+) -> Result<(), SearchError> {
     let facts = store.revision().map_err(SearchError::store)?;
-    Ok(facts == basis.snapshot && price::intent_revision(intent)? == basis.intent)
+    if facts == basis.snapshot && price::intent_revision(intent)? == basis.intent {
+        Ok(())
+    } else {
+        Err(moved())
+    }
 }
 
 /// The store or the intent file kept moving while a corpus was read:
@@ -3108,12 +3002,6 @@ pub fn moved() -> SearchError {
             "the facts or your prices and policy changed {REREADS} times while a corpus was being read: a refresh or a price write is under way — ask again"
         ),
     )
-}
-
-/// The currency table, or the error a build whose table does not load
-/// answers with (`price.rs`).
-pub(crate) fn currency_table() -> Result<(), SearchError> {
-    price::currency_table().map_err(|e| SearchError::scope("currency_table", e))
 }
 
 fn realm_needed(held: &[String], account: &str) -> SearchError {
@@ -3335,7 +3223,6 @@ fn laid(
         Gathered {
             count: items.len(),
             passed_over,
-            ids: OnceLock::new(),
             removed,
             removed_leagues,
         },
@@ -3408,9 +3295,9 @@ pub(crate) mod tests {
             removed_at: None,
             removed_at_age: None,
         };
-        Held::new(
-            derive(facts, body),
-            Place {
+        Held {
+            item: derive(facts, body),
+            place: Place {
                 realm: "pc".to_string(),
                 league: Some("Standard".to_string()),
                 kind: "stash".to_string(),
@@ -3426,13 +3313,13 @@ pub(crate) mod tests {
                 public: None,
                 remove_only: None,
             },
-            crate::class::Classed::BaseUnread,
-            crate::category::Category::none(),
-            crate::price::Priced::uncovered(),
-            crate::price::Sited::uncovered(),
-            None,
-            false,
-        )
+            class: crate::class::Classed::BaseUnread,
+            category: crate::category::Category::none(),
+            price: crate::price::Priced::uncovered(),
+            site: crate::price::Sited::uncovered(),
+            note: None,
+            note_unread: false,
+        }
     }
 
     /// The oracle holds a corpus to its reference bit for bit: a number
