@@ -663,13 +663,8 @@ pub fn show_item(cx: &Ctx, args: ShowArgs, json: bool) -> Result<()> {
     let account = cx.account()?;
     let opened = account.open()?;
     let (store, intent) = (opened.facts, opened.intent);
-    let shown = match &against {
-        Some(query) => {
-            acquisition_search::show::against(&store, &intent, &args.id, args.body, query)
-        }
-        None => show(&store, &intent, &args.id, args.body),
-    }
-    .map_err(|e| fail(e, json))?;
+    let shown =
+        show(&store, &intent, &args.id, args.body, against.as_ref()).map_err(|e| fail(e, json))?;
     emit(&shown, json, |shown| shown_text(shown, account.selector()))
 }
 

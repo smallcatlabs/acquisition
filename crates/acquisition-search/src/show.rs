@@ -63,7 +63,7 @@ use crate::bind::{Bound, Query};
 use crate::class::Classed;
 use crate::corpus::{Basis, Place, Table, kept_of, reread, still_at, tables};
 use crate::corpus::{BodyRef, ItemRef, Lone};
-use crate::derive::{Facts, Item, Line, derive};
+use crate::derive::{Item, Line};
 use crate::error::SearchError;
 use crate::eval::number_json;
 use crate::eval::{self, Evidence, Outcome, Truth};
@@ -290,14 +290,8 @@ fn slots_summed(value: &crate::tree::ValueRef) -> Option<Vec<&str>> {
 /// The site stat categories a line's source is filed under: an explicit
 /// line, crafted and fractured ones among them, under `explicit` (the
 /// catalogue's `stat.explicit`), and the three others by their own word.
-fn category_of(source: &str) -> Option<&'static str> {
-    match source {
-        "explicit" => Some("explicit"),
-        "implicit" => Some("implicit"),
-        "enchant" => Some("enchant"),
-        "scourge" => Some("scourge"),
-        _ => None,
-    }
+fn category_of(source: &str) -> Option<&str> {
+    matches!(source, "explicit" | "implicit" | "enchant" | "scourge").then_some(source)
 }
 
 /// The site stats a line displays as, each `<category>.<id>`, in the stat
@@ -494,34 +488,9 @@ fn against_held(query: &Query, held: ItemRef<'_>) -> Against {
 }
 
 /// One item by id, live or removed, derived, with its body when `body`
-/// is set.
+/// is set, and beside it, when a query is given, why it does or does not
+/// match (the module doc).
 pub fn show(
-    store: &Store,
-    intent: &Annotations,
-    id: &str,
-    body: bool,
-) -> Result<Shown, SearchError> {
-    shown(store, intent, id, body, None)
-}
-
-/// [`show`], and beside the item why it does or does not match `query`
-/// (the module doc). A query the binder refuses is that error, said
-/// before the store is read; a site search is read in the item's realm
-/// (the module doc).
-pub fn against(
-    store: &Store,
-    intent: &Annotations,
-    id: &str,
-    body: bool,
-    query: &QueryInput,
-) -> Result<Shown, SearchError> {
-    // an authoring error before the store is read; the query asked is
-    // the one read in the item's realm, once the item is found
-    query.read(None)?;
-    shown(store, intent, id, body, Some(query))
-}
-
-fn shown(
     store: &Store,
     intent: &Annotations,
     id: &str,
@@ -701,15 +670,10 @@ fn not_shown(missed: Missed, account: &str, id: &str) -> SearchError {
     }
 }
 
-/// Derive one item outside a store: what a test or a tool holding a body
-/// shows of it.
-pub fn derived(facts: Facts, body: &str) -> Item {
-    derive(facts, body)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::derive::{Facts, derive};
     use crate::tree::ValueRef;
     use std::collections::HashMap;
 

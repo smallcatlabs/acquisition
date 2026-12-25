@@ -289,12 +289,10 @@ impl AcqMcp {
             }
             let Opened { facts, intent, .. } = self.account(p.account.as_deref())?.open()?;
             let body = p.body.unwrap_or(false);
-            Ok(match &against {
-                Some(query) => {
-                    acquisition_search::show::against(&facts, &intent, &p.id, body, query)
-                }
-                None => acquisition_search::show(&facts, &intent, &p.id, body),
-            }?)
+            let against = against.as_ref();
+            Ok(acquisition_search::show(
+                &facts, &intent, &p.id, body, against,
+            )?)
         })
     }
 

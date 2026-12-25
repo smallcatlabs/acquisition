@@ -488,7 +488,7 @@ pub fn unsettled(s: &Store) -> bool {
 
 /// `show` beside an empty intent file.
 pub fn show(s: &Store, id: &str, body: bool) -> Result<Shown, SearchError> {
-    acquisition_search::show(s, &intent(s), id, body)
+    acquisition_search::show(s, &intent(s), id, body, None)
 }
 
 pub fn as_json(answer: &Answer) -> Value {

@@ -112,7 +112,8 @@ impl Held {
                 answered(&corpus, &request).map(|a| as_json(&a))
             }
             "show" | "show-body" => {
-                acquisition_search::show(store, intent, rest, verb == "show-body").map(|s| json!(s))
+                acquisition_search::show(store, intent, rest, verb == "show-body", None)
+                    .map(|s| json!(s))
             }
             "against" => {
                 let (id, text) = rest.split_once(' ').expect("an id and a query");
@@ -121,7 +122,7 @@ impl Held {
                     tree: None,
                     trade: None,
                 };
-                show::against(store, intent, id, false, &query).map(|s| json!(s))
+                show::show(store, intent, id, false, Some(&query)).map(|s| json!(s))
             }
             _ => panic!("no line reads `{verb} {rest}`"),
         }

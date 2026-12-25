@@ -1058,7 +1058,7 @@ fn c215_a_row_says_the_sum_by_its_text_and_each_occurrence_it_read() {
     );
     // `show` gives the same line that value, which is 19 on it
     let item = serde_json::to_value(
-        acquisition_search::show::show(&s, &intent(&s), "pair", false).unwrap(),
+        acquisition_search::show::show(&s, &intent(&s), "pair", false, None).unwrap(),
     )
     .unwrap();
     assert_eq!(item["lines"][0]["value"], json!(mean), "{item}");
@@ -1157,7 +1157,7 @@ fn c215_a_row_says_the_sum_by_its_text_and_each_occurrence_it_read() {
         trade: None,
     };
     let against = serde_json::to_value(
-        acquisition_search::show::against(&s, &intent(&s), "six", false, &query).unwrap(),
+        acquisition_search::show::show(&s, &intent(&s), "six", false, Some(&query)).unwrap(),
     )
     .unwrap();
     let node = path(&against["against"]["nodes"]);
@@ -1240,7 +1240,7 @@ fn a_row_says_a_stat_less_its_form_below_nothing_and_each_line_it_read() {
         ]
     );
     let item = serde_json::to_value(
-        acquisition_search::show::show(&s, &intent(&s), "anvil", false).unwrap(),
+        acquisition_search::show::show(&s, &intent(&s), "anvil", false, None).unwrap(),
     )
     .unwrap();
     assert_eq!(item["lines"][0]["value"], json!(value), "{item}");

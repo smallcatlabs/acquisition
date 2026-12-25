@@ -501,20 +501,21 @@ fn c98_the_basis_names_the_intent_revision_and_a_price_write_moves_it() {
 
     // `show` carries the same price and the same basis
     let shown =
-        serde_json::to_value(acquisition_search::show(&s, &intent, "plain", false).unwrap())
+        serde_json::to_value(acquisition_search::show(&s, &intent, "plain", false, None).unwrap())
             .unwrap();
     assert_eq!(shown["price"]["status"], "is");
     assert_eq!(shown["price"]["text"], "3 alch");
     assert_eq!(shown["price"]["side"], "manual");
     assert_eq!(shown["basis"]["intent"], 8);
     let stuck =
-        serde_json::to_value(acquisition_search::show(&s, &intent, "stuck", false).unwrap())
+        serde_json::to_value(acquisition_search::show(&s, &intent, "stuck", false, None).unwrap())
             .unwrap();
     assert_eq!(stuck["price"]["status"], "open");
     assert_eq!(stuck["price"]["part"], "price");
-    let plain_none =
-        serde_json::to_value(acquisition_search::show(&s, &intent, "skipped", false).unwrap())
-            .unwrap();
+    let plain_none = serde_json::to_value(
+        acquisition_search::show(&s, &intent, "skipped", false, None).unwrap(),
+    )
+    .unwrap();
     assert_eq!(
         (&plain_none["price"]["status"], &plain_none["price"]["kind"]),
         (&json!("none"), &json!("skip"))
@@ -739,7 +740,8 @@ fn review_a_league_less_character_in_a_realm_with_no_league_is_priced_by_its_row
     assert_eq!(ids(&a), ["i1"]);
     assert_eq!(a["total"]["undecided"]["count"], 0);
     let shown =
-        serde_json::to_value(acquisition_search::show(&s, &intent, "i1", false).unwrap()).unwrap();
+        serde_json::to_value(acquisition_search::show(&s, &intent, "i1", false, None).unwrap())
+            .unwrap();
     assert_eq!(shown["price"]["text"], "12 chaos");
 }
 
@@ -940,7 +942,7 @@ fn a_tab_id_in_two_leagues_prices_each_item_by_its_own_league() {
         ("soft", "3 chaos", Some(true)),
         ("hard", "7 chaos", Some(false)),
     ] {
-        let shown = acquisition_search::show(&s, &intent, id, false).unwrap();
+        let shown = acquisition_search::show(&s, &intent, id, false, None).unwrap();
         assert_eq!(shown.place.public, public, "{id}");
         let shown = serde_json::to_value(shown).unwrap();
         assert_eq!(shown["price"]["text"], text, "{id}");

@@ -6030,7 +6030,7 @@ async fn populated() -> Vec<(&'static str, Value)> {
     docs.push(("search, removed", serde_json::to_value(&removed).unwrap()));
     docs.push((
         "show",
-        serde_json::to_value(acquisition_search::show(&store, &intent, "i2", false).unwrap())
+        serde_json::to_value(acquisition_search::show(&store, &intent, "i2", false, None).unwrap())
             .unwrap(),
     ));
 

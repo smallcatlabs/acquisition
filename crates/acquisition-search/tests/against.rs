@@ -18,7 +18,7 @@ fn against(s: &Store, id: &str, query: &str) -> Result<Value, Value> {
         tree: None,
         trade: None,
     };
-    acquisition_search::show::against(s, &intent(s), id, false, &query)
+    acquisition_search::show::show(s, &intent(s), id, false, Some(&query))
         .map(|shown| serde_json::to_value(shown).unwrap())
         .map_err(|e| e.to_json())
 }
@@ -346,7 +346,7 @@ fn c113_a_site_search_is_asked_of_an_item_in_its_own_realm_alone() {
             trade: Some(json!(trade)),
             ..QueryInput::default()
         };
-        acquisition_search::show::against(&s, &intent(&s), "r1", false, &query)
+        acquisition_search::show::show(&s, &intent(&s), "r1", false, Some(&query))
             .map(|shown| serde_json::to_value(shown).unwrap())
             .map_err(|e| e.to_json())
     };

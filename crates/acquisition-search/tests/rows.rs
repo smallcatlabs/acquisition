@@ -1354,7 +1354,7 @@ fn c100_a_rows_item_is_the_one_show_makes() {
     let mut seen = BTreeSet::new();
     for row in rows {
         let id = row["id"].as_str().unwrap();
-        let shown = acquisition_search::show(&s, &intent, id, false)
+        let shown = acquisition_search::show(&s, &intent, id, false, None)
             .unwrap()
             .aged(now);
         let shown = serde_json::to_value(shown).unwrap();
@@ -1411,7 +1411,7 @@ fn a_held_corpus_shows_an_item_by_id_as_show_does_with_no_store() {
         .iter()
         .map(|id| {
             serde_json::to_value(
-                acquisition_search::show(&s, &intent, id, false)
+                acquisition_search::show(&s, &intent, id, false, None)
                     .unwrap()
                     .aged(now),
             )

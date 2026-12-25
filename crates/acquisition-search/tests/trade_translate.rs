@@ -1424,7 +1424,7 @@ fn c114_a_site_search_naming_no_realm_is_read_in_the_realm_it_is_answered_in() {
     assert_eq!(ids(&again), ["shield"]);
     let input: QueryInput = serde_json::from_value(printed.clone()).unwrap();
     let shown =
-        acquisition_search::show::against(&s, &intent(&s), "shield", false, &input).unwrap();
+        acquisition_search::show::show(&s, &intent(&s), "shield", false, Some(&input)).unwrap();
     assert_eq!(json!(shown)["against"]["outcome"], "match");
 
     // the site's own text is no text of a search in PoE2, nor PoE2's of one in pc
@@ -1551,7 +1551,7 @@ fn c195_a_site_searchs_report_carries_its_link_or_says_why_none() {
         trade: Some(json!({ "league": "Standard", "query": query })),
         ..QueryInput::default()
     };
-    let shown = acquisition_search::show::against(&s, &intent(&s), "r1", false, &input).unwrap();
+    let shown = acquisition_search::show::show(&s, &intent(&s), "r1", false, Some(&input)).unwrap();
     let shown = serde_json::to_value(shown).unwrap();
     let d = back(&shown["against"]["query"]["trade"]["link"]);
     assert_eq!((d.query, d.realm.as_deref()), (query, Some("pc")));
