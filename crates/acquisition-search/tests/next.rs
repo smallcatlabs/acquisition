@@ -189,7 +189,10 @@ fn an_ids_index_is_the_place_answer_lists_its_row_at() {
         let mut window = view(Some(2), 1);
         window["basis"] = whole["basis"].clone();
         let window: Request = serde_json::from_value(window).unwrap();
-        let at = acquisition_search::indices(corpus, &window, &ids).unwrap();
+        let at: Vec<Option<usize>> = ids
+            .iter()
+            .map(|id| acquisition_search::index_of(corpus, &window, id).unwrap())
+            .collect();
         assert_eq!(at.last(), Some(&None), "{rows}");
         for (id, at) in ids.iter().zip(&at).filter(|(id, _)| **id != "not-an-item") {
             let n = at.unwrap_or_else(|| panic!("{id} has no index under {rows}"));
@@ -207,8 +210,8 @@ fn an_ids_index_is_the_place_answer_lists_its_row_at() {
     }))
     .unwrap();
     assert_eq!(
-        acquisition_search::indices(&worked, &counts, &["r1"]).unwrap(),
-        [None]
+        acquisition_search::index_of(&worked, &counts, "r1").unwrap(),
+        None
     );
 }
 

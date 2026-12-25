@@ -571,7 +571,7 @@ fn lies_in(at: &acquisition_search::corpus::Place, place: &ScopePlace) -> bool {
 
 /// Which of `items`' rows the item `id` is, under `meant` in `order`:
 /// the search's own index of it in the scope's order
-/// (`acquisition_search::indices`), or for a tab's own rows beside its
+/// (`acquisition_search::index_of`), or for a tab's own rows beside its
 /// pages' its place among them. None where the stretch holds no such
 /// item.
 pub(crate) fn nth_of(
@@ -582,10 +582,7 @@ pub(crate) fn nth_of(
     match &items.lying {
         Lying::Anywhere => {
             let asked = request(under, items, 0, usize::MAX);
-            Ok(acquisition_search::indices(under.corpus, &asked, &[id])?
-                .into_iter()
-                .next()
-                .flatten())
+            acquisition_search::index_of(under.corpus, &asked, id)
         }
         Lying::In(place) => Ok(lying_in(under, items, place)?
             .iter()

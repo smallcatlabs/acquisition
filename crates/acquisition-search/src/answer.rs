@@ -2818,17 +2818,17 @@ fn directed<F: Ord>(
     });
 }
 
-/// Each id's index in the whole order of a rows request: the place
+/// An id's index in the whole order of a rows request: the place
 /// [`answer`] lists its row at, its `after` and `limit` aside, so a
 /// window with `after` that index and `limit` one is that row; none where
-/// the order holds no such id, and none for each id where the view lists
-/// no rows. Refused as [`answer`] refuses the request. One matching and
-/// one order with [`answer`]'s.
-pub fn indices(
+/// the order holds no such id, or the view lists no rows. Refused as
+/// [`answer`] refuses the request. One matching and one order with
+/// [`answer`]'s.
+pub fn index_of(
     corpus: &Corpus,
     request: &Request,
-    ids: &[&str],
-) -> Result<Vec<Option<usize>>, SearchError> {
+    id: &str,
+) -> Result<Option<usize>, SearchError> {
     let prepared = prepare(corpus, request)?;
     let scope = prepared.at(corpus);
     let Prepared {
@@ -2837,7 +2837,7 @@ pub fn indices(
         ..
     } = prepared;
     let BoundView::Rows { sort, desc, .. } = &view else {
-        return Ok(vec![None; ids.len()]);
+        return Ok(None);
     };
     let Matching { matches, .. } = matching(corpus, &query, &scope, None, readings::Reading::Once);
     let order = ordered(
@@ -2846,14 +2846,9 @@ pub fn indices(
         sort.as_ref().map(|(_, key)| key),
         *desc,
     );
-    let mut at: HashMap<&str, usize> = HashMap::with_capacity(ids.len());
-    for (n, m) in order.iter().enumerate() {
-        let id = corpus.item(matches.at[*m]).id();
-        if let Some(asked) = ids.iter().find(|asked| id == **asked) {
-            at.insert(asked, n);
-        }
-    }
-    Ok(ids.iter().map(|id| at.get(id).copied()).collect())
+    Ok(order
+        .iter()
+        .position(|m| corpus.item(matches.at[*m]).id() == id))
 }
 
 /// The matches of a [`Matching`], in the corpus's order: each one's place
@@ -2901,7 +2896,7 @@ impl Matches {
 /// every item) — then the tree: the matches, each with its terms'
 /// outcomes, in the corpus's order, and what an answer counts beside
 /// them; `truths` is each item's of `at`, in its order. [`unaged`] and
-/// [`indices`] share it, so an index is a place in the order an answer
+/// [`index_of`] share it, so an index is a place in the order an answer
 /// lists.
 struct Matching {
     matches: Matches,
@@ -3235,7 +3230,7 @@ fn evaluated<'q>(
     }
 }
 
-/// What [`unaged`] and [`indices`] read of a request before any item:
+/// What [`unaged`] and [`index_of`] read of a request before any item:
 /// the scope checked against the corpus, the query, the view bound and
 /// filled, what explain asks, the scope resolved, and the place a
 /// continuation starts at, refused across a moved basis.
