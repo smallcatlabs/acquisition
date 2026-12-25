@@ -677,7 +677,7 @@ pub fn realm(word: &str) -> Result<Realm, String> {
 /// job list, for every frontend's argument reader: `open` (waiting or
 /// running), `finished` (done, failed, cancelled or skipped) or `all`.
 pub fn list_state(word: &str) -> Result<ListState, String> {
-    [ListState::Open, ListState::Finished, ListState::All]
+    ListState::ALL
         .into_iter()
         .find(|state| state.as_str() == word)
         .ok_or_else(|| format!("unknown job state {word:?} (one of open, finished, all)"))

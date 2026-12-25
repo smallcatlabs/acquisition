@@ -232,103 +232,65 @@ pub fn error_message(frame: &[u8]) -> Option<String> {
 
 // ---- the versioned plane ------------------------------------------------
 
-/// Why a request failed, as a closed set a frontend can branch on (C47);
-/// the `message` beside it says what happened and stays useful alone.
-/// Coarse on purpose: subcategories and structured context wait for the
-/// first typed consumer (the GUI slice). Every variant is produced by at
-/// least one daemon site, each naming it where it makes its `Refusal`.
-/// Adding a variant is a protocol change, pinned
-/// by the `error_kinds` fixture.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum ErrorKind {
-    /// The frame was not a request the daemon could perform: not JSON,
-    /// not UTF-8, over the frame bound, not a request of this version, a
-    /// request missing fields or naming one it does not know, a field
-    /// outside its range — or a versioned request on a connection that
-    /// has subscribed. The connection stays; nothing was done.
-    BadRequest,
-    /// No live session can serve the request: none at all, none for the
-    /// account the request names by an id the account index holds, or
-    /// the account's grant is dead (no refresh token, or one the provider
-    /// rejected). The remedy is `acq auth`.
-    NotLoggedIn,
-    /// Several sessions are live and the request named none; at a
-    /// frontend's door, a name more than one account matches. The remedy
-    /// is `--account`.
-    AmbiguousAccount,
-    /// The request names no account the account index holds: at a
-    /// frontend's door, a name no listed account has, a typo or an account
-    /// forgotten rather than a login to make (C121, C237); at the daemon,
-    /// a string that is no known account's id, a name among them (C210:
-    /// the daemon matches no name). The remedy is a known account (`acq accounts`).
-    UnknownAccount,
-    /// The id names no job this daemon holds or remembers.
-    UnknownJob,
-    /// The job exists but its state does not admit the request: a result
-    /// asked for before the job is terminal, a cancel after it is, a
-    /// priority change off `waiting`. Re-read the job.
-    WrongState,
-    /// Well-formed work the daemon will not admit, judged before a job id
-    /// exists: an unknown kind, a mock-only kind in real mode, a param
-    /// that is not one path segment or is out
-    /// of bounds, a kind outside a plan's vocabulary, a realm the kind's
-    /// family does not take, a plan over its budget, a malformed tuple.
-    /// Nothing was submitted.
-    Refused,
-    /// The persisted queue (`daemon.db`) failed a read or a write. A write
-    /// failure is sticky (C6): the daemon refuses new work until restart.
-    QueueFailed,
-    /// The provider did not answer as the request needed — a token refresh
-    /// that failed on transport, a 5xx, exhausted 429 retries, a closure
-    /// its answers made (C216: a login refused while one stands over the
-    /// token endpoint), or a halt of the live-test rails — with the
-    /// session itself still standing. Try again later; a closure says
-    /// when it ends, and a halt what clears it.
-    Upstream,
-    /// The daemon's own failure to do its part — a local resource it
-    /// needed (a loopback listener, the accounts index) refused, or an
-    /// answer it could not send: one that would not serialize, or one
-    /// past the frame bound (C166). Never an expected domain failure:
-    /// those have a kind above.
-    Internal,
-}
-
-impl ErrorKind {
-    /// Every kind, in declaration order — the closed set the fixture pins.
-    pub const ALL: [ErrorKind; 10] = [
-        ErrorKind::BadRequest,
-        ErrorKind::NotLoggedIn,
-        ErrorKind::AmbiguousAccount,
-        ErrorKind::UnknownAccount,
-        ErrorKind::UnknownJob,
-        ErrorKind::WrongState,
-        ErrorKind::Refused,
-        ErrorKind::QueueFailed,
-        ErrorKind::Upstream,
-        ErrorKind::Internal,
-    ];
-
-    /// The wire name (`bad_request`), for logs and messages.
-    pub fn as_str(self) -> &'static str {
-        match self {
-            ErrorKind::BadRequest => "bad_request",
-            ErrorKind::NotLoggedIn => "not_logged_in",
-            ErrorKind::AmbiguousAccount => "ambiguous_account",
-            ErrorKind::UnknownAccount => "unknown_account",
-            ErrorKind::UnknownJob => "unknown_job",
-            ErrorKind::WrongState => "wrong_state",
-            ErrorKind::Refused => "refused",
-            ErrorKind::QueueFailed => "queue_failed",
-            ErrorKind::Upstream => "upstream",
-            ErrorKind::Internal => "internal",
-        }
-    }
-}
-
-impl std::fmt::Display for ErrorKind {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(self.as_str())
+wire_words! {
+    /// Why a request failed, as a closed set a frontend can branch on (C47);
+    /// the `message` beside it says what happened and stays useful alone.
+    /// Coarse on purpose: subcategories and structured context wait for the
+    /// first typed consumer (the GUI slice). Every variant is produced by at
+    /// least one daemon site, each naming it where it makes its `Refusal`.
+    /// Adding a variant is a protocol change, pinned
+    /// by the `error_kinds` fixture.
+    pub enum ErrorKind {
+        /// The frame was not a request the daemon could perform: not JSON,
+        /// not UTF-8, over the frame bound, not a request of this version, a
+        /// request missing fields or naming one it does not know, a field
+        /// outside its range — or a versioned request on a connection that
+        /// has subscribed. The connection stays; nothing was done.
+        BadRequest = "bad_request",
+        /// No live session can serve the request: none at all, none for the
+        /// account the request names by an id the account index holds, or
+        /// the account's grant is dead (no refresh token, or one the provider
+        /// rejected). The remedy is `acq auth`.
+        NotLoggedIn = "not_logged_in",
+        /// Several sessions are live and the request named none; at a
+        /// frontend's door, a name more than one account matches. The remedy
+        /// is `--account`.
+        AmbiguousAccount = "ambiguous_account",
+        /// The request names no account the account index holds: at a
+        /// frontend's door, a name no listed account has, a typo or an account
+        /// forgotten rather than a login to make (C121, C237); at the daemon,
+        /// a string that is no known account's id, a name among them (C210:
+        /// the daemon matches no name). The remedy is a known account (`acq accounts`).
+        UnknownAccount = "unknown_account",
+        /// The id names no job this daemon holds or remembers.
+        UnknownJob = "unknown_job",
+        /// The job exists but its state does not admit the request: a result
+        /// asked for before the job is terminal, a cancel after it is, a
+        /// priority change off `waiting`. Re-read the job.
+        WrongState = "wrong_state",
+        /// Well-formed work the daemon will not admit, judged before a job id
+        /// exists: an unknown kind, a mock-only kind in real mode, a param
+        /// that is not one path segment or is out
+        /// of bounds, a kind outside a plan's vocabulary, a realm the kind's
+        /// family does not take, a plan over its budget, a malformed tuple.
+        /// Nothing was submitted.
+        Refused = "refused",
+        /// The persisted queue (`daemon.db`) failed a read or a write. A write
+        /// failure is sticky (C6): the daemon refuses new work until restart.
+        QueueFailed = "queue_failed",
+        /// The provider did not answer as the request needed — a token refresh
+        /// that failed on transport, a 5xx, exhausted 429 retries, a closure
+        /// its answers made (C216: a login refused while one stands over the
+        /// token endpoint), or a halt of the live-test rails — with the
+        /// session itself still standing. Try again later; a closure says
+        /// when it ends, and a halt what clears it.
+        Upstream = "upstream",
+        /// The daemon's own failure to do its part — a local resource it
+        /// needed (a loopback listener, the accounts index) refused, or an
+        /// answer it could not send: one that would not serialize, or one
+        /// past the frame bound (C166). Never an expected domain failure:
+        /// those have a kind above.
+        Internal = "internal",
     }
 }
 
@@ -437,15 +399,16 @@ pub struct SessionStatus {
     pub keyring: String,
 }
 
-/// C166: which jobs a `list` pages through. Open jobs are those waiting
-/// or running; finished, those done, failed, cancelled or skipped.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum ListState {
-    #[default]
-    Open,
-    Finished,
-    All,
+wire_words! {
+    /// C166: which jobs a `list` pages through. Open jobs are those waiting
+    /// or running; finished, those done, failed, cancelled or skipped.
+    #[derive(Default)]
+    pub enum ListState {
+        #[default]
+        Open = "open",
+        Finished = "finished",
+        All = "all",
+    }
 }
 
 impl ListState {
@@ -455,15 +418,6 @@ impl ListState {
             ListState::Open => !state.is_terminal(),
             ListState::Finished => state.is_terminal(),
             ListState::All => true,
-        }
-    }
-
-    /// The wire word (`open`).
-    pub fn as_str(self) -> &'static str {
-        match self {
-            ListState::Open => "open",
-            ListState::Finished => "finished",
-            ListState::All => "all",
         }
     }
 }
@@ -616,31 +570,20 @@ pub enum Request {
     Dashboard {},
 }
 
-/// What a logout or a forget did with the account's keyring entries
-/// (C144), carried on its `ack` as data so no frontend reads it from a
-/// sentence. `failed` is the field's for completeness: the daemon answers
-/// a clear the keyring refused, and an index it could not write, with
-/// the error answer, whose words say what was and was not done.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum KeyringOutcome {
-    /// Every entry the account may hold was cleared.
-    Cleared,
-    /// The keyring is turned off (`ACQ_NO_KEYRING`): nothing was tried,
-    /// and an entry a run with it on saved may still be there.
-    Off,
-    /// A clear the keyring refused.
-    Failed,
-}
-
-impl KeyringOutcome {
-    /// The wire word, for a frontend's `--json`.
-    pub fn as_str(self) -> &'static str {
-        match self {
-            KeyringOutcome::Cleared => "cleared",
-            KeyringOutcome::Off => "off",
-            KeyringOutcome::Failed => "failed",
-        }
+wire_words! {
+    /// What a logout or a forget did with the account's keyring entries
+    /// (C144), carried on its `ack` as data so no frontend reads it from a
+    /// sentence. `failed` is the field's for completeness: the daemon answers
+    /// a clear the keyring refused, and an index it could not write, with
+    /// the error answer, whose words say what was and was not done.
+    pub enum KeyringOutcome {
+        /// Every entry the account may hold was cleared.
+        Cleared = "cleared",
+        /// The keyring is turned off (`ACQ_NO_KEYRING`): nothing was tried,
+        /// and an entry a run with it on saved may still be there.
+        Off = "off",
+        /// A clear the keyring refused.
+        Failed = "failed",
     }
 }
 

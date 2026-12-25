@@ -1,36 +1,24 @@
-use std::fmt;
-
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 pub type JobId = u64;
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum JobState {
-    Waiting,
-    Running,
-    Done,
-    Failed,
-    Cancelled,
-    /// C231 (a moot job ends skipped): the stored facts made the job
-    /// moot before its send, so it was not sent, or not sent again after
-    /// a 429. Terminal and no failure: it carries no kind and offers no
-    /// way on.
-    Skipped,
+wire_words! {
+    pub enum JobState {
+        Waiting = "waiting",
+        Running = "running",
+        Done = "done",
+        Failed = "failed",
+        Cancelled = "cancelled",
+        /// C231 (a moot job ends skipped): the stored facts made the job
+        /// moot before its send, so it was not sent, or not sent again after
+        /// a 429. Terminal and no failure: it carries no kind and offers no
+        /// way on.
+        Skipped = "skipped",
+    }
 }
 
 impl JobState {
-    /// Every state, in declaration order: the set the wire fixture pins.
-    pub const ALL: [JobState; 6] = [
-        JobState::Waiting,
-        JobState::Running,
-        JobState::Done,
-        JobState::Failed,
-        JobState::Cancelled,
-        JobState::Skipped,
-    ];
-
     pub fn is_terminal(self) -> bool {
         match self {
             JobState::Waiting | JobState::Running => false,
@@ -44,21 +32,7 @@ impl JobState {
     pub fn from_word(word: &str) -> Option<JobState> {
         JobState::ALL
             .into_iter()
-            .find(|state| state.to_string() == word)
-    }
-}
-
-impl fmt::Display for JobState {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let s = match self {
-            JobState::Waiting => "waiting",
-            JobState::Running => "running",
-            JobState::Done => "done",
-            JobState::Failed => "failed",
-            JobState::Cancelled => "cancelled",
-            JobState::Skipped => "skipped",
-        };
-        f.write_str(s)
+            .find(|state| state.as_str() == word)
     }
 }
 
@@ -266,93 +240,55 @@ impl Outcome {
     }
 }
 
-/// C165 (a failed job says what kind of failure it is): the closed list,
-/// one kind per distinct way on, each read from what the daemon knows
-/// where it fails the job, never from the failure's sentence. A frontend
-/// offers the way on in its own terms (C143); a kind added is a protocol
-/// change, pinned by the `failure_kinds` fixture.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum FailureKind {
-    /// GGG answered 404: what the job asked for is not there. The way
-    /// on is the fetch of the listing that names it: a tab's league
-    /// listing, a substash's parent tab, a character's list.
-    NotFound,
-    /// GGG answered and the answer could not be used — a status it gives
-    /// for a fault of its own or a request it refuses (other than a 403
-    /// or a 503), a response the daemon could not read, a send that never
-    /// reached it. The way on is the same job, later.
-    Upstream,
-    /// A 429 ended the job: its re-queues spent, or a `Retry-After` the
-    /// daemon will not wait. The way on is the same job once the closure
-    /// that 429 made has ended (C216).
-    RateLimited,
-    /// Invariant 3: Cloudflare answered in GGG's place — the choke
-    /// point's verdict (C129), and nothing else. Its answer closes every
-    /// route (C216): this job is never sent again, and nothing is sent
-    /// while the closure stands: each wait is at most an hour, then one
-    /// send goes as its trial, whose answer ends it or closes it again.
-    Blocked,
-    /// GGG answered 403 or 503 without Cloudflare's signatures: an answer
-    /// the daemon never retries, since one like it may be Cloudflare's
-    /// (invariant 3). Sends go on; the way on is a person's look, a
-    /// login where the 403 names an authorization error, and no offer
-    /// sends this job again.
-    NotRetried,
-    /// C144: the response was fetched and the store could not record it;
-    /// the body is kept in the failure's `payload`, which is where the
-    /// way on reads it.
-    NotRecorded,
-    /// C23: a parent whose children failed or were cancelled; the way on
-    /// is each failed child's own result.
-    Children,
-    /// The job's account has no session that can give a token, or the
-    /// login it belonged to was lost: the way on is a login, a person's.
-    NotLoggedIn,
-    /// A daemon's end or fault stopped the job before it finished, and
-    /// it was not sent again: the way on is a new plan, or the same job again.
-    Interrupted,
-    /// The daemon's own fault: a row it cannot run, a rate-limit state it
-    /// could not read, a fan-out it could not finish submitting. No way
-    /// on is offered.
-    Internal,
-}
-
-impl FailureKind {
-    /// Every kind, in declaration order: the closed set the fixture pins.
-    pub const ALL: [FailureKind; 10] = [
-        FailureKind::NotFound,
-        FailureKind::Upstream,
-        FailureKind::RateLimited,
-        FailureKind::Blocked,
-        FailureKind::NotRetried,
-        FailureKind::NotRecorded,
-        FailureKind::Children,
-        FailureKind::NotLoggedIn,
-        FailureKind::Interrupted,
-        FailureKind::Internal,
-    ];
-
-    /// The wire name (`not_found`).
-    pub fn as_str(self) -> &'static str {
-        match self {
-            FailureKind::NotFound => "not_found",
-            FailureKind::Upstream => "upstream",
-            FailureKind::RateLimited => "rate_limited",
-            FailureKind::Blocked => "blocked",
-            FailureKind::NotRetried => "not_retried",
-            FailureKind::NotRecorded => "not_recorded",
-            FailureKind::Children => "children",
-            FailureKind::NotLoggedIn => "not_logged_in",
-            FailureKind::Interrupted => "interrupted",
-            FailureKind::Internal => "internal",
-        }
-    }
-}
-
-impl fmt::Display for FailureKind {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.as_str())
+wire_words! {
+    /// C165 (a failed job says what kind of failure it is): the closed list,
+    /// one kind per distinct way on, each read from what the daemon knows
+    /// where it fails the job, never from the failure's sentence. A frontend
+    /// offers the way on in its own terms (C143); a kind added is a protocol
+    /// change, pinned by the `failure_kinds` fixture.
+    pub enum FailureKind {
+        /// GGG answered 404: what the job asked for is not there. The way
+        /// on is the fetch of the listing that names it: a tab's league
+        /// listing, a substash's parent tab, a character's list.
+        NotFound = "not_found",
+        /// GGG answered and the answer could not be used — a status it gives
+        /// for a fault of its own or a request it refuses (other than a 403
+        /// or a 503), a response the daemon could not read, a send that never
+        /// reached it. The way on is the same job, later.
+        Upstream = "upstream",
+        /// A 429 ended the job: its re-queues spent, or a `Retry-After` the
+        /// daemon will not wait. The way on is the same job once the closure
+        /// that 429 made has ended (C216).
+        RateLimited = "rate_limited",
+        /// Invariant 3: Cloudflare answered in GGG's place — the choke
+        /// point's verdict (C129), and nothing else. Its answer closes every
+        /// route (C216): this job is never sent again, and nothing is sent
+        /// while the closure stands: each wait is at most an hour, then one
+        /// send goes as its trial, whose answer ends it or closes it again.
+        Blocked = "blocked",
+        /// GGG answered 403 or 503 without Cloudflare's signatures: an answer
+        /// the daemon never retries, since one like it may be Cloudflare's
+        /// (invariant 3). Sends go on; the way on is a person's look, a
+        /// login where the 403 names an authorization error, and no offer
+        /// sends this job again.
+        NotRetried = "not_retried",
+        /// C144: the response was fetched and the store could not record it;
+        /// the body is kept in the failure's `payload`, which is where the
+        /// way on reads it.
+        NotRecorded = "not_recorded",
+        /// C23: a parent whose children failed or were cancelled; the way on
+        /// is each failed child's own result.
+        Children = "children",
+        /// The job's account has no session that can give a token, or the
+        /// login it belonged to was lost: the way on is a login, a person's.
+        NotLoggedIn = "not_logged_in",
+        /// A daemon's end or fault stopped the job before it finished, and
+        /// it was not sent again: the way on is a new plan, or the same job again.
+        Interrupted = "interrupted",
+        /// The daemon's own fault: a row it cannot run, a rate-limit state it
+        /// could not read, a fan-out it could not finish submitting. No way
+        /// on is offered.
+        Internal = "internal",
     }
 }
 

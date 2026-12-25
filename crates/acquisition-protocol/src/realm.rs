@@ -68,32 +68,21 @@
 //!   `skills` array (N42–N44; the mock body also carries an
 //!   item-granted skill, the id-less shape N44 records).
 
-use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Realm {
-    Pc,
-    Xbox,
-    Sony,
-    Poe2,
+wire_words! {
+    #[derive(PartialOrd, Ord, Hash)]
+    pub enum Realm {
+        Pc = "pc",
+        Xbox = "xbox",
+        Sony = "sony",
+        Poe2 = "poe2",
+    }
 }
 
 impl Realm {
-    pub const ALL: [Realm; 4] = [Realm::Pc, Realm::Xbox, Realm::Sony, Realm::Poe2];
-
     pub fn parse(s: &str) -> Option<Realm> {
         Realm::ALL.into_iter().find(|r| r.as_str() == s)
-    }
-
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Realm::Pc => "pc",
-            Realm::Xbox => "xbox",
-            Realm::Sony => "sony",
-            Realm::Poe2 => "poe2",
-        }
     }
 
     /// What goes on the wire: `None` for pc (omitted), the segment
@@ -130,12 +119,6 @@ impl Realm {
             }),
             Some(other) => Err(format!("realm must be a string, not {other}")),
         }
-    }
-}
-
-impl std::fmt::Display for Realm {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(self.as_str())
     }
 }
 
