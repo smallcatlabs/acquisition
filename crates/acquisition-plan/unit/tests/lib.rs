@@ -1662,6 +1662,25 @@ fn c44_a_selection_plan_is_authorized_by_its_selection() {
         "{:?}",
         plan.actions
     );
+    // a page named by its own id is fetched alone, under deep or not
+    for deep in [false, true] {
+        let page = PlanSelection {
+            tabs: Some(Selection::Ids(vec!["s1".into()])),
+            characters: Vec::new(),
+            deep,
+        };
+        let plan = plan_selection("mock", &snap, &page, 1101, None).unwrap();
+        assert!(
+            matches!(
+                &plan.actions[..],
+                [RefreshAction::ListStashes { .. }, RefreshAction::FetchSubstash { parent, id, .. }]
+                    if parent == "m1" && id == "s1"
+            ),
+            "{:?}",
+            plan.actions
+        );
+        assert!(plan.unknown_tabs.is_empty());
+    }
     // C76: a never-fetched map tab has no page on record, so a deep plan
     // fetches the tab alone; its fetch lands the pages, and the next
     // plan of the same selection fetches them

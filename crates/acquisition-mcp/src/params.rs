@@ -352,7 +352,7 @@ pub(crate) struct PlanParams {
     /// An explicit selection, compiled in place of the stored policy:
     /// {"tabs": "all" or [tab ids], "characters": [character ids],
     /// "deep": true to fetch a named map or unique tab's pages on record
-    /// with it}, any of them left out; ids as `tabs` and `characters` list
+    /// with it}, any of them left out; a page's own id fetches it alone; ids as `tabs` and `characters` list
     /// them.
     #[schemars(with = "Option<Value>")]
     pub(crate) selection: Option<acquisition_plan::PlanSelection>,

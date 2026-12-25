@@ -2075,7 +2075,8 @@ pub fn plan_selection(
 }
 
 /// The tab facet of a selection plan: each tab the selection names, and
-/// under `deep` each page on record of a named map or unique tab.
+/// under `deep` each page on record of a named map or unique tab; a page
+/// named by its own id is fetched alone.
 fn select_tabs(
     realm: Realm,
     snapshot: &RefreshSnapshot,
@@ -2105,8 +2106,11 @@ fn select_tabs(
     for (index, tab) in snapshot.tabs.iter().enumerate() {
         let page_of = tab.parent.as_deref().filter(|p| container(p));
         let named = match page_of {
-            // a page is named by its tab, under deep
-            Some(parent) => deep && selection.covers_id(parent),
+            // a page is named by its tab, under deep, or by its own id
+            Some(parent) => {
+                deep && selection.covers_id(parent)
+                    || matches!(selection, Selection::Ids(ids) if ids.contains(&tab.id))
+            }
             None => selection.covers_id(&tab.id),
         };
         if !named {
