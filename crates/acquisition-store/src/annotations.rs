@@ -8,11 +8,11 @@
 //!
 //! No fact-side event ever deletes intent: an annotation whose item is
 //! removed is kept. Deleting an annotation is
-//! itself an act of intent, so [`Annotations::delete`] exists — for
-//! frontends, under the same compare-and-swap — and it *tombstones* rather
-//! than removes: the revision sequence survives a delete/recreate, so a
-//! writer holding a pre-delete revision can never silently overwrite the
-//! recreated value (the ABA hole a hard delete would open).
+//! itself an act of intent, so [`Annotations::delete`] exists, for
+//! frontends, under the same compare-and-swap, and it *tombstones* rather
+//! than removes: the revision sequence survives a delete and a recreate, so
+//! a writer holding a pre-delete revision can never silently overwrite the
+//! recreated value.
 //!
 //! Rows are addressed `(scope, key, kind)`:
 //! - `scope` is what kind of thing the key names: `"item"` (key = GGG item
@@ -37,48 +37,18 @@
 //!
 //! - **C35** (annotations are irreplaceable state): the module doc above.
 //! - **C151** (an unreadable row is named): every door reads a row as
-//!   stored first (`Stored`, its value still text). [`Annotations::list`]
-//!   parses each and answers an [`AnnotationList`]: the readable rows, and
-//!   beside them each [`UnreadableRow`] by its scope, key, kind, revision
-//!   and parse fault. [`Annotations::get`] answers
-//!   [`AnnotationError::Unreadable`] with the same facts.
-//!   [`Annotations::put`] and [`Annotations::delete`] naming the row's
-//!   revision never parse the value they replace, so the one
-//!   compare-and-swap (C35) can clear or replace such a row; at a wrong
-//!   revision they answer `Unreadable` with the revision the row stands
-//!   at, where a readable row would answer a `Conflict` carrying itself.
-//!   No read repairs.
-//! - **C65** (every intent write carries provenance): stored on the row
-//!   (annotations v3); [`Provenance`] is a required argument of
-//!   [`Annotations::put`] and [`Annotations::delete`] (a tombstone records
-//!   who cleared the row); `written_via` must be a non-empty single word.
-//!   A file below v3 is a development build's, so rather than carry a
-//!   migration that would have to invent a writer for rows that had none,
-//!   the open refuses it ([`AnnotationError::SchemaTooOld`]) naming the
-//!   file and the fix; a future column is added by a stepwise
-//!   `ALTER TABLE` in the same IMMEDIATE transaction, the way the job
-//!   queue adds its columns (`jobs.rs`).
-//! - **C66** (intent values typed at the write API): [`IntentValue`] is
-//!   the per-kind trait (the kind's name, the version this build writes,
-//!   its strict parse); [`check_value`] is the generic, in this order: an
-//!   integer `version` stamp, refused above the kind's version *before*
-//!   the shape is read (a newer value is reported as such, never as a
-//!   typo); the kind's own parse (each kind's wire structs carry
-//!   `deny_unknown_fields` at every depth); then, for a value stamped with
-//!   the current version only, the parsed value must re-serialize to
-//!   exactly what was read — the first differing path is named — which
-//!   closes the holes serde leaves open (`null` for an absent field, an
-//!   empty list for "none", an extra field beside a unit variant's tag). A
-//!   value stamped older goes to the kind's parse, which refuses one below
-//!   the kind's floor with its remedy (C66; the buyout's and the sync
-//!   policy's floor is their version, and the saved search reads its
-//!   version 1, `user.rs`). [`Annotations::put`] runs the generic before
-//!   the compare-and-swap, so there is no untyped write door: the store crate
-//!   itself cannot land a value its kind refuses.
-//!   [`IntentValue::check_write`] holds the writer's rules — the first is
-//!   C67's, a new price never names a retired currency — run at the door
-//!   on every write and never on a read, so a stored row keeps saying what
-//!   it said and no frontend can write past the rule.
+//!   stored first (`Stored`), so a list names what it cannot parse
+//!   ([`AnnotationList`]) and a write or a delete naming the row's revision
+//!   replaces it unread. No read repairs.
+//! - **C65** (every intent write carries provenance): a required argument
+//!   ([`Provenance`]), stored on the row; a tombstone records who cleared
+//!   it. A file from before the columns is refused, not migrated
+//!   (`SCHEMA_FLOOR`).
+//! - **C66** (intent values typed at the write API): [`IntentValue`] is the
+//!   per-kind trait and [`check_value`] the generic; [`Annotations::put`]
+//!   runs it before the compare-and-swap, so there is no untyped write door
+//!   and the store crate itself cannot land a value its kind refuses.
+//!   [`IntentValue::check_write`] holds the rules of a new write alone.
 
 use std::path::{Path, PathBuf};
 
@@ -356,21 +326,17 @@ impl Provenance {
 
 /// One kind of intent value (C66): the row's `kind`, the schema version
 /// this build writes, and the strict parse that turns a stored JSON value
-/// into the kind's own type. The generic checks — the version gate, the
-/// exact round-trip, the compare-and-swap — are [`check_value`] and
-/// [`Annotations::put`]; a kind supplies only its shape. The kinds are
-/// `acquisition_plan::price::Buyout`, `acquisition_plan::SyncPolicy` and
+/// into the kind's own type; what every kind is held to alike is
+/// [`check_value`]'s. The kinds are `acquisition_plan::price::Buyout`,
+/// `acquisition_plan::SyncPolicy` and
 /// [`SavedSearch`](crate::user::SavedSearch), each shaped by the crate
 /// that owns it.
 ///
 /// `parse` receives a value whose integer `version` is at most
-/// [`IntentValue::VERSION`] and returns the in-memory form: for the
-/// current version, exactly what was read; an older one below the kind's
-/// floor it refuses with its remedy (C66).
-/// The wire structs behind it carry `deny_unknown_fields` at every depth,
-/// so a typo is a structured error, never intent half-honored. `Serialize`
-/// must produce the current wire shape, since a current-schema value is
-/// held to re-serializing to exactly what was read.
+/// [`IntentValue::VERSION`]; one below the kind's floor it refuses with
+/// its remedy. The wire structs behind it carry `deny_unknown_fields` at
+/// every depth, so a typo is a structured error, never intent half-honored.
+/// `Serialize` must produce the current wire shape.
 pub trait IntentValue: Sized + Serialize {
     /// The `kind` column.
     const KIND: &'static str;
@@ -462,9 +428,14 @@ impl std::fmt::Display for ValueError {
 
 impl std::error::Error for ValueError {}
 
-/// The generic half of every typed write and read (C66): the version
-/// gate, the kind's strict parse, and — for a current-schema value — the
-/// exact round-trip. Pure; the store calls it before the compare-and-swap.
+/// The generic half of every typed write and read (C66), in this order: an
+/// integer `version` stamp, refused above the kind's version *before* the
+/// shape is read, so that a newer value is reported as such and never as a
+/// typo; the kind's strict parse; then, for a value stamped with the
+/// current version, the parsed value must re-serialize to exactly what was
+/// read, which closes the holes serde leaves open (`null` for an absent
+/// field, an empty list for "none", an extra field beside a unit variant's
+/// tag).
 pub fn check_value<K: IntentValue>(value: &Value) -> Result<K, ValueError> {
     let found = value
         .get("version")
@@ -498,12 +469,12 @@ pub fn check_value<K: IntentValue>(value: &Value) -> Result<K, ValueError> {
     Ok(parsed)
 }
 
+type Difference = (String, Option<Value>, Option<Value>);
+
 /// The first JSON path at which `read` and `canonical` differ, with both
 /// sides there (`None`: absent); `None` overall when equal. Object keys
 /// are compared as sets (an object's key order is not a difference),
 /// arrays element by element.
-type Difference = (String, Option<Value>, Option<Value>);
-
 fn first_difference(read: &Value, canonical: &Value, path: &str) -> Option<Difference> {
     match (read, canonical) {
         (Value::Object(a), Value::Object(b)) => {
@@ -777,15 +748,12 @@ impl Annotations {
         Ok(a)
     }
 
-    /// C124 (a read never migrates): the annotations file's read-only
-    /// door, beside [`crate::Store::open_read_only`], for a tool that
-    /// presents itself as a read. The account's file under `dir` is opened
-    /// through the unbound read-only opener ([`Annotations::open_read_only_at`]),
-    /// never created, nothing written; then the uuid it stores is held to
-    /// the one requested: one carrying another account's uuid is refused
-    /// with [`AnnotationError::WrongAccount`]. A file with no stored uuid,
-    /// which [`Annotations::open_for`] would stamp, opens with none, and a
-    /// read that pairs intent with facts refuses it.
+    /// C124 (a read never migrates): the account's file under `dir` through
+    /// [`Annotations::open_read_only_at`], for a tool that presents itself
+    /// as a read. One carrying another account's uuid is refused
+    /// ([`AnnotationError::WrongAccount`]); one with no stored uuid, which
+    /// [`Annotations::open_for`] would stamp, opens with none, and a read
+    /// that pairs intent with facts refuses it.
     pub fn open_read_only_for(dir: &Path, uuid: &str) -> Result<Annotations, AnnotationError> {
         let a = Self::open_read_only_at(&annotations_path(dir, uuid))?;
         if let Some(stored) = &a.uuid
@@ -799,18 +767,14 @@ impl Annotations {
         Ok(a)
     }
 
-    /// C124: the unbound read-only opener, which the account's door and
-    /// the user file's ([`crate::user::User::open_read_only_for`]) are
-    /// built over (C167, user-scoped intent in a file of its own). The file
-    /// at `path` is opened with SQLite's read-only flag and never created;
-    /// nothing is written — no journal-mode switch, no stamp, no uuid
-    /// bound — and only the busy timeout is set. A file at any version but
-    /// this build's is refused with [`AnnotationError::NotCurrent`], whose
-    /// remedy for an older file is the writing door's: below the schema
-    /// floor the words [`AnnotationError::SchemaTooOld`] gives, from it up
-    /// the migration `init` would run. The uuid the file stores, if any,
-    /// is the handle's, unverified: the caller that addresses a file by an
-    /// account holds it to that account.
+    /// C124: the unbound read-only opener under the account's door and the
+    /// user file's ([`crate::user::User::open_read_only_for`]; C167). The
+    /// file is never created and nothing is written to it: no journal-mode
+    /// switch, no stamp, no uuid. A version that is not this build's is
+    /// refused ([`AnnotationError::NotCurrent`]) with the writing door's
+    /// remedy. The uuid the file stores, if any, is the handle's,
+    /// unverified: the caller that addresses a file by an account holds it
+    /// to that account.
     pub fn open_read_only_at(path: &Path) -> Result<Annotations, AnnotationError> {
         if !stands(path)? {
             return Err(AnnotationError::Io(std::io::Error::new(
@@ -894,22 +858,14 @@ impl Annotations {
         Ok(found)
     }
 
-    /// The two boundaries of a first open (C35, the creation race and its
-    /// two windows): a losing first-time opener waits for the winner's create
-    /// to commit and then proceeds; a stampless file that holds tables is
-    /// refused and left byte for byte as found. So nothing that writes
-    /// to the file — the journal-mode switch above all — runs before the
-    /// refusal, and the refusal is decided under the write lock, where a
-    /// creation in flight has either committed its stamp or not begun.
-    ///
-    /// A third window: were the read-only gate below to read the stamp
-    /// and the tables as two implicit statements, a winner's commit could
-    /// land between them — the loser would see stamp 0 from before the
-    /// commit and tables from after it, and refuse a well-formed file as
-    /// "content but no schema stamp" (two blind writers on one row, as in
-    /// `price_story.rs`). So the gate reads both facts inside one deferred
-    /// transaction — one snapshot, still no write — and a stamp and its
-    /// tables are always seen from the same moment.
+    /// A first open's race (C35): a loser waits for the winner's create to
+    /// commit and then proceeds, and a stampless file that holds tables is
+    /// refused and left byte for byte as found. So the refusal is decided
+    /// before anything writes to the file, the journal-mode switch above
+    /// all, and again under the write lock, where a creation in flight has
+    /// either committed its stamp or not begun. Each look reads the stamp
+    /// and the tables in one snapshot, so a commit cannot fall between them
+    /// and make a good file look foreign.
     fn init(mut conn: Connection, path: PathBuf) -> Result<Annotations, AnnotationError> {
         let prepared = Self::prepare(&mut conn, &path);
         let uuid = reported(&conn, prepared)?;
@@ -926,24 +882,13 @@ impl Annotations {
         // to refetch from (C35) and a batch is one human-paced commit.
         conn.busy_timeout(annotation_wait())?;
         conn.pragma_update(None, "synchronous", "FULL")?;
-        // The version gate, read-only, before any pragma that writes: a
-        // file this build refuses is left exactly as it was found. A stamp
-        // of 0 with tables is a foreign file; 0 without is empty, or a
-        // create another process holds uncommitted — the lock decides.
-        // Both facts from one snapshot: a deferred transaction writes
-        // nothing and holds the read across the two statements, so a
-        // create committing between them cannot show its tables beside a
-        // stamp read before it.
+        // The first look: a deferred transaction, which writes nothing.
         let gate = conn.transaction_with_behavior(TransactionBehavior::Deferred)?;
         Self::stamp(&gate, path)?;
         gate.rollback()?;
-        // Creation (and, from the floor up, migration) serializes under
-        // one immediate transaction, taken in whatever journal mode the
-        // file is in: two processes creating one file wait here, and the
-        // loser sees the winner's stamp. A later version adds its columns
-        // here by a stepwise `ALTER TABLE` per version, never by rewriting
-        // a row. BEGIN IMMEDIATE writes nothing; a refusal from inside it
-        // rolls back to the file as found.
+        // The look that decides, and the create, under one immediate
+        // transaction. A later version adds its columns here by a stepwise
+        // `ALTER TABLE` per version, never by rewriting a row.
         let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
         match Self::stamp(&tx, path)? {
             0 => {
@@ -1023,34 +968,20 @@ impl Annotations {
         &self.path
     }
 
-    /// Write one annotation of kind `K` under compare-and-swap (C35),
-    /// typed at the door (C66) and stamped with who wrote it (C65). The
-    /// value is checked whole before the transaction opens — the version
-    /// gate, `K`'s strict parse, the exact round-trip for a current-schema
-    /// value — and a value that fails never lands
-    /// ([`AnnotationError::Invalid`]); what lands is `value` as given,
-    /// never a re-serialization.
+    /// Write one annotation of kind `K` under compare-and-swap (C35), typed
+    /// at the door (C66) and stamped with who wrote it (C65). The value is
+    /// checked whole ([`check_value`], then [`IntentValue::check_write`])
+    /// before the transaction opens; what lands is `value` as given, never
+    /// a re-serialization.
     ///
-    /// `expected_revision` is what the caller last read: `None` creates
-    /// (fails if the annotation currently exists), `Some(r)` updates (fails
-    /// unless the current revision is exactly `r`). Returns the row as
-    /// written; a mismatch is [`AnnotationError::Conflict`] carrying the
-    /// current row. Creating over a tombstone continues its revision
-    /// sequence — revisions are monotonic for the life of the file, never
-    /// reset by delete/recreate — so a writer holding any revision of a
-    /// live row conflicts once that row moves, and a `clear` then `set`
-    /// on one target works without the caller knowing the tombstone is
-    /// there. The one thing a caller cannot say is *which* tombstone it
-    /// read past: `None` creates over a tombstone of any generation, so
-    /// two writers who both read "nothing there" after a clear both land,
-    /// in sequence (the generation belongs to the plan and receipt work,
-    /// C71/C78).
-    ///
-    /// Between the parse and the compare-and-swap the kind's
-    /// [`IntentValue::check_write`] runs — the writer's rules a stored row
-    /// is exempt from — and a refusal is [`ValueError::RefusedForWrite`]
-    /// under [`AnnotationError::Invalid`], so no frontend can write past
-    /// them: the rule is the door's, not each caller's discipline.
+    /// `expected_revision` is what the caller last read: `None` creates,
+    /// `Some(r)` updates the row at exactly `r`, and a mismatch is
+    /// [`AnnotationError::Conflict`] carrying the current row. Creating over
+    /// a tombstone continues its revision sequence, so a caller need not
+    /// know the tombstone is there. It cannot say *which* tombstone it read
+    /// past: two writers who both read "nothing there" after a clear both
+    /// land, in sequence (the generation belongs to the plan and receipt
+    /// work, C71/C78).
     pub fn put<K: IntentValue>(
         &mut self,
         scope: &str,
@@ -1218,8 +1149,8 @@ impl Annotations {
     /// to one scope and/or one kind, ordered by (scope, key, kind): the
     /// readable rows, and beside them each row this build cannot read,
     /// named (C151), so one damaged row never fails the list. A pricing
-    /// read wants one kind across four scopes; at 10k rows the scan is
-    /// 35 ms, so a filter is needed and an index is not.
+    /// read wants one kind across four scopes, so a filter is needed; the
+    /// file is small enough to need no index.
     pub fn list(
         &self,
         scope: Option<&str>,
@@ -1274,8 +1205,7 @@ impl Annotations {
 
     /// Store-managed backup (C35): a consistent snapshot of this file at
     /// `dest`, written where nothing stands, through the store's one
-    /// checked copy (`backup::copy_checked`: `VACUUM INTO` a
-    /// partial, `quick_check`, fsync, published by `hard_link`). Fails if
+    /// checked copy (`backup::copy_checked`). Fails if
     /// `dest`, or a `-wal` or `-shm` beside it, already exists, before
     /// anything is written.
     pub fn export(&self, dest: &Path) -> Result<(), AnnotationError> {
@@ -1290,13 +1220,9 @@ impl Annotations {
     }
 }
 
-/// A conflict, exposing only a live row: a tombstone reads as "no such
-/// annotation", but its revision still gates the next write.
-/// The revision a write over `row` takes: one past it, computed once
-/// before anything is written and bound into the write, the same number
-/// the write returns — or, at the last revision an `i64` holds, the
-/// refusal that says so with nothing written ([`AnnotationError::RevisionExhausted`]).
-/// The one increment both doors take, `put` and `delete`.
+/// The revision a write over `row` takes, one past it, or the refusal at
+/// the last an `i64` holds, before anything is written
+/// ([`AnnotationError::RevisionExhausted`]).
 fn next_revision(row: &Stored) -> Result<i64, AnnotationError> {
     row.revision
         .checked_add(1)

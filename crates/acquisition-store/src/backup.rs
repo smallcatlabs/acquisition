@@ -6,9 +6,8 @@
 //! file where nothing stands: [`crate::annotations::Annotations::export`]
 //! and [`crate::Store::export`] are it for the intent files and the
 //! facts, and a restore is the same copy pointed back, from a backup's
-//! file opened through its read-only door to the store's path; a
-//! backup's facts file through [`FactsCopy`], which takes it at any
-//! version the writing door migrates.
+//! file opened through its read-only door to the store's path (a
+//! facts file through [`FactsCopy`]).
 //!
 //! A raw file copy under WAL is no backup, and neither is a file written
 //! beside another file's log: a `-wal` left by a file moved aside would be
@@ -81,12 +80,7 @@ pub(crate) fn copy_checked(conn: &Connection, dest: &Path) -> std::io::Result<()
     if let Some(found) = standing(dest).first() {
         return Err(exists(found));
     }
-    // The partial's name is unique per process and per copy within it:
-    // the clock alone is not — two threads copying within one tick
-    // (microseconds on macOS) shared a name, one VACUUM failed on the
-    // other's file and its cleanup removed that file before it was
-    // published, so both were refused (the C35 race test, one run in
-    // twelve).
+    // the clock alone is not unique: two threads can copy within one tick
     static COPIES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let mut partial = dest.as_os_str().to_owned();
     partial.push(format!(
