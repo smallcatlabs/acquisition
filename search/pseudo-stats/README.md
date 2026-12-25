@@ -40,8 +40,8 @@ tables, with what admits each status, the searches counted by form and what part
 - `site`, 2 pairs: `fetch-census.json`'s weights reproduce every q4 item (life 1, Strength 0.5).
 - **256 families hold 998 `family:` rows**: a template of a conditional shape keeps its row, and its
   family names one representative for the sheet.
-- Not run, and one command away (`tools/trade-sheet.py --method if`): the rows named L, P, C and R below and in the open questions are that sheet's.
-  By form: 264 searches by `--method if`, 565 by `--method and`.
+- Superseded by the checks and never run: a sheet of one search per line, 264 by `--method if` and 565 by `--method and`
+  (`tools/trade-sheet.py` at `79da861`). The rows named L, P, C and R below and in the open questions are that sheet's.
 
 ## The percentile
 

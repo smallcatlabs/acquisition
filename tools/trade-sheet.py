@@ -8,8 +8,6 @@ script touches the network (C79; SURFACES.md, the trade site's rows: access
 method `browser`).
 
     tools/trade-sheet.py                # the pilot, the checks and the rounds: what the owner is asked to run
-    tools/trade-sheet.py --method if    # the pilot and the batch, one search per candidate line
-    tools/trade-sheet.py --method and   # the pilot and the batch, one search per pair
     tools/trade-sheet.py --self-test    # compose each captured request and compare ids
     tools/trade-sheet.py --verify       # decode every link in the sheet, compare its query, compose it again
 
@@ -18,23 +16,12 @@ a committed line otherwise, or drop one, writes nothing and names it, and
 `--verify` holds the committed sheet to what this script composes, line for
 line (tools/trade-check.sh runs it), a link by the query it decodes to and
 never by its bytes, which are the zlib build's (`same`); a committed line is
-written back as committed. The batch below cannot be written over it.
+written back as committed.
 
 The checks ask the site of every listed item at once whether a pseudo's rows
 are complete and sound (`checks` and `round_two`, below, the second written
-from tools/trade_rows.py); the pilot showed the method, and the committed sheet is
-the pilot and the checks. A generated search pins the version of the rows it
-was composed from and says so in what it decides. The batch is the form before it,
-kept one command away and not run: 264 searches, one line at a time.
-
-The batch is generated from search/pseudo-stats/data/candidates.csv (search/pseudo-stats/scripts/candidates.py),
-in two forms: `if` — one search per
-candidate line, every pseudo it might feed in one `if` group (p2 asks whether
-an `if` group shows a value at all); `and` — one search per pair, the pseudo
-required as in p1. Rows are ordered by what a search is worth: the pilot, then
-lines whose best pair is `sources-differ`, `text-only`, `one-source`,
-`sources-agree`, then the percentile's own cases (PERCENTILE_CASES), then
-the first pass's open question 5 (R1).
+from tools/trade_rows.py). A generated search pins the version of the rows it
+was composed from and says so in what it decides.
 
 The self-test reads `search/trade-query/raw/searches/` (local only, never
 committed): for every `<q>-request.json` with a capture beside it (read by
@@ -210,36 +197,11 @@ PILOT = [
     },
 ]
 
-CANDIDATES = TRACK / "data" / "candidates.csv"
 FETCH_CENSUS = "search/trade-query/data/fetch-census.json"
-
-# The controls: a line the site was seen counting under a pseudo, so that an
-# item carrying the line shows the pseudo. Each names what it also feeds, so
-# a candidate the control feeds is read by value, never by presence.
-CONTROLS = {
-    "strength": {
-        "line": "explicit.stat_4080418644",
-        "text": "+# to Strength",
-        "pseudo": "pseudo.pseudo_total_life",
-        "evidence": f"{FETCH_CENSUS} queries.q4.fetched[7]: +9 to Strength counted at 0.5",
-        "feeds": {"pseudo.pseudo_total_life", "pseudo.pseudo_total_strength"},
-    },
-    "fire": {
-        "line": "explicit.stat_3372524247",
-        "text": "+#% to Fire Resistance",
-        "pseudo": "pseudo.pseudo_total_fire_resistance",
-        "evidence": f"{FETCH_CENSUS} queries.q5: counted on all ten items",
-        "feeds": {"pseudo.pseudo_total_fire_resistance", "pseudo.pseudo_total_elemental_resistance",
-                  "pseudo.pseudo_total_resistance"},
-    },
-}
-PERCENTILE = "pseudo.pseudo_base_defence_percentile"
 PERCENTILE_CONTROL = (
     "extended.base_defence_percentile: every armour item fetched carries it "
     f"(30 of 30, {FETCH_CENSUS}); an armour item returned without it is the site's answer"
 )
-CATEGORY_ORDER = ["explicit", "implicit", "enchant", "crafted", "fractured", "scourge", "crucible"]
-STATUS_ORDER = ["sources-differ", "text-only", "one-source", "sources-agree"]
 
 
 def batch_query(stats, filters=None, item_type=None):
@@ -259,168 +221,6 @@ def category(option):
 
 def percentile_filter(minimum=1):
     return {"armour_filters": {"disabled": False, "filters": {"base_defence_percentile": {"min": minimum}}}}
-
-
-def line_filter(stat_ids):
-    """The line as a filter: one id in an `and` group; a text two ids display
-    goes out as a `count` of at least one (C99; p1). The ids are those of one
-    category: explicit when the line has one, else the first the line has."""
-    ids = [i for i in stat_ids.split(";") if i]
-    for cat in CATEGORY_ORDER + sorted({i.split(".")[0] for i in ids}):
-        chosen = sorted(i for i in ids if i.split(".")[0] == cat)
-        if chosen:
-            break
-    kind, value = ("and", None) if len(chosen) == 1 else ("count", {"min": 1})
-    out = group(kind, chosen, value)
-    # an id the capture lists as `<id>|<option>` is one option of a stat:
-    # it goes out as the stat with that option (APT pathofexile-trade.ts L101)
-    for f in out["filters"]:
-        base, sep, option = f["id"].partition("|")
-        if sep:
-            f["id"] = base
-            f["value"] = {"option": int(option) if option.isdigit() else option}
-    return out, chosen
-
-
-def read_candidates():
-    with CANDIDATES.open(newline="") as fh:
-        rows = list(csv.DictReader(fh))
-    lines = {}
-    for r in rows:
-        if not r["search"] or r["search"].startswith("none") or r["note"].startswith("family:"):
-            continue
-        line_id, _, k = r["search"].partition(".")
-        e = lines.setdefault(line_id, {"stat_ids": r["stat_ids"], "pairs": {}, "templates": set(),
-                                       "status": [], "items": 0, "families": 0})
-        e["templates"].add(r["template"])
-        e["status"].append(STATUS_ORDER.index(r["status"]))
-        e["items"] += int(r["corpus_items"])
-        if r["note"].startswith("represents"):
-            e["families"] += 1
-        pair = e["pairs"].setdefault(k or "1", {"pseudo": r["pseudo"], "text": r["pseudo_text"],
-                                                "status": r["status"]})
-        if pair["pseudo"] != r["pseudo"]:
-            raise SystemExit(f"{r['search']} names two pseudos")
-    return lines
-
-
-def pick_control(pseudos):
-    """The control that feeds the fewest of the candidates."""
-    return min(CONTROLS, key=lambda c: (len(CONTROLS[c]["feeds"] & set(pseudos)), c != "strength"))
-
-
-def control_text(name, read_by_value):
-    c = CONTROLS[name]
-    text = (f"{c['pseudo']} shown: `{c['text']}` is required, and the site counted it "
-            f"({c['evidence']}); a candidate absent beside it is the site's answer")
-    if read_by_value:
-        text += "; the control also feeds " + ", ".join(sorted(read_by_value)) + ", read by value"
-    text += ". No result decides nothing: rerun with the other control"
-    return text
-
-
-def line_names(e):
-    return " / ".join(f"`{t}`" for t in sorted(e["templates"]))
-
-
-def if_searches(lines):
-    out = []
-    for line_id, e in lines.items():
-        if line_id.startswith("P"):
-            continue
-        pseudos = [e["pairs"][k]["pseudo"] for k in sorted(e["pairs"], key=int)]
-        name = pick_control(pseudos)
-        c = CONTROLS[name]
-        lf, _ = line_filter(e["stat_ids"])
-        shown = [c["pseudo"]] + [p for p in pseudos if p != c["pseudo"]]
-        stats = [lf, group("and", [c["line"]]), group("if", shown)]
-        fam = f" (represents {e['families']} families)" if e["families"] else ""
-        out.append({
-            "search": line_id,
-            "decides": (f"whether {line_names(e)}{fam} counts toward each of: "
-                        + "; ".join(f"`{e['pairs'][k]['text']}` ({line_id}.{k}, "
-                                    f"{e['pairs'][k]['status']})" for k in sorted(e["pairs"], key=int))
-                        + ". A pseudo shown, less the item's other lines it is known to count, is the "
-                          "line's weight; a pseudo absent while the control shows is not fed"),
-            "control": control_text(name, c["feeds"] & set(pseudos)),
-            "query": batch_query(stats),
-            "rank": (min(e["status"]), -e["items"], line_id),
-        })
-    return out
-
-
-def and_searches(lines):
-    out = []
-    for line_id, e in lines.items():
-        if line_id.startswith("P"):
-            continue
-        lf, _ = line_filter(e["stat_ids"])
-        for k in sorted(e["pairs"], key=int):
-            pair = e["pairs"][k]
-            pid = pair["pseudo"]
-            if pid == CONTROLS["strength"]["pseudo"]:
-                stats = [group("and", [pid]), lf]
-                control = f"{pid} is required, so every item shows it (p1)"
-            else:
-                name = pick_control([pid])
-                c = CONTROLS[name]
-                stats = [lf, group("and", [c["line"], c["pseudo"], pid])]
-                control = control_text(name, c["feeds"] & {pid})
-            out.append({
-                "search": f"{line_id}.{k}",
-                "decides": (f"whether {line_names(e)} counts toward `{pair['text']}` ({pair['status']}): "
-                            "the pseudo's value less the item's other lines it is known to count is the "
-                            "line's weight; no result, with the line common on the site, means not fed"),
-                "control": control,
-                "query": batch_query(stats),
-                "rank": (STATUS_ORDER.index(pair["status"]), -e["items"], line_id, int(k)),
-            })
-    return out
-
-
-def percentile_line_searches(lines):
-    out = []
-    for line_id, e in lines.items():
-        if not line_id.startswith("P"):
-            continue
-        lf, _ = line_filter(e["stat_ids"])
-        pair = e["pairs"]["1"]
-        out.append({
-            "search": line_id,
-            "decides": (f"whether the site reads {line_names(e)} into `#% Base Defence Percentile` "
-                        f"({pair['status']}): recover each roll as search/pseudo-stats/scripts/percentile.py does, with the "
-                        "line read and without; the reading that gives the site's value is the answer. "
-                        "No result: the line is not seen on armour with a percentile above 0"),
-            "control": PERCENTILE_CONTROL,
-            "query": batch_query([lf], {**category("armour"), **percentile_filter()}),
-            "rank": (STATUS_ORDER.index(pair["status"]), -e["items"], line_id),
-        })
-    return out
-
-
-# What no capture reaches (README, the percentile): each case is fetched and
-# scored by search/pseudo-stats/scripts/percentile.py's reading.
-PERCENTILE_CASES = [
-    ("C1", "three rolls averaged: a base with armour, evasion and energy shield",
-     batch_query([], percentile_filter(), "Sacrificial Garb")),
-    ("C2", "ward read like the other defences: a ward base",
-     batch_query([], percentile_filter(), "Runic Crown")),
-    ("C3", "a shield's defences (the base also carries block, no roll)",
-     batch_query([], {**category("armour.shield"), **percentile_filter()})),
-    ("C4", "a helmet (no helmet captured)",
-     batch_query([], {**category("armour.helmet"), **percentile_filter()})),
-    ("C5", "gloves (none captured)",
-     batch_query([], {**category("armour.gloves"), **percentile_filter()})),
-    ("C6", "quality above 20: the display's multiplier past the site's 20% figure",
-     batch_query([], {**category("armour"), **percentile_filter(),
-                      "misc_filters": {"disabled": False, "filters": {"quality": {"min": 21}}}})),
-    ("C7", "`Quality does not increase Defences` (the one enchant that zeroes the quality term)",
-     batch_query([group("and", ["enchant.stat_2677401098"])], {**category("armour"), **percentile_filter()})),
-    ("C8", "a unique's base (APT reads a unique's own base, Parser.ts L1267)",
-     batch_query([], {"type_filters": {"disabled": False, "filters": {
-         "category": {"option": "armour.chest"}, "rarity": {"option": "unique"}}},
-         **percentile_filter()})),
-]
 
 
 # First-pass open question 5: does `# total Resistances` count lines or
@@ -447,18 +247,6 @@ OPEN_QUESTION_SEARCHES = [
 ]
 
 
-def percentile_case_searches():
-    return [{"search": s, "decides": f"the percentile's formula on {what}", "control": PERCENTILE_CONTROL,
-             "query": q} for s, what, q in PERCENTILE_CASES]
-
-
-def batch(method):
-    lines = read_candidates()
-    main_rows = if_searches(lines) if method == "if" else and_searches(lines)
-    ranked = sorted(main_rows + percentile_line_searches(lines), key=lambda r: r["rank"])
-    return ranked + percentile_case_searches() + OPEN_QUESTION_SEARCHES
-
-
 STATS = TRACK.parent / "trade-query" / "data" / "stats-2026-09-12.json"
 
 
@@ -481,9 +269,8 @@ def ids_of(*texts):
 # The site as the checker. A pseudo's rows are complete when no listed item
 # shows the pseudo while carrying none of them, and sound when no listed item
 # carries one while showing no pseudo: each is one search over everything
-# listed, where the batch above asks one line at a time of ten items. A
-# search that finds nothing proves nothing until the same search, with one
-# row taken out, is seen to find something: every check has its mutant.
+# listed. A search that finds nothing proves nothing until the same search,
+# with one row taken out, is seen to find something: every check has its mutant.
 LIFE = "pseudo.pseudo_total_life"
 LIFE_ROWS = ["+# to maximum Life", "+# to Strength", "+# to Strength and Dexterity",
              "+# to Strength and Intelligence", "+# to all Attributes"]
@@ -565,7 +352,7 @@ def checks():
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import trade_rows as table  # noqa: E402
-from trade_query import capture  # noqa: E402
+from trade_query import capture, decode  # noqa: E402
 
 
 def weighted(version, ids, extra=(), at_least=0.5):
@@ -3264,33 +3051,25 @@ def report():
     ]
 
 
-def decode(link_text):
-    token = link_text.rsplit("/", 1)[1]
-    raw = base64.urlsafe_b64decode(token + "=" * (-len(token) % 4))
-    return json.loads(zlib.decompress(raw, 16 + zlib.MAX_WBITS))
-
-
-def compose_sheet(method="site"):
+def compose_sheet():
     """Every search the sheet holds, in order, composed."""
-    searches = PILOT + (checks() + round_two() + report() + round_three() + round_four()
-                        + round_five() + OPEN_QUESTION_SEARCHES + round_six() + round_i() + round_j() + round_k() + round_l() + round_m()
-                        + round_n() + round_t()
-                        if method == "site" else batch(method))
-    if method == "site":
-        searches += round_u(searches)
-        searches += round_v(searches)
-        searches += round_w(searches)
-        searches += round_x(searches)
-        searches += round_y(searches)
-        searches += round_z(searches)
-        searches += round_za(searches)
-        searches += round_zb(searches)
-        searches += round_zc(searches)
-        searches += round_zd(searches)
-        searches += round_ze(searches)
-        searches += round_zf(searches)
-        searches += round_zg(searches)
-        searches += round_zh(searches)
+    searches = (PILOT + checks() + round_two() + report() + round_three() + round_four()
+                + round_five() + OPEN_QUESTION_SEARCHES + round_six() + round_i() + round_j() + round_k()
+                + round_l() + round_m() + round_n() + round_t())
+    searches += round_u(searches)
+    searches += round_v(searches)
+    searches += round_w(searches)
+    searches += round_x(searches)
+    searches += round_y(searches)
+    searches += round_z(searches)
+    searches += round_za(searches)
+    searches += round_zb(searches)
+    searches += round_zc(searches)
+    searches += round_zd(searches)
+    searches += round_ze(searches)
+    searches += round_zf(searches)
+    searches += round_zg(searches)
+    searches += round_zh(searches)
     return searches
 
 
@@ -3431,16 +3210,10 @@ def main():
         return self_test()
     if args == ["--verify"]:
         return verify()
-    if args == []:
-        method = "site"
-    elif args == ["--method", "if"]:
-        method = "if"
-    elif args == ["--method", "and"]:
-        method = "and"
-    else:
+    if args:
         print(__doc__)
         return 2
-    searches = compose_sheet(method)
+    searches = compose_sheet()
     text = kept(sheet_text(searches))
     gone = changed(text)
     if gone:
@@ -3448,22 +3221,8 @@ def main():
                          f"{', …' if len(gone) > 8 else ''}): a sat search is never composed otherwise; nothing written")
     with OUT.open("w", newline="") as out:
         out.write(text)
-    if method == "site":
-        for row in csv.DictReader(io.StringIO(text)):
-            print(f"{row['search']}  {row['link']}")
-    kinds = {"trade": 0, "park": 0, "pilot": 0, "check": 0, "line": 0, "pair": 0, "percentile line": 0,
-             "percentile case": 0, "open question": 0}
-    for row in searches:
-        s = row["search"]
-        kind = ("trade" if s.startswith(("t", "u", "w", "x", "y", "z"))
-                else "park" if s.startswith("v")
-                else "pilot" if s.startswith("p")
-                else "check" if s.startswith(("c", "d", "b", "e", "f", "g", "h"))
-                else "percentile case" if s.startswith("C")
-                else "open question" if s.startswith("R")
-                else "percentile line" if s.startswith("P") else "pair" if "." in s else "line")
-        kinds[kind] += 1
-    print(f"--method {method}: " + ", ".join(f"{n} {k}" for k, n in kinds.items() if n))
+    for row in csv.DictReader(io.StringIO(text)):
+        print(f"{row['search']}  {row['link']}")
     print(f"{len(searches)} searches written to {OUT.relative_to(TRACK.parent.parent)}")
     return 0
 

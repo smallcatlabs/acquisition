@@ -23,8 +23,8 @@ The sittings' captures (data/captures.json) are read the same way, from
 their text with their ids dropped, and the value so read is set beside the
 site's: whether the text-only reading reproduces what the site showed.
 
-A shape is a case of the round (C1–C8 as drafted in tools/trade-sheet.py,
-C9 on as this script names them); an item is under every shape it has, and
+A shape is a case of the round (C1–C8 as drafted in `tools/trade-sheet.py`
+at `79da861`, C9 on as this script names them); an item is under every shape it has, and
 under `none of them` when it has none. For each shape: how many copy items,
 how many the stated rule reads to one value, to several (a span), and what
 it cannot read, at the grain it is lost (rule 8 of the plan) — the item's
