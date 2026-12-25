@@ -824,8 +824,8 @@ impl Daemon {
                     }),
                 }
             }
-            // A real request to the mock's fake data endpoint, so the
-            // limiter learns a second policy from real headers.
+            // The mock's fake data endpoint: a real request with real
+            // headers.
             "fetch" => Outcome::Success {
                 payload: json!({
                     "note": "fake data from the in-process mock",
@@ -955,19 +955,13 @@ nothing was {nothing}; a sync policy that covers fewer tabs or characters plans 
 }
 
 /// The `apply` admission check (C43 — vocabulary, not meaning; C42 — the
-/// logical budget at admission): the vocabulary a plan-blind daemon can
-/// enforce. `params.jobs` must be a non-empty array of `(kind, params)`
-/// tuples in which every kind is a single-request one that submits no
-/// children — `stashes`, `stash` with `deep` absent/false, `characters`,
-/// or `character` with a name — so no child can expand the reviewed set;
-/// it carries at most `APPLY_MAX_ACTIONS` tuples, judged before any tuple
-/// and before `max_requests`, so an oversized plan is told to narrow its
-/// selection whatever its budget says; and when the caller declares `max_requests`,
-/// the tuple count must not exceed it. Runs at submit, before a job id
-/// exists, so a refusal admits nothing (mid-fan-out terminalization is
-/// never the budget's mechanism); a misread budget refuses too — a limit
-/// half-honored by ignoring it would spend exactly what the caller tried
-/// to cap.
+/// logical budget at admission). Every tuple is a kind that sends one
+/// request and submits no children: `stashes`, `stash` with `deep`
+/// absent or false, `characters`, or `character` with a name. The bound of
+/// `APPLY_MAX_ACTIONS` tuples is judged before any tuple and before
+/// `max_requests`, so an oversized plan is told to narrow its selection
+/// whatever its budget says; a budget that cannot be read refuses, for one
+/// ignored would spend what the caller tried to cap.
 pub(super) fn validate_apply(params: &Value) -> Result<(), Refusal> {
     let refused = |message: String| Refusal::new(ErrorKind::Refused, message);
     let Some(jobs) = params.get("jobs").and_then(Value::as_array) else {

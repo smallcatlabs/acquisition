@@ -10,24 +10,15 @@
 //! (`judge`, `begin_exit`, `InFlight::of`, `leave`), and turns what it
 //! saw into the next event.
 //!
-//! The criterion that draws the machine's edge (C157, applied per wait): a
-//! wait enters the machine when its ordering against another event is a
-//! decision of the lifecycle, or when its only pin asserts elapsed time;
-//! a wait whose interleavings are already forced without relying on
-//! elapsed time, and whose outcome the lifecycle takes as one value,
-//! stays a driver effect with its bound inside. So the idle deadline is a
-//! timer (its expiry is the lifecycle's decision, the exit, and as a
-//! driver effect nothing would pin it), and the drain's deadline is a
-//! timer (it orders against the quiet: cut or clean; as a driver effect
-//! its only pin would assert elapsed time). The first cause's race to arm
-//! the exit is decided at each ingress by one atomic swap (`Exit::arm`),
-//! and the machine learns the winner as data (`won`). The verdict itself
-//! (`Daemon::judge`, read under `shared`; `is_idle` is its test face,
-//! pinned by `idle.rs` on the manual clock), the quiet wait (`InFlight`
-//! empty, its pause inside), the exit bound's OS thread (C133, real by
-//! design) and the accept backoff are driver effects. The second signal
-//! is the watcher's own forced end, a backstop that must stay available
-//! while the loop checkpoints (C133), so it is no transition.
+//! C157 draws the machine's edge, wait by wait: a wait is a timer here
+//! when its order against another event is the lifecycle's decision (the
+//! idle deadline, the drain's), and a driver effect with its bound inside
+//! when the lifecycle takes its outcome as one value (the verdict, the
+//! quiet wait, the exit bound's OS thread, the accept backoff). The first
+//! cause's race to arm the exit is one atomic swap at each ingress
+//! (`Exit::arm`), and the machine learns the winner as data (`won`). A
+//! second signal is the watcher's own forced end, which must stay
+//! available while the loop checkpoints (C133), so it is no transition.
 //!
 //! An event a state cannot use is dropped by a transition that does
 //! nothing, never a panic: the driver's sources race (a late verdict, a
@@ -166,8 +157,7 @@ impl Life {
                     self.state = State::Done;
                     vec![Effect::Cancel(Timer::Drain), Effect::Leave]
                 }
-                // The drain's return was always discarded: cut or clean
-                // differ only in the log.
+                // Cut or clean differ only in the log.
                 Event::Deadline(Timer::Drain) => {
                     self.state = State::Done;
                     vec![Effect::Cut, Effect::Leave]

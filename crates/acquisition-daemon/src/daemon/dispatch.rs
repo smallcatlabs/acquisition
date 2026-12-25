@@ -86,20 +86,15 @@ enum Taken {
 }
 
 tokio::task_local! {
-    /// C134: the job being worked on, set by a job's task for the whole
-    /// of its run ([`Daemon::run`]) and by the dispatcher's pass around
-    /// each job's work in it ([`Daemon::pass`]). A panic happens on the
-    /// thread that does the work, so the panic hook reads it there
-    /// (`try_with`) and its fault marker names the job; outside a job's
-    /// work it is unset and the hook writes no marker. No job spawns a
-    /// task of its own, so the daemon's half of every send a job makes
-    /// is polled under it, the first poll at the handoff aside, which is
-    /// the choke point's; the one thread a job hands work to, a
-    /// landing's blocking
-    /// thread, runs under it too (`spawn_landing`, C148). The HTTP library's half is not: hyper-util spawns the
-    /// connection tasks that read and parse GGG's bytes, and a panic in
-    /// one of them writes no marker: its job, running with its request
-    /// out, fails at the next start as any cut send does (C225).
+    /// C134: the job being worked on, set by a job's task for its whole
+    /// run ([`Daemon::run`]), by the dispatcher around each job's work in
+    /// its pass and its send's handoff, and by `spawn_landing` on the
+    /// blocking thread a job hands a landing (C148). The panic hook reads
+    /// it on the thread that panicked (`try_with`), so its fault marker
+    /// names the job. The tasks hyper-util spawns to read GGG's bytes do
+    /// not carry it: a panic in one writes no marker, and its job, running
+    /// with its request out, fails at the next start as any cut send does
+    /// (C225).
     pub(super) static RUNNING_JOB: JobId;
 }
 
@@ -737,23 +732,14 @@ impl Daemon {
         }
     }
 
-    /// C6: a concluded tree leaves memory, and the
-    /// table answers for it. Called under `shared` wherever a job becomes
-    /// terminal (`finish`, `cancel`) with that job's id. The tree is the
-    /// one whose root `id` reaches by its parents in memory, a walk that
-    /// ends: memory holds no chain of parents that returns to itself, as
-    /// the restore takes no row on one (`Chain`, the one guard) and every
-    /// job submitted since has a parent memory held before it. It leaves
-    /// only when its root and every job under it are terminal, so a child stays
-    /// until its parent concludes (the parent's tally scans its children),
-    /// and a child's call finds its root still live and returns after a
-    /// walk up its parents; a concluded root's tree is collected in one
-    /// pass over memory (`Shared::tree`). A tree the restore brought back
-    /// leaves as any other does: the job list reads its rows by the ids
-    /// the restore took (`Shared::restored`). Every row was
-    /// written at its job's last change, under this lock, before this
-    /// call; a failed queue write is sticky, and once one has happened a
-    /// row may say less than memory, so nothing leaves.
+    /// C6: a concluded tree leaves memory, and the table answers for it.
+    /// Called under `shared` wherever a job becomes terminal, with its id.
+    /// The tree leaves only when its root and every job under it are
+    /// terminal, so a child stays until its parent's tally has read it.
+    /// The walk to the root ends: the restore takes no row on a chain that
+    /// returns to itself (`Chain`), and a submitted job's parent was in
+    /// memory before it. Nothing leaves once a queue write has failed (it
+    /// is sticky): a row may then say less than memory.
     pub(super) fn evict_tree(&self, s: &mut Shared, id: JobId) {
         if self.queue_failed().is_some() {
             return;

@@ -1,16 +1,9 @@
 //! The connection and the lifecycle: a connection's frames, each request,
 //! the status documents, the idle verdict and watchdog,
 //! and the exit. C148: `hello` is read and answered under no lock, the
-//! connection count and the activity stamp being atomics; a logout's
-//! landing runs on a blocking thread; the drain counts every landing
-//! until its keyring and index I/O ends, and a login being recorded.
-//! C148, the start's restore as the fifth landing: the socket serves
-//! while it reads the keyring; `hello`, `daemon_stop`, the status
-//! documents (their keyring word `restoring`), `list`, `status`,
-//! `result`, `cancel`, `set_priority` and `subscribe` answer at once;
-//! a submit that needs a session, a quote, `auth`, `auth check` and
-//! `logout` wait for it, never refused; the idle verdict holds while any
-//! landing is in flight (the restore, a save, a rejected token's clear).
+//! connection count and the activity stamp being atomics; what needs a
+//! session waits for the start's restore ([`Daemon::restored`]), and
+//! everything else answers at once, the keyring word `restoring`.
 //!
 //! Rulings: `decisions/daemon.md`; the cross-cutting ones are `AGENTS.md`'s.
 
@@ -370,10 +363,8 @@ impl Daemon {
                 *events = Some(self.events.subscribe());
                 Response::Subscribed
             }
-            // C148: the four requests below read the session table, so
-            // each waits for the start's restore first, refused as
-            // stopping before and after the wait; so does a quote, which
-            // resolves its account as a submit does.
+            // C148: a request that reads the session table waits for the
+            // start's restore first ([`Self::restored`]).
             Request::AuthStart {} => match self.restored().await {
                 Err(refusal) => refusal.into(),
                 Ok(daemon) => match daemon.auth_start().await {
@@ -405,14 +396,8 @@ impl Daemon {
                     }
                 }
             },
-            // A live session (its account named by id, or the sole one)
-            // logs out; a known but not live account only loses its
-            // keyring entries. C144:
-            // the decision is the logout's own, ordered with the other
-            // landings, and a clear that failed is the answer. C148: its
-            // keyring and index I/O runs on a blocking thread. C237: a
-            // forget is the same landing, which takes the account off the
-            // index too.
+            // C144, C148: the logout decides and lands as one
+            // ([`Self::logout`]), and a clear that failed is the answer.
             Request::AuthLogout { account } => self.log_out(account, false).await,
             Request::AuthForget { account } => self.log_out(Some(account), true).await,
             Request::Quote { jobs, account } => {
@@ -697,23 +682,15 @@ impl Daemon {
 
     /// C157, the lifecycle's driver: one loop over [`Life`]'s `step`, the
     /// only place the lifecycle's instants, handles and durations live.
-    /// It performs each effect with the functions that exist and turns
-    /// what it saw into the next event, from its sources: the causes'
-    /// events (`daemon stop`'s connection and the signal watcher, which
-    /// each swapped the exit at their ingress, [`Exit::hand`]), the
-    /// verdict's answer, the quiet wait's looks and the two timers. Every
-    /// instant is on the daemon's `Clock` and every wait sleeps through
-    /// it, to an absolute deadline: the system clock runs them as tokio's
-    /// timers, and a test's parking clock parks them (C158), so a test's
-    /// driver waits until the test or the door moves the clock, never
-    /// firing at once. `knob` is the idle exit's, read once
-    /// by the caller at the loop's start. The loop ends by `leave`, the
-    /// effect `Leave` performed, given what the bound cut (`None` when the
-    /// drain was clean): `run` installs [`Self::leave`], which ends the
-    /// process; a test installs a recorder. Before that last act it never blocks on
-    /// `shared`: the verdict is judged on a thread of its own and the
-    /// drain looks through `try_lock`, so a signal's admission stop is
-    /// never behind a held lock (C133).
+    /// Every instant is on the daemon's `Clock` and every wait sleeps
+    /// through it to an absolute deadline, so a test's clock moves it
+    /// (C158). `knob` is the idle exit's, read once by the caller. The
+    /// loop ends by `leave`, given what the bound cut (`None` when the
+    /// drain was clean): `run` installs [`Self::leave`], a test a
+    /// recorder. Before that last act it never blocks on `shared`: the
+    /// verdict is judged on a thread of its own and the drain looks
+    /// through `try_lock`, so a signal's admission stop is never behind a
+    /// held lock (C133).
     pub(super) async fn life(self: Arc<Self>, knob: Duration, leave: Leave) {
         let Some(mut ingress) = self.exit.take_ingress() else {
             // One driver per daemon: a second has nothing to drive.
@@ -746,8 +723,7 @@ impl Daemon {
                 Some(event) => event,
                 None => driver.next(&mut ingress).await,
             };
-            // A signal that finds the exit begun is only logged, as the
-            // watcher's line always was (C133).
+            // A signal that finds the exit begun is only logged (C133).
             if let life::Event::Signal { won: false, why } = &event {
                 self.log(why);
             }
@@ -831,23 +807,12 @@ impl Driver {
         left.min(IDLE_CAP)
     }
 
-    /// C157, the idle cause's commit, by one rule: admission and the idle
-    /// commit contend on one atomic, the connections' word, so no
-    /// connection is admitted between the verdict confirmed and the
-    /// exit's swap. The commit claims the exact word the verdict judged
-    /// ([`Connections::claim`]): a connection admitted since, open or
-    /// closed again, fails it, and the answer is `Busy` (the machine arms
-    /// the idle deadline again); one admitted after it is refused as
-    /// stopping. Then the swap, as the idle cause's `begin_exit` always
-    /// was; a stop or a signal that swapped first makes the claim moot.
-    /// The verdict's other clauses need no claim of their own: from an
-    /// idle verdict, a live job, a pending login, a landing or a live
-    /// limiter comes only from work a connection brings (a submit, an
-    /// auth) or from work the verdict already counted (a live job's
-    /// children, a pending login's exchange, a landing); the
-    /// start's restore is a landing counted before the driver starts, and
-    /// the activity stamp moves only with these. The time clause moves
-    /// only toward idle.
+    /// C157, the idle commit: claim the exact connections' word the
+    /// verdict judged ([`Connections::claim`]), then swap. A connection
+    /// admitted since, open or closed again, fails the claim (`Busy`, and
+    /// the idle deadline is armed again); one admitted after it is refused
+    /// as stopping. The verdict's other clauses need no claim: only a
+    /// connection, or work already counted, can make them false again.
     async fn begin(&mut self) -> life::Event {
         if !self
             .judged
@@ -930,13 +895,10 @@ impl Driver {
         None
     }
 
-    /// The next event from the loop's sources, in one biased select: a
-    /// cause first (a deadline is never a cause, so a stop or a signal
-    /// ready beside one is delivered before it), then the verdict's
-    /// answer, then the quiet wait's next look, then the drain's
-    /// deadline, then the idle deadline. The drain's deadline abandons
-    /// the quiet wait after one more look: quiet is `Quiet`, not quiet
-    /// is the deadline, its snapshot kept for the cut.
+    /// The next event from the loop's sources, a cause before any
+    /// deadline, so a stop or a signal ready beside one is delivered
+    /// first. The drain's deadline abandons the quiet wait after one more
+    /// look, whose snapshot is kept for the cut.
     async fn next(
         &mut self,
         ingress: &mut tokio::sync::mpsc::UnboundedReceiver<life::Event>,
@@ -1158,26 +1120,21 @@ async fn recv_event(rx: &mut Option<broadcast::Receiver<JobInfo>>) -> Response {
     }
 }
 
-/// C47: what a connection is answered when its answer cannot be
-/// serialized: an `internal` refusal in the protocol's `error` shape,
-/// written as a literal so that answering the failure cannot itself fail
+/// C47: the answer in place of one that cannot be serialized: an
+/// `internal` refusal in the protocol's `error` shape, a literal so that
+/// answering the failure cannot itself fail
 /// (`a_response_that_cannot_be_serialized_is_answered_internal` reads it
 /// back as the protocol's).
 pub(super) const UNSERIALIZABLE: &str = r#"{"resp":"error","kind":"internal","message":"the daemon could not serialize its answer to this request; the connection stays open"}"#;
 
-/// C166: what a connection is answered when its answer's line would pass
-/// [`MAX_FRAME_BYTES`]: an `internal` refusal in the protocol's `error`
-/// shape, a literal as [`UNSERIALIZABLE`] is. The answer is never
-/// written: a peer reads a frame to the bound and discards the rest, so
-/// an answer past it would be lost with no request to blame.
+/// C166: the answer in place of one whose line would pass
+/// [`MAX_FRAME_BYTES`], a literal as [`UNSERIALIZABLE`] is.
 pub(super) const TOO_LARGE: &str = r#"{"resp":"error","kind":"internal","message":"the daemon's answer to this request was too large to send, past the frame bound; the connection stays open"}"#;
 
-/// One frame out: `response` as one line, or, when it cannot be
-/// serialized, [`UNSERIALIZABLE`] in its place, and when its line passes
-/// [`MAX_FRAME_BYTES`], [`TOO_LARGE`] (C166), so the peer is answered
-/// and the connection kept rather than its task panicking or the peer
-/// discarding the frame. Only the write's own failure is an error, the
-/// connection's end.
+/// One frame out: `response` as one line, or [`UNSERIALIZABLE`] or
+/// [`TOO_LARGE`] in its place: a peer reads a frame to the bound and
+/// discards the rest, so a longer answer would be lost with no request to
+/// blame. Only the write's own failure is an error, the connection's end.
 pub(super) async fn write_line<W: AsyncWrite + Unpin, T: serde::Serialize>(
     write: &mut W,
     response: &T,

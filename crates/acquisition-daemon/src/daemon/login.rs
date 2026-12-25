@@ -269,22 +269,15 @@ impl Daemon {
     }
 
     /// The uuid landed: register the login in dependency order — the
-    /// index holding the name, the keyring, then the index mapping (a
-    /// login the index cannot record **fails whole**: no save when the
-    /// name cannot be held, the keyring rolled back when the mapping
-    /// cannot be written; a session without its uuid mapping could
-    /// neither be restored nor find its annotation file), and only
-    /// then the visible session and the flow's terminal result. A stale
-    /// flow registers nothing.
+    /// index holding the name, the keyring, the index mapping, and only
+    /// then the visible session and the flow's terminal result. A login
+    /// the index cannot record **fails whole**, the keyring rolled back: a
+    /// session without its uuid mapping could neither be restored nor find
+    /// its annotation file. A stale flow registers nothing.
     ///
-    /// C148, the landing: it holds `credentials` throughout, which orders
-    /// it with every other landing (C144), and takes `shared` twice,
-    /// never across the I/O. First the staging slot is taken and the
-    /// flow marked as landing, so a second start is refused and the drain
-    /// waits; then the keyring and the index, through the one persist a
-    /// refresh uses; then the session replaced, or the flow failed, and
-    /// the mark cleared. It blocks: an async caller runs it on a blocking
-    /// thread.
+    /// C148, the landing: the flow is marked as landing before the I/O, so
+    /// a second start is refused and the drain waits. It blocks: an async
+    /// caller runs it on a blocking thread.
     pub(super) fn complete_login(&self, generation: u64, username: &str, uuid: &str) -> bool {
         let credentials = self.hold_credentials();
         let staged = {
@@ -435,27 +428,21 @@ impl Daemon {
     }
 
     /// `acq auth logout`: drop a live session (the account's whose id is
-    /// named, or the sole one), its keyring entries and its dead-grant
-    /// mark; for an id that names no live session but a known account,
-    /// its keyring entries are cleared and its index entry marked
-    /// not persisted, the live sessions untouched. C237: with `forget`
-    /// (`acq accounts forget`) the entry is taken off the index in place
-    /// of the mark ([`Index::forget`]), unless the keyring refused the
+    /// named, or the sole one), its keyring entry (filed under its id,
+    /// C224) and its dead-grant mark; for an id that names no live session
+    /// but a known account, its keyring entry is cleared and its index
+    /// entry marked not persisted. A string that is no id the index holds
+    /// is `unknown_account` (C210).
+    ///
+    /// C237: with `forget` (`acq accounts forget`) the entry is taken off
+    /// the index in place of the mark, unless the keyring refused the
     /// clear: it is then marked and kept, so the retry can name it. An
     /// account taken off loses its dead-grant mark, a session dropped or
-    /// none: nothing but a login would clear it after. C210:
-    /// the account is named by its id, compared whole; a string that is no
-    /// id the index holds is `unknown_account`. C144, one landing: the live-or-known
-    /// decision, the index read, every clear and the index write happen
-    /// under one hold of `credentials`, the lock a login persists under,
-    /// so no login lands between the decision and the mark. C148: the
-    /// session is dropped under `shared` in a hold that does no I/O; the
-    /// index read, the clears and the write run under `credentials` alone.
-    /// It blocks: the request handler runs it on a blocking thread
-    /// ([`Self::logout_blocking`]). The account's keyring entry is the one
-    /// filed under its id (C224), cleared; its index entry is found by
-    /// its id, never by a username a rename may have moved. Every result
-    /// reaches the caller (`settle`).
+    /// none: nothing but a login would clear it after.
+    ///
+    /// C144, one landing: the decision, the clear and the index write
+    /// happen under one hold of `credentials`, the lock a login persists
+    /// under, so no login lands between them.
     pub(super) fn logout(
         &self,
         account: Option<&str>,
@@ -549,21 +536,15 @@ impl Daemon {
         index.by_id(id).cloned().ok_or_else(|| Self::no_such_id(id))
     }
 
-    /// C144 — the answer of a logout or a forget, of an account whose
-    /// session was live (`session_dropped`) or not, from what each step
-    /// did. When the index was written and every clear succeeded, or the
-    /// keyring is off and tried none, the answer is an `ack` carrying that
-    /// outcome as data (`KeyringOutcome`), and the log says it in words. Otherwise — a
-    /// clear that failed, or an index that could not be written — the
-    /// answer is `internal`, in a sentence that says what was done and
-    /// what was not: "not restored at start" only when the index's mark
-    /// was written; a keyring turned off, which cleared nothing; a clear
-    /// that failed, with the command that tries it again. It is headed
-    /// `forgot` only where the index took the account off its list: a
-    /// forget that did not is a logout, and says that the account is still
-    /// listed where the mark was written, and what shows whether it is
-    /// where the index was not (a write can fail after the file was
-    /// replaced).
+    /// C144 — the answer of a logout or a forget, from what each step did.
+    /// When the index was written and the clear succeeded, or the keyring
+    /// is off and tried none, it is an `ack` carrying that outcome as data
+    /// (`KeyringOutcome`). Otherwise it is `internal`, in a sentence that
+    /// says what was done and what was not, with the command that tries it
+    /// again. It is headed `forgot` only where the index took the account
+    /// off its list; a forget that did not says whether the account is
+    /// still listed, or what shows it where the index was not written (a
+    /// write can fail after the file was replaced).
     fn settle(&self, done: Settled<'_>) -> Result<KeyringOutcome, Refusal> {
         let Settled {
             username,
@@ -845,18 +826,13 @@ pub(super) const CALLBACK_READ_WITHIN: Duration = Duration::from_secs(10);
 
 /// Wait for the browser to hit the loopback redirect with an auth code.
 ///
-/// Each accepted connection is answered in its own task, its request
-/// read under `read_within` on `clock` (C160), so a connection that sends nothing holds
-/// nothing up: the next accept proceeds, and the silent connection is
-/// dropped unanswered when its bound expires. The flow's `state` is the
-/// one key. A request on the callback path without it, another login's
-/// or none, is answered 400 and ignored, as any other path is answered
-/// 404: a local process that finds the port can neither end the flow nor
-/// take the code. With the state, a `code` ends the flow with the code,
-/// and an `error` (the authorize page's denial, RFC 6749 section 4.1.2.1)
-/// ends it failed in the browser's words. The tasks report an end on a
-/// channel; the first end wins and the listener closes with the return,
-/// so a task still answering writes its page and its report is dropped.
+/// Each connection is answered in its own task, its request read under
+/// `read_within` on `clock` (C160), so one that sends nothing holds
+/// nothing up. The flow's `state` is the one key: a request without it is
+/// answered and ignored, so a local process that finds the port can
+/// neither end the flow nor take the code. With it, a `code` ends the
+/// flow, and an `error` (the authorize page's denial, RFC 6749 section
+/// 4.1.2.1) ends it failed in the browser's words. The first end wins.
 pub(super) async fn wait_callback(
     listener: TcpListener,
     expected_state: &str,

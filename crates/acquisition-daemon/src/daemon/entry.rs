@@ -337,26 +337,17 @@ impl Entry {
 }
 
 impl Daemon {
-    /// The one ending, the only code that makes a job terminal.
-    /// Under `shared`, in order: a pending cancel is arbitrated (if
-    /// `cancel` set the flag at any point before this, including between a
-    /// caller computing `outcome` and the lock, the job ends `Cancelled`,
-    /// never with the stale outcome; work already sent may have landed
-    /// regardless, since sends are committed once dispatched); the state
-    /// and the outcome are set; activity is stamped (C3:
-    /// under the lock the idle verdict reads it under, by the signature,
-    /// so no verdict sees the job ended with the hour spent); the row is
-    /// written, and whether it landed is returned (C6); the outcome leaves
-    /// memory when the write landed and no queue write has failed this
-    /// lifetime (`queue_failed`, the guard `evict_tree` reads), and
-    /// otherwise stays, memory answering for it ([`Kept`]); the concluded
-    /// tree leaves memory (`evict_tree`). What must happen after the lock,
-    /// the event and the parent's tally (C23), is returned for the caller
-    /// ([`Self::after_end`]). `None` for a job memory does not hold, and
-    /// for one that has ended: a second end changes nothing, its first
-    /// outcome and its row standing as they are, nothing written and
-    /// nothing returned to tell, and the log and the dashboard's recent
-    /// errors say so. It is no panic: a queue row is the next lifetime's
+    /// The one ending, the only code that makes a job terminal, under
+    /// `shared`. A cancel asked at any point before this ends the job
+    /// `Cancelled`, whatever `outcome` was computed; work already sent may
+    /// have landed regardless. Activity is stamped under the lock the idle
+    /// verdict reads it under (C3), so no verdict sees the job ended with
+    /// the hour spent. The outcome leaves memory once its row landed and
+    /// while no queue write has failed this lifetime ([`Kept`]). What must
+    /// follow the lock, the event and the parent's tally (C23), is
+    /// returned for [`Self::after_end`]. `None` for a job memory does not
+    /// hold, and for one that has ended: a second end changes nothing and
+    /// is logged. It is no panic: a queue row is the next lifetime's
     /// input, and no row may end the process (C47).
     pub(super) fn end(&self, s: &mut Shared, id: JobId, outcome: Outcome) -> Option<Ended> {
         let entry = s.jobs.get_mut(&id)?;
@@ -392,18 +383,12 @@ impl Daemon {
         Some(Ended { info, landed })
     }
 
-    /// The one reader of a job's outcome and times (#461): a finished
-    /// job's outcome is memory's until [`Self::end`] lets it go (its
-    /// row's write landed and no queue write has failed this lifetime),
-    /// and the table's after, whether its tree still runs or has left
-    /// memory.
-    /// Under `shared` the job is found open, its outcome held (a clone),
-    /// on disk, or not in memory; the table is read after the lock is
-    /// released, on the caller's task, as a departed tree's is. A
-    /// job memory knows has ended whose row gives no outcome (no row, or
-    /// none in it) is refused as a row this daemon cannot read (C47),
-    /// never answered as no job; a table that cannot be read is an error,
-    /// never "no job".
+    /// The one reader of a job's outcome and times: memory's while it
+    /// holds them ([`Kept`]), else the table's, read after the lock is
+    /// released, on the caller's task. A job memory knows has ended whose
+    /// row gives no outcome is refused as a row this daemon cannot read
+    /// (C47), and a table that cannot be read is an error: neither is
+    /// answered "no job".
     pub(super) fn result_of(&self, id: JobId) -> Result<JobResult, Refusal> {
         let ended_on_disk = {
             let s = self.shared.lock().unwrap();

@@ -9,56 +9,29 @@
 //!   the provider's store directory beside the account files (the store's
 //!   `jobs.rs`); SQLite because it is the store crate's one persistence
 //!   idiom, debuggable with `sqlite3`, and readable by a frontend with no
-//!   daemon. Besides a `result` for an id this lifetime never held, the
-//!   table answers `status`, `result` and the job list for a tree that has
-//!   left memory (`Daemon::evict_tree`), and `result` for a finished job
-//!   whose outcome `Daemon::end` let go (its row's write landed and no
-//!   queue write has failed this lifetime), its tree still running or not
-//!   (`Daemon::result_of`). What each open row comes back as
-//!   at start is `restore_jobs`'s doc. Ids continue from the table's
-//!   sequence (`AUTOINCREMENT`, never reused, so a stale `acq result <id>`
-//!   can never name a different job). A queue **write** failure is
-//!   sticky, at runtime and at the restore alike (retention's prune is
-//!   not, see `restore_jobs`): a submit whose insert fails is refused with its id rolled
-//!   back (a job exists only once its row does), later submits are refused
-//!   outright, and the dispatcher stops picking while running jobs finish.
-//!   Completions are the accepted residual: a job already running when the
-//!   flag trips finishes in memory but its outcome write fails, so disk
-//!   still says running and the next daemon restores it as `restore_jobs`
-//!   says — the send already happened, so refusing to finish it would
-//!   record nothing at all. The same residual, for the same reason, is
-//!   every other change a running job's own end makes: a 429's
-//!   requeue (memory waiting with its retry counted, disk running with
-//!   none) and a parent's deferred result (held in memory, not on disk).
-//!   Each write's failure trips the flag, so no new work is taken, though
-//!   jobs already running may also finish ahead of disk, and the next
-//!   lifetime restores their rows as `restore_jobs` says.
-//!   The same teeth apply per transition: a
-//!   `waiting→running` write that fails reverts the job and hands off
-//!   no send (C225: a send the queue cannot see must not happen,
-//!   `c225_a_row_that_cannot_be_written_running_starts_no_send`), `cancel` and
-//!   `set-priority` report a failed write instead of claiming success (the
-//!   cancel still wins the job's terminal surface in this lifetime, though
-//!   an already-running job may still complete its in-flight send — sends
-//!   are committed once dispatched), and a `result` read failure is an
-//!   error, never "no job". `submit_child` is refused once its parent is
-//!   terminal or asked to cancel, under the lock `cancel` takes, so
-//!   cancellation cannot race an active fan-out into submitting unseen
-//!   children; a cancellation that lands after the last child is honored
-//!   when the held result is installed, cancelled children never count
-//!   toward a parent's success, and `finish` arbitrates a pending
-//!   `cancel_requested` under the final lock. Terminal rows are pruned at
-//!   start by age — `ACQ_JOB_RETENTION_DAYS` (default 7) for done,
-//!   cancelled and skipped, `ACQ_FAILED_JOB_RETENTION_DAYS` (default
-//!   30) for failed, misread values logged as `CONFIG` errors like the
-//!   rails knobs
-//!   (`start.rs`). Outcomes are stored verbatim, bodies included (a full
-//!   refresh is ~50 MB, bounded by retention), and uncompressed:
-//!   compression would cost a crate and make the column unreadable in
-//!   `sqlite3`, and compressing one column later is a local change. The
-//!   world lock (C83, `<root>/daemon.lock`,
-//!   `acquisition_store::world::Lock`) is taken before `daemon.db` opens,
-//!   and a daemon that cannot take it refuses to start naming the holder.
+//!   daemon. It answers for what memory let go (`Daemon::evict_tree`,
+//!   `Daemon::result_of`). Ids continue from the table's sequence
+//!   (`AUTOINCREMENT`, never reused, so a stale `acq result <id>` can
+//!   never name a different job).
+//!
+//!   A queue **write** failure is sticky, at runtime and at the restore
+//!   alike: new submits are refused and the dispatcher stops picking,
+//!   while running jobs finish. Retention's prune is not such a write
+//!   (`restore_jobs`). A write that fails takes nothing new: a submit's
+//!   rolls its id back (a job exists only once its row does), and a
+//!   `waiting→running` one reverts the job and hands off no send (C225);
+//!   `cancel` and `set-priority` report it instead of claiming success.
+//!   The accepted residual is what a job already running does: its
+//!   outcome, a 429's requeue and a parent's deferred result stand in
+//!   memory with disk still saying running, and the next daemon restores
+//!   the row as `restore_jobs` says. The send already happened, so
+//!   refusing to finish it would record nothing at all.
+//!
+//!   Outcomes are stored verbatim, bodies included (a full refresh is
+//!   ~50 MB, bounded by retention's prune at start, `start.rs`), and
+//!   uncompressed: compression would cost a crate and make the column
+//!   unreadable in `sqlite3`. The world lock (C83) is taken before
+//!   `daemon.db` opens, and a daemon that cannot take it refuses to start.
 
 use super::*;
 
@@ -87,23 +60,17 @@ the daemon that ran it ended, so nothing is sent for it; log in again (`acq auth
 const NO_SUCH_ACCOUNT_WORDS: &str = "not run: its account is no id the account index holds, as \
 a job an earlier build queued under its account's name is not; submit it again";
 
-/// C6: the finished rows the job list reads from the table under one
-/// take of its lock. A persist (every state change's) waits on the lock,
-/// so the page bounds that wait to one page's read, however long the
-/// daemon has run; a few hundred narrow rows is a short read, and a
-/// list costs a lifetime's rows over this many takes.
+/// C6: the finished rows the job list reads under one take of the
+/// table's lock, which every state change's persist waits on: the page
+/// bounds that wait to one short read, however long the daemon has run.
 pub(super) const LIST_PAGE: usize = 256;
 
 /// C166: the most bytes of rows, as JSON, one page of the job list
-/// carries: half the frame ([`MAX_FRAME_BYTES`]). The rest of the answer
-/// (its tag, `next` and the counts) is under a kilobyte, so the half left
-/// over is headroom no page reaches, and a page always fits its frame
-/// whatever its row count. The page is cut by each row's [`row_bound`],
-/// never above the row's bytes, and chosen before a row is built. One row
-/// always fits: a page carries at least one row when any remain, and a
-/// row's bound is its params, at most [`PARAMS_MAX_BYTES`] (an eighth of
-/// the frame), six times its strings (a submitter at most
-/// [`SUBMITTER_MAX_BYTES`]) and [`ROW_FIXED`].
+/// carries, by each row's [`row_bound`]: half the frame
+/// ([`MAX_FRAME_BYTES`]), so a page fits its frame whatever its row
+/// count, the rest of the answer being under a kilobyte. A page carries
+/// at least one row when any remain, and one always fits: its params are
+/// at most [`PARAMS_MAX_BYTES`], an eighth of the frame.
 pub(super) const LIST_PAGE_BUDGET: usize = MAX_FRAME_BYTES / 2;
 
 /// C166: one page of the job list ([`Daemon::job_page`]).
@@ -488,41 +455,18 @@ impl Daemon {
         self.queue_failure.lock().unwrap().clone()
     }
 
-    /// Take the previous lifetime's open jobs from `daemon.db` (C6), in
-    /// this order, before the dispatcher starts. A row this daemon cannot
-    /// read is never an entry, and its tree fails (C47, the comment at the
-    /// loop below). The job a fault marker names fails unless cancelling or a
-    /// parent (C134); a marker naming a row that is no entry fails no job,
-    /// as a marker naming no job fails none. A login's
-    /// profile fetch (kind `profile` under the daemon's own submitter,
-    /// C136), waiting or running and not cancelling, fails: its login was
-    /// lost with the lifetime that ran it, and nothing is sent for it
-    /// (C50). An open job whose `account` is no id the account index
-    /// holds, an earlier build's job under its account's name among
-    /// them, fails saying to submit it again, and nothing is sent for it
-    /// (C210: the daemon matches no name; judged against the index, the
-    /// sessions being restored after the queue); with no index to read,
-    /// none is judged, and such a job fails at its token. Of the other
-    /// running jobs, one asked to cancel ends
-    /// cancelled; a parent whose held result was written keeps holding
-    /// it; a parent whose children exist is mid-fan-out (its held result
-    /// was not yet written) — re-running it would submit a duplicate child
-    /// set, so it is held for its existing children with a synthetic
-    /// result; a job that sends (its kind has a route) was running
-    /// only because its request had started, so it fails as interrupted
-    /// and is never sent again (C225); a job that sends nothing runs
-    /// again. Every other
-    /// waiting job resumes as it was. An open parent's finished children
-    /// come back with it (its summary counts them). Ids continue from the
-    /// table's sequence. Other terminal rows stay in the table for
-    /// `result`, pruned by age first.
+    /// Take the previous lifetime's open jobs from `daemon.db` (C6),
+    /// before the dispatcher starts: retention's prune first, then every
+    /// open row and an open parent's finished children (its summary counts
+    /// them), each decided by the first arm below that takes it. A
+    /// waiting job no arm takes resumes as it was.
+    ///
     /// A read failure is fatal to startup, like an unopenable file: a
     /// daemon that cannot see the previous lifetime's rows would reissue
-    /// ids from 1 against them. A write at the restore is a queue write
-    /// like any other: one that fails trips the sticky queue failure and
-    /// the restore goes on (C6). Retention's prune is logged and not sticky: it deletes only
-    /// terminal rows memory never holds, so a failed one leaves old rows
-    /// on disk longer and no job that memory and disk disagree on.
+    /// ids from 1 against them. A write that fails trips the sticky queue
+    /// failure and the restore goes on. The prune's failure is logged and
+    /// not sticky: it deletes only terminal rows memory never holds, so
+    /// it leaves no job that memory and disk disagree on.
     pub(super) fn restore_jobs(&self, retention: Retention) -> Result<()> {
         let db = &self.jobs_db;
         let (rows, next_id, pruned) = {
@@ -919,18 +863,12 @@ impl Daemon {
     /// The job list (C6): every job memory holds, the waiting ones with
     /// their ETAs, and the finished rows of this daemon's work (from
     /// `Shared::first_id` on) and of what its restore brought back (by
-    /// `Shared::restored`), read from the table; by id. Never the rows
-    /// between: an earlier lifetime's other finished jobs are not this
-    /// daemon's list. Memory is read first
-    /// and the table after, so a tree evicted between the two reads is in
-    /// the second; a job in both is memory's. The table is read outside
-    /// `shared`, and without the bulk columns, in pages of [`LIST_PAGE`]
-    /// rows, the table's lock taken and released per page, so a persist
-    /// waits on at most one page, never on a lifetime's list. Paging after
-    /// the memory read loses nothing: a row is written before its job
-    /// leaves memory, so a job evicted while the pages are read was in
-    /// memory at the first read and is listed from there, and a row the
-    /// pages read twice cannot be, since each page starts past the last.
+    /// `Shared::restored`), by id; never an earlier lifetime's other
+    /// finished jobs. Memory is read first and the table after, outside
+    /// `shared`, its lock taken per page of [`LIST_PAGE`] rows. That loses
+    /// nothing: a row is written before its job leaves memory, so a job
+    /// evicted while the pages are read was in memory at the first read
+    /// and is listed from there.
     pub(super) fn job_list(&self) -> Result<Vec<JobInfo>, Refusal> {
         let (mut jobs, first, restored) = {
             let s = self.shared.lock().unwrap();
@@ -982,32 +920,19 @@ impl Daemon {
     /// jobs below `after` when it is given, at most `limit` of them and at
     /// most [`LIST_PAGE_BUDGET`] bytes of them as JSON; `next` is the last
     /// listed id when jobs remain below it. The counts are over every job
-    /// of the list, whatever `state` pages: memory's jobs and those that
-    /// left it ([`Shared::evicted`]), counted under one take of `shared`.
+    /// of the list, whatever `state` pages.
     ///
-    /// Read as `job_list` reads, without loss: memory first, then the
-    /// table's finished rows in reads of [`LIST_PAGE`], the table's lock
-    /// taken and released per read, a job in both memory's. Paging adds
-    /// no loss: ids are stable and never reused, and a page lists jobs
-    /// below its `after`, so the pages of `all` list each job that existed
-    /// at the first page once, newest first, and skip none of them (one
-    /// submitted since has a higher id, above every page after the
-    /// first). Under `open`, a job that finishes between pages leaves the
-    /// list; under `finished`, one that finishes between pages above the
-    /// page being read is not on it.
+    /// Read as `job_list` reads. Paging adds no loss: ids are stable and
+    /// never reused, so the pages of `all` list each job that existed at
+    /// the first page once. Under `open`, a job that finishes between
+    /// pages leaves the list; under `finished`, one that finishes above
+    /// the page being read is not on it.
     ///
-    /// The page is chosen before any row is built: each source names its
-    /// candidates by id and [`row_bound`], the most bytes the row can take
-    /// as JSON, memory's from its entry and the table's from its sizes
-    /// ([`acquisition_store::jobs::ListedSize`]), read without a row's
-    /// text. The candidates are cut by `limit` and the budget, and only
-    /// the rows the page carries are built: memory's cloned under a second
-    /// take of `shared` (one that left memory since is read from the
-    /// table, its row written before it left; one whose state no longer
-    /// matches is left off), the table's read by their ids. Each source
+    /// The page is chosen before any row is built, from each candidate's
+    /// id and [`row_bound`], and only the rows it carries are built: one
+    /// whose state no longer matches by then is left off. Each source
     /// names `limit + 1` candidates, so a page knows whether a job remains
-    /// below it without an empty last page, and holds no more than that
-    /// many ids and sizes.
+    /// below it.
     pub(super) fn job_page(
         &self,
         state: ListState,
@@ -1679,14 +1604,12 @@ fn preview<T: serde::Serialize + ?Sized>(value: &T, size: impl FnOnce(usize) -> 
 pub(super) const MESSAGE_MAX_BYTES: usize = 512;
 
 /// C127 — An error's message, bounded: whole when it is at most
-/// `MESSAGE_MAX_BYTES`; else its head, cut on a character boundary, its
-/// whole length, and `tail` (where the cut text said where it went
-/// wrong). The decoder's message for a frame that is not a request quotes
-/// the mistyped value whole, Debug-escaped, so a value that fits the
-/// request frame made a refusal over the response frame, and the refusal
-/// was lost. Its message has no one shape to find the value in (a string
-/// is quoted, a variant or a field is in backticks), so the whole text is
-/// bounded, and its head keeps the decoder's words and the value's type.
+/// `MESSAGE_MAX_BYTES`; else its head, its whole length, and `tail`
+/// (where the cut text said where it went wrong). The decoder's message
+/// for a frame that is not a request quotes the mistyped value whole,
+/// Debug-escaped, so a value that fits the request frame could make a
+/// refusal over the response frame. Its message has no one shape to find
+/// the value in, so the whole text is bounded.
 pub(super) fn bounded_message(error: &dyn std::fmt::Display, tail: &str) -> String {
     let mut head = Head::new(MESSAGE_MAX_BYTES);
     // `Head` never fails, and no error quoted here has a failing `Display`.
@@ -1702,31 +1625,20 @@ pub(super) fn bounded_message(error: &dyn std::fmt::Display, tail: &str) -> Stri
     }
 }
 
-/// The most bytes a submit's `params` may take as JSON. They are stored
-/// and echoed as submitted (C7), so without a bound one submit of junk
-/// made `list` larger than the response frame, and the queue kept it.
-/// The largest legitimate params are an `apply`'s, one tuple per action
-/// of a plan, and a plan is one (realm, league): the owner's Standard,
-/// 3,347 tabs (3,009 of them map and unique substashes, N47) and 59
-/// characters, is 3,408 actions, about 370 KB, or 560 KB with a 64-byte
-/// league name. 8 MiB is over twenty times that, and an eighth of the
-/// frame.
+/// The most bytes a submit's `params` may take as JSON: they are stored
+/// and echoed as submitted (C7), so unbounded junk would outgrow the
+/// response frame. The largest legitimate ones are an `apply`'s, one
+/// tuple per action of a plan: the largest known plan, 3,408 actions, is
+/// 560 KB with a 64-byte league name. 8 MiB is over ten times that, and
+/// an eighth of the frame.
 pub(super) const PARAMS_MAX_BYTES: usize = 8 << 20;
 
 /// The most actions one `apply` may carry. Each becomes a child job, so
-/// the count, not the bytes, is what grows the queue: tiny tuples under
-/// `PARAMS_MAX_BYTES` reached about 381,000 children, enough to put
-/// `list` past its frame. Measured at this bound, one apply's `list` is
-/// about 9 MiB with tiny tuples, 15 MiB with realistic ones, and 28 MiB
-/// (44% of the frame) at worst: a 128-byte submitter and params just
-/// under `PARAMS_MAX_BYTES`, which the parent's own entry carries whole.
-/// Several applies together can still outgrow the frame.
-/// The bound guards the frame, not a plan's size: the planner has no size limit
-/// of its own, and a plan is one (realm, league), the largest observed,
-/// the owner's Standard, at most 3,408 actions (two listings, 3,347 tabs
-/// by N47, the realm's 59 characters by N42). A heavy account, with a remove-only map tab from
-/// each of some 35 leagues, is estimated at 10,000 to 12,000; 50,000 is
-/// four to five times that.
+/// the count, not the bytes, is what grows the queue and the parent's
+/// answer. It guards the frame, not a plan's size: the largest known plan
+/// is 3,408 actions (one realm and league of 3,347 tabs, N47, and 59
+/// characters, N42), a heavy account is estimated at 12,000, and 50,000
+/// is four times that.
 pub(super) const APPLY_MAX_ACTIONS: usize = 50_000;
 
 /// A root submit's admission, before a job id exists, so a refusal
@@ -1830,21 +1742,13 @@ pub(super) fn admit_client(kind: &str, params: &Value, real: bool) -> Result<(),
 
 /// C164 — A client's stash job for tab `id` (and substash `sub`) of
 /// `realm` and `league`, judged against the account's stored listing of
-/// them: the tab must stand in it (a tab the listing dropped, or names
-/// under a retired parent, is not among its tabs); a substash is judged
-/// only where the stored rows name the tab's substashes, so one of a tab
-/// never fetched, or a folder, is admitted. The words name what left it
-/// out, its age at `now` (the store's clock, as `tabs` says it), the
-/// value described, never echoed whole (C127), and the fetch that makes
-/// the retry pass: for a tab, the
-/// league's listing and the `stashes` job that fetches it again; for a
-/// substash, its parent's stored rows, as old as the parent's last fetch,
-/// and a `stash` job for the parent, since a `stashes` job keeps them.
-/// Judged in `admit_listed` (`kinds.rs`), after
-/// the account resolves and before an id exists; the daemon's own
-/// submissions never pass it. This and the account index are what the
-/// daemon reads of the store at its door, so a change to the store's
-/// `StashListing` reaches here.
+/// them: the tab must stand in it; a substash is judged only where the
+/// stored rows name the tab's substashes, so one of a tab never fetched,
+/// or a folder, is admitted. The words name what left it out, its age at
+/// `now` (the store's clock, as `tabs` says it), the value described,
+/// never echoed whole (C127), and the fetch that makes the retry pass: a
+/// `stashes` job for a tab, and for a substash a `stash` job for its
+/// parent, since a `stashes` job keeps the parent's stored rows.
 pub(super) fn judge_listed(
     listing: &acquisition_store::StashListing,
     realm: &str,
