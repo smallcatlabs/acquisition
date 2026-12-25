@@ -278,12 +278,6 @@ pub fn clause_note(c: &ClauseOut) -> &str {
     c.notes.last().map_or("", String::as_str)
 }
 
-/// An ambiguous clause's other reading, its adds and drops as each
-/// surface writes a count.
-pub fn stake_words(adds: &str, drops: &str) -> String {
-    format!("read the other way: adds {adds}, drops {drops}")
-}
-
 /// The query as an answer states it: its text, or what an empty one is.
 pub fn query_words(text: &str) -> &str {
     if text.is_empty() {
@@ -291,12 +285,6 @@ pub fn query_words(text: &str) -> &str {
     } else {
         text
     }
-}
-
-/// The query typed beside the corpus context, set aside `under` the
-/// surface's spelling of that context.
-pub fn aside_words(text: &str, under: &str) -> String {
-    format!("{text} — set aside{under}, counted nowhere")
 }
 
 /// The scope's first line: the account, the realm, the membership with
@@ -341,14 +329,6 @@ pub fn never_fetched_words(scope: &crate::answer::ScopeOut, now: i64) -> String 
             ),
             None => "no location list seen".to_string(),
         },
-    )
-}
-
-/// The other leagues holding never-fetched tabs, beside the one pointed at.
-pub fn other_leagues_words(n: usize) -> String {
-    format!(
-        "{} never-fetched tabs",
-        plural(n, "other league holds", "other leagues hold")
     )
 }
 
@@ -943,24 +923,9 @@ pub const EXPLAIN_OFFERS: &str =
 /// What a zero answer's offer of the corpus context is.
 pub const CONTEXT_OFFER: &str = "every item in scope, this query set aside";
 
-/// The parts a zero answer's offers leave out.
-pub fn more_parts_words(n: usize) -> String {
-    format!("{} more", plural(n, "part", "parts"))
-}
-
-/// An undecided reason's example item by its name.
-pub fn example_name(example: &crate::answer::Example) -> &str {
-    example.name.as_deref().unwrap_or("(no name)")
-}
-
-/// What an undecided reason's problem is, and what may help.
-pub fn reason_words(reason: &crate::answer::Reason) -> String {
-    format!("{}; {}", reason.problem, reason.hint)
-}
-
 /// Why something could not be established, to a player at a window: a
-/// clause that names no item and no table, where [`reason_words`] tells
-/// an agent the item's own problem and what may help. Kinds a player
+/// clause that names no item and no table, where an answer tells an
+/// agent the item's own problem and what may help. Kinds a player
 /// would do nothing different for are one clause, so several reasons are
 /// often one: every table that does not cover the realm says the same.
 /// Poe2 is the one realm the tables leave out.
@@ -1009,16 +974,6 @@ pub fn reason_to_a_player(reason: &crate::answer::Reason) -> &'static str {
     }
 }
 
-/// The undecided reasons left out, and where the route that lists every
-/// item with its reasons stands on the surface: `below`, the text's
-/// routes block; `above`, the page's total line.
-pub fn reasons_left_out_words(n: usize, at: &str) -> String {
-    format!(
-        "{} more: the undecided route {at} lists every item with its reasons",
-        plural(n, "reason", "reasons")
-    )
-}
-
 /// What the terms block counts over: the scope as resolved, its places
 /// where it names any (C204), else every league of its realm.
 pub fn terms_words(scope: &crate::answer::ScopeOut) -> String {
@@ -1065,17 +1020,9 @@ pub fn removed_words(removed: &crate::answer::Removed, now: i64) -> String {
     )
 }
 
-/// What a retired place that left matching nothing held.
-pub const REMOVED_HELD_NONE: &str = "and held no item";
-
 /// One value a value list carries, with its items.
 pub fn carried_words(v: &crate::answer::Carried) -> String {
     format!("{} ({})", v.value.replace('\n', "\\n"), v.items)
-}
-
-/// What a list leaves out.
-pub fn more_words(n: usize) -> String {
-    format!("{n} more")
 }
 
 fn json_text(value: &serde_json::Value) -> String {
@@ -1135,35 +1082,9 @@ pub fn sum_words(sum: &Summed) -> String {
     format!("sum {}", summed_text(sum))
 }
 
-/// A vocabulary row's kind, with its count.
-pub fn kind_words(kind: &crate::counts::OfKind) -> String {
-    format!("{} {}", kind.kind, kind.count.count)
-}
-
-/// What a kind or a value with no route needs, said beside it.
-pub fn needs_words(what: &str, needs: &str) -> String {
-    format!("{what}: {needs}")
-}
-
-/// A crossed table's items with no value of a key.
-pub fn none_words(n: usize) -> String {
-    format!("{n} none")
-}
-
 /// A crossed table's items it could not place, by what was unread.
 pub fn cross_tally_words(tally: &[crate::counts::Tallied]) -> Option<String> {
     tally_words(tally).map(|tally| format!("undecided: {tally}"))
-}
-
-/// A zero answer's suggestion: the term that selects a value, `gap`, and
-/// the items that carry it.
-pub fn suggestion_words(s: &crate::answer::Suggestion, gap: &str) -> String {
-    format!("{}{gap}({})", s.term, plural(s.items, "item", "items"))
-}
-
-/// The node an explain forces, by its path.
-pub fn explain_words(explain: &crate::answer::ExplainOut) -> String {
-    format!("{}  {}", explain.path, explain.node)
 }
 
 /// A bucket's slots, each its range.
@@ -1336,14 +1257,6 @@ pub fn shown_title(item: &crate::derive::Item) -> String {
     head
 }
 
-/// When a removed item left, and what is shown of it.
-pub fn shown_removed_words(now: i64, removed_at: i64) -> String {
-    format!(
-        "{}: no longer in the stash, shown as it was last seen",
-        ago(now, Some(removed_at))
-    )
-}
-
 /// What the class table says (C106): the class, or why there is none.
 pub fn class_words(class: &crate::Classed) -> String {
     use crate::Classed;
@@ -1424,12 +1337,6 @@ pub fn price_words(id: &str, price: &Priced) -> String {
     }
 }
 
-/// What the item is (`identified`, `corrupted`, …), its flags as the
-/// body names them, none where it names none.
-pub fn flags_words(item: &crate::derive::Item) -> Option<String> {
-    (!item.flags.is_empty()).then(|| item.flags.join(", "))
-}
-
 /// The sockets as the game shows them, and the largest link group.
 pub fn sockets_words(item: &crate::derive::Item) -> Option<String> {
     let groups = crate::sockets::groups(item)?;
@@ -1471,11 +1378,6 @@ pub fn line_slots_words(l: &crate::show::ShownLine) -> Option<String> {
     (!slots.is_empty()).then(|| slots.join(" · "))
 }
 
-/// A row of a mod of several, quoted: each row is a name of it.
-pub fn line_row_quoted(row: &crate::derive::Row) -> String {
-    format!("row \"{}\"", row.template)
-}
-
 /// A row's own numbers.
 pub fn line_row_slots_words(row: &crate::derive::Row) -> Option<String> {
     let slots: Vec<String> = row
@@ -1490,9 +1392,6 @@ pub fn line_row_slots_words(row: &crate::derive::Row) -> Option<String> {
     (!slots.is_empty()).then(|| slots.join(" · "))
 }
 
-/// What an item with nothing unread says of it.
-pub const UNREAD_NOTHING: &str = "nothing";
-
 /// An outcome against a query, as words.
 pub fn outcome_words(outcome: &str) -> String {
     outcome.replace('_', " ")
@@ -1505,11 +1404,6 @@ pub fn node_shows_words(node: &crate::show::AgainstNode) -> String {
         .map(evidence_text)
         .collect::<Vec<_>>()
         .join(" · ")
-}
-
-/// What a node touched past what it shows.
-pub fn node_left_out_words(n: usize) -> String {
-    format!("{n} more: the item whole is above")
 }
 
 #[cfg(test)]

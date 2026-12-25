@@ -68,19 +68,16 @@ use crate::terminal::{AlreadyReported, Terminal, emit, read_input, report_failur
 use acquisition_search::answer::trade_realm;
 use acquisition_search::describe::{asks_totals, describe_list};
 use acquisition_search::words::{
-    CONTEXT_OFFER, EXPLAIN_OFFERS, ItemParts, Line, REMOVED_HELD_NONE, RowPiece, TRADE_OVER,
-    UNREAD_NOTHING, aside_words, basis_text, before_words, carried_words, category_words,
-    class_words, clause_note, clauses_listed, counted, cross_head_words, cross_tally_words,
-    example_name, explain_words, fetched_words, fidelity_words, flags_words, forced_words,
-    kind_words, label_text, line_kind_words, line_row_quoted, line_row_slots_words,
-    line_slots_words, line_template_quoted, link_words, more_parts_words, more_words, needs_words,
-    never_fetched_sentence, never_fetched_words, node_left_out_words, node_shows_words, none_words,
-    nothing_words, open_words, order_words, other_leagues_words, outcome_words, pattern_said,
-    places_not_held_words, places_words, price_words, query_words, realm_not_held_words,
-    reason_words, reasons_left_out_words, removed_words, row_shows, rows_shown_words, scope_words,
-    shown_place_words, shown_removed_words, shown_title, slots_words, sockets_words, stake_words,
-    suggestion_words, sum_of_text, sum_words, table_head_words, tally_words, terms_words,
-    together_words, total_words, trade_said, undecided_words, unmatched_words,
+    CONTEXT_OFFER, EXPLAIN_OFFERS, ItemParts, Line, RowPiece, TRADE_OVER, basis_text, before_words,
+    carried_words, category_words, class_words, clause_note, clauses_listed, counted,
+    cross_head_words, cross_tally_words, fetched_words, fidelity_words, forced_words, label_text,
+    line_kind_words, line_row_slots_words, line_slots_words, line_template_quoted, link_words,
+    never_fetched_sentence, never_fetched_words, node_shows_words, nothing_words, open_words,
+    order_words, outcome_words, pattern_said, places_not_held_words, places_words, plural,
+    price_words, query_words, realm_not_held_words, removed_words, row_shows, rows_shown_words,
+    scope_words, shown_place_words, shown_title, slots_words, sockets_words, sum_of_text,
+    sum_words, table_head_words, tally_words, terms_words, together_words, total_words, trade_said,
+    undecided_words, unmatched_words,
 };
 
 /// `--sort`'s help: a value, with examples, then the order words as the
@@ -750,8 +747,8 @@ pub(crate) fn trade_text(t: &TradeOut) -> Vec<String> {
         for c in clauses.iter().take(10) {
             let stake = c.other.as_ref().map_or(String::new(), |o| {
                 format!(
-                    " · {}",
-                    stake_words(&o.adds.count.to_string(), &o.drops.count.to_string())
+                    " · read the other way: adds {}, drops {}",
+                    o.adds.count, o.drops.count
                 )
             });
             out.push(format!(
@@ -814,8 +811,8 @@ fn answer_head(a: &Answer) -> String {
     line(format!("query   {}", query_words(&a.query.text)));
     if let Some(aside) = &a.set_aside {
         line(format!(
-            "aside   {}",
-            aside_words(&aside.text, " under --context corpus")
+            "aside   {} — set aside under --context corpus, counted nowhere",
+            aside.text
         ));
     }
     line(format!("scope   {}", scope_words(&a.scope)));
@@ -832,8 +829,12 @@ fn answer_head(a: &Answer) -> String {
         ));
         if pointer.other_leagues > 0 {
             never.push_str(&format!(
-                " · {}",
-                other_leagues_words(pointer.other_leagues)
+                " · {} never-fetched tabs",
+                plural(
+                    pointer.other_leagues,
+                    "other league holds",
+                    "other leagues hold"
+                )
             ));
         }
     }
@@ -1012,7 +1013,7 @@ fn answer_tail(a: &Answer, limit_beside_count: Option<usize>) -> String {
         // one node, forced each way: the words are literal — forced,
         // never removed, never a contribution (`answer.rs`)
         ViewOut::Explain(explain) => {
-            line(format!("explain {}", explain_words(explain)));
+            line(format!("explain {}  {}", explain.path, explain.node));
             line(format!(
                 "  as given      {}",
                 forced_words(explain.given.matched, explain.given.undecided)
@@ -1034,7 +1035,11 @@ fn answer_tail(a: &Answer, limit_beside_count: Option<usize>) -> String {
         for nothing in &zero.resolved_to_nothing {
             line(nothing_words(zero, nothing));
             for s in &nothing.suggestions {
-                line(format!("            {}", suggestion_words(s, "   ")));
+                line(format!(
+                    "            {}   ({})",
+                    s.term,
+                    plural(s.items, "item", "items")
+                ));
             }
         }
         // what the zero answer offers, each a command and never its
@@ -1047,8 +1052,8 @@ fn answer_tail(a: &Answer, limit_beside_count: Option<usize>) -> String {
             }
             if offers.explain_left_out > 0 {
                 line(format!(
-                    "            {}: --explain <path>, a part's path as the terms block numbers it",
-                    more_parts_words(offers.explain_left_out)
+                    "            {} more: --explain <path>, a part's path as the terms block numbers it",
+                    plural(offers.explain_left_out, "part", "parts")
                 ));
             }
         }
@@ -1064,15 +1069,18 @@ fn answer_tail(a: &Answer, limit_beside_count: Option<usize>) -> String {
             "{}{} unread — e.g. {} · id {}",
             if i == 0 { "undecided " } else { "          " },
             reason.reason.unread,
-            example_name(&reason.example),
+            reason.example.name.as_deref().unwrap_or("(no name)"),
             reason.example.id
         ));
-        line(format!("            {}", reason_words(&reason.reason)));
+        line(format!(
+            "            {}; {}",
+            reason.reason.problem, reason.reason.hint
+        ));
     }
     if a.total.reasons_left_out > 0 {
         line(format!(
-            "          {}",
-            reasons_left_out_words(a.total.reasons_left_out, "below")
+            "          {} more: the undecided route below lists every item with its reasons",
+            plural(a.total.reasons_left_out, "reason", "reasons")
         ));
     }
 
@@ -1108,7 +1116,7 @@ fn answer_tail(a: &Answer, limit_beside_count: Option<usize>) -> String {
                     removed_words(removed, now),
                     match &removed.route {
                         Some(route) => format!(": {}", route.command()),
-                        None => format!(" {REMOVED_HELD_NONE}"),
+                        None => " and held no item".to_string(),
                     }
                 ));
             }
@@ -1132,8 +1140,8 @@ fn answer_tail(a: &Answer, limit_beside_count: Option<usize>) -> String {
                 if more > 0 {
                     // the count that lists every value, where one does
                     values.push(match &resolved.rest {
-                        Some(rest) => format!("{}: {}", more_words(more), rest.command()),
-                        None => more_words(more),
+                        Some(rest) => format!("{more} more: {}", rest.command()),
+                        None => format!("{more} more"),
                     });
                 }
                 if !values.is_empty() {
@@ -1209,13 +1217,13 @@ fn bucket_text(bucket: &Bucket, all_realms: bool) -> Vec<String> {
             .sources
             .iter()
             .chain(&bucket.flags)
-            .map(kind_words)
+            .map(|k| format!("{} {}", k.kind, k.count.count))
             .collect();
         out.push(format!("           {}", kinds.join(" · ")));
         // a kind with no route says why
         for k in bucket.sources.iter().chain(&bucket.flags) {
             if let Some(needs) = &k.needs {
-                out.push(format!("           {}", needs_words(&k.kind, needs)));
+                out.push(format!("           {}: {needs}", k.kind));
             }
         }
     }
@@ -1268,8 +1276,8 @@ fn cross_text(cross: &CrossOut, all_realms: bool) -> Vec<String> {
         for label in &cell.of {
             if let Some(needs) = &label.needs {
                 out.push(format!(
-                    "           {}",
-                    needs_words(&label_text(label, all_realms), needs)
+                    "           {}: {needs}",
+                    label_text(label, all_realms)
                 ));
             }
         }
@@ -1277,9 +1285,9 @@ fn cross_text(cross: &CrossOut, all_realms: bool) -> Vec<String> {
     for margin in &cross.margins {
         if margin.none.count + margin.undecided.count > 0 {
             out.push(format!(
-                "           {}: {} · {}",
+                "           {}: {} none · {}",
                 margin.key,
-                none_words(margin.none.count),
+                margin.none.count,
                 undecided_words(margin.undecided.count)
             ));
         }
@@ -1496,8 +1504,8 @@ pub(crate) fn item_text(parts: ItemParts<'_>, realm: &str, account: &str) -> Str
     if let Some(note) = &item.note {
         out.push_str(&format!("note    {note}\n"));
     }
-    if let Some(flags) = flags_words(item) {
-        out.push_str(&format!("is      {flags}\n"));
+    if !item.flags.is_empty() {
+        out.push_str(&format!("is      {}\n", item.flags.join(", ")));
     }
     if let Some(sockets) = sockets_words(item) {
         out.push_str(&format!("sockets {sockets}\n"));
@@ -1524,9 +1532,9 @@ pub(crate) fn item_text(parts: ItemParts<'_>, realm: &str, account: &str) -> Str
         ));
         for row in &l.line.rows {
             out.push_str(&format!(
-                "        {:<22}{}{}\n",
+                "        {:<22}row \"{}\"{}\n",
                 "",
-                line_row_quoted(row),
+                row.template,
                 spaced_slots(line_row_slots_words(row))
             ));
         }
@@ -1535,7 +1543,7 @@ pub(crate) fn item_text(parts: ItemParts<'_>, realm: &str, account: &str) -> Str
         }
     }
     if item.unread.is_empty() {
-        out.push_str(&format!("unread  {UNREAD_NOTHING}\n"));
+        out.push_str("unread  nothing\n");
     }
     for (i, u) in item.unread.iter().enumerate() {
         out.push_str(&format!(
@@ -1558,8 +1566,8 @@ pub(crate) fn shown_text(s: &Shown, account: &str) -> String {
     out.push_str(&format!("id      {}\n", item.facts.id));
     if let Some(removed_at) = item.facts.removed_at {
         out.push_str(&format!(
-            "removed {}\n",
-            shown_removed_words(acquisition_store::now(), removed_at)
+            "removed {}: no longer in the stash, shown as it was last seen\n",
+            acquisition_store::age::ago(acquisition_store::now(), Some(removed_at))
         ));
     }
     out.push_str(&format!(
@@ -1586,8 +1594,8 @@ pub(crate) fn shown_text(s: &Shown, account: &str) -> String {
             }
             if node.left_out > 0 {
                 out.push_str(&format!(
-                    "            {}\n",
-                    node_left_out_words(node.left_out)
+                    "            {} more: the item whole is above\n",
+                    node.left_out
                 ));
             }
         }
