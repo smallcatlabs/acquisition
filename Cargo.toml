@@ -38,12 +38,22 @@ toml = "1"
 tempfile = "3"
 
 [profile.dev]
-# macOS defaults to split-debuginfo = "unpacked", which leaves every codegen
-# unit's object file in target/debug/deps for the debugger to find and never
-# deletes them: one checkout's reached 600k files, 65 GB (note 16 at
-# `decda84e`).
-# "packed" folds them into one .dSYM per executable at link time.
-split-debuginfo = "packed"
+# Debug info stays where the compiler wrote it and is never packed (the
+# owner's ruling, #666). macOS defaults to split-debuginfo = "unpacked",
+# which leaves every codegen unit's object file in target/debug/deps for
+# the debugger to find and never deletes them: one checkout's reached
+# 600k files, 65 GB (note 16 at `decda84e`). "packed" folds them into
+# one .dSYM per executable at link time, which was a third of the build
+# work after a store edit: that edit to every test binary took 28.6 s
+# packed against 22.1 s, six runs a side on one 10-core Mac. "off" packs
+# nothing and keeps nothing. A library's frames keep their lines, read
+# from its rlib; a frame in a program's own crate (the CLI's code, a
+# test file) has no line, and a debugger stops at none there. A panic's
+# own file and line are unchanged.
+# `CARGO_PROFILE_DEV_SPLIT_DEBUGINFO=packed` on one command brings those
+# lines back for a session, at one rebuild of the workspace. Windows
+# takes no notice of the value and writes its PDB.
+split-debuginfo = "off"
 # The workspace's own crates unoptimised, but for the three below: an
 # edit is rebuilt far more often than the whole suite is run. Against
 # opt-level 1 for all of them, medians of four on one 4-core machine
@@ -67,7 +77,8 @@ opt-level = 0
 incremental = true
 # The workspace's own crates at debug level 1 (the owner's ruling): a
 # backtrace keeps its paths and line numbers and a debugger still stops
-# at a line, but shows no variable and no type. Nothing had read more:
+# at a line, in every crate a program links (a program's own crate is
+# `split-debuginfo`'s to say, above), but shows no variable and no type. Nothing had read more:
 # the stacks taken of this workspace were backtraces and samples.
 # Against level 2, measured from an empty target dir, run alone: the
 # rebuild of every test binary after one store touch 18 s to 12 s, after
