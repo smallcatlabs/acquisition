@@ -401,7 +401,7 @@ pub const GONE_LOOK_EVERY: Duration = Duration::from_millis(50);
 #[derive(Debug, Clone)]
 pub struct Unresponsive {
     /// The socket the connection was accepted on.
-    pub at: Endpoint,
+    pub socket: String,
     /// The deadline the handshake ran under, the effective one (C137).
     pub within: Duration,
     /// The world lock's recorded holder, when there is one.
@@ -433,7 +433,7 @@ impl fmt::Display for Unresponsive {
         write!(
             f,
             "a daemon is listening at {} but did not answer hello within {}s{KEYCHAIN}",
-            self.at.socket,
+            self.socket,
             self.within.as_secs()
         )?;
         match self.holder {
@@ -459,7 +459,7 @@ impl std::error::Error for Unresponsive {}
 #[derive(Debug, Clone)]
 pub struct Stalled {
     /// The socket the handshake ran over.
-    pub at: Endpoint,
+    pub socket: String,
     /// The pid the daemon reported in its `hello`.
     pub pid: u32,
     /// What was asked, in words ("its status", "the job list").
@@ -482,7 +482,7 @@ impl fmt::Display for Stalled {
             f,
             "the daemon at {} (pid {}) answered the handshake and then not {} within {}s; \
              stop it by hand (`{KILL} {}`) and run the command again",
-            self.at.socket,
+            self.socket,
             self.pid,
             self.asked,
             self.within.as_secs(),
@@ -530,8 +530,8 @@ fn asked(req: &Request) -> Option<&'static str> {
 /// Why a handshake did not identify a peer: the deadline, or a failure
 /// with its context.
 enum Handshake {
-    /// No answer in time: where, and the deadline it ran under.
-    Unresponsive(Endpoint, Duration),
+    /// No answer in time: the socket, and the deadline it ran under.
+    Unresponsive(String, Duration),
     Failed(anyhow::Error),
 }
 
@@ -667,30 +667,16 @@ fn want_provider() -> &'static str {
     acquisition_protocol::provider::wanted()
 }
 
-/// Where a daemon was reached: its world's socket (C83). The socket is
-/// a `String` by construction — it goes into every report and onto the
-/// MCP's wire, and a path in other bytes is refused at the door rather
-/// than failing inside a report.
-#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
-pub struct Endpoint {
-    /// The socket the handshake ran over.
-    pub socket: String,
-}
-
-impl Endpoint {
-    /// This process's world's socket.
-    pub fn world(socket: &Path) -> Result<Endpoint> {
-        let socket = socket
-            .to_str()
-            .ok_or_else(|| {
-                anyhow::anyhow!(
-                    "the socket path {} is not valid UTF-8 and cannot be reported",
-                    socket.display()
-                )
-            })?
-            .to_string();
-        Ok(Endpoint { socket })
-    }
+/// The world's socket as a report names it: it goes into every report and
+/// onto the MCP's wire, so a path in other bytes is refused at the door
+/// rather than failing inside a report.
+fn socket_name(socket: &Path) -> Result<String> {
+    socket.to_str().map(str::to_string).ok_or_else(|| {
+        anyhow::anyhow!(
+            "the socket path {} is not valid UTF-8 and cannot be reported",
+            socket.display()
+        )
+    })
 }
 
 /// A daemon's identity as `hello` reports it (C84, C83), before it is
@@ -698,10 +684,18 @@ impl Endpoint {
 #[derive(Clone, Debug)]
 pub struct Reported {
     pub pid: u32,
+    /// The daemon's package version; informational (C84 compares the
+    /// contract, not this).
     pub version: String,
+    /// The daemon's shared-contract revision.
     pub contract: String,
+    /// The executable the daemon runs from; `None` from a daemon of a
+    /// build before the field.
     pub artifact: Option<Artifact>,
+    /// "mock" or "ggg".
     pub provider: String,
+    /// The canonical store root the daemon serves (C83); `unknown` from a
+    /// daemon of a build before the field.
     pub world: String,
 }
 
@@ -712,32 +706,16 @@ pub struct Reported {
 /// process's own. The identity and its verdict are read-only from outside
 /// this module — the verdict was made of exactly these fields, and
 /// nothing may change one without the other.
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug)]
 pub struct DaemonId {
     /// The socket the handshake ran over.
-    endpoint: Endpoint,
-    pid: u32,
-    /// The daemon's package version; informational (C84 compares the
-    /// contract, not this).
-    version: String,
-    /// The daemon's shared-contract revision.
-    contract: String,
-    /// The executable the daemon runs from, as it reported it; `None`
-    /// from a daemon of a build before the field. Boxed so a
-    /// [`ConnectError`] carrying a `DaemonId` stays small on the stack.
-    artifact: Option<Box<Artifact>>,
-    /// "mock" or "ggg".
-    provider: String,
-    /// The canonical store root the daemon serves (C83), as reported;
-    /// `unknown` from a daemon of a build before the field.
-    world: String,
+    socket: String,
+    reported: Reported,
     /// The judgement, captured once when this identity was read off the
     /// wire, from one look at the sibling: the compatibility flag, the
     /// relation and the sibling a report names all come from the same
     /// snapshot, so a rebuild between two looks cannot make a report
-    /// contradict itself. Boxed, like the artifact, so a
-    /// [`ConnectError`] carrying a `DaemonId` stays small.
-    #[serde(skip)]
+    /// contradict itself. Boxed, so an [`Observed`] stays small.
     verdict: Box<Verdict>,
 }
 
@@ -809,32 +787,18 @@ fn world_name(own: &Result<World, AbsentWorld>) -> Result<String, AbsentWorld> {
 }
 
 impl DaemonId {
-    /// An identity as read off the wire at `endpoint`, judged once, now,
+    /// An identity as read off the wire at `socket`, judged once, now,
     /// against what this process is and would spawn, and against the
     /// world its door resolved.
     pub fn judged(
         reported: Reported,
-        endpoint: Endpoint,
+        socket: String,
         own_world: Result<String, AbsentWorld>,
     ) -> DaemonId {
-        let verdict = Verdict::of(&reported, own_world);
-        let Reported {
-            pid,
-            version,
-            contract,
-            artifact,
-            provider,
-            world,
-        } = reported;
         DaemonId {
-            endpoint,
-            pid,
-            version,
-            contract,
-            artifact: artifact.map(Box::new),
-            provider,
-            world,
-            verdict: Box::new(verdict),
+            socket,
+            verdict: Box::new(Verdict::of(&reported, own_world)),
+            reported,
         }
     }
 
@@ -843,54 +807,34 @@ impl DaemonId {
         &self.verdict
     }
 
-    /// Where the daemon was reached.
-    pub fn endpoint(&self) -> &Endpoint {
-        &self.endpoint
-    }
-
     /// The socket the handshake ran over.
     pub fn socket(&self) -> &str {
-        &self.endpoint.socket
+        &self.socket
     }
 
     pub fn pid(&self) -> u32 {
-        self.pid
+        self.reported.pid
     }
 
     /// The daemon's package version; informational.
     pub fn version(&self) -> &str {
-        &self.version
-    }
-
-    /// The daemon's shared-contract revision, as reported.
-    pub fn contract(&self) -> &str {
-        &self.contract
+        &self.reported.version
     }
 
     /// The executable the daemon runs from, as reported; `None` from a
     /// build before the field.
     pub fn artifact(&self) -> Option<&Artifact> {
-        self.artifact.as_deref()
+        self.reported.artifact.as_ref()
     }
 
     /// "mock" or "ggg", as reported.
     pub fn provider(&self) -> &str {
-        &self.provider
-    }
-
-    /// The daemon was compiled against the contract this process was.
-    pub fn contract_matches(&self) -> bool {
-        self.verdict.contract
-    }
-
-    /// The daemon serves the provider this process wants.
-    pub fn provider_matches(&self) -> bool {
-        self.verdict.provider
+        &self.reported.provider
     }
 
     /// The canonical store root the daemon serves, as reported (C83).
     pub fn world(&self) -> &str {
-        &self.world
+        &self.reported.world
     }
 
     /// The daemon serves this process's world (C83).
@@ -910,7 +854,11 @@ impl DaemonId {
     /// sibling `acqd` as found in the one look that judged it, or `null`
     /// with the reason — and which dimensions differ.
     pub fn report(&self) -> serde_json::Value {
-        let verdict = &self.verdict;
+        let DaemonId {
+            socket,
+            reported,
+            verdict,
+        } = self;
         let (acqd, acqd_absent) = match &verdict.sibling {
             Ok(id) => (serde_json::to_value(id).unwrap_or_default(), None),
             Err(e) => (serde_json::Value::Null, Some(e.to_string())),
@@ -932,13 +880,13 @@ impl DaemonId {
             wanted["world_absent"] = json!(absent.reason);
         }
         let mut report = json!({
-            "pid": self.pid,
-            "version": self.version,
-            "contract": self.contract,
-            "artifact": self.artifact,
-            "provider": self.provider,
-            "world": self.world,
-            "socket": self.endpoint.socket,
+            "pid": reported.pid,
+            "version": reported.version,
+            "contract": reported.contract,
+            "artifact": reported.artifact,
+            "provider": reported.provider,
+            "world": reported.world,
+            "socket": socket,
             "contract_matches": verdict.contract,
             "artifact_matches": verdict.artifact.matches(),
             "artifact_relation": verdict.artifact.relation(),
@@ -983,14 +931,16 @@ impl fmt::Display for DaemonId {
     /// The mismatch sentence an observer prints: which dimensions differ,
     /// with both sides of each.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let verdict = &self.verdict;
-        write!(f, "daemon (pid {})", self.pid)?;
+        let DaemonId {
+            reported, verdict, ..
+        } = self;
+        write!(f, "daemon (pid {})", reported.pid)?;
         if verdict.is_ours() {
             return write!(
                 f,
                 " is this client's (contract {}, {}, {}, world {})",
-                self.contract,
-                match (&verdict.artifact, &self.artifact) {
+                reported.contract,
+                match (&verdict.artifact, &reported.artifact) {
                     (ArtifactVerdict::SameBytes { sibling }, Some(a)) => format!(
                         "acqd sha256 {} at {}, a copy of this client's sibling {}",
                         a.short_hash(),
@@ -1002,8 +952,8 @@ impl fmt::Display for DaemonId {
                     }
                     (_, None) => "no artifact".to_string(),
                 },
-                self.provider,
-                self.world
+                reported.provider,
+                reported.world
             );
         }
         if !verdict.world {
@@ -1014,7 +964,7 @@ impl fmt::Display for DaemonId {
             return write!(
                 f,
                 " serves another world ({}; this process's is {})",
-                self.world,
+                reported.world,
                 match &verdict.own_world {
                     Ok(root) => root.clone(),
                     Err(absent) => format!("absent — {}", absent.reason),
@@ -1025,13 +975,14 @@ impl fmt::Display for DaemonId {
         if !verdict.contract {
             clauses.push(format!(
                 "is another contract ({}; this is {CONTRACT_REVISION})",
-                self.contract
+                reported.contract
             ));
         }
         if let Some(why) = artifact_mismatch_reason(&verdict.artifact) {
             clauses.push(format!(
                 "runs another artifact ({}; {why})",
-                self.artifact
+                reported
+                    .artifact
                     .as_ref()
                     .map_or("none reported".to_string(), |a| format!(
                         "{}, sha256 {}",
@@ -1043,7 +994,7 @@ impl fmt::Display for DaemonId {
         if !verdict.provider {
             clauses.push(format!(
                 "is on another provider ({}; this process wants {})",
-                self.provider,
+                reported.provider,
                 want_provider()
             ));
         }
@@ -1059,7 +1010,7 @@ pub enum Observed<C = Client> {
     /// The daemon is this client's, and this is a connection to it.
     Compatible(C),
     /// A daemon that is not this client's: identified, reported, not
-    /// used. Its [`DaemonId::endpoint`] says which socket it was found
+    /// used. Its [`DaemonId::socket`] says which socket it was found
     /// on.
     Incompatible(DaemonId),
     /// Something accepted the connection and never answered `hello`
@@ -1292,8 +1243,8 @@ struct Driver {
     startup: Option<Armed>,
     /// The look's bound, for the words of a lost race.
     looked: Duration,
-    /// The unanswered hello: where, and the deadline it ran under.
-    unanswered: Option<(Endpoint, Duration)>,
+    /// The unanswered hello: its socket, and the deadline it ran under.
+    unanswered: Option<(String, Duration)>,
     /// The world lock's holder, read by the stop door before its
     /// handshake.
     holder: Option<u32>,
@@ -1388,25 +1339,25 @@ impl Driver {
                 if self.door == Door::Stop {
                     self.holder = lock_holder(&self.own);
                 }
-                let at = match Endpoint::world(&socket) {
-                    Ok(at) => at,
+                let socket = match socket_name(&socket) {
+                    Ok(socket) => socket,
                     Err(e) => {
                         return Some(self.failed(ConnectError::Transport(e), Event::HelloFailed));
                     }
                 };
                 Some(
-                    match Client::handshake(stream, at, self.own_name.clone(), hello).await {
+                    match Client::handshake(stream, socket, self.own_name.clone(), hello).await {
                         Ok(client) => {
                             let event = Event::Identified {
                                 ours: client.daemon.is_ours(),
                                 same_world: client.daemon.world_matches(),
-                                pid: client.daemon.pid,
+                                pid: client.daemon.pid(),
                             };
                             self.client = Some(client);
                             event
                         }
-                        Err(Handshake::Unresponsive(at, within)) => {
-                            self.unanswered = Some((at, within));
+                        Err(Handshake::Unresponsive(socket, within)) => {
+                            self.unanswered = Some((socket, within));
                             Event::Unresponsive
                         }
                         Err(Handshake::Failed(e)) => {
@@ -1516,11 +1467,15 @@ impl Driver {
 
     /// The unanswered hello, naming `holder`.
     fn unresponsive(&mut self, holder: Option<u32>) -> Unresponsive {
-        let (at, within) = self
+        let (socket, within) = self
             .unanswered
             .take()
             .expect("the door's machine reports the hello it did not get answered");
-        Unresponsive { at, within, holder }
+        Unresponsive {
+            socket,
+            within,
+            holder,
+        }
     }
 
     /// The typed failure behind `words`.
@@ -1802,7 +1757,7 @@ impl Client {
                 // acknowledged. A tie, the end seen at the poll the bound
                 // expires, is gone: that is what was observed, so the wait
                 // for it is polled first.
-                let at = PathBuf::from(&self.daemon.endpoint.socket);
+                let at = PathBuf::from(self.daemon.socket());
                 let reader = self.reader.get_mut();
                 let gone = async {
                     let mut rest = Vec::new();
@@ -1843,7 +1798,7 @@ impl Client {
         }
     }
 
-    /// The handshake over a fresh connection at `at`: who is at the other
+    /// The handshake over a fresh connection at `socket`: who is at the other
     /// end, over the bootstrap plane (C85) so any revision answers,
     /// judged once against `own_world` — the world the door resolved.
     /// Decides nothing — the caller reads `daemon` and applies its
@@ -1857,7 +1812,7 @@ impl Client {
     /// whatever the peer does.
     async fn handshake(
         stream: Stream,
-        at: Endpoint,
+        socket: String,
         own_world: Result<String, AbsentWorld>,
         hello_by: Armed,
     ) -> Result<Client, Handshake> {
@@ -1886,7 +1841,7 @@ impl Client {
             Err(_) => None,
         };
         let Some(bytes) = in_time(completed, hello_by.until, tokio::time::Instant::now()) else {
-            return Err(Handshake::Unresponsive(at, hello_by.within));
+            return Err(Handshake::Unresponsive(socket, hello_by.within));
         };
         let Some(BootstrapReply::Hello {
             version,
@@ -1913,7 +1868,7 @@ impl Client {
         Ok(Client {
             reader,
             write,
-            daemon: DaemonId::judged(reported, at, own_world),
+            daemon: DaemonId::judged(reported, socket, own_world),
             spawned: false,
             stalled: None,
         })
@@ -1950,11 +1905,6 @@ impl Client {
         self.spawned
     }
 
-    /// "mock" or "ggg", from the handshake of the daemon this client reached.
-    pub fn provider(&self) -> &str {
-        &self.daemon.provider
-    }
-
     /// Send a request and return its response: one frame out, one frame
     /// in (C85). This connection never carries events — one arriving here
     /// is a protocol violation, reported as such.
@@ -1979,7 +1929,7 @@ impl Client {
                     Ok(Ok(bytes)) if tokio::time::Instant::now() < deadline => bytes,
                     Ok(Ok(_)) | Err(_) => {
                         let stalled = Stalled {
-                            at: self.daemon.endpoint().clone(),
+                            socket: self.daemon.socket().to_string(),
                             pid: self.daemon.pid(),
                             asked,
                             within,
@@ -2303,9 +2253,11 @@ mod tests {
         /// As one error, for a door whose failures are all errors.
         fn into_error(self, holder: Option<u32>) -> anyhow::Error {
             match self {
-                Handshake::Unresponsive(at, within) => {
-                    anyhow::Error::new(Unresponsive { at, within, holder })
-                }
+                Handshake::Unresponsive(socket, within) => anyhow::Error::new(Unresponsive {
+                    socket,
+                    within,
+                    holder,
+                }),
                 Handshake::Failed(e) => e,
             }
         }
@@ -2319,12 +2271,12 @@ mod tests {
         /// world lock's recorded pid.
         async fn stop_over(
             stream: Stream,
-            at: Endpoint,
+            at: &str,
             own_world: Result<String, AbsentWorld>,
             holder: Option<u32>,
         ) -> Result<DaemonId> {
             let hello = Armed::after(duration(Timer::Hello));
-            let mut client = Client::handshake(stream, at, own_world, hello)
+            let mut client = Client::handshake(stream, at.into(), own_world, hello)
                 .await
                 .map_err(|e| e.into_error(holder))?;
             client.stop().await?;
@@ -2374,7 +2326,7 @@ mod tests {
                 std::future::pending::<()>().await;
             }
         });
-        let at = Endpoint::world(at).unwrap();
+        let at = socket_name(at).unwrap();
         let Ok(client) = Client::handshake(
             ours,
             at,
@@ -2812,14 +2764,9 @@ mod tests {
         assert_eq!(sorted(after), sorted(before), "every variable restored");
         // The reader after it: a stop peer under the temp directory.
         let stream = peer_that_answers_stop_with(Some(json!({ "resp": "stopping" }))).await;
-        let stopped = Client::stop_over(
-            stream,
-            Endpoint::world(Path::new("/run/acq/peer.sock")).unwrap(),
-            own_world(),
-            None,
-        )
-        .await
-        .unwrap();
+        let stopped = Client::stop_over(stream, "/run/acq/peer.sock", own_world(), None)
+            .await
+            .unwrap();
         assert_eq!(stopped.pid(), 7);
     }
 
@@ -2846,7 +2793,7 @@ mod tests {
                 provider: provider.into(),
                 world,
             },
-            Endpoint::world(Path::new("/run/acq/test.sock")).unwrap(),
+            "/run/acq/test.sock".into(),
             own,
         )
     }
@@ -2928,7 +2875,7 @@ mod tests {
                 provider: "mock".into(),
                 world: "/somewhere/else".into(),
             },
-            Endpoint::world(Path::new("/run/acq/test.sock")).unwrap(),
+            "/run/acq/test.sock".into(),
             own_world(),
         );
         assert!(!elsewhere.world_matches() && !elsewhere.is_ours());
@@ -3096,53 +3043,33 @@ mod tests {
         let _env = ENV.lock().await;
         let stream =
             peer_that_answers_stop_with(Some(json!({ "resp": "error", "message": "busy" }))).await;
-        let err = Client::stop_over(
-            stream,
-            Endpoint::world(Path::new("/run/acq/peer.sock")).unwrap(),
-            own_world(),
-            None,
-        )
-        .await
-        .unwrap_err()
-        .to_string();
+        let err = Client::stop_over(stream, "/run/acq/peer.sock", own_world(), None)
+            .await
+            .unwrap_err()
+            .to_string();
         assert!(
             err.contains("refused to stop") && err.contains("busy"),
             "{err}"
         );
 
         let stream = peer_that_answers_stop_with(Some(json!({ "resp": "ack" }))).await;
-        let err = Client::stop_over(
-            stream,
-            Endpoint::world(Path::new("/run/acq/peer.sock")).unwrap(),
-            own_world(),
-            None,
-        )
-        .await
-        .unwrap_err()
-        .to_string();
+        let err = Client::stop_over(stream, "/run/acq/peer.sock", own_world(), None)
+            .await
+            .unwrap_err()
+            .to_string();
         assert!(err.contains("unexpected response to stop"), "{err}");
 
         let stream = peer_that_answers_stop_with(None).await;
-        let err = Client::stop_over(
-            stream,
-            Endpoint::world(Path::new("/run/acq/peer.sock")).unwrap(),
-            own_world(),
-            None,
-        )
-        .await
-        .unwrap_err()
-        .to_string();
+        let err = Client::stop_over(stream, "/run/acq/peer.sock", own_world(), None)
+            .await
+            .unwrap_err()
+            .to_string();
         assert!(err.contains("closed the connection"), "{err}");
 
         let stream = peer_that_answers_stop_with(Some(json!({ "resp": "stopping" }))).await;
-        let stopped = Client::stop_over(
-            stream,
-            Endpoint::world(Path::new("/run/acq/peer.sock")).unwrap(),
-            own_world(),
-            None,
-        )
-        .await
-        .unwrap();
+        let stopped = Client::stop_over(stream, "/run/acq/peer.sock", own_world(), None)
+            .await
+            .unwrap();
         assert_eq!(stopped.pid(), 7);
     }
 }

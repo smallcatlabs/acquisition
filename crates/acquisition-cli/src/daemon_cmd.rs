@@ -288,7 +288,7 @@ mod tests {
     /// day's count).
     #[test]
     fn c146_daemon_status_says_its_counts_are_this_daemons_lifetimes() {
-        use acquisition_client::client::{DaemonId, Endpoint, Reported};
+        use acquisition_client::client::{DaemonId, Reported};
         use acquisition_protocol::status::RailsStatus;
         let rails = RailsStatus {
             halted: None,
@@ -325,9 +325,7 @@ mod tests {
                 provider: "mock".into(),
                 world: "/w".into(),
             },
-            Endpoint {
-                socket: "/run/acq/w.sock".into(),
-            },
+            "/run/acq/w.sock".into(),
             Ok("/w".into()),
         );
         let text = daemon_text(&DaemonReport::Running {

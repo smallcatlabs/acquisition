@@ -102,7 +102,7 @@ impl DaemonReport {
             DaemonReport::Unresponsive(found) => json!({
                 "running": true,
                 "responsive": false,
-                "socket": found.at.socket,
+                "socket": found.socket,
                 "lock_holder": found.holder,
             }),
             DaemonReport::Running { status, identity } => {

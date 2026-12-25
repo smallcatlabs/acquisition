@@ -2136,7 +2136,7 @@ fn the_absent_documents_say_running_false_beside_what_the_ledger_holds() {
 /// pin what they add: never replaced, the sibling under `wanted`).
 #[test]
 fn a_daemons_report_is_flat_whether_it_is_this_clients_or_another() {
-    use acquisition_client::client::{DaemonId, Endpoint, Reported};
+    use acquisition_client::client::{DaemonId, Reported};
     use acquisition_protocol::protocol::Response;
     use acquisition_protocol::status::RailsStatus;
     let identity = |provider: &str| {
@@ -2149,9 +2149,7 @@ fn a_daemons_report_is_flat_whether_it_is_this_clients_or_another() {
                 provider: provider.into(),
                 world: "/w".into(),
             },
-            Endpoint {
-                socket: "/run/acq/w.sock".into(),
-            },
+            "/run/acq/w.sock".into(),
             Ok("/w".into()),
         )
     };
@@ -2239,7 +2237,7 @@ fn a_daemons_report_is_flat_whether_it_is_this_clients_or_another() {
 /// for want of a session asks for the login.
 #[test]
 fn c238_a_next_names_every_act_the_text_asks_for() {
-    use acquisition_client::client::{DaemonId, Endpoint, Reported};
+    use acquisition_client::client::{DaemonId, Reported};
     use acquisition_protocol::protocol::Response;
     use acquisition_protocol::status::RailsStatus;
     let s = scratch();
@@ -2274,9 +2272,7 @@ fn c238_a_next_names_every_act_the_text_asks_for() {
                 provider: "mock".into(),
                 world: "/w".into(),
             },
-            Endpoint {
-                socket: "/s".into(),
-            },
+            "/s".into(),
             Ok("/w".into()),
         )),
     };

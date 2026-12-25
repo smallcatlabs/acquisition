@@ -415,7 +415,7 @@ pub fn asked(fault: &Fault, spelling: &dyn Spelling) -> (String, Asked) {
 /// from one list. [`remedy`] classes each, with no wildcard.
 pub fn remedy_rows() -> Vec<Fault> {
     use acquisition_client::client::{
-        ConnectError, DaemonError, DaemonId, Endpoint, NotSpawned, Reported, Unresponsive,
+        ConnectError, DaemonError, DaemonId, NotSpawned, Reported, Unresponsive,
     };
     use acquisition_plan::{PlanError, PutPolicyError, SpendError};
     use acquisition_protocol::protocol::ErrorKind;
@@ -444,9 +444,6 @@ pub fn remedy_rows() -> Vec<Fault> {
         covered,
         max_requests: None,
     };
-    let endpoint = || Endpoint {
-        socket: "/run/acq/w.sock".into(),
-    };
     let another = |world: &str| Fault::AnotherDaemon {
         found: Box::new(DaemonId::judged(
             Reported {
@@ -457,7 +454,7 @@ pub fn remedy_rows() -> Vec<Fault> {
                 provider: "mock".into(),
                 world: world.into(),
             },
-            endpoint(),
+            "/run/acq/w.sock".into(),
             Ok("/w".into()),
         )),
         next: "a person stops it from a terminal: `acq daemon stop`".into(),
@@ -566,7 +563,7 @@ pub fn remedy_rows() -> Vec<Fault> {
         another("/elsewhere"),
         Fault::Updated,
         Fault::Unresponsive(Unresponsive {
-            at: endpoint(),
+            socket: "/run/acq/w.sock".into(),
             within: std::time::Duration::from_secs(2),
             holder: None,
         }),

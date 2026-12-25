@@ -38,7 +38,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use acquisition_client::client::{
-    Client, ConnectError, ConnectOptions, Endpoint, HELLO_WITHIN, NotReplaced, Observed, Signal,
+    Client, ConnectError, ConnectOptions, HELLO_WITHIN, NotReplaced, Observed, Signal,
     Subscription, Unresponsive, hello_within,
 };
 use acquisition_client::endpoint::{self, Listener, Stream};
@@ -355,9 +355,7 @@ async fn foreign_daemon(hello_reply: Value, stop_reply: Value) -> tokio::task::J
 #[test]
 fn c86_an_unresponsive_report_names_the_deadline_the_holder_and_the_hand_that_stops_it() {
     let found = Unresponsive {
-        at: Endpoint {
-            socket: "/run/acq/silent.sock".into(),
-        },
+        socket: "/run/acq/silent.sock".into(),
         within: HELLO_WITHIN,
         holder: Some(424242),
     };
@@ -429,7 +427,7 @@ async fn c137_the_handshake_deadline_at_zero_is_unresponsive_against_a_peer_that
         Err(e) => panic!("observation failed instead of reporting: {e:#}"),
     };
     assert_eq!(found.within, Duration::ZERO);
-    assert_eq!(found.at.socket, socket);
+    assert_eq!(found.socket, socket);
     assert_eq!(found.holder, Some(424242));
     let sentence = found.to_string();
     assert!(
@@ -439,7 +437,7 @@ async fn c137_the_handshake_deadline_at_zero_is_unresponsive_against_a_peer_that
     match connected {
         Err(ConnectError::Unresponsive(found)) => {
             assert_eq!(found.within, Duration::ZERO);
-            assert_eq!(found.at.socket, socket);
+            assert_eq!(found.socket, socket);
             assert_eq!(found.holder, Some(424242));
         }
         Err(other) => panic!("the use door reported {other} instead"),
@@ -453,7 +451,7 @@ async fn c137_the_handshake_deadline_at_zero_is_unresponsive_against_a_peer_that
     let found = err
         .downcast_ref::<Unresponsive>()
         .expect("the stop's error is the unresponsive verdict");
-    assert_eq!(found.at.socket, socket);
+    assert_eq!(found.socket, socket);
     assert_eq!(found.holder, Some(424242));
 
     // The same peer, the deadline the isolation list sets: identified.
@@ -605,7 +603,7 @@ async fn c137_an_observe_request_under_the_deadline_at_zero_is_refused_naming_th
         .unwrap_or_else(|| panic!("not the bound's refusal: {err:#}"));
     assert_eq!(stalled.within, Duration::ZERO);
     assert_eq!(stalled.pid, pid);
-    assert_eq!(stalled.at.socket, socket);
+    assert_eq!(stalled.socket, socket);
     let sentence = format!("{err:#}");
     assert!(
         sentence.contains(&format!(
@@ -702,7 +700,7 @@ async fn c85_a_client_identifies_and_stops_a_foreign_daemon_across_a_contract_mi
         Observed::Unresponsive(found) => panic!("{found}"),
     };
     assert_eq!(found.version(), "9.9.9");
-    assert_eq!(found.contract(), "ffffffffffff");
+    assert_eq!(found.report()["contract"], "ffffffffffff");
     assert_eq!(
         found.artifact(),
         None,
@@ -710,7 +708,7 @@ async fn c85_a_client_identifies_and_stops_a_foreign_daemon_across_a_contract_mi
     );
     assert_eq!(found.pid(), 4242);
     assert!(
-        !found.contract_matches() && found.provider_matches(),
+        !found.verdict().contract && found.verdict().provider,
         "{found}"
     );
 
@@ -829,7 +827,7 @@ async fn c83_a_daemon_on_another_world_is_refused_and_never_replaced() {
     assert_eq!(found.pid(), 4242);
     assert_eq!(found.world(), "/somewhere/else", "{found}");
     assert!(
-        !found.world_matches() && found.contract_matches(),
+        !found.world_matches() && found.verdict().contract,
         "{found}"
     );
     let report = found.report();
