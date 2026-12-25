@@ -10,12 +10,6 @@ repository.workspace = true
 # `--workspace` test run, as the plain build writes it.
 autotests = false
 
-# The daemon as its own artifact (C1, C82):
-# this package holds the daemon implementation and the `acqd` binary, the
-# only GGG sender. It links the protocol crate and the store, never the
-# client crate, the planner or a frontend; tools/arch-check.sh refuses
-# those edges, and no package but this one may name it.
-
 [[bin]]
 name = "acqd"
 path = "src/main.rs"
@@ -68,5 +62,4 @@ proptest = "1.11.0"
 # The queue-failure tests break `daemon.db` through a second connection
 # (`break_queue`); the store crate carries no test-only door.
 rusqlite = "0.43"
-# a test's own folder, removed on drop: never a name built from the pid
 tempfile.workspace = true

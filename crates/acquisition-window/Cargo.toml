@@ -9,14 +9,6 @@ repository.workspace = true
 # discovered.
 autotests = false
 
-# A resident window's rules (C208): what is asked, what was done, and the
-# document drawn, with no listener and no page. It links the search and
-# the store's read API alone: no runtime, no listener, no client and no
-# verbs, so nothing here can serve, send or open a door
-# (tools/arch-check.sh refuses each edge, and the door and clock greps
-# read this crate's sources). The desktop program links it and gives it
-# the handles it reads through and the time of each ask.
-
 [dependencies]
 acquisition-search = { path = "../acquisition-search" }
 acquisition-store = { path = "../acquisition-store" }
@@ -32,7 +24,6 @@ acquisition-plan = { path = "../acquisition-plan" }
 # response moves the store for (C48: a crate's tests may link it), its
 # features already unified (C84)
 rusqlite = "0.43"
-# a test's own folder, removed on drop: never a name built from the pid
 tempfile.workspace = true
 
 [[test]]

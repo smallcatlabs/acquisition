@@ -9,12 +9,6 @@ repository.workspace = true
 # discovered.
 autotests = false
 
-# The rate limiter's arithmetic and the header grammar, with no I/O (C1):
-# every input is a value and every instant is the caller's. It links the
-# protocol crate, whose status types the limiter's views build, and no
-# other workspace crate; no runtime and no HTTP crate (C15). The daemon
-# alone links it. tools/arch-check.sh check 5 refuses each other edge.
-
 [dependencies]
 acquisition-protocol = { path = "../acquisition-protocol" }
 serde_json.workspace = true

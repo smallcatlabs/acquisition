@@ -25,7 +25,6 @@ sha2 = "0.11"
 libc = "0.2"
 
 [dev-dependencies]
-# a test's own folder, removed on drop: never a name built from the pid
 tempfile.workspace = true
 # the generated ingest sequences a location's digest is held over
 # (`unit/tests/digest.rs`); already in every test build through the plan

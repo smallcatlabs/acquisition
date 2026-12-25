@@ -6,13 +6,6 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 
-# The one production transport and the neutral types of C161's seam (C1):
-# the one HTTP client lives here, so the daemon, which alone links this
-# crate, names none. It links no workspace crate; tools/arch-check.sh
-# check 5 refuses any other member reaching reqwest except through it, and
-# any member but the daemon linking it. reqwest's features are C169's,
-# on its line below.
-
 [dependencies]
 http = "1"
 # TLS is required by real-GGG mode (a released build's default, C88); the mock peer stays loopback.

@@ -6,14 +6,6 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 
-# The verbs every frontend asks (C46): what
-# needs the daemon and the store together, and what every verb shares —
-# the frontend's identity and door, the account, the opener, the world.
-# C1: it links the client, the protocol crate, the store, the
-# planner and the search; tokio for the quote's deadline and the job
-# wait. Never the daemon; nothing below it links it (tools/arch-check.sh
-# refuses both through the lower crates' lists).
-
 [dependencies]
 acquisition-client = { path = "../acquisition-client" }
 acquisition-protocol = { path = "../acquisition-protocol" }
@@ -32,5 +24,4 @@ getrandom = { version = "0.4", features = ["std", "sys_rng"] }
 # The policy test plants a newer build's value under the store's door,
 # as the planner's own test does.
 rusqlite = "0.43"
-# a test's own folder, removed on drop: never a name built from the pid
 tempfile.workspace = true

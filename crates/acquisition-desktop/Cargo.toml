@@ -9,15 +9,6 @@ repository.workspace = true
 # discovered.
 autotests = false
 
-# The desktop window (C202): a program that holds one account's corpus in
-# memory and serves one page that draws it. It opens the account once
-# through the verbs' writing door (C193) and reads it through their
-# read-only one, answers each ask with the window's
-# rules (C208), and serves on the loopback listener's guard (C207). A
-# click on Update starts a refresh, as `acq refresh --apply --to-end` does,
-# through the verbs (C232), and the window shows those started elsewhere; a
-# new account's click on a league is the one intent it writes (C168); when
-# it contacts the daemon is C233's.
 # A feature pin stands in the CLI's one block (C84, the artifact
 # mismatch), never here.
 
