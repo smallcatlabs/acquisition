@@ -98,24 +98,18 @@ retired lines together. An id is entered or retired, never both. `pack`
 prints no retired line, whose rule is the comment at each holder: it
 names the id, its area, the files given that cite it and its holders.
 
-`pack --path` takes one file or several, and prints the entries any of
-them cites by id, whole and once, then the headlines of the other
-entries of each area they fall in, once, then each area's "Not doing".
-Neither `pack` form repeats `AGENTS.md`, which every session has
-loaded, and each ends with a line saying its own size in bytes. It
-routes a file by the `decisions/<area>.md` its module doc names near
-the top; a file that names none is routed by the area intros
-with a ticked token its path ends with, whole path components, or one
-whose first component is its crate, so a crate in an intro routes
-every unrouted file of that crate there (plans' intro names `kinds.rs`
-bare for that reason). A token ending with the file's name is
-not one: `search/README.md` names no other `README.md`. A root
-file the workspace reads, a `.toml` or `.lock` at the root that nothing
-routes, reaches every member `Cargo.toml` lists, and is routed to the
-areas their entry files name. A file nothing routes is answered, not
-refused: the answer says no area governs it and names the areas of the
-rulings it cites, or says that it cites none. Only a file that does not
-exist is refused.
+`pack --path` prints the entries the files given cite, whole and once,
+then the other headlines and the "Not doing" of each area they fall in,
+and ends with its own size in bytes; `AGENTS.md`, which every session
+has loaded, is repeated by neither form. A file falls in the areas its
+module doc names near the top; where it names none, in those whose intro
+ticks a path it ends with, whole components, or one whose first component
+is its crate, so a crate in an intro routes every unrouted file of that
+crate there (plans' intro names `kinds.rs` bare for that reason, and
+`search/README.md` names no other `README.md`). A root `.toml` or `.lock`
+nothing routes reaches every workspace member's areas. A file nothing
+routes is answered with the areas of the rulings it cites; one that does
+not exist is refused.
 
 `check` holds what `tools/docs-check.sh` does not: a cross-reference
 inside the registry resolves; an entry has its *Why:* and its *Pinned:* and no
