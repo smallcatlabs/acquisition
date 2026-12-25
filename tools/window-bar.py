@@ -275,10 +275,8 @@ PROBE = r"""
     return read;
   };
 
-  // ---- when each row came: the list's rows as they are added and removed,
-  // so a row's arrival is the document that first put it on the page, and
-  // a row the drawer replaced with itself keeps the arrival it had. The
-  // records are read after a frame's end is stamped, outside the times.
+  // ---- when each row came; the records are read after a frame's end is
+  // stamped, outside the times
   B.since = new Map();
   B.batches = [];
   B.drawing = null;
@@ -320,9 +318,7 @@ PROBE = r"""
     arrivals();
     for (const [act] of ending) {
       if (act.kind !== 'scroll') continue;
-      // the rows' supplier: the document whose rows came last among
-      // those in view, where they came after the scroll's input; with
-      // none, every row in view was on the page before it, and it was held
+      // the document whose rows came last among those in view
       let last = null;
       for (let row = act.view[0]; row <= act.view[1]; row += 1) {
         const came = B.since.get(row);
@@ -889,10 +885,8 @@ def split(acts, asks, entries):
         if last is None:
             a["faults"].append("no resource timing for its ask")
             continue
-        # each instant clipped into the act's own interval, so the three
-        # parts are never negative and sum to the total, and how the ask
-        # stood at the input read from the same instants: sent after it,
-        # in flight, or answered and not yet drawn
+        # each instant clipped into the act's own interval, so the parts sum to
+        # the total
         start = min(max(sent, a["t_input"]), a["t_end"])
         landed = min(max(last, start), a["t_end"])
         a["before"] = start - a["t_input"]
@@ -1195,17 +1189,10 @@ def launch(args):
         answers = ("fetch('ask', {method: 'POST', headers: {'Content-Type': 'application/json'},"
                    " body: JSON.stringify({address: '', acts: [], rows: {at: {row: 0}, count: 1}})})"
                    ".then((r) => r.status)")
-        # the gap the grace must cover: from a page's leave to the next
-        # page's `POST /here`. A script given to every page before its own
-        # notes when the page sends `here` (its `sendBeacon` wrapped, so the
-        # send is seen whether or not the request completes), and as the
-        # page leaves records it into the tab's session storage (the
-        # launch's own profile, which the page never reads): when its
-        # navigation began, whether its own script ran, when it sent
-        # `here`, and when it left. So every page that came is counted,
-        # whichever reload made it, and the launch fails closed: a page
-        # after the first whose script ran and sent no `here`, or whose
-        # gap reaches the grace, fails it.
+        # the gap the grace must cover, from a page's leave to the next page's
+        # `POST /here`: `sendBeacon` is wrapped, so the send is seen whether or
+        # not the request completes, and each page logs itself as it leaves in
+        # the tab's session storage, which outlives a reload
         page = ("{origin: performance.timeOrigin, ran: typeof Asker !== 'undefined',"
                 " here: window.__here === undefined ? null : window.__here}")
         mark = ("(() => { const send = navigator.sendBeacon.bind(navigator);"
