@@ -185,7 +185,8 @@ fn cell_word(cell: Cell) -> &'static str {
     }
 }
 
-/// The cells of one verdict with their counts, zeros left out.
+/// The cells of one verdict with their counts, zeros left out, in
+/// parentheses after its own count; nothing where there is none.
 fn breakdown(r: &ShopRender, verdict: Verdict) -> String {
     let parts: Vec<String> = r
         .policy
@@ -193,7 +194,10 @@ fn breakdown(r: &ShopRender, verdict: Verdict) -> String {
         .filter(|row| row.verdict == verdict && row.count > 0)
         .map(|row| format!("{} {}", row.count, cell_word(row.cell)))
         .collect();
-    parts.join(", ")
+    match parts.is_empty() {
+        true => String::new(),
+        false => format!(" ({})", parts.join(", ")),
+    }
 }
 
 /// The C72 lines: only those that change the next decision; the
@@ -344,22 +348,12 @@ fn head_text(
         }
         return out;
     }
-    let omitted = breakdown(r, Verdict::Omit);
-    let blocked = breakdown(r, Verdict::Block);
     let tail = format!(
         "{} omitted{}; {} blocked{}; {} nothing applies",
         c.omitted,
-        if omitted.is_empty() {
-            String::new()
-        } else {
-            format!(" ({omitted})")
-        },
+        breakdown(r, Verdict::Omit),
         c.blocked,
-        if blocked.is_empty() {
-            String::new()
-        } else {
-            format!(" ({blocked})")
-        },
+        breakdown(r, Verdict::Block),
         c.off_page
     );
     if c.posted == 0 {
@@ -377,11 +371,6 @@ fn head_text(
         ));
     }
     out.push_str(&freshness_lines(r, now, account, leagues, offers));
-    let blocked: Vec<_> = r
-        .left_out
-        .iter()
-        .filter(|l| l.verdict == Verdict::Block)
-        .collect();
     if expand {
         out.push_str(&format!(
             "policy table (page size {}, template {} characters):\n",
@@ -408,7 +397,7 @@ fn head_text(
         // the blocked come first in `left_out`, so ten or fewer are all
         // there
         out.push_str("blocked:\n");
-        for l in &blocked {
+        for l in r.left_out.iter().filter(|l| l.verdict == Verdict::Block) {
             out.push_str(&left_out_line(l));
         }
     }

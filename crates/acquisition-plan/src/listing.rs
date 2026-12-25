@@ -1109,24 +1109,23 @@ pub struct SetCounts {
 
 impl SetCounts {
     /// A whole set's counts, every item listed.
-    fn of(items: &[Listing]) -> SetCounts {
-        let unresolved = |l: &Listing| l.effective.kind == "unresolved";
-        let mut by_relation = BTreeMap::new();
+    pub fn of<'a>(items: impl IntoIterator<Item = &'a Listing>) -> SetCounts {
+        let mut counts = SetCounts::default();
         for l in items {
-            if l.relation == Relation::None && unresolved(l) {
-                continue;
+            counts.total += 1;
+            let unresolved = l.effective.kind == "unresolved";
+            if unresolved {
+                counts.unresolved += 1;
             }
-            *by_relation
-                .entry(l.relation.as_str().to_string())
-                .or_insert(0) += 1;
+            if l.relation != Relation::None || !unresolved {
+                *counts
+                    .by_relation
+                    .entry(l.relation.as_str().to_string())
+                    .or_insert(0) += 1;
+            }
         }
-        SetCounts {
-            total: items.len(),
-            returned: items.len(),
-            left_out: 0,
-            by_relation,
-            unresolved: items.iter().filter(|l| unresolved(l)).count(),
-        }
+        counts.returned = counts.total;
+        counts
     }
 }
 

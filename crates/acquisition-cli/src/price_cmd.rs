@@ -33,7 +33,7 @@
 use acquisition_plan::game_side::{GamePrice, Source};
 use acquisition_plan::listing::{
     Facts, GAME_NOT_KNOWN, GameText, ListView, Listing, ListingReport, NotKnown, Relation,
-    ReportHeader, ShowView, Side, Visibility,
+    ReportHeader, SetCounts, ShowView, Side, Visibility,
 };
 use acquisition_plan::price::{Buyout, PriceTarget, PriceWrite};
 use acquisition_plan::pricing::{self, Expect, ListArgs};
@@ -163,30 +163,11 @@ fn reading_count(r: &ListingReport, kind: &str) -> usize {
     r.counts.by_game_statement.get(kind).copied().unwrap_or(0)
 }
 
-/// The by-relation breakdown of a set of items, in a fixed order, zeros
-/// left out; an unresolved item (a statement that could decide is not
-/// known, C81) is counted as such, never as unpriced.
-fn breakdown(items: &[&Listing]) -> String {
-    let unresolved = |l: &Listing| l.effective.kind == "unresolved";
-    let mut parts: Vec<String> = Relation::ALL
-        .into_iter()
-        .filter_map(|rel| {
-            let n = items
-                .iter()
-                .filter(|l| l.relation == rel && !(rel == Relation::None && unresolved(l)))
-                .count();
-            (n > 0).then(|| format!("{n} {}", relation_word(rel)))
-        })
-        .collect();
-    let n = items.iter().filter(|l| unresolved(l)).count();
-    if n > 0 {
-        parts.push(format!("{n} unresolved"));
-    }
-    parts.join(", ")
-}
-
-/// [`breakdown`] read from a set's whole counts in the document.
-fn set_breakdown(c: &acquisition_plan::listing::SetCounts) -> String {
+/// The by-relation breakdown of a set of items, read from its whole
+/// counts, in a fixed order, zeros left out; an unresolved item (a
+/// statement that could decide is not known, C81) is counted as such,
+/// never as unpriced.
+fn set_breakdown(c: &SetCounts) -> String {
     let mut parts: Vec<String> = Relation::ALL
         .into_iter()
         .filter_map(|rel| {
@@ -480,22 +461,13 @@ fn render_status(
     let skipped = reading_count(r, "skip");
     let invalid = c.invalid_notes;
     if skipped + invalid + c.invalid_tab_names > 0 {
-        // each count names what lists it, where it is not zero (C146;
-        // without it the skips had no route)
-        let skip_route = if skipped > 0 {
-            format!("; `{}` lists them", list_of(Only::GameText(GameText::Skip)))
-        } else {
-            String::new()
+        // each count names what lists it, where it is not zero (C146)
+        let route = |n: usize, text| match n {
+            0 => String::new(),
+            _ => format!("; `{}` lists them", list_of(Only::GameText(text))),
         };
-        // the invalid notes' list, where there are any to list
-        let listed = if invalid > 0 {
-            format!(
-                "; `{}` lists them",
-                list_of(Only::GameText(GameText::InvalidNote))
-            )
-        } else {
-            String::new()
-        };
+        let skip_route = route(skipped, GameText::Skip);
+        let listed = route(invalid, GameText::InvalidNote);
         // a tab name that does not read, counted as a note is, its route
         // on the same line
         let tab_names = if c.invalid_tab_names > 0 {
@@ -770,7 +742,6 @@ fn render_list(view: &ListView, expand: bool, account: &str, offers: &Offers) ->
     let mut out = String::new();
     let h = &view.header;
     let flags = scope_flags(h, account);
-    let items: Vec<&Listing> = view.items.iter().collect();
     let place = format!("{}{}", realm_prefix(h.realm), h.league);
     let mut scope = String::new();
     if let Some(rel) = view.filter.relation {
@@ -786,22 +757,18 @@ fn render_list(view: &ListView, expand: bool, account: &str, offers: &Offers) ->
         scope.push_str(&format!(" covered by {t}"));
     }
     // the text in the words of the status line that counts it (C146)
-    match view.filter.game_text {
-        Some(GameText::Residue) => {
-            scope.push_str(" with price text the trade site cannot see");
-        }
+    scope.push_str(match view.filter.game_text {
+        Some(GameText::Residue) => " with price text the trade site cannot see",
         Some(GameText::InvalidNote) => {
-            scope.push_str(" with a note that starts like a price and does not read as one");
+            " with a note that starts like a price and does not read as one"
         }
         Some(GameText::InvalidTabName) => {
-            scope.push_str(" with a tab name that starts like a price and does not read as one");
+            " with a tab name that starts like a price and does not read as one"
         }
-        Some(GameText::Skip) => {
-            scope.push_str(" with a game-side ~skip statement in a public tab");
-        }
-        None => {}
-    }
-    if items.is_empty() {
+        Some(GameText::Skip) => " with a game-side ~skip statement in a public tab",
+        None => "",
+    });
+    if view.items.is_empty() {
         if view.listed == 0 && view.total > 0 {
             // a limit of zero: the items are there, none was asked for
             out.push_str(&format!(
@@ -836,7 +803,7 @@ fn render_list(view: &ListView, expand: bool, account: &str, offers: &Offers) ->
         .iter()
         .map(|c| (&c.subject.target, Vec::new()))
         .collect();
-    for l in &items {
+    for l in &view.items {
         let Some(loc) = &l.subject.location else {
             continue;
         };
@@ -883,7 +850,7 @@ fn render_list(view: &ListView, expand: bool, account: &str, offers: &Offers) ->
         out.push_str(&format!(
             "{label}  {}: {}  {loc}\n",
             plural(group.len(), "item", "items"),
-            breakdown(group)
+            set_breakdown(&SetCounts::of(group.iter().copied()))
         ));
         for l in group {
             out.push_str(&item_line(l));
@@ -1052,24 +1019,8 @@ fn render_show(
     if !s.is_item() {
         let (here, here_counts) = (&view.items_here, &view.items_here_counts);
         let (below, below_counts) = (&view.items_covered_below, &view.items_covered_below_counts);
-        // Two sets (C70): physically here, and covered through children,
-        // each counted from the document's whole-set counts, never from
-        // the rows it lists (C53).
-        if here_counts.total == 0 {
-            out.push_str("items here: none on record\n");
-        } else {
-            out.push_str(&format!(
-                "items here: {} — {}\n",
-                plural(here_counts.total, "item", "items"),
-                set_breakdown(here_counts)
-            ));
-        }
-        if below_counts.total > 0 {
-            out.push_str(&format!(
-                "items covered through children: {} — {}\n",
-                plural(below_counts.total, "item", "items"),
-                set_breakdown(below_counts)
-            ));
+        for line in set_lines(here_counts, below_counts) {
+            out.push_str(&format!("{line}\n"));
         }
         // Each set listed under its own line when the document lists it
         // whole (ten or fewer, or --expand) or as many as --limit asked;
@@ -1181,6 +1132,24 @@ pub fn clear(cx: &Ctx, target: &str, if_revision: Option<i64>, json: bool) -> Re
         )
     );
     Ok(())
+}
+
+/// A container's two sets (C70), physically here and covered through
+/// children, a line each, counted from the document's whole-set counts,
+/// never from the rows it lists (C53).
+fn set_lines(here: &SetCounts, below: &SetCounts) -> Vec<String> {
+    let said = |what: &str, c: &SetCounts| {
+        let items = plural(c.total, "item", "items");
+        format!("{what}: {items} — {}", set_breakdown(c))
+    };
+    let mut lines = vec![match here.total {
+        0 => "items here: none on record".to_string(),
+        _ => said("items here", here),
+    }];
+    if below.total > 0 {
+        lines.push(said("items covered through children", below));
+    }
+    lines
 }
 
 /// A stored value as text, or its JSON when this build cannot read it.
@@ -1295,23 +1264,8 @@ fn covered_line(covered: Option<Covering<'_>>, write: &PriceWrite, account: &Sel
     let Some(c) = covered else {
         return String::new();
     };
-    let (here, below) = (&c.items_here_counts, &c.items_covered_below_counts);
-    let mut line = match here.total {
-        0 => "items here: none on record".to_string(),
-        n => format!(
-            "items here: {} — {}",
-            plural(n, "item", "items"),
-            set_breakdown(here)
-        ),
-    };
-    if below.total > 0 {
-        line.push_str(&format!(
-            "; items covered through children: {} — {}",
-            plural(below.total, "item", "items"),
-            set_breakdown(below)
-        ));
-    }
-    format!("{line}\n")
+    let lines = set_lines(&c.items_here_counts, &c.items_covered_below_counts);
+    format!("{}\n", lines.join("; "))
 }
 
 #[cfg(test)]
