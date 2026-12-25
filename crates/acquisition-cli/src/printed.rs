@@ -108,7 +108,12 @@ impl Printed for Request {
         if self.context == Context::Corpus {
             out.push_str(" --context corpus");
         }
-        if let Some(word) = self.query.trade_word() {
+        if let Some(word) = self
+            .query
+            .trade
+            .as_ref()
+            .map(acquisition_verbs::saved::trade_word)
+        {
             // the realm the site search names by itself, read where every
             // reader reads it
             let url = self.query.read(None).ok().and_then(|read| read.realm);

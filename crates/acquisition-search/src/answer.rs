@@ -963,14 +963,6 @@ impl QueryInput {
             )),
         }
     }
-
-    /// The site search as one word: its URL, its id or its query JSON.
-    pub fn trade_word(&self) -> Option<String> {
-        match self.trade.as_ref()? {
-            Json::String(input) => Some(input.clone()),
-            other => Some(other.to_string()),
-        }
-    }
 }
 
 /// The empty query: every item in scope.

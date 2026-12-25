@@ -513,7 +513,11 @@ pub fn search(cx: &Ctx, mut args: SearchArgs, json: bool) -> Result<()> {
             acquisition_verbs::saved::request_of(&cx.frontend, &saved, cx.account.as_deref())?;
         // the row's source as asked (C194): a text, or a site search,
         // whose URL's realm is the row's and is not said twice
-        args.trade = request.query.trade_word();
+        args.trade = request
+            .query
+            .trade
+            .as_ref()
+            .map(acquisition_verbs::saved::trade_word);
         args.query = request.query.text;
         args.realm = request
             .scope
