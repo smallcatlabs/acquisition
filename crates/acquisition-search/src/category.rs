@@ -268,6 +268,16 @@ impl Ids {
     fn meets(self, other: Ids) -> bool {
         self.0 & other.0 != 0
     }
+
+    /// The places held, in the site's order.
+    fn places(self) -> impl Iterator<Item = usize> {
+        let mut left = self.0;
+        std::iter::from_fn(move || {
+            let at = (left != 0).then(|| left.trailing_zeros() as usize)?;
+            left &= left - 1;
+            Some(at)
+        })
+    }
 }
 
 /// What kind of id a row is (the module doc).
@@ -746,10 +756,7 @@ impl Tables {
     }
 
     fn names_of(&self, ids: Ids) -> Vec<&'static str> {
-        (0..self.names.len())
-            .filter(|at| ids.has(*at))
-            .map(|at| self.names[at])
-            .collect()
+        ids.places().map(|at| self.names[at]).collect()
     }
 
     fn all(&self) -> Ids {
@@ -945,10 +952,10 @@ impl Tables {
         colour: Option<Unread>,
     ) -> Category {
         // the most specific ids that hold: none beneath them holds
-        let listed = (0..self.names.len())
-            .filter(|at| yes.has(*at) && !self.beneath[*at].meets(yes))
-            .map(|at| self.names[at])
-            .collect();
+        let listed = yes
+            .places()
+            .filter(|at| !self.beneath[*at].meets(yes))
+            .fold(Ids::NONE, |all, at| all.with(Ids::one(at)));
         Category {
             yes,
             open_by_class,
@@ -1114,9 +1121,8 @@ pub struct Category {
     open_by_colour: Ids,
     /// The colour's reason, where a colour leaf is open by it.
     colour: Option<Unread>,
-    /// The ids a count lists the item under: the most specific that hold,
-    /// in the site's order.
-    listed: Vec<&'static str>,
+    /// The ids a count lists the item under: the most specific that hold.
+    listed: Ids,
 }
 
 /// What a set of ids answers of an item.
@@ -1130,18 +1136,10 @@ pub(crate) enum Holds {
     No,
 }
 
-/// What a category owns beyond its size: its colour's reason and the
-/// list of the ids a count lists it under, whose words the program holds.
+/// What a category owns beyond its size: its colour's reason.
 impl crate::corpus::form::Owns for Category {
     fn owned(&self) -> usize {
-        let Category {
-            yes: _,
-            open_by_class: _,
-            open_by_colour: _,
-            colour,
-            listed,
-        } = self;
-        colour.owned() + listed.owned()
+        self.colour.owned()
     }
 }
 
@@ -1155,7 +1153,7 @@ impl Category {
             open_by_class: Ids::NONE,
             open_by_colour: Ids::NONE,
             colour: None,
-            listed: Vec::new(),
+            listed: Ids::NONE,
         }
     }
 
@@ -1174,9 +1172,11 @@ impl Category {
         }
     }
 
-    /// The ids a count lists the item under; empty where none holds.
-    pub fn listed(&self) -> &[&'static str] {
-        &self.listed
+    /// The ids a count lists the item under, in the site's order; none
+    /// where none holds.
+    pub fn listed(&self) -> impl Iterator<Item = &'static str> {
+        let names = ids();
+        self.listed.places().map(|at| names[at])
     }
 
     /// Whether no id holds and one is open: the category is not
@@ -1260,7 +1260,7 @@ impl Tables {
         }
         Shown {
             bucket: category.bucket(),
-            listed: category.listed.clone(),
+            listed: category.listed().collect(),
             open,
         }
     }
@@ -1268,68 +1268,27 @@ impl Tables {
 
 // ---- the kept form (`kept.rs`) ------------------------------------------------------------------
 
+/// A set is kept as its mask over this build's table ([`ids`]), which the
+/// key the bytes are found by already names: a place the table lacks is
+/// bytes this build did not write, and a miss.
 impl crate::kept::Keep for Ids {
     fn keep(&self, w: &mut crate::kept::Writer) {
         self.0.keep(w);
     }
     fn kept(r: &mut crate::kept::Reader<'_>) -> Option<Ids> {
-        Some(Ids(crate::kept::Keep::kept(r)?))
+        let mask = u128::kept(r)?;
+        let names = ids().len();
+        (names >= 128 || mask >> names == 0).then_some(Ids(mask))
     }
 }
 
-/// The ids an item is listed under are kept as their places in this
-/// build's table ([`ids`]), which the key the bytes are found by already
-/// names: a place the table lacks is bytes this build did not write, and
-/// a miss.
-impl crate::kept::Keep for Category {
-    fn keep(&self, w: &mut crate::kept::Writer) {
-        let Category {
-            yes,
-            open_by_class,
-            open_by_colour,
-            colour,
-            listed,
-        } = self;
-        yes.keep(w);
-        open_by_class.keep(w);
-        open_by_colour.keep(w);
-        colour.keep(w);
-        let names = ids();
-        w.unsigned(listed.len() as u64);
-        for id in listed {
-            // an id the table lacks is written as a place past its end,
-            // which reads back as a miss
-            let at = names.iter().position(|n| n == id).unwrap_or(names.len());
-            w.unsigned(at as u64);
-        }
-    }
-
-    fn kept(r: &mut crate::kept::Reader<'_>) -> Option<Category> {
-        use crate::kept::Keep;
-        let names = ids();
-        // every id a mask holds is one this build's table names
-        let known = |ids: Ids| (names.len() >= 128 || ids.0 >> names.len() == 0).then_some(ids);
-        let yes = known(Keep::kept(r)?)?;
-        let open_by_class = known(Keep::kept(r)?)?;
-        let open_by_colour = known(Keep::kept(r)?)?;
-        let colour = Keep::kept(r)?;
-        let count = r.count()?;
-        if count > names.len() {
-            return None;
-        }
-        let mut listed = Vec::with_capacity(count);
-        for _ in 0..count {
-            listed.push(*names.get(usize::kept(r)?)?);
-        }
-        Some(Category {
-            yes,
-            open_by_class,
-            open_by_colour,
-            colour,
-            listed,
-        })
-    }
-}
+crate::kept::keep_struct!(Category {
+    yes,
+    open_by_class,
+    open_by_colour,
+    colour,
+    listed,
+});
 
 #[cfg(test)]
 mod tests {

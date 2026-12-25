@@ -572,11 +572,7 @@ fn buckets_of<'a>(
         return match eval::outcome(&Atom::Has(def.thing), held, &[], &mut Readings::afresh()) {
             Outcome::Undecided => each(Of::Undecided),
             Outcome::Failed | Outcome::Lacked => each(Of::None),
-            Outcome::Matched => held
-                .category()
-                .listed()
-                .iter()
-                .for_each(|id| each(Of::Text(id))),
+            Outcome::Matched => held.category().listed().for_each(|id| each(Of::Text(id))),
         };
     }
     each(bucket_of(def, held, tabs, by_realm));

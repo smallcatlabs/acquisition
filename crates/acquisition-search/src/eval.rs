@@ -464,7 +464,7 @@ pub(crate) fn texts(held: ItemRef<'_>, thing: Thing) -> Vec<&str> {
         Thing::Frame => one(item.frame()),
         Thing::Class => held.class().names(),
         // the ids a count lists the item under (`category.rs`)
-        Thing::Category => held.category().listed().to_vec(),
+        Thing::Category => held.category().listed().collect(),
         Thing::League => one(place.league()),
         Thing::Container => one(place.container()),
         Thing::Tab if place.kind() == "stash" => place
