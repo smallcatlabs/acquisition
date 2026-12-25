@@ -75,27 +75,17 @@ fn snapshot(headers: &http::header::HeaderMap, keep: impl Fn(&str) -> bool) -> s
     serde_json::Value::Object(map)
 }
 
-/// The longest origin and path a redacted `Location` keeps, in
-/// characters, before it is cut with a mark. A host is at most 253
-/// characters, and a login or challenge page's origin and path fits well
-/// inside 512 with room for a long path; past that, more of it says
-/// nothing a reader needs, and the journal line and the failure text stay
-/// bounded whatever a server sends.
+/// The longest redacted `Location` kept, in characters: a page's origin
+/// and path fits, and a journal line stays bounded whatever a server
+/// sends.
 pub(crate) const LOCATION_CHARS: usize = 512;
 
-/// A `Location` as the daemon may record or report it (C130): the target
-/// is shown only redacted, wherever it lands — the journal's header
-/// snapshot, a job's failure, a token request's refusal. Every form is
-/// resolved the way a client would resolve it, against an `https` base,
-/// so a scheme-relative `//host/…` and an absolute URL meet the same
-/// parser. What is kept is the origin (scheme, host, port) and the path,
-/// cut at [`LOCATION_CHARS`]; user information is dropped, and a query or
-/// a fragment, where a code or a token can ride, is replaced by a mark
-/// that says one was there. A scheme with no host (`data:`, `mailto:`,
-/// `urn:`) carries its content where a host would be, so it is shown as
-/// the scheme and a mark. A scheme-relative reference keeps its leading
-/// `//`, a path-relative one is the path it resolves to from the root,
-/// and one the parser refuses is a mark alone.
+/// A `Location` as the daemon may record or report it (C130): its origin
+/// and path, cut at [`LOCATION_CHARS`]. User information is dropped, and
+/// a query or a fragment, where a code or a token can ride, is replaced
+/// by a mark. A scheme with no host (`data:`, `mailto:`) carries its
+/// content where a host would be, so it is shown as the scheme and a
+/// mark; what the parser refuses is a mark alone.
 pub(crate) fn redacted_location(location: &str) -> String {
     const BASES: [&str; 2] = ["https://a.invalid/", "https://b.invalid/"];
     let resolved = BASES.map(|base| {

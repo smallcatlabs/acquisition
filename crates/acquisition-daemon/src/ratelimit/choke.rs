@@ -21,20 +21,13 @@
 //!   start until its body completes, and the dispatcher keeps no global
 //!   cap on job tasks. Cloudflare watches bursts across policies and
 //!   fronts the token endpoint (N33, the token endpoint's policy), so the
-//!   bound describes sends, never waiting work. Its cap of two sends
-//!   across lanes gives way to C222's one send in flight per lane and
-//!   200 ms between any two starts.
+//!   bound describes sends, never waiting work.
 //! - **C20** (the probe job; retired to C223, a route's opening, its rule
-//!   and reason this bullet): a route's first send in a lifetime was a
-//!   visible `probe` job, one HEAD queued ahead of the route's jobs, and
-//!   a probe that failed closed its route for a cooldown, so that one
-//!   failed probe did not close it until a restart. HEAD probing is
-//!   GGG's sanctioned pattern (N16, HEAD probes sanctioned), so the HEAD
-//!   stays, as the first send of its job's own turn. HEAD has regressed
-//!   server-side before (N20, HEAD carries the headers): a cooldown made
-//!   such a regression a stopped route where the first GET teaches as
-//!   well, and a probe job was a second kind of work for the dispatcher
-//!   to order.
+//!   and reason this bullet): a route's first send in a lifetime is a
+//!   HEAD, GGG's sanctioned pattern (N16, HEAD probes sanctioned), and
+//!   its failure alone is no reason to close the route: HEAD has
+//!   regressed server-side before (N20, HEAD carries the headers), and
+//!   the first GET teaches as well.
 //! - **C223** (a route's opening): the step chooses the HEAD. A send on a
 //!   route neither excused nor opened this lifetime starts as its HEAD,
 //!   uncounted (N24), its job waiting still, and the step is asked again
@@ -230,9 +223,8 @@ pub(crate) fn body_expired() -> String {
 /// route, its token), so it moves into the task that carries it. Only
 /// the step makes one ([`Lanes::step`]); [`ChokePoint::carry`] and
 /// [`ChokePoint::body_by`] borrow it, and
-/// [`ChokePoint::record_completed`] consumes it: the rails record, the
-/// ladder answers, a 401 of GGG's own reaches the bearer, then the send
-/// ends in the limiter, which frees its lane. Neither `Clone` nor
+/// [`ChokePoint::record_completed`] consumes it, in the order its doc
+/// tells, and so frees its lane. Neither `Clone` nor
 /// detachable; dropped, it is an answer of nothing (C161, a cut send):
 /// a trial's closures stand again as long, and the send ends then.
 #[must_use = "a started send is recorded, or its drop is an answer of nothing"]
@@ -358,13 +350,9 @@ type Sent = Result<CompletedResponse, SendError>;
 pub(crate) type Carried = Pin<Box<dyn Future<Output = Sent> + Send>>;
 
 impl ChokePoint {
-    /// The daemon's choke point: its clock, its rails, its ladder (C216),
-    /// and the provider,
-    /// whose API origin is the only one a bearer goes to (C128) and whose
-    /// API origin and token endpoint are the only places its session goes
-    /// (C205).
-    /// The one production transport is built here alone, and this is
-    /// called once outside the daemon's tests, by the daemon's builder
+    /// The daemon's choke point. The one production transport is built
+    /// here alone, and this is called once outside the daemon's tests, by
+    /// the daemon's builder
     /// (`tools/arch-check.sh`, check 15; invariant 1): the
     /// registration's user-agent as its client's default (invariant 4) and
     /// no timeout (the deadline is the choke point's, [`REQUEST_TIMEOUT`]).
@@ -478,8 +466,7 @@ impl ChokePoint {
     /// reader of the transport, and it takes the send the step started,
     /// as [`Self::body_by`] does: a send method the seam's table does not
     /// walk still cannot reach the transport, or read a body, with no
-    /// send started (invariant 1). Its caller holds no `.await` and no I/O
-    /// from the step ([`Lanes::step`]) to here ([`Leaving::carry`]).
+    /// send started (invariant 1; [`Leaving`] says what its caller holds).
     ///
     /// C205 — the one place the session is attached and heard: a send to
     /// the API origin or the token endpoint carries the session held, and

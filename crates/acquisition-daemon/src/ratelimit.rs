@@ -21,23 +21,13 @@
 //! is a property source, not a template (C22): its properties hold here
 //! with the three adaptations that entry records.
 //!
-//! `ChokePoint` is invariant 1 made structural: it privately owns the one
-//! transport, which privately owns the workspace's only HTTP client (C161),
-//! so nothing can send a request without first asking the limiter, and
-//! every response is observed by it.
-//!
-//! A route's first send in a lifetime is its opening HEAD (C223; N16's
-//! sanctioned pattern; N24: HEADs report the policy without counting), so
-//! server-side residue and other tools' hits are known before we add to
-//! them. A HEAD that comes back partial (N20) opens its route all the
-//! same, and its next GET teaches it when that answer reports the rate
-//! limit.
-//!
-//! Every daemon-owned send, an API GET, a route's opening HEAD or an
-//! OAuth token request (P-B/N33), starts at one step: one send in flight
-//! per lane and 200 ms between any two starts (C222, invariant 1). The
-//! dispatcher keeps one task per scheduling key and no global cap (C21,
-//! retired to C222).
+//! `ChokePoint` is invariant 1 made structural: it alone owns the
+//! transport, which alone owns the workspace's HTTP client (C161), so
+//! nothing sends without asking the limiter, which hears every response.
+//! A send's start (C222) and a route's opening (C223) are told in
+//! `choke.rs`; the opening HEAD reports the policy without counting
+//! (N24), so server-side residue and other tools' hits are known before
+//! we add to them.
 //!
 //! Rulings: `decisions/network.md`; the cross-cutting ones are `AGENTS.md`'s.
 
