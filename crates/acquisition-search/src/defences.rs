@@ -128,8 +128,10 @@ impl Base {
 }
 
 /// One text a local defence stat displays.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct LineRow {
+    pub text: String,
     pub does: Does,
     /// The defences it does it to; none under [`Does::DropQuality`].
     pub to: Vec<Defence>,
@@ -150,26 +152,15 @@ struct File {
     #[serde(rename = "base", default)]
     bases: Vec<BaseIn>,
     #[serde(rename = "line", default)]
-    lines: Vec<LineIn>,
+    lines: Vec<LineRow>,
 }
 
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
 struct BaseIn {
     name: String,
-    armour: Option<(i64, i64)>,
-    evasion: Option<(i64, i64)>,
-    energy_shield: Option<(i64, i64)>,
-    ward: Option<(i64, i64)>,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct LineIn {
-    text: String,
-    does: Does,
-    to: Vec<Defence>,
-    twin: bool,
+    /// Every other key, which must name a defence.
+    #[serde(flatten)]
+    ranges: BTreeMap<Defence, (i64, i64)>,
 }
 
 /// The parsed, checked table. Read-only; one per build.
@@ -188,67 +179,13 @@ pub struct DefenceTable {
     elsewhere: Unread,
 }
 
-/// Why a table text is not a table. Every arm names the offending row so
-/// a reviewer can fix the file, not the loader.
+/// Why a table text is not a table, the offending row named.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum DefenceTableError {
-    Parse(String),
-    Version {
-        found: u32,
-        expected: u32,
-    },
-    UnknownRealm(String),
-    NoRealm,
-    /// The class table, made from the same export, does not load or
-    /// covers other realms.
-    ClassTable(String),
-    NoBase,
-    NoLine,
-    EmptyName,
-    /// A range whose minimum is over its maximum.
-    Range {
-        base: String,
-    },
-    DuplicateLine(String),
-    /// A text whose row does not say what a line of it does: an addition
-    /// or an increase that displays other than one number or names no
-    /// defence, the enchant naming one.
-    Line(String),
-}
+pub struct DefenceTableError(String);
 
 impl std::fmt::Display for DefenceTableError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            DefenceTableError::Parse(e) => write!(f, "the defence table does not parse: {e}"),
-            DefenceTableError::Version { found, expected } => write!(
-                f,
-                "the defence table is version {found}; this build reads version {expected}"
-            ),
-            DefenceTableError::UnknownRealm(realm) => {
-                write!(f, "the defence table names a realm GGG has not: {realm:?}")
-            }
-            DefenceTableError::NoRealm => write!(f, "the defence table names no realm"),
-            DefenceTableError::ClassTable(e) => write!(
-                f,
-                "the defence table is not of the class table's realms: {e}"
-            ),
-            DefenceTableError::NoBase => write!(f, "the defence table has no base"),
-            DefenceTableError::NoLine => write!(f, "the defence table has no line"),
-            DefenceTableError::EmptyName => {
-                write!(f, "the defence table has a base or a line with no name")
-            }
-            DefenceTableError::Range { base } => write!(
-                f,
-                "the defence table gives {base:?} a minimum over its maximum"
-            ),
-            DefenceTableError::DuplicateLine(text) => {
-                write!(f, "the defence table lists the text {text:?} twice")
-            }
-            DefenceTableError::Line(text) => write!(
-                f,
-                "the defence table does not say what a line of {text:?} does: one number and a defence, or the enchant and none"
-            ),
-        }
+        f.write_str(&self.0)
     }
 }
 
@@ -372,25 +309,32 @@ impl DefenceTable {
     /// [`table`]; this is the same path over any text, for the tests
     /// that pin what the loader refuses.
     pub fn parse(text: &str) -> Result<DefenceTable, DefenceTableError> {
-        let file: File =
-            toml::from_str(text).map_err(|e| DefenceTableError::Parse(e.to_string()))?;
+        let no = |why: String| DefenceTableError(why);
+        let file: File = toml::from_str(text)
+            .map_err(|e| no(format!("the defence table does not parse: {e}")))?;
         if file.version != DEFENCE_TABLE_VERSION {
-            return Err(DefenceTableError::Version {
-                found: file.version,
-                expected: DEFENCE_TABLE_VERSION,
-            });
+            return Err(no(format!(
+                "the defence table is version {}; this build reads version {DEFENCE_TABLE_VERSION}",
+                file.version
+            )));
         }
         if file.realms.is_empty() {
-            return Err(DefenceTableError::NoRealm);
+            return Err(no("the defence table names no realm".to_string()));
         }
         if let Some(realm) = file.realms.iter().find(|r| !REALMS.contains(&r.as_str())) {
-            return Err(DefenceTableError::UnknownRealm(realm.clone()));
+            return Err(no(format!(
+                "the defence table names a realm GGG has not: {realm:?}"
+            )));
         }
         // the realms are the class table's: one export made both
-        let classes =
-            crate::class::table().map_err(|e| DefenceTableError::ClassTable(e.to_string()))?;
+        let other_realms = |why: String| {
+            no(format!(
+                "the defence table is not of the class table's realms: {why}"
+            ))
+        };
+        let classes = crate::class::table().map_err(|e| other_realms(e.to_string()))?;
         if file.realms.as_slice() != classes.realms() {
-            return Err(DefenceTableError::ClassTable(format!(
+            return Err(other_realms(format!(
                 "it covers {}, and classes v{} covers {}",
                 file.realms.join(", "),
                 classes.version(),
@@ -398,35 +342,31 @@ impl DefenceTable {
             )));
         }
         if file.bases.is_empty() {
-            return Err(DefenceTableError::NoBase);
+            return Err(no("the defence table has no base".to_string()));
         }
         if file.lines.is_empty() {
-            return Err(DefenceTableError::NoLine);
+            return Err(no("the defence table has no line".to_string()));
         }
+        let no_name = || no("the defence table has a base or a line with no name".to_string());
         let rows = file.bases.len();
         let mut bases: HashMap<String, Vec<Base>> = HashMap::new();
         for row in file.bases {
             if row.name.is_empty() {
-                return Err(DefenceTableError::EmptyName);
+                return Err(no_name());
             }
-            let ranges: BTreeMap<Defence, (i64, i64)> = [
-                (Defence::Armour, row.armour),
-                (Defence::Evasion, row.evasion),
-                (Defence::EnergyShield, row.energy_shield),
-                (Defence::Ward, row.ward),
-            ]
-            .into_iter()
-            .filter_map(|(defence, range)| range.map(|range| (defence, range)))
-            .collect();
-            if ranges.values().any(|(low, high)| low > high) {
-                return Err(DefenceTableError::Range { base: row.name });
+            if row.ranges.values().any(|(low, high)| low > high) {
+                return Err(no(format!(
+                    "the defence table gives {:?} a minimum over its maximum",
+                    row.name
+                )));
             }
-            bases.entry(row.name).or_default().push(Base { ranges });
+            let base = Base { ranges: row.ranges };
+            bases.entry(row.name).or_default().push(base);
         }
         let mut lines: HashMap<String, LineRow> = HashMap::new();
         for row in file.lines {
             if row.text.is_empty() {
-                return Err(DefenceTableError::EmptyName);
+                return Err(no_name());
             }
             let numbers = crate::template::slots(&row.text).count;
             let said = match row.does {
@@ -434,19 +374,18 @@ impl DefenceTable {
                 Does::DropQuality => numbers == 0 && row.to.is_empty(),
             };
             if !said {
-                return Err(DefenceTableError::Line(row.text));
+                return Err(no(format!(
+                    "the defence table does not say what a line of {:?} does: one number and a defence, or the enchant and none",
+                    row.text
+                )));
             }
             if lines.contains_key(&row.text) {
-                return Err(DefenceTableError::DuplicateLine(row.text));
+                return Err(no(format!(
+                    "the defence table lists the text {:?} twice",
+                    row.text
+                )));
             }
-            lines.insert(
-                row.text,
-                LineRow {
-                    does: row.does,
-                    to: row.to,
-                    twin: row.twin,
-                },
-            );
+            lines.insert(row.text.clone(), row);
         }
         let covered = file.realms.join(", ");
         let reason = |realm: &str| {
@@ -476,25 +415,6 @@ impl DefenceTable {
 
     pub fn version(&self) -> u32 {
         self.version
-    }
-
-    pub fn realms(&self) -> &[String] {
-        &self.realms
-    }
-
-    /// How many base rows the table holds, a name on several rows each.
-    pub fn rows(&self) -> usize {
-        self.rows
-    }
-
-    /// How many names the base rows are of.
-    pub fn names(&self) -> usize {
-        self.bases.len()
-    }
-
-    /// How many line texts the table holds.
-    pub fn texts(&self) -> usize {
-        self.lines.len()
     }
 
     /// The bases of a name, exact, as GGG displays `baseType`: none, one,
@@ -552,7 +472,7 @@ crate::kept::keep_enum!(PercentileGap {
 
 #[cfg(test)]
 mod tests {
-    use super::{DEFENCE_TABLE_VERSION, Defence, DefenceTable, DefenceTableError, Does, table};
+    use super::{DEFENCE_TABLE_VERSION, Defence, DefenceTable, Does, table};
 
     fn text(rows: &str) -> String {
         format!(
@@ -571,8 +491,8 @@ mod tests {
     fn the_shipped_table_loads_and_holds_what_its_header_counts() {
         let t = table().unwrap();
         assert_eq!(t.version(), DEFENCE_TABLE_VERSION);
-        assert_eq!(t.realms(), ["pc", "xbox", "sony"]);
-        assert_eq!((t.rows(), t.names(), t.texts()), (476, 474, 22));
+        assert_eq!(t.realms, ["pc", "xbox", "sony"]);
+        assert_eq!((t.rows, t.bases.len(), t.lines.len()), (476, 474, 22));
         assert_eq!(t.bases("Two-Toned Boots").len(), 3);
         assert_eq!(t.bases("Plate Vest").len(), 1);
         assert_eq!(
@@ -626,37 +546,33 @@ mod tests {
     #[test]
     fn the_loader_refuses_what_a_reviewer_would() {
         assert!(DefenceTable::parse(&text(ONE)).is_ok());
-        let refused = |rows: &str| DefenceTable::parse(&text(rows)).unwrap_err();
+        let whole = |text: &str| DefenceTable::parse(text).unwrap_err().to_string();
+        let refused = |rows: &str| whole(&text(rows));
         assert_eq!(
-            DefenceTable::parse(&text(ONE).replacen("version = 1", "version = 2", 1)).unwrap_err(),
-            DefenceTableError::Version {
-                found: 2,
-                expected: 1
-            }
+            whole(&text(ONE).replacen("version = 1", "version = 2", 1)),
+            "the defence table is version 2; this build reads version 1"
         );
-        assert!(matches!(
-            DefenceTable::parse(&text(ONE).replacen("\"pc\", ", "", 1)).unwrap_err(),
-            DefenceTableError::ClassTable(_)
-        ));
+        assert!(
+            whole(&text(ONE).replacen("\"pc\", ", "", 1))
+                .starts_with("the defence table is not of the class table's realms: ")
+        );
         assert_eq!(
-            DefenceTable::parse(&text(ONE).replacen("\"pc\"", "\"ps9\"", 1)).unwrap_err(),
-            DefenceTableError::UnknownRealm("ps9".to_string())
+            whole(&text(ONE).replacen("\"pc\"", "\"ps9\"", 1)),
+            "the defence table names a realm GGG has not: \"ps9\""
         );
         assert_eq!(
             refused(&ONE.replacen("[19, 27]", "[27, 19]", 1)),
-            DefenceTableError::Range {
-                base: "Plate Vest".to_string()
-            }
+            "the defence table gives \"Plate Vest\" a minimum over its maximum"
         );
         assert_eq!(
             refused(&ONE.replacen("\"Plate Vest\"", "\"\"", 1)),
-            DefenceTableError::EmptyName
+            "the defence table has a base or a line with no name"
         );
         assert_eq!(
             refused(&format!(
                 "{ONE}[[line]]\ntext = \"# to Armour\"\ndoes = \"add\"\nto = [\"armour\"]\ntwin = false\n"
             )),
-            DefenceTableError::DuplicateLine("# to Armour".to_string())
+            "the defence table lists the text \"# to Armour\" twice"
         );
         // a row that does not say what a line of it does
         for line in [
@@ -665,26 +581,27 @@ mod tests {
             "text = \"Quality does nothing\"\ndoes = \"drop_quality\"\nto = [\"ward\"]\ntwin = false\n",
         ] {
             assert!(
-                matches!(
-                    refused(&format!("{ONE}[[line]]\n{line}")),
-                    DefenceTableError::Line(_)
-                ),
+                refused(&format!("{ONE}[[line]]\n{line}"))
+                    .starts_with("the defence table does not say what a line of "),
                 "{line}"
             );
         }
-        assert!(matches!(
-            refused(&ONE.replacen("armour = [19, 27]", "block = 24", 1)),
-            DefenceTableError::Parse(_)
-        ));
+        for unknown in ["block = 24", "block = [19, 27]"] {
+            assert!(
+                refused(&ONE.replacen("armour = [19, 27]", unknown, 1))
+                    .starts_with("the defence table does not parse: "),
+                "{unknown}"
+            );
+        }
         assert_eq!(
             refused("[[base]]\nname = \"Plate Vest\"\n"),
-            DefenceTableError::NoLine
+            "the defence table has no line"
         );
         assert_eq!(
             refused(
                 "[[line]]\ntext = \"# to Armour\"\ndoes = \"add\"\nto = [\"armour\"]\ntwin = true\n"
             ),
-            DefenceTableError::NoBase
+            "the defence table has no base"
         );
     }
 }
