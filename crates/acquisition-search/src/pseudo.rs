@@ -371,7 +371,27 @@ impl Derived {
         }
     }
 
+    /// What `--describe` prints of the field: what it is defined as and,
+    /// of the percentile, what that rests on.
     pub fn definition(self) -> String {
+        let own = self.own_definition();
+        if self != Derived::DefencePct {
+            return own;
+        }
+        let provenance = match defences::table() {
+            Ok(table) => table.provenance(),
+            Err(e) => format!("the defence table this build ships does not load: {e}"),
+        };
+        format!(
+            "{own} Of the captured lines whose side the site's id names, each part holds on all: 442 of 442 explicit, 17 of 17 implicit on an eldritch item, 10 of 10 implicit on a synthesised item. {provenance}"
+        )
+    }
+
+    /// What the field reads and answers. A vocabulary narrowing is matched
+    /// against this alone (T5: a narrowing lists those it matches), since
+    /// the captured counts and the table's sources beside it name no line
+    /// and no value of the field.
+    pub fn own_definition(self) -> String {
         match self {
             Derived::Dps => {
                 "damage per second: the attacks per second times the mean of every damage range the item displays — physical, each elemental, chaos — as `Physical Damage`, `Elemental Damage`, `Chaos Damage` and `Attacks per Second` show them, and on a PoE2 item with one element `Fire Damage`, `Cold Damage` or `Lightning Damage`, quality already applied by the game; an item with no attacks per second, or no damage range, lacks it".to_string()
@@ -392,47 +412,8 @@ impl Derived {
                 "physical damage per second at 20 % quality, as the trade site's Physical DPS states it: each end of `Physical Damage` with the item's quality taken out and 20 % put in — the display × 120 ÷ (100 + the quality), rounded half up, and the display at 20 % or more — its mean times the attacks per second; under the enchant `Quality does not increase Physical Damage`, the display. Not the site's own figure, which works from the roll the display has rounded: on the listings captured from it, the mean damage per hit has differed from the site's, rounded to the nearest half point, by one at most. Undecided on a PoE2 item that displays them, since the rule was read from the PoE1 site alone".to_string()
             }
             Derived::DefencePct => format!(
-                "{} Of the captured lines whose side the site's id names, each part holds on all: 442 of 442 explicit, 17 of 17 implicit on an eldritch item, 10 of 10 implicit on a synthesised item. {}",
-                self.own_definition(),
-                match defences::table() {
-                    Ok(table) => table.provenance(),
-                    Err(e) => format!("the defence table this build ships does not load: {e}"),
-                }
-            ),
-        }
-    }
-
-    /// What a vocabulary narrowing is matched against ([`OWN`]): what the
-    /// field reads and answers, without the bookkeeping its definition
-    /// prints beside that — the captured lines a part rests on, the
-    /// table's version, sources and counts — which names no line and no
-    /// value, and by a word of which the field would be listed under a
-    /// text it does not read (T5: a narrowing lists those it matches).
-    /// One text, which [`Derived::definition`] prints whole and adds to.
-    pub fn own_definition(self) -> String {
-        match self {
-            Derived::Dps
-            | Derived::Pdps
-            | Derived::Edps
-            | Derived::Cdps
-            | Derived::DpsQ20
-            | Derived::PdpsQ20 => self.definition(),
-            Derived::DefencePct => format!(
                 "the trade site's Base Percentile, by the site's own rule — \"{SITE_TIP}\": each of `Armour`, `Evasion Rating`, `Energy Shield` and `Ward` that the item's base ranges is worked back from the number displayed to the roll behind it, a roll being any whole number whose display is the item's — (the roll + what the item's own lines add) × (1 + the item's own increases) × (1 + the quality displayed), rounded half up — and the value is each roll's place in the base's range as a percentage, averaged over the defences and rounded half up to a whole number. One departure from the site's words: a display at an exact half admits both whole numbers as rolls. Under `Quality does not increase Defences` the quality is dropped. A line whose text a global stat displays too, a twin text, is told by where it sits: an explicit is the item's own; an implicit on an eldritch item, `searing` or `tangled`, is the global stat and left out; an implicit on a synthesised item is the item's own; a crucible node's line is the item's own, as the site reads it. A roll out of the base's range still reads, over 100 above its maximum and below 0 under its minimum, which no capture has shown: a line misread can show a number out of range. An item displaying none of the four defences lacks it. It is undecided, with the reason, wherever what the item shows does not give one value from lines whose side is established: in a realm with no table, on every item; a base the table lacks, holds more than once with nothing telling which, or no row of which fits what is displayed; a property, an array or a line unread; a twin implicit on an item of neither mark, of both, or whose mark is unread; a twin text in any other array; no roll giving the display; a base whose minimum is its maximum; several rolls giving different values. A defence bound on the trade site is inexact."
             ),
-        }
-    }
-
-    /// The bound a printed example compares the field with.
-    fn example(self) -> u32 {
-        match self {
-            Derived::Dps
-            | Derived::Pdps
-            | Derived::Edps
-            | Derived::Cdps
-            | Derived::DpsQ20
-            | Derived::PdpsQ20 => 300,
-            Derived::DefencePct => 80,
         }
     }
 }
@@ -483,24 +464,24 @@ fn table() -> Result<&'static TotalsTable, LanguageError> {
     })
 }
 
-/// Every name, the totals in the table's order, its readings, then the
-/// derived fields: what a near-name suggestion is scored against. Leaked
-/// once from the shipped table, as the class names are (`class::names`).
-static NAMES: LazyLock<&'static [&'static str]> = LazyLock::new(|| {
-    let mut names: Vec<&'static str> = totals::table()
-        .map(|t| {
-            t.totals()
-                .iter()
-                .map(|t| &t.name)
-                .chain(t.readings().iter().map(|r| &r.name))
-                .map(|name| &*Box::leak(name.clone().into_boxed_str()))
-                .collect()
-        })
-        .unwrap_or_default();
-    names.extend(Derived::ALL.iter().map(|d| d.name()));
-    Box::leak(names.into_boxed_slice())
-});
+/// Every computed value: the totals in the table's order, its readings,
+/// then the derived fields.
+fn all() -> impl Iterator<Item = Named> {
+    let table = totals::table().ok().into_iter();
+    let of_table = table.flat_map(|table| {
+        let totals = table.totals().iter();
+        let readings = table.readings().iter();
+        totals
+            .map(move |total| Named::Total { table, total })
+            .chain(readings.map(move |reading| Named::Reading { table, reading }))
+    });
+    of_table.chain(Derived::ALL.into_iter().map(Named::Derived))
+}
 
+static NAMES: LazyLock<Vec<&'static str>> = LazyLock::new(|| all().map(Named::name).collect());
+
+/// Every name, in [`all`]'s order: what a near-name suggestion is scored
+/// against.
 pub(crate) fn names() -> &'static [&'static str] {
     &NAMES
 }
@@ -1686,9 +1667,9 @@ fn rolled(
 // ---- the vocabulary -----------------------------------------------------------------------------------
 
 /// The computed values a vocabulary narrowing matches by name or by
-/// their own definition ([`OWN`]), never by the rule every total's
-/// definition prints — none when it narrows by nothing (the module doc)
-/// — each with the term that selects the items carrying it.
+/// their own definition ([`Computed::own`]) — none when it narrows by
+/// nothing (the module doc) — each with the term that selects the items
+/// carrying it.
 pub(crate) fn matching(
     narrow: Option<&(Op, String)>,
 ) -> Result<Vec<(String, Named, Node)>, LanguageError> {
@@ -1696,18 +1677,14 @@ pub(crate) fn matching(
         return Ok(Vec::new());
     };
     let test = crate::bind::text_test("line", *op, &Value::Text(text.clone()))?;
-    let mut out = Vec::new();
-    for (entry, own) in DESCRIBED.iter().zip(OWN.iter()) {
-        if !(test.holds(&entry.name) || test.holds(own)) {
-            continue;
-        }
-        let name = entry.name.trim_start_matches("pseudo.");
-        let Some(named) = lookup(name)? else {
-            continue;
-        };
-        out.push((entry.name.clone(), named, Node::Has(entry.name.clone())));
-    }
-    Ok(out)
+    Ok(COMPUTED
+        .iter()
+        .filter(|computed| test.holds(&computed.entry.name) || test.holds(&computed.own))
+        .map(|computed| {
+            let name = computed.entry.name.clone();
+            (name.clone(), computed.named, Node::Has(name))
+        })
+        .collect())
 }
 
 /// Whether the item carries the computed value, as `has:` of it asks.
@@ -1724,102 +1701,73 @@ fn range(text: &str) -> Option<(Exact, Exact)> {
 
 // ---- the help -----------------------------------------------------------------------------------------
 
-static DESCRIBED: LazyLock<Vec<Entry>> = LazyLock::new(|| {
-    let leak = |s: String| -> &'static str { Box::leak(s.into_boxed_str()) };
-    let mut out: Vec<Entry> = Vec::new();
-    if let Ok(table) = totals::table() {
-        for total in table.totals() {
-            let name = format!("pseudo.{}", total.name);
-            let examples = if total.ranged {
-                vec![
-                    leak(format!("{name}>=30")),
-                    leak(format!("{name}.low>=10 {name}.high<=60")),
-                    leak(format!("-has:{name}")),
-                    leak(format!("undecided({name})")),
-                ]
-            } else {
-                vec![
-                    leak(format!("{name}>=60")),
-                    leak(format!("-has:{name}")),
-                    leak(format!("undecided({name})")),
-                ]
-            };
-            out.push(Entry {
-                name,
-                kind: if total.ranged {
-                    "ranged total"
-                } else {
-                    "total"
-                },
-                what: total.definition(),
-                values: Vec::new(),
-                examples,
-            });
-        }
-        // a reading is a derived field (C101), defined by the table
-        for reading in table.readings() {
-            let name = format!("pseudo.{}", reading.name);
-            let bound = match reading.kind {
-                ReadingKind::Count => 3,
-                ReadingKind::Least => 10,
-            };
-            out.push(Entry {
-                examples: vec![
-                    leak(format!("{name}>={bound}")),
-                    leak(format!("-has:{name}")),
-                    leak(format!("undecided({name})")),
-                ],
-                name,
-                kind: "derived",
-                what: reading.definition(),
-                values: Vec::new(),
-            });
-        }
-    }
-    for derived in Derived::ALL {
-        let name = format!("pseudo.{}", derived.name());
-        out.push(Entry {
-            examples: vec![
-                leak(format!("{name}>={}", derived.example())),
-                leak(format!("-has:{name}")),
-                leak(format!("undecided({name})")),
-            ],
-            name,
-            kind: "derived",
-            what: derived.definition(),
-            values: Vec::new(),
-        });
-    }
-    out
-});
+/// A computed value as the help lists it.
+struct Computed {
+    named: Named,
+    entry: Entry,
+    /// What a narrowing is matched against: the definition as printed, but
+    /// for the rule the table states of every total (J29), by a word of
+    /// which it would list every one (T5), and what
+    /// [`Derived::own_definition`] leaves out.
+    own: String,
+}
 
-/// What a narrowing is matched against of each computed value, in
-/// [`DESCRIBED`]'s order: its definition as printed — but a total's own
-/// (`Total::own_definition`), without the rule the table states of every
-/// total (J29), which names no total and would list every one under a
-/// word of it (T5: a narrowing lists those it matches).
-/// A derived field's is its own too (`Derived::own_definition`): the
-/// percentile's without the bookkeeping its definition prints.
-static OWN: LazyLock<Vec<String>> = LazyLock::new(|| {
-    let totals = totals::table().ok();
-    DESCRIBED
-        .iter()
-        .map(|entry| {
-            let name = entry.name.trim_start_matches("pseudo.");
-            if let Some(derived) = Derived::ALL.into_iter().find(|d| d.name() == name) {
-                return derived.own_definition();
+impl Computed {
+    fn of(named: Named) -> Computed {
+        let (kind, bound, what, own) = match named {
+            Named::Total { total, .. } => {
+                let (kind, bound) = if total.ranged {
+                    ("ranged total", 30)
+                } else {
+                    ("total", 60)
+                };
+                (kind, bound, total.definition(), total.own_definition())
             }
-            totals
-                .and_then(|table| table.get(name))
-                .map_or_else(|| entry.what.clone(), Total::own_definition)
-        })
-        .collect()
-});
+            // a reading is a derived field (C101), defined by the table
+            Named::Reading { reading, .. } => {
+                let bound = match reading.kind {
+                    ReadingKind::Count => 3,
+                    ReadingKind::Least => 10,
+                };
+                let definition = reading.definition();
+                ("derived", bound, definition.clone(), definition)
+            }
+            Named::Derived(derived) => {
+                let bound = match derived {
+                    Derived::DefencePct => 80,
+                    _ => 300,
+                };
+                let (what, own) = (derived.definition(), derived.own_definition());
+                ("derived", bound, what, own)
+            }
+        };
+        let name = format!("pseudo.{}", named.name());
+        let mut examples = vec![format!("{name}>={bound}")];
+        if named.ranged() {
+            examples.push(format!("{name}.low>=10 {name}.high<=60"));
+        }
+        examples.push(format!("-has:{name}"));
+        examples.push(format!("undecided({name})"));
+        Computed {
+            named,
+            entry: Entry {
+                name,
+                kind,
+                what,
+                values: Vec::new(),
+                examples: examples.into_iter().map(|e| &*e.leak()).collect(),
+            },
+            own,
+        }
+    }
+}
+
+static COMPUTED: LazyLock<Vec<Computed>> = LazyLock::new(|| all().map(Computed::of).collect());
 
 /// The computed values as `--describe` lists them (C97): every total with
 /// its definition, the readings of them, then the derived fields.
 pub(crate) fn described() -> Vec<Entry> {
-    DESCRIBED.clone()
+    COMPUTED.iter().map(|c| c.entry.clone()).collect()
 }
 
 /// What `--describe` says of the totals table as a whole: its version and
