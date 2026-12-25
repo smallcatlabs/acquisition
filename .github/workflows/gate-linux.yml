@@ -54,13 +54,9 @@ jobs:
 
       # The self-hosted runner keeps its own target directory (CARGO_TARGET_DIR,
       # outside the checkout); only a hosted runner restores a cache.
-      # key: the cache's own key reads the lock and the members'
-      # dependencies, never the build profile, which is the root
-      # manifest's. A profile change moves every crate's fingerprint, so
-      # a cache restored on the old key was rebuilt whole by cargo on
-      # every run and never saved again (the hosted Windows build 7 m 35 s
-      # against 1 m 49 s, #663). The root manifest in the key moves it
-      # once, with the profile.
+      # key: the cache's own key omits the root manifest's build profile,
+      # and a cache restored under another profile is rebuilt whole by
+      # cargo on every run and never saved again.
       - uses: Swatinem/rust-cache@v2
         if: runner.environment == 'github-hosted'
         with:
@@ -149,13 +145,11 @@ jobs:
         if: ${{ !cancelled() }}
         run: tools/trade-check.sh
 
-      # The plain build's feature graph against the test build's, on every
-      # target the release builds, read from cargo's graph and building
-      # nothing: a dependency bump that would make a test run write
-      # another binary by a feature split (C84) is red here on its own
-      # pull request. Equal graphs are not equal executables: the
-      # local gate's `artifacts` stage, which CI does not run, checks
-      # those on the host it runs on, a profile split among them.
+      # The gate's `features` stage: a dependency bump that would make a
+      # test run write another binary by a feature split (C84) is red here
+      # on its own pull request. Equal graphs are not equal executables:
+      # those are the local gate's `artifacts` stage's, which CI does not
+      # run.
       - name: The feature graphs
         if: ${{ !cancelled() }}
         run: tools/gate.sh --only features
@@ -164,11 +158,8 @@ jobs:
         if: ${{ !cancelled() }}
         run: python3 -I tools/bothy.py check
 
-  # The doc stage (`tools/gate.sh --only doc`, `cargo doc` with warnings
-  # denied; C196, the gate builds the docs), beside the gate job, as the
-  # gate job runs the other stages singly: a session's full gate runs it
-  # before a push, and here it holds every push and pull request, one
-  # made without the local gate among them.
+  # The gate's `doc` stage (C196, the gate builds the docs), on every push
+  # and pull request, one made without the local gate among them.
   doc:
     runs-on: ubuntu-latest
     steps:

@@ -66,22 +66,17 @@ jobs:
       - name: Build
         run: cargo build --workspace --locked
 
-      # The Windows gate tests what Windows changes: the named pipes
-      # (C112), Credential Manager, spawn and handle semantics, and the
-      # `cfg(windows)` code. The generated search properties are blind to
-      # the platform, so they run the share tier here, a share of their
-      # counts fresh each run (acquisition-search/tests/common/
+      # The generated search properties are blind to the platform, so they
+      # run the share tier here (acquisition-search/tests/common/
       # generated.rs, `cases`), and their full volume stays with the Linux
       # gate: under full counts a starved runner meets the `ci` profile's
-      # termination on healthy code. ACQ_KEYRING_ROUNDTRIP=1: the
-      # round trip against the runner user's Credential Manager. Every
-      # failure is reported (the `ci` profile's fail-fast = false): a
-      # platform's failures come in kinds, and one test's must not hide
-      # the next's. TEMP and TMP: the tests' worlds go on the drive the
-      # runner works on. A hosted runner's own temp directory is on its
-      # system disk, where the flush behind each commit of a store waits
-      # about eight times as long, and the test step took a median 526 s
-      # there against 296 s here, eight runs a side (#663).
+      # termination on healthy code. ACQ_KEYRING_ROUNDTRIP=1: the round
+      # trip against the runner user's Credential Manager. Every failure is
+      # reported (the `ci` profile's fail-fast = false): a platform's
+      # failures come in kinds, and one test's must not hide the next's.
+      # TEMP and TMP: the tests' worlds go on the drive the runner works on,
+      # since the flush behind each commit of a store waits far longer on a
+      # hosted runner's system disk.
       - name: Test, with the keyring round trip against Credential Manager
         env:
           ACQ_KEYRING_ROUNDTRIP: "1"
@@ -93,13 +88,12 @@ jobs:
 
       # What the machine's ports looked like, on every run and whatever the
       # test step's result: a browser test's page has met Windows refusing
-      # a socket (`net::ERR_NO_BUFFER_SPACE`, #446), and a green run's
+      # a socket (`net::ERR_NO_BUFFER_SPACE`, #573), and a green run's
       # ranges and events are the base rate the next sighting is read
       # against. Windows logs a sustained exhaustion of its ports as a
-      # Tcpip event in the System log (4227, 4231 TCP, 4266 UDP); the
-      # events printed are those of the test step's own span. The excluded
-      # ranges are those something reserved (Hyper-V, Docker). It only
-      # reports, so it never fails the job.
+      # Tcpip event in the System log (4227, 4231 TCP, 4266 UDP). The
+      # excluded ranges are those something reserved (Hyper-V, Docker). It
+      # only reports, so it never fails the job.
       - name: The ports, and Windows' Tcpip events during the tests
         if: ${{ !cancelled() }}
         continue-on-error: true

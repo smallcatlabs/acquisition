@@ -1,16 +1,10 @@
 name: Committer
 
-# C186 (the committer on main, the pre-push hook's comment): main takes no
-# commit whose committer is Claude. The pre-push hook refuses one, but
-# `--no-verify` skips it and a clone without `core.hooksPath` has none,
-# and the plan offers no ruleset rule that refuses one server-side. This
-# run cannot refuse the push; it reports one as a red run, reading the
-# commits the push added with the hook's own test of a committer
-# (`tools/committer-check.sh`).
+# C186 (the committer on `main`; its reason is the pre-push hook's
+# comment): a red run reports a commit pushed past the hook.
 #
-# Its own workflow, with no cancel-in-progress: a later push must not
-# cancel the run that reads an earlier push's commits, as a push cancels
-# the gate's run in progress.
+# No cancel-in-progress: a later push must not cancel the run that reads
+# an earlier push's commits.
 on:
   push:
     branches: [main]

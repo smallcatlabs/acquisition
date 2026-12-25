@@ -11,25 +11,18 @@
 # revert or a cherry-pick: `prepare-commit-msg` runs it for those.
 #
 # It also refuses a step's close that names no outside review (C175,
-# what is reviewed), since a session that skips the review is otherwise
-# silent about it. A message with a `Step: ` line carries a
+# what is reviewed). A message with a `Step: ` line carries a
 # `Review: <sha>` line for each review, the commit that saved its answer,
 # or a `No review: <why>` line. <sha> is the commit's id, abbreviated or
-# full, in lower case, and never a branch, a tag or `HEAD~1`, which move;
-# each `Review:` line is judged alone, an empty one too. History is read
-# and never the tree, so deleting a saved review leaves its close true,
-# and neither the review's file name nor what it found is judged.
+# full, in lower case, and never a branch, a tag or `HEAD~1`, which move.
+# History is read and never the tree, so deleting a saved review leaves
+# its close true, and neither the review's file name nor what it found is
+# judged.
 #
-# The commit being made descends from `HEAD` in a commit, a revert, a
-# cherry-pick and a rebase's replay, where a sha that the replay changed
-# is refused. Under `--amend` `HEAD` is the commit being replaced, and git
-# does not tell this hook so: a close that names the commit it amends
-# passes here, and `git commit-tree` runs no hook. The pre-push hook
-# refuses both on their way to `main`, and CI's committer check
-# (`tools/committer-check.sh`) reports one pushed past the hooks. Each
-# reads by `unreviewed-closes`, which runs this file with the commit's
-# parent as the second argument.
-# Enable with: git config core.hooksPath .githooks
+# Under `--amend` `HEAD` is the commit being replaced, and git does not
+# tell this hook so: a close that names the commit it amends passes here.
+# The pre-push hook refuses it, reading by `unreviewed-closes`, which runs
+# this file with the commit's parent as the second argument.
 
 msg_file="$1"
 parent="${2-HEAD}"

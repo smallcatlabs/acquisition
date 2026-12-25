@@ -195,10 +195,7 @@ jobs:
         run: |
           [ -z "${CODESIGN_KEYCHAIN:-}" ] || security delete-keychain "$CODESIGN_KEYCHAIN" || true
 
-  # The daemon's keyring round trip against the macOS Keychain, defined
-  # once in `keyring-macos.yml` (C199, one Keychain job run twice). On
-  # every dispatch and tag, and `draft` needs it, so a tag's release is
-  # not drafted until the pass is earned on the tagged commit.
+  # `draft` needs it, for the reason `keyring-macos.yml` gives.
   keyring-macos:
     uses: ./.github/workflows/keyring-macos.yml
 
