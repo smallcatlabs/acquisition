@@ -36,65 +36,33 @@
 //!
 //! # As built
 //!
-//! - **The join is over every (realm, league) the corpus's locations
-//!   name**, one frame each, in their order; an item is priced by the
-//!   first frame whose pricing read would have listed it — its realm the
-//!   frame's, and a stash item's league the frame's and its tab among the
-//!   frame's tabs, or a character item's character among the frame's — and
-//!   an item no frame takes is uncovered. A reference read reads each
-//!   frame whole and makes it into the maker, so one that cannot be
-//!   refuses as the whole snapshot of its league would, then asks it of
-//!   the items no earlier one took and releases it before the next is
-//!   read; a live read reads it narrowed to what it prices (below). A
-//!   league-less character is
-//!   carried by the frame of every league of its realm, each answering
-//!   alike; where its realm names no league at all, one frame under the
-//!   empty league name — which no tab has — carries it, so its rows decide
-//!   as they would. The frames are reads of their own, after the corpus's
-//!   one transaction, so the facts revision and the intent revision are
-//!   read again after them (`corpus.rs`): a corpus whose facts or intent
-//!   moved between is read again, never labelled with a basis its prices
-//!   do not belong to (C98). A join of whole pricing snapshots, one
-//!   `resolve` each, stands beside it as the reference the tests hold a
-//!   corpus to (C98; `join_by_snapshots`, `Corpus::derived_fresh`).
-//! - **A live corpus is priced a location at a time** (`join_blocks`): a
-//!   location's items are taken by one frame, read there as one container
-//!   (`listing::Container`), and each priced through it. What a location's
-//!   prices rested on — the frame and what that reading is a function of,
-//!   its tab's row and its parent's, read as digests without the frame —
-//!   is handed back with the intent's rows, and a location the next corpus
-//!   would carry keeps its prices where all three stand, since an item's
-//!   price is a function of its id, its note, the reading and the rows
-//!   alone (the plan's property, `Frame::item_in`). Every other location
-//!   is priced from the frame narrowed to it and its parent tab
-//!   (`Store::narrow_pricing_frame`), a batch of locations a frame, the
-//!   rest of the frame read once a league (`Store::pricing_frame_head`),
-//!   so a landing reads the frame of what it prices again, a load reads
-//!   a league's head once, and a load holds a batch's frame beside the
-//!   corpus, never the league's.
+//! - **An item is priced by the first frame that would list it**, over
+//!   every (realm, league) the corpus's locations name, in their order; an
+//!   item no frame takes is uncovered. A league-less character is carried by
+//!   the frame of every league of its realm, each answering alike; where its
+//!   realm names no league at all, one frame under the empty league name,
+//!   which no tab has, carries it, so its rows decide as they would. A
+//!   frame that cannot be read or made refuses the whole join. The frames
+//!   are reads of their own, after the corpus's one transaction, so the
+//!   facts revision and the intent revision are read again after them
+//!   (`corpus.rs`): a corpus whose facts or intent moved between is read
+//!   again, never labelled with a basis its prices do not belong to (C98).
+//! - **A live corpus is priced a location at a time** (`join_blocks`), and a
+//!   location whose prices rest on what they rested on keeps them
+//!   (`Rested`). A join of whole pricing snapshots stands beside it as the
+//!   reference the tests hold a corpus to (C98; `join_by_snapshots`,
+//!   `Corpus::derived_fresh`).
 //! - **`price.amount` is the number the price states**: a decimal price's
 //!   decimal, a bulk ratio's `wanted` (C67); `price.lot` is the ratio's
-//!   lot, and a decimal price lacks it — what the owner or the game wrote,
-//!   never a lot of one invented (P2: 5 and 5/1 stay two spellings, as the
-//!   game keeps them). `price.currency` is the tag of the currency table
-//!   (C68), a closed set whose legal values the table's rows are.
-//! - **What a row shows** of a price term: the price as the listing state
-//!   prints it, the side that decided it, and the target it came from
-//!   where that is above the item — its own note or row is the row's.
-//! - **The basis** carries the intent revision and the versions the
-//!   listing state was resolved under — the currency table's and the note
-//!   parser's — beside the class and totals tables' (C98).
+//!   lot, and a decimal price lacks it — never a lot of one invented (P2: 5
+//!   and 5/1 stay two spellings, as the game keeps them).
 //! - **What the seller's item search shows of an item** (C117, `site`)
 //!   is the plan's rule's answer (`acquisition_plan::site`), asked once an
-//!   item is priced, in both joins alike: the listing state's reading of
-//!   the item's place and its game side, and the item's own facts as the
-//!   search holds them — socketed or not, and its stack with the class
-//!   table's word for it (`stack_of`). The search decides none of it, and
+//!   item is priced, in both joins alike. The search decides none of it, and
 //!   of a stack whose class is not established says only that: the class's
 //!   own reason and hint, on `undecided(class)`, say why and what may
-//!   settle it.
-//!   An item no listing state covers is undecided as its price is, a
-//!   removed one lacks it, and a stash item whose tab's visibility the
+//!   settle it. An item no listing state covers is undecided as its price
+//!   is, a removed one lacks it, and a stash item whose tab's visibility the
 //!   listing state does not know is uncovered with that reason.
 //! - **Whether an item's tab is public** (`tab.public`) is the listing
 //!   state's visibility of its place: where no listing says, it is
@@ -850,18 +818,16 @@ const BATCH: usize = 1024;
 /// what a block's prices rest on is made from it ([`Rested`]). A
 /// candidate block whose earlier prices rested on the same, the rows
 /// equal to `earlier`, is carried and none of its items asked; every
-/// other taken block is priced, its live items each asked of a frame
-/// narrowed to it (`Store::narrow_pricing_frame`), [`BATCH`] blocks a
-/// frame, made into the plan's maker and released before the next: so a
-/// frame is read for what is priced again. What a frame is but its
-/// locations, the listings' bases, is read once a league
-/// (`Store::pricing_frame_head`), never once a batch. Every league is
-/// read once at least, so a frame that cannot be read or made refuses
-/// the join as the whole snapshot of its league would; a damaged tab
-/// row refuses at its digest. A block no frame takes is uncovered, and
-/// carried where it was so before. A removed item's price is removed.
-/// The reads are added to `split` where one is held as `pricing_read`,
-/// every price made and every reading compared as `pricing_resolve`.
+/// other taken block is priced from a frame narrowed to it
+/// (`Store::narrow_pricing_frame`), [`BATCH`] blocks a frame, each
+/// released before the next. What a frame is but its locations is read
+/// once a league (`Store::pricing_frame_head`), and every league once at
+/// least, so a frame that cannot be read or made refuses the join as the
+/// whole snapshot of its league would; a damaged tab row refuses at its
+/// digest. A block no frame takes is uncovered, and carried where it was
+/// so before. A removed item's price is removed. The reads are added to
+/// `split` where one is held as `pricing_read`, every price made and every
+/// reading compared as `pricing_resolve`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn join_blocks<'a>(
     store: &Store,
