@@ -11,7 +11,7 @@
 use super::door::*;
 use super::harness::*;
 use crate::daemon::queue::{
-    APPLY_MAX_ACTIONS, KINDS, PARAMS_MAX_BYTES, SEGMENT_MAX_BYTES, SUBMITTER_MAX_BYTES, Unreadable,
+    APPLY_MAX_ACTIONS, PARAMS_MAX_BYTES, SEGMENT_MAX_BYTES, SUBMITTER_MAX_BYTES, Unreadable,
 };
 use crate::daemon::*;
 use crate::transport::reply;
@@ -2388,30 +2388,6 @@ fn c127_legitimate_values_render_to_these_wire_paths() {
         assert_eq!(wire.fragment(), None, "{what}");
         assert_eq!(wire.path(), path, "{what}");
         assert_eq!(wire.as_str(), rendered, "{what}: the parse changed nothing");
-    }
-}
-
-/// C127 (one list of the kinds a client may submit): every kind the
-/// protocol names, the list each frontend prints and the refusal above
-/// lists, is a row of the daemon's table, so none is refused as unknown
-/// in the words that name it; and every row is a kind a list names, so
-/// no kind is the daemon's own (C223: a route's opening HEAD is no job).
-/// A component test: a table, no daemon built.
-#[test]
-fn c127_every_kind_the_protocol_names_is_a_row_of_the_table() {
-    use acquisition_protocol::job::CLIENT_KINDS;
-    for kind in CLIENT_KINDS.iter().chain(MOCK_ONLY_KINDS) {
-        assert!(
-            KINDS.iter().any(|row| row.kind == *kind),
-            "{kind} is listed and not run"
-        );
-    }
-    for row in KINDS {
-        assert!(
-            CLIENT_KINDS.contains(&row.kind) || MOCK_ONLY_KINDS.contains(&row.kind),
-            "{} is run and listed nowhere",
-            row.kind
-        );
     }
 }
 

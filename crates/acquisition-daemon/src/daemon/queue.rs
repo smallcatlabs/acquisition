@@ -284,9 +284,9 @@ pub(super) enum Unreadable {
     Loop,
     /// Its state word is none this daemon knows.
     State(String),
-    /// It is open and its kind is no row of [`KINDS`], as an earlier
-    /// build's may be: it cannot be run. A finished row's kind is a label,
-    /// and reads.
+    /// It is open and its kind is none this daemon runs ([`known_kind`]),
+    /// as an earlier build's may be: it cannot be run. A finished row's
+    /// kind is a label, and reads.
     Kind(String),
     /// It has ended and its written outcome does not read as this build's.
     Outcome,
@@ -1565,126 +1565,32 @@ pub(super) fn admit_realm(kind: &str, params: &Value) -> Result<(), Refusal> {
         .map_err(|e| Refusal::new(ErrorKind::Refused, e))
 }
 
-/// C127 — Where a kind may be submitted from, and in which provider mode.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(super) enum Door {
-    /// A client submits it in either mode.
-    Client,
-    /// A client submits it against the mock alone: it sends nothing real,
-    /// or sends only to the mock's fake endpoints.
-    MockOnly,
-}
-
-/// A kind's further check of its params: the refusal's words, or nothing.
-pub(super) type ParamCheck = fn(&Value) -> Result<(), String>;
-
-/// C127 — One row of the kind table: a kind, the params that become path
-/// segments of its URL, and any further check of its params. Its door is
-/// the protocol's lists' ([`door`]).
-pub(super) struct KindRow {
-    pub(super) kind: &'static str,
-    /// Params each rendered as exactly one path segment (`route_for`).
-    pub(super) segments: &'static [&'static str],
-    /// The segment params without which no URL renders.
-    pub(super) required: &'static [&'static str],
-    /// A further check of the params, run at submit.
-    pub(super) check: Option<ParamCheck>,
-}
-
 /// The longest `sleep` the mock takes, in seconds: an hour is longer than
 /// any demonstration or test wants, and a bound keeps the timer finite.
 pub(super) const SLEEP_MAX_SECONDS: f64 = 3600.0;
 
-/// C127 — The kind table: one row per kind the daemon runs, with the path
-/// segments its URL renders, the params it requires and its submit-time
-/// check. The client's door (`admit_client`) and apply's tuples
-/// (`validate_apply`, by `admit_segments`) read it; a kind that is not a
-/// row is refused at the door, in words that list the protocol's client
-/// kinds. It is not the only place a kind is named: a new kind is also
-/// added to the protocol's `CLIENT_KINDS` or `MOCK_ONLY_KINDS` and its
-/// `target_of`, to `route_for`, `may_send` and, where it is sent no HEAD
-/// first, `NO_HEAD_ROUTES` (`routes.rs`), to `kind_needs_account` (`daemon.rs`), to `admit_realm`
-/// (here), to the run arms and apply's vocabulary (`kinds.rs`), and to the
+/// C47, C127: whether `kind` is one this daemon runs: the kinds the
+/// protocol lists for a client (`acquisition_protocol::job::CLIENT_KINDS`
+/// and `MOCK_ONLY_KINDS`, which every frontend prints). An open stored
+/// row of any other kind is one this daemon cannot read
+/// ([`Unreadable::Kind`]). A new kind is added to one of those lists and
+/// to its `target_of`, to [`segments`] and `admit_realm` (here), to
+/// `route_for`, `may_send` and, where it is sent no HEAD first,
+/// `NO_HEAD_ROUTES` (`routes.rs`), to `kind_needs_account` (`daemon.rs`),
+/// to the run arms and apply's vocabulary (`kinds.rs`), and to the
 /// store's `Endpoint::from_job`.
-pub(super) const KINDS: &[KindRow] = &[
-    KindRow {
-        kind: "profile",
-        segments: &[],
-        required: &[],
-        check: None,
-    },
-    KindRow {
-        kind: "characters",
-        segments: &[],
-        required: &[],
-        check: None,
-    },
-    KindRow {
-        kind: "character",
-        segments: &["name"],
-        required: &["name"],
-        check: None,
-    },
-    KindRow {
-        kind: "leagues",
-        segments: &[],
-        required: &[],
-        check: None,
-    },
-    KindRow {
-        kind: "stashes",
-        segments: &["league"],
-        required: &[],
-        check: None,
-    },
-    KindRow {
-        kind: "stash",
-        segments: &["league", "id", "sub"],
-        required: &["id"],
-        check: None,
-    },
-    KindRow {
-        kind: "apply",
-        segments: &[],
-        required: &[],
-        check: None,
-    },
-    KindRow {
-        kind: "sleep",
-        segments: &[],
-        required: &[],
-        check: Some(check_sleep),
-    },
-    KindRow {
-        kind: "fetch",
-        segments: &[],
-        required: &[],
-        check: None,
-    },
-    KindRow {
-        kind: "whoami",
-        segments: &[],
-        required: &[],
-        check: None,
-    },
-];
-
-/// C47: whether `kind` is a row of [`KINDS`], the kinds this daemon runs.
-/// An open stored row of any other kind is one this daemon cannot read
-/// ([`Unreadable::Kind`]).
 fn known_kind(kind: &str) -> bool {
-    KINDS.iter().any(|row| row.kind == kind)
+    CLIENT_KINDS.contains(&kind) || MOCK_ONLY_KINDS.contains(&kind)
 }
 
-/// C127 — A row's door, as the protocol names the kinds a client may
-/// submit (`acquisition_protocol::job::CLIENT_KINDS` and
-/// `MOCK_ONLY_KINDS`, the lists every frontend prints): every row is a
-/// kind one of the lists names, and only the second's are the mock's.
-pub(super) fn door(kind: &str) -> Door {
-    if MOCK_ONLY_KINDS.contains(&kind) {
-        Door::MockOnly
-    } else {
-        Door::Client
+/// C127: the params `kind` renders each as exactly one path segment
+/// (`route_for`), and whether its URL cannot be rendered without it.
+fn segments(kind: &str) -> &'static [(&'static str, bool)] {
+    match kind {
+        "character" => &[("name", true)],
+        "stashes" => &[("league", false)],
+        "stash" => &[("league", false), ("id", true), ("sub", false)],
+        _ => &[],
     }
 }
 
@@ -1714,17 +1620,14 @@ pub(super) fn is_one_segment(value: &str) -> bool {
         && !value.chars().any(char::is_control)
 }
 
-/// C127 — The kind's segment params, judged: each one the row requires is
+/// C127 — The kind's segment params, judged: each one its URL requires is
 /// present, and each one present is a string that is exactly one path
 /// segment. `route_for` renders no URL for params this refuses, and a
 /// job's failure then says these words.
 pub(super) fn admit_segments(kind: &str, params: &Value) -> Result<(), String> {
-    let Some(row) = KINDS.iter().find(|row| row.kind == kind) else {
-        return Ok(());
-    };
-    for name in row.segments {
-        match params.get(*name) {
-            None | Some(Value::Null) if row.required.contains(name) => {
+    for &(name, required) in segments(kind) {
+        match params.get(name) {
+            None | Some(Value::Null) if required => {
                 let article = if name.starts_with(['a', 'e', 'i', 'o', 'u']) {
                     "an"
                 } else {
@@ -1986,38 +1889,28 @@ submit under it; name the frontend instead"
 }
 
 /// C127 — Admission at the client's door (`Request::Submit`, in
-/// `server.rs`), before account resolution and before an id exists: the
-/// kind is a row of `KINDS` a client may name in this provider mode, and
-/// its params pass the row's checks. The daemon's own submissions call
-/// `submit` directly and never pass this door; `submit` still judges an
-/// `apply`'s tuples.
-///
-/// Before an id exists the door refuses an unknown kind, a mock-only kind
-/// in real mode, a path param missing where
-/// required, too long, or not one segment as any server reads it
-/// ([`admit_segments`]), a `sleep` beyond its bound ([`check_sleep`], the
-/// row's check), and params over theirs ([`admit_params_size`] and
-/// [`admit_submitter`], in `submit_and_mark`, before the insert).
+/// `server.rs`), before account resolution and before an id exists: an
+/// unknown kind, a mock-only kind in real mode, a path param no URL takes
+/// ([`admit_segments`]) and a `sleep` beyond its bound ([`check_sleep`])
+/// are refused. What every root submit is judged by is `submit_client`'s;
+/// the daemon's own submissions never pass this door.
 pub(super) fn admit_client(kind: &str, params: &Value, real: bool) -> Result<(), Refusal> {
     let refused = |message: String| Refusal::new(ErrorKind::Refused, message);
-    let Some(row) = KINDS.iter().find(|row| row.kind == kind) else {
+    if !known_kind(kind) {
         return Err(refused(format!(
             "unknown job kind {}; a client may submit: {}",
             describe_str(kind),
             client_kinds(real)
         )));
-    };
-    match door(row.kind) {
-        Door::MockOnly if real => {
-            return Err(refused(format!(
-                "{kind} is a mock-only kind and is refused in real mode"
-            )));
-        }
-        Door::MockOnly | Door::Client => {}
+    }
+    if real && MOCK_ONLY_KINDS.contains(&kind) {
+        return Err(refused(format!(
+            "{kind} is a mock-only kind and is refused in real mode"
+        )));
     }
     admit_segments(kind, params).map_err(refused)?;
-    if let Some(check) = row.check {
-        check(params).map_err(refused)?;
+    if kind == "sleep" {
+        check_sleep(params).map_err(refused)?;
     }
     Ok(())
 }
