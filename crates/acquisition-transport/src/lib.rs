@@ -24,37 +24,14 @@
 //! it after the observation, before the send ends.
 //!
 //! The production transport, [`Production`], owns the one reqwest client
-//! privately. What holds the one client: the graph holds that no other
-//! crate in the workspace's production build reaches reqwest
-//! (`tools/arch-check.sh` check 5), and the compiler that the daemon, with
-//! no dependency on reqwest of its own, can name it only through what this
-//! crate exports. The daemon's choke point is the one caller of
-//! [`Production::new`], held by a spelling check of the type's name
-//! (`tools/arch-check.sh` check 15), which guards a slip, not an adversary.
-//! Whatever this crate exports reaches the choke point's file alone: the
-//! same check holds that the daemon's production source names this crate
-//! there and in no other file, and that the file re-exports it to the
-//! tests alone, so nothing reads this crate's source for what it hands
-//! out. The public items: [`Pending`] (a boxed future);
-//! [`Prepared`] with its fields `method`, `url`, `headers` and `form` and
-//! [`Prepared::new`]; [`Answer`] with its fields `status`, `headers` and
-//! `body`; [`Transport`] and its `send`; [`Production`] (no public field)
-//! and [`Production::new`]. Each names `http`'s types and std's, none of
-//! reqwest's: the client is reached through [`Transport`], and the choke
-//! point needs no more.
-//!
-//! The user-agent has two readers of the one constant, both given by the
-//! daemon: the prepared request, so every
-//! send is shaped with it where it is shaped, and the client's default,
-//! kept because reqwest sends a client's default on an HTTPS proxy's
-//! `CONNECT`, which no request header reaches. The client follows no
-//! redirect (C130), keeps no timeout, and routes through the proxy
-//! variables as reqwest's default does (C150). A send's deadline is the
-//! daemon's choke point's, on the daemon's clock, over the answer and the
-//! body (C161): it drops the transport's future at the cut, which closes
-//! the connection, so no timer here bounds a send, which a reader of
-//! this crate holds (`REVIEW-CHECKLIST.md`, network). Its failures, the
-//! send's and the body's, are reqwest's own words; a cut's are the
+//! privately; what holds that, and that the choke point alone builds it, is
+//! `tools/arch-check.sh`'s checks 5 and 15. The client routes through the
+//! proxy variables as reqwest's default does (C150) and keeps no timeout: a
+//! send's deadline is the daemon's choke point's, on the daemon's clock,
+//! over the answer and the body (C161), and it cuts by dropping the
+//! transport's future, which closes the connection. So no timer here bounds
+//! a send, which a reader of this crate holds (`REVIEW-CHECKLIST.md`,
+//! network). Its failures are reqwest's own words; a cut's are the
 //! daemon's.
 //!
 //! Rulings: `decisions/network.md`; the cross-cutting ones are `AGENTS.md`'s.

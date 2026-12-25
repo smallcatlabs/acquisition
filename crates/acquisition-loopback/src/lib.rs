@@ -6,15 +6,9 @@
 //! route is here: the frontend that serves hands in its routes and says
 //! when the serving ends.
 //!
-//! The token and the guard are held by what a frontend cannot write, not
-//! by its care. [`bind`] gives a [`Listener`] whose socket stays the
-//! crate's; its [`Routes`] mounts every path under the token; and
-//! [`Routes::guarded`] gives a [`Guarded`] that can only be served. No
-//! `axum::Router` comes out at any step, since axum's layer does not
-//! reach a route added after it: through this crate there is no route
-//! outside the token and no listener served without the guard. A check
-//! the frontend had to repeat, each route formatted with the token, would
-//! leave a test here pinning only what the test mounted.
+//! What a frontend cannot write, not its care, holds the token and the
+//! guard: no `axum::Router` or socket comes out of [`Listener`], [`Routes`]
+//! or [`Guarded`], since axum's layer does not reach a route added after it.
 //!
 //! Rulings: `decisions/frontends.md`; the cross-cutting ones are `AGENTS.md`'s.
 //!
@@ -175,9 +169,7 @@ impl Guarded {
     }
 }
 
-/// C138, before any route: the Host must be the bound address and an
-/// Origin, where one is sent, the server's own. Every response then
-/// carries the referrer and content policies, and no CORS header.
+/// C138's guard, before any route (the module doc).
 async fn guard(State(own): State<Arc<Own>>, request: Request, next: Next) -> Response {
     // read in a block of its own: a borrow of the request (whose body is
     // not `Sync`) held across the await would make the guard's future
