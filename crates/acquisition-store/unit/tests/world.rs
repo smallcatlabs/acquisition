@@ -121,7 +121,6 @@ fn c193_a_build_lock_is_seen_held_by_a_shared_try_that_no_other_look_meets() {
     assert!(!path.exists(), "the look made the file");
 
     let held = BuildLock::acquire(&path).expect("the build's lock");
-    assert_eq!(held.path(), path);
     assert!(BuildLock::held(&path));
     assert!(BuildLock::held(&path), "a look let the lock go");
     assert!(!BuildLock::held(&another));

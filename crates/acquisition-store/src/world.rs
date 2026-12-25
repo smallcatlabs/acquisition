@@ -201,13 +201,7 @@ fn development_dir(name: &str) -> PathBuf {
 /// `path` made absolute against the current directory, lexically —
 /// nothing is resolved or created.
 fn absolute(path: &Path) -> PathBuf {
-    if path.is_absolute() {
-        return path.to_path_buf();
-    }
-    match std::env::current_dir() {
-        Ok(cwd) => cwd.join(path),
-        Err(_) => path.to_path_buf(),
-    }
+    std::env::current_dir().map_or_else(|_| path.to_path_buf(), |cwd| cwd.join(path))
 }
 
 /// The provider's store directory: `<intended root>/<provider>`, the
@@ -281,9 +275,7 @@ impl World {
             io: io.to_string(),
             absent: false,
         };
-        if !intended.is_dir() {
-            std::fs::create_dir_all(&intended).map_err(failed)?;
-        }
+        std::fs::create_dir_all(&intended).map_err(failed)?;
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
@@ -488,16 +480,8 @@ impl World {
     /// environment names in other bytes cannot) or longer than
     /// [`SOCKET_PATH_MAX`]. Nothing is looked at or created.
     pub fn socket_path_under(&self, runtime: &Path) -> std::io::Result<PathBuf> {
+        nameable(runtime)?;
         let path = runtime.join(self.socket_name());
-        if path.to_str().is_none() {
-            return Err(std::io::Error::new(
-                std::io::ErrorKind::InvalidInput,
-                format!(
-                    "the runtime directory {} is not valid UTF-8 (XDG_RUNTIME_DIR or TMPDIR); it names the socket in every report and must be",
-                    runtime.display()
-                ),
-            ));
-        }
         let len = path.as_os_str().len();
         if len > SOCKET_PATH_MAX {
             return Err(std::io::Error::new(
@@ -628,16 +612,22 @@ pub fn app_runtime_dir() -> std::io::Result<PathBuf> {
     let runtime = runtime_dir_path();
     // Nameable before it is made: a runtime directory in other bytes
     // could not name a socket in any report.
-    if runtime.to_str().is_none() {
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::InvalidInput,
-            format!(
-                "the runtime directory {} is not valid UTF-8 (XDG_RUNTIME_DIR or TMPDIR); it names the socket in every report and must be",
-                runtime.display()
-            ),
-        ));
-    }
+    nameable(&runtime)?;
     private_dir(&runtime)
+}
+
+/// Refuses a runtime directory that is not valid UTF-8.
+fn nameable(runtime: &Path) -> std::io::Result<()> {
+    if runtime.to_str().is_some() {
+        return Ok(());
+    }
+    Err(std::io::Error::new(
+        std::io::ErrorKind::InvalidInput,
+        format!(
+            "the runtime directory {} is not valid UTF-8 (XDG_RUNTIME_DIR or TMPDIR); it names the socket in every report and must be",
+            runtime.display()
+        ),
+    ))
 }
 
 /// The calling user's uid (Unix); 0 elsewhere, where the checks below
@@ -704,29 +694,25 @@ pub fn private_dir(path: &Path) -> std::io::Result<PathBuf> {
 /// uses before it connects to a socket in the runtime directory.
 pub fn existing_private_dir(path: &Path) -> std::io::Result<PathBuf> {
     use std::io::{Error, ErrorKind};
-    match std::fs::symlink_metadata(path) {
-        Err(e) => return Err(e),
-        Ok(meta) if meta.file_type().is_symlink() => {
-            return Err(Error::new(
-                ErrorKind::InvalidInput,
-                format!(
-                    "{} is a symlink; a private directory must be a plain directory this user made",
-                    path.display()
-                ),
-            ));
-        }
-        Ok(meta) if !meta.is_dir() => {
-            return Err(Error::new(
-                ErrorKind::InvalidInput,
-                format!("{} exists and is not a directory", path.display()),
-            ));
-        }
-        Ok(_) => {}
+    let meta = std::fs::symlink_metadata(path)?;
+    if meta.file_type().is_symlink() {
+        return Err(Error::new(
+            ErrorKind::InvalidInput,
+            format!(
+                "{} is a symlink; a private directory must be a plain directory this user made",
+                path.display()
+            ),
+        ));
+    }
+    if !meta.is_dir() {
+        return Err(Error::new(
+            ErrorKind::InvalidInput,
+            format!("{} exists and is not a directory", path.display()),
+        ));
     }
     #[cfg(unix)]
     {
         use std::os::unix::fs::{MetadataExt, PermissionsExt};
-        let meta = std::fs::symlink_metadata(path)?;
         let uid = current_uid();
         if meta.uid() != uid {
             return Err(Error::new(
@@ -1155,7 +1141,6 @@ impl Lock {
 #[derive(Debug)]
 pub struct BuildLock {
     _file: File,
-    path: PathBuf,
 }
 
 /// How often a daemon tries for its build's lock, and how long it pauses
@@ -1191,12 +1176,7 @@ impl BuildLock {
         loop {
             tried += 1;
             match file.try_lock() {
-                Ok(()) => {
-                    return Ok(BuildLock {
-                        _file: file,
-                        path: path.to_path_buf(),
-                    });
-                }
+                Ok(()) => return Ok(BuildLock { _file: file }),
                 Err(TryLockError::WouldBlock) if tried < tries => std::thread::sleep(pause),
                 Err(TryLockError::WouldBlock) => {
                     return Err(std::io::Error::new(
@@ -1222,10 +1202,6 @@ impl BuildLock {
         };
         matches!(file.try_lock_shared(), Err(TryLockError::WouldBlock))
     }
-
-    pub fn path(&self) -> &Path {
-        &self.path
-    }
 }
 
 /// The world's rails state, as [`World::rails_state_path`] holds it: the
@@ -1246,7 +1222,6 @@ impl BuildLock {
 /// earlier build's: it is carried in [`RailsState::unknown`] and written
 /// back unchanged, so an older daemon never erases it.
 #[derive(Debug, Default, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(from = "RailsFile")]
 pub struct RailsState {
     /// Per account (id → cause). The file of an earlier build had
     /// `refresh_failed_by_account` (username → cause), and before it one
@@ -1255,7 +1230,7 @@ pub struct RailsState {
     #[serde(default)]
     pub refresh_failed_by_id: std::collections::HashMap<String, String>,
     /// Every field this build does not know, kept for the build that does.
-    #[serde(flatten)]
+    #[serde(flatten, deserialize_with = "without_retired")]
     pub unknown: std::collections::BTreeMap<String, serde_json::Value>,
 }
 
@@ -1303,27 +1278,15 @@ impl std::error::Error for RailsStateUnread {}
 /// block mark and the closed routes, the ladder's to hold now (C216).
 const RETIRED_RAILS_FIELDS: [&str; 3] = ["tripped", "blocked", "closed_routes_by_id"];
 
-/// [`RailsState`] as the file holds it, before the retired fields are
-/// dropped.
-#[derive(serde::Deserialize)]
-struct RailsFile {
-    #[serde(default)]
-    refresh_failed_by_id: std::collections::HashMap<String, String>,
-    #[serde(flatten)]
-    unknown: std::collections::BTreeMap<String, serde_json::Value>,
-}
-
-impl From<RailsFile> for RailsState {
-    fn from(file: RailsFile) -> RailsState {
-        let mut unknown = file.unknown;
-        for retired in RETIRED_RAILS_FIELDS {
-            unknown.remove(retired);
-        }
-        RailsState {
-            refresh_failed_by_id: file.refresh_failed_by_id,
-            unknown,
-        }
+/// The fields this build does not know, but the retired ones.
+fn without_retired<'de, D: serde::Deserializer<'de>>(
+    fields: D,
+) -> Result<std::collections::BTreeMap<String, serde_json::Value>, D::Error> {
+    let mut unknown: std::collections::BTreeMap<_, _> = serde::Deserialize::deserialize(fields)?;
+    for retired in RETIRED_RAILS_FIELDS {
+        unknown.remove(retired);
     }
+    Ok(unknown)
 }
 
 impl RailsState {
