@@ -75,6 +75,18 @@ split-debuginfo = "off"
 # gate jobs.
 opt-level = 0
 incremental = true
+# No link-time optimisation. Left to its default, a crate that is
+# optimised at all gets a thin one between its own codegen units: the
+# largest pass in compiling the three optimised crates below, and one
+# every dependency paid. Without it, on one 10-core Mac, medians of
+# five alternating runs a side (#663): a store source edit to every
+# test binary 15.6 s to 9.4 s, a search source edit 17.7 s to 10.1 s, a
+# search test edit 6.8 s to 3.3 s; every workspace unit from nothing at
+# four jobs 90.1 s to 70.7 s (three runs); and the whole suite no
+# slower, 81.2 s against 79.3 s (four runs). On a hosted Windows runner
+# the gate's two compiles went from 357 s to 285 s (two runs a side in
+# one job), the suite passing as before.
+lto = "off"
 # The workspace's own crates at debug level 1 (the owner's ruling): a
 # backtrace keeps its paths and line numbers and a debugger still stops
 # at a line, in every crate a program links (a program's own crate is
