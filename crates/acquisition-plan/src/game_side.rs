@@ -13,59 +13,32 @@
 //!
 //! # As built
 //!
-//! **The grammar is the game's, exactly** (T10: "the prefix, one space,
-//! the amount, one space, the word — that is the whole grammar the game
-//! wrote"). `~price <amount> <word>` is [`GamePrice::Exact`], `~b/o
-//! <amount> <word>` is [`GamePrice::Negotiable`], `~skip` is
-//! [`GamePrice::Skip`]; the amount is [`Amount`]'s grammar (a decimal of
-//! at most four places, or `wanted/lot`, T2) and the word is any word
-//! the shipped currency table resolves — tag, emit or a cited alias
-//! (C68) — the price carrying the row's **tag**, so a hand-typed `~price
-//! 5 exa` and the game's `~price 5 exalted` are one price. A retired
-//! word still reads as a price: the table says it is retired, the
+//! **The grammar is the game's** (T10). `~price <amount> <word>` is
+//! [`GamePrice::Exact`], `~b/o <amount> <word>` is
+//! [`GamePrice::Negotiable`], `~skip` is [`GamePrice::Skip`]. The amount
+//! is [`Amount`]'s grammar; the word is any the currency table resolves
+//! (C68), and the price carries the row's **tag**, so `~price 5 exa` and
+//! `~price 5 exalted` are one price. A retired word still reads: the
 //! consumer decides what that means.
 //!
-//! **A leading `~` opens a price note.** Text that does not start with
-//! `~` is [`GamePrice::None`]: not a price, whatever it says (the 0.18
-//! corpus's one such note is `50`). Text that starts with `~` and is not
-//! the grammar is [`GamePrice::Invalid`] naming why: the game's own
-//! residue `~price  <word>` (an empty amount, two spaces — what the
-//! dialog leaves after an invalid entry, T10), a ratio in a tab name
-//! whose word reads (T11: a tab's name takes none; what the site then
-//! lists is [`crate::site`]'s to say), an amount [`Amount`] refuses (a fifth
-//! decimal, a zero, a sign), a word the table does not know (spelled
-//! the table's way, case-sensitive — the indexer's loose matching is not
-//! modelled, C68), and a prefix the game does not write (`~c/o`, `~gb/o`:
-//! the C++ app's, never observed in a note or on the site). A misread is
-//! one more fixture line (`reference/price-notes-2026-09-04.txt`), never
-//! a special case.
+//! Text with no leading `~` is [`GamePrice::None`]. A `~` text outside the
+//! grammar is [`GamePrice::Invalid`] naming why: an empty amount (what the
+//! game's dialog leaves after an invalid entry, T10), an amount refused, a
+//! word the table does not know (the indexer's looser matching, T16, is not
+//! modelled; an alias row is the fix), a prefix the game does not write
+//! (`~c/o`, `~gb/o`). A misread is one more fixture line
+//! (`reference/price-notes-2026-09-04.txt`), never a special case.
 //!
-//! **Text after the word is tolerated by both sources, not read.** A tab
-//! name carries the game's own `(Remove-only)` and the owner's letters
-//! `(A)`…`(G)` (T11). A note carries whatever was typed after the word:
-//! the game stores it whole and its dialog displays only the parsed
-//! part, the API serves the whole, and the trade site reads the price
-//! out of it and labels the listing "Price with Note" — the owner's
-//! `~price 777 chaos testing`, read by all three the same way on
-//! 2026-09-08 (`PRICING-SLICE.md` at `b6197a82`, "What the site taught", 5).
-//! Such a note reads as the site reads it, its text still shown verbatim
-//! ([`NOTE_PARSER_VERSION`]).
+//! Text after the word is tolerated, not read: a tab's `(Remove-only)`
+//! (T11), what a person typed after a note's price (T17). Trailing
+//! whitespace is trimmed (the game writes `~skip `); leading is not.
+//!
 //! **The two sources differ in one rule** ([`Source`]): a ratio is a
-//! price in a note (T2) but invalid in a tab name (T11). Trailing
-//! whitespace is trimmed from both before reading (`~skip ` is how the
-//! game writes skip); leading whitespace and text are not tolerated —
-//! the marker comes first or the text is not a price note.
+//! price in a note (T2) and invalid in a tab name (T11).
 //!
-//! **Nothing is decided here.** `~skip` in a tab name, `~b/o` with a
-//! ratio, a retired currency, a price on a non-public tab, which tab a
-//! nested item's game side reads (C80: a substash its parent, a folder
-//! child itself), whether an `invalid` reading has any effect (it has
-//! none: the tab applies, T18, and the listing state says so): the parser
-//! reports what one text says under [`NOTE_PARSER_VERSION`], and every
-//! consumer (the listing state, the render's policy table) cites that
-//! version beside its own rule (C74). The indexer's loose word matching
-//! (T16: `exa`, `exal`) is not modelled — an unknown word reads `invalid`
-//! and is shown; an alias row is the fix when one matters.
+//! Whether a reading has any effect is the consumer's rule (the listing
+//! state, the render's policy table, [`crate::site`]), which cites
+//! [`NOTE_PARSER_VERSION`] beside it (C74).
 
 use std::fmt;
 
@@ -224,10 +197,9 @@ fn parse(source: Source, text: &str, table: &CurrencyTable) -> Result<(bool, Pri
 }
 
 /// A tab name's lot ratio as a price, where its word is one the currency
-/// table reads (T11): the one reason [`read`] calls a tab name invalid
-/// for its amount's shape, told apart by type where [`GamePrice::Invalid`]
+/// table reads (T11), told apart by type where [`GamePrice::Invalid`]
 /// carries it as words. None for any other name, a ratio whose word the
-/// table does not read among them: that is a price that does not read.
+/// table does not read among them.
 pub fn tab_name_ratio(text: &str, table: &CurrencyTable) -> Option<Price> {
     let (_, price) = parse(Source::TabName, text, table).ok()?;
     matches!(price.amount, Amount::Ratio { .. }).then_some(price)

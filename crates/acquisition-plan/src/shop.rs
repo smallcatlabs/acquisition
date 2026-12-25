@@ -15,65 +15,38 @@
 //! # As built
 //!
 //! **One cell per item.** Every item listing of the report lands in
-//! exactly one [`Cell`] of the policy table, read from the effective
-//! outcome — `side` and `kind` together — and then from the item's
-//! address. A cell's
-//! verdict is `post`, `omit`, `block` or `off_page`; the table's opening
-//! rows are the two that post (a stash item at a listed tab, a character
-//! item in a slot), everything unobserved is a blocked row citing the
-//! open question it waits on (`docs/design/trade-ground-truth.md`, Q1–Q7),
-//! and each row carries its count, so the page's omissions are the table
-//! read down. The order of the reads is the order of `cell`: what the
-//! effective price says (the game's price wins → omitted, since a page
-//! states no other, C81; a hand `skip`
-//! → omitted, as the word means; a hand `no_price` → posted as its link
-//! alone under an empty title, below; nothing → off the page; unresolved
-//! → blocked, never treated as unpriced), then what a hand price carries
-//! (a kind other than `exact`, `negotiable` or `no_price` → blocked,
-//! since no row of the table says how it is written; a ratio
-//! → Q6; a retired tag → C68), then whether the item can be addressed at
-//! all (a league-less character's item is not evidence for this league;
-//! the realm must be one the site lists — `pc`, `xbox`, `sony`, T4, and
-//! any other word is blocked, not assumed; a socketed item has no
-//! position, T13; a substash item's link is unobserved, Q3; a stash
-//! item's tab must have been listed for its index, T13, and a recorded
-//! index below zero is blocked as a corrupt fact, never ranked; a
-//! character item needs its slot). Vocabularies are
-//! matched explicitly, so a new kind or realm lands in a blocked cell
-//! until a row is ruled for it (C74) — the table fails closed. A corrupt
-//! timestamp in a fact saturates the age it yields; nothing here
-//! panics on a store row (C47).
+//! exactly one [`Cell`] of the policy table, the first that speaks of its
+//! effective outcome, then of what a hand price carries, then of the
+//! item's address. A cell's verdict is `post`, `omit`, `block` or
+//! `off_page`, and each carries its count, so the page's omissions are the
+//! table read down. Vocabularies are matched explicitly, so a new kind or
+//! realm lands in a blocked cell until a row is ruled for it (C74): the
+//! table fails closed. Nothing here panics on a store row (C47); a corrupt
+//! timestamp saturates the age it yields.
 //!
 //! **The link code and the spoiler title.** A stash item renders as
 //! `[linkItem realm="<r>" location="Stash<n>" league="<L>" x="<x>"
 //! y="<y>"]`, the attributes in the order the website's own link button
-//! writes them (T7, T24), where `n` is the tab's one-based rank among
-//! the tabs the website lists — the top-level tabs and folder children
-//! in listing order, folders and substashes left out (T24: the site's
-//! stash view numbers those 48 tabs 0–47 and its link says `Stash17`
-//! for web index 16; the API's `index` counts the folder too, so the
-//! C++ app's `index + 1` was one too high past a folder). A character
-//! item renders as `[linkItem realm="<r>" location="<inventoryId>"
-//! character="<name>" x="<x>" y="<y>"]` (T7, T8). The price
-//! is the title of the spoiler the links sit in — `[spoiler=" ~price
-//! <amount> <word>"]` or `[spoiler=" ~b/o <amount> <word>"]`, the C++
-//! app's form (T15) with its leading space, the currency table's `emit`
-//! word for the row's tag (C68) and the amount's canonical text (C67).
-//! A `no_price` item posts as its link alone under an empty title
-//! (`[spoiler=""]`, the C++ app's no-price row): the site lists it as
-//! "No Price Set" (T21). The owner's post of 2026-09-07 is the evidence
-//! the forum accepts this shape and that the site prices every item in
-//! a spoiler by that spoiler's title (T22).
+//! writes them (T7, T24), where `n` is the tab's rank among the tabs the
+//! website lists (`stash_numbers`). A character item renders as
+//! `[linkItem realm="<r>" location="<inventoryId>" character="<name>"
+//! x="<x>" y="<y>"]` (T7, T8). The price is the title of the spoiler the
+//! links sit in — `[spoiler=" ~price <amount> <word>"]` or `[spoiler="
+//! ~b/o <amount> <word>"]`, its leading space included (T15), with the
+//! currency table's `emit` word (C68) and the amount's canonical text
+//! (C67). A `no_price` item posts as its link alone under an empty title
+//! (`[spoiler=""]`), which the site lists as "No Price Set" (T21). The
+//! forum accepts this shape, and the site prices every item in a spoiler
+//! by that spoiler's title (T22).
 //!
 //! **Grouping and pages.** Items with exactly the same price share one
 //! spoiler, their links run together on its line: groups sort `~price`
 //! before `~b/o` before no price, then by tag, then by amount, in a
 //! stable sort over the report's order. Each page is one spoiler titled
 //! `Shop Post <n> of <N> (<k> items)` holding the price spoilers one per
-//! line; newlines stand only between spoiler tags (the owner's shape).
-//! Pages are cut so that each page, the template around it
-//! included, holds at most `size` characters (the C++ constant 50,000 is
-//! the default, and the forum's hard limit, T23) — the page title is
+//! line; newlines stand only between spoiler tags. Pages are cut so that
+//! each, the template around it included, holds at most `size` characters
+//! (the default is the forum's hard limit, T23) — the page title is
 //! reserved at its widest, so a page never grows past the size when its
 //! numbers are filled in; a price group that runs across a cut is closed
 //! and reopened on the next page; an entry that would not fit an empty
@@ -81,26 +54,14 @@
 //! exactly once; each page is the template with its spoiler in that
 //! place.
 //!
-//! **The C72 report** is over the posted items only — an omitted or
-//! blocked item asks nothing of a refresh. *Coverage:* each posted item's
-//! container against the sync policy's selection for this (realm,
-//! league) — a tab by its own id or its parent's, the planner's rule
-//! (C37, [`Selection::covers_tab`]); a character by its id. *Staleness:*
-//! a posted item in a covered container whose fact is older than the
-//! policy's window (`max_age_seconds`), the same declaration the planner
-//! refreshes by — so the refresh the line cites is the one that fetches
-//! them; an uncovered item past the window is counted beside the
-//! coverage line instead, since its remedy is the policy edit first.
-//! *Positions:* a posted stash item whose fetch predates the stash
-//! listing the page's `Stash<n>` comes from — the two halves of its link
-//! were observed at different times, and a tab reindexed between them
-//! would move the link (the "moved or reindexed" C72 names; a stored
-//! render basis is not kept, `decisions/pricing.md`, "Not doing", so this
-//! is the basis the render has). Each line names its remedy: the policy
-//! edit, or the refresh — the caller passes the plan's request count, or why
-//! it could not compile one ([`PolicySource::Set`]), so the text can say
-//! what `acq refresh --plan` would send without this module compiling
-//! one, and a plan that fails to compile is said, never swallowed.
+//! **The C72 report** is over the posted items only: an omitted or
+//! blocked item asks nothing of a refresh. *Coverage* is each posted
+//! item's container against the sync policy, by the planner's rule
+//! ([`Selection::covers_tab`]). *Staleness* is a covered item older than
+//! the policy's window, the declaration the planner refreshes by, so the
+//! refresh the line cites is the one that fetches it. *Positions* are the
+//! posted stash items fetched before the stash listing their `Stash<n>`
+//! comes from: a tab reindexed between the two would move the link.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt;
@@ -117,32 +78,12 @@ use crate::{Selection, SyncPolicy};
 
 /// The render's JSON shape; changes are additive (C53) until they are
 /// not, and then this moves — never for a default bound, a count beside
-/// a list or an added optional field (the owner's word). The shape is
-/// pinned by `reference/shop-render-schema-5.json`
-/// (`the_render_json_matches_the_committed_fixture`). Version 5:
-/// `Posted.title`, the page's spoiler title; `left_out` lists the items
-/// left off for a reason, at most fifty of them, the blocked first, with
-/// `left_out_total` counting them all, unless expanded — unbounded, they
-/// reached 160 KB — and leaves out the ones nothing applies to unless
-/// asked ([`RenderOptions::expand`]), saying which in `off_page_listed` —
-/// listed whole, they reached 5 MB; `posted`
-/// and each list of `freshness` hold the store's one bound of ten
-/// (`acquisition_store::bound::LISTED`) unless expanded, each counted
-/// whole beside it (`posted_total`, `left_out_total`, `uncovered_total`,
-/// `stale_total`, `position_before_listing_total`) — unbounded, a
-/// 2,800-character page's document was 34,779 bytes; beside
-/// `freshness.oldest_stale_seconds` its words, `oldest_stale_seconds_age`
-/// (C53's ages); the posted items' locations' facts, `freshness.facts`,
-/// whatever the policy says, with the two listings' ages beside the
-/// header's bases (`listing.stash_listing_fetched_at_age`,
-/// `listing.character_listing_fetched_at_age`; C162, one derivation over
-/// a set of places); and `listing.taken_at_age` and `rendered_at_age`, at
-/// the render's time (C163, every time a document carries has its words
-/// beside it).
+/// a list or an added optional field. The shape is pinned by
+/// `reference/shop-render-schema-5.json`
+/// (`the_render_json_matches_the_committed_fixture`).
 pub const SHOP_SCHEMA: u32 = 5;
 
-/// The forum's hard post limit in characters (T23); the C++ app's
-/// constant (T15) had it right.
+/// The forum's hard post limit in characters (T23).
 pub const DEFAULT_PAGE_SIZE: usize = 50_000;
 
 /// The token a template holds exactly once; the default template is the
@@ -385,8 +326,7 @@ pub struct Page {
     /// The tabs the page's links name, each by the `Stash<n>` its links
     /// write beside the tab's own name, in the order the page first
     /// names them: a rank alone names no tab a person knows (C146, a
-    /// count says what it counts; without it a reader counts links per
-    /// `Stash<n>` by hand). Additive to schema 5.
+    /// count says what it counts).
     #[serde(default)]
     pub tabs: Vec<PageTab>,
     pub text: String,
@@ -938,15 +878,10 @@ struct Cut {
 }
 
 /// The page cutter (module doc, "Grouping and pages"): pure over the
-/// candidates, the template and the size. An entry that would not fit
-/// an empty page — the page spoiler reserved at its widest, the template
-/// around it — is set aside; the rest sort into their groups (equal keys
-/// share a spoiler) and are cut so that each page's text, the template
-/// included, holds at most `size` characters, a group that runs across a
-/// cut closed and reopened on the next page. The template holds `[items]`
-/// once and its overhead is within `size` ([`render`] checks both before
-/// calling). *Pinned:* `c74_any_entries_cut_into_pages_within_the_size…`
-/// (the property test) and `c74_pages_are_cut_under_the_size…` (the boundaries).
+/// candidates, the template and the size, the template's one `[items]`
+/// and its overhead checked by [`render`] before the call. *Pinned:*
+/// `c74_any_entries_cut_into_pages_within_the_size…` (the property test)
+/// and `c74_pages_are_cut_under_the_size…` (the boundaries).
 fn cut_pages(candidates: Vec<Entry>, template: &str, size: usize) -> Cut {
     let overhead = template
         .chars()

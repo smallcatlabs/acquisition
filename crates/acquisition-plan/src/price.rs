@@ -11,13 +11,6 @@
 //!   merge keeps the row; `amount`'s four fractional digits are the game's
 //!   (T10); canonical text, structural equality; more digits are refused.
 //!
-//! # A ruling that bears here, unbuilt
-//!
-//! - **C73** (the legacy import): the 0.18 userstore's import is not
-//!   built. When it is, it is a source of desired state for the price
-//!   plan (C71, unbuilt as well), never a writer of its own, and it
-//!   overwrites no existing row.
-//!
 //! # As built
 //!
 //! **The target** is the row's `(scope, key)`, rendered and parsed by one
@@ -57,29 +50,18 @@
 //! the frontend can offer it; a word the table does not know is refused
 //! naming the table version. A **retired** tag parses: a stored row may
 //! cite it forever, and whether a *new* price may name one is the
-//! writer's rule ([`Buyout::check_write`], run at the store's door on
-//! every write and never on a read), not the parse's. `no_price`
+//! writer's rule ([`Buyout::check_write`]), not the parse's. `no_price`
 //! and `skip` carry no amount and no currency; a value that supplies
-//! either is refused (the 0.18 userstore's `[ignore]` rows carried a
-//! non-semantic 4321 `blessed`, which is exactly the shape this refuses).
+//! either is refused.
 //!
 //! [`Buyout`] is an [`IntentValue`], so the store's write door runs the
 //! version gate, this parse and the exact round-trip before the
 //! compare-and-swap; nothing lands that this module would not read back.
 //!
 //! **The write** ([`set_buyout`], [`clear_buyout`]) is a single-row
-//! compare-and-swap through that door, built once for every frontend the
-//! way `put_sync_policy` is: the caller passes the revision it reviewed
-//! (or `None` to create), the frontend decides whether "whatever is
-//! stored" is an acceptable default, and what comes back is a
-//! [`PriceWrite`] — the row written and the row it replaced, raw with
-//! provenance — which is C78's clause until receipts exist: a hand can
-//! undo what the command printed. The one writer's rule C67 leaves
-//! open, that a *new* price never names a retired tag, is the value's
-//! [`Buyout::check_write`], which the store's door runs on every write
-//! and never on a read (so the rule cannot be bypassed through
-//! `Annotations::put`): a stored row citing one
-//! still parses, and no frontend can write past it.
+//! compare-and-swap through that door, built once for every frontend.
+//! What comes back is a [`PriceWrite`] — the row written and the row it
+//! replaced — so a hand can undo what the command printed (C78).
 
 use std::fmt;
 use std::str::FromStr;
@@ -432,8 +414,7 @@ pub enum Buyout {
     /// Listed with no price.
     NoPrice,
     /// `~skip`'s word: leave this out of the shop — the forum analogue of
-    /// the game's "Do not index". Renamed from `ignore` (C67) before any
-    /// row existed.
+    /// the game's "Do not index".
     Skip,
 }
 
@@ -589,26 +570,17 @@ impl IntentValue for Buyout {
     }
 }
 
-/// The outcome of one write, until receipts exist (C78): the row as
-/// written — `None` after a clear — and the row it replaced — `None` on a
-/// create — so what a command printed is enough to undo it by hand. Both
-/// are the store's rows, raw, with their provenance; on success `prior`
-/// is exactly the row the write replaced — the row at the revision the
-/// write named, a live row that moved between the read and the write
-/// conflicting (C35) — and a create, naming none, replaces nothing: its
-/// `prior` is `None` even when a row stood until a racing clear.
-/// `prior.value` may be one this build cannot read (a newer build's,
-/// written past by an explicit revision, or a value not in its canonical
-/// text): a frontend reads it through the store's door check,
-/// `check_value::<Buyout>`, shows the JSON when that fails, and takes
-/// what puts it back from [`PriceWrite::undo`], never by parsing the
-/// prior itself.
+/// The outcome of one write (C78): the row as written, `None` after a
+/// clear, and the row it replaced, `None` on a create, both the store's,
+/// raw, with their provenance. `prior` is exactly the row at the revision
+/// the write named (`replaced`); its value may be one this build cannot
+/// read, so a frontend reads it through the store's `check_value`, shows
+/// the JSON when that fails, and takes what puts it back from
+/// [`PriceWrite::undo`].
 ///
-/// `revision` is the revision now current on the target, the one the next
-/// write over it names: the written row's, or after a clear its
-/// tombstone's, as the delete's own transaction returned it — the
-/// generation the row sequence has reached, which a later conflict names;
-/// the next write after a clear is a create and names none.
+/// `revision` is the one now current on the target, which a later conflict
+/// names: the written row's, or after a clear its tombstone's. The next
+/// write after a clear is a create and names none.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PriceWrite {
     pub target: PriceTarget,
@@ -721,14 +693,12 @@ impl From<AnnotationError> for PriceWriteError {
     }
 }
 
-/// The row a write naming `expected` replaces: none for a create, which
-/// names no revision and replaces nothing — a row read before its put
-/// may be one a racing clear removes before the put lands; for a named
-/// revision, the row read now, which must stand at exactly that revision.
-/// A row at any other is refused here as the store's compare-and-swap
-/// would refuse it, so a write that lands replaced the very row returned:
-/// revisions only grow, and the swap holds the row at it until the put.
-/// The store's one checked read, [`Annotations::at_revision`].
+/// The row a write naming `expected` replaces. A create names no revision
+/// and replaces nothing: a row read before its put may be one a racing
+/// clear removes before the put lands. A named revision is the row read
+/// now, which must stand at exactly it, so a write that lands replaced the
+/// very row returned: revisions only grow, and the swap holds the row at
+/// it until the put.
 fn replaced(
     annotations: &Annotations,
     scope: &str,
@@ -753,27 +723,17 @@ fn replaced(
     }
 }
 
-/// Write one price under compare-and-swap (C35) — the one write path
-/// every frontend's `set` uses: the value goes through the store's typed
-/// door as its canonical text (C66), where the writer's rule runs too
-/// ([`Buyout::check_write`]: a new price never names a retired tag, C67
-/// — the door's, so `Annotations::put` cannot be used to write past it),
-/// and the row it replaced comes back (C78). No daemon, no quote, no job
+/// Write one price under compare-and-swap (C35), through the store's typed
+/// door (C66) and the writer's rule it runs. No daemon, no quote, no job
 /// (C64).
 ///
-/// `expected_revision` is the store's compare-and-swap, verbatim:
 /// `Some(r)` replaces exactly the revision the caller reviewed, and a row
-/// that moved conflicts; the receipt's prior is the row at `r`, read and
-/// checked before the put. `None` creates, its prior none, refused if a
-/// live row exists — a
-/// tombstone of any generation does not count, so a `clear` then `set`
-/// works without the caller knowing it is there, and so a create cannot
-/// tell which clear it follows. A frontend that wants "replace whatever
-/// is stored" reads the current row itself and passes its revision here
-/// — the blind form is a frontend policy, not this function's, the same
-/// rule as [`crate::put_sync_policy`]; what the frontend owes that read
-/// is to refuse a row it cannot parse (a newer build's), since a blind
-/// replacement of one destroys intent this build cannot restore.
+/// that moved conflicts. `None` creates, refused if a live row exists; a
+/// tombstone does not count, so a `clear` then `set` works without the
+/// caller knowing it is there. A frontend that wants "replace whatever is
+/// stored" reads the current row itself and passes its revision, and must
+/// refuse a row it cannot parse: a blind replacement of one destroys
+/// intent this build cannot restore.
 pub fn set_buyout(
     annotations: &mut Annotations,
     target: &PriceTarget,
@@ -799,13 +759,11 @@ pub fn set_buyout(
     })
 }
 
-/// Remove one price row under the same compare-and-swap, returning the
-/// row it removed (C78), the row at `expected_revision`, read and checked
-/// before the delete, and the tombstone's revision the delete returned. `expected_revision` is exact: what the caller
-/// reviewed; the store tombstones the row, so the revision sequence
-/// carries on and a stale writer still conflicts. Whether a target with
-/// no row is a refusal is the frontend's call — the store reports it as a
-/// conflict carrying nothing.
+/// Remove one price row under the same compare-and-swap, returning the row
+/// it removed (C78). The store tombstones the row, so the revision
+/// sequence carries on and a stale writer still conflicts. Whether a
+/// target with no row is a refusal is the frontend's call: the store
+/// reports it as a conflict carrying nothing.
 pub fn clear_buyout(
     annotations: &mut Annotations,
     target: &PriceTarget,

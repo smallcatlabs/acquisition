@@ -25,27 +25,8 @@
 //!   days; it is applied to the tab's and the item's facts as they were
 //!   last fetched, and to PoE1's three realms alike, one site serving them
 //!   (T4). PoE2's site was not read.
-//! - **A stack is told by its class**, which the caller supplies: a
-//!   stack whose every class is [`STACKABLE_CURRENCY`] is on the bulk exchange and
-//!   not the item search (T26); a stack of a class the committed capture
-//!   shows on the item search ([`SHOWN_STACKS`]) is taken as any item from
-//!   there on; any other stack is undecided (Q10). A stack whose class is
-//!   not established ([`Stack::ClassOpen`]), where the rule reaches the
-//!   stack rows, is undecided with one reason whatever the cause, an
-//!   earlier row answering first (a tab that is not public is `none`):
-//!   the class's own reason says why, and what may settle it, and this
-//!   rule says neither.
-//! - **A text is read once, as what it says to the site** ([`Said`]),
-//!   where the facts are made: a ratio in a tab's name is told apart by
-//!   type ([`game_side::tab_name_ratio`]), never by the words of an
-//!   invalid reading, and only where its word reads; and a price is one
-//!   the site acts on only in a word the site reads, a price in a word it
-//!   is recorded not to read ([`SITE_UNREAD_WORDS`]) being a text that
-//!   does not read. No row asks either question itself.
-//! - **Where the listing state does not know whether the index sees a
-//!   stash item's tab** ([`Visibility`]), no listing state covers its
-//!   place: [`Facts::of`] gives no facts, and the caller says so as it
-//!   says it of an item no listing state lists.
+//! - What a stack, a text and a place are to the rule is said at
+//!   [`Stack`], [`Said`] and [`Facts::of`].
 
 /// The realm a fact names, as the listing state types it: re-exported so
 /// a caller fills [`Facts`] without linking the protocol crate.
@@ -264,8 +245,9 @@ pub enum Stack<'a> {
     /// Its stack size could not be read.
     Unread,
     /// A stack whose class is not established, whatever the cause: never
-    /// taken for a class, and the causes never told apart here. The rows
-    /// before the stack rows read it as any stack.
+    /// taken for a class, and the causes never told apart here. A row
+    /// before the stack rows answers it first (a tab that is not public is
+    /// `none`), and the stack rows are undecided with one reason.
     ClassOpen,
     /// A stack of the classes the item is.
     Of(Classes<'a>),
@@ -306,7 +288,8 @@ impl<'a> Facts<'a> {
     /// state read them; with what the caller holds of the item itself.
     /// The place is its [`Visibility`]'s, mapped onto [`Place`]. None
     /// where that is not known, or a folder, or a substash's tab's type is
-    /// not on record: no listing state covers its place (the module doc).
+    /// not on record: no listing state covers its place, and the caller says
+    /// so as it says it of an item no listing state lists.
     pub fn of(
         realm: Realm,
         location: &PriceTarget,

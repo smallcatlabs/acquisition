@@ -15,8 +15,7 @@
 //!
 //! # As built
 //!
-//! - The refusals are anyhow errors in the CLI's words, since they were
-//!   the CLI's first: a frontend reports the message whole (C11). The
+//! - The refusals are anyhow errors: a frontend reports the message whole (C11). The
 //!   ones an agent branches on carry a [`Refused`] — `kind: "conflict"`
 //!   with the row's current `revision` for a write refused for its
 //!   revision, `kind: "not_found"` for a target the facts do not hold —
@@ -25,28 +24,16 @@
 //!   revision, a price that was cleared.
 //! - A cleared row keeps counting: its tombstone holds a revision and the
 //!   next write's continues from it, so a refusal over one names it.
-//! - The place a verb reads with its realm or league not given is the one
-//!   the facts hold the named targets in, so an address an answer printed
-//!   reads back as printed, else the only one the sync policy names, or
-//!   the store holds where it names none ([`crate::place`]). A
-//!   target held nowhere is `not_found`, whatever place settles.
+//! - The place a verb reads with its realm or league not given is
+//!   [`crate::place`]'s to find.
 //! - A tab or substash address carries its realm, and a realm given
 //!   beside it must agree ([`realm_of`]).
 //! - A row on a target the facts do not hold is listed whole by
 //!   [`report`] (`rows.unmatched`, the manual side's shape), since no
 //!   listing carries it (C35); [`show`] stays a subject of the facts and
 //!   refuses such a target saying it has a row and where it is listed.
-//! - A blind write never lands over a row this build cannot read
-//!   ([`Expect::Current`]): the prior would be intent it cannot restore.
-//! - What a set must refuse on is read before the write: [`set`] reads
-//!   whether the facts hold the target and the substash note first, so
-//!   a read that fails there refuses before anything changes. A target
-//!   the facts do not hold is noted, never refused (C64).
-//! - What a container's receipt counts is read after the write, and
-//!   never fails it: a read that cannot answer leaves the receipt whole
-//!   with `counts_unavailable` in place of the counts ([`Uncounted`]),
-//!   its follow-up read the bare `price show`, which finds where the
-//!   facts hold the target when it runs.
+//! - What a set must refuse on is read before the write; what a receipt
+//!   counts is read after it, and never fails it ([`Uncounted`]).
 
 use std::str::FromStr;
 
@@ -113,7 +100,7 @@ pub enum RefusedKind {
     /// (C235, the unnamed place).
     Place(Box<PlaceNeeded>),
     /// A blind write over a row this build cannot read, never replaced
-    /// blind (C151): kind `refused`, as it was before it carried the
+    /// blind (C151): kind `refused`, with the
     /// read-back that names the row.
     Blind(Box<Shown>),
     /// A currency word the table does not hold, or a priced type with
@@ -937,7 +924,8 @@ pub struct SetReceipt {
     pub write: PriceWrite,
     /// Whether the address exists in these facts in any league, removed
     /// included — wider than a status's "name nothing in this league's
-    /// facts" (C146: two extents, two phrases).
+    /// facts" (C146: two extents, two phrases). False is noted, never
+    /// refused (C64).
     pub in_facts: bool,
     /// Whether the facts hold the address live in some league, which a
     /// show of it needs: an item since removed is in the facts and has
@@ -1342,8 +1330,7 @@ pub fn currency_document(word: Option<&str>) -> Result<CurrencyDocument> {
 
 /// One entry of the pricing model as a frontend prints it on demand: a
 /// name and what it says (the MCP's `describe` with names
-/// `["pricing"]`). The words are the ones the MCP's tool texts carried,
-/// cut, beside the functions that make what they describe.
+/// `["pricing"]`), beside the functions that make what they describe.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Described {
     pub name: &'static str,

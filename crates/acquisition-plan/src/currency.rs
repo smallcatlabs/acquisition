@@ -9,35 +9,12 @@
 //!
 //! # As built
 //!
-//! The table is `reference/currency-v1.toml` beside this crate, compiled
-//! into the binary by `include_str!` and parsed once, on first use
-//! ([`table`]); the file's header states the row rules and the evidence
-//! grammar, and is the human-reviewed artifact — this module only reads
-//! it. Parsing is strict (`deny_unknown_fields`) and the loader checks
-//! what a reviewer would: the version stamp is the one this build
-//! expects, every `tag`, `emit` and alias is a single word, every word
-//! resolves to exactly one row across the whole table, every row cites
-//! at least one `game:` evidence entry, and a row with aliases cites
-//! where they came from (`cpp:` or `browser:`). A table that fails is a
-//! build defect surfaced as [`CurrencyTableError`] to every caller (the
-//! crate's no-panic ratchet applies; the `c68_` tests pin the shipped
-//! file), never a partial table.
-//!
-//! [`CurrencyTable::resolve`] is the one lookup: exact, case-sensitive,
-//! over tag, emit and aliases. A retired row still resolves — intent may
-//! cite it forever — and says so through [`Currency::retired`]; what a
-//! consumer does with a retired currency (refuse a new price, render an
-//! old one) is that consumer's rule. Enumeration is [`CurrencyTable::rows`]
-//! in the file's order (the in-game dialog's, then the retired rows),
-//! and every surface that shows a currency cites [`CurrencyTable::version`].
-//!
-//! v1: 39 active rows — the words the in-game price dialog
-//! writes, with the display names the owner read in it — and three
-//! retired (`chisel`, `coin`, `silver`: the C++ table had them, the dialog
-//! no longer offers them). The four C++ tags that differed from the game's
-//! word (`exa`, `chrom`, `jew`, `fuse`) are aliases of `exalted`, `chrome`,
-//! `jewellers`, `fusing`; the owner's shorthand (`alts`, `mirr`, …) joins
-//! them row by row as he checks each by hand — the count is not pinned.
+//! `reference/currency-v1.toml`, whose header states the row rules and the
+//! evidence grammar, is compiled into the binary and parsed once, on first
+//! use ([`table`]). [`CurrencyTable::resolve`] is the one lookup. A retired
+//! row still resolves, since intent may cite it forever; what a consumer
+//! does with one (refuse a new price, render an old one) is its own rule.
+//! Every surface that shows a currency cites [`CurrencyTable::version`].
 
 use std::collections::BTreeMap;
 use std::sync::LazyLock;

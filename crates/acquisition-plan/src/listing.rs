@@ -24,136 +24,76 @@
 //! **One subject per row of the facts.** Every live tab (folders and
 //! substash stubs included), every live character of the league, and
 //! every live item at them gets a [`Listing`]; containers come first in
-//! the snapshot's order, then items. A listing is its [`Subject`] (the
-//! [`PriceTarget`] it would be priced at, plus what a line needs: name,
-//! type line, stack, tab type, the container an item sits in), the two
-//! sides, the relation with a sentence naming both sides, and the
-//! [`Basis`] the facts came from (the fetch that last saw an item; the
-//! listing that last named a tab or character). The report stamps the
-//! parser and reference versions every reading was made under
-//! ([`NOTE_PARSER_VERSION`], [`CURRENCY_TABLE_VERSION`]) and the snapshot's
-//! bases, so a later reading of the same text can be told from a later
-//! fact.
+//! the snapshot's order, then items. The report stamps the parser and
+//! reference versions its readings were made under
+//! ([`NOTE_PARSER_VERSION`], [`CURRENCY_TABLE_VERSION`]) and the
+//! snapshot's bases, so a later reading of the same text can be told from
+//! a later fact.
 //!
 //! **The manual side walks the specificity chain (C70)** and stops at the
 //! first row it meets: an item's own row, then its substash's, then the
 //! tab's, then the folder the tab sits in (a folder is a grouping, but a
 //! row on it covers the tabs it groups the way a policy id does, C37); a
-//! character item's own row, then its character's. A row on a target is
-//! any `buyout` value, `skip` and `no_price` included — coverage is the
-//! row's existence, never its type. The side names the row it took
-//! (`from`, with `inherited` set when that is not the subject's own
-//! target), its revision, when it was written and through what (C65), so
-//! a `set` can cite the revision it read. A row that cannot be read (a
-//! newer value schema, a malformed address) never yields to a less
-//! specific one: the walk stops, `manual` is empty and `manual_problem`
-//! says why — the report's `rows.unreadable` lists every such row once.
-//! Rows whose realm is not the snapshot's are counted `other_realm`; valid
-//! rows naming nothing in these facts (another league's item, a removed
-//! tab) are listed `unmatched` — every nothing says which nothing (C53) —
-//! each whole, in the manual side's shape with `from` the row's own
-//! target, since an orphan is intent to look at (C35) and no listing
-//! carries it; a caller holding the facts moves the first kind to
-//! `other_league`, by address ([`ListingReport::place_other_leagues`]).
+//! character item's own row, then its character's. Coverage is the row's
+//! existence, never its type: `skip` and `no_price` cover as a price does.
+//! A row that cannot be read never yields to a less specific one: the walk
+//! stops, `manual` is empty and `manual_problem` says why. No row is
+//! dropped in silence (C53): the unreadable are listed once under
+//! `rows.unreadable`, another realm's are counted, and a row naming nothing
+//! in these facts is listed whole under `rows.unmatched`, since an orphan
+//! is intent to look at (C35), unless a caller holding the facts places it
+//! in another league ([`ListingReport::place_other_leagues`]).
 //!
 //! **The game side is a statement only where the trade index can see it
-//! (C81, T1).** For a subject in a public tab, [`game_side::read`] reads
-//! the note, then the tab name C80 chooses (a top-level tab or a folder
-//! child its own; a substash its parent's, its own name carried in
-//! `substash_name`; a folder never), and the statement is the first that
-//! reads as a price or `skip`: a note that reads as anything else — free
-//! text, the dialog's empty-amount residue, an unknown word, a ratio the
-//! site would refuse — has no effect and the tab applies (T18; the C++
-//! app substituted the tab for a broken note, and so does the site).
-//! Where there is no tab known public — a non-public tab, a character's
-//! items, a tab no listing was received for, a folder, a substash whose
-//! parent is not on record — the statement is `none` whatever the texts
-//! say. A text that would have read as a price or `skip` is marked
-//! `residue` where the site is known not to see it — a tab known not
-//! public, a character — so a remove-only tab's old price is shown but
-//! never a side; where that is not known it is neither. Both texts ride verbatim with their parser
-//! readings beside the statement. `public` is the listing's
-//! `metadata.public` being exactly `true` (absent from a listing received
-//! means not public); it is `None` where there is no stash to publish,
-//! and where no listing of the tab was received, so not known is never
-//! read as not public (C117). [`Visibility::of`] tells those states apart
-//! from what the report serializes, and every reader matches it. A note
-//! the store could not read — the body carries one that is no string
-//! (`ItemSnapshot::note_unread`) — is a statement of unknown content at
-//! the most specific level there is, so where the game side can speak —
-//! a public tab — or whether it can is not known, the effective price is
-//! `unresolved` whatever the rows and the tab say, as an unreadable row
-//! leaves it (C81); where it cannot — a non-public tab, a character's
-//! items — the note is residue at most whatever it says, and the rows
-//! decide as they would. The game side states nothing from it either way
-//! and says so (`note_unread`).
+//! (C81, T1).** In a public tab the statement is the first that reads as a
+//! price or `skip` of the note and the tab name C80 chooses (a top-level
+//! tab or a folder child its own; a substash its parent's; a folder never).
+//! A note that reads as anything else — free text, the dialog's
+//! empty-amount residue, an unknown word — has no effect and the tab
+//! applies, as the site has it (T18). Where no tab is known public the
+//! statement is `none` whatever the texts say, and a text that would have
+//! spoken is `residue` where the site is known not to see it, so a
+//! remove-only tab's old price is shown but never a side. A tab no listing
+//! was received for is not known, never read as not public (C117;
+//! [`Visibility`]).
 //!
 //! **The relation is over the two sides' presence and content.** `none`:
-//! no row applies and the game states nothing, or, where a text would
-//! speak and whether its tab is public is not known, that whether the
-//! game states its text is not known. `manual_only` and
-//! `game_only`: one side speaks. `agree`: both do and say the same thing —
-//! the same price under the same prefix, or `skip` beside `~skip`.
-//! `conflict`: both speak and differ. A row the walk could not read is
-//! named in the sentence where "no row applies" would otherwise stand.
-//! The relation describes; the effective price decides — and `list`'s
-//! default selection is every relation but `none` plus every unresolved
-//! item, so an unreadable row is never hidden by the relation word.
+//! no row applies and the game states nothing, or whether it states its
+//! text is not known. `manual_only` and `game_only`: one side speaks.
+//! `agree`: both do and say the same thing — the same price under the same
+//! prefix, or `skip` beside `~skip`. `conflict`: both speak and differ. The
+//! relation describes; the effective price decides — and `list`'s default
+//! selection is every relation but `none` plus every unresolved item, so an
+//! unreadable row is never hidden by the relation word.
 //!
 //! **The effective price (C81)** is the more specific of the two
 //! statements, the game's on a tie. A statement's level is its position
-//! on the subject's chain: the manual side's is the row's target (an
-//! item's own row is level 0, its substash's 1, its tab's 2, its folder's
-//! 3; a character item's character is 1); the game's is 0 for a note and
-//! the C80 tab's position for a tab name. So an item row beats a game tab
-//! price, a substash row beats its parent's game name, a game note beats
-//! an item row, a game tab price beats a tab row or a folder row.
-//! [`Effective`] names the winner, its side, the target it came from and
-//! why. A row the walk stopped at because it cannot be read is a
-//! statement of unknown content: when it sits at a level that could beat
-//! the game's (or there is no game statement) the effective price is
-//! `unresolved`, naming the row — never the game's by default, since that
-//! is the fall-through C++ had; when the game's statement is at least as
-//! specific, the game decides as it would against any row there.
+//! on the subject's chain: the manual side's is its row's target, the
+//! game's the item for a note and the C80 tab for a tab name. So an item
+//! row beats a game tab price, a substash row beats its parent's game name,
+//! a game note beats an item row, and a game tab price beats a tab row or
+//! a folder row. A row that cannot be read is a statement of unknown
+//! content: at a level that could beat the game's it leaves the price
+//! `unresolved`, naming the row, never the game's by default; where the
+//! game's is at least as specific, the game decides.
 //!
 //! **A text the game may state is no default either way.** The game's
 //! candidate is the statement it would make were the tab public: a note
-//! that speaks or cannot be read, at the item's level, or else a tab name
-//! that speaks, at its tab's (C80). It is certain only where the tab is
-//! public and the note was read; the level comparison runs on it as on a
-//! statement, the game's on a tie, and an uncertain candidate that wins
-//! leaves the price `unresolved`, `from` naming where it sits — a tab no
-//! listing says is public or not is never taken for one that is not, nor
-//! for one that is. A more specific readable row still decides, and a
-//! more specific unreadable one leaves the price unresolved by itself.
-//! Which uncertainty decided is [`Obstacle::of`], a function of what the
-//! report already says: the row (`manual_problem`), the note of a public
-//! tab, or the tab's visibility, whose words name its cause and the
-//! refresh of the stash list that may settle it — where the list names
-//! the tab — and add, where the note is
-//! also unread, that a public tab would not make it readable. What a page
-//! does with the winner — omit an item whose game price wins — is the
-//! render's (C74).
+//! that speaks or cannot be read (`note_unread`), or else a tab name that
+//! speaks. It is certain only where the tab is public and the note was
+//! read; the level comparison runs on it as on a statement, and an
+//! uncertain candidate that wins leaves the price `unresolved`, `from`
+//! naming where it sits. A tab no listing says is public or not is thus
+//! never taken for either. Where the game cannot speak at all — a
+//! non-public tab, a character — an unread note is residue at most, and
+//! the rows decide. Which uncertainty decided is [`Obstacle::of`].
 //!
 //! **League unknown.** The store carries a character the listing gave no
 //! league under every league of its realm (the planner's rule, so every
-//! plan can report it as outside coverage); the pricing snapshot inherits
-//! that read. Here such a character and its items are flagged
-//! `league_unknown` and counted, in every league's report: the report is
-//! not evidence they belong to its league, and a render blocks them by
-//! name rather than placing them on a page. None of the owner's
-//! characters is one; the flag exists for the store's rule,
-//! not for a case in hand.
-//!
-//! **Two item sets per container, and the views.** Every listing carries
-//! its manual chain, so a container has two sets: the items physically in
-//! it ([`ListingReport::items_in`]) and the items a row on it would cover
-//! ([`ListingReport::items_covered_by`]) — the same for an ordinary tab,
-//! different for a folder (nothing here, its tabs' items covered) and for
-//! a map or unique tab (its own items here, its substashes' covered too).
-//! [`ListView`] and [`ShowView`] are `list`'s and `show`'s JSON contracts
-//! and everything their text is a function of (C53): the header, the
-//! selection, the containers the selected items sit in, both item sets.
+//! plan can report it as outside coverage). Here such a character and its
+//! items are flagged `league_unknown` and counted, in every league's
+//! report: the report is not evidence they belong to its league, and a
+//! render blocks them by name rather than placing them on a page.
 
 use std::collections::{BTreeMap, HashMap};
 use std::fmt;
@@ -179,19 +119,8 @@ use crate::price::{Buyout, Price, PriceTarget};
 /// would read. The shape is pinned by
 /// `reference/listing-report-schema-3.json`
 /// (`the_report_json_matches_the_committed_fixture`); a change that fails
-/// it is either additive (regenerate the fixture) or a bump. Version 3:
-/// the counts `by_game_statement` and `game_priced`; `rows.unmatched`
-/// lists each row whole (the manual side's shape); beside an epoch a
-/// view's text says as an age, its words under the epoch's name and
-/// `_age` (C53's ages); the report's `facts`, its non-folder containers'
-/// fetches and lists, where `list` and `show` carry the header alone
-/// (C162); and every age every view says, made where the view is (C163;
-/// [`ListingReport::aged`], [`ListView::aged`], [`ShowView::aged`]) — the
-/// header's snapshot and its two listings (the flattened header's
-/// `taken_at_age`, `stash_listing_fetched_at_age`,
-/// `character_listing_fetched_at_age`), each listing's
-/// `manual.updated_at_age` and `basis.at_age`, the unmatched rows'
-/// `updated_at_age`; [`resolve`] makes the report unaged.
+/// it is either additive (regenerate the fixture) or a bump. [`resolve`]
+/// makes the report without its ages.
 pub const LISTING_SCHEMA: u32 = 3;
 
 /// What a listing is about, and what a line about it needs.
@@ -379,16 +308,10 @@ impl NotKnown {
 
 impl Visibility {
     /// The visibility of `place` from its `game` side and, where the
-    /// subject is a tab, its `tab_type`: a character's is
-    /// [`Visibility::NoStash`]; an item's own target given as a place is
-    /// not held, whatever its side says; a folder's is
-    /// [`Visibility::Folder`]; where a tab name was read, its listing's
-    /// flag, or not known without one; where none was, not known, the
-    /// parent missing at a substash and the tab not held elsewhere. An
-    /// item's subject carries no tab type, so for an item a folder is not
-    /// told from a tab the frame does not hold; neither is a place a live
-    /// item has, the planner never fetching a folder and a snapshot's
-    /// items sitting at its tabs ([`Frame::container`]).
+    /// subject is a tab, its `tab_type`. An item's subject carries no tab
+    /// type, so for an item a folder is not told from a tab the frame does
+    /// not hold; neither is a place a live item has, the planner never
+    /// fetching a folder.
     pub fn of(place: &PriceTarget, game: &GameSide, tab_type: Option<&str>) -> Visibility {
         let folder = tab_type.is_some_and(acquisition_store::is_folder_type);
         match (place, folder, &game.tab_name, game.public) {
@@ -724,7 +647,6 @@ pub struct Counts {
     /// raw reading is `invalid_notes` and `residue`. `unresolved`, present
     /// only where it counts an item, is a note or tab name that speaks in
     /// a tab no listing says is public or not; plain text there is `none`.
-    /// Additive.
     pub by_game_statement: BTreeMap<String, usize>,
     /// Items whose note starts like a price (`~price`, `~b/o`, `~skip`)
     /// and does not read as one: no effect, a hand row or its tab's name
@@ -733,9 +655,7 @@ pub struct Counts {
     /// Tabs (folders and substashes excluded) whose own name starts like
     /// a price and does not read as one, public or not: no price comes
     /// of such a name, an item's note or a hand row applies, where either
-    /// does (`~b/o 5000/2 chaos`, a ratio in a tab name, was counted
-    /// nowhere).
-    /// Additive.
+    /// does.
     #[serde(default)]
     pub invalid_tab_names: usize,
     /// The items whose tab name (their own tab's, or a substash's
@@ -975,7 +895,7 @@ pub enum GameText {
     InvalidTabName,
     /// The game side's `~skip` statement in a public tab:
     /// `Counts::by_game_statement`'s `skip`, `game.reading` skip on the
-    /// item (without it the status counted them and offered no route).
+    /// item.
     Skip,
 }
 
@@ -1687,11 +1607,9 @@ fn manual_side(chain: &[PriceTarget], rows: &Rows) -> (Option<ManualSide>, Optio
 }
 
 /// The relation and its sentence (module doc, "The relation"). A row the
-/// walk could not read is named in the sentence: "no row applies" would
-/// be false, and the effective price says what the row could do. Where
-/// the game would state a text if its tab were public and whether it is
-/// is not known (`unknown`), the sentence says so where it would say the
-/// game states nothing.
+/// walk could not read is named: "no row applies" would be false. Where
+/// whether the game states its text is not known (`unknown`), the sentence
+/// says that, never that the game states nothing.
 fn relate(
     manual: Option<&Buyout>,
     unreadable: Option<&Unreadable>,
@@ -1727,12 +1645,8 @@ fn relate(
     }
 }
 
-/// The effective price (C81): the more specific statement, the game's on
-/// a tie, each statement's level being its target's position on the
-/// chain. The game's is its candidate ([`candidate`]) where its place's
-/// `visibility` lets the game speak or leaves it not known; a candidate
-/// that is not a statement — its tab's visibility not known, or its note
-/// unread — leaves the price unresolved where it would win.
+/// The effective price (C81; the module doc, "The effective price" and "A
+/// text the game may state is no default either way").
 fn effective(
     chain: &[PriceTarget],
     manual: Option<&ManualSide>,
