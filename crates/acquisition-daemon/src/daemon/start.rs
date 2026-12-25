@@ -612,16 +612,20 @@ async fn run_with_log(
         clock,
         news.clone(),
     );
-    let daemon = Daemon::builder(provider, credential_store, news)
-        .rails(rails)
-        .ladder(ladder)
-        .jobs_db(jobs_db)
-        .restore_landed(false)
-        .login_within(login_within_from_env())
-        .artifact(artifact)
-        .world(world.name(), bound, dir.clone())
-        .log_path(Some(log_path.clone()))
-        .build();
+    let daemon = Builder {
+        rails: Some(rails),
+        ladder: Some(ladder),
+        jobs_db: Some(jobs_db),
+        restore_landed: false,
+        login_within: login_within_from_env(),
+        artifact: Some(artifact),
+        world: Some(world.name()),
+        socket_path: Some(bound),
+        store_dir: Some(dir.clone()),
+        log_path: Some(log_path.clone()),
+        ..Daemon::builder(provider, credential_store, news)
+    }
+    .build();
     // C133: the exit's at-once end, then the signals: a signal from here
     // on runs the exit, before restore or any lock is taken.
     let _ = daemon.exit.end.set(end_at_once(&daemon, signal_log));

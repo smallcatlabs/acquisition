@@ -866,38 +866,36 @@ impl DoorBuilder {
         } else {
             Provider::mock(base)
         };
-        let mut builder = Daemon::builder(provider, self.credentials, news.clone())
-            .transport(transport)
-            .rails(rails)
-            .sessions(self.sessions)
-            .restore_landed(self.restore_landed)
-            .log_path(log_path.to_str().map(str::to_string));
-        if let Some(jobs_db) = self.jobs_db {
-            builder = builder.jobs_db(jobs_db);
-        }
-        let mut on_file = Vec::new();
-        if let Some(path) = self.closures {
-            let ladder = crate::ladder::Ladder::open(Some(path), self.clock.clone(), news);
-            on_file = ladder.closures();
-            builder = builder.ladder(ladder);
-        }
-        if let Some(within) = self.login_within {
-            builder = builder.login_within(within);
-        }
+        let ladder = self
+            .closures
+            .map(|path| crate::ladder::Ladder::open(Some(path), self.clock.clone(), news.clone()));
+        let on_file = ladder
+            .as_ref()
+            .map(|ladder| ladder.closures())
+            .unwrap_or_default();
+        let mut builder = Builder {
+            transport: Some(transport),
+            rails: Some(rails),
+            ladder,
+            jobs_db: self.jobs_db,
+            sessions: self.sessions,
+            restore_landed: self.restore_landed,
+            login_within: self.login_within.unwrap_or(LOGIN_WITHIN),
+            store_dir: self.store_dir,
+            log_path: log_path.to_str().map(str::to_string),
+            exit: self.exit_bound.map_or_else(Exit::default, Exit::with_bound),
+            ..Daemon::builder(provider, self.credentials, news)
+        };
         let mut endpoint = None;
         if let Some((world, store_dir)) = self.world {
             let (socket, folder) = door_endpoint(&store_dir);
             let (listener, bound) = Listener::bind(&socket)
                 .await
                 .expect("the door binds its world's endpoint");
-            builder = builder.world(world, bound, store_dir);
+            builder.world = Some(world);
+            builder.socket_path = Some(bound);
+            builder.store_dir.get_or_insert(store_dir);
             endpoint = Some((listener, folder));
-        }
-        if let Some(store_dir) = self.store_dir {
-            builder = builder.store_dir(store_dir);
-        }
-        if let Some(bound) = self.exit_bound {
-            builder = builder.exit(Exit::with_bound(bound));
         }
         let daemon = builder.build();
         if let Some(retention) = self.restore_jobs {

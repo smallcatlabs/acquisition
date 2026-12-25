@@ -1180,13 +1180,14 @@ pub struct Daemon {
 /// clock and a credential store"): `run` and the test harnesses build
 /// through it, so the struct's literal exists here alone. What every
 /// daemon shares (the locks, the counters, the channels) is made here;
-/// what a caller varies is an option, its default the in-process
+/// what a caller varies is a field it sets over [`Daemon::builder`]'s
+/// defaults by struct update, each default the in-process
 /// harness's: the rails off on the news' clock, a ladder that keeps its
 /// closures in memory (C216), each saying its news in the daemon's, an
 /// in-memory queue, no
 /// session, the restore landed, no world, the login's browser wait of
 /// [`LOGIN_WITHIN`]; the exit is C133's, its bound and grace the
-/// constants' unless a test passes its own ([`Builder::exit`]). The choke point
+/// constants' unless a test sets its own. The choke point
 /// is built from the clock, the rails, the ladder and the provider's base, and
 /// learns what the real one knows about routes. The exit's at-once end
 /// holds the daemon itself, so `run` installs it on the built daemon.
@@ -1199,13 +1200,18 @@ struct Builder {
     ladder: Option<Arc<crate::ladder::Ladder>>,
     jobs_db: Option<JobDb>,
     sessions: Sessions,
+    /// C148: `run` starts it unlanded and begins the restore.
     restore_landed: bool,
     login_within: Duration,
+    /// What `hello` reports of the executable (C84).
     artifact: Option<Artifact>,
+    /// The world served (C83): set with its socket and its store
+    /// directory, which a test may set alone.
     world: Option<String>,
     log_path: Option<String>,
     socket_path: Option<BoundSocket>,
     store_dir: Option<PathBuf>,
+    /// How many events a subscriber may fall behind (C85).
     events_capacity: usize,
     exit: Exit,
     /// C161: the transport the choke point carries its sends through, for
@@ -1216,8 +1222,9 @@ struct Builder {
 }
 
 impl Daemon {
-    /// A [`Builder`] over what every daemon is built from: its provider,
-    /// its credential store and its news, whose clock is the daemon's.
+    /// A [`Builder`] of defaults over what every daemon is built from:
+    /// its provider, its credential store and its news, whose clock is
+    /// the daemon's.
     fn builder(
         provider: Provider,
         credential_store: Arc<dyn CredentialStore>,
@@ -1247,101 +1254,6 @@ impl Daemon {
 }
 
 impl Builder {
-    /// The rails the choke point consults (C25); off by default. They
-    /// say their news in the daemon's.
-    fn rails(mut self, rails: Arc<Rails>) -> Builder {
-        self.rails = Some(rails);
-        self
-    }
-
-    /// The closures (C216, C217): `run` opens them over
-    /// the world's file; in memory by default. They say their news in the
-    /// daemon's.
-    fn ladder(mut self, ladder: Arc<crate::ladder::Ladder>) -> Builder {
-        self.ladder = Some(ladder);
-        self
-    }
-
-    /// The persisted queue (C6); in memory by default.
-    fn jobs_db(mut self, jobs_db: JobDb) -> Builder {
-        self.jobs_db = Some(jobs_db);
-        self
-    }
-
-    /// The sessions the daemon starts with; none by default.
-    #[cfg_attr(not(test), allow(dead_code))] // `run` restores its own
-    fn sessions(mut self, sessions: Sessions) -> Builder {
-        self.sessions = sessions;
-        self
-    }
-
-    /// C148: whether the start's restore has landed; `run` starts it
-    /// unlanded and begins the restore.
-    fn restore_landed(mut self, landed: bool) -> Builder {
-        self.restore_landed = landed;
-        self
-    }
-
-    /// The login's browser wait (C137, `ACQ_LOGIN_WITHIN`).
-    fn login_within(mut self, within: Duration) -> Builder {
-        self.login_within = within;
-        self
-    }
-
-    /// What `hello` reports of the executable (C84).
-    fn artifact(mut self, artifact: Artifact) -> Builder {
-        self.artifact = Some(artifact);
-        self
-    }
-
-    /// The world served (C83), its socket and its store directory.
-    fn world(mut self, world: String, socket_path: BoundSocket, store_dir: PathBuf) -> Builder {
-        self.world = Some(world);
-        self.socket_path = Some(socket_path);
-        self.store_dir = Some(store_dir);
-        self
-    }
-
-    /// The store directory alone, without a world: what the profile's
-    /// facts and the account index are written under. `world` sets it
-    /// with the rest; nothing else differs.
-    #[cfg_attr(not(test), allow(dead_code))] // `run` serves a world
-    fn store_dir(mut self, store_dir: PathBuf) -> Builder {
-        self.store_dir = Some(store_dir);
-        self
-    }
-
-    /// The log's path, as `daemon_status` reports it.
-    fn log_path(mut self, log_path: Option<String>) -> Builder {
-        self.log_path = log_path;
-        self
-    }
-
-    /// How many events a subscriber may fall behind (C85).
-    #[cfg_attr(not(test), allow(dead_code))] // `run` keeps the default
-    fn events_capacity(mut self, capacity: usize) -> Builder {
-        self.events_capacity = capacity;
-        self
-    }
-
-    /// C133: the exit, its bound and grace; the constants' by default.
-    /// A test that varies the bound passes [`Exit::with_bound`] here,
-    /// before any cause can arm it.
-    #[cfg_attr(not(test), allow(dead_code))] // `run` keeps the default
-    fn exit(mut self, exit: Exit) -> Builder {
-        self.exit = exit;
-        self
-    }
-
-    /// C161: the choke point's transport, for a test (the door's
-    /// fixtures and the component constructors'); the production one by
-    /// default.
-    #[cfg(test)]
-    fn transport(mut self, transport: Box<dyn crate::ratelimit::Transport>) -> Builder {
-        self.transport = Some(transport);
-        self
-    }
-
     /// The daemon.
     fn build(self) -> Arc<Daemon> {
         let clock = self.news.clock().clone();

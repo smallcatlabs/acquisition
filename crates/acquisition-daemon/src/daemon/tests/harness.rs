@@ -556,15 +556,17 @@ pub(super) fn test_daemon_over_store(
     store_dir: PathBuf,
 ) -> (Arc<Daemon>, TestPath) {
     let log_path = test_log_path();
-    let daemon = test_builder(
-        Provider::mock(BASE),
-        refused(),
-        clock,
-        RailsConfig::default(),
-        &log_path,
-        sessions,
-    )
-    .store_dir(store_dir)
+    let daemon = Builder {
+        store_dir: Some(store_dir),
+        ..test_builder(
+            Provider::mock(BASE),
+            refused(),
+            clock,
+            RailsConfig::default(),
+            &log_path,
+            sessions,
+        )
+    }
     .build();
     (daemon, log_path)
 }
@@ -594,11 +596,13 @@ fn test_builder(
         news.clone(),
     ));
     let credentials: Arc<dyn CredentialStore> = Arc::new(RecordingCredentialStore::default());
-    Daemon::builder(provider, credentials, news)
-        .transport(Box::new(transport))
-        .rails(rails)
-        .sessions(sessions)
-        .log_path(log_path.to_str().map(str::to_string))
+    Builder {
+        transport: Some(Box::new(transport)),
+        rails: Some(rails),
+        sessions,
+        log_path: log_path.to_str().map(str::to_string),
+        ..Daemon::builder(provider, credentials, news)
+    }
 }
 
 pub(super) fn read_journal(path: &std::path::Path) -> Vec<Value> {

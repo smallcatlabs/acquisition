@@ -72,14 +72,13 @@ fn login_daemon() -> (
         .write(true)
         .open(&log_path)
         .unwrap();
-    let daemon = Daemon::builder(
-        Provider::mock(BASE),
-        credentials.clone(),
-        News::new(log, Arc::new(ParkingClock::new())),
-    )
-    .transport(Box::new(refused()))
-    .store_dir(store_dir.to_path_buf())
-    .log_path(log_path.to_str().map(str::to_string))
+    let news = News::new(log, Arc::new(ParkingClock::new()));
+    let daemon = Builder {
+        transport: Some(Box::new(refused())),
+        store_dir: Some(store_dir.to_path_buf()),
+        log_path: log_path.to_str().map(str::to_string),
+        ..Daemon::builder(Provider::mock(BASE), credentials.clone(), news)
+    }
     .build();
     (daemon, credentials, store_dir, log_path)
 }

@@ -159,12 +159,13 @@ fn session_daemon_on(
         news.clone(),
     ));
     let credentials = Arc::new(RecordingCredentialStore::default());
-    let mut builder = Daemon::builder(Provider::mock(base), credentials.clone(), news)
-        .transport(Box::new(transport))
-        .rails(rails)
-        .log_path(log_path.to_str().map(str::to_string))
-        .events_capacity(16)
-        .sessions(Sessions::with(AuthSession {
+    let daemon = Builder {
+        transport: Some(Box::new(transport)),
+        rails: Some(rails),
+        log_path: log_path.to_str().map(str::to_string),
+        store_dir: store_dir.map(std::path::Path::to_path_buf),
+        events_capacity: 16,
+        sessions: Sessions::with(AuthSession {
             access_token: Some("at-expired".into()),
             access_expires_at: Some(expired),
             refresh_token: Some("rt-old".into()),
@@ -177,11 +178,11 @@ fn session_daemon_on(
             },
             next_refresh_flight: 1,
             ..AuthSession::of(OLD_ID)
-        }));
-    if let Some(store_dir) = store_dir {
-        builder = builder.store_dir(store_dir.to_path_buf());
+        }),
+        ..Daemon::builder(Provider::mock(base), credentials.clone(), news)
     }
-    (builder.build(), credentials, log_path)
+    .build();
+    (daemon, credentials, log_path)
 }
 
 /// The scenarios' one session: `test-user`, its access token expired at
