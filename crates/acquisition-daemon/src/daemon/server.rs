@@ -396,33 +396,29 @@ impl Daemon {
                 },
             },
             Request::AuthStatus {} => self.auth_status(),
-            Request::AuthCheck { account } => {
-                match self
-                    .restored()
-                    .await
-                    .and_then(|daemon| daemon.live_account(account.as_deref()))
-                {
-                    Err(refusal) => self.judged(refusal).await.into(),
-                    // The id the check verifies is fixed before its
-                    // round trip (the one named, else the sole
-                    // session's), and the answer is headed by that id
-                    // or is a refusal.
-                    Ok(account) => {
-                        let verified = async {
-                            let id = self.checked_account(account)?;
-                            self.valid_access_token(Some(&id), true, None).await?;
-                            self.auth_status_of(&id)
-                        };
-                        match verified.await {
-                            Ok(status) => status,
-                            Err(refusal) => {
+            Request::AuthCheck { account } => match self.restored().await {
+                Err(refusal) => refusal.into(),
+                Ok(daemon) => {
+                    // The id the check verifies is fixed before its round
+                    // trip (the one named, else the sole session's), and
+                    // the answer is headed by that id or is a refusal.
+                    let verified = async {
+                        let id = daemon.live_account(account.as_deref())?;
+                        daemon.valid_access_token(Some(&id), true, None).await?;
+                        daemon.auth_status_of(&id)
+                    };
+                    match verified.await {
+                        Ok(status) => status,
+                        Err(refusal) => {
+                            // an id no session has fails no check
+                            if refusal.unmatched.is_none() {
                                 self.note_error(&format!("auth check failed: {refusal}"));
-                                refusal.into()
                             }
+                            self.judged(refusal).await.into()
                         }
                     }
                 }
-            }
+            },
             // A live session (its account named by id, or the sole one)
             // logs out; a known but not live account only loses its
             // keyring entries. C144:

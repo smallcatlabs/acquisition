@@ -639,7 +639,8 @@ async fn abandoned_refresh_owner_completes_all_waiters_and_allows_retry() {
                 .unwrap_err(),
         );
     }
-    assert_eq!(waiter_errors, vec![REFRESH_OWNER_ABANDONED; 3]);
+    let said: Vec<_> = waiter_errors.iter().map(|e| e.message.as_str()).collect();
+    assert_eq!(said, vec![REFRESH_OWNER_ABANDONED; 3]);
     assert!(waiter_errors.iter().all(|e| e.kind == ErrorKind::Internal));
     {
         let s = daemon.shared.lock().unwrap();
@@ -954,7 +955,7 @@ async fn reauthentication_during_refresh_keeps_new_session_and_rejects_old_compl
     release.send(()).unwrap();
 
     assert_eq!(
-        refresh.await.unwrap().unwrap_err(),
+        refresh.await.unwrap().unwrap_err().message,
         SESSION_CHANGED_DURING_REFRESH
     );
     assert_eq!(
@@ -1097,7 +1098,7 @@ fn submit_resolves_the_account_against_the_live_session() {
 
 /// An `auth check`'s answer is headed by the account it verified, or is
 /// a refusal: the id is fixed before the check's round trip
-/// (`checked_account`), and an id whose session a logout took while the
+/// (`live_account`), and an id whose session a logout took while the
 /// check was in flight is `not_logged_in`, never answered under another
 /// live account's name. A component test: the two functions the check's
 /// arm calls on either side of its refresh.
@@ -1105,7 +1106,7 @@ fn submit_resolves_the_account_against_the_live_session() {
 fn a_check_is_headed_by_the_account_it_verified_and_never_by_another() {
     let (daemon, _, log_path) = session_daemon(BASE, refused(), None, true);
     // the sole session is what a check naming no account verifies
-    assert_eq!(daemon.checked_account(None), Ok(OLD_ID.to_string()));
+    assert_eq!(daemon.live_account(None), Ok(OLD_ID.to_string()));
     // a later login beside it: the headline is now the other account's
     daemon.shared.lock().unwrap().auth.replace(AuthSession {
         username: Some("Other#1".into()),
@@ -1123,12 +1124,9 @@ fn a_check_is_headed_by_the_account_it_verified_and_never_by_another() {
         head(daemon.auth_status_of(OLD_ID).unwrap()),
         (Some("old-user".into()), Some(OLD_ID.into()))
     );
-    let err = daemon.checked_account(None).unwrap_err();
+    let err = daemon.live_account(None).unwrap_err();
     assert_eq!(err.kind, ErrorKind::AmbiguousAccount, "{err}");
-    assert_eq!(
-        daemon.checked_account(Some(OLD_ID.into())),
-        Ok(OLD_ID.to_string())
-    );
+    assert_eq!(daemon.live_account(Some(OLD_ID)), Ok(OLD_ID.to_string()));
     // the checked account's session goes while its check is in flight
     daemon.shared.lock().unwrap().auth.by_id.remove(OLD_ID);
     let err = daemon.auth_status_of(OLD_ID).unwrap_err();

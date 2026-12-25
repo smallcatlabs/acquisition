@@ -27,7 +27,7 @@ impl Daemon {
         // job the quote projects keys exactly what the same submit would key (an
         // omitted selector still runs accountless kinds accountless).
         let account = match account {
-            Some(_) => self.live_account(account)?,
+            Some(_) => Some(self.live_account(account)?),
             None => {
                 let s = self.shared.lock().unwrap();
                 if !s.auth.by_id.is_empty() {

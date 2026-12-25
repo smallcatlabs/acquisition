@@ -464,10 +464,12 @@ impl Daemon {
         let credentials = self.hold_credentials();
         let live = {
             let mut s = self.shared.lock().unwrap();
-            let live = s
-                .auth
-                .get(account)
-                .map(|session| (session.key(), session.username.clone().unwrap_or_default()));
+            let live = s.auth.get(account).map(|session| {
+                (
+                    session.uuid.clone(),
+                    session.username.clone().unwrap_or_default(),
+                )
+            });
             if let Ok((key, _)) = &live {
                 s.auth.drop_session(key);
             }

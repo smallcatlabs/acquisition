@@ -679,7 +679,7 @@ impl Daemon {
         self.restore.send_replace(false);
         // C158: the keyring word is `restoring`.
         self.auth_changed.notify_one();
-        let _restoring = self.start_landing(move |daemon| daemon.land_restore(disabled));
+        let _restoring = self.spawn_landing(move |daemon| daemon.land_restore(disabled));
     }
 
     /// [`Self::begin_restore`]'s landing. It publishes the sessions, the

@@ -85,9 +85,6 @@ impl Drop for RefreshOwnerGuard<'_> {
         let Some(result) = self.result.take() else {
             return;
         };
-        if result.borrow().is_some() {
-            return;
-        }
         {
             let mut s = self.daemon.shared.lock().unwrap();
             if let Some(session) = s.auth.find_mut(&self.account) {
@@ -413,7 +410,7 @@ impl Daemon {
             let mut s = self.shared.lock().unwrap();
             let wall = self.choke.wall();
             let session = s.auth.get_mut(account)?;
-            let key = session.key();
+            let key = session.uuid.clone();
             let username = session.username.clone().unwrap_or_default();
             if !force_refresh && let Some(token) = live_token(session, wall) {
                 return Ok((token.clone(), username));

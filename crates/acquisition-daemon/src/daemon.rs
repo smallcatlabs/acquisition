@@ -448,12 +448,6 @@ impl std::fmt::Display for Refusal {
     }
 }
 
-impl PartialEq<&str> for Refusal {
-    fn eq(&self, other: &&str) -> bool {
-        self.message == *other
-    }
-}
-
 impl From<Refusal> for Response {
     fn from(r: Refusal) -> Response {
         Response::Error {
@@ -652,16 +646,8 @@ impl Sessions {
     }
 
     fn get_mut(&mut self, account: Option<&str>) -> Result<&mut AuthSession, Refusal> {
-        match account {
-            Some(id) => match self.by_id.contains_key(id) {
-                true => Ok(self.by_id.get_mut(id).expect("just found")),
-                false => Err(no_session(id)),
-            },
-            None => {
-                self.get(None)?;
-                Ok(self.by_id.values_mut().next().expect("one"))
-            }
-        }
+        let id = self.get(account)?.uuid.clone();
+        Ok(self.by_id.get_mut(&id).expect("just found"))
     }
 
     /// The live sessions' usernames, sorted: how a refusal and the log
@@ -681,7 +667,7 @@ impl Sessions {
     /// it lands stale. C201: an id nothing bound to a facts file yet takes
     /// what the session's username gives.
     fn replace(&mut self, mut session: AuthSession) -> &mut AuthSession {
-        let key = session.key();
+        let key = session.uuid.clone();
         if let Some(old) = self.by_id.remove(&key) {
             session.generations = AuthGenerations {
                 session: old.generations.session.wrapping_add(1),
@@ -752,11 +738,6 @@ impl AuthSession {
             refresh_flight: None,
             next_refresh_flight: 0,
         }
-    }
-
-    /// The session's key in [`Sessions`]: its account's id.
-    fn key(&self) -> String {
-        self.uuid.clone()
     }
 
     /// C135: the keyring entry for the tokens this session holds, the
@@ -866,10 +847,8 @@ impl Shared {
         Some(info)
     }
 
-    /// Every job, by id, each with its eta. The queue is ordered and each
-    /// route simulated once per call, never once per job: a per-job
-    /// snapshot walked the whole queue for every waiting job, all under
-    /// `shared`, and 3,408 jobs held the dispatcher for a second.
+    /// Every job, by id, each with its eta. One simulation per route per
+    /// call, never per job: this runs under `shared`.
     fn list(&self, daemon: &Daemon) -> Vec<JobInfo> {
         let etas = self.waiting_etas(daemon, None);
         let mut jobs: Vec<JobInfo> = self
@@ -877,11 +856,7 @@ impl Shared {
             .values()
             .map(|e| {
                 let mut info = e.info().clone();
-                info.eta_seconds = if info.state == JobState::Waiting {
-                    etas.get(&info.id).copied()
-                } else {
-                    None
-                };
+                info.eta_seconds = etas.get(&info.id).copied();
                 info
             })
             .collect();
@@ -1354,25 +1329,14 @@ impl Daemon {
 
     /// C148: run a landing (a refresh's, a login's, a logout's or
     /// forget's, a rejected token's clear, the profile job's uuid write;
-    /// the start's restore through [`Self::start_landing`]) on a blocking
-    /// thread, counted in `landings` from before it is spawned until it
-    /// returns, its `credentials` released by then, so the idle verdict
-    /// and the exit's drain wait for every keyring and index write in
-    /// flight whichever path made it.
-    /// A landing spawned from a job's task runs under that job's mark
-    /// ([`RUNNING_JOB`]), so a panic in it names the job (C134).
-    async fn spawn_landing<T: Send + 'static>(
-        self: &Arc<Self>,
-        landing: impl FnOnce(&Daemon) -> T + Send + 'static,
-    ) -> Result<T, tokio::task::JoinError> {
-        self.start_landing(landing).await
-    }
-
-    /// [`Self::spawn_landing`]'s first half, which returns at once: the
-    /// landing is counted in `landings` before this returns, so a caller
-    /// that does not await it (the start's restore) is still seen by the
-    /// idle verdict and the exit's drain from that moment.
-    fn start_landing<T: Send + 'static>(
+    /// the start's restore) on a blocking thread, counted in `landings`
+    /// from before this returns until the landing does, its `credentials`
+    /// released by then, so the idle verdict and the exit's drain wait for
+    /// every keyring and index write in flight, whether or not its caller
+    /// awaits it. A landing spawned from a job's task runs under that
+    /// job's mark ([`RUNNING_JOB`]), so a panic in it names the job
+    /// (C134).
+    fn spawn_landing<T: Send + 'static>(
         self: &Arc<Self>,
         landing: impl FnOnce(&Daemon) -> T + Send + 'static,
     ) -> tokio::task::JoinHandle<T> {
@@ -1513,130 +1477,84 @@ impl Daemon {
     }
 
     /// C210 — the account a job runs as, from the `account` a request
-    /// names: the id of a live session, compared whole, or, absent, the
-    /// sole session's; anything else is refused at submit, before a job
-    /// exists. No name is matched: a string that is no live session's id
-    /// is judged against the account index ([`Self::judged`]).
+    /// names ([`Self::live_account`]), judged at submit, before a job
+    /// exists. A job that will need a token must not exist without an
+    /// account: it would slip past the token-time check.
     fn resolve_account(
         &self,
         kind: &str,
         requested: Option<&str>,
     ) -> Result<Option<String>, Refusal> {
-        let s = self.shared.lock().unwrap();
-        match requested {
-            Some(id) => match s.auth.find(id) {
-                Some(_) => Ok(Some(id.to_string())),
-                None => Err(Self::unmatched(id, Self::not_live(&s.auth, id))),
-            },
-            // A job that will need a token must not exist without an
-            // account: it would slip past the token-time check. With
-            // several sessions live, nothing is guessed.
-            None if !self.kind_needs_account(kind) => Ok(None),
-            None => s.auth.get(None).map(|session| Some(session.uuid.clone())),
+        if requested.is_none() && !self.kind_needs_account(kind) {
+            return Ok(None);
         }
+        self.live_account(requested).map(Some)
     }
 
-    /// The `account` a session verb names (`auth check`, a quote), as
-    /// the live session's id; `None` stays `None` (the sole session, or
-    /// a refusal downstream when several are live).
-    fn live_account(&self, account: Option<&str>) -> Result<Option<String>, Refusal> {
-        let Some(id) = account else { return Ok(None) };
+    /// C210 — the live session a request's `account` means: the one whose
+    /// id it names, compared whole, or, absent, the sole one's. No name is
+    /// matched, and with several sessions live nothing is guessed. A
+    /// string that is no live session's id is the request's path's to
+    /// judge against the account index ([`Self::judged`]).
+    fn live_account(&self, account: Option<&str>) -> Result<String, Refusal> {
         let s = self.shared.lock().unwrap();
-        match s.auth.find(id) {
-            Some(_) => Ok(Some(id.to_string())),
-            None => Err(Self::unmatched(id, Self::not_live(&s.auth, id))),
-        }
-    }
-
-    /// The id of the session an `auth check` verifies: the one its
-    /// request named, else the sole session's, as a request naming no
-    /// account means it.
-    fn checked_account(&self, account: Option<String>) -> Result<String, Refusal> {
         match account {
-            Some(id) => Ok(id),
-            None => {
-                let s = self.shared.lock().unwrap();
-                s.auth.get(None).map(|session| session.uuid.clone())
-            }
+            Some(id) if s.auth.find(id).is_none() => Err(Self::not_live(&s.auth, id)),
+            _ => s.auth.get(account).map(|session| session.uuid.clone()),
         }
     }
 
     /// The refusal of an id no live session has: `not_logged_in`, saying
     /// the id and the live accounts by name (a frontend whose index names
-    /// an account this daemon has no session for).
+    /// an account this daemon has no session for), and marked with the id
+    /// (C121). No I/O here: it is made on a request's task, under
+    /// `shared`.
     fn not_live(sessions: &Sessions, id: &str) -> Refusal {
-        match sessions.by_id.is_empty() {
-            true => Refusal::new(
-                ErrorKind::NotLoggedIn,
-                format!(
-                    "account {}: not logged in — run `acq auth`",
-                    describe_str(id)
-                ),
-            ),
-            false => Refusal::new(
-                ErrorKind::NotLoggedIn,
-                format!(
-                    "account {} is not logged in (live: {}); log in as it first",
-                    describe_str(id),
-                    sessions.usernames().join(", ")
-                ),
-            ),
-        }
-    }
-
-    /// C121, the daemon alike: the refusal of an `account` no live
-    /// session has, the site's own `not_logged_in`, marked with the
-    /// string so the request's path judges it against the account
-    /// index ([`Self::judged`]). No I/O here: the lookups run on a
-    /// request's task, under `shared`'s brief holds.
-    fn unmatched(account: &str, held: Refusal) -> Refusal {
+        let account = describe_str(id);
+        let words = if sessions.by_id.is_empty() {
+            format!("account {account}: not logged in — run `acq auth`")
+        } else {
+            format!(
+                "account {account} is not logged in (live: {}); log in as it first",
+                sessions.usernames().join(", ")
+            )
+        };
         Refusal {
-            unmatched: Some(account.to_string()),
-            ..held
+            unmatched: Some(id.to_string()),
+            ..Refusal::new(ErrorKind::NotLoggedIn, words)
         }
     }
 
-    /// C121 with C148: a refusal of an
-    /// `account` no live session has, judged against the account index
-    /// where C148 reads credentials — a counted landing on a blocking
-    /// thread, under `credentials` ([`Self::index_judged`]) — never by a
-    /// file read on the request's task. Any other refusal as it is.
+    /// C121 with C148: a refusal of an `account` no live session has,
+    /// judged against the account index where C148 reads credentials — a
+    /// counted landing on a blocking thread ([`Self::unknown_id`]) — never
+    /// by a file read on the request's task. Any other refusal as it is.
     pub(super) async fn judged(self: &Arc<Self>, refusal: Refusal) -> Refusal {
-        if refusal.unmatched.is_none() {
+        let Some(account) = refusal.unmatched.clone() else {
             return refusal;
-        }
-        let owed = refusal.clone();
-        self.spawn_landing(move |daemon| daemon.index_judged(owed))
+        };
+        self.spawn_landing(move |daemon| daemon.unknown_id(&account))
             .await
+            .ok()
+            .flatten()
             .unwrap_or(refusal)
     }
 
     /// [`Self::judged`]'s landing, under `credentials`, which orders it
-    /// with the logins and forgets that write the index: the sessions
-    /// looked at again first (a login that landed since makes the id a
-    /// live one's, and the refusal stands as made, to be asked again);
-    /// then a string that is no id the index holds, an account's name
-    /// among them (C210: the daemon matches no name), is
-    /// `unknown_account`, no login to make; otherwise the refusal as
-    /// made, `not_logged_in`: the index holds the id with no session
-    /// live, holds no account at all, cannot be read, or this daemon
-    /// keeps none.
-    fn index_judged(&self, held: Refusal) -> Refusal {
-        let Some(account) = held.unmatched.clone() else {
-            return held;
-        };
+    /// with the logins and forgets that write the index: `unknown_account`
+    /// for a string that is no id the index holds, an account's name among
+    /// them (C210). `None` leaves the refusal as made: a login that landed
+    /// since made the id a live one's, to be asked again; or the index
+    /// holds the id, holds no account at all, cannot be read, or this
+    /// daemon keeps none.
+    fn unknown_id(&self, account: &str) -> Option<Refusal> {
         let _credentials = self.hold_credentials();
-        let live = self.shared.lock().unwrap().auth.find(&account).is_some();
-        let never_held = !live
-            && self.store_dir.as_deref().is_some_and(|dir| {
-                Index::load(dir).is_ok_and(|index| {
-                    !index.entries().is_empty() && index.by_id(&account).is_none()
-                })
-            });
-        match never_held {
-            true => Self::no_such_id(&account),
-            false => held,
+        if self.shared.lock().unwrap().auth.find(account).is_some() {
+            return None;
         }
+        let index = Index::load(self.store_dir.as_deref()?).ok()?;
+        (!index.entries().is_empty() && index.by_id(account).is_none())
+            .then(|| Self::no_such_id(account))
     }
 
     /// `unknown_account`, of a string that is no known account's id: an
