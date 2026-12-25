@@ -239,8 +239,10 @@ fn c235_a_league_named_alone_opens_in_the_realm_the_policy_names_it_in() {
 }
 
 /// A stand-in that stays, as a browser whose window is open does: it
-/// writes its process id beside `record` and its arguments into it, then
-/// waits on a sleep that only an ending ends. Asked to end by a hangup,
+/// writes its process id beside `record`, its arguments into it and then
+/// `<record>.whole`, so a record is complete once that file is there
+/// (with the shell's own words alone: a test's path holds few programs),
+/// then waits on a sleep that only an ending ends. Asked to end by a hangup,
 /// one that `heeds` ends by itself as a browser asked so does: it takes a
 /// second over it, as a browser does over removing what it made, and
 /// only then writes `<record>.ended`, so the file is there only where it
@@ -265,6 +267,7 @@ pub fn staying(dir: &Path, name: &str, record: &Path, heeds: bool) -> PathBuf {
         &path,
         format!(
             "#!/bin/sh\necho $$ > '{record}.pid'\nfor a in \"$@\"; do printf '%s\\n' \"$a\" >> '{record}'; done\n\
+             : > '{record}.whole'\n\
              {stays}",
             record = record.display()
         ),

@@ -534,6 +534,15 @@ fn a_logins_link_is_handed_once_to_the_persons_own_browser() {
         std::thread::sleep(Duration::from_millis(20));
     }
     assert_eq!(harness::handed(&base), [link.as_str()]);
+    // the window's browser is started beside the login, and its record
+    // is whole once `staying` has written the file that says so
+    while !base.join("window.txt.whole").exists() {
+        assert!(
+            Instant::now() < deadline,
+            "the window's browser recorded nothing"
+        );
+        std::thread::sleep(Duration::from_millis(20));
+    }
     let window = std::fs::read_to_string(&record).expect("the window's arguments");
     assert!(!window.contains(&link), "{window}");
     // the page gone, the program ends and the stand-in with it
