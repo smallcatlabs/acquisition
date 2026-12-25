@@ -173,33 +173,29 @@ impl Refused {
         current: Conflicting,
         target: &PriceTarget,
         asked: &Asked,
-        message: Shows,
+        message: String,
     ) -> anyhow::Error {
-        let (message, shown) = match message {
-            Shows::ReadBack(message) => (
-                message,
-                Some(Box::new(Shown {
-                    target: target.clone(),
-                    account: asked.account.clone(),
-                })),
-            ),
-            Shows::Nothing(message) => (message, None),
-        };
-        let retry_at = match (&current, asked.verb) {
-            (Conflicting::Live(row), _) if check_value::<Buyout>(&row.value).is_ok() => {
+        // the words name the target's show but for a set over no row, which
+        // has nothing to read back
+        let set_over_none = matches!((&current, asked.value), (Conflicting::Cleared(_), Some(_)));
+        let shown = (!set_over_none).then(|| {
+            Box::new(Shown {
+                target: target.clone(),
+                account: asked.account.clone(),
+            })
+        });
+        let retry_at = match &current {
+            Conflicting::Live(row) if check_value::<Buyout>(&row.value).is_ok() => {
                 Some(row.revision)
             }
-            (Conflicting::Cleared(_), Verb::Set(_)) => Some(0),
+            Conflicting::Cleared(_) if set_over_none => Some(0),
             _ => None,
         };
         let retry = retry_at.map(|if_revision| {
             Box::new(Retry {
                 target: target.clone(),
                 account: asked.account.clone(),
-                value: match asked.verb {
-                    Verb::Set(value) => Some(value.clone()),
-                    Verb::Clear => None,
-                },
+                value: asked.value.cloned(),
                 if_revision,
             })
         });
@@ -271,12 +267,6 @@ impl Refused {
         }
         out
     }
-}
-
-/// A conflict's words, and whether they name the read-back ([`Shown`]).
-enum Shows {
-    ReadBack(String),
-    Nothing(String),
 }
 
 /// The row a write was refused over: the live row the store reported,
@@ -826,26 +816,19 @@ fn standing(target: &PriceTarget, row: &AnnotationRow, asked: &Asked, verb: &str
         Conflicting::Live(row),
         target,
         asked,
-        Shows::ReadBack(format!(
+        format!(
             "{target} has a price row of its own at revision {revision}: {verb} names the \
              revision it replaces ({revision}) with `if_revision` {revision}, never a row it \
              has not read — its show reads it"
-        )),
+        ),
     )
-}
-
-/// Which write a refusal speaks for: a set, with the price it asked, or
-/// a clear.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Verb<'a> {
-    Set(&'a Buyout),
-    Clear,
 }
 
 /// The write a refusal speaks for, as the account it ran as: what its
 /// offer repeats ([`Retry`]).
 struct Asked<'a> {
-    verb: Verb<'a>,
+    /// The price a set asked; none for a clear.
+    value: Option<&'a Buyout>,
     account: &'a Selector,
 }
 
@@ -863,18 +846,18 @@ fn refused_write(
 ) -> anyhow::Error {
     if let Some(row) = current {
         let revision = row.revision;
-        let does = match asked.verb {
-            Verb::Set(_) => "writes over it",
-            Verb::Clear => "clears it",
+        let does = match asked.value {
+            Some(_) => "writes over it",
+            None => "clears it",
         };
         return Refused::conflict(
             Conflicting::Live(row),
             target,
             asked,
-            Shows::ReadBack(format!(
+            format!(
                 "{target} has a price at revision {revision}, not the revision named: \
                  `if_revision` {revision} {does} as it stands (its show reads it)"
-            )),
+            ),
         );
     }
     let cleared = target
@@ -882,21 +865,21 @@ fn refused_write(
         .ok()
         .and_then(|(scope, key)| annotations.cleared(scope, &key, BUYOUT_KIND).ok())
         .flatten();
-    let message = match (cleared, asked.verb) {
-        (Some(r), Verb::Set(_)) => Shows::Nothing(format!(
+    let message = match (cleared, asked.value) {
+        (Some(r), Some(_)) => format!(
             "{target}'s price was cleared (revision {r}); a new price names revision 0, or none"
-        )),
-        (Some(r), Verb::Clear) => Shows::ReadBack(format!(
+        ),
+        (Some(r), None) => format!(
             "{target}'s price was cleared (revision {r}): nothing to clear \
              (its show reads what covers it)"
-        )),
-        (None, Verb::Set(_)) => Shows::Nothing(format!(
-            "{target} has no price of its own; a new price names revision 0, or none"
-        )),
-        (None, Verb::Clear) => Shows::ReadBack(format!(
+        ),
+        (None, Some(_)) => {
+            format!("{target} has no price of its own; a new price names revision 0, or none")
+        }
+        (None, None) => format!(
             "nothing to clear: {target} has no price row of its own \
              (its show reads what covers it)"
-        )),
+        ),
     };
     Refused::conflict(Conflicting::Cleared(cleared), target, asked, message)
 }
@@ -918,19 +901,19 @@ fn on_conflict(
         // verb's words, with the revision the write must name to go
         // through.
         PriceWriteError::Store(AnnotationError::Unreadable(row)) => {
-            let does = match asked.verb {
-                Verb::Set(_) => "replaces",
-                Verb::Clear => "clears",
+            let does = match asked.value {
+                Some(_) => "replaces",
+                None => "clears",
             };
             Refused::conflict(
                 Conflicting::Unreadable(row.revision),
                 target,
                 asked,
-                Shows::ReadBack(format!(
+                format!(
                     "{target} holds a value this build cannot read (revision {}: {}); \
                      `if_revision` {} {does} it deliberately, its show names it",
                     row.revision, row.fault, row.revision
-                )),
+                ),
             )
         }
         // the price's words, never the store's (C116)
@@ -1013,81 +996,53 @@ pub struct Uncounted {
     pub why: String,
 }
 
-/// What a write's receipt says of its target's items: nothing for an
-/// item's row or a target the facts do not hold live, the counts, or why
-/// not.
-#[derive(Debug, Clone)]
-enum Covering {
-    Nothing,
-    Counted(Covered),
-    Uncounted(Uncounted),
-}
-
-impl Covering {
-    fn split(self) -> (Option<Covered>, Option<Uncounted>) {
-        match self {
-            Covering::Nothing => (None, None),
-            Covering::Counted(c) => (Some(c), None),
-            Covering::Uncounted(u) => (None, Some(u)),
-        }
-    }
-}
-
 /// [`Covered`] for `target` as the store (or why it could not be read)
 /// and intent now stand, after a write that landed: in the one realm and
-/// league the facts hold it in live, and any read that cannot answer an
-/// [`Uncounted`] in place of the counts.
+/// league the facts hold it in live. None for an item's row or a target the
+/// facts do not hold live; a read that cannot answer is why there are no
+/// counts, never a failure of the write.
 fn covering(
     store: Result<&Store, &str>,
     annotations: &Annotations,
     target: &PriceTarget,
-) -> Covering {
+) -> Result<Option<Covered>, Uncounted> {
     if matches!(target, PriceTarget::Item { .. }) {
-        return Covering::Nothing;
+        return Ok(None);
     }
-    let uncounted = |why: String| Covering::Uncounted(Uncounted { why });
-    let store = match store {
-        Ok(store) => store,
-        Err(why) => return uncounted(format!("the facts could not be read ({why})")),
-    };
+    let uncounted = |why: String| Uncounted { why };
+    let store = store.map_err(|why| uncounted(format!("the facts could not be read ({why})")))?;
     // the realm and the league are the facts', by the one reader `show`
     // takes its scope from
-    let places = match held_places(store, target, None) {
-        Ok(places) => places,
-        Err(e) => {
-            return uncounted(format!(
-                "reading where the facts hold {target} failed ({e:#})"
-            ));
-        }
-    };
-    let (realm, league) = match places.as_slice() {
-        [] => return Covering::Nothing,
-        [place] => match &place.league {
-            Some(league) => (place.realm, league.clone()),
-            None => {
-                return uncounted(format!(
-                    "no league is held in {} to count it in",
-                    place.realm
-                ));
-            }
-        },
+    let places = held_places(store, target, None).map_err(|e| {
+        uncounted(format!(
+            "reading where the facts hold {target} failed ({e:#})"
+        ))
+    })?;
+    let place = match places.as_slice() {
+        [] => return Ok(None),
+        [place] => place,
         _ => {
             let held = Places::new(places).said();
-            return uncounted(format!("{target} is held in several places ({held})"));
+            return Err(uncounted(format!(
+                "{target} is held in several places ({held})"
+            )));
         }
     };
-    let counted = report(store, annotations, realm, &league).map(|r| r.show_view(target));
-    match counted {
-        Ok(Some(view)) => {
-            let view = view.bounded(Some(0), false);
-            Covering::Counted(Covered {
-                items_here_counts: view.items_here_counts,
-                items_covered_below_counts: view.items_covered_below_counts,
-            })
+    let league = place.league.as_deref().ok_or_else(|| {
+        uncounted(format!(
+            "no league is held in {} to count it in",
+            place.realm
+        ))
+    })?;
+    let report = report(store, annotations, place.realm, league)
+        .map_err(|e| uncounted(format!("counting the items {target} covers failed ({e:#})")))?;
+    Ok(report.show_view(target).map(|view| {
+        let view = view.bounded(Some(0), false);
+        Covered {
+            items_here_counts: view.items_here_counts,
+            items_covered_below_counts: view.items_covered_below_counts,
         }
-        Ok(None) => Covering::Nothing,
-        Err(e) => uncounted(format!("counting the items {target} covers failed ({e:#})")),
-    }
+    }))
 }
 
 /// The note a set's receipt carries where the shop cannot post what the
@@ -1164,7 +1119,7 @@ pub fn set(
         Expect::Create => None,
     };
     let asked = Asked {
-        verb: Verb::Set(&value),
+        value: Some(&value),
         account,
     };
     let write = match set_buyout(annotations, &target, &value, expected, provenance) {
@@ -1176,14 +1131,14 @@ pub fn set(
         Err(e) => return Err(on_conflict(annotations, &target, &asked, e)),
         Ok(write) => write.aged(acquisition_store::now()),
     };
-    let (covered, uncounted) = covering(Ok(store), annotations, &write.target).split();
+    let counted = covering(Ok(store), annotations, &write.target);
     Ok(SetReceipt {
         write,
         in_facts,
         live,
         note,
-        covered,
-        uncounted,
+        uncounted: counted.as_ref().err().cloned(),
+        covered: counted.ok().flatten(),
     })
 }
 
@@ -1203,7 +1158,7 @@ pub fn clear(
 ) -> Result<ClearReceipt> {
     let target = read_target(target)?;
     let asked = Asked {
-        verb: Verb::Clear,
+        value: None,
         account,
     };
     let expected = match expect {
@@ -1225,11 +1180,11 @@ pub fn clear(
     let write = clear_buyout(annotations, &target, expected, provenance)
         .map(|write| write.aged(acquisition_store::now()))
         .map_err(|e| on_conflict(annotations, &target, &asked, e))?;
-    let (covered, uncounted) = covering(store, annotations, &write.target).split();
+    let counted = covering(store, annotations, &write.target);
     Ok(ClearReceipt {
         write,
-        covered,
-        uncounted,
+        uncounted: counted.as_ref().err().cloned(),
+        covered: counted.ok().flatten(),
     })
 }
 
@@ -1323,71 +1278,19 @@ pub fn shop_page(rendered: &ShopRender, n: usize) -> Result<&Page> {
 pub struct ShopPage {
     #[serde(flatten)]
     pub page: Page,
+    /// The [`ShopRender`] but its `pages`, in its order.
     #[serde(flatten)]
-    pub context: ShopContext,
-}
-
-/// A [`ShopRender`] but its `pages`, in its order: [`shop_page_answer`]
-/// takes the render apart naming every field, so a field the render
-/// gains is a compile error here until the page's answer carries it.
-#[derive(Debug, Clone, Serialize)]
-pub struct ShopContext {
-    pub schema: u32,
-    pub listing: crate::listing::ReportHeader,
-    pub rendered_at: i64,
-    pub rendered_at_age: String,
-    pub size: usize,
-    pub template: String,
-    pub policy: Vec<crate::shop::PolicyRow>,
-    pub counts: crate::shop::ShopCounts,
-    pub posted: Vec<crate::shop::Posted>,
-    pub posted_total: usize,
-    pub left_out: Vec<crate::shop::LeftOut>,
-    pub left_out_total: usize,
-    pub off_page_listed: bool,
-    pub freshness: crate::shop::Freshness,
+    pub context: serde_json::Map<String, Value>,
 }
 
 /// [`shop_page`] as an answer: the page asked, and the render's context
 /// beside it.
 pub fn shop_page_answer(rendered: &ShopRender, n: usize) -> Result<ShopPage> {
     let page = shop_page(rendered, n)?.clone();
-    let ShopRender {
-        schema,
-        listing,
-        rendered_at,
-        rendered_at_age,
-        size,
-        template,
-        policy,
-        counts,
-        posted,
-        posted_total,
-        left_out,
-        left_out_total,
-        off_page_listed,
-        pages: _,
-        freshness,
-    } = rendered.clone();
-    Ok(ShopPage {
-        page,
-        context: ShopContext {
-            schema,
-            listing,
-            rendered_at,
-            rendered_at_age,
-            size,
-            template,
-            policy,
-            counts,
-            posted,
-            posted_total,
-            left_out,
-            left_out_total,
-            off_page_listed,
-            freshness,
-        },
-    })
+    let mut context: serde_json::Map<String, Value> =
+        serde_json::from_value(serde_json::to_value(rendered)?)?;
+    context.shift_remove("pages");
+    Ok(ShopPage { page, context })
 }
 
 /// The currency table this build ships, or why it is not usable.
