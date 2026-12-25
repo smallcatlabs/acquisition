@@ -38,20 +38,6 @@ pub fn basis_text(b: &crate::Basis) -> String {
     format!("basis   {}", said.join(" · "))
 }
 
-fn number(value: &serde_json::Value) -> String {
-    value.to_string()
-}
-
-/// A slot's number as `show` prints one: whole where it is, `null` where
-/// it could not be read.
-fn slot_number(n: Option<f64>) -> String {
-    match n.map(crate::Number::from_f64) {
-        None => "null".to_string(),
-        Some(crate::Number::Int(n)) => n.to_string(),
-        Some(crate::Number::Float(n)) => n.to_string(),
-    }
-}
-
 /// A name and a type line as the game shows them together; a rendering,
 /// never a field (`derive.rs`).
 pub fn title(name: Option<&str>, typeline: Option<&str>) -> String {
@@ -265,32 +251,24 @@ pub fn link_words(link: &Link) -> Vec<(&'static str, String)> {
 pub const TRADE_OVER: &str = "the items the store has fetched, priced or not — what it never fetched is \
      the scope's: what the site's item search shows of each item is its site field";
 /// The clauses a translation lists, by status in the text's order — not
-/// run, ambiguous, reported — each with its index among the report's
-/// clauses: every one the document holds; and, last, each exact clause
-/// that matches nothing, a range that runs backwards, whose term
-/// never says why — known by its row, whatever the term's spelling.
-pub fn clauses_listed(t: &TradeOut) -> [(&'static str, Vec<(usize, &ClauseOut)>); 4] {
-    let of = |keep: &dyn Fn(Status) -> bool| -> Vec<(usize, &ClauseOut)> {
-        t.clauses
-            .iter()
-            .enumerate()
-            .filter(|(_, c)| keep(c.status))
-            .collect()
+/// run, ambiguous, reported: every one the document holds; and, last,
+/// each exact clause that matches nothing, a range that runs backwards,
+/// whose term never says why — known by its row, whatever the term's
+/// spelling.
+pub fn clauses_listed(t: &TradeOut) -> [(&'static str, Vec<&ClauseOut>); 4] {
+    let of = |keep: &dyn Fn(&ClauseOut) -> bool| -> Vec<&ClauseOut> {
+        t.clauses.iter().filter(|c| keep(c)).collect()
     };
     [
-        ("NOT RUN", of(&|s| s == Status::Unsupported)),
-        ("ambiguous", of(&|s| s == Status::Ambiguous)),
+        ("NOT RUN", of(&|c| c.status == Status::Unsupported)),
+        ("ambiguous", of(&|c| c.status == Status::Ambiguous)),
         (
             "reported",
-            of(&|s| matches!(s, Status::ListingOnly | Status::Disabled)),
+            of(&|c| matches!(c.status, Status::ListingOnly | Status::Disabled)),
         ),
         (
             "nothing",
-            t.clauses
-                .iter()
-                .enumerate()
-                .filter(|(_, c)| c.status == Status::Exact && c.matches_nothing())
-                .collect(),
+            of(&|c| c.status == Status::Exact && c.matches_nothing()),
         ),
     ]
 }
@@ -491,16 +469,13 @@ pub fn never_fetched_sentence(n: usize) -> Option<String> {
 /// What a route said when it was printed, where it runs on a later basis.
 pub fn before_words(a: &Answer) -> Option<String> {
     let before = a.before.as_ref()?;
+    let said = format!(
+        "{} where this route was printed",
+        plural(before.count, "match", "matches")
+    );
     Some(match &before.counted_at {
-        Some(basis) => format!(
-            "{} where this route was printed — {}",
-            plural(before.count, "match", "matches"),
-            basis.against(&a.basis)
-        ),
-        None => format!(
-            "{} where this route was printed",
-            plural(before.count, "match", "matches")
-        ),
+        Some(basis) => format!("{said} — {}", basis.against(&a.basis)),
+        None => said,
     })
 }
 
@@ -621,8 +596,8 @@ impl Line {
 /// number. None of the value's evidence, which a card shows.
 pub fn value_cell(valued: &crate::answer::Valued) -> String {
     match (&valued.value, valued.status) {
-        (Some(value), None) => number(value),
-        (Some(value), Some(status)) => format!("{status} at {}", number(value)),
+        (Some(value), None) => value.to_string(),
+        (Some(value), Some(status)) => format!("{status} at {value}"),
         (None, status) => status.unwrap_or("no value").to_string(),
     }
 }
@@ -634,24 +609,22 @@ pub fn lacks(valued: &crate::answer::Valued) -> bool {
     valued.value.is_none() && valued.status == Some("no satisfying occurrence")
 }
 
-/// One piece of what a row shows: a line it shows, or a value's count of
-/// what it left out, the sort's or another's, which each surface follows
-/// with its own way to the item whole.
+/// One piece of what a row shows: a line it shows, or how many of a
+/// value's it left out, the sort's or another's, which each surface
+/// follows with its own way to the item whole.
 #[derive(Clone, PartialEq, Eq, Hash)]
 pub enum RowPiece {
     Seen(String),
-    MoreSorted(usize),
-    /// A value's lines past those shown, and the value's text.
-    MoreOfValue(usize, String),
+    More(String),
 }
 
 /// What a row shows of its values and its matched terms, each line once
 /// for each occurrence the part showing it most shows, and, for each term
-/// that touched more than it shows, how many more and the term's path —
+/// that touched more than it shows, how many more —
 /// the words a surface follows with its way to the item whole (the text's
 /// `acq show` line). A row that carries the
 /// item whole says no "more": every line stands in its item.
-pub fn row_shows(a: &Answer, row: &crate::answer::Row) -> (Vec<RowPiece>, Vec<(usize, String)>) {
+pub fn row_shows(a: &Answer, row: &crate::answer::Row) -> (Vec<RowPiece>, Vec<String>) {
     // each part of the row — the sort, each term — shows a set of the
     // item's occurrences, so a line printed twice by one part is two
     // occurrences: the row prints each line as many times as the part
@@ -707,10 +680,10 @@ pub fn row_shows(a: &Answer, row: &crate::answer::Row) -> (Vec<RowPiece>, Vec<(u
         let mut part = vec![RowPiece::Seen(said)];
         part.extend(rest.map(|e| RowPiece::Seen(evidence_text(e))));
         if valued.left_out > 0 {
-            part.push(match sorts {
-                true => RowPiece::MoreSorted(valued.left_out),
-                false => RowPiece::MoreOfValue(valued.left_out, key.clone()),
-            });
+            part.push(RowPiece::More(match sorts {
+                true => format!("{} more sorted", valued.left_out),
+                false => format!("{} more of {key}", valued.left_out),
+            }));
         }
         // the sort's part first, wherever its value stands in the list
         match sorts {
@@ -768,24 +741,9 @@ pub fn row_shows(a: &Answer, row: &crate::answer::Row) -> (Vec<RowPiece>, Vec<(u
         .matched
         .iter()
         .filter(|t| t.left_out > 0)
-        .map(|touched| (touched.left_out, touched.path.clone()))
+        .map(|touched| format!("{} more of term {}", touched.left_out, touched.path))
         .collect();
     (shows, more)
-}
-
-/// The sort's lines a row leaves out.
-pub fn more_sorted_words(n: usize) -> String {
-    format!("{n} more sorted")
-}
-
-/// A value's lines a row leaves out.
-pub fn more_of_value_words(n: usize, key: &str) -> String {
-    format!("{n} more of {key}")
-}
-
-/// A term's lines a row leaves out.
-pub fn more_of_term_words(n: usize, path: &str) -> String {
-    format!("{n} more of term {path}")
 }
 
 /// Which rows an answer shows of its matches; where a limit asked was
@@ -1104,7 +1062,7 @@ pub fn together_words(together: &crate::answer::Together) -> String {
         } else {
             "reach"
         },
-        number(&together.bound)
+        together.bound
     )
 }
 
@@ -1165,7 +1123,7 @@ pub fn label_text(label: &Label, all_realms: bool) -> String {
 /// the rest are counted beside it, where `sum 0 · 3 lacking` read as a
 /// measured zero over every item.
 pub fn summed_text(sum: &Summed) -> String {
-    let mut out = number(&sum.value);
+    let mut out = sum.value.to_string();
     if sum.lacking > 0 {
         out.push_str(&format!(
             " over the items that have it · {} {} it, adding nothing",
@@ -1225,7 +1183,9 @@ pub fn slots_words(bucket: &Bucket) -> Option<String> {
         .slots
         .iter()
         .map(|s| {
-            let end = |n: &Option<serde_json::Value>| n.as_ref().map_or("?".to_string(), number);
+            let end = |n: &Option<serde_json::Value>| {
+                n.as_ref().map_or("?".to_string(), ToString::to_string)
+            };
             format!(
                 "{} {}..{}{}",
                 s.slot,
@@ -1517,7 +1477,7 @@ pub fn line_slots_words(l: &crate::show::ShownLine) -> Option<String> {
     let slots: Vec<String> = l
         .slots
         .iter()
-        .map(|(word, n)| format!("{word} {}", number(n)))
+        .map(|(word, n)| format!("{word} {n}"))
         .collect();
     (!slots.is_empty()).then(|| slots.join(" · "))
 }
@@ -1533,7 +1493,10 @@ pub fn line_row_slots_words(row: &crate::derive::Row) -> Option<String> {
         .read()
         .slots()
         .into_iter()
-        .map(|(word, n)| format!("{word} {}", slot_number(n)))
+        .map(|(word, n)| {
+            let n = n.map_or(serde_json::Value::Null, crate::eval::number_json);
+            format!("{word} {n}")
+        })
         .collect();
     (!slots.is_empty()).then(|| slots.join(" · "))
 }

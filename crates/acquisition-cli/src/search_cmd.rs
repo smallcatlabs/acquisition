@@ -73,10 +73,9 @@ use acquisition_search::words::{
     class_words, clause_note, clauses_listed, counted, cross_head_words, cross_tally_words,
     example_name, explain_words, fetched_words, fidelity_words, flags_words, forced_words,
     kind_words, label_text, line_kind_words, line_row_quoted, line_row_slots_words,
-    line_slots_words, line_template_quoted, link_words, more_of_term_words, more_of_value_words,
-    more_parts_words, more_sorted_words, more_words, needs_words, never_fetched_sentence,
-    never_fetched_words, node_left_out_words, node_shows_words, none_words, nothing_words,
-    open_words, order_words, other_leagues_words, outcome_words, pattern_said,
+    line_slots_words, line_template_quoted, link_words, more_parts_words, more_words, needs_words,
+    never_fetched_sentence, never_fetched_words, node_left_out_words, node_shows_words, none_words,
+    nothing_words, open_words, order_words, other_leagues_words, outcome_words, pattern_said,
     places_not_held_words, places_words, price_words, query_words, realm_not_held_words,
     reason_words, reasons_left_out_words, removed_words, row_shows, rows_shown_words, scope_words,
     shown_place_words, shown_removed_words, shown_title, slots_words, sockets_words, stake_words,
@@ -743,12 +742,12 @@ pub(crate) fn trade_text(t: &TradeOut) -> Vec<String> {
     let width = listed
         .iter()
         .flat_map(|(_, clauses)| clauses)
-        .map(|(_, c)| c.at.chars().count() + 2)
+        .map(|c| c.at.chars().count() + 2)
         .max()
         .unwrap_or(0);
     for (word, clauses) in listed {
         let word = format!("{word:<9}");
-        for (_, c) in clauses.iter().take(10) {
+        for c in clauses.iter().take(10) {
             let stake = c.other.as_ref().map_or(String::new(), |o| {
                 format!(
                     " · {}",
@@ -917,21 +916,14 @@ fn row_text(a: &Answer, row: &acquisition_search::answer::Row, first: bool, now:
         .into_iter()
         .map(|piece| match piece {
             RowPiece::Seen(s) => s,
-            RowPiece::MoreSorted(n) => format!("{}: {}", more_sorted_words(n), show()),
-            RowPiece::MoreOfValue(n, key) => {
-                format!("{}: {}", more_of_value_words(n, &key), show())
-            }
+            RowPiece::More(more) => format!("{more}: {}", show()),
         })
         .collect();
     if !shows.is_empty() {
         line(format!("            {}", shows.join(" · ")));
     }
-    for (n, path) in more {
-        line(format!(
-            "            {}: {}",
-            more_of_term_words(n, &path),
-            show()
-        ));
+    for more in more {
+        line(format!("            {more}: {}", show()));
     }
     line(format!("            id {}", row.id));
     if let Some(icon) = &row.icon {
