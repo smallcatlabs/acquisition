@@ -485,9 +485,18 @@ fn place_link(link: &Path, acqd: &Path) {
     {
         let target = Path::new("..").join(acquisition_client::locator::ACQD);
         if std::fs::read_link(link).ok().as_deref() != Some(target.as_path()) {
-            let _ = std::fs::remove_file(link);
-            if let Err(e) = std::os::unix::fs::symlink(&target, link)
-                && std::fs::read_link(link).ok().as_deref() != Some(target.as_path())
+            // Made under a name of this call's own and renamed over the link:
+            // removing the link first could remove the one another test had
+            // just placed and was about to open.
+            static PLACED: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+            let own = link.with_extension(format!(
+                "{}-{}",
+                std::process::id(),
+                PLACED.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+            ));
+            let _ = std::fs::remove_file(&own);
+            if let Err(e) =
+                std::os::unix::fs::symlink(&target, &own).and_then(|()| std::fs::rename(&own, link))
             {
                 panic!("placing {} -> {}: {e}", link.display(), target.display());
             }
