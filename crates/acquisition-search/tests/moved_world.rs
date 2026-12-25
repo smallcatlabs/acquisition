@@ -63,13 +63,13 @@ fn the_moved_world_is_shown_and_answered_with_its_state_never_refused() {
     let s = launch();
     // a new base: shown, its class undecided with the reason
     let new = show(&s, "new", false).unwrap();
-    match &new.class {
+    match &new.shown.class {
         Classed::Open(why) => {
             assert!(why.problem.contains("Wombgift Chalice"), "{}", why.problem)
         }
         other => panic!("a base the table lacks is classed {other:?}"),
     }
-    assert_eq!(new.lines.len(), 1);
+    assert_eq!(new.shown.lines.len(), 1);
     // asked by class, it is undecided with that reason, the rest answered
     let rings = asked(&s, json!({ "query": { "text": "class:rings" } }));
     assert_eq!(rings["total"]["matched"], 2, "{}", rings["total"]);
@@ -82,11 +82,16 @@ fn the_moved_world_is_shown_and_answered_with_its_state_never_refused() {
     assert_eq!(reason["example"]["id"], "new", "{reason}");
     // a mechanic's array: its line shown, the flag unknown, the part unread
     let mech = show(&s, "mech", false).unwrap();
-    let line = &mech.lines[0].line;
+    let line = &mech.shown.lines[0].line;
     assert_eq!(line.source, "wombgift");
     assert_eq!(line.text, "Grants 3 Echoes of the Brood");
     assert_eq!(line.flags_unknown, ["echoing"]);
-    assert_eq!(mech.item.unread.len(), 1, "{:?}", mech.item.unread);
+    assert_eq!(
+        mech.shown.item.unread.len(),
+        1,
+        "{:?}",
+        mech.shown.item.unread
+    );
     // a site search naming a stat the table lacks: answered, every item
     // in scope, the clause not run and the answer not the site's
     let untranslated = asked(

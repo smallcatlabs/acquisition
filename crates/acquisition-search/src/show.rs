@@ -31,7 +31,7 @@
 //! corpus gives by id (`Corpus::shown`), so a row's item and a held
 //! corpus's are `show`'s for the same id at the same basis and no second
 //! maker stands.
-//! [`item_aged`] ages both. It also says the values an item's numbers are
+//! It also says the values an item's numbers are
 //! read by, each a text a sort takes: a line's `value`, the value a trade
 //! filter on the stat it displays as compares, asked of the translation
 //! itself, and for a line that displays as no site stat the sum over its
@@ -81,23 +81,8 @@ fn without_lines<S: serde::Serializer>(item: &Item, to: S) -> Result<S::Ok, S::E
 pub struct Shown {
     pub basis: Basis,
     pub place: Place,
-    /// The item without its lines, which follow with their slots: no
-    /// `lines` is printed under it, an empty list there having read as an
-    /// item with none.
-    #[serde(serialize_with = "without_lines")]
-    pub item: Item,
-    /// What the class table says of it (`class.rs`).
-    pub class: Classed,
-    /// Its category (`category.rs`): the id or ids a count lists it
-    /// under, and the reason wherever an id is left open.
-    pub category: crate::category::Shown,
-    /// What the listing state prices it at (`price.rs`, C81).
-    pub price: Priced,
-    pub lines: Vec<ShownLine>,
-    /// Each number field the item displays, with its number (as
-    /// [`ShownItem::number_fields`]).
-    #[serde(skip_serializing_if = "serde_json::Map::is_empty")]
-    pub number_fields: serde_json::Map<String, serde_json::Value>,
+    #[serde(flatten)]
+    pub shown: ShownItem,
     /// Why the item does or does not match a query, when one is given.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub against: Option<Against>,
@@ -111,15 +96,14 @@ pub struct Shown {
     pub snapshot_at_age: Option<String>,
 }
 
-/// What `show` carries of one item, made by the one maker
-/// (`ShownItem::of`) that `show` and a rows view asking `item` both
-/// call (C103, one deriver per fact): the item without its lines, which
-/// follow with their slots, its class, its category as `show` says it and
-/// its price, serialized flat in that order. A row carries it after its
-/// own keys; [`Shown`] carries the same five beside its basis and place.
+/// What `show` carries of one item ([`Shown`]) and a rows view asking
+/// `item` of each of its own, after the row's keys, made by the one maker
+/// (`ShownItem::of`; C103, one deriver per fact).
 #[derive(Debug, Clone, Serialize)]
 pub struct ShownItem {
-    /// The item without its lines (as [`Shown::item`]).
+    /// The item without its lines, which follow with their slots: no
+    /// `lines` is printed under it, an empty list there having read as an
+    /// item with none.
     #[serde(serialize_with = "without_lines")]
     pub item: Item,
     /// What the class table says of it (`class.rs`).
@@ -194,23 +178,15 @@ impl ShownItem {
         }
     }
 
-    /// C53 and C163: the item's first and last sighting and its removal,
-    /// in words at `now` ([`item_aged`]).
+    /// The item's first and last sighting and its removal, said in words
+    /// at `now` (C53, C163).
     pub fn aged(&mut self, now: i64) {
-        item_aged(&mut self.item, now);
+        use acquisition_store::age::ago;
+        let facts = &mut self.item.facts;
+        facts.first_seen_age = Some(ago(now, Some(facts.first_seen)));
+        facts.last_seen_age = Some(ago(now, Some(facts.last_seen)));
+        facts.removed_at_age = facts.removed_at.map(|at| ago(now, Some(at)));
     }
-}
-
-/// C53 (an age the text prints stands in words beside its epoch, made at
-/// the answer's own time) and C163: an item's first and last sighting
-/// and its removal, said at `now` — the one function `show` and a row's
-/// item are aged by.
-pub fn item_aged(item: &mut Item, now: i64) {
-    use acquisition_store::age::ago;
-    let facts = &mut item.facts;
-    facts.first_seen_age = Some(ago(now, Some(facts.first_seen)));
-    facts.last_seen_age = Some(ago(now, Some(facts.last_seen)));
-    facts.removed_at_age = facts.removed_at.map(|at| ago(now, Some(at)));
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -510,7 +486,7 @@ impl Shown {
     /// `now`.
     pub fn aged(mut self, now: i64) -> Shown {
         self.place.aged(now);
-        item_aged(&mut self.item, now);
+        self.shown.aged(now);
         self.snapshot_at_age = Some(crate::answer::snapshot_age(&self.basis, now));
         self
     }
@@ -580,24 +556,10 @@ fn read_one(
             Ok(against)
         })
         .transpose()?;
-    let place = held.place().made();
-    let ShownItem {
-        item,
-        class,
-        category,
-        price,
-        lines,
-        number_fields,
-    } = ShownItem::of(held, categories);
     Ok(Shown {
         basis,
-        place,
-        item,
-        class,
-        category,
-        price,
-        lines,
-        number_fields,
+        place: held.place().made(),
+        shown: ShownItem::of(held, categories),
         against,
         body: body.then_some(stored),
         snapshot_at_age: None,

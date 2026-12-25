@@ -16,7 +16,6 @@ use crate::answer::{
 };
 use crate::corpus::Realm;
 use crate::counts::{Bucket, CrossOut, Label, SumOf, Summed, Table};
-use crate::show::{Shown, ShownItem, ShownLine};
 use crate::trade::Source;
 use crate::trade::translate::{Fidelity, Status};
 
@@ -1196,41 +1195,6 @@ pub fn trade_said(trade: &crate::describe::TradeCatalogue) -> String {
         "the catalogue v{}, the site's stats of {}: what an answer reports of a translation, then each clause a site search can carry, its status when it runs, and the text it becomes",
         trade.version, trade.stats
     )
-}
-
-/// The five parts `show` carries of an item, borrowed from `show`'s
-/// document or from a row that carries the item ([`ShownItem`]): what
-/// the item's block of text is made from, so a row's
-/// item and `show`'s are said by the same calls.
-#[derive(Clone, Copy)]
-pub struct ItemParts<'a> {
-    pub item: &'a crate::derive::Item,
-    pub class: &'a crate::Classed,
-    pub category: &'a crate::category::Shown,
-    pub price: &'a Priced,
-    pub lines: &'a [ShownLine],
-}
-
-impl<'a> ItemParts<'a> {
-    pub fn of_shown(s: &'a Shown) -> ItemParts<'a> {
-        ItemParts {
-            item: &s.item,
-            class: &s.class,
-            category: &s.category,
-            price: &s.price,
-            lines: &s.lines,
-        }
-    }
-
-    pub fn of_row(s: &'a ShownItem) -> ItemParts<'a> {
-        ItemParts {
-            item: &s.item,
-            class: &s.class,
-            category: &s.category,
-            price: &s.price,
-            lines: &s.lines,
-        }
-    }
 }
 
 /// An item's title as `show` heads it: its name and type, its rarity and

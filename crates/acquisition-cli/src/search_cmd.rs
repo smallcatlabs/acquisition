@@ -56,7 +56,7 @@ use acquisition_search::answer::{
 use acquisition_search::corpus::Realm;
 use acquisition_search::counts::{Bucket, CrossOut, Table};
 use acquisition_search::describe::Describe;
-use acquisition_search::show::Shown;
+use acquisition_search::show::{Shown, ShownItem};
 use acquisition_search::{Priced, SearchError, answer, describe, not_built, show};
 use acquisition_store::Store;
 use anyhow::Result;
@@ -68,7 +68,7 @@ use crate::terminal::{AlreadyReported, Terminal, emit, read_input, report_failur
 use acquisition_search::answer::trade_realm;
 use acquisition_search::describe::{asks_totals, describe_list};
 use acquisition_search::words::{
-    CONTEXT_OFFER, EXPLAIN_OFFERS, ItemParts, Line, RowPiece, TRADE_OVER, basis_text, before_words,
+    CONTEXT_OFFER, EXPLAIN_OFFERS, Line, RowPiece, TRADE_OVER, basis_text, before_words,
     carried_words, category_words, class_words, clause_note, clauses_listed, counted,
     cross_head_words, cross_tally_words, fetched_words, fidelity_words, forced_words, label_text,
     line_kind_words, line_row_slots_words, line_slots_words, line_template_quoted, link_words,
@@ -932,11 +932,7 @@ fn row_text(a: &Answer, row: &acquisition_search::answer::Row, first: bool, now:
     // the row as the row's own lines are; its title, id, removal and place
     // are the row's head, and the basis the answer's foot
     if let Some(shown) = &row.shown {
-        let item = item_text(
-            ItemParts::of_row(shown),
-            &row.place.realm,
-            &a.account_named(),
-        );
+        let item = item_text(shown, &row.place.realm, &a.account_named());
         for l in item.lines() {
             line(format!("            {l}"));
         }
@@ -1467,21 +1463,21 @@ fn describe_text(d: &Describe, whole_totals: bool) -> String {
 /// `unread` lines: `show` prints it under its title, id and place, and a
 /// row carrying the item under its head. `realm` and `account` open the
 /// price's why command, as every printed command opens.
-pub(crate) fn item_text(parts: ItemParts<'_>, realm: &str, account: &str) -> String {
-    let item = parts.item;
+pub(crate) fn item_text(shown: &ShownItem, realm: &str, account: &str) -> String {
+    let item = &shown.item;
     let mut out = String::new();
     if let Some(base) = &item.base {
         out.push_str(&format!("base    {base}\n"));
     }
-    out.push_str(&format!("class   {}\n", class_words(parts.class)));
-    out.push_str(&format!("category {}\n", category_words(parts.category)));
-    for open in &parts.category.open {
+    out.push_str(&format!("class   {}\n", class_words(&shown.class)));
+    out.push_str(&format!("category {}\n", category_words(&shown.category)));
+    for open in &shown.category.open {
         out.push_str(&format!("         {}\n", open_words(open)));
     }
     // the price, or why none (C81), and the command that says why, naming
     // the account and realm shown, since the defaults may be another's; a
     // removed item has no listing state to read
-    let why = match parts.price {
+    let why = match &shown.price {
         Priced::None { kind, .. } if kind == "removed" => String::new(),
         _ => format!(
             " · why: {} item/{}",
@@ -1491,7 +1487,7 @@ pub(crate) fn item_text(parts: ItemParts<'_>, realm: &str, account: &str) -> Str
     };
     out.push_str(&format!(
         "price   {}{why}\n",
-        price_words(&item.facts.id, parts.price)
+        price_words(&item.facts.id, &shown.price)
     ));
     if let Some(stack) = item.stack {
         out.push_str(&format!("stack   {stack}\n"));
@@ -1512,7 +1508,7 @@ pub(crate) fn item_text(parts: ItemParts<'_>, realm: &str, account: &str) -> Str
             text
         ));
     }
-    for (i, l) in parts.lines.iter().enumerate() {
+    for (i, l) in shown.lines.iter().enumerate() {
         out.push_str(&format!(
             "{}{:<22}{}\n",
             if i == 0 { "lines   " } else { "        " },
@@ -1555,7 +1551,7 @@ pub(crate) fn item_text(parts: ItemParts<'_>, realm: &str, account: &str) -> Str
 /// by its uuid, a fingerprint, where every printed command names it as the
 /// person does.
 pub(crate) fn shown_text(s: &Shown, account: &str) -> String {
-    let item = &s.item;
+    let item = &s.shown.item;
     let mut out = String::new();
     out.push_str(&format!("{}\n", shown_title(item)));
     out.push_str(&format!("id      {}\n", item.facts.id));
@@ -1569,7 +1565,7 @@ pub(crate) fn shown_text(s: &Shown, account: &str) -> String {
         "place   {}\n",
         shown_place_words(&s.place, acquisition_store::now())
     ));
-    out.push_str(&item_text(ItemParts::of_shown(s), &s.place.realm, account));
+    out.push_str(&item_text(&s.shown, &s.place.realm, account));
     // why the item does or does not match a query: the root's outcome,
     // then each node's, a term with what it touched or why it is open
     if let Some(against) = &s.against {

@@ -528,7 +528,8 @@ fn show_gives_every_socket_as_read_and_the_layout_is_one_makers() {
         json!({ "group": 0, "colour": null, "type": "gem" })
     );
     let layout = |id: &str| {
-        let item: acquisition_search::Item = common::show(&s, id, false).map(|s| s.item).unwrap();
+        let item: acquisition_search::Item =
+            common::show(&s, id, false).map(|s| s.shown.item).unwrap();
         sockets::groups(&item).map(|g| g.layout())
     };
     assert_eq!(layout("split").as_deref(), Some("R-R G-B"));
@@ -635,7 +636,7 @@ fn a_group_is_ggg_s_number_and_an_unplaced_socket_widens_every_group() {
         ids(&asked("id:weave links=2 sockets=3 sockets.red=2")),
         ["weave"]
     );
-    let weave: acquisition_search::Item = common::show(&s, "weave", false).unwrap().item;
+    let weave: acquisition_search::Item = common::show(&s, "weave", false).unwrap().shown.item;
     assert_eq!(
         sockets::groups(&weave).map(|g| g.layout()).as_deref(),
         Some("R-R G")
@@ -669,7 +670,7 @@ fn a_group_is_ggg_s_number_and_an_unplaced_socket_widens_every_group() {
         ids(&asked("id:mixed undecided(linked(green>=1 size>=1))")),
         ["mixed"]
     );
-    let mixed: acquisition_search::Item = common::show(&s, "mixed", false).unwrap().item;
+    let mixed: acquisition_search::Item = common::show(&s, "mixed", false).unwrap().shown.item;
     assert_eq!(
         sockets::groups(&mixed).map(|g| g.layout()).as_deref(),
         Some("R-R G (group unread)")

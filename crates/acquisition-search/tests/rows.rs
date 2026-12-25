@@ -2650,7 +2650,7 @@ fn every_value_a_shown_item_carries_is_the_number_it_stands_beside() {
     for id in &every {
         let shown = show(&s, id, false).unwrap();
         let mut texts: Vec<(String, f64)> = Vec::new();
-        for l in &shown.lines {
+        for l in &shown.shown.lines {
             // none where the slot a bound compares reads no number: a line
             // with no number, or one whose number is unread
             let Some(value) = &l.value else {
@@ -2675,6 +2675,7 @@ fn every_value_a_shown_item_carries_is_the_number_it_stands_beside() {
             };
             let mut sum = 0.0;
             for other in shown
+                .shown
                 .lines
                 .iter()
                 .filter(|o| o.line.source == l.line.source)
@@ -2693,7 +2694,7 @@ fn every_value_a_shown_item_carries_is_the_number_it_stands_beside() {
             }
             texts.push((value.clone(), sum));
         }
-        for (field, number) in &shown.number_fields {
+        for (field, number) in &shown.shown.number_fields {
             texts.push((field.clone(), number.as_f64().unwrap()));
         }
         // two lines of one group carry one value, which a list names once
@@ -2723,12 +2724,17 @@ fn every_value_a_shown_item_carries_is_the_number_it_stands_beside() {
     // the coat: its displayed numbers, each its field, in the item's order
     let coat = show(&s, "armour", false).unwrap();
     assert_eq!(
-        serde_json::to_value(&coat.number_fields).unwrap(),
+        serde_json::to_value(&coat.shown.number_fields).unwrap(),
         json!({ "quality": 20, "armour": 553, "ilvl": 84, "reqlevel": 64, "str": 16 })
     );
     let value = |id: &str, text: &str| {
         let shown = show(&s, id, false).unwrap();
-        let line = shown.lines.iter().find(|l| l.line.text == text).unwrap();
+        let line = shown
+            .shown
+            .lines
+            .iter()
+            .find(|l| l.line.text == text)
+            .unwrap();
         line.value.clone().unwrap()
     };
     assert_eq!(
@@ -2744,19 +2750,19 @@ fn every_value_a_shown_item_carries_is_the_number_it_stands_beside() {
     // body's own count, displayed nowhere alone), so it links nothing
     let gem = show(&s, "gem", false).unwrap();
     assert_eq!(
-        serde_json::to_value(&gem.number_fields).unwrap(),
+        serde_json::to_value(&gem.shown.number_fields).unwrap(),
         json!({ "level": 20, "ilvl": 84, "reqlevel": 70 }),
     );
     let stack = show(&s, "stack", false).unwrap();
     assert_eq!(
-        serde_json::to_value(&stack.number_fields).unwrap(),
+        serde_json::to_value(&stack.shown.number_fields).unwrap(),
         json!({ "ilvl": 84 }),
     );
     // an `a/b` both of whose sides a field reads: two numbers, each its
     // own piece and its own field
     let blueprint = show(&s, "blueprint", false).unwrap();
     assert_eq!(
-        serde_json::to_value(&blueprint.number_fields).unwrap(),
+        serde_json::to_value(&blueprint.shown.number_fields).unwrap(),
         json!({ "wings_revealed": 1, "wings_revealed.of": 3, "ilvl": 84 }),
     );
 }
@@ -2799,7 +2805,12 @@ fn a_trade_filter_on_a_stat_and_its_line_on_an_item_name_one_value() {
         let answered = as_json(&answer(&load(&s, Some("pc")), &request).unwrap());
         let values = &answered["view"]["rows"]["values"];
         let shown = show(&s, id, false).unwrap();
-        let line = shown.lines.iter().find(|l| l.line.text == text).unwrap();
+        let line = shown
+            .shown
+            .lines
+            .iter()
+            .find(|l| l.line.text == text)
+            .unwrap();
         assert_eq!(values, &json!([line.value.clone().unwrap()]), "{answered}");
     }
 }
