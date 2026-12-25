@@ -235,9 +235,9 @@ exit statuses. Its stages, in order: `build` `test` `clippy`
 `artifacts` `tree`. `--docs` runs the five that build no Rust.
 
 No stage runs the breaker scripts under `tools/`. CI runs most of
-them weekly, and on a push or a pull request that touches a path
-`.github/workflows/breakers.yml` lists. A change to a check, a hook
-or a tool that has one runs it before its push.
+them weekly, and on a push to `main` or a pull request that touches a
+path `.github/workflows/breakers.yml` lists. A change to a check, a
+hook or a tool that has one runs it before its push.
 
 Once per clone: `git config core.hooksPath .githooks` (the commit
 hooks write Claude's trailer as `Assisted-by:`, and refuse a commit from

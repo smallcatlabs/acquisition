@@ -6,10 +6,13 @@ name: Breakers
 # manifests and restores them on exit, safe in a clean checkout and not
 # under a session's edits.
 #
-# They run on a push or a pull request that touches a path listed below,
-# weekly, and on request. Many cases anchor on product lines the paths do
-# not watch, so a case that goes stale that way shows red on Monday or at
-# the next push that touches a listed path, whichever is first.
+# They run on a push to main or a pull request that touches a path listed
+# below, weekly, and on request. A push to another branch runs nothing:
+# its pull request does, and GitHub reads a rebased branch's push against
+# the branch's old tip, so what `main` had changed would start them.
+# Many cases anchor on product lines the paths do not watch, so a case
+# that goes stale that way shows red on Monday or at the next push that
+# touches a listed path, whichever is first.
 #
 # GitHub's path filter reads the first 300 changed files of a push or a
 # pull request and no more: a larger one that changes a check runs this
@@ -21,6 +24,7 @@ name: Breakers
 # sign-acqd-breakers.sh is weekly.yml's: it needs macOS's codesign.
 on:
   push:
+    branches: [main]
     paths: &watched
       - "tools/**"
       - ".githooks/**"

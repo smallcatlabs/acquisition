@@ -13,9 +13,14 @@ name: Gate (Windows)
 # PATH. Nothing here talks to GGG: every harness sets ACQ_PROVIDER=mock,
 # which a build of the tree defaults to (C88), and a test that names the
 # real provider runs under a ceiling of no sends.
-
+#
+# A push runs this on main alone: a branch's commits are its pull
+# request's, and both events would run each of them twice. A branch with
+# no pull request runs it by hand
+# (`gh workflow run "Gate (Windows)" --ref <branch>`).
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 

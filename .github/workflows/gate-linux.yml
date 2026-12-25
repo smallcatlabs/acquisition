@@ -14,8 +14,14 @@ name: Gate (Linux)
 # runner image or a crate yanked under the lockfile surfaces without a
 # push. GitHub runs a schedule on the default branch only, and stops it
 # after sixty days with no activity in the repository.
+#
+# A push runs this on main alone: a branch's commits are its pull
+# request's, and both events would run each of them twice. A branch with
+# no pull request runs it by hand
+# (`gh workflow run "Gate (Linux)" --ref <branch>`).
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
   schedule:
@@ -157,8 +163,8 @@ jobs:
         if: ${{ !cancelled() }}
         run: python3 -I tools/bothy.py check
 
-  # The gate's `doc` stage (C196, the gate builds the docs), on every push
-  # and pull request, one made without the local gate among them.
+  # The gate's `doc` stage (C196, the gate builds the docs), on every push to
+  # main and every pull request, one made without the local gate among them.
   doc:
     runs-on: ubuntu-latest
     steps:
