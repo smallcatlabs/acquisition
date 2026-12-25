@@ -692,21 +692,15 @@ pub fn list(
     let filter = ListFilter {
         relation,
         effective,
-        r#in: location.clone(),
-        covered_by: covered_by.clone(),
+        r#in: location,
+        covered_by,
         game_text,
         limit: args.limit,
         expand: args.expand,
     };
     match r.list_view(filter) {
-        Some(view) => Ok(view.aged(acquisition_store::now())),
-        None => {
-            let missing = [&location, &covered_by]
-                .into_iter()
-                .flatten()
-                .find(|t| r.find(t).is_none())
-                .cloned()
-                .unwrap_or(PriceTarget::Item { id: "?".into() });
+        Ok(view) => Ok(view.aged(acquisition_store::now())),
+        Err(missing) => {
             // a container with a row of its own is refused as `show`
             // refuses it, naming the read that prints the row
             // (C146)

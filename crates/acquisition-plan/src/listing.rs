@@ -297,7 +297,7 @@ pub struct Reading {
 
 /// The game side: what the note, then the tab name, says (C69), with
 /// both texts verbatim, the tab C80 chose, and whether it is public.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GameSide {
     /// The reading that applies: the note's unless it is `none`, else
     /// the tab name's, else `none`.
@@ -1206,21 +1206,18 @@ impl ListingReport {
             .filter(move |l| l.subject.is_item() && l.chain.contains(target))
     }
 
-    /// The report without its listings.
-    pub fn summary(&self) -> ListingReport {
-        ListingReport {
-            listings: Vec::new(),
-            ..self.clone()
-        }
-    }
-
     /// What `status` is: the report without its listings, each list of
     /// its row accounting ten unless `expand`, beside its whole count
     /// (C53, the read economy), its ages in words at `now`, the answer's
     /// time ([`ListingReport::aged`]).
     pub fn status(&self, expand: bool, now: i64) -> ListingReport {
-        let mut status = self.summary();
-        status.rows = status.rows.bounded(expand);
+        let status = ListingReport {
+            header: self.header.clone(),
+            counts: self.counts.clone(),
+            facts: self.facts.clone(),
+            rows: self.rows.clone().bounded(expand),
+            listings: Vec::new(),
+        };
         status.aged(now)
     }
 
@@ -1238,12 +1235,14 @@ impl ListingReport {
         self
     }
 
-    /// `list`'s view under a filter. `None` when the filter names a
-    /// container that is not a subject of these facts — a refusal, never
-    /// an empty selection.
-    pub fn list_view(&self, filter: ListFilter) -> Option<ListView> {
+    /// `list`'s view under a filter, or the container the filter names that
+    /// is not a subject of these facts — a refusal, never an empty
+    /// selection.
+    pub fn list_view(&self, filter: ListFilter) -> Result<ListView, PriceTarget> {
         for named in [&filter.r#in, &filter.covered_by].into_iter().flatten() {
-            self.find(named)?;
+            if self.find(named).is_none() {
+                return Err(named.clone());
+            }
         }
         let items: Vec<Listing> = self
             .listings
@@ -1296,7 +1295,7 @@ impl ListingReport {
             .filter(|c| items.iter().any(|l| l.chain.contains(&c.subject.target)))
             .cloned()
             .collect();
-        Some(ListView {
+        Ok(ListView {
             header: self.header.clone(),
             filter,
             items_on_record: self.counts.items,
@@ -1482,19 +1481,8 @@ fn index_rows(
     out
 }
 
-/// How a tab sits in the stash (the store's rule: a parent that is a
-/// folder makes a folder child; any other parent makes a substash).
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum TabKind {
-    Folder,
-    Top,
-    FolderChild,
-    Substash,
-}
-
 struct TabInfo<'a> {
     tab: &'a PricingTab,
-    kind: TabKind,
     target: PriceTarget,
     /// The manual side's walk from this tab up (C70): itself, then its
     /// parent tab (a substash), then the folder.
@@ -1506,6 +1494,10 @@ struct TabInfo<'a> {
     parent_type: Option<String>,
 }
 
+fn is_folder(tab: &PricingTab) -> bool {
+    acquisition_store::is_folder_type(&tab.r#type)
+}
+
 fn tab_infos<'a>(tabs: &'a [PricingTab], realm: Realm, table: &CurrencyTable) -> Vec<TabInfo<'a>> {
     let by_id: HashMap<&str, &PricingTab> = tabs.iter().map(|t| (t.id.as_str(), t)).collect();
     let tab_target = |id: &str| PriceTarget::Tab {
@@ -1514,52 +1506,39 @@ fn tab_infos<'a>(tabs: &'a [PricingTab], realm: Realm, table: &CurrencyTable) ->
     };
     tabs.iter()
         .map(|tab| {
+            let own = || tab_target(&tab.id);
             let parent = tab.parent.as_deref().map(|p| (p, by_id.get(p).copied()));
-            let kind = if acquisition_store::is_folder_type(&tab.r#type) {
-                TabKind::Folder
-            } else {
-                match parent {
-                    None => TabKind::Top,
-                    Some((_, Some(p))) if acquisition_store::is_folder_type(&p.r#type) => {
-                        TabKind::FolderChild
-                    }
-                    Some(_) => TabKind::Substash,
+            // the store's rule: a parent that is a folder makes a folder
+            // child, any other a substash, whose tab the game side reads
+            let (target, above, game_tab) = match parent {
+                _ if is_folder(tab) => (own(), vec![], None),
+                None => (own(), vec![], Some(tab)),
+                Some((folder, Some(p))) if is_folder(p) => {
+                    (own(), vec![tab_target(folder)], Some(tab))
                 }
-            };
-            let (target, chain, game_tab) = match kind {
-                TabKind::Substash => {
-                    let (parent_id, parent_tab) = parent.unwrap_or(("", None));
+                Some((id, held)) => {
                     let target = PriceTarget::Substash {
                         realm,
-                        parent: parent_id.into(),
+                        parent: id.into(),
                         id: tab.id.clone(),
                     };
-                    let mut chain = vec![target.clone(), tab_target(parent_id)];
-                    if let Some(folder) = parent_tab.and_then(|p| p.parent.as_deref()) {
-                        chain.push(tab_target(folder));
-                    }
-                    (target, chain, parent_tab)
+                    let folder = held.and_then(|p| p.parent.as_deref());
+                    (
+                        target,
+                        [id].into_iter().chain(folder).map(tab_target).collect(),
+                        held,
+                    )
                 }
-                TabKind::FolderChild => {
-                    let target = tab_target(&tab.id);
-                    let mut chain = vec![target.clone()];
-                    if let Some((folder, _)) = parent {
-                        chain.push(tab_target(folder));
-                    }
-                    (target, chain, Some(tab))
-                }
-                TabKind::Top => (tab_target(&tab.id), vec![tab_target(&tab.id)], Some(tab)),
-                TabKind::Folder => (tab_target(&tab.id), vec![tab_target(&tab.id)], None),
             };
+            let substash = matches!(target, PriceTarget::Substash { .. });
+            let mut game = game_tab.map_or_else(GameSide::default, |t| tab_game_side(t, table));
+            game.substash_name = substash.then(|| tab.name.clone());
             TabInfo {
                 tab,
-                kind,
+                chain: [target.clone()].into_iter().chain(above).collect(),
                 target,
-                chain,
-                game: tab_game_side(kind, tab, game_tab, table),
-                parent_type: (kind == TabKind::Substash)
-                    .then(|| game_tab.map(|p| p.r#type.clone()))
-                    .flatten(),
+                game,
+                parent_type: game_tab.filter(|_| substash).map(|p| p.r#type.clone()),
             }
         })
         .collect()
@@ -1620,61 +1599,54 @@ fn candidate(game: &GameSide) -> Option<Source> {
     }
 }
 
-/// The tab half of a game side: the C80 tab's name read as a tab name,
-/// and its `public`, not known where no listing of the tab was received
-/// (a tab fetched directly carries no flag to read). A name that speaks
-/// is the statement where the tab is known public (C81), residue where
-/// it is known not public, and neither where that is not known: residue
-/// says the site does not see the text, which is not known either.
-fn tab_game_side(
-    kind: TabKind,
-    tab: &PricingTab,
-    game_tab: Option<&PricingTab>,
-    table: &CurrencyTable,
-) -> GameSide {
-    let substash_name = (kind == TabKind::Substash).then(|| tab.name.clone());
-    let mut side = GameSide {
-        reading: GamePrice::None,
-        source: None,
-        note: None,
-        tab: None,
-        tab_name: None,
-        substash_name,
-        public: None,
-        residue: false,
-        note_unread: false,
-    };
-    if let Some(t) = game_tab {
-        let reading = game_side::read(Source::TabName, &t.name, table);
-        let public = (t.listed_at.is_some() || t.listed_response.is_some()).then(|| is_public(t));
+impl GameSide {
+    /// `text` read under `source` in front of what the side holds: one that
+    /// speaks is the statement where the site is known to see it (`seen`,
+    /// C81), residue where it is known not to, and neither where that is
+    /// not known: residue says the site does not see the text, which is not
+    /// known either. One that does not speak has no effect (T18).
+    fn read(
+        &mut self,
+        source: Source,
+        text: &str,
+        seen: Option<bool>,
+        table: &CurrencyTable,
+    ) -> Reading {
+        let reading = game_side::read(source, text, table);
         if speaks(&reading) {
-            match public {
+            match seen {
                 Some(true) => {
-                    side.reading = reading.clone();
-                    side.source = Some(Source::TabName);
+                    self.reading = reading.clone();
+                    self.source = Some(source);
                 }
-                Some(false) => side.residue = true,
+                Some(false) => self.residue = true,
                 None => {}
             }
         }
-        side.tab = Some(t.id.clone());
-        side.tab_name = Some(Reading {
-            text: t.name.clone(),
+        Reading {
+            text: text.into(),
             reading,
-        });
-        side.public = public;
+        }
     }
+}
+
+/// The tab half of a game side: the C80 tab's name read as a tab name,
+/// and its `public`, not known where no listing of the tab was received
+/// (a tab fetched directly carries no flag to read).
+fn tab_game_side(tab: &PricingTab, table: &CurrencyTable) -> GameSide {
+    let listed = tab.listed_at.is_some() || tab.listed_response.is_some();
+    let mut side = GameSide {
+        tab: Some(tab.id.clone()),
+        public: listed.then(|| is_public(tab)),
+        ..GameSide::default()
+    };
+    side.tab_name = Some(side.read(Source::TabName, &tab.name, side.public, table));
     side
 }
 
-/// The note in front of the tab half (C69): a note that reads as a price
-/// or `skip` is the statement where the site is known to see it (`seen`,
-/// a known public tab); any other note has no effect and the tab applies
-/// (T18). Where the site is known not to see it — a tab known not
-/// public, a character — the note is residue at most; where that is not
-/// known it is neither. A note the store could not read states nothing
-/// here and is marked, so the effective price can say it is unresolved
-/// by it (the module doc).
+/// The note in front of the tab half (C69). A note the store could not
+/// read states nothing here and is marked, so the effective price can say
+/// it is unresolved by it (the module doc).
 fn with_note(
     mut side: GameSide,
     seen: Option<bool>,
@@ -1683,40 +1655,8 @@ fn with_note(
     table: &CurrencyTable,
 ) -> GameSide {
     side.note_unread = note_unread;
-    if let Some(text) = note {
-        let reading = game_side::read(Source::Note, text, table);
-        if speaks(&reading) {
-            match seen {
-                Some(true) => {
-                    side.reading = reading.clone();
-                    side.source = Some(Source::Note);
-                }
-                Some(false) => side.residue = true,
-                None => {}
-            }
-        }
-        side.note = Some(Reading {
-            text: text.into(),
-            reading,
-        });
-    }
+    side.note = note.map(|text| side.read(Source::Note, text, seen, table));
     side
-}
-
-/// A game side with nothing to read: a character's, or an item's at a
-/// character or at a tab the frame does not hold, before its note.
-fn no_game_side() -> GameSide {
-    GameSide {
-        reading: GamePrice::None,
-        source: None,
-        note: None,
-        tab: None,
-        tab_name: None,
-        substash_name: None,
-        public: None,
-        residue: false,
-        note_unread: false,
-    }
 }
 
 /// A row the walk stopped at because it cannot be read: where it sits
@@ -2116,21 +2056,6 @@ impl Container {
     }
 }
 
-/// What the listing state says of one item ([`Frame::item`]): where it
-/// sits and whether its character has no league, which its subject
-/// carries, and all its listing says but the subject and the basis.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ItemListing {
-    /// The container it sits in, a subject's `location`: its tab or
-    /// substash, its character, or the tab its row names where the frame
-    /// holds none of that id.
-    pub location: PriceTarget,
-    /// A subject's `league_unknown`: its character's listing gave no
-    /// league.
-    pub league_unknown: bool,
-    pub judged: Judged,
-}
-
 /// The listing state of one (realm, league) but its items: the one maker
 /// of what it says of an item (C46), made once from a pricing snapshot's
 /// everything but its items — the realm, the tabs with each one's game
@@ -2204,26 +2129,6 @@ impl<'a> Frame<'a> {
         })
     }
 
-    /// What the listing state says of the item `id` at `location_kind`
-    /// (`stash` or `character`) `location_id`, its raw note and whether
-    /// the store could read it: [`Frame::item_in`] its container's
-    /// reading.
-    pub fn item(
-        &self,
-        id: &str,
-        location_kind: &str,
-        location_id: &str,
-        note: Option<&str>,
-        note_unread: bool,
-    ) -> ItemListing {
-        self.item_in(
-            id,
-            &self.container(location_kind, location_id),
-            note,
-            note_unread,
-        )
-    }
-
     /// The reading of the container `location_kind` (`stash` or
     /// `character`) `location_id`: what every item in it takes from it.
     pub fn container(&self, location_kind: &str, location_id: &str) -> Container {
@@ -2231,7 +2136,7 @@ impl<'a> Frame<'a> {
             let location = PriceTarget::Character {
                 id: location_id.into(),
             };
-            (location.clone(), vec![location], no_game_side(), None)
+            (location.clone(), vec![location], GameSide::default(), None)
         } else {
             match self.tab_by_id.get(location_id).map(|&at| &self.tabs[at]) {
                 Some(info) => (
@@ -2247,7 +2152,7 @@ impl<'a> Frame<'a> {
                         realm: self.realm,
                         id: location_id.into(),
                     };
-                    (location.clone(), vec![location], no_game_side(), None)
+                    (location.clone(), vec![location], GameSide::default(), None)
                 }
             }
         };
@@ -2277,7 +2182,7 @@ impl<'a> Frame<'a> {
         container: &Container,
         note: Option<&str>,
         note_unread: bool,
-    ) -> ItemListing {
+    ) -> Judged {
         let own = PriceTarget::Item { id: id.into() };
         let mut chain = Vec::with_capacity(container.chain.len() + 1);
         chain.push(own.clone());
@@ -2289,11 +2194,7 @@ impl<'a> Frame<'a> {
             note_unread,
             self.table,
         );
-        ItemListing {
-            location: container.location.clone(),
-            league_unknown: container.league_unknown,
-            judged: judged(&own, chain, &self.rows, game, container.visibility()),
-        }
+        judged(&own, chain, &self.rows, game, container.visibility())
     }
 }
 
@@ -2373,33 +2274,23 @@ pub fn resolve(snapshot: &PricingSnapshot) -> Result<ListingReport, ListingError
             league_unknown: false,
         };
         let game = info.game.clone();
-        // A name that reads as a price, public or not: the owner's
-        // remove-only tabs are the case, and the public
-        // count beside it says how many the index can see.
-        if info.kind != TabKind::Folder
-            && info.kind != TabKind::Substash
-            && game
-                .tab_name
-                .as_ref()
-                .is_some_and(|t| t.reading.price().is_some())
-        {
-            counts.priced_tabs += 1;
-            match Visibility::of(&info.target, &game, Some(&info.tab.r#type)) {
-                Visibility::Public => counts.priced_tabs_public += 1,
-                Visibility::NotPublic
-                | Visibility::NoStash
-                | Visibility::Folder
-                | Visibility::NotKnown(_) => {}
+        // a tab's own name; the public count beside it says how many of the
+        // priced ones the index can see
+        if let (PriceTarget::Tab { .. }, Some(name)) = (&info.target, &game.tab_name) {
+            match name.reading {
+                GamePrice::Exact(_) | GamePrice::Negotiable(_) => {
+                    counts.priced_tabs += 1;
+                    match Visibility::of(&info.target, &game, Some(&info.tab.r#type)) {
+                        Visibility::Public => counts.priced_tabs_public += 1,
+                        Visibility::NotPublic
+                        | Visibility::NoStash
+                        | Visibility::Folder
+                        | Visibility::NotKnown(_) => {}
+                    }
+                }
+                GamePrice::Invalid { .. } => counts.invalid_tab_names += 1,
+                GamePrice::Skip | GamePrice::None => {}
             }
-        }
-        if info.kind != TabKind::Folder
-            && info.kind != TabKind::Substash
-            && game
-                .tab_name
-                .as_ref()
-                .is_some_and(|t| matches!(t.reading, GamePrice::Invalid { .. }))
-        {
-            counts.invalid_tab_names += 1;
         }
         let basis = Basis {
             response: info.tab.listed_response,
@@ -2416,22 +2307,13 @@ pub fn resolve(snapshot: &PricingSnapshot) -> Result<ListingReport, ListingError
             at: c.listed_at,
             at_age: None,
         };
-        listings.push(listing(subject, &chain, rows, no_game_side(), basis));
+        listings.push(listing(subject, &chain, rows, GameSide::default(), basis));
     }
     counts.containers = listings.len();
     for item in &snapshot.items {
-        let ItemListing {
-            location,
-            league_unknown,
-            judged,
-        } = frame.item(
-            &item.id,
-            &item.location_kind,
-            &item.location_id,
-            item.note.as_deref(),
-            item.note_unread,
-        );
-        let subject = item_subject(item, location, league_unknown);
+        let container = frame.container(&item.location_kind, &item.location_id);
+        let judged = frame.item_in(&item.id, &container, item.note.as_deref(), item.note_unread);
+        let subject = item_subject(item, container.location, container.league_unknown);
         let basis = Basis {
             response: item.seen_response,
             at: Some(item.last_seen),
@@ -2439,7 +2321,7 @@ pub fn resolve(snapshot: &PricingSnapshot) -> Result<ListingReport, ListingError
         };
         let l = judged.listing(subject, basis);
         counts.items += 1;
-        if league_unknown {
+        if container.league_unknown {
             counts.league_unknown += 1;
         }
         *counts
@@ -2450,11 +2332,7 @@ pub fn resolve(snapshot: &PricingSnapshot) -> Result<ListingReport, ListingError
             .by_game_statement
             .entry(l.game_statement().to_string())
             .or_default() += 1;
-        if l.game
-            .note
-            .as_ref()
-            .is_some_and(|n| matches!(n.reading, GamePrice::Invalid { .. }))
-        {
+        if GameText::InvalidNote.holds(&l.game) {
             counts.invalid_notes += 1;
         }
         if GameText::InvalidTabName.holds(&l.game) {
@@ -2486,7 +2364,7 @@ pub fn resolve(snapshot: &PricingSnapshot) -> Result<ListingReport, ListingError
     // fetch (a container's basis is its listing, never its fetch)
     let places: Vec<(FetchedLocation, Option<i64>)> = tabs
         .iter()
-        .filter(|info| info.kind != TabKind::Folder)
+        .filter(|info| !is_folder(info.tab))
         .map(|info| {
             let at = FetchedLocation {
                 kind: "stash".into(),

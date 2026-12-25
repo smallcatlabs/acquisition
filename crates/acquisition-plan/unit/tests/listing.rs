@@ -941,8 +941,8 @@ fn rows_are_accounted_for_and_the_report_round_trips() {
     let text = serde_json::to_string(&report).unwrap();
     let back: ListingReport = serde_json::from_str(&text).unwrap();
     assert_eq!(back, report);
-    assert_eq!(report.summary().listings.len(), 0);
-    assert_eq!(report.summary().counts, report.counts);
+    assert_eq!(report.status(true, 0).listings.len(), 0);
+    assert_eq!(report.status(true, 0).counts, report.counts);
     assert_eq!(report.items_in(&tab_target("c1")).count(), 5);
     // A realm word the snapshot carries that Realm does not know is
     // an error, never a report with every tab row set aside.
@@ -1579,7 +1579,7 @@ fn c70_a_targets_coverage_is_every_listing_whose_chain_holds_it() {
             r#in: Some(tab_target("nope")),
             ..ListFilter::default()
         }),
-        None
+        Err(tab_target("nope"))
     );
     // A view is its own contract: it re-reads exactly.
     let text = serde_json::to_string(&view).unwrap();
@@ -2042,8 +2042,8 @@ mod real_scale {
         let text = serde_json::to_string(&r).unwrap();
         let back: ListingReport = serde_json::from_str(&text).unwrap();
         assert_eq!(back, r);
-        assert_eq!(r.summary().counts, r.counts);
-        assert!(r.summary().listings.is_empty());
+        assert_eq!(r.status(true, 0).counts, r.counts);
+        assert!(r.status(true, 0).listings.is_empty());
 
         let t = Instant::now();
         let mut below_total = 0;
@@ -2214,8 +2214,7 @@ mod container {
         /// partly the same: at every container the two read alike — a
         /// tab, a substash, a folder's child, a character with and
         /// without a league, an id neither holds — every item with a note
-        /// read, unread or absent is listed alike, whole, by each frame
-        /// and through `item` as through `item_in`.
+        /// read, unread or absent is listed alike, whole, by each frame.
         #[test]
         fn frames_that_read_a_container_alike_over_equal_rows_list_its_items_alike(
             (one, other) in two(),
@@ -2274,8 +2273,6 @@ mod container {
                     let unread = *note == Some(None);
                     let listed = a.item_in(&item, &at_a, text, unread);
                     prop_assert_eq!(&listed, &b.item_in(&item, &at_b, text, unread));
-                    prop_assert_eq!(&listed, &a.item(&item, kind, &id, text, unread));
-                    prop_assert_eq!(&listed, &b.item(&item, kind, &id, text, unread));
                 }
             }
         }

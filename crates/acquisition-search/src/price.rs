@@ -1199,10 +1199,9 @@ impl<'a> Taker<'a> {
     /// and its stack.
     fn price(&self, asked: Asked<'_>, container: &Container) -> Joined {
         let id: &str = &asked.id;
-        let listed = self
+        let judged = self
             .maker
             .item_in(id, container, asked.note, asked.note_unread);
-        let judged = &listed.judged;
         let own = PriceTarget::Item { id: id.to_string() };
         let visibility = container.visibility();
         Joined {

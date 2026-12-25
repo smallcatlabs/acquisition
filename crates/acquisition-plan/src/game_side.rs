@@ -92,7 +92,7 @@ pub enum Source {
 
 /// What a note or a tab name says about a price: C69's four outcomes,
 /// the price split by its prefix.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum GamePrice {
     /// `~price <amount> <word>`.
@@ -104,6 +104,7 @@ pub enum GamePrice {
     /// A `~` text that is not the grammar; `why` names the reason.
     Invalid { why: String },
     /// Not a price note: no leading `~`.
+    #[default]
     None,
 }
 

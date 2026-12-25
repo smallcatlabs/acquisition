@@ -11,11 +11,21 @@
 //! (`seen`): a text the game may state where that is not known leaves the
 //! price unresolved, in `listing`, `relate`, `effective` and the count by
 //! game statement. So the two share no rule the maker rewrote; the rows'
-//! index, a note in front of a tab and the manual side's walk are the
-//! module's own, which neither side changed. The property holds the two
+//! index and the manual side's walk are the module's own, which neither
+//! side changed. The property holds the two
 //! to one report. Retired once nothing is asked of the reference.
 
 use super::*;
+
+/// How a tab sits in the stash (the store's rule: a parent that is a
+/// folder makes a folder child; any other parent makes a substash).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum TabKind {
+    Folder,
+    Top,
+    FolderChild,
+    Substash,
+}
 
 struct TabInfo<'a> {
     tab: &'a TabSnapshot,
@@ -128,6 +138,36 @@ fn tab_game_side(info: &TabInfo<'_>, table: &CurrencyTable) -> GameSide {
             reading,
         });
         side.public = public;
+    }
+    side
+}
+
+/// The note in front of the tab half: one that speaks is the statement
+/// where the site sees it and residue where it does not.
+fn with_note(
+    mut side: GameSide,
+    seen: Option<bool>,
+    note: Option<&str>,
+    note_unread: bool,
+    table: &CurrencyTable,
+) -> GameSide {
+    side.note_unread = note_unread;
+    if let Some(text) = note {
+        let reading = game_side::read(Source::Note, text, table);
+        if speaks(&reading) {
+            match seen {
+                Some(true) => {
+                    side.reading = reading.clone();
+                    side.source = Some(Source::Note);
+                }
+                Some(false) => side.residue = true,
+                None => {}
+            }
+        }
+        side.note = Some(Reading {
+            text: text.into(),
+            reading,
+        });
     }
     side
 }
